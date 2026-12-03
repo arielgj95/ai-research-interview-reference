@@ -1,9 +1,21 @@
 # AI Research Interview Reference
 
-A 166-chapter, 5,034-page study manual for machine learning research, research engineering and applied science interviews. It covers mathematics, statistics, ML, system design, data structures and algorithms, coding, SQL, computer systems and specialist tracks such as reinforcement learning, multimodal models, vision, speech and efficient training and serving.
+A study manual for AI research, research engineering and applied science interviews.
 
-**[Download the book (PDF)](https://github.com/arielgj95/ai-research-interview-reference/releases/download/v0.1.0/ai-research-interview-reference.pdf)** · [How it was made](EDITORIAL.md) · [Chapter-by-chapter review](CHAPTER-REVIEW.md) · [Contribute a correction](CONTRIBUTING.md)
+**[Download the book (PDF)](https://github.com/arielgj95/ai-research-interview-reference/releases/download/v0.1.0/ai-research-interview-reference.pdf)**
 
-Start with the study route near the front of the PDF, then use the contents or bookmarks to jump to a chapter. Each chapter now has a **Fundamentals and follow-up** section with a worked answer to each question. Try the prompts first, then use the solutions to check your assumptions, derivation and reasoning. The PDF contains the 166 teaching chapters and their chapter references.
+## What’s inside
 
-This is an evolving editorial draft that needs detailed human verification of proofs, notation, technical claims, citations and solutions. Researchers, engineers and readers preparing for interviews are invited to review a section and propose improvements. The company-style exercises are original practice. Use the role description and recruiter guidance to determine the emphasis of an actual interview.
+- **Mathematics and machine learning** cover linear algebra, probability, statistics, optimization, classical ML, deep learning, language models, generative models, and reinforcement learning.
+- **ML and general system design** cover data and feature pipelines, retrieval and ranking, distributed training, GPU performance, inference and serving, evaluation, and reliability.
+- **Coding and computer systems** cover data structures and algorithms, SQL, concurrency, and from-scratch ML implementations.
+- **Specialist topics** include multimodal models, computer vision, speech, robotics, interpretability, and safety.
+- **Interview practice** includes fundamentals exercises, progressively harder follow-ups, worked solutions, original company-style mocks, paper critique, and technical talk preparation.
+
+Use the study routes and PDF bookmarks to jump to the topics you need. Each chapter includes a fundamentals question and a worked follow-up.
+
+## How I built it
+
+I built the book through careful prompting and hands-on guidance of a multi-agent workflow using **Claude Opus 5.5** and **ChatGPT Sol 6.2**. I set the curriculum and the editorial standard, then guided the agents through drafting, critique, and revision. The goal was to define notation where readers encounter it, explain why each step follows, and give readers enough practice to apply the ideas independently. [Editorial workflow](EDITORIAL.md) · [Build the PDF from source](CONTRIBUTING.md#building-the-reading-pdf)
+
+The book is open for detailed human review of its proofs, notation, technical claims, citations, and solutions. Researchers, engineers, and readers preparing for interviews are invited to contribute. [Chapter-by-chapter review](CHAPTER-REVIEW.md) · [Contributing](CONTRIBUTING.md)
