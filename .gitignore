@@ -1,0 +1,7 @@
+.venv/
+node_modules/
+__pycache__/
+tmp/
+output/
+
+/ai-research-interview-reference.pdf

@@ -1,0 +1,586 @@
+# Kernels, support vector machines, nearest neighbours, and naive Bayes
+
+This chapter treats three classical families of methods that remain standard interview material because each crystallizes an idea that reappears throughout machine learning. Support vector machines make the margin explicit and lead, through Lagrangian duality, to the kernel trick: learning nonlinear functions with linear algebra over inner products. Nearest-neighbour methods make no parametric assumptions at all and expose the curse of dimensionality. Naive Bayes is the simplest generative classifier, and its success despite a false independence assumption separates the accuracy of decisions from the accuracy of probabilities. The duality and KKT conditions used here are developed in Chapter 5; linear and logistic regression, against which all three are compared, are in Chapter 7.
+
+## Maximum-margin classification
+
+### Distance to a hyperplane
+
+A linear classifier with labels $y\in\lbrace-1,+1\rbrace$ predicts $\mathrm{sign}(w^\top x+b)$. The decision boundary is the hyperplane $\lbrace x:w^\top x+b=0\rbrace$, whose normal vector is $w$. The signed distance from a point $x$ to this hyperplane is
+
+$$
+\frac{w^\top x+b}{\Vert w\Vert}.
+$$
+
+To see this, write $x=x_\perp+r\frac{w}{\Vert w\Vert}$ where $x_\perp$ is the orthogonal projection of $x$ onto the hyperplane and $r$ is the signed distance. Since $w^\top x_\perp+b=0$, applying $w^\top(\cdot)+b$ to both sides gives $w^\top x+b=r\Vert w\Vert$.
+
+The functional margin of an example is $y_i(w^\top x_i+b)$, positive when it is classified correctly. It is not a meaningful measure of confidence by itself, because scaling $(w,b)$ by $c>0$ multiplies it by $c$ without changing the classifier. The geometric margin $y_i(w^\top x_i+b)/\Vert w\Vert$ is invariant to this scaling: it is the actual distance of a correctly classified point from the boundary.
+
+### The hard-margin SVM
+
+For linearly separable data, the maximum-margin classifier chooses the hyperplane that maximizes the smallest geometric margin. Because of the scaling freedom, we may fix the functional margin of the closest points to 1, $\min_iy_i(w^\top x_i+b)=1$; the geometric margin is then $1/\Vert w\Vert$, and maximizing it is minimizing $\Vert w\Vert$, or more conveniently $\frac12\Vert w\Vert^2$:
+
+$$
+\min_{w,b}\ \tfrac12\Vert w\Vert^2\quad\text{subject to}\quad y_i(w^\top x_i+b)\ge1,\ \ i=1,\ldots,N.
+$$
+
+This is a convex quadratic program with a unique solution. The full width of the margin, from one class's closest points to the other's, is $2/\Vert w\Vert$. The perceptron's mistake bound $(R/\gamma)^2$ from Chapter 7 already suggested that a large margin $\gamma$ makes learning easier; margin-based generalization bounds formalize this (Chapter 12).
+
+### The dual problem
+
+Introduce multipliers $\alpha_i\ge0$ for the constraints:
+
+$$
+\mathcal{L}(w,b,\alpha)=\tfrac12\Vert w\Vert^2-\sum_i\alpha_i\big[y_i(w^\top x_i+b)-1\big].
+$$
+
+Minimize over $w$ and $b$ by setting derivatives to zero:
+
+$$
+\frac{\partial\mathcal{L}}{\partial w}=w-\sum_i\alpha_iy_ix_i=0\ \Longrightarrow\ w=\sum_i\alpha_iy_ix_i,\qquad\frac{\partial\mathcal{L}}{\partial b}=-\sum_i\alpha_iy_i=0.
+$$
+
+Substitute $w$ back. The first term becomes $\frac12\sum_{i,j}\alpha_i\alpha_jy_iy_jx_i^\top x_j$; the term $-\sum_i\alpha_iy_iw^\top x_i$ becomes $-\sum_{i,j}\alpha_i\alpha_jy_iy_jx_i^\top x_j$; the term with $b$ vanishes by the second condition; and $+\sum_i\alpha_i$ remains. The dual problem is
+
+$$
+\max_\alpha\ \sum_i\alpha_i-\tfrac12\sum_{i,j}\alpha_i\alpha_jy_iy_j\thinspace x_i^\top x_j\quad\text{subject to}\quad\alpha_i\ge0,\ \ \sum_i\alpha_iy_i=0.
+$$
+
+Strong duality holds (the problem is convex and, for separable data, strictly feasible), so solving the dual solves the primal.
+
+Two observations make the dual central. First, the data appear only through inner products $x_i^\top x_j$, which is what makes kernels possible. Second, complementary slackness, $\alpha_i[y_i(w^\top x_i+b)-1]=0$, means $\alpha_i>0$ only for points exactly on the margin. These are the support vectors. The solution $w=\sum_i\alpha_iy_ix_i$ depends only on them: removing any other training point leaves the classifier unchanged. The bias is recovered from any support vector $s$ as $b=y_s-w^\top x_s$, usually averaged over all support vectors for numerical stability. Prediction is $\mathrm{sign}\big(\sum_i\alpha_iy_ix_i^\top x+b\big)$, a sum over support vectors only.
+
+The hard-margin SVM is fragile. It has no solution for non-separable data, and a single outlier near the other class can move the boundary drastically, because the optimum is determined by the few closest points.
+
+### The soft-margin SVM
+
+Introduce slack variables $\xi_i\ge0$ that let points violate the margin at a cost:
+
+$$
+\min_{w,b,\xi}\ \tfrac12\Vert w\Vert^2+C\sum_i\xi_i\quad\text{subject to}\quad y_i(w^\top x_i+b)\ge1-\xi_i,\ \ \xi_i\ge0.
+$$
+
+A point with $0<\xi_i\le1$ is inside the margin but correctly classified; $\xi_i>1$ means misclassified. The constant $C$ trades margin width against violations: large $C$ approaches the hard margin and risks overfitting, small $C$ tolerates violations and gives a wider, smoother boundary. Repeating the Lagrangian derivation with an extra multiplier $\mu_i\ge0$ for $\xi_i\ge0$ adds the condition $C-\alpha_i-\mu_i=0$, so the dual is unchanged except for the box constraint
+
+$$
+0\le\alpha_i\le C.
+$$
+
+The KKT conditions classify the training points: $\alpha_i=0$ for points strictly outside the margin, $0<\alpha_i<C$ for points exactly on the margin, and $\alpha_i=C$ for points inside the margin or misclassified. Only the latter two groups are support vectors.
+
+### Hinge loss and the regularization view
+
+At the optimum each slack equals $\xi_i=\max(0,1-y_i(w^\top x_i+b))$: it is zero when the constraint holds and otherwise as small as allowed. Substituting it eliminates the constraints:
+
+$$
+\min_{w,b}\ \frac{\lambda}{2}\Vert w\Vert^2+\frac1N\sum_i\max\big(0,\thinspace 1-y_if(x_i)\big),\qquad f(x)=w^\top x+b,\quad\lambda=\frac{1}{NC}.
+$$
+
+The soft-margin SVM is $\ell_2$-regularized empirical risk minimization with the hinge loss. Compare the losses as functions of the margin $m=yf(x)$. The 0-1 loss is $\mathbf 1[m\le0]$, nonconvex and discontinuous. The hinge loss $\max(0,1-m)$ is a convex upper bound that is exactly zero for $m\ge1$: confidently correct points contribute nothing, which is the source of sparsity in support vectors. The logistic loss $\log(1+e^{-m})$ is a smooth convex upper bound (up to a factor $1/\log2$) that is never exactly zero, so every point influences the solution. Both grow linearly for large negative margins, which makes them more robust to outliers than the exponential loss of AdaBoost or the squared loss.
+
+The hinge loss is not differentiable at $m=1$. A subgradient with respect to $w$ is $-y_ix_i$ when $y_if(x_i)<1$ and $0$ otherwise, which gives a simple stochastic subgradient method (Pegasos, implemented below).
+
+### Solving SVMs in practice
+
+General quadratic-programming solvers scale poorly with $N$. Sequential minimal optimization (SMO) solves the dual by repeatedly optimizing two multipliers at a time, the smallest subproblem that respects $\sum_i\alpha_iy_i=0$, which has a closed-form solution; LIBSVM uses it. Linear SVMs on large sparse data (text) are solved in the primal by coordinate descent or stochastic subgradient methods (LIBLINEAR, Pegasos) in time linear in the number of nonzeros. Kernel SVMs need the $N\times N$ kernel matrix, costing $O(N^2)$ memory and roughly $O(N^2)$ to $O(N^3)$ time, which limits them to perhaps $10^5$ examples without approximation.
+
+**Multiclass and probabilities.** SVMs are binary. One-versus-rest trains $K$ classifiers, each separating one class from the others, and predicts the class with the largest score; one-versus-one trains $\binom K2$ pairwise classifiers and votes. SVM scores are not probabilities; Platt scaling fits a logistic function $\sigma(af(x)+b)$ to held-out scores (Chapter 11).
+
+**Support vector regression** uses the $\epsilon$-insensitive loss $\max(0,|y-f(x)|-\epsilon)$: errors within a tube of width $\epsilon$ cost nothing, so only points on or outside the tube become support vectors.
+
+### SVM versus logistic regression
+
+Both are linear classifiers trained with convex surrogate losses and $\ell_2$ regularization, and with kernels both can be nonlinear. Their differences follow from their losses. Logistic regression produces probabilities and uses every point; the SVM produces margins, depends only on support vectors, and has sparse dual solutions, which makes kernelized prediction cheaper. With well-separated classes the SVM's boundary is determined by the margin, while logistic regression's weights would grow without bound unless regularized. In practice, with tuned regularization, their accuracy is usually similar, and the choice depends on whether calibrated probabilities, sparsity in the dual, or kernel efficiency matters.
+
+## Kernels
+
+### The kernel trick
+
+Map inputs into a feature space with $\phi:\mathcal{X}\to\mathcal{H}$ and fit a linear model there. The dual SVM, and every algorithm whose computations involve data only through inner products, needs only
+
+$$
+k(x,x')=\langle\phi(x),\phi(x')\rangle,
+$$
+
+never $\phi$ itself. A kernel is a function that computes an inner product in some feature space, possibly without ever constructing it. Then $f(x)=\sum_i\alpha_iy_ik(x_i,x)+b$.
+
+**Polynomial kernel example.** For $x\in\mathbb{R}^2$ and $k(x,z)=(x^\top z)^2$,
+
+$$
+(x_1z_1+x_2z_2)^2=x_1^2z_1^2+2x_1x_2z_1z_2+x_2^2z_2^2=\phi(x)^\top\phi(z),\qquad\phi(x)=(x_1^2,\ \sqrt2x_1x_2,\ x_2^2).
+$$
+
+The kernel costs one dot product and a square, while $\phi$ has three coordinates. For $k(x,z)=(x^\top z+c)^p$ in $d$ dimensions, the implicit feature space contains all monomials up to degree $p$, $\binom{d+p}{p}$ of them; for $d=1000$ and $p=3$ that is about $1.7\times10^8$, while the kernel costs $O(d)$.
+
+**The Gaussian (RBF) kernel**, $k(x,z)=\exp(-\gamma\Vert x-z\Vert^2)$, corresponds to an infinite-dimensional feature space: expanding $e^{2\gamma x^\top z}$ as a power series gives all polynomial degrees, weighted by $\frac{(2\gamma)^p}{p!}$. The parameter $\gamma=1/(2\ell^2)$ sets a length scale $\ell$. Large $\gamma$ makes the kernel decay quickly, so each training point influences only a tiny neighbourhood; the decision function becomes a sum of narrow bumps that can fit any labelling, and with large $C$ it overfits. Small $\gamma$ makes the kernel nearly constant over the data, and the model approaches a low-degree polynomial or linear classifier. $\gamma$ and $C$ are tuned jointly, on a logarithmic grid, after standardizing features (the kernel depends on raw distances).
+
+The Laplacian kernel $e^{-\gamma\Vert x-z\Vert_1}$, the Matérn family (Chapter 55), string kernels counting shared substrings, and graph kernels counting shared walks or subtree patterns (Chapter 49) extend the idea to other structures.
+
+### Valid kernels
+
+A function $k$ is a valid (positive semidefinite, or Mercer) kernel if and only if, for every finite set of points, the Gram matrix $K_{ij}=k(x_i,x_j)$ is symmetric positive semidefinite. If $k(x,z)=\langle\phi(x),\phi(z)\rangle$ for feature vectors $\phi(x)$ and $\phi(z)$, let $c_i$ weight the feature of example $x_i$. Expanding the squared norm of their weighted sum gives $c^\top Kc=\lVert\sum_i c_i\phi(x_i)\rVert^2\ge0$. This is precisely positive semidefiniteness, which means the quadratic form is nonnegative for every coefficient vector $c$.
+
+For the converse, begin with finite formal sums of symbols $e_x$, one for each input $x$. Define the pairing of two symbols as $\langle e_x,e_z\rangle=k(x,z)$ and extend by bilinearity. The Gram condition gives nonnegative squared length for every finite sum. If a sum $u$ has length zero, then its pairing with every sum $v$ is zero: otherwise the squared length of $v+tu$ could become negative for a real number $t$ of sufficiently large magnitude and opposite sign. Identify sums that differ by a zero-length element, then complete the resulting inner-product space so Cauchy sequences have limits. Taking the feature $\phi(x)$ to be the class of $e_x$ now realizes the desired kernel. A function that is not PSD, such as the sigmoid "kernel" $\tanh(ax^\top z+c)$ for most parameter values, can make the dual nonconvex.
+
+Valid kernels can be built from others. If $k_1,k_2$ are kernels, so are $ck_1$ for $c\ge0$, $k_1+k_2$, $k_1k_2$ (the Schur product theorem: the elementwise product of PSD matrices is PSD), $f(x)k_1(x,z)f(z)$ for any function $f$, $\exp(k_1)$ (a limit of polynomials with nonnegative coefficients), and $k_1(\psi(x),\psi(z))$ for any map $\psi$. The RBF kernel follows: $e^{-\gamma\Vert x-z\Vert^2}=e^{-\gamma\Vert x\Vert^2}e^{2\gamma x^\top z}e^{-\gamma\Vert z\Vert^2}$, an exponential of a linear kernel wrapped by $f(x)=e^{-\gamma\Vert x\Vert^2}$.
+
+### Reproducing kernel Hilbert spaces and the representer theorem
+
+A PSD kernel defines a Hilbert space $\mathcal{H}_k$ of functions, the closure of finite combinations $\sum_i\beta_ik(x_i,\cdot)$, with inner product $\langle k(x,\cdot),k(z,\cdot)\rangle=k(x,z)$. Its defining reproducing property is $f(x)=\langle f,k(x,\cdot)\rangle$ for all $f\in\mathcal{H}_k$: evaluating a function is an inner product. The norm $\Vert f\Vert_{\mathcal{H}}$ measures smoothness relative to the kernel; for the RBF kernel, functions with high-frequency content have large norm.
+
+**Representer theorem.** For any loss $\ell$ and strictly increasing regularizer, every minimizer of $\sum_i\ell(y_i,f(x_i))+\lambda\Vert f\Vert_{\mathcal{H}}^2$ over $\mathcal{H}_k$ has the form $f(x)=\sum_{i=1}^N\beta_ik(x_i,x)$.
+
+*Proof.* Decompose any $f=f_\parallel+f_\perp$, where $f_\parallel$ lies in the span of $\lbrace k(x_i,\cdot)\rbrace$ and $f_\perp$ is orthogonal to it. By the reproducing property, $f(x_i)=\langle f_\parallel+f_\perp,k(x_i,\cdot)\rangle=f_\parallel(x_i)$, so the loss depends only on $f_\parallel$. Meanwhile $\Vert f\Vert^2=\Vert f_\parallel\Vert^2+\Vert f_\perp\Vert^2$, so any nonzero $f_\perp$ increases the penalty without changing the loss. The minimizer therefore has $f_\perp=0$. $\square$
+
+An optimization over an infinite-dimensional function space reduces to $N$ coefficients. The SVM dual, kernel ridge regression, Gaussian-process posterior means (Chapter 55), and kernel PCA (Chapter 10) are all consequences.
+
+### Kernel ridge regression
+
+Minimizing $\Vert y-f\Vert^2+\lambda\Vert f\Vert_{\mathcal{H}}^2$ with $f=\sum_i\beta_ik(x_i,\cdot)$ gives $\Vert y-K\beta\Vert^2+\lambda\beta^\top K\beta$, whose minimizer satisfies $K\big((K+\lambda I)\beta-y\big)=0$, so
+
+$$
+\beta=(K+\lambda I)^{-1}y,\qquad f(x)=k(x)^\top(K+\lambda I)^{-1}y,
+$$
+
+with $k(x)_i=k(x_i,x)$. With a linear kernel this is ridge regression in its dual form, $X^\top(XX^\top+\lambda I)^{-1}y$ (the Woodbury identity of Chapter 1). Training costs $O(N^3)$ time and $O(N^2)$ memory, and the formula is identical to the Gaussian-process posterior mean with noise variance $\lambda$.
+
+### Scaling kernels: Nyström and random features
+
+The $N\times N$ kernel matrix is the bottleneck. The Nyström method samples $m\ll N$ landmark points and approximates $K\approx K_{Nm}K_{mm}^{-1}K_{mN}$, a rank-$m$ approximation that reduces the cost to $O(Nm^2)$.
+
+Random Fourier features (Rahimi and Recht, 2007) approximate shift-invariant kernels explicitly. Bochner's theorem states that a continuous shift-invariant kernel $k(x-z)$ is PSD if and only if it is the Fourier transform of a nonnegative measure $p(\omega)$: $k(x-z)=\mathbb{E}_{\omega\sim p}[\cos(\omega^\top(x-z))]$. For the RBF kernel, $p$ is Gaussian, $\omega\sim\mathcal{N}(0,2\gamma I)$. Using $\cos(a-b)=\mathbb{E}_c[2\cos(a+c)\cos(b+c)]$ with $c$ uniform on $[0,2\pi]$, define
+
+$$
+z(x)=\sqrt{\tfrac{2}{D}}\big(\cos(\omega_1^\top x+c_1),\ldots,\cos(\omega_D^\top x+c_D)\big),
+$$
+
+so that $z(x)^\top z(x')$ is an unbiased Monte Carlo estimate of $k(x,x')$ with error $O(1/\sqrt D)$. A linear model on $z(x)$ approximates the kernel machine at cost $O(ND)$. The same idea of random features connects kernels to wide neural networks: a two-layer network with random, fixed first-layer weights is a random-feature model, and infinitely wide networks trained by gradient descent behave like kernel methods with the neural tangent kernel (Chapter 12).
+
+## Nearest-neighbour methods
+
+### The algorithm and its parameters
+
+$k$-nearest neighbours stores the training set and predicts for a query $x$ by majority vote (classification) or averaging (regression) over the $k$ training points closest to $x$. "Training" is storing the data, $O(1)$ beyond memory; a brute-force prediction costs $O(Nd)$. The method has no parameters to fit, only choices.
+
+**$k$.** With $k=1$, the classifier has zero training error and a jagged boundary that follows every noisy point, low bias and high variance. Larger $k$ averages over more neighbours, smoothing the boundary and reducing variance at the cost of bias; $k=N$ predicts the majority class everywhere. Choose $k$ by cross-validation; odd values avoid ties in binary problems.
+
+**Distance.** Euclidean distance is the default; Manhattan ($\ell_1$) is less dominated by single large differences; Minkowski $\ell_p$ interpolates; cosine distance suits text and embeddings, where direction matters more than norm; Mahalanobis distance $\sqrt{(x-z)^\top\Sigma^{-1}(x-z)}$ accounts for correlation and scale, and metric learning learns such a $\Sigma$. Learned embeddings followed by nearest-neighbour search are the backbone of modern retrieval (Chapter 34).
+
+**Scaling.** Distances add contributions of all features, so a feature with a large numeric range dominates. Income in dollars (range $10^5$) swamps age in years (range $10^2$) unless both are standardized. Irrelevant features add noise to every distance, so feature selection matters more for kNN than for methods that learn weights.
+
+**Weighting.** Weighting neighbours by $1/\mathrm{distance}$ or a kernel $k(x,x_i)$ gives closer neighbours more influence. Kernel-weighted averaging over all points is Nadaraya-Watson regression.
+
+### What nearest neighbours can achieve
+
+Cover and Hart (1967) proved that as $N\to\infty$, the error rate of the 1-nearest-neighbour classifier is at most twice the Bayes error rate $R^\ast$ (more precisely at most $R^\ast(2-\frac{K}{K-1}R^\ast)$ for $K$ classes). The intuition: with infinite data the nearest neighbour sits essentially at the query point, so its label is an independent draw from the same conditional distribution; predicting with one random draw errs with probability $\sum_kp_k(1-p_k)$, which is at most $2(1-\max_kp_k)$. If $k\to\infty$ and $k/N\to0$, $k$-NN is universally consistent: its error converges to the Bayes error for any distribution. These are asymptotic statements; the rate at which they are approached degrades badly with dimension.
+
+### The curse of dimensionality
+
+**Neighbourhoods are not local.** For data uniform in the unit cube $[0,1]^d$, a sub-cube containing a fraction $r$ of the data must have side length $r^{1/d}$. To capture 1% of the data, the side is $0.01^{1/d}$: 0.1 in two dimensions, but $0.01^{1/10}\approx0.63$ in ten and $0.01^{1/100}\approx0.955$ in a hundred. A "neighbourhood" holding 1% of the data spans most of the range of every coordinate. Equivalently, holding the neighbourhood size fixed, the number of samples needed to keep it populated grows exponentially in $d$.
+
+**Volume concentrates near the surface.** The fraction of a ball's volume within a thin shell of relative width $\epsilon$ at its surface is $1-(1-\epsilon)^d$, which tends to 1: in 100 dimensions, 99.4% of the volume lies within 5% of the surface. Points sampled uniformly are almost all near the boundary.
+
+**Distances concentrate.** For $x,z$ with independent coordinates of variance $\sigma^2$, $\Vert x-z\Vert^2=\sum_j(x_j-z_j)^2$ is a sum of $d$ independent terms with mean $2\sigma^2$, so its mean is $2d\sigma^2$, and its standard deviation grows only like $\sqrt d$. The relative spread of distances therefore shrinks like $1/\sqrt d$, and the ratio of the farthest to the nearest neighbour distance approaches 1. When all points are nearly equidistant, "nearest" carries little information.
+
+Nearest neighbours nevertheless work well on real high-dimensional data when the data lie near a low-dimensional manifold, so the intrinsic dimension, not the ambient one, governs the difficulty, and when the representation makes semantically similar items close, which is what learned embeddings provide.
+
+### Fast search
+
+Brute-force search costs $O(Nd)$ per query. KD-trees partition space with axis-aligned splits and give logarithmic query times in low dimensions, degrading to brute force beyond roughly 20 dimensions; ball trees behave somewhat better. For high-dimensional embeddings, approximate nearest-neighbour methods trade a small loss in recall for orders-of-magnitude speedups: locality-sensitive hashing (random projections whose collision probability increases with similarity), graph-based indices such as HNSW (navigable small-world graphs searched greedily), inverted-file clustering, and product quantization, which compresses vectors into short codes and computes distances by table lookup. Chapter 34 develops these for retrieval.
+
+## Naive Bayes
+
+### The model
+
+A generative classifier models $p(y)$ and $p(x\mid y)$ and predicts with Bayes' theorem, $p(y\mid x)\propto p(y)p(x\mid y)$. With $d$ features, modelling $p(x\mid y)$ in full is hopeless: $d$ binary features already have $2^d$ joint configurations per class. Naive Bayes assumes the features are conditionally independent given the class,
+
+$$
+p(x\mid y)=\prod_{j=1}^dp(x_j\mid y),
+$$
+
+reducing the problem to $d$ one-dimensional estimates per class. Prediction, in log space to avoid underflow, is
+
+$$
+\hat y=\arg\max_k\Big[\log p(y=k)+\sum_j\log p(x_j\mid y=k)\Big].
+$$
+
+Training is counting, one pass over the data, $O(Nd)$; prediction is $O(Kd)$.
+
+### Variants
+
+**Gaussian naive Bayes** models each continuous feature as $\mathcal{N}(\mu_{jk},\sigma_{jk}^2)$ within class $k$, fitted by per-class means and variances. It is quadratic discriminant analysis with diagonal covariances. If the variances are shared across classes, the decision boundary is linear.
+
+**Multinomial naive Bayes** models a document as a bag of word counts drawn from a class-specific categorical distribution over the vocabulary: $p(x\mid y=k)\propto\prod_j\theta_{kj}^{x_j}$, with $x_j$ the count of word $j$. The maximum-likelihood estimate of $\theta_{kj}$ is the fraction of all word tokens in class-$k$ documents that are word $j$.
+
+**Bernoulli naive Bayes** models presence or absence of each word, so absent words also contribute evidence through $\log(1-\theta_{kj})$. It suits short texts.
+
+### Smoothing
+
+If a word never appears in training documents of class $k$, its maximum-likelihood probability is zero, and one occurrence of that word at test time sets $p(x\mid y=k)=0$, vetoing class $k$ regardless of all other evidence. Additive (Laplace) smoothing adds a pseudo-count $\alpha$ to every count:
+
+$$
+\hat\theta_{kj}=\frac{n_{kj}+\alpha}{n_k+\alpha V},
+$$
+
+where $n_{kj}$ is the count of word $j$ in class $k$, $n_k$ the total count in class $k$, and $V$ the vocabulary size. With $\alpha=1$ this is Laplace's rule. It is exactly the posterior mean under a symmetric Dirichlet($\alpha+1$) prior, or the MAP estimate under Dirichlet($\alpha+1$), which ties smoothing to the conjugate updates of Chapter 4. The same zero-frequency problem, and the same remedy, appear in n-gram language models (Chapter 33).
+
+### Naive Bayes is a linear classifier
+
+For multinomial naive Bayes with two classes,
+
+$$
+\log\frac{p(y=1\mid x)}{p(y=0\mid x)}=\log\frac{\pi_1}{\pi_0}+\sum_jx_j\log\frac{\theta_{1j}}{\theta_{0j}},
+$$
+
+linear in the counts $x_j$. Bernoulli and shared-variance Gaussian naive Bayes are also linear. Naive Bayes and logistic regression therefore share a hypothesis class; they differ in how the weights are fitted. Naive Bayes sets each weight from one feature's class-conditional statistics independently; logistic regression fits all weights jointly to maximize the conditional likelihood, accounting for correlations between features.
+
+### Why it works despite a false assumption
+
+Words in a document are not conditionally independent given the topic: "San" and "Francisco" co-occur. Correlated features are double-counted, so naive Bayes' posterior probabilities are typically pushed toward 0 and 1 and are poorly calibrated. Classification, however, needs only the correct argmax, which can survive large errors in the probabilities as long as the ranking of classes is preserved (Domingos and Pazzani, 1997). Naive Bayes also has very low variance, because each parameter is estimated from simple counts, so with little data it often beats logistic regression, which needs more data to estimate its jointly fitted weights reliably (Ng and Jordan, 2001). As data grow, logistic regression's lower asymptotic error usually wins. Naive Bayes remains a strong baseline for text classification and spam filtering, and a useful first model whenever data are scarce and features many.
+
+### Generative versus discriminative, summarized
+
+| | Naive Bayes / LDA (generative) | Logistic regression (discriminative) | Linear SVM |
+|---|---|---|---|
+| Models | $p(x\mid y)p(y)$ | $p(y\mid x)$ | a separating hyperplane |
+| Fit by | counting / moment estimates | convex optimization of conditional likelihood | convex optimization of hinge loss |
+| Small data | low variance, often better | needs more data | depends on margin |
+| Asymptotic error | biased if assumptions fail | lower when the boundary is linear | similar to logistic |
+| Probabilities | often poorly calibrated | usually reasonable | none without calibration |
+| Missing features | handled by marginalizing | requires imputation | requires imputation |
+
+## Learning theory of kernels, surrogate losses and local methods
+
+The chapter proves the representer theorem and states Cover and Hart's bound, Bochner's theorem and the curse of dimensionality. An expert follow-up asks what controls how fast a kernel method learns, how many random features are enough, why minimising the hinge loss gives a good classifier but not a probability, why the nearest-neighbour bound holds, and at what rate local methods learn in $d$ dimensions. This section answers each with its assumptions and a laboratory.
+
+### Mercer's theorem, eigenvalue decay and effective dimension
+
+Let $k$ be a continuous positive-semidefinite kernel on a compact set with a probability measure $\rho$. The integral operator $(T_kf)(x)=\int k(x,z)f(z)\thinspace d\rho(z)$ is compact, self-adjoint and positive, so it has eigenvalues $\mu_1\ge\mu_2\ge\cdots\ge0$ and orthonormal eigenfunctions $e_i$ in $L^2(\rho)$. **Mercer's theorem** states that $k(x,z)=\sum_i\mu_ie_i(x)e_i(z)$, with uniform convergence (cited from knowledge). The feature map is therefore $\phi(x)=(\sqrt{\mu_i}e_i(x))_i$, and the RKHS consists of the functions $f=\sum_ia_ie_i$ with $\Vert f\Vert_{\mathcal H}^2=\sum_ia_i^2/\mu_i<\infty$: a function is cheap in RKHS norm when it lives on the leading eigenfunctions. The eigenvalues of the normalised Gram matrix $K/n$ estimate the $\mu_i$.
+
+The decay of $\mu_i$ is the kernel's inductive bias. Smooth kernels such as the Gaussian RBF have eigenvalues that decay faster than any polynomial (exponentially for smooth input densities), so their RKHS contains only very smooth functions. The Laplace kernel $e^{-\gamma|x-z|}$ in one dimension, a Matérn kernel of smoothness $\tfrac12$, has $\mu_i\asymp i^{-2}$, and its RKHS is a Sobolev space of once-differentiable functions. The quantity that governs learning is the **effective dimension**
+
+$$
+d(\lambda)=\sum_i\frac{\mu_i}{\mu_i+\lambda},
+$$
+
+the trace of the kernel ridge smoother $K(K+n\lambda I)^{-1}$ in population form: eigen-directions with $\mu_i\gg\lambda$ count as one parameter each, those with $\mu_i\ll\lambda$ are suppressed. For kernel ridge regression with noise variance $\sigma^2$, the variance of the estimator is of order $\sigma^2d(\lambda)/n$ and the squared bias is at most $\lambda\Vert f^\ast\Vert_{\mathcal H}^2$. With polynomial decay $\mu_i\asymp i^{-b}$, $d(\lambda)\asymp\lambda^{-1/b}$, and balancing the two terms gives the rate $n^{-b/(b+1)}$, which is minimax optimal for the corresponding smoothness class (Caponnetto and De Vito 2007, cited from knowledge). The same quantity sets how many Nyström landmarks or random features suffice: of order $d(\lambda)$ up to logarithmic factors, not $n$ (Rudi, Camoriano and Rosasco 2015; Rudi and Rosasco 2017; cited from knowledge). For neural networks in the kernel regime (Chapter 12), the NTK's eigenvalue decay plays the same role and explains the spectral bias toward low-frequency functions.
+
+```python
+import numpy as np, math
+from threadpoolctl import threadpool_limits
+
+# Kernel spectra: smoothness of the kernel sets eigenvalue decay and the effective dimension.
+def kr_spectra(seed=801, n=800):
+    g = np.random.default_rng(seed)
+    x = np.sort(g.uniform(0, 1, n)); D = np.abs(x[:, None] - x[None, :])
+    for name, K in (('RBF (gamma=10)', np.exp(-10 * D**2)), ('Laplace (gamma=10)', np.exp(-10 * D))):
+        mu = np.clip(np.linalg.eigvalsh(K / n)[::-1], 0, None)
+        dl = {lam: (mu / (mu + lam)).sum() for lam in (1e-2, 1e-3, 1e-4)}
+        print(f'{name:18s}: eigenvalues 1,5,20,80: ' + ', '.join(f'{mu[i]:.1e}' for i in (0, 4, 19, 79)) +
+              '; effective dimension at lambda=1e-2,1e-3,1e-4: ' + ', '.join(f'{v:.1f}' for v in dl.values()))
+with threadpool_limits(4):
+    kr_spectra()
+```
+
+On 800 uniform points in $[0,1]$, the RBF Gram spectrum with $\gamma=10$ falls from $4.8\times10^{-1}$ (first eigenvalue) to $1.5\times10^{-2}$ (fifth) to rounding level by the twentieth, while the Laplace kernel with the same $\gamma$ still has $5.6\times10^{-3}$ at the twentieth and $3.2\times10^{-4}$ at the eightieth. The effective dimensions at $\lambda=10^{-2}$, $10^{-3}$ and $10^{-4}$ are 4.7, 6.3 and 7.6 for the RBF kernel and 21.8, 67.7 and 193.4 for the Laplace kernel, which grows roughly as $\lambda^{-1/2}$, as $\mu_i\asymp i^{-2}$ predicts.
+
+### How many random features are enough
+
+Random Fourier features estimate $k(x,y)$ by $z(x)^\top z(y)=\frac2D\sum_{j=1}^D\cos(\omega_j^\top x+b_j)\cos(\omega_j^\top y+b_j)$. Each term is $\cos(\omega^\top\Delta)+\cos(\omega^\top(x+y)+2b)$ with $\Delta=x-y$, and the second part has mean zero because $b$ is uniform, so the estimate is unbiased. Its variance per feature is
+
+$$
+\mathrm{Var}=\mathbb E\cos^2(\omega^\top\Delta)+\tfrac12-k(\Delta)^2=1+\tfrac12k(2\Delta)-k(\Delta)^2,
+$$
+
+using $\cos^2a=\tfrac12(1+\cos2a)$, so the estimate's standard deviation is $\sqrt{(1+\frac12k(2\Delta)-k(\Delta)^2)/D}$. Pointwise error therefore falls as $D^{-1/2}$. Rahimi and Recht (2007, cited from knowledge) prove the uniform version: over a compact set of diameter $R$ in $\mathbb R^d$, $\sup_{x,y}|z(x)^\top z(y)-k(x,y)|\le\epsilon$ with high probability once $D$ is of order $(d/\epsilon^2)\log(\sigma_pR/\epsilon)$, where $\sigma_p^2$ is the second moment of the spectral measure. Uniform kernel accuracy is a demanding target; for learning, what matters is the error of the fitted predictor, and the effective-dimension result above shows that $D$ of order $d(\lambda)\log$ features already give the full-kernel statistical rate. The variance formula also explains a practical choice: the paired features $(\cos\omega^\top x,\sin\omega^\top x)$ without random phase have lower variance per feature than the random-phase version, which is why implementations use them.
+
+```python
+# Random Fourier features: unbiased with the predicted variance; error falls as 1/sqrt(D).
+def kr_rff(seed=802, d=5, gamma=0.5):
+    g = np.random.default_rng(seed)
+    x, y = g.standard_normal(d) * 0.6, g.standard_normal(d) * 0.6
+    k = lambda v: math.exp(-gamma * v @ v); delta = x - y
+    var1 = 1 + 0.5 * k(2 * delta) - k(delta) ** 2               # per-feature variance of 2 cos(w.x+b) cos(w.y+b)
+    for D in (10, 100, 1000):
+        est = []
+        for r in range(4000 if D == 1000 else 20000):
+            w = g.normal(0, math.sqrt(2 * gamma), (D, d)); b = g.uniform(0, 2 * math.pi, D)
+            est.append(2 / D * np.sum(np.cos(w @ x + b) * np.cos(w @ y + b)))
+        est = np.array(est)
+        print(f'D={D:4d}: mean {est.mean():.4f} (k={k(delta):.4f}), sd {est.std():.4f}, predicted sd {math.sqrt(var1/D):.4f}')
+kr_rff()
+```
+
+For a Gaussian kernel value of 0.1302 between two points in five dimensions, the random-feature estimate has mean 0.1292, 0.1311 and 0.1301 at $D=10$, 100 and 1,000, with standard deviations 0.3109, 0.0992 and 0.0320 against the predicted 0.3136, 0.0992 and 0.0314.
+
+### Surrogate losses and classification calibration
+
+Classification minimises the 0–1 risk, which is not convex; SVMs, logistic regression and boosting minimise convex surrogates $\varphi(yf(x))$ of the margin. When does that give a good classifier? Condition on $x$ with $\eta=P(y=1\mid x)$; the conditional surrogate risk of a score $f$ is $\eta\varphi(f)+(1-\eta)\varphi(-f)$. The surrogate is **classification-calibrated** if, for every $\eta\ne\tfrac12$, its minimiser has the sign of $2\eta-1$, with a strict gap to scores of the wrong sign. **Theorem (Bartlett, Jordan and McAuliffe 2006, cited from knowledge).** A convex $\varphi$ is classification-calibrated if and only if it is differentiable at 0 with $\varphi'(0)<0$. Moreover there is a convex, increasing $\psi$ with $\psi(0)=0$ such that, for every $f$,
+
+$$
+\psi\big(R(f)-R^\ast\big)\le R_\varphi(f)-R_\varphi^\ast,
+$$
+
+so driving the surrogate excess risk to zero drives the classification excess risk to zero. For the hinge loss $\psi(\theta)=|\theta|$, for the exponential loss $\psi(\theta)=1-\sqrt{1-\theta^2}$, and for the logistic loss $\psi$ behaves like $\theta^2/2$ near zero, so a surrogate excess of $\epsilon$ guarantees a classification excess of $O(\epsilon)$ for the hinge but only $O(\sqrt\epsilon)$ for the logistic loss.
+
+The pointwise minimisers explain what the scores mean. For the logistic loss the minimiser is the log-odds $\log(\eta/(1-\eta))$, for the exponential loss half of it, and for the squared hinge $2\eta-1$: these losses are **proper** in the sense of Chapter 11, and the score can be mapped back to a probability. For the hinge loss the minimiser is $\mathrm{sign}(2\eta-1)$, the same score $\pm1$ for $\eta=0.6$ and $\eta=0.99$: the hinge is calibrated for classification but discards the information needed for probabilities, which is why SVM scores need Platt scaling or isotonic regression (Chapter 11) and why the SVM is efficient as a classifier (it spends no capacity estimating $\eta$ away from $\tfrac12$). For multiclass problems calibration is subtler: some natural multiclass hinge losses are not calibrated, while the softmax cross-entropy is (Tewari and Bartlett 2007, cited from knowledge).
+
+```python
+# Surrogate losses: the pointwise minimiser of the conditional risk for each loss.
+def kr_surrogates():
+    from scipy.optimize import minimize_scalar
+    losses = {'hinge': lambda m: max(0.0, 1 - m), 'logistic': lambda m: math.log1p(math.exp(-m)),
+              'exponential': lambda m: math.exp(-m), 'squared hinge': lambda m: max(0.0, 1 - m) ** 2}
+    for eta in (0.6, 0.75, 0.9):
+        row = []
+        for name, phi in losses.items():
+            res = minimize_scalar(lambda f: eta * phi(f) + (1 - eta) * phi(-f), bounds=(-10, 10), method='bounded',
+                                  options={'xatol': 1e-10})
+            row.append(f'{name} {res.x:+.4f}')
+        print(f'eta={eta}: ' + ', '.join(row) + f'; logit {math.log(eta/(1-eta)):+.4f}, half-logit {0.5*math.log(eta/(1-eta)):+.4f}, 2eta-1 {2*eta-1:+.4f}')
+kr_surrogates()
+```
+
+Numerically minimising the conditional risk confirms the minimisers: at $\eta=0.6$, 0.75 and 0.9 the hinge loss gives $+1$ each time, the logistic loss gives $+0.4055$, $+1.0986$ and $+2.1972$ (the log-odds), the exponential loss half of those values, and the squared hinge $2\eta-1$ ($+0.2$, $+0.5$, $+0.8$).
+
+### Why nearest neighbours work, and how fast
+
+**Cover–Hart, binary case, with proof.** Let $\eta(x)$ be continuous and the feature distribution have compact support. As $n\to\infty$ the nearest neighbour $x_{(1)}$ of a query $x$ converges to $x$ almost surely, and the labels of the query and of its neighbour become independent Bernoulli($\eta(x)$) draws. The 1-NN classifier errs when they differ, which happens with probability $2\eta(x)(1-\eta(x))$, so the asymptotic risk is $R_{1\mathrm{NN}}=\mathbb E[2\eta(1-\eta)]$. Write $r(x)=\min(\eta(x),1-\eta(x))$, the conditional Bayes risk, so $R^\ast=\mathbb Er$ and $2\eta(1-\eta)=2r(1-r)$. Then
+
+$$
+R_{1\mathrm{NN}}=2\thinspace\mathbb E[r(1-r)]=2\big(R^\ast-\mathbb Er^2\big)\le2\big(R^\ast-(R^\ast)^2\big)=2R^\ast(1-R^\ast),
+$$
+
+using Jensen's inequality $\mathbb Er^2\ge(\mathbb Er)^2$. $\square$ The bound is tight when $r$ is constant, and it shows both the strength and the limit of 1-NN: it is never worse than twice the Bayes risk, but it is not consistent, because a single neighbour's label is noisy. **Stone's theorem** (1977, cited from knowledge) repairs that: $k$-NN with $k\to\infty$ and $k/n\to0$ is universally consistent, its risk converging to $R^\ast$ for every distribution, with no assumption on $\eta$.
+
+Consistency says nothing about speed. For regression with a Lipschitz target in $d$ dimensions, a $k$-NN estimate has squared bias of order $(k/n)^{2/d}$ (the squared radius of a ball holding $k$ points) and variance $\sigma^2/k$; choosing $k\asymp n^{2/(d+2)}$ balances them and gives mean squared error $n^{-2/(d+2)}$, which is the minimax rate for Lipschitz functions (Stone 1982; Györfi et al. 2002; cited from knowledge). The exponent is the curse of dimensionality in its quantitative form: to halve the error in $d=1$ takes about 2.8 times more data, in $d=8$ about 32 times, in $d=100$ about $2^{51}$ times. Methods escape it only by assuming more: smoothness of higher order (kernel methods with rates $n^{-b/(b+1)}$ set by the spectrum), low intrinsic dimension (where $d$ in the exponent is the manifold dimension, which is why nearest neighbours on learned embeddings work), or structure such as additivity or sparsity.
+
+```python
+# 1-NN error against the Cover-Hart limit, and kNN regression rates in 1 and 8 dimensions.
+from scipy.spatial import cKDTree
+def kr_knn(seed=803):
+    g = np.random.default_rng(seed)
+    eta = lambda x: 0.5 + 0.4 * np.sin(3 * x[:, 0])             # P(y=1|x) on [0,1]^2
+    Xt = g.uniform(0, 1, (200000, 2)); et = eta(Xt)
+    bayes = np.mean(np.minimum(et, 1 - et)); limit = np.mean(2 * et * (1 - et))
+    for n in (100, 1000, 10000, 100000):
+        X = g.uniform(0, 1, (n, 2)); y = g.uniform(size=n) < eta(X)
+        yt = g.uniform(size=len(Xt)) < et
+        _, idx = cKDTree(X).query(Xt[:50000])
+        print(f'1-NN, n={n:6d}: error {np.mean(y[idx] != yt[:50000]):.4f}; '
+              f'limit E[2 eta(1-eta)] {limit:.4f}; Bayes {bayes:.4f}; Cover-Hart bound 2R*(1-R*) {2*bayes*(1-bayes):.4f}')
+    for d in (1, 8):
+        f = lambda x: np.sin(2 * x.sum(1) / math.sqrt(d))
+        errs = []
+        for n in (1000, 8000, 64000):
+            X = g.uniform(0, 1, (n, d)); y = f(X) + 0.3 * g.standard_normal(n)
+            Q = g.uniform(0, 1, (4000, d)); k = max(1, int(round(n ** (2 / (d + 2)))))
+            _, idx = cKDTree(X).query(Q, k=k)
+            pred = y[idx].mean(1) if k > 1 else y[idx]
+            errs.append(np.mean((pred - f(Q)) ** 2))
+        slope = math.log(errs[2] / errs[0]) / math.log(64)
+        print(f'kNN regression, d={d}: MSE at n=1000,8000,64000: ' + ', '.join(f'{e:.5f}' for e in errs) +
+              f'; fitted exponent {slope:.3f} (theory -2/(d+2) = {-2/(d+2):.3f})')
+kr_knn()
+```
+
+With $\eta(x)=0.5+0.4\sin(3x_1)$ on $[0,1]^2$, the Bayes risk is 0.2348, the asymptotic 1-NN risk $\mathbb E[2\eta(1-\eta)]$ is 0.3326, and the Cover–Hart bound is 0.3593. The measured 1-NN error is 0.3108 at $n=100$ and 0.3341, 0.3374 and 0.3330 at $n=10^3$, $10^4$ and $10^5$: it converges to $\mathbb E[2\eta(1-\eta)]$, not to the Bayes risk. For $k$-NN regression with $k=n^{2/(d+2)}$, the mean squared error falls from 0.00141 to 0.00005 between $n=1000$ and 64,000 in one dimension (fitted exponent $-0.791$) but only from 0.04700 to 0.01505 in eight dimensions (exponent $-0.274$); both are a little steeper than the worst-case exponents $-0.667$ and $-0.200$, because this target is smoother than merely Lipschitz.
+
+**Exercise 8.T1.** Two kernels give the same training error; one has effective dimension 15 at the chosen $\lambda$ and the other 400, with $n=2000$. Which do you expect to generalise better, and what assumption does that rely on? **Solution.** The variance term $\sigma^2d(\lambda)/n$ is about 27 times smaller for the first, so it should generalise better if both fit the target comparably, that is, if the target has a small RKHS norm for the first kernel. If the target is rough relative to the smoother kernel, its bias term dominates and the comparison can reverse.
+
+**Exercise 8.T2.** A team trains an SVM and reports "probabilities" by passing the decision values through a sigmoid with slope 1. What is wrong, and what is the fix? **Solution.** The hinge loss's conditional minimiser is $\mathrm{sign}(2\eta-1)$, so the decision value is not an estimate of the log-odds and the slope-1 sigmoid has no justification. Fit a calibration map on held-out data (Platt scaling fits slope and intercept by logistic regression on the scores; isotonic regression fits a monotone map), or train with a proper loss such as the logistic loss.
+
+**Exercise 8.T3.** With a million training points, does 1-NN reach the Bayes error? **Solution.** No. Its limit is $\mathbb E[2\eta(1-\eta)]$, which equals the Bayes risk only when $\eta\in\lbrace0,\tfrac12,1\rbrace$ everywhere. Growing $k$ with $n$ ($k\to\infty$, $k/n\to0$) is needed for consistency, and the rate at which the error approaches $R^\ast$ depends on dimension and smoothness.
+
+## Implementation laboratory
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+
+# Linear SVM by stochastic subgradient descent on the hinge loss (Pegasos).
+N = 400
+X = np.vstack([rng.normal([2, 2], 1.0, (N // 2, 2)), rng.normal([-2, -2], 1.0, (N // 2, 2))])
+y = np.r_[np.ones(N // 2), -np.ones(N // 2)]
+Xb = np.column_stack([X, np.ones(N)])          # bias as a feature (penalized here, for brevity)
+lam, w = 0.01, np.zeros(3)
+for t in range(1, 20001):
+    i = rng.integers(N); eta = 1 / (lam * t)
+    margin = y[i] * (w @ Xb[i])
+    w = (1 - eta * lam) * w + (eta * y[i] * Xb[i] if margin < 1 else 0)
+print("train accuracy:", (np.sign(Xb @ w) == y).mean(), " margin width 2/||w||:", 2 / np.linalg.norm(w[:2]))
+
+# Kernel ridge regression with an RBF kernel, and its random-Fourier-feature approximation.
+def rbf(A, B, gamma):
+    d2 = (A**2).sum(1)[:, None] + (B**2).sum(1)[None, :] - 2 * A @ B.T
+    return np.exp(-gamma * d2)
+Xr = rng.uniform(-3, 3, (300, 1)); yr = np.sin(2 * Xr[:, 0]) + 0.1 * rng.standard_normal(300)
+Xt = np.linspace(-3, 3, 200)[:, None]
+gamma, lam = 2.0, 1e-2
+beta = np.linalg.solve(rbf(Xr, Xr, gamma) + lam * np.eye(300), yr)
+pred_exact = rbf(Xt, Xr, gamma) @ beta
+D = 2000
+W = rng.normal(0, np.sqrt(2 * gamma), (1, D)); c = rng.uniform(0, 2 * np.pi, D)
+Z = lambda A: np.sqrt(2 / D) * np.cos(A @ W + c)
+Zr = Z(Xr)
+wf = np.linalg.solve(Zr.T @ Zr + lam * np.eye(D), Zr.T @ yr)
+pred_rff = Z(Xt) @ wf
+print("max |exact - RFF| =", np.abs(pred_exact - pred_rff).max(),
+      " kernel approx error =", np.abs(Zr[:5] @ Zr[:5].T - rbf(Xr[:5], Xr[:5], gamma)).max())
+
+# Distance concentration: relative spread of distances shrinks like 1/sqrt(d).
+for d in [2, 10, 100, 1000]:
+    P = rng.random((500, d)); q = rng.random(d)
+    dist = np.linalg.norm(P - q, axis=1)
+    print(d, round(dist.std() / dist.mean(), 4), round(dist.max() / dist.min(), 3))
+
+# Multinomial naive Bayes with Laplace smoothing on toy count data.
+V = 6
+docs = np.array([[3, 0, 1, 0, 0, 0], [2, 1, 0, 0, 0, 0], [0, 0, 0, 2, 3, 1], [0, 1, 0, 3, 1, 2]])
+labels = np.array([0, 0, 1, 1]); alpha = 1.0
+log_prior = np.log(np.bincount(labels) / len(labels))
+counts = np.array([docs[labels == k].sum(0) for k in range(2)])
+log_theta = np.log((counts + alpha) / (counts.sum(1, keepdims=True) + alpha * V))
+test = np.array([1, 0, 0, 0, 0, 1])           # contains word 5, never seen in class 0
+scores = log_prior + test @ log_theta.T
+print("class scores:", scores, "-> predicted", scores.argmax())
+```
+
+## Interview questions with model answers
+
+**"Derive the SVM dual and explain support vectors."** Form the Lagrangian with $\alpha_i\ge0$, set derivatives in $w$ and $b$ to zero to get $w=\sum_i\alpha_iy_ix_i$ and $\sum_i\alpha_iy_i=0$, substitute, and obtain a quadratic program in $\alpha$ involving only inner products. Complementary slackness forces $\alpha_i=0$ for points beyond the margin, so the solution depends only on the support vectors on or inside it.
+
+**"What does $C$ do?"** It weighs margin violations against margin width. Large $C$ fits the training data tightly with a narrow margin (high variance); small $C$ allows violations for a wider margin (more bias). In the hinge-loss form it is an inverse regularization strength.
+
+**"What is the kernel trick, and what makes a function a valid kernel?"** Algorithms that use data only through inner products can replace them with $k(x,z)=\langle\phi(x),\phi(z)\rangle$, working implicitly in a possibly infinite-dimensional feature space. A function is a valid kernel exactly when all its Gram matrices are symmetric PSD.
+
+**"How does $\gamma$ affect an RBF SVM?"** It is an inverse squared length scale. Large $\gamma$ makes each point's influence very local, producing complex boundaries that overfit; small $\gamma$ makes the model nearly linear and underfit.
+
+**"Why does kNN struggle in high dimensions?"** Neighbourhoods containing a fixed fraction of the data span most of each coordinate's range, and pairwise distances concentrate around their mean, so nearest neighbours are barely nearer than random points. It works when data have low intrinsic dimension or when a learned representation makes distances meaningful.
+
+**"Naive Bayes assumes independence, which is false. Why does it work?"** Classification needs only the correct ranking of class scores, which often survives miscalibrated probabilities; its parameter estimates have low variance, so it excels with little data. Its probabilities are overconfident because correlated evidence is double-counted.
+
+## Hard interview questions with worked answers
+
+These questions follow the conventions of Chapter 1's question section. Kernel and SVM questions appear in research-scientist mathematics rounds (reported, for example, in candidate accounts of DeepMind interviews), while nearest neighbours and naive Bayes are standard breadth checks.
+
+**Q1 (math). "Write the soft-margin SVM as a loss plus regularizer, and say what the margin is."** The primal problem $\min_{w,b,\xi}\tfrac12\Vert w\Vert^2+C\sum_i\xi_i$ subject to $y_i(w^\top x_i+b)\ge1-\xi_i$, $\xi_i\ge0$ has, at the optimum, $\xi_i=\max(0,1-y_if(x_i))$. Substituting gives the unconstrained form $\min_{w,b}\sum_i\max(0,1-y_if(x_i))+\tfrac{1}{2C}\Vert w\Vert^2$: hinge loss plus an $\ell_2$ penalty. The geometric margin, the distance from the decision boundary to the hyperplanes $f(x)=\pm1$, is $1/\Vert w\Vert$, so the width between them is $2/\Vert w\Vert$, and minimizing $\Vert w\Vert$ maximizes it. Compared with logistic regression, whose loss $\log(1+e^{-yf})$ is never exactly zero, the hinge loss is zero for points beyond the margin, which is what makes the dual solution sparse: only points on or inside the margin become support vectors. Logistic regression gives calibrated-looking probabilities; the SVM score needs Platt scaling (Q10) to be read as one.
+
+**Q2 (math). "Is the product of two kernels a kernel? Is $\tanh(a\thinspace x^\top y+c)$?"** A function is a valid (positive-semidefinite) kernel when every Gram matrix it produces is positive semidefinite. Sums of kernels are kernels, since sums of PSD matrices are PSD. For products, the Gram matrix is the elementwise (Hadamard) product of two PSD matrices, which is PSD by the Schur product theorem: writing $K_1=\sum_iu_iu_i^\top$ and $K_2=\sum_jv_jv_j^\top$, $K_1\odot K_2=\sum_{i,j}(u_i\odot v_j)(u_i\odot v_j)^\top$. Equivalently, the feature map of the product is the tensor product of the feature maps. Hence polynomials of kernels with non-negative coefficients, and $\exp(k)$, are kernels, which is one way to prove that the RBF kernel is valid. The sigmoid kernel $\tanh(a\thinspace x^\top y+c)$, despite being offered by SVM libraries, is not PSD for all parameter values; for example with $c<0$ its diagonal entries $\tanh(a\Vert x\Vert^2+c)$ are negative for small $\Vert x\Vert$, which is impossible for a PSD matrix. Interviewers like this question because "it is in scikit-learn" is not a proof.
+
+**Q3 (math). "What is the feature space of the RBF kernel?"** In one dimension, $e^{-\gamma(x-y)^2}=e^{-\gamma x^2}e^{-\gamma y^2}e^{2\gamma xy}$, and expanding the last factor, $e^{2\gamma xy}=\sum_{k\ge0}(2\gamma)^kx^ky^k/k!$. So $k(x,y)=\langle\phi(x),\phi(y)\rangle$ with the infinite-dimensional feature map $\phi_k(x)=e^{-\gamma x^2}\sqrt{(2\gamma)^k/k!}\thinspace x^k$, $k=0,1,2,\dots$: a weighted polynomial basis of every degree. The kernel trick lets one fit models in this space without computing the features. The RBF kernel is universal: on a compact domain its feature space can approximate any continuous function. Its bandwidth $\gamma$ controls smoothness: large $\gamma$ makes the Gram matrix close to the identity (every point similar only to itself, overfitting), and small $\gamma$ makes it close to a matrix of ones (underfitting, and ill-conditioning, Chapter 1, Q11).
+
+**Q4 (math). "State the representer theorem and explain why it matters."** For any loss $\ell$ and regularized problem $\min_{f\in\mathcal{H}}\sum_i\ell(y_i,f(x_i))+\lambda\Vert f\Vert_{\mathcal{H}}^2$ over a reproducing-kernel Hilbert space, a minimizer exists of the form $f(x)=\sum_{i=1}^n\alpha_ik(x_i,x)$. The proof decomposes any $f$ into its projection onto the span of $\lbrace k(x_i,\cdot)\rbrace$ plus an orthogonal part; by the reproducing property $f(x_i)=\langle f,k(x_i,\cdot)\rangle$, the orthogonal part does not change any $f(x_i)$, so it does not affect the loss, while it increases the norm. So it must be zero. The consequence is that an optimization over an infinite-dimensional function space becomes one over $n$ coefficients: kernel ridge regression gives $\alpha=(K+\lambda I)^{-1}y$, and the SVM dual is a quadratic program in $\alpha$. The cost is that prediction requires all training points with nonzero $\alpha_i$, and training scales as $O(n^3)$ time and $O(n^2)$ memory, which is the reason for the approximations in Q5.
+
+**Q5 (depth). "Kernel methods are $O(n^3)$. How do you scale them to millions of points?"** Two families of approximations exist. Random Fourier features use Bochner's theorem: a shift-invariant kernel is the Fourier transform of a non-negative measure, so for the RBF kernel $e^{-\Vert x-y\Vert^2/(2\ell^2)}$, sampling $\omega\sim\mathcal{N}(0,\ell^{-2}I)$ and $b\sim\mathrm{Uniform}[0,2\pi]$ gives $\mathbb{E}[2\cos(\omega^\top x+b)\cos(\omega^\top y+b)]=k(x,y)$. With $D$ features $z(x)=\sqrt{2/D}\thinspace\cos(\Omega x+b)$, a linear model on $z$ approximates the kernel model at cost $O(nD^2)$, with approximation error decreasing like $1/\sqrt D$. The Nyström method instead picks $m$ landmark points and approximates $K\approx K_{nm}K_{mm}^{-1}K_{mn}$, which adapts to the data distribution and is usually more accurate for the same rank. Other answers are inducing-point methods for Gaussian processes (Chapter 55) and exact iterative solvers (conjugate gradients with GPU matrix–vector products), which avoid forming the factorization.
+
+**Q6 (math). "What is the asymptotic error of the 1-nearest-neighbour classifier?"** Cover and Hart showed that as $n\to\infty$, the 1-NN error $R_1$ satisfies $R^\ast\le R_1\le R^\ast(2-\tfrac{K}{K-1}R^\ast)\le2R^\ast$, where $R^\ast$ is the Bayes error and $K$ the number of classes. The intuition for two classes: the nearest neighbour of $x$ converges to $x$ itself, so its label is an independent draw from the same conditional distribution $\eta(x)$; the classifier errs when the two draws differ, which has probability $2\eta(1-\eta)$, while the Bayes error at $x$ is $\min(\eta,1-\eta)$, and $2\eta(1-\eta)\le2\min(\eta,1-\eta)$. With $k\to\infty$ neighbours and $k/n\to0$, $k$-NN is consistent, approaching $R^\ast$. The guarantee is asymptotic: the sample size needed grows exponentially with the intrinsic dimension of the data (Q7), which is why nearest-neighbour methods are applied to learned embeddings rather than raw features.
+
+**Q7 (depth). "Explain the curse of dimensionality with two numbers."** First, volume concentrates near the boundary: the fraction of a unit ball in $d$ dimensions within distance $0.01$ of its surface is $1-0.99^d$, which is $10\%$ for $d=10$ and $99.3\%$ for $d=500$. Second, distances concentrate: for points drawn uniformly in a cube, the ratio between the largest and smallest distance from a query to the data approaches one as $d$ grows, because the squared distance is a sum of $d$ independent terms whose relative spread shrinks like $1/\sqrt d$. With 1,000 random points, this ratio is about 50 in two dimensions and about 1.1 in a thousand (laboratory values), so "nearest" carries little information. Neighbourhood methods therefore need either data that lie near a low-dimensional manifold, which is often true for real data, or a learned representation in which distances are meaningful. The same concentration makes cosine similarities of random embeddings cluster near zero (Chapter 1, Q7).
+
+**Q8 (math). "Show that multinomial naive Bayes is a linear classifier."** With word counts $x_w$ and class-conditional word probabilities $\theta_{cw}$, naive Bayes computes $\log p(c\mid x)=\log\pi_c+\sum_wx_w\log\theta_{cw}+\text{const}$. The class score is linear in the counts with weights $\log\theta_{cw}$, so the decision boundary between two classes, $\log(\pi_1/\pi_0)+\sum_wx_w\log(\theta_{1w}/\theta_{0w})=0$, is a hyperplane. It is the same family as logistic regression, but the weights are estimated generatively by counting instead of discriminatively by maximizing the conditional likelihood. A word never seen in class $c$ gets $\theta_{cw}=0$ and a weight of $-\infty$, so a single occurrence vetoes the class; Laplace (add-one) smoothing, $\theta_{cw}=(n_{cw}+1)/(n_c+V)$, prevents this and corresponds to a Dirichlet prior.
+
+**Q9 (stats). "Naive Bayes or logistic regression: which wins with little data, and which with a lot?"** Ng and Jordan (2002) compared the generative-discriminative pair and found that naive Bayes approaches its (higher) asymptotic error with $O(\log d)$ examples, while logistic regression needs $O(d)$ examples to approach its (lower) asymptotic error. So naive Bayes often wins with few examples and logistic regression with many, with a crossover that depends on how badly the independence assumption is violated. The explanation is that naive Bayes estimates each parameter from simple counts with low variance, and its bias comes from the independence assumption; logistic regression has no such bias but higher variance. Correlated features, such as repeated words or bigrams that duplicate unigrams, make naive Bayes double-count evidence, so its probabilities are overconfident even when its ranking is fine. This is a good example of a general rule: a model with the wrong assumptions can still win at small sample sizes.
+
+**Q10 (breadth). "How do you get probabilities from an SVM?"** The SVM score $f(x)$ is a signed distance, not a probability. Platt scaling fits a one-dimensional logistic regression $p(y=1\mid f)=\sigma(af+b)$ on held-out scores, either a validation split or cross-validated predictions, because scores on the training data are biased (the training points are pushed beyond the margin). Isotonic regression is a non-parametric alternative that needs more data. The same procedures calibrate any classifier (Chapter 11). For multiclass SVMs, one-versus-rest or one-versus-one scores are calibrated per pair and combined by pairwise coupling. The interview point is that the SVM optimizes a margin-based surrogate whose minimizer is the sign of $\eta(x)-1/2$, not $\eta(x)$ itself, so probabilities must be learned separately, while logistic loss is a proper scoring rule whose minimizer is $\eta(x)$.
+
+**Q11 (stats). "Can the number of support vectors tell you something about generalization?"** Yes. If a point is not a support vector, removing it from the training set does not change the solution, so it is classified correctly by the leave-one-out model trained without it, and the leave-one-out error is at most the fraction of support vectors, $\#\mathrm{SV}/n$. Taking expectations gives Vapnik's bound: the expected test error of an SVM trained on $n-1$ points is at most the expected fraction of support vectors in a sample of $n$. A model in which most points are support vectors is therefore suspect: either $C$ is small and the margin wide with many violations, or the kernel is poorly matched (for instance, $\gamma$ too large, so every point is its own support vector). In practice the bound is loose, but the fraction of support vectors is a cheap diagnostic, and it also sets the prediction cost.
+
+```python
+# Checks for the interview answers of this section.
+import numpy as np
+from sklearn.svm import SVC
+from sklearn.datasets import make_classification
+from sklearn.model_selection import LeaveOneOut, cross_val_score
+rng = np.random.default_rng(0)
+
+# Q2: Hadamard product of PSD Gram matrices is PSD; tanh kernel can have negative diagonal.
+X = rng.standard_normal((30, 3)); K1 = X @ X.T; K2 = np.exp(-0.5 * ((X[:, None] - X[None]) ** 2).sum(-1))
+print("Q2 min eigenvalue of K1*K2:", np.linalg.eigvalsh(K1 * K2).min())
+Kt = np.tanh(1.0 * X @ X.T - 1.0)
+print("Q2 tanh kernel: min diagonal", Kt.diagonal().min().round(3), " min eigenvalue", np.linalg.eigvalsh(Kt).min().round(3))
+
+# Q3: truncated feature map of the 1-D RBF kernel.
+g = 0.5; x, y = 0.7, -0.4; k = np.arange(30)
+from math import factorial
+phi = lambda t: np.exp(-g * t ** 2) * np.sqrt((2 * g) ** k / np.array([factorial(int(i)) for i in k], float)) * t ** k
+print("Q3 feature-map inner product vs kernel:", phi(x) @ phi(y), np.exp(-g * (x - y) ** 2))
+
+# Q5: random Fourier features approximate the RBF kernel; error ~ 1/sqrt(D).
+Xs = rng.standard_normal((200, 5)); ell = 1.5
+Kexact = np.exp(-((Xs[:, None] - Xs[None]) ** 2).sum(-1) / (2 * ell ** 2))
+for D in (100, 1000, 10000):
+    Om = rng.standard_normal((D, 5)) / ell; b = rng.uniform(0, 2 * np.pi, D); Z = np.sqrt(2 / D) * np.cos(Xs @ Om.T + b)
+    print(f"Q5 D={D:>5}: max |K - ZZ^T| = {np.abs(Kexact - Z @ Z.T).max():.3f}")
+
+# Q6: 1-NN error approaches 2 eta (1 - eta) for a constant eta.
+eta = 0.2; n = 20000; Xn = rng.random((n, 1)); yn = rng.random(n) < eta; Xq = rng.random((5000, 1)); yq = rng.random(5000) < eta
+order = np.argsort(Xn[:, 0]); pos = np.clip(np.searchsorted(Xn[order, 0], Xq[:, 0]), 1, n - 1)
+left, right = order[pos - 1], order[pos]; nn = np.where(np.abs(Xn[left, 0] - Xq[:, 0]) < np.abs(Xn[right, 0] - Xq[:, 0]), left, right)
+print("Q6 1-NN error:", np.mean(yn[nn] != yq), " 2 eta (1-eta) =", 2 * eta * (1 - eta), " Bayes error:", eta)
+
+# Q7: shell volume fraction and distance concentration.
+print("Q7 1 - 0.99^d for d = 10, 500:", round(1 - 0.99 ** 10, 3), round(1 - 0.99 ** 500, 4))
+for d in (2, 1000):
+    P = rng.random((1000, d)); q = rng.random(d); dist = np.linalg.norm(P - q, axis=1)
+    print(f"Q7 d={d}: max/min distance ratio = {dist.max() / dist.min():.2f}")
+
+# Q8: multinomial NB decision function is linear in the counts.
+from sklearn.naive_bayes import MultinomialNB
+Xc = rng.poisson(1.0, (300, 20)); yc = (Xc[:, :5].sum(1) > Xc[:, 5:10].sum(1)).astype(int)
+nb = MultinomialNB(alpha=1.0).fit(Xc, yc); w = nb.feature_log_prob_[1] - nb.feature_log_prob_[0]; b0 = nb.class_log_prior_[1] - nb.class_log_prior_[0]
+lp = nb.predict_joint_log_proba(Xc) if hasattr(nb, "predict_joint_log_proba") else nb._joint_log_likelihood(Xc)
+print("Q8 NB log-odds equals linear function:", np.abs((lp[:, 1] - lp[:, 0]) - (Xc @ w + b0)).max())
+
+# Q11: leave-one-out error <= fraction of support vectors.
+Xb, yb = make_classification(n_samples=120, n_features=5, random_state=1)
+svm = SVC(C=1.0, kernel='rbf', gamma='scale').fit(Xb, yb)
+loo = 1 - cross_val_score(SVC(C=1.0, kernel='rbf', gamma='scale'), Xb, yb, cv=LeaveOneOut()).mean()
+print("Q11 LOO error:", round(loo, 3), " fraction of SVs:", round(len(svm.support_) / len(yb), 3))
+```
+
+## Exercises
+
+**Exercise 8.1.** Show that the hard-margin SVM solution is unchanged if a training point that is not a support vector is removed.
+
+*Solution.* Removing a point with $\alpha_i=0$ leaves the remaining multipliers optimal for the reduced dual (the objective and constraints restricted to the other points are unchanged, and the old optimum remains feasible and satisfies the KKT conditions). Equivalently, the primal constraint of that point was inactive.
+
+**Exercise 8.2.** Prove that $k(x,z)=(x^\top z+1)^2$ is a valid kernel and give an explicit feature map for $x\in\mathbb{R}^2$.
+
+*Solution.* $(x^\top z+1)^2=(x^\top z)^2+2x^\top z+1$, a sum of valid kernels. Explicitly, $\phi(x)=(x_1^2,x_2^2,\sqrt2x_1x_2,\sqrt2x_1,\sqrt2x_2,1)$.
+
+**Exercise 8.3.** For uniform data in $[0,1]^d$ with $N=10^6$ points, what side length must a sub-cube have to contain 10 points on average when $d=20$?
+
+*Solution.* The fraction needed is $10^{-5}$, so the side is $(10^{-5})^{1/20}=10^{-0.25}\approx0.56$, more than half the range of every coordinate.
+
+**Exercise 8.4.** In multinomial naive Bayes with vocabulary size 50,000, class $k$ contains 10,000 word tokens and word $j$ never appears in it. What probability does Laplace smoothing ($\alpha=1$) assign, and how does it compare with a word that appeared 10 times?
+
+*Solution.* $1/(10{,}000+50{,}000)\approx1.7\times10^{-5}$ versus $11/60{,}000\approx1.8\times10^{-4}$. With a vocabulary much larger than the class's token count, Laplace smoothing moves a lot of mass to unseen words; smaller $\alpha$ is often better for text.
+
+**Exercise 8.5.** Show that the soft-margin dual has the box constraint $0\le\alpha_i\le C$.
+
+*Solution.* The Lagrangian gains $C\sum_i\xi_i-\sum_i\alpha_i\xi_i-\sum_i\mu_i\xi_i$. Setting $\partial/\partial\xi_i=C-\alpha_i-\mu_i=0$ with $\mu_i\ge0$ gives $\alpha_i\le C$, and the $\xi_i$ terms then vanish from the dual objective, which is otherwise unchanged.
+
+**Exercise 8.6.** Why must features be standardized before an RBF SVM or kNN, but not before a decision tree?
+
+*Solution.* RBF kernels and kNN use distances that sum over features, so feature scale determines influence. Trees split on one feature at a time by thresholds, and a monotone rescaling of a feature changes the threshold, not the partition.
+
+## Fundamentals and follow-up
+
+### Kernels and similarity
+
+**Fundamentals.** A linear kernel is the dot product $k(x,z)=x_1z_1+x_2z_2$. Compute it for $x=(1,2)$ and $z=(2,-1)$.
+
+**Follow-up.** Show that $k(x,z)=(1+xz)^2$ for real scalars $x,z$ is a valid inner-product kernel.
+
+### Worked solutions
+
+**Fundamentals.** The value is $1\cdot2+2\cdot(-1)=0$. These two feature vectors are orthogonal.
+
+**Follow-up.** Expand the square to $1+2xz+x^2z^2$. Each term is an inner product contribution from $\phi(x)=(1,\sqrt2x,x^2)$. For any finite inputs $x_i$ and coefficients $c_i$, the quadratic form of the Gram matrix equals $\lVert\sum_i c_i\phi(x_i)\rVert_2^2\ge0$, as follows by expanding the squared norm.
+
+## Further reading
+
+Current course PDFs (verified 1 November 2026): [Stanford CS229 (2026)](source:C01). The source guide distinguishes posted course PDFs from executable-only lectures and current web notes.
+
+The CS229 notes on generative learning algorithms and naive Bayes ([S02](source:S02)) and on support vector machines ([S03](source:S03)), and MIT 6.867 lectures 3 and 6 to 8 on maximum margin classification, kernels, and kernel optimization ([M03](source:M03), [M06](source:M06), [M07](source:M07), [M08](source:M08)), cover this chapter in course form. Schölkopf and Smola, *Learning with Kernels*, is the standard monograph on kernel methods; Rahimi and Recht, "Random features for large-scale kernel machines" (NeurIPS 2007), introduced random Fourier features. Cover and Hart, "Nearest neighbor pattern classification" (IEEE Trans. Information Theory, 1967), proves the factor-of-two bound; Ng and Jordan, "On discriminative vs. generative classifiers" (NeurIPS 2001), compares naive Bayes and logistic regression.

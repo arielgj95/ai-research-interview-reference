@@ -1,0 +1,1207 @@
+# Probability and information theory
+
+Machine learning is estimation under uncertainty, so probability is its native language. Cross-entropy, language-model training, Bayesian inference, calibration, diffusion, sampling, reinforcement-learning objectives, and A/B tests all reduce to a small set of probabilistic ideas. Probability questions in interviews become hard for three recurring reasons: the sample space is left implicit, information arrives through a procedure that is not stated, or dependence hides inside an innocent-looking assumption. The remedy is not a longer formula sheet but the habit of writing down the random experiment precisely before manipulating anything.
+
+This chapter develops probability from sample spaces to Markov chains and Monte Carlo methods, and then information theory: entropy, cross-entropy, Kullback-Leibler divergence, and mutual information, with the identities that make cross-entropy the default training loss. Estimation, hypothesis testing, and experimental design are the subject of Chapter 4; the puzzle-style problems of Chapter 61 use the tools developed here.
+
+Logarithms are natural unless stated otherwise, so information is measured in nats; one nat is $1/\ln2\approx1.4427$ bits.
+
+
+![Base rates enter the denominator: among positive tests, most cases can still be false positives.](../diagrams/foundation-bayes.pdf)
+
+## Probability spaces and events
+
+A probability model has three parts: a sample space $\Omega$ of outcomes, a collection of events (subsets of $\Omega$ to which probabilities are assigned), and a probability measure $P$ that assigns each event a number in $[0,1]$, with $P(\Omega)=1$ and additivity over disjoint events: $P(\bigcup_iA_i)=\sum_iP(A_i)$ for countably many pairwise disjoint $A_i$. In finite problems every subset is an event. In continuous problems the events form a $\sigma$-algebra, a collection closed under complements and countable unions, because assigning a probability to every subset of $[0,1]$ consistently is impossible. The practical lesson is that probabilities belong to events, and an event must be defined before it can be measured.
+
+If all outcomes are equally likely, $P(A)=|A|/|\Omega|$. Equal likelihood must be justified by the experiment. A common error counts outcomes as equally likely when the mechanism that produced the observation makes them unequal.
+
+From the axioms follow complementation, $P(A^c)=1-P(A)$; inclusion-exclusion, $P(A\cup B)=P(A)+P(B)-P(A\cap B)$; and the union bound, $P(\bigcup_iA_i)\le\sum_iP(A_i)$, which needs no independence and appears in every learning-theory proof of Chapter 12.
+
+## Conditional probability, Bayes' theorem, and independence
+
+### Conditioning renormalizes
+
+For $P(B)>0$,
+
+$$
+P(A\mid B)=\frac{P(A\cap B)}{P(B)}.
+$$
+
+Conditioning on $B$ discards the outcomes outside $B$ and rescales the remaining probability so that it sums to one. Rearranging gives the product rule $P(A\cap B)=P(A\mid B)P(B)=P(B\mid A)P(A)$, and summing over a partition $B_1,\ldots,B_k$ of $\Omega$ gives the law of total probability
+
+$$
+P(A)=\sum_jP(A\mid B_j)P(B_j).
+$$
+
+**The conditioning event includes the protocol.** The event conditioned on must describe how the information was produced, not just the sentence that was heard. "A family has two children, and at least one is a boy." If a census taker asks "is at least one a boy?" and hears yes, the possible families $\lbrace BB,BG,GB\rbrace$ are equally likely and $P(BB)=1/3$. If instead a parent picks a child at random and reports "this one is a boy", the report is twice as likely from a $BB$ family as from a mixed one, and $P(BB\mid\text{report})=\frac{1/4\cdot1}{1/4\cdot1+1/2\cdot1/2}=1/2$. The English sentence is the same; the posteriors differ because the observation mechanisms differ. Monty Hall, treated below, is the same phenomenon.
+
+### Bayes' theorem as reweighting
+
+Equating the two forms of the product rule,
+
+$$
+P(H\mid E)=\frac{P(E\mid H)P(H)}{P(E)}=\frac{P(E\mid H)P(H)}{\sum_jP(E\mid H_j)P(H_j)}.
+$$
+
+The posterior is the prior multiplied by the likelihood of the evidence and renormalized. In odds form the normalizer cancels:
+
+$$
+\underbrace{\frac{P(H_1\mid E)}{P(H_0\mid E)}}_{\text{posterior odds}}=\underbrace{\frac{P(H_1)}{P(H_0)}}_{\text{prior odds}}\times\underbrace{\frac{P(E\mid H_1)}{P(E\mid H_0)}}_{\text{likelihood ratio}}.
+$$
+
+Independent pieces of evidence multiply the odds by their likelihood ratios one after another, or add in log-odds, which is how naive Bayes (Chapter 8) and logistic regression combine features.
+
+**Base rates.** A condition has prevalence 1%; a test has sensitivity $P(+\mid D)=0.99$ and false-positive rate $P(+\mid\bar D)=0.05$. Among 10,000 people, about 100 have the condition and 99 of them test positive; of the 9,900 without it, about $0.05\cdot9900=495$ test positive. Hence
+
+$$
+P(D\mid+)=\frac{99}{99+495}=\frac{99}{594}\approx0.167.
+$$
+
+In odds form: prior odds $1:99$, likelihood ratio $0.99/0.05=19.8$, posterior odds $19.8:99=1:5$, so the probability is $1/6$. A 99% sensitive test gives a 17% posterior because the condition is rare. The same arithmetic governs fraud and anomaly detection: a classifier with a low false-positive rate can still produce mostly false alarms when positives are rare.
+
+**Monty Hall.** You pick door 1 of 3; the host, who knows where the car is and always opens a goat door you did not pick, opens door 3. Your door has probability $1/3$ of hiding the car, and the host's action cannot change that, because he can always open a goat door whatever is behind door 1. The remaining $2/3$ of probability, which originally belonged to doors 2 and 3 together, now sits on door 2 alone. Switching wins with probability $2/3$. Formally, with $C$ the car's door, $P(\text{host opens }3\mid C=1)=1/2$, $P(\text{host opens }3\mid C=2)=1$, $P(\text{host opens }3\mid C=3)=0$, so $P(C=2\mid\text{opens }3)=\frac{1/3\cdot1}{1/3\cdot1/2+1/3\cdot1}=2/3$. If the host opened a door at random and happened to reveal a goat, the likelihoods would be $1/2$ for both $C=1$ and $C=2$, and switching would win with probability only $1/2$. The protocol, again, determines the answer.
+
+### Independence and conditional independence
+
+Events $A$ and $B$ are independent when $P(A\cap B)=P(A)P(B)$, equivalently $P(A\mid B)=P(A)$ when $P(B)>0$. Random variables are independent when their joint distribution factorizes, $p(x,y)=p(x)p(y)$. Pairwise independence does not imply mutual independence. With two fair bits $X,Y$ and $Z=X\oplus Y$ (exclusive or), every pair is independent, yet $Z$ is determined by $X$ and $Y$ together.
+
+Conditional independence, $X\perp Y\mid Z$, means $p(x,y\mid z)=p(x\mid z)p(y\mid z)$: once $Z$ is known, $X$ carries no further information about $Y$. It neither implies nor is implied by marginal independence. A common cause makes variables dependent but conditionally independent given the cause: ice-cream sales and drownings are correlated, and independent given the temperature. Conditioning on a common effect (a collider) can create dependence: two independent causes of an alarm become dependent once we know the alarm rang, because learning one cause "explains away" the other. Chapter 48 turns this into the d-separation rules of graphical models, and Chapter 4 shows how colliders create selection bias.
+
+### The chain rule and autoregressive models
+
+Repeated application of the product rule gives, for any ordering of variables,
+
+$$
+p(x_1,\ldots,x_n)=p(x_1)\thinspace p(x_2\mid x_1)\cdots p(x_n\mid x_1,\ldots,x_{n-1})=\prod_{t=1}^np(x_t\mid x_{<t}).
+$$
+
+This identity holds for every joint distribution; it is not an assumption. An autoregressive language model parameterizes each factor $p_\theta(x_t\mid x_{<t})$ with a network, and the product defines a valid distribution over whole sequences. That is why such a model is generative and why sampling one token at a time produces samples from the joint. The modelling assumptions enter through the network's capacity and its context window, not through the factorization.
+
+### Marginalization and latent variables
+
+To obtain the distribution of $x$ from a joint $p(x,z)$, sum or integrate out $z$: $p(x)=\sum_zp(x,z)$ or $\int p(x,z)\thinspace dz$. A latent-variable model specifies $p(x)=\int p(x\mid z)p(z)\thinspace dz$. The integral is usually intractable for flexible $p(x\mid z)$, which motivates EM (Chapter 10), variational inference (Chapters 22 and 55), and Monte Carlo methods (below).
+
+## Random variables and their distributions
+
+A random variable is a function $X:\Omega\to\mathbb R$; the randomness lives in the outcome, and $X$ reads off a number. A discrete random variable has a probability mass function (PMF) $p_X(x)=P(X=x)$. A continuous random variable has a probability density function (PDF) $f_X$ with $P(a\le X\le b)=\int_a^bf_X(x)\thinspace dx$. For a continuous variable $P(X=x)=0$ for every point, even where $f_X(x)>0$. A density is probability per unit length, not a probability, and it can exceed 1: the uniform density on $[0,0.5]$ equals 2, which is valid because $\int_0^{0.5}2\thinspace dx=1$. Continuous likelihoods are densities, so a log-likelihood can be positive, and comparisons of densities across differently scaled variables are meaningless without a Jacobian.
+
+The cumulative distribution function $F_X(x)=P(X\le x)$ exists for every random variable. It is nondecreasing and right-continuous, with limits 0 and 1. For derivations involving maxima, minima, and transformations, working with CDFs is often the most reliable route.
+
+### Expectation and linearity
+
+The expectation is the probability-weighted average,
+
+$$
+\mathbb E[X]=\sum_xx\thinspace p_X(x)\qquad\text{or}\qquad\mathbb E[X]=\int x\thinspace f_X(x)\thinspace dx,
+$$
+
+and for a function, $\mathbb E[g(X)]=\sum_xg(x)p_X(x)$ (the "law of the unconscious statistician"). Expectation is linear,
+
+$$
+\mathbb E[aX+bY]=a\thinspace \mathbb E[X]+b\thinspace \mathbb E[Y],
+$$
+
+for any random variables with finite means, independent or not. Linearity is one of the most useful tools for interview problems.
+
+**Indicator variables.** For an event $A$, the indicator $I_A$ equals 1 if $A$ occurs and 0 otherwise, and $\mathbb E[I_A]=P(A)$. If a count can be written as a sum of indicators, its expectation is the sum of their probabilities, however dependent they are. In a uniformly random permutation of $n$ objects, let $I_i$ indicate that object $i$ stays in place. Then $P(I_i=1)=1/n$ and
+
+$$
+\mathbb E\Big[\sum_{i=1}^nI_i\Big]=\sum_{i=1}^n\frac1n=1:
+$$
+
+the expected number of fixed points is 1 for every $n$, with no inclusion-exclusion required.
+
+**Tail-sum formula.** For a nonnegative integer-valued $X$, $\mathbb E[X]=\sum_{k=1}^\infty P(X\ge k)$, because $X=\sum_{k\ge1}\mathbf 1[X\ge k]$. For a nonnegative continuous $X$, $\mathbb E[X]=\int_0^\infty P(X>t)\thinspace dt$. These are often easier than summing $k\thinspace p_k$, especially for waiting times and maxima.
+
+### Variance, covariance, correlation
+
+With $\mu=\mathbb E[X]$, the variance is $\mathrm{Var}(X)=\mathbb E[(X-\mu)^2]$. Expanding the square and using linearity,
+
+$$
+\mathbb E[(X-\mu)^2]=\mathbb E[X^2]-2\mu\thinspace \mathbb E[X]+\mu^2=\mathbb E[X^2]-2\mu^2+\mu^2=\mathbb E[X^2]-\mu^2.
+$$
+
+The standard deviation $\sigma=\sqrt{\mathrm{Var}(X)}$ has the units of $X$. Under an affine map, $\mathbb E[aX+b]=a\mathbb E[X]+b$ and $\mathrm{Var}(aX+b)=a^2\mathrm{Var}(X)$: shifting does not change spread. The covariance
+
+$$
+\mathrm{Cov}(X,Y)=\mathbb E[(X-\mathbb E X)(Y-\mathbb E Y)]=\mathbb E[XY]-\mathbb E[X]\mathbb E[Y]
+$$
+
+measures linear co-movement, and the variance of a sum is
+
+$$
+\mathrm{Var}(X+Y)=\mathrm{Var}(X)+\mathrm{Var}(Y)+2\thinspace \mathrm{Cov}(X,Y).
+$$
+
+For $n$ variables, $\mathrm{Var}(\sum_iX_i)=\sum_i\mathrm{Var}(X_i)+2\sum_{i<j}\mathrm{Cov}(X_i,X_j)$. Averaging $n$ identically distributed variables with variance $\sigma^2$ and pairwise correlation $\rho$ gives
+
+$$
+\mathrm{Var}\Big(\frac1n\sum_iX_i\Big)=\frac{\sigma^2}{n}+\frac{n-1}{n}\rho\sigma^2\ \longrightarrow\ \rho\sigma^2.
+$$
+
+Correlated samples average out only down to $\rho\sigma^2$. This single formula explains why random forests decorrelate their trees (Chapter 9), why ensembles of similar models help little, and why evaluation examples from the same user do not count as independent.
+
+The correlation $\rho_{XY}=\mathrm{Cov}(X,Y)/(\sigma_X\sigma_Y)\in[-1,1]$ (by Cauchy-Schwarz) measures linear association scale-free. Independence implies zero covariance when the moments exist, because $\mathbb E[XY]=\mathbb E[X]\mathbb E[Y]$ under independence. The converse fails: for $X\sim\mathrm{Uniform}(-1,1)$ and $Y=X^2$, $\mathbb E[X]=0$ and $\mathbb E[XY]=\mathbb E[X^3]=0$ by symmetry, so $\mathrm{Cov}(X,Y)=0$, yet $Y$ is a function of $X$. For jointly Gaussian variables, and essentially only there, zero covariance does imply independence.
+
+### Conditional expectation, total expectation, and total variance
+
+$\mathbb E[X\mid Y]$ is a random variable: a function of $Y$, the average of $X$ over outcomes consistent with each value of $Y$. Two laws follow.
+
+The law of total expectation (tower property) is $\mathbb E[X]=\mathbb E\big[\mathbb E[X\mid Y]\big]$. The law of total variance is
+
+$$
+\mathrm{Var}(X)=\underbrace{\mathbb E[\mathrm{Var}(X\mid Y)]}_{\text{within groups}}+\underbrace{\mathrm{Var}(\mathbb E[X\mid Y])}_{\text{between groups}}.
+$$
+
+*Proof.* $\mathbb E[\mathrm{Var}(X\mid Y)]=\mathbb E\big[\mathbb E[X^2\mid Y]-\mathbb E[X\mid Y]^2\big]=\mathbb E[X^2]-\mathbb E[\mathbb E[X\mid Y]^2]$ and $\mathrm{Var}(\mathbb E[X\mid Y])=\mathbb E[\mathbb E[X\mid Y]^2]-\mathbb E[X]^2$. Adding gives $\mathbb E[X^2]-\mathbb E[X]^2$. $\square$
+
+The decomposition reappears in ANOVA, mixture models, hierarchical models, the bias-variance decomposition, and the split between aleatoric uncertainty (expected conditional variance) and epistemic uncertainty (variance of the conditional mean) in Chapter 55.
+
+**Conditional expectation is a projection.** Among all functions $g$, $\mathbb E[(X-g(Y))^2]$ is minimized by $g(Y)=\mathbb E[X\mid Y]$. Proof: write $X-g(Y)=(X-\mathbb E[X\mid Y])+(\mathbb E[X\mid Y]-g(Y))$; the cross term has zero expectation because, conditional on $Y$, the second factor is constant and the first has mean zero. So the squared error splits into $\mathbb E[(X-\mathbb E[X\mid Y])^2]$, which does not depend on $g$, plus $\mathbb E[(\mathbb E[X\mid Y]-g(Y))^2]\ge0$. This is exactly the orthogonality argument of least squares (Chapter 1) in the space of square-integrable random variables: the residual is orthogonal to every function of $Y$. It is why a regression trained with squared error estimates the conditional mean, and why a classifier trained with cross-entropy estimates conditional probabilities.
+
+## A catalogue of distributions and their relationships
+
+Knowing how distributions arise and relate is more useful than memorizing densities.
+
+**Bernoulli and categorical.** A Bernoulli variable takes the value 1 with probability $p$, $P(X=x)=p^x(1-p)^{1-x}$ for $x\in\lbrace0,1\rbrace$, with mean $p$ and variance $p(1-p)$ (maximal at $p=1/2$). A categorical variable picks one of $K$ outcomes with probabilities $p_1,\ldots,p_K$ summing to 1; a language model's next-token distribution is categorical over the vocabulary.
+
+**Binomial and multinomial.** The number of successes in $n$ independent Bernoulli($p$) trials has $P(X=k)=\binom nkp^k(1-p)^{n-k}$, mean $np$, variance $np(1-p)$. Both follow by writing $X$ as a sum of $n$ independent indicators. The multinomial counts outcomes of $n$ categorical draws.
+
+**Geometric and negative binomial.** The index of the first success in independent trials has $P(X=k)=(1-p)^{k-1}p$ for $k\ge1$ and mean $1/p$ (by the tail-sum formula, $\sum_{k\ge1}(1-p)^{k-1}=1/p$). It is memoryless: $P(X>s+t\mid X>s)=P(X>t)$. The negative binomial counts trials until the $r$-th success, mean $r/p$.
+
+**Poisson.** $P(X=k)=e^{-\lambda}\lambda^k/k!$, with mean and variance both $\lambda$. It is the limit of $\mathrm{Binomial}(n,p)$ as $n\to\infty$ with $np=\lambda$ fixed: $\binom nk p^k(1-p)^{n-k}\to\frac{\lambda^k}{k!}e^{-\lambda}$, since $\binom nk p^k\approx\frac{(np)^k}{k!}$ and $(1-\lambda/n)^n\to e^{-\lambda}$. It models counts of rare, roughly independent events: requests per second, typos per page. Sums of independent Poissons are Poisson with the rates added.
+
+**Exponential and gamma.** The exponential distribution with rate $\lambda$, $f(x)=\lambda e^{-\lambda x}$ for $x\ge0$, has mean $1/\lambda$ and is the only memoryless continuous distribution. It gives the waiting time between events of a Poisson process. The minimum of independent exponentials with rates $\lambda_i$ is exponential with rate $\sum_i\lambda_i$, because $P(\min_iX_i>t)=\prod_ie^{-\lambda_it}$. A sum of $k$ independent exponentials with rate $\lambda$ is Gamma($k,\lambda$).
+
+**Uniform.** Uniform on $[a,b]$ has mean $(a+b)/2$ and variance $(b-a)^2/12$.
+
+**Gaussian.** $\mathcal N(\mu,\sigma^2)$ has density
+
+$$
+p(x)=\frac{1}{\sqrt{2\pi\sigma^2}}\exp\Big(-\frac{(x-\mu)^2}{2\sigma^2}\Big).
+$$
+
+It arises from sums of many small independent effects (the central limit theorem), is the maximum-entropy distribution for a given mean and variance (shown below), and is closed under affine maps, sums of independent Gaussians, marginalization, and conditioning. About 68%, 95%, and 99.7% of its mass lies within 1, 2, and 3 standard deviations; the 95% two-sided quantile is 1.96.
+
+**Laplace and Student's $t$.** The Laplace density $\frac{1}{2b}e^{-|x-\mu|/b}$ has heavier tails than the Gaussian and corresponds to absolute-error losses and $\ell_1$ priors (Chapter 4). Student's $t$ with $\nu$ degrees of freedom has polynomial tails, arises as a Gaussian whose variance is itself random (a scale mixture), and gives robust regression and the $t$-test.
+
+**Beta and Dirichlet.** Beta($\alpha,\beta$) on $[0,1]$ has density proportional to $p^{\alpha-1}(1-p)^{\beta-1}$ and mean $\alpha/(\alpha+\beta)$. It is the conjugate prior for a Bernoulli probability: after $s$ successes and $f$ failures, a Beta($\alpha,\beta$) prior becomes a Beta($\alpha+s,\beta+f$) posterior, so $\alpha$ and $\beta$ act as pseudo-counts. The Dirichlet is its generalization to categorical probabilities. Thompson sampling (Chapter 31) uses exactly this update.
+
+### The multivariate Gaussian
+
+For $x\in\mathbb R^d$ with mean $\mu$ and positive-definite covariance $\Sigma$,
+
+$$
+p(x)=\frac{1}{(2\pi)^{d/2}|\Sigma|^{1/2}}\exp\Big(-\tfrac12(x-\mu)^\top\Sigma^{-1}(x-\mu)\Big).
+$$
+
+The quadratic form $(x-\mu)^\top\Sigma^{-1}(x-\mu)$ is the squared Mahalanobis distance; level sets are ellipsoids aligned with the eigenvectors of $\Sigma$, with semi-axes proportional to $\sqrt{\lambda_i}$. If $x\sim\mathcal N(\mu,\Sigma)$ then $Ax+b\sim\mathcal N(A\mu+b,A\Sigma A^\top)$. To sample, factor $\Sigma=LL^\top$ (Cholesky) and set $x=\mu+Lz$ with $z\sim\mathcal N(0,I)$.
+
+**Conditioning.** Partition $x=(x_1,x_2)$ with mean $(\mu_1,\mu_2)$ and covariance blocks $\Sigma_{11},\Sigma_{12},\Sigma_{21}=\Sigma_{12}^\top,\Sigma_{22}$. Then
+
+$$
+x_1\sim\mathcal N(\mu_1,\Sigma_{11}),\qquad x_2\mid x_1\sim\mathcal N\big(\mu_2+\Sigma_{21}\Sigma_{11}^{-1}(x_1-\mu_1),\ \Sigma_{22}-\Sigma_{21}\Sigma_{11}^{-1}\Sigma_{12}\big).
+$$
+
+*Derivation.* Define $r=x_2-\Sigma_{21}\Sigma_{11}^{-1}x_1$. It is jointly Gaussian with $x_1$, and $\mathrm{Cov}(r,x_1)=\Sigma_{21}-\Sigma_{21}\Sigma_{11}^{-1}\Sigma_{11}=0$, so $r$ is independent of $x_1$ (zero covariance suffices for jointly Gaussian variables). Then $x_2=r+\Sigma_{21}\Sigma_{11}^{-1}x_1$, and conditioning on $x_1$ only fixes the second term. The conditional mean is $\mathbb E[r]+\Sigma_{21}\Sigma_{11}^{-1}x_1=\mu_2+\Sigma_{21}\Sigma_{11}^{-1}(x_1-\mu_1)$, and the conditional covariance is $\mathrm{Cov}(r)=\Sigma_{22}-\Sigma_{21}\Sigma_{11}^{-1}\Sigma_{12}$, the Schur complement of Chapter 1. $\square$
+
+Three features matter. The conditional mean is linear in the observed $x_1$, so the best predictor of one Gaussian block from another is a linear regression. The conditional covariance does not depend on the observed value, only on which variables were observed. And observing data always reduces (never increases) the covariance in the PSD order. Gaussian-process regression, the Kalman filter, and linear-Gaussian graphical models are this formula applied repeatedly.
+
+### The exponential family
+
+Many of the distributions above share the form
+
+$$
+p(x\mid\eta)=h(x)\exp\big(\eta^\top T(x)-A(\eta)\big),
+$$
+
+with natural parameter $\eta$, sufficient statistic $T(x)$, and log-partition function
+
+$$
+A(\eta)=\log\int h(x)e^{\eta^\top T(x)}dx.
+$$
+
+ The Bernoulli has $T(x)=x$ and $\eta=\log\frac{p}{1-p}$ (the log-odds), with $A(\eta)=\log(1+e^\eta)$; the Gaussian with known variance has $T(x)=x$; the categorical has one-hot $T$ and log-probability natural parameters. Two facts make the family central. Derivatives of $A$ generate moments, $\nabla A(\eta)=\mathbb E[T(x)]$ and $\nabla^2A(\eta)=\mathrm{Cov}(T(x))$, so $A$ is convex and the log-likelihood $\sum_i[\eta^\top T(x_i)-A(\eta)]$ is concave in $\eta$. And the maximum-likelihood estimate matches moments: setting the gradient to zero gives $\nabla A(\hat\eta)=\frac1N\sum_iT(x_i)$. Generalized linear models (Chapter 7) set $\eta=w^\top x$; logistic regression is the Bernoulli case, which is why its loss is convex. Exponential families have conjugate priors, which makes Bayesian updates closed-form.
+
+### Transformations of random variables
+
+If $Y=g(X)$ with $g$ monotone and differentiable, probability is conserved on corresponding intervals, $f_Y(y)\thinspace |dy|=f_X(x)\thinspace |dx|$, so
+
+$$
+f_Y(y)=f_X\big(g^{-1}(y)\big)\Big|\frac{d}{dy}g^{-1}(y)\Big|.
+$$
+
+In $d$ dimensions, for an invertible differentiable map $y=g(x)$,
+
+$$
+p_Y(y)=p_X(x)\thinspace \Big|\det\frac{\partial x}{\partial y}\Big|=p_X(x)\thinspace \Big|\det\frac{\partial g}{\partial x}\Big|^{-1}.
+$$
+
+The determinant accounts for local volume expansion or contraction. Normalizing flows (Chapter 23) are built on this formula. A consequence is that densities are not invariant under reparameterization: the mode of a density can move under a nonlinear change of variables, which is why MAP estimates depend on the parameterization while full posteriors do not.
+
+**Example.** If $U\sim\mathrm{Uniform}(0,1)$ and $Y=-\log U/\lambda$, then $U=e^{-\lambda Y}$, $|dU/dY|=\lambda e^{-\lambda Y}$, and $f_Y(y)=1\cdot\lambda e^{-\lambda y}$: an exponential variable. This is the inverse-CDF sampling method below.
+
+**Moment-generating functions.** $M_X(t)=\mathbb E[e^{tX}]$, when finite near 0, determines the distribution, and its derivatives at 0 give moments. For independent $X$ and $Y$, $M_{X+Y}(t)=M_X(t)M_Y(t)$, so the cumulant-generating function $\log M$ adds: means, variances, and all cumulants of independent sums add. Chernoff bounds are built on $M_X$.
+
+### Order statistics
+
+If $X_1,\ldots,X_n$ are independent with CDF $F$, the maximum $M=\max_iX_i$ satisfies
+
+$$
+P(M\le x)=P(X_1\le x,\ldots,X_n\le x)=F(x)^n,
+$$
+
+and the minimum satisfies $P(\min_iX_i>x)=(1-F(x))^n$. For $n$ uniforms on $[0,1]$, $P(M\le x)=x^n$, so $f_M(x)=nx^{n-1}$ and $\mathbb E[M]=\int_0^1nx^n\thinspace dx=\frac{n}{n+1}$. More generally the $k$-th smallest of $n$ uniforms has mean $k/(n+1)$. Order statistics explain tail latency in distributed systems: a synchronous step that waits for the slowest of $n$ workers pays the maximum, not the mean, of their latencies. If each worker is slow with probability $1\%$, a 100-worker step is slow with probability $1-0.99^{100}\approx63\%$.
+
+## Limit theorems and concentration
+
+### Law of large numbers
+
+If $X_1,X_2,\ldots$ are independent with common mean $\mu$, the sample mean $\bar X_n=\frac1n\sum_iX_i$ converges to $\mu$. The weak law, with finite variance, follows from Chebyshev's inequality below: $P(|\bar X_n-\mu|\ge\epsilon)\le\sigma^2/(n\epsilon^2)\to0$. The strong law gives almost-sure convergence. The empirical risk $\frac1N\sum_i\ell(f(x_i),y_i)$ estimates the expected risk $\mathbb E[\ell(f(x),y)]$ for a fixed $f$ by this law; for an $f$ chosen using the same data, the uniform convergence of Chapter 12 is needed.
+
+### Central limit theorem
+
+If the $X_i$ are independent and identically distributed with mean $\mu$ and finite variance $\sigma^2$, then
+
+$$
+\frac{\sqrt n(\bar X_n-\mu)}{\sigma}\Rightarrow\mathcal N(0,1),
+$$
+
+meaning the CDF of the left side converges to the standard normal CDF. Informally $\bar X_n\approx\mathcal N(\mu,\sigma^2/n)$. The standard deviation of the mean, $\sigma/\sqrt n$, is the standard error. It comes from $\mathrm{Var}(\frac1n\sum_iX_i)=\frac1{n^2}\sum_i\mathrm{Var}(X_i)=\frac{n\sigma^2}{n^2}=\frac{\sigma^2}{n}$ under independence. Halving the standard error requires four times the data.
+
+The CLT describes the sample mean, not the data; the data do not become Gaussian. The approximation can be poor for small $n$, heavy tails, strong skew, or dependence, and it fails outright when the variance is infinite (the mean of Cauchy variables is again Cauchy, however many are averaged). The Berry-Esseen theorem bounds the error in the CDF by $C\rho/(\sigma^3\sqrt n)$, where $\rho=\mathbb E|X-\mu|^3$ and $C<0.5$, quantifying how skewness slows convergence.
+
+### Concentration inequalities
+
+Concentration inequalities bound the probability that an average strays far from its mean, without assuming Gaussianity.
+
+**Markov.** For nonnegative $X$ and $a>0$, $P(X\ge a)\le\mathbb E[X]/a$. Proof: $X\ge a\thinspace \mathbf 1[X\ge a]$; take expectations.
+
+**Chebyshev.** $P(|X-\mu|\ge k\sigma)\le1/k^2$. Proof: apply Markov to $(X-\mu)^2$ with $a=k^2\sigma^2$.
+
+**Chernoff.** For any $t>0$, $P(X\ge a)=P(e^{tX}\ge e^{ta})\le e^{-ta}\mathbb E[e^{tX}]$, by Markov applied to $e^{tX}$; minimize over $t$. For sums of independent variables, the moment-generating function factorizes, and the bound decays exponentially in $n$.
+
+**Hoeffding.** For independent $X_i\in[a_i,b_i]$ and $S=\sum_iX_i$,
+
+$$
+P\big(S-\mathbb E S\ge t\big)\le\exp\Big(-\frac{2t^2}{\sum_i(b_i-a_i)^2}\Big).
+$$
+
+For the mean of $n$ variables in $[0,1]$, $P(\bar X-\mu\ge\epsilon)\le e^{-2n\epsilon^2}$. Setting the right side equal to $\delta$ gives, with probability at least $1-\delta$, $\bar X-\mu<\sqrt{\log(1/\delta)/(2n)}$. With $n=10{,}000$ and $\delta=0.05$, a two-sided version gives a deviation below $\sqrt{\log(2/0.05)/20000}\approx0.0136$ in an accuracy estimate. This is how many test examples are needed to trust an accuracy to about one percentage point, and it is the building block of the generalization bounds in Chapter 12. Bernstein's inequality improves on Hoeffding when the variance is much smaller than the range allows.
+
+## Martingales, random walks, and Markov chains
+
+### Martingales and stopping times
+
+A sequence $M_t$ is a martingale with respect to the information $\mathcal F_t$ available at time $t$ when $\mathbb E|M_t|<\infty$ and $\mathbb E[M_{t+1}\mid\mathcal F_t]=M_t$: given everything known so far, the next value is expected to equal the current one, a fair game. A stopping time $\tau$ is a random time whose occurrence can be decided from the information available at that time ("the first time the walk hits 0" is one; "the time of the maximum" is not). The optional stopping theorem gives $\mathbb E[M_\tau]=\mathbb E[M_0]$ under conditions such as a bounded $\tau$, or $\mathbb E[\tau]<\infty$ with bounded increments. Without such conditions it can fail: the "double your bet until you win" strategy stops at a time with $\mathbb E[M_\tau]=M_0+1$, but it requires unbounded capital and has $\mathbb E[\tau]$ finite only with unbounded increments.
+
+**Gambler's ruin.** A fair $\pm1$ random walk starts at $i$ and stops at $0$ or $N$. The position is a martingale, and the stopping time has finite expectation with bounded increments, so $i=\mathbb E[M_\tau]=N\cdot P(\text{hit }N)+0$, giving $P(\text{hit }N\text{ first})=i/N$. Applying the same argument to the martingale $M_t^2-t$ gives $\mathbb E[\tau]=i(N-i)$.
+
+### Markov chains
+
+A Markov chain satisfies $P(X_{t+1}=j\mid X_t=i,X_{t-1},\ldots)=P(X_{t+1}=j\mid X_t=i)=P_{ij}$. Row vectors of probabilities evolve as $\pi_{t+1}^\top=\pi_t^\top P$. A stationary distribution satisfies $\pi^\top P=\pi^\top$: it is a left eigenvector of $P$ with eigenvalue 1. A finite chain that is irreducible (every state reachable from every other) and aperiodic (no forced cycle length) has a unique stationary distribution, and $\pi_t\to\pi$ from any start; the convergence rate is governed by the second-largest eigenvalue modulus, the spectral gap of Chapter 1. Reducible or periodic chains can fail to converge; a two-state chain that always switches states oscillates forever.
+
+**Detailed balance.** If $\pi_iP_{ij}=\pi_jP_{ji}$ for all $i,j$, then $\pi$ is stationary: summing over $i$ gives $\sum_i\pi_iP_{ij}=\pi_j\sum_iP_{ji}=\pi_j$. Detailed balance is a sufficient condition, easy to check, and the design principle of Metropolis-Hastings below.
+
+**First-step analysis.** Expected hitting times satisfy linear equations: if $h_i$ is the expected time to reach a target set $A$ from $i$, then $h_i=0$ for $i\in A$ and $h_i=1+\sum_jP_{ij}h_j$ otherwise. Conditioning on the first step solves most waiting-time puzzles. For example, the expected number of fair-coin flips until two heads in a row: with states "no progress" ($h_0$) and "one head" ($h_1$), $h_0=1+\tfrac12h_1+\tfrac12h_0$ and $h_1=1+\tfrac12\cdot0+\tfrac12h_0$. Substituting the second into the first gives $h_0=6$.
+
+## Monte Carlo methods and sampling
+
+### Monte Carlo estimation
+
+To estimate $\mu=\mathbb E_p[f(X)]$, draw $X_1,\ldots,X_n\sim p$ and average, $\hat\mu=\frac1n\sum_if(X_i)$. The estimator is unbiased, and its standard error is $\sigma_f/\sqrt n$, independent of dimension. That dimension independence is why Monte Carlo is the default for high-dimensional integrals, and the $1/\sqrt n$ rate is why variance reduction often matters more than sample count.
+
+**Antithetic variables.** Pair each draw with a negatively correlated partner, for example $U$ and $1-U$. If $f$ is monotone, $\mathrm{Cov}(f(U),f(1-U))<0$ and the pair's average has lower variance than two independent draws.
+
+**Control variates.** If $g(X)$ has known mean and is correlated with $f(X)$, estimate $\mathbb E[f(X)-c(g(X)-\mathbb E g)]$, which has the same mean. The variance $\mathrm{Var}(f)-2c\thinspace \mathrm{Cov}(f,g)+c^2\mathrm{Var}(g)$ is minimized at $c^\ast=\mathrm{Cov}(f,g)/\mathrm{Var}(g)$, reducing variance by the factor $1-\rho_{fg}^2$. Baselines in policy-gradient methods (Chapter 29) are control variates.
+
+**Importance sampling.** To estimate an expectation under $p$ using samples from $q$,
+
+$$
+\mathbb E_p[f(X)]=\int f(x)\frac{p(x)}{q(x)}q(x)\thinspace dx=\mathbb E_q\Big[f(X)\frac{p(X)}{q(X)}\Big],
+$$
+
+valid when $q(x)>0$ wherever $p(x)f(x)\neq0$. The weights $w=p/q$ can have enormous variance when $q$ is much narrower than $p$ in some region, and in high dimension the weights typically degenerate, with one sample carrying almost all the weight. The effective sample size $(\sum_iw_i)^2/\sum_iw_i^2$ diagnoses this. Self-normalized importance sampling divides by $\sum_iw_i$, which works when $p$ is known only up to a constant, at the cost of a small bias. Off-policy reinforcement learning (Chapters 29 and 30) and PPO's probability ratio are importance sampling.
+
+### Generating samples
+
+**Inverse CDF.** If $U\sim\mathrm{Uniform}(0,1)$ and $F$ is a continuous CDF, then $X=F^{-1}(U)$ has CDF $F$, because $P(F^{-1}(U)\le x)=P(U\le F(x))=F(x)$. For a categorical distribution, draw $U$ and return the first index whose cumulative probability exceeds $U$.
+
+**Gumbel-max.** If $g_i$ are independent standard Gumbel variables ($g=-\log(-\log U)$), then $\arg\max_i(\log p_i+g_i)$ is distributed as Categorical($p$). Sampling becomes an argmax of perturbed logits, which parallelizes well and, with the argmax relaxed to a softmax at temperature $\tau$, gives the Gumbel-softmax estimator for differentiating through discrete choices.
+
+**Rejection sampling.** To sample from $p$ when $p(x)\le Mq(x)$ for an easy proposal $q$, draw $x\sim q$ and accept with probability $p(x)/(Mq(x))$. Accepted samples are exactly distributed as $p$, and the acceptance rate is $1/M$, which collapses in high dimension.
+
+**Markov chain Monte Carlo.** When $p$ is known only up to a constant, $p(x)=\tilde p(x)/Z$, construct a Markov chain whose stationary distribution is $p$. Metropolis-Hastings proposes $x'\sim q(x'\mid x)$ and accepts with probability
+
+$$
+\alpha=\min\Big(1,\ \frac{\tilde p(x')\thinspace q(x\mid x')}{\tilde p(x)\thinspace q(x'\mid x)}\Big),
+$$
+
+which satisfies detailed balance with respect to $p$; the unknown $Z$ cancels in the ratio. Gibbs sampling updates one coordinate at a time from its exact conditional, a Metropolis-Hastings move that is always accepted. Hamiltonian Monte Carlo uses gradients of $\log\tilde p$ to make long, well-accepted moves, and Langevin dynamics, $x\leftarrow x+\frac\epsilon2\nabla\log p(x)+\sqrt\epsilon\thinspace z$, is its one-step limit and the sampler behind score-based diffusion (Chapter 24). MCMC samples are correlated, so the effective sample size is smaller than the chain length, and convergence must be diagnosed (multiple chains, $\hat R$), not assumed.
+
+### Gradients of expectations: score function and reparameterization
+
+Many objectives have the form $\nabla_\theta\mathbb E_{x\sim p_\theta}[f(x)]$, where the distribution itself depends on $\theta$. Two estimators exist.
+
+**The score-function (likelihood-ratio, REINFORCE) estimator.** Using $\nabla_\theta p_\theta=p_\theta\nabla_\theta\log p_\theta$,
+
+$$
+\nabla_\theta\mathbb E_{p_\theta}[f(x)]=\int f(x)\nabla_\theta p_\theta(x)\thinspace dx=\mathbb E_{p_\theta}\big[f(x)\thinspace \nabla_\theta\log p_\theta(x)\big].
+$$
+
+It needs only samples and the gradient of the log-density, works for discrete $x$ and nondifferentiable $f$, and has high variance. The score has zero mean,
+
+$$
+\mathbb E_{p_\theta}[\nabla_\theta\log p_\theta(x)]=\int\nabla_\theta p_\theta(x)\thinspace dx=\nabla_\theta\int p_\theta(x)\thinspace dx=\nabla_\theta1=0,
+$$
+
+under conditions allowing the exchange of derivative and integral, so subtracting any constant baseline $b$ from $f$ leaves the estimator unbiased while potentially reducing its variance. This is the baseline of policy gradients.
+
+**The reparameterization (pathwise) estimator.** If $x=g_\theta(\epsilon)$ with $\epsilon\sim p(\epsilon)$ not depending on $\theta$, for example $x=\mu+\sigma\epsilon$ with $\epsilon\sim\mathcal N(0,1)$, then
+
+$$
+\nabla_\theta\mathbb E_{p_\theta}[f(x)]=\mathbb E_\epsilon\big[\nabla_\theta f(g_\theta(\epsilon))\big],
+$$
+
+computed by ordinary backpropagation through $g$. It requires a differentiable $f$ and a continuous reparameterizable distribution, and it usually has much lower variance because it uses the gradient of $f$. It is the trick that makes variational autoencoders trainable (Chapter 22). For a one-dimensional illustration, estimate $\frac{d}{d\mu}\mathbb E[x^2]$ with $x\sim\mathcal N(\mu,1)$, whose true value is $2\mu$. The pathwise estimator is $2x$, with variance 4. The score-function estimator is $x^2(x-\mu)$, whose variance at $\mu=0$ is $\mathbb E[x^6]=15$ and grows with $\mu$.
+
+## Fisher information
+
+The score $s_\theta(x)=\nabla_\theta\log p_\theta(x)$ has mean zero, and its covariance is the Fisher information matrix
+
+$$
+F(\theta)=\mathbb E_{p_\theta}\big[s_\theta(x)s_\theta(x)^\top\big]=-\mathbb E_{p_\theta}\big[\nabla_\theta^2\log p_\theta(x)\big],
+$$
+
+where the second form holds under regularity conditions. To see it, differentiate $\int p_\theta\thinspace s_\theta\thinspace dx=0$ once more: $\int(\nabla p_\theta)s_\theta^\top+p_\theta\nabla s_\theta=0$, and $\nabla p_\theta=p_\theta s_\theta$, giving $\mathbb E[ss^\top]+\mathbb E[\nabla^2\log p]=0$. For a Bernoulli($p$), $\log p(x)=x\log p+(1-x)\log(1-p)$, the score is $x/p-(1-x)/(1-p)$, and $F(p)=\frac{1}{p(1-p)}$: observations are most informative about $p$ near 0 or 1.
+
+Fisher information measures how sharply the distribution changes with its parameters. It is the local curvature of the KL divergence: $D_{\mathrm{KL}}(p_\theta\Vert p_{\theta+\delta})=\tfrac12\delta^\top F(\theta)\delta+O(\Vert\delta\Vert^3)$. This makes it the natural metric for natural-gradient descent and the trust regions of TRPO (Chapter 29), and the matrix approximated by K-FAC (Chapter 5). It also bounds estimation accuracy: the Cramér-Rao inequality of Chapter 4 states $\mathrm{Var}(\hat\theta)\ge F(\theta)^{-1}/n$ for unbiased estimators from $n$ samples. The empirical Fisher, built from gradients at observed labels instead of labels sampled from the model, is a different matrix and is often a poor curvature estimate.
+
+## Information theory
+
+### Surprisal and entropy
+
+The surprisal of an outcome is $I(x)=-\log p(x)$. Certain events carry no information ($-\log1=0$), rare events carry much, and information from independent events adds, because $-\log[p(x)p(y)]=-\log p(x)-\log p(y)$. The logarithm is what turns multiplicative probabilities into additive information. With base-2 logarithms the unit is the bit: a fair coin flip carries 1 bit.
+
+The Shannon entropy is the expected surprisal,
+
+$$
+H(p)=-\sum_xp(x)\log p(x)=\mathbb E_{x\sim p}[-\log p(x)].
+$$
+
+A deterministic distribution has $H=0$. The uniform distribution on $K$ outcomes has $H=-\sum_i\frac1K\log\frac1K=\log K$, which is the maximum over distributions on $K$ outcomes: by Jensen's inequality below, $H(p)=\mathbb E[\log\frac1{p(x)}]\le\log\mathbb E[\frac{1}{p(x)}]=\log\sum_xp(x)\frac1{p(x)}=\log K$. A Bernoulli($p$) has $H=-p\log p-(1-p)\log(1-p)$, maximal at $p=1/2$.
+
+Entropy has an operational meaning: by Shannon's source coding theorem, $H(p)$ in bits is the minimum average number of bits per symbol needed to encode samples from $p$ losslessly, achieved asymptotically by codes that give symbol $x$ a codeword of about $-\log_2p(x)$ bits.
+
+### Jensen's inequality
+
+For a convex $\varphi$, $\varphi(\mathbb E[X])\le\mathbb E[\varphi(X)]$; for a concave $\varphi$ the inequality reverses. Proof: a convex function lies above its tangent line at $\mathbb E[X]$, $\varphi(x)\ge\varphi(\mathbb E X)+c(x-\mathbb E X)$; taking expectations kills the linear term. Since $\log$ is concave, $\mathbb E[\log X]\le\log\mathbb E[X]$, the inequality behind the evidence lower bound of variational inference (Chapter 22) and EM (Chapter 10).
+
+### Cross-entropy and the Kullback-Leibler divergence
+
+If data come from $p$ but we encode or predict them with $q$, the expected surprisal is the cross-entropy
+
+$$
+H(p,q)=-\sum_xp(x)\log q(x).
+$$
+
+The Kullback-Leibler divergence measures the excess,
+
+$$
+D_{\mathrm{KL}}(p\Vert q)=\sum_xp(x)\log\frac{p(x)}{q(x)}=H(p,q)-H(p),
+$$
+
+so
+
+$$
+H(p,q)=H(p)+D_{\mathrm{KL}}(p\Vert q).
+$$
+
+The derivation is one line: $D_{\mathrm{KL}}(p\Vert q)=\sum_xp\log p-\sum_xp\log q=-H(p)+H(p,q)$.
+
+**Nonnegativity (Gibbs' inequality).** $D_{\mathrm{KL}}(p\Vert q)\ge0$, with equality if and only if $p=q$. Proof using $\log z\le z-1$ (the tangent-line bound for the concave log): summing over the support of $p$,
+
+$$
+-D_{\mathrm{KL}}(p\Vert q)=\sum_xp(x)\log\frac{q(x)}{p(x)}\le\sum_xp(x)\Big(\frac{q(x)}{p(x)}-1\Big)=\sum_{x:p(x)>0}q(x)-1\le0.
+$$
+
+Equality requires $q(x)/p(x)=1$ wherever $p(x)>0$ and no $q$-mass outside the support of $p$.
+
+**Why minimizing cross-entropy is maximum likelihood.** For training, $p$ is the data distribution and $q=p_\theta$ is the model. Since $H(p)$ does not depend on $\theta$, minimizing the expected cross-entropy $\mathbb E_p[-\log p_\theta(x)]$ is the same as minimizing $D_{\mathrm{KL}}(p\Vert p_\theta)$. Replacing $p$ by the empirical distribution of a training set turns the expectation into the average negative log-likelihood $-\frac1N\sum_i\log p_\theta(x_i)$. Maximum likelihood, minimizing negative log-likelihood, and minimizing cross-entropy are therefore one principle described three ways. For classification with one-hot labels, $H(p,q)=-\log q_y$, the familiar loss. The decomposition also says that the best achievable cross-entropy is the data entropy $H(p)$ (or the conditional entropy $H(Y\mid X)$ for supervised learning): a perfect model of an inherently noisy process still has positive loss.
+
+**Asymmetry and its consequences.** KL divergence is not symmetric and not a metric. The forward direction $D_{\mathrm{KL}}(p\Vert q)$, used by maximum likelihood, averages over $p$ and penalizes heavily wherever $p>0$ but $q\approx0$; to avoid infinite loss, $q$ must cover all of $p$'s mass ("mass-covering", or "zero-avoiding"). The reverse direction $D_{\mathrm{KL}}(q\Vert p)$, used by standard variational inference, averages over $q$ and penalizes $q$ for placing mass where $p\approx0$, so a restricted $q$ tends to lock onto one mode of a multimodal $p$ ("mode-seeking", or "zero-forcing"). Fitting a single Gaussian to a mixture of two well-separated Gaussians illustrates the difference: forward KL gives a broad Gaussian spanning both modes, including the empty region between them; reverse KL gives a narrow Gaussian on one mode. The exact behaviour depends on the approximating family, so the labels are tendencies. In RLHF (Chapter 35), the penalty $D_{\mathrm{KL}}(\pi\Vert\pi_{\mathrm{ref}})$ is a reverse KL from the policy's point of view, which allows the policy to concentrate on a subset of the reference model's behaviours.
+
+**KL between Gaussians.** For univariate Gaussians,
+
+$$
+D_{\mathrm{KL}}\big(\mathcal N(\mu_1,\sigma_1^2)\Vert\mathcal N(\mu_2,\sigma_2^2)\big)=\log\frac{\sigma_2}{\sigma_1}+\frac{\sigma_1^2+(\mu_1-\mu_2)^2}{2\sigma_2^2}-\frac12.
+$$
+
+*Derivation.* $\log\frac{p_1(x)}{p_2(x)}=\log\frac{\sigma_2}{\sigma_1}-\frac{(x-\mu_1)^2}{2\sigma_1^2}+\frac{(x-\mu_2)^2}{2\sigma_2^2}$. Take expectations under $p_1$: $\mathbb E[(x-\mu_1)^2]=\sigma_1^2$, and $\mathbb E[(x-\mu_2)^2]=\sigma_1^2+(\mu_1-\mu_2)^2$ (variance plus squared bias). Substituting gives the formula. The VAE's KL term is the special case $\mu_2=0$, $\sigma_2=1$, summed over latent dimensions: $\frac12\sum_j(\mu_j^2+\sigma_j^2-\log\sigma_j^2-1)$. In $d$ dimensions,
+
+$$
+D_{\mathrm{KL}}(\mathcal N_1\Vert\mathcal N_2)=\frac12\Big[\mathrm{tr}(\Sigma_2^{-1}\Sigma_1)+(\mu_2-\mu_1)^\top\Sigma_2^{-1}(\mu_2-\mu_1)-d+\log\frac{\det\Sigma_2}{\det\Sigma_1}\Big].
+$$
+
+### Joint and conditional entropy, mutual information
+
+The joint entropy $H(X,Y)$ is the entropy of the pair. The conditional entropy $H(X\mid Y)=-\sum_{x,y}p(x,y)\log p(x\mid y)$ is the uncertainty remaining about $X$ once $Y$ is known; it satisfies the chain rule $H(X,Y)=H(Y)+H(X\mid Y)$, and conditioning never increases entropy on average, $H(X\mid Y)\le H(X)$. The mutual information
+
+$$
+I(X;Y)=D_{\mathrm{KL}}\big(p(x,y)\Vert p(x)p(y)\big)=H(X)-H(X\mid Y)=H(Y)-H(Y\mid X)=H(X)+H(Y)-H(X,Y)
+$$
+
+measures how much knowing one variable reduces uncertainty about the other. It is symmetric, nonnegative, and zero exactly when $X$ and $Y$ are independent. Unlike correlation, it detects nonlinear dependence: for $X$ uniform on $\lbrace-1,0,1\rbrace$ and $Y=X^2$, the correlation is zero but $I(X;Y)=H(Y)=-\frac13\log\frac13-\frac23\log\frac23\approx0.636$ nats.
+
+**The data-processing inequality.** If $X\to Y\to Z$ forms a Markov chain ($Z$ depends on $X$ only through $Y$), then $I(X;Z)\le I(X;Y)$. No processing of $Y$, deterministic or random, can create information about $X$ that $Y$ did not contain. Every layer of a network processes the previous one, so the information that deep representations carry about the input can only decrease along the layers; whether they also lose information about the label is an empirical question, and the "information bottleneck" view of deep learning remains debated because mutual information between continuous deterministic quantities is often infinite or ill-defined. Contrastive objectives such as InfoNCE (Chapter 25) maximize a lower bound on mutual information between views, and that bound is at most $\log$ of the batch size.
+
+### Differential entropy
+
+For a continuous density, $h(X)=-\int p(x)\log p(x)\thinspace dx$. Unlike discrete entropy it can be negative ($\mathrm{Uniform}(0,a)$ has $h=\log a$, negative for $a<1$), and it changes under reparameterization: $h(aX)=h(X)+\log|a|$. Among densities on $\mathbb R$ with variance $\sigma^2$, the Gaussian has the largest differential entropy, $h=\frac12\log(2\pi e\sigma^2)$. Proof sketch: for any density $q$ with the same variance and Gaussian $p$, $0\le D_{\mathrm{KL}}(q\Vert p)=-h(q)-\mathbb E_q[\log p]$, and $\mathbb E_q[\log p]=-\frac12\log(2\pi\sigma^2)-\frac12$ depends only on the variance, so $h(q)\le h(p)$. KL divergence and mutual information remain well defined and reparameterization-invariant for continuous variables, which makes them the safer quantities.
+
+### Other divergences
+
+The Jensen-Shannon divergence $\mathrm{JS}(p,q)=\frac12D_{\mathrm{KL}}(p\Vert m)+\frac12D_{\mathrm{KL}}(q\Vert m)$ with $m=\frac12(p+q)$ is symmetric and bounded by $\log2$; the original GAN objective minimizes it (Chapter 23), and its saturation at $\log2$ for disjoint supports explains vanishing generator gradients. KL and JS are both $f$-divergences, $D_f(p\Vert q)=\mathbb E_q[f(p/q)]$ for convex $f$ with $f(1)=0$; total variation, $\frac12\sum_x|p(x)-q(x)|$, is another. The Wasserstein-1 distance measures the cost of transporting the mass of $p$ to $q$, remains finite and informative for disjoint supports, and underlies WGANs and flow matching (Chapter 24). Pinsker's inequality, $\mathrm{TV}(p,q)\le\sqrt{D_{\mathrm{KL}}(p\Vert q)/2}$, links KL to total variation.
+
+### Perplexity, bits per token, and compression
+
+For a sequence of $T$ tokens, the average negative log-likelihood $L=-\frac1T\sum_t\log p(x_t\mid x_{<t})$ (in nats) defines the perplexity
+
+$$
+\mathrm{PPL}=e^L.
+$$
+
+If the model spreads probability uniformly over $k$ candidates at every step, $L=\log k$ and $\mathrm{PPL}=k$, so perplexity reads as an effective branching factor. Dividing $L$ by $\ln2$ gives bits per token. Perplexities computed with different tokenizers are not comparable, because a tokenizer with longer tokens has fewer, harder predictions per text; bits per byte or per character normalize by the length of the underlying text and allow comparison. The link to compression is exact: arithmetic coding with model $p$ encodes a sequence in about $-\log_2p(x_{1:T})$ bits, so a better language model is a better compressor. Chapter 33 continues with tokenization and evaluation.
+
+### Temperature
+
+Dividing logits by a temperature $T>0$ before the softmax, $p_i(T)\propto e^{z_i/T}$, sharpens the distribution for $T<1$ and flattens it for $T>1$. As $T\to0$ the distribution concentrates on the argmax (if it is unique); as $T\to\infty$ it approaches uniform. Entropy increases monotonically with $T$. Temperature changes how a fixed model is sampled or calibrated (temperature scaling in Chapter 11), not the model itself.
+
+## A probability toolkit for quantitative interviews
+
+Quantitative researchers and research scientists are often asked short probability questions whose answers depend on a handful of standard tools: moment generating functions and the Chernoff method, Poisson processes, the coupon collector, Brownian motion, copulas, and two counting identities. This section derives each tool once, with a worked example, so that it can be used quickly under time pressure.
+
+### Moment generating functions and the Chernoff method
+
+The moment generating function of a random variable is $M_X(t)=\mathbb E[e^{tX}]$, defined for $t$ in an interval around zero when the expectation is finite. Its derivatives at zero give the moments, $M_X^{(k)}(0)=\mathbb E[X^k]$, and for independent variables the MGF of a sum is the product of the MGFs, $M_{X+Y}(t)=M_X(t)M_Y(t)$. That product rule makes many distributional facts one-line proofs. A Bernoulli($p$) variable has $M(t)=1-p+pe^t$, so a binomial has $(1-p+pe^t)^n$; a Poisson($\lambda$) variable has $M(t)=\exp(\lambda(e^t-1))$, and the product of two Poisson MGFs shows at once that a sum of independent Poissons is Poisson with the summed rate. When the MGF exists near zero it determines the distribution, which is the basis of one proof of the central limit theorem.
+
+The Chernoff method turns the MGF into a tail bound. For any $t>0$, Markov's inequality applied to $e^{tX}$ gives
+
+$$
+P(X\ge a)\le e^{-ta}M_X(t),\qquad\text{so}\qquad P(X\ge a)\le\min_{t>0}e^{-ta}M_X(t).
+$$
+
+For a sum of $n$ Bernoulli($p$) variables and $a=nq$ with $q>p$, the optimization gives $P(X\ge nq)\le\exp(-n\thinspace\mathrm{KL}(q\Vert p))$, where $\mathrm{KL}(q\Vert p)=q\log\frac qp+(1-q)\log\frac{1-q}{1-p}$ is the binary KL divergence. With 100 fair coin flips, the probability of at least 75 heads is bounded by $e^{-100\times0.1308}\approx2.1\times10^{-6}$. Hoeffding's inequality gives $e^{-2\cdot100\cdot0.25^2}\approx3.7\times10^{-6}$, and the exact value is about $2.8\times10^{-7}$. Chernoff is tighter than Hoeffding because it uses the actual distribution rather than only the range, and both are within an order of magnitude of the truth on the exponential scale that matters for union bounds. The same method, applied to sub-Gaussian or sub-exponential variables, underlies the concentration results used in bandit and learning-theory proofs.
+
+### Poisson processes, waiting times and the inspection paradox
+
+A Poisson process of rate $\lambda$ has independent increments, with the number of events in an interval of length $s$ distributed as Poisson($\lambda s$). Equivalently, the gaps between events are independent exponential variables with mean $1/\lambda$. Three properties answer most interview questions. Superposition: merging independent Poisson processes with rates $\lambda_1$ and $\lambda_2$ gives a Poisson process with rate $\lambda_1+\lambda_2$, and each event comes from the first process with probability $\lambda_1/(\lambda_1+\lambda_2)$. Thinning: keeping each event independently with probability $q$ gives a Poisson process of rate $q\lambda$, independent of the discarded events. Memorylessness: given that no event has occurred by time $s$, the remaining waiting time is again exponential with mean $1/\lambda$.
+
+The inspection paradox follows. Buses arrive as a Poisson process with one bus every ten minutes on average. A passenger arriving at a random time waits ten minutes on average, not five, by memorylessness. The interval between the previous and the next bus that contains the passenger's arrival has expected length twenty minutes, twice the average gap, because a random time is more likely to fall in a long interval than in a short one: the containing interval is length-biased, with density proportional to $xf(x)$. The same bias appears in surveys of class sizes (students experience larger classes than the average class size), in hospital lengths of stay sampled on a given day, and in measuring request latency by sampling in-flight requests. Recognizing length-biased sampling is often the whole point of such a question.
+
+### The coupon collector
+
+Collecting all $n$ equally likely coupons proceeds in stages. When $k$ distinct coupons have been collected, each new draw is new with probability $(n-k)/n$, so the stage length is geometric with mean $n/(n-k)$. Summing over stages,
+
+$$
+\mathbb E[T]=\sum_{k=0}^{n-1}\frac{n}{n-k}=nH_n\approx n\log n+0.577n,\qquad
+\mathrm{Var}[T]=n^2\sum_{k=1}^n\frac1{k^2}-nH_n<\frac{\pi^2}{6}n^2.
+$$
+
+For $n=50$, the expected number of draws is about 225, and the standard deviation is about 61. The last few coupons dominate: collecting the final coupon alone takes $n$ draws on average. The calculation answers questions about how many random samples are needed to see every class, how many hash insertions fill every bucket, or how long until every expert in a mixture-of-experts layer has received a token. When the coupons are not equally likely, rare coupons dominate further and the expectation can be much larger; the stage argument then no longer applies directly, and an integral formula or simulation is used.
+
+### Brownian motion in five facts
+
+Standard Brownian motion $W_t$ starts at zero, has independent Gaussian increments with $W_t-W_s\sim\mathcal N(0,t-s)$, and continuous paths. It is the scaling limit of a simple random walk with steps of size $\sqrt{\Delta t}$. Five facts cover most questions.
+
+Scaling: $W_{ct}$ has the same distribution as $\sqrt c\thinspace W_t$, so a quantity that grows with time grows like its square root; doubling a horizon multiplies typical displacement by $\sqrt2$. Reflection principle: for $a>0$, $P(\max_{s\le t}W_s\ge a)=2P(W_t\ge a)$, because every path that reaches $a$ and ends below it can be reflected after its first hitting time into a path that ends above it. With $t=1$ and $a=1$, the probability that the running maximum exceeds one is $2(1-\Phi(1))\approx0.317$. Exit probabilities: started at zero, Brownian motion hits $a>0$ before $-b<0$ with probability $b/(a+b)$, the same answer as gambler's ruin, because $W_t$ is a martingale and optional stopping applies; the expected exit time is $ab$, from the martingale $W_t^2-t$. Quadratic variation: the sum of squared increments over a partition of $[0,t]$ converges to $t$, not to zero, which is why ordinary calculus fails and Itô's lemma contains an extra second-order term, $d(W_t^2)=2W_t\thinspace dW_t+dt$. Geometric Brownian motion: for $S_t=S_0\exp((\mu-\sigma^2/2)t+\sigma W_t)$, the mean is $S_0e^{\mu t}$ while the median is $S_0e^{(\mu-\sigma^2/2)t}$, so volatility drags the median below the mean; the $-\sigma^2/2$ term is the Itô correction.
+
+### Copulas and the difference between correlation and dependence
+
+Sklar's theorem states that any joint distribution of continuous variables can be written as $F(x,y)=C(F_X(x),F_Y(y))$, where $C$ is a copula, a joint distribution on $[0,1]^2$ with uniform marginals. The copula contains all the dependence; the marginals contain everything else. Two consequences are frequently tested. Rank correlations such as Spearman's $\rho$ and Kendall's $\tau$ depend only on the copula, so they are invariant to increasing transformations of each variable, while Pearson correlation is not. For $X\sim\mathcal N(0,1)$ and $Y=e^X$, the dependence is perfect and Spearman's correlation is 1, but the Pearson correlation is $1/\sqrt{e-1}\approx0.76$. Pearson correlation measures linear association and can be small for perfectly dependent variables.
+
+The second consequence concerns extremes. The Gaussian copula has zero tail dependence: for any correlation below one, the probability that one variable is extreme given that the other is extreme vanishes in the limit. A Student-$t$ copula with the same correlation has positive tail dependence. Models of joint defaults or joint market crashes built on a Gaussian copula therefore understate the probability of simultaneous extreme events, which was one of the documented weaknesses of credit models before 2008. In machine learning, the same distinction appears when modelling correlated failures of components or sensors, and when constructing multivariate conformal or quantile predictions.
+
+### Two counting identities
+
+Stars and bars counts the ways to write $n$ as an ordered sum of $k$ nonnegative integers: arrange $n$ stars and $k-1$ bars in a row, giving $\binom{n+k-1}{k-1}$ arrangements. The number of ways to distribute 10 identical tasks among 4 workers is $\binom{13}{3}=286$; with at least one task each, substitute $x_i=y_i+1$ to get $\binom{9}{3}=84$.
+
+The Catalan numbers $C_n=\frac{1}{n+1}\binom{2n}{n}$ count balanced bracket sequences, binary trees with $n$ internal nodes, and lattice paths of $n$ up-steps and $n$ down-steps that never go below zero. The reflection argument proves the formula: paths that do go below zero correspond one-to-one, by reflecting the part after the first visit to $-1$, with paths that end at $-2$, of which there are $\binom{2n}{n+1}$, and $\binom{2n}{n}-\binom{2n}{n+1}=C_n$. The related ballot theorem says that if candidate A receives $a$ votes and B receives $b<a$, counted in random order, the probability that A stays strictly ahead throughout the count is $(a-b)/(a+b)$. These reflection arguments are the discrete versions of the Brownian reflection principle above.
+
+### Executable probability-toolkit checks
+
+```python
+# Probability toolkit checks: Chernoff vs exact tail, coupon collector, reflection, copulas, counting.
+def probability_toolkit_checks():
+    import math, numpy as np
+    from itertools import permutations
+    from scipy.stats import binom, norm, spearmanr
+    n, p, q = 100, .5, .75
+    kl = q * math.log(q / p) + (1 - q) * math.log((1 - q) / (1 - p))
+    chernoff, hoeff, exact = math.exp(-n * kl), math.exp(-2 * n * .25**2), binom.sf(74, n, p)
+    assert exact < chernoff < hoeff and abs(chernoff - 2.1e-6) < 1e-7 and abs(exact - 2.8e-7) < 1e-8
+    H = sum(1 / k for k in range(1, 51))
+    mean, var = 50 * H, 50**2 * sum(1 / k**2 for k in range(1, 51)) - 50 * H
+    assert abs(mean - 224.96) < .01 and abs(math.sqrt(var) - 61) < 1
+    rng = np.random.default_rng(0)
+    steps = rng.normal(scale=math.sqrt(1 / 2000), size=(20000, 2000))
+    paths = steps.cumsum(1)
+    hit = np.mean(paths.max(1) >= 1)
+    assert abs(hit - 2 * (1 - norm.cdf(1))) < .015                # discretization slightly lowers hits
+    gaps = rng.exponential(10, size=200000); ends = gaps.cumsum()
+    arrivals = rng.uniform(0, ends[-1] * .9, size=20000)
+    idx = np.searchsorted(ends, arrivals)
+    assert abs((ends[idx] - arrivals).mean() - 10) < .5 and abs(gaps[idx].mean() - 20) < 1
+    x = rng.normal(size=100000); y = np.exp(x)
+    assert abs(np.corrcoef(x, y)[0, 1] - 1 / math.sqrt(math.e - 1)) < .02 and spearmanr(x, y)[0] > .999
+    assert math.comb(13, 3) == 286 and math.comb(9, 3) == 84
+    def catalan_paths(m):
+        count = 0
+        for mask in range(1 << (2 * m)):
+            if bin(mask).count('1') != m: continue
+            h, ok = 0, True
+            for i in range(2 * m):
+                h += 1 if mask >> i & 1 else -1
+                if h < 0: ok = False; break
+            count += ok
+        return count
+    assert all(catalan_paths(m) == math.comb(2 * m, m) // (m + 1) for m in range(1, 7))
+    votes = 'AAAABB'; orders = set(permutations(votes)); ahead = 0
+    for o in orders:
+        a = b = 0; lead = True
+        for v in o:
+            a += v == 'A'; b += v == 'B'
+            if a <= b: lead = False; break
+        ahead += lead
+    assert math.isclose(ahead / len(orders), (4 - 2) / (4 + 2))
+    print('Toolkit: Chernoff/Hoeffding/exact', chernoff, hoeff, exact, 'coupon mean', mean,
+          'reflection estimate', hit)
+probability_toolkit_checks()
+```
+
+The tail bounds, coupon moments and counting identities are exact. The reflection and inspection-paradox checks are seeded simulations; the random-walk discretization misses some crossings between grid points, which is why the tolerance on the reflection check is wider than its sampling error.
+
+## Changing probability laws without changing the question
+
+![Ordinary importance weighting preserves the target mean under support conditions; one-draw self-normalization does not.](../diagrams/publication-importance-laws.pdf)
+
+Several ideas that look unrelated in ML share one operation: integrate the same function against a different measure. Importance sampling changes the sampling law, Bayesian inference changes a prior into a posterior, distribution shift changes the deployment population, and policy evaluation changes which actions are taken. The algebra is short; the support and integrability conditions determine whether it is valid.
+
+For a random variable $X$, expectation is integration: $E_P[g(X)]=\int g(x)\,P_X(dx)$. A probability density is one way to describe this integral relative to a reference measure, often Lebesgue measure on the real line. Discrete masses use counting measure. A mixture can have a point mass and a continuous component; forcing it into one ordinary continuous density can lose the atom. For example, a zero-inflated purchase amount has positive probability of exactly zero plus a distribution over positive values. A continuous density model alone assigns probability zero to the exact-zero event and therefore encodes a different observation model.
+
+If $P$ is absolutely continuous with respect to $Q$, meaning every $Q$-null event is also $P$-null, the likelihood ratio $w=dP/dQ$ satisfies
+
+$$
+E_P[g]=E_Q[wg].
+$$
+
+In a discrete problem this ratio is $p(x)/q(x)$; with common continuous densities it is the same expression almost everywhere on the relevant support. The general derivative notation, called a Radon–Nikodym derivative, is useful because it states the actual requirement: the proposal must cover all target mass relevant to the integral. It is not a derivative with respect to the numerical value of $x$.
+
+If target outcomes have probabilities $(.25,.75)$, proposal probabilities are $(.5,.5)$ and values are $(0,4)$, the target mean is three. Proposal-weighted averaging uses weights $(.5,1.5)$ and also gives three. If the proposal assigns zero probability to the second outcome, no weight assigned to observed first outcomes can reconstruct that missing target contribution without additional information. Weight clipping does not repair absent support.
+
+### Unbiasedness, consistency and effective sample size
+
+With iid proposal draws, ordinary importance sampling averages $w_i g_i$. It is unbiased when the target integral is well-defined and the weights are known, but its variance is finite only when $E_Q[w^2g^2]$ is finite. A rare proposal event with a huge likelihood ratio can dominate the estimate. Knowing $E_Q[w]=1$ does not imply a finite second moment.
+
+If the target is known only up to normalization, self-normalized importance sampling uses $\sum_iw_ig_i/\sum_iw_i$. This ratio is generally biased at finite sample size. Under suitable laws of large numbers and a nonzero finite normalizer, it is consistent. The frequently used diagnostic $(\sum_iw_i)^2/\sum_iw_i^2$ measures weight concentration for a particular set of weights; it is not a universal number of independent observations for every function $g$. A proposal can miss a rare important region while producing apparently uniform weights on the observed sample. Diagnostics cannot certify support coverage from samples that never visit the missing region.
+
+An instructive one-sample counterexample makes finite-sample bias obvious. With one draw, the self-normalized estimate equals that draw's $g$, regardless of its positive weight. Its expectation is $E_Q[g]$, which need not equal $E_P[g]$. In the two-outcome example above it is two, whereas the target mean is three. Increasing sample size may fix this under the stated consistency conditions; calling the finite estimator “unbiased because of importance weights” is wrong.
+
+### Pushforward distributions and Jacobians
+
+Let $Y=g(X)$ for an invertible differentiable map in $d$ dimensions. Probability is conserved over corresponding regions. A small region near $x$ expands by $|\det Dg(x)|$, so its density decreases by that factor:
+
+$$
+p_Y(y)=p_X(g^{-1}(y))\left|\det Dg^{-1}(y)\right|.
+$$
+
+The absolute value handles orientation. For a noninjective one-dimensional map, sum over regular inverse branches. If $Y=X^2$, $y>0$ has roots $\sqrt y$ and $-\sqrt y$, giving $p_Y(y)=[p_X(\sqrt y)+p_X(-\sqrt y)]/(2\sqrt y)$. Forgetting a branch can produce a density integrating to one half. At singular points, derive the distribution through a CDF or another valid transformation argument rather than mechanically dividing by a zero derivative.
+
+The change-of-variables determinant is needed when evaluating a density after a transformation. It is not an extra factor in every pathwise Monte Carlo expectation: $E[g(T(\epsilon))]$ is directly estimated by drawing $\epsilon$ and applying $T$. Normalizing flows need the determinant because they evaluate output densities; a reparameterized sample mean can be computed without separately evaluating that density. Keep the computational goal clear.
+
+## Conditional expectation is a random variable
+
+Conditioning on an observed value is often written as a formula such as $E[Y\mid X=x]$. More fundamentally, $E[Y\mid\mathcal G]$ is a $\mathcal G$-measurable random variable whose integral over every event in $\mathcal G$ agrees with that of $Y$. It is a function of the available information, defined up to events of probability zero. This avoids trying to define conditioning on a zero-probability event by a naive ratio $P(A\cap B)/P(B)$.
+
+When $Y$ has finite second moment, conditional expectation is the least-squares predictor among functions of that information. Let $m=E[Y\mid\mathcal G]$ and let $h$ be any square-integrable $\mathcal G$-measurable predictor. Expand the square:
+
+$$
+E[(Y-h)^2]=E[(Y-m)^2]+E[(m-h)^2]
++2E[(Y-m)(m-h)].
+$$
+
+The final term vanishes because conditioning on $\mathcal G$ makes $m-h$ known and gives $E[Y-m\mid\mathcal G]=0$. Therefore $m$ minimizes mean squared prediction error. Taking $h=E[Y]$ produces the law of total variance. Enlarging the information set cannot increase the optimal average squared error, because the old predictor remains feasible. It does not imply that every conditional variance at every observed value decreases pointwise for arbitrary non-Gaussian models.
+
+This projection identity explains why Rao–Blackwellization improves an unbiased estimator: replace it by its expectation given a suitable statistic, preserving its mean and removing the conditional-variance component. It also explains why conditioning on a model's own prediction can yield aggregate calibration without recovering all predictive information in $X$. A constant base-rate predictor can be calibrated but still leave reducible error.
+
+## Limits and differentiation: check the exchange
+
+A samplewise limit and the limit of expectations need not agree. Let $U$ be uniform on $(0,1)$ and $Z_n=n\mathbf 1\{U<1/n\}$. Then $Z_n\to0$ almost surely, but $E[Z_n]=1$ for every $n$. Rare outcomes become increasingly large. This is a concrete warning against concluding that a vanishing observed training residual or almost-sure pathwise term may be dropped inside an expected objective without a domination or uniform-integrability argument.
+
+Dominated convergence provides one sufficient condition: if $Z_n\to Z$ almost surely and $|Z_n|\le H$ for an integrable common $H$, then expectations converge. Monotone convergence applies to nondecreasing nonnegative sequences. These are different theorems with different assumptions. A Gaussian-looking histogram at one sample size verifies neither.
+
+Likewise, the score-function identity
+
+$$
+\nabla_\theta E_{p_\theta}[f_\theta(X)]
+=E_{p_\theta}[\nabla_\theta f_\theta(X)+f_\theta(X)\nabla_\theta\log p_\theta(X)]
+$$
+
+requires conditions allowing differentiation under the integral and an appropriate support treatment. For $X\sim\mathrm{Uniform}(0,\theta)$, $E[X]=\theta/2$ has derivative $1/2$. The interior score is $-1/\theta$, which alone would give $E[X(-1/\theta)]=-1/2$. The missing moving-boundary term is one. Reparameterizing $X=\theta U$ with $U\sim\mathrm{Uniform}(0,1)$ directly gives the correct pathwise derivative $E[U]=1/2$. This counterexample is particularly useful in policy-gradient and likelihood interviews: an identity does not become valid merely because a log density can be differentiated at interior sample points.
+
+For fixed-support regular models, $E[\nabla\log p_\theta]=0$ follows by differentiating the normalizer. That property justifies subtracting a baseline in a score estimator, provided the baseline does not introduce the forbidden action dependence and the expectations exist. The support-changing uniform family is a warning against transporting the regularity result blindly.
+
+## Anytime-valid testing from a nonnegative martingale
+
+Consider iid Bernoulli observations and the simple null $p=p_0\in(0,1)$. Against a fixed alternative $p_1\in(0,1)$, the likelihood ratio after $t$ observations with $S_t$ successes is
+
+$$
+E_t=\left(\frac{p_1}{p_0}\right)^{S_t}
+\left(\frac{1-p_1}{1-p_0}\right)^{t-S_t},\qquad E_0=1.
+$$
+
+Under the null, conditional expectation of the next multiplicative factor is $p_0(p_1/p_0)+(1-p_0)[(1-p_1)/(1-p_0)]=1$. Thus $E_t$ is a nonnegative martingale. For a bounded first-crossing time, stopped expectation is at most one; on a crossing of $1/\alpha$, the stopped value is at least $1/\alpha$. Markov's argument gives the crossing bound. Passing to increasing finite horizons yields Ville's inequality,
+
+$$
+P_{p_0}\left(\sup_{t\ge0}E_t\ge1/\alpha\right)\le\alpha.
+$$
+
+Rejecting when the running process crosses $1/\alpha$ therefore controls the probability of ever rejecting this simple null, even when the stopping time depends on the data. This is a construction with a proof, rather than an instruction to “use a sequential test.” A nonnegative supermartingale with initial expectation at most one gives the same inequality.
+
+A mixture over alternatives with weights chosen before seeing the data remains a nonnegative martingale under the simple null. Choosing the best alternative after observing the entire path and reporting its unadjusted likelihood ratio does not preserve this proof. Predictable betting can choose the next alternative based only on past information, with each new factor normalized under the null. Dependence, nonstationarity and composite nulls require a construction that remains valid for their specified model; the iid Bernoulli proof is not a license to monitor every adaptive business metric with the same formula.
+
+Confidence sequences invert a family of such valid tests: retain parameter values not rejected by their corresponding processes. Simultaneous coverage then permits optional stopping. In practice, one must still choose a useful effect scale and account for delayed or selectively observed outcomes. Statistical validity does not remove the need for experimental design.
+
+**Exercise 3.P1 (the missing branch).** A symmetric continuous random variable is squared. Why is $p_X(\sqrt y)/(2\sqrt y)$ incomplete? **Solution.** Both positive and negative square roots map to $y$. The correct density sums both transformed contributions. For a symmetric density the missing formula has half the required mass.
+
+**Exercise 3.P2 (zero support).** A deployed policy never takes action B, but the proposed policy takes it half the time. Can inverse-propensity weighting alone estimate the proposed value? **Solution.** No. The required action outcomes have no logging-policy support. A model-based assumption, new exploration data or a restricted target policy is needed. A finite weight cap cannot create unobserved counterfactual outcomes.
+
+**Exercise 3.P3 (pathwise limits).** For $Z_n$ above, compute $P(Z_n>1/2)$ and $E[Z_n]$. **Solution.** The probability is $1/n$ for positive integer $n$, tending to zero, while the expectation is one. Convergence in probability does not by itself give convergence of expectations. The growing tail prevents an integrable common bound of the required kind.
+
+**Exercise 3.P4 (a valid mixture).** Two null-valid nonnegative martingales start at one. Is their equal-weight mixture also valid for the crossing rule? What about their maximum? **Solution.** The mixture remains a nonnegative martingale starting at one by linearity of conditional expectation. The maximum does not generally have that property; selecting whichever wins creates multiplicity. A union-bound correction or a separately proved process is needed.
+
+### Laboratory: exact probability calculations and path enumeration
+
+```python
+import itertools
+import math
+import numpy as np
+
+p3_target = np.array([.25, .75])
+p3_proposal = np.array([.5, .5])
+p3_values = np.array([0., 4.])
+p3_weights = p3_target/p3_proposal
+assert np.isclose(p3_target @ p3_values, 3)
+assert np.isclose(p3_proposal @ (p3_weights*p3_values), 3)
+# With a single draw, self-normalization cancels the sole positive weight.
+assert np.isclose(p3_proposal @ p3_values, 2)
+
+# Enumerate every Bernoulli path, so the crossing probability is exact at this horizon.
+def p3_exact_crossing_probability(horizon, null=.5, alternative=.8, alpha=.2):
+    total = 0.0
+    for path in itertools.product((0, 1), repeat=horizon):
+        likelihood_ratio, probability, crossed = 1.0, 1.0, False
+        for outcome in path:
+            probability *= null if outcome else 1-null
+            likelihood_ratio *= (alternative/null if outcome else
+                                 (1-alternative)/(1-null))
+            crossed |= likelihood_ratio >= 1/alpha
+        total += probability*crossed
+    return total
+
+p3_crossing = p3_exact_crossing_probability(12)
+assert 0 <= p3_crossing <= .2+1e-12
+# Check one-step null normalization and the moving-support derivative.
+assert math.isclose(.5*(.8/.5)+.5*(.2/.5), 1)
+p3_theta = 2.0
+p3_interior_score_term = -(.5*p3_theta)/p3_theta
+assert math.isclose(p3_interior_score_term, -.5)
+assert math.isclose(p3_interior_score_term+1, .5)
+print('Importance laws, self-normalization bias and exact anytime crossing bound: pass')
+```
+
+
+## The second layer: sharper concentration, rates, mixing, coding and variational bounds
+
+The earlier sections state the classical results: Chebyshev and Hoeffding, the central limit theorem, detailed balance, entropy and the Kullback–Leibler divergence. An expert interviewer asks what comes next. Why does Hoeffding fail for rare events, and what replaces it? How fast does the normal approximation become accurate? How many effectively independent samples does a Markov chain give, and why does Hamiltonian Monte Carlo accept almost every proposal? Why is entropy the limit of compression, and what does Fano's inequality say about the error of any classifier? Why can a contrastive estimator never report more than $\log N$ nats of mutual information? This section gives the statements, with proofs or labelled sketches, and tests each in a laboratory.
+
+### Concentration beyond Hoeffding
+
+**Hoeffding's lemma.** If $X\in[a,b]$ and $\mathbb E X=0$, then $\mathbb E e^{\lambda X}\le e^{\lambda^2(b-a)^2/8}$ for all real $\lambda$. *Proof.* Let $\psi(\lambda)=\log\mathbb E e^{\lambda X}$. Then $\psi(0)=0$, $\psi'(0)=\mathbb E X=0$, and $\psi''(\lambda)$ is the variance of $X$ under the tilted law with density proportional to $e^{\lambda x}$. Any law on $[a,b]$ has variance at most $(b-a)^2/4$, the variance of the two-point law at the endpoints. Taylor's theorem with remainder gives $\psi(\lambda)\le\lambda^2(b-a)^2/8$. $\square$ Hoeffding's inequality of the earlier section is this lemma, applied to each summand, combined with the Chernoff method.
+
+A random variable is **sub-Gaussian** with variance proxy $\sigma^2$ if $\mathbb E e^{\lambda(X-\mathbb EX)}\le e^{\lambda^2\sigma^2/2}$ for all $\lambda$, and the Chernoff method then gives $P(X-\mathbb EX\ge t)\le e^{-t^2/(2\sigma^2)}$. Bounded variables are sub-Gaussian with $\sigma^2=(b-a)^2/4$, and sums of independent sub-Gaussians add their proxies. The weakness is that the proxy is a worst case: a Bernoulli variable with $p=0.01$ has variance $0.0099$ but proxy $1/4$. **Bernstein's inequality** uses the variance. If $|X_i-\mathbb EX_i|\le M$ and $\sum_i\mathrm{Var}X_i=v$, then
+
+$$
+P\Big(\sum_i(X_i-\mathbb EX_i)\ge t\Big)\le\exp\Big(-\frac{t^2}{2(v+Mt/3)}\Big).
+$$
+
+*Proof sketch.* For a centred $Y$ with $|Y|\le M$, expand $\mathbb Ee^{\lambda Y}=1+\sum_{k\ge2}\lambda^k\mathbb EY^k/k!$ and bound $\mathbb E|Y|^k\le M^{k-2}\mathrm{Var}Y$. Summing the series with $k!\ge2\cdot3^{k-2}$ gives $\log\mathbb Ee^{\lambda Y}\le\mathrm{Var}(Y)\lambda^2/(2(1-\lambda M/3))$ for $\lambda<3/M$; the Chernoff method with $\lambda=t/(v+Mt/3)$ finishes. $\square$ For small $t$ the bound behaves like the Gaussian tail with the true variance, and for large $t$ like an exponential tail: a variable of this kind is called **sub-exponential**. The difference is large exactly where ML needs it, for rare events such as error rates near zero, tail latencies and click-through rates.
+
+**The Gaussian maximum.** If $Z_1,\ldots,Z_n$ are sub-Gaussian with proxy $\sigma^2$, independent or not, then $\mathbb E\max_iZ_i\le\sigma\sqrt{2\log n}$. *Proof.* For $\lambda>0$, Jensen's inequality gives $e^{\lambda\mathbb E\max Z_i}\le\mathbb Ee^{\lambda\max Z_i}\le\sum_i\mathbb Ee^{\lambda Z_i}\le ne^{\lambda^2\sigma^2/2}$, so $\mathbb E\max Z_i\le\log n/\lambda+\lambda\sigma^2/2$, minimised at $\lambda=\sqrt{2\log n}/\sigma$. $\square$ This one line is behind the $\sqrt{\log(\text{number of hypotheses})}$ factor in every union-bound generalisation argument (Chapter 12), the inflation of the best of many A/B comparisons (Chapter 4), and the winner's curse in hyperparameter search: the best of 1,000 configurations with identical true quality looks about $3\sigma$ better than average by chance.
+
+**Median of means.** With only a finite variance, the sample mean's tails are no better than Chebyshev's. Split $n$ samples into $k$ blocks, average each block and return the median of the block means. Each block mean deviates from $\mu$ by more than $2\sigma\sqrt{k/n}$ with probability at most $1/4$ by Chebyshev; the median deviates only if at least half the blocks do, which by Hoeffding's inequality applied to the block indicators has probability at most $e^{-k/8}$. Taking $k=\lceil8\log(1/\delta)\rceil$ gives error $O(\sigma\sqrt{\log(1/\delta)/n})$ with probability $1-\delta$: a sub-Gaussian guarantee from a second moment alone. Robust mean estimation for heavy-tailed gradients and losses builds on this construction (Lugosi and Mendelson 2019, cited from knowledge).
+
+```python
+import numpy as np, math
+from scipy import stats
+
+# Concentration: Hoeffding vs Bernstein for a rare event, the Gaussian maximum, median of means.
+def pr_concentration(seed=301):
+    g = np.random.default_rng(seed)
+    n, p, t = 2000, 0.01, 0.01                       # mean of n Bernoulli(p); deviation t
+    exact = stats.binom.sf(math.ceil(n * (p + t)) - 1, n, p)
+    hoeff = math.exp(-2 * n * t**2)
+    bern = math.exp(-n * t**2 / (2 * (p * (1 - p) + t / 3)))
+    print(f'P(mean - p >= {t}) with n={n}, p={p}: exact {exact:.2e}, Bernstein {bern:.2e}, Hoeffding {hoeff:.2e}')
+    for m in (10, 1000, 100000):
+        mx = g.standard_normal((200, m)).max(axis=1)
+        print(f'  E max of {m:6d} standard normals: {mx.mean():.3f}; bound sqrt(2 log n) {math.sqrt(2*math.log(m)):.3f}')
+    nrep, nsamp, k = 20000, 600, 30
+    X = stats.t.rvs(df=2.5, size=(nrep, nsamp), random_state=g)   # finite variance 5, heavy tails
+    mean_err = np.abs(X.mean(axis=1))
+    mom = np.median(X.reshape(nrep, k, nsamp // k).mean(axis=2), axis=1)
+    q = 0.999
+    print(f'  t(2.5) samples, n={nsamp}: 99.9% quantile of |error|: empirical mean {np.quantile(mean_err, q):.3f}, '
+          f'median of {k} means {np.quantile(np.abs(mom), q):.3f}')
+pr_concentration()
+```
+
+For the mean of 2,000 Bernoulli(0.01) draws, the exact probability of exceeding $p$ by 0.01 is $4.81\times10^{-5}$; Bernstein's bound gives $5.23\times10^{-4}$, and Hoeffding's gives 0.670, almost vacuous. The average maximum of $n$ independent standard normals is 1.463, 3.192 and 4.401 for $n=10$, $10^3$ and $10^5$, under the bounds 2.146, 3.717 and 4.799: the bound is tight to first order as $n$ grows. For 600 draws of a Student-$t$ variable with 2.5 degrees of freedom (finite variance, heavy tails), the 99.9 percent quantile of the absolute error is 0.465 for the sample mean and 0.283 for the median of 30 block means.
+
+### How fast the central limit theorem takes hold
+
+Four modes of convergence are used, with the implications almost surely $\Rightarrow$ in probability $\Rightarrow$ in distribution, and convergence in mean square $\Rightarrow$ in probability; the reverse implications fail (the earlier example $Z_n=n\mathbf 1[U<1/n]$ converges almost surely to 0 but not in mean). The central limit theorem is a statement in distribution, and its standard proof uses characteristic functions $\varphi_X(t)=\mathbb Ee^{itX}$, which exist for every distribution. *Proof sketch.* For centred $X$ with variance $\sigma^2$, $\varphi_X(t)=1-\sigma^2t^2/2+o(t^2)$. The standardised sum $S_n/(\sigma\sqrt n)$ of independent copies has characteristic function $\varphi_X(t/(\sigma\sqrt n))^n=(1-t^2/(2n)+o(1/n))^n\to e^{-t^2/2}$, the characteristic function of $\mathcal N(0,1)$, and Lévy's continuity theorem converts convergence of characteristic functions into convergence in distribution. $\square$
+
+The theorem gives no rate. **Berry–Esseen** does: if $\rho=\mathbb E|X-\mu|^3<\infty$, then for every $n$
+
+$$
+\sup_x\big|P\big(S_n\le x\big)-\Phi(x)\big|\le\frac{C\rho}{\sigma^3\sqrt n},
+$$
+
+where $S_n$ is the standardised sum and $C\le0.4748$ for identically distributed summands (Shevtsova 2011, cited from knowledge). The rate $n^{-1/2}$ cannot be improved in general, and the constant matters: skewed variables have large $\rho/\sigma^3$. For a Bernoulli($p$), $\rho/\sigma^3=((1-p)^2+p^2)/\sqrt{p(1-p)}$, which is 1 at $p=1/2$ and about 4.1 at $p=0.05$, so the normal approximation to a conversion rate of 5 percent needs about seventeen times as many samples as for a fair coin to reach the same accuracy. This is the quantitative reason why normal-theory confidence intervals for rare-event metrics under-cover (Chapter 4 gives the Wilson interval).
+
+At the other extreme, **Cramér's theorem** describes probabilities of large deviations. If the moment-generating function is finite near zero, then $\tfrac1n\log P(\bar X_n\ge a)\to-I(a)$ for $a>\mu$, where $I(a)=\sup_\lambda(\lambda a-\log\mathbb Ee^{\lambda X})$ is the Legendre transform of the cumulant-generating function. The Chernoff method gives the upper bound for every $n$; the matching lower bound comes from **exponential tilting**: under the law with density proportional to $e^{\lambda^\ast x}$, with $\lambda^\ast$ chosen so that the tilted mean equals $a$, the event $\bar X_n\approx a$ is typical, and the likelihood ratio between the two laws on that event is $e^{-nI(a)+o(n)}$. For Bernoulli variables $I$ is the binary KL divergence already met in the Chernoff section. Tilting is also the optimal importance-sampling proposal for rare-event simulation.
+
+```python
+# Berry-Esseen: distance of the standardised sum from the normal, against the bound.
+def pr_berry_esseen():
+    for p in (0.5, 0.05):
+        rho = p * (1 - p) * ((1 - p)**2 + p**2)        # E|X - p|^3 for Bernoulli(p)
+        sig = math.sqrt(p * (1 - p))
+        for n in (20, 200, 2000):
+            k = np.arange(n + 1); F = stats.binom.cdf(k, n, p); Fm = np.concatenate([[0], F[:-1]])
+            z = (k - n * p) / (sig * math.sqrt(n))
+            dist = max(np.max(np.abs(F - stats.norm.cdf(z))), np.max(np.abs(Fm - stats.norm.cdf(z))))
+            print(f'Bernoulli({p}), n={n:4d}: sup|F_n - Phi| {dist:.4f}; Berry-Esseen bound {0.4748*rho/(sig**3*math.sqrt(n)):.4f}')
+pr_berry_esseen()
+```
+
+For a fair coin the exact maximal distance between the distribution of the standardised binomial and the normal is 0.0881, 0.0282 and 0.0089 at $n=20$, 200 and 2,000, under Berry–Esseen bounds of 0.1062, 0.0336 and 0.0106; for $p=0.05$ the distances are 0.2358, 0.0831 and 0.0266, under bounds of 0.4409, 0.1394 and 0.0441. Both decay as $n^{-1/2}$, and the skewed case is about three times worse at every $n$.
+
+### Why and how fast Markov chain Monte Carlo works
+
+Detailed balance makes $\pi$ stationary; it does not say how long the chain takes to forget its start or how correlated its samples are. For a chain reversible with respect to $\pi$ on a finite state space, the transition matrix is self-adjoint in the inner product $\langle f,g\rangle_\pi=\sum_x\pi(x)f(x)g(x)$ (detailed balance is exactly that statement), so it has real eigenvalues $1=\lambda_1>\lambda_2\ge\cdots\ge\lambda_N>-1$ for an irreducible aperiodic chain, with $\pi$-orthonormal eigenfunctions. Expanding the deviation from stationarity in these eigenfunctions gives
+
+$$
+\Vert P^t(x,\cdot)-\pi\Vert_{\mathrm{TV}}\le\frac12\sqrt{\frac{1-\pi(x)}{\pi(x)}}\thinspace\lambda_\ast^t,\qquad\lambda_\ast=\max(\lambda_2,|\lambda_N|),
+$$
+
+so the mixing time is of order $\log(1/\pi_{\min})/(1-\lambda_\ast)$, governed by the spectral gap $1-\lambda_\ast$ (Levin and Peres, Chapter 12, cited from knowledge). Cheeger's inequality ties the gap to geometry: $\Phi^2/2\le1-\lambda_2\le2\Phi$, where the conductance $\Phi$ is the smallest probability flow out of any set of stationary mass at most one half, relative to that mass. A distribution with two well-separated modes has a tiny conductance between them, and every local sampler then mixes slowly, which is the fundamental failure of MCMC on multimodal targets.
+
+After mixing, the chain's samples are still correlated. For a stationary chain and a function $f$, the variance of the ergodic average is
+
+$$
+\mathrm{Var}\Big(\frac1n\sum_{t=1}^nf(X_t)\Big)\approx\frac{\sigma_f^2}{n}\tau,\qquad\tau=1+2\sum_{k\ge1}\rho_k,
+$$
+
+where $\rho_k$ is the lag-$k$ autocorrelation of $f(X_t)$; the effective sample size is $n/\tau$. For a chain whose output is an AR(1) process with coefficient $a$, $\rho_k=a^k$ and $\tau=(1+a)/(1-a)$. Gibbs sampling a bivariate normal with correlation $\rho$, alternating exact conditional draws of $x$ and $y$, produces exactly such a process for $x$ with $a=\rho^2$, so $\tau=(1+\rho^2)/(1-\rho^2)$: at $\rho=0.99$ about 100 sweeps give one independent sample. Coordinate-wise samplers are slow on correlated targets for the same reason that coordinate descent is slow on ill-conditioned quadratics (Chapter 5). Estimating $\tau$ from the chain requires truncating the noisy sum; Sokal's adaptive window stops at the first lag $k\ge5\tau$. The split-$\hat R$ diagnostic compares between-chain and within-chain variances over several chains (Vehtari et al. 2021, cited from knowledge); a value near 1 is necessary, not sufficient, for convergence, because chains that are all stuck in one mode agree with each other.
+
+**Hamiltonian Monte Carlo.** To sample $\pi(q)\propto e^{-U(q)}$, augment with a momentum $p\sim\mathcal N(0,I)$ and the energy $H(q,p)=U(q)+\tfrac12\Vert p\Vert^2$. Hamiltonian dynamics $\dot q=p$, $\dot p=-\nabla U(q)$ conserve $H$ and volume in $(q,p)$ space (Liouville's theorem), so they leave the joint density $e^{-H}$ invariant while moving far. The leapfrog integrator, a half step in $p$, a full step in $q$, a half step in $p$, inherits two exact properties. It is volume-preserving, because each sub-step is a shear that changes one block of variables by a function of the other, with Jacobian determinant 1. And it is reversible: running it from the end point with the momentum negated returns to the start. With these two properties, a Metropolis–Hastings step that accepts the end of an $L$-step trajectory with probability $\min(1,e^{-\Delta H})$ satisfies detailed balance with respect to $e^{-H}$, with no Jacobian correction (Neal 2011, cited from knowledge). The energy error $\Delta H$ is $O(\epsilon^2)$ over a trajectory of fixed length, so acceptance stays near one for small steps. On a quadratic $U$ with largest curvature $\lambda_{\max}$ the leapfrog map is linear and is stable only for $\epsilon<2/\sqrt{\lambda_{\max}}$; beyond it the energy error grows exponentially with the trajectory length. As for gradient descent, the stiffest direction limits the step and the flattest direction sets the number of steps, which is why HMC is preconditioned with an estimate of the posterior covariance.
+
+```python
+import numpy as np, math
+
+# MCMC: autocorrelation time of a Gibbs sampler, and leapfrog's volume preservation and energy error.
+def pr_iat(x, maxlag=2000):
+    x = x - x.mean(); n = len(x)
+    f = np.fft.rfft(x, 2 * n); ac = np.fft.irfft(f * np.conj(f))[:maxlag] / (np.arange(n, n - maxlag, -1))
+    ac /= ac[0]
+    tau = 1.0
+    for k in range(1, maxlag):                           # Sokal's window: stop when k >= 5 tau
+        tau += 2 * ac[k]
+        if k >= 5 * tau: break
+    return tau
+def pr_mcmc(seed=302):
+    g = np.random.default_rng(seed)
+    for rho in (0.5, 0.9, 0.99):
+        n = 200000; x = np.empty(n); y = 0.0; s = math.sqrt(1 - rho**2)
+        for t in range(n):                                # Gibbs on a bivariate normal with correlation rho
+            xt = rho * y + s * g.standard_normal(); y = rho * xt + s * g.standard_normal(); x[t] = xt
+        tau = pr_iat(x); pred = (1 + rho**2) / (1 - rho**2)
+        print(f'Gibbs rho={rho}: integrated autocorrelation time {tau:.1f} (AR(1) prediction {pred:.1f}); '
+              f'ESS of {n} draws {n/tau:.0f}; spectral gap 1-rho^2 = {1-rho**2:.4f}')
+    # leapfrog on H(q,p) = q^T A q / 2 + p^T p / 2 in 2 dimensions
+    A = np.array([[1.0, 0.95], [0.95, 1.0]]); A = np.linalg.inv(A)    # target N(0, [[1,.95],[.95,1]])
+    def leapfrog(q, p, eps, L):
+        p = p - 0.5 * eps * A @ q
+        for i in range(L):
+            q = q + eps * p
+            if i < L - 1: p = p - eps * A @ q
+        p = p - 0.5 * eps * A @ q
+        return q, p
+    q0, p0 = np.array([1.0, -0.5]), np.array([0.3, 0.8])
+    h = 1e-6; Jm = np.zeros((4, 4))
+    for i in range(4):
+        e = np.zeros(4); e[i] = h
+        a = np.concatenate(leapfrog(q0 + e[:2], p0 + e[2:], 0.1, 20)); b = np.concatenate(leapfrog(q0 - e[:2], p0 - e[2:], 0.1, 20))
+        Jm[:, i] = (a - b) / (2 * h)
+    qr, pr = leapfrog(q0, p0, 0.1, 20); qb, pb = leapfrog(qr, -pr, 0.1, 20)
+    print(f'leapfrog: det of the 20-step map {np.linalg.det(Jm):.10f}; reversibility error {np.abs(qb-q0).max():.1e}')
+    H = lambda q, p: 0.5 * q @ A @ q + 0.5 * p @ p
+    for eps in (0.05, 0.2, 0.4, 0.46):
+        L = int(round(2.0 / eps)); dH = []
+        for t in range(2000):
+            q = g.multivariate_normal([0, 0], np.linalg.inv(A)); p = g.standard_normal(2)
+            qn, pn = leapfrog(q, p, eps, L); dH.append(H(qn, pn) - H(q, p))
+        dH = np.array(dH)
+        print(f"  eps={eps}: median |dH| {np.median(np.abs(dH)):.3g}, acceptance {np.minimum(1, np.exp(-np.minimum(dH, 700))).mean():.3f}")
+pr_mcmc()
+```
+
+The measured integrated autocorrelation times of the Gibbs chain are 1.7, 9.7 and 98.4 at $\rho=0.5$, 0.9 and 0.99, against the predictions 1.7, 9.5 and 99.5, so 200,000 sweeps are worth 120,895, 20,600 and 2,032 independent draws. On the correlated two-dimensional Gaussian with correlation 0.95, whose largest precision eigenvalue is 20 and stability limit therefore $2/\sqrt{20}=0.447$, the 20-step leapfrog map has Jacobian determinant 1.0000000007 (finite-difference error) and returns to its start to $6.7\times10^{-16}$ when the momentum is reversed. With trajectories of length 2, the median energy error is 0.00213 at $\epsilon=0.05$ and 0.0132 at 0.2, with acceptance 0.998 and 0.989; at $\epsilon=0.4$, close to the limit, it is 0.884 with acceptance 0.529, and at 0.46, beyond it, 47.6 with acceptance 0.084.
+
+### Coding, Fano's inequality and the limits of prediction
+
+**Kraft–McMillan.** A prefix code (no codeword a prefix of another) with lengths $\ell_x$ over a binary alphabet exists if and only if $\sum_x2^{-\ell_x}\le1$; McMillan showed the same inequality holds for every uniquely decodable code. *Proof of necessity for prefix codes.* Place codewords as nodes in the infinite binary tree; a codeword of length $\ell$ claims the fraction $2^{-\ell}$ of the leaves at any depth beyond the longest codeword, and the prefix property makes the claims disjoint. $\square$ **Source-coding theorem.** For any uniquely decodable code the expected length satisfies $L\ge H(p)$ in bits, and a prefix code with $L<H(p)+1$ exists. *Proof.* With $q_x=2^{-\ell_x}/\sum_y2^{-\ell_y}$, $L-H(p)=D_{\mathrm{KL}}(p\Vert q)-\log_2\sum_y2^{-\ell_y}\ge0$ by Gibbs' inequality and Kraft. Conversely the Shannon lengths $\ell_x=\lceil-\log_2p(x)\rceil$ satisfy Kraft and give $L<H+1$. $\square$ Coding blocks of $k$ symbols reduces the overhead to $1/k$ bit per symbol, and arithmetic coding achieves it without enumerating blocks. This is the precise sense in which a language model's cross-entropy is its compression rate (Chapter 33): with arithmetic coding driven by the model, a text costs its negative log-likelihood in bits plus at most two bits in total.
+
+**Fano's inequality.** Let $\hat X$ be any estimate of $X\in\mathcal X$ computed from an observation $Y$, and $P_e=P(\hat X\ne X)$. Then
+
+$$
+H(X\mid Y)\le h(P_e)+P_e\log(|\mathcal X|-1),
+$$
+
+with $h$ the binary entropy. *Proof.* Let $E=\mathbf 1[\hat X\ne X]$. Expanding $H(E,X\mid\hat X)$ by the chain rule in two orders gives $H(X\mid\hat X)=H(E\mid\hat X)+H(X\mid E,\hat X)$, because $E$ is determined by $X$ and $\hat X$. The first term is at most $h(P_e)$. In the second, given $E=0$ the value of $X$ is known, and given $E=1$ it is one of $|\mathcal X|-1$ values, so the term is at most $P_e\log(|\mathcal X|-1)$. Finally $H(X\mid Y)\le H(X\mid\hat X)$ by the data-processing inequality. $\square$ Read backwards, Fano is a lower bound on the error of every classifier: if the features leave $H(X\mid Y)$ bits of uncertainty about the label, no model reaches an error rate below the value of $P_e$ that solves the inequality. It is the standard tool for minimax lower bounds in learning theory and for bounding the accuracy achievable from a representation with given mutual information with the label.
+
+```python
+import numpy as np, math, heapq
+from scipy.optimize import linear_sum_assignment
+
+# Source coding: Huffman lengths satisfy Kraft and H <= L < H + 1; Fano's bound on a symmetric channel.
+def pr_coding():
+    K = 1000; p = 1.0 / np.arange(1, K + 1) ** 1.1; p /= p.sum()
+    heap = [(pi, i, (i,)) for i, pi in enumerate(p)]; heapq.heapify(heap); depth = np.zeros(K, int); cnt = K
+    while len(heap) > 1:
+        a = heapq.heappop(heap); b = heapq.heappop(heap)
+        for s in a[2] + b[2]: depth[s] += 1
+        heapq.heappush(heap, (a[0] + b[0], cnt, a[2] + b[2])); cnt += 1
+    H = -(p * np.log2(p)).sum(); L = (p * depth).sum(); shannon = (p * np.ceil(-np.log2(p))).sum()
+    print(f'Zipf(1.1) over {K} symbols: H = {H:.4f} bits, Huffman L = {L:.4f}, Shannon-code L = {shannon:.4f}, '
+          f'Kraft sum {np.sum(2.0 ** -depth):.6f}')
+    for Kc, q in ((8, 0.2), (8, 0.05)):
+        HXgY = -(1 - q) * math.log2(1 - q) - q * math.log2(q / (Kc - 1))
+        fano = -(q * math.log2(q) + (1 - q) * math.log2(1 - q)) + q * math.log2(Kc - 1)
+        print(f'  symmetric channel K={Kc}, error {q}: H(X|Y) = {HXgY:.4f} bits, Fano bound h(Pe)+Pe log(K-1) = {fano:.4f}')
+pr_coding()
+```
+
+For a Zipf distribution with exponent 1.1 over 1,000 symbols, the entropy is 6.8041 bits, a Huffman code averages 6.8491 bits, the Shannon code 7.3205, and the Huffman lengths satisfy Kraft with equality (sum 1.000000). For a symmetric channel on 8 symbols that corrupts the input to a uniformly chosen wrong symbol with probability 0.2 or 0.05, the conditional entropy equals Fano's bound to four digits (1.2834 and 0.4268 bits): Fano's inequality is tight for symmetric errors, because the proof's two inequalities hold with equality when wrong guesses are uniform.
+
+### Variational representations and the limits of estimating divergences
+
+For a convex $f$ with $f(1)=0$, the **$f$-divergence** is $D_f(P\Vert Q)=\mathbb E_Q[f(dP/dQ)]$: KL is $f(u)=u\log u$, reverse KL $-\log u$, total variation $\tfrac12|u-1|$, $\chi^2$ is $(u-1)^2$, and Jensen–Shannon has its own $f$. Writing $f$ through its convex conjugate $f^\ast(t)=\sup_u(ut-f(u))$ gives, for every function $T$,
+
+$$
+D_f(P\Vert Q)\ge\mathbb E_P[T(X)]-\mathbb E_Q[f^\ast(T(X))],
+$$
+
+with equality at $T=f'(dP/dQ)$ (Nguyen, Wainwright and Jordan 2010, cited from knowledge). For KL this is the **NWJ bound** $\mathrm{KL}\ge\mathbb E_PT-e^{-1}\mathbb E_Qe^T$. The tighter **Donsker–Varadhan** representation is $\mathrm{KL}(P\Vert Q)=\sup_T\big(\mathbb E_PT-\log\mathbb E_Qe^T\big)$, whose proof is Gibbs' inequality applied to $P$ and the tilted law $Q_T\propto e^TQ$: $\mathrm{KL}(P\Vert Q)-\mathbb E_PT+\log\mathbb E_Qe^T=\mathrm{KL}(P\Vert Q_T)\ge0$. These representations turn divergence estimation into the optimisation of a critic $T$ from samples. The $f$-GAN family and adversarial training (Chapter 23) and mutual-information objectives in representation learning (Chapter 25) are instances, with $P$ the joint law $p(x,y)$ and $Q$ the product of marginals.
+
+**InfoNCE cannot exceed $\log N$.** The contrastive estimator draws a batch of $N$ pairs $(x_i,y_i)$ from the joint and scores $\hat I=\frac1N\sum_i\log\frac{e^{T(x_i,y_i)}}{\frac1N\sum_je^{T(x_i,y_j)}}$. Each term is the log of $N$ times a softmax probability, and a probability is at most one, so $\hat I\le\log N$ for every critic. Oord et al. (2018) and Poole et al. (2019, cited from knowledge) show that its expectation is a lower bound on $I(X;Y)$. A batch of 1,024 can therefore certify at most $\log1024\approx6.9$ nats, whatever the true mutual information. The NWJ and Donsker–Varadhan estimators have no such ceiling, but their variance grows like $e^I$, because they average $e^T$ under the product of marginals, where the optimal critic is large on rare events. McAllester and Stratos (2020, [arXiv:1811.04251](https://arxiv.org/abs/1811.04251)) prove that this is not a defect of particular estimators: any distribution-free high-confidence lower bound on mutual information from $N$ samples is $O(\log N)$. Large mutual information can be estimated, if at all, only with assumptions, for example as a difference of cross-entropies, which gives neither an upper nor a lower bound. Claims that a representation "captures $X$ nats" based on a contrastive estimate are therefore claims about the batch size.
+
+```python
+# Variational bounds on mutual information with the optimal critic: InfoNCE saturates at log N.
+def pr_infonce(seed=303):
+    g = np.random.default_rng(seed)
+    d, rho = 10, 0.9; mi = -0.5 * d * math.log(1 - rho**2)
+    def logratio(x, y):     # log p(y|x) - log p(y) for unit-variance coordinates with correlation rho
+        s2 = 1 - rho**2
+        return (-0.5 * ((y[None] - rho * x[:, None]) ** 2).sum(-1) / s2 - 0.5 * d * math.log(s2)
+                + 0.5 * (y[None] ** 2).sum(-1))
+    print(f'true mutual information {mi:.3f} nats')
+    for N in (16, 64, 256, 1024):
+        est = []
+        for rep in range(max(1, 4096 // N)):
+            x = g.standard_normal((N, d)); y = rho * x + math.sqrt(1 - rho**2) * g.standard_normal((N, d))
+            S = logratio(x, y)                                  # S[i, j] = f(x_i, y_j)
+            est.append(np.mean(np.diag(S) - (np.logaddexp.reduce(S, axis=1) - math.log(N))))
+        print(f'  InfoNCE, batch N={N:4d}: estimate {np.mean(est):.3f}, log N = {math.log(N):.3f}')
+    x = g.standard_normal((20000, d)); y = rho * x + math.sqrt(1 - rho**2) * g.standard_normal((20000, d))
+    yq = g.standard_normal((20000, d))
+    s2 = 1 - rho**2
+    lr = lambda a, b: (-0.5 * ((b - rho * a) ** 2).sum(-1) / s2 - 0.5 * d * math.log(s2) + 0.5 * (b ** 2).sum(-1))
+    T_joint = 1 + lr(x, y); T_marg = 1 + lr(x, yq)
+    nwj = T_joint.mean() - np.exp(T_marg - 1).mean()
+    print(f'  NWJ with the optimal critic, 20000 pairs: estimate {nwj:.3f}; sample sd of the e^(T-1) term {np.exp(T_marg-1).std():.1f}')
+pr_infonce()
+```
+
+With ten coordinate pairs of correlation 0.9 the true mutual information is 8.304 nats. Using the exact log density ratio as the critic, so that no training error is involved, InfoNCE reports 2.754, 4.098, 5.338 and 6.362 nats at batch sizes 16, 64, 256 and 1,024, each just below $\log N$ (2.773, 4.159, 5.545, 6.931). NWJ with the same optimal critic on 20,000 pairs reports 8.513, consistent with the truth within its standard error of about $59.0/\sqrt{20000}\approx0.42$, but the sample standard deviation of its exponential term is 59.0, so each additional nat of information multiplies the required sample size by about $e^2$.
+
+### Optimal transport in one dimension
+
+The Wasserstein distance $W_p(P,Q)=\big(\inf_\gamma\mathbb E_\gamma|X-Y|^p\big)^{1/p}$ minimises the expected transport cost over couplings $\gamma$ with marginals $P$ and $Q$. Unlike KL and the other $f$-divergences, it is finite and informative between distributions with disjoint supports, which is why it appears in GAN training (Chapter 23), in distribution-shift measurement and in flow matching (Chapter 24). In one dimension it has a closed form: the monotone coupling $X=F^{-1}(U)$, $Y=G^{-1}(U)$ is optimal for every convex cost, so $W_p^p=\int_0^1|F^{-1}(u)-G^{-1}(u)|^pdu$, and for two samples of equal size it is the average distance between sorted samples. *Reason.* If two pairs are matched in crossing order, $x_1<x_2$ with $y_1>y_2$, swapping their partners does not increase a convex cost of the difference, so an optimal coupling can be taken monotone. In higher dimensions no closed form exists; the dual (Kantorovich–Rubinstein) form $W_1=\sup_{\mathrm{Lip}(T)\le1}(\mathbb E_PT-\mathbb E_QT)$ is the variational representation used by the Wasserstein GAN, and entropic regularisation (Sinkhorn iterations) makes the primal problem cheap to approximate (Cuturi 2013, cited from knowledge).
+
+```python
+# One-dimensional optimal transport: sorting is optimal.
+def pr_ot(seed=304):
+    g = np.random.default_rng(seed)
+    x = g.standard_normal(200); y = g.exponential(1.0, 200)
+    C = np.abs(x[:, None] - y[None, :])
+    r, c = linear_sum_assignment(C)
+    print(f'W1 by sorting {np.mean(np.abs(np.sort(x) - np.sort(y))):.6f}; by exact assignment {C[r, c].mean():.6f}; '
+          f'random coupling {np.mean(np.abs(x - g.permutation(y))):.6f}')
+pr_ot()
+```
+
+For 200 normal and 200 exponential draws, the sorted matching gives $W_1=0.910108$, equal to the exact optimum of the $200\times200$ assignment problem, while a random coupling costs 1.280252.
+
+**Exercise 3.C1.** A model's validation error is 0.4 percent on 5,000 examples. Hoeffding's inequality gives a one-sided 95 percent upper confidence bound of about $0.004+\sqrt{\log(20)/10000}\approx0.0213$. Is there a much sharper bound? **Solution.** Yes. Bernstein's inequality uses the variance $p(1-p)\approx0.004$ instead of the worst case $1/4$. Solving $\log20=t^2n/(2(p(1-p)+t/3))$ with $n=5000$ gives $t\approx0.0024$ and a bound near 0.0064, seven times closer to the estimate than Hoeffding's. Plugging the observed rate into the variance is a heuristic; an empirical-Bernstein bound adds a lower-order correction for that. The exact Clopper–Pearson bound for 20 errors in 5,000, which uses the binomial law directly, is 0.0058.
+
+**Exercise 3.C2.** A random-walk sampler and an HMC sampler report the same effective sample size per second on a 2-dimensional target. On the same target in 1,000 dimensions the random walk is far worse. Why, quantitatively? **Solution.** For product targets the optimal random-walk proposal scale shrinks like $d^{-1/2}$, so its autocorrelation time grows like $d$; HMC's leapfrog energy error allows step sizes shrinking only like $d^{-1/4}$, so it needs of order $d^{1/4}$ gradient evaluations per independent sample, against order $d$ target evaluations for the random walk (Roberts, Gelman and Gilks 1997; Beskos et al. 2013; Neal 2011; all cited from knowledge). In 1,000 dimensions that is a factor of roughly $1000^{3/4}\approx180$.
+
+**Exercise 3.C3.** A paper trains a representation by maximising InfoNCE with batch 4,096 and reports that the representation retains "at least 8.3 nats" of information about the input. What is the maximum value the estimator could have reported, and what does that imply? **Solution.** $\log4096\approx8.32$ nats. The estimate is at its ceiling, so it shows only that the critic separates positives from 4,095 negatives almost perfectly; the true mutual information could be far larger, and no distribution-free estimator from that many samples could certify much more.
+
+## Implementation laboratory
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+
+# Monty Hall: always switching wins about 2/3 of the time.
+def trial():
+    car, choice = rng.integers(3), rng.integers(3)
+    host = rng.choice([d for d in range(3) if d != car and d != choice])
+    switch = next(d for d in range(3) if d not in (choice, host))
+    return switch == car
+print(np.mean([trial() for _ in range(100_000)]))            # ~0.667
+
+# Expected fixed points of a random permutation is 1 for every n.
+print(np.mean([(rng.permutation(50) == np.arange(50)).sum() for _ in range(50_000)]))  # ~1.0
+
+# Two heads in a row: expected 6 flips.
+def flips():
+    run = n = 0
+    while run < 2:
+        n += 1; run = run + 1 if rng.random() < 0.5 else 0
+    return n
+print(np.mean([flips() for _ in range(100_000)]))            # ~6.0
+
+# Stable log-sum-exp, entropy, cross-entropy, KL; check H(p,q) = H(p) + KL(p||q).
+def logsumexp(z):
+    m = z.max(); return m + np.log(np.exp(z - m).sum())
+p = np.array([0.5, 0.3, 0.2]); q = np.array([0.4, 0.4, 0.2])
+H = -(p * np.log(p)).sum(); CE = -(p * np.log(q)).sum(); KL = (p * np.log(p / q)).sum()
+print(np.isclose(CE, H + KL), KL >= 0, logsumexp(np.array([1000.0, 1000.0])))  # True True 1000.693...
+
+# Gaussian KL formula against Monte Carlo.
+m1, s1, m2, s2 = 0.5, 0.8, -0.2, 1.3
+kl = np.log(s2 / s1) + (s1**2 + (m1 - m2)**2) / (2 * s2**2) - 0.5
+x = rng.normal(m1, s1, 2_000_000)
+logp1 = -0.5 * ((x - m1) / s1)**2 - np.log(s1); logp2 = -0.5 * ((x - m2) / s2)**2 - np.log(s2)
+print(kl, (logp1 - logp2).mean())                            # agree to about 3 decimals
+
+# Score-function versus pathwise gradient of E[x^2], x ~ N(mu, 1); true value 2*mu.
+mu = 1.0; eps = rng.standard_normal(100_000); xs = mu + eps
+score = xs**2 * (xs - mu); pathwise = 2 * xs
+print(score.mean(), score.var(), pathwise.mean(), pathwise.var())   # both ~2; variances ~30 vs ~4
+
+# Importance sampling for a tail probability P(X > 4), X ~ N(0,1), with proposal N(4,1).
+y = rng.normal(4, 1, 100_000)
+w = np.exp(-0.5 * y**2) / np.exp(-0.5 * (y - 4)**2)
+print((w * (y > 4)).mean())                                  # ~3.17e-5; naive MC would need ~1e7 samples
+```
+
+## Hard interview questions with worked answers
+
+These questions follow the conventions of Chapter 1's question section. Probability questions of this kind are reported most often in quantitative-research loops and in the mathematics rounds of research-scientist loops; the answers show the reasoning expected aloud, not just the result. Chapter 61 contains a longer collection of puzzles.
+
+**Q1 (stats). "How many fair-coin flips do you expect until you see HH? And until HT?"** Use first-step analysis on the state of the last relevant flip. For HH, let $a$ be the expected remaining number of flips from the start (or after a T) and $b$ after an H. Then $a=1+\tfrac12b+\tfrac12a$ and $b=1+\tfrac12\cdot0+\tfrac12a$. The first gives $a=2+b$; substituting, $b=1+1+b/2$, so $b=4$ and $a=6$. For HT, after an H a tail finishes and a head leaves you in the same state, so $b=1+\tfrac12b$, $b=2$, and $a=2+b=4$. The answers differ although both patterns have probability $1/4$ at any position, because of what a failed attempt costs. For HH, an H followed by T sends you back to the start; for HT, an H followed by another H is not a failure at all, because the new H is again the start of the pattern. The general tool is the martingale or "ABRACADABRA" argument: the expected waiting time for a pattern equals the sum of $2^k$ over every $k$ for which the prefix of length $k$ equals the suffix of length $k$, which gives $2+4=6$ for HH and $4$ for HT.
+
+**Q2 (math). "Show that KL divergence is non-negative. Then explain the difference between minimizing $\mathrm{KL}(p\Vert q)$ and $\mathrm{KL}(q\Vert p)$ over $q$."** By Jensen's inequality for the concave logarithm, $-\mathrm{KL}(p\Vert q)=\mathbb E_p[\log(q/p)]\le\log\mathbb E_p[q/p]=\log\sum_xq(x)\le\log1=0$, with equality if and only if $q=p$ wherever $p>0$. The two directions behave very differently when $q$ is less expressive than $p$. Forward KL, $\mathbb E_p[\log p-\log q]$, is infinite if $q$ is zero anywhere $p$ has mass, so its minimizer spreads to cover all modes of $p$ ("mass-covering"); this is what maximum likelihood minimizes, since $\mathbb E_p[\log q]$ is the expected log-likelihood. Reverse KL, $\mathbb E_q[\log q-\log p]$, is only evaluated where $q$ has mass and punishes $q$ for putting mass where $p$ is small, so a unimodal $q$ fitted to a bimodal $p$ locks onto one mode ("mode-seeking"); this is what variational inference minimizes (Chapter 22) and what the KL penalty in RLHF, $\mathrm{KL}(\pi\Vert\pi_{\text{ref}})$, uses (Chapter 35). For a Gaussian fitted to an equal mixture of $\mathcal N(-3,1)$ and $\mathcal N(3,1)$, forward KL gives the moment-matched $\mathcal N(0,10)$, while reverse KL gives approximately $\mathcal N(\pm3,1)$.
+
+**Q3 (math). "Why is training with cross-entropy the same as maximum likelihood, and what is perplexity?"** For a data distribution $p$ and model $q$, $H(p,q)=-\mathbb E_p[\log q]=H(p)+\mathrm{KL}(p\Vert q)$. The entropy $H(p)$ does not depend on the model, so minimizing cross-entropy minimizes the KL divergence from data to model, and replacing $p$ by the empirical distribution gives exactly the average negative log-likelihood. The decomposition also says what the lowest achievable loss is: the entropy of the data, not zero. Perplexity is $\exp(H)$ with $H$ in nats per token; it is the size of a uniform distribution with the same cross-entropy, so a perplexity of 20 means the model is on average as uncertain as a uniform choice among 20 tokens. Perplexities are comparable only with the same tokenizer, because the loss is per token: to compare models with different vocabularies one converts to bits per byte or per character (Chapter 33).
+
+**Q4 (stats). "You add independent Uniform(0,1) variables until the sum exceeds 1. What is the expected number of draws?"** Let $N$ be that number. $N>n$ exactly when $U_1+\dots+U_n\le1$, and the volume of the simplex $\lbrace u\in[0,1]^n:\sum u_i\le1\rbrace$ is $1/n!$. Using $\mathbb E[N]=\sum_{n\ge0}P(N>n)$, one gets $\sum_{n\ge0}1/n!=e\approx2.718$. The simplex volume can be justified by symmetry: the $n!$ orderings of the partial sums of $n$ uniform spacings are equally likely, or by induction with $\int_0^1t^{n-1}/(n-1)!\thinspace dt=1/n!$. The answer, $e$, is a classic check for whether a candidate knows the tail-sum formula for expectations of non-negative integer random variables.
+
+**Q5 (stats). "A test for a disease has 99% sensitivity and 95% specificity. Prevalence is 1%. You test positive. What is the probability you are ill? What changes if you test positive twice?"** By Bayes' rule, $P(D\mid+)=0.99\times0.01/(0.99\times0.01+0.05\times0.99)=0.0099/(0.0099+0.0495)=1/6\approx0.167$. Most positives are false positives because the healthy population is 99 times larger. In odds form the computation is cleaner: prior odds $1:99$, likelihood ratio $0.99/0.05=19.8$, posterior odds $19.8:99=1:5$. A second positive from an independent test multiplies the odds by $19.8$ again, to $3.96:1$, a probability of $0.80$. The word "independent" carries weight: two runs of the same test on the same sample are typically correlated (the same cross-reacting antibody causes both false positives), and then the second result is worth much less. The ML version of the question is precision at low prevalence, such as fraud detection, where a classifier with excellent ROC curves still has low precision (Chapter 11).
+
+**Q6 (math). "Uncorrelated implies independent?"** No. Let $X$ be standard normal and $Y=X^2$. Then $\mathrm{Cov}(X,Y)=\mathbb E[X^3]-\mathbb E[X]\mathbb E[X^2]=0$, yet $Y$ is a function of $X$. Correlation measures only linear dependence. Mutual information, $I(X;Y)=\mathrm{KL}(p_{XY}\Vert p_Xp_Y)$, is zero if and only if the variables are independent. The exception every candidate should mention is the jointly Gaussian case: if $(X,Y)$ is jointly Gaussian, zero covariance does imply independence. Marginally Gaussian is not enough: with $X$ standard normal and $Y=SX$ for an independent random sign $S$, both are standard normal and uncorrelated but $\vert Y\vert=\vert X\vert$, so they are dependent, and $X+Y$ is zero with probability one half, so the pair is not jointly Gaussian.
+
+**Q7 (math). "Give the KL divergence between two univariate Gaussians, and the closed form used in a VAE."** For $q=\mathcal N(\mu_1,\sigma_1^2)$ and $p=\mathcal N(\mu_2,\sigma_2^2)$,
+
+$$
+\mathrm{KL}(q\Vert p)=\log\frac{\sigma_2}{\sigma_1}+\frac{\sigma_1^2+(\mu_1-\mu_2)^2}{2\sigma_2^2}-\frac12 .
+$$
+
+Derive it by writing $\mathbb E_q[\log q-\log p]$, where $\mathbb E_q[(x-\mu_1)^2]=\sigma_1^2$ and $\mathbb E_q[(x-\mu_2)^2]=\sigma_1^2+(\mu_1-\mu_2)^2$. With $p=\mathcal N(0,1)$ and a diagonal Gaussian encoder, summing over dimensions gives the VAE term $\tfrac12\sum_j(\mu_j^2+\sigma_j^2-\log\sigma_j^2-1)$ (Chapter 22). A useful sanity check is that the expression vanishes at $\mu_1=\mu_2$, $\sigma_1=\sigma_2$, and that it is not symmetric: with $\sigma_1\to0$, $\mathrm{KL}(q\Vert p)\to\infty$ only logarithmically, while $\mathrm{KL}(p\Vert q)$ grows like $1/\sigma_1^2$.
+
+**Q8 (stats). "How many samples do you need to estimate a click-through rate to within one percentage point with 95% confidence?"** With the CLT, the half-width of the interval is $1.96\sqrt{p(1-p)/n}$. The worst case is $p=1/2$, which gives $n=(1.96)^2\times0.25/0.01^2\approx9{,}604$. If the rate is around $2\%$, $n=(1.96)^2\times0.0196/10^{-4}\approx753$ for an absolute precision of one point, but one point is a 50% relative error at that rate, and for a 10% relative error ($\pm0.2$ points) one needs about $18{,}800$. A distribution-free answer uses Hoeffding's inequality, $P(\vert\hat p-p\vert\ge\epsilon)\le2e^{-2n\epsilon^2}$, which requires $n\ge\ln(2/\delta)/(2\epsilon^2)=\ln40/(2\times10^{-4})\approx18{,}445$. Hoeffding is about twice the CLT figure in the worst case because it holds for any bounded variable and any $n$; the CLT figure is an approximation that is accurate here. Interviewers usually want to hear both, plus the point that relative precision, not absolute, is what matters for small rates.
+
+**Q9 (math). "State the law of total variance and use it on a mixture."** $\mathrm{Var}(Y)=\mathbb E[\mathrm{Var}(Y\mid X)]+\mathrm{Var}(\mathbb E[Y\mid X])$: the variance within groups plus the variance between group means. For an equal mixture of $\mathcal N(-3,1)$ and $\mathcal N(3,1)$, the first term is $1$ and the second is the variance of $\pm3$ with equal probability, $9$, so the total is $10$ (the value used in Q2). Applications include the decomposition of predictive uncertainty in ensembles into aleatoric (average within-model variance) and epistemic (variance of model means) parts (Chapter 55), and the variance reduction of Rao–Blackwellization: replacing an estimator by its conditional expectation removes the first term, never increasing the variance.
+
+**Q10 (stats). "You estimate $\mathbb E_p[f]$ with samples from $q$. When is importance sampling a bad idea, and how do you diagnose it?"** The estimator $\frac1n\sum_iw_if(x_i)$ with $w_i=p(x_i)/q(x_i)$ is unbiased when $q>0$ wherever $pf\ne0$. Its variance involves $\mathbb E_q[w^2f^2]=\mathbb E_p[wf^2]$, which is infinite if $q$ has lighter tails than $p$. For example, with $p=\mathcal N(0,1)$ and $q=\mathcal N(0,\sigma^2)$, $\mathbb E_q[w^2]=\infty$ when $\sigma^2\le1/2$. A practical diagnostic is the effective sample size $(\sum w_i)^2/\sum w_i^2$, which is $n$ for equal weights and approaches $1$ when one weight dominates. Self-normalized importance sampling, dividing by $\sum w_i$, works when $p$ is known only up to a constant; it is biased but consistent. In RL, importance weights over a trajectory multiply across time steps, so their variance grows exponentially with the horizon, which is why off-policy methods use per-step ratios with clipping (PPO, Chapter 29) or truncation (V-trace, Retrace).
+
+**Q11 (math). "Show that $\arg\max_i(z_i+g_i)$ with independent Gumbel noise samples from $\mathrm{softmax}(z)$."** A standard Gumbel variable has CDF $F(g)=\exp(-e^{-g})$ and density $e^{-g}\exp(-e^{-g})$. The probability that index $k$ wins is $\int f(g)\prod_{i\ne k}F(z_k+g-z_i)\thinspace dg$, where $f$ is evaluated at $g$ for the noise of index $k$. Substituting the Gumbel forms gives $\int e^{-g}\exp(-e^{-g}\sum_ie^{z_i-z_k})\thinspace dg$, and with $t=e^{-g}$ this is $\int_0^\infty\exp(-tS)\thinspace dt=1/S$ with $S=\sum_ie^{z_i-z_k}$, which equals $e^{z_k}/\sum_ie^{z_i}$. The trick turns sampling into an optimization problem, which is the basis of the Gumbel-softmax relaxation (Chapter 2, Q11), of sampling without replacement through top-$k$ of perturbed logits, and of some speculative-decoding implementations that share random numbers between draft and target models.
+
+**Q12 (stats). "A symmetric random walk starts at 0. What is the probability it reaches $+a$ before $-b$, and how long does it take on average?"** The walk $S_t$ is a martingale, and so is $S_t^2-t$. Optional stopping at the exit time $\tau$, which is justified because $\tau$ has finite expectation and the increments are bounded, gives $\mathbb E[S_\tau]=0$, so $a\thinspace P(+a)-b(1-P(+a))=0$ and $P(+a)=b/(a+b)$. From the second martingale, $\mathbb E[\tau]=\mathbb E[S_\tau^2]=a^2\frac{b}{a+b}+b^2\frac{a}{a+b}=ab$. For $a=b=10$ the walk needs 100 steps on average. The gambler's-ruin version, with a fixed bankroll against an infinitely rich opponent, has $P(\text{ruin})=1$ in a fair game: optional stopping fails there because the expected time is infinite. Chapter 63's laboratory checks a related game by simulation.
+
+**Q13 (stats). "How many draws with replacement until every one of $n$ classes has appeared at least once?"** After $k$ classes have been seen, each draw finds a new one with probability $(n-k)/n$, so the waiting time for the next new class is geometric with mean $n/(n-k)$. Summing, $\mathbb E[T]=n\sum_{k=1}^n1/k=nH_n\approx n(\ln n+0.577)$. For $n=100$ this is about $519$. The ML uses are planning: how many random samples to expect before every class of a balanced dataset appears in a buffer, how many random hyperparameter configurations before covering a grid, how many tokens before every vocabulary item appears in a uniform stream. The variance is of order $n^2$, with standard deviation about $1.28n$, so the realized value often exceeds the mean considerably.
+
+**Q14 (math). "Why is the log of an unbiased likelihood estimate biased, and in which direction?"** If $\hat Z$ is an unbiased estimator of $Z$, Jensen's inequality for the concave log gives $\mathbb E[\log\hat Z]\le\log\mathbb E[\hat Z]=\log Z$. So any log-likelihood estimate built from an unbiased importance-sampling estimate of the marginal likelihood underestimates it on average. This is exactly why the ELBO is a lower bound (the one-sample case), why the importance-weighted bound with $K$ samples is tighter and increases monotonically to $\log Z$ as $K\to\infty$ (Chapter 22), and why log-likelihoods of models with latent variables reported from small $K$ are conservative. To second order the bias is $-\mathrm{Var}(\hat Z)/(2Z^2)$ (the laboratory's log-normal example gives $-0.126$ against the approximation $-0.141$), so reducing the variance of $\hat Z$ is what tightens the bound.
+
+**Q15 (stats). "$X$ and $Y$ are independent exponentials with rates $\lambda$ and $\mu$. What is the distribution of $\min(X,Y)$, and the probability that $X$ is smaller?"** $P(\min>t)=P(X>t)P(Y>t)=e^{-(\lambda+\mu)t}$, so the minimum is exponential with rate $\lambda+\mu$. $P(X<Y)=\int_0^\infty\lambda e^{-\lambda t}e^{-\mu t}dt=\lambda/(\lambda+\mu)$. Memorylessness, $P(X>s+t\mid X>s)=P(X>t)$, makes these "race" arguments work: at any moment the remaining times are again exponential with the same rates. This is the basis of continuous-time Markov chains, Poisson-process superposition (the minimum of the next arrival times of independent Poisson streams), and the exponential-race view of sampling from a categorical distribution, which is equivalent to the Gumbel-max trick of Q11 after a logarithmic change of variables.
+
+```python
+# Checks for the interview answers of this section.
+import numpy as np, math
+from scipy import stats, integrate
+rng = np.random.default_rng(0)
+
+# Q1: waiting times for HH and HT by simulation.
+def wait(pattern, trials=200_000):
+    flips = rng.integers(0, 2, size=(trials, 60)); target = [1 if c == 'H' else 0 for c in pattern]
+    hit = (flips[:, :-1] == target[0]) & (flips[:, 1:] == target[1])
+    return (hit.argmax(1) + 2)[hit.any(1)].mean()
+print("Q1 E[T_HH], E[T_HT]:", round(wait('HH'), 3), round(wait('HT'), 3))
+
+# Q2: forward-KL (moment matching) and reverse-KL fits of a Gaussian to a bimodal mixture.
+xs = np.linspace(-12, 12, 4001); dx = xs[1] - xs[0]
+pmix = 0.5 * stats.norm.pdf(xs, -3, 1) + 0.5 * stats.norm.pdf(xs, 3, 1)
+def rev_kl(m, s):
+    q = stats.norm.pdf(xs, m, s); return np.sum(q * (np.log(q + 1e-300) - np.log(pmix + 1e-300))) * dx
+best = min(((rev_kl(m, s), m, s) for m in np.linspace(-4, 4, 81) for s in np.linspace(0.5, 4, 36)))
+mean = np.sum(xs * pmix) * dx; var = np.sum(xs ** 2 * pmix) * dx - mean ** 2
+print(f"Q2 forward-KL fit N({mean:.2f}, {var:.2f});  reverse-KL fit mean {best[1]:.2f}, sd {best[2]:.2f}")
+
+# Q4: expected number of uniforms until the sum exceeds 1.
+u = rng.random((300_000, 20)).cumsum(1); print("Q4 E[N]:", ((u <= 1).sum(1) + 1).mean(), " e =", math.e)
+
+# Q5: posterior after one and two independent positives.
+post1 = 0.99 * 0.01 / (0.99 * 0.01 + 0.05 * 0.99); odds2 = (0.01 / 0.99) * 19.8 ** 2
+print("Q5 P(D|+):", round(post1, 4), " P(D|++):", round(odds2 / (1 + odds2), 4))
+
+# Q6: X and X^2 uncorrelated; X and S*X uncorrelated but dependent.
+x = rng.standard_normal(1_000_000); s = rng.choice([-1, 1], size=x.size)
+print("Q6 corr(X, X^2):", round(np.corrcoef(x, x ** 2)[0, 1], 4), " corr(X, SX):", round(np.corrcoef(x, s * x)[0, 1], 4), " P(X + SX = 0):", np.mean(x + s * x == 0))
+
+# Q7: Gaussian KL closed form vs numerical integration.
+m1, s1, m2, s2 = 0.5, 0.7, -0.3, 1.4
+closed = np.log(s2 / s1) + (s1 ** 2 + (m1 - m2) ** 2) / (2 * s2 ** 2) - 0.5
+num = integrate.quad(lambda t: stats.norm.pdf(t, m1, s1) * (stats.norm.logpdf(t, m1, s1) - stats.norm.logpdf(t, m2, s2)), -20, 20)[0]
+print("Q7 KL closed form vs numerical:", closed, num)
+
+# Q8: sample sizes.
+print("Q8 CLT p=0.5:", math.ceil(1.96 ** 2 * 0.25 / 0.01 ** 2), " p=0.02 abs 1pt:", math.ceil(1.96 ** 2 * 0.02 * 0.98 / 0.01 ** 2),
+      " p=0.02 rel 10%:", math.ceil(1.96 ** 2 * 0.02 * 0.98 / 0.002 ** 2), " Hoeffding:", math.ceil(math.log(40) / (2 * 0.01 ** 2)))
+
+# Q9: variance of the mixture.
+comp = rng.integers(0, 2, 1_000_000); ym = rng.standard_normal(comp.size) + np.where(comp, 3, -3)
+print("Q9 mixture variance:", round(ym.var(), 3))
+
+# Q10: importance-sampling ESS collapses when q is too narrow.
+for sq in (2.0, 1.0, 0.75, 0.5):
+    z = rng.normal(0, sq, 100_000); w = stats.norm.pdf(z) / stats.norm.pdf(z, 0, sq)
+    print(f"Q10 q = N(0,{sq}^2): ESS/n = {w.sum() ** 2 / (w ** 2).sum() / z.size:.3f}")
+
+# Q11: Gumbel-max sampling frequencies vs softmax.
+zl = np.array([1.0, 0.0, -1.0, 2.0]); g = rng.gumbel(size=(400_000, 4))
+print("Q11 Gumbel-max:", np.round(np.bincount((zl + g).argmax(1), minlength=4) / 4e5, 4), " softmax:", np.round(np.exp(zl) / np.exp(zl).sum(), 4))
+
+# Q12: random walk exit probability and time (a = 3, b = 7).
+a, b = 3, 7; hits = []; times = []
+for _ in range(20000):
+    pos, t = 0, 0
+    while -b < pos < a:
+        pos += 1 if rng.random() < 0.5 else -1; t += 1
+    hits.append(pos == a); times.append(t)
+print("Q12 P(+a first):", np.mean(hits), "theory", b / (a + b), " E[tau]:", np.mean(times), "theory", a * b)
+
+# Q13: coupon collector for n = 100.
+n = 100
+sims = []
+for _ in range(3000):
+    seen = np.zeros(n, bool); k = 0; t = 0
+    while k < n:
+        c = rng.integers(n); t += 1
+        if not seen[c]: seen[c] = True; k += 1
+    sims.append(t)
+print("Q13 coupon collector mean, sd:", np.mean(sims), np.std(sims), " n H_n =", n * sum(1 / k for k in range(1, n + 1)), " 1.28 n =", 1.28 * n)
+
+# Q14: E[log Zhat] < log Z for an unbiased importance-sampling estimate; bias ~ -Var/(2 Z^2).
+Z = 1.0; est = rng.lognormal(mean=-0.125, sigma=0.5, size=(200_000,))   # E[est] = 1
+print("Q14 E[log Zhat]:", np.log(est).mean(), " second-order approx:", -est.var() / 2)
+
+# Q15: min of exponentials and the race probability.
+lam, mu = 2.0, 3.0; X = rng.exponential(1 / lam, 1_000_000); Y = rng.exponential(1 / mu, 1_000_000)
+print("Q15 mean of min:", np.minimum(X, Y).mean(), "theory", 1 / (lam + mu), " P(X<Y):", np.mean(X < Y), "theory", lam / (lam + mu))
+```
+
+## Exercises
+
+**Exercise 3.1.** A disease has prevalence 0.1%. A test has sensitivity 99% and specificity 99%. After two independent positive tests, what is the probability of disease?
+
+*Solution.* Prior odds $1:999$. Each positive multiplies the odds by $0.99/0.01=99$. After two, odds are $99^2:999=9801:999\approx9.81:1$, so $P\approx0.907$. One positive gives odds $99:999$, a probability of only about 9%.
+
+**Exercise 3.2.** Show that $\mathbb E[X]=\sum_{k\ge1}P(X\ge k)$ for nonnegative integer $X$, and use it to find the expected number of rolls of a fair die until a 6.
+
+*Solution.* $X=\sum_{k\ge1}\mathbf 1[X\ge k]$; take expectations. For the die, $P(X\ge k)=(5/6)^{k-1}$, so $\mathbb E[X]=\sum_{k\ge1}(5/6)^{k-1}=6$.
+
+**Exercise 3.3.** $X_1,\ldots,X_n$ are independent Uniform(0,1). Find $\mathbb E[\min_iX_i]$.
+
+*Solution.* $P(\min>t)=(1-t)^n$, so $\mathbb E[\min]=\int_0^1(1-t)^n\thinspace dt=\frac{1}{n+1}$.
+
+**Exercise 3.4.** Prove that $I(X;Y)\ge0$ and that it is zero only under independence.
+
+*Solution.* $I(X;Y)=D_{\mathrm{KL}}(p(x,y)\Vert p(x)p(y))$, which is nonnegative by Gibbs' inequality and zero exactly when the joint equals the product of marginals.
+
+**Exercise 3.5.** A model assigns the correct class probabilities 0.51 and 0.99 on two examples. Both are classified correctly. Compute their cross-entropy losses and explain why accuracy and cross-entropy can disagree.
+
+*Solution.* $-\log0.51\approx0.673$ and $-\log0.99\approx0.010$. Accuracy depends only on the argmax; cross-entropy uses the full probability. A confident mistake is punished severely: $-\log0.01\approx4.61$, $-\log10^{-4}\approx9.21$.
+
+**Exercise 3.6.** Fit $q=\mathcal N(m,s^2)$ to $p=\frac12\mathcal N(-3,1)+\frac12\mathcal N(3,1)$ by minimizing forward KL. What are $m$ and $s^2$?
+
+*Solution.* Minimizing $D_{\mathrm{KL}}(p\Vert q)$ over Gaussians matches moments (the Gaussian is an exponential family with sufficient statistics $x,x^2$): $m=\mathbb E_p[x]=0$ and $s^2=\mathrm{Var}_p(x)=1+9=10$, by the law of total variance (within-component variance 1, between-component variance 9). The fit covers both modes and puts its peak where $p$ has almost no mass.
+
+**Exercise 3.7.** Derive the stationary distribution of a two-state chain with $P(0\to1)=a$ and $P(1\to0)=b$.
+
+*Solution.* Detailed balance: $\pi_0a=\pi_1b$ with $\pi_0+\pi_1=1$ gives $\pi_0=b/(a+b)$ and $\pi_1=a/(a+b)$. The second eigenvalue is $1-a-b$, which sets the convergence rate.
+
+**Exercise 3.8.** Show that the variance of the mean of $n$ equicorrelated variables tends to $\rho\sigma^2$, and explain the consequence for evaluating a model on 10,000 examples drawn from 100 users.
+
+*Solution.* From $\mathrm{Var}(\bar X)=\sigma^2/n+\frac{n-1}{n}\rho\sigma^2$. If examples from the same user are correlated, the effective sample size is closer to the number of users than to the number of examples. Confidence intervals must be computed at the user level, for example by a cluster bootstrap (Chapter 4).
+
+**Exercise 3.9.** Show that sampling $\arg\max_i(z_i+g_i)$ with Gumbel noise $g_i$ gives $P(i)=\mathrm{softmax}(z)_i$.
+
+*Solution.* The Gumbel CDF is $F(g)=e^{-e^{-g}}$ with density $e^{-g}e^{-e^{-g}}$. Then $P(i\text{ wins})=\int f(g)\prod_{j\neq i}F(z_i+g-z_j)\thinspace dg$. Substituting and simplifying, $\prod_{j\neq i}\exp(-e^{-(z_i+g-z_j)})\cdot e^{-g}e^{-e^{-g}}=e^{-g}\exp\big(-e^{-g}\sum_je^{z_j-z_i}\big)$ (the $j=i$ term supplies the last factor). With $c=\sum_je^{z_j-z_i}$, $\int e^{-g}e^{-ce^{-g}}dg=1/c=e^{z_i}/\sum_je^{z_j}$.
+
+## Fundamentals and follow-up
+
+### Base rates and independent evidence
+
+**Fundamentals.** Out of 1,000 people, 10 have a condition. A test flags 8 of those people and 99 of the other people. What fraction of positive results are true positives?
+
+**Follow-up.** A second test has sensitivity $0.8$ and false-positive rate $0.1$, as does the first. Assume the tests are independent within each condition group and the prevalence is $0.01$. Compute the probability of the condition after two positives.
+
+### Worked solutions
+
+**Fundamentals.** There are $8+99=107$ positive results and 8 correspond to the condition. The fraction is $8/107$, about 7.5%. The denominator counts the people whose test is positive because that is the population the question conditions on.
+
+**Follow-up.** The joint probability of having the condition and testing positive twice is $0.01(0.8)^2=0.0064$. The joint probability of the other way to get two positives is $0.99(0.1)^2=0.0099$. Dividing the first probability by their sum gives $0.0064/0.0163\approx0.393$. Independence is conditional on condition status. Shared causes of false positives could invalidate the product for the unaffected group.
+
+## Further reading
+
+Current course PDFs (verified 1 November 2026): [Stanford CS229 (2026)](source:C01). The source guide distinguishes posted course PDFs from executable-only lectures and current web notes.
+
+The CS229 probability review ([S15](source:S15)) is a compact summary of definitions. For rigour and many exercises, see Bertsekas and Tsitsiklis, *Introduction to Probability* (the text of MIT 6.041), and the MIT 6.262 notes on stochastic processes ([B19](source:B19)) for Poisson processes, Markov chains, and martingales. The MIT 6.441 notes ([B17](source:B17)) develop information theory rigorously, and Cover and Thomas, *Elements of Information Theory*, remains the standard text. MacKay, *Information Theory, Inference, and Learning Algorithms* (freely readable from the author), connects information theory, Monte Carlo methods, and learning. Murphy's *Probabilistic Machine Learning: Advanced Topics* ([B04](source:B04)) covers Monte Carlo, MCMC, and gradient estimators in depth; Mohamed et al., "Monte Carlo gradient estimation in machine learning" (JMLR, 2020), surveys the score-function and pathwise estimators.
+
+For the sequential constructions, see Howard, Ramdas, McAuliffe and Sekhon, [Time-uniform, nonparametric, nonasymptotic confidence sequences](https://arxiv.org/abs/1810.08240), especially its nonnegative-process approach and explicitly stated sampling assumptions. The measure and change-of-variables arguments above are derived in the text; the probability/statistics source guides provide additional foundational treatments.

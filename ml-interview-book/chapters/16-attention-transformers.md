@@ -1,0 +1,843 @@
+# Attention and the Transformer
+
+The Transformer (Vaswani et al., 2017) replaced recurrence with attention: every position computes a weighted average of information from every other position, with weights computed from the content itself. That single operation, applied in parallel across a sequence and stacked with MLPs and residual connections, underlies essentially every modern language model and many vision, speech, and multimodal systems. Interviewers expect a complete derivation: queries, keys, and values; the $1/\sqrt{d_k}$ scaling; causal and padding masks; multi-head attention with exact shapes, parameter counts, FLOPs, and memory; the attention backward pass; and an implementation from scratch. This chapter provides them, and then develops the theory a researcher who modifies attention is expected to know: the geometry of softmax (temperature, entropy, dilution and the failure of Lipschitz continuity), rank collapse in deep attention stacks, what fixed-depth Transformers can compute and what chain of thought adds, attention as a modern Hopfield network and as an in-context learning algorithm, and the attention variants of 2024–2026 (learned sinks, gated, differential and sigmoid attention). Positional information is the subject of Chapter 17, the modern decoder block (RMSNorm, SwiGLU, grouped-query attention, KV caching) of Chapter 18, and fast attention kernels of Chapter 39.
+
+## Why attention
+
+Recurrent sequence-to-sequence models compressed a whole input into one vector, and the attention mechanism of Bahdanau et al. (2015) let the decoder look back at all encoder states with learned, input-dependent weights (Chapter 15). The Transformer applied the same idea within a sequence (self-attention) and dropped recurrence altogether. Three properties made this decisive: any two positions interact in one step, so the path length between them is constant; the computation over all positions is a few large matrix multiplications, so training parallelizes across the sequence; and the mixing weights depend on the content, so the same layer can route information differently for every input.
+
+## Scaled dot-product attention
+
+### Queries, keys, and values
+
+Given a query $q\in\mathbb{R}^{d_k}$ and a set of key-value pairs $(k_j,v_j)$ with $k_j\in\mathbb{R}^{d_k}$ and $v_j\in\mathbb{R}^{d_v}$, attention returns
+
+$$
+\mathrm{Attn}(q,K,V)=\sum_j\alpha_jv_j,\qquad\alpha_j=\frac{\exp(q^\top k_j/\sqrt{d_k})}{\sum_{j'}\exp(q^\top k_{j'}/\sqrt{d_k})}.
+$$
+
+It is a soft dictionary lookup: the query is compared with every key, the comparison scores are turned into a probability distribution by softmax, and the output is the corresponding average of values. In matrix form, for $n$ queries and $m$ keys,
+
+$$
+\mathrm{Attn}(Q,K,V)=\mathrm{softmax}\Big(\frac{QK^\top}{\sqrt{d_k}}\Big)V,\qquad Q\in\mathbb{R}^{n\times d_k},\ K\in\mathbb{R}^{m\times d_k},\ V\in\mathbb{R}^{m\times d_v},
+$$
+
+with the softmax applied to each row of the $n\times m$ score matrix.
+
+**Why separate queries, keys, and values.** In self-attention all three come from the same tokens, $Q=XW_Q$, $K=XW_K$, $V=XW_V$, but they play different roles. The query encodes what a token is looking for, the key what a token offers for matching, and the value what it contributes if selected. Using one representation for all three would force "what I match on" to equal "what I transmit" and make the score matrix symmetric, $XX^\top$, but its row-normalized attention weights need not be symmetric: the two rows can have different normalization constants. Separate projections let attention be asymmetric and let the matching criterion differ from the content passed on: a pronoun's query can look for nouns, while the noun's value carries its meaning.
+
+**Attention as weighted averaging.** Each output row is a convex combination of value vectors: the weights are positive and sum to one. Attention can therefore only interpolate among the values it sees; it cannot amplify or negate them, which is one reason it is paired with MLPs, residual connections, and output projections. The softmax creates competition: increasing one score decreases every other weight. Identical copies receive equal individual weights, but duplicating a key also increases their combined softmax mass relative to other keys, and a token cannot be attended to "more than fully", so a head that has nothing useful to attend to must still put its weight somewhere, often on a first or delimiter token (an "attention sink"; Xiao et al., 2024).
+
+### Why scale by $\sqrt{d_k}$
+
+Take one query vector and one key vector. Let $q_j$ and $k_j$ be their coordinates at position $j$, for $j=1,\ldots,d_k$, where $d_k$ is the key width. To estimate the score scale at initialization, suppose all these coordinates are independent, with mean zero and variance one. The product $q_jk_j$ then has mean zero. Its second moment is $\mathbb E[q_j^2]\mathbb E[k_j^2]=1$ by independence, so its variance is one. The symbol $\mathbb E$ denotes average over the initialization draws.
+
+The dot product $\sum_{j=1}^{d_k}q_jk_j$ adds $d_k$ independent terms, so its variance is $d_k$ and its standard deviation is $\sqrt{d_k}$. Dividing by $\sqrt{d_k}$ gives a score with variance one under this model. For width 64, the unscaled score has standard deviation eight. Where the differences between scores are large, exponentiation in the softmax can make one key take almost all the weight, and the gradient through the corresponding near-saturated probabilities becomes small. The scaling sets an initial reference scale. Learned queries and keys can be correlated and can have different variances, so the resulting logit distribution still depends on the trained projections.
+
+### Gradients of attention
+
+For one attention head, $S=QK^\top/\sqrt{d_k}$ contains the scores, $P$ contains their row-wise softmax probabilities and $O=PV$ contains the output vectors. Let $L$ be the scalar loss. For an intermediate array $X$, write $\bar X$ for its array of partial derivatives of $L$, with the same shape as $X$.
+
+To see how a single row is differentiated, let $s_j$ be its score at key $j$ and let $p_j=e^{s_j}/\sum_k e^{s_k}$ be the corresponding probability. Changing $s_j$ changes one exponential in the denominator and only the numerator for key $j$. The quotient rule gives $\partial p_k/\partial s_j=p_k(\mathbf{1}_{k=j}-p_j)$, where $\mathbf{1}_{k=j}$ is one when the indices agree and zero otherwise. The chain rule sums over key index $k$. The resulting score derivative is $p_j(\bar p_j-\sum_k p_k\bar p_k)$.
+
+The remaining matrix derivatives follow by applying the chain rule to a dot product. For example, $O_{ia}=\sum_j P_{ij}V_{ja}$, where $i$ is the query index, $j$ the key index and $a$ the value-feature index. A change to $V_{ja}$ affects output coordinate $a$ at every query $i$, weighted by $P_{ij}$. Thus $\bar V_{ja}=\sum_iP_{ij}\bar O_{ia}$, or $\bar V=P^\top\bar O$. Following the same dot-product rule through both factors of each multiplication gives
+
+$$
+\bar V=P^\top\bar O,\qquad\bar P=\bar OV^\top,\qquad\bar S_{ij}=P_{ij}\Big(\bar P_{ij}-\sum_kP_{ik}\bar P_{ik}\Big),\qquad\bar Q=\frac{\bar SK}{\sqrt{d_k}},\qquad\bar K=\frac{\bar S^\top Q}{\sqrt{d_k}}.
+$$
+
+The third formula applies the softmax derivative to each row. Substitute $\bar P_{ij}=\sum_a\bar O_{ia}V_{ja}$ into its weighted row sum and swap the two finite sums. The inner sum $\sum_j P_{ij}V_{ja}$ is $O_{ia}$. The row sum is therefore $\sum_a\bar O_{ia}O_{ia}$, which can be computed without storing the probability row. The backward pass costs about twice the forward pass, and a naive implementation must store $P$, which is $n\times m$ per head.
+
+## Self-attention on a sequence
+
+### Shapes
+
+For a batch of $B$ sequences of length $S$ and width $D$, with $H$ heads of dimension $d_h=D/H$:
+
+$$
+X\in\mathbb{R}^{B\times S\times D}\xrightarrow{W_Q,W_K,W_V}Q,K,V\in\mathbb{R}^{B\times H\times S\times d_h}\xrightarrow{QK^\top}\text{scores}\in\mathbb{R}^{B\times H\times S\times S}\xrightarrow{\text{softmax}\cdot V}\mathbb{R}^{B\times H\times S\times d_h}\xrightarrow{\text{concat},W_O}\mathbb{R}^{B\times S\times D}.
+$$
+
+The projections are ordinary linear layers producing $(B,S,D)$, reshaped to $(B,S,H,d_h)$ and transposed to $(B,H,S,d_h)$ so that heads become a batch dimension. In practice the three projections are fused into one matrix of shape $D\times3D$, one larger matrix multiplication instead of three.
+
+### Permutation equivariance and the need for position
+
+Chapter 1 proved that self-attention without positional information is permutation-equivariant: permuting the input tokens permutes the outputs in the same way, $\mathrm{Attn}(PX)=P\thinspace \mathrm{Attn}(X)$. "Dog bites man" and "man bites dog" produce the same set of output vectors. Order must be injected through positional encodings (Chapter 17). A causal mask breaks the symmetry partially, since the mask is not permuted with the tokens, so decoder-only models without explicit positional encodings can infer some positional information (for example by counting how many tokens they can see), but explicit encodings remain standard.
+
+### Causal masking
+
+An autoregressive model must not let position $i$ see positions $j>i$. The causal mask adds $-\infty$ to scores above the diagonal before the softmax:
+
+$$
+S_{ij}\leftarrow\begin{cases}S_{ij}&j\le i,\\-\infty&j>i,\end{cases}
+$$
+
+so $e^{-\infty}=0$ and those weights vanish exactly. For $S=4$ the allowed pattern is lower triangular: position 1 sees itself, position 4 sees all four. Masking happens before the softmax; masking after it, by zeroing weights, would leave rows that no longer sum to one. In low precision, implementations use a large negative finite value or the dtype's minimum instead of $-\infty$, and must ensure that a fully masked row (possible with padding) does not produce $0/0$.
+
+Causal attention still trains in parallel. Every position's prediction is computed in one pass, with the mask preventing information from the future, and teacher forcing supplies the true prefix for all positions at once. A sequence of $S$ tokens provides $S$ next-token prediction targets per forward pass.
+
+### Padding masks and their combination
+
+Batches pad sequences to a common length. Padded keys must receive no attention, so a key-padding mask adds $-\infty$ to the scores of columns corresponding to padding. Its shape is $(B,1,1,S)$, broadcast over heads and queries; the causal mask has shape $(1,1,S,S)$, broadcast over batch and heads; combining them is an elementwise logical AND of "allowed" masks, or a sum of additive masks. Outputs at padded query positions are garbage and must be excluded from the loss. Left padding is convenient for batched generation in decoder-only models, because all sequences then end at the same position, but position indices must then start at each sequence's first real token (Chapter 44). Sequence packing places several documents in one row without padding and uses a block-diagonal causal mask so documents do not attend to each other. Resetting position IDs alone does not isolate documents.
+
+### Cross-attention
+
+In an encoder-decoder model, decoder queries attend to encoder keys and values: $Q=X_{\text{dec}}W_Q$, $K=X_{\text{enc}}W_K$, $V=X_{\text{enc}}W_V$. The score matrix is $S_{\text{dec}}\times S_{\text{enc}}$ and needs no causal mask over the encoder. Cross-attention also connects text to images in diffusion models, queries to latent arrays in Perceivers (Chapter 21), and language models to retrieved passages.
+
+## Multi-head attention
+
+### Definition
+
+Multi-head attention runs $H$ attention operations in parallel on different learned projections and concatenates the results:
+
+$$
+\mathrm{head}_h=\mathrm{Attn}(XW_Q^{(h)},XW_K^{(h)},XW_V^{(h)}),\qquad\mathrm{MHA}(X)=\mathrm{Concat}(\mathrm{head}_1,\ldots,\mathrm{head}_H)\thinspace W_O,
+$$
+
+with $W_Q^{(h)},W_K^{(h)},W_V^{(h)}\in\mathbb{R}^{D\times d_h}$ and $W_O\in\mathbb{R}^{D\times D}$. One head produces one attention distribution per query, a single weighted average; with several heads, a token can simultaneously attend to its syntactic head, to a coreferent noun, and to the previous token. Each head works in a $d_h$-dimensional subspace, so the total cost is about the same as one full-width head.
+
+**Why an output projection.** Concatenating heads places each head's output in its own block of coordinates. $W_O$ mixes them back into the residual stream's basis, and it can be read as a sum of per-head projections, $\mathrm{MHA}(X)=\sum_h\mathrm{head}_hW_O^{(h)}$, each head writing its own update into the stream. The combination $W_V^{(h)}W_O^{(h)}$ is the head's "OV circuit" and $W_Q^{(h)}W_K^{(h)\top}$ its "QK circuit" in mechanistic interpretability (Chapter 59).
+
+**Head dimension and count.** With $D$ fixed, more heads means smaller $d_h$. Too small a $d_h$ limits each head's rank: a head's score matrix $QK^\top$ has rank at most $d_h$, so very small heads cannot express rich attention patterns (Bhojanapalli et al., 2020). Too few heads limits the number of independent patterns. Common choices keep $d_h$ at 64 or 128. Studies of trained models found many heads can be pruned with little loss (Michel et al., 2019), but heads are not individually interpretable in general.
+
+### Parameters, compute, and memory
+
+**Parameters.** $W_Q$, $W_K$, $W_V$, and $W_O$ are each $D\times D$, so standard multi-head attention has $4D^2$ weights (plus $4D$ biases if used), independent of $H$ and $S$. With the $8D^2$ of the MLP, a Transformer layer has about $12D^2$ parameters, so a model with $L$ layers has about $12LD^2$ non-embedding parameters: for $L=32$ and $D=4096$, about 6.4 billion.
+
+**FLOPs.** For one sequence of length $S$, the projections cost $2\cdot4SD^2=8SD^2$ FLOPs. The scores $QK^\top$ cost $2S^2D$ (summed over heads, $H\cdot2S^2d_h$), and $PV$ another $2S^2D$, so the attention core costs $4S^2D$. The ratio of core to projection cost is $S/(2D)$: for $S=2048$ and $D=4096$ the core is about 25% of the projections, for $S=32{,}768$ it is four times larger. With a causal mask, efficient kernels skip the upper triangle and do about half the core work.
+
+**Memory.** Naively materializing the scores and probabilities takes $B\cdot H\cdot S^2$ elements each. For $B=8$, $H=32$, $S=4096$ in 16-bit precision, that is $8\cdot32\cdot4096^2\cdot2$ bytes $=8$ GiB per layer for the scores alone, which motivates kernels that never store them (FlashAttention, Chapter 39). At inference, keys and values of past tokens are cached, $2\cdot S\cdot D$ values per layer per sequence (Chapter 18).
+
+### Attention as a dynamic graph
+
+Attention defines, for each input, a weighted directed graph over tokens whose edge weights are the attention probabilities. A graph neural network passes messages along a fixed graph; self-attention is message passing on a complete graph whose edge weights are computed from node features, and Transformers are graph networks on fully connected graphs (Chapter 49). Masks restrict the graph: causal, sliding-window, block-sparse, or a given adjacency.
+
+### Attention weights are not explanations
+
+Attention weights show where information was gathered from in one layer and head, not why the model produced its output. Weights do not account for value norms (a heavily attended token with a small value vector contributes little), for the subsequent output projection and MLPs, or for the mixing across layers, which makes the identity of "token $j$" at later layers ambiguous. Jain and Wallace (2019) showed that very different attention distributions can produce the same prediction. Attention rollout, attention-times-gradient methods, and causal interventions are better tools (Chapter 59).
+
+### Attention dropout and regularization
+
+Some models apply dropout to the attention probabilities, randomly removing edges of the attention graph, and to the residual branches. Large pretrained language models usually disable both during pretraining; fine-tuning on small data may use them.
+
+## The Transformer block
+
+Attention alone is not a complete layer. Each Transformer block combines a token-mixing sublayer (multi-head attention, which moves information between positions) with a channel-mixing sublayer (a position-wise MLP, which transforms each token's representation independently), each wrapped with a residual connection and a normalization. The original post-norm block is
+
+$$
+U=\mathrm{LN}\big(X+\mathrm{MHA}(X)\big),\qquad Y=\mathrm{LN}\big(U+\mathrm{MLP}(U)\big),
+$$
+
+and the now-standard pre-norm block is
+
+$$
+U=X+\mathrm{MHA}(\mathrm{LN}(X)),\qquad Y=U+\mathrm{MLP}(\mathrm{LN}(U)),
+$$
+
+whose identity paths make deep stacks easier to train (Chapter 2). The residual stream carries a $D$-dimensional representation per token through the network; each sublayer reads from it and adds to it. Without the MLP, a stack of attention layers would be a stack of input-dependent averaging operations; without attention, the MLPs would never exchange information between tokens. Without residual connections, deep stacks are hard to optimize, and attention's averaging tends to make token representations increasingly similar with depth ("rank collapse"; Dong et al., 2021), which residual connections and MLPs counteract.
+
+The original Transformer was an encoder-decoder for translation: a bidirectional encoder (self-attention without a causal mask), and a decoder with causal self-attention, cross-attention to the encoder, and an MLP in each block. BERT uses only the encoder, trained by masked-token prediction; GPT-style models use only the decoder with causal self-attention, trained by next-token prediction; T5 keeps the encoder-decoder. Chapter 33 discusses their training objectives, and Chapter 18 builds a complete modern decoder.
+
+## Deriving attention from one row to an implementation
+
+The compact matrix formula hides three distinct operations: comparing representations, normalizing over the allowed keys, and aggregating values. An interview explanation becomes much stronger when each operation can be perturbed independently. Begin with one query and two keys, then add the batch and head axes only after the scalar example is understood. All arguments in this section concern ordinary softmax attention without dropout unless a different convention is stated.
+
+### A complete numerical forward and backward example
+
+Take head dimension two, query $q=(1,0)$, keys $k_1=(\sqrt2,0)$ and $k_2=(0,\sqrt2)$, and scalar values $v_1=2$, $v_2=-1$. Scaling by $\sqrt2$ produces scores $(1,0)$. Write $a=e/(e+1)$. The probabilities are $(a,1-a)$ and the output is
+
+$$
+o=2a-(1-a)=3a-1.
+$$
+
+For the scalar loss $L=o$, the upstream derivative is one. Changing the first score moves probability toward the larger value; changing the second does the opposite. Applying the row-softmax derivative gives
+
+$$
+\frac{\partial L}{\partial s_1}=3a(1-a),\qquad
+\frac{\partial L}{\partial s_2}=-3a(1-a).
+$$
+
+Consequently the query gradient is $(3a(1-a),-3a(1-a))$. The value gradients are just the attention probabilities. These are different gradient paths: saturating the softmax can reduce the score derivatives while leaving a substantial gradient into the selected value. This is why saying that unscaled attention makes *all* attention gradients vanish is wrong. The executable check below verifies the analytic query derivative using finite differences rather than reusing the backward formula as its reference.
+
+Now mask the second key. The output becomes exactly 2, independent of the first score, and the score derivative is zero. With only one allowed key there is no probability competition. The derivative with respect to that key's value is still one. A surprising zero query gradient in a one-token causal prefix is therefore not automatically a software bug.
+
+### What the score scale actually controls
+
+For independent zero-mean coordinates, the variance calculation earlier is an initialization argument. If query and key coordinates have variances $\sigma_q^2$ and $\sigma_k^2$, the scaled score variance is $\sigma_q^2\sigma_k^2$, not necessarily one. Correlation within the representations, learned norm growth, shared projections and layer-dependent normalization can change this result. A useful diagnosis measures the score distribution and the gaps between leading scores, rather than merely checking that a division by $\sqrt{d_h}$ appears in source code.
+
+For two keys with score difference $\Delta$, the first probability is the sigmoid of $\Delta$. Its derivative with respect to that difference is $p(1-p)$, at most one quarter. If the logits are multiplied by a large constant, rows with a well-separated winner usually saturate, while rows near a tie behave differently. A scale also changes the explicit derivative from the scores to queries. The resulting parameter-gradient distribution depends on both effects, so there is no universal theorem that removing the scale decreases every realized gradient norm.
+
+Normalization of queries and keys changes the interpretation again. Unit-norm vectors have dot products in $[-1,1]$. A learned inverse temperature can restore a wider score range, but then its growth becomes part of the stability problem. Query/key normalization, a fixed score scale and score clipping are different interventions. Clipping can have zero derivative outside its active interval; a smooth soft cap has a derivative that becomes small gradually. These changes should be evaluated separately from the exact attention algorithm used to compute the same scores.
+
+### Symmetry, duplication and the meaning of a probability weight
+
+Even if $Q=K$, the score matrix is symmetric but the probability matrix need not be. The denominator of row $i$ sums over scores from query $i$, and row $j$ generally has a different denominator. The symmetric score matrix with rows $(0,1)$ and $(1,2)$ produces identical probability rows, whose off-diagonal entries differ. A tied query/key representation restricts the score function; it does not make attention an undirected stochastic graph.
+
+Duplicating evidence has another easily missed effect. Suppose one key has score $s$ and all other keys have total exponential mass $Z$. Its original mass is $e^s/(e^s+Z)$. After making $r$ identical copies, their *combined* mass is
+
+$$
+\frac{r e^s}{r e^s+Z}.
+$$
+
+Their individual weights are equal, but their combined influence increases. Repeating a retrieved passage or a prompt instruction can therefore change a model's result even without adding new information. This calculation explains a mechanism, not a guarantee about the behavior of a complete trained model. Values, downstream nonlinearities and position information still matter.
+
+An attention probability is a mixing coefficient, not a measure of factual support or causal importance. For a head output $\sum_jp_jv_j$, the direct contribution also depends on $v_j$ and the output projection. Two values can cancel. A low-probability value with large norm can matter more than a high-probability value. To ask whether a particular source matters, remove or replace it while controlling the rest of the computation, and distinguish this intervention from simply inspecting a heatmap.
+
+## Masks as an information-flow contract
+
+### Token positions and document identity are separate coordinates
+
+Let each token have a logical position $p_i$, document identifier $d_i$ and validity flag $u_i$. Independent-document causal training permits a query-key edge only when
+
+$$
+A_{ij}=u_i u_j\thinspace \mathbf{1}\lbrace d_i=d_j\rbrace\thinspace \mathbf{1}\lbrace p_j\le p_i\rbrace.
+$$
+
+Here the small multiplication separates three predicates; no numeric score has yet been computed. Position equality across two documents is perfectly possible. Resetting positions changes the positional representation, but without the document-identity predicate the second document can still read the first. Conversely, adding a constant to every position in an isolated pure-RoPE document does not change its relative scores. This is an architectural statement about the graph, not a formatting convention in the data loader.
+
+For cached chunks, the query array may have length $C$ while the key array has length $P+C$, with $P$ cached tokens. Query row $i$ has absolute position $P+i$, so its causal rule is $j\le P+i$. A triangular mask with its diagonal at $j=i$ blocks most of the valid prefix. Chapter 44 gives a picture and an end-to-end cache test. The important habit is to write down positions before asking an API to infer the mask from array sizes.
+
+With prefix language modelling, the prefix tokens may attend bidirectionally within the prefix, while response tokens attend to the whole prefix and to preceding response tokens. This is a different graph from ordinary causal attention. A target loss mask says which outputs contribute to training; it does not determine which edges attention may use. Confusing these two masks can allow an answer token into its own input context while still producing a numerically valid cross-entropy loss.
+
+### Empty rows need an explicit semantic choice
+
+A row with no allowed keys has no normalized probability distribution. Replacing forbidden logits by a finite negative number does not solve this: if every logit is equal, softmax returns a uniform distribution over forbidden keys. Using negative infinity can instead produce an undefined infinity subtraction in a naive implementation. Neither outcome is the desired zero contribution from padding.
+
+A reference implementation can first identify rows with at least one allowed key, perform softmax only for those rows, and define zero output for invalid query rows. It should also define their gradients as zero. This is an explicit extension of the operator to padded inputs, rather than a property of the usual softmax definition. Production fused kernels may have their own conventions, so tests should compare the intended valid rows and verify that invalid rows cannot affect a later loss or a residual update.
+
+The same distinction matters for attention dropout. Dropping entries *after* softmax and rescaling by the keep probability does not preserve a row sum of one on each realization. It preserves the pre-dropout output in expectation under independent dropout, conditional on the original probabilities and values. Renormalizing the surviving entries would define a different random operator. Exact-kernel comparisons require consistent dropout state and conventions, or dropout disabled.
+
+![The attention calculation separates logical edges, probabilities and value aggregation.](../diagrams/llm-attention-contract.pdf)
+
+## Exact attention without the quadratic probability array
+
+### Deriving the online normalization state
+
+Consider one query and a block of allowed scores $s_j$ with values $v_j$. Store the maximum $m$, exponential mass $\ell$, and unnormalized weighted sum $u$:
+
+$$
+m=\max_j s_j,\qquad
+\ell=\sum_j e^{s_j-m},\qquad
+u=\sum_j e^{s_j-m}v_j.
+$$
+
+The output is $u/\ell$. To incorporate a second block with state $(m_b,\ell_b,u_b)$, use the common scale $m'=\max(m,m_b)$ and update
+
+$$
+\ell'=e^{m-m'}\ell+e^{m_b-m'}\ell_b,
+\qquad
+u'=e^{m-m'}u+e^{m_b-m'}u_b.
+$$
+
+This follows by multiplying each block's numerator and denominator by the factor that changes its reference maximum. It is an exact real-arithmetic identity. Associativity follows because every merged state represents the same sum over its union of keys. Floating-point results can still vary with the reduction order. An empty state needs a branch: its mass and weighted sum are zero, and merging two empty states must not evaluate negative infinity minus negative infinity.
+
+For a worked scalar-value example, scores $(0,\log2,\log3)$ have exponential masses $(1,2,3)$. Values $(1,4,-1)$ give numerator $1+8-3=6$ and denominator 6, hence output 1. Process the first key separately and the last two as a block. The merged result is still 1; averaging the two block outputs is wrong because the blocks carry different normalization masses. This is the same reason that averaging partial softmax answers across ranks is not a correct context-parallel reduction.
+
+FlashAttention uses this type of online reduction while tiling query/key/value blocks through fast memory. It avoids writing a full probability matrix to device memory. It still computes the specified dense interactions and therefore does not turn quadratic attention FLOPs into linear FLOPs. The gain comes from data movement and execution scheduling. Sparse attention, kernel-feature approximations and recurrent-state models change a different part of the problem: the interaction graph or the operator itself.
+
+### Recomputing the backward pass
+
+Storing the final output and row log-normalizer can be cheaper than storing every probability. Given $\log Z_i$, recompute a tile of probabilities as $P_{ij}=\exp(S_{ij}-\log Z_i)$ for allowed entries. If the upstream row gradient is $g_i$, define
+
+$$
+D_i=g_i^\top O_i.
+$$
+
+The score derivative on a tile is $P_{ij}(g_i^\top V_j-D_i)$. Accumulate the resulting query, key and value derivatives over tiles. The identity $D_i=\sum_jP_{ij}g_i^\top V_j$ is what removes the need for a stored full-row probability vector. The extra score computation is deliberate recomputation to save memory traffic, not an approximation to the gradient.
+
+Backward correctness also requires matching masks and any positional transformation used in forward. A kernel with a correct unmasked formula can still be wrong on non-square causal inputs, ragged batches or an empty prefix. A strong test suite uses small dimensions and a slow float64 reference, including adversarial positions and masks. Large random matrices alone rarely exercise these cases reliably.
+
+## Cost accounting and an interview design exercise
+
+For dense attention, distinguish projection matrices from sequence mixing. In ordinary multi-head attention, four width-$D$ projections cost $8BSD^2$ forward FLOPs under the two-FLOPs-per-multiply-add convention. Full square mixing costs $4BS^2D$. A standard two-matrix width-$4D$ MLP costs another $16BSD^2$. The attention core equals *the entire linear-projection plus MLP cost* near $S=6D$ under these simplified noncausal counts, whereas it equals only the attention projections near $S=2D$. A causal implementation that skips the upper triangle changes the crossover. Naming the denominator prevents an apparently precise but incompatible comparison.
+
+The score array costs $BHS^2b$ bytes at $b$ bytes per element. The same width with twice as many heads has the same leading projection parameters and attention FLOPs, but twice as many stored score elements if each head's dimension is halved. A memory-saving kernel changes this storage comparison. Head-count decisions cannot therefore be reduced to one parameter-count formula.
+
+Suppose an engineer wants to double the context length without exceeding the current memory budget. First identify whether the measured peak is an attention matrix, saved activations, model/optimizer state or a KV cache. Removing a quadratic score buffer can solve the first case but not the others. Then distinguish training from prefill and one-token decode. During training gradients and recomputation matter; during decode the query length is one and the relevant cache bytes grow linearly with history. Finally check quality: a memory optimization that computes the same operator is conceptually different from dropping half the context or sharing KV heads in a newly trained architecture.
+
+The follow-up is often, "Why did the theoretically cheaper kernel become slower?" Short sequences may not amortize setup or launch overhead. An unusual head dimension can create padding and register pressure. A mask may force a less optimized path. A transposed view may cause a materializing copy. The correct response is to predict which measurement separates these explanations—kernel count, allocation trace, occupancy, effective memory bandwidth or supported tile shapes—before changing the architecture again.
+
+### Executable derivation checks
+
+```python
+# LLM-core derivation checks: independent finite differences and counterexamples.
+def attention_derivation_checks():
+    import numpy as np
+    def softmax(x):
+        z = np.exp(x - np.max(x, axis=-1, keepdims=True))
+        return z / z.sum(axis=-1, keepdims=True)
+    q = np.array([1., 0.]); keys = np.sqrt(2) * np.eye(2)
+    values = np.array([2., -1.])
+    def objective(x): return softmax(x @ keys.T / np.sqrt(2)) @ values
+    a = np.e / (np.e + 1)
+    analytic = np.array([3*a*(1-a), -3*a*(1-a)])
+    h = 1e-6
+    numeric = np.array([(objective(q+h*e)-objective(q-h*e))/(2*h) for e in np.eye(2)])
+    assert np.max(np.abs(numeric-analytic)) < 1e-9
+    symmetric = np.array([[0., 1.], [1., 2.]])
+    assert not np.allclose(softmax(symmetric), softmax(symmetric).T)
+    scores = np.log(np.array([1., 2., 3.])); vals = np.array([1., 4., -1.])
+    def state(s, v):
+        m = s.max(); w = np.exp(s-m)
+        return m, w.sum(), w @ v
+    x, y = state(scores[:1], vals[:1]), state(scores[1:], vals[1:])
+    m = max(x[0], y[0]); rx, ry = np.exp(x[0]-m), np.exp(y[0]-m)
+    merged = (rx*x[2]+ry*y[2])/(rx*x[1]+ry*y[1])
+    assert abs(merged - softmax(scores) @ vals) < 1e-12
+    assert abs(merged-1) < 1e-12
+    print('Attention: finite-difference error', np.max(np.abs(numeric-analytic)),
+          'online result', merged, 'symmetric-score counterexample passed')
+attention_derivation_checks()
+```
+
+The finite-difference test checks one differentiable scalar function. The mask arguments and the online-normalization identity are justified separately above. Passing this test does not certify every implementation of a fused attention kernel.
+
+## The geometry of softmax attention
+
+The sections above treat attention as an operation to be implemented correctly. A researcher who changes the operation, or diagnoses a model that misuses it, also needs its mathematical properties: how sharp it can be, how it behaves as the number of keys grows, how sensitive it is to its inputs, and what happens when many attention layers are composed. This section derives those properties for a single head and states the conditions under which each holds.
+
+### Softmax is the gradient of a smoothed maximum
+
+For scores $s\in\mathbb{R}^n$ and an inverse temperature $\beta>0$, define the log-sum-exp $\mathrm{lse}_\beta(s)=\beta^{-1}\log\sum_je^{\beta s_j}$. Its gradient is the softmax, $\partial\thinspace\mathrm{lse}_\beta/\partial s_j=e^{\beta s_j}/\sum_ke^{\beta s_k}=p_j$, and it is squeezed between the maximum and the maximum plus a constant:
+
+$$
+\max_js_j\le\mathrm{lse}_\beta(s)\le\max_js_j+\frac{\log n}{\beta}.
+$$
+
+The left inequality keeps only the largest term of the sum; the right one replaces every term by the largest. Attention is therefore a smoothed "argmax lookup" whose smoothing scale is $1/\beta$; the factor $1/\sqrt{d_k}$ and the learned norms of $W_Q$ and $W_K$ together set $\beta$.
+
+The entropy of the attention row, $H(p)=-\sum_jp_j\log p_j$, lies between 0 (one key) and $\log n$ (uniform). Its dependence on temperature is exact. Writing $Z=\sum_je^{\beta s_j}$, one has $H=\log Z-\beta\thinspace\mathbb{E}_p[s]$, $\mathrm{d}\log Z/\mathrm{d}\beta=\mathbb{E}_p[s]$ and $\mathrm{d}\thinspace\mathbb{E}_p[s]/\mathrm{d}\beta=\mathrm{Var}_p(s)$, so
+
+$$
+\frac{\mathrm{d}H}{\mathrm{d}\beta}=-\beta\thinspace\mathrm{Var}_p(s)\le0.
+$$
+
+Sharpening is fastest when the scores under the current distribution are spread out, and stops when the distribution has collapsed onto keys of equal score. This is the quantitative content of "entropy collapse" (Q8): growth of query and key norms is growth of $\beta$, and it drives the entropy down at a rate set by the score variance under the attention distribution itself.
+
+### Dilution: the margin needed for focus grows like $\log n$
+
+Suppose one relevant key has score $\Delta$ above a baseline and $n-1$ distractors have independent scores with $m=\mathbb{E}[e^{s}]$. For large $n$ the weight on the relevant key is close to
+
+$$
+p_\star=\frac{e^\Delta}{e^\Delta+(n-1)m},
+$$
+
+and keeping $p_\star\ge\frac12$ requires $\Delta\ge\log\big((n-1)m\big)$. A head whose learned margin is fixed therefore loses focus as the context grows, even though nothing about the relevant key changed. Two consequences follow. A model trained at one length and run at a much longer one sees its attention diluted unless the margin or the temperature grows with $\log n$, which is the motivation for the attention-temperature correction of YaRN and for scaling logits by $\log n$ (Chapter 17 derives both). And a single-head argument already shows why long-context retrieval is harder than short-context retrieval for the same model: the competition term grows linearly in $n$ while the score enters exponentially.
+
+### Dot-product self-attention is not Lipschitz
+
+A function $f$ is $L$-Lipschitz if $\Vert f(x)-f(y)\Vert\le L\Vert x-y\Vert$ for all inputs. Lipschitz bounds control how far a small perturbation can move the output, and so they enter robustness certificates, invertible networks and stability arguments. Kim, Papamakarios and Mnih (2021) proved that ordinary dot-product self-attention has no global Lipschitz constant. The smallest example shows why.
+
+Take scalar tokens $x_1,\ldots,x_n$ with $W_Q=W_K=W_V=1$, so $f_i(x)=\sum_jP_{ij}x_j$ with $P_{ij}=\mathrm{softmax}_j(x_ix_j)$. Differentiating $f_i$ with respect to its own token, using $\partial s_{ik}/\partial x_i=x_k$ for $k\ne i$ and $2x_i$ for $k=i$,
+
+$$
+\frac{\partial f_i}{\partial x_i}=P_{ii}+\mathrm{Var}_{P_i}(x)+P_{ii}\thinspace x_i(x_i-f_i).
+$$
+
+The middle term is the variance of the token values under row $i$'s attention distribution. Now put $x_i=0$: every score in row $i$ is zero, the row is uniform, the last term vanishes, and $\partial f_i/\partial x_i=1/n+\mathrm{Var}_{\mathrm{unif}}(x)$. Scaling all other tokens by $t$ multiplies the variance by $t^2$, so the derivative, and hence any Lipschitz constant, grows without bound. The laboratory checks the formula against automatic differentiation to $10^{-9}$ and measures the entry rising from 0.56 to 25.2 as the scale goes from 1 to 8, quadratically, with the spectral norm of the whole Jacobian following it.
+
+The proof uses unbounded inputs. In a pre-norm Transformer the input to attention is normalised, so the *local* Lipschitz constant is bounded, but by a quantity that grows with $\Vert W_QW_K^\top\Vert$ times the squared input radius. Growth of the query and key weights during training therefore raises the sensitivity of the layer quadratically, which is one mechanistic reading of attention-logit growth and of why QK-normalisation, which bounds the score scale directly, stabilises training (Chapter 18). Kim et al. also show that replacing the dot product by a negative squared distance, with tied query and key projections ("L2 attention"), gives a layer that is Lipschitz on all of $\mathbb{R}^{n\times d}$, with an explicit constant; it is used where a certificate matters more than matching standard practice.
+
+## Depth: why pure attention collapses and what prevents it
+
+### Attention is an averaging operator, and averages contract
+
+Each row of $P$ is a probability vector, so $P$ is row-stochastic, and applying it replaces each token by a weighted mean of tokens. The contraction this causes can be measured by the Dobrushin coefficient
+
+$$
+\tau(P)=\tfrac12\max_{i,i'}\Vert P_{i:}-P_{i':}\Vert_1\in[0,1].
+$$
+
+For one feature column $v$, define its spread as $\mathrm{osc}(v)=\max_jv_j-\min_jv_j$. Then $\mathrm{osc}(Pv)\le\tau(P)\,\mathrm{osc}(v)$. For two rows, the difference $\delta=P_{i:}-P_{i':}$ has zero sum, and its positive and negative parts each have mass $\Vert\delta\Vert_1/2$. Thus $\delta v$ is at most that mass times the spread. If all $n$ keys are visible and every score lies in $[-B,B]$, each probability is at least $e^{-2B}/n$, giving $\tau(P)\le1-e^{-2B}$. A full single-head layer also applies its value/output map $W$. The maximum feature spread in $PXW$ is at most $\tau(P)\Vert W\Vert_1$ times the maximum spread in $X$, where $\Vert W\Vert_1$ is the maximum absolute column sum. Token differences shrink geometrically if this product is uniformly below one across layers.
+
+**Why bounded weights alone are insufficient.** Take scalar tokens $(x,-x)$ with $x=\sqrt{\log(3)/2}$, identity query and key maps, and $W=2$. Each attention row puts mass $3/4$ on its own token. Averaging halves the token spread and the value projection doubles it, so both tokens are fixed points of the layer. In the collapse regime, a stronger mechanism appears. Once the tokens are close, the row-dependent part of the scores is quadratic in the residual around a common token. Applying attention to that residual contributes another factor. [Dong, Cordonnier and Loukas (2021)](https://proceedings.mlr.press/v139/dong21a.html) bound the resulting cubic recurrence by a weight-dependent constant times the cube of the residual norm. Iterating the bound gives doubly exponential decay when the initial residual is small enough relative to that constant. In the laboratory, the Dobrushin coefficient falls from 0.92 to 0.098, $3\times10^{-4}$ and $1.3\times10^{-11}$ across four random layers, and the maximum token spread falls from 5.5 to the floating-point floor.
+
+Three components of the real block break this collapse. The residual connection replaces $P$ by $I+PW$-type maps, which are not averaging operators and preserve the token differences already present. The MLP acts on each token separately and can amplify differences. Normalisation rescales the stream so that the collapse is not merely a shrinking of everything. Noci et al. (2022) showed that rank collapse at initialisation also makes the gradients of the query and key weights vanish, which connects the phenomenon to trainability and is one theoretical reason for scaling residual branches by $1/\sqrt{L}$ at initialisation (Chapter 13).
+
+## What a fixed Transformer can and cannot compute
+
+Interviews for research roles increasingly ask what a Transformer can represent in principle, because the answers explain observed failures (parity, state tracking, long multiplication) and the value of chain-of-thought. The results below are proofs about idealised models; each one has assumptions about precision, depth and how the weights may depend on the input length, and those assumptions decide whether it applies.
+
+### Under bounded scores, one token's influence is $O(1/n)$
+
+Consider a single output with a fixed query that attends to $n$ visible keys. Assume the scores satisfy $|s_j|\le B$ independently of $n$ and the value vectors have norm at most $R$. Changing token $i$ changes only its key and value for this output. Write $o=(1-\lambda)\bar m+\lambda x_i$, where $\lambda=p_i$ and $\bar m$ is the attention-weighted mean of the other values after renormalizing their weights. Their scores, and hence $\bar m$, remain fixed. Since $\lambda$ and the new weight $\lambda'$ are at most $e^{2B}/(n-1)$ for $n\ge 2$, and all values and $\bar m$ lie in the radius-$R$ ball,
+
+$$
+\Vert o-o'\Vert\le\lambda\Vert x_i-\bar m\Vert+\lambda'\Vert x_i'-\bar m\Vert\le\frac{4Re^{2B}}{n-1}.
+$$
+
+If the changed token also supplies the output query, it can change every score in that row. The fixed-query calculation alone therefore bounds a single cross-token effect. Hahn (2020) controls the propagation of such changes through a fixed-depth self-attention stack with bounded parameters and Lipschitz maps. For readouts distinct from the modified token, the resulting sensitivity bound limits the confidence with which such models can compute tasks like parity across unbounded lengths. Flipping one relevant bit must flip the answer while changing the readout by only $O(1/n)$ in the bounded setting. The laboratory illustrates the single-layer effect with scores clipped to $[-2,2]$. The largest output change from flipping one token is 0.072, 0.018, 0.0045 and 0.0011 for $n=16$, 64, 256 and 1,024.
+
+The escape route is to let the scores grow with the length. Chiang and Cholak (2022) constructed a soft-attention Transformer that computes parity exactly but with confidence decreasing in $n$, and restored confidence by multiplying attention logits by $\log n$, the same $\log n$ that appeared in the dilution argument above. Real models have a maximum length, so the theorem constrains behaviour at extrapolated lengths and explains why parity-like tasks fail to length-generalise, not why a trained model fails at a fixed length it was trained on.
+
+### Circuit complexity: fixed-depth Transformers are highly parallel and therefore limited
+
+A circuit family computes a function with one Boolean circuit per input length. The class $\mathsf{TC}^0$ contains functions computed by circuits of constant depth and polynomial size built from unbounded fan-in AND, OR, NOT and *threshold* (majority) gates. It contains integer addition, multiplication and the summation of $n$ numbers, which is exactly what attention needs. Merrill and Sabharwal (2023) proved that a Transformer of fixed depth whose arithmetic uses $O(\log n)$ bits of precision, and whose feed-forward networks are computable in linear space, can be simulated by log-space-uniform $\mathsf{TC}^0$ circuits. The intuition is that every layer is a constant number of iterated sums and pointwise functions of $O(\log n)$-bit numbers, each of which a constant-depth threshold circuit can perform.
+
+The consequence is conditional on standard complexity conjectures. If $\mathsf{TC}^0\ne\mathsf{NC}^1$, such Transformers cannot solve $\mathsf{NC}^1$-complete problems: composing a sequence of permutations of five elements (the word problem for $S_5$), evaluating Boolean formulas, or tracking the state of a general finite automaton over the whole input. If $\mathsf{L}\ne\mathsf{P}$, they cannot solve linear equalities or decide membership in arbitrary context-free grammars with empty productions. Chapter 19 shows that diagonal linear recurrences and selective state-space models with nonnegative eigenvalues sit in the same class, which is why "replace attention by a recurrence" does not by itself buy state tracking.
+
+Depth that grows with the input changes the picture. Liu et al. (2023) proved that any finite automaton run on a sequence of length $T$ can be simulated exactly by a Transformer of depth $O(\log T)$ and polynomial size, by computing prefix compositions of the transition maps in a parallel-scan pattern, and that for a large family (the solvable automata, analysed with Krohn–Rhodes theory) constant depth suffices; they also found that trained Transformers learn such shortcuts, which are brittle out of distribution.
+
+### Chain of thought adds serial computation
+
+A decoder that writes $t(n)$ intermediate tokens before its answer performs $t(n)$ sequential passes, each with access to everything written so far. Merrill and Sabharwal (2024) characterised the gain under their precision and normalisation assumptions: a logarithmic number of steps adds little beyond $\mathsf{TC}^0$; a linear number lets the decoder recognise every regular language, which is exactly the state tracking that the fixed-depth model lacks (under the conjectures above), while staying within the context-sensitive languages; and a polynomial number with their generalised pre-norm gives exactly the class $\mathsf{P}$. The result explains why scratchpads help on arithmetic and state-tracking tasks: they convert depth, which is fixed, into length, which is not. It does not say that a trained model will find the algorithm; it says that, without intermediate tokens, no setting of the weights can.
+
+## Attention as associative memory
+
+### Modern Hopfield networks: attention is one step of energy descent
+
+A classical Hopfield network stores binary patterns $x_1,\ldots,x_N\in\lbrace-1,1\rbrace^d$ in a weight matrix $W=\sum_ix_ix_i^\top$ and retrieves by iterating $\xi\leftarrow\mathrm{sign}(W\xi)$. Its capacity is linear in the dimension, about $0.14d$ patterns for small corruption, because the crosstalk between stored patterns grows with $N$ (the same interference that limits linear attention, Chapters 19 and 21).
+
+Ramsauer et al. (2020) defined, for a continuous state $\xi\in\mathbb{R}^d$ and stored patterns as the columns of $X$, the energy
+
+$$
+E(\xi)=-\mathrm{lse}_\beta(X^\top\xi)+\tfrac12\xi^\top\xi+\mathrm{const}.
+$$
+
+The first term is concave in $\xi$ and the second convex. The concave–convex procedure minimises such a sum by setting the gradient of the convex part at the new point equal to minus the gradient of the concave part at the old point: $\xi^{\mathrm{new}}=\nabla_\xi\thinspace\mathrm{lse}_\beta(X^\top\xi)=X\thinspace\mathrm{softmax}(\beta X^\top\xi)$. The procedure never increases the energy. This update *is* attention: the state is a query, the stored patterns are both keys and values, and $\beta$ is the inverse temperature. Ramsauer et al. prove that the energy has three kinds of fixed points (a global average of all patterns, metastable averages over subsets, and single stored patterns), that a single update retrieves a well-separated pattern with exponentially small error, and that the number of patterns that can be stored in this sense grows exponentially with $d$ under their separation conditions.
+
+The role of the temperature follows from the dilution calculation. If the query is closest to pattern $i$ with score gap $\Delta_i=x_i^\top\xi-\max_{j\ne i}x_j^\top\xi$, the mass on all other patterns is at most $(N-1)e^{-\beta\Delta_i}$, so one-step retrieval needs $\beta\Delta_i$ to exceed about $\log N$. The laboratory stores random $\pm1$ patterns in $d=64$ dimensions and queries with 20 percent of the signs flipped. With $\beta=1$ a single attention step recovers the exact pattern in 99, 97 and 91 percent of trials for $N=16$, 256 and 4,096 patterns, far beyond the classical network, which recovers 100, 62 and 14 percent for $N=4$, 8 and 16 after five iterations. With $\beta=1/\sqrt d$, the scale of standard attention at initialisation, recovery falls to 56 percent at $N=256$ and to 0 at $N=4{,}096$, because $\beta\Delta$ no longer exceeds $\log N$. A trained Transformer sets its effective $\beta$ through the learned $W_QW_K^\top$; heads that retrieve sharply must have learned large norms, which links this view to the logit-growth and stability discussion above.
+
+### In-context learning as an algorithm run by attention
+
+In-context learning is the ability of a trained model to perform a task specified only by examples in its prompt. Two mechanistic accounts have strong support. The first is the **induction head** (Olsson et al., 2022): a circuit of two heads in different layers in which the first copies, into each position, information about the previous token, and the second uses that information to attend from the current token to the position *after* an earlier occurrence of the same token and copy what followed. It implements the rule "if A was followed by B before, predict B after A", and its formation coincides with a sudden drop in loss on later tokens of the context during training. Chapter 59 discusses the interpretability evidence.
+
+The second account is that attention can implement learning algorithms on the examples. The cleanest case is linear regression with a linear self-attention layer (no softmax), shown by von Oswald et al. (2023). Place each example as a token $z_i=(x_i,y_i)\in\mathbb{R}^{d+1}$ and the query as $(x_q,0)$. Gradient descent on $\frac12\sum_i(w^\top x_i-y_i)^2$ from $w_0=0$ with step $\eta$ updates $w_{t+1}=w_t+\eta\sum_ix_i(y_i-w_t^\top x_i)$. Define the residual of every token, query included, as $r_j^{(t)}=y_j-w_t^\top x_j$ (with $y_q=0$, so $r_q^{(t)}=-w_t^\top x_q$ is minus the current prediction). Substituting the update,
+
+$$
+r_j^{(t+1)}=r_j^{(t)}-\eta\sum_{i\ne q}(x_i^\top x_j)\thinspace r_i^{(t)}.
+$$
+
+This is one linear self-attention layer that leaves the $x$ part of every token unchanged and adds to the $y$ slot an attention-weighted sum: the scores are $x_i^\top x_j$ (so $W_Q^\top W_K$ is the identity on the $x$ block), the values are $-\eta$ times the $y$ slot, and the query is excluded as a key. Stacking $K$ such layers runs $K$ steps of gradient descent, and the prediction is read out as minus the query's $y$ slot. The laboratory builds these weights explicitly and finds that the four layer outputs equal the four gradient-descent predictions to $10^{-12}$ (they are $-0.092$, $0.254$, $0.415$ and $0.494$, approaching the least-squares prediction $0.578$).
+
+The construction is an existence proof, and its scope matters. Garg et al. (2022) trained Transformers on prompts of random linear functions and found predictions close to least squares; Akyürek et al. (2023) found trained models' predictions matching gradient descent, ridge regression or exact least squares depending on depth and noise; von Oswald et al. found that trained linear self-attention converges to their construction or to a preconditioned version. These are controlled small-scale results. Whether large language models perform anything like gradient descent on natural prompts is not established; the honest interview answer says what the construction proves (attention *can* run a learning algorithm on the context) and what remains a hypothesis.
+
+## Attention variants of 2024–2026
+
+Several modifications of the softmax head were proposed between 2024 and 2026, and some are in released models. Each targets a specific defect of the standard head, and each is best explained by the defect it removes.
+
+### Sinks: softmax always spends its whole budget
+
+A softmax row must sum to one, so a head that should do nothing for a given query must still put its mass somewhere. Trained models solve this by sending the mass to a token whose value vector is small, usually the first token (an "attention sink"). Gu et al. (2024) found that sinks emerge during pretraining once optimisation is effective on enough data, that the sink acts more like a key bias than a carrier of information, and that replacing softmax by sigmoid attention without normalisation prevented sinks in models up to 1 billion parameters. Sun et al. (2024) linked sinks to "massive activations", a few residual-stream coordinates with values up to thousands of times the typical size that stay nearly constant across inputs and act as fixed biases; they concentrate attention on their tokens. Sinks matter in practice because evicting the sink token from a key-value cache breaks streaming inference (Q11) and because massive activations complicate quantisation (Chapter 45).
+
+The direct remedy gives the softmax a way to put mass on nothing. A learned sink logit $b$ per head adds a term to the denominator:
+
+$$
+p_j=\frac{e^{s_j}}{e^{b}+\sum_ke^{s_k}},\qquad\sum_jp_j=1-p_{\mathrm{sink}},\qquad p_{\mathrm{sink}}=\frac{e^{b}}{e^{b}+\sum_ke^{s_k}}.
+$$
+
+This is exactly a virtual extra key with score $b$ and value zero, and its gradient is $\partial o/\partial b=-p_{\mathrm{sink}}\thinspace o$: raising $b$ shrinks the head's output toward zero in proportion to how much of it the sink already absorbs. The gpt-oss models (OpenAI, 2025) use this design, a learned bias in the denominator of each head's softmax; the laboratory confirms the equivalence with a zero-value virtual key and finds 0.784 of the mass left on real keys for $b=1.5$ in its example.
+
+### Gated attention: a query-dependent output gate
+
+Qiu et al. (2025) compared about 30 variants of gating in softmax attention, in 15-billion-parameter mixture-of-experts models and 1.7-billion-parameter dense models trained on 3.5 trillion tokens, and found that one simple change helped consistently: multiply each head's attention output elementwise by a sigmoid gate computed from the current token, $o_h=\mathrm{SDPA}_h(x)\odot\sigma(xW^{g}_h)$, before the output projection. They attribute the gain to two mechanisms. First, without the gate, the value and output projections of a head compose into one linear map of rank at most $d_h$ applied to an average of tokens; the gate puts a nonlinearity between them. Second, the gate is sparse and query-dependent, so a head can switch itself off for a token, which removes the need for a sink. They report better training stability, tolerance of larger learning rates, mitigation of attention sinks and better long-context extrapolation. The Qwen3-Next models use gated attention in their full-attention layers (Chapter 19 describes their hybrid layout).
+
+### Differential attention: cancelling common-mode attention
+
+Ye et al. (2024) argued that standard heads spread a small amount of attention over many irrelevant tokens and that this "attention noise" hurts retrieval. Differential attention splits queries and keys into two halves, computes two softmax maps, and subtracts:
+
+$$
+\mathrm{DiffAttn}(X)=\Big(\mathrm{softmax}\Big(\frac{Q_1K_1^\top}{\sqrt d}\Big)-\lambda\thinspace\mathrm{softmax}\Big(\frac{Q_2K_2^\top}{\sqrt d}\Big)\Big)V,
+$$
+
+with a learned scalar $\lambda=\exp(\lambda_{q_1}\cdot\lambda_{k_1})-\exp(\lambda_{q_2}\cdot\lambda_{k_2})+\lambda_{\mathrm{init}}$, each head's output normalised independently and scaled by $1-\lambda_{\mathrm{init}}$. The mechanism is the differential amplifier's: a pattern present in both maps cancels, while a pattern present in only one survives. The laboratory constructs two maps that share a random distraction pattern and differ by one relevant key; with $\lambda=0$, 0.83 of the absolute weight is on irrelevant keys, with $\lambda=0.8$ only 0.035, while the weight on the relevant key barely moves (0.173 to 0.165). The authors report better language modelling at scale, better long-context retrieval, fewer activation outliers and less hallucination; the weights are no longer a probability distribution (they can be negative), and the head costs two score computations.
+
+### Sigmoid attention: no competition, but a length-dependent bias
+
+Replacing the softmax by an elementwise sigmoid removes the competition between keys and the row-sum constraint. The output then scales with the number of keys, because $n$ independent weights each near $\frac12$ sum to about $n/2$. Ramapuram et al. (2024) showed that adding a bias $-\log n$ to the scores fixes this at initialisation: when $e^{s}\ll n$, $\sigma(s-\log n)\approx e^{s}/n$, so the total weight approaches $\mathbb{E}[e^{s}]$, which is $e^{1/2}\approx1.65$ for standard normal scores, independent of $n$. The laboratory measures totals of 30, 510 and 8,166 without the bias and 1.27, 1.62 and 1.64 with it for $n=64$, 1,024 and 16,384. The authors prove that sigmoid-attention Transformers are universal approximators with better regularity than softmax attention, identify large initial attention norms as the obstacle that earlier attempts had not controlled, and report a hardware-aware kernel 17 percent faster than FlashAttention-2 at inference on H100 GPUs.
+
+### What released models use, as of this writing
+
+Among the 2024–2025 open-weight reports checked for this chapter, the stabilising changes that reached production are QK-normalisation (Qwen3, OLMo 2, and Gemma 3, which replaced Gemma 2's logit soft-capping with it), learned per-head sinks (gpt-oss), output-gated attention (Qwen3-Next), multi-head latent attention (DeepSeek-V3 and Kimi K2; Chapter 18), interleaved local and global layers (Gemma 3 and gpt-oss; Chapter 17), and trained sparse attention (DeepSeek-V3.2; Chapter 21). Differential and sigmoid attention were not found in these reports; their published evidence comes from the authors' own training runs.
+
+## Implementation laboratory
+
+```python
+import math, torch, torch.nn as nn, torch.nn.functional as F
+torch.manual_seed(0)
+
+class MultiHeadAttention(nn.Module):
+    def __init__(self, D, H):
+        super().__init__()
+        assert D % H == 0
+        self.H, self.dh = H, D // H
+        self.qkv = nn.Linear(D, 3 * D, bias=False)      # fused Q, K, V projections
+        self.out = nn.Linear(D, D, bias=False)
+    def forward(self, x, causal=True, key_padding=None):
+        B, S, D = x.shape
+        q, k, v = self.qkv(x).split(D, dim=-1)
+        q, k, v = (t.view(B, S, self.H, self.dh).transpose(1, 2) for t in (q, k, v))   # B,H,S,dh
+        scores = q @ k.transpose(-2, -1) / math.sqrt(self.dh)                          # B,H,S,S
+        allowed = torch.ones(S, S, dtype=torch.bool, device=x.device)
+        if causal: allowed = allowed.tril()
+        allowed = allowed[None, None]
+        if key_padding is not None:                    # True where the key is a real token
+            allowed = allowed & key_padding[:, None, None, :]
+        scores = scores.masked_fill(~allowed, float("-inf"))
+        p = torch.softmax(scores, dim=-1)
+        y = (p @ v).transpose(1, 2).reshape(B, S, D)
+        return self.out(y), p
+
+B, S, D, H = 2, 6, 32, 4
+mha = MultiHeadAttention(D, H)
+x = torch.randn(B, S, D)
+y, p = mha(x)
+print(y.shape, p.shape, torch.allclose(p.sum(-1), torch.ones(B, H, S)))
+print("future weights are zero:", p[0, 0].triu(1).abs().max().item())
+
+# Agreement with PyTorch's fused kernel.
+q, k, v = (t.view(B, S, H, D // H).transpose(1, 2) for t in mha.qkv(x).split(D, -1))
+ref = F.scaled_dot_product_attention(q, k, v, is_causal=True).transpose(1, 2).reshape(B, S, D)
+print("matches SDPA:", torch.allclose(mha.out(ref), y, atol=1e-6))
+
+# Permutation equivariance without a causal mask and without positions.
+perm = torch.randperm(S)
+y1, _ = mha(x, causal=False); y2, _ = mha(x[:, perm], causal=False)
+print("equivariant:", torch.allclose(y1[:, perm], y2, atol=1e-5))
+
+# Why scale by sqrt(d_k): score variance grows with d_k; softmax saturates without scaling.
+for dk in [16, 64, 256, 1024]:
+    qq, kk = torch.randn(10000, dk), torch.randn(10000, dk)
+    s = (qq * kk).sum(-1)
+    unscaled = torch.softmax(torch.randn(1000, 16, dk) @ torch.randn(1000, dk, 1), dim=1).max(1).values.mean()
+    print(dk, "score var", round(s.var().item(), 1), " mean max softmax prob (unscaled, 16 keys):", round(unscaled.item(), 3))
+
+# Manual backward of single-head attention against autograd.
+n, m, dk = 5, 7, 8
+Q = torch.randn(n, dk, dtype=torch.float64, requires_grad=True)
+K = torch.randn(m, dk, dtype=torch.float64, requires_grad=True)
+V = torch.randn(m, 4, dtype=torch.float64, requires_grad=True)
+P = torch.softmax(Q @ K.T / math.sqrt(dk), -1); O = P @ V
+gO = torch.randn_like(O); O.backward(gO)
+with torch.no_grad():
+    gV = P.T @ gO; gP = gO @ V.T
+    gS = P * (gP - (P * gP).sum(-1, keepdim=True))
+    gQ = gS @ K / math.sqrt(dk); gK = gS.T @ Q / math.sqrt(dk)
+    rowdot = (O * gO).sum(-1, keepdim=True)            # equals (P * gP).sum(-1): used by FlashAttention
+print(torch.allclose(gQ, Q.grad), torch.allclose(gK, K.grad), torch.allclose(gV, V.grad),
+      torch.allclose(rowdot, (P * gP).sum(-1, keepdim=True)))
+
+# Parameter count: 4 D^2 for attention, 8 D^2 for a 4x MLP, about 12 D^2 per layer.
+D = 4096
+attn = 4 * D * D; mlp = 2 * D * 4 * D
+print("per layer:", (attn + mlp) / 1e6, "M; 32 layers:", 32 * (attn + mlp) / 1e9, "B")
+```
+
+### Laboratory: the theory of attention, checked
+
+The block below checks the derivations of the theory sections: the Jacobian of scalar self-attention against the formula $1/n+\mathrm{Var}$, the Dobrushin bound layer by layer, the $O(1/n)$ influence of one token under bounded scores, one-step modern Hopfield retrieval against the classical network, the gradient-descent construction for in-context regression, and the learned-sink, sigmoid-bias and differential-attention identities. Every number quoted in those sections is printed here. Each check uses its own seeded generator.
+
+```python
+# Attention theory checks: Lipschitz blow-up, Dobrushin contraction, one-token sensitivity,
+# Hopfield retrieval, in-context gradient descent, sinks, sigmoid bias and differential attention.
+import math
+import numpy as np
+import torch
+
+
+def p16_lab_lipschitz():
+    rng = np.random.default_rng(1601)
+    base = torch.tensor(rng.normal(size=6), dtype=torch.float64)
+
+    def attn(x):                                   # scalar tokens, W_Q = W_K = W_V = 1
+        return torch.softmax(x[:, None] * x[None, :], dim=-1) @ x
+    for t in (1., 2., 4., 8.):
+        x = base.clone(); x[0] = 0.; x[1:] = x[1:] / x[1:].abs().max() * t
+        J = torch.autograd.functional.jacobian(attn, x)
+        predicted = 1 / 6 + x.var(unbiased=False)  # dJ_00 for a token at the origin
+        assert abs(J[0, 0].item() - predicted.item()) < 1e-9
+        print(f"A scale {t:3.0f}: J00 = {J[0, 0].item():8.4f} (1/n + Var = {predicted.item():8.4f}), "
+              f"spectral norm {torch.linalg.matrix_norm(J, 2).item():7.3f}")
+
+
+def p16_lab_dobrushin():
+    rng = np.random.default_rng(1602)
+    X = rng.normal(size=(24, 16))
+    for layer in range(4):
+        Wq, Wk = (rng.normal(size=(16, 16)) / 4 for _ in range(2))
+        S = (X @ Wq) @ (X @ Wk).T / 4
+        P = np.exp(S - S.max(1, keepdims=True)); P /= P.sum(1, keepdims=True)
+        tau = 0.5 * np.abs(P[:, None, :] - P[None, :, :]).sum(-1).max()
+        spread_in = np.ptp(X, axis=0).max(); X = P @ X; spread_out = np.ptp(X, axis=0).max()
+        assert spread_out <= tau * spread_in + 1e-14
+        print(f"B layer {layer}: tau(P) = {tau:.2e}, spread {spread_in:.2e} -> {spread_out:.2e}")
+
+
+def p16_lab_sensitivity():
+    rng = np.random.default_rng(1603)
+    d, B = 8, 2.0
+    Wq, Wk = rng.normal(size=(d, d)), rng.normal(size=(d, d))
+    emb = rng.normal(size=(2, d)); emb /= np.linalg.norm(emb, axis=1, keepdims=True)
+    q = rng.normal(size=d) @ Wq
+
+    def out(bits):
+        X = emb[bits]; s = B * np.tanh((X @ Wk) @ q)        # every score lies in [-B, B]
+        w = np.exp(s - s.max()); w /= w.sum(); return w @ X
+    for n in (16, 64, 256, 1024):
+        bits = rng.integers(0, 2, size=n); base = out(bits); worst = 0.
+        for i in range(n):
+            flipped = bits.copy(); flipped[i] ^= 1
+            worst = max(worst, np.linalg.norm(out(flipped) - base))
+        bound = 4 * math.exp(2 * B) / (n - 1)
+        assert worst <= bound
+        print(f"C n = {n:5d}: largest change from one flipped token {worst:.5f}, n x change {n * worst:.3f}, bound {bound:.4f}")
+
+
+def p16_lab_hopfield():
+    rng = np.random.default_rng(1604)
+    d = 64
+
+    def modern(N, beta, trials=200):
+        X = rng.choice([-1., 1.], size=(N, d)); ok = 0
+        for _ in range(trials):
+            i = rng.integers(N); xi = np.where(rng.random(d) < 0.2, -X[i], X[i])
+            s = beta * X @ xi; w = np.exp(s - s.max()); w /= w.sum()
+            ok += np.array_equal(np.sign(w @ X), X[i])     # one attention step
+        return ok / trials
+
+    def classical(N, trials=200):
+        X = rng.choice([-1., 1.], size=(N, d)); W = X.T @ X; np.fill_diagonal(W, 0); ok = 0
+        for _ in range(trials):
+            i = rng.integers(N); xi = np.where(rng.random(d) < 0.2, -X[i], X[i])
+            for _ in range(5):
+                xi = np.sign(W @ xi + 1e-12)
+            ok += np.array_equal(xi, X[i])
+        return ok / trials
+    for N in (16, 256, 4096):
+        print(f"D modern Hopfield, N = {N:4d}: beta = 1/sqrt(d) {modern(N, d ** -0.5):.2f}, beta = 1 {modern(N, 1.0):.2f}")
+    for N in (4, 8, 16):
+        print(f"D classical Hopfield, N = {N:2d}: {classical(N):.2f}")
+
+
+def p16_lab_icl_gd():
+    rng = np.random.default_rng(1605)
+    n, dx, eta, K = 32, 5, 0.02, 4
+    Xc = rng.normal(size=(n, dx)); w_true = rng.normal(size=dx)
+    yc = Xc @ w_true + 0.1 * rng.normal(size=n); xq = rng.normal(size=dx)
+    Z = np.zeros((n + 1, dx + 1)); Z[:n, :dx] = Xc; Z[:n, dx] = yc; Z[n, :dx] = xq
+    WKQ = np.zeros((dx + 1, dx + 1)); WKQ[:dx, :dx] = np.eye(dx)      # score = x_i . x_j
+    WV = np.zeros((dx + 1, dx + 1)); WV[dx, dx] = -eta                # value = -eta * y-slot
+    key_mask = np.ones(n + 1); key_mask[n] = 0.                       # the query is not a key
+    w = np.zeros(dx); gd, attn = [], []
+    for _ in range(K):
+        Z = Z + ((Z @ WKQ @ Z.T) * key_mask[None, :]) @ Z @ WV         # linear self-attention layer
+        w = w + eta * Xc.T @ (yc - Xc @ w)                             # one GD step from w = 0
+        gd.append(w @ xq); attn.append(-Z[n, dx])
+    assert np.allclose(gd, attn, atol=1e-12)
+    print("E GD predictions:       ", np.round(gd, 4))
+    print("E attention predictions:", np.round(attn, 4), " least squares:", round(float(np.linalg.lstsq(Xc, yc, rcond=None)[0] @ xq), 4))
+
+
+def p16_lab_variants():
+    rng = np.random.default_rng(1606)
+    s = rng.normal(size=10); V = rng.normal(size=(10, 4)); b = 1.5
+    w = np.exp(s) / (np.exp(b) + np.exp(s).sum())                    # learned sink in the denominator
+    s_aug = np.append(s, b); V_aug = np.vstack([V, np.zeros(4)])       # same as a virtual zero-value key
+    assert np.allclose(w @ V, (np.exp(s_aug) / np.exp(s_aug).sum()) @ V_aug)
+    print(f"F sink: mass on real keys {w.sum():.3f}")
+    for n in (64, 1024, 16384):
+        sc = rng.normal(size=n)
+        print(f"F sigmoid, n = {n:5d}: total weight without bias {(1 / (1 + np.exp(-sc))).sum():7.1f}, "
+              f"with -log n bias {(1 / (1 + np.exp(-(sc - np.log(n))))).sum():.3f}")
+    n, rel = 32, 7
+    common = 0.5 * rng.normal(size=n)
+    s1 = common.copy(); s1[rel] += 3.0                                 # signal plus a shared distraction
+    sm = lambda z: np.exp(z - z.max()) / np.exp(z - z.max()).sum()
+    for lam in (0.0, 0.5, 0.8):
+        a = sm(s1) - lam * sm(common)
+        print(f"F differential, lambda = {lam}: weight on relevant key {a[rel]:.3f}, "
+              f"absolute weight elsewhere {np.abs(np.delete(a, rel)).sum():.3f}")
+
+
+for p16_lab in (p16_lab_lipschitz, p16_lab_dobrushin, p16_lab_sensitivity, p16_lab_hopfield, p16_lab_icl_gd, p16_lab_variants):
+    p16_lab()
+```
+
+## Interview questions with model answers
+
+**"Why divide by $\sqrt{d_k}$?"** With unit-variance query and key components, the dot product has variance $d_k$; large scores saturate the softmax, whose Jacobian then nearly vanishes. Dividing by $\sqrt{d_k}$ restores unit variance at initialization, independent of head size.
+
+**"Why separate query, key, and value projections?"** They let what a token searches for, what it is matched on, and what it transmits differ, and make attention asymmetric; a single shared projection would give symmetric scores $XX^\top$.
+
+**"How does causal masking work, and why is training still parallel?"** Scores for future keys are set to $-\infty$ before the softmax, so their weights are exactly zero; with teacher forcing all positions are predicted in one pass, giving $S$ targets per sequence.
+
+**"What is the complexity of self-attention?"** Projections cost $8SD^2$ FLOPs and the core $4S^2D$ per sequence per layer; naive memory for scores is $O(BHS^2)$. Parameters are $4D^2$, independent of sequence length.
+
+**"Why multiple heads?"** Each head computes one attention distribution per query; multiple heads in lower-dimensional subspaces let a token gather different kinds of information at once at roughly the same total cost.
+
+**"Can you read attention weights as an explanation?"** Not reliably: they ignore value norms, later layers, and the output projection, and different weight patterns can yield the same output.
+
+## Hard interview questions with worked answers
+
+These questions follow the conventions of Chapter 1's question section. The Transformer is the architecture most interviewers probe in depth, and candidate reports from research labs describe both whiteboard derivations and live implementation of attention. The questions below go past the definitions in the short list above.
+
+**Q1 (math). "Count the parameters of GPT-2 small from its configuration: 12 layers, $d=768$, vocabulary 50,257, context 1,024."** Each layer has attention projections $W_Q,W_K,W_V,W_O$ of size $d\times d$, so $4d^2$, and an MLP with hidden size $4d$, so $8d^2$; that is $12d^2$ per layer, plus biases and two LayerNorms ($13d$ for attention and MLP biases plus $4d$ for norms, which is small). For $d=768$, $12d^2=7.08$ million per layer and $84.9$ million for 12 layers. The token embedding has $50{,}257\times768=38.6$ million parameters and the learned position embedding $1{,}024\times768=0.79$ million. With the output layer tied to the token embedding, the total is about $124$ million, the published figure. The rule $N\approx12Ld^2$ for the non-embedding parameters is worth memorizing; for models with gated MLPs and grouped-query attention, the per-layer count is $2d^2+2dn_{\text{kv}}d_h+3dh_{\text{ff}}$ (Chapter 18).
+
+**Q2 (math). "How many FLOPs does the forward pass of a decoder cost per token, including attention?"** The weight matrix multiplications cost about $2N$ FLOPs per token, where $N$ is the non-embedding parameter count. Attention adds, per layer, the score computation $QK^\top$ and the weighted sum with $V$: for a token attending to $n$ previous positions, $2nd$ for the scores and $2nd$ for the values, so $4nd$ per layer. Averaged over a training sequence of length $n_{\text{ctx}}$ with causal masking, each token attends to about $n_{\text{ctx}}/2$ positions, giving $2Ln_{\text{ctx}}d$ per token, the term in Kaplan et al.'s estimate $C_{\text{forward}}\approx2N+2Ln_{\text{ctx}}d$ (without the causal saving many references write $4Ln_{\text{ctx}}d$, which counts the masked half). For GPT-2 small at $n_{\text{ctx}}=1024$, the attention term is $2\times12\times1024\times768\approx1.9\times10^7$ against $2N\approx1.7\times10^8$, about 11%. The attention fraction is $n_{\text{ctx}}/(12d)$ for $N=12Ld^2$, which exceeds one half when the context is longer than about $12d$: for $d=4096$, beyond roughly 49,000 tokens.
+
+**Q3 (depth). "Write multi-head attention from memory. Where do people make shape mistakes?"** For input $X\in\mathbb{R}^{B\times S\times d}$, compute $Q=XW_Q$ and similarly $K$ and $V$, reshape each to $B\times S\times h\times d_h$ with $d_h=d/h$, transpose to $B\times h\times S\times d_h$, compute scores $QK^\top/\sqrt{d_h}$ of shape $B\times h\times S\times S$, add the mask, apply softmax over the last dimension (the keys), multiply by $V$, transpose back to $B\times S\times h\times d_h$, reshape to $B\times S\times d$, and apply $W_O$. The common mistakes are: reshaping to $(B,h,S,d_h)$ directly instead of reshaping to $(B,S,h,d_h)$ and then transposing, which scrambles tokens and heads silently because the shapes still match; calling `view` on a non-contiguous tensor after the transpose (it raises an error, and `reshape` or `contiguous()` is needed); applying softmax over the wrong axis; scaling by $\sqrt d$ instead of $\sqrt{d_h}$; and broadcasting a padding mask of shape $(B,S)$ against the query axis instead of the key axis. The laboratory below checks a from-scratch implementation against PyTorch's.
+
+**Q4 (depth). "Why does attention use a softmax? Could you use a sigmoid or no normalization?"** The softmax turns scores into a convex combination of values, so the output stays in the convex hull of the values and its scale does not depend on the number of keys. It also creates competition between keys, which makes sharp retrieval possible: increasing one score decreases the others' weights. Without normalization, outputs would grow with sequence length, and the model would have to learn to compensate for the length. A sigmoid, applied independently to each score, lets a query attend fully to several keys or to none, and recent work (Ramapuram et al., 2024) shows that sigmoid attention works if a bias of about $-\log n$ is added to the scores so that the total weight starts near one; without it, the output norm at initialization scales with $n$. Linear attention replaces the softmax by a kernel feature map to obtain linear cost (Chapter 1, Q10), at some loss of retrieval precision. The softmax's main costs are the nonlinearity that prevents reordering the matrix product and a need for numerically stable computation.
+
+**Q5 (math). "What happens to attention without the $1/\sqrt{d_k}$ scaling, quantitatively?"** With independent unit-variance components, the score $q^\top k$ has variance $d_k$. For $d_k=128$, scores have a standard deviation of about $11.3$, and the softmax over 512 keys becomes very peaked: in the laboratory the mean entropy of the attention distribution is $0.57$ nats without scaling against $5.73$ with it (the uniform distribution has $6.24$), and the largest weight averages $0.80$ against $0.03$. The gradient of the softmax with respect to the score of key $j$ is proportional to $p_j$ (Chapter 2, Q9), so keys with negligible weight receive negligible gradient: without scaling, almost all of the learning signal for the keys goes to one or two of them per query, and the model cannot easily learn to move attention to keys it currently ignores. Aggregated over 64 queries, only 28% of the keys receive more than 1% of the largest key gradient without scaling, against all of them with scaling. The gradient with respect to the queries is not small in norm, because it is multiplied by the large unscaled scores, which is a second problem: the effective learning rate of the attention projections grows with $\sqrt{d_k}$. As norms grow further during training, the distribution approaches one-hot and the Jacobian $\mathrm{diag}(p)-pp^\top$ approaches zero, which is the saturation that Vaswani et al. gave as the reason for the scaling. With the scaling, scores start with unit variance and the attention distribution starts diffuse. Some models replace the fixed scaling by a learned temperature or by normalizing queries and keys (QK-norm, Q8), which keeps the scores controlled during training as well.
+
+**Q6 (debugging). "Your model trains in float32 but produces NaNs in float16. The attention mask is implemented by adding a large negative constant. What is wrong?"** A mask of $-10^9$ cannot be represented in float16 (whose maximum magnitude is $65{,}504$), so it becomes $-\infty$; adding scores and taking the softmax is then still fine for rows that have at least one unmasked key, but a row that is entirely masked, such as a padding query, gives $\exp(-\infty-(-\infty))$, which is NaN. Conversely, a mask of $-10^4$ added to scores that themselves have magnitude near $10^4$ may fail to suppress masked keys. Correct implementations use the most negative finite value of the dtype (`torch.finfo(dtype).min`), compute the softmax in float32, and handle fully masked rows explicitly, by setting their output to zero, or ensure that every query has at least one valid key. PyTorch's `scaled_dot_product_attention` handles these cases. Another source of float16 overflow is the score matrix itself when queries and keys have large norms, which is one motivation for QK-norm.
+
+**Q7 (depth). "Self-attention without residual connections and MLPs: what happens with depth?"** Dong, Cordonnier, and Loukas (2021) showed that a stack of pure self-attention layers loses rank doubly exponentially with depth: the token representations converge to a rank-one matrix, in which every token has the same representation. The intuition is that each attention layer averages tokens with positive weights, a smoothing operator that pulls all rows towards a common vector, and composing such averages contracts differences quickly. In the laboratory, after 12 random attention layers without residual connections, the centred token matrix has relative norm $0.0$ (all tokens identical up to rounding), while with residual connections it keeps a relative spread of $0.09$. Skip connections counteract this decisively, by adding back each token's own representation, and MLPs help further, while layer normalization alone does not. This is a theoretical reason the residual stream is essential in Transformers, beyond the optimization argument of Chapter 13, Q6, and it relates to over-smoothing in graph neural networks (Chapter 49), which are attention-like averaging over neighbourhoods.
+
+**Q8 (depth). "What are attention-logit growth and entropy collapse, and how are they prevented?"** During training, the norms of queries and keys can grow, which increases the scale of the scores and makes attention distributions very sharp. Zhai et al. (2023) linked low attention entropy to training instability, and Dehghani et al. (2023), training a 22-billion-parameter ViT, observed attention logits growing without bound, causing loss divergence. The remedies are QK-normalization, applying LayerNorm or RMSNorm to queries and keys before the dot product so that score magnitude is controlled by a learned scale; capping logits with a soft bound such as $c\tanh(s/c)$ (used in some Gemma models); reparametrizing weights with spectral normalization (Zhai et al.'s σReparam); and smaller learning rates for the attention projections. These are now standard parts of large-scale recipes.
+
+**Q9 (breadth). "Encoder-only, decoder-only, encoder–decoder: when do you choose each?"** Encoder-only models (BERT) use bidirectional attention and are trained with masked-token prediction; they produce contextual representations for classification, retrieval, and tagging, but do not generate text naturally. Decoder-only models (GPT, LLaMA) use causal attention and next-token prediction; every token yields a training signal, generation and in-context learning are natural, and one architecture handles all tasks as text continuation, which together with scaling made them dominant. Encoder–decoder models (T5, original Transformer) encode an input bidirectionally and decode with cross-attention to it; they are efficient when the input is long and the output short (summarization, translation, speech recognition with Whisper), since the input is processed once without causal restrictions. At equal compute, decoder-only models are simpler to scale and serve, which is the main reason they prevailed for general-purpose language models.
+
+**Q10 (depth). "Why does the KV cache store keys and values but not queries?"** In autoregressive decoding, the new token's query must be compared with the keys of all previous tokens and used to weight their values; previous tokens' queries are never needed again, because their outputs have already been computed and causal masking means they never attend to the new token. So each step computes one query, one key, and one value for the new token, appends the key and value to the cache, and attends over the cache. The cache size per token is $2Ln_{\text{kv}}d_h$ elements, which grouped-query attention reduces by sharing each key–value head among several query heads (a factor $h/n_{\text{kv}}$, eight for LLaMA-2-70B). Without the cache, each step would recompute keys and values for the entire prefix, turning generation of $n$ tokens into $O(n^2)$ projection work in addition to the $O(n^2)$ attention (Chapter 44).
+
+**Q11 (depth). "What is an attention sink?"** Xiao et al. (2023) observed that many attention heads in trained language models put a large share of their attention on the first token of the sequence, whatever it is, especially in later layers. Because softmax weights must sum to one, a head that has nothing relevant to attend to needs somewhere to put its probability mass, and the first token, visible to every query, becomes that place; its value vectors often have small norm, so attending there is a near no-op. A practical consequence is that sliding-window inference that evicts the first tokens from the KV cache breaks down catastrophically, while keeping a few initial "sink" tokens plus the recent window (StreamingLLM) restores stable perplexity on very long streams. Related fixes add a learnable sink token or allow the softmax denominator an extra constant term ("softmax plus one"), and gated attention variants reduce the phenomenon.
+
+**Q12 (depth). "What does the MLP block do that attention cannot?"** Attention moves information between positions: each output is a data-dependent weighted average of value vectors, which is linear in the values for fixed weights. The MLP processes each position independently with a wide nonlinear map, and holds about two thirds of the parameters of a standard block. Interpretability work suggests that MLPs act as key–value memories (Geva et al., 2021): the first layer's rows detect input patterns and the second layer's columns write associated outputs into the residual stream, and factual associations can be located in and edited through specific MLP layers (Meng et al., 2022). A useful one-sentence answer is that attention routes information and the MLP transforms and stores it; removing MLPs leads to the rank collapse of Q7 and to much worse models at equal parameter counts.
+
+**Q13 (math). "What is the memory cost of naive attention at training time for a 7B-parameter model with sequence length 8,192, and how does FlashAttention change it?"** For a model with 32 layers and 32 heads, the score matrix per layer is $B\times32\times8192\times8192$ elements. Per sequence and layer in bfloat16 this is $32\times8192^2\times2$ bytes $=4.3$ GB, and storing the attention probabilities for the backward pass for all 32 layers needs about 137 GB per sequence, which does not fit on any single accelerator. FlashAttention never stores the full matrix: it computes attention in tiles with the online softmax and saves only the output and the per-row log-sum-exp statistics, $O(S)$ per head, recomputing the tiles during the backward pass (Chapter 2, Q9; Chapter 39). The memory becomes linear in $S$, and because the computation is memory-bound in the naive implementation, the reduced memory traffic also makes it several times faster despite the recomputation.
+
+```python
+# Checks for the interview answers of this section.
+import numpy as np, torch, math
+torch.manual_seed(0)
+
+# Q1: GPT-2 small parameter count from its configuration.
+L, d, V, ctx = 12, 768, 50257, 1024
+per_layer = 12 * d * d + 13 * d + 4 * d; total = L * per_layer + V * d + ctx * d + 2 * d
+print(f"Q1 per layer {per_layer:,}, total {total:,}")
+
+# Q2: attention share of forward FLOPs.
+N = 12 * L * d * d
+print(f"Q2 2N = {2 * N:.3e}, 2 L ctx d = {2 * L * ctx * d:.3e}, ratio {2 * L * ctx * d / (2 * N):.3f}, crossover ctx for d=4096: {12 * 4096}")
+
+# Q3: from-scratch multi-head attention equals torch's implementation.
+B, S, h = 2, 7, 4; X = torch.randn(B, S, d // 8)
+mha = torch.nn.MultiheadAttention(d // 8, h, batch_first=True, bias=False)
+Wq, Wk, Wv = mha.in_proj_weight.chunk(3); Wo = mha.out_proj.weight; dm = d // 8; dh = dm // h
+def mine(X, causal=True):
+    q, k, v = (X @ W.T for W in (Wq, Wk, Wv))
+    q, k, v = (t.view(B, S, h, dh).transpose(1, 2) for t in (q, k, v))
+    s = q @ k.transpose(-1, -2) / math.sqrt(dh)
+    if causal: s = s.masked_fill(torch.triu(torch.ones(S, S, dtype=torch.bool), 1), float('-inf'))
+    o = torch.softmax(s, -1) @ v
+    return o.transpose(1, 2).reshape(B, S, dm) @ Wo.T
+ref = mha(X, X, X, attn_mask=torch.triu(torch.ones(S, S, dtype=torch.bool), 1), need_weights=False)[0]
+print("Q3 from-scratch vs torch MHA:", (mine(X) - ref).abs().max().item())
+wrong = (X @ Wq.T).view(B, h, S, dh)   # the wrong reshape: same shape, scrambled content
+print("Q3 wrong reshape differs from correct one:", (wrong - (X @ Wq.T).view(B, S, h, dh).transpose(1, 2)).abs().max().item() > 0)
+
+# Q5: attention entropy, top weight, and how many keys receive gradient, with and without 1/sqrt(dk).
+dk, n = 128, 512
+for scaled in (True, False):
+    q = torch.randn(64, dk); k = torch.randn(n, dk, requires_grad=True)
+    s = q @ k.T / (math.sqrt(dk) if scaled else 1.0); p = torch.softmax(s, -1)
+    ent = -(p * torch.log(p + 1e-30)).sum(-1).mean().item()
+    (p @ torch.randn(n, 1)).sum().backward()
+    gk = k.grad.norm(dim=-1); share = (gk > 0.01 * gk.max()).float().mean().item()
+    print(f"Q5 scaled={scaled}: mean entropy {ent:.2f} nats (uniform {math.log(n):.2f}), top weight {p.max(-1).values.mean().item():.3f}, keys with >1% of the max key-gradient {share:.3f}")
+
+# Q6: masking in float16.
+print("Q6 float16(-1e9):", torch.tensor(-1e9).half().item())
+row = torch.full((4,), torch.finfo(torch.float16).min, dtype=torch.float16)
+print("Q6 softmax of a fully masked row with finfo.min:", torch.softmax(row.float(), 0).tolist(), " with -inf:", torch.softmax(torch.full((4,), float('-inf')), 0).tolist())
+
+# Q7: rank collapse of pure attention vs attention with residual connections.
+def stack(residual, depth=12, S=32, dm=64):
+    torch.manual_seed(3); Xs = torch.randn(S, dm)
+    for _ in range(depth):
+        Wq_, Wk_, Wv_ = (torch.randn(dm, dm) / math.sqrt(dm) for _ in range(3))
+        A = torch.softmax((Xs @ Wq_) @ (Xs @ Wk_).T / math.sqrt(dm), -1); out = A @ Xs @ Wv_
+        Xs = Xs + out if residual else out
+        Xs = Xs / Xs.norm(dim=-1, keepdim=True).mean()
+    sv = torch.linalg.svdvals(Xs - Xs.mean(0)); return (sv[0] ** 2 / (sv ** 2).sum()).item(), (Xs - Xs.mean(0)).norm().item() / Xs.norm().item()
+print("Q7 (top singular share of centred tokens, relative spread) pure attention:", [round(v, 4) for v in stack(False)], " with residuals:", [round(v, 4) for v in stack(True)])
+
+# Q10: GQA cache reduction for a Llama-2-70B-like model.
+print("Q10 KV bytes/token MHA vs GQA (L=80, d_h=128, bf16):", 2 * 80 * 64 * 128 * 2, 2 * 80 * 8 * 128 * 2, " ratio", 64 // 8)
+
+# Q13: naive attention probability memory for a 7B-like model at S = 8192.
+S13 = 8192; per_layer = 32 * S13 * S13 * 2; print(f"Q13 per layer {per_layer / 1e9:.2f} GB, 32 layers {32 * per_layer / 1e9:.1f} GB per sequence")
+```
+
+
+### Worked chains on attention theory
+
+These questions follow up the theory sections above. Each answer states the result, the assumption it rests on, and the experiment that would test it.
+
+**Q14 (math). "Is self-attention Lipschitz? Why would anyone care in a pre-norm model?"** Not globally. With scalar tokens and identity projections, the derivative of a token's output with respect to itself is $P_{ii}+\mathrm{Var}_{P_i}(x)+P_{ii}x_i(x_i-f_i)$; a token at the origin attends uniformly, and the derivative becomes $1/n$ plus the variance of the other tokens, which grows quadratically with their scale (Kim, Papamakarios and Mnih, 2021, prove the general statement). In a pre-norm model the inputs are normalised, so the local constant is finite, but it scales with $\Vert W_QW_K^\top\Vert$ times the squared input radius. When the query and key weights grow during training, the layer's sensitivity grows with them, which is one reading of attention-logit growth. The follow-up "how would you get a certified Lipschitz layer?" has the answer L2 attention with tied query and key projections, or bounding the score scale with QK-normalisation and a fixed temperature; the first gives a proof, the second only a bound on this particular source of growth.
+
+**Q15 (depth). "Why do Transformers fail at parity on longer strings, and does chain-of-thought fix it?"** With scores bounded independently of length, one token can move a head's output by at most $4Re^{2B}/(n-1)$, so flipping one bit moves the output by $O(1/n)$, while parity requires the answer to flip (Hahn, 2020). A model can compute parity at the lengths it was trained on by growing its scores, but the solution does not extrapolate; scaling logits by $\log n$ is the known theoretical repair (Chiang and Cholak, 2022). More generally, fixed-depth log-precision Transformers lie in $\mathsf{TC}^0$, so under $\mathsf{TC}^0\ne\mathsf{NC}^1$ they cannot track the state of arbitrary automata. Chain of thought adds serial steps: with a number of steps linear in the input, a decoder can recognise all regular languages, which includes parity, by writing the running state (Merrill and Sabharwal, 2024). The experiment that separates "cannot represent" from "did not learn" trains at lengths up to 40 and tests at 80, with and without a scratchpad that writes the running parity, and checks whether the scratchpad model's errors are local (a wrong bit propagated) rather than chance-level.
+
+**Q16 (math). "Show that attention can implement one step of gradient descent on the examples in the prompt."** Put examples as tokens $(x_i,y_i)$ and the query as $(x_q,0)$. A linear self-attention layer with scores $x_i^\top x_j$, values equal to $-\eta$ times the $y$ slot, and the query excluded as a key, adds $-\eta\sum_i(x_i^\top x_j)y_i$ to each token's $y$ slot. For the query this is $-\eta\thinspace x_q^\top\sum_ix_iy_i=-w_1^\top x_q$, minus the prediction after one gradient step from zero; for the examples it turns targets into residuals, so $K$ layers run $K$ steps (the laboratory checks four layers to $10^{-12}$). The interviewer's follow-up is usually whether large models really do this. The fair answer separates the existence proof, the small-scale evidence that trained models on synthetic regression match least squares or gradient descent (Garg et al., 2022; Akyürek et al., 2023; von Oswald et al., 2023), and the open question for natural language, where induction-head circuits are the better-documented mechanism.
+
+**Q17 (debugging). "Retrieval accuracy of a long-context model falls as the haystack grows, although every position is inside the trained range. Explain and propose fixes."** A head that must pick one key out of $n$ needs its score margin $\Delta$ to exceed about $\log((n-1)\mathbb{E}[e^s])$; a margin learned at shorter lengths therefore buys less focus at longer ones, independently of positional encoding. Measure it directly: log the attention weight on the needle and the entropy of the retrieving heads as functions of $n$. If the weight falls like $1/n$ with stable scores, the cause is dilution. Fixes are a length-dependent temperature (the YaRN factor or scalable softmax, Chapter 17), training on longer contexts so the margin grows, sparse or top-$k$ attention that removes most distractors (Chapter 21), or a differential head that cancels common-mode attention. If the scores themselves degrade at long range, look instead at the positional scheme.
+
+**Q18 (design). "Some heads should output nothing for most tokens. Compare the ways to let them."** Standard softmax forces the row to sum to one, so heads learn sinks: they park mass on a token with a small value vector, usually the first, which breaks cache eviction and creates massive activations. A learned sink logit adds $e^{b}$ to the denominator, equivalent to a virtual zero-value key; it costs one parameter per head and keeps softmax kernels (gpt-oss). An output gate $\sigma(xW^g)$ multiplies the head output and can switch the head off per token, and it also adds a nonlinearity between the value and output projections (Qiu et al., 2025; Qwen3-Next). Sigmoid attention removes the row constraint altogether but needs a $-\log n$ bias to keep the output scale independent of length, and changes kernels. The choice depends on what must be preserved: compatibility with existing softmax kernels and checkpoints favours the sink logit; a measured quality gain at scale is reported for the gate.
+
+**Q19 (math). "Prove that a stack of attention layers without residual connections drives tokens together."** Each row of $P$ is a probability vector. For two rows the difference $\delta$ sums to zero, so $(Pv)_i-(Pv)_{i'}=\sum_j\delta_jv_j\le\frac12\Vert\delta\Vert_1(\max v-\min v)$, and the spread of any feature contracts by the Dobrushin coefficient $\tau(P)\le1-e^{-2B}$ when scores lie in $[-B,B]$. Repeated layers contract geometrically; because the scores depend on the tokens, $\tau$ shrinks as the tokens converge, giving the doubly exponential rate of Dong et al. (2021). Residual connections stop it because $X+PXW$ is no longer an averaging operator.
+
+**Q20 (research). "Is attention a Hopfield network, and does the analogy predict anything testable?"** Yes in a precise sense: one attention step with keys equal to values is the concave–convex update that decreases the modern Hopfield energy $-\mathrm{lse}_\beta(X^\top\xi)+\frac12\Vert\xi\Vert^2$ (Ramsauer et al., 2020). The analogy predicts that one-step retrieval needs $\beta\Delta\gtrsim\log N$, so heads that retrieve among many candidates need large effective inverse temperature, and that low-$\beta$ heads behave as global or metastable averages. Both can be measured in a trained model by estimating each head's score gaps and entropy against context size. In the laboratory, raising $\beta$ from $1/\sqrt d$ to 1 raises one-step recovery among 4,096 stored patterns from 0 to 91 percent.
+
+## Exercises
+
+**Exercise 16.1.** Show that the softmax Jacobian at a one-hot distribution is zero, and connect this to the $\sqrt{d_k}$ scaling.
+
+*Solution.* $J=\mathrm{diag}(p)-pp^\top$; with $p=e_i$, $\mathrm{diag}(e_i)=e_ie_i^\top$, so $J=0$. Unscaled scores with variance $d_k$ push softmax toward one-hot, killing gradients.
+
+**Exercise 16.2.** For a model with $D=2048$, $H=16$, and $S=8192$, compute the attention core FLOPs and projection FLOPs per layer per sequence, and the score memory in bf16 for a batch of 4.
+
+*Solution.* Core $4S^2D=4\cdot8192^2\cdot2048\approx5.5\times10^{11}$; projections $8SD^2=8\cdot8192\cdot2048^2\approx2.7\times10^{11}$. Scores $4\cdot16\cdot8192^2\cdot2$ bytes $=8$ GiB.
+
+**Exercise 16.3.** A query attends to two keys with scores 2 and 0. What are the weights, and how do they change if the second key is duplicated?
+
+*Solution.* $e^2/(e^2+1)\approx0.881$ and $0.119$. With the duplicate, $e^2/(e^2+2)\approx0.787$ and $0.106$ each, a total of $0.213$ on the duplicated content: duplication increases its share.
+
+**Exercise 16.4.** Show that $\sum_k P_{ik}\bar P_{ik}=\sum_kO_{ik}\bar O_{ik}$.
+
+*Solution.* $\bar P=\bar OV^\top$, so $\sum_kP_{ik}\bar P_{ik}=\sum_kP_{ik}\sum_c\bar O_{ic}V_{kc}=\sum_c\bar O_{ic}\sum_kP_{ik}V_{kc}=\sum_c\bar O_{ic}O_{ic}$.
+
+**Exercise 16.5.** Why does padding with left padding in a decoder-only model require adjusted position indices?
+
+*Solution.* With left padding, real tokens start at different column positions in different rows; if positions are taken from column indices, the same token sequence gets different positions depending on its padding, changing the model's computation. Position indices must count from each row's first real token.
+
+
+**Exercise 16.6.** Show that the entropy of $p=\mathrm{softmax}(\beta s)$ satisfies $\mathrm{d}H/\mathrm{d}\beta=-\beta\thinspace\mathrm{Var}_p(s)$.
+
+*Solution.* $H=-\sum_jp_j(\beta s_j-\log Z)=\log Z-\beta\thinspace\mathbb{E}_p[s]$. Differentiating, $\mathrm{d}\log Z/\mathrm{d}\beta=\mathbb{E}_p[s]$ and $\mathrm{d}\thinspace\mathbb{E}_p[s]/\mathrm{d}\beta=\mathbb{E}_p[s^2]-\mathbb{E}_p[s]^2$, so $\mathrm{d}H/\mathrm{d}\beta=\mathbb{E}_p[s]-\mathbb{E}_p[s]-\beta\thinspace\mathrm{Var}_p(s)$.
+
+**Exercise 16.7.** A head has a learned sink logit $b$. Show that $\partial o/\partial b=-p_{\mathrm{sink}}\thinspace o$ for the head output $o=\sum_jp_jv_j$.
+
+*Solution.* With $D=e^b+\sum_ke^{s_k}$, $\partial p_j/\partial b=-e^{s_j}e^b/D^2=-p_jp_{\mathrm{sink}}$, so $\partial o/\partial b=-p_{\mathrm{sink}}\sum_jp_jv_j$.
+
+**Exercise 16.8.** Compute the Dobrushin coefficient of $P=\begin{bmatrix}0.9&0.1\\0.3&0.7\end{bmatrix}$ and find a vector for which the contraction bound is tight.
+
+*Solution.* $\tau=\frac12(0.6+0.6)=0.6$. For $v=(1,0)$, $Pv=(0.9,0.3)$, whose spread is $0.6=\tau\cdot1$.
+
+**Exercise 16.9.** Sigmoid attention with bias $-\log n$ has total weight close to $\mathbb{E}[e^{s}]$ for large $n$. What is it for Gaussian scores of standard deviation 2, and what does that say about the bias as a normaliser?
+
+*Solution.* $\mathbb{E}[e^{s}]=e^{\sigma^2/2}=e^2\approx7.4$. The bias removes the dependence on $n$ but not on the score scale; models therefore also control the score scale (QK-normalisation) or learn the bias.
+
+**Exercise 16.10.** One relevant key competes with 4,095 distractors whose scores have $\mathbb{E}[e^{s}]=1.65$. What score margin gives the relevant key a weight of 0.9?
+
+*Solution.* $e^\Delta/(e^\Delta+4095\cdot1.65)=0.9$ gives $e^\Delta=9\cdot4095\cdot1.65$, so $\Delta=\log(60{,}811)\approx11.0$.
+
+## Fundamentals and follow-up
+
+### Attention as a weighted average
+
+**Fundamentals.** In a single attention row, two keys are allowed, their logits are equal, and the scalar values are 2 and 8. What output does softmax attention return?
+
+**Follow-up.** If the raw dot products of a query with two keys are 2 and 0, and the key dimension is 4, compute the output for values 2 and 8. Then apply a mask excluding the second key.
+
+### Worked solutions
+
+**Fundamentals.** Softmax divides each exponentiated logit by their sum. Equal logits give weights $1/2$ and $1/2$, so the output is $1+4=5$.
+
+**Follow-up.** Scaled dot-product attention divides both dot products by $\sqrt4=2$, producing scores 1 and 0. The output is $(2e+8)/(e+1)\approx3.61$. Exclusion makes the second exponential contribution zero and renormalizes the first weight to one. The masked output is 2.
+
+## Further reading
+
+Current course PDFs (verified 1 November 2026): [MIT Deep Learning (Fall 2026)](source:C02); [Stanford CS336 (Spring 2026)](source:C05). The source guide distinguishes posted course PDFs from executable-only lectures and current web notes.
+
+*Understanding Deep Learning*, chapter 12 ([B01](source:B01)), *Dive into Deep Learning*, the chapter on attention mechanisms and Transformers ([B02](source:B02)), and the MIT 6.7960 Transformers lecture ([B03](source:B03)) cover this chapter in textbook form; *Foundations of Large Language Models* ([B09](source:B09)) places it in the context of language modelling. Primary sources: Vaswani et al., "Attention is all you need" (2017); Bahdanau, Cho, and Bengio (2015); Devlin et al. (2019) for BERT; Radford et al. (2018, 2019) for GPT; Raffel et al. (2020) for T5; Bhojanapalli et al. (2020) on head rank; Michel, Levy, and Neubig (2019) on head pruning; Jain and Wallace (2019) on attention as explanation; Dong, Cordonnier, and Loukas (2021) on rank collapse; Xiao et al. (2024) on attention sinks. Phuong and Hutter, "Formal algorithms for transformers" (2022), gives precise pseudocode for every variant. For the theory sections: Kim, Papamakarios and Mnih, "The Lipschitz constant of self-attention" (2021); Dong, Cordonnier and Loukas (2021) and Noci et al. (2022) on rank collapse; Hahn, "Theoretical limitations of self-attention" (2020); Chiang and Cholak (2022); Merrill and Sabharwal, "The parallelism tradeoff" (2023) and "The expressive power of transformers with chain of thought" (2024); Liu et al., "Transformers learn shortcuts to automata" (2023); Ramsauer et al., "Hopfield networks is all you need" (2020); Olsson et al. (2022) on induction heads; Garg et al. (2022), Akyürek et al. (2023) and von Oswald et al. (2023) on in-context regression; Gu et al. (2024) and Sun et al. (2024) on sinks and massive activations; Qiu et al., "Gated attention for large language models" (2025); Ye et al., "Differential Transformer" (2024/2025); Ramapuram et al., "Theory, analysis, and best practices for sigmoid self-attention" (2024); the gpt-oss model card (OpenAI, 2025).

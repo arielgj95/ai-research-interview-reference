@@ -1,0 +1,499 @@
+[
+  {
+    "file": "chapters/68-system-design-method.md",
+    "python_code_sha256": "f996a030463bbd79ccdc07cebcc26a41358f794b9b143947a30c6fb0010d10d9",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/69-requirements-estimation-latency.md",
+    "python_code_sha256": "7fe8922c38a955f1c1e2870610667ee1e160a4ee90baa4ea3a01e9e2469b3443",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/70-distributed-systems-building-blocks.md",
+    "python_code_sha256": "6b887c8685b1032d67efa07b38519ca5c630ed6ccdba029f5da9ff1a1a4f3c39",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/71-classic-system-design-problems.md",
+    "python_code_sha256": "92d75d349364cae899ee596d6e3fabd625313abeba319070e19f411e78d90e6c",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/72-data-logging-training-data.md",
+    "python_code_sha256": "7cfe95f01267ac762d6acabf6ad5fdda82b4f9bbb9471fc24c024360ed400616",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/73-feature-systems-embeddings.md",
+    "python_code_sha256": "750d29b174b4c0fa5965141fba02766e7fa6a304ba40ab02a623d1081279244d",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/74-model-selection-tradeoffs.md",
+    "python_code_sha256": "a3118a336971e405ecdc28c71b591a8a847f5dd2b8faba77471940e3113d72b9",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/75-training-pipelines-distributed-training.md",
+    "python_code_sha256": "aa6e172836fef4b6c9399ea48b9e472d75dc3b76ba6ddc85e09ee3a4424baa8d",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/76-serving-deployment.md",
+    "python_code_sha256": "8aedb0968e47eb7b75369af575011e3a65ea7151557d1f455998d1e7ac82dde6",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/77-monitoring-reliability-incidents.md",
+    "python_code_sha256": "9e07da1682bd18856ac543fa291e30499e8e16796cc168a25ad8e9a2b49317c3",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/78-recommendation-feed-systems.md",
+    "python_code_sha256": "600f9045683db4b11ace84b0be31cadff61fb08b1628be973cbd3dcce971ba02",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/79-search-ranking-systems.md",
+    "python_code_sha256": "26f336339e3bbe54ab138c5b75b55ec228841d3fdf028beca91a489ececb45bf",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/80-ads-auctions-pacing.md",
+    "python_code_sha256": "f1fd68881930c6475a199b94f68fe5549905ad7fb6f10cf5971ea9ce78256420",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/81-fraud-abuse-trust-safety.md",
+    "python_code_sha256": "6e46a539fe65acb0724707ac8cd5af95922299d60df9ebd445cb628aa01ee3af",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/82-vector-search-ann.md",
+    "python_code_sha256": "b60ebcfcc4467e56317412e99943f4abec0333ecc735ae2891ef43acc8251710",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/83-graph-ml-social-systems.md",
+    "python_code_sha256": "c447e8f869b81e7cfc8eecd4b0c556e4d084792ce35adec800c54993a58a758e",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/84-forecasting-marketplaces-optimization.md",
+    "python_code_sha256": "66a0516dda5c7ce4d26cea41a7405c2a10055e93847fce4fd3cf8021f0efc68b",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/85-vision-video-systems.md",
+    "python_code_sha256": "c84616a85268b7db1af8e49db0ba2114e94b1c290986578f261a43f30bcc8148",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/86-speech-audio-streaming.md",
+    "python_code_sha256": "22452ccfe871bc8dc2c379e0e5b93a007ae201b6808b4b08959b1d0a163374bb",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/87-on-device-edge-federated.md",
+    "python_code_sha256": "df1c263e44b18d31ef3fccf6f06c8f4c3c8855ba2eafa64b98d9f2664d38c2ce",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/88-llm-products-rag-assistants.md",
+    "python_code_sha256": "6bafcf5de0fe851ba21ab286e3894db63907515c9b68158c563951f8e455229b",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/89-large-model-inference-platforms.md",
+    "python_code_sha256": "dbe7e23e8e9c30c20bf8719d459b6f843f30099c5487eddaf3e28658e29232f2",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/90-pretraining-systems.md",
+    "python_code_sha256": "336e7e1bb135df85cd5dd68eb4a7093a97e324efd90d92fe1dc1d308d495e6bd",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/91-post-training-rl-systems.md",
+    "python_code_sha256": "fc4972a80470258ba0dc93ea9e4f873d55b293451406b3856e37f1388a29d70a",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/92-agents-tool-use-platforms.md",
+    "python_code_sha256": "369e54ea66d3042691b803f00fb922f9d64a9c447a1798af669b09c45384dd94",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/93-multimodal-generative-media.md",
+    "python_code_sha256": "aca1f9146f20b4cf9d8b99d720f3bb88bec811a9191158ffec540fb0ab76e73a",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/94-robotics-autonomous-driving.md",
+    "python_code_sha256": "87a2458105c819644372a07b5a7769274cefb918a73bbbe7838edd95b7ddee59",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/95-evaluation-systems.md",
+    "python_code_sha256": "163b86a622722beb010509b5db91e967657d8bac14e77038e2cc7423deccd5b7",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/96-experimentation-causal-online.md",
+    "python_code_sha256": "de0c14dca0c81cfaf79ec4a1664f0d7316889c5122a901d6a16f94e1fccc3665",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/97-privacy-security-safety-governance.md",
+    "python_code_sha256": "0b2d7d934f9e50206d3eb2d3957675fcce52f0af2313604c036ede785873cf0a",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/98-accelerator-network-performance.md",
+    "python_code_sha256": "944d5f7606cc6158cea7dcbe1d234c95b13524be3debb6e116dbd88beaf535bd",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/99-ml-platforms-research-compute-migration.md",
+    "python_code_sha256": "d7088f1ad581c4e0bfc2e2e02cdebefe7a5d0016fa311e54e66e1c7fea124f0a",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/100-worked-designs-product.md",
+    "python_code_sha256": "4d98cf1d8aa50e4fd71a68dc59a082518442f6290c41776db05cc14eb826031b",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/101-worked-designs-frontier.md",
+    "python_code_sha256": "f28c3901852c5cfa64e425139dc4eacb02b878fd0d5363cbd21af15ae8cd3b54",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/102-diagnostic-adversarial-mocks.md",
+    "python_code_sha256": "ad3fc9b7b819561a24535adbeecca4e588a802c396469c42ce42e33e5cfdae94",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/104-capstone-playbook-formulas-glossary.md",
+    "python_code_sha256": "ad5ed61b527c63b5d3e527c2f2f8959f5393a571f359bdd239c1de1532a1483c",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/130-mock-library-integrated-1.md",
+    "python_code_sha256": "ea330f5f27f680798e5dd2313d6b663c5e57c9c614af69e0b93fce3108d2d4f8",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/131-mock-library-integrated-2.md",
+    "python_code_sha256": "3d098b691d6d8e81dfe6a772d3a93d8512c2ec7c3487fa8a8c96f1405c31bb89",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/132-mock-library-integrated-3.md",
+    "python_code_sha256": "ddc4bbef72388cdb29642e57e37ef6d0e45dbf89fb1b268389651f2e20b23b3d",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/133-mock-library-integrated-4.md",
+    "python_code_sha256": "b6235df8d61a48f3efbfd348c8dfe89cf5093e03a01e93bebabfdff2107fcd2e",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/134-mock-library-deepmind.md",
+    "python_code_sha256": "03f560279e9e1da051d59ca805f08c1effb9a70295aff41fe569dc1a292fef58",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/135-mock-library-openai.md",
+    "python_code_sha256": "ac65b99984aefb8b1c40c2ec6350021977c6f5480fda9d429dfa5b36abb65a67",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/136-mock-library-anthropic.md",
+    "python_code_sha256": "531b1300f49a13e6e3a229e4035a2c3cfeacc4bd38eaf76af0d214af8eb22716",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/137-mock-library-meta.md",
+    "python_code_sha256": "a5b9a25e429be229cdacf5ecfd53291376bf54763936b81c33bd4a01c0ae7722",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/138-mock-library-amazon.md",
+    "python_code_sha256": "3e043dd80ba9aa4315bda502a5608e57fe10967f4aab98729f2562eb6a2c9d9c",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/139-mock-library-cross-company-1.md",
+    "python_code_sha256": "ba9fdf2b714c6a783e976594d9330a9518231f0f31bbfef5b3614a16de3c3ae9",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/140-mock-library-cross-company-2.md",
+    "python_code_sha256": "d7ece7551422b21395615c905b334cf7f5a34ffe644039d544b368ffa9ee000a",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/141-mock-library-cross-company-3.md",
+    "python_code_sha256": "22029d4aa6bc7b415d57c1242573aa854979dbf5354c3aed760833ab1da0f912",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/142-mock-library-platform-migration-capstone.md",
+    "python_code_sha256": "c09d52a0911b4ceaa7f24fe521fd748ccd77bf29aba03da2e4c0f77b0e8d074e",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/143-classic-designs-worked-in-full.md",
+    "python_code_sha256": "e86db1b29db8fae621c49cec9c016e380d0a93a129fdf0badd75bf13cc07716f",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/144-sql-interview-workbook.md",
+    "python_code_sha256": "d524c705cb2890848cdf322ac0f39d8992d698250a228e999d12955fc3c11177",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/145-networks-operating-systems-languages.md",
+    "python_code_sha256": "a9600b988ccaedc165badccc6cb9202d3f9dd6cb5eddc347af0df2a130d4122a",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/146-behavioural-interviews-and-the-loop.md",
+    "python_code_sha256": "50ff681783c1e27c7fe63e06c19094a218143978b79ecdfe232250ed34a114e2",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/148-classical-ml-from-scratch.md",
+    "python_code_sha256": "f284a845d98437203285856057a7802fbc8cfc53a701132a5489fb93246b4f10",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/149-deep-learning-components-from-scratch.md",
+    "python_code_sha256": "318a935e3373b510aedde9307ec18d344c773e7eb26a487cf3de69ec07d085ad",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/150-distributed-rl-generative-from-scratch.md",
+    "python_code_sha256": "58b9364d8b20945b2a33a80981a77b8174a2785132b233630bc62f3a97e4dd14",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/151-agentic-ai-engineering-production.md",
+    "python_code_sha256": "9369bb0158aa3514adc0e93df064e041f9a22ce51275feacab4cb118a2c6f7ce",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/152-reinforcement-learning-vision-multimodal.md",
+    "python_code_sha256": "515212ff889181e5a6080bc4d542daede5185d35f5f2b76c2ee796fd3a5320a6",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/153-long-video-understanding-memory.md",
+    "python_code_sha256": "dfeb517c89e75979295518f21642d9d6ffc0c54b95ce3acde65a503a72b9ede6",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/154-human-pose-body-models-tracking.md",
+    "python_code_sha256": "9da3c8a03837ad8dce09426624b443d60907c2a45378ba2437302af57f124ad7",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/155-state-estimation-slam-vio.md",
+    "python_code_sha256": "30ba917648106594d0d4061819f33b5a63a4390484054f6027262952c2de9d56",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/156-real-time-vision-systems-cpp-gpu.md",
+    "python_code_sha256": "146ec3ae4606b5c6bb522fb1a692c7b5e29e50cd31734a7875d8e58a8da1d7f6",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/157-video-3d-generation-world-models.md",
+    "python_code_sha256": "cc64dda6a8f3ad30ea7d504c9cbe32e52183a50e4e70616d7427b8c8e6040636",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/158-multimodal-llms-data-infrastructure.md",
+    "python_code_sha256": "e581ce7a8d4662ff94f32df467a9d1ab3c95b62c7540a75ca6997c9fd6d7c958",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/159-speech-audio-generation-language-models.md",
+    "python_code_sha256": "32f1609d5d9cb9f462c42a22d39395a8f91f56c827d1b1ecce8043362d052c9f",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/160-explainable-robust-multimodal-reasoning.md",
+    "python_code_sha256": "3fc9b1a0d19410dba360d5b9ce4e7255f58fc54f06d00df0b1fd5ed4a57f79a3",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/161-progressive-multi-level-coding-projects.md",
+    "python_code_sha256": "ea4c47031436a0bc9fd83f11321ee85c01d270a437aa1f51c00153b32c7358d5",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/162-practical-engineering-rounds.md",
+    "python_code_sha256": "105a28b5d3253381d7cbce9d029a411d52bbda3728c8ef2998ab43dc0511915c",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/163-ml-coding-debugging-ai-assisted-take-home.md",
+    "python_code_sha256": "500831c4b208ff56d06f30d14cc9bbfa39f896212c14b6517c057421b6fe6aea",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/164-quizzes-timed-tests-logic.md",
+    "python_code_sha256": "132028c6d126a3a034d8ea21c815fc80b2b42aeb79bb591fab386c50b51b8518",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/165-amazon-applied-scientist-loop.md",
+    "python_code_sha256": "359a59bee2fe2b3745cb72964aa624b01d1cbd33aba03b4779f5ec03fef0ca4f",
+    "execution": {
+      "status": "pass"
+    }
+  }
+]

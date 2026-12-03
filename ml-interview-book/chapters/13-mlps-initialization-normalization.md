@@ -1,0 +1,809 @@
+# MLPs, initialization, normalization, and invariance
+
+The multilayer perceptron is the smallest deep network and the building block of every larger one: the feed-forward sublayer of a Transformer, the heads of vision models, and the update functions of graph networks are all MLPs. This chapter derives what an MLP can represent, how much it costs, why activations, initialization, and normalization determine whether a deep network trains at all, what dropout and residual connections do, and how weight sharing builds invariance and equivariance into an architecture. It then develops the theory that architecture researchers use to reason about these choices: mean-field signal propagation (order, chaos, criticality and dynamical isometry), the width scaling of hyperparameters and the maximal-update parameterisation, the interaction of normalisation with the optimiser (scale invariance, effective learning rate and the weight-decay equilibrium), normalisation placement in deep Transformers with the 2024–2025 alternatives, and the parameter-tying theorem for equivariant linear layers. Backpropagation through these layers is derived in Chapter 2; the optimizers that train them are in Chapter 5.
+
+## The multilayer perceptron
+
+### Definition
+
+A fully connected layer maps $h\in\mathbb{R}^{d_{\text{in}}}$ to $\phi(Wh+b)\in\mathbb{R}^{d_{\text{out}}}$, with weights $W\in\mathbb{R}^{d_{\text{out}}\times d_{\text{in}}}$, bias $b$, and an elementwise nonlinearity $\phi$. An MLP of depth $L$ composes such layers:
+
+$$
+h_0=x,\qquad h_l=\phi(W_lh_{l-1}+b_l)\ \ (l=1,\ldots,L-1),\qquad f(x)=W_Lh_{L-1}+b_L.
+$$
+
+The final layer is usually affine, followed by an output transformation chosen to match the target's likelihood (Chapter 7): identity for regression, sigmoid for binary or multi-label classification, softmax for single-label multiclass classification. Without nonlinearities, the composition collapses to one affine map (Chapter 1).
+
+### Multi-class versus multi-label outputs
+
+When each example has exactly one of $K$ classes, use a softmax over $K$ logits and categorical cross-entropy; the probabilities compete and sum to one. When each example can have any subset of $K$ labels (tags on an image, topics of a document), use $K$ independent sigmoids and a sum of $K$ binary cross-entropies (`BCEWithLogitsLoss`, which fuses the sigmoid with a stable log, Chapter 6); the labels do not compete, and the probabilities need not sum to one. Using softmax for multi-label data forces labels to compete for probability mass and underestimates co-occurring labels.
+
+### What an MLP can represent
+
+**Universal approximation.** A network with a single hidden layer and a non-polynomial continuous activation can approximate any continuous function on a compact set to any accuracy, given enough hidden units (Cybenko, 1989, for sigmoids; Hornik, 1991; Leshno et al., 1993, for general non-polynomial activations). For ReLU in one dimension the construction is transparent: any piecewise-linear function with $k$ breakpoints is a sum of $k$ shifted ReLUs, $f(x)=c+\sum_ia_i\max(0,x-t_i)$, since each ReLU adds a change of slope at its breakpoint, and piecewise-linear functions approximate continuous ones uniformly. In several dimensions, ReLU networks can build localized "bump" functions and sum them.
+
+The theorem is an existence statement. It says nothing about how many units are required (possibly exponentially many in the input dimension), whether gradient descent finds the approximating weights, or whether the result generalizes from finite data. It explains why MLPs are flexible, not why they work.
+
+**Depth versus width.** Depth can be exponentially more efficient than width for some functions. Composing a "tent" map $g(x)=2\min(x,1-x)$ on $[0,1]$, which a two-unit ReLU layer computes, with itself $k$ times yields a sawtooth with $2^{k-1}$ teeth using $O(k)$ units in $O(k)$ layers. A one-hidden-layer ReLU network with $m$ units produces at most $m+1$ linear pieces in one dimension, so it needs about $2^k$ units to match (Telgarsky, 2016). More generally, the number of linear regions of a deep ReLU network can grow exponentially with depth. Depth also composes features hierarchically, matching data that is itself compositional (edges into parts into objects; characters into words into phrases). Depth is harder to optimize, which initialization, normalization, and residual connections address.
+
+### Parameters and compute
+
+A layer from $d_{\text{in}}$ to $d_{\text{out}}$ has $d_{\text{in}}d_{\text{out}}+d_{\text{out}}$ parameters and costs about $2d_{\text{in}}d_{\text{out}}$ FLOPs per example in the forward pass. The standard Transformer feed-forward block expands the width $d$ by a factor 4 and projects back: $d\to4d\to d$, with $2\cdot4d^2=8d^2$ weights. For $d=4096$ that is about 134 million parameters per layer, and for a batch of $B$ sequences of length $S$, about $2\cdot8d^2BS=16d^2BS$ forward FLOPs. A gated variant (SwiGLU, Chapter 18) uses three matrices with hidden width about $\frac83d$, keeping the parameter count near $8d^2$. In a Transformer the MLPs hold roughly two-thirds of the non-embedding parameters.
+
+## Activation functions
+
+The requirements on an activation are nonlinearity, cheap evaluation, and well-behaved derivatives over the range of pre-activations encountered in training. Chapter 2 derives the derivatives used here.
+
+**Sigmoid and tanh** saturate: their derivatives vanish for large $|z|$, and the sigmoid's derivative never exceeds $\frac14$, so stacks of sigmoids attenuate gradients geometrically. They remain appropriate where a bounded output is the point: the sigmoid for independent probabilities and gates, tanh for bounded states in recurrent networks.
+
+**ReLU**, $\max(0,z)$, has derivative 1 on the positive side, does not saturate there, is cheap, and produces sparse activations. Units whose pre-activation is negative for all inputs are "dead": they output zero and receive zero gradient. Dying is promoted by large learning rates, large negative biases, and poor initialization. Leaky ReLU ($\max(\alpha z,z)$, $\alpha\approx0.01$) and parametric ReLU keep a small negative slope. ELU and SELU are smooth on the negative side; SELU, with specific constants, makes activations self-normalizing toward zero mean and unit variance under particular initialization assumptions.
+
+**GELU and SiLU.** $\mathrm{GELU}(z)=z\thinspace \Phi(z)$ weights the input by the probability that a standard normal variable is below it, and $\mathrm{SiLU}(z)=z\thinspace \sigma(z)$ (Swish) is similar; GELU is often computed with the tanh approximation $0.5z\big(1+\tanh(\sqrt{2/\pi}(z+0.044715z^3))\big)$. Both are smooth, nonmonotone (slightly negative for moderately negative inputs), and pass small negative values, which avoids dead units and gives smoother loss landscapes. GELU became the default in BERT and GPT-2; SiLU is used in gated form (SwiGLU) in most current language models.
+
+**Gated linear units.** A GLU computes $(W_1x)\odot\phi(W_2x)$: one projection, passed through an activation, gates another elementwise. Multiplicative interactions let the network modulate features by context. Variants are named by the gate's activation: ReGLU, GEGLU, SwiGLU. Shazeer (2020) found they improve Transformer language-modelling quality at equal parameters.
+
+**Softplus**, $\log(1+e^z)$, is a smooth ReLU whose output is positive; it is used to parameterize standard deviations and rates, where positivity is required.
+
+## Initialization
+
+Initialization is not cosmetic. A poorly scaled network has activations or gradients that shrink or grow exponentially with depth before training begins, and a symmetric initialization cannot learn at all.
+
+### Symmetry breaking
+
+If all weights in a layer start equal (for example, zero), every hidden unit computes the same function and receives the same gradient, so after any number of gradient steps they remain identical: the layer effectively has one unit. With zero weights in all layers of a ReLU network, the gradients with respect to all weights except the last layer's biases are zero. Random initialization breaks the symmetry. Biases can start at zero, since the random weights already differentiate the units.
+
+### Variance propagation and Xavier initialization
+
+Consider a linear layer $z_i=\sum_{j=1}^{n}W_{ij}h_j$ with $n=d_{\text{in}}$, where the weights are independent with mean 0 and variance $\sigma_W^2$, and independent of the inputs $h_j$. Then
+
+$$
+\mathrm{Var}(z_i)=\sum_{j=1}^n\mathrm{Var}(W_{ij}h_j)=n\thinspace \sigma_W^2\thinspace \mathbb{E}[h_j^2],
+$$
+
+because $\mathrm{Var}(Wh)=\mathbb{E}[W^2]\mathbb{E}[h^2]-(\mathbb{E}[W]\mathbb{E}[h])^2=\sigma_W^2\mathbb{E}[h^2]$ when $\mathbb{E}[W]=0$. If the activation is approximately the identity near zero and inputs have zero mean (as for tanh at small values), $\mathbb{E}[h^2]=\mathrm{Var}(h)$, and keeping the variance constant from layer to layer in the forward pass requires $n_{\text{in}}\sigma_W^2=1$. The backward pass multiplies gradients by $W^\top$, summing over $n_{\text{out}}$ terms, and preserving gradient variance requires $n_{\text{out}}\sigma_W^2=1$. Glorot and Bengio (2010) compromised with
+
+$$
+\sigma_W^2=\frac{2}{n_{\text{in}}+n_{\text{out}}},
+$$
+
+implemented as a uniform distribution on $[-a,a]$ with $a=\sqrt{6/(n_{\text{in}}+n_{\text{out}})}$ (since a uniform variable on $[-a,a]$ has variance $a^2/3$).
+
+### He initialization for ReLU
+
+ReLU zeroes the negative half of a symmetric pre-activation. If $z$ is symmetric about zero, $h=\max(0,z)$ satisfies
+
+$$
+\mathbb{E}[h^2]=\mathbb{E}[z^2\mathbf 1[z>0]]=\tfrac12\mathbb{E}[z^2]=\tfrac12\mathrm{Var}(z),
+$$
+
+because by symmetry exactly half of the second moment comes from the positive side. Substituting into the propagation formula, $\mathrm{Var}(z^{(l+1)})=n\sigma_W^2\cdot\frac12\mathrm{Var}(z^{(l)})$. Preserving the variance requires
+
+$$
+\sigma_W^2=\frac{2}{n_{\text{in}}},
+$$
+
+He et al. (2015). The factor 2 compensates for the half of the signal that ReLU discards. With Xavier scaling in a deep ReLU network, the variance halves at every layer: after 30 layers it shrinks by $2^{-30}\approx10^{-9}$. With He scaling it is preserved, which allowed training very deep plain ReLU networks. The "fan-in" mode preserves forward activations; "fan-out" ($2/n_{\text{out}}$) preserves backward gradients; for square layers they coincide.
+
+### Beyond variance
+
+Variance preservation is necessary, not sufficient. Orthogonal initialization makes each layer an isometry, preserving the norms of all vectors rather than their average, which helps very deep and recurrent networks; dynamical-isometry analyses aim for the input-output Jacobian's singular values to concentrate near 1. Data-dependent schemes such as LSUV rescale each layer so its outputs have unit variance on a real batch.
+
+### Initialization with residual connections
+
+In a residual network $x_{l+1}=x_l+F_l(x_l)$, each block adds its output's variance to the stream. If every branch adds variance of order one, the stream's variance grows linearly with depth, so the scale of the residual stream at layer 100 is about ten times that at layer 1. Remedies scale the branches down at initialization: GPT-2 scales the output projection of each residual branch by $1/\sqrt{2L}$ for $L$ layers (two branches per layer); Fixup and ReZero initialize each branch's last layer or a learnable scalar gate to zero, so every block starts as the identity and depth is "switched on" gradually; T-Fixup and DeepNorm derive depth-dependent scalings that allow training post-norm Transformers with hundreds or a thousand layers.
+
+## Normalization
+
+### Batch normalization
+
+Batch normalization (Ioffe and Szegedy, 2015) normalizes each feature over the batch. For a feature with values $z_1,\ldots,z_B$ in a minibatch,
+
+$$
+\mu_B=\frac1B\sum_iz_i,\qquad\sigma_B^2=\frac1B\sum_i(z_i-\mu_B)^2,\qquad\hat z_i=\frac{z_i-\mu_B}{\sqrt{\sigma_B^2+\epsilon}},\qquad y_i=\gamma\hat z_i+\beta.
+$$
+
+The learnable scale $\gamma$ and shift $\beta$ restore the layer's expressiveness, since the network can undo the normalization by learning $\gamma=\sigma$ and $\beta=\mu$. For convolutional layers, the statistics are computed per channel over the batch and both spatial dimensions.
+
+**Training versus inference.** During training the statistics come from the current batch; they also update running averages, $\mu_{\text{run}}\leftarrow(1-m)\mu_{\text{run}}+m\mu_B$ (and similarly for the variance), with momentum $m$ around 0.1. At inference the running averages are used, so a prediction does not depend on the other examples in the batch. Forgetting to switch modes (`model.eval()` in PyTorch) is a classic bug: inference with batch statistics makes predictions depend on batch composition, and with batch size 1 the normalized output is zero for every feature.
+
+**Weaknesses.** BatchNorm couples examples within a batch, which leaks information across examples (a problem for contrastive learning, where batch statistics can reveal which examples are positives) and makes behaviour depend on batch size. With small batches, per-device statistics are noisy, which is why detection and segmentation models with few images per GPU use synchronized BatchNorm (all-reducing statistics across devices), GroupNorm, or frozen statistics. The mismatch between batch statistics in training and running statistics at inference can hurt under distribution shift. For sequences of varying length and for autoregressive models, batch statistics are awkward or would leak information from future positions, which is why Transformers use LayerNorm.
+
+**Why it helps.** The original motivation, reducing "internal covariate shift" (changes in each layer's input distribution during training), is not well supported: Santurkar et al. (2018) showed that injecting distribution shift after BatchNorm layers does not hurt training, and that BatchNorm's benefit correlates instead with a smoother loss landscape (smaller gradient Lipschitz constants), which permits larger learning rates. BatchNorm also makes the layer's output invariant to the scale of the preceding weights, which interacts with weight decay as an effective learning-rate schedule (Chapter 5), and the noise of batch statistics acts as a regularizer.
+
+### BatchNorm backward couples the normalization population
+
+For one feature, let $M$ be the number of activations used to estimate its training mean and variance. In a dense batch this is usually the batch dimension; for spatial BatchNorm it also includes the spatial positions. Write $\mu=M^{-1}\sum_i x_i$, $v=M^{-1}\sum_i(x_i-\mu)^2$, $r=(v+\epsilon)^{-1/2}$, $\widehat x_i=r(x_i-\mu)$ and $y_i=\gamma\widehat x_i+\beta$. The forward variance here uses divisor $M$. Do not silently substitute an unbiased sample-variance estimator; running-variance update conventions are a separate implementation detail.
+
+Given upstream derivatives $u_i=\partial L/\partial y_i$, define $g_i=\gamma u_i$. Differentiating through the mean and variance gives
+
+$$
+\frac{\partial L}{\partial x_i}
+=r\left(g_i-\overline g-\widehat x_i\overline{g\widehat x}\right),\qquad
+\frac{\partial L}{\partial\gamma}=\sum_i u_i\widehat x_i,\qquad
+\frac{\partial L}{\partial\beta}=\sum_i u_i.
+$$
+
+The mean term removes sensitivity to a common additive shift. The final term accounts for the effect of each input on the shared variance; treating the computed mean and variance as constants misses both couplings. This is the same reduction algebra as LayerNorm's backward, but over a different population. Moving the axis changes which examples interact and which reductions must cross devices.
+
+For each feature, $\sum_i\partial L/\partial x_i=0$. The normalized-input direction is not removed *exactly* when $\epsilon>0$: since $\overline{\widehat x^2}=v/(v+\epsilon)$,
+
+$$
+\sum_i\widehat x_i\frac{\partial L}{\partial x_i}
+=r\frac{\epsilon}{v+\epsilon}\sum_i g_i\widehat x_i.
+$$
+
+The right side vanishes in the idealized zero-epsilon case, but not in general. This detail distinguishes a projection heuristic from the actual stabilized derivative and matters for constant or nearly constant features.
+
+In evaluation mode the stored statistics are fixed, so the input derivative is simply $\gamma r$ times the incoming derivative. The layer no longer couples this batch through newly computed statistics. Switching to eval mode and freezing affine parameters are separate choices: eval does not automatically set `requires_grad=False`, and freezing parameters does not itself stop training-mode running-statistic updates.
+
+A preceding linear or convolutional layer can absorb **evaluation-mode** BatchNorm when no intervening operation changes the composition. With $z=Wx+b$, define $a=\gamma/\sqrt{v_{\mathrm{run}}+\epsilon}$ featurewise. Then
+
+$$
+W'=\mathrm{diag}(a)W,\qquad b'=a\odot(b-\mu_{\mathrm{run}})+\beta.
+$$
+
+The resulting affine map is identical using the same stored statistics. This does not eliminate training-mode batch dependence and cannot be moved arbitrarily across a nonlinearity. Quantized fusion also needs its rounding and scale conventions checked; real-valued equality is not automatically integer-kernel equality.
+
+```python
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+p13_bn_rng = np.random.default_rng(1317)
+p13_bn_x_np = p13_bn_rng.normal(size=(7, 3))
+p13_bn_gamma_np = p13_bn_rng.normal(size=3)
+p13_bn_beta_np = p13_bn_rng.normal(size=3)
+p13_bn_up_np = p13_bn_rng.normal(size=(7, 3))
+p13_bn_eps = 1e-5
+p13_bn_centered = p13_bn_x_np-p13_bn_x_np.mean(axis=0)
+p13_bn_var = np.mean(p13_bn_centered**2, axis=0)
+p13_bn_r = 1/np.sqrt(p13_bn_var+p13_bn_eps)
+p13_bn_hat = p13_bn_centered*p13_bn_r
+p13_bn_g = p13_bn_up_np*p13_bn_gamma_np
+p13_bn_dx = p13_bn_r*(p13_bn_g-p13_bn_g.mean(axis=0)-
+                         p13_bn_hat*np.mean(p13_bn_g*p13_bn_hat, axis=0))
+p13_bn_x = torch.tensor(p13_bn_x_np, requires_grad=True)
+p13_bn_gamma = torch.tensor(p13_bn_gamma_np, requires_grad=True)
+p13_bn_beta = torch.tensor(p13_bn_beta_np, requires_grad=True)
+p13_bn_y = F.batch_norm(p13_bn_x, None, None, p13_bn_gamma, p13_bn_beta,
+                         training=True, eps=p13_bn_eps)
+p13_bn_y.backward(torch.tensor(p13_bn_up_np))
+assert np.allclose(p13_bn_x.grad.numpy(), p13_bn_dx, atol=1e-11)
+assert np.allclose(p13_bn_gamma.grad.numpy(), np.sum(p13_bn_up_np*p13_bn_hat, axis=0))
+assert np.allclose(p13_bn_beta.grad.numpy(), p13_bn_up_np.sum(axis=0))
+assert np.allclose(p13_bn_dx.sum(axis=0), 0., atol=1e-12)
+assert np.allclose(np.sum(p13_bn_hat*p13_bn_dx, axis=0),
+                   p13_bn_r*p13_bn_eps/(p13_bn_var+p13_bn_eps)*
+                   np.sum(p13_bn_g*p13_bn_hat, axis=0), atol=1e-12)
+
+p13_bn_w = p13_bn_rng.normal(size=(3, 4))
+p13_bn_b = p13_bn_rng.normal(size=3)
+p13_bn_input = p13_bn_rng.normal(size=(5, 4))
+p13_bn_running_mean = p13_bn_rng.normal(size=3)
+p13_bn_running_var = np.array([.4, 1., 2.])
+p13_bn_scale = p13_bn_gamma_np/np.sqrt(p13_bn_running_var+p13_bn_eps)
+p13_bn_fold_w = p13_bn_scale[:, None]*p13_bn_w
+p13_bn_fold_b = p13_bn_scale*(p13_bn_b-p13_bn_running_mean)+p13_bn_beta_np
+p13_bn_eval = ((p13_bn_input@p13_bn_w.T+p13_bn_b-p13_bn_running_mean)*
+               p13_bn_scale+p13_bn_beta_np)
+assert np.allclose(p13_bn_eval, p13_bn_input@p13_bn_fold_w.T+p13_bn_fold_b)
+print('Training BatchNorm gradients, stabilized-direction identity and eval folding: pass')
+```
+
+**Exercise 13.BN1.** Two equal-size microbatches each have zero variance, but means zero and ten. What is the variance of their combined population? **Solution.** Twenty-five, because the combined mean is five and every observation is five from it. Averaging the two local variances gives zero and loses the between-mean term. SyncBatchNorm must combine counts, means and second-moment information correctly; accumulating gradients from locally normalized microbatches does not reproduce that forward operation.
+
+**Exercise 13.BN2.** A feature is constant in a training batch. Must its input gradient be zero? **Solution.** No. With positive epsilon, $\widehat x=0$ and the derivative is $\gamma( u_i-\overline u)/\sqrt\epsilon$. The sum is zero, but individual derivatives can be nonzero. The affine scale derivative is zero for that batch. Distinguish a zero centered forward value from a constant function of each independently perturbed input.
+
+
+### Layer normalization and RMSNorm
+
+Layer normalization (Ba, Kiros, and Hinton, 2016) normalizes each example over its features:
+
+$$
+\mu=\frac1d\sum_jx_j,\qquad\sigma^2=\frac1d\sum_j(x_j-\mu)^2,\qquad y_j=\gamma_j\frac{x_j-\mu}{\sqrt{\sigma^2+\epsilon}}+\beta_j.
+$$
+
+Each example and each token is normalized independently, so behaviour is identical in training and inference and independent of batch size and sequence length, which suits Transformers and recurrent networks. Its backward pass removes the mean and the component along the normalized input from the incoming gradient (Chapter 2).
+
+RMSNorm (Zhang and Sennrich, 2019) drops the mean subtraction and the bias:
+
+$$
+y_j=\gamma_j\frac{x_j}{\sqrt{\frac1d\sum_kx_k^2+\epsilon}}.
+$$
+
+It is cheaper (one reduction instead of two), and empirically works as well as LayerNorm in Transformers, suggesting that re-scaling rather than re-centering provides most of the benefit. Most current language models use RMSNorm in a pre-norm arrangement (Chapter 18).
+
+### Other normalizations
+
+Group normalization divides channels into groups and normalizes each example over each group's channels and spatial positions, independent of batch size; instance normalization (one channel per group) removes per-image contrast, useful in style transfer; LayerNorm is the one-group case. Weight normalization reparameterizes $w=g\thinspace v/\Vert v\Vert$, decoupling direction from scale. Spectral normalization divides a weight matrix by its largest singular value (estimated by power iteration), bounding the layer's Lipschitz constant, which stabilizes GAN discriminators (Chapter 23). QK-normalization applies LayerNorm or RMSNorm to queries and keys before attention, preventing attention-logit growth in large models.
+
+## Dropout
+
+During training, dropout sets each activation to zero independently with probability $p$ and scales the survivors by $1/(1-p)$ (inverted dropout), so that the expected activation is unchanged: $\mathbb{E}[\tilde h]=(1-p)\cdot\frac{h}{1-p}=h$. At inference, dropout is disabled, and no rescaling is needed. Dropout prevents units from relying on specific other units being present (co-adaptation) and can be read as training an exponential ensemble of thinned subnetworks that share weights, with inference approximating their average. For linear regression, dropout on the inputs is equivalent in expectation to a ridge penalty scaled by each feature's variance. Keeping dropout active at test time and averaging several stochastic passes (Monte Carlo dropout) gives an approximate predictive distribution (Chapter 55).
+
+Dropout interacts badly with BatchNorm: the variance of an activation differs between training (with dropout) and inference (without), so BatchNorm's running statistics are mismatched; placing dropout after the last BatchNorm layer avoids most of the problem. Large-scale language-model pretraining usually uses no dropout, since a single pass over huge data leaves little room to overfit; fine-tuning on small data often reintroduces it. Weight decay and dropout regularize differently: weight decay shrinks parameters toward zero, dropout injects multiplicative noise into activations.
+
+## Residual connections
+
+A residual block computes $y=x+F(x)$, with Jacobian $I+J_F$, so the gradient $\bar x=\bar y+J_F^\top\bar y$ always contains the upstream gradient unchanged (Chapter 2). Residual connections made networks with hundreds of layers trainable (He et al., 2016). They also change what each block learns: a block need only learn a correction to the identity, and an unnecessary block can learn $F\approx0$. In Transformers, the residual stream view treats the stream as a shared communication channel into which each attention and MLP sublayer reads and writes additively.
+
+Residual connections do not by themselves prevent explosion. The product $\prod_l(I+J_{F_l})$ grows if the $J_{F_l}$ have positive eigenvalues of moderate size, and the stream's variance grows with depth unless branches are scaled (above). Gradient flow is guaranteed only in the sense that a path with an identity Jacobian exists.
+
+## Invariance, equivariance, and weight sharing
+
+A function is invariant to a group of transformations $T_g$ if $f(T_gx)=f(x)$ for all $g$, and equivariant if $f(T_gx)=T'_gf(x)$, transforming the output correspondingly. Chapter 1 showed that a token-wise MLP is permutation-equivariant along the token axis and that following it with a symmetric pooling gives permutation invariance.
+
+**Deep Sets.** Every continuous permutation-invariant function of a set $\lbrace x_1,\ldots,x_n\rbrace$ can be written (under conditions on the dimension of the sum) as
+
+$$
+f(X)=\rho\Big(\sum_i\phi(x_i)\Big),
+$$
+
+with an encoder $\phi$ applied to each element and a decoder $\rho$ applied to the pooled sum (Zaheer et al., 2017). Sum pooling preserves set size information; mean pooling discards it; max pooling is robust to outliers but less smooth. The analogous equivariant layer is $h_i\mapsto\phi(h_i,\sum_jh_j)$, which mixes each element with a symmetric summary of all elements.
+
+**Weight sharing creates equivariance.** A layer is equivariant to a group when its weights are tied according to the group's action. Sharing the same filter at every spatial position makes convolution equivariant to translations: shifting the input shifts the output (Chapter 14). Sharing the same MLP across tokens, or the same message function across graph edges (Chapter 49), gives permutation equivariance. In general, a linear layer commutes with a group action exactly when its weight matrix is invariant under the group's simultaneous action on rows and columns, which forces parameter sharing; this is the starting point of geometric deep learning. Equivariance reduces the number of free parameters and builds in correct generalization across transformations, so the network need not learn separately that a cat in the corner is still a cat.
+
+**Inductive bias versus data.** An MLP on flattened pixels has no notion of locality or translation: it must learn from data that nearby pixels are related and that patterns can move, which requires far more data than a convolutional network. Architectural symmetries are useful only when the task actually has them: a digit classifier should not be invariant to 180° rotations, which turn a 6 into a 9. Data augmentation is an alternative way to approach invariance, learning it approximately from transformed examples instead of building it in exactly. MLP-Mixer (Tolstikhin et al., 2021) showed that MLPs alternating between mixing across patches and across channels can be competitive on images given large data, illustrating the trade-off between built-in bias and data.
+
+## Diagnostics and efficiency
+
+**Activation statistics.** Monitor per-layer means, standard deviations, and fractions of saturated or zero units. Sigmoid or tanh units with pre-activations beyond about $\pm3$ are saturated; ReLU units that are zero on every example of a large batch are dead. A rising dead fraction or exploding pre-activation scale signals a learning rate that is too high or an initialization problem. Logging gradient norms per layer reveals vanishing or exploding gradients.
+
+**Memory.** Parameter memory is fixed by the architecture; activation memory scales with batch size and is the dominant cost during training, since each layer's input must be saved for the weight gradient (Chapter 2). An MLP layer with input $X\in\mathbb{R}^{B\times d_{\text{in}}}$ saves $Bd_{\text{in}}$ values for its weight gradient, plus the pre-activation or a mask for the activation's backward.
+
+**Arithmetic intensity.** A matrix multiplication of $B\times d$ by $d\times d$ performs $2Bd^2$ FLOPs on about $2(2Bd+d^2)$ bytes of 16-bit data, so its arithmetic intensity (FLOPs per byte) grows with $B$ and $d$. Large matrix multiplications are compute-bound and run near peak throughput; elementwise operations (activations, bias adds, dropout, normalization) perform a few FLOPs per element and are memory-bound. Fusing elementwise operations into the matrix multiplication's epilogue or into one kernel avoids round trips to memory (Chapters 38 and 39). The two-matrix structure of the MLP also leads to the column-parallel then row-parallel partitioning of tensor parallelism, which needs only one all-reduce per MLP (Chapter 42).
+
+## Training deep networks without normalization layers
+
+BatchNorm couples the examples in a batch, behaves differently in training and inference, and complicates small-batch and distributed training. Several lines of work show that its main benefits can be obtained in other ways, which interviewers use to test whether a candidate knows *why* normalization helps.
+
+The first benefit is control of the residual stream's scale at initialization. In a residual network $x_{l+1}=x_l+\alpha F_l(x_l)$ without normalization, suppose each branch output is uncorrelated with its input and has the same variance. Then the stream's variance multiplies by $1+\alpha^2$ per block: with $\alpha=1$ it doubles every block, a factor $2^L$ after $L$ blocks, while with $\alpha=1/\sqrt L$ it grows by at most $(1+1/L)^L<e$ over the whole network. (With normalized branch inputs, as in pre-norm Transformers, each branch instead adds a fixed amount and the variance grows linearly.) Multiplying each branch by a scalar initialized at zero (SkipInit, ReZero), or scaling the last layer of each branch by $1/\sqrt L$ or initializing it to zero (Fixup), makes every block start as the identity, so the network at initialization is shallow in effect and its signal and gradient scales do not depend on depth. A batch-normalized residual block achieves a similar effect implicitly, because normalization inside the branch downweights the branch relative to the growing skip path.
+
+The second benefit is a smoother optimization landscape and tolerance of large learning rates. Normalizer-free ResNets (NFNets; Brock et al., 2021) replace this with *weight standardization*, which normalizes each output unit's weights to zero mean and unit variance across their fan-in, combined with scaled activations that preserve variance, and *adaptive gradient clipping*, which clips each unit's gradient when its norm exceeds a fixed fraction of the corresponding weight norm. The ratio $\Vert g\Vert/\Vert w\Vert$ is the relative size of an update, so clipping it bounds how much one step can change a unit, independently of the overall loss scale. With these changes, NFNets matched batch-normalized networks on ImageNet with large batches.
+
+Transformers use LayerNorm or RMSNorm, which normalize within a token rather than across a batch and so avoid batch coupling. The same scale-control ideas recur there: pre-norm placement keeps an unnormalized residual stream with normalized branch inputs (Chapter 18), depth-scaled initialization of output projections controls the stream's growth, and QK-normalization controls attention-logit growth. A good interview answer separates the three roles normalization plays: controlling scale at initialization, conditioning the optimization during training, and the batch-noise regularization specific to BatchNorm. Different replacements address different roles.
+
+```python
+# Residual-stream variance for zero-mean linear branches with branch scale alpha.
+def residual_scale_check():
+    import numpy as np
+    rng = np.random.default_rng(0)
+    d, L = 256, 64
+    x0 = rng.normal(size=(512, d))
+    def run(alpha):
+        x = x0.copy()
+        for _ in range(L):
+            W = rng.normal(scale=1 / np.sqrt(d), size=(d, d))
+            x = x + alpha * x @ W
+        return x.var() / x0.var()
+    big, small = run(1.), run(1 / np.sqrt(L))
+    assert run(0.) == 1. and big > 1e17 and 1.5 < small < 4.
+    print('Variance growth after 64 blocks: alpha=1', big, 'alpha=1/sqrt(L)', small, 'bound e =', np.e)
+residual_scale_check()
+```
+
+The simulation uses random linear branches at initialization, for which the factor $1+\alpha^2$ holds in expectation; ReLU branches add a nonzero mean that accumulates and makes growth faster still; it illustrates the scale argument and says nothing about trained networks.
+
+## Beyond convolution and attention: MLP-Mixer and Kolmogorov–Arnold networks
+
+**MLP-Mixer** (Tolstikhin et al., 2021) splits an image into patches, as a Vision Transformer does, and alternates two multilayer perceptrons: a **token-mixing** MLP applied across patches (the same MLP for every channel, mixing spatial information) and a **channel-mixing** MLP applied across features (the same MLP for every patch). With $P$ patches and $C$ channels, token mixing costs $O(P^2C)$ per layer like attention, but its mixing weights are fixed after training rather than computed from the input. Trained on very large datasets, Mixer reaches accuracy close to convolutional networks and Vision Transformers, which supports the view that the essential ingredients are patching, alternating spatial and channel mixing, residual connections and normalisation, with the specific mixing operator mattering less at scale. Its weaknesses follow from its fixed token mixing: it needs a fixed number of patches (no variable resolution without interpolation), it lacks the input-dependent routing that attention provides, and it is less data-efficient than convolutions, whose locality and translation equivariance are useful priors when data are limited (Chapter 14).
+
+**Kolmogorov–Arnold networks** (KANs, Liu et al., 2024) are motivated by the Kolmogorov–Arnold representation theorem, which states that every continuous function of $n$ variables on a bounded domain can be written as $f(x)=\sum_{q=0}^{2n}\Phi_q\big(\sum_{p=1}^n\phi_{q,p}(x_p)\big)$ with continuous univariate functions. A KAN layer places a learnable univariate function (a B-spline with learnable coefficients) on every edge and sums at the nodes, instead of fixed activations on nodes and linear weights on edges as in an MLP. KANs can fit some smooth low-dimensional scientific functions with fewer parameters and their learned univariate functions can be inspected and sometimes replaced by symbolic formulas; they are slower to train per parameter (spline evaluations do not map onto dense matrix multiplication), and controlled comparisons have not shown advantages over MLPs on standard machine-learning tasks with matched compute. In an interview, the useful point is the trade-off: where to put the non-linearity (nodes or edges) changes parameter efficiency and interpretability, not expressive power in principle, since MLPs are also universal approximators.
+
+## Signal propagation: the mean-field theory of deep networks
+
+The variance arguments behind Xavier and He initialisation track one number per layer, the second moment of the activations. They say nothing about whether a deep network keeps different inputs distinguishable, or whether its gradients have a well-conditioned Jacobian. Mean-field signal propagation answers both questions for wide random networks and turns "good initialisation" into a precise condition (Poole et al., 2016; Schoenholz et al., 2017; Pennington, Schoenholz and Ganguli, 2017; Roberts, Yaida and Hanin, 2022, develop it at book length).
+
+### The length map and the correlation map
+
+Consider a fully connected network of width $n$ with pre-activations $z^{l}=W^{l}\phi(z^{l-1})+b^{l}$, weights drawn independently from $\mathcal N(0,\sigma_w^2/n)$ and biases from $\mathcal N(0,\sigma_b^2)$. As $n\to\infty$, each coordinate of $z^l$ is a sum of many independent terms and is Gaussian by the central limit theorem, so the whole layer is described by its second moments. For one input, the **length** $q^l=\frac1n\Vert z^l\Vert^2$ obeys
+
+$$
+q^{l}=\sigma_w^2\thinspace\mathbb{E}_{u\sim\mathcal N(0,1)}\big[\phi(\sqrt{q^{l-1}}\thinspace u)^2\big]+\sigma_b^2,
+$$
+
+which typically converges to a fixed point $q^*$ within a few layers. For two inputs, the **correlation** $c^l=\langle z^l_a,z^l_b\rangle/(nq^l)$ obeys, once the lengths have converged,
+
+$$
+c^{l}=\frac{\sigma_w^2\thinspace\mathbb{E}\big[\phi(u_a)\phi(u_b)\big]+\sigma_b^2}{q^*},\qquad u_a=\sqrt{q^*}\thinspace z_1,\quad u_b=\sqrt{q^*}\big(c^{l-1}z_1+\sqrt{1-(c^{l-1})^2}\thinspace z_2\big),
+$$
+
+with $z_1,z_2$ independent standard normals. Since identical inputs stay identical, $c=1$ is always a fixed point. Its stability is decided by the slope of the correlation map there, obtained by differentiating under the expectation:
+
+$$
+\chi_1=\frac{\partial c^{l}}{\partial c^{l-1}}\Big|_{c=1}=\sigma_w^2\thinspace\mathbb{E}\big[\phi'(\sqrt{q^*}\thinspace u)^2\big].
+$$
+
+The same number controls gradients. The Jacobian of one layer is $D^lW^l$ with $D^l=\mathrm{diag}(\phi'(z^l))$, and for a random vector $v$, $\mathbb{E}\Vert D^lW^lv\Vert^2=\sigma_w^2\thinspace\mathbb{E}[\phi'(z)^2]\Vert v\Vert^2=\chi_1\Vert v\Vert^2$. Back-propagated gradient norms therefore scale like $\chi_1^{L}$ over $L$ layers.
+
+### Order, chaos and the edge between them
+
+If $\chi_1<1$ the network is in the **ordered phase**: $c=1$ is attracting, every pair of inputs becomes perfectly correlated with depth, the output forgets which input it saw, and gradients vanish geometrically. If $\chi_1>1$ the network is **chaotic**: $c=1$ is repelling, nearby inputs decorrelate to a fixed point $c^*<1$, the output is an erratic function of the input, and gradients explode. At $\chi_1=1$, the **edge of chaos** or criticality, both signals and gradients propagate over many layers. Near a fixed point the deviation decays like $e^{-l/\xi_c}$ with depth scale $\xi_c=-1/\ln\chi_c$, where $\chi_c$ is the map's slope at the relevant fixed point; Schoenholz et al. showed that networks are trainable only to depths of a few multiples of $\xi_c$, and that $\xi_c$ diverges at criticality. Dropout destroys exact criticality and caps the trainable depth.
+
+For tanh networks, $\chi_1$ depends on both $\sigma_w$ and $\sigma_b$ through $q^*$, and the critical line passes through $(\sigma_w,\sigma_b)=(1,0)$. For ReLU, $\mathbb{E}[\mathrm{ReLU}(\sqrt q\thinspace u)^2]=q/2$ and $\mathbb{E}[\mathbf 1(u>0)]=\frac12$, so with $\sigma_b=0$ the length map is $q^l=\frac{\sigma_w^2}{2}q^{l-1}$ and $\chi_1=\sigma_w^2/2$: criticality is exactly He initialisation, $\sigma_w^2=2$, now justified as a condition on the whole Jacobian rather than on one variance. The correlation map of ReLU at criticality is the arc-cosine kernel, $c\mapsto\big(\sqrt{1-c^2}+(\pi-\arccos c)\thinspace c\big)/\pi$, whose slope at $c=1$ equals one, so correlations still converge to one, but only polynomially in depth rather than exponentially. Deep ReLU networks at He initialisation therefore lose the ability to distinguish inputs slowly, one reason that residual connections (which add an identity to every map) remain necessary even at critical initialisation.
+
+The laboratory iterates both maps by Gauss–Hermite quadrature and compares them with simulated networks of width 1,000 and depth 30, starting from two inputs with correlation 0.5. For tanh with $(\sigma_w,\sigma_b)=(0.8,0.3)$ it finds $\chi_1=0.50$ and both prediction and simulation reach correlation 1.000 (ordered); at $(1,0)$, $\chi_1=0.97$ and the correlation stays near its start (predicted 0.44, simulated 0.46); at $(2.5,0.3)$, $\chi_1=1.58$ and the correlation falls to the chaotic fixed point (0.12 predicted, 0.10 simulated). For ReLU at He initialisation the prediction is 0.979 after 30 layers (simulated 0.961), and the map shows $1-c$ falling only to 0.124, 0.009 and 0.002 after 10, 50 and 200 layers from initially orthogonal inputs, a polynomial decay.
+
+### Dynamical isometry
+
+Criticality fixes the *mean* squared singular value of the input–output Jacobian at one; it does not fix their spread. A product of $L$ random matrices can have mean squared singular value one while most singular values are tiny and a few are large, in which case gradients are well scaled on average but badly conditioned. Pennington, Schoenholz and Ganguli (2017) computed the full singular-value spectrum with free probability and found that the spread grows with depth for Gaussian weights with any nonlinearity, that ReLU networks cannot avoid it even with orthogonal weights (each ReLU derivative is a 0–1 mask that discards half the directions), and that tanh networks with *orthogonal* weights at criticality and small $q^*$ keep every singular value near one, a property called **dynamical isometry**, which they showed speeds up training of very deep networks. The laboratory reproduces this at width 256 and depth 32. For ReLU, with Gaussian or orthogonal weights, the median singular value is below $10^{-15}$ (the Jacobian has lost about half its rank) while the largest is 7 to 9; for critical tanh with Gaussian weights the median is $10^{-5}$ and the largest 7.5; for critical tanh with orthogonal weights the 10th, 50th and 90th percentiles are 0.74, 0.81 and 0.86.
+
+The theory describes networks at initialisation and in the infinite-width limit. It does not describe what training does to the spectrum, it treats normalisation layers and residual connections only through extensions, and finite width adds fluctuations of relative size about $L/n$. Its lasting results are the criticality condition, the depth scales, and the distinction between average gradient scale and gradient conditioning.
+
+## Width and the parameterisation of hyperparameters
+
+### Why the best learning rate drifts with width
+
+Under the standard parameterisation (SP), every weight matrix is initialised with variance $1/\mathrm{fan\_in}$ and all layers share one learning rate. Consider a hidden layer with fan-in $n$ and one step of Adam. Adam's update has entries of size about the learning rate $\eta$ regardless of the gradient's scale, and the update to $W$ is built from the layer's own input $h$ (the gradient is $\delta h^\top$ summed over the batch). The change in the layer's output is therefore
+
+$$
+\Delta(Wh)_i=\sum_{j=1}^{n}\Delta W_{ij}h_j=\Theta(\eta\thinspace n),
+$$
+
+because the $n$ terms are *aligned* with $h$ and add coherently, whereas the initial output $\sum_jW_{ij}h_j$ is $\Theta(1)$ because its terms have random signs and add like $\sqrt n$ terms of size $1/\sqrt n$. A fixed learning rate thus changes features more and more as width grows, until training diverges; the learning rate that works best shrinks roughly like $1/n$. Every architecture search that tunes at small width and trains at large width runs into this drift.
+
+### The maximal-update parameterisation
+
+The maximal-update parameterisation (μP; Yang and Hu's Tensor Programs IV and V) chooses per-layer initialisation scales and learning rates so that, as width grows, every layer's features change by $\Theta(1)$ per step: not more (which would diverge) and not less (which would freeze them, as in the lazy, kernel regime of Chapter 12). For Adam the rules are: input-layer weights with variance $1/\mathrm{fan\_in}$ and a width-independent learning rate; hidden weights with variance $1/\mathrm{fan\_in}$ and learning rate proportional to $1/\mathrm{fan\_in}$, which cancels the $\Theta(\eta n)$ coherence above; and an output layer scaled down by an extra factor of the width (variance $1/\mathrm{fan\_in}^2$ or a $1/\mathrm{fan\_in}$ multiplier) with learning rate proportional to $1/\mathrm{fan\_in}$, so that the logits do not grow with width. Under these rules the optimal learning rate, initialisation scale and several other hyperparameters become approximately independent of width, so they can be tuned on a narrow proxy and transferred. Yang et al. (2022) report transferring hyperparameters tuned on a 40-million-parameter proxy to a 6.7-billion-parameter GPT-3-style model and outperforming the published model, at a tuning cost of 7 percent of pretraining; Wortsman et al. (2023) found that μP reduces the sensitivity of the final loss to the learning rate, one of the instabilities they studied at small scale. Transfer across depth needs additional rules (residual branches scaled with depth), and transfer across training length is not covered by the width argument.
+
+The laboratory measures the root of the argument. A three-layer network with input width 16 and hidden width $n$ takes one Adam step at learning rate $10^{-3}$; under SP the relative change of the second hidden layer's features is 0.038, 0.10, 0.24 and 1.23 for $n=64$, 256, 1,024 and 4,096, growing roughly in proportion to $n$, while under μP's learning-rate and output scaling it is 0.017 at every width.
+
+## Normalisation and the optimiser
+
+### Scale invariance and the effective learning rate
+
+A weight vector $w$ that feeds into a normalisation (the weights before BatchNorm, LayerNorm or RMSNorm, or any weight that is explicitly normalised) leaves the loss unchanged under rescaling: $L(\alpha w)=L(w)$ for $\alpha>0$. Two identities follow by differentiation. Differentiating in $\alpha$ at $\alpha=1$ gives $w^\top\nabla L(w)=0$, so the gradient is orthogonal to the weight; differentiating $L(\alpha w)=L(w)$ in $w$ gives $\alpha\nabla L(\alpha w)=\nabla L(w)$, so the gradient shrinks like $1/\Vert w\Vert$. Plain gradient descent therefore always *increases* the norm, since $\Vert w-\eta g\Vert^2=\Vert w\Vert^2+\eta^2\Vert g\Vert^2$, and only the direction $\hat w=w/\Vert w\Vert$ matters for the function. The angle moved per step is about $\eta\Vert\nabla L(\hat w)\Vert/\Vert w\Vert^2$: the **effective learning rate** on the sphere is $\eta/\Vert w\Vert^2$, and it decays automatically as the norm grows (van Laarhoven, 2017; Arora et al., 2019).
+
+### Weight decay sets an equilibrium, not a regulariser
+
+Weight decay cannot regularise the function of a scale-invariant weight, because shrinking $w$ changes nothing the loss can see. What it does is control the norm, and through it the effective learning rate. With SGD and decoupled decay, $w_{t+1}=(1-\eta\lambda)w_t-\eta g_t$ with $g_t\perp w_t$, so
+
+$$
+\Vert w_{t+1}\Vert^2=(1-\eta\lambda)^2\Vert w_t\Vert^2+\eta^2\frac{\Vert\hat g_t\Vert^2}{\Vert w_t\Vert^2},
+$$
+
+where $\hat g_t$ is the gradient at unit norm. Setting the expected change to zero and keeping first order in $\eta\lambda$ gives the equilibrium
+
+$$
+\Vert w\Vert_\star^4=\frac{\eta\thinspace\mathbb{E}\Vert\hat g\Vert^2}{2\lambda},\qquad\text{angular update per step}\approx\frac{\eta\Vert\hat g\Vert}{\Vert w\Vert_\star^2}=\sqrt{2\eta\lambda}.
+$$
+
+At equilibrium the rotation per step depends only on the product $\eta\lambda$, not on the gradient scale, which is why the learning rate and weight decay of normalised networks should be tuned jointly. For AdamW the update has a fixed per-coordinate size, so the norm equilibrium is set by the update's magnitude: with $C$ coordinates and momentum $\beta_1$, Kosson, Messmer and Jaggi (2023) derive $\Vert w\Vert_\star=\sqrt{\eta C/(2\lambda)}$ and an expected rotation $\sqrt{2\eta\lambda(1-\beta_1)/(1+\beta_1)}$; the momentum factor appears because momentum makes consecutive updates correlated, so they add coherently in the norm but each one is smaller. The laboratory simulates a scale-invariant weight of dimension 400 driven by gradient noise with $\eta=0.05$ and $\lambda=0.01$: SGD settles at norm 5.623 against the predicted 5.620 and rotates 0.0316 per step against $\sqrt{2\eta\lambda}=0.0316$; AdamW settles at 31.59 against 31.62 and rotates 0.0073 against 0.0073.
+
+The equilibrium view explains several practical facts at once. Learning-rate warmup matters less for normalised layers after the norm has equilibrated; reducing weight decay late in training raises the norm and lowers the effective learning rate, acting like an annealing schedule; and different layers equilibrate at different speeds, which Kosson et al. propose to balance directly by constraining each layer's rotation. It also connects to attention-logit growth (Chapter 18): query and key projections feed a bilinear score, not a normalisation, so they are *not* scale-invariant, their norms set the attention temperature, and weight decay there acts as a genuine bound on that temperature.
+
+## Normalisation in deep Transformers: placement, depth and outliers
+
+### Post-norm, pre-norm and the gradient at initialisation
+
+Xiong et al. (2020) used mean-field arguments to compare the two classical placements at initialisation. In post-norm, $x_{l+1}=\mathrm{LN}(x_l+F(x_l))$, the expected gradients of the parameters near the output are large, so a large learning rate is unstable until the model leaves its initial state; this is the theoretical reason post-norm Transformers need learning-rate warmup. In pre-norm, $x_{l+1}=x_l+F(\mathrm{LN}(x_l))$, the gradients are well behaved at initialisation and decrease with depth, and pre-norm models can train without warmup. DeepNet (Wang et al., 2022) kept post-norm but up-weighted the residual and down-scaled the branch initialisation, $x_{l+1}=\mathrm{LN}(\alpha x_l+F(x_l))$ with branch weights initialised with gain $\beta$; for an $M$-layer decoder-only model they derive $\alpha=(2M)^{1/4}$ and $\beta=(8M)^{-1/4}$ from the requirement that one optimiser step changes the model's output by a bounded amount independent of depth, and trained 1,000-layer Transformers this way.
+
+### The pre-norm residual stream grows, and deep layers fade
+
+In pre-norm, each branch receives a normalised input and so adds an update of roughly fixed size to an unnormalised stream. If the updates are uncorrelated with the stream and each other, the stream's variance grows linearly with depth, $v_l\approx v_0+l\thinspace u$, and the relative size of block $l$'s update, $\sqrt{u/v_l}$, falls like $1/\sqrt l$. Late blocks then have Jacobians close to the identity and contribute little, a pattern several 2024–2025 studies measured in trained models: deep layers of pre-norm language models can often be removed with little loss. Sun et al. (2025) call this the curse of depth, attribute it to pre-norm's output-variance growth, and propose LayerNorm scaling, which multiplies the normalised input of block $l$ by $1/\sqrt l$, reporting consistent pretraining gains from 130 million to 7 billion parameters. Li, Yin and Liu (2024, Mix-LN) apply post-norm to early layers and pre-norm to deeper ones to equalise gradient norms across depth, with gains from 70 million to 7 billion parameters. Kim et al. (2025, Peri-LN) analyse the placement that normalises both the input and the *output* of each sublayer, $x_{l+1}=x_l+\mathrm{LN}_{\mathrm{out}}(F(\mathrm{LN}_{\mathrm{in}}(x_l)))$, used without much discussion in several open models (Gemma 2 and 3 apply such "sandwich" norms; OLMo 2 normalises sublayer outputs instead of inputs), and report more balanced variance growth and steadier gradients up to 3.2 billion parameters. Output normalisation also prevents one sublayer from writing an arbitrarily large update into the stream, which bears on the next topic.
+
+The laboratory initialises 48 random feed-forward blocks of width 256 with weights of standard deviation 0.02 and compares three placements. With pre-norm, the stream's RMS goes from 0.99 to 1.25 and the branch-to-stream ratio falls from 0.11 at layer 1 to 0.089 at layer 48; with peri-norm, each block adds a unit-RMS update, the stream grows from 1.41 to 7.0 and the ratio falls from 1.02 to 0.14, the clean $1/\sqrt l$ law; with LayerNorm scaling the ratio falls fastest, to 0.015, because the method multiplies every branch input by $1/\sqrt l$ by design. The comparison is at initialisation with small weights; LayerNorm scaling targets the variance that builds up during training, which this toy does not reproduce.
+
+### Massive activations, and normalisers that are not normalisers
+
+Sun et al. (2024) found that trained language models contain a handful of activations up to about 100,000 times larger than the rest, in fixed residual-stream coordinates and on a few tokens such as the first one, nearly constant across inputs. They act as fixed biases and concentrate attention on their tokens, which links them to attention sinks (Chapter 16). For a normaliser they are decisive: the root mean square of such a token is dominated by one coordinate, so dividing by it squashes every other coordinate of that token. Zhu et al. (2025) observed that LayerNorm in trained Transformers therefore implements, channel by channel, an S-shaped map: nearly linear for typical tokens and saturating for extreme ones. They replaced every normalisation layer by Dynamic Tanh, $\mathrm{DyT}(x)=\gamma\odot\tanh(\alpha x)+\beta$ with a learned scalar $\alpha$, an elementwise operation with no reduction across features, and report matching or exceeding normalised models across vision, speech, diffusion and language, mostly without retuning; for language models the initial value of $\alpha$ had to be tuned and depended mainly on width. At the opposite extreme, nGPT (Loshchilov et al., 2024) normalises *everything*: embeddings, the hidden state and the rows of every weight matrix lie on the unit hypersphere, and each sublayer moves the hidden state by a learned, normalised interpolation toward its output; the authors report reaching a given accuracy in 4 to 20 times fewer training steps, depending on sequence length. Both are recent, single-group results whose generality at frontier scale is not yet established; they are useful in an interview as evidence about what normalisation does (bounding extreme values; fixing scale so the optimiser acts on directions) rather than as settled recipes.
+
+## Equivariant linear layers: the parameter-tying theorem
+
+The statement above that weight sharing creates equivariance has an exact form for permutations. A linear map $L:\mathbb{R}^n\to\mathbb{R}^n$ is permutation-equivariant if $LP=PL$ for every permutation matrix $P$. Writing this entrywise, $L_{\pi(i)\pi(j)}=L_{ij}$ for every permutation $\pi$. Any diagonal position can be moved to any other by some permutation, and any off-diagonal position to any other, so all diagonal entries are equal and all off-diagonal entries are equal:
+
+$$
+L=a\thinspace I+b\thinspace\mathbf 1\mathbf 1^\top .
+$$
+
+The converse is immediate, so the equivariant maps form a two-dimensional space for every $n$. With $c_{\mathrm{in}}$ input and $c_{\mathrm{out}}$ output channels per element, the same argument applied blockwise gives $L=I\otimes A+\mathbf 1\mathbf 1^\top\otimes B$ with two free $c_{\mathrm{out}}\times c_{\mathrm{in}}$ matrices: each element is transformed by $A$ and receives $B$ times the sum over all elements, which is exactly the Deep Sets equivariant layer, and the only invariant linear functionals are multiples of the sum. The laboratory solves the commutation equations numerically and finds a two-dimensional solution space for $n=5$ and a twelve-dimensional one ($2\times2\times3$) with two input and three output channels.
+
+Two qualifications complete the Deep Sets theorem quoted earlier. The sum-decomposition $\rho(\sum_i\phi(x_i))$ represents every permutation-invariant function, but Wagstaff et al. (2019) proved that with *continuous* $\phi$ and $\rho$, as neural networks provide, the latent dimension must be at least the maximum set size; fixed-width sum pooling of large sets is therefore an approximation whose quality depends on the function. And the same parameter-counting method applies to any finite group acting on the indices: the equivariant linear maps are the matrices invariant under the group's simultaneous action on rows and columns, and their number is the number of orbits of that action on index pairs, which is the starting point for group-equivariant convolutions (Chapter 14) and for graph networks (Chapter 49).
+
+## Implementation laboratory
+
+```python
+import torch, math
+torch.manual_seed(0)
+
+# Variance propagation through 50 ReLU layers: Xavier shrinks, He preserves.
+def forward_std(init, depth=50, width=512):
+    h = torch.randn(1024, width)
+    for _ in range(depth):
+        std = math.sqrt(2.0 / (width + width)) if init == "xavier" else math.sqrt(2.0 / width)
+        h = torch.relu(h @ (torch.randn(width, width) * std))
+    return h.pow(2).mean().sqrt().item()
+print("RMS activation after 50 layers: xavier", forward_std("xavier"), " he", forward_std("he"))
+
+# A two-layer MLP with a manual backward pass, checked against autograd.
+B, D, H, K = 64, 20, 32, 5
+X = torch.randn(B, D, dtype=torch.float64); y = torch.randint(0, K, (B,))
+W1 = (torch.randn(D, H, dtype=torch.float64) * math.sqrt(2 / D)).requires_grad_()
+b1 = torch.zeros(H, dtype=torch.float64, requires_grad=True)
+W2 = (torch.randn(H, K, dtype=torch.float64) * math.sqrt(1 / H)).requires_grad_()
+b2 = torch.zeros(K, dtype=torch.float64, requires_grad=True)
+Z1 = X @ W1 + b1; A1 = torch.nn.functional.gelu(Z1); logits = A1 @ W2 + b2
+loss = torch.nn.functional.cross_entropy(logits, y); loss.backward()
+with torch.no_grad():
+    P = torch.softmax(logits, 1); G = P.clone(); G[torch.arange(B), y] -= 1; G /= B   # dL/dlogits
+    gW2 = A1.T @ G; gb2 = G.sum(0); gA1 = G @ W2.T
+    Phi = 0.5 * (1 + torch.erf(Z1 / math.sqrt(2))); phi = torch.exp(-Z1**2 / 2) / math.sqrt(2 * math.pi)
+    gZ1 = gA1 * (Phi + Z1 * phi)                         # d GELU/dz = Phi(z) + z phi(z)
+    gW1 = X.T @ gZ1; gb1 = gZ1.sum(0)
+print(all(torch.allclose(a, b) for a, b in [(gW1, W1.grad), (gb1, b1.grad), (gW2, W2.grad), (gb2, b2.grad)]))
+
+# BatchNorm forward in training and evaluation modes, matching torch.nn.BatchNorm1d.
+bn = torch.nn.BatchNorm1d(8, momentum=0.1)
+x = torch.randn(32, 8) * 3 + 2
+out = bn(x)
+manual = (x - x.mean(0)) / torch.sqrt(x.var(0, unbiased=False) + bn.eps)
+print(torch.allclose(out, manual, atol=1e-5))
+print(torch.allclose(bn.running_mean, 0.1 * x.mean(0)), torch.allclose(bn.running_var, 0.9 + 0.1 * x.var(0, unbiased=True)))
+bn.eval(); single = bn(x[:1])                            # uses running statistics, not batch statistics
+print(single.shape, torch.isfinite(single).all().item())
+
+# Inverted dropout preserves the expectation.
+p = 0.3; h = torch.ones(1_000_000)
+mask = (torch.rand_like(h) > p).float()
+print("mean after inverted dropout:", (h * mask / (1 - p)).mean().item())
+
+# Deep Sets: sum pooling makes the model permutation invariant.
+phi = torch.nn.Sequential(torch.nn.Linear(3, 16), torch.nn.ReLU(), torch.nn.Linear(16, 16))
+rho = torch.nn.Sequential(torch.nn.Linear(16, 16), torch.nn.ReLU(), torch.nn.Linear(16, 1))
+S = torch.randn(10, 3); perm = torch.randperm(10)
+print(torch.allclose(rho(phi(S).sum(0)), rho(phi(S[perm]).sum(0)), atol=1e-6))
+```
+
+### Laboratory: signal propagation, width scaling and normalisation theory
+
+The block below iterates the mean-field length and correlation maps and compares them with simulated wide networks in the ordered, critical and chaotic phases and for ReLU at He initialisation; computes the singular values of input–output Jacobians for four initialisations; simulates scale-invariant weights under SGD and AdamW with weight decay and compares the equilibrium norm and rotation with the formulas; measures the feature change of one Adam step across widths under SP and μP; compares residual-stream growth under pre-norm, peri-norm and LayerNorm scaling; and solves for the permutation-equivariant linear maps. Every number quoted in the sections above is printed here. Each check uses its own seed; the block takes about 6 seconds on a CPU.
+
+```python
+# Signal-propagation and normalisation theory checks: mean-field length and correlation maps,
+# Jacobian spectra, weight-decay equilibrium for scale-invariant weights, the muP update scaling,
+# residual-stream growth under three normalisation placements, and equivariant linear layers.
+import math
+import numpy as np
+import torch
+
+p13_gh_x, p13_gh_w = np.polynomial.hermite_e.hermegauss(80)
+p13_gh_w = p13_gh_w / p13_gh_w.sum()                        # E[f(z)], z ~ N(0, 1)
+
+
+def p13_mean_field(phi, sw, sb, q0=1.0, c0=0.5, layers=30):
+    """Iterate the length map and the correlation map of a wide random network."""
+    q, c, qs, cs = q0, c0, [], []
+    for _ in range(layers):
+        z1 = p13_gh_x[:, None]; z2 = p13_gh_x[None, :]
+        u1 = math.sqrt(q) * z1; u2 = math.sqrt(q) * (c * z1 + math.sqrt(max(1 - c * c, 0)) * z2)
+        q_new = sw ** 2 * (p13_gh_w * phi(math.sqrt(q) * p13_gh_x) ** 2).sum() + sb ** 2
+        cov = sw ** 2 * (p13_gh_w[:, None] * p13_gh_w[None, :] * phi(u1) * phi(u2)).sum() + sb ** 2
+        q, c = q_new, cov / q_new
+        qs.append(q); cs.append(c)
+    return np.array(qs), np.array(cs)
+
+
+def p13_lab_mean_field():
+    rng = np.random.default_rng(1301)
+    n, L = 1000, 30
+    cases = [("tanh ordered", np.tanh, 0.8, 0.3), ("tanh critical", np.tanh, 1.0, 0.0),
+             ("tanh chaotic", np.tanh, 2.5, 0.3), ("relu He", lambda x: np.maximum(x, 0), math.sqrt(2), 0.0)]
+    for name, phi, sw, sb in cases:
+        qs, cs = p13_mean_field(phi, sw, sb, layers=L)
+        x = rng.normal(size=(2, n)); x[1] = 0.5 * x[0] + math.sqrt(0.75) * x[1]
+        h = x.copy()                                         # pre-activations with q0 = 1, c0 = 0.5
+        for _ in range(L):
+            W = rng.normal(size=(n, n)) * sw / math.sqrt(n); b = rng.normal(size=n) * sb
+            h = phi(h) @ W.T + b
+        c_sim = (h[0] @ h[1]) / math.sqrt((h[0] @ h[0]) * (h[1] @ h[1]))
+        dphi = (lambda z: 1 - np.tanh(z) ** 2) if phi is np.tanh else (lambda z: (z > 0).astype(float))
+        chi1 = sw ** 2 * (p13_gh_w * dphi(math.sqrt(qs[-1]) * p13_gh_x) ** 2).sum()
+        print(f"A {name:14s}: q* {qs[-1]:.3f}, chi_1 {chi1:.3f}, correlation after {L} layers "
+              f"predicted {cs[-1]:.3f}, simulated {c_sim:.3f}")
+    _, cr = p13_mean_field(lambda x: np.maximum(x, 0), math.sqrt(2), 0.0, c0=0.0, layers=200)
+    print("A relu He: 1 - c after 10, 50, 200 layers:", [f"{1 - cr[k - 1]:.4f}" for k in (10, 50, 200)])
+
+
+def p13_lab_jacobian_spectrum():
+    rng = np.random.default_rng(1302)
+    n, L = 256, 32
+    def run(phi, dphi, sw, orthogonal, q0):
+        h = rng.normal(size=n) * math.sqrt(q0); J = np.eye(n)
+        for _ in range(L):
+            if orthogonal:
+                Q, R = np.linalg.qr(rng.normal(size=(n, n))); W = sw * Q * np.sign(np.diag(R))
+            else:
+                W = rng.normal(size=(n, n)) * sw / math.sqrt(n)
+            z = W @ h
+            J = (dphi(z)[:, None] * W) @ J; h = phi(z)
+        s = np.linalg.svd(J, compute_uv=False)
+        return np.mean(s ** 2), np.percentile(s, [10, 50, 90]), s.max()
+    relu, drelu = (lambda z: np.maximum(z, 0)), (lambda z: (z > 0).astype(float))
+    tanh, dtanh = np.tanh, (lambda z: 1 - np.tanh(z) ** 2)
+    for name, args in [("relu, Gaussian, He", (relu, drelu, math.sqrt(2), False, 1.0)),
+                       ("relu, orthogonal, He", (relu, drelu, math.sqrt(2), True, 1.0)),
+                       ("tanh, Gaussian, critical", (tanh, dtanh, 1.0, False, 0.01)),
+                       ("tanh, orthogonal, critical", (tanh, dtanh, 1.0, True, 0.01))]:
+        m2, pct, smax = run(*args)
+        print(f"B {name:27s}: mean squared singular value {m2:5.3f}; singular values 10/50/90th percentile "
+              f"{pct[0]:.2e}/{pct[1]:.2e}/{pct[2]:.2e}, largest {smax:.2e}")
+
+
+def p13_lab_weight_decay_equilibrium():
+    # Scale-invariant loss: gradients are orthogonal to w and scale like 1/||w||. Pure-noise gradients.
+    rng = np.random.default_rng(1303)
+    C, eta, lam, sigma, steps = 400, 0.05, 0.01, 1.0, 20000
+    for opt in ("sgd", "adamw"):
+        w = rng.normal(size=C) * 0.1; m = np.zeros(C); v = np.zeros(C); angles = []
+        for t in range(1, steps + 1):
+            wh = w / np.linalg.norm(w); xi = sigma * rng.normal(size=C)
+            g = (xi - wh * (wh @ xi)) / np.linalg.norm(w)
+            if opt == "sgd":
+                u = g
+            else:
+                m = 0.9 * m + 0.1 * g; v = 0.999 * v + 0.001 * g * g
+                u = (m / (1 - 0.9 ** t)) / (np.sqrt(v / (1 - 0.999 ** t)) + 1e-12)
+            w_new = (1 - eta * lam) * w - eta * u
+            if t > steps // 2:
+                angles.append(math.acos(np.clip(w @ w_new / (np.linalg.norm(w) * np.linalg.norm(w_new)), -1, 1)))
+            w = w_new
+        if opt == "sgd":
+            pred = (eta * (C - 1) * sigma ** 2 / (2 * lam)) ** 0.25
+        else:
+            pred = math.sqrt(eta * C / (2 * lam))
+        rot = math.sqrt(2 * eta * lam) * (1.0 if opt == "sgd" else math.sqrt(0.1 / 1.9))
+        print(f"C {opt:5s}: equilibrium ||w|| {np.linalg.norm(w):6.3f} (predicted {pred:6.3f}); "
+              f"angular update per step {np.mean(angles):.4f} (predicted {rot:.4f})")
+
+
+def p13_lab_mup():
+    # One Adam step: how much do second-hidden-layer features move, as a function of width?
+    torch.manual_seed(1304)
+    gen = torch.Generator().manual_seed(1304)
+    d_in, base, eta = 16, 64, 1e-3
+    x = torch.randn(256, d_in, generator=gen); y = torch.randn(256, 1, generator=gen)
+    for param in ("SP", "muP"):
+        out = []
+        for n in (64, 256, 1024, 4096):
+            W1 = (torch.randn(n, d_in, generator=gen) / math.sqrt(d_in)).requires_grad_()
+            W2 = (torch.randn(n, n, generator=gen) / math.sqrt(n)).requires_grad_()
+            std3 = 1 / math.sqrt(n) if param == "SP" else 1 / n     # muP: output layer scaled by 1/width
+            W3 = (torch.randn(1, n, generator=gen) * std3).requires_grad_()
+            lr_hidden = eta if param == "SP" else eta * base / n   # muP (Adam): hidden LR ~ 1/fan_in
+            opt = torch.optim.Adam([{"params": [W1], "lr": eta}, {"params": [W2, W3], "lr": lr_hidden}])
+            def feats():
+                return torch.relu(torch.relu(x @ W1.T) @ W2.T)
+            h0 = feats().detach()
+            loss = ((feats() @ W3.T - y) ** 2).mean(); opt.zero_grad(); loss.backward(); opt.step()
+            dh = (feats().detach() - h0).pow(2).mean().sqrt() / h0.pow(2).mean().sqrt()
+            out.append(f"{dh.item():.4f}")
+        print(f"D {param:3s}: relative change of hidden features after one Adam step, widths 64/256/1024/4096: {out}")
+
+
+def p13_lab_depth_growth():
+    torch.manual_seed(1305)
+    gen = torch.Generator().manual_seed(1305)
+    d, L, B = 256, 48, 64
+    Ws = [(torch.randn(4 * d, d, generator=gen) * 0.02, torch.randn(d, 4 * d, generator=gen) * 0.02) for _ in range(L)]
+    rms = lambda z: z / z.pow(2).mean(-1, keepdim=True).add(1e-6).sqrt()
+    def mlp(z, W):
+        return torch.nn.functional.gelu(z @ W[0].T) @ W[1].T
+    x0 = torch.randn(B, d, generator=gen)
+    for name in ("pre-LN", "peri-LN", "LN-scaling"):
+        x = x0.clone(); ratios = []; norms = []
+        for l, W in enumerate(Ws, start=1):
+            if name == "pre-LN":
+                f = mlp(rms(x), W)
+            elif name == "peri-LN":
+                f = rms(mlp(rms(x), W))
+            else:
+                f = mlp(rms(x) / math.sqrt(l), W)
+            ratios.append((f.norm(dim=-1) / x.norm(dim=-1)).mean().item()); x = x + f
+            norms.append(x.pow(2).mean().sqrt().item())
+        print(f"E {name:10s}: stream RMS after layers 1/12/48: {norms[0]:.3f}/{norms[11]:.3f}/{norms[47]:.3f}; "
+              f"branch-to-stream ratio at layers 1/12/48: {ratios[0]:.4f}/{ratios[11]:.4f}/{ratios[47]:.4f}")
+
+
+def p13_lab_equivariant_layers():
+    # Solve P L = L P for all transpositions: the solution space of permutation-equivariant maps.
+    n = 5
+    def null_dim(c_in, c_out):
+        dim = n * c_in * n * c_out; rows = []
+        for i in range(n - 1):
+            P = np.eye(n); P[[i, i + 1]] = P[[i + 1, i]]
+            Pi, Po = np.kron(P, np.eye(c_in)), np.kron(P, np.eye(c_out))
+            # vec(Po L - L Pi) = (I kron Po - Pi^T kron I) vec(L), column-major vec
+            rows.append(np.kron(np.eye(n * c_in), Po) - np.kron(Pi.T, np.eye(n * c_out)))
+        A = np.vstack(rows)
+        return dim - np.linalg.matrix_rank(A)
+    print(f"F permutation-equivariant linear maps on R^5: dimension {null_dim(1, 1)} (aI + b11^T); "
+          f"with 2 input and 3 output channels: {null_dim(2, 3)} (= 2 x 2 x 3)")
+    assert null_dim(1, 1) == 2 and null_dim(2, 3) == 12
+
+
+for p13_lab in (p13_lab_mean_field, p13_lab_jacobian_spectrum, p13_lab_weight_decay_equilibrium,
+                p13_lab_mup, p13_lab_depth_growth, p13_lab_equivariant_layers):
+    p13_lab()
+```
+
+## Interview questions with model answers
+
+**"Why can't we initialize all weights to zero?"** All units in a layer would compute the same output and receive the same gradient, so they would stay identical forever; with ReLU, most gradients would be exactly zero. Random initialization breaks the symmetry.
+
+**"Derive He initialization."** For $z=\sum_jW_jh_j$ with independent zero-mean weights, $\mathrm{Var}(z)=n\sigma_W^2\mathbb{E}[h^2]$. ReLU of a symmetric pre-activation keeps half the second moment, $\mathbb{E}[h^2]=\frac12\mathrm{Var}(z_{\text{prev}})$, so preserving variance needs $\sigma_W^2=2/n$.
+
+**"BatchNorm versus LayerNorm?"** BatchNorm normalizes each feature across the batch, behaves differently in training and inference, and depends on batch size; it suits CNNs with large batches. LayerNorm normalizes each example across its features, behaves identically in training and inference, and suits Transformers and variable-length sequences.
+
+**"Why does BatchNorm help, if not by reducing internal covariate shift?"** Evidence points to a smoother loss landscape allowing larger learning rates, scale invariance of the preceding weights interacting with weight decay, and regularization from batch noise.
+
+**"Multi-class or multi-label: which output layer?"** Softmax with categorical cross-entropy when exactly one class applies; independent sigmoids with binary cross-entropy when several can apply.
+
+**"Is an MLP permutation invariant?"** It depends on which axis is permuted and on pooling: a token-wise MLP is equivariant along the token axis, becomes invariant after symmetric pooling, and an MLP on a flattened input is neither.
+
+## Hard interview questions with worked answers
+
+These questions follow the conventions of Chapter 1's question section. Questions about initialization, normalization, and regularization layers are common in research-engineer and research-scientist interviews because they connect theory (signal propagation) with practice (debugging a run).
+
+**Q1 (debugging). "What should the loss of a $K$-class classifier be at initialization, and what does it mean if it is much higher?"** With a sensible initialization the logits are small and roughly equal, so the predicted distribution is near uniform and the cross-entropy is $\ln K$: $2.30$ for 10 classes, $6.91$ for 1,000, and about $10.8$ for a 50,000-token vocabulary. A much larger initial loss means the logits have a large scale at initialization, so the network is confidently wrong on many examples. The usual causes are output-layer weights that are too large, a missing $1/\sqrt{d}$ scaling, or inputs that were not normalized. It wastes the first part of training on shrinking logits and can destabilize it. Common fixes are to zero-initialize or down-scale the final layer, and to initialize the output bias to the log class frequencies when classes are imbalanced, so that the initial predictions match the base rates. Checking the initial loss against $\ln K$ is one of the cheapest sanity checks in deep learning, and an interviewer who asks this wants to hear the number.
+
+**Q2 (math). "Derive Xavier (Glorot) initialization."** For a linear layer $y=Wx$ with $n_{\text{in}}$ inputs, independent zero-mean weights of variance $v$, and inputs of variance $\sigma_x^2$, each output has variance $n_{\text{in}}v\sigma_x^2$. Keeping the forward variance constant requires $v=1/n_{\text{in}}$. In the backward pass, $\partial L/\partial x=W^\top\partial L/\partial y$, and the same argument requires $v=1/n_{\text{out}}$ to keep gradient variance constant. Glorot and Bengio compromised with $v=2/(n_{\text{in}}+n_{\text{out}})$, which for a uniform distribution means bounds $\pm\sqrt{6/(n_{\text{in}}+n_{\text{out}})}$. The derivation assumes activations that are linear near zero, as tanh is; because tanh also contracts larger inputs, the signal still shrinks slowly at the Xavier scale (in the laboratory the activation standard deviation falls to $0.13$ after 30 tanh layers of width 512, collapses to zero at half the scale, and saturates near $0.73$ at twice the scale). For ReLU, half the inputs are zeroed, which halves the second moment, so He initialization uses $v=2/n_{\text{in}}$ (the derivation in this chapter's main text). Transformers typically use a small fixed standard deviation such as $0.02$ together with a scaling of residual-output projections by $1/\sqrt{2L}$ (Q6).
+
+**Q3 (depth). "How does dropout behave at training and test time, and why does it interact badly with batch normalization?"** During training, each unit is zeroed with probability $p$ and the survivors are multiplied by $1/(1-p)$ ("inverted dropout"), so the expected activation is unchanged and nothing needs to be rescaled at test time, when dropout is switched off. Dropout can be read as training an exponential ensemble of subnetworks with shared weights and averaging them approximately at test time, or as adaptive regularization that discourages co-adaptation. Its interaction with batch normalization is a variance shift: dropout changes the variance of activations, not only their mean, by a factor of $1/(1-p)$ for the kept units' contribution, so BatchNorm's running variance, accumulated with dropout active, does not match the test-time variance without dropout (Li et al., 2019). The usual remedies are to place dropout only after the last BatchNorm layer or to use smaller rates. Modern large language models usually train with no dropout at all, because with a single pass over enormous data, overfitting is not the problem dropout solves.
+
+**Q4 (debugging). "A model with BatchNorm performs well in training but badly in evaluation. What do you check?"** In training mode BatchNorm normalizes with the current batch's statistics; in evaluation mode it uses running averages accumulated during training. Discrepancies come from forgetting to call `model.eval()` (or calling it during training), from very small batches whose statistics are noisy, from non-i.i.d. batches (for example, batches containing a single class or a single domain), from running statistics that were never updated because the model was trained with frozen BN layers or in evaluation mode, and from a distribution shift between training and evaluation data. Fine-tuning a pretrained model on a small dataset with small batches is the classic case; freezing BN statistics or replacing BatchNorm by GroupNorm or LayerNorm avoids it. A useful diagnostic is to evaluate the model in training mode on large evaluation batches: if that recovers performance, the running statistics are the problem, and recalibrating them by a forward pass over training data in training mode without gradient updates fixes it.
+
+**Q5 (depth). "What does RMSNorm drop compared with LayerNorm, and why is that acceptable?"** LayerNorm computes $\gamma\odot(x-\mu)/\sqrt{\sigma^2+\epsilon}+\beta$ over the feature dimension. RMSNorm computes $\gamma\odot x/\sqrt{\frac1d\sum_ix_i^2+\epsilon}$: no mean subtraction and no bias. It is cheaper, one reduction instead of two, which matters because normalization is memory-bound, and in practice it trains as well as LayerNorm in Transformers (Zhang and Sennrich, 2019). The re-centering seems to contribute little, since the following linear layer can absorb a mean, while the re-scaling is what stabilizes training. Both are invariant to rescaling of the input vector; LayerNorm is also invariant to adding a constant to all features, which RMSNorm is not. A frequent follow-up asks why normalization is computed in float32 even in bfloat16 training: the sum of squares over thousands of features loses precision in bfloat16 (Chapter 6).
+
+**Q6 (depth). "Pre-norm or post-norm Transformer blocks: what is the difference, and why do large models use pre-norm?"** Post-norm, as in the original Transformer, computes $x_{\ell+1}=\mathrm{LN}(x_\ell+F(x_\ell))$; pre-norm computes $x_{\ell+1}=x_\ell+F(\mathrm{LN}(x_\ell))$. In pre-norm the residual stream is an unnormalized sum of the block outputs, so there is an identity path from the loss to every layer and gradients at initialization are well behaved for any depth. Post-norm passes every gradient through a chain of normalizations, and its gradients near the output are larger, so it needs learning-rate warmup and becomes unstable at depth (Xiong et al., 2020, derive this for full Transformer layers; the laboratory's toy stack of 48 linear residual sublayers shows only that gradients reach the first layer under both arrangements and does not reproduce the output-layer effect). Pre-norm has its own drawback: the residual stream grows with depth, so later layers contribute relatively less ("representation collapse" of late layers is debated), which is why GPT-2 scales residual-output projections by $1/\sqrt{2L}$ at initialization and why some recent models add a normalization after each sublayer as well (sandwich or "peri-norm" variants). Post-norm models, when they can be trained, sometimes reach slightly better final quality.
+
+**Q7 (depth). "Why do some ReLU units die, and how do you detect and prevent it?"** A ReLU unit whose pre-activation is negative for every input outputs zero and receives zero gradient, so it never recovers. Units die when a large update, typically from a high learning rate or a large negative bias update, pushes their weights into a region where they are inactive on the whole data distribution. Detect it by logging the fraction of units that are never active over a large batch, per layer. Prevention: smaller learning rates or warmup, careful initialization, normalization layers before the activation, and activations that do not have a zero-gradient region, such as leaky ReLU, ELU, GELU, or SiLU. GELU and SiLU, $x\Phi(x)$ and $x\sigma(x)$, are smooth, non-monotonic near zero, and standard in Transformers, where the gated variants (SwiGLU) perform best (Q8).
+
+**Q8 (math). "SwiGLU uses three weight matrices instead of two. How do you keep the parameter count equal to a standard MLP with hidden size $4d$?"** A standard MLP has two matrices of size $d\times4d$, so $8d^2$ parameters. SwiGLU computes $W_2(\mathrm{SiLU}(W_1x)\odot W_3x)$ with $W_1,W_3\in\mathbb{R}^{h\times d}$ and $W_2\in\mathbb{R}^{d\times h}$, so $3dh$ parameters. Setting $3dh=8d^2$ gives $h=8d/3$, about $2.67d$, which is then rounded to a multiple of 64 or 256 for efficient matrix multiplication; LLaMA-style models use this rule. The gating multiplies two linear projections elementwise, which lets the block compute products of features and has been found empirically to improve quality per parameter (Shazeer, 2020). Compute per token scales with the parameter count, so the matched configuration is also matched in FLOPs.
+
+**Q9 (math). "What does label smoothing do to the optimal logits?"** With smoothing $\epsilon$ and $K$ classes, the target is $q=(1-\epsilon)y+\epsilon/K$. The cross-entropy $-\sum_kq_k\log p_k$ is minimized over $p$ at $p=q$, so the optimal predicted probability of the correct class is $1-\epsilon+\epsilon/K$ and every other class gets $\epsilon/K$. The optimal logit gap between the correct class and any other is therefore $\log((1-\epsilon+\epsilon/K)/(\epsilon/K))$, finite, whereas without smoothing it is infinite. For $\epsilon=0.1$ and $K=1000$ the gap is about $9.1$. Label smoothing thus prevents logits from growing without bound, improves calibration in many cases, and was used in the original Transformer. Its known side effect is that it pulls representations of examples of the same class into tighter clusters and erases information about similarities between classes, which can hurt knowledge distillation from the smoothed model (Müller et al., 2019).
+
+**Q10 (math). "Why can depth be exponentially more efficient than width?"** Composition multiplies the number of linear pieces. The "tent" map $t(x)=2\min(x,1-x)$ on $[0,1]$ can be written with two ReLUs, and composing it $k$ times gives a sawtooth with $2^k$ linear pieces from $O(k)$ units in $k$ layers. A one-hidden-layer ReLU network with $m$ units on the real line is piecewise linear with at most $m+1$ pieces, so representing the same sawtooth needs about $2^k$ units. Telgarsky (2016) turned this into a separation theorem: there are functions computable by networks of depth $O(k^3)$ and polynomial size that require exponential width to approximate with depth $O(k)$. Universal approximation theorems guarantee that one hidden layer suffices in principle, but say nothing about how many units are needed; the separation results are the formal reason depth helps for compositional functions.
+
+**Q11 (breadth). "Why tie the input embedding and output projection weights in a language model?"** The input embedding maps a token to a $d$-dimensional vector and the output layer maps a $d$-dimensional state to vocabulary logits; both are $V\times d$ matrices, so tying uses one matrix for both (Press and Wolf, 2017). For a model with $V=50{,}000$ and $d=768$, each matrix has 38 million parameters, a large fraction of a small model, so tying saves memory and acts as a regularizer, and it often improves perplexity for small models. Large models often untie them, because the cost is a small fraction of their parameters and separate matrices give more flexibility: the input embedding should represent what a token means, while the output layer should score which token comes next, and these need not coincide. With tying, the scale of initialization and the output logit scale must be handled carefully, since the same matrix serves inputs that are normalized and outputs that are not.
+
+**Q12 (breadth). "What is mixup, and why does it work?"** Mixup trains on convex combinations of pairs of examples and their labels: $\tilde x=\lambda x_i+(1-\lambda)x_j$, $\tilde y=\lambda y_i+(1-\lambda)y_j$, with $\lambda\sim\mathrm{Beta}(\alpha,\alpha)$. It encourages the model to behave linearly between training examples, which acts as a data-dependent regularizer, smooths decision boundaries, and improves calibration and robustness to label noise. CutMix pastes a patch of one image into another and mixes labels by area, which preserves local image statistics better. Mixup makes the training loss harder to minimize, so training accuracy measured on mixed examples is lower and should not be compared with the unmixed case. It is less useful for tasks in which interpolations of inputs are meaningless, such as many discrete sequence tasks, although embedding-level mixing exists.
+
+```python
+# Checks for the interview answers of this section.
+import numpy as np, torch
+torch.manual_seed(0)
+
+# Q1: initial loss of a K-class classifier with small logits is ln K; large init inflates it.
+for K in (10, 1000, 50_000):
+    print(f"Q1 ln K for K={K}: {np.log(K):.3f}")
+x = torch.randn(4096, 256); y = torch.randint(0, 10, (4096,))
+for std in (0.01, 1.0):
+    head = torch.nn.Linear(256, 10); torch.nn.init.normal_(head.weight, std=std); torch.nn.init.zeros_(head.bias)
+    print(f"Q1 head std {std}: initial loss {torch.nn.functional.cross_entropy(head(x), y).item():.3f}")
+
+# Q2: activation variance through 30 tanh layers, Xavier vs too small vs too large.
+for scale in (0.5, 1.0, 2.0):
+    h = torch.randn(2000, 512)
+    for _ in range(30):
+        W = torch.randn(512, 512) * scale * np.sqrt(2 / (512 + 512)); h = torch.tanh(h @ W)
+    print(f"Q2 Xavier x {scale}: activation std after 30 tanh layers {h.std().item():.3f}")
+
+# Q3: inverted dropout preserves the mean; it changes the variance.
+a = torch.randn(1_000_000) + 1.0; drop = torch.nn.Dropout(0.3).train()
+d = drop(a); print("Q3 mean before/after dropout:", round(a.mean().item(), 3), round(d.mean().item(), 3), " var before/after:", round(a.var().item(), 3), round(d.var().item(), 3))
+
+# Q4: BatchNorm running stats never updated -> eval output differs from train output.
+bn = torch.nn.BatchNorm1d(4); data = torch.randn(512, 4) * 5 + 3
+bn.eval(); out_eval_untrained = bn(data)
+bn.train(); out_train = bn(data); bn.eval()
+for _ in range(200): bn.train(); bn(data); bn.eval()
+out_eval = bn(data)
+print("Q4 mean |out| eval before stats update, train mode, eval after:", round(out_eval_untrained.abs().mean().item(), 3), round(out_train.abs().mean().item(), 3), round(out_eval.abs().mean().item(), 3))
+
+# Q5: RMSNorm equals LayerNorm on zero-mean inputs; LayerNorm is shift-invariant, RMSNorm is not.
+v = torch.randn(8, 64); vz = v - v.mean(-1, keepdim=True)
+ln = lambda t: torch.nn.functional.layer_norm(t, (64,), eps=1e-6); rms = lambda t: t / torch.sqrt((t ** 2).mean(-1, keepdim=True) + 1e-6)
+print("Q5 RMSNorm vs LayerNorm on centred input:", (rms(vz) - ln(vz)).abs().max().item(), " LN shift change:", (ln(v + 3) - ln(v)).abs().max().item(), " RMS shift change:", round((rms(v + 3) - rms(v)).abs().max().item(), 3))
+
+# Q6: gradient norm reaching the first layer at init, pre-norm vs post-norm, depth 48.
+def first_layer_grad(pre, L=48, d=128):
+    torch.manual_seed(1); layers = [torch.nn.Linear(d, d) for _ in range(L)]; norms = [torch.nn.LayerNorm(d) for _ in range(L)]
+    x = torch.randn(64, d); h = x
+    for lin, nrm in zip(layers, norms):
+        h = h + lin(nrm(h)) if pre else nrm(h + lin(h))
+    target = torch.randn(64, d, generator=torch.Generator().manual_seed(2)); ((h - target) ** 2).mean().backward(); return layers[0].weight.grad.norm().item(), layers[-1].weight.grad.norm().item()
+print("Q6 (first, last) layer grad norms, pre-norm:", [round(g, 4) for g in first_layer_grad(True)], " post-norm:", [round(g, 4) for g in first_layer_grad(False)])
+
+# Q8: SwiGLU hidden size for equal parameters.
+dm = 4096; h8 = 8 * dm / 3; print("Q8 h = 8d/3 =", round(h8, 1), " params MLP vs SwiGLU:", 8 * dm * dm, 3 * dm * round(h8))
+
+# Q9: label-smoothing optimum gives a finite logit gap.
+eps, K = 0.1, 1000; print("Q9 optimal logit gap:", round(np.log((1 - eps + eps / K) / (eps / K)), 3))
+z = torch.zeros(K, requires_grad=True); opt = torch.optim.Adam([z], lr=0.05); target = torch.tensor([0])
+for _ in range(6000): opt.zero_grad(); torch.nn.functional.cross_entropy(z[None], target, label_smoothing=eps).backward(); opt.step()
+print("Q9 learned gap:", round((z[0] - z[1]).item(), 3))
+
+# Q10: k-fold composition of the tent map has 2^k linear pieces.
+xs = np.linspace(0, 1, 200_001); t = xs.copy()
+for k in range(1, 7):
+    t = 2 * np.minimum(t, 1 - t); slopes = np.sign(np.diff(t)); pieces = 1 + np.sum(slopes[1:] != slopes[:-1])
+    print(f"Q10 k={k}: {pieces} linear pieces")
+```
+
+
+### Worked chains on signal propagation and normalisation
+
+**Q13 (math). "What does 'edge of chaos' mean for initialisation, and how does it relate to He initialisation?"** In a wide random network the correlation between two inputs' pre-activations evolves by a deterministic map with fixed point $c=1$; its slope there, $\chi_1=\sigma_w^2\mathbb{E}[\phi'(\sqrt{q^*}u)^2]$, is also the per-layer growth factor of squared gradient norms. $\chi_1<1$ makes all inputs collapse together and gradients vanish (order); $\chi_1>1$ decorrelates nearby inputs and makes gradients explode (chaos); $\chi_1=1$ propagates both over a depth scale that diverges. For ReLU with no bias, $\chi_1=\sigma_w^2/2$, so criticality is He initialisation. The follow-up is "so is He initialisation enough for a 200-layer plain ReLU net?": no, because ReLU correlations still drift to one polynomially (in the laboratory $1-c$ is 0.002 after 200 layers) and the Jacobian loses about half its rank; residual connections or normalisation are still needed.
+
+**Q14 (depth). "Two initialisations give the same gradient norm at layer 1. Why might one still train much faster?"** Equal norms mean equal mean squared singular values of the input–output Jacobian, not equal conditioning. A product of random Gaussian layers spreads its singular values over many orders of magnitude even at criticality (median $10^{-5}$ against a maximum of 7.5 for critical tanh at depth 32 in the laboratory), so most input directions receive almost no gradient. Orthogonal weights with tanh at criticality keep every singular value near one (0.74 to 0.86), which is dynamical isometry and trains very deep plain networks faster (Pennington et al., 2017). ReLU cannot reach it, because each layer's 0–1 derivative mask removes half the directions.
+
+**Q15 (math). "Why does the best learning rate shrink as you widen a model, and what does μP change?"** Adam's update has per-entry size $\eta$ and is aligned with the layer's input, so a hidden layer of fan-in $n$ changes its output by $\Theta(\eta n)$, while its initial output is $\Theta(1)$: a fixed $\eta$ changes features more as width grows. μP scales hidden-layer Adam learning rates by $1/\mathrm{fan\_in}$ and shrinks the output layer by an extra $1/\mathrm{width}$, so features move by $\Theta(1)$ at every width and the optimum learning rate transfers. In the laboratory one SP step moves hidden features by 0.04 at width 64 and 1.23 at width 4,096; under μP by 0.017 at both. The limits worth naming: width transfer does not cover depth or training-duration transfer without further rules, and it is a statement about the infinite-width limit checked empirically at finite width.
+
+**Q16 (depth). "Does weight decay regularise a layer that is followed by LayerNorm?"** It cannot change the function computed by that layer's weights, since the loss is invariant to their scale. It controls their norm, and the gradient of a scale-invariant weight shrinks like $1/\Vert w\Vert$, so it controls the effective learning rate $\eta/\Vert w\Vert^2$. At equilibrium the rotation per step is $\sqrt{2\eta\lambda}$ for SGD and $\sqrt{2\eta\lambda(1-\beta_1)/(1+\beta_1)}$ for AdamW (Kosson et al., 2023), both checked to three digits in the laboratory. The practical consequences: tune $\eta$ and $\lambda$ together through their product; expect a late reduction of $\lambda$ to act like a learning-rate decay; and remember that weights feeding a bilinear form (queries and keys) are *not* scale-invariant, so decay there is a real constraint on attention temperature.
+
+**Q17 (depth). "Pre-norm trains stably, so why have 2024–2025 papers proposed alternatives?"** Pre-norm adds normalised-size updates to an unnormalised stream, so the stream grows with depth and block $l$'s relative contribution falls like $1/\sqrt l$; measured deep layers of pre-norm language models contribute little and can often be pruned. Proposed fixes: scale each block's normalised input by $1/\sqrt l$ (LayerNorm scaling, Sun et al., 2025), use post-norm in early and pre-norm in later layers (Mix-LN), or normalise sublayer outputs as well as inputs (peri-norm, as in Gemma 2 and 3; OLMo 2 normalises outputs only), which bounds every update and keeps one sublayer from injecting a massive activation. Each is reported to help at up to a few billion parameters; none is established at frontier scale, and a good answer proposes the ablation that would show it (equal-compute runs at two depths, with per-layer contribution measured by removal).
+
+**Q18 (math). "Characterise all permutation-equivariant linear maps on sets of $n$ vectors."** Entrywise, $LP=PL$ for all permutations forces $L_{\pi(i)\pi(j)}=L_{ij}$, so all diagonal blocks are one matrix $A$ and all off-diagonal blocks are one matrix $B$: $L=I\otimes A+\mathbf 1\mathbf 1^\top\otimes B$, two free blocks whatever $n$ is. This is the Deep Sets layer; stacking it with pointwise nonlinearities and ending with sum pooling gives invariant networks, with the caveat (Wagstaff et al., 2019) that continuous sum decompositions need a latent dimension at least the set size.
+
+## Exercises
+
+**Exercise 13.1.** A network has layers $1024\to4096\to1024$ with biases. How many parameters does it have, and how many forward FLOPs for a batch of 32?
+
+*Solution.* $1024\cdot4096+4096+4096\cdot1024+1024=8{,}393{,}728$ parameters. Forward FLOPs about $2\cdot32\cdot(1024\cdot4096\cdot2)\approx5.4\times10^8$.
+
+**Exercise 13.2.** Derive the variance-preserving initialization for tanh networks near zero and explain why it is the Xavier forward condition.
+
+*Solution.* Near zero, $\tanh z\approx z$, so $\mathbb{E}[h^2]\approx\mathrm{Var}(z)$ and preserving variance requires $n_{\text{in}}\sigma_W^2=1$, the forward half of the Xavier compromise.
+
+**Exercise 13.3.** Show that a ReLU network with one hidden layer of $m$ units has at most $m+1$ linear pieces on the real line.
+
+*Solution.* Each unit $\max(0,w_ix+b_i)$ changes slope only at $x=-b_i/w_i$; a sum of $m$ such units plus an affine term changes slope at most at $m$ points, giving at most $m+1$ pieces.
+
+**Exercise 13.4.** What happens if a model with BatchNorm is evaluated in training mode with batch size 1?
+
+*Solution.* Each feature's batch mean equals its value, so the normalized value is $0/\sqrt{0+\epsilon}=0$ and the output is the constant $\beta$ for every input. In training mode PyTorch raises an error for batch size 1 in `BatchNorm1d` on 2D inputs for this reason.
+
+**Exercise 13.5.** A residual network has 96 blocks, each adding unit-variance output to the stream at initialization. By what factor has the stream's standard deviation grown at the end, and what branch scaling restores order-one variance?
+
+*Solution.* Variance grows from 1 to about 97, standard deviation by about 9.8. Scaling each branch by $1/\sqrt{96}$ (or zero-initializing branch outputs) keeps it near 1.
+
+
+**Exercise 13.6.** For a ReLU network with $\sigma_b=0$, write the length map and find $\chi_1$. For which $\sigma_w$ is the network critical, and what happens to activations otherwise?
+
+*Solution.* $q^l=\frac{\sigma_w^2}{2}q^{l-1}$ and $\chi_1=\sigma_w^2/2$. Criticality is $\sigma_w^2=2$; for $\sigma_w^2<2$ activations and gradients shrink by $\sigma_w^2/2$ per layer, for $\sigma_w^2>2$ they grow by that factor.
+
+**Exercise 13.7.** Show that a scale-invariant loss has gradient orthogonal to the weights and that $\nabla L(\alpha w)=\nabla L(w)/\alpha$.
+
+*Solution.* Differentiate $L(\alpha w)=L(w)$ with respect to $\alpha$ at $\alpha=1$: $w^\top\nabla L(w)=0$. Differentiate with respect to $w$: $\alpha\nabla L(\alpha w)=\nabla L(w)$.
+
+**Exercise 13.8.** A LayerNorm-preceded weight matrix with $C=4096\cdot4096$ entries is trained with AdamW at $\eta=3\times10^{-4}$, $\lambda=0.1$, $\beta_1=0.9$. Estimate its equilibrium Frobenius norm and its rotation per step.
+
+*Solution.* $\Vert w\Vert_\star=\sqrt{\eta C/(2\lambda)}=\sqrt{3\times10^{-4}\cdot1.68\times10^{7}/0.2}\approx159$; rotation $\sqrt{2\eta\lambda\cdot0.1/1.9}=\sqrt{6\times10^{-5}\cdot0.0526}\approx1.8\times10^{-3}$ radians per step.
+
+**Exercise 13.9.** Under SP with Adam, a model trains well at width 512 with $\eta=10^{-3}$. Using the coherence argument, what hidden-layer learning rate would you try at width 4,096?
+
+*Solution.* Feature updates scale like $\eta n$, so keep $\eta n$ fixed: $10^{-3}\cdot512/4096\approx1.25\times10^{-4}$ for hidden layers, with the output layer scaled as in μP; then confirm with a short sweep around that value.
+
+**Exercise 13.10.** DeepNet sets $\alpha=(2M)^{1/4}$ for an $M$-layer decoder. What is $\alpha$ for 1,000 layers, and what does it do?
+
+*Solution.* $(2000)^{1/4}\approx6.7$. The residual is up-weighted relative to the branch inside each post-norm, so each layer's normalised output is dominated by its input and one optimisation step changes the model's output by an amount bounded independently of depth.
+
+## Fundamentals and follow-up
+
+### Residual blocks and gradient flow
+
+**Fundamentals.** A scalar residual block computes $y=x+f(x)$ with $f(x)=2x$. Find $dy/dx$.
+
+**Follow-up.** Two scalar residual blocks are composed. At the evaluated inputs, their branch derivatives are $-1$ and $0.2$. Compute the full derivative and interpret the result.
+
+### Worked solutions
+
+**Fundamentals.** The direct copy contributes 1 and the learned branch contributes 2, so the derivative is 3. Equivalently, $y=3x$.
+
+**Follow-up.** Each block derivative is one plus its branch derivative. The chain rule gives $(1+0.2)(1-1)=0$. The direct path furnishes an identity term inside each block. A branch derivative can still cancel that term at a particular input.
+
+## Further reading
+
+Current course PDFs (verified 1 November 2026): [MIT Deep Learning (Fall 2026)](source:C02). The source guide distinguishes posted course PDFs from executable-only lectures and current web notes.
+
+*Understanding Deep Learning*, chapters 3 to 7 and 11 ([B01](source:B01)), covers shallow and deep networks, initialization, and residual networks with clear figures; *Dive into Deep Learning* ([B02](source:B02)) implements MLPs, dropout, and normalization; the MIT 6.7960 lectures on approximation theory and training ([B03](source:B03)) give a modern perspective. The CS229 neural-network notes and MIT 6.867 lecture 11 ([M11](source:M11)) provide classical context. Primary sources: Glorot and Bengio (2010); He et al., "Delving deep into rectifiers" (2015) and "Deep residual learning" (2016); Ioffe and Szegedy (2015); Santurkar et al. (2018); Ba, Kiros, and Hinton (2016); Zhang and Sennrich (2019); Srivastava et al. (2014) for dropout; Telgarsky (2016) for depth separation; Zaheer et al. (2017) for Deep Sets; Shazeer, "GLU variants improve Transformer" (2020). For the theory sections: Poole et al., "Exponential expressivity in deep neural networks through transient chaos" (2016); Schoenholz et al., "Deep information propagation" (2017); Pennington, Schoenholz and Ganguli, "Resurrecting the sigmoid in deep learning through dynamical isometry" (2017); Roberts, Yaida and Hanin, *The Principles of Deep Learning Theory* (2022); Yang et al., "Tensor Programs V" (2022) for μP; van Laarhoven, "L2 regularization versus batch and weight normalization" (2017); Arora, Li and Lyu, "Theoretical analysis of auto rate-tuning by batch normalization" (2019); Kosson, Messmer and Jaggi, "Rotational equilibrium" (2023); Xiong et al., "On layer normalization in the Transformer architecture" (2020); Wang et al., "DeepNet" (2022); Sun et al., "The curse of depth in large language models" (2025); Li, Yin and Liu, "Mix-LN" (2024); Kim et al., "Peri-LN" (2025); Sun et al., "Massive activations in large language models" (2024); Zhu et al., "Transformers without normalization" (2025); Loshchilov et al., "nGPT" (2024); Wagstaff et al., "On the limitations of representing functions on sets" (2019).

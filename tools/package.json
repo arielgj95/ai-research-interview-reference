@@ -1,0 +1,11 @@
+{
+  "name": "markdown-math-check",
+  "private": true,
+  "description": "Validates Markdown math with the MathJax version and settings that GitHub uses",
+  "dependencies": {
+    "@vscode/markdown-it-katex": "1.1.2",
+    "katex": "0.16.22",
+    "markdown-it": "14.1.0",
+    "mathjax-full": "3.2.0"
+  }
+}

@@ -1,0 +1,184 @@
+[
+  {
+    "file": "chapters/105-coding-interview-method.md",
+    "python_code_sha256": "c96632e5f89b674da8b355b741d31d37e23d5b1c2eceabad9c7e4ce18bebda61",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/106-python-for-algorithmic-interviews.md",
+    "python_code_sha256": "d292e81e6e54154b596c05b5ba19d4686b7ac370d402ee82ff7b5a32506ff273",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/107-oop-patterns-object-oriented-design.md",
+    "python_code_sha256": "ac1c5e352e98ea0896578dc54355a5a4e963b2be5ba80097959a6fd57acef605",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/108-analysis-recurrences-correctness.md",
+    "python_code_sha256": "d475061747504fb48b770d6012af5d73fd78aa0fd6092b6229693848e23b7c14",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/109-discrete-math-number-theory.md",
+    "python_code_sha256": "87f9ce4a93e276ce0f81bca84ec4daef48aa495fba284b28aa1c4fb5205a9964",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/110-testing-debugging-code-review.md",
+    "python_code_sha256": "c45357cf6107b6b8ffb41057132b9d172ec994c016d2110efab326b8bb377552",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/111-arrays-hashing-two-pointers-windows.md",
+    "python_code_sha256": "ad6439e829aac211c9ff191b35598ad71d2367ed8ba2bc7e40611ab63882340d",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/112-linked-lists-stacks-queues-monotonic.md",
+    "python_code_sha256": "16933584563f14f390b95be80344eba35ea10dfa83cc80ad9a0e1f9ca2c86947",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/113-binary-search-sorting-selection-intervals.md",
+    "python_code_sha256": "a3f4cae7b473fbd8c2a8a22f34db78124864b68cfcc905b6cc3d1703ad538458",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/114-trees-bsts-traversals-tree-dp.md",
+    "python_code_sha256": "b24d27214879b8911830736bc2c30d11ad1189aa11f8723013c0f092e8ec8107",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/115-heaps-priority-queues-topk-streaming.md",
+    "python_code_sha256": "519078bae6a6c85b7948537067fb7a0d187938fab42a5690cbda5ef2fbb8785c",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/116-graphs-traversal-topological-shortest-paths.md",
+    "python_code_sha256": "982dedd1ad6dcb77335fe1347bd4c53815f53697d6d1932fe7451c487258e2de",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/117-union-find-mst-connectivity.md",
+    "python_code_sha256": "bd75c875269aa364df3254316fc3d40b1186a820857eabaa4fbe23d1e275afbf",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/118-backtracking-constraint-search.md",
+    "python_code_sha256": "431c07d60ef41d4a6b330def923ceab834f042a32847bbfbe2872ba29cc7d7e6",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/119-dynamic-programming-foundations.md",
+    "python_code_sha256": "d1cec68fc05f3abd993d92a0ed8cc2ffa4ba05a99bc0476b3ece09c2bd039229",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/120-dynamic-programming-advanced.md",
+    "python_code_sha256": "a289e83212e00f2a2f265afd36fd1e5c21f5cb3762c81c37c6d480f941541bf3",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/121-greedy-exchange-arguments.md",
+    "python_code_sha256": "d0a44b1668617392d0740462cf2ca9891bdc5004aad223a297582aa2de19d6c9",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/122-tries-string-algorithms.md",
+    "python_code_sha256": "96ad5cc18d58aa79a1c06eac00dc206980b5557761a24ae0e85dfe9cda29e95a",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/123-bit-manipulation.md",
+    "python_code_sha256": "bbf64d3bffb6847324948605c365b5362f64c8c438ca9e0a66f3c068f054cbdd",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/124-ordered-structures-range-queries.md",
+    "python_code_sha256": "ae1f7b61508e9ac0e7044a6ceb839b4aa41b9b9a89692bc76aad16d68e3489e9",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/125-advanced-trees-graphs-flows.md",
+    "python_code_sha256": "4676bdfbb588ad3369cd554d6ab5f03a1484c77cf652397000266bc27f871f97",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/126-advanced-strings-geometry.md",
+    "python_code_sha256": "010153887b22e51d16a97febf19b0e443c922924f786678f25cbc34ed2a5b125",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/127-randomized-streaming-concurrency-complexity.md",
+    "python_code_sha256": "176c6b5a25ad6b11f7e408b96ea42b58881561551b88874b2636e091bbaae5f4",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/128-recognition-drills-practice-bank.md",
+    "python_code_sha256": "9a625c451aff972b6c4d1f01d17cc7916024270a916ce4c71ecaf7f92daae42a",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/129-company-coding-mocks.md",
+    "python_code_sha256": "2eed65c019e00f2c7f4854a11dd3b99462b3007e2d1a92a96d202df56b6b6e52",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/147-coding-problem-bank-by-pattern.md",
+    "python_code_sha256": "bb37a62b01d4536ebbd12a6fb68dff0d62f82402aec853b9b9b1417a53fe5d66",
+    "execution": {
+      "status": "pass"
+    }
+  }
+]

@@ -1,0 +1,686 @@
+[
+ {
+  "id": "D01",
+  "title": "Machine Learning Systems, Volume I: Introduction to Machine Learning Systems",
+  "authors": "Vijay Janapa Reddi",
+  "source_page": "https://mlsysbook.ai/vol1/",
+  "license": "CC BY-NC-ND 4.0 (MIT Press open edition)",
+  "verified_on": "2026-11-03",
+  "documents": [
+   {
+    "title": "Volume I (v0.8.0)",
+    "url": "https://github.com/harvard-edge/cs249r_book/releases/download/vol1-v0.8.0/Machine-Learning-Systems-Vol1.pdf",
+    "version": "v0.8.0, released 24 October 2026",
+    "authors": "Vijay Janapa Reddi",
+    "license": "CC BY-NC-ND 4.0 (MIT Press open edition)",
+    "file": "output/pdf/source-cache/sd-current/4b1e3ae180f58ff8783776a7e60cc1ac4bfa26a21c9f1281f83d0e051fe6ebef.pdf",
+    "sha256": "4b1e3ae180f58ff8783776a7e60cc1ac4bfa26a21c9f1281f83d0e051fe6ebef",
+    "pages": 1493,
+    "bytes": 14277370,
+    "retrieved_on": "2026-11-03"
+   }
+  ],
+  "refresh_note": ""
+ },
+ {
+  "id": "D02",
+  "title": "Machine Learning Systems, Volume II: Scaling Machine Learning Systems (preview)",
+  "authors": "Vijay Janapa Reddi",
+  "source_page": "https://mlsysbook.ai/vol2/",
+  "license": "CC BY-NC-ND 4.0 (MIT Press open edition)",
+  "verified_on": "2026-11-03",
+  "documents": [
+   {
+    "title": "Volume II (v0.3.0 preview)",
+    "url": "https://github.com/harvard-edge/cs249r_book/releases/download/vol2-v0.3.0/Machine-Learning-Systems-Vol2.pdf",
+    "version": "v0.3.0 preview, released 24 October 2026",
+    "authors": "Vijay Janapa Reddi",
+    "license": "CC BY-NC-ND 4.0 (MIT Press open edition)",
+    "file": "output/pdf/source-cache/sd-current/9cc1dc1935ee4169605fe8653781c24119a0b6b64fe54d4f91982ba6183df66a.pdf",
+    "sha256": "9cc1dc1935ee4169605fe8653781c24119a0b6b64fe54d4f91982ba6183df66a",
+    "pages": 1686,
+    "bytes": 17972283,
+    "retrieved_on": "2026-11-03"
+   }
+  ],
+  "refresh_note": "Preview edition; chapters may change before publication."
+ },
+ {
+  "id": "D03",
+  "title": "StaffML: machine-learning systems interview preparation (paper)",
+  "authors": "Vijay Janapa Reddi and contributors",
+  "source_page": "https://mlsysbook.ai/staffml/",
+  "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+  "verified_on": "2026-11-03",
+  "documents": [
+   {
+    "title": "StaffML paper",
+    "url": "https://mlsysbook.ai/staffml/downloads/StaffML-Paper.pdf",
+    "version": "downloaded 3 November 2026 (StaffML vault v0.1.3, 28 October 2026)",
+    "authors": "Vijay Janapa Reddi and contributors",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/8af8f2018e244cf1b54239fc18c0ede1793361473e363d21664952b1b60d59d4.pdf",
+    "sha256": "8af8f2018e244cf1b54239fc18c0ede1793361473e363d21664952b1b60d59d4",
+    "pages": 36,
+    "bytes": 750087,
+    "retrieved_on": "2026-11-03"
+   }
+  ],
+  "refresh_note": ""
+ },
+ {
+  "id": "D04",
+  "title": "CMU 10-414/714 Deep Learning Systems: Algorithms and Implementation, Fall 2026 slides",
+  "authors": "Zico Kolter, Tianqi Chen and course staff",
+  "source_page": "https://dlsyscourse.org/lectures/",
+  "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+  "verified_on": "2026-11-03",
+  "documents": [
+   {
+    "title": "11 hardware acceleration",
+    "url": "https://dlsyscourse.org/slides/11-hardware-acceleration.pdf",
+    "version": "Fall 2026 (slides posted by 3 November 2026)",
+    "authors": "Zico Kolter, Tianqi Chen and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/ffab93634a0483aaebb952df94e56a0fa4fccfaff00029585780d71f43ba1a02.pdf",
+    "sha256": "ffab93634a0483aaebb952df94e56a0fa4fccfaff00029585780d71f43ba1a02",
+    "pages": 21,
+    "bytes": 476510,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "12 gpu acceleration",
+    "url": "https://dlsyscourse.org/slides/12-gpu-acceleration.pdf",
+    "version": "Fall 2026 (slides posted by 3 November 2026)",
+    "authors": "Zico Kolter, Tianqi Chen and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/60d94d7b7271d96e73ae45e125f25bde26bcb1005730cdd5d3f98f10463a8b75.pdf",
+    "sha256": "60d94d7b7271d96e73ae45e125f25bde26bcb1005730cdd5d3f98f10463a8b75",
+    "pages": 20,
+    "bytes": 420525,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "2 softmax regression",
+    "url": "https://dlsyscourse.org/slides/2-softmax_regression.pdf",
+    "version": "Fall 2026 (slides posted by 3 November 2026)",
+    "authors": "Zico Kolter, Tianqi Chen and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/23ba691c82f440b6247d847a4e9cc33665dcadb5f906563b0549edfc96fe47a9.pdf",
+    "sha256": "23ba691c82f440b6247d847a4e9cc33665dcadb5f906563b0549edfc96fe47a9",
+    "pages": 26,
+    "bytes": 1891722,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "4 automatic differentiation",
+    "url": "https://dlsyscourse.org/slides/4-automatic-differentiation.pdf",
+    "version": "Fall 2026 (slides posted by 3 November 2026)",
+    "authors": "Zico Kolter, Tianqi Chen and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/39e7827341e54b496c0c979468092658e4f63cc3ab003040b91c5d7f4659883a.pdf",
+    "sha256": "39e7827341e54b496c0c979468092658e4f63cc3ab003040b91c5d7f4659883a",
+    "pages": 25,
+    "bytes": 765542,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "7 nn framework",
+    "url": "https://dlsyscourse.org/slides/7-nn-framework.pdf",
+    "version": "Fall 2026 (slides posted by 3 November 2026)",
+    "authors": "Zico Kolter, Tianqi Chen and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/2338d219569e80e4ec7676735e0b36c97a5bfdf29b49021605e444c77743aec3.pdf",
+    "sha256": "2338d219569e80e4ec7676735e0b36c97a5bfdf29b49021605e444c77743aec3",
+    "pages": 24,
+    "bytes": 960145,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "ConvNets",
+    "url": "https://dlsyscourse.org/slides/ConvNets.pdf",
+    "version": "Fall 2026 (slides posted by 3 November 2026)",
+    "authors": "Zico Kolter, Tianqi Chen and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/f03476b7804f6c4f6ed8315a24d46b72acfbd659ccd027a06a990fd1020c8aaa.pdf",
+    "sha256": "f03476b7804f6c4f6ed8315a24d46b72acfbd659ccd027a06a990fd1020c8aaa",
+    "pages": 28,
+    "bytes": 2717070,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "fc init opt",
+    "url": "https://dlsyscourse.org/slides/fc_init_opt.pdf",
+    "version": "Fall 2026 (slides posted by 3 November 2026)",
+    "authors": "Zico Kolter, Tianqi Chen and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/1566b7508f0b1fb10e31aca542778ac811b4971b13493af86e782970424178a9.pdf",
+    "sha256": "1566b7508f0b1fb10e31aca542778ac811b4971b13493af86e782970424178a9",
+    "pages": 25,
+    "bytes": 2316785,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "intro",
+    "url": "https://dlsyscourse.org/slides/intro.pdf",
+    "version": "Fall 2026 (slides posted by 3 November 2026)",
+    "authors": "Zico Kolter, Tianqi Chen and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/ea729050065f416c8c3c9c6c844c671b0afb43c83387015d0f325f73dad2c10b.pdf",
+    "sha256": "ea729050065f416c8c3c9c6c844c671b0afb43c83387015d0f325f73dad2c10b",
+    "pages": 35,
+    "bytes": 1983907,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "manual neural nets",
+    "url": "https://dlsyscourse.org/slides/manual_neural_nets.pdf",
+    "version": "Fall 2026 (slides posted by 3 November 2026)",
+    "authors": "Zico Kolter, Tianqi Chen and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/9c1bc0af081d0e98f0a837d7e1dc5ef8bb5baeb035d1eb9a98aea014dd8349c6.pdf",
+    "sha256": "9c1bc0af081d0e98f0a837d7e1dc5ef8bb5baeb035d1eb9a98aea014dd8349c6",
+    "pages": 22,
+    "bytes": 1553326,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "norm reg",
+    "url": "https://dlsyscourse.org/slides/norm_reg.pdf",
+    "version": "Fall 2026 (slides posted by 3 November 2026)",
+    "authors": "Zico Kolter, Tianqi Chen and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/516e3edbdee9a4383268f0a5e5a323ff36c47cd12f4c5d7306a807c36baf6886.pdf",
+    "sha256": "516e3edbdee9a4383268f0a5e5a323ff36c47cd12f4c5d7306a807c36baf6886",
+    "pages": 36,
+    "bytes": 2344884,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "rnns",
+    "url": "https://dlsyscourse.org/slides/rnns.pdf",
+    "version": "Fall 2026 (slides posted by 3 November 2026)",
+    "authors": "Zico Kolter, Tianqi Chen and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/ef9df46568ea19ff14c3b84aacbb7d56087125eb50db1041b56e81a030d1a0e3.pdf",
+    "sha256": "ef9df46568ea19ff14c3b84aacbb7d56087125eb50db1041b56e81a030d1a0e3",
+    "pages": 23,
+    "bytes": 2115494,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "transformer implementation",
+    "url": "https://dlsyscourse.org/slides/transformer_implementation.pdf",
+    "version": "Fall 2026 (slides posted by 3 November 2026)",
+    "authors": "Zico Kolter, Tianqi Chen and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/b113b6c25f4bcb47020fd394151d8d6c1ba75fda5a4149d7b3b4387b39ea7cd0.pdf",
+    "sha256": "b113b6c25f4bcb47020fd394151d8d6c1ba75fda5a4149d7b3b4387b39ea7cd0",
+    "pages": 11,
+    "bytes": 864988,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "transformers",
+    "url": "https://dlsyscourse.org/slides/transformers.pdf",
+    "version": "Fall 2026 (slides posted by 3 November 2026)",
+    "authors": "Zico Kolter, Tianqi Chen and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/7103bb2e8134ad92746fad3ddb749bda2535d278c36225b4afb9fcef1c518fb9.pdf",
+    "sha256": "7103bb2e8134ad92746fad3ddb749bda2535d278c36225b4afb9fcef1c518fb9",
+    "pages": 42,
+    "bytes": 2092593,
+    "retrieved_on": "2026-11-03"
+   }
+  ],
+  "refresh_note": "A live Fall 2026 course: only the slides posted by 3 November 2026 are included."
+ },
+ {
+  "id": "D05",
+  "title": "MIT 6.5940 TinyML and Efficient Deep Learning Computing, Fall 2024 slides",
+  "authors": "Song Han and course staff",
+  "source_page": "https://hanlab.mit.edu/courses/2024-fall-65940",
+  "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+  "verified_on": "2026-11-03",
+  "documents": [
+   {
+    "title": "Lec02 Basics",
+    "url": "https://www.dropbox.com/scl/fi/pxvvqyq2yu6mwgk79bq5x/Lec02-Basics.pdf?rlkey=tsumfkhrglic55jnjs4yu66ni&st=cmwnvuvn&dl=1",
+    "version": "Fall 2024",
+    "authors": "Song Han and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/50aedfc1d10c9280bf394a13ddfc9eb6f10fbe93755c036171127884992c9427.pdf",
+    "sha256": "50aedfc1d10c9280bf394a13ddfc9eb6f10fbe93755c036171127884992c9427",
+    "pages": 77,
+    "bytes": 18143704,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "Lec03 Pruning I",
+    "url": "https://www.dropbox.com/scl/fi/6qspcmk8qayy7mft737gh/Lec03-Pruning-I.pdf?rlkey=9jpifc92be0sitiknpbhn9ggf&st=lml94lam&dl=1",
+    "version": "Fall 2024",
+    "authors": "Song Han and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/4c6e6e1d81bb90f7dd9be3cab7fe3eba8df2eb41dfbfe209f0d7a1d59b592d22.pdf",
+    "sha256": "4c6e6e1d81bb90f7dd9be3cab7fe3eba8df2eb41dfbfe209f0d7a1d59b592d22",
+    "pages": 74,
+    "bytes": 9470876,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "Lec05 Quantization I",
+    "url": "https://www.dropbox.com/scl/fi/qc2s9opsa2mnqfithvwz1/Lec05-Quantization-I.pdf?rlkey=sizfzkdv85etnplz1nqgngeql&st=zr1y81q7&dl=1",
+    "version": "Fall 2024",
+    "authors": "Song Han and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/711f915f8ca2fac531d2db2c8d12067624fa9fbaf5a7d12c8834aab763e68664.pdf",
+    "sha256": "711f915f8ca2fac531d2db2c8d12067624fa9fbaf5a7d12c8834aab763e68664",
+    "pages": 70,
+    "bytes": 6127737,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "Lec06 Quantization II",
+    "url": "https://www.dropbox.com/scl/fi/qt970xoje5d1btek4a8cl/Lec06-Quantization-II.pdf?rlkey=lalxz5ed2hez0olwu4e4gokbj&st=f1oof15v&dl=1",
+    "version": "Fall 2024",
+    "authors": "Song Han and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/14cd7fe6a49357e24616418d1618e9908d3fbc5b41da135b6b973f4cf377ede9.pdf",
+    "sha256": "14cd7fe6a49357e24616418d1618e9908d3fbc5b41da135b6b973f4cf377ede9",
+    "pages": 82,
+    "bytes": 8494696,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "Lec09 Knowledge Distillation",
+    "url": "https://www.dropbox.com/scl/fi/fjgnue7z3mi1ynxbd0y5k/Lec09-Knowledge-Distillation.pdf?rlkey=cup1qhlpx3vx0nrs7wuwj6m0d&st=jzhogqwp&dl=1",
+    "version": "Fall 2024",
+    "authors": "Song Han and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/737f319c8715ce8ee42295d7bc97cc08772cecea5da4e3b0a04b7348b0f77135.pdf",
+    "sha256": "737f319c8715ce8ee42295d7bc97cc08772cecea5da4e3b0a04b7348b0f77135",
+    "pages": 84,
+    "bytes": 23851386,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "Lec12 Transformers and LLM",
+    "url": "https://www.dropbox.com/scl/fi/4o87goykb0aoyopps02t4/Lec12-Transformers-and-LLM.pdf?rlkey=k97sdf3ls3xxz4fgvte6px279&dl=1",
+    "version": "Fall 2024",
+    "authors": "Song Han and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/9e5067feeeec412bf77422fd382b05876f39e1703f7df87629302da54db5b2a7.pdf",
+    "sha256": "9e5067feeeec412bf77422fd382b05876f39e1703f7df87629302da54db5b2a7",
+    "pages": 90,
+    "bytes": 25245096,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "Lec13 LLM Deployment",
+    "url": "https://www.dropbox.com/scl/fi/aa5ea0hrc68cn3fh18nan/Lec13-LLM-Deployment.pdf?rlkey=gzq9yiddx4bnh14bxomtfmcoj&dl=1",
+    "version": "Fall 2024",
+    "authors": "Song Han and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/9437455458f18084c64b558d572809dc8dddb38730d5835d25cc9735eaddd93f.pdf",
+    "sha256": "9437455458f18084c64b558d572809dc8dddb38730d5835d25cc9735eaddd93f",
+    "pages": 93,
+    "bytes": 41442682,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "Lec15 Long Context LLM",
+    "url": "https://www.dropbox.com/scl/fi/aorbruqhmbu3cpqtnbuyo/Lec15-Long-Context-LLM.pdf?rlkey=i7d5urg0m4mm96wc82nx76lgs&st=nssefmxf&dl=1",
+    "version": "Fall 2024",
+    "authors": "Song Han and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/4e56a9a1422d9425f9e8478ec1288a9888c28bd19ff2591a4554341aa389d2a5.pdf",
+    "sha256": "4e56a9a1422d9425f9e8478ec1288a9888c28bd19ff2591a4554341aa389d2a5",
+    "pages": 78,
+    "bytes": 42763201,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "Lec19 Distributed Training I",
+    "url": "https://www.dropbox.com/scl/fi/85ud2gzrtyllgeqgpv9gs/Lec19-Distributed-Training-I.pdf?rlkey=80t52w3peqqf8oanpc6ojmvnf&st=jn4yxsjy&dl=1",
+    "version": "Fall 2024",
+    "authors": "Song Han and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/9acf9acb9127ed08bc797cf1090a84921c4b8fe620317182aa785c9c9a8cfbfa.pdf",
+    "sha256": "9acf9acb9127ed08bc797cf1090a84921c4b8fe620317182aa785c9c9a8cfbfa",
+    "pages": 103,
+    "bytes": 15942840,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "Lec20 Distributed Training II",
+    "url": "https://www.dropbox.com/scl/fi/c0w7j7dxduuf8ply7lzeb/Lec20-Distributed-Training-II.pdf?rlkey=ynh3yx4jf99nojklt0ki7zh0y&st=vxzkzdt4&dl=1",
+    "version": "Fall 2024",
+    "authors": "Song Han and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/bcc6a15a4bb60a17e3b054215a5d1925c8e2f03058fd0a42efbd0d5b9fedf5ad.pdf",
+    "sha256": "bcc6a15a4bb60a17e3b054215a5d1925c8e2f03058fd0a42efbd0d5b9fedf5ad",
+    "pages": 76,
+    "bytes": 11018584,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "Lec21 On Device Training And Transfer Learning",
+    "url": "https://www.dropbox.com/scl/fi/35992g5bz2sa1hxo3dmn6/Lec21-On-Device-Training-And-Transfer-Learning.pdf?rlkey=yqym2zffstfrdsui371lkvael&st=sqmt0oro&dl=1",
+    "version": "Fall 2024",
+    "authors": "Song Han and course staff",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/43ba603a669b389f8a52114dfdcc447b2a7e232491ba1b612be7007ff0904950.pdf",
+    "sha256": "43ba603a669b389f8a52114dfdcc447b2a7e232491ba1b612be7007ff0904950",
+    "pages": 102,
+    "bytes": 16955788,
+    "retrieved_on": "2026-11-03"
+   }
+  ],
+  "refresh_note": "The Fall 2025 page publishes no slide PDFs; Fall 2024 is the latest complete set. Eleven of the 23 lectures are attached (about 220 MB); the rest are linked from the course page."
+ },
+ {
+  "id": "D06",
+  "title": "Production ML engineering: technical debt and readiness",
+  "authors": "D. Sculley, Eric Breck and colleagues (Google)",
+  "source_page": "https://research.google/pubs/",
+  "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+  "verified_on": "2026-11-03",
+  "documents": [
+   {
+    "title": "Hidden technical debt in machine learning systems (NeurIPS 2015)",
+    "url": "https://papers.nips.cc/paper_files/paper/2015/file/86df7dcfd896fcaf2674f757a2463eba-Paper.pdf",
+    "version": "2015",
+    "authors": "D. Sculley et al.",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/1a67da09a8bd5ba9a3577176e30aa2fbd88534e6baf0bc31522b4999f643d2a1.pdf",
+    "sha256": "1a67da09a8bd5ba9a3577176e30aa2fbd88534e6baf0bc31522b4999f643d2a1",
+    "pages": 9,
+    "bytes": 165614,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "The ML test score: a rubric for ML production readiness (IEEE Big Data 2017)",
+    "url": "https://static.googleusercontent.com/media/research.google.com/en//pubs/archive/aad9f93b86b7addfea4c419b9100c6cdd26cacea.pdf",
+    "version": "2017",
+    "authors": "Eric Breck, Shanqing Cai, Eric Nielsen, Michael Salib, D. Sculley",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/8db5862dc7c7aaa2c55bb43bd42fc55531a0503782b7026b5811c00c98befd31.pdf",
+    "sha256": "8db5862dc7c7aaa2c55bb43bd42fc55531a0503782b7026b5811c00c98befd31",
+    "pages": 10,
+    "bytes": 500055,
+    "retrieved_on": "2026-11-03"
+   }
+  ],
+  "refresh_note": ""
+ },
+ {
+  "id": "D07",
+  "title": "Distributed-systems foundations: MapReduce, Dynamo, Spanner, Raft",
+  "authors": "Various authors",
+  "source_page": "https://pdos.csail.mit.edu/6.824/schedule.html",
+  "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+  "verified_on": "2026-11-03",
+  "documents": [
+   {
+    "title": "MapReduce: simplified data processing on large clusters (OSDI 2004)",
+    "url": "https://static.googleusercontent.com/media/research.google.com/en//archive/mapreduce-osdi04.pdf",
+    "version": "2004",
+    "authors": "Jeffrey Dean, Sanjay Ghemawat",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/ae84cc48ff0005c5a79e095039e54e91dce5c116f65746e1593e819d21830ce9.pdf",
+    "sha256": "ae84cc48ff0005c5a79e095039e54e91dce5c116f65746e1593e819d21830ce9",
+    "pages": 13,
+    "bytes": 190711,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "Dynamo: Amazon's highly available key-value store (SOSP 2007)",
+    "url": "https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf",
+    "version": "2007",
+    "authors": "Giuseppe DeCandia et al.",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/5cacd624cd7bfd37e3d22e04d8c2e347a49579d2927dbb06f40a89c0bcd40bd4.pdf",
+    "sha256": "5cacd624cd7bfd37e3d22e04d8c2e347a49579d2927dbb06f40a89c0bcd40bd4",
+    "pages": 16,
+    "bytes": 900468,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "Spanner: Google's globally-distributed database (OSDI 2012)",
+    "url": "https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf",
+    "version": "2012",
+    "authors": "James Corbett et al.",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/8cf30f4b379da5873dc9f7d82595d5cdc402083091cfff0e7beb00fd84473ea5.pdf",
+    "sha256": "8cf30f4b379da5873dc9f7d82595d5cdc402083091cfff0e7beb00fd84473ea5",
+    "pages": 14,
+    "bytes": 446673,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "In search of an understandable consensus algorithm, extended version (Raft)",
+    "url": "https://raft.github.io/raft.pdf",
+    "version": "2014 extended version",
+    "authors": "Diego Ongaro, John Ousterhout",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/5a5c679b6a7c88007faeff8c3eef19a77e9e5caa8bd7390922584fe8ecf0ce1f.pdf",
+    "sha256": "5a5c679b6a7c88007faeff8c3eef19a77e9e5caa8bd7390922584fe8ecf0ce1f",
+    "pages": 18,
+    "bytes": 567533,
+    "retrieved_on": "2026-11-03"
+   }
+  ],
+  "refresh_note": "Papers from the reading list of MIT 6.5840 Distributed Systems."
+ },
+ {
+  "id": "D08",
+  "title": "Recommendation and ranking systems papers",
+  "authors": "Various authors",
+  "source_page": "https://research.google/pubs/",
+  "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+  "verified_on": "2026-11-03",
+  "documents": [
+   {
+    "title": "Deep neural networks for YouTube recommendations (RecSys 2016)",
+    "url": "https://static.googleusercontent.com/media/research.google.com/en//pubs/archive/45530.pdf",
+    "version": "2016",
+    "authors": "Paul Covington, Jay Adams, Emre Sargin",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/efb4aa82a1a4cd720be05b837752aab7fee92b2a8a22f30ca6aa6fc24ed482ab.pdf",
+    "sha256": "efb4aa82a1a4cd720be05b837752aab7fee92b2a8a22f30ca6aa6fc24ed482ab",
+    "pages": 8,
+    "bytes": 898498,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "Wide & deep learning for recommender systems",
+    "url": "https://arxiv.org/pdf/1606.07792",
+    "version": "arXiv 1606.07792 (2016)",
+    "authors": "Heng-Tze Cheng et al.",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/0f04fd0659345008ddcb4b0742b6d0e5475bb0c2cf2a2b222f1b06d109c6c4c8.pdf",
+    "sha256": "0f04fd0659345008ddcb4b0742b6d0e5475bb0c2cf2a2b222f1b06d109c6c4c8",
+    "pages": 4,
+    "bytes": 409971,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "Deep learning recommendation model for personalization and recommendation systems (DLRM)",
+    "url": "https://arxiv.org/pdf/1906.00091",
+    "version": "arXiv 1906.00091 (2019)",
+    "authors": "Maxim Naumov et al.",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/098eade328c91b796875773413a5bf05fcc8e6d05f87a288c336535c488b8494.pdf",
+    "sha256": "098eade328c91b796875773413a5bf05fcc8e6d05f87a288c336535c488b8494",
+    "pages": 10,
+    "bytes": 1753300,
+    "retrieved_on": "2026-11-03"
+   }
+  ],
+  "refresh_note": ""
+ },
+ {
+  "id": "D09",
+  "title": "Vector search: HNSW and the Faiss library",
+  "authors": "Various authors",
+  "source_page": "https://github.com/facebookresearch/faiss",
+  "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+  "verified_on": "2026-11-03",
+  "documents": [
+   {
+    "title": "Efficient and robust approximate nearest neighbor search using hierarchical navigable small world graphs",
+    "url": "https://arxiv.org/pdf/1603.09320",
+    "version": "arXiv 1603.09320 (journal version 2018)",
+    "authors": "Yury Malkov, Dmitry Yashunin",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/f78da128a3ea9ac08d37cfe6c4b641f371f88adb677d6d2bf637d90bad8d414a.pdf",
+    "sha256": "f78da128a3ea9ac08d37cfe6c4b641f371f88adb677d6d2bf637d90bad8d414a",
+    "pages": 13,
+    "bytes": 2636958,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "The Faiss library",
+    "url": "https://arxiv.org/pdf/2401.08281",
+    "version": "arXiv 2401.08281",
+    "authors": "Matthijs Douze et al.",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/05ba27c5898d7f882f6e021d18623bd4a670bc525c3370f80ef5ae303b11bc3b.pdf",
+    "sha256": "05ba27c5898d7f882f6e021d18623bd4a670bc525c3370f80ef5ae303b11bc3b",
+    "pages": 25,
+    "bytes": 1519889,
+    "retrieved_on": "2026-11-03"
+   }
+  ],
+  "refresh_note": ""
+ },
+ {
+  "id": "D10",
+  "title": "Large-model training systems",
+  "authors": "Various authors",
+  "source_page": "https://arxiv.org/",
+  "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+  "verified_on": "2026-11-03",
+  "documents": [
+   {
+    "title": "ZeRO: memory optimizations toward training trillion parameter models",
+    "url": "https://arxiv.org/pdf/1910.02054",
+    "version": "arXiv 1910.02054",
+    "authors": "Samyam Rajbhandari et al.",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/c531734c7d9ee647fda9b4f0e1a6abd6d58ad34e862bc945451b09032be3167e.pdf",
+    "sha256": "c531734c7d9ee647fda9b4f0e1a6abd6d58ad34e862bc945451b09032be3167e",
+    "pages": 24,
+    "bytes": 779206,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "Efficient large-scale language model training on GPU clusters using Megatron-LM",
+    "url": "https://arxiv.org/pdf/2104.04473",
+    "version": "arXiv 2104.04473",
+    "authors": "Deepak Narayanan et al.",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/7d78344f7fd322c901ad14046eeeaa9fd798416ad35190ffc6a6ecca0f7f79b0.pdf",
+    "sha256": "7d78344f7fd322c901ad14046eeeaa9fd798416ad35190ffc6a6ecca0f7f79b0",
+    "pages": 13,
+    "bytes": 1035739,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "FlashAttention: fast and memory-efficient exact attention with IO-awareness",
+    "url": "https://arxiv.org/pdf/2205.14135",
+    "version": "arXiv 2205.14135",
+    "authors": "Tri Dao et al.",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/ca7f9fda10b90fc05dd291a3accc85e9c1a4a860b99b31928dab03ed3fcb14e4.pdf",
+    "sha256": "ca7f9fda10b90fc05dd291a3accc85e9c1a4a860b99b31928dab03ed3fcb14e4",
+    "pages": 34,
+    "bytes": 2630825,
+    "retrieved_on": "2026-11-03"
+   }
+  ],
+  "refresh_note": ""
+ },
+ {
+  "id": "D11",
+  "title": "Large-model inference and serving systems",
+  "authors": "Various authors",
+  "source_page": "https://arxiv.org/",
+  "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+  "verified_on": "2026-11-03",
+  "documents": [
+   {
+    "title": "Orca: a distributed serving system for transformer-based generative models (OSDI 2022)",
+    "url": "https://www.usenix.org/system/files/osdi22-yu.pdf",
+    "version": "2022",
+    "authors": "Gyeong-In Yu et al.",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/b8038438ad8ff99bb131c1a6e16f7df10cf2f962aeb1bf4f1c00cc37e70658ca.pdf",
+    "sha256": "b8038438ad8ff99bb131c1a6e16f7df10cf2f962aeb1bf4f1c00cc37e70658ca",
+    "pages": 19,
+    "bytes": 3906936,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "Efficient memory management for large language model serving with PagedAttention (vLLM)",
+    "url": "https://arxiv.org/pdf/2309.06180",
+    "version": "arXiv 2309.06180",
+    "authors": "Woosuk Kwon et al.",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/55b3b324d779a67c59dac2519445e3b07c14e6ff5c656fadb47a3d7b5997469e.pdf",
+    "sha256": "55b3b324d779a67c59dac2519445e3b07c14e6ff5c656fadb47a3d7b5997469e",
+    "pages": 16,
+    "bytes": 1459631,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "Fast inference from transformers via speculative decoding",
+    "url": "https://arxiv.org/pdf/2211.17192",
+    "version": "arXiv 2211.17192",
+    "authors": "Yaniv Leviathan, Matan Kalman, Yossi Matias",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/8967e2daab74178b8a73a6f0b0780c5cbb40f9f6dcbd5c456b24a89c128c52ed.pdf",
+    "sha256": "8967e2daab74178b8a73a6f0b0780c5cbb40f9f6dcbd5c456b24a89c128c52ed",
+    "pages": 13,
+    "bytes": 574982,
+    "retrieved_on": "2026-11-03"
+   },
+   {
+    "title": "DistServe: disaggregating prefill and decoding for goodput-optimized LLM serving",
+    "url": "https://arxiv.org/pdf/2401.09670",
+    "version": "arXiv 2401.09670",
+    "authors": "Yinmin Zhong et al.",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/3ef8776301629419e97d7f6dc08b9a46f3577e05e96538a17dd4a526762f42f0.pdf",
+    "sha256": "3ef8776301629419e97d7f6dc08b9a46f3577e05e96538a17dd4a526762f42f0",
+    "pages": 18,
+    "bytes": 647352,
+    "retrieved_on": "2026-11-03"
+   }
+  ],
+  "refresh_note": ""
+ },
+ {
+  "id": "D12",
+  "title": "Online experimentation: variance reduction with pre-experiment data (CUPED)",
+  "authors": "Alex Deng, Ya Xu, Ron Kohavi, Toby Walker",
+  "source_page": "https://exp-platform.com/",
+  "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+  "verified_on": "2026-11-03",
+  "documents": [
+   {
+    "title": "Improving the sensitivity of online controlled experiments by utilizing pre-experiment data (WSDM 2013)",
+    "url": "https://exp-platform.com/Documents/2013-02-CUPED-ImprovingSensitivityOfControlledExperiments.pdf",
+    "version": "2013",
+    "authors": "Alex Deng, Ya Xu, Ron Kohavi, Toby Walker",
+    "license": "Copyright retained by the authors; no open redistribution license established for this file. Private study copy; original notices retained.",
+    "file": "output/pdf/source-cache/sd-current/2a47c57030e52960c57888ea3b2247fba699b11f0aefbc669e9fae51e82bc973.pdf",
+    "sha256": "2a47c57030e52960c57888ea3b2247fba699b11f0aefbc669e9fae51e82bc973",
+    "pages": 10,
+    "bytes": 564364,
+    "retrieved_on": "2026-11-03"
+   }
+  ],
+  "refresh_note": ""
+ }
+]

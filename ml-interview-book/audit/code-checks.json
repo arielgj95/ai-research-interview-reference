@@ -1,0 +1,471 @@
+[
+  {
+    "file": "chapters/01-linear-algebra.md",
+    "python_code_sha256": "35afe26ef7a96a975663f6b893bdc311f2070844a5c4ffdcd9958bf8ddb3b2ea",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/02-calculus-backpropagation.md",
+    "python_code_sha256": "fb98594bb2f5b27ee43f7ad7eef423280060227cc5f35f276733825780134162",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/03-probability-information.md",
+    "python_code_sha256": "95c9cfdb4e97e75d810f73f7194b606c2b357566c74573d3bc8edd1096596100",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/04-statistics-experiments-causality.md",
+    "python_code_sha256": "d11e607e4671fb377ae05b3f014cbfb205e717bede3050205dfeb5516a870123",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/05-optimization.md",
+    "python_code_sha256": "f2c4083be3fd46c613973bcee27a122c8851b6359e33cb14d81853b2510f243c",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/06-floating-point-numerics.md",
+    "python_code_sha256": "06205f65e70d82915d91a0e208a98136752c96c48171ba63084de5fa892342d2",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/07-linear-models.md",
+    "python_code_sha256": "10bdd0e293b8ed871a8953d9fdb71310bc7b221537f84d6dbf0f2fa1ef4eccdb",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/08-kernels-svm-knn-bayes.md",
+    "python_code_sha256": "72977ed697e2984819ab4ef67e67a1b7f589ff744a8d97dd313ec8ff8a12cebf",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/09-trees-ensembles.md",
+    "python_code_sha256": "8b44e1421aaad73560d6377e412e23e43db356e86e3f21c6326c7f41e5517dcd",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/10-clustering-mixtures-dimensionality.md",
+    "python_code_sha256": "25e25c8d3f999b71e5c64c4270db24e8afdee9db451d3ed38dbe071da554ff00",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/11-evaluation-calibration.md",
+    "python_code_sha256": "54cc418899b92141e4125600dfc65b32a6b97f330ac93b92fac6bd08282bf657",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/12-learning-theory-scaling.md",
+    "python_code_sha256": "996380d5804c2c9db7166f266c58f2e37fbb1fed25567654888f1d82d9585fcc",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/13-mlps-initialization-normalization.md",
+    "python_code_sha256": "fa73abef717518c307c5410f5b229365d16504871a5ff0fd8d1aa49fe58fe028",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/14-convolutional-networks.md",
+    "python_code_sha256": "4f7a939837406ceba0c053d8de47d2a87ba2cf501bf36f390ca2999a79020164",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/15-recurrent-networks.md",
+    "python_code_sha256": "b2a5e452d42a1c2db97ec5836d7061d6aa26e9bde90cabb1cb4a242d1e91f07d",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/16-attention-transformers.md",
+    "python_code_sha256": "50bcfa1af9cea9705fcf0ec4190bf5063aacf2896e25cd8af66ed6feb66942e2",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/17-positional-information-long-context.md",
+    "python_code_sha256": "c513d5179be1d558545ca749ff5f078fd7a841b6200ca1d16e78256721fb5048",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/18-modern-decoder-implementation.md",
+    "python_code_sha256": "849bedac419e6a71752686019fceef19f14143b0f99d88bc253144a556a03648",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/19-state-space-linear-recurrence-ode.md",
+    "python_code_sha256": "d435471e089923a2e68b147f6b4230d330a28038dd853d6cb7125df67bcf243d",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/20-mixture-of-experts.md",
+    "python_code_sha256": "8727f20d3a841567777900162ee57fbf27a1aeae39d45a727fa10da165e860a7",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/21-perceiver-memory-attention-variants.md",
+    "python_code_sha256": "af2634bc935586b48609ae43f28820eb58b21b7ad6d2a358613452bf1def38bf",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/22-generative-modelling-vae.md",
+    "python_code_sha256": "8811d3e6c6f1dbb0e8a70820dd01253465f6f09e562bb815700aaf7c40c6956e",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/23-gans-normalizing-flows.md",
+    "python_code_sha256": "c56ea4ec49cc96de66fbeedc549033148838fb5758b0b4ecca0f6b2bde4f61cc",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/24-diffusion-score-flow-matching.md",
+    "python_code_sha256": "72a70786daf61093efb6a50fae1ea63a1ccedac701a03674c0ede892e0ecbcc1",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/25-representation-learning.md",
+    "python_code_sha256": "fa00c624d2b682d6af503849a0d42c73cb45690684a8bf356a2566b6802e225d",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/26-multimodal-learning.md",
+    "python_code_sha256": "8a6f17738176fb342aa54e2ac37bdf74400958280420d52ff4895e63136ee77c",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/27-mdps-dynamic-programming-td.md",
+    "python_code_sha256": "568bfa85d278f1439e71f00a1c94241aa5ff8b112f4f0a0188f6e857f447ca90",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/28-tabular-control-dqn.md",
+    "python_code_sha256": "6b2da0fe9afb195da7403493dc018a85674a8600d3e538440b060a7f94eecabb",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/29-policy-gradients-ppo.md",
+    "python_code_sha256": "32c243c71820b91667b756564e074beed5df7cff9deb579efa330f62d82dd7e8",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/30-continuous-offline-imitation-model-based.md",
+    "python_code_sha256": "51e2f7db7c4ebfd7f255aa21f57153b53187aca36e1302f908df6fe1793e4487",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/31-bandits-exploration-online-learning.md",
+    "python_code_sha256": "1247f51a6005f1d785e999fbe2f6bac53711abc550f87a95676ff0488e4b6c52",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/32-universal-ai-agents.md",
+    "python_code_sha256": "9c425c2d898e00d418d6cac58e7ca3617ba3c8b8ad370ed8518118aad2e2f399",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/33-language-modelling-tokenization-decoding.md",
+    "python_code_sha256": "7de2f82a6c3a9f2a82bf29fd6f597826259a47c020b31e52e828bd2d9105c20a",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/34-retrieval-ranking-rag.md",
+    "python_code_sha256": "7ce2d69856fe43a7a707ffa200e9ff64bd0c6420087ab03bfd1aa8f125386f2f",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/35-sft-reward-models-rlhf.md",
+    "python_code_sha256": "042aa47551c35054b7f0fa10cca8e7f118dbb4ff4cfce2066ee9be58abceea54",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/36-preference-optimization-reasoning-rl.md",
+    "python_code_sha256": "f3c458157fd6fa773e87fef92fb6a655c18efaedcecf0c0f37c038e45316fe38",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/37-nlp-evaluation-multilingual-safety.md",
+    "python_code_sha256": "ea304449e7910a97213437d0def74b23aad32b65713f8632b24484efebb22fac",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/38-gpu-architecture-cuda.md",
+    "python_code_sha256": "3eddde5b2600bb20d32e24decd29a67bd74bbde26016b9937cb9aba136a47fc6",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/39-ml-kernels-cuda-triton.md",
+    "python_code_sha256": "49e1383f0785aaae34551915859747e46a6eb44f7781d36aa21e149acc2bb620",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/40-training-memory-mixed-precision.md",
+    "python_code_sha256": "94983b2d96ff7b5f7b65b541c82e9752301cf84e9be20f48142f86be9dd65e28",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/41-data-parallelism-zero-fsdp.md",
+    "python_code_sha256": "9bb9e0d3dd61b63029a85336579c072bd5de4e08dcbd01bb387399475b3655b6",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/42-tensor-pipeline-context-expert-parallelism.md",
+    "python_code_sha256": "498f949ad9c78a71e228b8708f18eef26ac04be3e375f988e0851f913c7ca356",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/43-large-scale-training-practice.md",
+    "python_code_sha256": "8246be06ad924e4f16c095f1d326460f633d830b0f5a8042d25e89e455a08444",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/44-inference-serving.md",
+    "python_code_sha256": "c91222433226514209335d94634b773979ddf3c873b1bfb8c3cacb6c13165a59",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/45-model-compression.md",
+    "python_code_sha256": "47407a36085ebb1dbd4bf4d7f0a1f026bf353bb9d3e87a2b43a7aeb6ea9d0765",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/46-efficiency-hardware-aware-design.md",
+    "python_code_sha256": "7cc78d72f10910128e1db90fa3fb0f255d39f719330d0c1cbcaf839b560bfc39",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/47-frameworks-pytorch-jax-tensorflow.md",
+    "python_code_sha256": "dfbc929753c41ee61afc9472487ef1747a0cc3e6b9eb5256067ae2618f48d151",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/48-graphical-models-hmm-crf.md",
+    "python_code_sha256": "af78d032b84ba05997fec79c463e57afcf037f18ff41a2b2afaa15e3b7bc5119",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/49-graph-neural-networks-geometric.md",
+    "python_code_sha256": "54999fbfb3963f7bf84fa7df91cd7dc073ab6f951479b8c81b963b64896ee503",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/50-computer-vision.md",
+    "python_code_sha256": "4c8579be7a300ff505fc5b8bcf71eeae1435c44203e5b10f24d8476c5c35b52c",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/51-3d-vision-neural-rendering.md",
+    "python_code_sha256": "84b87c1a4cef30e5c39f2f1628ac1c2b83fd44adf9b8bb99008d3ed01730cdce",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/52-speech-audio.md",
+    "python_code_sha256": "71610acb34612b1ee5f2cbd10ab53b78da6ada1571540ac4038627a8f2ecb9d9",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/53-time-series-forecasting.md",
+    "python_code_sha256": "e8dd226f013a7e66b35bea730572a4e5eefffcb1932662fe276cf5e81a442b45",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/54-recommender-systems.md",
+    "python_code_sha256": "e6119de8ca04d4383c77129b87a545395666771caf3d4919253d167b5e71fba1",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/55-bayesian-deep-learning-gp-bo.md",
+    "python_code_sha256": "e314d4730eff9e697bae9d41a470b40edc1c8b6aceabb2a50272d72257670069",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/56-scientific-ml.md",
+    "python_code_sha256": "7159249bae70d3263c85601e886dd5eafb16c842596b89e6f8065219a4d6cc13",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/57-robustness-privacy-data.md",
+    "python_code_sha256": "61df73e42bdf59d1e90489fb6354dbd89c881fc323441e6370decb2807527fdb",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/58-transfer-continual-meta-curriculum.md",
+    "python_code_sha256": "f88999d0bffbad72d35ede3582f0fb839b71315f789a8e1401c3c9055ffeb73c",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/59-interpretability-fairness.md",
+    "python_code_sha256": "da9ec969d14ac8b2df3926bd1916287e3e34927000d63cdffdb76d431c2e81d0",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/60-implementation-laboratory.md",
+    "python_code_sha256": "d2f4d14b764df72c9eceba559152f60996ee0ec67b68b46a240495b864ceb8b1",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/61-probability-logic-estimation.md",
+    "python_code_sha256": "de1c78425c3438fa57fb31229a8ee16571e19847046ae552b82976c968d4c5b8",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/62-research-reasoning-critique-proposals.md",
+    "python_code_sha256": "be233eceb02aa2fe532cce43391f2c940b8b63cab29f733bd10f6ae832dc2a54",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/63-interview-simulations.md",
+    "python_code_sha256": "e60190fa0e1c9e9c59911fd18c50999381ed9d3c78eebae70bf51f24b9765d28",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/64-data-structures-algorithms.md",
+    "python_code_sha256": "02aca586edb7d1380a261d244dd3d787991b8695c49ba46c15e37dad26ad39cb",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/65-sql-data-engineering.md",
+    "python_code_sha256": "802bd68ad888e4a0758d931d370cdd72b51d8d20abf78983f1f9e969fa5723ae",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/66-concurrency-reliable-ml-services.md",
+    "python_code_sha256": "bb30fce7728135e927ec093adf0cfd3371a165157daf9ef61836d1b9f9d454a9",
+    "execution": {
+      "status": "pass"
+    }
+  },
+  {
+    "file": "chapters/67-frontier-research-practicum.md",
+    "python_code_sha256": "42b6bb6ad780148be8ef8a17d660ab4690e9e170e44b27a537ce74d636683f11",
+    "execution": {
+      "status": "pass"
+    }
+  }
+]
