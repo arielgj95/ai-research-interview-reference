@@ -1,27 +1,28 @@
 # Linear algebra and tensor reasoning
 
-Many questions that sound like deep-learning questions are linear-algebra questions in disguise. Why does a stack of linear layers without activations collapse into one layer? Why does a Transformer need positional information? Why does LoRA save memory? Why does gradient descent oscillate in some directions and crawl in others? Why is `inv(X.T @ X) @ X.T @ y` a poor way to fit a regression? Each answer comes from a small number of ideas: linear maps and their subspaces, inner products and projections, eigenvalues and singular values, conditioning, and the calculus of matrix expressions.
+Suppose a model uses two measurements for each house: its floor area in square metres and its number of bedrooms. It assigns 2 points per square metre and 15 points per bedroom. A house with 60 square metres and two bedrooms scores $2\cdot60+15\cdot2=150$. A house with 80 square metres and three bedrooms scores $2\cdot80+15\cdot3=205$. This small calculation gives us something concrete to work with when we turn to model code.
 
-This chapter builds those ideas from their definitions. It starts with the tensor-shape reasoning used daily when reading model code, then develops the geometry of subspaces and projections, the spectral decompositions, numerical stability, and matrix calculus. Every result that later chapters rely on is derived here, with the intermediate steps written out. Sections end with the form of the answer expected in an interview; the chapter ends with exercises and full solutions.
+## From one example to a batch
 
-Throughout, vectors are columns, $x\in\mathbb R^d$ means a column of $d$ real numbers, and $x^\top$ is its transpose. A data matrix $X\in\mathbb R^{n\times d}$ stores $n$ examples as rows. Code uses PyTorch or NumPy, whose `Linear` layers store weights as $(d_{\text{out}},d_{\text{in}})$ and act on row vectors; the translation between the two conventions is made explicit where it matters.
+A **scalar** is a single number, such as the score 150. A **vector** is an ordered list of numbers. Write the measurements for the first house as a column vector $x=(60,2)^\top$. The superscript $\top$ means transpose: it turns the displayed row into a column. Write the two weights as the column vector $w=(2,15)^\top$. The **dot product** of $x$ and $w$ multiplies entries at matching positions and adds the products. We write it as $x^\top w$. Here the first product combines the floor area with its own weight, and the second does the same for the bedroom count.
 
+A **matrix** arranges numbers in rows and columns. Put one house in each row and one measurement in each column:
+
+$$
+X=\begin{bmatrix}60&2\\80&3\end{bmatrix}.
+$$
+
+Then $Xw=(150,205)^\top$. To see why, compute the first output from the first row and the second output from the second row. More generally, if $X$ has $n$ rows and $d$ columns and $w$ has $d$ entries, output $i$ is $\sum_{k=1}^d X_{ik}w_k$. Here $i$ identifies the house and $k$ identifies the measurement. The sizes must agree along the measurement dimension because the sum needs one weight for every measurement. A useful interview check is to ask what each free index names. Here the only free index is $i$, so the answer has one entry per house.
 
 ![In this least-squares example, the residual is orthogonal to the allowed model direction.](../diagrams/foundation-projection.pdf)
 
 ## Scalars, vectors, matrices, and tensors
 
-> **Reader highlights from Revision 6.** Keep shape and operation distinct: matrix multiplication contracts a shared dimension, elementwise multiplication does not, and broadcasting follows aligned trailing dimensions. A linear layer's formula depends on whether examples are stored as columns or rows. The highlighted original pages and handwritten context are retained in the core volume's ML-notes section; the derivations below state the conventions before using them.
+We write $\mathbb R$ for the real numbers and $\mathbb R^{m\times n}$ for matrices with $m$ rows and $n$ columns of real entries. For a matrix $A$, $A_{ij}$ is the entry in row $i$, column $j$. A **tensor** in an array library has a fixed number of positions along each axis. A scalar has zero axes, a vector has one, and a matrix has two. The ordered list of axis lengths is its **shape**. A data type tells the library how to interpret each stored value. A stride tells it how far to move in storage when an index increases by one along a particular axis.
 
-A scalar is a single number, $a\in\mathbb R$. A vector is an ordered list $x=(x_1,\ldots,x_d)^\top\in\mathbb R^d$. A matrix $A\in\mathbb R^{m\times n}$ is a rectangular array with $m$ rows and $n$ columns; entry $A_{ij}$ sits in row $i$ and column $j$. A tensor, in the sense used by deep-learning libraries, is an array with any number of axes. It is not the coordinate-free multilinear object of differential geometry; it is a typed block of memory together with a shape, a data type, and strides that say how to find each element.
+Text models often process several sequences together. A **token** is a unit of text represented by the model, such as a word or part of a word. At a given layer the model stores a vector of features for each token. If there are $B$ sequences in the batch, each with $S$ token positions, and each position stores $D$ features, we can write the hidden state as $X\in\mathbb R^{B\times S\times D}$. An entry $X_{bsd}$ is feature $d$ at position $s$ of sequence $b$. Here $X$ names the hidden state for this example.
 
-A Transformer's hidden state is a typical tensor:
-
-$$
-X\in\mathbb R^{B\times S\times D},
-$$
-
-where $B$ is the batch size (independent sequences processed together), $S$ is the sequence length (tokens per sequence), and $D$ is the model width (features per token). With $B=8$, $S=1024$ and $D=4096$, the tensor has $8\cdot1024\cdot4096=33{,}554{,}432$ entries, which occupy 64 MiB in 16-bit precision because each entry takes 2 bytes and $33{,}554{,}432\cdot 2=67{,}108{,}864$ bytes $=64\cdot2^{20}$ bytes.
+With $B=8$, $S=1024$, and $D=4096$, there are $8\cdot1024=8192$ token positions across the batch. Each stores $4096$ values, so the array contains $8192\cdot4096=33{,}554{,}432$ values. At 16 bits per value, each uses 2 bytes. The values therefore occupy $67{,}108{,}864$ bytes, or $64$ MiB because one MiB is $2^{20}$ bytes. The example below prints the shape and element count. Its data type may use a different number of bytes per value.
 
 ```python
 import torch
@@ -74,6 +75,20 @@ A nonlinearity $\sigma$ applied elementwise breaks the collapse: $y=W_2\sigma(W_
 ### Parameters versus computation
 
 A linear layer $X\in\mathbb R^{B\times S\times D}\mapsto XW$ with $W\in\mathbb R^{D\times D}$ has $D^2$ parameters regardless of $B$ and $S$. Its cost is $B\cdot S$ matrix-vector products of size $D\times D$, each needing $D^2$ multiply-adds, so about $2BSD^2$ floating-point operations (a multiply and an add count as two). Model size is governed by widths, depth, and vocabulary; compute and activation memory additionally scale with batch size and sequence length. This distinction is the bridge from architecture to systems, developed in Chapters 40 to 44.
+
+### Why two affine layers can be folded into one
+
+Take an input column $x$ with $d$ entries. The first layer maps it to $h$ entries using an $h$-by-$d$ matrix $A$ and an $h$-entry bias $a$. The second maps those entries to $m$ outputs using an $m$-by-$h$ matrix $B$ and an $m$-entry bias $b$. There is no activation between the layers. Substituting the first layer's result into the second gives
+
+$$
+B(Ax+a)+b=B(Ax)+Ba+b=(BA)x+(Ba+b).
+$$
+
+The first equality distributes $B$ across the sum. The second uses associativity, which lets us group the matrix products in either order. The combined weight $BA$ has shape $m$ by $d$, and the combined bias $Ba+b$ has $m$ entries. To see the same result one entry at a time, write output $j$ as $\sum_{k=1}^h B_{jk}(\sum_{i=1}^d A_{ki}x_i+a_k)+b_j$. Distribute each $B_{jk}$ and collect the terms that multiply $x_i$. Their total coefficient is $\sum_{k=1}^h B_{jk}A_{ki}$, the $(j,i)$ entry of $BA$. The terms with no $x_i$ form the bias.
+
+**Try it.** A scalar first layer maps $x$ to $2x+3$. The second maps its input $z$ to $4z-1$. Find the combined layer. Now insert $\max(0,z)$ before applying the second layer. Can one affine rule reproduce the new output for every real $x$?
+
+**Solution.** The original output is $4(2x+3)-1=8x+11$. After inserting the activation, $2x+3$ is nonpositive when $x\le -3/2$, so the output is $-1$ on that whole interval. For $x>-3/2$, the activation returns $2x+3$, giving output $8x+11$. An affine rule has one slope everywhere. This function has slope zero on the first open interval and eight on the second, so no single affine rule fits both.
 
 ## Products: dot, matrix, elementwise, batched
 
@@ -133,7 +148,9 @@ with $P=\mathrm{softmax}(S)$ taken along $j$. Writing the indices shows at once 
 
 ## Broadcasting
 
-Broadcasting is a rule for combining arrays of different shapes without copying. Align the shapes from the right. Two aligned sizes are compatible when they are equal or one of them is 1; a missing leading axis counts as size 1. The result has, on each axis, the larger of the two sizes, and an axis of size 1 is reused (it has stride zero in memory).
+When adding two arrays, a library can reuse one entry along an axis. This rule is called **broadcasting**. Compare the shapes from the right, treating any missing leading axis as size one. If both sizes agree, keep that size. If one size is one, use the other size. Otherwise the arrays are incompatible along that axis. In particular, sizes zero and one broadcast to size zero, because there are no output entries along the empty axis.
+
+The smaller input need not be copied. Think of a length-one axis as repeatedly reading index zero. An expanded view can implement this by giving that axis stride zero. The result of an arithmetic operation can still require a new allocation.
 
 Adding a bias of shape `(768,)` to `x` of shape `(32, 128, 768)` aligns as
 
@@ -157,7 +174,9 @@ Assert shapes at the boundaries of every function you write for an interview.
 
 ### Strides, views, and contiguity
 
-A tensor is a pointer, a shape $(d_0,\ldots,d_{k-1})$, and strides $(s_0,\ldots,s_{k-1})$ measured in elements. The element at index $(i_0,\ldots,i_{k-1})$ lives at offset $\sum_j i_js_j$. A row-major (C-order) matrix of shape $(m,n)$ has strides $(n,1)$. Its transpose is a view with shape $(n,m)$ and strides $(1,n)$; no data move. A view is contiguous when its strides equal those of a freshly allocated row-major tensor of the same shape. `view` requires a compatible layout; `reshape` returns a view when possible and copies otherwise; `contiguous()` forces a copy into row-major layout. Broadcasting creates stride-zero axes. Kernels that assume contiguous rows, including many custom CUDA kernels (Chapter 38), give wrong answers on transposed or broadcast views unless they accept strides.
+A strided tensor describes how to reach each entry in storage. If the first logical entry begins at storage offset $o$, then the entry at indices $(i_0,\ldots,i_{k-1})$ has storage offset $o+\sum_{j=0}^{k-1}i_js_j$, where $s_j$ is the stride in elements along axis $j$. For a row-major $2$-by-$3$ matrix, the strides are $(3,1)$: one row down skips three elements, and one column right skips one. Its transpose has shape $(3,2)$ and strides $(1,3)$. Entry $(2,1)$ in the transpose reads storage offset $2\cdot1+1\cdot3=5$, the same offset as entry $(1,2)$ in the original matrix.
+
+A **contiguous** tensor in the usual row-major layout stores its logical entries in row-major order. Size-one axes have only one index, so their strides can vary without changing that order. In PyTorch, `view` requires a stride pattern compatible with the new shape. `reshape` can copy when a view is impossible. `contiguous()` returns the input if it already has the requested layout and otherwise creates a contiguous copy. This matters when an implementation uses its own offset formula. A kernel that computes row times width plus column must receive a compatible layout or take the strides as inputs.
 
 ## Vector spaces, bases, and the four subspaces
 
@@ -171,7 +190,7 @@ $$
 
 the smallest subspace containing them. The vectors are linearly independent when $\sum_i\alpha_iv_i=0$ forces $\alpha_1=\cdots=\alpha_k=0$; otherwise some vector is a combination of the others and is redundant, which is the algebraic form of a redundant feature. A basis is an independent spanning set. Every vector has unique coordinates in a given basis, but coordinates depend on the basis: rotating an embedding space changes every coordinate while preserving all inner products and distances. This is why individual embedding coordinates usually have no intrinsic meaning.
 
-All bases of a finite-dimensional space have the same number of elements, its dimension. The proof uses the exchange lemma: if $u_1,\ldots,u_m$ span $V$ and $v_1,\ldots,v_k$ are independent in $V$, then $k\le m$, because each $v_i$ can replace some $u_j$ while keeping a spanning set. In practice: $d$ independent columns of a matrix form a basis of its column space, and the matrix has full column rank.
+To see why all finite bases have the same size, start with a spanning list $u_1,\ldots,u_m$ and an independent list $v_1,\ldots,v_k$. Express $v_1$ using the spanning list. At least one coefficient is nonzero, so solve for that $u_j$ and replace it by $v_1$. The new list still spans because it can recover the removed vector. At step $i$, express $v_i$ using the list containing $v_1,\ldots,v_{i-1}$ and the remaining $u$ vectors. Some coefficient of a remaining $u$ must be nonzero, since independence prevents $v_i$ from being a combination of the earlier $v$ vectors. Replace that $u$. Each step consumes one of the $m$ original vectors, so $k\le m$. Apply the same argument with the roles of two bases reversed and their sizes must agree. Their common size is the **dimension**.
 
 ### Linear maps, column space, null space, rank-nullity
 
@@ -183,7 +202,7 @@ The column space (range) $\mathcal C(A)=\lbrace Ax:x\in\mathbb R^n\rbrace\subset
 
 *Proof.* Choose a basis $z_1,\ldots,z_k$ of $\mathcal N(A)$ and extend it to a basis $z_1,\ldots,z_k,w_1,\ldots,w_r$ of $\mathbb R^n$, so $k+r=n$. Every $x$ is $\sum\alpha_iz_i+\sum\beta_jw_j$, and $Ax=\sum\beta_jAw_j$, so the vectors $Aw_j$ span $\mathcal C(A)$. They are independent: if $\sum\beta_jAw_j=0$ then $\sum\beta_jw_j\in\mathcal N(A)$, so it is a combination of the $z_i$; independence of the full basis forces every $\beta_j=0$. Hence $\mathrm{rank}(A)=r=n-k$. $\square$
 
-The orthogonality relations follow directly from the definitions. If $Ax=0$, then every row of $A$ has zero dot product with $x$, so $\mathcal N(A)\perp\mathcal C(A^\top)$; and since their dimensions add to $n$, they are orthogonal complements. Similarly $\mathcal N(A^\top)\perp\mathcal C(A)$ in $\mathbb R^m$.
+The equation $Ax=0$ says that the dot product of $x$ with every row of $A$ is zero. This condition is equivalent to being orthogonal to every linear combination of rows. Therefore the null space is exactly the orthogonal complement of the row space. Applying the same observation to $A^\top$ shows that its null space is exactly the orthogonal complement of the column space of $A$. In particular, the row space has dimension $n-\dim\mathcal N(A)$, which is also the column-space dimension by rank-nullity.
 
 Rank-nullity has a direct ML reading. A map from a high-dimensional space to a lower-dimensional one must destroy some input directions: a bottleneck layer of width $r<n$ has a null space of dimension at least $n-r$. Distinct inputs differing by a null-space vector produce the same output.
 
@@ -195,7 +214,7 @@ $$
 \mathrm{rank}(AB)\le\min(\mathrm{rank}A,\mathrm{rank}B),\qquad \mathrm{rank}(A+B)\le\mathrm{rank}A+\mathrm{rank}B.
 $$
 
-The first holds because $\mathcal C(AB)\subseteq\mathcal C(A)$ and because $\mathrm{rank}(AB)=\mathrm{rank}(B^\top A^\top)\le\mathrm{rank}(B^\top)$. The second holds because $\mathcal C(A+B)\subseteq\mathcal C(A)+\mathcal C(B)$.
+For the product, the output $ABx$ is in the column space of $A$, which gives the first bound by $\mathrm{rank}(A)$. It is also the image under $A$ of the space of possible vectors $Bx$. If that space has a basis of $r$ vectors, their $r$ images span all possible outputs $ABx$. Hence the product has rank at most $r=\mathrm{rank}(B)$. For the sum, each output is $Ax+Bx$, so the union of a basis for each column space spans a space containing every output. The union has at most $\mathrm{rank}(A)+\mathrm{rank}(B)$ vectors.
 
 ### Low-rank parameterizations and LoRA
 
@@ -261,7 +280,15 @@ $$
 
 the largest singular value (shown below). The two satisfy $\Vert A\Vert_2\le\Vert A\Vert_F\le\sqrt{\mathrm{rank}A}\thinspace \Vert A\Vert_2$. The nuclear norm $\Vert A\Vert_\ast=\sum_i\sigma_i$ is the matrix analogue of $\ell_1$ and promotes low rank in the same way $\ell_1$ promotes sparsity.
 
-The trace $\mathrm{tr}(A)=\sum_iA_{ii}$ of a square matrix is linear and cyclic: $\mathrm{tr}(ABC)=\mathrm{tr}(BCA)=\mathrm{tr}(CAB)$ whenever the products are defined. Cyclicity is what makes the matrix-calculus "trace trick" work. The trace also equals the sum of eigenvalues, and $\mathrm{tr}(A^\top B)=\sum_{ij}A_{ij}B_{ij}$ is the Frobenius inner product of matrices.
+The **trace** of a square matrix is the sum of its diagonal entries. It is linear because each entry is added once. A useful fact is that $\operatorname{tr}(AB)=\operatorname{tr}(BA)$ even for rectangular matrices $A\in\mathbb R^{m\times n}$ and $B\in\mathbb R^{n\times m}$. In the first product the diagonal entry at position $i$ is $\sum_{j=1}^n A_{ij}B_{ji}$. Summing over $i$ gives
+$$
+\operatorname{tr}(AB)=\sum_{i=1}^{m}\sum_{j=1}^{n} A_{ij}B_{ji}
+=\sum_{j=1}^{n}\sum_{i=1}^{m} B_{ji}A_{ij}
+=\operatorname{tr}(BA).
+$$
+The two product matrices can even have different sizes. Grouping two factors first lets you move one factor from the front to the end of a longer product, which gives $\operatorname{tr}(ABC)=\operatorname{tr}(BCA)$. This move preserves the cyclic order of the factors. For a common use, take two matrices $A$ and $B$ of the same size. Then $\operatorname{tr}(A^\top B)=\sum_{ij}A_{ij}B_{ij}$ is the inner product obtained by treating the entries as one long vector.
+
+If a square matrix is diagonalizable, write $A=S\Lambda S^{-1}$, with eigenvalues on the diagonal of $\Lambda$. Moving $S$ to the end inside the trace gives $\operatorname{tr}(\Lambda S^{-1}S)=\operatorname{tr}(\Lambda)$, the sum of the eigenvalues. The general statement also holds for a matrix that cannot be diagonalized. The coefficient of $t^{n-1}$ in $\det(tI-A)$ is $-\operatorname{tr}(A)$, because a determinant term with $n-1$ factors of $t$ must use only diagonal entries. In the product of the linear factors of that polynomial over the complex numbers, the same coefficient is the negative sum of the roots, counted with their multiplicities.
 
 ## Orthogonal projection and least squares
 
@@ -284,6 +311,17 @@ $$
 $$
 
 for small enough $\epsilon>0$.
+
+The reverse implication also matters. Suppose $r=x-\hat x$ is orthogonal to $S$. For any other candidate $y\in S$, the difference $y-\hat x$ is in $S$. Expanding the squared distance gives
+
+$$
+\lVert x-y\rVert_2^2
+=\lVert r-(y-\hat x)\rVert_2^2
+=\lVert r\rVert_2^2+\lVert y-\hat x\rVert_2^2.
+$$
+
+The cross term vanishes by orthogonality. The second term is positive whenever $y\ne\hat x$, so the closest point is unique. The coefficients that represent that point can still be nonunique if the columns used to describe $S$ are dependent.
+
 
 If the columns of $Q\in\mathbb R^{d\times k}$ form an orthonormal basis of $S$ ($Q^\top Q=I_k$), then $\hat x=Qc$ and orthogonality $Q^\top(x-Qc)=0$ gives $c=Q^\top x$, so
 
@@ -335,7 +373,7 @@ The fitted values are $Ax^\ast=(7/6,\thinspace 5/3,\thinspace 13/6)^\top$ and th
 
 ### Why not invert $A^\top A$ numerically
 
-The normal-equation formula is a characterization, not an algorithm. Forming $A^\top A$ squares the condition number: $\kappa_2(A^\top A)=\kappa_2(A)^2$ (proved after the SVD below). If $\kappa_2(A)=10^6$, then $\kappa_2(A^\top A)=10^{12}$, and in double precision (unit roundoff about $1.1\times10^{-16}$) you can expect to lose about 12 of the roughly 16 available decimal digits, compared with about 6 if you work with $A$ directly. In single precision, with about 7 digits, the normal equations are hopeless. Use a QR factorization or SVD instead, and in general prefer a solver to an explicit inverse.
+The normal-equation formula is a characterization, not an algorithm. Forming $A^\top A$ squares the condition number: $\kappa_2(A^\top A)=\kappa_2(A)^2$ (proved after the SVD below). If $\kappa_2(A)=10^6$, then $\kappa_2(A^\top A)=10^{12}$, and in double precision (unit roundoff about $1.1\times10^{-16}$) a worst-case relative error scale for solving the formed system is about $10^{12}\cdot 10^{-16}=10^{-4}$, before accounting for errors in forming the matrix. The condition number is a sensitivity bound, so a particular right-hand side can behave much better. In single precision the same estimate does not guarantee any correct digits. Use a QR factorization or SVD instead, and in general prefer a solver to an explicit inverse.
 
 ```python
 # fragment: a usage pattern, not a standalone script
@@ -365,7 +403,13 @@ In floating point, classical Gram-Schmidt loses orthogonality when columns are n
 
 ## Determinants
 
-For a square matrix, $|\det A|$ is the factor by which the map scales volumes, and the sign records whether orientation is preserved. A zero determinant means some direction is collapsed, so the map is singular. The key identities are $\det(AB)=\det A\det B$, $\det(A^{-1})=1/\det A$, $\det(A^\top)=\det A$, $\det(cA)=c^n\det A$ for $A\in\mathbb R^{n\times n}$, and, for triangular $A$, $\det A=\prod_iA_{ii}$. The determinant equals the product of eigenvalues.
+For a $2$-by-$2$ matrix with columns $(a,c)^\top$ and $(b,d)^\top$, the determinant is $ad-bc$. Its absolute value is the area of the parallelogram formed by the two columns. You can derive this formula from how column operations change signed area. Fix the first column and remove from the second any component parallel to the first. If the first column is $(a,c)^\top$ with length $r>0$, then $( -c,a)^\top/r$ is a perpendicular unit vector. The signed height of the second column above the first is its dot product with that perpendicular, or $(ad-bc)/r$. Multiplying by the base length $r$ gives $ad-bc$. If the first column is zero, both the area and the formula give zero.
+
+For example, the matrix $\begin{bmatrix}2&1\\0&3\end{bmatrix}$ sends the unit square to the parallelogram with side vectors $(2,0)^\top$ and $(1,3)^\top$. Its base has length 2 and its perpendicular height is 3, so its area is 6. The determinant gives $2\cdot3-0\cdot1=6$. Reversing the column order keeps the same area and changes the signed determinant to $-6$.
+
+In higher dimensions, the determinant of a square matrix is the signed volume of the parallelepiped spanned by its columns, where the coordinate unit cube has volume one. Composing two linear maps multiplies their volume scales and multiplies their orientation signs. Thus $\det(AB)=\det A\det B$. For an invertible $A$, this gives $\det(A^{-1})=1/\det A$ because $AA^{-1}=I$. Scaling every column by $c$ multiplies the determinant by $c^n$ for $n$ columns. A triangular matrix has determinant equal to the product of its diagonal entries: elimination can remove its off-diagonal entries by adding multiples of rows or columns, which leaves signed volume unchanged. If a diagonal pivot is zero, the same formula follows by continuity from triangular matrices with nonzero diagonal.
+
+Transpose leaves the determinant unchanged. One algebraic way to see this is to expand the determinant as the signed sum of products that choose one entry in each row and each column. Transposing exchanges the role of the row and column selections, replacing each permutation by its inverse, which has the same sign. The definition also explains why dependent columns give zero volume. For eigenvalues, triangularize the matrix over the complex numbers: a complex square matrix has an eigenvector, and extending that vector to a basis puts the first column in triangular form. Repeating on the lower-right block produces a triangular form with the eigenvalues on the diagonal, including multiplicity. A change of basis leaves the determinant unchanged because in $V^{-1}AV$ the scale factors of $V$ and $V^{-1}$ cancel. The determinant is therefore the product of those diagonal eigenvalues.
 
 Probabilistic models need log determinants: the Gaussian log density contains $-\tfrac12\log\det\Sigma$, normalizing flows (Chapter 23) need $\log|\det J|$ of each layer's Jacobian, and Gaussian processes (Chapter 55) need $\log\det(K+\sigma^2I)$. Computing `det` and then `log` overflows or underflows easily: a $1000\times1000$ matrix with eigenvalues near $0.5$ has determinant near $2^{-1000}\approx10^{-301}$, at the edge of double-precision range. For a positive-definite matrix, use the Cholesky factor $A=LL^\top$:
 
@@ -383,9 +427,12 @@ An eigenpair of a square matrix satisfies $Av=\lambda v$ with $v\neq0$: the map 
 
 **Theorem.** A real symmetric $A\in\mathbb R^{n\times n}$ has real eigenvalues and an orthonormal basis of eigenvectors: $A=Q\Lambda Q^\top$ with $Q^\top Q=I$ and $\Lambda$ diagonal.
 
-Two parts of the proof are short. Eigenvalues are real: if $Av=\lambda v$ with $v$ possibly complex, then $\bar v^\top Av=\lambda\thinspace \bar v^\top v$, and taking the conjugate transpose of the left side and using $A=A^\top$ real gives $\bar\lambda\thinspace \bar v^\top v$; since $\bar v^\top v>0$, $\lambda=\bar\lambda$. Eigenvectors of distinct eigenvalues are orthogonal: if $Av=\lambda v$ and $Aw=\mu w$, then $\lambda w^\top v=w^\top Av=(Aw)^\top v=\mu w^\top v$, so $(\lambda-\mu)w^\top v=0$. The full statement (including repeated eigenvalues) follows by induction on the dimension, restricting $A$ to the orthogonal complement of one eigenvector, which $A$ maps into itself.
+Here is a real-variable proof. Among all vectors $v$ with $\lVert v\rVert_2=1$, choose one that maximizes $v^\top Av$. The unit sphere is closed and bounded in finite dimension, so this continuous function attains its maximum there. For any unit vector $w$ perpendicular to $v$, consider
+$v(t)=v\cos t+w\sin t$. The vectors $v,w$ are orthonormal, so $v(t)$ stays on the unit sphere. At $t=0$ the derivative of $v(t)^\top Av(t)$ must be zero. Differentiating gives $w^\top Av+v^\top Aw=2w^\top Av$, where symmetry of $A$ gives the last equality. Hence $Av$ has zero component along every direction perpendicular to $v$. It lies on the line through $v$, so $Av=\lambda v$ for the real number $\lambda=v^\top Av$.
 
-The decomposition makes many facts immediate. Powers are $A^k=Q\Lambda^kQ^\top$, and more generally $f(A)=Qf(\Lambda)Q^\top$ for a function applied to eigenvalues (this defines $A^{1/2}$ and $\exp(A)$ for symmetric $A$). Quadratic forms decouple: with $y=Q^\top x$,
+The perpendicular space is preserved by $A$: for $x$ perpendicular to $v$, $v^\top Ax=(Av)^\top x=\lambda v^\top x=0$. In an orthonormal basis of that space the restriction of $A$ is still symmetric, because $x^\top Ay=(Ax)^\top y$ for all vectors there. Apply the same argument to the restriction. The dimension decreases by one each time, and in dimension one the only orthonormal direction is already an eigenvector. The result is a full orthonormal eigenbasis, including when some of the eigenvalues are repeated. Put those eigenvectors into the columns of $Q$. The equation $AQ=Q\Lambda$ says that each column is scaled by its own eigenvalue, so multiplying by $Q^\top$ gives the decomposition.
+
+The decomposition makes many facts immediate. Powers are $A^k=Q\Lambda^kQ^\top$, and more generally $f(A)=Qf(\Lambda)Q^\top$ for a function applied to eigenvalues (this defines $\exp(A)$ for any symmetric $A$ and the real symmetric positive semidefinite square root $A^{1/2}$ when $A$ is positive semidefinite). Quadratic forms decouple: with $y=Q^\top x$,
 
 $$
 x^\top Ax=y^\top\Lambda y=\sum_i\lambda_iy_i^2.
@@ -425,11 +472,11 @@ $$
 A^tx_0=\lambda_1^t\Big(c_1v_1+\sum_{i\ge2}c_i\big(\lambda_i/\lambda_1\big)^tv_i\Big),
 $$
 
-so if $c_1\neq0$ the direction converges to $v_1$, with the unwanted components shrinking like $|\lambda_2/\lambda_1|^t$. The spectral gap governs the speed. PageRank, the stationary distribution of a Markov chain, and the spectral-norm estimate used in spectral normalization of GAN discriminators (Chapter 23) are all power iterations.
+If $c_1\ne0$, the normalized iterates approach the line spanned by $v_1$. For a positive leading eigenvalue they approach a fixed unit vector on that line, with sign determined by $c_1$. A negative leading eigenvalue flips the sign on every step. The unwanted components inside the parentheses shrink at a rate bounded by a constant times $|\lambda_2/\lambda_1|^t$. The bound comes from taking the largest of the ratios for $i\ge2$. PageRank, the stationary distribution of a Markov chain, and the spectral-norm estimate used in spectral normalization of GAN discriminators (Chapter 23) are all power iterations.
 
 ### Non-normal matrices
 
-A matrix is normal when $AA^\top=A^\top A$; symmetric and orthogonal matrices are normal and have orthogonal eigenvectors. Non-normal matrices can have nearly parallel eigenvectors, and their eigenvalues describe only the long-run behaviour. For example, $A=\begin{bmatrix}0.9&10\\0&0.9\end{bmatrix}$ has both eigenvalues $0.9$, so $A^t\to0$, yet $A^t=\begin{bmatrix}0.9^t&10t\thinspace 0.9^{t-1}\\0&0.9^t\end{bmatrix}$, and the off-diagonal entry $10t\thinspace 0.9^{t-1}$ grows to about $38.7$ at $t=9$ and $t=10$ before decaying. Recurrent networks and linear state-space models (Chapters 15 and 19) can show such transient amplification even when all eigenvalues lie inside the unit circle. Singular values, which measure norm amplification directly, are the more informative diagnostic.
+A matrix is normal when $AA^\top=A^\top A$; real symmetric and real orthogonal matrices are both normal. Symmetric matrices have an orthonormal eigenbasis over the real numbers. Orthogonal matrices may require complex vectors. For example, the real matrix $\begin{bmatrix}0&-1\\1&0\end{bmatrix}$ rotates a vector by 90 degrees, so no nonzero real vector stays on its own line. Its eigenvalues are $i$ and $-i$, the roots of $\lambda^2+1=0$. Over the complex numbers, a normal matrix has an orthonormal eigenbasis for the inner product that conjugates the first factor. Non-normal matrices can have nearly parallel eigenvectors, and their eigenvalues describe only the long-run behaviour. For example, $A=\begin{bmatrix}0.9&10\\0&0.9\end{bmatrix}$ has both eigenvalues $0.9$, so $A^t\to0$, yet $A^t=\begin{bmatrix}0.9^t&10t\thinspace 0.9^{t-1}\\0&0.9^t\end{bmatrix}$, and the off-diagonal entry $10t\thinspace 0.9^{t-1}$ grows to about $38.7$ at $t=9$ and $t=10$ before decaying. Recurrent networks and linear state-space models (Chapters 15 and 19) can show such transient amplification even when all eigenvalues lie inside the unit circle. Singular values, which measure norm amplification directly, are the more informative diagnostic.
 
 ## Positive semidefinite matrices
 
@@ -601,33 +648,90 @@ else:
 
 ### Cholesky factorization
 
-Every PD matrix has a unique factorization $A=LL^\top$ with $L$ lower triangular and positive diagonal. For a $2\times2$ matrix $\begin{bmatrix}a&b\\b&c\end{bmatrix}$, matching entries gives $L_{11}=\sqrt a$, $L_{21}=b/\sqrt a$, $L_{22}=\sqrt{c-b^2/a}$; the square root exists exactly when $c-b^2/a>0$, which together with $a>0$ is positive definiteness. Solving $Ax=b$ then needs two triangular solves ($Ly=b$, then $L^\top x=y$), costing about $n^3/3$ flops for the factorization, half of LU. Cholesky also samples from a Gaussian: if $z\sim\mathcal N(0,I)$ then $\mu+Lz\sim\mathcal N(\mu,LL^\top)$, since $\mathrm{Cov}(Lz)=L\thinspace I\thinspace L^\top$. In practice a covariance that should be PD may fail to factor because of rounding; adding a small "jitter" $\epsilon I$ is standard and changes the model slightly, which should be reported.
+A real symmetric matrix $A$ is positive definite if $x^\top A x>0$ for every nonzero $x$. Its Cholesky factorization is $A=LL^\top$, where $L$ is lower triangular with strictly positive diagonal. Consider the first row and column of a square matrix of size at least two:
+
+$$
+A=\begin{bmatrix}a&b^\top\\b&C\end{bmatrix},
+\qquad
+L=\begin{bmatrix}\ell&0\\v&L_2\end{bmatrix}.
+$$
+
+Here $a$ and $\ell$ are scalars, and $b$ and $v$ are columns. Multiplying $LL^\top$ gives top-left entry $\ell^2$, lower-left column $\ell v$, and lower-right block $vv^\top+L_2L_2^\top$. Matching blocks in $A$ forces $\ell=\sqrt a$ and $v=b/\sqrt a$, then leaves
+
+$$
+L_2L_2^\top=C-\frac{bb^\top}{a}.
+$$
+
+Why does the same construction still work on the smaller block? Positive definiteness gives $a>0$ by testing the first coordinate vector. For any nonzero column $y$ of matching length, evaluate the quadratic form of $A$ on the vector with top entry $-b^\top y/a$ and lower block $y$. Expanding gives $y^\top(C-bb^\top/a)y>0$. The remaining block is positive definite. The construction repeats until the scalar case. Each step fixes a positive diagonal and the column below it, so the resulting lower triangular factor is unique.
+
+**Quick exercise.** Factor $A=\begin{bmatrix}4&2\\2&5\end{bmatrix}$ and solve $Ax=(2,6)^\top$.
+
+**Solution.** The first diagonal is $2$ and the entry below it is $2/2=1$. The last diagonal is $\sqrt{5-1^2}=2$, so $L=\begin{bmatrix}2&0\\1&2\end{bmatrix}$. Solve $Ly=(2,6)^\top$ from the top row down. The answer is $y=(1,5/2)^\top$. Now solve $L^\top x=y$ from the bottom row up. This gives $x_2=5/4$ and $x_1=(1-5/4)/2=-1/8$. Substitution gives $4(-1/8)+2(5/4)=2$ and $2(-1/8)+5(5/4)=6$.
+
+If you need to solve for many right-hand sides with the same $A$, you can reuse $L$. Cholesky uses about $n^3/3$ floating-point operations for a dense $n\times n$ matrix, while the two triangular solves scale as $O(n^2)$ per right-hand side. The same factor can generate samples with covariance $A$. For $z\sim\mathcal N(0,I)$, the affine map $x=\mu+Lz$ is jointly Gaussian with mean $\mu$ and covariance $\mathbb E[(Lz)(Lz)^\top]=L\mathbb E[zz^\top]L^\top=LL^\top$. If a covariance factors only after adding $\epsilon I$, each eigenvalue and marginal variance has increased by $\epsilon$. This can be a reasonable model adjustment, especially for nearly singular estimates, and the adjustment belongs in the description of the result.
 
 ### Schur complements and block inverses
 
-For a symmetric block matrix with $A\succ0$,
+Let $A$ be a symmetric positive-definite block in the symmetric matrix $M=\begin{bmatrix}A&B\\B^\top&C\end{bmatrix}$. The Schur complement of $A$ is $S=C-B^\top A^{-1}B$. To see why it decides positive definiteness of $M$, split a vector into columns $x$ and $y$ and complete the square:
 
 $$
-M=\begin{bmatrix}A&B\\B^\top&C\end{bmatrix},\qquad M\succ0\iff C-B^\top A^{-1}B\succ0.
+\begin{aligned}
+\begin{bmatrix}x\\y\end{bmatrix}^\top M\begin{bmatrix}x\\y\end{bmatrix}
+&=x^\top A x+2x^\top By+y^\top C y\\
+&=(x+A^{-1}By)^\top A(x+A^{-1}By)+y^\top S y.
+\end{aligned}
 $$
 
-The matrix $S=C-B^\top A^{-1}B$ is the Schur complement of $A$. It arises from block elimination: subtracting $B^\top A^{-1}$ times the first block row from the second leaves $S$ in the lower-right block. It is also the conditional covariance of a Gaussian: if $(x_1,x_2)$ is jointly Gaussian with covariance blocks $\Sigma_{11},\Sigma_{12},\Sigma_{22}$, then $\mathrm{Cov}(x_2\mid x_1)=\Sigma_{22}-\Sigma_{21}\Sigma_{11}^{-1}\Sigma_{12}$ (Chapter 3). Gaussian-process prediction, the Kalman filter, and linear-Gaussian graphical models all reuse this formula.
+The first term is nonnegative, and if $S$ is positive definite the sum is positive for any nonzero pair $(x,y)$. Conversely, if $M$ is positive definite, choose $x=-A^{-1}By$ and any $y\ne0$ to isolate the second term. It must be positive. This proves $M\succ0$ if and only if $S\succ0$ under $A\succ0$.
+
+The same calculation appears in a block linear solve. If the right-hand side is $(u,v)$, the first block equation gives $x=A^{-1}(u-By)$. Substitute into $B^\top x+Cy=v$ to get $Sy=v-B^\top A^{-1}u$. If $S$ is invertible, solving for $y$ and back-substituting gives the full solution. In particular $S$ is invertible when $M$ is positive definite. Reading off the coefficients of $u$ and $v$ gives the block inverse,
+
+$$
+M^{-1}=
+\begin{bmatrix}
+A^{-1}+A^{-1}BS^{-1}B^\top A^{-1} & -A^{-1}BS^{-1}\\
+-S^{-1}B^\top A^{-1} & S^{-1}
+\end{bmatrix}.
+$$
+
+The formula is a way to reason about how the two blocks interact. To apply it numerically, you can reuse factors of $A$ and $S$ for the solves.
+
+For a centered jointly Gaussian pair $(X,Y)$ whose covariance blocks are $(A,B,C)$, define $E=Y-B^\top A^{-1}X$. Its covariance with $X$ is $\operatorname{Cov}(X,E)=B-AA^{-1}B=0$. Since $(X,E)$ is jointly Gaussian, this makes $X$ and $E$ independent. Expanding $\operatorname{Cov}(E)$ gives $C-B^\top A^{-1}B=S$. Once $X$ is observed, $Y=B^\top A^{-1}X+E$ is a fixed shift of $E$. So the conditional covariance of $Y$ given $X$ is $S$.
 
 ### Sherman-Morrison-Woodbury
 
-For invertible $A$ and conformable $U$, $C$, $V$,
+Suppose $A$ is $n\times n$ and invertible, $U$ is $n\times k$, $V$ is $k\times n$, and $C$ is an invertible $k\times k$ matrix. To solve $(A+UCV)x=b$, introduce $z=CVx$. The equation becomes $Ax=b-Uz$, hence $x=A^{-1}b-A^{-1}Uz$. Substitute that expression in $C^{-1}z=Vx$ to obtain
 
 $$
-(A+UCV)^{-1}=A^{-1}-A^{-1}U\big(C^{-1}+VA^{-1}U\big)^{-1}VA^{-1}.
+(C^{-1}+VA^{-1}U)z=VA^{-1}b.
 $$
 
-It is verified by multiplying the right side by $A+UCV$ and simplifying to $I$. Its value is computational: if $A$ is easy to invert (diagonal, say) and $UCV$ has low rank $k$, the update needs only a $k\times k$ inverse. The rank-one case is Sherman-Morrison, $(A+uv^\top)^{-1}=A^{-1}-A^{-1}uv^\top A^{-1}/(1+v^\top A^{-1}u)$, which powers recursive least squares, quasi-Newton updates, and the fast leave-one-out formula for ridge regression. Woodbury also explains when to solve a regression in the "dual": $(X^\top X+\lambda I_d)^{-1}X^\top=X^\top(XX^\top+\lambda I_n)^{-1}$, so with $n\ll d$ you invert an $n\times n$ matrix, which is the kernel trick of Chapter 8.
+If the coefficient on the left is invertible, this equation and the back-substitution give a unique solution for every $b$. Reading off the map from $b$ to $x$ gives
+
+$$
+(A+UCV)^{-1}
+=A^{-1}-A^{-1}U(C^{-1}+VA^{-1}U)^{-1}VA^{-1}.
+$$
+
+The useful case is small $k$ with a factorization of $A$ already available. You then solve systems in $A$ and one small system without factoring the whole updated matrix. Taking $U=u$, $V=v^\top$ and $C=[1]$ makes the small system a scalar and gives the Sherman–Morrison formula, provided $1+v^\top A^{-1}u\ne0$. For ridge regression, the related identity $(X^\top X+\lambda I_d)^{-1}X^\top=X^\top(XX^\top+\lambda I_n)^{-1}$ follows by expanding $(X^\top X+\lambda I_d)X^\top=X^\top(XX^\top+\lambda I_n)$, then multiplying by the two inverses. For $\lambda>0$ both inverses exist. When $X$ has many more columns than rows, the right-hand form uses the smaller system.
 
 ## The singular value decomposition
 
-**Theorem.** Every real $A\in\mathbb R^{m\times n}$ factors as $A=U\Sigma V^\top$ with $U\in\mathbb R^{m\times m}$ and $V\in\mathbb R^{n\times n}$ orthogonal and $\Sigma\in\mathbb R^{m\times n}$ diagonal with entries $\sigma_1\ge\sigma_2\ge\cdots\ge0$.
+The singular value decomposition (SVD) writes a real $m\times n$ matrix as $A=U\Sigma V^\top$. Here $V$ is an $n\times n$ orthogonal matrix of input directions, $U$ is an $m\times m$ orthogonal matrix of output directions, and $\Sigma$ is an $m\times n$ matrix with nonnegative entries $\sigma_i$ on its diagonal and zeros elsewhere. There are $\min(m,n)$ diagonal positions, including any zero singular values. We usually order the nonzero ones from largest to smallest.
 
-*Construction.* $A^\top A$ is symmetric PSD, so $A^\top A=V\Lambda V^\top$ with $\lambda_i\ge0$. Set $\sigma_i=\sqrt{\lambda_i}$. For each $\sigma_i>0$ define $u_i=Av_i/\sigma_i$. These are orthonormal: $u_i^\top u_j=v_i^\top A^\top Av_j/(\sigma_i\sigma_j)=\lambda_jv_i^\top v_j/(\sigma_i\sigma_j)$, which is $1$ if $i=j$ and $0$ otherwise. Complete them to an orthonormal basis of $\mathbb R^m$. Then $Av_i=\sigma_iu_i$ for every $i$ (for $\sigma_i=0$, $\Vert Av_i\Vert^2=\lambda_i=0$), which in matrix form is $AV=U\Sigma$, that is, $A=U\Sigma V^\top$. $\square$
+To construct the decomposition, start with the symmetric matrix $A^\top A$. It is positive semidefinite because $x^\top A^\top Ax=\|Ax\|^2\ge0$. By the spectral theorem it has an orthonormal eigenbasis $v_1,\ldots,v_n$ with nonnegative eigenvalues $\lambda_i$. Put the $r$ positive eigenvalues first and let $\sigma_i=\sqrt{\lambda_i}$ for $1\le i\le r$. For each of those directions define $u_i=Av_i/\sigma_i$. They have unit length and are mutually orthogonal:
+
+$$
+u_i^\top u_j
+=\frac{v_i^\top A^\top A v_j}{\sigma_i\sigma_j}
+=\frac{\lambda_j}{\sigma_i\sigma_j}v_i^\top v_j.
+$$
+
+If $i=j$, the expression is $\lambda_i/\sigma_i^2=1$. If $i\ne j$, the inner product of the eigenvectors is zero. This also shows that $r\le m$, because there are $r$ orthonormal output directions in $\mathbb R^m$. Complete these $u_i$ to an orthonormal basis of $\mathbb R^m$ to form $U$. For any $i>r$, the vector $Av_i$ has squared norm $v_i^\top A^\top Av_i=0$, so $Av_i=0$. No left singular vector needs to be attached to a zero column of $AV$.
+
+Set the first $r$ diagonal entries of $\Sigma$ to $\sigma_i$ and fill the rest with zeros. The $i$th column of $U\Sigma$ is $\sigma_i u_i$ for $i\le r$ and zero otherwise. These are exactly the columns of $AV$. Hence $AV=U\Sigma$, and multiplying on the right by $V^\top$ gives the decomposition.
+
+**Worked example.** For the $1\times2$ matrix $A=[3\quad4]$, $A^\top A$ has eigenvalues $25$ and $0$. The unit eigenvector for $25$ is $v_1=(3,4)^\top/5$ and the orthogonal direction is $v_2=(-4,3)^\top/5$. Multiplying $A$ by them gives $5$ and $0$. Therefore $U=[1]$ and $\Sigma=[5\quad0]$. The zero column describes an input direction that the map discards even though the output space has only one basis vector.
 
 The construction also shows the relations
 
@@ -637,7 +741,7 @@ $$
 
 right singular vectors are eigenvectors of $A^\top A$, left singular vectors are eigenvectors of $AA^\top$, and the squared singular values are their common nonzero eigenvalues.
 
-**Geometry.** Read $Ax=U\Sigma V^\top x$ from right to left. $V^\top$ rotates (or reflects) the input so the right singular vectors become coordinate axes; $\Sigma$ stretches axis $i$ by $\sigma_i$ and drops or pads dimensions; $U$ rotates the result into output coordinates. The unit sphere is mapped to an ellipsoid with semi-axes $\sigma_iu_i$. Every linear map is therefore a rotation, an axis-aligned scaling, and another rotation.
+**Geometry.** Read $Ax=U\Sigma V^\top x$ from right to left. $V^\top$ rotates (or reflects) the input so the right singular vectors become coordinate axes; $\Sigma$ stretches axis $i$ by $\sigma_i$ and drops or pads dimensions; $U$ rotates the result into output coordinates. The unit ball is mapped to an ellipsoid with semi-axes $\sigma_iu_i$. When $A$ has a nonzero null space, even points on the input sphere can map to the interior of that ellipsoid measured within the image subspace. Every linear map is therefore a rotation, an axis-aligned scaling, and another rotation.
 
 Several facts follow at once. The spectral norm is $\Vert A\Vert_2=\sigma_1$, because $\Vert Ax\Vert=\Vert\Sigma V^\top x\Vert$ and $V^\top x$ is a unit vector whenever $x$ is. The rank is the number of nonzero singular values. The Frobenius norm is $\Vert A\Vert_F^2=\sum_i\sigma_i^2$, because orthogonal factors do not change it. For square invertible $A$, $A^{-1}=V\Sigma^{-1}U^\top$, so $\Vert A^{-1}\Vert_2=1/\sigma_{\min}$.
 
@@ -659,7 +763,17 @@ $$
 \Vert A-B\Vert_2^2\ge\Vert(A-B)w\Vert^2=\Vert Aw\Vert^2=\sum_{i\le k+1}\sigma_i^2c_i^2\ge\sigma_{k+1}^2\sum_ic_i^2=\sigma_{k+1}^2.\qquad\square
 $$
 
+*Proof for the Frobenius norm.* Let $S$ be the column space of a candidate matrix $B$ of rank at most $k$, and let $P_S$ be its orthogonal projector. For each column $a$ of $A$, the corresponding column of $B$ is in $S$. The closest vector in $S$ is $P_Sa$, so summing the squared column errors gives
+$\lVert A-B\rVert_F^2\ge\lVert A-P_SA\rVert_F^2$. The orthogonal split of each column gives
+$\lVert A-P_SA\rVert_F^2=\lVert A\rVert_F^2-\lVert P_SA\rVert_F^2$.
+
+Now compute the retained term using the right singular vectors $v_i$ as input coordinates. Squared Frobenius norm is unchanged by an orthogonal change of input basis, so $\lVert P_SA\rVert_F^2=\sum_i\lVert P_SAv_i\rVert_2^2=\sum_i\sigma_i^2\lVert P_Su_i\rVert_2^2$, summing only over nonzero singular values. Each projection weight $\lVert P_Su_i\rVert_2^2$ is between zero and one. Over the complete left singular basis the weights sum to $\dim S\le k$, because the sum of squared coordinates of each orthonormal basis vector of $S$ is one. The largest possible retained sum therefore uses the $k$ largest squared singular values. Subtracting from the total leaves at least $\sum_{i>k}\sigma_i^2$, and projecting onto the first $k$ left singular vectors attains this bound. This proves the claimed Frobenius error.
+
 The theorem gives "approximately low rank" a precise meaning: if the singular values decay quickly, few directions carry most of the action. It underlies PCA, latent semantic analysis, matrix completion, and the low-rank compression of Chapter 45. Note what it optimizes: the reconstruction error of the matrix itself, uniformly over all input directions. A network layer cares about its error on actual activations $X$, $\Vert XW-XB\Vert$, which weights input directions by how often they occur. This is why activation-aware compression methods can beat plain weight SVD at equal rank.
+
+**Practice.** A model compresses the weight matrix $A=\operatorname{diag}(3,1)$ to rank one. Find the best approximation in Frobenius norm. Now suppose every input to the layer is $e_2=(0,1)^\top$. Does that same approximation minimize the squared error of the layer on its actual inputs?
+
+**Solution.** The singular values are 3 and 1, so retaining the first direction gives $B=\operatorname{diag}(3,0)$ and Frobenius error 1. But $Be_2=0$ and $Ae_2=e_2$, so the squared output error on each actual input is 1. The alternative rank-one matrix $C=\operatorname{diag}(0,1)$ gives zero error on those inputs, even though its Frobenius error is 3. The two objectives differ because the layer only uses one of the input directions. A representative activation sample is needed before drawing that conclusion about a real layer.
 
 ### Randomized SVD
 
@@ -681,7 +795,14 @@ where $\Sigma^+$ transposes $\Sigma$ and inverts its nonzero entries, leaving ze
 
 **Example.** For the single equation $x_1+x_2=2$, $A=[1\ 1]$, the solutions form the line $x_1+x_2=2$. The closest point to the origin is $(1,1)$. Indeed $A^+=A^\top(AA^\top)^{-1}=\tfrac12(1,1)^\top$ and $A^+b=(1,1)^\top$.
 
-Two facts are often confused. A unique prediction $Ax$ does not imply a unique parameter vector: when $A$ is rank deficient, every $x+z$ with $z\in\mathcal N(A)$ gives the same fit. And gradient descent on underdetermined least squares started from $x_0=0$ converges to the minimum-norm solution, because every gradient $A^\top(Ax-b)$ lies in the row space $\mathcal C(A^\top)$, so the iterates never acquire a null-space component. This is the simplest example of the implicit bias of an optimizer, developed in Chapter 12.
+The fitted vector $Ax$ is unique because it is the closest point in the column space to $b$. The parameter vector can be nonunique. If $z$ is in the null space, meaning $Az=0$, then $A(x+z)=Ax$. Conversely, two vectors with the same fit differ by an element of the null space.
+
+Gradient descent on the squared-error objective can select one of these solutions even when the objective gives them all the same value. Use the loss $L(x)=\tfrac12\lVert Ax-b\rVert_2^2$ and step size $\eta>0$. In the right-singular-vector coordinates $y_i=v_i^\top x$, a direction with $\sigma_i>0$ has loss term $\tfrac12(\sigma_i y_i-c_i)^2$, where $c_i=u_i^\top b$. The derivative in that coordinate is $\sigma_i(\sigma_i y_i-c_i)$. A step therefore updates the error from the minimizing coordinate $y_i^\ast=c_i/\sigma_i$ by
+$$
+y_i^{(t+1)}-y_i^\ast=(1-\eta\sigma_i^2)(y_i^{(t)}-y_i^\ast).
+$$
+For $0<\eta<2/\sigma_1^2$, every factor here has magnitude less than one, so each nonzero-singular-value coordinate converges. Null-space coordinates have zero derivative and keep their starting values. Starting with $x=0$ therefore selects the solution with all null-space coordinates zero, which is the minimum-norm solution. A different initialization can retain a null-space component. If $A=0$, every point minimizes the loss and the update is zero.
+
 
 ## Conditioning and numerical stability
 
@@ -735,9 +856,15 @@ $$
 z=\Lambda^{-1/2}Q^\top x
 $$
 
-whitens $x$: $\mathrm{Cov}(z)=\Lambda^{-1/2}Q^\top\Sigma Q\Lambda^{-1/2}=\Lambda^{-1/2}\Lambda\Lambda^{-1/2}=I$. Whitening removes second-order correlation and equalizes variances. It does not make components independent. Zero correlation implies independence for jointly Gaussian variables, but not in general: if $u$ is uniform on $[-1,1]$, then $u$ and $u^2$ are uncorrelated ($\mathbb E[u^3]=0$) yet completely dependent. Independent component analysis (Chapter 10) looks beyond second moments for that reason. Whitening is not unique: any rotation $Rz$ of a whitened vector is still white. The choice $Q\Lambda^{-1/2}Q^\top x$ (ZCA whitening) stays closest to the original coordinates.
+whitens $x$: $\mathrm{Cov}(z)=\Lambda^{-1/2}Q^\top\Sigma Q\Lambda^{-1/2}=\Lambda^{-1/2}\Lambda\Lambda^{-1/2}=I$. Whitening removes second-order correlation and equalizes variances. It does not make components independent. Zero correlation implies independence for jointly Gaussian variables, but not in general: if $u$ is uniform on $[-1,1]$, then $u$ and $u^2$ are uncorrelated ($\mathbb E[u^3]=0$) yet completely dependent. Independent component analysis (Chapter 10) looks beyond second moments for that reason. Whitening is not unique: any rotation $Rz$ of a whitened vector is still white. In the positive definite case, ZCA whitening maps the scaled coordinates back using $Q$, giving $Q\Lambda^{-1/2}Q^\top x$. It minimizes the expected squared displacement among linear whitenings. To see why, put $R=WQ\Lambda^{1/2}$ for any whitening matrix $W$. Its covariance condition gives $RR^\top=I$, so $R$ is orthogonal. In the expected squared displacement, the two squared-length terms are fixed and the cross term is $-2\mathbb E[x^\top Wx]$. The latter expectation equals $\mathrm{tr}(W\Sigma)=\mathrm{tr}(Q^\top R\Lambda^{1/2})$. Each diagonal entry of the orthogonal matrix $Q^\top R$ is at most one, so this trace is largest when $R=Q$, the choice that gives ZCA.
 
-Principal component analysis keeps only the top $k$ eigenvectors $Q_k$ of $\Sigma$ and projects, $z=Q_k^\top x$. Two characterizations agree. The direction of maximum variance maximizes $\mathrm{Var}(u^\top x)=u^\top\Sigma u$ over unit $u$, which by the Rayleigh quotient is the top eigenvector. The best $k$-dimensional subspace for reconstruction minimizes $\mathbb E\Vert x-PQ x\Vert^2$; by Pythagoras, $\Vert x\Vert^2=\Vert Px\Vert^2+\Vert x-Px\Vert^2$, so minimizing the discarded part is the same as maximizing the retained variance $\mathrm{tr}(Q_k^\top\Sigma Q_k)$, maximized by the top eigenvectors. With a centered data matrix $X$, the SVD $X=U\Sigma V^\top$ gives the principal directions as columns of $V$ and the explained variances as $\sigma_i^2/(n-1)$, without forming the covariance and squaring the condition number. Chapter 10 develops PCA, probabilistic PCA, and kernel PCA in full.
+If $\Sigma$ has zero eigenvalues, the corresponding projections of $x$ have zero variance. As $x$ is centered, those projections are zero with probability one. Keep only the positive-eigenvalue columns $Q_r$ and their eigenvalues in a diagonal matrix $\Lambda_r$. Then $\Lambda_r^{-1/2}Q_r^\top x$ has identity covariance in $r$ dimensions by the same multiplication as above. Full-dimensional identity covariance is impossible with a linear transform: the rank of the transformed covariance cannot exceed that of $\Sigma$.
+
+A different choice is to divide each coordinate by $\sqrt{\lambda_i+\epsilon}$ for $\epsilon>0$. This controls the scale factor for small $\lambda_i$. The original variance along that coordinate is $\lambda_i$, so its new variance is $\lambda_i/(\lambda_i+\epsilon)$. This regularized transform keeps zero-variance directions at zero and attenuates low-variance directions. For example, if the original covariance is diagonal with entries 4 and 0, exact whitening on the supported line divides its coordinate by 2. Using $\epsilon=1$ gives variances $4/5$ and 0 instead.
+
+Principal component analysis (PCA) represents centered data using a small number of coordinates. Let $Q_k$ be a matrix whose $k$ columns are orthonormal directions. For a centered observation $x$, the coordinates are $z=Q_k^\top x$. Mapping those coordinates back into the original space gives $Q_kz=Px$, where $P=Q_kQ_k^\top$ is the orthogonal projector. The error is $x-Px$, perpendicular to $Px$. Thus $\lVert x\rVert_2^2=\lVert Px\rVert_2^2+\lVert x-Px\rVert_2^2$. The total squared length is fixed, so minimizing the average squared reconstruction error is equivalent to maximizing the average retained squared length.
+
+To see which directions achieve that maximum, let $v_i$ be the orthonormal eigenvectors of the covariance matrix $\Sigma$, ordered by eigenvalue $\lambda_1\ge\cdots\ge\lambda_d\ge0$. Since the data are centered, the variance along a unit vector $q$ is $q^\top\Sigma q=\sum_i\lambda_i(v_i^\top q)^2$. Sum this over the columns $q_j$ of $Q_k$. The retained variance is $\sum_i\lambda_i a_i$, with $a_i=\sum_{j=1}^k(v_i^\top q_j)^2$. Each $a_i$ belongs to $[0,1]$ because it is the squared length of the projection of the unit vector $v_i$. Their sum is $k$ because the coordinates of each unit column $q_j$ in the $v_i$ basis have squared lengths summing to one. Any weight assigned below the top $k$ can be moved to unused capacity among the first $k$ without decreasing the sum. Hence the sum is at most $\sum_{i=1}^k\lambda_i$, and choosing the first $k$ eigenvectors attains the bound. Equal eigenvalues at the cutoff can make the optimal subspace nonunique.
 
 ## Matrix calculus
 
@@ -767,7 +894,15 @@ which is $2Ax$ when $A$ is symmetric.
 
 **Trace forms.** For $f(X)=\mathrm{tr}(A^\top X)$, $df=\mathrm{tr}(A^\top dX)$, so $\nabla_Xf=A$. For $f(X)=\tfrac12\Vert X\Vert_F^2=\tfrac12\mathrm{tr}(X^\top X)$, $df=\tfrac12\mathrm{tr}(dX^\top X+X^\top dX)=\mathrm{tr}(X^\top dX)$, so $\nabla_Xf=X$.
 
-**Log determinant.** For invertible $X$, $d\log|\det X|=\mathrm{tr}(X^{-1}dX)$, so $\nabla_X\log|\det X|=X^{-\top}$, which is $X^{-1}$ for symmetric $X$. A quick check at $X=xI$ in one dimension: $d\log x=dx/x$. The inverse has differential $d(X^{-1})=-X^{-1}\thinspace dX\thinspace X^{-1}$, obtained by differentiating $XX^{-1}=I$: $dX\thinspace X^{-1}+X\thinspace d(X^{-1})=0$.
+**Log determinant.** Let $X$ be an invertible square matrix, let $E$ be a perturbation of the same shape, and use a scalar $t$ to control its size. Factor $X+tE=X(I+tX^{-1}E)$ inside the determinant. To get the first-order term of the second factor, write $H=X^{-1}E$ and expand $\det(I+tH)$ by multilinearity in its columns. Taking the identity column everywhere gives one. Taking exactly one column from $tH$, at column $j$, gives $tH_{jj}$, because all the other columns are coordinate vectors. Taking two or more such columns gives terms with at least two factors of $t$. Thus
+
+$$
+\det(I+tH)=1+t\operatorname{tr}(H)+O(t^2).
+$$
+
+For sufficiently small $t$, this determinant is positive. Taking $\log|\det(X+tE)|$ and differentiating at zero therefore gives the directional derivative $\operatorname{tr}(X^{-1}E)$. Putting this in the gradient form $\operatorname{tr}(G^\top E)$ yields $G=X^{-\top}$. The formula applies to either sign of $\det X$ as long as $X$ is invertible. In one dimension it reduces to the derivative $1/x$ of $\log|x|$ for $x\ne0$.
+
+For the inverse itself, differentiate $(X+tE)(X+tE)^{-1}=I$ at zero. If $B$ denotes the derivative of the inverse, the product rule gives $EX^{-1}+XB=0$. Multiplying on the left by $X^{-1}$ gives $B=-X^{-1}EX^{-1}$. The order of the factors matters because matrices need not commute.
 
 ### The linear layer's backward pass
 
@@ -787,13 +922,23 @@ The weight gradient is the outer product of the output error and the input, and 
 
 ### Kronecker products and vectorization
 
-The Kronecker product $A\otimes B$ of $A\in\mathbb R^{m\times n}$ and $B\in\mathbb R^{p\times q}$ is the $mp\times nq$ block matrix whose $(i,j)$ block is $A_{ij}B$. With $\mathrm{vec}$ stacking columns,
+Let $A$ be $m\times n$ and $B$ be $p\times q$. Their Kronecker product $A\otimes B$ is the $mp\times nq$ block matrix whose block in position $(i,j)$ is $A_{ij}B$. For example, $(2,3)\otimes I_2$ is the $2\times4$ matrix with blocks $2I_2$ and $3I_2$. The product describes a linear map on two indices at once.
+
+Use $\operatorname{vec}(X)$ to mean that we stack the columns of $X$ from left to right. For an $n\times p$ matrix $X$, column $j$ of $AXB$ is $\sum_{k=1}^p B_{kj}AX_{:k}$, where $X_{:k}$ means column $k$ of $X$. If we stack those output columns, the block mapping input column $k$ to output column $j$ is $B_{kj}A$. That is exactly block $(j,k)$ of $B^\top\otimes A$, so
 
 $$
-\mathrm{vec}(AXB)=(B^\top\otimes A)\thinspace \mathrm{vec}(X).
+\operatorname{vec}(AXB)=(B^\top\otimes A)\operatorname{vec}(X).
 $$
 
-Useful companions are $(A\otimes B)(C\otimes D)=AC\otimes BD$, $(A\otimes B)^{-1}=A^{-1}\otimes B^{-1}$, and the fact that the eigenvalues of $A\otimes B$ are the products $\lambda_i(A)\lambda_j(B)$. These let one invert an $mp\times mp$ Kronecker-structured matrix using only an $m\times m$ and a $p\times p$ inverse. K-FAC and Shampoo (Chapter 5) approximate a layer's curvature by a Kronecker product of an input-covariance factor and an output-gradient factor for exactly this reason.
+Here the output vector has length $mq$ and the input vector has length $np$. This form assumes column stacking. If a library flattens in row-major order, the order of the factors changes.
+
+To multiply compatible Kronecker products, block $(i,j)$ of $(A\otimes B)(C\otimes D)$ is $\sum_k A_{ik}B C_{kj}D=(AC)_{ij}BD$, because the entries of $A$ and $C$ are scalars. This proves $(A\otimes B)(C\otimes D)=AC\otimes BD$. In particular, if both factors are square and invertible, multiplying by $A^{-1}\otimes B^{-1}$ returns $I\otimes I$, the identity. You can apply the two smaller inverses as solves instead of building the full Kronecker matrix. Some optimization methods use this structure to model curvature with one factor for input coordinates and one for output coordinates.
+
+**Quick exercise.** Let $A=\operatorname{diag}(2,3)$, $B=\operatorname{diag}(5,7)$, and $X=\begin{bmatrix}1&2\\3&4\end{bmatrix}$. What is $\operatorname{vec}(AXB)$?
+
+**Solution.** $A$ scales the two rows by 2 and 3. $B$ scales the two columns by 5 and 7. The result is $\begin{bmatrix}10&28\\45&84\end{bmatrix}$, so column stacking gives $(10,45,28,84)^\top$. $B^\top\otimes A$ has diagonal entries $10,15,14,21$, which multiply the stacked input $(1,3,2,4)^\top$ to give the same answer.
+
+For square factors, if $Aa=\lambda a$ and $Bb=\mu b$ for nonzero vectors $a,b$, the multiplication rule gives $(A\otimes B)(a\otimes b)=\lambda\mu(a\otimes b)$. When $A$ and $B$ have eigenvector bases, the tensor products of those basis vectors form a basis as well, since the Kronecker product of the two change-of-basis matrices is invertible. In that case this gives the entire spectrum, including multiplicities. More generally the eigenvalues with multiplicity follow from triangularizing each factor over the complex numbers. The Kronecker product of the triangular factors is triangular with the pairwise products on its diagonal.
 
 ## Invariance, equivariance, and why Transformers need position
 
@@ -811,7 +956,7 @@ The token-wise MLP is permutation-equivariant along the token axis, not invarian
 
 ### Self-attention is permutation-equivariant
 
-With $Q=XW_Q$, $K=XW_K$, $V=XW_V$ and $\mathrm{Attn}(X)=\mathrm{softmax}(QK^\top/\sqrt d)V$, replace $X$ by $PX$. Then $Q'=PQ$, $K'=PK$, $V'=PV$, and
+Consider self-attention without positional features or a fixed mask. Let $Q=XW_Q$, $K=XW_K$, $V=XW_V$ and $\mathrm{Attn}(X)=\mathrm{softmax}(QK^\top/\sqrt d)V$, replace $X$ by $PX$. Then $Q'=PQ$, $K'=PK$, $V'=PV$, and
 
 $$
 Q'K'^\top=PQK^\top P^\top.
@@ -1196,7 +1341,7 @@ $$
 
 where $S$ and $T$ range over subspaces of $\mathbb R^n$ of the stated dimensions.
 
-*Proof.* Take $S_k=\mathrm{span}(q_1,\ldots,q_k)$. A vector in $S_k$ has coordinates only on the first $k$ eigenvectors, so $R(x)$ is a weighted average of $\lambda_1,\ldots,\lambda_k$ and is at least $\lambda_k$. Hence the max–min is at least $\lambda_k$. Conversely, let $S$ be any $k$-dimensional subspace and let $T_k=\mathrm{span}(q_k,\ldots,q_n)$, of dimension $n-k+1$. Since $k+(n-k+1)>n$, the two subspaces share a nonzero vector $x$. Because $x\in T_k$, $R(x)$ is a weighted average of $\lambda_k,\ldots,\lambda_n$ and is at most $\lambda_k$, so $\min_{x\in S}R(x)\le\lambda_k$ for every such $S$. The two inequalities give the first equality; the second is the same argument with the roles of the two families exchanged. $\square$
+*Proof.* Take $S_k=\mathrm{span}(q_1,\ldots,q_k)$. A vector in $S_k$ has coordinates only on the first $k$ eigenvectors, so $R(x)$ is a weighted average of $\lambda_1,\ldots,\lambda_k$ and is at least $\lambda_k$. Hence the max–min is at least $\lambda_k$. Conversely, let $S$ be any $k$-dimensional subspace and let $T_k=\mathrm{span}(q_k,\ldots,q_n)$, of dimension $n-k+1$. Since $k+(n-k+1)>n$, the two subspaces share a nonzero vector $x$. Because $x\in T_k$, $R(x)$ is a weighted average of $\lambda_k,\ldots,\lambda_n$ and is at most $\lambda_k$, so $\min_{x\in S}R(x)\le\lambda_k$ for every such $S$. The two inequalities give the first equality. For the second, the particular subspace $T_k$ has maximum Rayleigh quotient $\lambda_k$. Every subspace $T$ of dimension $n-k+1$ intersects $S_k$ in at least one nonzero vector, on which the Rayleigh quotient is at least $\lambda_k$. Thus every such $T$ has maximum at least $\lambda_k$, and $T_k$ attains the minimum of those maxima. $\square$
 
 The Rayleigh-quotient bound of the earlier section is the case $k=1$. Weyl's inequality, used in the perturbation section, follows by applying the theorem to $A$ and $A+E$ on the same subspace, since $|R_{A+E}(x)-R_A(x)|\le\Vert E\Vert_2$. A second consequence is used constantly without being named.
 
@@ -1208,9 +1353,9 @@ $$
 
 *Proof.* Subspaces of $\mathbb R^m$ correspond, through $y\mapsto Qy$, to subspaces of the range of $Q$, and the Rayleigh quotient of $B$ at $y$ equals that of $A$ at $Qy$. The max–min for $\mu_k$ is therefore a max–min of $R_A$ over $k$-dimensional subspaces of a restricted family, so it cannot exceed $\lambda_k$. The min–max form gives the lower bound in the same way: $\mu_k$ is a min over $(m-k+1)$-dimensional subspaces inside $\mathrm{range}(Q)$, and every such subspace has dimension $n-(k+n-m)+1$, so the minimum over that smaller family is at least $\lambda_{k+n-m}$. $\square$
 
-With $m=n-1$ and $Q$ selecting coordinates, $B$ is a principal submatrix and the eigenvalues of the two matrices alternate. Three readings matter in practice. Lanczos and other Rayleigh–Ritz methods (the Krylov section above) compute the eigenvalues of $Q_k^\top AQ_k$, so their largest Ritz value approaches $\lambda_{\max}$ from below and never overshoots it; an estimate of the sharpness of a loss Hessian from a few Lanczos steps is a lower bound, not an unbiased estimate. Dropping features from a covariance matrix can only lower each ordered variance, so the variance explained by the top principal component of a feature subset never exceeds that of the full set. And restricting a quadratic model to a subspace, as a trust-region or Krylov solver does, can only shrink the range of curvatures it sees.
+With $m=n-1$ and $Q$ selecting coordinates, $B$ is a principal submatrix and the eigenvalues of the two matrices alternate. Three readings matter in practice. Lanczos and other Rayleigh–Ritz methods (the Krylov section above) compute the eigenvalues of $Q_k^\top AQ_k$, so their largest Ritz value is a lower bound on $\lambda_{\max}$ in exact arithmetic. As the subspaces grow by inclusion, the bound cannot decrease, because every old unit direction is still available. A starting vector with no component in the top eigenspace can miss it throughout the run. Dropping features from a covariance matrix can only lower each ordered variance, so the variance explained by the top principal component of a feature subset never exceeds that of the full set. And restricting a quadratic model to a subspace, as a trust-region or Krylov solver does, can only shrink the range of curvatures it sees.
 
-For singular subspaces the analogue of the Davis–Kahan bound derived earlier is **Wedin's theorem** (Wedin 1972; Stewart and Sun, *Matrix Perturbation Theory*, cited from knowledge). If $\tilde A=A+E$ and $\delta=\sigma_k(\tilde A)-\sigma_{k+1}(A)>0$, then the principal angles between the top-$k$ left (or right) singular subspaces of $A$ and $\tilde A$ satisfy $\Vert\sin\Theta\Vert_2\le\max(\Vert E\tilde V_k\Vert_2,\Vert E^\top\tilde U_k\Vert_2)/\delta\le\Vert E\Vert_2/\delta$. It is stated here without proof. The structure is the same as for eigenvectors: a perturbation of size $\Vert E\Vert$ can rotate a singular subspace by an angle of order $\Vert E\Vert/\delta$, so singular vectors separated from the rest of the spectrum by a small gap are not individually stable.
+For singular subspaces the analogue of the Davis–Kahan bound derived earlier is **Wedin's theorem** (see [Wedin’s singular-subspace perturbation paper](https://doi.org/10.1007/BF01932678)). If $\tilde A=A+E$ and $\delta=\sigma_k(\tilde A)-\sigma_{k+1}(A)>0$, then the principal angles between the top-$k$ left (or right) singular subspaces of $A$ and $\tilde A$ satisfy $\Vert\sin\Theta\Vert_2\le\max(\Vert E\tilde V_k\Vert_2,\Vert E^\top\tilde U_k\Vert_2)/\delta\le\Vert E\Vert_2/\delta$. It is stated here without proof. The structure is the same as for eigenvectors: a perturbation of size $\Vert E\Vert$ can rotate a singular subspace by an angle of order $\Vert E\Vert/\delta$, so singular vectors separated from the rest of the spectrum by a small gap are not individually stable.
 
 ```python
 import numpy as np, math
@@ -1237,15 +1382,15 @@ Every $A\in\mathbb R^{m\times n}$ with $m\ge n$ factors as $A=U_pH$, where $U_p=
 
 *Proof.* Expand $\Vert A-Q\Vert_F^2=\Vert A\Vert_F^2+n-2\thinspace\mathrm{tr}(Q^\top A)$, so it suffices to maximise $\mathrm{tr}(Q^\top A)=\mathrm{tr}(Q^\top U\Sigma V^\top)=\mathrm{tr}(V^\top Q^\top U\Sigma)=\sum_i\sigma_iM_{ii}$ with $M=V^\top Q^\top U$. Each diagonal entry of $M$ is an inner product of two unit vectors ($M_{ii}=(Qv_i)^\top u_i$ with $\Vert Qv_i\Vert=1$), so $M_{ii}\le1$ and $\mathrm{tr}(Q^\top A)\le\sum_i\sigma_i$, with equality when $Qv_i=u_i$ for all $i$, that is, $Q=UV^\top$. Substituting gives the minimum. $\square$
 
-The same argument solves the orthogonal Procrustes problem $\min_{Q^\top Q=I}\Vert QB-C\Vert_F$, whose solution is the polar factor of $CB^\top$; it is how embedding spaces of two models or two languages are aligned by a rotation. In optimisation the polar factor of a gradient matrix $G$ is the steepest-descent direction under the spectral norm (Chapter 5), which is the update of Muon.
+To align two collections of vectors, let $B\in\mathbb R^{n\times r}$ and $C\in\mathbb R^{m\times r}$ have corresponding vectors in their $r$ columns, with $m\ge n$. Seek a norm-preserving map $Q$ by minimizing $\|QB-C\|_F$. The squared norm of $QB$ equals that of $B$ because $Q^\top Q=I$. Expanding the square leaves $-2\operatorname{tr}(Q^\top CB^\top)$ as the only term involving $Q$. The trace argument above, now applied to $CB^\top$, gives its polar factor as a solution. If $CB^\top$ is rank deficient, the fit does not select a unique orthonormal extension on its null space. In optimisation the polar factor of a gradient matrix $G$ is the steepest-descent direction under the spectral norm (Chapter 5), which is the update of Muon.
 
-**Newton–Schulz iteration.** Computing an SVD at every training step is too slow on accelerators, so the polar factor is approximated with matrix multiplications only. Normalise $X_0=A/\Vert A\Vert_F$, so all singular values lie in $(0,1]$, and iterate
+**Newton–Schulz iteration.** Computing an SVD at every training step is too slow on accelerators, so the polar factor is approximated with matrix multiplications only. Assume first that $A$ has full column rank. Normalize $X_0=A/\|A\|_F$. Because $\|A\|_F^2$ is the sum of the squared singular values and every column direction has a positive singular value, the normalized values lie in $(0,1]$. Iterate
 
 $$
 X_{k+1}=\tfrac12X_k\big(3I-X_k^\top X_k\big).
 $$
 
-If $X_k=U\mathrm{diag}(s)V^\top$, then $X_k^\top X_k=V\mathrm{diag}(s^2)V^\top$ and $X_{k+1}=U\mathrm{diag}(\varphi(s))V^\top$ with $\varphi(s)=(3s-s^3)/2$: the singular vectors are untouched and each singular value evolves under the scalar map $\varphi$. Three facts about $\varphi$ give the convergence theory. First, $\varphi(s)-s=s(1-s^2)/2>0$ on $(0,1)$ and $\varphi$ is increasing there with $\varphi(1)=1$, so every value in $(0,1)$ increases monotonically to 1. Second, on $(1,\sqrt3)$ the map decreases from 1 to 0, so such values land in $(0,1)$ after one step; the iteration therefore converges for every singular value in $(0,\sqrt3)$ and fails for larger ones, which is why the normalisation comes first. Third, with $s=1-e$,
+If $X_k=U\mathrm{diag}(s)V^\top$, then $X_k^\top X_k=V\mathrm{diag}(s^2)V^\top$ and $X_{k+1}=U\mathrm{diag}(\varphi(s))V^\top$ with $\varphi(s)=(3s-s^3)/2$: the singular vectors are untouched and each singular value evolves under the scalar map $\varphi$. Three facts about $\varphi$ give the convergence theory. First, $\varphi(s)-s=s(1-s^2)/2>0$ on $(0,1)$ and $\varphi$ is increasing there with $\varphi(1)=1$, so every value in $(0,1)$ increases monotonically to 1. Second, on $(1,\sqrt3)$ the map decreases from 1 to 0, so such values land in $(0,1)$ after one step; this gives a positive basin containing $(0,\sqrt3)$. Beyond that interval the scalar map can flip a sign. For example, $s=2$ maps to $-1$ and stays there, so the resulting matrix factor may have the wrong orientation. If $A$ is rank deficient but nonzero, its zero singular values stay zero under the polynomial, and the iteration converges to the partial isometry on the nonzero singular directions. For $A=0$, the initial normalization itself is undefined. Third, with $s=1-e$,
 
 $$
 \varphi(1-e)=1-\tfrac32e^2+\tfrac12e^3,
@@ -1253,7 +1398,7 @@ $$
 
 so the error is squared at each step near the fixed point: the iteration is quadratically convergent. The cost is set by the smallest singular value: since $\varphi(s)\approx\tfrac32s$ for small $s$, a value $s_{\min}$ needs about $\log(1/s_{\min})/\log1.5$ steps to reach order one before the quadratic phase begins. This is why the cubic iteration needs many steps on ill-conditioned matrices.
 
-Muon (Jordan et al. 2024, technical blog, cited from knowledge; Chapter 5) replaces $\varphi$ by a quintic $\psi(s)=as+bs^3+cs^5$ with $(a,b,c)=(3.4445,-4.7750,2.0315)$. Its slope at zero is 3.4445 instead of 1.5, so small singular values grow more than twice as fast per step, but $\psi(1)\neq1$ and the iteration no longer converges to the polar factor: after five steps the singular values oscillate in a band around one. The design accepts an approximate orthogonalisation, which the optimiser tolerates, in exchange for a fixed small number of matrix multiplications.
+The [original Muon implementation](https://kellerjordan.github.io/posts/muon/) replaces $\varphi$ by a quintic $\psi(s)=as+bs^3+cs^5$ with $(a,b,c)=(3.4445,-4.7750,2.0315)$. Its slope at zero is 3.4445 instead of 1.5, so small singular values grow more than twice as fast per step, but $\psi(1)\neq1$ and the iteration no longer converges to the polar factor: after five steps the singular values oscillate in a band around one. The design accepts an approximate orthogonalisation, which the optimiser tolerates, in exchange for a fixed small number of matrix multiplications.
 
 ```python
 # Polar factor: nearest orthonormal matrix and Newton-Schulz convergence.
@@ -1286,7 +1431,9 @@ la_polar()
 
 The polar factor's distance to $A$ is 12.2707, equal to the formula, while the best of 200 random orthonormal matrices is at 15.7075. Starting from a smallest normalised singular value of $3.44\times10^{-3}$, the cubic iteration's spectral error is 0.97 after 5 steps, 0.80 after 10, 0.062 after 15 and $1.0\times10^{-14}$ after 20: a long linear phase governed by $s_{\min}$, which the scalar map predicts takes 13 steps to lift that value above 0.5 (the rough estimate $\log(1/s_{\min})/\log1.5$ gives 14.0), followed by a few quadratic steps. Five steps of the quintic map send $[0.01,1]$ into $[0.682,1.134]$ and $[0.001,1]$ into $[0.471,1.201]$: fast growth of small values, but no convergence to one.
 
-**Exercise 1.SP2.** A Lanczos run of 20 steps on a Hessian reports a largest Ritz value of 41.3. A colleague reports "sharpness 41.3 ± noise". What is wrong with the error bar, and what statement is justified? **Solution.** The Ritz values are eigenvalues of $Q^\top HQ$ for an orthonormal $Q$, so by Cauchy interlacing the largest one is at most $\lambda_{\max}(H)$ in exact arithmetic; the estimate is biased low, not noisy around the truth. The justified statement is $\lambda_{\max}\ge41.3$ (up to the residual check $\beta_k\vert e_k^\top z\vert$ of the Krylov section, which bounds the distance from 41.3 to some eigenvalue, though not necessarily the largest).
+**Exercise 1.SP2.** A Lanczos run of 20 steps on a Hessian reports a largest Ritz value of 41.3. What can you conclude about the largest eigenvalue?
+
+**Solution.** In exact arithmetic with orthonormal basis columns $Q$, the report says $\max_{\|y\|_2=1}y^\top Q^\top HQy=41.3$. Every $Qy$ in this maximum is also a unit vector in the full space. The maximum over all unit vectors can only be larger, so $\lambda_{\max}(H)\ge41.3$. A small Ritz residual can show that 41.3 is close to *some* eigenvalue. For example, if $H=\operatorname{diag}(100,41.3)$ and the search space is the span of $(0,1)$, the residual is exactly zero while the top eigenvalue is 100. In a floating-point implementation, also check how well $Q$ retains its orthogonality before treating the computed value as a numerical bound.
 
 ## Implementation laboratory
 
@@ -1335,6 +1482,82 @@ print(np.abs(b_ne - beta).max(), np.abs(b_qr - beta).max())  # QR is far more ac
 M = A.T @ A + np.eye(20)
 L = np.linalg.cholesky(M)
 print(np.isclose(2 * np.log(np.diag(L)).sum(), np.linalg.slogdet(M)[1]))
+```
+
+### Check these identities in PyTorch
+
+A least-squares solver returns coefficients, but the useful test is what those coefficients do. For a tall matrix with independent columns, the reduced QR factorization writes $A=QR$ with as many columns in $Q$ as in $A$. The fitted residual must be orthogonal to each column, so the code checks $A^\top(b-Ax)$. It also compares the coefficients with the built-in least-squares solve. The SVD check uses a matrix with more rows than columns and a known numerical rank. After retaining just one singular value, the reconstruction error should equal the Euclidean length of the discarded singular values.
+
+The last part uses two batches and two attention heads. A two-dimensional attention mask with shape $(2,3)$ can apply to the head axis even when its first dimension was supposed to index the batch. Equal axis lengths let the addition run. Explicit size-one dimensions express which axes should share the same mask.
+
+```python
+import torch
+
+def check_linear_algebra_in_torch():
+    A = torch.tensor([[1., 0.], [1., 1.], [1., 2.], [1., 3.]],
+                     dtype=torch.float64)
+    b = torch.tensor([1., 1., 2., 4.], dtype=A.dtype)
+    Q, R = torch.linalg.qr(A, mode="reduced")
+    projected = (Q.T @ b).unsqueeze(-1)
+    x_qr = torch.linalg.solve_triangular(R, projected, upper=True).squeeze(-1)
+    x_lstsq = torch.linalg.lstsq(A, b).solution
+    torch.testing.assert_close(x_qr, x_lstsq, rtol=0, atol=1e-12)
+    residual = b - A @ x_qr
+    torch.testing.assert_close(A.T @ residual, torch.zeros_like(x_qr),
+                               rtol=0, atol=1e-12)
+
+    U, singular, Vh = torch.linalg.svd(A, full_matrices=False)
+    tolerance = singular[0] * max(A.shape) * torch.finfo(A.dtype).eps
+    assert (singular > tolerance).sum().item() == 2
+    approximation = (U[:, :1] * singular[:1]) @ Vh[:1, :]
+    torch.testing.assert_close(torch.linalg.matrix_norm(A - approximation),
+                               torch.linalg.vector_norm(singular[1:]))
+
+    batch = torch.arange(24, dtype=A.dtype).reshape(2, 3, 4)
+    layer = torch.nn.Linear(4, 5, dtype=A.dtype)
+    output = layer(batch)
+    assert output.shape == (2, 3, 5)
+    torch.testing.assert_close(output, batch @ layer.weight.T + layer.bias)
+
+    scores = torch.zeros(2, 2, 1, 3, dtype=A.dtype)
+    # Rows are batches, columns are key positions.
+    mask = torch.tensor([[0., 0., -torch.inf],
+                         [0., -torch.inf, 0.]], dtype=A.dtype)
+    correct = scores + mask[:, None, None, :]
+    wrong = scores + mask[:, None, :]
+    assert correct.shape == wrong.shape == scores.shape
+    assert torch.isneginf(correct[0, 1, 0, 2])
+    assert not torch.isneginf(wrong[0, 1, 0, 2])
+
+check_linear_algebra_in_torch()
+```
+
+### Check two decompositions against their consequences
+
+Use 100 observations and 20 independently generated features in this fixture. A reduced QR factorization $X=QR$ has an orthonormal-column matrix $Q$ and a square triangular matrix $R$. For this full-column-rank example, solve $Rw=Q^\top y$ and compare it with a least-squares library. The solution uses only the part of $y$ in the column space. The residual is perpendicular to that space, so $X^\top(Xw-y)$ should be close to zero. A rank-deficient input would require a rank-aware solve.
+
+The SVD gives another check. Keep five singular directions and form their contribution to $X$. Since the discarded outer products are orthogonal in the Frobenius inner product, the squared reconstruction error is the sum of the discarded squared singular values. A practical estimate of numerical rank counts singular values above $\sigma_{\max}\max(m,n)\epsilon$, where $\epsilon$ is the machine spacing at one and $m,n$ are the matrix dimensions. This is a relative cutoff convention. Whether a small singular value counts as signal also depends on the noise in the data.
+
+```python
+import numpy as np
+
+rng_qr = np.random.default_rng(0)
+design = rng_qr.standard_normal((100, 20))
+target = rng_qr.standard_normal(100)
+Q, R = np.linalg.qr(design, mode="reduced")
+weights = np.linalg.solve(R, Q.T @ target)
+reference, *_ = np.linalg.lstsq(design, target, rcond=None)
+assert np.allclose(weights, reference)
+assert np.linalg.norm(design.T @ (design @ weights - target)) < 1e-10
+
+U, singular, Vt = np.linalg.svd(design, full_matrices=False)
+cutoff = singular[0] * max(design.shape) * np.finfo(design.dtype).eps
+assert (singular > cutoff).sum() == 20
+approximation = (U[:, :5] * singular[:5]) @ Vt[:5]
+assert np.isclose(np.linalg.norm(design - approximation, "fro") ** 2,
+                  np.sum(singular[5:] ** 2))
+duplicated = np.column_stack((design, design[:, -1]))
+assert np.linalg.matrix_rank(duplicated) == 20
 ```
 
 ## Failure cases to recognize

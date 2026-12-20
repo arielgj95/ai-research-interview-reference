@@ -1,8 +1,10 @@
 # Meta-style system-design mocks
 
-The Meta-style track concentrates on recommendation and ranking at billions of users: feeds and short video, ads with auctions and budget pacing, the real-time feature and embedding platform underneath them, graph-based discovery, continual learning within seconds to hours, and the experimentation platform that decides what ships when users, creators and advertisers interact.
+A feed request can draw candidates from friends, from similar items, and from what the person just watched. When one source slows down or goes missing, the feed may still return on time. Its available choices have changed, though, and the effect can differ by user.
 
-| Mock | Prompt | Read first |
+The handbook mocks follow these decisions through retrieval, ranking, feedback and experiments. Start by stating what the current request needs and which parts of the design can fall back without changing that promise.
+
+| Mock | Prompt | Related chapters |
 |---|---|---|
 | 1 | Global feed and short-video recommendation | Chapters 54, 78 |
 | 2 | Ads ranking, auction and budget pacing | Chapter 80 |
@@ -513,6 +515,25 @@ Finally: “I would optimize long-term user utility under integrity, diversity, 
 **How many candidates the pre-ranker must keep.** The cascade is the right architecture; the expert sizes it. Suppose the heavy ranker would choose the top 20 of 5,000 candidates and the pre-ranker's scores correlate with the heavy ranker's with coefficient $\rho$. In the laboratory, at $\rho=0.8$ a pre-ranker that passes 300 candidates keeps 90% of the heavy ranker's top 20, and passing 1,000 keeps 99%. At $\rho=0.6$ it keeps only 61% and 87%. At $\rho=0.9$, 300 candidates keep 99%. The pre-ranker's agreement with the ranker it serves, not its own accuracy, sets the cut and hence the heavy ranker's cost. Distilling it from the heavy ranker is the cheapest way to raise $\rho$ (Chapter 78, "How much the pre-ranker must keep, derived").
 
 **Rubric: what fails the bar.** A candidate fails who scores the whole corpus, optimizes clicks or watch time without a long-term objective, trains on exposed items as if exposure were random, or evaluates the pre-ranker by its own AUC. A candidate passes who sizes every stage, states the objective as a weighted, guardrailed combination of predicted outcomes, logs exposure and position, budgets exploration, and validates long-term value with holdouts.
+
+### Measure what disappears when one candidate source fails
+
+A feed retrieves candidates from a history source and a topic source. On one evaluation request, reviewers have marked 50 items as relevant and eligible. The history source retrieves 30 of them. The topic source retrieves 28, including 18 already retrieved by history.
+
+Count distinct relevant candidates. Together the sources retrieve $30+28-18=40$, so candidate recall is $40/50=80\%$. If the topic source fails, only the history source remains and recall falls to $30/50=60\%$. The failed source's unique contribution is $28-18=10$ items. Counting all 28 would attribute the shared candidates twice.
+
+If a fallback retrieves six eligible relevant items and four already appear in history, it adds two new ones. Recall becomes $32/50=64\%$. Measure this by user cohort. Topic retrieval may contribute more unique items for users with little history. Keep serving latency and eligibility checks in the replay so a fallback that adds candidates only after the deadline gets no credit.
+
+```python
+from fractions import Fraction
+
+relevant = set(range(50))
+history = set(range(30))
+topic = set(range(12, 40))
+fallback = {0, 1, 2, 3, 40, 41}
+assert Fraction(len((history | topic) & relevant), len(relevant)) == Fraction(4, 5)
+assert Fraction(len((history | fallback) & relevant), len(relevant)) == Fraction(16, 25)
+```
 
 ## Mock 2: Design a Large-Scale Ads Ranking, Auction, and Budget-Pacing System
 
@@ -2323,7 +2344,9 @@ This gives stable assignment. Advantages: same user remains in same arm, no cent
 
 **Exposure versus assignment.** A user can be assigned treatment but never actually encounter the changed feature. Therefore distinguish: Assignment from Exposure. ITT—intention-to-treat—estimates effect of assignment. Triggered/exposed analysis estimates something different and may be biased if exposure is endogenous. This distinction matters greatly.
 
-**Prefer ITT for primary causal estimate.** If treatment is assigned randomly: $E[Y|T=1]-E[Y|T=0]$ is unbiased for ITT under assumptions. Conditioning on “users who actually saw treatment” breaks randomization when exposure depends on the arm. Triggered analysis is valid, and much more powerful, when the trigger condition is evaluated identically in both arms, for example by logging in control whether the treatment would have changed what the user saw (counterfactual logging); it is biased only when the trigger itself depends on treatment (Chapter 96). *(Sharpened in this edition: the handbook advised using triggered analysis mainly diagnostically.)*
+**Estimate the effect of assignment first.** Let $T$ denote randomized assignment and $Y$ the outcome measured for every assigned unit. The difference in mean outcomes between assigned arms estimates the effect of offering the policy, including users who never see it. This is the intention-to-treat effect. It answers a deployment question and keeps the randomized population intact. Check outcome availability and interference between units before interpreting the estimate.
+
+A triggered analysis can increase precision for a more specific question. For example, compare users who reached the same search page before receiving any change from the experiment, if reaching that page was itself unaffected by assignment. Record eligibility in both arms using the same rule. Filtering to users who received a treatment-only experience selects a different set and can break randomization. A treatment-blind label for whether the feature would have been shown can help, but verify that the underlying data and calculation are not changed by the assigned policy. State which population the result describes, because a larger effect in the triggered group is not the expected average effect of rolling out to everyone.
 
 **Experiment collisions.** A user may participate in many experiments. Two ranking experiments can interact. Need namespaces/layers. Example: Feed ranking layer allows only one mutually exclusive experiment. UI layer separate. Ads layer separate. This reduces unintended interactions.
 
@@ -2562,6 +2585,10 @@ Its variance is not same as simple average of independent Bernoullis if impressi
 **Sample sizes that decide what the platform must offer.** Detecting a 0.5% relative change in a metric with a coefficient of variation of 5 needs about 15.7 million users per arm at the 5% level with 80% power. CUPED with a pre-period covariate correlated at 0.7 removes 49% of the variance and halves this to 8.0 million (Chapter 96, "Variance reduction"). Triggering matters even more when an effect is confined to a subpopulation. If only 10% of users can see the change, an all-user analysis sees an effect ten times smaller and needs about 1.6 billion users per arm. A triggered analysis needs 15.7 million triggered users, about 157 million per arm, provided the trigger is evaluated identically in both arms, as the corrected paragraph above explains.
 
 **Rubric: what fails the bar.** A candidate fails who peeks without sequential methods, ignores sample-ratio mismatch, randomizes users where interference crosses them (creators, advertisers, social graphs), or conditions on exposure that depends on the arm. A candidate passes who builds the platform around power (variance reduction, triggering, sequential tests), validates with A/A tests, and offers cluster, budget-split and switchback designs where users are not independent.
+
+### Follow-up on a missing source of recommendations
+
+The source that supplies new creators stops responding for ten minutes. The system falls back to familiar candidates, and average watch time rises. Check how candidate recall, new-creator exposure, hides and return visits moved during the outage. A result set can have more watch time today and less discovery value over the week. Replay matched requests with and without the missing source and give both versions the same candidate and scoring budget. Use online exposure data to evaluate the effect on users and creators. Historical data collected under one ranking policy may not tell you how an unexposed creator would have performed.
 
 ## Laboratory: the numbers in the expert checks
 

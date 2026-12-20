@@ -1,8 +1,8 @@
 # Ordered structures and range queries
 
-Many hard interview problems become routine once the right data structure supplies one operation in logarithmic time: the number of earlier elements smaller than the current one, the minimum over a sliding range that changes, the $k$-th smallest element of a set under insertions and deletions, the sum of an interval after a range of values has been increased. This chapter develops the structures that provide these operations, from their invariants and proofs to implementations that fit in an interview. Two families dominate. **Ordered sets** (balanced binary search trees, treaps, skip lists, and bucketed sorted lists) keep keys sorted under updates and answer predecessor, successor, rank and selection queries. **Range-query structures** (prefix sums, Fenwick trees, segment trees, sparse tables, square-root decomposition) answer aggregate queries over index ranges of an array, with or without updates.
+An array changes between queries, and each query asks for a sum over a range. Recomputing a prefix sum after every change is easy to explain but can repeat work. A tree of small aggregates lets an update repair just the parts that contain the changed element.
 
-The chapter follows a single question throughout: which operations must be fast, and which properties of the aggregate (invertibility, associativity, idempotence) allow a simpler structure? Prefix sums need an invertible operation and no updates; Fenwick trees need invertibility but allow point updates; segment trees need only associativity and allow range updates through lazy propagation; sparse tables need idempotence and give constant-time queries without updates. A decision table near the end summarizes the choice, and a final section lists the bugs that interviewers see most often. Tree-specific techniques that reduce path and subtree queries to these structures (Euler tours, heavy–light decomposition) are in Chapter 125.
+Start by writing down the updates and queries the problem needs. Then decide how the structure groups data, what each group stores, and whether you can combine or subtract those groups to obtain the answer.
 
 ## Binary search trees and why balance matters
 
@@ -60,6 +60,12 @@ So two Fenwick trees, one over $d_k$ and one over $k\thinspace d_k$, answer pref
 
 **Searching by prefix sum.** To find the smallest $i$ with $S(i)\ge k$ (for non-negative values), descend by powers of two: starting from $\text{pos}=0$, for step $=2^{\lfloor\log_2n\rfloor}$ down to 1, if $\text{pos}+\text{step}\le n$ and $T[\text{pos}+\text{step}]<k$, move $\text{pos}$ forward and subtract. This is binary lifting on the implicit tree, $O(\log n)$ instead of $O(\log^2n)$ for a binary search over prefix queries. With a Fenwick tree of counts over a value range, it returns the **$k$-th smallest element** of a dynamic multiset: an order-statistic structure in a dozen lines.
 
+### Practice tracing a prefix tree by hand
+
+Use the one-based values $(4,1,0,3)$. Node 3 covers only position 3, while node 2 covers positions 1 and 2. To find the prefix sum through position 3, read node 3 and then node 2, for $0+5=5$. Adding 2 at position 3 changes node 3 and its next containing node, 4. The new prefix sum through position 3 is 7 and the full sum is 10.
+
+For rank selection, use nonnegative counts, for example $(2,0,3,1)$. Their prefix sums are $(2,2,5,6)$. The item of rank 3 is at index 3. A target above 6 has no matching element. The one-based lab uses $n+1$ for that case and rejects nonpositive ranks. Update indices must be between 1 and $n$. An update at internal index zero would never advance, since its low bit is zero.
+
 ## Coordinate compression and counting with Fenwick trees
 
 A Fenwick tree indexed by **value** counts how many elements seen so far lie in a value range. When values are large or negative, **coordinate compression** maps the distinct values to their ranks $1..m$ in sorted order. The map preserves order and equality, which is all that comparisons need; compressing with `sorted(set(values))` and a dictionary (or `bisect`) costs $O(n\log n)$. The common bug is to compress with `enumerate(sorted(values))` without deduplication, which assigns equal values different ranks and breaks equality tests.
@@ -69,6 +75,16 @@ A Fenwick tree indexed by **value** counts how many elements seen so far lie in 
 **Count of smaller numbers after self** scans right to left and queries, for each element, the number of already-seen (later) elements with a strictly smaller compressed value. **Reverse pairs** (pairs with $a_i>2a_j$) needs, for each $j$, the number of earlier elements greater than $2a_j$: compress the union of all $a_i$ and all $2a_j$ values so that both the inserted values and the query thresholds have ranks.
 
 **Fenwick trees as DP accelerators.** In a DP where `dp[i]` depends on a maximum or sum of `dp[j]` over earlier $j$ whose *values* lie in a range (longest increasing subsequence, number of increasing subsequences, the longest chain with a constraint), a Fenwick tree over compressed values replaces the $O(n)$ inner loop by an $O(\log n)$ query. Recognizing that a DP transition is a range query over values is one of the most useful advanced skills.
+
+### Count only earlier values that are strictly larger
+
+An inversion is a pair of positions $i<j$ whose values satisfy $a_i>a_j$. Count inversions in $[4,1,1,3]$. There are three, because 4 exceeds each value to its right. The two 1s are equal and contribute no inversion with each other.
+
+Assign consecutive ranks to the distinct values in sorted order: 1 has rank 1, 3 has rank 2, and 4 has rank 3. A Fenwick tree stores counts by rank for the positions already scanned. For a new item of rank $r$, the prefix sum through $r$ counts all earlier items at most as large as it, including ties. Subtract this count from the number already seen. The difference counts exactly the earlier larger items.
+
+The scan adds zero for 4 because nothing precedes it. For the first 1, the prefix through rank 1 is zero, so add $1-0=1$. For the second 1, that prefix is one, so add $2-1=1$. For 3, the prefix through rank 2 is two, so add $3-2=1$. Insert the new rank after calculating its contribution. Every pair is counted once, when its right endpoint is read. If you also count equal values, query the prefix ending just before rank $r$ instead.
+
+Sorting the distinct values and running one prefix query and update per item take $O(n\log(n+1))$ time. The tree and rank map use space proportional to the number of distinct values.
 
 ## Segment trees
 
@@ -344,22 +360,39 @@ class Fenwick:
                 f.t[j] += f.t[i]
         return f
     def add(self, i, d):                     # 1-based
+        if not 1 <= i <= self.n:
+            raise IndexError("Fenwick update index is outside 1..n")
         while i <= self.n:
             self.t[i] += d; i += i & -i
     def prefix(self, i):
+        if not 0 <= i <= self.n:
+            raise IndexError("Fenwick prefix endpoint is outside 0..n")
         s = 0
         while i > 0:
             s += self.t[i]; i -= i & -i
         return s
     def range(self, l, r):                   # sum of a[l..r], 1-based inclusive
         return self.prefix(r) - self.prefix(l - 1)
-    def lower_bound(self, k):                # smallest i with prefix(i) >= k (non-negative entries)
+    def lower_bound(self, k):                # first matching index, or n + 1
+        if k <= 0:
+            raise ValueError("rank must be positive")
         pos, step = 0, 1 << self.n.bit_length()
         while step:
             if pos + step <= self.n and self.t[pos + step] < k:
                 pos += step; k -= self.t[pos]
             step >>= 1
         return pos + 1
+
+rank_tree = Fenwick.build([2, 0, 3, 1])
+assert rank_tree.lower_bound(3) == 3
+assert rank_tree.lower_bound(7) == 5
+for bad_index in (-1, 0, 5):
+    try:
+        rank_tree.add(bad_index, 1)
+    except IndexError:
+        pass
+    else:
+        raise AssertionError("invalid Fenwick update index")
 
 class RangeFenwick:                          # range add, range sum
     def __init__(self, n):
@@ -1078,19 +1111,43 @@ class Fenwick:                                        # 1-indexed; tree[i] cover
             if j <= f.n: f.t[j] += f.t[i]
         return f
     def add(s, i, v):                                 # 0-based index
+        if not 0 <= i < s.n:
+            raise IndexError("Fenwick update index is outside 0..n-1")
         i += 1
         while i <= s.n: s.t[i] += v; i += i & -i
     def prefix(s, i):                                 # sum of a[0..i)
+        if not 0 <= i <= s.n:
+            raise IndexError("Fenwick prefix endpoint is outside 0..n")
         r = 0
         while i > 0: r += s.t[i]; i -= i & -i
         return r
     def range_sum(s, l, r): return s.prefix(r) - s.prefix(l)   # a[l..r)
-    def kth(s, k):                                    # smallest i with prefix(i + 1) >= k, nonnegative values: binary lifting
+    def kth(s, k):                                    # first matching index, or n
+        if k <= 0:
+            raise ValueError("rank must be positive")
         pos, step = 0, 1 << s.n.bit_length()
         while step:
             if pos + step <= s.n and s.t[pos + step] < k: pos += step; k -= s.t[pos]
             step >>= 1
         return pos                                    # 0-based index
+rank_tree_zero = Fenwick.build([2, 0, 3, 1])
+assert rank_tree_zero.kth(3) == 2
+assert rank_tree_zero.kth(7) == 4
+assert rank_tree_zero.prefix(0) == 0 and rank_tree_zero.prefix(4) == 6
+for bad_endpoint in (-1, 5):
+    try:
+        rank_tree_zero.prefix(bad_endpoint)
+    except IndexError:
+        pass
+    else:
+        raise AssertionError("an invalid prefix endpoint was accepted")
+try:
+    rank_tree_zero.add(-1, 1)
+except IndexError:
+    pass
+else:
+    raise AssertionError("invalid Fenwick update index")
+
 class SegTree:                                        # iterative, range minimum, point assignment
     def __init__(s, a):
         s.n = len(a); s.t = [math.inf] * (2 * s.n); s.t[s.n:] = a

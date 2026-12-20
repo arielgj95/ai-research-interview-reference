@@ -89,7 +89,11 @@ def main():
              '| Chapter | Fences | Fragments | Status | Seconds |', '|---|---|---|---|---|']
     for r in records:
         ex = r['execution']
-        lines.append(f"| {r['file'].split('/')[-1]} | {r['python_fences']} | {ex.get('fragments', 0)} | {ex['status']} | {ex.get('seconds', '')} |")
+        fence_count = r.get('python_fences')
+        if fence_count is None:
+            chapter_text = (ROOT / r['file']).read_text()
+            fence_count = sum(line.startswith('```python') for line in chapter_text.splitlines())
+        lines.append(f"| {r['file'].split('/')[-1]} | {fence_count} | {ex.get('fragments', 0)} | {ex['status']} | {ex.get('seconds', '')} |")
     (ROOT / 'audit/code-checks.md').write_text('\n'.join(lines) + '\n')
     if any(r['execution']['status'] not in ('pass', 'no code') for r in records
            if not wanted or int(Path(r['file']).name[:2]) in wanted):

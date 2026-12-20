@@ -1,10 +1,8 @@
 # The coding interview and a method for solving problems
 
-This chapter opens the part of the book on data structures and algorithms. Chapters 105–129 rewrite and extend the *DSA Interview Reference* (Definitive Edition 5, September 2026, 868 pages), whose material ranged from Python mechanics and object-oriented design through the classic data structures and algorithms to advanced topics (balanced trees, range queries, flows, string indexes, computational geometry, randomized and streaming algorithms, complexity theory) and company-style mock interviews. Chapter 64 of the ML part applies algorithms to retrieval, sampling, batching and distributed statistics; this part develops the general coding curriculum and its additional reference problem banks.
+You are given a list of integers and a target. Return two different positions whose values sum to that target. Try the list [3, 3] with target 6. There are two separate positions, even though their values match. Now try [3] with the same target. In that case the one position cannot do both jobs.
 
-The chapters share a structure. Each develops its subject from definitions, states the invariant that makes each algorithm correct and proves it, analyses time and space, and implements the algorithms in Python with tests that run as part of the book's build (every code block in this part is executed, and the printed numbers in the text come from those runs). Each then lists the recognition cues that suggest the technique, the common bugs, interview questions with model answers, harder questions with worked answers, and exercises with solutions. Where a step of an algorithm is easy to get wrong, the text traces it by hand on a small input, as a table of variable values after each step; readers of the original edition annotated many of its pages with exactly such traces, and they are now part of the text.
-
-This first chapter concerns the interview itself: what is being assessed, a method for working through an unfamiliar problem, how to communicate, how to test and debug code without a computer, and how the different formats (live algorithmic interviews, multi-part practical problems, online assessments, take-home tasks, and interviews in which an AI assistant is allowed) change the approach. It closes with a complete worked interview and a laboratory that builds the random-testing harness used throughout the part.
+A small example can uncover a requirement before you write code. Use that habit throughout an interview. Define the answer, work through small inputs, and describe what your program remembers as it processes a larger one.
 
 ## What a coding interview measures
 
@@ -28,9 +26,11 @@ The method below turns problem solving into a sequence of steps that can be perf
 
 ### Understand the problem
 
-Read the problem statement fully, then restate it in your own words, naming the input, the output and the constraints. Ask only the questions whose answers change the algorithm. The original edition gave the example "find the longest subarray with sum at most $k$": whether the numbers can be negative decides between a linear sliding window (valid only for non-negative numbers) and a different method (prefix sums with a monotonic structure, Chapter 111). Typical questions with algorithmic consequences are: the range of values (negative? zero? duplicates?), the input size (which determines the acceptable complexity), whether the input is sorted, whether a solution is guaranteed to exist, what to return when there are ties or no solution, whether the input may be modified, and whether the data arrives all at once or as a stream. Questions whose answers do not change the algorithm ("can I assume the input is a list?" when the statement says so) waste time and signal anxiety rather than care.
+Restate the inputs, the required output, and any restrictions that affect the answer. A question worth asking is one whose answer could change either the returned value or the algorithm. For the two-position problem, ask what to return when there is no pair and whether any valid pair is acceptable when several exist. Repeated values are a separate issue from repeated positions: two equal values may form a valid answer if they occur at different indices.
 
-The input size tells you the target complexity, because a modern machine executes roughly $10^7$–$10^8$ simple Python operations per second (and roughly 100 times more in a compiled language). With $n\le20$, exponential algorithms ($2^n$) are acceptable; $n\le500$ permits $O(n^3)$; $n\le5{,}000$ permits $O(n^2)$; $n\le10^5$ or $10^6$ requires $O(n\log n)$ or $O(n)$; larger inputs, or many queries, need $O(\log n)$ or $O(1)$ per query after preprocessing. Interviewers often omit the size; ask, or state an assumption.
+For another example, suppose the prompt asks for the longest contiguous run with sum at most $k$. A contiguous run uses consecutive positions. With nonnegative values, moving the right end forward can only increase the sum, and moving the left end forward can only decrease it. Once a start position gives too large a sum at the current right end, it will still be too large at any later right end. That is why a sliding-window algorithm can discard that start permanently. If negative values are allowed, try $[5,-4]$ with $k=2$. The first value alone is too large, but both values together sum to 1. Discarding the start after the first value would lose the correct answer. The sign constraint changes the algorithm.
+
+Input size changes what you can afford. Enumerating all pairs takes roughly $n(n-1)/2$ checks for a list of length $n$. That is 190 checks at $n=20$ and nearly five billion at $n=100{,}000$. The exact runtime depends on what happens per check, the implementation, and the machine. Compare the sizes of the searches before guessing a time budget. Also ask whether the input is sorted, whether it can be modified, and whether it arrives all at once or in a stream when those facts affect your choices.
 
 ### Work an example by hand
 
@@ -115,6 +115,31 @@ Thinking aloud is a skill that must be practised separately from problem solving
 **Be honest about uncertainty.** "I believe `heapq` has `nlargest`; if not, I would maintain a size-$k$ heap" is better than bluffing.
 
 **Manage time aloud.** "We have 15 minutes left; I'll finish the main case and then handle the edge cases." Interviewers appreciate candidates who protect a complete solution.
+
+### Change the tie rule and check the algorithm
+
+Start with two-sum and add this requirement: among all valid position pairs $(i,j)$ with $i<j$, return the smallest $i$, and for that $i$ the smallest $j$. For values $[2,4,6,8]$ and target 10, both $(1,2)$ and $(0,3)$ qualify. A forward scan that returns as soon as it sees a match finds $(1,2)$. The requested pair is $(0,3)$.
+
+A simple reference checks the pairs in their required order. To avoid examining every pair, scan the array from right to left. At position $i$, keep a dictionary from each value already seen to its smallest index to the right of $i$. To check the current value $x$, look up $10-x$ for this example, or $\mathrm{target}-x$ in general. If it is present, the stored index is the smallest eligible $j$ for this $i$. Record the pair, then add $x$ at position $i$ to the dictionary. This ordering of the lookup and update ensures the two indices are different. As the scan moves left, every match has a smaller $i$ than the previous one, so keep the last pair found.
+
+```python
+def first_ordered_pair(values, target):
+    nearest_right = {}
+    answer = None
+    for i in range(len(values) - 1, -1, -1):
+        value = values[i]
+        j = nearest_right.get(target - value)
+        if j is not None:
+            answer = (i, j)
+        nearest_right[value] = i
+    return answer
+
+assert first_ordered_pair([2, 4, 6, 8], 10) == (0, 3)
+assert first_ordered_pair([3, 3, 3], 6) == (0, 1)
+assert first_ordered_pair([3], 6) is None
+```
+
+There are $n$ dictionary lookups and $n$ updates, so the scan takes expected $O(n)$ time with ordinary hash-table assumptions and stores up to $n$ distinct values. The quadratic reference still has a purpose: use it on short arrays to catch tie-breaking and repeated-value mistakes.
 
 ## Debugging without a debugger
 
@@ -370,7 +395,7 @@ In the recorded run the correct implementation agrees with the brute force on al
 
 **Exercise 105.1.** For each input size, state the largest polynomial or exponential complexity that is reasonable in Python with a one-second budget: $n=12$, $n=300$, $n=3{,}000$, $n=200{,}000$, $n=10^8$.
 
-*Solution.* $n=12$: $O(n!)$ is $4.8\times10^8$, borderline; $O(2^n n)$ comfortably. $n=300$: $O(n^3)=2.7\times10^7$. $n=3{,}000$: $O(n^2)=9\times10^6$. $n=200{,}000$: $O(n\log n)\approx3.5\times10^6$. $n=10^8$: only $O(n)$ with a very small constant, which in pure Python is already too slow (a loop of $10^8$ iterations takes tens of seconds); vectorized code or $O(\log n)$/$O(1)$ per query is required.
+*Solution.* Compute the work before estimating the time. For $n=12$, enumerating all permutations produces $12!=479{,}001{,}600$ leaves, while a subset algorithm doing 12 operations per mask uses roughly $12\cdot2^{12}=49{,}152$ such operations. Visiting every permutation in a one-second Python budget is not realistic. For $n=300$, a cubic loop has 27 million iterations. For $n=3{,}000$, a quadratic loop has 9 million. Benchmark the actual inner operation before promising either will fit in a second. A built-in sort and a Python loop can have very different constants. For $n=200{,}000$, $n\log_2 n$ is about 3.5 million. At $n=10^8$, even reading the input can dominate. If every arbitrary input value can affect the result, worst-case work is at least linear. To answer a query in sublinear time, first establish a property such as sorted input, or put preprocessing outside the query's budget and account for its costs separately.
 
 **Exercise 105.2.** Write the trace table for `count_subarrays_with_sum([2, -2, 2], 2)` and give the result.
 

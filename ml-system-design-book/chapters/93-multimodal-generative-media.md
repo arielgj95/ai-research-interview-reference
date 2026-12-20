@@ -1,8 +1,8 @@
 # Multimodal and generative media systems
 
-Generative models now produce images, video, audio and music from text and other inputs, and multimodal models read images, documents, screenshots and video alongside text. Products built on them include text-to-image and text-to-video generators, image editing and inpainting tools, design assistants, avatar and voice systems, and assistants that answer questions about photos, charts and screens. Their system design differs from text-only language-model products in its economics (an image generation may cost as much computation as thousands of text tokens, and a video far more), its latency structure (iterative denoising rather than token streaming), its safety problems (realistic depictions of real people, sexual content, copyrighted characters, misinformation), and its evaluation (human perception is the ultimate judge, and automated metrics are weak proxies).
+A user asks for an image and then requests a small edit. The service has to decide whether it can reuse the original image as input, how much work the new request will take, and how to tell whether the edit preserved everything else. A video request raises the same questions across many frames.
 
-This chapter covers the product landscape and requirements; the cost and latency of diffusion-based generation and the techniques that reduce them; the end-to-end pipeline of a generation service, including prompt processing, safety, provenance and delivery; evaluation of generated media; serving vision-language models; data for multimodal training; personalization and editing; and worked designs of a text-to-image service and a multimodal assistant. Chapter 24 develops diffusion and flow models, Chapter 26 multimodal learning, and Chapter 90 multimodal pretraining.
+Start with what the user wants changed and what should stay consistent. Then count the work the model actually performs and choose an evaluation that can distinguish a successful edit from a plausible-looking result.
 
 ## Products and requirements
 
@@ -112,6 +112,23 @@ for r93b_regime, r93b_steps, r93b_t0, r93b_t1, r93b_loads in (
 ```
 
 In the compute-bound regime at 0.4 requests per second all policies keep up, and request-level batching has the worst median (4.30 s against 2.89 s unbatched and 3.27 s step-level) because requests wait to fill batches; at 0.6 per second the unbatched server is overloaded (capacity $1/(30\times0.06)\approx0.56$ per second, median latency 69 s and growing), while either form of batching raises capacity just enough to keep up. In the overhead-bound regime batching is decisive: at 6 requests per second the unbatched server collapses (capacity 3.57 per second, median 802 s), request-level batching serves the load with a 0.99 s median, and step-level batching with 0.40 s and a 0.53 s p95, because no request waits for a batch to form. The model ignores that a larger batch needs more activation memory and that a shape-bucketed queue splits the traffic.
+
+### Count wasted work when jobs finish at different steps
+
+An image service runs a repeated denoising step that gradually turns noise into an image. It can process two images per call. Four requests need 4, 4, 10 and 10 steps. Assume one call takes 20 ms whether it processes one image or two, all four requests are ready, and there is no other work or switching cost.
+
+If each batch pairs a short request with a long one, both batches make ten calls. That is $2\cdot10=20$ calls, or 400 ms on a single worker. Each batch fills both positions for four steps, then uses only one of them for the remaining six. Across the two batches, 12 of the 40 available positions go idle. The images themselves account for $4+4+10+10=28$ useful step positions.
+
+If you pair the two short jobs and the two long jobs, the worker makes $4+10=14$ calls, or 280 ms. All 28 step positions do useful work. This result depends on knowing step counts in advance and being able to wait for the other job of the same kind. With live arrivals, waiting for a matching request can increase time to completion. A scheduler that refills a freed position between steps can use late arrivals, provided the model supports running requests at different denoising steps in one call. Measure arrival-to-completion latency alongside the count of useful step positions.
+
+```python
+def fixed_batch_calls(batches):
+    return sum(max(batch) for batch in batches)
+
+assert fixed_batch_calls([(4, 10), (4, 10)]) == 20
+assert fixed_batch_calls([(4, 4), (10, 10)]) == 14
+assert 2 * 20 - sum((4, 4, 10, 10)) == 12
+```
 
 ## The generation pipeline
 
@@ -237,6 +254,12 @@ The exact distance is 0.1644. Sample FID is 1.2763 at $n=500$ and still 0.1918 a
 ## Serving vision-language models
 
 Vision-language models encode images into tokens consumed by a language model. An image's **token count** depends on resolution and the encoder's patch size: a $336\times336$ image with $14$-pixel patches yields 576 tokens; high-resolution inputs are **tiled** into several crops plus a thumbnail, producing thousands of tokens, and video adds tokens per sampled frame. Images therefore make prefill expensive (Chapter 89), and serving designs reduce the burden: choosing resolution adaptively by task (a chart needs detail; a scene description does not), compressing visual tokens (pooling, token merging, learned resamplers), **caching image encodings** when the same image is asked about repeatedly (as in a conversation about one document), and running the vision encoder on separate hardware from the language model where useful. Documents and screenshots stress text-reading ability, which depends on resolution, so evaluation includes OCR-heavy tasks at realistic resolutions. Latency for multimodal requests is dominated by image encoding and long prefill.
+
+### Practice with image tokens and text queries
+
+An image encoder emits $I=256$ image tokens. The text stream has $T=64$ tokens. For one bidirectional self-attention layer over the concatenated sequence, each head can form $(I+T)^2=102{,}400$ query-key pairs. If a design instead uses attention among the text tokens and a separate cross-attention layer with text queries and image keys, the pair counts are $T^2=4{,}096$ and $TI=16{,}384$. Cross-attention produces one output per text query, so the cross-attention score matrix has shape $64\times256$ per head and per example.
+
+These counts exclude the image encoder, projections and any different hidden dimensions. A precomputed image encoding might be reused across several turns, while image tokens in a fused model can interact with text inside its layers depending on the mask. Choose matched examples that require single-image recognition, reasoning across images and text-only responses. Report answer quality and time to the first response on those examples before concluding that the smaller pair count is the better system.
 
 ## Data for multimodal training
 

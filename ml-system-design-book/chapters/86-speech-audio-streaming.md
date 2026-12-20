@@ -1,8 +1,8 @@
 # Real-time speech, audio, and streaming perception
 
-Speech and audio systems are defined by time. A voice assistant must notice it is being addressed, transcribe the user while they speak, decide when they have finished, understand and answer, and start speaking back, all within a second or so, or the conversation feels broken. A live captioning system must show words as they are spoken and correct them gracefully. A call-centre analytics system processes millions of hours of recordings in batch, where throughput matters and latency does not. A music-recognition service matches a few noisy seconds of audio against tens of millions of songs. Each of these is a streaming or batch pipeline whose design follows from its latency budget, its state, and the acoustic conditions it must survive.
+A person stops speaking. The assistant still has to decide whether that was the end of the question or simply a pause. Respond too soon and the answer cuts the person off. Wait too long and the exchange feels slow even if recognition itself runs quickly.
 
-This chapter covers the anatomy of a voice pipeline and its latency budget, wake-word detection, voice activity detection and endpointing, streaming speech recognition (models, chunking, partial results, contextual biasing, diarization), language understanding and response generation in a voice context, speech synthesis, full-duplex speech-to-speech systems, serving stateful streams at scale, on-device and cloud partitioning, audio fingerprinting, evaluation, and privacy and safety. Chapter 52 develops the speech and audio models themselves. Theory sections derive false accepts per hour and the benefit of cascaded detectors, the optimal endpoint hangover, the decomposition of streaming latency, jitter-buffer sizing, and confidence intervals for WER, each with a laboratory.
+A useful design follows a single utterance from the microphone to the words or audio the person hears back. Measure when the system has enough audio to act, when computation starts, and when its output is ready to use.
 
 ## Anatomy of a voice pipeline
 
@@ -111,6 +111,29 @@ for c in [160, 320, 640]:
               f"(c/2 + l + compute + emission = {c / 2 + 160 + 40 + emit:4.0f}), p90 {np.quantile(lat, 0.9):5.0f} ms")
 ```
 
+### Size a stream by how often chunks arrive
+
+A live captioner receives a new 40 ms block of audio every 40 ms. The recognizer uses 20 ms of future audio to decide the end of each block, and inference takes 18 ms per block on one worker. For the first block, audio from 0 to 40 ms must arrive, then the future context arrives at 60 ms. If the worker is free, that block can finish at 78 ms. Later blocks still become ready 40 ms apart, since each has the same look-ahead.
+
+One stream offers $18/40=0.45$ of a worker's time in this simple model. Two such streams offer 0.90. If their blocks become ready together, the first finishes 18 ms after readiness and the second 36 ms after readiness, leaving 4 ms before the next pair. Three streams would require 54 ms of work every 40 ms. By the second round, 14 ms of work from the first round remains and the queue grows. Streaming quality can fall even when each individual call completes quickly in an isolated benchmark.
+
+Adding look-ahead delays each result. Recomputing a wider window at every step may also increase compute, whereas reusing model state can keep the per-block cost lower. Measure both. For deployment, include audio decoding, network jitter and variable-duration inference before setting the admission limit. Check word stability and finalization delay as well as when the first partial words appear.
+
+```python
+ready = [60, 100, 140]
+def completion_times(streams, per_block=18):
+    worker_free = 0
+    completions = []
+    for block_ready in ready:
+        for _ in range(streams):
+            worker_free = max(worker_free, block_ready) + per_block
+            completions.append(worker_free)
+    return completions
+
+assert completion_times(2) == [78, 96, 118, 136, 158, 176]
+assert completion_times(3)[3] - ready[1] == 32
+```
+
 ## Understanding and responding in a voice context
 
 Understanding spoken requests differs from text. Transcripts contain recognition errors, disfluencies and no punctuation, so understanding models are trained on ASR outputs (or with ASR-error augmentation) and may consume the recognizer's N-best hypotheses or lattices rather than only the top transcript. Classic assistants used **intent classification and slot filling** (intent "set_timer", slot "duration = 5 minutes") feeding deterministic handlers; current assistants use language models that read the transcript and conversation, call tools, and produce responses, with the same safety and authorization principles as text agents (Chapter 92). Voice responses must be short and speakable: long lists, tables and links do not work in audio, so response generation is constrained for voice. **Confirmation** before consequential actions (sending money, messages, purchases) is essential, because recognition errors can turn a request into a different one.
@@ -131,7 +154,7 @@ Network conditions matter for real-time audio: packet loss, jitter and variable 
 
 ### Sizing a jitter buffer
 
-A jitter buffer turns variable network delay into a fixed playout delay $d$: a packet sent at time $s$ is played at $s+d$, and a packet whose network delay exceeds $d$ arrives too late and is lost to playback. The late-loss rate is therefore $P(\text{delay}>d)$, and choosing $d$ is choosing a quantile of the delay distribution: the 99th percentile for 1% late loss, which packet-loss concealment in the codec can hide. Because network delay is heavy-tailed and changes over time (congestion, a switch from Wi-Fi to cellular), a fixed $d$ is either too large most of the time or too small in bad periods. **Adaptive** buffers estimate the quantile from recent packets and change $d$ during silences, where the change is inaudible (Ramjee et al., 1994; Moon et al., 1998, cited from knowledge). The laboratory sends a packet every 20 ms over a path with 40 ms of base delay and log-normal jitter, degraded fourfold for 20 seconds of every minute. Static playout delays of 80, 120 and 200 ms lose 14.6%, 4.4% and 0.81% of packets, almost all of them in the degraded periods (39.5%, 12.9% and 2.4% there). An adaptive buffer set to the 99th percentile of the last 100 delays plus 5 ms loses 1.56% with a mean playout delay of 141 ms, 95 ms in good periods and 232 ms in degraded ones: it spends delay only when the network requires it. For a voice assistant the same delay adds directly to the latency budget of the "Anatomy" section, which is why speech-to-speech systems run over transports that let the client measure and report jitter.
+A jitter buffer turns variable network delay into a fixed playout delay $d$: a packet sent at time $s$ is played at $s+d$, and a packet whose network delay exceeds $d$ arrives too late and is lost to playback. The late-loss rate is therefore $P(\text{delay}>d)$, and choosing $d$ is choosing a quantile of the delay distribution: the 99th percentile for 1% late loss, which packet-loss concealment in the codec can hide. Because network delay is heavy-tailed and changes over time (congestion, a switch from Wi-Fi to cellular), a fixed $d$ is either too large most of the time or too small in bad periods. **Adaptive** buffers estimate the quantile from recent packets and change $d$ during silences, where the change is inaudible (Ramjee et al., 1994; Moon et al., 1998). The laboratory sends a packet every 20 ms over a path with 40 ms of base delay and log-normal jitter, degraded fourfold for 20 seconds of every minute. Static playout delays of 80, 120 and 200 ms lose 14.6%, 4.4% and 0.81% of packets, almost all of them in the degraded periods (39.5%, 12.9% and 2.4% there). An adaptive buffer set to the 99th percentile of the last 100 delays plus 5 ms loses 1.56% with a mean playout delay of 141 ms, 95 ms in good periods and 232 ms in degraded ones: it spends delay only when the network requires it. For a voice assistant the same delay adds directly to the latency budget of the "Anatomy" section, which is why speech-to-speech systems run over transports that let the client measure and report jitter.
 
 ```python
 import numpy as np
@@ -159,6 +182,12 @@ Running recognition **on the device** eliminates network latency, works offline,
 ## Audio fingerprinting
 
 Music recognition matches a short, noisy recording against a large catalogue. The classic approach (Wang, 2003) computes a spectrogram, finds **local peaks** (time–frequency points with more energy than their neighbourhood, which survive noise and compression), and forms **hashes** from pairs of peaks: the two frequencies and their time difference, anchored at the first peak's time. The catalogue is indexed by hash; a query's hashes are looked up, and a true match is recognized by many hash hits whose time offsets (catalogue time minus query time) agree, which a histogram of offsets detects. The method is robust to noise because only the strongest peaks are used and a match needs only a fraction of hashes to survive, and fast because lookups are exact hash matches. Learned audio embeddings extend matching to cover versions and humming. The laboratory implements the peak-pair method on synthetic audio.
+
+### Practice reading a streaming latency trace
+
+A recognizer reads 40 ms chunks and needs 20 ms of future audio before it can process the first chunk. On a stream starting at time zero, that chunk is ready at 60 ms if packets arrive on time. It spends 12 ms in the queue, then 18 ms in the recognizer. The first partial transcript can be ready at 90 ms, excluding transport. If the speaker finishes at 900 ms and endpoint detection waits for 250 ms of silence, the earliest endpoint decision is 1,150 ms. Suppose the observed trace then shows 30 ms to finalize, 120 ms for the response and 60 ms to emit the first synthesized audio packet. That packet is ready at 1,360 ms, or 460 ms after speech ends. This path is an example of serial stages. If some stages overlap, use their actual start and finish timestamps to find the critical path.
+
+Add packet loss and a delayed final chunk to the trace. Check separately whether partial transcripts arrive on time and whether recognition loses words. On a cancellation, stop new work for that stream and release its decoder state once in-flight processing has relinquished it. Compare latency and recognition errors for each language and network condition. An acceptable average can conceal a slow or inaccurate slice.
 
 ## Evaluation
 

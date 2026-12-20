@@ -1,14 +1,14 @@
 # Integrated mocks I: pretraining, enterprise assistants, product search and coding agents
 
-Chapters 130 to 142 form the mock library: every worked mock interview of the first-edition *ML System Design Interview Handbook* (September 2026), with its architecture diagrams, capacity estimates, failure drills and model answers. Chapters 68 to 104 teach the subject matter and condense each mock into a short worked design in the relevant chapter. The library keeps the complete walk-throughs, because a full mock shows something a condensed design cannot: how a strong candidate moves from an ambiguous prompt through requirements, numbers, architecture, deep dives and failure handling within one interview, and how each follow-up question changes the design.
+These four cases ask you to design systems whose capacities and guarantees depend on one another. A training platform needs recoverable progress. An employee assistant needs useful answers within its deadline. A product search system must rank results that people can actually buy. Each prompt begins with a different obligation.
 
-The text is the handbook's own, converted from its LaTeX source by `tools/convert_handbook_mocks.py` and `tools/build_mock_library.py`. The conversion rejoins sentences that the handbook had broken around displayed fragments, keeps every architecture sketch as a text diagram, and removes the remnants of the preparation dialogue in which the handbook was written ("continue", "Next we should do", announcements of the following mock). Each removal is a rule with a count in `audit/mock-library-conversion.json`. Apart from those rules the wording was kept, so the voice is that of a candidate thinking aloud ("I would first clarify…"), the paragraphs are often terse, and run-in bold headings mark the successive points an interviewer would probe. All traffic, hardware and cost figures are illustrative assumptions for estimation practice, not measurements of any company's systems; Chapter 69 explains how to replace them with your own. The expert-depth revision of November 2026 (audit file `audit/expert-depth/part-mock-library.md`) corrected the few numerical errors in place, marked each correction, repaired conversion defects, and added after every mock an **Expert check**: the derivation or estimate an expert interviewer expects behind the mock's central decisions, with pointers to the sections that develop it, and the specific mistakes that fail the bar. A laboratory at the end of each chapter recomputes every number in those checks. Since the revision, the chapter files are the maintained text and are no longer regenerated from the handbook.
+The mock library is adapted from the first edition of the *ML System Design Interview Handbook*. The source cases retain their diagrams and questions. Use the worked follow-ups to test how your answer changes when one new constraint appears.
 
 **How to practise.** Read only the prompt and the short summary under it, close the book, and give a 45-minute answer aloud: clarify the objective and constraints, make one capacity estimate, draw the architecture, choose two deep dives, and say how the system fails and recovers. Then read the worked answer and mark what you missed. The closing paragraph of most mocks, "What separates a senior answer", is a checklist for that comparison. Repeat a mock after a week without rereading it.
 
 This chapter holds the first four integrated mocks, each of which forces several subjects to interact.
 
-| Mock | Prompt | Read first |
+| Mock | Prompt | Related chapters |
 |---|---|---|
 | Integrated 1 | Pretraining platform for a 100B dense Transformer | Chapters 41–43, 75, 90 |
 | Integrated 2 | Global enterprise LLM assistant with RAG, tools and tenant isolation | Chapters 34, 44, 88, 97 |
@@ -2325,6 +2325,26 @@ That is the integrated system.
 **Stale and mismatched log-probabilities.** Storing $\log\pi_{\mathrm{old}}$ from the inference engine is not enough. Inference and training kernels compute slightly different probabilities, so the ratio differs from one even for on-policy data. The log of a sequence-level importance weight also has variance that grows with sequence length times policy lag, so the effective sample size $e^{-\mathrm{Var}(\log w)}$ of a batch of long trajectories collapses (Chapter 91, "Generation schedules" and Q6). An expert answer recomputes the old log-probabilities with the trainer, uses token-level clipped or truncated ratios, and caps the version lag.
 
 **Rubric: what fails the bar.** A candidate fails who lets the model certify its own completion, rewards "tests pass" while the tests are writable, counts infrastructure failures as policy failures, trains on full histories but deploys with compressed context (or the reverse), or calls an update on-policy while rollouts lag several versions. A candidate passes who keeps the verifier outside the sandbox, reconciles the fleet size, explains why best-of-$N$ overstates single-sample capability, and chooses the task mixture and staleness bound from the learning signal they produce.
+
+### A follow-up about a partially promoted model
+
+During a rollout, a query worker switches to a new embedding encoder before one region has loaded the corresponding item index. The endpoint stays fast, but relevant items disappear from its candidates. Ask for the encoder and index versions in the same request trace. Pin each request to a compatible pair. Test a deliberately staggered release on a small synthetic corpus where the old and new embeddings use different coordinate systems. Validate version compatibility at the serving boundary even if the deployment system promises to switch the components together. Roll back to a matched pair and compare recall with an exact-search reference for that pair.
+
+### Enterprise assistant follow-up: reserve generation capacity for interactive requests
+
+A company assistant accepts 200 interactive questions per second. A response cache serves 25% of them. The rest process an average of 1,000 input tokens and generate 120 output tokens. The input-processing pool can handle 180,000 input tokens per second. The output-generation pool can handle 24,000 output tokens per second. Assume these rates were measured with the same request mix and both pools can accept work independently.
+
+Subtract the cache hits first. The model receives $200(1-0.25)=150$ requests per second. Input work is $150\cdot1000=150000$ tokens per second. Output work is $150\cdot120=18000$ tokens per second. The pool margins are 30,000 input tokens per second and 6,000 output tokens per second. If a batch job uses no additional work in the input pool for this exercise and needs 8,000 output tokens per second, the output demand alone rises to 26,000. The fleet cannot sustain both rates. If you hold back 2,000 output tokens per second for normal interactive variation, allow the batch job at most 4,000 output tokens per second to start.
+
+Use separate queues and admission budgets to enforce the allocation. The average capacities give a starting point for the budget. A load test must still verify the tail latency with bursty inputs, varying response lengths and competition for memory.
+
+```python
+model_requests = 200 * 3 // 4
+input_work, output_work = model_requests * 1000, model_requests * 120
+assert (input_work, output_work) == (150_000, 18_000)
+assert output_work + 8_000 > 24_000
+assert 24_000 - output_work - 2_000 == 4_000
+```
 
 ## Laboratory: the numbers in the expert checks
 

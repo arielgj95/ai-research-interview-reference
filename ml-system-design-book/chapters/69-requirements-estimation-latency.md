@@ -1,8 +1,8 @@
 # Requirements, metrics, estimation, and latency budgets
 
-The first ten minutes of a system design interview decide most of what follows. In that time you must turn a vague prompt into requirements, choose the metrics that define success, and estimate the quantities that determine the architecture: requests per second, bytes stored and moved, floating-point operations, memory, latency at the tail, availability, and cost. A candidate who skips this step designs for the wrong bottleneck, for example by spending ten minutes on horizontal scaling for a service whose real problem is a three-second model that must answer in 100 milliseconds. A candidate who does it well can justify every later choice with a number.
+Suppose the recommendation page has 120 milliseconds to respond. Finding candidate items takes 25 milliseconds, and ranking them takes 55 milliseconds. If one must finish before the other starts, that leaves 40 milliseconds for network calls, eligibility checks, and any time spent waiting for a worker. If three feature requests can run concurrently, their contribution is the time until the last required response. The budget depends on which operations have to wait for each other.
 
-This chapter supplies the tools. It begins with the distinction between functional and non-functional requirements and the questions that elicit them. It then collects the hardware and latency numbers worth remembering, gives a general pattern for back-of-the-envelope estimates, and derives the queueing results (Little's law, the M/M/1 queue, tail amplification under fan-out, batching) that explain why latency explodes near full utilization and why the 99th percentile matters more than the mean. The second half covers metrics: business, model and system metrics and how they relate; cost-sensitive thresholds; ranking and calibration metrics in brief (Chapter 11 has the derivations); availability, service-level objectives and error budgets; freshness and consistency; and the estimation of cost. Worked estimates for a recommender, a language-model service, a retrieval index, a training-data pipeline, an evaluation platform and a fraud system show how the numbers change the design. Theory sections then make the estimates defensible: how uncertainty propagates through a product of guessed factors, the mean-field derivation of power-of-$d$ load balancing, order statistics of fan-out with shared slowness, the tail and the load cost of hedging, how latency is measured without bias (confidence intervals for quantiles, mergeable summaries, coordinated omission), and availability from failure and repair rates with redundancy and common-mode failures. Laboratories check the queueing formulas and each of these results by simulation.
+The numbers above are useful as a sketch. Before promising a latency target, ask how it is measured, what traffic level it must tolerate, and what the service can do when one dependency is slow. An estimate should support a decision about the design and tell you which measurement could change that decision.
 
 ## Functional and non-functional requirements
 
@@ -68,7 +68,9 @@ $$
 \ln E\sim\mathcal N\Big(\sum_k\mu_k,\ \sum_ks_k^2\Big),
 $$
 
-so the median of the estimate is the product of the factors' geometric midpoints and its 90% interval is $\exp\big(\sum\mu_k\pm1.645\sqrt{\sum s_k^2}\big)$. Three consequences matter in an interview. Multiplying the low ends together and the high ends together, a common habit, gives an interval far too wide, because it assumes every factor is simultaneously at its extreme; the correct interval grows like the square root of the sum of squared log-widths, not like their sum. The share $s_k^2/\sum_js_j^2$ identifies the factor that dominates the uncertainty, which is the number worth asking the interviewer about or measuring first. And factors known exactly (seconds per day, a replication factor fixed by policy) contribute nothing and need no discussion. The model assumes independent factors; correlated ones (more users and more uploads per user both rising with a product's success) widen the interval and should be combined into one factor.
+The median is the product of the factors’ geometric midpoints. The central 90% interval is $\exp(\sum_k\mu_k\pm1.645\sqrt{\sum_k s_k^2})$. Multiplying all the interval endpoints treats the log-widths as if their extremes occurred together. Under independent log-normal factors the log standard deviations combine in quadrature. The contribution $s_k^2/\sum_j s_j^2$ shows where better measurement can most reduce the modeled uncertainty.
+
+For correlated factors, suppose their logarithms are **jointly** normal. The variance of the log product is $\sum_k s_k^2+2\sum_{i<j}\operatorname{Cov}(\log X_i,\log X_j)$. Positive covariance widens the interval and negative covariance can narrow it. For example, if the number of users and uploads per user both rise during popular events, begin by measuring their joint variation at a common time resolution. Independent estimates made on mismatched periods can miss the shared peak.
 
 The laboratory estimates one year of photo storage from five factors: 20–100 million daily users, 0.5–4 uploads per user per day, 1–5 MB per upload, 365 days, and a replication factor of 2–3. The median is 126 PB with an analytic 90% interval of 27 to 599 PB; a Monte Carlo simulation gives 27 to 596 PB. Multiplying the range ends gives 7 to 2,190 PB, more than three times wider on each side. The number of uploads per user carries 45% of the log-variance, the user count and the upload size 27% each, and replication 2%, so the first question to ask is how often people upload.
 
@@ -210,7 +212,11 @@ $$
 
 For a request p99 with fan-out 100, each backend must meet its $0.99^{1/100}=0.9999$ quantile, its p99.99. Independence is the pessimistic case for the median and typical requests. Real slowness is often **shared**: a garbage-collection pause on a host serving several shards, a hot rack, a slow network path, a burst of load that slows every backend at once. If a common factor multiplies all backends' latencies for some requests, those requests are slow everywhere and the others are fast everywhere, so the maximum is much less inflated for most requests, while the slow requests remain slow. The tail is then governed by how often the shared event happens, not by $1-(1-p)^n$. The laboratory gives each of 100 backends a log-normal latency and a 2% chance of a threefold slowdown, either independently per backend or shared by all backends of a request. The backends' own p99 is 15 ms in both cases. With independent slowdowns 63.2% of requests exceed it and the request median is 16.8 ms; with a shared slowdown only 3.0% exceed it and the median is 10.5 ms, while the request p99 is similar (32.6 and 31.7 ms). Measuring whether slowness is independent or shared tells you which remedy helps: hedging and replication help against independent stragglers and do little against a shared cause.
 
-Budgets face the opposite question: what is the p99 of a **sum** of stage latencies? The distribution of a sum of independent stages is the convolution of their distributions, and its upper quantiles are smaller than the sum of the stages' quantiles, because it is unlikely that all stages are slow on the same request. The union bound gives a guarantee without independence: if each of $k$ stages exceeds its budget $b_j$ with probability at most $\alpha_j$, the total exceeds $\sum_jb_j$ with probability at most $\sum_j\alpha_j$. For four independent log-normal stages with medians 10, 20, 15 and 30 ms, the laboratory finds a sum of stage p99s of 240.4 ms against a p99 of the sum of 159.7 ms: budgets set by adding p99s are safe and, here, a third too generous. Under positive correlation between stages (a slow host slows several stages of the same request) the gap shrinks, so the measured end-to-end distribution is the quantity to manage.
+For sequential stages, let $T_j$ be the time spent in stage $j$ for the same request. The total is $\sum_j T_j$. The sum of the individual p99 values need not bound the p99 of that total, even if the stages are independent. Suppose two stages each take 10 ms most of the time and 110 ms with probability $0.006$. Each p99 is 10 ms because 99.4 percent of its requests finish in 10 ms. Yet the total is 20 ms only if neither has a slowdown. Under independence that happens with probability $0.994^2\approx0.988$. The total p99 is 120 ms, much larger than the sum of the stage p99s.
+
+For a conservative bound that does not require independence, choose a budget $b_j$ for each stage and a failure allowance $\alpha_j$ such that $P(T_j>b_j)\le\alpha_j$. If the total exceeds $\sum_j b_j$, at least one stage must exceed its budget. The probability of that union is at most $\sum_j\alpha_j$. To make the total miss probability at most one percent, choose allowances that sum to at most $0.01$. For two stages, using a p99.5 budget for each is one possibility. This gives a guarantee under the measured or assumed stage distributions. It may be conservative because multiple stages can exceed their budgets on the same request. Measuring the total per request is the direct way to learn its actual distribution.
+
+In the laboratory's four independent log-normal stages, the measured sum of individual p99s is 240.4 ms and the p99 of the total is 159.7 ms. The two examples give opposite orderings. Knowing that the stages are independent does not establish a general inequality between these quantities.
 
 ```python
 # Fan-out order statistics: the request waits for the slowest of n backends.
@@ -286,7 +292,7 @@ _, _, f99, fextra = hg_run(0.5, 2.0)
 print(f"utilization 0.5, hedge after a fixed 2 ms: p99 {f99:.0f} ms, extra copies {fextra:.0%}")
 ```
 
-A latency **budget** allocates the end-to-end target among stages. Sequential stages add; parallel stages contribute their maximum. A ranking request with a 150 ms p99 target might allocate 10 ms to query understanding, 30 ms to parallel retrieval from several sources, 20 ms to candidate merging and feature fetching, 15 ms to a pre-ranker, 40 ms to the main ranker, 10 ms to re-ranking and 25 ms to network and serialization overhead. Two cautions apply. Percentiles do not add: the p99 of a sum is less than the sum of the p99s when stages are independent, so budgets allocated by p99 are conservative. And the budget must include everything on the critical path, including network hops, serialization, and authentication, which are often larger than the model.
+A latency **budget** allocates the end-to-end target among stages. Sequential stages add; parallel stages contribute their maximum. A ranking request with a 150 ms p99 target might allocate 10 ms to query understanding, 30 ms to parallel retrieval from several sources, 20 ms to candidate merging and feature fetching, 15 ms to a pre-ranker, 40 ms to the main ranker, 10 ms to re-ranking and 25 ms to network and serialization overhead. Two cautions apply. Percentiles do not add. Treat the displayed allocations as time budgets and use a joint measurement or a stated total failure allowance to decide whether they support a p99 target. And the budget must include everything on the critical path, including network hops, serialization, and authentication, which are often larger than the model.
 
 **Amdahl's law** limits what optimizing one stage can achieve. If a fraction $f$ of latency is accelerated by a factor $s$, the overall speedup is
 
@@ -298,19 +304,25 @@ If model inference is 20% of request latency, even an infinitely fast model give
 
 ## Batching: throughput against latency
 
-Accelerators are efficient only with batches. Suppose processing a batch of $b$ requests takes $t(b)=t_0+kb$, with a fixed overhead $t_0$ (kernel launches, loading weights from memory) and a marginal cost $k$ per request. Throughput $b/t(b)$ rises toward $1/k$ as $b$ grows, while each request's latency includes the time to fill the batch and the longer batch computation. With arrival rate $\lambda$, filling a batch of $b$ takes about $b/\lambda$, so a dynamic batcher uses two parameters: a maximum batch size and a maximum waiting time, dispatching when either is reached. At low traffic the timeout bounds added latency; at high traffic batches fill quickly and throughput approaches its maximum. For language models, whose requests last for many decoding steps, **continuous batching** adds and removes sequences from the running batch at each step instead of waiting for whole requests (Chapter 89).
+Batching lets several requests share work such as launching kernels or loading weights. Suppose running a batch of $b$ requests takes time $t(b)=t_0+kb$. Here $t_0$ is the fixed setup time, and $k$ is the extra compute time for each request. When batches are full, one worker completes $b$ requests in $t(b)$ units of time, so its capacity is $b/(t_0+kb)$ requests per unit time. Larger batches reduce the setup cost per request, but waiting for a full batch can make an individual request slower.
+
+Take $t_0=4$ ms and $k=0.25$ ms per request. A batch of four takes 5 ms, giving capacity $4/(0.005\text{ s})=800$ requests per second. A batch of 16 takes 8 ms, giving 2,000 requests per second under the same model. If arrivals average 2,000 per second, the latter capacity offers no room for bursts or variability. The throughput calculation also leaves out queueing and other work.
+
+For a separate fill-time estimate, assume consecutive requests arrive on average every $1/\lambda$ seconds. The first request waits for $b-1$ more arrivals, the second waits for $b-2$, and the last waits for none. Averaging over positions gives $(b-1)/(2\lambda)$ seconds of fill delay, assuming batches fill before dispatch and ignoring competing work. For a batch of 16 and $\lambda=2{,}000$ per second, that is 3.75 ms averaged over the requests. The first request's mean fill delay is 7.5 ms. Neither mean gives a latency percentile.
+
+A dynamic batcher dispatches when it reaches the size limit or when the oldest queued request reaches the batching timeout. At low traffic it can send a smaller batch. A batching timeout bounds the wait for more requests when a worker can take the batch at dispatch. A busy worker or an upstream queue can still add waiting time. For a model that generates a sequence one token at a time, continuous batching can refill active slots between decoding steps. It can reuse a slot when its current sequence completes.
 
 ## Measuring latency correctly
 
 Every latency number in a design is eventually measured, and three errors of measurement are common enough that interviewers ask about them.
 
-**A percentile from a sample has an error, and the tail needs many samples.** Let $\xi_q$ be the true $q$-quantile and $X_{(k)}$ the $k$-th smallest of $n$ independent samples. The event $X_{(k)}\le\xi_q$ happens exactly when at least $k$ samples fall below $\xi_q$, so
+### When the sample cannot give a finite upper limit
 
-$$
-P\big(X_{(k)}\le\xi_q\big)=P\big(\mathrm{Bin}(n,q)\ge k\big),
-$$
+Say you measured $n$ independent requests from a continuous latency distribution and want a confidence interval for the true $q$-quantile $\xi_q$. Sort the observations from smallest to largest, and write $X_{(j)}$ for observation number $j$. Let $B$ be the number of observations below $\xi_q$. Each request falls below it with probability $q$, so $B$ has a binomial distribution with $n$ trials and probability $q$.
 
-which holds for any continuous distribution. Choosing $k_{\ell}$ and $k_u$ so that the binomial puts 2.5% of its mass below each gives a distribution-free 95% confidence interval $[X_{(k_\ell)},X_{(k_u)}]$. The interval is wide unless many samples lie beyond the quantile: a p99.9 from 1,000 samples rests on the single largest observation. For a heavy-tailed (log-normal) latency with true p99.9 of 21.98, the laboratory finds an interval of 13.22 to 42.49 from 1,000 samples, 18.34 to 32.79 from 10,000, and 21.69 to 24.10 from 100,000, with 1, 10 and 100 samples above the quantile. A rule of thumb follows: to estimate the $q$-quantile to within a few percent, collect enough samples that several hundred lie beyond it, about $100/(1-q)$ or more. Comparing two releases' p99.9 from a few minutes of canary traffic is usually comparing noise.
+An interval with observed endpoints $[X_{(\ell)},X_{(u)}]$ covers $\xi_q$ when $\ell\le B<u$. If $B<\ell$, even the lower endpoint exceeds the quantile. If $B\ge u$, the upper endpoint falls below it. To get at least 95% coverage, choose the largest lower index $\ell$ with $P(B<\ell)\le0.025$ and the smallest upper index $u$ with $P(B\ge u)\le0.025$. Use an unbounded endpoint if no observed endpoint meets the corresponding condition. The binomial probabilities change in discrete steps, so actual coverage can exceed 95%.
+
+For $n=1{,}000$ and $q=0.999$, even the sample maximum is below the true p99.9 whenever all requests fall below it. That happens with probability $0.999^{1000}\approx0.368$. The equal-tail interval needs an unbounded upper end. Substituting the sample maximum for infinity would lose about 37% coverage at that end alone. In this example, a sample maximum first qualifies when $0.999^n\le0.025$, which requires at least 3,688 independent observations. A finite bound can still be wide. Its usefulness depends on how quickly the latency distribution rises near the quantile and on whether the requests represent the traffic you want to measure.
 
 **Percentiles do not average.** The p99 of a fleet is not the mean of the hosts' p99s. If one host of ten is overloaded, it supplies most of the fleet's slow requests, and the fleet p99 is set by that host. In the laboratory nine hosts with exponential latencies of mean 10 ms and one with mean 60 ms have a mean per-host p99 of 69 ms and a fleet p99 of 138 ms. Monitoring systems must therefore store **mergeable** summaries, histograms or quantile sketches whose union is the summary of the union, and compute percentiles from the merged summary. Fixed histograms with logarithmically spaced buckets give a bounded relative error; Chapter 71 derives the guarantee of one such sketch.
 
@@ -328,13 +340,20 @@ def ms_quantile_ci(n, q, level=0.95):
     a = (1 - level) / 2
     lo = int(np.searchsorted(cdf, a, side='right'))       # largest l with P(Bin <= l-1) <= a
     hi = int(np.searchsorted(cdf, 1 - a)) + 1             # smallest u with P(Bin <= u-1) >= 1-a
-    return max(lo, 1), min(hi, n)
+    return lo, hi
 ms_rng = np.random.default_rng(6905)
 for n in [1000, 10_000, 100_000]:
     lo, hi = ms_quantile_ci(n, 0.999)
     x = np.sort(ms_rng.lognormal(0, 1, n))
+    lower = x[lo - 1] if lo > 0 else -math.inf
+    upper = x[hi - 1] if hi <= n else math.inf
     print(f"n={n:6d}: p99.9 estimate {x[int(0.999 * n) - 1]:6.2f}, 95% CI from order statistics "
-          f"[{x[max(lo - 1, 0)]:6.2f}, {x[hi - 1]:6.2f}] (true {np.exp(3.0902):.2f}); samples above p99.9: {n // 1000}")
+          f"[{lower:6.2f}, {upper:6.2f}] (true {np.exp(3.0902):.2f})")
+
+assert ms_quantile_ci(1000, 0.999)[1] == 1001
+assert ms_quantile_ci(3687, 0.999)[1] == 3688
+assert ms_quantile_ci(3688, 0.999)[1] == 3688
+assert ms_quantile_ci(100, 0.001)[0] == 0
 # (2) Averaging per-host percentiles is not a percentile: 9 lightly loaded hosts and 1 overloaded host.
 hosts = [ms_rng.exponential(10, 50_000) for _ in range(9)] + [ms_rng.exponential(60, 50_000)]
 print(f"mean of per-host p99s {np.mean([np.quantile(h, 0.99) for h in hosts]):.0f} ms; "
@@ -362,13 +381,15 @@ The following estimates show how the numbers point to the hard part of each desi
 
 **A recommendation service.** With 100 million daily users making 20 requests each, the system receives $2\times10^9$ requests per day, about 23,000 per second on average. With a peak factor of 5, the peak is about 115,000 per second. Provisioning for 60% utilization requires capacity for about 190,000 per second; if one ranking server sustains 1,500 per second at the latency target, about 130 servers are needed, before redundancy across zones. If each request scores 500 candidates, the ranker performs $5.75\times10^7$ candidate evaluations per second at peak, and feature fetches multiply that by the number of candidate-side features read per candidate, which is why candidate features are batched and cached.
 
-**A language-model service.** With one million requests per day the average is only about 12 per second, which seems small. But if each request generates 1,000 output tokens, the service produces 12,000 tokens per second on average and perhaps 60,000 at peak. If one accelerator sustains 1,000 output tokens per second for this model at the required per-token latency, about 60 accelerators are needed for decoding alone. Language-model services are therefore planned in **tokens** per second, separately for prompt processing (prefill) and generation (decode), because their costs differ: prefill processes all prompt tokens in parallel and is compute-bound, while decode produces one token per step per sequence and is bound by memory bandwidth. User-perceived latency is approximately
+**A language-model service.** One million requests per day averages about 11.6 requests per second. At 1,000 generated tokens per request on average, that is about 11,600 output tokens per second. A fivefold peak with the same length mix takes about 57,900 output tokens per second. If an accelerator sustains 1,000 output tokens per second at the required streaming latency and every accelerator contributes equally, 58 is a decoding capacity estimate before headroom. It does not include prompt processing or failover.
 
-$$
-T \approx T_{\text{prefill}} + N_{\text{out}}\thinspace T_{\text{per output token}},
-$$
+Prefill reads the prompt and builds the state used for decoding. It processes many prompt positions in parallel and can be compute-bound. Decode produces one token at a time for each active sequence and often spends much of its time moving weights and cached state. Large batches or long contexts can change those bottlenecks. Measure input-token demand and output-token demand separately at the intended request mix.
 
-so interactive services track the **time to first token** (TTFT) and the **time per output token** (TPOT) separately.
+For a response of $N_{\rm out}\ge1$ tokens, let TTFT be the time from the request boundary to delivery of the first token. Let $g_i$ be the time from token $i$ to token $i+1$. The last token arrives at
+$$
+T_{\rm last}=\mathrm{TTFT}+\sum_{i=1}^{N_{\rm out}-1}g_i.
+$$
+If the gaps are roughly equal, use their mean times $N_{\rm out}-1$. State the measurement boundary, since a client timing can include network transit and a server timing may stop at emission. Track availability separately and say how timeouts and canceled requests enter the latency report.
 
 The key–value cache usually limits concurrency. A transformer with $L$ layers, $n_{kv}$ key–value heads of dimension $d_h$, and $b$ bytes per element stores
 
@@ -592,6 +613,12 @@ The simulation reproduces the M/M/1 means within sampling error (the heavy-load 
 
 **Q6 (measurement). "A load test shows p99 of 3 ms at 5,000 requests per second, but production p99 at the same rate is 400 ms. What would you check first?"** Whether the load generator is closed-loop. A generator that waits for each reply before sending the next request slows down when the server stalls, so stalls appear as one slow sample instead of hundreds (coordinated omission); production traffic is open and keeps arriving. Re-run with an open-loop schedule and record latency from the intended send time. Then check the other usual differences: whether the percentile was computed from merged histograms or by averaging per-host values, whether the test's request mix (sizes, cache hit rates, fan-out) matches production, and whether there were enough samples beyond p99 for the estimate to be stable.
 
+### Practice when a requirement changes the fleet size
+
+A service receives two billion requests per day. The planned peak is five times the daily mean, so it must serve $5\cdot 2\cdot 10^9/86{,}400\approx115{,}741$ requests per second. A server can sustain 1,500 requests per second in a load test. If the plan uses at most 60% of that rate, count only 900 requests per second from each server. Keeping full precision until the final ceiling, the fleet needs $\lceil115{,}740.74/900\rceil=129$ servers before any failover allowance.
+
+The initial fleet is split among three equal regions. Now require service to continue at that peak after any region disappears, with an even share of traffic on the remaining two. Under the same per-server limit, each region needs at least $\lceil115{,}740.74/(2\cdot900)\rceil=65$ servers, or 195 installed in all three regions. Recalculate if traffic is not movable or one region must handle a different workload. Also verify the assumed server rate at the relevant request-size mix, because a benchmark with shorter requests can overstate capacity.
+
 ## Exercises
 
 **Exercise 69.1.** A photo app has 50 million daily users who each upload 2 photos of 3 MB. How much storage is needed per year with three replicas, and what is the average upload bandwidth?
@@ -610,9 +637,9 @@ The simulation reproduces the M/M/1 means within sampling error (the heavy-load 
 
 *Solution.* Weights take 26 GB, leaving 54 GB. The cache per token is $2\times40\times40\times128\times2=819{,}200$ bytes, so a 4,096-token sequence takes 3.36 GB, and 16 sequences fit (53.7 GB). Grouped-query attention with 8 KV heads would allow 80.
 
-**Exercise 69.5.** A request passes through five services in sequence, each 99.95% available, and one of them has a hot standby replica with independent failures. What is the end-to-end availability?
+**Exercise 69.5.** A request needs five services in sequence. Each is available $99.95\%$ of the time. One service has an equally available hot standby. Assume instantaneous failover and independent availability across all six instances. What is the end-to-end availability?
 
-*Solution.* The replicated service has availability $1-(0.0005)^2\approx0.99999975$; the others contribute $0.9995^4\approx0.998$. End-to-end about 0.998, roughly 87 minutes of downtime per 30 days. The replica helps little because the other four dominate.
+*Solution.* An instance has unavailability $q=0.0005$. The replicated service fails only when both of its instances are down, with probability $q^2=0.00000025$. Each of the other four services must also be up, so the end-to-end availability is $(1-q)^4(1-q^2)\approx0.998001$. Over 30 days this corresponds to expected downtime of $30\cdot24\cdot60\cdot(1-0.998001)\approx86.4$ minutes. If a shared outage takes services down together, these marginal availabilities alone do not identify their joint availability.
 
 **Exercise 69.6.** A ranking stage costs 30 ms of a 100 ms request. An optimization makes it 3 times faster. What is the overall speedup? What if it were 50 ms?
 
@@ -622,7 +649,7 @@ The simulation reproduces the M/M/1 means within sampling error (the heavy-load 
 
 *Solution.* Parameters: $2\times10^9\times64\times4=512$ GB. Adam keeps two moments of the same size, 1 TB more, so 1.5 TB in total, before gradients. Row-wise Adagrad (one scalar per row) needs only 8 GB of state, one reason it is preferred for embedding tables.
 
-**Exercise 69.8.** An estimate multiplies three factors with 90% ranges of 10 to 40, 2 to 8 and 100 to 100. What are the median and the 90% interval of the product under the log-normal model, and how do they compare with multiplying the range ends?
+**Exercise 69.8.** An estimate multiplies three factors with 90% ranges of 10 to 40, 2 to 8 and 100 to 100. What are the median and the 90% interval of the product when the log factors are independent and normal, and how do they compare with multiplying the range ends?
 
 *Solution.* The log-widths are $\ln4$, $\ln4$ and 0, so each of the first two has $s=\ln4/3.29\approx0.421$ and the product has $s=0.421\sqrt2\approx0.596$. The median is $20\times4\times100=8{,}000$ and the interval is $8{,}000\thinspace e^{\pm1.645\times0.596}$, about 3,000 to 21,300. The range ends give 2,000 to 32,000.
 
@@ -745,6 +772,6 @@ If the four shards always slow down together and have the same 1% miss probabili
 
 ## Further reading
 
-Jeffrey Dean and Luiz André Barroso, "The tail at scale" (Communications of the ACM, 2013), is the essential paper on fan-out and hedging. Mor Harchol-Balter, *Performance Modeling and Design of Computer Systems: Queueing Theory in Action* (Cambridge, 2013), develops the queueing results used here with systems examples. Michael Mitzenmacher, "The power of two choices in randomized load balancing" (IEEE TPDS, 2001), proves the two-choice result. Betsy Beyer et al., *Site Reliability Engineering* (O'Reilly, 2016, free online), introduces SLIs, SLOs and error budgets. Luiz André Barroso, Urs Hölzle and Parthasarathy Ranganathan, *The Datacenter as a Computer* (third edition, 2018), covers warehouse-scale hardware and its numbers. NVIDIA's H100 datasheet gives current accelerator specifications. Chapter 11 derives classification, ranking and calibration metrics, Chapter 44 the inference performance model, and Chapter 98 the roofline analysis used throughout this part. For the theory added in this edition: Nikita Vvedenskaya, Roland Dobrushin and Fridrikh Karpelevich (1996) and Mitzenmacher (2001) derive the mean-field limit of the supermarket model; Bianca Schroeder, Adam Wierman and Mor Harchol-Balter, "Open versus closed: a cautionary tale" (NSDI 2006), explain why closed-loop load generators mislead; the order-statistic confidence interval for a quantile is standard (for example, David and Nagaraja, *Order Statistics*, 2003); and the beta-factor model of common-cause failures is standard in reliability engineering (for example, the IEC 61508 standard). These are cited from knowledge; each formula is checked by simulation in this chapter.
+Jeffrey Dean and Luiz André Barroso, "The tail at scale" (Communications of the ACM, 2013), is the essential paper on fan-out and hedging. Mor Harchol-Balter, *Performance Modeling and Design of Computer Systems: Queueing Theory in Action* (Cambridge, 2013), develops the queueing results used here with systems examples. Michael Mitzenmacher, "The power of two choices in randomized load balancing" (IEEE TPDS, 2001), proves the two-choice result. Betsy Beyer et al., *Site Reliability Engineering* (O'Reilly, 2016, free online), introduces SLIs, SLOs and error budgets. Luiz André Barroso, Urs Hölzle and Parthasarathy Ranganathan, *The Datacenter as a Computer* (third edition, 2018), covers warehouse-scale hardware and its numbers. NVIDIA's H100 datasheet gives current accelerator specifications. Chapter 11 derives classification, ranking and calibration metrics, Chapter 44 the inference performance model, and Chapter 98 the roofline analysis used throughout this part. For the theory added in this edition: Nikita Vvedenskaya, Roland Dobrushin and Fridrikh Karpelevich (1996) and Mitzenmacher (2001) derive the mean-field limit of the supermarket model; Bianca Schroeder, Adam Wierman and Mor Harchol-Balter, "Open versus closed: a cautionary tale" (NSDI 2006), explain why closed-loop load generators mislead; the order-statistic confidence interval for a quantile is standard (for example, David and Nagaraja, *Order Statistics*, 2003); and the beta-factor model of common-cause failures is standard in reliability engineering (for example, the IEC 61508 standard). The chapter's laboratory checks these formulas by simulation.
 
 **Primary course material (Appendix E).** [D01: Machine Learning Systems, Volume I: Introduction to Machine Learning Systems](source:D01); [D03: StaffML: machine-learning systems interview preparation (paper)](source:D03).

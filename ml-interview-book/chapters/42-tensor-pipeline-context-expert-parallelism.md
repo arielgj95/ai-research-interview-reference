@@ -1,14 +1,16 @@
 # Tensor, pipeline, context, and expert parallelism
 
-Data parallelism (Chapter 41) divides the batch. Even with fully sharded states, every rank still computes whole layers on whole sequences. When the per-GPU batch becomes too small for efficient scaling, when one layer's activations do not fit in memory, or when a single sequence is too long for one device, the model's computation itself must be divided. This chapter derives the four standard ways to do so. Tensor parallelism splits the matrices inside each layer. Pipeline parallelism splits the stack of layers into stages. Context parallelism splits the sequence. Expert parallelism places the experts of a mixture-of-experts layer on different devices. For each, the chapter gives the communication pattern, its volume, the memory it saves, and the hardware it needs, and then discusses how the four are composed with data parallelism into the multi-dimensional layouts used to train frontier models. A further theory part derives two-dimensional tensor parallelism, the overlap of tensor-parallel communication by decomposition, zero-bubble pipeline schedules with their memory, optimal stage balancing, context-parallel thresholds, volumes and balance under document masks, expert-parallel load tails and the condition for hiding all-to-all, placement algebra, and a cost-model search for a layout. A single-process laboratory checks each decomposition numerically and simulates pipeline schedules.
+Dividing a batch across GPUs helps only if one device can still run the computation assigned to it. Suppose a layer has a weight matrix that is too large for one GPU, or a single sequence requires more activation memory than a device has. The split then has to happen inside the model. We will start by splitting a matrix multiplication, where it is possible to see exactly what each device computes and which pieces must be combined.
 
 ## Tensor parallelism
 
 ### Column- and row-parallel linear layers
 
-Consider $Y=XW$ with $X\in\mathbb{R}^{n\times h}$ (with $n=sb$ token rows) and $W\in\mathbb{R}^{h\times h'}$, split across $t$ devices.
+Start with a linear layer $Y=XW$. The input $X$ has one row for each of $n$ tokens and $h$ features per row. In a batch of $b$ sequences of length $s$, $n=bs$. The matrix $W$ has $h$ rows and $h'$ output columns, so each output row has $h'$ features. We can split $W$ over $t$ devices along either dimension. Assume equal slices for this first example. The important choice is whether each device can finish some output columns on its own or needs to contribute to a sum.
 
-**Column parallel.** Partition $W=[W_1,\dots,W_t]$ by columns. Device $i$ holds $W_i\in\mathbb{R}^{h\times h'/t}$ and, given the full $X$, computes $Y_i=XW_i$, a slice of the output's columns. No communication is needed in the forward pass, provided $X$ is replicated. In the backward pass, $\nabla X=\sum_i\nabla Y_iW_i^\top$ needs a sum over devices, which is an all-reduce.
+**Column parallel.** Partition $W=[W_1,\dots,W_t]$ by columns. Device $i$ holds $W_i\in\mathbb{R}^{h\times h'/t}$ and, given a copy of the full $X$, computes $Y_i=XW_i$. Each output column is already complete. The devices can leave the result split if the next layer accepts that layout.
+
+For backward, write $G_i$ for the matrix of loss gradients with respect to $Y_i$. Changing the input by $\delta X$ changes every slice by $\delta X W_i$. The contribution from slice $i$ to the first-order change in the loss is the sum of elementwise products $\sum_{a,j}(G_i)_{aj}(\delta X W_i)_{aj}$. Expanding $(\delta X W_i)_{aj}=\sum_k(\delta X)_{ak}(W_i)_{kj}$ gives the coefficient $\sum_j(G_i)_{aj}(W_i)_{kj}$ of $(\delta X)_{ak}$. This is entry $(a,k)$ of $G_i W_i^\top$. Every device has a contribution of the full input shape. Summing them by all-reduce gives $\nabla_X L=\sum_i G_i W_i^\top$ on every device.
 
 **Row parallel.** Partition $W$ by rows, $W=\begin{bmatrix}W_1\\\vdots\\W_t\end{bmatrix}$, and the input by columns, $X=[X_1,\dots,X_t]$. Then $Y=\sum_iX_iW_i$. Each device computes a partial product of full output shape, and an all-reduce sums them in the forward pass. In the backward pass, $\nabla X_i=\nabla Y\thinspace W_i^\top$ needs only the replicated $\nabla Y$, with no communication.
 
@@ -18,7 +20,7 @@ Consider $Y=XW$ with $X\in\mathbb{R}^{n\times h}$ (with $n=sb$ token rows) and $
 
 ### Sequence parallelism
 
-Between the tensor-parallel blocks, layer norms, dropout, and residual additions operate on the full replicated activation $n\times h$, wasting memory and compute $t$ times over. Sequence parallelism (Korthikanti et al., 2022) shards these regions along the sequence dimension. Each all-reduce is replaced by a reduce-scatter (leaving each device with $n/t$ rows of the summed output, for its layer norm and dropout) followed by an all-gather before the next tensor-parallel block. The communication volume is the same, since an all-reduce is a reduce-scatter plus an all-gather, but every activation is now divided by $t$. Activation memory per layer becomes $sbh(34/t+5as/(ht))$ bytes (Chapter 40). Megatron's "sequence parallelism" is not context parallelism. It shards only the elementwise regions, and attention still sees the whole sequence for its heads.
+Between the tensor-parallel blocks, layer norms, dropout, and residual additions operate on the full replicated activation $n\times h$, wasting memory and compute $t$ times over. Sequence parallelism (Korthikanti et al., 2022) shards these regions along the sequence dimension. Each all-reduce is replaced by a reduce-scatter (leaving each device with $n/t$ rows of the summed output, for its layer norm and dropout) followed by an all-gather before the next tensor-parallel block. The ring communication volume can stay the same as an all-reduce. Activations stored in the sequence-sharded regions are divided by $t$ in the balanced layout. Activation memory per layer becomes $sbh(34/t+5as/(ht))$ bytes (Chapter 40). Megatron's "sequence parallelism" is not context parallelism. It shards only the elementwise regions, and attention still sees the whole sequence for its heads.
 
 ### Cost and placement
 
@@ -34,7 +36,27 @@ which grows with $t$ and with the ratio $F/\text{BW}$ and falls with the hidden 
 
 ### Vocabulary-parallel embeddings and loss
 
-A vocabulary of $V=128{,}000$ with $h=8192$ is a 1-billion-parameter matrix. Partition it by vocabulary rows, so device $i$ holds tokens $[iV/t,(i+1)V/t)$. **Embedding lookup**: each device looks up the tokens in its range, writes zeros for others, and an all-reduce (or reduce-scatter under sequence parallelism) assembles the embeddings. **Output layer and cross-entropy**: each device computes logits $z^{(i)}$ for its vocabulary slice. The loss $\log\sum_ve^{z_v}-z_y$ is computed without gathering logits. An all-reduce of the per-token local maxima (with max as the operation) gives the global maximum $m$. Each device computes $\sum_{v\in i}e^{z_v-m}$, and an all-reduce sums them. The device owning $y$ contributes $z_y$, which is shared by a third all-reduce (others contribute zero). Communication is three scalars per token instead of $V$ logits per token. The gradient $\mathrm{softmax}(z)-e_y$ is computed locally on each slice.
+A vocabulary of $V=128{,}000$ tokens with embedding width $h=8192$ needs over one billion embedding entries. To distribute the embedding matrix, assign disjoint vocabulary rows to the devices. During an input lookup, only the device that owns a token returns its embedding, and other devices contribute zero for that position. Summing the contributions recovers the dense lookup. A reduce-scatter can combine those contributions and leave different devices holding different token positions.
+
+The output loss is more subtle. For one prediction position, let $z_v$ be the logit for vocabulary index $v$, and $y$ the index of the target token. Device $i$ computes $z_v$ only for indices in its vocabulary slice $I_i$. With a dense vector of logits the negative log-probability of $y$ would be $\log\sum_v e^{z_v}-z_y$. To calculate it without gathering the vector, first reduce each device's local maximum with a max all-reduce. The result is the global maximum $m$. Now each device can compute two quantities,
+
+$$
+s_i=\sum_{v\in I_i}e^{z_v-m},
+\qquad
+u_i=
+\begin{cases}
+z_y-m,& y\in I_i,\\
+0,& y\notin I_i.
+\end{cases}
+$$
+
+The first is that device's portion of the denominator. Only the device that owns the target contributes its shifted logit to the second sum. A sum all-reduce gives $s=\sum_i s_i$ and $u=\sum_i u_i$. The two sums can share one operation if their buffers are packed together. To see the loss, expand $e^{z_v}=e^m e^{z_v-m}$. The factor $e^m$ cancels between numerator and denominator, so the target probability is $e^u/s$. Taking its negative logarithm gives $\log s-u$. Keep both terms in shifted coordinates. For example, with two identical logits equal to $10^{20}$, adding $\log 2$ to the maximum and then subtracting the target can round away $\log 2$ entirely. The shifted calculation yields $\log 2$ directly. [Megatron Core reference implementation](https://github.com/NVIDIA/Megatron-LM/blob/main/megatron/core/tensor_parallel/cross_entropy.py).
+
+To get the derivative, differentiate the dense expression $\log\sum_j e^{z_j}-z_y$ with respect to $z_v$. The derivative of the logarithm is the reciprocal of its argument, the derivative of the sum is $e^{z_v}$, and the derivative of $z_y$ is 1 only when $v=y$. Thus the local answer is $e^{z_v-m}/s-\mathbf1[v=y]$, where the indicator is 1 for the target and 0 otherwise. Its entries sum to zero across devices because the probabilities sum to one and exactly one entry has the target indicator.
+
+**Worked example.** Device A has logits $0,\log 2$ for the first two vocabulary entries and device B has $\log 3,\log 4$ for the next two. The target is the first entry on B. Then $m=\log 4$, the local denominator contributions are $(1+2)/4=3/4$ and $(3+4)/4=7/4$, and $u=\log(3/4)$. The summed denominator is $5/2$. The loss is $\log(5/2)-\log(3/4)=\log(10/3)$. This agrees with the negative log-probability of the dense target, whose unnormalized weight is $3$ out of $1+2+3+4=10$.
+
+**When some columns or rows are padding.** Suppose device B also has a column added to align its matrix dimensions. If that entry gets a logit of 50, it would dominate both the maximum and the denominator if included. The vocabulary still has four entries, so exclude the dummy column from both reductions. It contributes zero to the gradient. A different mask applies to a prediction position with no supervised label. That row contributes zero loss and zero gradient, and a mean divides by the number of supervised rows. For example, if the batch consists of the row above and a second ignored row, the mean is $\log(10/3)$ because just one row is supervised. An all-ignored batch has no mean loss. Decide whether to skip the update before dividing.
 
 ### Tensor parallelism in inference
 
@@ -44,7 +66,7 @@ For latency-bound decoding, tensor parallelism splits each layer's weight reads 
 
 ### Stages, microbatches, and the bubble
 
-Pipeline parallelism splits the $L$ layers into $p$ consecutive stages on $p$ devices. Stage $k$ receives activations from stage $k-1$, computes its layers, and sends its outputs to stage $k+1$. The backward pass flows in reverse. With one batch, only one stage works at a time. GPipe (Huang et al., 2019) splits the batch into $m$ microbatches. All $m$ forwards flow through the pipeline, then all $m$ backwards, and a synchronous optimizer step follows (a "flush"). Let one microbatch's forward plus backward on one stage take $t_{\text{mb}}$. The schedule takes $(m+p-1)t_{\text{mb}}$, while useful work per stage is $mt_{\text{mb}}$, so the idle fraction (the bubble) is
+Pipeline parallelism splits the $L$ layers into $p$ consecutive stages on $p$ devices. Stage $k$ receives activations from stage $k-1$, computes its layers, and sends its outputs to stage $k+1$. The backward pass flows in reverse. With one batch, only one stage works at a time. GPipe (Huang et al., 2019) splits the batch into $m$ microbatches. All $m$ forwards flow through the pipeline, then all $m$ backwards, and a synchronous optimizer step follows (a "flush"). Assume every stage takes the same forward time $t_f$ for one microbatch, and the same backward time $t_b$. Ignore communication and optimizer time. In the forward phase, filling the $p$ stages takes $p-1$ ticks before a new completed microbatch comes out at every tick. Finishing $m$ forwards takes $(m+p-1)t_f$. The backwards follow the reverse path and take $(m+p-1)t_b$. Each stage does $m(t_f+t_b)$ of useful work across the two phases. Dividing by total time gives useful fraction $m/(m+p-1)$, so the idle fraction (the bubble) is
 
 $$
 \frac{p-1}{m+p-1},\qquad\text{or relative to useful work,}\quad\frac{p-1}{m}.
@@ -58,6 +80,8 @@ With $p=8$ stages, $m=32$ microbatches gives a bubble of $7/39\approx18\%$. Redu
 
 **Zero-bubble schedules.** The backward pass of a linear layer consists of two parts: the input gradient $\nabla X=\nabla YW^\top$, which the previous stage is waiting for, and the weight gradient $\nabla W=X^\top\nabla Y$, which nobody downstream needs until the optimizer step. Splitting them lets the weight-gradient computations be postponed to fill the bubble (Qi et al., 2024), at the cost of holding the needed activations longer and scheduling complexity. DeepSeek-V3's DualPipe additionally overlaps the communication of one direction with the computation of the other.
 
+**Practice drawing a four-stage schedule.** Suppose forward time per microbatch is 2 ms and backward is 4 ms on each stage. With three microbatches, the first forward leaves stage 4 after $4\cdot2=8$ ms. The next two complete at 10 and 12 ms. After the forward flush, the three backwards complete over another $(3+4-1)\cdot4=24$ ms. In total the step takes 36 ms before synchronization or optimization, of which each stage spends $3(2+4)=18$ ms doing work. If stage 3 becomes slower because it runs a large additional layer, the equal-stage calculation no longer applies. Draw its actual dependency and communication times rather than substituting an average. [Huang et al., GPipe](https://proceedings.neurips.cc/paper_files/paper/2019/hash/093f65e080a295f8076b1c5722a46aa2-Abstract.html).
+
 ### Communication, balance, and memory
 
 Between stages, each microbatch sends one activation of $sbh$ elements forward and its gradient backward, point to point. That is much less than tensor parallelism's per-layer all-reduces, and it is easy to overlap with compute, so pipeline stages can span nodes. Stages must be balanced, because the slowest stage sets the pace. Equal layer counts are not balanced when the first stage carries the embedding and the last stage carries the output projection and loss over a large vocabulary. Those stages are therefore given fewer Transformer layers. Activation checkpointing within stages changes their durations and must be included in balancing. Each stage stores only its layers' model states, so pipeline parallelism divides parameter memory by $p$. Pipeline parallelism composes with data parallelism: each stage's gradients are all-reduced among its data-parallel replicas, and these all-reduces can start as soon as the stage's last backward finishes. Tied weights (input embedding and output layer) live on the first and last stages and need their gradients summed across those two stages.
@@ -70,7 +94,11 @@ Between stages, each microbatch sends one activation of $sbh$ elements forward a
 
 ### Splitting the sequence
 
-For sequences of hundreds of thousands to millions of tokens, even one sequence's activations exceed a device. Context parallelism splits the sequence across $c$ devices. Everything except attention is token-wise, so each device processes its $s/c$ tokens independently. Attention needs every query to see every (allowed) key. **Ring attention** (Liu, Zaharia, and Abbeel, 2023) keeps each device's queries local and passes key-value blocks around a ring. In each of $c$ steps, a device computes attention of its queries against the key-value block it currently holds and merges the result into per-query online-softmax states (Chapter 39), while sending that block to its neighbour and receiving the next one. After $c$ steps, every query has seen every key, and the result is exact. The backward pass circulates key-value blocks again, with their gradients accumulated as they travel.
+Suppose one long sequence exceeds the memory available to a single device. Split its $s$ token positions across $c$ devices. A token-wise layer, such as a feed-forward layer that applies the same function to each row, can process just its local $s/c$ positions. Attention couples positions. The query near the end of a document can use keys from the beginning even if those keys live on another device. An all-gather gives every rank a full copy of the keys and values. With a ring, each rank keeps its queries and receives one block of remote keys and values at a time.
+
+Consider two devices. The first uses its local keys and values to compute part of a query's attention result while the other does the same for its own queries. They exchange the blocks, and each computes the contribution of the block it received. The denominator of the softmax includes the scores from both blocks that pass the attention mask. If the two blocks contain one allowed score and value each, with scores $0$ and $\log 3$ and values 10 and 18, their exponential weights are 1 and 3. Averaging the two block outputs would give 14. The shared softmax gives $(1\cdot10+3\cdot18)/(1+3)=16$. The exact merge below keeps the weight sum for every query and rescales it when the maximum changes, so even large scores can be combined safely.
+
+With $c$ devices, processing the local block plus the $c-1$ remote blocks visits the entire sequence without materializing a full key-value copy on each device. In backward, the gradient for a key or value must include contributions from all query blocks that used it. As its block goes around the ring again, ranks can accumulate these contributions and return the resulting gradients to the block's owner. [Liu, Zaharia and Abbeel, RingAttention](https://proceedings.iclr.cc/paper_files/paper/2024/hash/1119587863e78451f080da2a768c4935-Abstract-Conference.html).
 
 **Overlap condition.** Each step moves one key-value block of $2(s/c)n_{\text{kv}}d_{\text{head}}$ elements and computes attention of $s/c$ queries against $s/c$ keys, about $4(s/c)^2ad_{\text{head}}$ FLOPs for $a$ query heads. Compute grows quadratically in the block length while communication grows linearly, so communication can be hidden once $s/c$ exceeds a threshold proportional to $F\thinspace n_{\text{kv}}/(\text{BW}\thinspace a)$. Grouped-query attention lowers the threshold by shrinking the key-value blocks.
 
@@ -316,13 +344,13 @@ an $O(pL^2)$ dynamic program (binary search on the bottleneck with a greedy chec
 
 ### Context parallelism: thresholds, volumes and balance
 
-*Ring attention's overlap threshold.* In each ring step a rank computes attention of its $s/c$ queries against one block of $s/c$ keys, about $4(s/c)^2h$ FLOPs for all heads, while receiving the next key–value block of $2(s/c)h_{\mathrm{kv}}$ elements. At throughput $F$ and bandwidth $\mathrm{BW}$, with both in the same element size, the transfer is hidden when
-
+*Ring attention’s overlap threshold.* Let $L=s/c$ be the number of local tokens when $c$ ranks split a sequence of length $s$. In one ring step, count about $4L^2h$ FLOPs to score and aggregate a block pair, where $h$ is the total query head width. The received block holds $2Lh_{\mathrm{kv}}$ key and value elements, with $h_{\mathrm{kv}}$ the total width of the key–value heads. If each transmitted element takes $b$ bytes, the transfer moves $2bLh_{\mathrm{kv}}$ bytes. At achieved compute rate $F$ FLOP/s and link bandwidth $\mathrm{BW}$ bytes/s, the compute time can cover the transfer in steady state only if
 $$
-\frac sc\ \ge\ \frac{F\thinspace h_{\mathrm{kv}}}{\mathrm{BW}\thinspace h}.
+\frac{4L^2h}{F}\ge\alpha+\frac{2bLh_{\mathrm{kv}}}{\mathrm{BW}},
 $$
+where $\alpha$ is the transfer startup time. Dropping $\alpha$ and dividing by positive $L$ yields the bandwidth-only threshold $L\ge F b h_{\mathrm{kv}}/(2\mathrm{BW}h)$.
 
-With grouped-query attention at 8 query heads per key–value head, 400 TFLOP/s and 50 GB/s between nodes, this is 1,000 tokens per rank; causal masking halves the useful work per step and doubles the threshold unless the zigzag layout keeps every step full. Above the threshold, context parallelism across nodes costs nothing in this model.
+For BF16, $b=2$. With eight query heads per key–value head, 400 TFLOP/s and a 50 GB/s link, that gives $L\ge1{,}000$ tokens per rank. If a step performs half the dense block’s useful work and sends the same data, the bandwidth-only threshold doubles. Check each rank’s schedule rather than using that factor blindly. This calculation covers transfer hiding in a steady-state forward step. The first transfer, the tail, causal imbalance, backward traffic and resource contention still matter for end-to-end time.
 
 *All-gather and Ulysses.* Llama 3 used a simpler scheme: all-gather the keys and values of the whole sequence, then compute the local queries' attention against all of them (Llama 3 report, Section 3.3). Its volume per rank is the same as the ring's, $\frac{c-1}cs\cdot2h_{\mathrm{kv}}$ elements, it is not overlapped, but with grouped-query attention the keys and values are small relative to the attention computation, and the report chose it because it supports document masks more easily and its exposed latency is small. Llama 3 also used zigzag chunks for balance and kept FSDP's parameters gathered between forward and backward to avoid a second all-gather. DeepSpeed-Ulysses instead re-partitions by heads with all-to-alls of $Q$, $K$, $V$ and the output, receiving about $\frac{c-1}c\frac sc(2h+2h_{\mathrm{kv}})$ elements per rank. The ring's volume grows with $s$ and does not fall with $c$; Ulysses's falls with $c$. In the laboratory, at $s=131{,}072$ a rank receives 0.47 GB by ring or all-gather and 0.53 GB by Ulysses at $c=8$, but 0.52 against 0.15 GB at $c=32$; at a million tokens and $c=32$, 4.16 against 1.17 GB. Ulysses's degree is limited by the number of key–value heads (8 here), so $c=32$ requires replicating keys and values or combining it with a ring, as USP (Fang and Zhao, 2024) and LoongTrain (Gu et al., 2024) do, placing the head-parallel group inside a node and the ring across nodes.
 
@@ -566,15 +594,66 @@ tp = sum(attn(x, Wq_i, Wk_i, Wv_i, Wo_i, a // t) for Wq_i, Wk_i, Wv_i, Wo_i in
          zip(Wq.chunk(t, 1), Wk.chunk(t, 1), Wv.chunk(t, 1), Wo.chunk(t, 0)))
 print("TP attention (heads split) error:", (tp - ref).abs().max().item())
 
-# 2. Vocabulary-parallel cross-entropy: three per-token scalars communicated instead of V logits.
+# 2. Simulate vocabulary-parallel cross-entropy without gathering the logits.
+# Each nonempty storage shard has a prefix of valid classes, possibly length zero.
+# The labels use contiguous IDs across the valid prefixes. An ignored row returns zero.
+def sharded_cross_entropy(shards, valid_widths, labels, ignore_index=-100):
+    vocab_size = sum(valid_widths)
+    if vocab_size == 0:
+        raise ValueError("the vocabulary must contain at least one class")
+    supervised = labels != ignore_index
+    if ((labels[supervised] < 0) | (labels[supervised] >= vocab_size)).any():
+        raise ValueError("target is outside the vocabulary")
+
+    masked_shards = [
+        logits.masked_fill(torch.arange(logits.shape[1], device=logits.device) >= width,
+                           -torch.inf)
+        for logits, width in zip(shards, valid_widths)
+    ]
+    local_maxima = [logits.detach().amax(dim=1) for logits in masked_shards]
+    maximum = torch.stack(local_maxima).amax(dim=0)                 # max all-reduce
+    shifted = [logits - maximum[:, None] for logits in masked_shards]
+    mass = sum(logits.exp().sum(dim=1) for logits in shifted)        # sum all-reduce
+
+    target = torch.zeros_like(maximum)
+    offset = 0
+    for logits, width in zip(shifted, valid_widths):
+        owns_target = supervised & (labels >= offset) & (labels < offset + width)
+        local_index = (labels - offset).clamp(0, logits.shape[1] - 1)
+        selected = logits.gather(1, local_index[:, None]).squeeze(1)
+        target = target + torch.where(owns_target, selected, 0.)    # sum all-reduce
+        offset += width
+    return torch.where(supervised, mass.log() - target, 0.)
+
+
 V, T = 1000, 50
 Z, y = torch.randn(T, V) * 3, torch.randint(0, V, (T,))
-shards = Z.chunk(t, 1); off = [i * V // t for i in range(t)]
-m = torch.stack([s.max(1).values for s in shards]).max(0).values                   # all-reduce(max)
-se = sum((s - m[:, None]).exp().sum(1) for s in shards)                              # all-reduce(sum)
-zy = sum(torch.where((y >= o) & (y < o + s.shape[1]), s.gather(1, (y - o).clamp(0, s.shape[1] - 1)[:, None])[:, 0], 0.)
-         for s, o in zip(shards, off))                                               # all-reduce(sum)
-print("vocab-parallel CE error:", ((m + se.log() - zy).mean() - F.cross_entropy(Z, y)).abs().item())
+shards = Z.chunk(t, dim=1)
+valid_widths = [shard.shape[1] for shard in shards]
+torch.testing.assert_close(sharded_cross_entropy(shards, valid_widths, y),
+                           F.cross_entropy(Z, y, reduction="none"))
+
+# Unequal valid widths; the last shard contains only padding. Dummy scores dominate
+# if the mask is lost. The second row tests a common offset that defeats logsumexp-z_y.
+shards = (
+    torch.tensor([[0.], [1e20], [3.]], dtype=torch.float64, requires_grad=True),
+    torch.tensor([[0.7, 1.1, 50.], [1e20, 1e20, 1e30], [2., 4., 50.]],
+                 dtype=torch.float64, requires_grad=True),
+    torch.full((3, 2), 1e30, dtype=torch.float64, requires_grad=True),
+)
+valid_widths = (1, 2, 0)
+labels = torch.tensor([2, 0, -100])
+actual = sharded_cross_entropy(shards, valid_widths, labels)
+dense = torch.cat([shard[:, :width] for shard, width in zip(shards, valid_widths)], dim=1)
+expected = F.cross_entropy(dense, labels, reduction="none")
+torch.testing.assert_close(actual, expected)
+torch.testing.assert_close(actual[1], actual.new_tensor(np.log(3)))
+for grad, reference in zip(torch.autograd.grad(actual.sum(), shards),
+                           torch.autograd.grad(expected.sum(), shards)):
+    torch.testing.assert_close(grad, reference)
+ignored = sharded_cross_entropy(shards, valid_widths, torch.full_like(labels, -100))
+torch.testing.assert_close(ignored, torch.zeros_like(ignored))
+print("Vocabulary-parallel losses and gradients match the dense reference.")
 
 # 3. Pipeline schedules: unit forward time 1, backward time 2; simulate and measure the bubble.
 def simulate(p, m, sched, v=1):

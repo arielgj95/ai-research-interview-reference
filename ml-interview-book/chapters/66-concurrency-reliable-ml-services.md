@@ -1,6 +1,6 @@
 # Concurrency and reliable machine-learning services
 
-Chapter 44 budgets the accelerator; a complete service must also bound requests, protect shared state and recover from partial failure. Its theory sections cover deadlock, memory models, progress guarantees, linearizability checking and backoff under contention; the distributed protocols behind consistency (quorums, consensus, exactly-once effects) and the queueing behind capacity and metastable failure are derived in Chapters 69, 70 and 77 of the system-design book, to which this chapter points rather than repeating them. This chapter develops those contracts through synthetic workloads. Its local concurrency tests are executable; its capacity and availability examples are analytical models, not production benchmarks. In an interview, start by specifying the operation whose correctness matters: accepting a request, reserving tokens, publishing a model version or applying a payment. Those operations have different consistency and failure requirements.
+An inference service can accept a request while another is waiting for the GPU. It can also fail while a client is retrying or while a worker is holding a scarce resource. To reason about these cases, follow one request from admission to completion. Track who owns it, how much work is waiting, and what needs to happen if that owner stops halfway through.
 
 ## Concurrency, parallelism and shared-state invariants
 
@@ -125,7 +125,7 @@ Replaying the interleaving, the plain CAS succeeded and left the freed node `B` 
 
 An asynchronous map needs a contract for order, errors and cancellation. The implementation below preserves input order, admits at most `buffer` queued jobs and uses exactly `workers` worker tasks. It requires finite, indexable input and returns a list, so result storage remains $O(n)$. For an unbounded stream, use an incremental sink and explicit acknowledgement instead. Bounded intermediate work does not make the whole application constant-memory.
 
-The first propagated task exception aborts the operation and cancels its remaining tasks. The `finally` block waits for their cleanup. A successful worker calls `task_done` even on a failing item; that maintains queue accounting but does not mean the item succeeded. The example does not retry jobs or roll back completed external effects. Functions must cooperate with cancellation and avoid blocking the event loop. Cancelling an awaiter does not necessarily stop a thread, an external request or a launched GPU kernel. If the function suppresses cancellation forever, no wrapper can guarantee prompt cleanup.
+The first propagated task exception aborts the operation and cancels its remaining tasks. The `finally` block waits for their cleanup. Once a worker removes an item from the queue, its cleanup calls `task_done` even if processing fails. This keeps queue accounting correct. The call records that processing of the queued item ended, whether successfully or with an exception. The example does not retry jobs or roll back completed external effects. Functions must cooperate with cancellation and avoid blocking the event loop. Cancelling an awaiter does not necessarily stop a thread, an external request or a launched GPU kernel. If the function suppresses cancellation forever, no wrapper can guarantee prompt cleanup.
 
 ```python
 import asyncio
@@ -170,20 +170,74 @@ Structured task groups in recent Python versions offer stronger built-in task-li
 
 Backpressure means a slow consumer slows admission upstream. It is useful only if the upstream boundary can also wait, reject, spill or shed load; moving an unbounded queue to the HTTP server is not a solution. Define overload behavior explicitly: reject before expensive work, limit per-tenant outstanding work, preserve a small deadline budget for cleanup, and avoid accepting jobs whose estimated completion exceeds their deadline. For interactive inference, dropping an expired queued request can be better than spending GPU time on a response no client will use.
 
+### Practice with an already full queue
+
+A pipeline has two workers and room for one waiting item. At time zero, both workers are busy and each job has 80 ms left. A third job is already waiting and also needs 80 ms once it starts. A fourth job arrives with a deadline 100 ms away and needs 30 ms of worker time. If the existing workers finish at 80 ms, the third job takes one slot and the fourth can take the other. The fourth finishes no earlier than 110 ms under these assumptions. Waiting for the queue to open does not make the deadline feasible. Reject the job before expensive work or choose a smaller operation that fits.
+
+### Check cleanup while the queue is full
+
+Run a single worker and give its queue one waiting slot. Let the worker take the first job and pause on an event. The producer queues the second job and then pulls a third from the input. That third job cannot enter the queue until the worker makes room. At this point, fail the first job. The caller should get its error, the processing slot should be released, and the producer should stop. If cleanup waits for the blocked producer without first cancelling it, no remaining worker will make room.
+
+The test gates the failure on the producer reaching the third job. It uses a timeout only to turn a hang into a failed test. The next assertion checks that no fourth item is requested, and the final one checks that the worker and producer are gone before the caller handles the error. A production workflow that durably accepted the queued jobs would also need to track which ones must be retried.
+
+```python
+async def check_failure_at_capacity():
+    queue_is_full = asyncio.Event()
+    pulls = []
+    active_jobs = 0
+
+    class Input:
+        def __len__(self):
+            return 4
+
+        def __iter__(self):
+            for value in range(len(self)):
+                pulls.append(value)
+                if value == 2:
+                    queue_is_full.set()
+                yield value
+
+    async def fail_after_admission(value):
+        nonlocal active_jobs
+        assert value == 0
+        active_jobs += 1
+        try:
+            await queue_is_full.wait()
+            raise ValueError("first job failed")
+        finally:
+            active_jobs -= 1
+
+    try:
+        await asyncio.wait_for(
+            bounded_map(fail_after_admission, Input(), workers=1, buffer=1),
+            timeout=5,
+        )
+    except ValueError as exc:
+        assert str(exc) == "first job failed"
+    else:
+        raise AssertionError("caller did not receive the worker error")
+
+    assert pulls == [0, 1, 2] and active_jobs == 0
+    assert {task for task in asyncio.all_tasks()} == {asyncio.current_task()}
+
+asyncio.run(check_failure_at_capacity())
+```
+
 ## Capacity, deadlines, retries and rate limits
 
 Little's law is $L=\lambda W$ for a stable system with the relevant averages and matched boundaries. At 120 completed requests per second and mean residence time 0.25 seconds, there are on average 30 requests in that boundary. This is neither a p99 estimate nor a prescription for 30 workers. If mean service time is 0.20 seconds and there are 32 independent single-request workers, their idealized utilization is $120(0.20)/32=0.75$. Bursts, variable service times, batching and head-of-line blocking alter tail latency; Chapter 44 develops queueing models.
 
 A relative timeout restarted at each hop can violate an end-to-end budget. Instead propagate an absolute monotonic deadline within one process and compute remaining time before each wait. Across machines, define clock and transport semantics; a local monotonic timestamp is not meaningful on another host. Suppose the client budget is 500 ms and preprocessing consumes 80 ms. The remaining stages share 420 ms, including network, queue, generation and cleanup. Giving each of three stages a fresh 500 ms admits up to 1.5 seconds before considering overhead. Distinguish queue timeout, connection timeout, first-token deadline and total-generation deadline.
 
-**Retry amplification.** With independent failure probability $p$ per attempt and at most $k$ attempts, expected attempts are
-
+**Count the work a retry policy creates.** Suppose each attempt fails independently with probability $p$ and we allow at most $k$ attempts, including the first. Let $A$ be the number actually made. The first is always made, the second is made if the first fails, and the third is made if the first two fail. Write $A$ as the sum of one indicator for reaching each attempt. Averaging gives
 $$
-\mathbb{E}[A]=1+p+\cdots+p^{k-1}=\frac{1-p^k}{1-p},
-\qquad P(\text{all fail})=p^k.
+\mathbb E[A]=1+p+\cdots+p^{k-1}=\frac{1-p^k}{1-p}\qquad (0\le p<1).
 $$
+If $p=1$, every request reaches all $k$ attempts. The probability of failure after all attempts is $p^k$ because all $k$ trials must fail. At $p=0.2$ and $k=3$, this gives $1+0.2+0.04=1.24$ attempts on average and a final failure rate of $0.2^3=0.008$.
 
-For $p=0.2$ and $k=3$, this is 1.24 attempts and 0.008 residual failure. Independence is the key qualification: during an outage, retries can be almost perfectly correlated and raise load exactly when capacity has fallen. Nested retry policies multiply their worst-case counts; three attempts at each of two layers can produce nine downstream attempts. Use a shared budget, exponential backoff with jitter, and idempotency for uncertain effects (Chapter 65). A circuit breaker temporarily stops calls after evidence of persistent failure and uses limited probes for recovery; it does not create capacity or establish whether an earlier request committed.
+Now suppose the dependency is down for the entire retry window on one in five requests, and otherwise the first attempt succeeds. The first attempt still fails with probability $0.2$. But on the requests affected by an outage, both retries also fail. We make an average of $0.8(1)+0.2(3)=1.4$ attempts and still fail on 20% of requests. The comparison depends on how long failures persist relative to the retry delay. Look at outcomes by original request and attempt number before using the independent model.
+
+Two layers that each allow three attempts can perform up to nine calls to the downstream dependency. Carry a shared deadline and attempt budget across the layers. Use a stable operation ID when retrying a request whose effect may have committed. A circuit breaker stops sending most calls during a persistent failure and uses a small number of probes to check for recovery.
 
 ### Token buckets and distributed admission
 

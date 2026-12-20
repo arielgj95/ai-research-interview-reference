@@ -26,7 +26,7 @@ A useful self-test for any of these roles is to take one research idea through t
 
 ## What is publicly reported about specific companies
 
-The question banks at the end of Chapters 1 to 61 are written for the role archetypes above, and the following notes connect them to companies that readers of this book often target. These descriptions are not official question banks; public preparation material and sample questions exist. The descriptions below come from candidate reports and third-party preparation guides gathered on 1 November 2026, not from official documents. They vary by team, level, office, and year, and several candidates report non-disclosure agreements, so treat them as indications of emphasis, not as a syllabus.
+Use the job description and the recruiter's guidance to decide which rounds to prepare for. The candidate reports below describe individual experiences, and teams hiring for the same title can emphasize different skills. These exercises are original practice problems.
 
 **Google DeepMind.** Candidate reports and guides describe a recruiter screen followed by technical rounds that include an oral quiz on machine-learning fundamentals and a mathematics round covering statistics, linear algebra, calculus, and discrete mathematics, with topics reported to include Transformers, LLM training and fine-tuning, reinforcement learning, SVMs, and the InfoNCE loss; research-scientist loops add discussion of the candidate's publications and open-ended research problems ([Interview Query guide](https://www.interviewquery.com/guides/google-ai-research-scientist); [techinterview.org overview](https://www.techinterview.org/post/3233474918/deepmind-interview-process-2026/); [Glassdoor candidate report](https://www.glassdoor.com/Interview/Google-DeepMind-Interview-E1596815-RVW92994615.htm)). The closest material is the mathematics banks of Chapters 1 to 6, the ML banks of Chapters 7 to 30, Chapter 25 (InfoNCE), and Chapter 62.
 
@@ -80,17 +80,33 @@ The current careers page names Colab and CodeSignal as examples of live coding t
 
 The outputs matter more than finishing a reading checklist. A useful practice cycle is a derivation, an implementation, an experiment, and an explanation to another person, followed by an unseen variant. The ten drills below can be used in that cycle. All are original exercises with worked solutions; their proposed time limits are training choices, not employer assessment rules.
 
+### A short research interview from start to finish
+
+You changed how a retrieval model selects training negatives. On 200 development queries the new model returned a relevant item in the first five results for 132 queries, up from 120 with the baseline. Explain what you would need to know before deciding that the training change helped. Start by stating the metric. Each query contributes one if any of its top five results is relevant and zero otherwise. The improvement on these queries is $(132-120)/200=0.06$, or six percentage points.
+
+Both models answered the same queries. Suppose 18 queries improved and 6 worsened. The other 176 had the same binary result with both models. It is the 18 versus 6 comparison that determines how many outcomes changed in each direction. Ask whether several queries come from the same user or share a template. If so, plan uncertainty estimates at the corresponding group level. Then ask how often the team looked at these scores while tuning, since the development estimate can benefit from selection. Use a held-out query set for confirmation. To identify the mechanism, hold the training examples and compute budget fixed and look for the predicted changes in retrieval errors, such as a reduction in confusions between items with similar names. Overall hit rate alone cannot distinguish that explanation from a broad gain across all queries.
+
 ## Timed statistical interviews with worked follow-ups
 
-The three sessions below are original simulations. Use about 25 minutes per session: five minutes to formulate the initial answer, ten for the changed assumptions, and ten to explain a test or experiment. The suggested scoring is a study aid, not a calibrated prediction of a hiring outcome. Award one point each for identifying the estimand, specifying the sampling model, completing the derivation, handling the changed assumption, and proposing a valid verification. A correct number without the model earns only the derivation point if its calculation is justified.
+Set aside about 25 minutes for each mock. Spend five minutes giving your initial answer, ten working through the follow-ups and ten explaining how you would check the result. Afterward, review whether you defined the quantity you wanted, stated how the data were produced, showed the calculation, handled the changed assumptions and proposed a check that could catch an error.
 
 ### Session 1: an estimator that changes under stopping
 
 **Prompt.** A researcher observes independent Bernoulli trials with unknown probability $p$. In the first protocol, the sample size is fixed at $n$; in the second, sampling stops at the first success. Compare the observed success fractions. Then estimate $p^2$ without bias in the fixed-size protocol. Explain which of your conclusions still hold if the coin probability changes between trials.
 
-*Worked answer.* With fixed $n$, $S/n$ is unbiased and has variance $p(1-p)/n$. Under the stopped protocol, the fraction is $1/T$ with geometric $T$; Q13 below derives expectation $-p\log p/(1-p)$, which exceeds $p$ for $0<p<1$. The likelihood maximizer can therefore be biased even when its form is the familiar observed fraction. For $p^2$, use $S(S-1)/(n(n-1))$ with $n\ge2$, obtained by averaging products of distinct Bernoulli observations or by Rao–Blackwellizing $X_1X_2$. Squaring $S/n$ keeps self-pairs and adds $p(1-p)/n$ bias.
+*Worked answer.* Write $X_i=1$ for a success on trial $i$, and $X_i=0$ otherwise. On a fixed run of $n$ trials the number of successes is $S=X_1+\cdots+X_n$. Each trial has expectation $p$, so $\mathbb E[S/n]=np/n=p$. Each trial contributes variance $p(1-p)$, and independence lets us add the variances. Dividing $S$ by $n$ divides its variance by $n^2$, which gives $\operatorname{Var}(S/n)=p(1-p)/n$.
 
-*Follow-up: the trials have probabilities $p_i$.* The sample fraction estimates their fixed-window mean in expectation, but the distinct-pair estimator now has expectation $(\sum_{i\ne j}p_ip_j)/(n(n-1))$ under independence. That is not generally the square of the average probability. The geometric stopping calculation also fails when the hazard changes over time. Identify whether the target is a time-average probability, a future probability, or a latent common parameter. Replacing $p$ by a symbol that hides heterogeneity does not restore the original proofs.
+When we stop at the first success, let $T$ be its trial number. The observed fraction is $1/T$. For $T=k$, the first $k-1$ trials must fail and the $k$th must succeed. With $q=1-p$ and $0<p<1$,
+$$
+\mathbb E[1/T] = p\sum_{k=1}^\infty \frac{q^{k-1}}{k}
+               = -\frac{p\log(1-q)}{q}
+               = -\frac{p\log p}{1-p}.
+$$
+For the middle step, integrate the geometric series $1/(1-x)=1+x+x^2+\cdots$ from $0$ to $q$ and divide by $q$. The first term of the original sum for the expectation is $p$, from the times when the first trial succeeds. Every later success adds a positive contribution, so $\mathbb E[1/T]>p$.
+
+To estimate $p^2$ in the fixed run, take two distinct trial positions in order. Both are successes with probability $p^2$ by independence. For a realized sample with $S$ successes there are $S(S-1)$ ordered pairs of success positions, out of $n(n-1)$ ordered pairs of positions altogether. The fraction $S(S-1)/(n(n-1))$ is an unbiased estimator of $p^2$ for $n\ge2$ because it averages the indicator that both positions succeeded over all distinct pairs.
+
+*Follow-up. Trial $i$ has success probability $p_i$.* The expected success fraction on a fixed run becomes $(p_1+\cdots+p_n)/n$. A pair of distinct positions now has success probability $p_i p_j$ under independence. With two trials, the expected pair estimator is $p_1p_2$, while the square of the mean probability is $(p_1+p_2)^2/4$. The latter exceeds the former by $(p_1-p_2)^2/4$. For stopping, replace $pq^{k-1}$ by $p_k\prod_{i=1}^{k-1}(1-p_i)$, which multiplies the probabilities of the required failures and success. Also check that a success eventually occurs with probability one before treating $T$ as always finite.
 
 *Follow-up: how would you check the derivation?* Enumerate all binary sequences for a small fixed $n$, weighting each by its model probability; separately sum geometric probabilities to a controlled tail tolerance. Check both boundary behavior as $p$ approaches zero or one and the fair-coin value $\log2$. A simulation is useful for detecting mistakes but does not prove unbiasedness for every $p$. The strongest response shows where fixed sample size and a common probability entered each calculation.
 
@@ -113,6 +129,39 @@ The three sessions below are original simulations. Use about 25 minutes per sess
 *Follow-up: adjust for number of views to reduce variance.* If treatment changes views, that is a post-treatment covariate, and adjustment can change the estimand or introduce bias. Use a justified pre-experiment covariate and an explicitly defined adjustment, not a variable chosen only for high outcome correlation. Q30 below gives a case where such adjustment removes the entire effect. Check sample-ratio mismatch and differential outcome logging before interpreting the measured change.
 
 *Next experiment.* Lock the variant, primary intention-to-treat metric, guardrails, user eligibility, randomization unit, minimum useful effect, and observation horizon. Choose either a fixed horizon or a valid sequential procedure in advance. Account for weekly cycles and cohort maturity, and examine missingness and conversion separately. Use pilot variance at the user unit for power, reserving an independent confirmation population where carryover matters. There is no need to invent a numerical sample size when the variance and minimum effect have not been supplied. A strong answer states that missing information and derives the formula it would use, rather than manufacturing precision.
+
+### Session 4. A dashboard drops users with unknown outcomes
+
+**Prompt.** A new checkout page is tested with a planned 60:40 split. The assignment log has 600 users on the new page and 400 on the old page. At the end of the purchase window, the analysis table has outcomes for 540 new-page users and 390 old-page users. Of those, 54 and 39 purchased, respectively. The dashboard reports 10% conversion in both arms. What do you tell the launch team?
+
+*Start with the two sets of counts.* The assignment log has exactly the intended split. The outcome table has lost 60 of 600 users on the new page and 10 of 400 on the old page. Those are missing rates of 10% and 2.5%. The dashboard used $54/540=39/390=10\%$, which measures conversion among users with an observed outcome. The launch question concerns purchase rates among all assigned users over the same window. We need to find out what happened to the users who disappeared from the outcome table.
+
+*How much could the missing users change the result?* Give each arm a lower and upper conversion rate. For the lower rate, assume none of its missing users purchased. For the upper rate, assume every missing user purchased. Assume the recorded outcomes are correct and each assigned user can contribute at most one conversion.
+
+| Arm | Observed purchases | Unknown outcomes | Lowest possible rate | Highest possible rate |
+| --- | ---: | ---: | ---: | ---: |
+| New | 54 | 60 | $54/600=9\%$ | $114/600=19\%$ |
+| Old | 39 | 10 | $39/400=9.75\%$ | $49/400=12.25\%$ |
+
+Take new minus old. The smallest possible difference uses the lowest new rate and the highest old rate, so $9-12.25=-3.25$ percentage points. The largest uses the highest new rate and the lowest old rate, so $19-9.75=9.25$ points. This range describes what unknown outcomes could do to the observed cohort difference. A confidence interval would also need to account for the randomness of the experiment.
+
+*Follow-up. What result would you take to the launch meeting?* Rebuild the table from the assignment log, keeping every randomized user. Join to confirmed orders with a window that starts at assignment and matures for the same length of time in both arms. Inspect missing outcomes by assignment, client version and assignment date. If the order ledger is complete for the experiment and users can be linked reliably, a user with no order after the window closes can be counted as a nonbuyer. At that point we can estimate the difference for all assigned users and quantify its uncertainty. Until the join and the order coverage are verified, report the observed counts and the range they permit.
+
+```python
+from fractions import Fraction
+
+def possible_conversion_rates(assigned, observed, purchases):
+    missing = assigned - observed
+    return Fraction(purchases, assigned), Fraction(purchases + missing, assigned)
+
+new_low, new_high = possible_conversion_rates(600, 540, 54)
+old_low, old_high = possible_conversion_rates(400, 390, 39)
+assert Fraction(54, 540) == Fraction(39, 390)
+assert new_low - old_high == Fraction(-13, 400)
+assert new_high - old_low == Fraction(37, 400)
+```
+
+This is an original mock in the style of experimentation interviews where candidates have to defend a metric and explain an ambiguous result. [Candidate account of a data science interview](https://www.glassdoor.com/Interview/A-fair-bit-of-statistics-in-the-context-of-A-B-testing-variance-bootstrap-adjusting-for-covariates-heterogeneous-trea-QTN_4327337.htm)
 
 ## Probability and statistics questions with worked answers
 

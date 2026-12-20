@@ -1,6 +1,8 @@
 # Deep-learning training components and efficiency techniques from scratch
 
-Research-engineering and machine-learning engineering interviews ask candidates to write the pieces of a training system by hand and to explain their numerics: a loss with its gradient, a normalisation layer forward and backward, an optimiser's update rule, a learning-rate schedule, gradient clipping, mixed-precision loss scaling, activation checkpointing, an autoregressive decoder with a key–value cache, a distillation loss, pruning and quantisation, an embedding model, and the data pipeline that feeds them. Chapter 60 implements a layer library, attention and a Transformer block with hand-written backward passes, stable softmax and log-sum-exp, the reinforcement-learning fine-tuning losses, and BPE; Chapters 5, 13, 39, 40, 44 and 45 develop the theory of optimisation, initialisation and normalisation, kernels, memory, serving and compression. This chapter implements the remaining components and, for each, derives what the implementation must get right: the optimum a loss drives the model towards (label smoothing, focal loss), the Jacobian a normalisation layer applies (batch normalisation, RMSNorm), the largest step an optimiser can take and the regime in which its $\epsilon$ dominates (Adam), what weight decay does to weights followed by normalisation (the rotational equilibrium), how much an average of the weights reduces noise (EMA), what an embedding model converges to (skip-gram and shifted PMI), and which masks and positions make packed sequences equivalent to separate ones. Every component is checked against PyTorch's implementation or autograd, or against the derived formula, and every number quoted in the text was printed by the laboratories.
+When you write a training component by hand, decide what you can calculate before running the code. For a loss, pick a prediction with an obvious gradient direction. For a normalisation layer, change one input and ask which other outputs should change with it. For a memory optimisation, count the arrays you save and the work you repeat. These checks are useful when a library comparison tells you something differs but gives you little clue about where to look.
+
+The chapter moves from losses and normalisation through optimiser steps, numerical precision and activation memory. The later examples look at cached decoding, compression and preparing data for training. The labs use NumPy for the implementation where possible and check results against a formula or PyTorch's automatic differentiation. Run the lab blocks in order for the full check.
 
 ```python
 import math
@@ -16,7 +18,13 @@ def close(a, b, tol=1e-9):
 
 ## Losses and their gradients
 
-A loss is chosen for the noise model of the target and for the behaviour of its gradient. **Mean squared error** $\frac12(\hat y-y)^2$ has gradient $\hat y-y$ and corresponds to Gaussian noise; it is sensitive to outliers because the gradient grows with the error. **Mean absolute error** $\lvert\hat y-y\rvert$ corresponds to Laplace noise, estimates the conditional median, and has a constant-magnitude gradient $\mathrm{sign}(\hat y-y)$, which makes optimisation near the optimum slow. **Huber loss** is quadratic for $\lvert e\rvert\le\delta$ and linear beyond, $\ell_\delta(e)=\frac12e^2$ or $\delta(\lvert e\rvert-\frac12\delta)$, combining a smooth minimum with robustness; its gradient is $e$ clipped to $[-\delta,\delta]$. For classification, **binary cross-entropy with logits** $\log(1+e^{z})-yz$ has gradient $\sigma(z)-y$ and must be computed from logits, not probabilities, for stability. **Label smoothing** replaces the one-hot target by $(1-\varepsilon)\,\text{one-hot}+\varepsilon/K$, which caps the logit gaps the model is pushed toward and usually improves calibration. **Focal loss** $-(1-p_t)^\gamma\log p_t$ down-weights well-classified examples (where $p_t$ is the probability of the true class), so that training on extremely imbalanced data (dense object detection) is not dominated by the many easy negatives; $\gamma=0$ recovers cross-entropy.
+A loss measures the penalty for a prediction. Its derivative tells the optimiser how to change the prediction. For a real-valued target $y$ and a prediction $\hat y$, let $e=\hat y-y$ be the error. The squared loss $e^2/2$ has derivative $e$ with respect to the prediction. Large misses matter more because their gradient grows with their size. Squared loss matches the negative log-likelihood under additive Gaussian noise of fixed variance, up to scale and constants. Absolute loss $|e|$ instead matches fixed-scale Laplace noise, targets the conditional median and has derivative $\operatorname{sign}(e)$ away from zero. At zero its derivative changes abruptly, so implementations choose a subgradient there.
+
+Huber loss has a threshold $\delta>0$. For $|e|\le\delta$, it uses the usual quadratic $e^2/2$. For $|e|>\delta$, it uses $\delta(|e|-\delta/2)$. At the boundary, both formulas equal $\delta^2/2$, and their one-sided derivatives agree. Thus its derivative is $e$ clipped to the interval $[-\delta,\delta]$. The quadratic part provides a gradually shrinking gradient near zero, and the linear part keeps a large mistake from dominating the update.
+
+For a binary label $y\in\{0,1\}$, let $z$ be the score before the sigmoid, called the logit, and $p=\sigma(z)=1/(1+e^{-z})$ the predicted probability of label one. Binary cross-entropy is $-y\log p-(1-y)\log(1-p)$. Substituting the sigmoid gives $y\log(1+e^{-z})+(1-y)\log(1+e^z)$. The function $\log(1+e^a)$ is called softplus. Its derivative with respect to $a$ is $\sigma(a)$. Applying the chain rule gives $(1-y)\sigma(z)-y\sigma(-z)=p-y$. The two-term form lets the code compute both loss and gradient directly from the logits. It can preserve the tiny loss of a confidently correct prediction even when the predicted probability itself rounds to one.
+
+For $K$ classes, a one-hot target gives probability one to the observed class and zero to every other class. **Label smoothing** mixes that target with the uniform distribution at weight $\varepsilon$: the true class gets $1-\varepsilon+\varepsilon/K$ and each other class gets $\varepsilon/K$. **Focal loss** changes the weight of an example according to the model's probability $p_t$ for its actual label. It multiplies cross-entropy $-\log p_t$ by $(1-p_t)^\gamma$. At $\gamma=0$ this gives back cross-entropy. For $\gamma>0$, easy examples have $p_t$ near one and receive a much smaller loss. This can help when a dataset contains many easy negatives, as in dense object detection.
 
 ```python
 def huber(e, delta=1.0):
@@ -24,8 +32,11 @@ def huber(e, delta=1.0):
     return np.where(a <= delta, 0.5 * e ** 2, delta * (a - 0.5 * delta)), np.clip(e, -delta, delta)
 
 def bce_logits(z, y):
-    loss = np.logaddexp(0, z) - y * z
-    return loss, 1 / (1 + np.exp(-z)) - y
+    loss = y * np.logaddexp(0, -z) + (1 - y) * np.logaddexp(0, z)
+    positive_prob = np.exp(-np.logaddexp(0, -z))
+    negative_prob = np.exp(-np.logaddexp(0, z))
+    gradient = (1 - y) * positive_prob - y * negative_prob
+    return loss, gradient
 
 def ce_label_smoothing(z, y, eps):
     K = z.shape[1]; zmax = z.max(1, keepdims=True)
@@ -36,8 +47,22 @@ def ce_label_smoothing(z, y, eps):
     return loss, grad
 
 def focal_binary(z, y, gamma=2.0):
-    p = 1 / (1 + np.exp(-z)); pt = np.where(y == 1, p, 1 - p)
-    return -((1 - pt) ** gamma) * np.log(pt)
+    signed_logit = np.where(y == 1, z, -z)
+    log_pt = -np.logaddexp(0, -signed_logit)
+    one_minus_pt = -np.expm1(log_pt)
+    return -(one_minus_pt ** gamma) * log_pt
+
+extreme_logits = np.array([-1000.0, 1000.0, -1000.0, 1000.0])
+extreme_labels = np.array([0.0, 1.0, 1.0, 0.0])
+with np.errstate(over="raise", divide="raise", invalid="raise"):
+    loss, grad = bce_logits(extreme_logits, extreme_labels)
+    focal = focal_binary(extreme_logits, extreme_labels)
+assert np.allclose(loss, [0.0, 0.0, 1000.0, 1000.0])
+assert np.allclose(grad, [0.0, 0.0, -1.0, 1.0])
+assert np.allclose(focal, loss)
+easy_loss, easy_grad = bce_logits(np.array([40.0]), np.array([1.0]))
+assert easy_loss[0] > 0 and easy_grad[0] < 0
+assert np.isclose(easy_loss[0], np.exp(-40.0), rtol=1e-12, atol=0)
 
 e = rng.normal(0, 2, 50)
 l, g = huber(e)
@@ -67,7 +92,7 @@ $$
 z_y-z_k=\log\frac{1-\varepsilon+\varepsilon/K}{\varepsilon/K}=\log\Big(1+\frac{K(1-\varepsilon)}{\varepsilon}\Big).
 $$
 
-Without smoothing the gap is unbounded: the loss keeps falling as the logits grow, which is one mechanism of overconfidence. Smoothing caps the gap (4.51 for $K=10$ and $\varepsilon=0.1$) and so bounds the logits' scale. Two consequences are asked about. The minimum loss is the entropy $H(q)$, not zero (0.5003 nats for $K=10$, $\varepsilon=0.1$), so a training curve that flattens there has converged rather than stalled. And because all wrong classes are pushed to the same probability $\varepsilon/K$, the relative logits of the wrong classes carry less information: Müller, Kornblith and Hinton (2019) found that label smoothing improves calibration and tightens the clusters of penultimate-layer representations, but that teachers trained with it distil worse students, since distillation relies on exactly that information.
+Without smoothing the gap is unbounded: the loss keeps falling as the logits grow, which is one mechanism of overconfidence. Smoothing gives a finite optimal gap (4.51 for $K=10$ and $\varepsilon=0.1$) for a single example with freely chosen logits. A common shift of the logits still leaves the probabilities unchanged. Two consequences are asked about. The minimum loss is the entropy $H(q)$, not zero (0.5003 nats for $K=10$, $\varepsilon=0.1$), so a loss near that floor is consistent with the model matching the smoothed targets. And because all wrong classes are pushed to the same probability $\varepsilon/K$, the relative logits of the wrong classes carry less information: Müller, Kornblith and Hinton (2019) found that label smoothing improves calibration and tightens the clusters of penultimate-layer representations, but that teachers trained with it distil worse students, since distillation relies on exactly that information.
 
 **The focal-loss gradient.** For a binary label $y=1$ with $p=\sigma(z)$, the focal loss is $\ell=-(1-p)^\gamma\log p$. Using $dp/dz=p(1-p)$,
 
@@ -77,7 +102,7 @@ $$
 
 which reduces to the cross-entropy gradient $p-1$ at $\gamma=0$. Relative to that gradient, each example is weighted by $(1-p)^\gamma\big(1+\gamma p\log(1/p)/(1-p)\big)$, which tends to zero as $p\to1$: well-classified examples stop contributing, which is the purpose of the loss for detection with many easy negatives.
 
-**Focal loss is not a proper scoring rule.** A scoring rule is *proper* if, for a label that is 1 with probability $\eta$, the expected loss is minimised by predicting $p=\eta$ (Chapter 11). For the focal loss the expected risk $-\eta(1-p)^\gamma\log p-(1-\eta)p^\gamma\log(1-p)$ is minimised elsewhere for $\gamma>0$; computed numerically for $\eta=0.9$, the minimiser is 0.774 at $\gamma=1$, 0.694 at $\gamma=2$ and 0.647 at $\gamma=3$. The trained model is therefore systematically *under*confident on frequent outcomes, and its scores need recalibration (temperature or isotonic scaling) before they are used as probabilities. Mukhoti et al. (2020) explain the same effect from the other side: the focal loss upper-bounds $\mathrm{KL}(q\Vert\hat p)-\gamma H(\hat p)$, so minimising it also raises the entropy of the predictions, which counteracts the overconfidence of networks trained with cross-entropy and is why focal loss with a moderate $\gamma$ often improves calibration in practice.
+**Focal loss is not a proper scoring rule.** A scoring rule is *proper* if, for a label that is 1 with probability $\eta$, the expected loss is minimised by predicting $p=\eta$ (Chapter 11). For the focal loss the expected risk $-\eta(1-p)^\gamma\log p-(1-\eta)p^\gamma\log(1-p)$ is minimised elsewhere for $\gamma>0$; computed numerically for $\eta=0.9$, the minimiser is 0.774 at $\gamma=1$, 0.694 at $\gamma=2$ and 0.647 at $\gamma=3$. In this example, the expected-loss optimum assigns the frequent label a smaller probability than its true rate. If the scores will be used as probabilities, measure calibration explicitly on held-out data before deciding whether to recalibrate. Mukhoti et al. (2020) explain the same effect from the other side: the focal loss upper-bounds $\mathrm{KL}(q\Vert\hat p)-\gamma H(\hat p)$, so minimising it also raises the entropy of the predictions, which counteracts the overconfidence of networks trained with cross-entropy and is why focal loss with a moderate $\gamma$ often improves calibration in practice.
 
 The laboratory runs gradient descent on one example's logits with smoothing $\varepsilon=0.1$ over $K=10$ classes and recovers the predicted gap of 4.5109 and the loss floor of 0.5003 nats; it checks the focal-loss gradient against autograd for $\gamma=0,1,2$, and computes the risk minimisers above on a grid.
 
@@ -111,15 +136,33 @@ print("label smoothing (K=10, eps=0.1): logit gap %.4f (predicted %.4f), loss fl
       % (ls_gap, ls_gap_pred, ls_floor, ", ".join("%.3f" % v for v in fo.values())))
 ```
 
+### Check a classification loss with one extreme logit
+
+A positive label with logit $z=-1000$ is an extremely wrong prediction. Its probability is $\sigma(-1000)$, which can round to zero. Taking the logarithm of that rounded probability yields an infinite loss. Instead, the exact expression is $\log(1+e^{-z})$, which equals about 1000 at this logit. Evaluate it with the log-sum-exp operation. For focal loss, write $s=z$ for a positive label and $s=-z$ for a negative label. Then the probability of the target class is $p_t=\sigma(s)$ and $\log p_t=-\log(1+e^{-s})$. Computing $1-p_t$ as $-\operatorname{expm1}(\log p_t)$ retains accuracy when the model is very sure and the difference is small. The fixture checks both correct and incorrect extreme logits. [Lin et al., Focal Loss for Dense Object Detection](https://arxiv.org/abs/1708.02002).
+
 ## Batch normalisation, forward and backward
 
-In training, batch normalisation standardises each feature over the batch, $\hat x=(x-\mu_B)/\sqrt{\sigma_B^2+\epsilon}$, then applies a learned scale and shift $y=\gamma\hat x+\beta$; it keeps exponential moving averages of $\mu_B$ and $\sigma_B^2$ (the latter with the unbiased $n/(n-1)$ correction in PyTorch) for use at inference, when the batch statistics are replaced by the running ones. The backward pass is a favourite interview derivation because $\mu_B$ and $\sigma_B^2$ depend on every input. With $g=\partial L/\partial y$ and $N$ the batch size, the chain rule through the mean and variance simplifies to
+Consider one feature across a batch of $N$ examples. The input values are $x_1,\ldots,x_N$. Batch normalisation computes their mean $\mu=N^{-1}\sum_i x_i$, then the centered values $c_i=x_i-\mu$ and the batch variance $v=N^{-1}\sum_i c_i^2$. A small constant $\epsilon>0$ keeps the denominator positive. Define $r=(v+\epsilon)^{-1/2}$ and $\hat x_i=c_i r$. Finally, the layer learns a scale $\gamma$ and a shift $\beta$ for the feature and outputs $y_i=\gamma\hat x_i+\beta$. A layer with multiple features does this separately for each feature column.
+
+Write $g_i$ for the gradient arriving from the rest of the model, $\partial L/\partial y_i$, and $u_i=\gamma g_i$ for the gradient with respect to $\hat x_i$. The scale gradient sums $g_i\hat x_i$ over inputs, and the shift gradient sums $g_i$. Calculating the input gradient takes more care because changing $x_j$ also changes the mean and variance used for all the other rows.
+
+Start with $\partial c_i/\partial x_j=\mathbb{1}[i=j]-1/N$. When you differentiate the variance, the term from $-1/N$ drops out because the centered values sum to zero. This gives
 
 $$
-\frac{\partial L}{\partial x}=\frac{\gamma}{N\sqrt{\sigma_B^2+\epsilon}}\Big(Ng-\sum_jg_j-\hat x\sum_jg_j\hat x_j\Big),
+\frac{\partial v}{\partial x_j}=\frac{2c_j}{N},\qquad
+\frac{\partial r}{\partial x_j}=-\frac{r^3c_j}{N}.
 $$
 
-$\partial L/\partial\gamma=\sum_ig_i\hat x_i$ and $\partial L/\partial\beta=\sum_ig_i$. The two subtracted terms remove the components of the gradient along the directions that the normalisation makes invariant (a constant shift and a rescaling of the batch). The batch dependence is also the source of batch normalisation's problems: small batches give noisy statistics, the train and inference behaviours differ, and sequence models with padding or variable lengths do not fit it, which is why Transformers use layer normalisation (per example) or RMS normalisation (Chapter 13).
+Use the product rule on $\hat x_i=c_i r$, then sum over $i$ with weights $u_i$. The resulting gradient is
+
+$$
+\frac{\partial L}{\partial x_j}
+=r\left(u_j-\frac{1}{N}\sum_i u_i-\frac{\hat x_j}{N}\sum_i u_i\hat x_i\right).
+$$
+
+The input gradient sums to zero over the batch because adding a common constant leaves the normalised inputs unchanged. The last term subtracts the part coming from the variance. For $\epsilon=0$ and positive variance, it removes sensitivity to a common positive rescaling exactly. Positive $\epsilon$ makes rescaling invariance approximate.
+
+Inference uses fixed running statistics, so each example depends only on its own input. The implementation uses $v$ for the training forward pass and updates the running variance using $Nv/(N-1)$, which is why its training inputs need at least two rows. With small batches the statistics are noisy. Padding and variable-length sequences can also make it hard to define a representative batch per feature. LayerNorm instead computes the statistics across features of one row, and RMSNorm scales a row by its root mean square without subtracting its mean. [Ioffe and Szegedy, Batch Normalization, Section 3](https://proceedings.mlr.press/v37/ioffe15.html)
 
 ```python
 class BatchNorm1d:
@@ -128,8 +171,10 @@ class BatchNorm1d:
         self.mom, self.eps = momentum, eps
     def forward(self, x, train=True):
         if train:
-            mu, var = x.mean(0), x.var(0)
             n = len(x)
+            if n < 2:
+                raise ValueError("training batch normalisation requires at least two rows")
+            mu, var = x.mean(0), x.var(0)
             self.m = (1 - self.mom) * self.m + self.mom * mu
             self.v = (1 - self.mom) * self.v + self.mom * var * n / (n - 1)
         else:
@@ -154,14 +199,14 @@ print("batch norm ok")
 
 ### RMSNorm and LayerNorm backward passes
 
-Most current language models replace LayerNorm by RMSNorm, $y=\gamma\odot\hat x$ with $\hat x=xr$ and $r=\big(\frac1D\sum_jx_j^2+\epsilon\big)^{-1/2}$ (Zhang and Sennrich, 2019). Its backward pass is asked for as often as LayerNorm's, and it differs in an instructive way. Let $u=\gamma\odot g$ be the gradient with respect to $\hat x$. Since $\partial r/\partial x_i=-\frac12r^3\cdot\frac{2x_i}D=-\frac{r^3x_i}{D}$,
+RMSNorm operates on a row $x$ with $D$ features. It takes the inverse square root of the mean square plus a small constant, $r=(\frac1D\sum_jx_j^2+\epsilon)^{-1/2}$. Its output is $y=\gamma\odot\hat x$, where $\hat x=xr$ and $\odot$ denotes elementwise multiplication by the learned gains $\gamma$. With an incoming gradient $g$, let $u=\gamma\odot g$ be the gradient with respect to $\hat x$. Since $\partial r/\partial x_i=-\frac12r^3\cdot\frac{2x_i}D=-\frac{r^3x_i}{D}$,
 
 $$
 \frac{\partial\hat x_j}{\partial x_i}=r\delta_{ij}-\frac{r^3x_jx_i}{D},\qquad
 \frac{\partial L}{\partial x_i}=\sum_ju_j\frac{\partial\hat x_j}{\partial x_i}=r\Big(u_i-\hat x_i\cdot\frac1D\sum_ju_j\hat x_j\Big),
 $$
 
-and $\partial L/\partial\gamma=\sum g\odot\hat x$ summed over rows. LayerNorm's gradient (Chapter 60) has two correction terms, one removing the component of $u$ along $\mathbf{1}$ (because a common shift of the input does not change $\hat x$) and one along $\hat x$ (because a rescaling does not). RMSNorm does not subtract the mean, so it is not invariant to shifts and has only the second correction. With $\epsilon=0$ the Jacobian is $r(I-\hat x\hat x^\top/D)$, and since $\lVert\hat x\rVert^2=D$ in that case, it is $r$ times the orthogonal projection that removes the radial direction: the input gradient is exactly orthogonal to $x$, as scale invariance requires. With $\epsilon>0$ the invariance is only approximate, and the radial component is $\langle\partial L/\partial x,x\rangle=r\langle u,x\rangle\,\epsilon/(\overline{x^2}+\epsilon)$, where $\overline{x^2}$ is the mean square of the row. For memory, the backward pass needs only $x$ (or $\hat x$) and one scalar $r$ per row, against two (the mean and $r$) for LayerNorm, and fused kernels recompute $\hat x$ rather than store it.
+and $\partial L/\partial\gamma=\sum g\odot\hat x$ summed over rows. LayerNorm subtracts the mean across features, so it has the same two backward corrections as the batch-normalisation derivation, with the feature axis in place of the batch axis. RMSNorm keeps the original mean. Its backward pass has a correction from the mean square and preserves sensitivity to shifts. With $\epsilon=0$ the Jacobian is $r(I-\hat x\hat x^\top/D)$, and since $\lVert\hat x\rVert^2=D$ in that case, it is $r$ times the orthogonal projection that removes the radial direction: the input gradient is exactly orthogonal to $x$, as scale invariance requires. With $\epsilon>0$ the invariance is only approximate, and the radial component is $\langle\partial L/\partial x,x\rangle=r\langle u,x\rangle\,\epsilon/(\overline{x^2}+\epsilon)$, where $\overline{x^2}$ is the mean square of the row. For memory, the backward pass needs only $x$ (or $\hat x$) and one scalar $r$ per row, against two (the mean and $r$) for LayerNorm, and fused kernels recompute $\hat x$ rather than store it.
 
 The laboratory checks the forward pass, the input gradient and the gain gradient against `torch.nn.functional.rms_norm` under autograd in float64, for $\epsilon=10^{-6}$ and $\epsilon=0$, and checks the formula for the radial component: it is at most $1.5\times10^{-6}$ with $\epsilon=10^{-6}$ and $3\times10^{-15}$ with $\epsilon=0$, as predicted.
 
@@ -401,7 +446,9 @@ print("EMA (beta=%.2f) of SGD iterates with a=%.2f: variance ratio %.4f, predict
 
 **Formats.** FP32 has 8 exponent and 23 mantissa bits; FP16 has 5 and 10, so its smallest normal number is $2^{-14}\approx6.1\times10^{-5}$ (subnormals reach $2^{-24}\approx6\times10^{-8}$) and its largest is 65,504; BF16 keeps FP32's 8 exponent bits with 7 mantissa bits, so it has FP32's range with less precision (Chapter 6). Mixed-precision training computes matrix products in FP16 or BF16, keeps an FP32 master copy of the weights (small updates added to large weights would otherwise be lost to rounding) and accumulates reductions in FP32.
 
-**Loss scaling.** In FP16, many gradients are smaller than the smallest representable value and flush to zero. Multiplying the loss by a scale $S$ multiplies every gradient by $S$ (backpropagation is linear in the loss), moving them into range; the optimiser divides by $S$ before the update. Dynamic loss scaling starts with a large $S$, halves it when an overflow (infinity or NaN) appears and skips that step, and doubles it after a run of successful steps. BF16 rarely needs loss scaling because of its wider exponent range. The laboratory shows a gradient distribution of which a large fraction underflows in FP16 without scaling and none with it.
+**Loss scaling.** Multiplying the loss by a positive factor $S$ multiplies the gradients by $S$. On hardware doing some backward computations in FP16, scaling can keep small gradients from rounding to zero. After backpropagation, check the scaled gradients for infinities or invalid numbers. If they are finite, convert them to the optimiser's working precision and divide them by the factor used for that backward pass. Compute gradient clipping, if needed, on those unscaled gradients. An optimiser that instead clips the scaled values changes the effective clipping threshold from $C$ to $C/S$, where $C$ is the intended norm limit.
+
+A dynamic scaler lowers $S$ and skips the optimiser step when overflow occurs. After several successful steps it may raise $S$ for the next backward pass. The current gradients still belong to the old factor. Keep one factor for all microbatches whose gradients are accumulated into a single update. BF16 uses the same number of exponent bits as FP32, so underflow is usually less of a concern. The lab separates the representable range of each format from the bookkeeping needed to apply an update. [Micikevicius et al., Mixed Precision Training, Section 3](https://arxiv.org/abs/1710.03740)
 
 ```python
 grads32 = np.exp(rng.uniform(np.log(1e-10), np.log(1e-2), 100_000)).astype(np.float32)
@@ -421,18 +468,49 @@ class DynamicScaler:
     def step(self, scaled_grads):
         if not np.all(np.isfinite(scaled_grads)):
             self.s /= 2; self.good = 0; return None                # skip the update
+        unscaled = scaled_grads.astype(np.float32) / self.s
         self.good += 1
-        if self.good == self.k: self.s *= 2; self.good = 0
-        return scaled_grads / self.s
+        if self.good == self.k:
+            self.s *= 2
+            self.good = 0
+        return unscaled
 sc = DynamicScaler(2.0 ** 20)
-outs = [sc.step(np.array([np.inf])), sc.step(np.array([1.0])), sc.step(np.array([1.0])), sc.step(np.array([1.0]))]
-assert outs[0] is None and sc.s == 2.0 ** 20
+assert sc.step(np.array([np.inf])) is None
+step_scale = sc.s
+for _ in range(3):
+    assert np.array_equal(sc.step(np.array([step_scale])), np.array([1.0]))
+assert sc.s == 2.0 ** 20
 print("FP16 underflow without scaling: %.1f%%, with scaling: %.1f%%" % (100 * lost_unscaled, 100 * lost_scaled))
+```
+
+
+### Interview follow-up on loss scaling and clipping
+
+A backward pass uses scale $S=8$ and returns scaled gradients $[24,32]$. To limit unusually large updates, the optimiser clips the Euclidean gradient norm at $2$. This step qualifies for doubling the scale. Find the gradient the optimiser should receive and the scale for the next backward pass.
+
+First divide by the backward pass's scale to obtain $[3,4]$. Its Euclidean norm is $\sqrt{3^2+4^2}=5$. Multiplying both components by $2/5$ preserves the direction and lowers the norm to two. The optimiser receives $[1.2,1.6]$, and the next backward pass uses $16$. If you clip before unscaling, the norm $40$ is cut to $2$ and then divided by $8$, so the gradient reaches the optimiser with norm $0.25$. The difference persists when every value is finite. Test the order on a step that actually hits the clipping threshold and test scale growth on a step that does not hit it, because clipping can hide an error in the scale.
+
+```python
+import math
+
+used_scale = 8.0
+scaled_gradient = (24.0, 32.0)
+limit = 2.0
+unscaled = tuple(value / used_scale for value in scaled_gradient)
+clip_factor = min(1.0, limit / math.hypot(*unscaled))
+update = tuple(value * clip_factor for value in unscaled)
+assert all(math.isclose(actual, expected) for actual, expected in zip(update, (1.2, 1.6)))
+assert math.isclose(math.hypot(*update), limit)
+assert math.isclose(limit / used_scale, 0.25)
 ```
 
 ## Activation checkpointing
 
-Backpropagation needs the activations of every layer, so the memory of a forward pass grows linearly with depth. **Checkpointing** (rematerialisation) stores only some activations and recomputes the others during the backward pass. Storing the input of every $k$-th layer of an $L$-layer chain and recomputing within segments needs memory for $L/k$ checkpoints plus one segment of $k$ activations, minimised at $k\approx\sqrt L$, for $O(\sqrt L)$ memory at the cost of about one extra forward pass (roughly 33 percent more compute, since the backward pass costs about twice the forward). In Transformers the common choice is to checkpoint each block's input and recompute the block, and selective checkpointing recomputes only the cheap but memory-heavy parts (attention softmax and dropout masks) (Chapter 40). The test checks that the gradients are identical and that the peak number of stored activations falls as predicted.
+An activation is an intermediate output passed from one layer to the next. In an ordinary training pass, the backward calculation retrieves saved activations to compute derivatives. If a chain has $L$ equal-size layers, storing all these tensors takes memory proportional to $L$. **Activation checkpointing** keeps some intermediate tensors and recomputes the parts of the forward pass between them. Here a checkpoint is a saved activation in GPU or host memory during a step. It serves a different purpose from saving a model and optimiser to disk for recovery.
+
+Save the input and then a boundary every $k$ layers. There are roughly $L/k$ boundary tensors. To backpropagate through one segment, start from its saved boundary, redo its forward operations and hold the at most $k$ activations from that segment. Free those once the backward pass moves to the preceding segment. Peak activation storage is on the order of $L/k+k$ tensors. If $k$ is treated as continuous, the derivative of this expression is $1-L/k^2$, which vanishes at $k=\sqrt L$. For a concrete 36-layer chain, six-layer segments balance six boundaries against six temporary activations, plus endpoint bookkeeping. This count leaves out parameters, optimiser state and workspaces, which checkpointing may leave untouched.
+
+Each segment's forward calculation is repeated once. If the original forward pass costs $F$ and backward costs about $2F$, the total rises from $3F$ to about $4F$. The result depends on the network and on which tensors are saved. Recompute stochastic operations such as dropout with the same random choices if you want the same gradient. The lab checks both the saved-activation count and the input gradient against the version that saves every layer.
 
 ```python
 def chain_forward_backward(Ws, x, gout, checkpoint_every=None):
@@ -469,7 +547,9 @@ print("checkpointing ok: peak stored activations %d -> %d" % (peak_full, peak_ck
 
 ## Autoregressive decoding with a key–value cache
 
-When a decoder generates token $t$, causal attention needs the keys and values of all previous tokens. Recomputing them at every step costs $O(t)$ projections per step and $O(T^2)$ over a sequence; caching them makes each step compute only the new token's query, key and value, and append the key and value to the cache. The cache's memory is the price: per token and per layer, $2\times n_{\text{kv heads}}\times d_{\text{head}}$ numbers. For a model with 80 layers, 8 key–value heads of dimension 128 (grouped-query attention) in BF16, that is $2\times80\times8\times128\times2=327{,}680$ bytes, about 0.33 MB per token, so a batch of 32 sequences of 8,000 tokens needs about 84 GB, which is why the cache, not the weights, often limits serving batch size (Chapters 44 and 89). Grouped-query and multi-query attention share key–value heads among query heads to shrink the cache; paged attention allocates it in blocks to avoid fragmentation. The test checks that cached decoding produces exactly the logits of full recomputation.
+A decoder generates tokens one at a time. At each layer, attention turns the new token's representation into a query, key and value. The query scores keys up to the current position. Those scores determine how much of each value contributes to the result. With a causal mask, earlier tokens cannot see the new one, so their keys and values stay valid as the prefix grows. Keep them in memory. At step $t$, compute the new query, key and value and append the last two to the cache. The query still scores $t$ keys in ordinary dense attention. Caching avoids repeating old projections but does not remove that scan.
+
+Count one key and one value for every layer, token and key–value head. Each head stores a vector of length $d_{\text{head}}$. For 80 layers, 8 key–value heads of dimension 128 and two bytes per BF16 number, one token takes $2\times80\times8\times128\times2=327{,}680$ bytes. A batch of 32 sequences of 8,000 tokens holds $32\times8{,}000=256{,}000$ token positions. Multiplying gives $83{,}886{,}080{,}000$ bytes, about 83.9 decimal GB, before allocation overhead or model weights. Sharing a key–value head among several query heads saves memory because the shared vectors only need to be stored once. Allocating cache space in fixed-size blocks lets a serving system grow each sequence's allocation as tokens arrive. The demonstration uses concatenation for clarity, which copies older cache entries. A serving implementation can avoid that copy by writing to preallocated slots or blocks. The test compares cached and full-prefix logits within a floating-point tolerance.
 
 ```python
 class TinyDecoder:

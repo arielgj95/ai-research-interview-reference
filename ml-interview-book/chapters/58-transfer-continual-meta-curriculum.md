@@ -1,10 +1,12 @@
 # Transfer, domain adaptation, meta-learning, continual learning, and curricula
 
-Most models are not trained from scratch for the problem at hand. They reuse knowledge from a related source task or domain, adapt from a handful of target examples, accumulate tasks over time without forgetting earlier ones, or see their training data in a deliberate order. This chapter treats these settings with the same discipline as Chapter 57's distribution shift: state what differs between training and deployment, then derive what can be done about it. It covers transfer by fine-tuning (linear probing against full fine-tuning, and why their combination works); unsupervised domain adaptation, with the Ben-David bound, adversarial alignment with gradient reversal, discrepancy measures, self-training, and test-time adaptation; domain generalization and negative transfer; few-shot learning with metric methods and with MAML, whose meta-gradient it derives; continual learning, with catastrophic forgetting, elastic weight consolidation derived from a Laplace approximation, replay, and distillation, together with the metrics that measure forgetting; multitask learning and gradient conflict; and curriculum learning. A theory part then derives feature distortion under fine-tuning, the sample complexity of a shared representation, the Ben-David bound and the label-shift lower bound for aligned features, IRM on a linear problem, the implicit meta-gradient, forgetting in linear regression and the exactness of EWC for quadratic losses, loss of plasticity, multi-objective descent and the limits of scalarisation, and how example order interacts with the step size. The laboratory measures each effect on small problems: domain adaptation on shifted digits, prototypical networks on unseen digit classes, MAML on sinusoid regression, and forgetting with and without EWC and replay on a sequence of digit tasks.
+An image classifier trained on indoor photographs may be useful for pictures taken outdoors, but it might also rely on lighting that never occurs in the new setting. Sometimes we can label a few new examples. Sometimes we have only unlabeled samples, or we must learn a new task while retaining an old one. This chapter works through what each setting lets us estimate and how to tell whether transfer actually helps.
 
 ## Transfer learning by fine-tuning
 
-A model pretrained on a large source dataset (ImageNet, web text, or image–text pairs) provides representations that transfer. The main adaptation choices follow. **Linear probing** trains only a new head on frozen features. **Full fine-tuning** updates all weights, usually with a smaller learning rate than pretraining and often with layer-wise learning-rate decay (lower rates for earlier, more general layers). **Parameter-efficient fine-tuning** (adapters, LoRA, prompt and prefix tuning; Chapter 35) updates a small set of parameters. With little target data, full fine-tuning risks overfitting and destroying useful features. With much data, it adapts best in distribution.
+Start by deciding what can change. A linear probe freezes the backbone and learns a new prediction head on top of its features. Full fine-tuning updates both the head and the backbone. An adapter or a low-rank weight update gives the backbone some freedom to change while training fewer parameters. With a small target set, a frozen model is a useful baseline. It tests whether the features already distinguish the target labels, and its cost leaves room to compare several heads or regularization strengths.
+
+Freezing parameters and fixing the feature function are separate operations. In a model with batch normalization, training mode can still update the running statistics even when no gradients are stored for its weights. Dropout can also change the extracted features between passes. When comparing a frozen probe with a fine-tuned model, say whether those layers ran in training or evaluation mode. If target batch statistics are deliberately used for adaptation, include that as its own configuration.
 
 **Linear probing then fine-tuning.** Kumar et al. (2022) showed that full fine-tuning with a randomly initialized head can distort pretrained features. In early training, the random head sends large, essentially random gradients into the backbone, which changes features on the training distribution while features for out-of-distribution inputs, which receive no corrective signal, drift. The result can be worse out-of-distribution accuracy than linear probing, even with better in-distribution accuracy. Training the head first by linear probing and then fine-tuning everything (LP-FT) avoids the distortion and improves both. More generally, robustness to shift after fine-tuning benefits from weight averaging between the pretrained and fine-tuned models (WiSE-FT) and from model soups (averaging fine-tuned models with different hyperparameters).
 
@@ -12,15 +14,41 @@ A model pretrained on a large source dataset (ImageNet, web text, or image–tex
 
 ## Domain adaptation
 
+### Identify which distribution changed
+
+Write the source distribution as $p_S(x,y)$ and the target distribution as $p_T(x,y)$. Under **covariate shift**, the input distribution changes while $p(y\mid x)$ stays the same. A camera may produce different lighting conditions, for example, while the relationship between the image and the label stays the same. Reweighting source examples can estimate target risk under that assumption if source inputs cover the target region. With no source examples in a target region, the missing conditional error needs new labels or further assumptions.
+
+Under **label shift**, the class proportions change while $p(x\mid y)$ stays fixed. Use Bayes' rule to rewrite the target posterior. Substitute $p(x\mid y)=p_S(y\mid x)p_S(x)/p_S(y)$ in its numerator. The factor $p_S(x)$ appears for every class and cancels in normalization:
+$$
+p_T(y\mid x)
+=\frac{p_S(y\mid x)\,p_T(y)/p_S(y)}
+ {\sum_c p_S(c\mid x)\,p_T(c)/p_S(c)}.
+$$
+This formula needs positive source prior for each class with positive target prior, an accurate source posterior and a target-prior estimate. [Lipton, Wang and Smola, 2018](https://proceedings.mlr.press/v80/lipton18a.html).
+
+**Worked example.** The source has balanced classes, and a particular image gets source positive probability 0.8. The target positive prior is 0.1. The adjusted masses are $0.8(0.1/0.5)=0.16$ and $0.2(0.9/0.5)=0.36$. The normalized positive probability is $0.16/0.52=4/13\approx0.308$. Under equal decision costs this changes the predicted class. If within-class appearance also changes, using the target prior alone need not repair the probabilities.
+
+When the relationship $p(y\mid x)$ changes in ways the assumed shift model cannot explain, a new label rule or conditional model may be needed. Unlabeled target inputs can show that input frequencies changed. They cannot establish that the label rule stayed the same.
+
 ### The setting and a bound
 
-In unsupervised domain adaptation, labelled source data $\lbrace (x_i,y_i)\rbrace \sim P_S$ and unlabelled target data $\lbrace x_j\rbrace \sim P_T$ are available, and the task is the same. Ben-David et al. (2010) bound the target error of any hypothesis $h$ in a class $\mathcal{H}$ by
+Suppose the source domain $S$ supplies labeled pairs $(X,Y)$ and the target domain $T$ supplies inputs without labels. In a binary classification problem, let $\mathcal H$ be the set of prediction rules we are willing to use. Write $\epsilon_D(h)=P_D(h(X)\ne Y)$ for the error of rule $h$ in domain $D$, and $\epsilon_D(h,g)=P_D(h(X)\ne g(X))$ for the disagreement of two rules on that domain's inputs. Disagreement can be observed without the labels.
+
+Define the domain divergence using these disagreement events:
 
 $$
-\epsilon_T(h)\le\epsilon_S(h)+\tfrac12d_{\mathcal{H}\Delta\mathcal{H}}(P_S,P_T)+\lambda,
+d_{\mathcal H\Delta\mathcal H}(S,T)
+=2\sup_{h,g\in\mathcal H}
+ \left|\epsilon_S(h,g)-\epsilon_T(h,g)\right|.
 $$
 
-where $d_{\mathcal{H}\Delta\mathcal{H}}$ measures how well classifiers from the class can distinguish source from target inputs, and $\lambda=\min_{h\in\mathcal{H}}\big(\epsilon_S(h)+\epsilon_T(h)\big)$ is the error of the best joint hypothesis. The bound motivates learning a representation in which source error is low and the domains are indistinguishable. The third term is a warning. If no single hypothesis does well on both domains, as when the labelling function differs or alignment maps target class A onto source class B, then aligning distributions cannot help and may hurt. Marginal alignment does not guarantee alignment of the class-conditional distributions. Zhao et al. (2019) showed that perfectly aligned marginal features can increase target error when the label distributions differ.
+Let $h^*$ minimize $\epsilon_S(g)+\epsilon_T(g)$ over $g\in\mathcal H$, assuming a minimizer exists. Set $\lambda=\epsilon_S(h^*)+\epsilon_T(h^*)$. To bound the target error of $h$, first compare it with $h^*$. When $h$ is wrong, either $h^*$ is wrong too or the two rules disagree. It follows that $\epsilon_T(h)\le\epsilon_T(h^*)+\epsilon_T(h,h^*)$. Moving the disagreement term from target to source adds at most half the displayed divergence. In the source domain, whenever $h$ and $h^*$ disagree, at least one of them disagrees with the label. Thus $\epsilon_S(h,h^*)\le\epsilon_S(h)+\epsilon_S(h^*)$. Combining these steps gives
+
+$$
+\epsilon_T(h)\le\epsilon_S(h)+\tfrac12 d_{\mathcal H\Delta\mathcal H}(S,T)+\lambda.
+$$
+
+This is the population form of the domain-adaptation bound. Labels on the target are still needed to measure $\lambda$ directly. A small divergence tells us that the same disagreements have similar probabilities in both input populations. For example, suppose both domains have exactly the same input distribution, but every source example has label 0 and every target example has label 1. The divergence is zero, while a rule that predicts 0 everywhere has source error zero and target error one. The combined error of any rule is one, so $\lambda=1$. Aligning the input distributions cannot by itself resolve that change in the labels. [Ben-David et al., A theory of learning from different domains](https://link.springer.com/article/10.1007/s10994-009-5152-4)
 
 ### Alignment methods
 
@@ -30,9 +58,17 @@ where $d_{\mathcal{H}\Delta\mathcal{H}}$ measures how well classifiers from the 
 
 **Test-time adaptation** adapts a deployed model on unlabelled test batches without source data. TENT (Wang et al., 2021) minimizes the entropy of predictions by updating only normalization parameters, and simpler methods just update the normalization statistics. Risks include collapse to confident wrong predictions under continual shift, dependence on batch composition (a batch of one class biases the statistics), and the absence of any label signal to detect failure.
 
+### Test-time adaptation and the order of the stream
+
+Test-time adaptation updates part of a trained model using unlabeled inputs received during evaluation or deployment. An example is updating normalization statistics from the target batch. The prediction for a particular input can then depend on the other inputs in its batch. An episodic protocol resets the model's adaptation state at each episode boundary. A continual protocol carries the state forward, so an unusual batch can influence later predictions. Compare those modes using the same ordered data, specify when an input is predicted relative to its update, and keep final labels for scoring. If production predicts one item at a time, tuning batch statistics on a shuffled held-out set measures a different deployment procedure.
+
 ### Domain generalization
 
 Domain generalization trains on several source domains and must perform on an unseen target domain without any target data. Methods include invariant risk minimization (IRM, which seeks features whose optimal classifier is the same in all training domains), group DRO (minimizing worst-domain loss), data augmentation across styles, and meta-learning across domains. Gulrajani and Lopez-Paz (2021) showed that, with careful model selection that does not peek at the test domain, plain empirical risk minimization on pooled sources matched or beat most specialized methods on DomainBed. Their message was that model selection without target-domain information is part of the problem, and that improvements must be measured against a well-tuned ERM baseline.
+
+### Practice with a gradient reversal layer
+
+The task loss sends the encoder the gradient $(2,1)$, and the domain loss would send it $(4,-2)$ through an ordinary identity layer. Set the reversal factor to $\lambda=0.5$. The encoder receives $(2,1)-0.5(4,-2)=(0,2)$, so a gradient descent step of size $0.1$ changes its two weights by $(0,-0.2)$. A task head gradient of 3 still gives an update of $-0.3$. A domain head gradient of $-4$ still gives an update of $+0.4$. Only the derivative on the path from the domain head back to the encoder changes sign. Test this by checking forward outputs for equality and checking all three gradients separately. [Ganin et al., Domain-Adversarial Training of Neural Networks](https://www.jmlr.org/papers/v17/15-239.html).
 
 ## Few-shot learning and meta-learning
 
@@ -55,6 +91,10 @@ $$
 which involves a Hessian–vector product, computed by differentiating through the inner update (Chapter 47). **First-order MAML** drops the Hessian term and uses $\nabla_{\theta'}\mathcal{L}^{\text{query}}(\theta')$ directly, which often performs similarly. **Reptile** (Nichol et al., 2018) moves $\theta$ toward the adapted parameters, $\theta\leftarrow\theta+\beta(\theta'_{\mathcal{T}}-\theta)$, after several inner steps, with no query set and no second derivatives. A Taylor expansion shows that this maximizes the inner product between gradients of different minibatches of the same task, which encourages within-task generalization. MAML is sensitive to inner learning rates, unstable with many inner steps (unrolled differentiation), and memory-hungry. Implicit MAML uses the implicit function theorem at the inner optimum to avoid unrolling.
 
 **In-context learning as meta-learning.** Large language models adapt to a task from examples in the prompt without parameter updates (Chapter 33). Pretraining on diverse sequences acts as meta-training over implicit tasks, and the forward pass performs the adaptation. For simple function classes (linear regression), Transformers trained on in-context tasks implement algorithms close to least squares or gradient descent within their forward pass (Garg et al., 2022; von Oswald et al., 2023). In-context "few-shot" accuracy depends on the format, order, and choice of examples, and it gives no statistical guarantee comparable to fitting a model on $K$ examples.
+
+### Practice with two examples per class
+
+A frozen encoder maps the support examples in class A to $(0,0)$ and $(2,0)$, and those in class B to $(2,2)$ and $(4,2)$. The class prototypes are $(1,0)$ and $(3,2)$. A held-out query at $(1,1)$ has squared distances $1$ and $5$, so the model selects A. A query at $(2,1)$ has squared distance $2$ to each prototype, so a softmax over negative squared distances assigns probability $1/2$ to each class. If the classifier must emit one label, define the tie rule before evaluating it. The query vectors played no part in forming the prototypes. [Snell, Swersky and Zemel, Prototypical Networks for Few-shot Learning](https://arxiv.org/abs/1703.05175).
 
 ## Continual learning
 
@@ -160,7 +200,28 @@ def semisupervised_depth_checks():
     assert np.isclose((outer(theta+eps)-outer(theta-eps))/(2*eps), exact)
     assert not np.isclose(exact, adapted-b)
     assert (1-1.)*(a-b) == 0
-    print("semi-supervised depth: acceptance denominator and exact MAML gradient passed")
+    source_posterior = np.array([.2, .8])
+    source_prior = np.array([.5, .5])
+    target_prior = np.array([.9, .1])
+    target_mass = source_posterior * target_prior / source_prior
+    np.testing.assert_allclose(target_mass[1] / target_mass.sum(), 4 / 13)
+
+    # No parameter update is needed to change a normalization buffer.
+    import torch
+
+    bn = torch.nn.BatchNorm1d(2)
+    bn.requires_grad_(False)
+    x = torch.tensor([[2., 4.], [4., 8.]])
+    bn.train()
+    with torch.no_grad():
+        bn(x)
+    torch.testing.assert_close(bn.running_mean, x.mean(0) * bn.momentum)
+    before = bn.running_mean.clone()
+    bn.eval()
+    with torch.no_grad():
+        bn(2 * x)
+    torch.testing.assert_close(bn.running_mean, before)
+    print("Adaptation checks: prior shift, frozen buffers, acceptance weights, and meta-gradient")
 semisupervised_depth_checks()
 ```
 
@@ -415,7 +476,7 @@ torch.set_num_threads(r58_threads)
 
 ### Multi-objective descent and the limits of scalarisation
 
-For losses $L_1,\dots,L_m$, a point is Pareto stationary if some convex combination of the gradients vanishes. MGDA (Sener and Koltun, 2018, building on Désidéri's multiple-gradient descent, cited from knowledge) finds the minimum-norm point $d$ of the convex hull of the gradients; for two tasks the minimiser of $\lVert\alpha g_1+(1-\alpha)g_2\rVert^2$ is $\alpha^\ast=\mathrm{clip}\big((g_2-g_1)^\top g_2/\lVert g_1-g_2\rVert^2,0,1\big)$. Optimality of the min-norm point over the convex hull implies $d^\top g_i\ge\lVert d\rVert^2$ for every task, so $-d$ decreases all losses at once unless $d=0$, which happens exactly at Pareto-stationary points. Linear scalarisation $\sum_iw_iL_i$ with fixed weights can reach only Pareto points on the convex hull of the attainable loss set: if the Pareto front curves away from the origin, interior points are never minimisers of any weighted sum. Whether this matters for networks is empirical; Xin et al. (2022) and Kurin et al. (2022) found that tuned scalarisation matched specialised multi-task optimisers on their benchmarks, and Royer et al. (2023) report the same at scale, which suggests that the fronts of large networks are close to convex or that optimisation, not the front, is the bottleneck.
+For losses $L_1,\dots,L_m$, a point is Pareto stationary if some convex combination of the gradients vanishes. MGDA (Sener and Koltun, 2018, building on Désidéri's multiple-gradient descent) finds the minimum-norm point $d$ of the convex hull of the gradients; for two tasks the minimiser of $\lVert\alpha g_1+(1-\alpha)g_2\rVert^2$ is $\alpha^\ast=\mathrm{clip}\big((g_2-g_1)^\top g_2/\lVert g_1-g_2\rVert^2,0,1\big)$. Optimality of the min-norm point over the convex hull implies $d^\top g_i\ge\lVert d\rVert^2$ for every task, so $-d$ decreases all losses at once unless $d=0$, which happens exactly at Pareto-stationary points. Linear scalarisation $\sum_iw_iL_i$ with fixed weights can reach only Pareto points on the convex hull of the attainable loss set: if the Pareto front curves away from the origin, interior points are never minimisers of any weighted sum. Whether this matters for networks is empirical; Xin et al. (2022) and Kurin et al. (2022) found that tuned scalarisation matched specialised multi-task optimisers on their benchmarks, and Royer et al. (2023) report the same at scale, which suggests that the fronts of large networks are close to convex or that optimisation, not the front, is the bottleneck.
 
 In the laboratory, for 10,000 random pairs of gradients in five dimensions, the smallest value of $\min_id^\top g_i-\lVert d\rVert^2$ for the MGDA direction was $-5.3\times10^{-15}$ (zero up to rounding). For the front $(t,1-t^2)$, minimising weighted sums over 201 weights reached only the endpoints $t=0$ and $t=1$.
 
@@ -751,6 +812,10 @@ print(f"Q9 difference between the old-loss change and the EWC-penalty change: {a
 **Exercise 58.9.** With constant step $\eta$, single-pass SGD on least squares in one dimension, $w_{t+1}=w_t-\eta x_t(x_tw_t-y_t)$ with $x_t=1$ and $y_t=w^\ast+\sigma_t\varepsilon_t$, write the final error and explain why the order of the $\sigma_t$ matters.
 
 *Solution.* $w_{t+1}-w^\ast=(1-\eta)(w_t-w^\ast)+\eta\sigma_t\varepsilon_t$, so $w_n-w^\ast=(1-\eta)^n(w_0-w^\ast)+\eta\sum_t(1-\eta)^{n-1-t}\sigma_t\varepsilon_t$, with variance $\eta^2\sum_t(1-\eta)^{2(n-1-t)}\sigma_t^2$. The weights grow toward the end, so putting the small $\sigma_t$ last minimises the final error; with $\eta_t=1/t$ the final iterate is the running mean, whose variance $\frac1{n^2}\sum\sigma_t^2$ does not depend on the order.
+
+**Exercise 58.10.** A classifier trained at a site with balanced classes is moved to a site where positives are rare. A domain classifier easily distinguishes the sites, and the adaptation team wants to make the two feature distributions identical. What would you compare before changing the backbone?
+
+*Solution.* Estimate whether the class proportions changed and whether the same class looks similar at the two sites. Compare the frozen probe, a prior adjustment under label shift, and the aligned encoder on the same target validation set. Keep another target slice for final evaluation. Track per-class recall and calibration as well as overall accuracy. Domain distinguishability alone cannot tell whether alignment will remove nuisance variation or information needed to predict the class.
 
 ## Fundamentals and follow-up
 

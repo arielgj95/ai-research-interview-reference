@@ -1,12 +1,8 @@
 # Evaluation systems for frontier models
 
-Every decision in the development of a frontier model rests on evaluation: which data mixture to keep, which checkpoint to continue from, whether a post-training stage helped, whether a model is safe to release, whether a new model should replace the old one in production. Evaluation is therefore a measurement system, and like any measurement system it has error: sampling error from finite test sets, variance from stochastic generation, bias from contaminated or unrepresentative data, noise and bias from graders, sensitivity to prompts and harnesses, and the gap between what is measured offline and what matters to users. A strong evaluation design makes these errors visible, keeps them small where decisions depend on them, and separates the evaluations a model is optimized against from the ones that judge it.
+An evaluation reports that a model improved by two points. Before choosing the checkpoint, ask what was measured, which examples moved, and whether the same change would show up on another sample. A parser fix or a change in the grader can move the score even when the underlying answers have stayed the same.
 
-This chapter covers the purposes of evaluation, the statistics of benchmark results (sampling error, paired comparisons, clustering, multiple comparisons), the decomposition of variance when results are unstable, contamination and held-out evaluation, the types of graders and their calibration, the architecture of an evaluation platform that serves thousands of checkpoints, behavioural evaluation and auditing, safety and dangerous-capability evaluation, online evaluation and model routing, and the release decision. Worked designs of an evaluation platform and of the diagnosis of an unstable evaluation close the chapter. Chapter 37 covers language-model evaluation methods and Chapter 11 the underlying metrics.
-
-![Hard gates precede utility comparisons, and release decisions bind the evaluated model to its actual serving configuration.](../diagrams/architecture-evaluation-release-gates.pdf)
-
-Arrows show the flow of decisions or evidence; dashed arrows show a later feedback or recovery path.
+An evaluation platform has to preserve enough information to tell these cases apart. We'll start with individual examples and graders, then work up to uncertainty, checkpoint selection and release decisions.
 
 ## What evaluation is for
 
@@ -16,13 +12,14 @@ Evaluation serves several consumers with different needs. **Researchers** need f
 
 An accuracy measured on $n$ independent items with true accuracy $p$ has standard error $\sqrt{p(1-p)/n}$. On 1,000 items at 70% accuracy, the standard error is 1.4 points and a 95% confidence interval is about $\pm2.8$ points, so a single-model interval is too coarse to resolve many one- or two-point changes. It does not decide the significance of a paired difference; that depends on the discordant items. Small benchmarks of a few hundred items, common for hard tasks, have intervals of $\pm5$ points or more.
 
-**Paired comparisons** are much more sensitive. When two models are evaluated on the same items, their errors are correlated (both find the same items hard), and the variance of the difference is
-
+**Paired comparisons.** Run both models on the same evaluation items. For item $i$, let $a_i$ and $b_i$ be the two correctness indicators. The difference in measured accuracies is the mean of $d_i=a_i-b_i$. For independent items from a common population,
 $$
-\mathrm{Var}(\hat p_A-\hat p_B)=\frac{\mathrm{Var}(a_i-b_i)}{n},
+\operatorname{Var}(\hat p_A-\hat p_B)=\frac{\operatorname{Var}(d_i)}{n}
+=\frac{\operatorname{Var}(a_i)+\operatorname{Var}(b_i)-2\operatorname{Cov}(a_i,b_i)}{n}.
 $$
+Both models can fail on the same hard items, giving positive covariance and reducing the variance of their difference. High single-model uncertainty can therefore coexist with a precise comparison. A negative covariance would have the opposite effect. Use paired examples in a bootstrap, or use McNemar's test for binary correctness with independent paired items. Both methods keep the outcomes from one item together. The laboratory changes the per-item correlation and measures how it affects precision.
 
-which is far smaller than the sum of the two variances when correlation is high. McNemar's test, which uses only the items where the models disagree, and the paired bootstrap are standard. How much pairing helps depends on how correlated the two models' per-item results are; the laboratory shows the standard error of the difference shrinking by factors from about 1.2 to 1.8 as that correlation rises from about 0.3 to 0.7, and for closely related checkpoints, whose results agree on most items, the gain is larger still.
+As a check, suppose both models are correct on 700 of 1,000 items. If their predictions are correct on exactly the same 700 items, every observed $d_i$ is zero. If each is correct on 100 items that the other misses, the means are still equal, but 200 differences are nonzero and the observed variance is larger. The two marginal accuracies alone cannot distinguish these two experiments.
 
 **Clustered items** (several questions about one passage, several tests of one function, multiple turns of one conversation) are not independent, so the effective sample size is smaller than the item count; standard errors should be computed by clustering (resampling clusters in the bootstrap). **Stochastic generation** at non-zero temperature adds variance per item; evaluating each item several times and averaging reduces it, and the number of samples per item trades off against the number of items (more items usually reduce variance more). **Multiple comparisons** arise when a release compares two models on fifty benchmarks: at a 5% level, two or three "significant" differences are expected by chance, so the family of comparisons needs correction (Holm or Benjamini–Hochberg) or, better, pre-registered primary metrics. The **minimum detectable difference** of each suite, computed before running it, tells decision-makers which differences the suite can resolve.
 
@@ -155,6 +152,12 @@ for r95b_k in (100, 1000, 4000):
 
 With ten independent checkpoints of equal quality the winner looks 2.23 points better than it is, matching $\sigma\thinspace\mathbb E[\max]=2.23$; with a hundred, 3.63 points. Error correlation 0.8 reduces these to 1.01 and 1.63, as $\sqrt{1-\rho}$ predicts, and the $\sqrt{2\ln m}$ bound is loose by about a quarter at these $m$. Re-measuring the chosen checkpoint on a fresh set removes the optimism (within ±0.02 points). The adaptive attack reports 54.0%, 60.0% and 72.0% accuracy after 100, 1,000 and 4,000 queries on labels that no model can predict.
 
+### Practice separating a parser regression from a model regression
+
+One checkpoint answers a numerical task with the string 42 and another writes “The answer is 42.” The grading rule demands just an integer. If the task really requires that exact format, the longer answer fails the interface contract. If the task measures numerical correctness, both answers should pass a rubric that extracts the final integer. That extraction must reject malformed or ambiguous responses, such as an answer with two conflicting final values.
+
+Save the outputs and evaluate them with both grader versions before rerunning generation. If the score changes when only the parser changes, the original comparison mixed evaluation changes with model changes. Keep the two measurements separate: correctness of the answer and compliance with the output format. When comparability across releases matters, run a fixed set of anchor cases through both graders and record which decisions changed.
+
 ## Graders
 
 **Exact-match and programmatic graders** (string match after normalization, numeric tolerance checks, unit tests, schema validation, environment success conditions) are cheap, deterministic and hard to game when well designed, and should be used wherever correctness is checkable. Their failure modes are brittleness (a correct answer in an unexpected format marked wrong) and exploits (Chapter 91).
@@ -162,6 +165,23 @@ With ten independent checkpoints of equal quality the winner looks 2.23 points b
 **Model-graded evaluation** uses a language model with a rubric to score open-ended outputs: helpfulness, correctness against a reference, groundedness in sources, adherence to instructions, policy compliance. It scales to tasks without programmatic checks, and it has known biases: position bias in pairwise comparisons, preference for longer and more confident answers, preference for outputs resembling the grader's own style, and sensitivity to rubric wording. Model graders are therefore **calibrated** against human judgments on a sample (agreement rates, confusion matrices by category), **debiased** (swapping positions, controlling length), **versioned** (a grader update is a change to the measurement and needs re-baselining), and **monitored** for drift. Using the same model family as both the evaluated model and the grader invites self-preference.
 
 **Human evaluation** remains the reference for subjective quality and safety: pairwise preference judgments by trained raters with guidelines, measured agreement, and adjudication; expert evaluation for specialized domains (medicine, law, code security). Pairwise judgments across many models are aggregated into ratings with the **Bradley–Terry** model, $P(i\succ j)=\sigma(\theta_i-\theta_j)$, fitted by maximum likelihood (Elo ratings are an online approximation), with bootstrap confidence intervals; public arenas aggregate crowd judgments this way, with the caveat that crowd preferences reward style and that prompt distributions in arenas differ from any given product's.
+
+### Estimate grading error from a stratified audit
+
+An automatic grader accepts 900 of 1,000 answers and rejects 100. You can manually audit 100 answers. You sample 50 accepted and 50 rejected answers uniformly within their respective groups. A manual reviewer finds 5 wrong decisions among the accepted answers and 15 among the rejected answers. How often does the grader disagree with the manual reviewer on the original population?
+
+The audit deliberately samples rejected answers at a much higher rate. Taking $(5+15)/100=20\%$ describes the selected audit mix. For the original 1,000, estimate error within each group. The estimates are $5/50=10\%$ in the accepted group and $15/50=30\%$ in the rejected group. The original weights are $900/1000=0.9$ and $100/1000=0.1$. The weighted estimate is $0.9(0.10)+0.1(0.30)=0.12$, or 12%.
+
+You can also estimate how many answers the reviewer would accept. About $900(45/50)=810$ of the automatic acceptances are correct, and about $100(15/50)=30$ rejected answers should have passed. That gives $(810+30)/1000=84\%$. State the sampling uncertainty before comparing nearby checkpoints. If answers share task templates or repeated prompts, draw or resample at a unit that reflects this dependence. Use a written rubric and check reviewer agreement so the manual judgments have a consistent meaning.
+
+```python
+from fractions import Fraction
+
+weights = [Fraction(9, 10), Fraction(1, 10)]
+error_rates = [Fraction(5, 50), Fraction(15, 50)]
+assert sum(weight * rate for weight, rate in zip(weights, error_rates)) == Fraction(12, 100)
+assert Fraction(900 * 45 + 100 * 15, 50 * 1000) == Fraction(84, 100)
+```
 
 ## The architecture of an evaluation platform
 
@@ -259,6 +279,12 @@ The statistics of evaluation received sustained attention, read here at the leve
 *Design.* A suite registry with versioned datasets, harnesses and graders; a scheduler with tiers (core suite on every checkpoint, full suite on candidates, safety and dangerous-capability suites on release candidates under restricted access), priorities and quotas; a result cache keyed by checkpoint hash, suite version and inference configuration; generation through the inference platform's batch interface during off-peak hours and on reserved capacity for release candidates; agentic tasks in a sandbox fleet with hermetic, pinned environments; graders as services (programmatic, model-based with calibration records, human evaluation queues for pairwise studies); per-item result storage with lineage; a comparison service producing paired confidence intervals, multiple-comparison corrections and regression alerts; periodic re-runs of reference checkpoints to detect measurement drift.
 
 *Capacity.* At $2\times10^{10}$ evaluations and $10^{13}$ generated tokens per month, generation is the dominant cost, a substantial share of an inference fleet; caching, tiering (most checkpoints get only the core suite), and sampling items for intermediate checkpoints keep it within budget.
+
+### Practice with different tests for screening and release
+
+A team produces 30 checkpoints. A screening suite costs 100 units per checkpoint and a held-out release suite costs 2,000. With a budget of 9,000 units, screen all 30 for 3,000 and reserve 6,000 for three release evaluations. Set the advancement rule before viewing the held-out results. If the team later uses those results to choose new checkpoints or revise its policy, treat that suite as development evidence for those later iterations. Keep a separate confirmation set for the selected release decision.
+
+Suppose 40 tasks come from the same five templates with only names changed. Compare candidates on the same tasks, but account for dependence across tasks built from one template. Resampling paired outcomes one task at a time may produce an artificially narrow interval. Sample whole template families when those are the independent sampling units, and report how many you actually observed. Five families can support a useful diagnostic even when they give too little evidence for a precise release claim.
 
 ## Worked design: diagnosing an unstable critical domain
 

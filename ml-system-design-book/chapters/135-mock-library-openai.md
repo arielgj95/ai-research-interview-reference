@@ -1,8 +1,10 @@
 # OpenAI-style system-design mocks
 
-The OpenAI-style track concentrates on post-training and reinforcement-learning infrastructure, agents that act for hours in real environments, environments and graders, global inference for reasoning models, routing among models, and the release path from checkpoint to production.
+A model may be ready for a demonstration long before it is ready to serve a product. The team still needs to know which requests it handles well, how much work it creates, and what happens when the expensive path runs out of capacity.
 
-| Mock | Prompt | Read first |
+The handbook cases follow models through training, evaluation and deployment. Use the role-specific prompts to practise making decisions about performance and recoverability from evidence you can trace.
+
+| Mock | Prompt | Related chapters |
 |---|---|---|
 | 1 | Post-training and RL platform for a reasoning and agent model | Chapters 35, 36, 91 |
 | 2 | Coding and computer-use agent platform for millions of users | Chapter 92 |
@@ -2276,6 +2278,22 @@ That is the target.
 
 **Rubric: what fails the bar.** A candidate fails who routes on the small model's self-reported confidence, evaluates the router offline on traffic it never explored, ignores the asymmetric cost of misrouting hard or risky requests, or does not monitor the escalation rate. A candidate passes who defines the routing utility, calibrates the router, logs propensities with some exploration, and states where the cascade stops paying.
 
+### Size a router when the harder requests get more common
+
+The service receives 1,000 requests per second. It has a fast model and a larger model. On a held-out test of ordinary requests, their success rates are 94% and 95%. On difficult requests, the rates are 65% and 85%. Assume both rates apply to the requests you route, that each success has equal value, and that routing a request only affects that request. The larger route can accept at most 100 requests per second at the required deadline.
+
+When difficult requests arrive at 80 per second, send those 80 to the larger model first. The expected gain is $80(0.85-0.65)=16$ additional successes per second. Use the remaining 20 slots for ordinary requests if doing so meets the budget. That adds $20(0.95-0.94)=0.2$ successes per second. The calculation compares improvement, rather than the larger model's success rate alone.
+
+Now suppose difficult traffic doubles to 160 per second and total traffic stays fixed. If you choose 100 of the difficult requests at random for the larger route, the remaining 60 use the fast route. Their expected combined success is $100(0.85)+60(0.65)=124$ per second, or $124/160=77.5\%$. A classifier that routes only cases likely to benefit may do better, but its estimated gains need held-out validation. During a ramp, log the requested route, the route that actually served the response, and the reason for any fallback.
+
+```python
+from fractions import Fraction
+
+expected_successes = 100 * Fraction("0.85") + 60 * Fraction("0.65")
+assert expected_successes == 124
+assert expected_successes / 160 == Fraction("0.775")
+```
+
 ## Mock 6: Design the End-to-End Model Release Architecture From Post-Training Checkpoint to Global Production
 
 > **What this mock combines.** This mock handles the difficult cases where the checkpoint is good but the serving bundle is bad, where a quantized/runtime variant changes behavior, where a model passes offline eval but destabilizes agent tools, where fleet capacity cannot sustain the intended routing mix, and where model, prompt, tool schema, router, runtime, and safety policy must be released as one coherent versioned system.
@@ -2591,6 +2609,10 @@ That is the target.
 **What a canary can detect at frontier traffic.** The mock's staged release is sound. Its statistics depend on traffic. With 100 million conversations a day and a harmful-output rate of $10^{-5}$ per conversation, a 1% canary sees about 10 such events a day. A one-sided Poisson test detects a doubling within a day, but a 20% increase only after 18 days. At a 0.1% canary these become 10 and 174 days. Small regressions in rare behaviour are therefore found by targeted offline evaluation and red-teaming before release, not by the canary; the canary catches large regressions and operational failures (Chapter 76, "Canary statistics and the exposure of a bad release"). The mock's capacity point carries over. A 30% longer average output is a 30% larger decode fleet, so verbosity is a release gate in its own right.
 
 **Rubric: what fails the bar.** A candidate fails who treats the checkpoint as the release unit (rather than checkpoint, runtime, quantization, prompt and policy), skips non-inferiority gates, cannot roll back within minutes, or expects a small canary to reveal rare safety regressions. A candidate passes who versions the release bundle, defines gates before results, sizes canaries by what they must detect, and plans the capacity change of a new model before rollout.
+
+### Follow-up on two rollout schedulers
+
+On identical tasks, scheduler A produces 100 completions per accelerator-hour, 80 get usable verdicts and 60 pass. Scheduler B produces 140 completions per accelerator-hour, 90 get usable verdicts and 55 pass. Among completions, A passes 60% and B about 39%, counting unavailable verdicts as unresolved rather than proven failures. If the learner uses all reliably graded completions, B supplies ten additional graded trajectories per hour, but it supplies fewer verified successes. Check why verdicts are missing and whether the mix of tasks changed. A comparison of token throughput cannot answer whether extra compute produced a better training signal.
 
 ## Laboratory: the numbers in the expert checks
 

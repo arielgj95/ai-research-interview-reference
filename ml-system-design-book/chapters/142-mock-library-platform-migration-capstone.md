@@ -1,6 +1,8 @@
 # Shared ML platforms, zero-downtime migration and a 60-minute capstone
 
-The library ends with three long designs that summarise the system-design part. A shared platform for hundreds of teams standardises contracts, lineage and release while allowing specialised execution; a zero-downtime migration replaces every layer of a live recommendation system without losing the ability to roll back, including the data; and the capstone is one deliberately ambiguous 60-minute interview that mixes scale, distributed ML, product metrics, reliability, safety and causality. Read Chapters 99 and 104 first. Use the capstone as a final timed rehearsal: answer it aloud in 60 minutes before reading the worked solution.
+The last three designs ask how to share a platform, replace part of it while it is live, and defend an end-to-end proposal in an hour. Each case turns on a handoff: a dataset moves between teams, live traffic switches between releases, or an approved action changes a customer's state.
+
+For each handoff, say what the receiving system needs to know and what you would check before letting it proceed. In the migration case, make the rollback specific enough to rehearse.
 
 ## Designing a Shared Multi-Tenant ML Platform
 
@@ -993,6 +995,30 @@ These directly measure migration health.
 
 **Rubric: what fails the bar.** A candidate fails who cuts over in one step, dual-writes from the application without a canonical log, compares only final scores, treats missing values identically in both stacks without checking, or deletes the old system before the rollback window ends. A candidate passes who defines invariants first, migrates through a state machine with explicit rollback at each state, proves parity per segment with stated sample sizes, and sets the ramp from detection time.
 
+### Keep old and new consumers in agreement during a unit change
+
+A feature store records a product price as the integer 1,299, in cents. A new service wants the amount in dollars, 12.99. During migration, old and new readers may consume the same events. If the writer changes the meaning of the old field in place, an old reader will accept a value of 12.99 as cents, or miss it if the old schema rejects fractions.
+
+Give the new field an explicit name and unit, and preserve the original cents field until the last old reader is retired. For this exercise, use a decimal value so the conversion is exact. From the same input record, the old reader gets 1,299 cents and the new reader gets 12.99 dollars. Compare both in cents for migration checks. If an event contains both fields, validate their equality after conversion. A mismatch should be quarantined or counted as a migration error before it reaches ranking. Document which value is authoritative while old data is backfilled.
+
+A rollback changes the reader version. It works only if the original field is still current, so replay a price update during the migration and verify it on both paths before ramping. Check default and missing-field behavior too. An absent price and a zero price can lead to different product eligibility.
+
+```python
+from decimal import Decimal
+
+def price_event(cents):
+    return {"price_cents": cents, "price_dollars": Decimal(cents) / Decimal(100)}
+
+def consistent_price(event):
+    return (event["price_dollars"] * 100 == event["price_cents"])
+
+before = price_event(1299)
+current = price_event(1499)
+assert before["price_dollars"] == Decimal("12.99")
+assert current["price_cents"] == 1499 and consistent_price(current)
+assert not consistent_price({"price_cents": 1499, "price_dollars": Decimal("12.99")})
+```
+
 ## Final 60-Minute Cross-Company Capstone
 
 This capstone is intentionally underspecified. Treat it like a real 60-minute interview: clarify the decision, quantify constraints, choose the architecture, and defend failure handling. Do not try to mention every concept in the book; depth should follow the bottlenecks created by the prompt.
@@ -1491,6 +1517,10 @@ without attempting to use every technique everywhere. That ability to choose whi
 **The two numbers that shape the architecture.** The capstone's scale (500,000 discovery requests per second, 3,000 candidates each, 50,000 conversational requests per second) forces two design choices that an expert derives rather than asserts. Per-candidate inventory calls would be 1.5 billion per second. Even one multi-get per inventory shard, with candidates spread over 1,000 shards, touches about 950 shards per request, 475 million calls per second. Availability must therefore be denormalized into the retrieval and ranking state as a coarse flag, with exact revalidation only for the 20 results shown (10 million lookups per second) and before any purchase. On the conversational path, 3,000-token prompts on a 70B model need $2.1\times10^{19}$ FLOP/s of prefill, about 53,000 H100s at 40% utilization, before decoding 15 million tokens per second. Routing most turns to smaller models, caching shared prefixes and keeping retrieval results compact are therefore the conditions under which the conversational product is affordable (ML Chapter 44; Chapter 88, "Routing and cascades").
 
 **Rubric: what fails the bar.** A candidate fails who puts an LLM on the discovery path for every request, lets the model purchase directly, lets bids enter organic ranking, trusts merchant text as instructions, or checks inventory per candidate. A candidate passes who separates discovery, conversation and transactions with their own latency and correctness contracts, sizes each path, revalidates and binds confirmations to exact actions, and explains how the system learns from biased feedback.
+
+### A placement request the cluster cannot satisfy
+
+A job needs eight devices sharing one fabric group for its frequent collectives. The scheduler sees four free devices in each of two groups. Eight free devices are enough by count, but there is no feasible placement that meets the group's locality requirement. Compare waiting for a full group, reserving one ahead of time, and running with a different communication layout. If changing the layout makes each training step slower, include both queue wait and runtime in the comparison. A scheduler simulation should identify jobs by their topology requirements and record admitted, delayed and failed starts separately.
 
 ## Laboratory: the numbers in the expert checks
 

@@ -1,8 +1,8 @@
 # Linked lists, stacks, queues, deques, and monotonic structures
 
-Arrays test indexing and range reasoning; the structures in this chapter test something different. Linked lists test **pointer manipulation**: rewiring references in the right order without losing part of the structure. Stacks and queues test whether the candidate recognizes **the order in which pending work must be processed**: the most recent first (nested structure, undo, depth-first search) or the oldest first (breadth-first search, scheduling). Monotonic stacks and deques test whether the candidate can see that some candidates are **dominated** and can be discarded forever, turning quadratic scans into linear ones.
+When you remove a node from a linked list, you need to keep a reference to the next node before changing the link. A queue gives a different promise: the element that arrived first leaves first. In both cases the hard part often appears at a boundary, such as an empty structure or two equal values.
 
-The chapter develops each structure from its representation and costs, proves the key algorithms (reversal, Floyd's cycle detection and the cycle-entrance argument, the linearity of monotonic stacks, the correctness of the histogram and sliding-window algorithms), and implements the canonical problems with tests. Hand traces accompany the pointer algorithms, because the bugs in them are bugs of order, and only a step-by-step trace reveals them; readers of the original edition annotated exactly these pages with such traces.
+We will trace those boundaries before relying on the code. Draw the nodes or list the queue contents after each operation, then use that trace to explain why the implementation can discard a reference or an entry without losing a future answer.
 
 ## Linked lists
 
@@ -26,7 +26,7 @@ node.next = new_node          # then: the old node points to the new node
 
 and the order matters: performing the second assignment first loses the reference to the rest of the list. Finding the position, if not already known, still costs $O(n)$. A **doubly linked list** adds a `prev` reference, so a known node can be removed in $O(1)$ without access to its predecessor: `node.prev.next = node.next; node.next.prev = node.prev`. Doubly linked lists underlie LRU caches and `collections.deque`'s blocks.
 
-**Identity, not value.** Two different nodes can hold equal values. Algorithms that ask whether a node has been seen before (cycle detection, intersection) must compare node objects (`a is b`, or store nodes in a set, which for objects without a custom `__eq__` uses identity), never `a.val == b.val`. The original edition's readers stressed this in their notes: a node with the same value and the same `next` as another is still a different node if it occupies a different object.
+**Identity, not value.** Two different nodes can hold equal values. Algorithms that ask whether a node has been seen before (cycle detection, intersection) must compare node objects (`a is b`, or store nodes in a set, which for objects without a custom `__eq__` uses identity), never `a.val == b.val`. Even two nodes with equal values and the same successor are separate objects.
 
 **Pointer invariants.** Nearly every linked-list algorithm maintains named references with precise meanings, for example "`prev` is the head of the already-reversed part; `curr` is the first node not yet processed". Stating these before coding prevents most bugs, which are of three kinds: losing the rest of the list by overwriting a `next` before saving it; updating references in the wrong order; and failing to handle a change of the head.
 
@@ -84,28 +84,19 @@ Two pointers moving through the list at different speeds solve several problems 
 
 **Middle of the list.** `slow` moves one step, `fast` two; when `fast` reaches the end, `slow` is at the middle. With the loop condition `while fast and fast.next`, an even-length list returns the second of the two middle nodes; starting `fast` at `head.next` returns the first, which is what merge sort needs to split evenly.
 
-**Floyd's cycle detection.** If the list has a cycle, `fast` eventually enters it and, moving one node per step faster than `slow`, closes the gap by one each step once both are in the cycle, so they meet; if there is no cycle, `fast` reaches `None`. Time $O(n)$, space $O(1)$, compared with $O(n)$ space for storing visited nodes in a set.
+**Floyd's cycle detection.** Start both pointers at the head. In each round move the slow pointer by one link and the fast pointer by two, provided the fast pointer and its next node both exist. The two-step move may land on `None` if the next node is the last one. Compare node identities after the move. Comparing before the first move would report a false match at the head. In a finite list with no cycle, the fast pointer eventually reaches the last node or goes past it. Two different positive distances cannot reach the same node along an acyclic chain.
 
-**Finding the cycle's entrance.** Let $a$ be the distance from the head to the entrance, $c$ the cycle length, and suppose the pointers meet $b$ steps past the entrance. When they meet, `slow` has walked $a+b$ steps and `fast` $a+b+kc$ for some integer $k\ge1$ (it has completed some extra laps). Since `fast` walks twice as far, $2(a+b)=a+b+kc$, so
+If there is a cycle, let $a$ be the number of links from the head to the first node in the cycle. Let $c$ be the number of links around the cycle. Once the slow pointer enters the cycle, both pointers are in it. The fast pointer moves one extra link per round, so their relative positions change by one modulo $c$. Within at most $c$ more rounds they reach the same cycle node. This proves detection in $O(a+c)$ time and $O(1)$ extra space.
 
-$$
-a+b=kc,\qquad\text{hence}\qquad a=kc-b=(k-1)c+(c-b).
-$$
+**Finding the entry node.** Suppose the first positive-time meeting occurs after $t$ slow steps. The fast pointer has taken $2t$ steps. Both are in the cycle, so two path lengths that reach the same cycle node differ by a multiple of $c$. Thus $2t-t=t$ is divisible by $c$. At the meeting, the slow pointer has traveled $t-a$ links within the cycle. Reset one pointer to the head and keep the other at the meeting node. After both move $a$ steps at speed one, the reset pointer is at the entry. The other has traveled a total of $(t-a)+a=t$ links inside the cycle, which is a whole number of laps from the entry. The reset pointer stays outside the cycle until then, so they cannot meet earlier. This proof includes a cycle starting at the head, where $a=0$ and the reset can immediately identify the entry.
 
-The distance from the meeting point forward to the entrance is $c-b$ (plus whole laps). So if one pointer restarts at the head and both then move one step at a time, after $a$ steps the first is at the entrance and the second, having moved $a=(k-1)c+(c-b)$ steps from the meeting point, is also at the entrance: they meet there. The same argument finds the duplicate in an array of $n+1$ values in $1..n$ (index $i$ points to `nums[i]`; two indices point to the duplicate value, which is therefore the entrance of the cycle reachable from index 0).
+For example, let node 5 point back to node 3 in the path $1\to2\to3\to4\to5$. The slow and fast pointers land on $(2,3)$, then $(3,5)$, then $(4,4)$. Reset one to node 1. The next pairs are $(2,5)$ and $(3,3)$. The list has $a=2$ and $c=3$, and the first meeting took $t=3$ slow steps.
 
-A trace for the list `1 -> 2 -> 3 -> 4 -> 5 -> 3` (node 5 points back to node 3; $a=2$, $c=3$):
+**Follow-up.** The input is an array of $n+1$ integers in $1,\ldots,n$, and exactly one distinct value is repeated. You may neither mutate the array nor store a second array. How can you find the duplicate?
 
-| step | slow | fast |
-|---|---|---|
-| 0 | 1 | 1 |
-| 1 | 2 | 3 |
-| 2 | 3 | 5 |
-| 3 | 4 | 4 |
+**Solution.** View each index $i$ as a node with a single outgoing edge to index $\mathrm{nums}[i]$. Start at index $0$, which cannot be the destination of any edge. All later indices lie in the finite set $1,\ldots,n$, so the walk reaches a cycle. The entry is reached by two different predecessor indices: one from the path starting at zero, and one from inside the cycle. Both array entries store the entry index as their value. Therefore the cycle entry is a repeated value, and the promise identifies it as the answer. Run the same two-pointer algorithm with an array lookup in place of each pointer move.
 
-They meet at node 4, $b=1$ step past the entrance. Restarting one pointer at node 1: after one step, 2 and 5; after two steps, 3 and 3. The entrance is node 3, after $a=2$ steps, as derived.
-
-**The $n$-th node from the end.** Move `fast` $n$ steps ahead, then move both until `fast` reaches the last node; `slow` is then just before the node to delete. Starting both at a dummy and advancing `fast` $n+1$ steps from the dummy makes deletion of the head work without special cases: `slow` stops one node before the target, which is the dummy itself when the head is removed.
+**Deleting the $n$th node from the end.** Assume $1\le n\le L$ for a list of length $L$. Start both pointers at a dummy node just before the head. Take $n+1$ steps with the fast pointer, then move both one step at a time until the fast pointer becomes $\mathtt{None}$. Treat the dummy as position zero and $\mathtt{None}$ as position $L+1$. The slow pointer is now at position $(L+1)-(n+1)=L-n$. The node to remove is at position $L-n+1$, so bypass it by writing `slow.next = slow.next.next`. For $n=L$, the slow pointer stays at the dummy and the same assignment removes the head.
 
 ### Merging and sorting
 
@@ -139,6 +130,42 @@ A stack is a last-in, first-out collection: `push` adds on top, `pop` removes fr
 
 A queue is first-in, first-out; in Python use `collections.deque` (`append`, `popleft`), never `list.pop(0)` (Chapter 106). Queues schedule work in arrival order: breadth-first search (Chapter 116), level-order traversal (Chapter 114), producer–consumer pipelines, round-robin scheduling, and simulations. A deque supports both ends in $O(1)$ and is the structure for monotonic windows below and for 0–1 BFS (Chapter 116).
 
+### Practice with a stack built from one queue
+
+A stack removes the newest item first. A queue removes the oldest. To make the queue provide stack order, maintain the newest item at its front. On push, append the new item at the back and rotate each old item from the front to the back exactly once. Pop then removes the front.
+
+```python
+from collections import deque
+
+
+class StackFromQueue:
+    def __init__(self):
+        self.items = deque()
+
+    def push(self, value):
+        old_size = len(self.items)
+        self.items.append(value)
+        for _ in range(old_size):
+            self.items.append(self.items.popleft())
+
+    def pop(self):
+        return self.items.popleft()
+
+
+stack_from_queue = StackFromQueue()
+for value in (1, 2, 1):
+    stack_from_queue.push(value)
+assert [stack_from_queue.pop() for _ in range(3)] == [1, 2, 1]
+try:
+    stack_from_queue.pop()
+except IndexError:
+    pass
+else:
+    raise AssertionError("an empty pop should fail")
+```
+
+After rotating the old items, their relative order is preserved and the new item is in front, so the invariant holds by induction over pushes and pops. Push takes $O(n)$ time for $n$ old items. Pop takes $O(1)$. The code uses only tail insertion and head removal from the deque.
+
 ## Monotonic stacks
 
 A monotonic stack keeps its elements in sorted order from bottom to top by popping, before each push, every element that the new element **dominates** (makes useless for all future queries). The canonical problem is the **next greater element**: for each index, the first index to its right with a strictly larger value.
@@ -169,6 +196,69 @@ def next_greater(nums):
 
 **Remove $k$ digits to make the smallest number** keeps an increasing stack of digits, popping larger previous digits while removals remain: a greedy algorithm (Chapter 121) implemented with a monotonic stack.
 
+### The same histogram with start positions
+
+A monotonic stack can store a bar's height and where that height first became possible. When a shorter bar arrives, pop taller entries and compute their area up to, but excluding, the current bar. Each pop also gives the shorter height an earlier start because every bar since that start was at least as tall as the height being popped. If an equal-height entry is already on the stack, keep the earlier start. A final zero-height sentinel finishes the positive rectangles that extend to the end of the histogram.
+
+```python
+def histogram_start_positions(heights):
+    stack = []
+    best = 0
+    for right in range(len(heights) + 1):
+        height = heights[right] if right < len(heights) else 0
+        start = right
+        while stack and stack[-1][1] > height:
+            start, taller = stack.pop()
+            best = max(best, taller * (right - start))
+        if not stack or stack[-1][1] < height:
+            stack.append((start, height))
+    return best
+
+def histogram_reference(heights):
+    return max(
+        (min(heights[i:j]) * (j - i)
+         for i in range(len(heights)) for j in range(i + 1, len(heights) + 1)),
+        default=0,
+    )
+
+for heights in ([], [0], [2, 2, 2], [2, 1, 5, 6, 2, 3], [3, 2, 1], [1, 2, 3]):
+    assert histogram_start_positions(heights) == histogram_reference(heights)
+```
+
+For heights 2, 4 and 3, the third bar ends the width-one rectangle of height 4. That pop gives height 3 a start at position 1, so it can later span bars 4 and 3 for area 6. The earliest bar of height 2 can span all three bars, also giving area 6. Heights are nonnegative. Every entry is pushed and popped at most once, which gives linear time and linear worst-case stack space.
+
+### Find the nearest strictly smaller neighbour on both sides
+
+**Interview prompt.** For every position, return the indices of the nearest strictly smaller element to the left and right. Use `None` when a side has no such element. In $[3,1,1,2]$, the second 1 is the left answer for 2, and the first 1 is the right answer for 3. Neither 1 is strictly smaller than the other.
+
+**Worked answer.** For the left answers, scan left to right with a stack of candidate indices. At index $i$, pop every candidate with value at least the new value. The top now points to the closest smaller candidate, if any. An index that was popped by a later position could never be the best answer for a future position. Whenever its value is small enough to qualify, the later position that removed it has a value no larger and is closer. This argument also explains why equal candidates can be removed. Include the current index after reading its answer.
+
+Run the same rule right to left to get the right answers. This exercise asks for strict inequality on both sides. A separate problem that counts subarrays by assigning their minimum to exactly one index may instead give one side a non-strict comparison to resolve equal minima.
+
+```python
+def nearest_strictly_smaller(values):
+    def scan(indices):
+        answer = [None] * len(values)
+        stack = []
+        for i in indices:
+            while stack and values[stack[-1]] >= values[i]:
+                stack.pop()
+            if stack:
+                answer[i] = stack[-1]
+            stack.append(i)
+        return answer
+
+    return scan(range(len(values))), scan(range(len(values) - 1, -1, -1))
+
+assert nearest_strictly_smaller([3, 1, 1, 2]) == (
+    [None, None, None, 2], [1, None, None, None]
+)
+assert nearest_strictly_smaller([2, 2]) == ([None, None], [None, None])
+assert nearest_strictly_smaller([]) == ([], [])
+```
+
+Each index is pushed once and popped at most once in each pass, so both scans together take $O(n)$ time. The arrays and the stack use $O(n)$ space.
+
 ## Monotonic deques
 
 **Sliding window maximum.** For each window of size $k$, report the maximum. Keep a deque of indices whose values are decreasing from front to back. When a new element arrives, pop from the back all indices with values at most the new value (they can never be the maximum of a future window, because the new element is larger and stays longer); push the new index; pop from the front if it has left the window; the front is the maximum. Indices, not values, are stored so that expiry can be detected. Each index enters and leaves once: $O(n)$, against $O(nk)$ naively or $O(n\log k)$ with a heap.
@@ -176,6 +266,37 @@ def next_greater(nums):
 **Shortest subarray with sum at least $k$, with negative numbers.** With prefix sums $P$, we need for each $j$ the largest $i<j$ with $P_j-P_i\ge k$. Keep a deque of indices with increasing prefix sums: pop from the front while $P_j-P_{\text{front}}\ge k$ (recording lengths; such an `i` will never give a shorter subarray for a later `j`); pop from the back while $P_{\text{back}}\ge P_j$ (a later, smaller prefix sum is a better start for all future `j`). $O(n)$. This is the problem where the sliding window of Chapter 111 fails because of negative values.
 
 **Constrained subsequence sum** and other dynamic programs whose transition takes a maximum over a sliding window of previous states use the same deque to make each transition $O(1)$ amortized (Chapter 120).
+
+### Follow equal maxima past the edge of a window
+
+Find the maximum in each length-three window of $[4,4,1,2,0]$. Keep a deque, a queue that allows removal from either end. Store indices in increasing order and keep their values decreasing from front to back. If a new value equals an older value, keep the newer one. It can supply the same maximum for as long as the older one could and stays in the window longer.
+
+After reading index 0 the deque holds $[0]$. At index 1 the second 4 removes the first 4 from the back, leaving $[1]$. At index 2 the value 1 joins, giving $[1,2]$, so the maximum is 4. At index 3, the value 2 removes index 2, leaving $[1,3]$, and the next maximum remains 4. At index 4, the window begins at index 2, so index 1 expires from the front. Index 4 then joins to make $[3,4]$, and the next maximum is 2. The outputs are $[4,4,2]$.
+
+```python
+from collections import deque
+
+def maxima_with_indices(values, size):
+    if not 1 <= size <= len(values):
+        raise ValueError("window size must fit the input")
+    candidates = deque()
+    maxima = []
+    for end, value in enumerate(values):
+        while candidates and candidates[0] <= end - size:
+            candidates.popleft()
+        while candidates and values[candidates[-1]] <= value:
+            candidates.pop()
+        candidates.append(end)
+        if end + 1 >= size:
+            maxima.append(values[candidates[0]])
+    return maxima
+
+assert maxima_with_indices([4, 4, 1, 2, 0], 3) == [4, 4, 2]
+assert maxima_with_indices([3, 3], 1) == [3, 3]
+assert maxima_with_indices([3, 3], 2) == [3]
+```
+
+Each index enters once and leaves at most once, even though a single arrival can remove several candidates. This bounds total deque operations by a constant times the input length. At most one window's indices are present at a time.
 
 ## Theory of pointer and stack structures
 

@@ -1,6 +1,8 @@
 # Tries and string algorithms
 
-Strings are sequences, so the array techniques of Chapter 111 apply to them (hashing, two pointers, sliding windows, prefix sums of character counts). But strings also have structure that general arrays lack: a small alphabet, prefixes and suffixes shared among many strings, and the question of whether one string occurs inside another. This chapter covers the string-specific tools needed in interviews: the representation and cost of string operations, palindromes by expansion, the **trie** (prefix tree) with its many applications (prefix queries, autocomplete, wildcard search, multi-word grid search, replacement by roots, and the binary trie for maximum XOR), the linear-time pattern-matching algorithms built on the **prefix function** (Knuth–Morris–Pratt) and the **Z-function**, **rolling hashes** (Rabin–Karp) with their collision analysis, and the classic parsing and encoding problems. Chapter 126 continues with suffix arrays, suffix automata, Aho–Corasick, Manacher's algorithm and string hashing at scale.
+Search for the word “app” in a dictionary that contains “app” and “apple.” Both words share the same first three characters. A prefix tree can share those three steps while remembering that one word ends there and the other continues.
+
+The same distinction between what has been matched and what can still follow matters when looking for a pattern in text. We will trace the shared structure first, then use it to explain the search state and its updates.
 
 ## Strings in practice
 
@@ -44,6 +46,56 @@ Children can be stored in a dictionary per node (flexible, memory proportional t
 
 To find the maximum of $a_i\oplus a_j$ over pairs, insert all numbers into a trie over their bits from the most significant (for 32-bit numbers, depth 32). For each number $x$, walk the trie choosing at each level the child with the **opposite** bit of $x$ when it exists (to set that bit of the XOR), otherwise the same bit. Greedily maximizing the most significant bits first is correct because bit $b$ outweighs all lower bits together ($2^b>\sum_{i<b}2^i$). $O(nB)$ for $B$ bits. Variants: maximum XOR with an element from a set subject to a bound (offline, sorting queries by the bound and inserting numbers incrementally), and the maximum XOR of a subarray (insert prefix XORs, since the XOR of a subarray is the XOR of two prefix XORs).
 
+### Sum the values of keys with a prefix
+
+Each key has one current integer value. A query returns the sum over keys beginning with a given prefix. Put a running sum at every node of a trie. Updating an existing key from 4 to 7 contributes only 3 to its prefixes. Adding 7 again would keep the old contribution as well. If the empty prefix is allowed, store the total at the root. Both operations take time linear in the length of the key or prefix. A key-to-value dictionary supplies the previous value for each overwrite.
+
+```python
+class PrefixValueSums:
+    class Node:
+        def __init__(self):
+            self.children = {}
+            self.total = 0
+
+    def __init__(self):
+        self.root = self.Node()
+        self.values = {}
+
+    def put(self, key, value):
+        difference = value - self.values.get(key, 0)
+        self.values[key] = value
+        node = self.root
+        node.total += difference
+        for char in key:
+            if char not in node.children:
+                node.children[char] = self.Node()
+            node = node.children[char]
+            node.total += difference
+
+    def prefix_sum(self, prefix):
+        node = self.root
+        for char in prefix:
+            node = node.children.get(char)
+            if node is None:
+                return 0
+        return node.total
+
+prefix_values = PrefixValueSums()
+prefix_values.put("apple", 4)
+prefix_values.put("app", 2)
+assert prefix_values.prefix_sum("ap") == 6
+prefix_values.put("apple", -1)
+assert prefix_values.prefix_sum("ap") == prefix_values.prefix_sum("") == 1
+assert prefix_values.prefix_sum("apple") == -1
+assert prefix_values.prefix_sum("banana") == 0
+```
+
+### Remove a word while preserving longer words
+
+Suppose a trie contains app, apple and apt. The node for ap lies on all three paths. The node for app has an end marker for the short word and also has a child that continues to apple. The prefix count at ap is 3, and the prefix count at app is 2. We count distinct stored words, so attempting to insert app again leaves both counts the same.
+
+Deleting app clears its end marker and subtracts one from every prefix count along its path, including the root's count for the empty prefix. The app node stays because apple still needs that path. Now the prefix ap has count 2 and app has count 1. Exact lookup for app fails, while a prefix search for app still succeeds. If apple is deleted next, the branch beyond ap can be removed entirely. The sibling branch for apt remains. Each operation follows the word's path and can prune from the bottom while the branch is empty, taking time proportional to the word length.
+
 ## Pattern matching
 
 Given a text $t$ of length $n$ and a pattern $p$ of length $m$, find all occurrences of $p$ in $t$. The naive algorithm compares $p$ at every position, $O(nm)$ in the worst case (text `aaaa...a`, pattern `aa...ab`). Linear algorithms avoid re-examining text characters.
@@ -60,7 +112,13 @@ It is computed in $O(n)$ by reusing previous values: to compute $\pi[i]$, start 
 
 ### The Z-function
 
-The **Z-function** assigns to each position $i>0$ the length $z[i]$ of the longest common prefix of $s$ and the suffix starting at $i$. It is computed in $O(n)$ by maintaining the rightmost interval $[l,r)$ matching a prefix of $s$: for $i<r$, the value $z[i-l]$ gives a lower bound $\min(r-i,\ z[i-l])$ for $z[i]$, and only characters beyond $r$ are compared explicitly; each explicit comparison extends $r$, so the total work is linear. Pattern matching uses the Z-function of `p + "#" + t`: positions with $z=m$ are occurrences. The Z-function and the prefix function carry the same information and convert to each other in linear time; choose whichever is more natural for the problem.
+The **Z-function** assigns to each position $i>0$ the length $z[i]$ of the longest common prefix of $s$ and the suffix starting at $i$. It is computed in $O(n)$ by maintaining the rightmost interval $[l,r)$ matching a prefix of $s$: for $i<r$, the value $z[i-l]$ gives a lower bound $\min(r-i,\ z[i-l])$ for $z[i]$, If $z[i-l]<r-i$, its known mismatch also lies inside the interval and no extension is possible. Otherwise the copied part reaches $r$, and each new successful comparison extends the known match. An implementation that attempts extension in both cases can do at most one failed comparison per index. The right boundary moves forward at most $n$ positions, so together these account for linear work. Pattern matching uses the Z-function of `p + "#" + t`: positions with $z=m$ are occurrences. The Z-function and the prefix function carry the same information and convert to each other in linear time; choose whichever is more natural for the problem.
+
+### Practice with overlapping matches
+
+Find the pattern aaa in the text aaaaa. Its prefix function is $(0,1,2)$. After consuming the third text character, KMP emits a match at position zero. It can reuse the last two characters as the start of the next match because aa is the longest proper prefix that is also a suffix of aaa. The next character then completes a match at position one, and the final character completes a match at position two. Resetting the matched length to zero after each hit would miss the overlaps.
+
+The empty pattern matches at every boundary, including the end of the text. If your Z matcher concatenates a pattern, a separator and the text, use a separator that cannot equal a source symbol. The lab uses an object marker, which works even if the input contains a null character.
 
 ### Rolling hashes (Rabin–Karp)
 
@@ -245,10 +303,18 @@ class Trie:
     def __init__(self):
         self.root = TrieNode()
     def insert(self, w):
-        node = self.root; node.count += 1
+        node = self.root
+        path = [node]
         for ch in w:
-            node = node.children.setdefault(ch, TrieNode()); node.count += 1
+            if ch not in node.children:
+                node.children[ch] = TrieNode()
+            node = node.children[ch]
+            path.append(node)
+        if node.end:
+            return
         node.end = True
+        for node in path:
+            node.count += 1
     def _walk(self, s):
         node = self.root
         for ch in s:
@@ -288,7 +354,7 @@ ws = set(words)
 for _ in range(500):
     q = "".join(rng.choice("abc") for _ in range(rng.randint(0, 5)))
     assert t.search(q) == (q in ws)
-    assert t.count_prefix(q) == sum(w.startswith(q) for w in words)
+    assert t.count_prefix(q) == sum(w.startswith(q) for w in ws)
     assert t.words_with_prefix(q) == sorted(w for w in ws if w.startswith(q))
     pat = "".join(rng.choice("abc.") for _ in range(rng.randint(1, 4)))
     assert t.match(pat) == any(len(w) == len(pat) and all(p in (".", c) for p, c in zip(pat, w)) for w in ws)
@@ -428,8 +494,13 @@ def kmp_search(t, p):
             out.append(i - len(p) + 1); k = pi[k - 1]
     return out
 def z_search(t, p):
-    z = z_function(p + "\x00" + t)
-    return [i - len(p) - 1 for i in range(len(p) + 1, len(z)) if z[i] >= len(p)]
+    if not p:
+        return list(range(len(t) + 1))
+    z = z_function([*p, object(), *t])
+    return [i - len(p) - 1 for i in range(len(p) + 1, len(z)) if z[i] == len(p)]
+
+for text, pattern in (("aaaaa", "aaa"), ("", ""), ("abc", ""), ("\x00a\x00", "\x00")):
+    assert z_search(text, pattern) == kmp_search(text, pattern)
 def naive_search(t, p):
     return [i for i in range(len(t) - len(p) + 1) if t[i:i + len(p)] == p]
 
@@ -578,6 +649,19 @@ for w in ["app", "apple", "apt"]:
     t2.insert(w)
 assert delete(t2, "apple") and not t2.search("apple") and t2.search("app") and t2.count_prefix("ap") == 2
 assert "l" not in t2._walk("app").children
+
+prefix_deletion = Trie()
+for word in ("app", "apple", "apt", "app"):
+    prefix_deletion.insert(word)
+assert prefix_deletion.count_prefix("ap") == 3
+assert prefix_deletion.count_prefix("") == 3
+assert delete(prefix_deletion, "app")
+assert not prefix_deletion.search("app")
+assert prefix_deletion.search("apple") and prefix_deletion.count_prefix("app") == 1
+assert not delete(prefix_deletion, "ap")
+assert delete(prefix_deletion, "apple")
+assert prefix_deletion.count_prefix("ap") == prefix_deletion.count_prefix("") == 1
+assert prefix_deletion.search("apt") and prefix_deletion._walk("app") is None
 ```
 
 **Exercise 122.3.** Why does binary search on the length work for the longest duplicate substring?

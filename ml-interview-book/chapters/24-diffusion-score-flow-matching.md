@@ -1,7 +1,8 @@
 # Diffusion, score matching, and flow matching
 
-Diffusion models generate data by learning to reverse a gradual noising process: starting from pure noise, a network removes a little noise at a time until a sample emerges. Trained by a simple regression objective, they became the leading approach for images, video, and audio, and they connect to score matching, stochastic differential equations, and optimal transport. Flow matching trains continuous normalizing flows by regressing velocity fields along chosen paths between noise and data; with Gaussian paths it is closely related to diffusion, and with straight paths it yields fast samplers. This chapter derives the discrete DDPM formulation, the score-based SDE view, the probability-flow ODE and fast deterministic samplers, noise schedules and loss weighting, guidance, latent diffusion, flow matching from the continuity equation, optimal-transport couplings and rectified flow, distillation to few steps, and the practical issues of training and serving these models. VAEs, GANs, and flows, which this chapter repeatedly refers to, are in Chapters 22 and 23; neural ODEs in Chapter 19.
+Take a clean image and add a little Gaussian noise. Repeat until the image is almost indistinguishable from noise. Because we chose every step in this process, we can construct training examples at any noise level. A diffusion model learns to use the noisy image and its noise level to make a prediction that helps undo one step. At generation time it starts with noise and uses these predictions repeatedly to produce an image.
 
+Flow matching also starts from noise, then moves samples along paths. It learns a velocity, a vector that says which direction to move and how fast at a given location and time. The two methods use related training ideas. We will first write down the finite sequence of Gaussian transitions, then see how a continuous-time model describes the movement of an entire distribution.
 
 ![Known noising dynamics construct training pairs; a learned reverse process defines generation.](../diagrams/foundation-diffusion.pdf)
 
@@ -9,7 +10,7 @@ Diffusion models generate data by learning to reverse a gradual noising process:
 
 ### The forward process
 
-Fix a variance schedule $\beta_1,\ldots,\beta_T\in(0,1)$, typically increasing, with $T=1000$. The forward process gradually adds Gaussian noise to a data point $x_0$:
+Let $x_0\in\mathbb R^d$ be a clean example and let $T$ be the number of noising steps. At step $t$ we choose a noise variance $\beta_t\in(0,1)$, typically increasing with $t$. Write $I$ for the $d\times d$ identity matrix and $\mathcal N(x;\mu,\Sigma)$ for the Gaussian density at $x$ with mean $\mu$ and covariance $\Sigma$. The symbol $q$ denotes the forward process, whose parameters are fixed during training.
 
 $$
 q(x_t\mid x_{t-1})=\mathcal{N}\big(x_t;\sqrt{1-\beta_t}\thinspace x_{t-1},\ \beta_tI\big).
@@ -25,27 +26,58 @@ $$
 
 *Derivation by induction.* If $x_{t-1}=\sqrt{\bar\alpha_{t-1}}x_0+\sqrt{1-\bar\alpha_{t-1}}\thinspace \epsilon'$, then $x_t=\sqrt{\alpha_t}x_{t-1}+\sqrt{1-\alpha_t}\thinspace \epsilon''=\sqrt{\bar\alpha_t}x_0+\sqrt{\alpha_t(1-\bar\alpha_{t-1})}\thinspace \epsilon'+\sqrt{1-\alpha_t}\thinspace \epsilon''$. The two independent Gaussian noise terms combine into one with variance $\alpha_t(1-\bar\alpha_{t-1})+1-\alpha_t=1-\alpha_t\bar\alpha_{t-1}=1-\bar\alpha_t$. $\square$
 
-Any noise level can therefore be sampled in one step, which makes training efficient. As $t\to T$, $\bar\alpha_t\to0$ and $x_T$ is essentially $\mathcal{N}(0,I)$, independent of the data: the forward chain destroys all information. The signal-to-noise ratio $\mathrm{SNR}(t)=\bar\alpha_t/(1-\bar\alpha_t)$ decreases monotonically in $t$, and schedules are usefully described by it.
+Any noise level can therefore be sampled in one step, which makes training efficient. At the final step $T$, $\bar\alpha_T$ is a finite product and stays positive. We choose the schedule so that this product is small, making the coefficient of $x_0$ small and the conditional covariance close to $I$. Starting generation with a standard Gaussian is then an approximation whose quality depends on the terminal noise level and the scale of the data. The signal-to-noise ratio for a data coordinate of unit variance is $\mathrm{SNR}(t)=\bar\alpha_t/(1-\bar\alpha_t)$. This is the ratio of the squared data coefficient to the squared noise coefficient. For a coordinate with a different data variance, multiply by that variance. The schedule decreases the ratio as it decreases $\bar\alpha_t$.
 
 ### The reverse process and the tractable posterior
 
-Generation runs the chain backward: sample $x_T\sim\mathcal{N}(0,I)$ and repeatedly sample $x_{t-1}\sim p_\theta(x_{t-1}\mid x_t)$. The true reverse conditional $q(x_{t-1}\mid x_t)$ is intractable, because it depends on the whole data distribution. But conditioned on $x_0$ it is Gaussian and tractable. By Bayes' theorem, $q(x_{t-1}\mid x_t,x_0)\propto q(x_t\mid x_{t-1})\thinspace q(x_{t-1}\mid x_0)$, a product of two Gaussians in $x_{t-1}$, which gives
+Generation starts from $x_T\sim\mathcal N(0,I)$ and samples one step at a time from the learned reverse transition $p_\theta(x_{t-1}\mid x_t)$. The exact reverse conditional $q(x_{t-1}\mid x_t)$ depends on the unknown data distribution, so during training we use a conditional that also includes the clean example $x_0$.
+
+For $t\ge2$, put $u=x_{t-1}$, $a=\alpha_t$, $b=\beta_t$, and $c=\bar\alpha_{t-1}$. Given $x_0$, the prior on $u$ is Gaussian with mean $\sqrt c\,x_0$ and covariance $(1-c)I$. Given $u$, the likelihood for $x_t$ is Gaussian with mean $\sqrt a\,u$ and covariance $bI$. Bayes' rule multiplies the prior and the likelihood. Hence minus twice the log posterior, up to terms independent of $u$, is
 
 $$
-q(x_{t-1}\mid x_t,x_0)=\mathcal{N}\big(x_{t-1};\tilde\mu_t(x_t,x_0),\tilde\beta_tI\big),\quad\tilde\mu_t=\frac{\sqrt{\bar\alpha_{t-1}}\beta_t}{1-\bar\alpha_t}x_0+\frac{\sqrt{\alpha_t}(1-\bar\alpha_{t-1})}{1-\bar\alpha_t}x_t,\quad\tilde\beta_t=\frac{1-\bar\alpha_{t-1}}{1-\bar\alpha_t}\beta_t.
+\begin{aligned}
+\frac{\|x_t-\sqrt a\,u\|^2}{b}
+ +\frac{\|u-\sqrt c\,x_0\|^2}{1-c}
+ &= \lambda\|u\|^2-2u^\top h+\text{constant},\\
+\lambda&=\frac{a}{b}+\frac{1}{1-c},\qquad
+h=\frac{\sqrt a}{b}x_t+\frac{\sqrt c}{1-c}x_0.
+\end{aligned}
 $$
 
-The mean interpolates between the clean data and the current noisy state. The model parameterizes $p_\theta(x_{t-1}\mid x_t)=\mathcal{N}(\mu_\theta(x_t,t),\sigma_t^2I)$ and learns to match the posterior mean using its own estimate of $x_0$.
+The symbol $\lambda$ is the scalar precision, the inverse variance in each coordinate. Completing the square gives $\lambda\|u-h/\lambda\|^2$ plus another constant. Using $a+b=1$ and $ac=\bar\alpha_t$ gives the posterior covariance $\tilde\beta_t I$ and mean $\tilde\mu_t$,
+
+$$
+\tilde\beta_t=\frac{b(1-c)}{1-ac},\qquad
+\tilde\mu_t=\frac{b\sqrt c}{1-ac}x_0+\frac{(1-c)\sqrt a}{1-ac}x_t.
+$$
+
+At $t=1$, the posterior of $x_{t-1}$ given $x_0$ is a point mass at that known example. The training bound treats that last reverse step as the likelihood of $x_0$ under a learned decoder. For $t\ge2$, the model uses a Gaussian with a learned mean $\mu_\theta(x_t,t)$ and a variance $\sigma_t^2$.
 
 ### The variational bound and the noise-prediction loss
 
-Diffusion is a hierarchical latent-variable model with latents $x_{1:T}$ and a fixed encoder $q$. Its ELBO (Chapter 22) decomposes into KL divergences between Gaussians:
+Let $x_{1:T}$ stand for $(x_1,\ldots,x_T)$. The reverse model assigns joint density $p_\theta(x_{0:T})=p(x_T)\prod_{t=1}^T p_\theta(x_{t-1}\mid x_t)$. To lower-bound $\log p_\theta(x_0)$, take the expectation under the forward chain $q(x_{1:T}\mid x_0)$ of $\log p_\theta(x_{0:T})-\log q(x_{1:T}\mid x_0)$. This is Jensen's inequality for the concave logarithm applied to the joint density divided by the forward density. The forward Gaussian chain has positive density everywhere on $x_{1:T}$.
+
+To group that expectation by reverse steps, factor the forward-trajectory density in reverse order while holding $x_0$ fixed. The forward Markov property implies that once $x_t$ is given, later states carry no additional information about $x_{t-1}$. Therefore
 
 $$
--\log p_\theta(x_0)\le\mathbb{E}_q\Big[\underbrace{D_{\mathrm{KL}}(q(x_T\mid x_0)\Vert p(x_T))}_{\approx0}+\sum_{t>1}D_{\mathrm{KL}}\big(q(x_{t-1}\mid x_t,x_0)\Vert p_\theta(x_{t-1}\mid x_t)\big)-\log p_\theta(x_0\mid x_1)\Big].
+q(x_{1:T}\mid x_0)=q(x_T\mid x_0)\prod_{t=2}^T q(x_{t-1}\mid x_t,x_0).
 $$
 
-Each KL between Gaussians with equal variances is a scaled squared difference of means, $\frac{1}{2\sigma_t^2}\Vert\tilde\mu_t-\mu_\theta\Vert^2$. Substituting $x_0=(x_t-\sqrt{1-\bar\alpha_t}\epsilon)/\sqrt{\bar\alpha_t}$ into $\tilde\mu_t$ gives
+Take the negative of the lower bound and group each log ratio with the same variables. Write $D_{\mathrm{KL}}(q\Vert p)=\mathbb E_q[\log(q/p)]$ for the Kullback–Leibler divergence. The result is
+
+$$
+\begin{aligned}
+-\log p_\theta(x_0) \le {}&
+ D_{\mathrm{KL}}\big(q(x_T\mid x_0)\Vert p(x_T)\big)\\
+ &+ \sum_{t=2}^T\mathbb E_{q(x_t\mid x_0)}
+   D_{\mathrm{KL}}\big(q(x_{t-1}\mid x_t,x_0)\Vert p_\theta(x_{t-1}\mid x_t)\big)\\
+ &-\mathbb E_{q(x_1\mid x_0)}\log p_\theta(x_0\mid x_1).
+\end{aligned}
+$$
+
+The first term measures the difference between the terminal forward density and the sampling prior. The sum compares the learned Gaussian reverse transitions with the posteriors derived above. The last term measures reconstruction from $x_1$.
+
+For fixed positive variances, the terms of a Gaussian KL that depend on the predicted mean are $\|\tilde\mu_t-\mu_\theta\|^2/(2\sigma_t^2)$. To see this, expand $\|U-\mu_\theta\|^2$ around the posterior mean $\tilde\mu_t$. The cross term averages to zero because $\mathbb E[U-\tilde\mu_t]=0$. The remaining term $\mathbb E\|U-\tilde\mu_t\|^2$ depends only on the posterior variance. The KL equals the mean term exactly when the two variances coincide. Substituting $x_0=(x_t-\sqrt{1-\bar\alpha_t}\epsilon)/\sqrt{\bar\alpha_t}$ into $\tilde\mu_t$ gives
 
 $$
 \tilde\mu_t=\frac{1}{\sqrt{\alpha_t}}\Big(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon\Big),
@@ -65,7 +97,7 @@ $$
 x_{t-1}=\frac{1}{\sqrt{\alpha_t}}\Big(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon_\theta(x_t,t)\Big)+\sigma_tz,\qquad z\sim\mathcal{N}(0,I),
 $$
 
-with $\sigma_t^2=\beta_t$ or $\tilde\beta_t$ (and no noise at the last step). This needs $T$ network evaluations, the main cost of diffusion models.
+with variance $\sigma_t^2$ chosen for the learned reverse transition. The reference sampler below uses the fixed choice $\sigma_t^2=\beta_t$ for $t\ge2$. Another common fixed choice is $\tilde\beta_t$, the variance of the posterior that conditions on the clean example. For $t=1$ the reference sampler returns the predicted mean without drawing noise. This needs $T$ network evaluations, the main cost of diffusion models.
 
 **Why it trains so easily.** Unlike a GAN, there is no adversary and no minimax game: the regression problem has a conditional-mean optimum in unrestricted function space, although the neural parameter objective remains nonconvex and training can still be unstable. At high noise the clean example is difficult to infer, while the optimal noise prediction approaches $x_t$ itself; at low noise the model must distinguish small corruption from genuine detail. The network learns a family of denoising tasks with shared weights. The likelihood connection discourages some forms of mode dropping but does not guarantee perfect mode coverage.
 
@@ -77,7 +109,7 @@ Predicting $\epsilon$, predicting $x_0$, and predicting the score are equivalent
 
 ### The score and score matching
 
-The score of a density is $\nabla_x\log p(x)$, a vector field pointing toward higher density. It does not depend on the normalizing constant: for $p=\tilde p/Z$, $\nabla_x\log p=\nabla_x\log\tilde p$. If we knew the score, Langevin dynamics, $x\leftarrow x+\frac\eta2\nabla_x\log p(x)+\sqrt\eta\thinspace z$, would sample from $p$ as $\eta\to0$ and the number of steps grows (Chapter 3). Learning the score directly is hard: the target $\nabla\log p_{\text{data}}$ is unknown. Hyvärinen's score matching rewrites $\mathbb{E}\Vert s_\theta-\nabla\log p\Vert^2$ by integration by parts into $\mathbb{E}[\mathrm{tr}(\nabla_xs_\theta)+\frac12\Vert s_\theta\Vert^2]$, which needs an expensive Jacobian trace.
+The score of a density is $\nabla_x\log p(x)$, a vector field pointing toward higher density. It does not depend on the normalizing constant: for $p=\tilde p/Z$, $\nabla_x\log p=\nabla_x\log\tilde p$. If we knew the score, Langevin dynamics, $x\leftarrow x+\frac\eta2\nabla_x\log p(x)+\sqrt\eta\thinspace z$, would sample from $p$ as $\eta\to0$ and the number of steps grows (Chapter 3). Learning the score directly is hard: the target $\nabla\log p_{\text{data}}$ is unknown. Hyvärinen's score matching begins with $\tfrac12\mathbb E_p\|s_\theta-\nabla\log p\|^2$. Expanding the square leaves a cross term $-\int s_\theta^\top\nabla p\,dx$. If the density and field are differentiable and their boundary flux vanishes, integration by parts changes this term to $\mathbb E_p[\operatorname{div}s_\theta]$. Here $\operatorname{div}s_\theta=\sum_j\partial s_{\theta,j}/\partial x_j$ is the Jacobian trace. The squared norm of the true score has no trainable parameters, so the remaining objective is $\mathbb E_p[\operatorname{div}s_\theta+\tfrac12\|s_\theta\|^2]$. Evaluating that trace can be costly.
 
 **Denoising score matching** (Vincent, 2011) sidesteps both problems. Perturb data with Gaussian noise, $\tilde x=x+\sigma\epsilon$; the conditional score is known in closed form, $\nabla_{\tilde x}\log q(\tilde x\mid x)=-(\tilde x-x)/\sigma^2=-\epsilon/\sigma$. Minimizing
 
@@ -673,7 +705,9 @@ On a two-component mixture with the exact denoiser and a reference solution from
 
 ### What classifier-free guidance samples
 
-The usual justification of guidance is Bayes' rule: $\nabla\log p(x\mid c)^wp(x)^{1-w}=\nabla\log p(x)+w\nabla\log p(c\mid x)$, so the guided score $s_u+w(s_c-s_u)$ is the score of the "tilted" distribution $p_w(x)\propto p(x)p(c\mid x)^w$. The flaw is that the sampler needs the score of the *noised* tilted distribution at every noise level, and noising does not commute with powers: $(p^{1-w}p_c^w)*\mathcal N(0,\sigma^2)\ne(p*\mathcal N(0,\sigma^2))^{1-w}(p_c*\mathcal N(0,\sigma^2))^w$ except at $\sigma=0$ or $w\in\lbrace0,1\rbrace$. The guided vector field is therefore not the probability-flow field of any family that ends at $p_w$, and CFG does not sample $p_w$. Bradley and Nakkiran (2024) prove this for both DDPM and DDIM sampling and show that in the SDE limit CFG is equivalent to a predictor step for the conditional distribution followed by a Langevin corrector for a power-tilted distribution with a specific choice of the exponent. Chidambaram et al. (2024) characterise the dynamics on Gaussian mixtures and compactly supported mixtures: as $w$ grows, samples concentrate at the boundary of the conditional distribution's support, away from the other classes, and with any score error a large enough $w$ pushes samples off the support altogether, the distorted images of very strong guidance.
+At a fixed noise level, write $p_u$ for the unconditional marginal density and $p_c$ for the marginal conditioned on $c$. The guided score $(1-w)\nabla\log p_u+w\nabla\log p_c$ is the gradient of $\log(p_u^{1-w}p_c^w)$. If that product is integrable, normalize it to obtain a tilted density at this noise level. The missing step in the sampling argument is that these densities would need to follow the same forward noising process. In general, taking the product of powers after adding noise gives a different result from adding noise to the clean product of powers.
+
+For example, take $w=1/2$ and let the clean marginal densities be centered Gaussians of variances 1 and 4. A normalized geometric mean of Gaussian densities averages their precisions, the reciprocals of the variances. The clean geometric mean therefore has variance $1/(1/2+1/8)=1.6$. Adding independent Gaussian noise of variance one gives variance $2.6$. If you add noise to each original Gaussian first, their variances become 2 and 5, so their geometric mean has variance $1/(1/4+1/10)=20/7$. The two paths give different densities. They agree in special cases, such as equal fields or $w=0$ or $w=1$. The variance calculation explains why applying the guided score at every time does not in general implement the original reverse diffusion for the clean tilted density. [Bradley and Nakkiran, Classifier-Free Guidance Is a Predictor-Corrector](https://arxiv.org/abs/2408.09000).
 
 The laboratory shows both effects with exact scores. For two Gaussian classes at $\pm1$ with standard deviation 0.6, the CFG ODE at $w=7$ produces samples with mean 2.217 and standard deviation 0.300, whereas the tilted target has mean 1.176 and standard deviation 0.488: guidance overshoots the target it is supposed to sample and concentrates more. When the guided class has two modes, at 0.5 and 2.5, with the other class at $-1.5$, guidance with $w=4$ at all noise levels sends 99.8 percent of samples to the far mode (unguided: 50.3 percent near 0.5, 49.7 percent near 2.5). Restricting guidance to $\sigma\ge1$ gives the same collapse, and restricting it to $\sigma\le1$ leaves the mode proportions intact (49.8 percent near 0.5) but also leaves the within-mode spread unchanged (0.301 against 0.300 unguided), because at low noise the conditional and unconditional scores agree inside each mode. Guidance at high noise decides which mode a sample joins, which is where it destroys diversity; Kynkäänniemi et al. (2024) find on real models that guidance is harmful at high noise, largely unnecessary at low noise and useful in the middle, and that restricting it to that interval improves ImageNet-512 FID from 1.81 to 1.40.
 
@@ -834,6 +868,8 @@ Three practices of 2023–2025 follow from the points above. **Post-hoc EMA** (K
 
 ## Implementation laboratory
 
+The arrays below use Python indices from 0 to $T-1$. Index 0 stores the coefficients for forward step 1 and for the final reverse step. We derive each step's noise variance from the cosine curve, clip the individual variances, then recompute the cumulative products from those actual steps. This keeps the training marginal and reverse update consistent after clipping. The checks cover positivity, the cumulative schedule and the last sampling step.
+
 ```python
 import math, torch, torch.nn as nn, torch.nn.functional as F
 torch.manual_seed(0)
@@ -854,10 +890,16 @@ class Net(nn.Module):                                  # time-conditioned MLP
 
 # DDPM with a cosine schedule: closed-form marginals, epsilon-prediction, ancestral and DDIM sampling.
 T = 1000
-s = 0.008
-abar = torch.cos(((torch.arange(T + 1) / T) + s) / (1 + s) * math.pi / 2) ** 2
-abar = (abar / abar[0]).clamp(1e-5, 1)
-alphas = (abar[1:] / abar[:-1]).clamp(1e-4, 1); betas = 1 - alphas; abar = abar[1:]
+offset = 0.008
+grid = torch.linspace(0.0, 1.0, T + 1, dtype=torch.float64)
+cosine = torch.cos((grid + offset) / (1 + offset) * math.pi / 2).square()
+betas = (1 - cosine[1:] / cosine[:-1]).clamp(min=1e-8, max=0.999).float()
+alphas = 1 - betas
+abar = alphas.cumprod(dim=0)
+assert ((betas > 0) & (betas < 1)).all()
+assert (abar[1:] < abar[:-1]).all()
+torch.testing.assert_close(abar[:1], alphas[:1], rtol=0, atol=0)
+assert 0 < abar[-1] < 1e-7
 
 eps_net = Net(); opt = torch.optim.Adam(eps_net.parameters(), 1e-3)
 for step in range(4000):
@@ -867,14 +909,31 @@ for step in range(4000):
     opt.zero_grad(); loss.backward(); opt.step()
 print("DDPM training loss:", loss.item())
 
+def ancestral_step(x, predicted_noise, t):
+    mean = (x - betas[t] / (1 - abar[t]).sqrt() * predicted_noise) / alphas[t].sqrt()
+    if t == 0:
+        return mean
+    return mean + betas[t].sqrt() * torch.randn_like(x)
+
+
+# Index zero represents the final reverse step. It must not consume RNG state.
+fixture = torch.tensor([[2.0, -1.0]])
+predicted_noise = torch.tensor([[0.5, 0.1]])
+rng_state = torch.random.get_rng_state()
+last = ancestral_step(fixture, predicted_noise, 0)
+assert torch.equal(rng_state, torch.random.get_rng_state())
+expected_last = (fixture - betas[0].sqrt() * predicted_noise) / alphas[0].sqrt()
+torch.testing.assert_close(last, expected_last)
+
+
 @torch.no_grad()
 def ancestral(n):
     x = torch.randn(n, 2)
     for t in reversed(range(T)):
         e = eps_net(x, torch.full((n,), t / T))
-        x = (x - betas[t] / (1 - abar[t]).sqrt() * e) / alphas[t].sqrt()
-        if t > 0: x = x + betas[t].sqrt() * torch.randn_like(x)
+        x = ancestral_step(x, e, t)
     return x
+
 
 @torch.no_grad()
 def ddim(n, steps=50):
@@ -1035,7 +1094,7 @@ R = np.array([10., 9.5, 9., 1., 1.]); print("Q12 proportional sampler", np.round
 
 **Q14 (depth). "What guarantees that a diffusion sampler with an imperfect score produces approximately the right distribution?"** For the reverse SDE, Girsanov's theorem bounds the KL divergence between the true and model path measures by the initialisation error $\mathrm{KL}(p_T\Vert\pi)$ plus $\frac12\int g^2\mathbb E\Vert s_\theta-\nabla\log p_t\Vert^2dt$, a weighted score-matching loss, and the data-processing inequality passes the bound to the final marginal; discretisation adds a term controlled by the step size, which Benton et al. (2023) show needs only about $d\log^2(1/\delta)/\varepsilon^2$ steps for KL accuracy $\varepsilon^2$ at early-stopping noise $\delta$. Two caveats: the bound is for data smoothed at level $\delta$, since manifold data have no score at $t=0$, and it does not cover the deterministic ODE, which does not contract errors and needs a corrector for its guarantees. The laboratory shows the difference on Gaussian data: the same score bias gives about twelve times more KL through the ODE than through the SDE.
 
-**Q15 (depth). "Guidance at $w=7$ makes images over-saturated and less diverse. Explain from theory, and propose two fixes."** The guided score $s_u+w(s_c-s_u)$ is the score of $p(x)p(c\mid x)^w$ only at zero noise; at positive noise, noising does not commute with taking powers, so the sampler follows a field that is not the probability flow of any distribution ending at the tilted target. Analyses on mixtures show that large $w$ pushes samples to the far boundary of the class support, and with score errors off it; in the laboratory, $w=7$ moves the class mean from 1 to 2.2 where the tilted target would put it at 1.18. Guidance applied at high noise also decides which mode of the class a sample joins, which is where diversity is lost. Fixes: restrict guidance to an interval of intermediate noise levels (Kynkäänniemi et al., 2024), use autoguidance with a weaker version of the model to improve quality without the push away from other classes (Karras et al., 2024), lower $w$ with a better conditional model, or rescale the guided prediction's norm to the conditional one's to avoid saturation.
+**Q15 (depth). "Guidance at $w=7$ makes images over-saturated and less diverse. Explain from theory, and propose two fixes."** At each noise level the guided score combines the conditional and unconditional score fields. The resulting tilted densities generally differ from the forward-noised versions of the clean tilted target, as the two-Gaussian example shows. A large guidance weight can therefore move samples far from the distribution suggested by the clean-density formula. Analyses on mixtures show that large $w$ pushes samples to the far boundary of the class support, and with score errors off it; in the laboratory, $w=7$ moves the class mean from 1 to 2.2 where the tilted target would put it at 1.18. Guidance applied at high noise also decides which mode of the class a sample joins, which is where diversity is lost. Fixes: restrict guidance to an interval of intermediate noise levels (Kynkäänniemi et al., 2024), use autoguidance with a weaker version of the model to improve quality without the push away from other classes (Karras et al., 2024), lower $w$ with a better conditional model, or rescale the guided prediction's norm to the conditional one's to avoid saturation.
 
 **Q16 (math). "Why can't one Euler step of a flow-matching model generate an image, and what do MeanFlow and consistency models learn instead?"** At $t=1$ the noisy sample is pure noise, independent of the data, so the optimal velocity is $v(z,1)=z-\mathbb E[x]$ and one Euler step from any noise sample returns the data mean. The instantaneous velocity averages over every data point a trajectory could reach; generation needs the integral of the velocity along the curved trajectory. Flow-map models learn that integral directly: MeanFlow learns the average velocity $u(z,r,t)$, trained through the identity $u=v-(t-r)\frac{d}{dt}u$ with a Jacobian–vector product, and samples with $x=\epsilon-u(\epsilon,0,1)$; consistency models learn the map to the data end, $X_{0,t}$, by enforcing agreement along trajectories; shortcut models condition on the step size and enforce that one double step equals two single steps.
 

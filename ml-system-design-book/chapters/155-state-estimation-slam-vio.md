@@ -1,6 +1,8 @@
 # State estimation, SLAM and visual–inertial odometry
 
-Robots, drones, headsets and phones must know where they are and how they are moving, in real time, from cameras, inertial measurement units (IMUs), and sometimes wheel encoders, GPS, lidar or radar. Roles in this area ask for strong grounding in probabilistic estimation (extended Kalman filters and factor graphs), visual–inertial odometry and multi-sensor fusion, the design and debugging of SLAM systems, multi-view geometry, camera models and calibration, optimised C++, and the ability to diagnose a real system from logged data. This chapter develops these topics from the Bayes filter upward, to the depth at which specialist interviews probe them: Lie-group calculus and the Jacobians built on it; the error-state, invariant, sigma-point and particle filters; IMU preintegration, the MSCKF, observability and consistency, and initialisation; factor-graph solvers and marginalisation; visual front ends and two-view geometry; calibration, time synchronisation, rolling shutter and continuous-time estimation; robust and certifiable estimation; lidar and multi-sensor odometry; maps; evaluation; and the learned and foundation-model systems of 2021–2026. Each computational claim is checked by a laboratory. It assumes the camera geometry of Chapter 51 (projection, epipolar geometry, triangulation, bundle adjustment), the linear algebra and optimisation of Chapters 1 and 5, and the sensor-timing material of Chapter 94; Chapter 156 covers the real-time C++ and GPU engineering such systems run on.
+A phone's gyroscope can tell that the phone turned between two images. It reports the turn quickly, but a small bias accumulates over time. An image can help correct that drift when it shows a familiar object. It also arrives later, and the estimator must apply it at the time the image was taken. These two observations illustrate the problems covered here. We have to decide what each sensor tells us, when it applies and how much to trust it.
+
+**Odometry** estimates how the device moves over time. **Visual–inertial odometry** combines camera observations with an inertial measurement unit (IMU), whose gyroscopes report angular velocity and whose accelerometers measure specific force. **Simultaneous localisation and mapping**, or SLAM, also maintains a map and can use observations of places revisited to correct the trajectory. The starting point in both cases is a filter that combines a prediction with a new measurement. We build that filter before introducing rotations, sensor calibration and the batch optimization problems that larger systems solve.
 
 ```python
 import math
@@ -10,21 +12,37 @@ rng = np.random.default_rng(155)
 
 ## Estimation as inference over a hidden state
 
-A **state** $x_t$ (position, orientation, velocity, sensor biases, perhaps landmark positions) evolves by a **motion model** $x_t=f(x_{t-1},u_t)+w_t$ driven by controls or inertial measurements $u_t$ and process noise $w_t$, and is observed through a **measurement model** $z_t=h(x_t)+v_t$ with measurement noise $v_t$. The **Bayes filter** maintains the posterior $p(x_t\mid z_{1:t},u_{1:t})$ by alternating prediction, $p(x_t\mid z_{1:t-1})=\int p(x_t\mid x_{t-1})p(x_{t-1}\mid z_{1:t-1})dx_{t-1}$, and update, $p(x_t\mid z_{1:t})\propto p(z_t\mid x_t)p(x_t\mid z_{1:t-1})$. Every estimator in this chapter is an approximation to this recursion or to its batch version, the posterior over the whole trajectory.
+A **state** $x_t$ holds the quantities we want at time $t$, such as position, velocity, orientation or sensor bias. An input $u_t$, such as an IMU reading, helps predict the new state from the old one. Write this as $x_t=f(x_{t-1},u_t)+w_t$, where $w_t$ models uncertainty in the transition. A measurement $z_t=h(x_t)+v_t$ reports some consequence of the state, with measurement error $v_t$. A GPS receiver might report position directly, while a camera might report where a feature lands in pixels.
+
+The **Bayes filter** keeps a probability distribution over the state. Suppose the previous distribution is $p(x_{t-1}\mid z_{1:t-1},u_{1:t-1})$. To predict the current distribution, take every possible previous state, propagate it through its conditional motion distribution, and average those possibilities against the previous probabilities:
+
+$$
+p(x_t\mid z_{1:t-1},u_{1:t}) =
+\int p(x_t\mid x_{t-1},u_t)\,
+     p(x_{t-1}\mid z_{1:t-1},u_{1:t-1})\,dx_{t-1}.
+$$
+
+Here we treat the controls as given, assume that the current state depends on the past through the previous state and current input, and assume each measurement's noise is conditionally independent of past data given its state. When $z_t$ arrives, multiply the predicted density by $p(z_t\mid x_t)$ and divide by its integral over $x_t$. The multiplier favours states that could reasonably have produced the new measurement. The divisor makes the probabilities sum to one. The Kalman filter computes this update exactly under a particular model. Other filters approximate it when the distributions or transformations make the integral hard to evaluate.
 
 ### The Kalman filter
 
-When $f$ and $h$ are linear, $x_t=Fx_{t-1}+w_t$ and $z_t=Hx_t+v_t$, with Gaussian noises of covariances $Q$ and $R$, the posterior stays Gaussian with mean $\hat x$ and covariance $P$, and the recursion is exact:
+The Kalman filter starts from a Gaussian state with mean $\hat x$ and covariance $P$. The **covariance** describes uncertainty along each state coordinate and how errors in different coordinates vary together. The matrices $F$ and $H$ specify linear motion and measurement models. Let the independent, zero-mean motion and measurement errors have covariances $Q$ and $R$. For this derivation the motion is $x_t=Fx_{t-1}+w_t$ and the measurement is $z_t=Hx_t+v_t$. A known motion input can also be added to the predicted mean.
+
+The motion model sends the previous mean to $\hat x^-=F\hat x$. Here a superscript minus means the prediction before the new measurement. The old uncertainty passes through the same linear map and the new noise contributes its own covariance, giving $P^-=FPF^\top+Q$. The innovation $\nu=z_t-H\hat x^-$ is the measurement minus the predicted measurement. It contains the state prediction error mapped through $H$, plus measurement noise. Those errors are independent, so
 
 $$
-\hat x^-=F\hat x,\qquad P^-=FPF^\top+Q,
+S=\operatorname{Cov}(\nu)=HP^-H^\top+R.
 $$
 
+The covariance between the state prediction error $e^-=x_t-\hat x^-$ and the innovation is $P^-H^\top$. For jointly Gaussian errors, subtracting $K\nu$ from $e^-$ with $K=P^-H^\top S^{-1}$ makes the remaining error uncorrelated with $\nu$, since $\operatorname{Cov}(e^--K\nu,\nu)=P^-H^\top-KS=0$. Joint normality then makes that remaining error independent of the observation. This is the conditional-mean update $\hat x=\hat x^-+K\nu$.
+
+For the revised covariance, expand the new error as $(I-KH)e^- - Kv_t$ and use independence again. This gives the Joseph form
+
 $$
-S=HP^-H^\top+R,\qquad K=P^-H^\top S^{-1},\qquad \hat x=\hat x^-+K(z-H\hat x^-),\qquad P=(I-KH)P^-.
+P=(I-KH)P^-(I-KH)^\top+KRK^\top.
 $$
 
-The **innovation** $z-H\hat x^-$ has covariance $S$; the gain $K$ weighs the measurement against the prediction by their uncertainties. In practice the update of $P$ is written in the Joseph form, $(I-KH)P^-(I-KH)^\top+KRK^\top$, which stays symmetric and positive definite under rounding.
+In exact arithmetic the expression simplifies to $(I-KH)P^-$ for the optimal gain: the two quadratic terms combine into $KSK^\top$ and one cross term cancels. In code the Joseph form is usually safer because both terms are explicitly positive semidefinite. Compute the gain by solving the corresponding linear system with $S$.
 
 **Consistency** is the property that the filter's reported covariance matches its actual errors. It is tested with the **normalised estimation error squared**, $\mathrm{NEES}=e^\top P^{-1}e$ with $e=x-\hat x$, which for a consistent filter follows a chi-square distribution whose mean is the state dimension. In simulation, where the true state is known, averaging NEES over Monte Carlo runs is the standard check; on real data, where it is not, the normalised innovation squared $\nu^\top S^{-1}\nu$ plays the same role. The laboratory runs a constant-velocity filter on a two-dimensional state: with the correct measurement noise the mean NEES is 1.92 (expected 2); if the filter assumes measurements are ten times more precise than they are, the mean NEES is 11.96, an overconfident filter whose covariance understates its errors, which in a real system causes it to reject good measurements and diverge; if it assumes them ten times noisier, NEES is 1.03, a conservative filter that wastes information.
 
@@ -55,7 +73,7 @@ $$
 J(x)=(x-\hat x^-)^\top(P^-)^{-1}(x-\hat x^-)+(z-Hx)^\top R^{-1}(z-Hx).
 $$
 
-Setting the gradient to zero gives the normal equations $\big((P^-)^{-1}+H^\top R^{-1}H\big)\hat x=(P^-)^{-1}\hat x^-+H^\top R^{-1}z$, and the posterior covariance is the inverse of the Hessian, $P=\big((P^-)^{-1}+H^\top R^{-1}H\big)^{-1}$. The matrix inversion lemma, $(A+UCV)^{-1}=A^{-1}-A^{-1}U(C^{-1}+VA^{-1}U)^{-1}VA^{-1}$, turns this into $P=P^--P^-H^\top S^{-1}HP^-=(I-KH)P^-$ with $K=P^-H^\top S^{-1}$, the covariance-form update given above. Three consequences follow. First, for a nonlinear $h$ the EKF update is one Gauss–Newton step on $J$ from the prior mean; the **iterated EKF** keeps iterating Gauss–Newton on the same cost, relinearising $h$ at the new estimate (Bell and Cathey, 1993), and is therefore exactly maximum a posteriori estimation with a Gaussian prior. Second, the **information form** stores $\Lambda=P^{-1}$ and $\eta=\Lambda\hat x$; an update adds $H^\top R^{-1}H$ and $H^\top R^{-1}z$, which is cheap when the state is large and each measurement touches few variables, while prediction becomes expensive because it requires inverting. Factor graphs are the batch version of the information form. Third, **square-root** filters propagate a factor $L$ with $P=LL^\top$ (or $\Lambda=L^\top L$) through orthogonal QR updates; the condition number of $L$ is the square root of that of $P$, so they lose half as many digits, which matters in single precision on embedded processors and for states mixing metres with micro-radians per second.
+Setting the gradient to zero gives the normal equations $\big((P^-)^{-1}+H^\top R^{-1}H\big)\hat x=(P^-)^{-1}\hat x^-+H^\top R^{-1}z$, and the posterior covariance is the inverse Hessian of $J(x)/2$, $P=\big((P^-)^{-1}+H^\top R^{-1}H\big)^{-1}$. The matrix inversion lemma, $(A+UCV)^{-1}=A^{-1}-A^{-1}U(C^{-1}+VA^{-1}U)^{-1}VA^{-1}$, turns this into $P=P^--P^-H^\top S^{-1}HP^-=(I-KH)P^-$ with $K=P^-H^\top S^{-1}$, the covariance-form update given above. Three consequences follow. First, for a nonlinear $h$ the EKF update is one Gauss–Newton step on $J$ from the prior mean; the **iterated EKF** keeps iterating Gauss–Newton on the same cost, relinearising $h$ at the new estimate (Bell and Cathey, 1993), and seeks a local maximum of the posterior density under the Gaussian prior. Second, the **information form** stores $\Lambda=P^{-1}$ and $\eta=\Lambda\hat x$; an update adds $H^\top R^{-1}H$ and $H^\top R^{-1}z$, which is cheap when the state is large and each measurement touches few variables, while prediction becomes expensive because it requires inverting. Factor graphs are the batch version of the information form. Third, **square-root** filters propagate a factor $L$ with $P=LL^\top$ (or $\Lambda=L^\top L$) through orthogonal QR updates; the condition number of $L$ is the square root of that of $P$, so they lose half as many digits, which matters in single precision on embedded processors and for states mixing metres with micro-radians per second.
 
 **Tuning $Q$ and $R$** is part of the job and interviewers ask how it is done rather than whether. $Q$ is set from the sensor's noise densities (from Allan variance, next section) and inflated for unmodelled effects such as vibration, scale-factor error and discretisation. $R$ comes from the measurement process: for a feature measurement, the pixel noise of the detector or tracker (often 0.5 to 1.5 pixels), inflated for model errors such as rolling shutter. They are then checked on data with the consistency tests below. Since the innovation covariance should equal $S$, a filter can estimate $R$ or $Q$ online by matching the sample covariance of recent innovations to $S$ (covariance matching), and offline the autocovariance least-squares method (Odelson, Rajamani and Rawlings, 2006) solves for $Q$ and $R$ from the innovations' autocorrelations. Adaptive schemes need care: an outlier interpreted as a noise increase makes the filter ignore the next good measurements. Finally, the filter estimates $x_t$ from data up to $t$; the **Rauch–Tung–Striebel smoother** runs a backward pass, $\hat x_{t\mid T}=\hat x_t+C_t(\hat x_{t+1\mid T}-\hat x^-_{t+1})$ with $C_t=P_tF^\top(P^-_{t+1})^{-1}$, and gives the estimate given all data, which is what offline ground-truth pipelines and calibration use.
 
@@ -69,7 +87,7 @@ $$
 \exp([\phi]_\times)=I+\frac{\sin\theta}{\theta}[\phi]_\times+\frac{1-\cos\theta}{\theta^2}[\phi]_\times^2,
 $$
 
-a rotation by angle $\theta$ about the axis $\phi/\theta$. Its inverse, the logarithm, is $\theta=\arccos\big((\mathrm{tr}R-1)/2\big)$ and $\phi=\frac{\theta}{2\sin\theta}(R-R^\top)^\vee$. Both formulas need care numerically: near $\theta=0$ the coefficients are replaced by their Taylor series ($1-\theta^2/6$ and so on), and near $\theta=\pi$ the factor $1/\sin\theta$ blows up while $R-R^\top$ vanishes, so the axis is taken instead from the symmetric part, the column of $(R+I)/2$ with the largest diagonal entry. Quaternions represent the same group with four numbers and a double cover ($q$ and $-q$ are the same rotation); they are cheap to compose and renormalise and are the usual storage format, while rotation matrices are convenient for derivations.
+a rotation by angle $\theta$ about the axis $\phi/\theta$. Its inverse, the logarithm, is $\theta=\arccos\big((\mathrm{tr}R-1)/2\big)$ and $\phi=\frac{\theta}{2\sin\theta}(R-R^\top)^\vee$. Both formulas need care numerically: near $\theta=0$ the coefficients are replaced by their Taylor series ($1-\theta^2/6$ and so on), and near $\theta=\pi$ the factor $1/\sin\theta$ blows up while $R-R^\top$ vanishes, so the axis is recovered from the symmetric part of $R$, as derived below. The implementation uses $\operatorname{atan2}$ of the sine magnitude and the cosine from the trace to recover the principal angle. Quaternions represent the same group with four numbers and a double cover ($q$ and $-q$ are the same rotation); they are cheap to compose and renormalise and are the usual storage format, while rotation matrices are convenient for derivations.
 
 **Perturbations and Jacobians.** An estimator represents uncertainty in orientation by a small vector $\delta\theta$ in the tangent space, and the convention must be fixed. A **right** (local, body-frame) perturbation is $R=\hat R\exp([\delta\theta]_\times)$; a **left** (global, world-frame) perturbation is $R=\exp([\delta\theta]_\times)\hat R$. The two are related by the **adjoint**: $\hat R\exp([\delta\theta]_\times)=\exp([\hat R\delta\theta]_\times)\hat R$, because $R[\phi]_\times R^\top=[R\phi]_\times$, so a covariance in one convention is $\Sigma_\text{left}=\hat R\,\Sigma_\text{right}\hat R^\top$ in the other. The exponential map does not turn sums into products, $\exp(\phi+\delta\phi)\neq\exp(\phi)\exp(\delta\phi)$; to first order,
 
@@ -107,13 +125,27 @@ def so3_exp(w):
     if th < 1e-8: return np.eye(3) + W + W @ W / 2
     return np.eye(3) + math.sin(th) / th * W + (1 - math.cos(th)) / th ** 2 * W @ W
 def so3_log(R):
-    c = np.clip((np.trace(R) - 1) / 2, -1, 1); th = math.acos(c)
-    if th < 1e-8: return vee(R - R.T) / 2
-    if math.pi - th < 1e-6:                                 # near pi: axis from the symmetric part
-        B = (R + np.eye(3)) / 2; i = np.argmax(np.diag(B)); a = B[:, i] / math.sqrt(B[i, i])
-        s = a @ vee(R - R.T)
-        return th * a * (np.sign(s) if abs(s) > 1e-12 else 1.0)
-    return th / (2 * math.sin(th)) * vee(R - R.T)
+    cosine = np.clip((np.trace(R) - 1) / 2, -1, 1)
+    skew_axis = vee(R - R.T) / 2
+    sine = np.linalg.norm(skew_axis)
+    angle = math.atan2(sine, cosine)
+    if angle < 1e-8:
+        return skew_axis
+    if math.pi - angle < 1e-6:
+        axis_outer = ((R + R.T) / 2 - cosine * np.eye(3)) / (1 - cosine)
+        index = np.argmax(np.diag(axis_outer))
+        axis = axis_outer[:, index]
+        axis = axis / np.linalg.norm(axis)
+        if axis @ skew_axis < 0:
+            axis = -axis
+        return angle * axis
+    return (angle / sine) * skew_axis
+
+test_axis = np.array([1.0, -2.0, 3.0]) / math.sqrt(14)
+for test_offset in (0.0, 1e-9, 1e-7, 9e-7, 1.1e-6):
+    test_R = so3_exp((math.pi - test_offset) * test_axis)
+    assert np.allclose(so3_exp(so3_log(test_R)), test_R, atol=1e-9, rtol=0.0)
+
 def Jr(w):
     th = np.linalg.norm(w); W = hat(w)
     if th < 1e-8: return np.eye(3) - W / 2
@@ -185,7 +217,31 @@ print("after 60 s: accel-bias drift %.1f m (formula %.1f), gyro-bias drift %.2f 
       % (pa, 0.5 * ba * t_end ** 2, pg, g * bg * t_end ** 3 / 6))
 ```
 
-**From a datasheet to $Q$.** Allan variance $\sigma^2(\tau)$ is half the mean squared difference between consecutive averages of the signal over windows of length $\tau$. On a log–log plot, white rate noise gives a slope of $-\tfrac12$, and its value at $\tau=1$ s is the noise density $\sigma_g$ (gyroscope, rad/s/$\sqrt{\text{Hz}}$, often quoted as angle random walk in deg/$\sqrt{\text{h}}$, where 1 deg/$\sqrt{\text{h}}$ $=2.9\times10^{-4}$ rad/s/$\sqrt{\text{Hz}}$) or $\sigma_a$ (accelerometer, m/s²/$\sqrt{\text{Hz}}$, or velocity random walk). A slope of $+\tfrac12$ is the bias random walk, with density $\sigma_{bg}$ or $\sigma_{ba}$, and the flat minimum between them is the bias instability, which is not a Markov process and is approximated by the random walk. Two conversions are needed and often confused. A discrete IMU sample at period $\Delta t$ has white-noise standard deviation $\sigma_g/\sqrt{\Delta t}$; over one step, the angle error variance it adds is $(\sigma_g/\sqrt{\Delta t})^2\Delta t^2=\sigma_g^2\Delta t$, so the discrete process noise is the density squared times the step, whatever the sampling rate. A bias random walk adds $\sigma_{bg}^2\Delta t$ to the bias variance per step. Datasheet values are measured on a still sensor at constant temperature, so filters inflate them, typically by factors of 2 to 10, to cover vibration, temperature changes and scale-factor errors.
+**From a datasheet to $Q$.** Allan variance $\sigma^2(\tau)$ is half the mean squared difference between consecutive averages of the signal over windows of length $\tau$. On a log–log plot of **Allan deviation** $\sigma(\tau)$, the square root of the Allan variance, white rate noise gives a slope of $-\tfrac12$, and its value at $\tau=1$ s is the noise density $\sigma_g$ (gyroscope, rad/s/$\sqrt{\text{Hz}}$, often quoted as angle random walk in deg/$\sqrt{\text{h}}$, where 1 deg/$\sqrt{\text{h}}$ $=2.9\times10^{-4}$ rad/s/$\sqrt{\text{Hz}}$) or $\sigma_a$ (accelerometer, m/s²/$\sqrt{\text{Hz}}$, or velocity random walk). A slope of $+\tfrac12$ is the bias random walk, with density $\sigma_{bg}$ or $\sigma_{ba}$, and the flat minimum between them is the bias instability, which is not a Markov process and is approximated by the random walk. Two conversions are needed and often confused. A discrete IMU sample at period $\Delta t$ has white-noise standard deviation $\sigma_g/\sqrt{\Delta t}$; over one step, the angle error variance it adds is $(\sigma_g/\sqrt{\Delta t})^2\Delta t^2=\sigma_g^2\Delta t$, so the discrete process noise is the density squared times the step, whatever the sampling rate. A bias random walk adds $\sigma_{bg}^2\Delta t$ to the bias variance per step. Datasheet values are measured on a still sensor at constant temperature, so filters inflate them, typically by factors of 2 to 10, to cover vibration, temperature changes and scale-factor errors.
+
+### Why the rotation logarithm changes near a half turn
+
+For a rotation of angle $\theta$ about a unit axis $a$, the skew part of its matrix gives $\sin\theta\,a$. At $\theta=\pi$, this is zero even though the rotation is far from the identity. Near a half turn, dividing it by $\sin\theta$ amplifies small errors. The symmetric part still carries the axis. Rodrigues' formula gives $(R+R^\top)/2=\cos\theta\,I+(1-\cos\theta)aa^\top$. Subtract the known identity term and divide by $1-\cos\theta$ to recover the outer product $aa^\top$. Its longest column is a nonzero multiple of the axis. Normalize that column, and use the sign of the skew part to choose the direction when it can distinguish the two signs. Exactly at $\pi$, either sign yields the same rotation, so check the round trip in matrix space rather than requiring identical axis vectors.
+
+### Apply a late camera measurement at its capture time
+
+A device rotates in a plane. At time zero its estimated heading is zero and its heading error variance is $0.04$ rad$^2$. The gyro reports a constant $0.2$ rad/s and the estimator adds $0.01$ rad$^2$ of process variance per second. A camera measurement of $0.10$ rad with variance $0.007$ rad$^2$ was captured at 0.3 s. It reaches the estimator at 0.5 s. Assume the angle remains in a single unwrapped local coordinate, the gyro rate is used as a known input, and the camera noise is independent. Find the corrected heading at 0.5 s.
+
+**Worked answer.** At capture time the gyro prediction is $0.2(0.3)=0.06$ rad. Its variance is $0.04+0.01(0.3)=0.043$ rad$^2$. The innovation is $0.10-0.06=0.04$ rad, and $H=1$ because the camera observes heading directly in this model. The scalar gain is $0.043/(0.043+0.007)=0.86$. Correct the heading at 0.3 s to $0.06+0.86(0.04)=0.0944$ rad and its variance to $(1-0.86)0.043=0.00602$ rad$^2$. Propagating the remaining 0.2 s gives $0.0944+0.2(0.2)=0.1344$ rad and variance $0.00602+0.01(0.2)=0.00802$ rad$^2$.
+
+Applying the measurement at arrival instead would compare it with a prediction of $0.10$ rad. The resulting innovation would be zero, so the estimate would miss the correction even as the filter shrinks its uncertainty. A system can address delays by retaining recent states and inputs long enough to make the correction and replay later updates. In this example the direct heading measurement makes heading observable. A real device with only relative landmarks may have no absolute heading reference and cannot claim this kind of correction without additional information.
+
+```python
+prediction = 0.2 * 0.3
+predicted_variance = 0.04 + 0.01 * 0.3
+gain = predicted_variance / (predicted_variance + 0.007)
+corrected = prediction + gain * (0.10 - prediction)
+variance = (1 - gain) * predicted_variance
+remaining_time = 0.5 - 0.3
+assert math.isclose(corrected + 0.2 * remaining_time, 0.1344)
+assert math.isclose(variance + 0.01 * remaining_time, 0.00802)
+assert math.isclose(0.10 - 0.2 * 0.5, 0.0, abs_tol=1e-12)
+```
 
 ## The error-state Kalman filter for inertial navigation
 

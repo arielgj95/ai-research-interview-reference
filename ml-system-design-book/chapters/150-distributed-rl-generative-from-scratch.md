@@ -1,6 +1,10 @@
 # Distributed training, reinforcement learning and generative models from scratch
 
-The last group of implementation questions concerns systems and algorithms that are usually used through libraries but are asked about from first principles: why data-parallel training computes the same gradient as one large batch, how tensor parallelism splits a multilayer perceptron with a single all-reduce, how much of a pipeline is idle, how much memory each ZeRO stage saves, what compressing gradients or communicating rarely does to convergence, how stale gradients limit the learning rate, how Q-learning and REINFORCE are written and why they converge, how a diffusion model is trained, sampled and guided, why GAN training oscillates, and how a Gibbs sampler works. Chapter 41 implements ring all-reduce and ZeRO-style sharding, Chapter 42 the tensor-parallel backward pass and the vocabulary-parallel loss, Chapter 27 policy iteration and generalised advantage estimation, Chapter 28 DQN, Chapter 29 PPO on CartPole, Chapters 35 and 36 the PPO, DPO and GRPO losses, Chapter 24 DDIM sampling and flow matching, and Chapter 23 the theory of GANs; this chapter supplies the remaining pieces with the derivations an implementation round asks for, each tested against an exact reference or a derived formula, and every number quoted in the text was printed by the laboratories.
+Start with a training step small enough to check on one device. What should happen when you split its examples, its layers, or even one matrix across several devices? The answers depend on which results can be added together, which have to be shared, and when each device needs them. These details explain both why a parallel implementation can change the update and why an implementation that gives the right update can still be slow.
+
+The second half uses the same approach on learning from experience and generating samples. We will turn a recorded transition into a Q-learning update, calculate a policy gradient on a two-step task, and follow the noise in a diffusion model from the first forward step to the reverse sampler. The examples also show what can go wrong with stale gradients, simultaneous updates in a GAN, and sampling variables one at a time.
+
+Run the Python blocks in order. The first block sets the random seeds and imports NumPy and PyTorch. Where an example trains a model, compare the result with the property checked by the assertions, since floating-point operations can differ between environments.
 
 ```python
 import math
@@ -11,7 +15,19 @@ torch.manual_seed(150); rng = np.random.default_rng(150)
 
 ## Data parallelism and gradient accumulation
 
-With $P$ workers each holding a shard of $B/P$ examples, every worker computes the gradient of the mean loss over its shard, and an all-reduce averages the $P$ gradients. Because the gradient of a mean is the mean of the gradients, the result equals the gradient of the full batch of $B$ examples, so data-parallel SGD is mathematically the same algorithm as single-device SGD with batch $B$ (up to floating-point summation order). **Gradient accumulation** applies the same identity in time: run $k$ micro-batches, add their gradients, and step once. Two details break the equivalence and are classic interview questions. First, with variable-length sequences, averaging per-worker *mean token losses* weights tokens unequally when workers have different numbers of tokens; the correct global mean divides the summed token losses by the global token count, which needs the counts to be all-reduced too. Second, batch normalisation computes statistics per worker unless synchronised, so data-parallel batch-norm models differ from large-batch training.
+In **data parallelism**, each worker keeps a copy of the model at the same parameters and receives a different slice of the data. A **gradient** is the derivative of the loss with respect to the parameters. A collective operation called an **all-reduce** combines a tensor across workers and gives the result back to every worker. If it sums the tensors, each worker can divide the result by the worker count to obtain their mean.
+
+Let $P$ be the number of workers, $B$ the total number of training examples in a step, and $g_j$ the gradient for example $j$ at the current parameters. Suppose worker $i$ holds the examples in $S_i$, exactly $B/P$ of them. Its local mean gradient is $g^{(i)}=(P/B)\sum_{j\in S_i}g_j$. Adding these local means and dividing by $P$ gives
+
+$$
+\frac{1}{P}\sum_{i=1}^{P}g^{(i)}
+=\frac{1}{P}\sum_{i=1}^{P}\frac{P}{B}\sum_{j\in S_i}g_j
+=\frac{1}{B}\sum_{j=1}^{B}g_j.
+$$
+
+Each example contributes once, with weight $1/B$. **Gradient accumulation** splits the same computation across time. Divide a batch into smaller pieces called *micro-batches*, accumulate their gradient sums, divide by the total number of examples, and update the parameters once after all pieces have been processed. Taking an optimiser step between pieces changes the point at which the later gradients are evaluated.
+
+For a loss defined per valid token, count valid tokens instead of sequences. If worker $i$ has $n_i$ valid tokens, its local token mean must get weight $n_i/\sum_j n_j$. An unweighted average gives a worker with 3 valid tokens the same influence as one with 200. This equivalence also assumes that the loss for an example is computed the same way after splitting. Batch normalisation, for instance, uses statistics from the examples processed together. Computing those statistics independently on each worker can change the loss and gradient even if the final averaging is correct.
 
 ```python
 X = rng.normal(size=(64, 5)); y = rng.normal(size=64); w = rng.normal(size=5)
@@ -30,7 +46,7 @@ print("data parallel ok; naive per-worker averaging error %.4f" % abs(naive - tr
 
 ### Testing data-parallel code without a cluster
 
-Most bugs in data-parallel code can be found on one machine, by simulating the ranks in one process and comparing with the single-process computation on the same data, because the identity "mean of shard means equals the global mean" (with equal shards, or with token counts reduced as above) must hold exactly in real arithmetic. Two classes of discrepancy remain, and a test must tell them apart. The first is a semantic bug, which shows up as a difference far above rounding. The classic one is clipping before the reduction: global-norm clipping is defined on the norm of the *global* gradient, but clipping each rank's local gradient and then averaging gives a different vector, with a different norm and direction, whenever any local norm exceeds the threshold. Since local gradients are noisier than their average, their norms are larger, so clipping before the reduction clips far more often than intended. In the laboratory, eight simulated ranks clipping at norm 1 before the all-reduce produce an update of norm 0.818 instead of 1.000, with cosine 0.9988 to the correct direction, while reducing first and then clipping reproduces the single-process result exactly.
+Most bugs in data-parallel code can be found on one machine, by simulating the ranks in one process and comparing with the single-process computation on the same data, because the identity "mean of shard means equals the global mean" (with equal shards, or with token counts reduced as above) must hold exactly in real arithmetic. Two classes of discrepancy remain, and a test must tell them apart. The first is a semantic bug, which shows up as a difference far above rounding. The classic one is clipping before the reduction: global-norm clipping is defined on the norm of the *global* gradient, but clipping each rank's local gradient and then averaging can produce a different vector once local clipping changes any rank contribution. Since local gradients are noisier than their average, their norms are larger, so clipping before the reduction clips far more often than intended. In the laboratory, eight simulated ranks clipping at norm 1 before the all-reduce produce an update of norm 0.818 instead of 1.000, with cosine 0.9988 to the correct direction, while reducing first and then clipping reproduces the single-process result exactly.
 
 The second class is floating-point non-associativity. Summation in a different order gives a different rounding, so a reduction over a different number of ranks, a different ring order or a different bucketing changes the last bits, and in float32 the change is about $10^{-7}$ relative per sum. In the laboratory the float32 sum of a million standard normal values is 839.985413, 839.985229, 839.985535 and 839.985291 when computed in 1, 2, 8 and 64 shards, against 839.985484 in float64. Such differences are not bugs, but they can grow through training, which is why bitwise reproducibility across different parallel layouts is not a reasonable test; reproducibility with a fixed layout and deterministic kernels is. Tests therefore compare with tolerances set from the precision and the number of summed terms, and they compare semantics (the gradient of a known loss, the parameters after one step) rather than loss curves over thousands of steps.
 
@@ -40,7 +56,16 @@ dt_r = np.random.default_rng(1501)
 dt_X = dt_r.normal(size=(256, 20)); dt_y = dt_r.normal(size=256); dt_w = dt_r.normal(size=20) * 3
 dt_grad = lambda Xs, ys: Xs.T @ (Xs @ dt_w - ys) / len(ys)
 dt_shards = np.array_split(np.arange(256), 8)
-def dt_clip(g, c): n = np.linalg.norm(g); return g * min(1.0, c / n)
+def dt_clip(g, c):
+    if c < 0:
+        raise ValueError("the clip threshold must be nonnegative")
+    norm = np.linalg.norm(g)
+    if norm <= c:
+        return g
+    return g * (c / norm)
+
+with np.errstate(divide="raise", invalid="raise"):
+    assert np.array_equal(dt_clip(np.zeros(3), 0.0), np.zeros(3))
 dt_global = dt_clip(np.mean([dt_grad(dt_X[s], dt_y[s]) for s in dt_shards], 0), 1.0)          # reduce, then clip
 dt_local = np.mean([dt_clip(dt_grad(dt_X[s], dt_y[s]), 1.0) for s in dt_shards], 0)           # clip, then reduce (bug)
 dt_single = dt_clip(dt_grad(dt_X, dt_y), 1.0)
@@ -54,9 +79,25 @@ print("clip after reduction equals single-process clipping; clip before reductio
       % (np.linalg.norm(dt_local), np.linalg.norm(dt_single), dt_cos, ", ".join("%.6f" % v for v in dt_sums.values()), dt_exact))
 ```
 
+### Practice when one rank has fewer training tokens
+
+Rank A has three valid tokens whose scalar gradient contributions are $2,2,2$. Rank B has one token whose contribution is $-2$. Averaging the rank means gives $(2-2)/2=0$. The token mean is $(2+2+2-2)/4=1$. Sum the contributions across ranks and divide by the global valid-token count. Masked padding contributes neither a gradient nor a token to the denominator. If a data-parallel library averages rank gradients, scale each rank's summed loss by the number of ranks divided by the global token count before backpropagation. Then the library's average recovers the intended global mean. If the count is zero, all ranks should agree to skip the update.
+
 ## Tensor parallelism
 
-A Transformer's MLP computes $Y=\mathrm{GELU}(XA)B$. Megatron-style tensor parallelism splits $A$ **by columns** across $P$ devices, $A=[A_1,\dots,A_P]$, so each device computes $\mathrm{GELU}(XA_i)$ independently (the element-wise non-linearity does not mix columns), and splits $B$ **by rows**, $B=[B_1;\dots;B_P]$, so that $Y=\sum_i\mathrm{GELU}(XA_i)B_i$: each device produces a partial sum and one all-reduce adds them. Splitting $A$ by rows instead would require a synchronisation before the non-linearity, because $\mathrm{GELU}(\sum_iX_iA_i)\ne\sum_i\mathrm{GELU}(X_iA_i)$. Attention is split by heads in the same pattern: query, key and value projections by columns (each device owns whole heads) and the output projection by rows, so a Transformer layer needs two all-reduces in the forward pass and two in the backward pass. Because these collectives sit on the critical path of every layer, tensor parallelism is kept within a node with fast interconnect (NVLink), and its degree is typically at most 8 (Chapter 42).
+**Tensor parallelism** splits the arrays of a layer across devices. Consider a feed-forward block with two weight matrices, $A$ and $B$. Each row of $X$ is an input vector. The product $XA$ expands the input into hidden features, the activation function $\mathrm{GELU}$ transforms each entry independently, and $B$ maps the result back to the output: $Y=\mathrm{GELU}(XA)B$.
+
+Give device $i$ a block $A_i$ of columns of $A$ and the matching block $B_i$ of rows of $B$. The hidden output on that device is $H_i=\mathrm{GELU}(XA_i)$. The device can compute it using its local $A_i$ and a copy of $X$ because the activation acts on one number at a time. The multiplication by $B$ then splits by the same hidden features:
+
+$$
+Y=[H_1\ \cdots\ H_P]
+\begin{bmatrix}B_1\\ \vdots\\ B_P\end{bmatrix}
+=\sum_{i=1}^{P}H_iB_i.
+$$
+
+Every device computes one output contribution, and one all-reduce sums them. If you split the other way, by rows of $A$ and matching columns of $X$, each device instead computes a *partial contribution to every hidden feature*. Those contributions must be summed before applying GELU, since GELU of a sum generally differs from the sum of the separately activated terms.
+
+Attention can use the same pattern when query, key and value projections are split into whole attention heads and the output projection is split by rows. In this layout, a Transformer block needs one output sum for attention and one for the feed-forward block. The backward pass also needs two sums. These operations lie on the critical path of each layer, so tensor-parallel groups are often placed within one node on a fast interconnect.
 
 ```python
 def gelu(x): return 0.5 * x * (1 + np.tanh(math.sqrt(2 / math.pi) * (x + 0.044715 * x ** 3)))
@@ -70,7 +111,18 @@ assert not np.allclose(sum(gelu(Xc[i] @ Ar[i]) for i in range(P)) @ Bm, Y) # spl
 print("tensor parallel MLP ok with one all-reduce of", Y.size, "values per layer")
 ```
 
-**The backward pass.** The forward split needs one all-reduce, after the row-parallel product. In the backward pass the weight gradients are local: device $i$ computes $\partial L/\partial B_i=H_i^\top G$ and $\partial L/\partial A_i=X^\top\big((GB_i^\top)\odot\mathrm{GELU}'(XA_i)\big)$ from its own activations and the replicated output gradient $G$. The input $X$, however, is used by every device, so its gradient is the sum of the devices' partial gradients, $\partial L/\partial X=\sum_i\big((GB_i^\top)\odot\mathrm{GELU}'(XA_i)\big)A_i^\top$, which needs one all-reduce in the backward pass. Megatron-LM expresses this with two conjugate operators: $f$, the identity in the forward pass and an all-reduce in the backward pass, placed before the column-parallel layer, and $g$, an all-reduce in the forward pass and the identity in the backward pass, placed after the row-parallel layer (Chapter 42 derives the sequence-parallel variant, which replaces each all-reduce by a reduce-scatter and an all-gather). The laboratory computes the shard-local gradients by hand and checks against autograd on the unsplit layer that the weight gradients are exactly the shards of the full gradients and that the input gradient is the sum, and not any single device's part.
+**The backward pass.** Let $L$ be the scalar loss and $G=\partial L/\partial Y$ the gradient arriving from the rest of the model. In the previous expression for $Y$, each $H_iB_i$ is added to the output, so the gradient reaching each partial output is the same $G$. On device $i$, first differentiate its output product with respect to $B_i$ and $H_i$. Then multiply the gradient of $H_i$ entry by entry by the derivative of GELU. If $Z_i=XA_i$ and $D_i=\partial L/\partial Z_i$, these steps give
+
+$$
+\frac{\partial L}{\partial B_i}=H_i^\top G,
+\qquad
+\frac{\partial L}{\partial H_i}=G B_i^\top,
+\qquad D_i=(G B_i^\top)\odot\mathrm{GELU}'(Z_i).
+$$
+
+The symbol $\odot$ means element-wise multiplication. Differentiating $Z_i=XA_i$ now gives the local weight gradient $X^\top D_i$ and a partial input gradient $D_iA_i^\top$. Each weight block belongs to one device, so its gradient is already complete. All of the devices used $X$, so its full gradient is $\sum_i D_iA_i^\top$ and needs one all-reduce. The code checks both claims against PyTorch's automatic differentiation on the unsplit block.
+
+The Megatron-LM description places two operators around the split block. The operator before the column split copies the input through on the forward pass and sums its gradient on the backward pass. The operator after the row split sums the partial outputs on the forward pass and passes the gradient through on the backward pass. The sequence-parallel variant replaces each all-reduce by an operation that sums then shards the result (reduce-scatter) and an operation that assembles the shards again (all-gather).
 
 ```python
 # The backward pass of the tensor-parallel MLP needs one all-reduce of the input gradient.
@@ -94,7 +146,16 @@ print("tensor-parallel backward: weight gradients are local shards; input gradie
 
 ## Pipeline parallelism: bubbles and memory
 
-Pipeline parallelism places consecutive groups of layers on $p$ devices and splits each batch into $m$ micro-batches. In the **GPipe** schedule, all forward passes run first and then all backward passes; each device is idle while the pipeline fills and drains, and the idle fraction (the bubble) is $\frac{p-1}{m+p-1}$, so $m$ must be much larger than $p$. GPipe also keeps the activations of all $m$ micro-batches until their backward passes. The **1F1B** schedule alternates one forward and one backward pass per device after a warm-up, which has the same bubble but limits the micro-batches in flight on the first stage to $p$, reducing activation memory from $m$ to $p$ micro-batches. Interleaved schedules assign several non-consecutive layer chunks to each device, which divides the bubble by the number of chunks at the cost of more communication. The laboratory simulates both schedules with unit forward time and double backward time and checks the bubble formula and the in-flight counts.
+**Pipeline parallelism** gives each device a consecutive group of layers, called a stage, and sends micro-batches through the stages in order. Suppose there are $p$ stages and $m$ micro-batches, every stage takes time $t_f$ for a forward pass and $t_b$ for a backward pass, and transfers take negligible time.
+
+In the **GPipe** schedule, all forward passes finish before the backward phase. The $m$ micro-batches take $m+p-1$ forward slots. The first micro-batch needs $p$ slots to finish, and one more micro-batch finishes in each of the next $m-1$ slots. The backward phase follows the same count in reverse. The total time is $(m+p-1)(t_f+t_b)$. Each stage spends only $m(t_f+t_b)$ computing, so its idle fraction, or *pipeline bubble*, is
+
+$$
+\frac{(m+p-1)(t_f+t_b)-m(t_f+t_b)}{(m+p-1)(t_f+t_b)}
+=\frac{p-1}{m+p-1}.
+$$
+
+The **1F1B** schedule starts alternating backward and forward passes after filling the pipeline. Under the same assumptions, it has the same idle fraction but can release each micro-batch's saved activations when its backward pass finishes. GPipe has to save all $m$ sets of activations on the first stage. The first stage of 1F1B holds at most $\min(m,p)$ sets. These counts describe the saved activations; parameters and optimiser buffers take memory of their own. The simulation tests the timing and activation counts with a backward pass that takes twice as long as a forward pass.
 
 ```python
 def simulate(p, m, schedule):
@@ -149,7 +210,18 @@ The bubble of GPipe and 1F1B, $(p-1)$ forward–backward slots out of $m+p-1$, c
 
 ## Memory of data-parallel, ZeRO and FSDP training
 
-Mixed-precision Adam training stores, per parameter, 2 bytes of BF16 weights, 2 bytes of BF16 gradients, and 12 bytes of FP32 optimiser state (master weights, first and second moments): 16 bytes in total, before activations. A 7-billion-parameter model therefore needs 112 GB of model state on each data-parallel replica, more than one 80 GB accelerator. ZeRO shards these states across the $N$ data-parallel workers: **stage 1** shards the optimiser states ($2+2+12/N$ bytes per parameter per worker), **stage 2** also the gradients ($2+14/N$), and **stage 3** also the weights ($16/N$), which is what FSDP implements. Stage 3 gathers each layer's weights just before using it (an all-gather) and frees them afterwards; its communication volume is about 1.5 times that of plain data parallelism (an all-gather in the forward pass, another in the backward pass and a reduce-scatter of gradients), which overlap with computation when layers are large (Chapter 41).
+First separate persistent model state from tensors created temporarily in a training step. For each parameter, the mixed-precision Adam setup used here stores a 2-byte BF16 weight, a 2-byte BF16 gradient, a 4-byte FP32 master weight used for the update, and two 4-byte FP32 running moments. That is $2+2+4+4+4=16$ bytes per parameter. A 7-billion-parameter model therefore needs $7\times10^9\times16=112\times10^9$ bytes, or 112 GB, on each full replica before counting saved activations. Here 1 GB means $10^9$ bytes and the byte counts assume BF16 gradient storage.
+
+**ZeRO** cuts the amount of model state kept by each replica by *sharding* it, giving each of $N$ workers one $1/N$ share of the chosen state. The stages are cumulative.
+
+| Stage | What each worker shards | Bytes per parameter on one worker |
+| --- | --- | --- |
+| 0 | None | $2+2+12=16$ |
+| 1 | Optimiser state, including the master weights | $2+2+12/N$ |
+| 2 | Optimiser state and gradients | $2+14/N$ |
+| 3 | Optimiser state, gradients and weights | $16/N$ |
+
+A fully sharded arrangement such as FSDP assembles a layer's weights from the workers before using it. In a configuration that reshards those weights after the forward pass, it gathers them again for the backward pass and reduces and shards the resulting gradients. With the same sizes and dtypes for weights and gradients, each of these three collective operations moves the same number of bytes per worker as one half of a ring all-reduce. That gives the rough $3/2$ communication-volume ratio to one data-parallel all-reduce. Peak device memory also includes the layer being gathered, any prefetched layer, activations and other buffers.
 
 ```python
 def zero_bytes_per_param(stage, N):
@@ -309,7 +381,16 @@ print("largest stable eta*h for delay tau: " + ", ".join("%d: %.4f (formula %.4f
 
 ## Q-learning and SARSA
 
-**Q-learning** learns the optimal action-value function from experience with the update $Q(s,a)\leftarrow Q(s,a)+\alpha\big(r+\gamma\max_{a'}Q(s',a')-Q(s,a)\big)$. It is off-policy: the target uses the greedy action whatever the behaviour policy did, so with enough exploration of every state–action pair and suitably decreasing step sizes it converges to $Q^*$. **SARSA** uses the action actually taken next, $r+\gamma Q(s',a')$, and so learns the value of the behaviour policy (on-policy). On the classic cliff-walking grid, with $\varepsilon$-greedy exploration, Q-learning learns the optimal path along the cliff edge but its exploring behaviour sometimes falls off, while SARSA learns a safer path away from the edge that is better *under exploration*. The test checks Q-learning's greedy values against value iteration and the classic difference in the learned paths.
+Read a training transition as $(s,a,r,s')$: take action $a$ in state $s$, receive reward $r$, and arrive in state $s'$. The table entry $Q(s,a)$ estimates the cumulative future reward when starting with that action. The discount $\gamma$ controls how much the next step counts, and the learning rate $\alpha$ controls how far the current estimate moves toward its target.
+
+Both methods make the same kind of update, $Q(s,a)\leftarrow Q(s,a)+\alpha(y-Q(s,a))$. They choose different targets for a step that leaves the episode running.
+
+- **Q-learning** takes $y=r+\gamma\max_b Q(s',b)$. It estimates the value of continuing with the highest-valued action, even when the data come from an exploring policy. Learning about one policy using experience from another is called *off-policy* learning.
+- **SARSA** takes $y=r+\gamma Q(s',a')$, where $a'$ is the next action sampled by the policy that generated the transition. Learning about this same policy is called *on-policy* learning. The name SARSA comes from the five quantities $s,a,r,s',a'$.
+
+For a transition that ends the episode, both use $y=r$. For a concrete non-terminal update, suppose $Q(s,a)=2$, $r=1$, $\gamma=0.9$, $\alpha=0.5$, and the next state offers actions valued at $5$ and $1$. Q-learning uses $y=1+0.9\times5=5.5$ and updates the entry to $2+0.5(5.5-2)=3.75$. If the exploring policy picks the action valued at $1$, SARSA uses $y=1+0.9\times1=1.9$ and updates the entry to $1.95$.
+
+In the finite discounted tabular setting with bounded rewards, Q-learning converges to the optimal table when every state-action pair is visited infinitely often and the learning rates for its visits have divergent sum but finite sum of squares. A grid with a cliff makes the policy difference visible. A greedy agent can walk along the edge, so Q-learning prefers that short route. An agent that keeps exploring can step off the cliff, so SARSA can prefer a longer route that gives better returns while exploration continues.
 
 ```python
 H, Wd = 4, 12; START, GOAL = (3, 0), (3, 11)
@@ -386,7 +467,15 @@ print("Q-learning, mean max-error over the last 50,000 updates: " + ", ".join("s
 
 ## REINFORCE and the role of a baseline
 
-The **policy-gradient theorem** gives $\nabla_\theta J=\mathbb{E}_{\tau\sim\pi_\theta}\big[\sum_t\nabla_\theta\log\pi_\theta(a_t\mid s_t)\,G_t\big]$ with return-to-go $G_t$. It follows from the log-derivative identity $\nabla_\theta p_\theta(\tau)=p_\theta(\tau)\nabla_\theta\log p_\theta(\tau)$ and the fact that the environment's transition probabilities do not depend on $\theta$, so only the policy terms of $\log p_\theta(\tau)$ have gradients. Subtracting a baseline $b(s_t)$ from $G_t$ leaves the expectation unchanged, because $\mathbb{E}_{a\sim\pi}[\nabla\log\pi(a\mid s)]=\sum_a\nabla\pi(a\mid s)=\nabla1=0$, and with a good baseline (the state value) the variance falls substantially; replacing $G_t-b$ by an estimate of the advantage leads to actor–critic methods, GAE and PPO (Chapters 29 and 60). The test computes the exact gradient of a two-step problem by enumerating every trajectory and checks that the Monte Carlo estimates with and without a baseline are both unbiased while the baseline reduces their variance.
+**REINFORCE** adjusts a policy directly. Write $\pi_\theta(a_t\mid s_t)$ for the probability of choosing action $a_t$ at step $t$ in state $s_t$, with trainable parameters $\theta$. Consider a finite episode with undiscounted total reward $R(\tau)$, where $\tau$ is the trajectory of states, actions and rewards. The objective $J(\theta)=\sum_\tau p_\theta(\tau)R(\tau)$ averages that total over the trajectories sampled by the policy.
+
+To differentiate the objective, use $\nabla_\theta p_\theta(\tau)=p_\theta(\tau)\nabla_\theta\log p_\theta(\tau)$. The log probability of a trajectory is a sum of the log probabilities of its action selections and environment transitions. The environment and the initial-state distribution are assumed fixed, so only action-selection terms have derivatives with respect to $\theta$. An action at time $t$ cannot change rewards already received. In expectation those earlier rewards multiply a score term with conditional mean zero, since $\sum_a\pi_\theta(a\mid s)\nabla_\theta\log\pi_\theta(a\mid s)=\nabla_\theta\sum_a\pi_\theta(a\mid s)=0$. This leaves the **return-to-go** $G_t$, the sum of rewards from time $t$ to the end of the episode:
+
+$$
+\nabla_\theta J=\mathbb E\left[\sum_t\nabla_\theta\log\pi_\theta(a_t\mid s_t)G_t\right].
+$$
+
+The same zero-mean identity lets us subtract a baseline $b(s_t)$ before multiplying by the log-probability gradient. At a fixed state, $b(s_t)$ is the same for all sampled actions, so its expected contribution is $b(s_t)\cdot0$. A good baseline reduces the variability between sampled updates. A common choice is the expected return from the state. If the baseline has trainable parameters, treat its value as constant in the policy update and train it through its own objective. The laboratory uses a two-step task with an exactly computable gradient to check the estimator's mean and variance.
 
 ```python
 def softmax(z): e = np.exp(z - z.max()); return e / e.sum()
@@ -416,7 +505,19 @@ print("REINFORCE unbiased; baseline cuts gradient variance by a factor %.0f" % (
 
 ## A denoising diffusion model, trained and sampled
 
-A DDPM defines a forward process that adds Gaussian noise over $T$ steps with variances $\beta_t$; with $\alpha_t=1-\beta_t$ and $\bar\alpha_t=\prod_{s\le t}\alpha_s$, it has the closed form $x_t=\sqrt{\bar\alpha_t}\,x_0+\sqrt{1-\bar\alpha_t}\,\varepsilon$, $\varepsilon\sim\mathcal{N}(0,I)$, so any noise level can be sampled in one step. A network $\varepsilon_\theta(x_t,t)$ is trained with the simple loss $\mathbb{E}\lVert\varepsilon-\varepsilon_\theta(x_t,t)\rVert^2$, which is a reweighted variational bound and is equivalent to denoising score matching, since $\nabla_{x_t}\log q(x_t\mid x_0)=-\varepsilon/\sqrt{1-\bar\alpha_t}$. Sampling starts from $x_T\sim\mathcal{N}(0,I)$ and applies $x_{t-1}=\frac{1}{\sqrt{\alpha_t}}\big(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\varepsilon_\theta(x_t,t)\big)+\sigma_tz$ with $\sigma_t^2=\beta_t$. Chapter 24 derives these equations, DDIM's deterministic sampler, classifier-free guidance and flow matching. The laboratory trains a small network on a two-dimensional mixture of Gaussians for a few thousand steps on a CPU and checks that the samples reproduce the mixture's weights and component means; it also verifies the forward process's closed form empirically.
+A denoising diffusion probabilistic model (**DDPM**) learns to reverse a sequence of small corruptions. Let $x_0$ be a clean data vector, and let $\beta_t\in(0,1)$ determine how much noise we add at step $t$. Write $\alpha_t=1-\beta_t$. The forward step is $x_t=\sqrt{\alpha_t}x_{t-1}+\sqrt{\beta_t}\varepsilon_t$, where each $\varepsilon_t$ is an independent standard Gaussian vector.
+
+Write $\bar\alpha_t=\prod_{s=1}^{t}\alpha_s$. The mean of $x_t$ conditional on $x_0$ is obtained by multiplying the previous mean by $\sqrt{\alpha_t}$, giving $\sqrt{\bar\alpha_t}x_0$. To see what happens to the variance, suppose the noise variance in $x_{t-1}$ is $1-\bar\alpha_{t-1}$ per coordinate. Scaling the old noise multiplies its variance by $\alpha_t$. The fresh noise adds $\beta_t$ because it is independent. The resulting variance is
+
+$$
+\alpha_t(1-\bar\alpha_{t-1})+\beta_t=1-\bar\alpha_t,
+$$
+
+which holds at $t=1$ as well because the conditional variance at $t=0$ is zero. A sum of independent Gaussian vectors is Gaussian, so a training example at any chosen noise level can be drawn in one operation as $x_t=\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\,\varepsilon$ with one standard Gaussian draw $\varepsilon$.
+
+The training target is that sampled $\varepsilon$. The network takes the noisy vector and the step index, and minimises the mean squared error $\mathbb E\lVert\varepsilon-\varepsilon_\theta(x_t,t)\rVert^2$. The loss reweights the variational bound for the diffusion model. It also learns a score, the gradient of a log density with respect to $x_t$. The conditional Gaussian score is $-(x_t-\sqrt{\bar\alpha_t}x_0)/(1-\bar\alpha_t)=-\varepsilon/\sqrt{1-\bar\alpha_t}$. Averaging that conditional score over the possible clean inputs given $x_t$ gives the noisy-data score that the network estimates up to the known scale and sign.
+
+For sampling, choose a schedule whose final signal contribution is small, draw $x_T$ from a standard Gaussian, and step backwards. At step $t$ the network's estimate gives the reverse mean $\big(x_t-\beta_t\varepsilon_\theta(x_t,t)/\sqrt{1-\bar\alpha_t}\big)/\sqrt{\alpha_t}$. Add random noise $\sigma_t z$ with a fresh standard Gaussian $z$ at intermediate steps. The first sampler below uses $\sigma_t^2=\beta_t$ and omits the fresh noise at the final step. The example learns a two-dimensional mixture where we can check both the frequency of each mode and where those modes are located.
 
 ```python
 T = 100
@@ -671,6 +772,27 @@ Three lines of work bear on the implementations of this chapter. Low-communicati
 **Exercise 150.9.** With $p=8$ stages and $m=32$ micro-batches, compute the 1F1B bubble as a fraction of the total time and of the ideal time, and the same with interleaving $v=4$.
 
 *Solution.* Without interleaving the idle fraction of the total time is $(p-1)/(m+p-1)=7/39=17.9$ percent, which is $(p-1)/m=21.9$ percent of the ideal compute time. With $v=4$ the idle time is divided by 4: $7/128=5.5$ percent of the ideal time, or $7/(128+7)=5.2$ percent of the total.
+
+**Exercise 150.10.** A model runs on four pipeline stages with eight micro-batches. Each stage takes 2 ms for a forward pass and 4 ms for a backward pass. A set of saved activations for one micro-batch on the first stage takes 750 MiB, where one MiB is $2^{20}$ bytes. After reserving space for parameters and temporary buffers, the first device has 3,500 MiB available for those activations. Can GPipe or 1F1B run within that budget? If the last stage is changed and its backward pass takes 5 ms, can you still use the same elapsed-time estimate?
+
+*Solution.* One complete forward and backward pass for one micro-batch uses $2+4=6$ ms of a stage's time, so each stage is busy for $8\times6=48$ ms. Under the equal-stage assumption, fill and drain add $(4-1)\times6=18$ ms, so the step takes $48+18=66$ ms before transfer overhead. The first stage holds $8\times750=6{,}000$ MiB for GPipe and $4\times750=3{,}000$ MiB for 1F1B. Only 1F1B fits the stated budget, with 500 MiB left. Once the last stage takes longer, the 66 ms calculation loses its equal-stage premise. That stage now needs $8(2+5)=56$ ms of busy time on its own. Use a schedule trace or an event simulation with the new stage times to account for waiting at each boundary.
+
+```python
+from fractions import Fraction
+
+stages, microbatches = 4, 8
+forward_ms, backward_ms = 2, 4
+busy_ms = microbatches * (forward_ms + backward_ms)
+idle_ms = (stages - 1) * (forward_ms + backward_ms)
+assert busy_ms + idle_ms == 66
+assert Fraction(idle_ms, busy_ms + idle_ms) == Fraction(3, 11)
+
+activation_mib, budget_mib = 750, 3500
+required_gpipe = microbatches * activation_mib
+required_1f1b = min(microbatches, stages) * activation_mib
+assert required_1f1b <= budget_mib < required_gpipe
+assert budget_mib - required_1f1b == 500
+```
 
 ## Fundamentals and follow-up
 

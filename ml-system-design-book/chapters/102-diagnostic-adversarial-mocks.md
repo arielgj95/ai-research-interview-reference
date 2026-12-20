@@ -1,8 +1,8 @@
 # Diagnostic and adversarial mocks
 
-Many system design interviews at senior levels are not "design X" but "X is behaving strangely; find out why and fix it". The original handbook called these cross-company adversarial mocks: the interviewer presents a symptom (a lift that vanished, a scaling run that does not scale, a model that wins benchmarks but loses users) and pushes back on every quick answer. The skill being tested is diagnosis: generating hypotheses that cover the space of causes, choosing the measurements that discriminate between them cheaply, and only then proposing fixes, together with the changes that would have prevented the problem.
+A graph on a dashboard shows an abrupt improvement after a release. The model may have improved, but the parser, traffic mix, or unit of counting may also have changed. The useful first step is to identify exactly what moved and select a comparison that changes one suspected cause at a time.
 
-This chapter first sets out a diagnostic method, then works through fourteen scenarios. Several are developed briefly in earlier chapters (Chapter 77 on production failures, Chapter 95 on unstable evaluations, Chapter 96 on experiments); here each is a complete mock with the interviewer's likely pushback. A laboratory reproduces three of the mechanisms numerically: the scaling ceiling of data-parallel training, a novelty effect that makes an experiment's lift decay, and calibration drift across regions repaired by per-segment recalibration.
+The cases below begin with symptoms. Work through each by deciding what observation would separate two explanations, which records can reproduce it, and how to limit the impact while you investigate.
 
 ## A method for diagnosis
 
@@ -114,6 +114,12 @@ For an offline-better, online-worse symptom (Mock 2) with five candidate causes 
 
 *Proposal.* Do not ship B as a silent replacement. Measure length-controlled preference; if B's advantage survives, ship it as a new model version that customers opt into, keep A available with a deprecation schedule, document the behavioural changes, and fix the tool-calling regressions (they are often formatting differences that targeted post-training or a stricter tool-call schema can repair). Consider a verbosity adjustment (training or system prompt) that preserves quality at lower length and cost. For consumer products, an experiment measuring task success and retention, not preference alone, decides.
 
+### Practice tracing a regression to a request class
+
+A rollout increases overall p95 latency from 70 to 110 ms. The median is unchanged, and the same period saw more long requests. First compare old and new behavior on the same recorded inputs, using the same offered load and recording failures. Break down queue time, preprocessing time and model time for short and long requests separately. Next replay both versions with the old and new workload mixes. A difference between versions under the same mix supports a version effect. A difference between mixes under the same version supports a workload effect. Both effects can be present at once, and their size can depend on the load.
+
+Give the interviewer's operations team a decision rule. If the new version exceeds the latency budget on the real mix and there is a known compatible rollback, restoring the old version can reduce user impact while the diagnosis continues. Keep the replay evidence because a successful rollback may also coincide with the traffic spike ending.
+
 ## Mock 6: probabilities miscalibrated differently across regions
 
 *Symptom.* "Our fraud model ranks well everywhere (AUC is stable), but its predicted probabilities are miscalibrated, and differently in each region: too high in one, too low in another. Thresholds and expected-loss calculations are therefore wrong."
@@ -189,6 +195,23 @@ For an offline-better, online-worse symptom (Mock 2) with five candidate causes 
 *Measurements.* Search training data for benchmark items (exact and near-duplicate matching on question text and answers, Chapter 95); evaluate on a fresh, held-out, equivalent benchmark (rewritten or newly created items); compare performance on items published before and after the training-data cutoff; check the evaluation configuration diff.
 
 *Fix.* Report the contaminated result as invalid, decontaminate training data, maintain private held-out evaluations, and treat isolated jumps as anomalies requiring explanation before they are reported.
+
+### A score rises when documents are counted by chunk
+
+A retrieval evaluation scores each source document. The test set contains 80 easy documents and 20 difficult ones. A model answers correctly on every easy document and none of the difficult ones. Its document-level accuracy is $80/100=80\%$. After a pipeline revision, the dashboard shows about 94%, but replaying requests returns the same answers.
+
+Check what the denominator counts. The new pipeline has created four scoring records for each easy document and one for each difficult document. Each chunk inherited its document's grade. In all, it counts $4\cdot80+20=340$ records and reports $320/340\approx94.1\%$. The replay confirms identical model answers. The new aggregation gives each easy document four times the weight of each difficult one.
+
+Verify by grouping results by document ID and comparing the pre-release and post-release grades for identical documents. Preserve the chunk-level result if diagnosing where evidence was found, but define a document-level success rule before aggregating. If chunks can disagree, choose the rule the user actually needs, such as a complete answer backed by evidence across all necessary passages. Keep the two units separately in the metric names and store both counts with any score.
+
+```python
+from fractions import Fraction
+
+document_accuracy = Fraction(80, 80 + 20)
+chunk_accuracy = Fraction(4 * 80, 4 * 80 + 20)
+assert document_accuracy == Fraction(4, 5)
+assert chunk_accuracy == Fraction(16, 17)
+```
 
 ## Mock 14: an agent that succeeds in evaluation and fails for users
 

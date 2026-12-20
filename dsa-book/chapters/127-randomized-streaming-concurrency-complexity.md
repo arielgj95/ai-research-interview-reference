@@ -1,8 +1,8 @@
 # Randomized, streaming, external-memory and concurrent algorithms, and the limits of computation
 
-The earlier chapters assumed a single thread, an input that fits in memory, deterministic algorithms, and problems with efficient exact solutions. Real interview questions relax each assumption. "Sample a random element from a stream", "estimate the number of distinct users in a day of logs", "sort a 500 GB file on a machine with 16 GB of memory", "make this cache safe to use from many threads", and "schedule these jobs optimally" (which turns out to be NP-hard) are all standard prompts, especially at companies whose coding rounds lean on practical engineering (Anthropic, OpenAI, Amazon) and at quantitative firms that probe probabilistic reasoning (G-Research).
+A log can be too large for memory even when its records are easy to sort. A stream may continue forever, so storing everything is not an option. And when several workers share a queue, the order in which they read and write can affect the result.
 
-This chapter treats the four relaxations in turn. **Randomized algorithms**: uniform shuffling and sampling, rejection sampling, weighted sampling, universal hashing, and the analysis tools (linearity of expectation, indicator variables, tail bounds). **Streaming algorithms and sketches**: heavy hitters, Bloom filters, count-min sketches, HyperLogLog, and their error guarantees. **External-memory algorithms**: the I/O model, external merge sort, and the design of jobs over data much larger than memory. **Concurrency** at the level of a coding interview: threads, locks and condition variables, the classic synchronization problems, deadlock and how to avoid it, Python's global interpreter lock, and an asynchronous crawler. The chapter ends with **complexity theory**: what NP-hardness means, the reductions worth knowing, and what to do when a problem is hard (exact exponential algorithms for small inputs, pseudo-polynomial algorithms, approximation, and heuristics). Service-level concurrency (bounded pipelines, retries, rate limiting across machines) is covered in Chapter 66 of the ML part; probability foundations in Chapter 3 and Chapter 109.
+The examples start by identifying the limiting resource, such as memory, disk transfers or coordination. We will count that resource directly, then check what the proposed algorithm guarantees under the stated assumptions.
 
 ## Randomized algorithms: tools
 
@@ -59,6 +59,29 @@ When data does not fit in memory, the cost that matters is the number of block t
 **Patterns over big data.** "Find the most frequent query in a 100 GB log with 4 GB of memory": hash-partition the queries into 50 files by `hash(query) % 50` in one pass (all occurrences of a query land in the same file), count each file in memory with a dictionary, and keep the global top results in a heap; or, if approximate answers suffice, a count-min sketch with a heap in one pass. "Find duplicate files among millions": group by size, then by a hash of the first block, then by a full hash, and compare bytes only within the final groups. "Join two huge tables": sort-merge join (sort both by key, merge) or hash join (partition both by key hash so that matching keys land in the same partition, then join each partition in memory). These are the building blocks of MapReduce and of every dataframe engine; the system-design view is in Chapters 70 and 72.
 
 **B-trees** keep sorted data on disk with nodes the size of a block, so a node holds about $B$ keys and the tree has height $\log_BN$: a billion keys with $B=1000$ need three or four block reads per lookup, and the top levels are usually cached. LSM trees (log-structured merge trees) trade read cost for write throughput by buffering writes in memory and merging sorted files in the background, with Bloom filters to skip files that cannot contain a key.
+
+### Count the merge passes using actual input buffers
+
+Suppose a file occupies 240 equally sized blocks. Memory holds six blocks and the output of each pass is written to disk. First read six blocks at a time, sort the records in memory, and write them back as one sorted run. This creates $240/6=40$ runs. A run is a sequence of blocks that is already sorted across its whole length.
+
+During merging, reserve one block for output. The other five blocks hold the current block from each input run. With a five-way merge, 40 runs become 8 on the next pass, then 2, then 1. The initial sorting pass plus three merge passes makes four passes. Each pass reads and writes 240 blocks under these assumptions, for $4(240+240)=1920$ block transfers.
+
+A sixth input run would need memory to retain its current block. The output buffer already uses that block. In a real system, leave additional space for the heap of current records and buffer metadata. If the caller can consume the final sorted stream immediately, the final output need not be written to disk, saving 240 transfers in this example.
+
+```python
+def merge_run_counts(total_blocks, memory_blocks):
+    if memory_blocks < 3 or total_blocks < 0:
+        raise ValueError("merging needs at least two input blocks and one output block")
+    runs = [(total_blocks + memory_blocks - 1) // memory_blocks]
+    fan_in = memory_blocks - 1
+    while runs[-1] > 1:
+        runs.append((runs[-1] + fan_in - 1) // fan_in)
+    return runs
+
+assert merge_run_counts(240, 6) == [40, 8, 2, 1]
+assert merge_run_counts(241, 6) == [41, 9, 2, 1]
+assert merge_run_counts(0, 6) == [0]
+```
 
 ## Concurrency for coding interviews
 
@@ -315,6 +338,42 @@ print(f'distinct counting over a universe of 12: {t127_distinct_state_lower_boun
 ```
 
 On 150 random 3-CNF formulas, satisfiability by brute force coincides with the existence of an independent set of size $m$ in the constructed graph, and the counting argument for distinct elements is confirmed directly: the $2^{12}$ subsets of a 12-item universe give $2^{12}$ different answer patterns to the twelve possible one-item continuations.
+
+### Closest sum when the empty subset is forbidden
+
+Split the items into two halves. Enumerate the subset sums in each half, marking each sum with whether it uses at least one item. For each sum from the left half, find the right sums nearest its negative by binary search. If the left subset is nonempty, use the list of all right sums. If the left subset is empty, search the list of right sums from nonempty subsets only. This avoids returning zero just because both halves chose nothing. A zero from a nonempty subset remains a valid result.
+
+There are at most $2^{\lceil n/2\rceil}$ sums per half. Listing sums by doubling the partial list takes time linear in the number generated. Sorting and binary searches add a logarithmic factor in that number. The same trade-off allows about forty input items in many interview settings, provided the sum representation fits the available memory. To return the subset too, store one mask with each candidate. Keep a nonempty representative when a sum of zero also arises from the empty subset.
+
+```python
+from bisect import bisect_left
+
+def closest_nonempty_sum(values):
+    def nonempty_sums(items):
+        sums = []
+        for value in items:
+            sums += [value] + [value + previous for previous in sums]
+        return sums
+
+    if not values:
+        return None
+    mid = len(values) // 2
+    left = nonempty_sums(values[:mid])
+    right = sorted(nonempty_sums(values[mid:]))
+    right_with_empty = sorted([0, *right])
+    best = min(map(abs, right), default=float("inf"))
+    for value in left:
+        pos = bisect_left(right_with_empty, -value)
+        for i in (pos - 1, pos):
+            if 0 <= i < len(right_with_empty):
+                best = min(best, abs(value + right_with_empty[i]))
+    return best
+
+assert closest_nonempty_sum([-2, 5]) == 2
+assert closest_nonempty_sum([-2, 2]) == 0
+assert closest_nonempty_sum([7]) == 7
+assert closest_nonempty_sum([]) is None
+```
 
 ## Implementation laboratory
 
@@ -772,22 +831,51 @@ for _ in range(3000):
     assert sorted(rc.a) == sorted(ref) and all(rc.a[i] == v for v, s in rc.pos.items() for i in s)
 ```
 
-**Q2. "Find the $k$ most frequent queries in a log too large for memory, exactly."** Two passes with hash partitioning: route each query to one of $P$ files by `hash(query) % P`, choosing $P$ so that each file's distinct queries fit in memory; count each file with a dictionary and keep a global min-heap of size $k$ (Chapter 115). All occurrences of a query fall in one file, so counts are exact. If the distribution is skewed so that one partition is too large, re-partition that file with a different hash seed. A one-pass approximate alternative is count-min with a candidate heap, or Misra–Gries with a verification pass.
+**Q2. "Find the $k$ most frequent queries in a log too large for memory, exactly."** Start with a two-pass algorithm. On the first pass, route each query to one of $P$ files by hashing its string. Every copy of the same string goes to the same file. On the second pass, count the queries in one partition at a time. If each partition's distinct keys fit in RAM, keep its counts in a dictionary and merge them into a global heap of size $k$. The heap's root is the worst retained pair under the chosen order. Replace it only when you encounter a better pair. Because each query is counted in just one file, the heap ranks final counts and never needs to combine tentative counts from different partitions.
+
+A partition may contain too many distinct strings for the allotted memory. Many repeats of one string increase the file length but add only one dictionary key. One option is another partitioning pass with a different hash, with a cap and a disk-based fallback for partitions that still do not fit. The implementation here takes that fallback directly. It counts into a disk-backed table with a unique row per query, then streams the final counts through a heap. It opens a private temporary directory and gives SQLite a bounded page-cache target. This keeps memory independent of the number of input rows, apart from the need to hold individual query strings and the final heap. The page-cache setting is a target for that cache, not a byte limit for the entire process.
 
 ```python
-def topk_partitioned(stream, k, P, memory_limit):
-    parts = defaultdict(list)
-    for q in stream: parts[h64(q, 99) % P].append(q)
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+from tempfile import TemporaryDirectory
+
+def topk_on_disk(stream, k, cache_kib=512):
+    if k < 0 or cache_kib <= 0:
+        raise ValueError("use a nonnegative k and a positive cache size")
+    if k == 0:
+        return []
+
     heap = []
-    for part in parts.values():
-        c = Counter(part); assert len(c) <= memory_limit
-        for q, n in c.items():
-            if len(heap) < k: heapq.heappush(heap, (n, q))
-            elif (n, q) > heap[0]: heapq.heapreplace(heap, (n, q))
+    with TemporaryDirectory() as folder:
+        database = Path(folder) / "query-counts.sqlite"
+        with closing(sqlite3.connect(database)) as conn:
+            conn.execute(f"PRAGMA cache_size = {-int(cache_kib)}")
+            conn.execute("CREATE TABLE counts(query TEXT PRIMARY KEY, n INTEGER NOT NULL)")
+            with conn:
+                conn.executemany(
+                    "INSERT INTO counts VALUES (?, 1) "
+                    "ON CONFLICT(query) DO UPDATE SET n = n + 1",
+                    ((query,) for query in stream),
+                )
+            for query, count in conn.execute("SELECT query, n FROM counts"):
+                candidate = (count, query)
+                if len(heap) < k:
+                    heapq.heappush(heap, candidate)
+                elif candidate > heap[0]:
+                    heapq.heapreplace(heap, candidate)
     return sorted(heap, reverse=True)
+
+assert topk_on_disk(iter(()), 3) == []
+assert topk_on_disk(iter(("one",)), 0) == []
+assert topk_on_disk(iter(("a", "b", "a", "b", "a\nb")), 2) == [(2, "b"), (2, "a")]
 qs = [f"q{int(rng.paretovariate(1.3))}" for _ in range(20000)]
-assert topk_partitioned(qs, 5, 16, 400) == sorted(((n, q) for q, n in Counter(qs).items()), reverse=True)[:5]
+expected = sorted(((n, q) for q, n in Counter(qs).items()), reverse=True)[:5]
+assert topk_on_disk(iter(qs), 5, cache_kib=64) == expected
 ```
+
+The tie rule is larger count first and then lexicographically larger query, which matches the tuple order used by the heap. The table uses disk space that grows with the distinct queries and includes B-tree and transaction overhead. The final scan takes $O(U\log(k+1))$ time for $U$ distinct queries and uses $O(k)$ heap entries. The database work depends on lookup and update costs, including cache misses. Benchmark it against partitioning if counting must sustain production log rates.
 
 **Q3. "Implement a thread-safe LRU cache and explain how to make it scale with many threads."** Wrap `get` and `put` of an ordered dictionary in one lock (both mutate recency). For scale, stripe: $S$ independent LRU caches, each with its own lock and capacity $C/S$, selected by key hash; this is approximate global LRU but removes contention for independent keys. Read-mostly workloads can also use sampled or clock-based eviction to avoid moving entries on every read.
 

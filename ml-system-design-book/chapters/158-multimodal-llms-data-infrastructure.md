@@ -1,6 +1,8 @@
 # Building multimodal language models: architectures, data engines and training infrastructure
 
-Multimodal large language models (MLLMs) read images, documents, video and audio alongside text, and increasingly generate in several modalities. Roles that build them ask for work across three layers: architectures (vision transformers, connectors, long context, reasoning and efficiency), data (processing large image, video, audio and text collections; cleaning, filtering, annotation and quality control; dataset versioning; mixture design; feedback-driven curation), and systems (distributed training, GPU utilisation, scheduling, open-source training frameworks, inference and serving). This chapter treats each layer with the decisions that matter in practice, and the theory behind them: the information bound of contrastive losses and the systems case for the sigmoid loss; how much resolution text needs; why connectors matter less than token counts; routing and capacity in mixture-of-experts VLMs; a concrete training recipe and the controlled findings behind it; filtering, synthetic data and their failure modes; agreement statistics and the Dawid–Skene model; DoReMi derived; hallucination mitigation including contrastive decoding; reinforcement learning with visual rewards; the encoder–LLM imbalance in parallel training; serving cost with caching; and benchmark pitfalls. It builds on contrastive and generative vision–language models (Chapter 26), transformers and positional encoding (Chapters 16–18), training-data systems (Chapter 72), distributed and large-scale training (Chapters 41–43), inference (Chapters 44 and 89), and multimodal generation (Chapter 93); Chapter 153 treats long video.
+Consider a model asked to read the total on an invoice. To answer correctly it must receive an image sharp enough to keep the small print, turn that image into features the language model can use, and learn from examples where reading the image matters. A larger language model can still fail if preprocessing has already erased the price.
+
+A **modality** is a kind of input or output, such as text, an image, or audio. A **multimodal language model** processes more than one of these. A photograph might be divided into patches, which a vision encoder converts into vectors. A connector then adapts those vectors to the model that produces the answer. The same system also needs training data that pairs the right media with the right descriptions, and enough compute to handle examples that vary from one image to a long video. This chapter follows decisions about those representations, the training examples that teach the model to use them, and the cost of serving them.
 
 ```python
 import hashlib
@@ -13,11 +15,24 @@ rng = np.random.default_rng(158)
 
 ### The vision encoder
 
-Most MLLMs encode images with a vision transformer (ViT) pretrained contrastively on image–text pairs (CLIP, or SigLIP, whose pairwise sigmoid loss removes the global softmax normalisation and scales well; Zhai et al., 2023), because contrastive pretraining aligns visual features with language. Choices that matter: **resolution**, since documents, charts and small text need far more pixels than natural-image classification; the **layer** whose features are used (often the penultimate, which is less specialised to the contrastive objective); whether the encoder is **frozen** or trained (unfreezing in later stages generally helps fine-grained tasks); and efficiency for high resolution (windowed attention in most layers with a few global layers, as in Qwen2.5-VL). Systematic comparisons of the design space (Prismatic VLMs, Karamcheti et al., 2024; Idefics2, Laurençon et al., 2024; Cambrian-1, Tong et al., 2024) found that encoder quality and input resolution matter a great deal and that combining encoders with different pretraining can help.
+A **vision encoder** turns pixels into a sequence of vectors. A vision transformer can divide a photo into a grid of patches, project each patch to a vector and give each vector a position. Its attention layers let a patch draw information from the rest of the image. When an answer depends on the bottom row of a table, the connector may need patch-level features from that part of the image. A single vector pooled over the page is easier to pass to the language model, but it may conceal where a figure appeared.
+
+Many systems begin with an encoder trained on paired images and captions. This **contrastive pretraining** rewards an image and its own caption for having more similar representations than an image and an unrelated caption. Candidate encoders may be compared by reading accuracy, localisation error and visual-token cost. An encoder whose parameters stay fixed is called **frozen**. Freezing keeps training cheaper. Updating the encoder gives it a chance to improve on fine detail in the downstream data. Some encoders restrict most layers to nearby patches and use a few layers that view the whole page. Studies of Prismatic VLMs, Idefics2 and Cambrian-1 compare choices such as resolution, layer selection and combining encoders.
 
 ### Contrastive objectives, derived
 
-Chapter 26 derives the CLIP loss, the gradient of its learned temperature and the initialisation of SigLIP's bias; three further results explain how the objectives behave at scale. **InfoNCE bounds mutual information.** For a batch of $B$ pairs, the image-to-text InfoNCE loss $\mathcal L_B$ satisfies $I(\text{image};\text{text})\ge\log B-\mathcal L_B$ (Oord et al., 2018), and since $\mathcal L_B\ge0$ the bound can certify at most $\log B$ nats: 2.8 nats at $B=16$, 6.9 at 1,024 and 10.4 at 32,768. Small batches therefore cannot express fine-grained alignment through the loss, which is one reason CLIP-style training used batches in the tens of thousands, and the softmax's normalisation over the batch couples every example's gradient to every other, so the full $B\times B$ similarity matrix must be formed after an all-gather of embeddings across devices. **The sigmoid loss decouples pairs.** SigLIP's loss $-\frac1B\sum_{i,j}\log\sigma(y_{ij}(\kappa c_{ij}+b))$ treats every pair as an independent binary classification, so it needs no normalisation over the batch, can be computed in blocks as devices pass their text embeddings around a ring without ever materialising the full matrix, and has a gradient on each pair that depends only on that pair's similarity. Zhai et al. reported that it outperforms the softmax loss at small and moderate batch sizes and that both saturate around a batch of 32,000, so the decoupling is mainly a systems advantage at the largest scales. The laboratory trains linear encoders on synthetic paired data at batch sizes 16, 128 and 1,024: held-out retrieval at rank 1 is 0.305 and 0.305 (softmax and sigmoid) at batch 16, 0.342 and 0.340 at 128, and 0.340 and 0.331 at 1,024, so in this small, easy-to-learn setting the two losses are indistinguishable; the published small-batch advantage is a large-data result that a toy cannot reproduce, and the claim should be attributed to the paper rather than demonstrated with one.
+In a batch of $B$ matched image–caption pairs, let $c_{ij}$ be the cosine similarity of image $i$ and text $j$. For unit-length vectors, cosine similarity is their dot product. A learned scale $\kappa$ makes the score $s_{ij}=\kappa c_{ij}$. The image-to-text softmax divides the exponential of each score by the sum of those exponentials for the same image. The matched caption of image $i$ has probability
+
+$$
+q_{ii}=\frac{\exp(s_{ii})}{\sum_{j=1}^B\exp(s_{ij})},\qquad
+\mathcal L_B=-\frac1B\sum_{i=1}^B\log q_{ii}.
+$$
+
+If all scores are equal, every caption gets probability $1/B$ and the loss is $\log B$. If each matched caption gets probability close to one, the loss approaches zero. Under the InfoNCE sampling assumptions, draw a positive caption from the image's conditional distribution and draw the other captions independently from their marginal distribution. The expected row loss then gives the mutual-information lower bound $I(\text{image};\text{text})\ge\log B-\mathbb E[\mathcal L_B]$. Mutual information measures how much observing one variable reduces uncertainty about the other. The bound can certify at most $\log B$ nats because the loss is nonnegative. This ceiling is about 2.8 nats at $B=16$, 6.9 at 1,024 and 10.4 at 32,768. It is a limit on the certificate. Downstream accuracy still needs to be measured. [Contrastive Predictive Coding](https://arxiv.org/abs/1807.03748)
+
+The row denominator couples the pair losses. One way to compute a global softmax is to collect embeddings from all workers and multiply them in a single batch. A blocked implementation can instead accumulate the normalising sums across pieces and recompute scores for the backward pass. In either case all chosen negatives must contribute to the denominator.
+
+SigLIP assigns each pair its own binary loss. Let $y_{ij}=+1$ for a matched pair and $-1$ otherwise, let $b$ be a bias, and define the sigmoid $\sigma(x)=1/(1+e^{-x})$. Its loss is $-\frac1B\sum_{i,j}\log\sigma(y_{ij}(\kappa c_{ij}+b))$. Each summand uses one score and one label. A worker can process blocks of caption embeddings and add the resulting losses, with no row denominator. The synthetic retrieval laboratory below compares the two objectives across batches of 16, 128 and 1,024 pairs. The held-out rank-1 scores differ by at most about one percentage point in this toy problem. Larger-scale training comparisons belong to the paper's setting. [SigLIP](https://arxiv.org/abs/2303.15343)
 
 **What the encoder's layers carry, and how newer encoders change it.** Contrastive training optimises only a global embedding, so the last layers specialise towards whatever the pooled vector needs and patch features lose spatial detail; vision–language models therefore take features from the penultimate or an earlier layer, and combine several layers or encoders when dense detail matters. SigLIP 2 (Tschannen et al., 2025) adds to the sigmoid loss a captioning decoder with localisation tasks (from LocCa) and self-distillation with masked prediction (from SILC), which its authors report improves dense features, OCR and localisation; it also offers a native-aspect-ratio variant (NaFlex) and multilingual data (from the paper's abstract and release notes). The general lesson is that an encoder for a multimodal LLM should be selected by the downstream LLM's performance on dense tasks, not by zero-shot classification accuracy.
 
@@ -146,7 +161,7 @@ Filtering often matters more than scale: DataComp showed that, at fixed compute,
 
 **How filtering works and what it buys.** CLIP-score filtering computes, for each pair, the cosine similarity between the image's and the caption's embeddings under a pretrained contrastive model and keeps pairs above a threshold or in the top fraction; in DataComp's experiments keeping roughly the top 30 percent by CLIP score was a strong baseline, and combining it with image-based clustering that keeps images similar to a target distribution was better. The filter's model determines what survives: a CLIP filter keeps pairs that CLIP already understands, which biases the data towards the filter's own knowledge and against unusual but correct pairs, and against non-English text. Data filtering networks (Fang et al., 2023) train the filter itself on a small set of high-quality pairs and found that a filter's quality as a filter is not predicted by its accuracy as a classifier, so filters should be evaluated by the models trained on their output. Quality classifiers (aesthetics, text-in-image detectors, watermark detectors) and rules (minimum size, aspect ratio, caption length, language) complete the pipeline. Safety and privacy filters detect unsafe content, faces, licence plates and documents with personal data, and are tuned for recall at the cost of discarding some acceptable data, because errors in the other direction are not recoverable after training.
 
-Deduplication at web scale uses hashing. For text, **MinHash** estimates the Jaccard similarity of two documents' sets of character shingles: for each of $k$ random hash functions, the probability that two sets have the same minimum hash equals their Jaccard similarity, so the fraction of agreeing minima estimates it. In the laboratory, two captions differing by two words have Jaccard similarity 0.64 and a 256-hash MinHash estimate of 0.64; an unrelated caption 0.01 and 0.01. Comparing all pairs is infeasible at billions of documents, so **locality-sensitive hashing** splits the signature into $b$ bands of $r$ rows and makes two documents candidates if any band matches exactly, which happens with probability $1-(1-s^r)^b$ for similarity $s$: with 32 bands of 8 rows, pairs at similarity 0.5 become candidates with probability 0.12, at 0.7 with 0.85 and at 0.8 with 0.997, a steep threshold chosen by $b$ and $r$. Images are deduplicated with perceptual hashes (robust to resizing and compression) or by clustering embeddings, which also finds semantic near-duplicates (the same meme with different text).
+Deduplication at web scale uses hashing. A shingle is a substring of fixed length. For two shingle sets $A$ and $B$ whose union is nonempty, Jaccard similarity is $s=|A\cap B|/|A\cup B|$. Imagine a random ordering of all the possible shingles. The first element of $A\cup B$ in that ordering is equally likely to be any element of the union. The minima of $A$ and $B$ agree exactly when that first element is in the intersection. This gives a match probability of $s$ for one ideal random permutation. MinHash estimates $s$ by averaging matches across multiple orderings. The laboratory uses inexpensive affine hashes as an approximation to those orderings. In the laboratory, two captions differing by two words have Jaccard similarity 0.64 and a 256-hash MinHash estimate of 0.64; an unrelated caption 0.01 and 0.01. Comparing all pairs is infeasible at billions of documents, so **locality-sensitive hashing** splits the signature into $b$ bands of $r$ rows and makes two documents candidates if any band matches exactly, which under independent ideal MinHash rows happens with probability $1-(1-s^r)^b$ for similarity $s$: with 32 bands of 8 rows, pairs at similarity 0.5 become candidates with probability 0.12, at 0.7 with 0.85 and at 0.8 with 0.997, a steep threshold chosen by $b$ and $r$. Images are deduplicated with perceptual hashes (robust to resizing and compression) or by clustering embeddings, which also finds semantic near-duplicates (the same meme with different text).
 
 ```python
 def shingles(text, k=5): return {text[i:i + k] for i in range(len(text) - k + 1)}
@@ -154,13 +169,21 @@ P = (1 << 61) - 1                                      # a Mersenne prime for un
 A_ = [int(a) for a in rng.integers(1, P, 256)]; B_ = [int(b) for b in rng.integers(0, P, 256)]
 def h64(s): return int.from_bytes(hashlib.blake2b(s.encode(), digest_size=8).digest(), "little")
 def minhash(sh):
+    if not sh:
+        return None
     hs = [h64(s) for s in sh]
     return np.array([min((a * h + b) % P for h in hs) for a, b in zip(A_, B_)])
 base = "the quick brown fox jumps over the lazy dog while the cat watches from the window sill " * 3
 near = base.replace("lazy", "sleepy").replace("window", "kitchen")
 other = "a completely different caption about a red bicycle parked beside a blue door in the rain " * 3
 sb, sn, so = shingles(base), shingles(near), shingles(other)
-jac = lambda a, b: len(a & b) / len(a | b)
+def jac(a, b):
+    union = a | b
+    return len(a & b) / len(union) if union else None
+
+assert minhash(shingles("cat")) is None
+assert jac(set(), set()) is None
+assert jac(set(), {"abcde"}) == 0.0
 mb, mn, mo = minhash(sb), minhash(sn), minhash(so)
 print("Jaccard near-duplicate %.2f (MinHash estimate %.2f); unrelated %.2f (estimate %.2f)"
       % (jac(sb, sn), np.mean(mb == mn), jac(sb, so), np.mean(mb == mo)))
@@ -168,6 +191,8 @@ b_, r_ = 32, 8                                        # 32 bands of 8 rows = 256
 for s in (0.5, 0.7, 0.8, 0.9):
     print("pair with Jaccard %.1f becomes a candidate with probability %.3f" % (s, 1 - (1 - s ** r_) ** b_))
 ```
+
+A caption shorter than the shingle length has no shingles. This pipeline does not place it in a MinHash band. Two different short captions can both have empty shingle sets, so using a shared empty signature would make them look identical. Compare normalized short captions directly or use a separately calibrated short-text method. The laboratory reports no Jaccard score for two empty sets and zero when only one set is empty. This policy distinguishes absence of evidence from visible disagreement.
 
 ### Recaptioning, synthesis and annotation
 
@@ -251,7 +276,9 @@ The most effective data work starts from failures. Evaluate the model on many sl
 
 ### Packing and masking
 
-Multimodal examples vary enormously in length (a short caption, a 30-page document, a minute of video), so padding each batch to its longest example wastes most of the compute. **Packing** concatenates several examples into each fixed-length sequence. In the laboratory, padding 4,000 examples with a long-tailed length distribution to 4,096 tokens uses only 22 percent of the tokens for data, while first-fit-decreasing packing uses 99.9 percent and needs 884 sequences instead of 4,000. Packing requires **document masking**: without it, tokens attend to earlier examples in the same packed sequence, and in a sequence of three examples of 300, 900 and 500 tokens, 60 percent of all attended token pairs would cross document boundaries. Variable-length attention kernels (for example FlashAttention's variable-length interface) implement the mask without materialising it, and position indices restart at each document.
+A batch may contain a short caption, a scanned book and a video. If each example gets a row of 4,096 positions, a 300-token example uses only $300/4096\approx7.3$ percent of its row. **Packing** concatenates complete examples into one row to fill spare positions. First-fit decreasing sorts examples longest first and places each in the first row with enough unused positions. On the synthetic lengths below, it reduces 4,000 padded rows to 884.
+
+Packed examples still need to remain separate for attention. Suppose three lengths are 300, 900 and 500. A token of the second example can incorrectly see 300 preceding tokens, so that gives $900\cdot300=270{,}000$ cross-example pairs. A token of the third can see $300+900=1{,}200$ preceding tokens, giving $500\cdot1{,}200=600{,}000$ more. An ordinary causal mask lets each position see itself as well as positions before it, so there are $1{,}700(1{,}701)/2=1{,}445{,}850$ permitted pairs in total. About 60 percent cross an example boundary. A document mask retains a pair only if both positions belong to the same example as well as satisfying the causal order. Position indices can then restart at each example, and a variable-length kernel can enforce the same mask through segment boundaries.
 
 ```python
 lengths = np.clip(rng.lognormal(6.5, 0.8, 4000).astype(int), 64, 4096)
@@ -340,6 +367,27 @@ for bias in (0.10, 0.40):
 ```
 
 **Benchmark pitfalls.** Many multimodal benchmark questions can be answered without the image, from the question, the options or world knowledge. MMMU-Pro (Yue et al., 2024) rebuilt MMMU by removing questions that text-only models answered, expanding options from four to ten to reduce guessing, and adding a setting in which the question and options are themselves shown inside an image, so the model must read before it reasons; scores dropped substantially across models, which measures how much the original benchmark rewarded shortcuts. **Model judges** grade open-ended answers cheaply but have biases (towards longer answers, their own family's style, the first option shown) and must be validated against human judgements on a sample (Chapter 151). **Statistical comparison** follows Chapter 153: benchmarks of a few thousand questions have standard errors of about one point, comparisons between models should be paired, and claims of improvement should hold across benchmarks and seeds.
+
+### Interview follow-up on clocks and missing images
+
+Two recordings have the same sound and picture, one taken by an independent clock. A hand clap is timestamped 10,030 ms in the audio and 10,000 ms in the video. A second clap has audio time 30,070 ms and video time 30,000 ms. Assuming clock offsets change linearly and capture and matching error are negligible, where should an audio event stamped 20,050 ms be placed on the video timeline? How would you measure whether the picture contributes to the answer when some items have no image?
+
+Between the two claps the video advances 20,000 ms, while the audio clock advances $30{,}070-10{,}030=20{,}040$ ms. One audio millisecond corresponds to $20{,}000/20{,}040$ video milliseconds. The event is $20{,}050-10{,}030=10{,}020$ audio milliseconds beyond the first clap. Its video timestamp is $10{,}000+(10{,}020)(20{,}000/20{,}040)=20{,}000$ ms. A single constant offset fit at the first clap would instead report 20,020 ms. In collected data, validate a mapping against additional shared events and leave room for jitter or a dropped frame.
+
+For the second question, use paired versions of each image-dependent item. Keep the question and scoring fixed. Supply the correct image in one run and a documented missing-image representation in the other, such as an absent vision field. Track actual missing-image traffic as a separate group. In a toy set of 40 attempts, suppose 19 questions are answered correctly in both runs, 12 only with the image, three only without it and six in neither run. Accuracy rises from $(19+3)/40$ to $(19+12)/40$. The paired lift is $(12-3)/40=22.5$ percentage points. The three regressions deserve review even though the net effect is positive.
+
+```python
+from fractions import Fraction
+
+first_audio_ms, second_audio_ms = 10_030, 30_070
+first_video_ms, second_video_ms = 10_000, 30_000
+rate = Fraction(second_video_ms - first_video_ms, second_audio_ms - first_audio_ms)
+assert first_video_ms + (20_050 - first_audio_ms) * rate == 20_000
+assert 20_050 - (first_audio_ms - first_video_ms) == 20_020
+both, image_only, text_only, neither = 19, 12, 3, 6
+total = both + image_only + text_only + neither
+assert Fraction(both + image_only, total) - Fraction(both + text_only, total) == Fraction(9, 40)
+```
 
 ### Reducing hallucination
 

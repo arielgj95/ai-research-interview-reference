@@ -1,8 +1,8 @@
 # Dynamic programming: advanced state design and optimization
 
-Chapter 119 treated dynamic programs whose state is an index, a pair of indices, a capacity or an interval. Harder problems need richer states: the **set** of items already used (bitmask DP), the **digits** already fixed while counting numbers up to a bound (digit DP), the **root** of a tree that changes (rerooting), the **probability** distribution of a random process (expectation DP), the **player to move** in a game (minimax DP), the **boundary profile** of a partially tiled board (broken-profile DP), or the **automaton state** of a pattern matcher. And when the state space is right but the transitions are too slow, structural properties of the cost function allow optimizations: monotone queues for sliding-window maxima, the convex hull trick for linear transitions, divide-and-conquer and Knuth optimizations for monotone optimal split points, and sum-over-subsets transforms.
+A route planner may need the cost of reaching a city together with the set of stops it has already visited. A tree problem may ask for the total distance from every vertex, even though a single traversal normally starts at just one. In both cases the first problem is choosing what the computation will remember.
 
-These techniques appear in hard interviews at quantitative firms and research laboratories, and in the follow-ups to medium problems ("now $n$ is $10^5$"). This chapter develops each with its correctness argument and a tested implementation.
+We will build those descriptions from small examples and derive the updates they allow. Once the state and update are correct, ask where two calculations repeat work and whether a faster update preserves the same answer.
 
 ## Bitmask DP
 
@@ -56,6 +56,23 @@ $$
 
 A preorder pass fills all answers. The general technique, for "combine children" functions that are not invertible (a maximum rather than a sum), uses prefix and suffix combinations of children's values to exclude one child at a time.
 
+### Move the root when edges have different lengths
+
+Suppose a tree has three vertices on a line. The edge from 0 to 1 has length 2 and the edge from 1 to 2 has length 5. The distance between two vertices is the sum of lengths on their unique path. From 0 the total distance is $0+2+(2+5)=9$. Can we compute the other totals from that one answer?
+
+Root the tree at 0. For an edge from a parent $u$ to its child $v$, let $s$ be the number of vertices on the child's side of the edge, including $v$, and let $w$ be the edge length. Moving from $u$ to $v$ removes $w$ from the distance to each of the $s$ vertices on that side. It adds $w$ to the distance to each of the $n-s$ other vertices. The change is $-ws+w(n-s)=w(n-2s)$. Here moving from 0 to 1 gives $9+2(3-2\cdot2)=7$. Moving from 1 to 2 gives $7+5(3-2\cdot1)=12$. A direct scan from 2 gives $(5+2)+5+0=12$.
+
+To compute the first total, visit children before their parent. A child of subtree size $s$ contributes its own total plus $ws$ to the parent's total, because every path from the parent to that subtree first crosses the edge. Then visit parents before their children and reuse the root-move formula. Each pass examines a constant number of records per edge, so the total is linear in the number of vertices.
+
+```python
+def move_root(distance_sum, vertices, child_vertices, edge_length):
+    return distance_sum + edge_length * (vertices - 2 * child_vertices)
+
+at_middle = move_root(9, 3, 2, 2)
+at_end = move_root(at_middle, 3, 1, 5)
+assert (at_middle, at_end) == (7, 12)
+```
+
 ## Probability and expectation DP
 
 When a process is random, the DP state carries a probability or an expected value.
@@ -83,6 +100,82 @@ Counting tilings of an $m\times n$ grid with dominoes, or placements with local 
 ## DP over automata
 
 Counting strings of length $n$ over an alphabet that **avoid** a pattern $p$ (or contain it, by complement) uses the states of the pattern's matching automaton: the length of the longest prefix of $p$ that is a suffix of the string built so far (the KMP automaton, Chapter 126). `dp[i][k]` = number of strings of length $i$ whose current automaton state is $k<|p|$; each character moves to the automaton's next state, and reaching state $|p|$ is forbidden. $O(n|p||\Sigma|)$, and with matrix exponentiation $O(|p|^3\log n)$ for huge $n$. Multiple forbidden patterns use the Aho–Corasick automaton (Chapter 126).
+
+## Full-string matching with a repeat operator
+
+A pattern is a sequence of atoms. Each atom is a lowercase letter or a dot, where the dot matches any one character. An atom may be followed by one asterisk, which permits zero or more copies of that atom. A leading asterisk or consecutive asterisks is invalid. The whole pattern must consume the whole input, and the empty pattern matches only the empty string.
+
+Parse the pattern into $m$ atoms, each with a Boolean repeat flag. Let $D[i,j]$ mean that the first $i$ text characters match the first $j$ parsed atoms. Start with $D[0,0]=$ true and $D[i,0]=$ false for $i>0$. If atom $j$ is not repeated, $D[i,j]$ is true exactly when $i>0$, the final character matches the atom, and $D[i-1,j-1]$ is true. For a repeated atom there are two possibilities. Use zero copies and take $D[i,j-1]$, or consume a matching final character and take $D[i-1,j]$, leaving the same repeated atom available. Thus even a repeated atom at the beginning can match empty text. Each dependency reduces either $i$ or $j$, so filling the table from top to bottom and left to right works.
+
+```python
+def full_match(text, pattern):
+    atoms = []
+    position = 0
+    while position < len(pattern):
+        atom = pattern[position]
+        if atom != "." and not "a" <= atom <= "z":
+            raise ValueError("expected a lowercase letter or dot")
+        repeated = position + 1 < len(pattern) and pattern[position + 1] == "*"
+        atoms.append((atom, repeated))
+        position += 2 if repeated else 1
+
+    rows = len(text) + 1
+    columns = len(atoms) + 1
+    dp = [[False] * columns for _ in range(rows)]
+    dp[0][0] = True
+    for i in range(rows):
+        for j, (atom, repeated) in enumerate(atoms, start=1):
+            matches = i > 0 and (atom == "." or atom == text[i - 1])
+            if repeated:
+                dp[i][j] = dp[i][j - 1] or (matches and dp[i - 1][j])
+            else:
+                dp[i][j] = matches and dp[i - 1][j - 1]
+    return dp[-1][-1]
+
+assert full_match("", "")
+assert full_match("", "a*b*")
+assert full_match("abbb", "a.b*")
+assert full_match("b", "a*b")
+assert full_match("aaaab", "a*b")
+assert not full_match("ba", "a*b")
+assert not full_match("a", "")
+for pattern in ("*a", "a**"):
+    try:
+        full_match("", pattern)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("invalid repeat operator placement")
+```
+
+For a string of length $n$, parsing takes time linear in the pattern length. The table then takes $O((n+1)(m+1))$ time and space. Since each lookup refers to the current or previous row, two rows suffice when only the match decision is needed. This grammar omits alternation, grouping and escapes. An implementation for a full regular-expression language needs a different parser and matching contract.
+
+## Full-string matching with a wildcard
+
+In this problem, a question mark matches one character, and a star by itself matches any sequence, including the empty sequence. A star does not repeat the preceding character. Let $D[i,j]$ say whether the first $i$ text characters match the first $j$ pattern characters. The empty prefixes match. A literal or question mark requires one matching character from the text and a match of both shorter prefixes, $D[i-1,j-1]$. A star can match nothing and use $D[i,j-1]$. It can also consume the final text character and use $D[i-1,j]$, leaving the star available to match more characters. For instance, a*b matches ab and axxb, while the repeat syntax from the preceding section interprets a*b as zero or more copies of a followed by b.
+
+```python
+def wildcard_full_match(text, pattern):
+    previous = [True] + [False] * len(pattern)
+    for j, symbol in enumerate(pattern, 1):
+        previous[j] = symbol == "*" and previous[j - 1]
+
+    for char in text:
+        current = [False] * (len(pattern) + 1)
+        for j, symbol in enumerate(pattern, 1):
+            if symbol == "*":
+                current[j] = current[j - 1] or previous[j]
+            else:
+                current[j] = (symbol == "?" or symbol == char) and previous[j - 1]
+        previous = current
+    return previous[-1]
+
+assert wildcard_full_match("", "**")
+assert wildcard_full_match("axxb", "a*b")
+assert wildcard_full_match("ab", "?b")
+assert not wildcard_full_match("b", "a*b")
+assert not wildcard_full_match("", "?")
+```
 
 ## Optimizations of the transition
 

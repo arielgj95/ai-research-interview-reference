@@ -1,8 +1,8 @@
 # Computer vision and video understanding systems
 
-Images and videos are among the largest data sources a platform handles: hundreds of hours of video uploaded every minute to large video platforms, billions of photos per day on social networks, product catalogues with tens of millions of images, document scans in finance and logistics, camera streams in stores, warehouses and vehicles. Vision systems turn this content into decisions and signals: tags and embeddings that feed search and recommendation, detections that feed moderation, extracted text and fields that feed business processes, visual matches that let users search with a photo. Their design questions differ from those of text and tabular systems in characteristic ways: preprocessing and decoding are expensive and easy to get inconsistent between training and serving; video multiplies cost by the frame rate and forces sampling decisions; labels are costly and need careful annotation pipelines; and evaluation must cover many classes and visual conditions.
+A video service has to find a small object in a high-resolution frame. Resizing the whole frame is cheap, but the object may shrink to a few pixels. Processing crops can preserve detail and change the amount of work by an order of magnitude.
 
-This chapter covers the vision pipeline and its costs, visual search and image embeddings, classification and detection services for tagging and moderation, near-duplicate detection, optical character recognition and document understanding, video understanding (sampling, temporal models, the economics of processing every upload), data and annotation, evaluation, and deployment on servers and devices. Worked designs of visual product search and of a video understanding pipeline close the chapter. Chapters 14, 50 and 51 develop the models; Chapter 94 treats perception for robots and vehicles. Theory sections derive false-match rates of perceptual hashes at database scale with sublinear multi-index lookup, the detection probability of events under frame sampling, and the coverage of reach-weighted processing, each with a laboratory.
+We will use cases like this to decide where to spend compute. Follow the pixels from capture through decoding, resizing, inference and the output the caller actually uses. For video, track the capture time as carefully as the image size.
 
 ## The vision pipeline and where the cost goes
 
@@ -23,6 +23,14 @@ Platforms run many visual classifiers: content categories and attributes for sea
 **Object detection** outputs boxes with classes and confidences. Detections are post-processed by **non-maximum suppression**, which removes boxes that overlap a higher-scoring box of the same class by more than an intersection-over-union threshold, and thresholds per class are chosen from the costs of errors. **Segmentation** outputs pixel masks, used for background removal in product images, measurement, and editing tools.
 
 **Open-vocabulary** models (detectors and classifiers conditioned on text prompts, such as CLIP-based zero-shot classification and open-vocabulary detection) recognize categories not in a fixed label set, which is valuable for new policy categories and long-tail product types, with lower accuracy than supervised models on well-defined classes; they are often used to bootstrap labels that then train specialized models.
+
+### Preserve small objects with overlapping crops
+
+A 1,920 by 1,080 image contains a mark 24 pixels wide. Resizing the full image to a width of 640 scales that mark to $24\cdot640/1920=8$ pixels. Suppose held-out data shows the detector is reliable on this type of mark only above 16 input pixels. One option is to run it on native-resolution crops of size 640 by 640.
+
+In one dimension, start each crop 512 pixels after the last, adding a crop that ends exactly at the outer boundary. Two regular crops overlap by $640-512=128$ pixels. Any interval at most 128 pixels wide that crosses one crop's end must fit inside the following crop, since it starts no earlier than the beginning of their overlap. Apply the same rule to the vertical axis. This guarantee concerns crop geometry. A model may need more surrounding pixels, or a confident prediction can still be wrong.
+
+For this frame the horizontal starting positions are 0, 512, 1,024 and 1,280. The vertical starting positions are 0 and 440. That makes eight crops. Compared with one detector call on a padded 640-by-640 input, the crop design processes eight times the detector input pixels, ignoring batching effects and decode overhead. Transform detections back into full-frame coordinates before merging duplicates from overlapping crops. Compare end-to-end recall by native object size and location, including objects near crop seams.
 
 ## Near-duplicate detection
 
@@ -147,6 +155,12 @@ for x in [0.01, 0.05, 0.20]:
     perfect = top_share[:n].sum() / views.sum()
     print(f"process {x:4.0%} of uploads: share of views covered random {rand:.3f}, predicted reach {noisy:.3f}, perfect {perfect:.3f}")
 ```
+
+### Practice with sampling and two clocks
+
+The camera captures frames at 0, 100 and 200 ms, measured on the same clock as an audio event. The frames arrive at the server at 30, 240 and 225 ms. An audio event occurs at 155 ms. To choose the captured frame closest to that event in an offline job, compare capture times. The 200 ms frame is 45 ms away and the 100 ms frame is 55 ms away. A live decision at 230 ms can use the 200 ms frame but cannot use the 100 ms frame yet, even though its capture time is earlier. Log both times. If audio and video come from clocks with different offsets or drift, first estimate a conversion to a common clock and record its uncertainty.
+
+Suppose the service processes 120 sampled frames per second. It needs 2 ms of decode, 1 ms of resize and 4 ms of inference per sampled frame on three dedicated resources. Under those timings, the respective loads are 240, 120 and 480 ms of resource time per second. If inter-frame dependencies force the decoder to process all 360 source frames per second, decode load becomes 720 ms per second, even though the other stages do the same work. Use per-stage measurements before estimating how much a lower sampling rate will save.
 
 ## Data and annotation
 
@@ -324,7 +338,7 @@ Non-maximum suppression reduces 75 detections to 34 and raises average precision
 
 **Exercise 85.6.** An event lasts 3 seconds; frames are sampled every 2 seconds and the classifier's per-frame recall is 0.6. What is the detection probability?
 
-*Solution.* $D/\Delta=1.5$, so one frame with probability 0.5 and two with probability 0.5: $1-[0.5\times0.4+0.5\times0.16]=0.72$.
+*Solution.* Let $D$ be the visible duration and $\Delta$ the interval between samples. If the event starts at a phase uniform within one sampling interval, $D=1.5\Delta$ covers one or two sampled frames, each with probability one half. With per-visible-frame miss probability $0.4$ and independent misses conditional on the number of frames, the chance of at least one detection is $1-(0.5\cdot0.4+0.5\cdot0.4^2)=0.72$. If misses are perfectly correlated across visible frames with the same marginal probability, the second frame gives no extra chance and the event detection probability is $0.6$. Persistent occlusion can make the independence estimate optimistic.
 
 ## Fundamentals and follow-up
 

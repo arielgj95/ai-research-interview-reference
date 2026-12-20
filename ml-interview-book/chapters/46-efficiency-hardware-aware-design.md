@@ -1,20 +1,24 @@
 # Training efficiency and hardware-aware model design
 
-Model quality per unit of cost depends on two things: how many useful FLOPs the hardware delivers per second, and how much quality each FLOP buys. This chapter treats both. On the hardware side, it explains why tensor shapes determine GEMM efficiency (tile and wave quantization, alignment, and vocabulary padding), what fused optimizers, compilation, CUDA graphs, and sequence packing save, and how architecture choices (attention variants, GQA, MoE, depth against width) should be judged by measured throughput on the target hardware rather than by parameter or FLOP counts. On the statistical side, it covers hyperparameter transfer across model sizes with the maximal update parameterization (µP), compute-optimal and inference-aware model sizing, data quality as an efficiency lever, and neural architecture search with hardware objectives. A theory section then derives the hierarchical roofline and the tile size needed to reach the compute roof, a roofline for every operator of a decoder layer in prefill and decode, a depth–width latency model, the crossovers between architectural alternatives, µP from the spectral condition on weight updates, and an energy roofline, with a measured CPU roofline and a CPU coordinate check. A GPU laboratory, whose recorded results are historical, measures the shape effects, the gains from fused optimizers and compilation, packing efficiency, and learning-rate transfer under standard parameterization and µP.
+An architecture with fewer arithmetic operations can still run more slowly if its matrix shapes leave much of the hardware idle. A faster training step can also be a poor trade if the model needs many more steps to reach the same loss. This chapter works through both questions. We start by counting how a matrix product fills the device, then use measured speed and held-out loss to compare training choices.
 
 ## Shapes and the hardware
 
 ### Tile and wave quantization
 
-A GEMM of shape $M\times N\times K$ is computed by thread blocks, each producing a tile of the output, for example $128\times128$ (Chapter 38). The number of tiles is $\lceil M/128\rceil\lceil N/128\rceil$. If $N=4097$, the last column of tiles computes one useful column and 127 wasted ones, an overhead of nearly $1/33$ on its own. **Wave quantization** is a coarser effect. A GPU with 108 SMs (A100), each running one tile at a time, executes tiles in waves of 108. A GEMM with 109 tiles needs two waves, and the second runs one tile while 107 SMs idle, so it takes almost twice as long as one with 108 tiles. Small changes in batch size or hidden size can therefore produce step changes in time. Libraries mitigate this with split-$K$ (dividing the reduction dimension to create more tiles) and stream-$K$ scheduling (giving each SM an equal share of the total iteration space), but the effect is visible in benchmarks.
+For a matrix product $C=AB$ with $A$ of shape $M\times K$ and $B$ of shape $K\times N$, the output has $M$ rows and $N$ columns. A GPU kernel can assign each thread block a rectangular region of that output. With tile sizes $T_M$ and $T_N$, it needs $\lceil M/T_M\rceil$ tiles vertically and $\lceil N/T_N\rceil$ horizontally. Every tile covers a subset of the output even though its dot products all reduce over the same inner dimension $K$.
 
-**Alignment.** Tensor-core instructions operate on fragments of fixed shape, and vectorized loads need 16-byte alignment (8 FP16 elements). Dimensions that are multiples of 8 (better, 64 or 128) allow the fastest kernels. Odd dimensions force slower code paths or padding. NVIDIA's guidance is to make hidden sizes, vocabulary sizes, batch times sequence length, and head dimensions multiples of 64 or more for FP16 and BF16. A well-known example is GPT-2's vocabulary of 50,257 tokens. Padding it to 50,304, a multiple of 128, speeds up the output layer, which is one of the largest GEMMs in a small model. The extra rows must be excluded from the model's declared output vocabulary or explicitly masked to preserve the original probability distribution. Leaving them as valid logits changes the softmax denominator even when they are never targets. The laboratory measures this effect.
+Suppose $N=4097$ and $T_N=128$. The first 32 tile columns cover 4096 useful columns. The final tile column covers one useful column and up to 127 inactive positions. If it takes the same work as a full tile, the scheduled width is $33\cdot128=4224$ and the useful fraction is $4097/4224\approx97.0\%$. This is a simple upper estimate of wasted arithmetic. A kernel may use masks, a specialized edge tile, or a different tile shape, so the exact runtime effect must be measured.
 
-**Head dimension and attention.** FlashAttention kernels are compiled for specific head dimensions (64, 96, 128, 256), with 128 most common. Unusual head dimensions can fall back to slower paths. The number of heads times head dimension usually equals the hidden size, but it need not.
+A separate effect comes from how many blocks the GPU can run at once. In an idealized device with $108$ execution units and capacity for one tile per unit at a time, $108$ equal-duration tiles occupy one full wave. A grid with $109$ tiles needs a second wave in which just one unit has work. If both waves take the same time, only $109/(2\cdot108)\approx50.5\%$ of tile slots are useful. A real device may have more than one block resident per unit and an edge tile may take a different time. Use this model to identify a shape worth benchmarking. Splitting the inner dimension across several blocks can fill more slots, but their partial products have to be combined afterward.
+
+**Alignment.** A kernel library may offer a faster path when rows and reduction dimensions meet particular alignment rules. For FP16, 16 bytes corresponds to eight elements. Larger multiples can help on some kernels and devices, but round numbers alone do not tell you which kernel will run. For example, rounding a vocabulary of 50,257 up to 50,304 makes the row count a multiple of 128 and adds 47 storage rows. The historical benchmark later in the chapter times both shapes. For a shape-only experiment, keep those rows invalid in the normalization and sampling as well as in the training targets. [NVIDIA, Matrix Multiplication Performance Guide, §3–4](https://docs.nvidia.com/deeplearning/performance/dl-performance-matrix-multiplication/).
+
+**Head dimension and attention.** Attention kernels are often specialized for certain head widths. A width may be supported but use a different kernel, register allocation or tile size. When comparing head counts, hold the model width, context and attention mask fixed wherever the design permits. Measure bytes and arithmetic as well as elapsed time, because increasing the number of query heads need not increase the number of stored key–value heads.
 
 ### Depth, width, and the critical path
 
-For a fixed parameter count, a wider and shallower model has larger GEMMs (better tensor-core efficiency), fewer sequential layers (lower latency), and fewer all-reduces under tensor parallelism, and it is easier to pipeline evenly. A deeper and narrower model may be slightly better per parameter at some scales, but it runs less efficiently. Small models are often limited by kernel-launch overhead and memory-bound operations rather than GEMMs. Architecture comparisons should therefore report wall-clock time to a target loss on the target hardware, not FLOPs or parameters alone.
+At a fixed parameter count, a wider, shallower model may use larger matrix products and fewer sequential layer boundaries. Larger products can improve device utilization, and fewer layers can reduce collective launches when each layer uses the same communication pattern. Wider layers also change activation sizes, and a shallow stack can leave fewer places to divide pipeline stages. A deeper and narrower model may be slightly better per parameter at some scales, but it runs less efficiently. Small models are often limited by kernel-launch overhead and memory-bound operations rather than GEMMs. Architecture comparisons should therefore report wall-clock time to a target loss on the target hardware, not FLOPs or parameters alone.
 
 ### Choosing efficient components
 
@@ -34,11 +38,11 @@ Many architectural choices are efficiency decisions that are presented as modell
 
 ### Hyperparameter transfer with µP
 
-Tuning the learning rate and initialization of a large model directly is too expensive. Under the standard parameterization (SP), where weights are initialized with variance $1/\text{fan-in}$ and all layers share one learning rate, the optimal learning rate shifts as width grows, so a value tuned on a small model is wrong for a large one. The **maximal update parameterization** (µP; Yang et al., 2022, "Tensor Programs V") chooses per-layer scalings of initialization, learning rate, and output multipliers so that, as width $n\to\infty$, every layer's activations and their updates remain of order one. Feature learning then neither vanishes nor explodes, and the optimal hyperparameters become approximately independent of width. One can tune a small proxy model ("µTransfer") and reuse its hyperparameters at scale.
+A large training run is an expensive place to search for a learning rate. One approach is to run the search on narrower networks built with a parameterization designed to keep their feature updates comparable as width changes. This is the idea behind maximal update parameterization, written $\mu$P, and the tuning procedure called $\mu$Transfer. A *parameterization* here includes the distributions used to initialize each kind of weight, any explicit multipliers in the forward pass, and the optimizer settings for each kind of weight. Changing just one of these can move the training run to a different convention.
 
-**The heuristic.** Consider a hidden layer $h=Wx$ with $x\in\mathbb{R}^n$ having coordinates of order one. After one Adam step, the update $\Delta W$ has entries of order $\eta$, because Adam normalizes per coordinate, and is correlated with $x$ (it is built from outer products of the layer's inputs and backpropagated gradients). So $(\Delta W)x$ sums $n$ aligned terms and is of order $\eta n$. To keep it of order one, the hidden-layer learning rate must scale as $\eta\propto1/n$. The initial weights are random and uncorrelated with $x$, so $Wx$ sums $n$ terms with random signs and is of order $\sigma\sqrt n$, which requires $\sigma^2\propto1/n$, the usual fan-in initialization. For the output layer, µP additionally scales the logits by $1/n$ (or initializes the output weights with variance $1/n^2$ and uses learning rate $\propto1/n$), to control output updates and keep the output layer from dominating feature learning; under standard maximal-update conventions the initial logits tend to zero with width rather than keeping a fixed nonzero variance. Input-layer weights, whose fan-in is fixed, keep a width-independent learning rate. The summary for Adam: input weights with initialization variance $1/\text{fan-in}$ and learning rate $\eta$; hidden weights with variance $1/\text{fan-in}$ and learning rate $\eta\thinspace n_0/n$; output weights with variance $1/n^2$ (or a $1/n$ multiplier) and learning rate $\eta\thinspace n_0/n$, where $n_0$ is the width of the base model.
+It helps to see why initialization and updates scale differently. Consider one row in a hidden layer with $n$ inputs, $h_i=\sum_j W_{ij}x_j$. If the initialized weights are independent, centered and have variance $\sigma^2$, then for fixed $x$, $\operatorname{Var}(h_i\mid x)=\sigma^2\sum_j x_j^2$. If the features have typical magnitude one, the sum is of order $n$, so variance proportional to $1/n$ keeps the initial output scale bounded. Updates are made from the data. In a one-example, one-row toy problem, each gradient entry is the backpropagated scalar times $x_j$. An Adam step with negligible epsilon can make those coordinate updates have nearly the same magnitude and signs aligned with $x_j$ (up to a common sign). Their effect on the same row of activations then has magnitude roughly $\eta\sum_j|x_j|$, of order $\eta n$. An inverse-width learning rate keeps that example's update of order one. Real batches need not align this way. The argument motivates the hidden-matrix rule without claiming that every layer, batch or optimizer has the same scaling.
 
-**What transfers, and what does not.** Learning rate, initialization scale, and output multipliers transfer across width. Transfer across depth needs additional scaling of residual branches (for example by $1/\sqrt L$, as in "depth-µP"). Regularization-related hyperparameters such as weight decay and dropout, and the batch size (which interacts with the critical batch size), do not transfer in the same way. µP was used to tune GPT-3-scale models from small proxies, and Cerebras-GPT and other open models used it. The laboratory demonstrates the shift of the optimal learning rate under SP and its stability under µP on a small MLP. That is a demonstration, not a proof of the asymptotic claims.
+The laboratory uses a concrete *effective-weight* convention for Adam: a fixed learning rate for the input matrix with fixed fan-in, and a learning rate multiplied by $n_0/n$ for its hidden and readout matrices, where $n_0$ is the base width. The readout is initialized with standard deviation $1/n$. An implementation using an explicit forward readout multiplier can encode a related convention through different stored weights and learning rates. To compare the implementations, track the effective weights and their updates. Width-transfer claims also need their own evidence when depth, batch size or regularization changes. [Yang et al., Tensor Programs V, §3 and Appendix J](https://arxiv.org/abs/2203.03466).
 
 ### Compute-optimal and inference-aware sizing
 
@@ -100,7 +104,11 @@ For document lengths $\ell_i$, padding a batch to its maximum has token utilizat
 
 For lengths $(1,1,2,8)$, padding uses 32 slots for 12 tokens. Fully dense per-sequence attention touches a nominal 256 score positions, whereas independent variable-length attention needs only $1+1+4+64=70$ before any causal reduction. Concatenating all 12 tokens into one materialized square attention problem uses 144 score positions even if a mask blocks cross-document edges. A kernel that exploits independent segments can save more work than merely representing the same mask densely.
 
-Packing must preserve the intended objective. Boundary loss masks, document identity, EOS placement and positions determine which examples are trained. If an implementation changes these while reporting a useful-token gain, the quality comparison includes a data-objective change. With loss tokens rather than input tokens as the numerator, prompt-only regions in instruction tuning require a separate utilization definition.
+To check whether packing preserves the training examples, write down the actual next-token targets. Take two independent documents, `[A, B, EOS]` and `[C, D, EOS]`, and use each document's last ordinary token to predict EOS. There are four supervised transitions: $A\to B$, $B\to\mathrm{EOS}$, $C\to D$ and $D\to\mathrm{EOS}$. The packed sequence has an additional adjacent pair, the first EOS followed by C. Give that position no target. Separately, a query may see keys from the same document at its own position or earlier positions. Reset positions to $0,1,2$ inside each document if that is how the standalone model sees them. A position reset cannot block an attention edge, and an attention mask cannot remove a cross-document training target.
+
+With the same weights and no cross-example operation, the independent and packed computations should produce the same supervised logits and gradients. Compare sums of the individual token losses before dividing by the total supervised count. Two documents with different supervised counts need different weights in an average of document means. The laboratory uses unequal lengths, an explicit EOS target and an output row padded for alignment. It checks which logits can be sampled and compares the loss and both learned matrices' gradients with the independent computation. With stochastic layers, matching a training step also requires the same logical random draws.
+
+**Practice.** For lengths $(1,1,2,8)$, how many query–key pairs survive exact independent causal attention? Position $j$ in a document (starting at 1) can read $j$ keys. The total is $1+1+(1+2)+(1+\cdots+8)=41$, against $12\cdot13/2=78$ without document boundaries in a single packed causal sequence. These are counts of legal pairs. The kernel's actual score calculations can be larger.
 
 ![More useful token slots do not necessarily imply the same reduction in dense attention work.](../diagrams/llm-packing-cost.pdf)
 
@@ -113,6 +121,12 @@ Fusion can eliminate intermediate materializations and launches, but is constrai
 Overlap reduces exposed time only when independent work exists and resources allow concurrent progress. If a 30 ms transfer is entirely hidden inside 80 ms of computation, step time can remain 80 ms; launching it after 70 ms exposes 20 ms. If communication and compute compete for the same memory bandwidth, assuming perfect overlap can be optimistic. Chapter 43 treats the dependency graph; this chapter emphasizes that an overlap claim needs a trace, not only two separately measured durations.
 
 Compilation, autotuning and graph capture also have setup costs. For a short job, steady-state speedup can be outweighed by compilation or capture time. Report both time to first useful result and amortized throughput when they matter. A benchmark that excludes warmup is a statement about a warmed system, not automatically about a one-off training run.
+
+### Follow a fused bias, GELU, dropout and residual chain
+
+Take $n$ BF16 entries in an activation tensor $x$ and a residual tensor $r$. Add a broadcast bias, apply GELU, multiply by a fixed dropout mask divided by its keep probability, then add $r$. With four separate forward kernels and full materialization at the boundary being counted, the first three steps each read and write $n$ activation elements, and the last reads two $n$-entry inputs and writes $n$ outputs. Ignoring the bias and mask traffic shared by both models, that is $9n$ BF16 element transfers, or $18n$ bytes. A fused forward can load $x$ and $r$, keep the intermediate values local and write the final result, for $3n$ elements or $6n$ bytes. At one million entries, the modeled reduction is 12 MB. If the intermediates stay in cache, the reduction at HBM can be smaller. Registers, spills, mask generation and the tensors needed later by backward can all change the result.
+
+To compare gradients, take a fixed Boolean mask $m$ and keep probability $p$. For $z=x+b$, use $f(z)=z\Phi(z)$ for exact GELU. Given an incoming derivative $g$, the chain sends $g$ to $r$ and sends $g(m/p)(\Phi(z)+z\varphi(z))$ to $x$, where $\varphi$ is the standard normal density. Bias entries are shared across rows, so sum the corresponding derivative over rows. The laboratory checks this formula against an unfused PyTorch reference using the same mask on both sides. The check measures equivalence. Actual fusion speed and peak allocations require a compiler or device trace.
 
 ## Statistical efficiency: derive the scaling trade-off
 
@@ -161,6 +175,8 @@ For $h=Wx$ with width $n$ and independent centered initialized weights, a varian
 
 For an illustrative Adam-scaled hidden matrix, coordinate updates can have magnitude of order the learning rate once gradient normalization is active. Summing aligned updates over $n$ inputs motivates an inverse-width learning-rate factor for that class of parameters. Input weights with fixed fan-in and output/readout parameters play different roles. A maximal-update parameterization specifies these roles, initialization, multipliers and optimizer scaling together; it is not merely a one-line global learning-rate formula.
 
+An explicit multiplier changes how to specify the optimizer. Suppose $v=ru$ is the effective stored weight in the original model and $u$ is the parameter in a model that applies multiplier $r>0$ in forward. For the same effective $v$, the chain rule gives $g_u=rg_v$. With matching Adam histories, the first moment scales by $r$ and the second by $r^2$. If the epsilon in the $u$ optimizer is also $r$ times the epsilon in the $v$ optimizer, the normalized Adam direction is identical. To give $v$ the same effective step, choose $\eta_u=\eta_v/r$, because $\Delta v=r\Delta u$. A factor $n_0/n$ applied to both the forward multiplier and the stored learning rate without changing the rest would impose that width factor twice.
+
 The effect of rescaling parameters also depends on the optimizer. Under a positive constant gradient rescaling, Adam's first moment and square root of its second moment rescale together, but its epsilon term breaks exact cancellation. Weight decay, gradient clipping, warmup and finite-width transients can break simplified equivalences as well. A readout multiplier and a rescaled stored weight can have the same initialized forward function but different updates if their learning rates are not transformed consistently.
 
 ### What a transfer experiment should measure
@@ -173,14 +189,16 @@ The toy laboratory demonstrates one finite MLP convention; it is not a theorem a
 
 Suppose candidate A performs ten percent fewer FLOPs per step but needs twenty percent more steps to reach the same validated loss. Even at identical achieved FLOP/s, total useful arithmetic is $0.9\cdot1.2=1.08$ times the baseline. A per-step benchmark alone would recommend the wrong candidate. Include setup cost, data loading, checkpoint/recovery time, evaluation overhead and the observed probability of failed runs when they materially affect the resource budget.
 
-A robust comparison freezes the dataset and split, defines a target quality with uncertainty, measures cost to that target over appropriate seeds, and reports operational constraints. If no candidate reaches the target, do not extrapolate a time-to-target number from an early loss trend without labeling the extrapolation. Pareto comparisons over quality, cost and latency are often more informative than inventing a single weighted score with unexplained coefficients.
+Use a frozen data split and a quality threshold set before running the comparisons. If a run ends at the experiment’s time budget before reaching that threshold, its time to target is right-censored: you know it is greater than the budget. A run that diverges or fails should have its failure reason recorded, because its stopping time may depend on the training configuration.
+
+**Practice.** Each candidate has five runs and an eight-hour budget per run. Candidate A reaches the quality target at 4 and 5 hours, with three runs still below target at eight hours. Candidate B reaches it at 5, 6, 6, and 7 hours, with one run still below target at eight hours. Reporting the means of only the successful runs gives A 4.5 hours and B 6 hours. That comparison discards most of A’s runs. At the common budget the observed success rates are $2/5$ and $4/5$, and only B has an observed median time to target within the budget. With five runs the uncertainty is substantial. Report the completion counts, time budget and individual times or a time-to-target curve alongside serving latency and quality.
 
 Finally keep historical measurements separate from the current environment. A correctness rerun on CPU can validate an algebraic identity or a data-layout test. It does not refresh a GPU throughput benchmark. The new checks below are analytic and numerical examples; original hardware timings elsewhere in the chapter retain their recorded provenance.
 
 ### Executable efficiency and allocation checks
 
 ```python
-# LLM-core derivation checks: support-preserving padding and constrained allocation.
+# Check support-preserving padding and constrained allocation.
 def efficiency_derivation_checks():
     import numpy as np
     lengths = np.array([1,1,2,8])
@@ -206,6 +224,71 @@ def efficiency_derivation_checks():
 efficiency_derivation_checks()
 ```
 
+### Laboratory: unchanged gradients after fusion and packing
+
+```python
+import math
+import torch
+import torch.nn.functional as F
+
+rng = torch.Generator().manual_seed(46)
+x = torch.randn(4, 3, generator=rng, dtype=torch.float64, requires_grad=True)
+bias = torch.randn(3, generator=rng, dtype=x.dtype, requires_grad=True)
+residual = torch.randn(x.shape, generator=rng, dtype=x.dtype, requires_grad=True)
+upstream = torch.randn(x.shape, generator=rng, dtype=x.dtype)
+mask = torch.rand(x.shape, generator=rng) < 0.75
+scale = mask.to(x.dtype) / 0.75
+z = x + bias
+reference = F.gelu(z, approximate="none") * scale + residual
+actual = torch.autograd.grad(reference, (x, bias, residual), upstream)
+with torch.no_grad():
+    cdf = (1 + torch.erf(z / math.sqrt(2))) / 2
+    density = torch.exp(-z.square() / 2) / math.sqrt(2 * math.pi)
+    fused_formula = z * cdf * scale + residual
+    grad = upstream * scale * (cdf + z * density)
+    torch.testing.assert_close(fused_formula, reference)
+    for result, expected in zip(actual, (grad, grad.sum(dim=0), upstream)):
+        torch.testing.assert_close(result, expected)
+
+# Tiny causal attention oracle with positions reset in each document.
+# ID 4 is EOS. Output row 5 is physical padding rather than a valid class.
+docs = (torch.tensor([0, 1, 4]), torch.tensor([2, 0, 3, 4]))
+embedding = torch.randn(5, 3, generator=rng, dtype=x.dtype, requires_grad=True)
+head = torch.randn(3, 5, generator=rng, dtype=x.dtype, requires_grad=True)
+
+def logits(tokens, positions, visible):
+    states = embedding[tokens] + positions[:, None] * embedding.new_tensor([.1, 0., -.1])
+    scores = (states @ states.T) / math.sqrt(states.shape[-1])
+    attention = scores.masked_fill(~visible, -torch.inf).softmax(dim=-1)
+    return (attention @ states) @ head
+
+separate = []
+for document in docs:
+    positions = torch.arange(len(document))
+    separate.append(logits(document, positions, positions[:, None] >= positions[None, :])[:-1])
+separate_logits = torch.cat(separate)
+labels = torch.cat([document[1:] for document in docs])
+loss1 = F.cross_entropy(separate_logits, labels, reduction="sum") / labels.numel()
+
+positions = torch.cat([torch.arange(len(document)) for document in docs])
+doc_ids = torch.repeat_interleave(torch.arange(len(docs)), torch.tensor([len(d) for d in docs]))
+visible = (doc_ids[:, None] == doc_ids[None, :]) & (positions[:, None] >= positions[None, :])
+supervised = torch.tensor([True, True, False, True, True, True, False])
+packed = logits(torch.cat(docs), positions, visible)[supervised]
+torch.testing.assert_close(packed, separate_logits)
+padded = torch.cat((packed, packed.new_full((len(packed), 1), 99.0)), dim=-1)
+valid = torch.arange(padded.shape[-1]) < head.shape[-1]
+masked = padded.masked_fill(~valid, -torch.inf)
+assert (masked.softmax(dim=-1)[:, -1] == 0).all()
+assert (masked.topk(2).indices < head.shape[-1]).all()
+loss2 = F.cross_entropy(masked, labels, reduction="sum") / labels.numel()
+torch.testing.assert_close(loss1, loss2)
+for first, second in zip(torch.autograd.grad(loss1, (embedding, head)),
+                         torch.autograd.grad(loss2, (embedding, head))):
+    torch.testing.assert_close(first, second)
+print("A fixed dropout chain and packed attention match their independent gradients.")
+```
+
 ## Theory in depth: rooflines across the memory hierarchy, layer cost models and width-independent training
 
 The roofline above uses one memory boundary and one operator. Expert questions go further: which level of the memory hierarchy limits a kernel, how large a tile must be to reach the compute roof, how the time of a whole decoder layer divides among its operators in prefill and in decode, how depth and width trade latency at a fixed parameter count, where architectural alternatives cross over, why µP's learning-rate rule follows from a condition on spectral norms, and how energy follows the same arithmetic. This section derives each and tests the measurable ones on the CPU of the machine that built the book.
@@ -226,7 +309,7 @@ $$
 I=\frac{T}{b}\ \text{FLOP/byte},
 $$
 
-independent of the matrix size once $M,N\gg T$. To reach the compute roof across a boundary with ridge point $P/\mathrm{BW}$, the tile must satisfy $T\ge b\thinspace P/\mathrm{BW}$, and the fast memory must hold the tile and its panels, about $3T^2b$ bytes when the reduction is also blocked by $T$. Hong and Kung (1981, cited from knowledge) prove that any schedule of the classical algorithm with fast memory of $S$ words moves $\Omega(MNK/\sqrt S)$ words, so square tiling is optimal up to a constant. For a nominal accelerator with 989 TFLOP/s and 3.35 TB/s (ridge 295 FLOP/byte) in bf16, $T\ge590$ and the working set is about 2.1 MB, more than one SM's shared memory: the HBM-level reuse must come from the large shared L2 cache and from many SMs reading the same panels, while each SM's own tile (limited by its shared memory) sets a smaller intensity at the L2 boundary. The arithmetic shows why GPU GEMM performance depends on L2 behaviour, tile shapes and the order in which thread blocks visit the output (swizzling), not only on HBM bandwidth.
+independent of the matrix size once $M,N\gg T$. To reach the compute roof across a boundary with ridge point $P/\mathrm{BW}$, the tile must satisfy $T\ge b\thinspace P/\mathrm{BW}$, and the fast memory must hold the tile and its panels, about $3T^2b$ bytes when the reduction is also blocked by $T$. [Hong and Kung (1981), Corollary 6.2](https://www.eecs.harvard.edu/~htk/publication/1981-stoc-hong-kung.pdf), show that a square classical product of side $n$ with fast memory of $S$ words requires $\Omega(n^3/\sqrt S)$ word transfers, so square tiling is optimal up to a constant. For a nominal accelerator with 989 TFLOP/s and 3.35 TB/s (ridge 295 FLOP/byte) in bf16, $T\ge590$ and the working set is about 2.1 MB, more than one SM's shared memory: the HBM-level reuse must come from the large shared L2 cache and from many SMs reading the same panels, while each SM's own tile (limited by its shared memory) sets a smaller intensity at the L2 boundary. The arithmetic shows why GPU GEMM performance depends on L2 behaviour, tile shapes and the order in which thread blocks visit the output (swizzling), not only on HBM bandwidth.
 
 ### Laboratory: a measured roofline
 
@@ -394,7 +477,7 @@ assert s46_growth[False] > 5 * s46_growth[True]
 
 ### Energy is a roofline too
 
-The energy of a kernel is approximately $E=F\thinspace e_{\mathrm{op}}+\sum_\ell Q_\ell\thinspace e_\ell$, with $e_{\mathrm{op}}$ the energy per arithmetic operation and $e_\ell$ the energy per byte moved across boundary $\ell$. Arithmetic dominates only when the intensity at each boundary exceeds $e_\ell/e_{\mathrm{op}}$, an *energy ridge* analogous to the time ridge. Horowitz's widely cited 45 nm estimates (ISSCC 2014, cited from knowledge) put a 32-bit floating-point multiply near 3.7 pJ and a 32-bit DRAM read near 640 pJ, or 160 pJ per byte, so the DRAM energy ridge was about 43 operations per byte. Current processes and HBM change the absolute values, and the exact ratio for a given accelerator should be measured or taken from its documentation, but data movement from off-chip memory remains far more expensive than arithmetic. A batch-1 decode step, with intensity near one, therefore spends most of its energy moving weights, and the levers that raise intensity (batching, weight quantization, keeping weights on chip) are energy levers as much as speed levers.
+The energy of a kernel is approximately $E=F\thinspace e_{\mathrm{op}}+\sum_\ell Q_\ell\thinspace e_\ell$, with $e_{\mathrm{op}}$ the energy per arithmetic operation and $e_\ell$ the energy per byte moved across boundary $\ell$. Arithmetic dominates only when the intensity at each boundary exceeds $e_\ell/e_{\mathrm{op}}$, an *energy ridge* analogous to the time ridge. A historical 45 nm estimate gives about 3.7 pJ for a 32-bit floating-point multiply and 1.3–2.6 nJ for a 64-bit DRAM access. The low end is approximately 160 pJ per byte, giving an illustrative ridge of about 43 multiplies per byte. [Horowitz, ISSCC 2014, Figure 1.1.9](https://pages.cs.wisc.edu/~markhill/restricted/isscc2014_horowitz_power_scaling.pdf). Current processes and HBM change the absolute values, and the exact ratio for a given accelerator should be measured or taken from its documentation, but data movement from off-chip memory remains far more expensive than arithmetic. A batch-1 decode step, with intensity near one, therefore spends most of its energy moving weights, and the levers that raise intensity (batching, weight quantization, keeping weights on chip) are energy levers as much as speed levers.
 
 ### Research state, 2024–2026
 
@@ -550,7 +633,7 @@ print(f"Q2 useful fraction: padding {pad_useful:.2f}, length bucketing {bucket_u
 
 **Exercise 46.1.** A GEMM uses $128\times256$ tiles on a GPU with 132 SMs and one tile per SM. How many waves are needed for $M=8192$ and $N=4352$, and what is the efficiency of the last wave?
 
-*Solution.* There are $64\times17=1088$ tiles. Since $1088/132=8.24$, 9 waves are needed. The last wave runs 32 tiles on 132 SMs, 24% busy, and overall utilization is $1088/(9\cdot132)=91.6\%$.
+*Solution.* There are $64\times17=1088$ tiles. Since $1088/132=8.24$, 9 waves are needed. Eight full waves schedule $8\cdot132=1056$ tiles, so the last wave has 32 tiles and is about 24.2% full. Overall slot utilization is $1088/(9\cdot132)\approx91.6\%$.
 
 **Exercise 46.2.** Under µP with Adam and base width 256 with learning rate $\eta$, what learning rate do hidden layers get at width 4096?
 
@@ -569,13 +652,17 @@ print(f"Q2 useful fraction: padding {pad_useful:.2f}, length bucketing {bucket_u
 
 *Solution.* The intensity of tiling with $T\times T$ tiles is $T/b$, so $T\ge2\cdot295=590$. The tile and its two panel blocks need about $3T^2b\approx2.1$ MB, more than one SM's shared memory, so the reuse at the HBM boundary must come from the shared L2 cache and from many thread blocks reading the same panels.
 
-**Exercise 46.6.** Show that the matrix $\eta\thinspace\mathrm{sign}(u)\mathrm{sign}(v)^\top$ with $u\in\mathbb R^{n_{\mathrm{out}}}$ and $v\in\mathbb R^{n_{\mathrm{in}}}$ has spectral norm $\eta\sqrt{n_{\mathrm{in}}n_{\mathrm{out}}}$.
+**Exercise 46.6.** Assume every coordinate of $u$ and $v$ is nonzero and $\eta>0$. Show that the matrix $\eta\thinspace\mathrm{sign}(u)\mathrm{sign}(v)^\top$ with $u\in\mathbb R^{n_{\mathrm{out}}}$ and $v\in\mathbb R^{n_{\mathrm{in}}}$ has spectral norm $\eta\sqrt{n_{\mathrm{in}}n_{\mathrm{out}}}$.
 
 *Solution.* It is the rank-one matrix $\eta ab^\top$ with $a=\mathrm{sign}(u)$ and $b=\mathrm{sign}(v)$, whose only nonzero singular value is $\eta\Vert a\Vert\Vert b\Vert=\eta\sqrt{n_{\mathrm{out}}}\sqrt{n_{\mathrm{in}}}$.
 
 **Exercise 46.7.** With 3.7 pJ per operation and 160 pJ per byte from DRAM, what fraction of the energy of a kernel with intensity 1 FLOP/byte goes to data movement?
 
 *Solution.* Per byte, $160/(160+3.7)\approx97.7\%$. The energy ridge is $160/3.7\approx43$ operations per byte; below it, data movement dominates the energy as it dominates the time below the time ridge.
+
+**Exercise 46.8.** An attention kernel processed many short documents side by side in padded rows. After switching to a single packed row per block, throughput rose from 84,000 to 120,000 executed token slots per second. The fraction of slots with supervised targets changed from 0.60 to 0.91. What is the change in supervised throughput? What do you check before comparing training speed?
+
+*Solution.* Multiply slot throughput by the fraction contributing to the loss. The old run processes $84{,}000\cdot0.60=50{,}400$ supervised targets per second. The new run processes $120{,}000\cdot0.91=109{,}200$, about $2.17$ times as many. Check that the packed mask prevents cross-document attention and excludes targets crossing a document boundary. Confirm position and end-of-document token conventions, compare the token-weighted loss and gradients on the same small batch, and measure time to the same validation result. The throughput figure alone says how fast targets are consumed.
 
 ## Fundamentals and follow-up
 

@@ -1,8 +1,8 @@
 # Recognition training, proof drills and a timed practice bank
 
-The chapters of this part taught techniques one at a time, so each problem arrived with its technique attached. Interviews remove the label. The difficulty of a medium or hard question is often not the implementation, which is short once the approach is known, but the first five minutes: deciding which of a dozen techniques applies, and whether the obvious one is wrong. This chapter trains that decision directly. It first assembles the recognition signals scattered through the earlier chapters into one system: what the constraints imply about complexity, which words in a problem statement point to which structures, and which properties of the input (monotonicity, positivity, a small universe, a DAG hidden in the rules) unlock a technique. It then gives a bank of proof drills, short questions of the kind "why is this correct?" or "why is this $O(n)$?", with answers that can be said in a minute. The rest of the chapter is a practice bank of 36 problems in five timed sets, each with the recognition step stated explicitly, a solution with its complexity, and code checked against brute force.
+The interview prompt usually leaves out the name of the technique. You might be asked to cut a string, place jobs in rooms, or find a range with a given sum. The useful first step is to describe the choices the program can make and the part of the input each choice affects.
 
-The intended use is active. For each drill, read only the statement, set a timer (20 minutes for a medium problem, 35 for a hard one), decide the approach and its complexity aloud, write the code, test it on the edge cases you can think of, and only then read the solution. The random-testing harness of Chapter 105 is the right tool for checking your own solutions against a brute force, exactly as the laboratory blocks below do.
+Try each exercise before reading its solution. Write down a direct way to check a small answer, then look for the repeated work. If the proposed shortcut needs an assumption, look for a small input that tests that assumption.
 
 ## A recognition system
 
@@ -68,6 +68,41 @@ Each question below asks for a short argument of the kind an interviewer request
 **Why does reservoir sampling select each item with probability $k/n$?** Item $t>k$ enters with probability $k/t$; it survives each later step $s$ with probability $1-\frac ks\cdot\frac1k=\frac{s-1}s$; the product telescopes to $k/n$ (Chapter 109).
 
 **Why must backtracking with a path-local "visited" set undo its marks, while a graph search's global set must not?** In backtracking, "visited" means "on the current path"; another path may legitimately use the same cell. In a graph search, "visited" means "already discovered", which is permanent (Chapter 118).
+
+### A proof drill with a tempting sliding window
+
+Find the longest nonempty subarray with sum at most 2 in $(3,-2,3)$. A method that drops the leftmost element as soon as the sum exceeds 2 discards the first 3 immediately. It would miss the feasible prefix $(3,-2)$, because adding a negative number can make an infeasible window feasible later. With nonnegative values, extending the window cannot lower the sum, which is the property that justifies discarding the left boundary permanently. For this short input, enumerate the prefix differences and find the longest valid interval. Both length-two intervals sum to 1, and the length-three interval sums to 4, so the answer is two. A correct reduction for arbitrary signed values needs to preserve prefix order as well as value comparisons.
+
+### Find the fewest cuts into palindromes
+
+Split the string aab into palindromes, which read the same in both directions. Cutting between every pair of letters gives a | a | b, two cuts. The first two letters together form aa, so aa | b uses one. The full string has different first and final letters, so zero cuts are impossible.
+
+To generalize, let $P[i,j]$ record whether the part from position $i$ through $j$ is a palindrome. A single letter always qualifies. A longer part qualifies when its endpoints match and its interior is a palindrome. For two letters the interior is empty, so matching endpoints suffice. Fill the table by increasing right endpoint. The interior of each longer part ends earlier and is already available. Let $B[t]$ be the smallest number of palindrome pieces covering the first $t$ letters. Set $B[0]=0$. If the last piece starts at $i$ and ends at $t-1$, it is allowed exactly when $P[i,t-1]$ is true. Its total is $B[i]+1$. Take the minimum over the allowed starts.
+
+For aab, the best piece counts for prefix lengths 0 through 3 are $0,1,1,2$. Every nonempty partition needs one fewer cut than pieces, so the final answer is $2-1=1$. The empty input needs zero cuts. Computing and using the table each take $O(n^2)$ time. The table stores $O(n^2)$ booleans. A follow-up can ask you to record the winning last-piece start for each prefix and use those positions to reconstruct the cuts.
+
+```python
+def fewest_palindrome_cuts(text):
+    size = len(text)
+    if size == 0:
+        return 0
+    palindrome = [[False] * size for _ in range(size)]
+    best_pieces = list(range(size + 1))
+    for end in range(size):
+        for start in range(end + 1):
+            palindrome[start][end] = (
+                text[start] == text[end]
+                and (end - start < 2 or palindrome[start + 1][end - 1])
+            )
+            if palindrome[start][end]:
+                best_pieces[end + 1] = min(best_pieces[end + 1], best_pieces[start] + 1)
+    return best_pieces[size] - 1
+
+assert fewest_palindrome_cuts("aab") == 1
+assert fewest_palindrome_cuts("racecar") == 0
+assert fewest_palindrome_cuts("abc") == 2
+assert fewest_palindrome_cuts("") == 0
+```
 
 ## A catalogue of reductions and the properties they require
 
@@ -512,6 +547,10 @@ print("Set B passes")
 **Drill 128.14. Number of shortest paths.** In a weighted graph with positive weights, count the shortest paths from $s$ to every vertex (modulo $10^9+7$).
 
 *Recognition.* Dijkstra plus a count: when a strictly shorter distance is found, reset the count to the predecessor's; when an equal distance is found, add. Counts are final when a vertex is popped, because all its shortest-path predecessors have smaller distances and were popped earlier (positive weights).
+
+**Follow-up with zero-weight edges.** Consider the directed edges $s\to a$ of weight 1, $s\to b$ of weight 1, $b\to a$ of weight 0, and $a\to t$ of weight 1. Both $a$ and $b$ have distance 1. If Dijkstra removes $a$ first, it gives $t$ a count of one. Later $b$ adds a second way to reach $a$, but the extra count has already missed $a$'s turn to pass it to $t$. The true answer is two. The distances from Dijkstra are still correct.
+
+Compute distances first. Keep an edge $u\to v$ if $d(u)+w(u,v)=d(v)$ and $u$ is reachable. These edges can extend a shortest path while retaining its optimal length. When this graph is acyclic, process it in topological order, which places every predecessor before the vertices that use its count. In the example the order is $s,b,a,t$, so $a$ has both ways before it forwards its count. If a reachable zero-cost cycle lies on a shortest route to $t$, and revisiting vertices is allowed, repeatedly going around that cycle yields infinitely many shortest walks. Ask which kind of path the problem intends before deciding what to return.
 
 **Drill 128.15. Cheapest route with one discount.** In a weighted directed graph, you may halve the cost of one edge. Find the cheapest $s$–$t$ cost.
 

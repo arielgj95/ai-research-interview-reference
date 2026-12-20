@@ -1,6 +1,8 @@
 # Discrete mathematics and number theory for coding interviews
 
-A noticeable fraction of coding problems are mathematical at their core: count the paths in a grid, compute a binomial coefficient modulo $10^9+7$, decide whether a number is prime, find the greatest common divisor of many numbers, generate a uniformly random permutation or a random sample from a stream, compute the $n$-th term of a linear recurrence for $n=10^{18}$, decide the winner of a game. Quantitative firms ask such problems often; general software interviews ask them occasionally and expect the standard tools. This chapter collects those tools with proofs and tested implementations: counting principles and the standard combinatorial numbers, the pigeonhole principle, divisibility and Euclid's algorithm, modular arithmetic including inverses, fast exponentiation and matrix powers, primes and factorization, the Chinese remainder theorem and Euler's function, the probability tools used in algorithms (random permutations, reservoir sampling, rejection sampling), and the basic theory of impartial games. Chapter 61 of the ML part treats probability puzzles in depth; here the emphasis is on computation.
+How many routes through a grid avoid a blocked square? One approach is to list the routes. A counting argument can be easier once you know how to separate routes that use the square from those that avoid it.
+
+This chapter develops that habit of turning a question into a precise choice or count. Start with small cases and write down which outcomes are distinct. Then choose a formula or recurrence and check the boundary cases before trusting it on a larger input.
 
 ## Counting
 
@@ -32,6 +34,34 @@ It counts, for example, integers up to $N$ divisible by at least one of a set of
 
 **Counting via bijections.** Many counting problems are solved by finding a one-to-one correspondence with a set that is easy to count, as stars and bars does. When stuck, compute the answer for small $n$ by brute force and look up the sequence (the Online Encyclopedia of Integer Sequences): a useful preparation trick, not available in interviews, but the first few values often suggest a known formula.
 
+### Count grid paths that avoid one square
+
+Start at $(0,0)$ and finish at $(3,2)$. Each move goes one square right or one square up. The square $(1,1)$ is blocked. Every path to the finish uses three right moves and two up moves. Choosing the two positions for the up moves among five gives $\binom{5}{2}=5\cdot4/2=10$ unrestricted paths.
+
+Now count the paths that touch the blocked square. You can reach $(1,1)$ with right then up or up then right, giving two prefixes. From $(1,1)$ to $(3,2)$ there are two right moves and one up move. The up move can come first, second or third, giving three suffixes. Every blocked route has a unique prefix and suffix at $(1,1)$, and each of the two prefixes can be combined with each of the three suffixes. Thus six routes touch the block. The number that avoids it is $10-6=4$.
+
+For several blocked squares, a route can pass through more than one, so subtracting each count separately can remove a route twice. A table offers another way to count. Fill each square with the number of ways to enter from its left neighbour or the one immediately below it. Set blocked squares to zero and the start to one if it is open.
+
+```python
+def paths_around_blocks(width, height, blocked):
+    ways = [[0] * (height + 1) for _ in range(width + 1)]
+    for x in range(width + 1):
+        for y in range(height + 1):
+            if (x, y) in blocked:
+                continue
+            if (x, y) == (0, 0):
+                ways[x][y] = 1
+            else:
+                from_left = ways[x - 1][y] if x else 0
+                from_below = ways[x][y - 1] if y else 0
+                ways[x][y] = from_left + from_below
+    return ways[width][height]
+
+assert paths_around_blocks(3, 2, set()) == 10
+assert paths_around_blocks(3, 2, {(1, 1)}) == 4
+assert paths_around_blocks(3, 2, {(3, 2)}) == 0
+```
+
 ## The pigeonhole principle
 
 If $n+1$ objects are placed in $n$ boxes, some box contains at least two. Generalized: if $N$ objects are placed in $k$ boxes, some box holds at least $\lceil N/k\rceil$. Simple as it is, it proves algorithmic facts: an array of $n+1$ integers from $1$ to $n$ must contain a duplicate (the basis of the "find the duplicate number" problem, solved in $O(1)$ space by treating the array as a functional graph and applying Floyd's cycle detection, Chapter 112); among any $n+1$ prefix sums modulo $n$, two are equal, so every array of $n$ integers has a non-empty subarray whose sum is divisible by $n$; the first missing positive integer in an array of length $n$ is at most $n+1$, which bounds the search.
@@ -53,6 +83,10 @@ Problems whose answers are huge ask for them **modulo** a prime, conventionally 
 **Fast exponentiation (binary exponentiation)** computes $a^e\bmod m$ in $O(\log e)$ multiplications: write $e$ in binary; $a^e=\prod_{\text{bit }i\text{ set}}a^{2^i}$; square repeatedly and multiply in the squares whose bits are set. Python's three-argument `pow(a, e, m)` implements it; interviewers may ask for the implementation, which is short and is given in the laboratory. The same idea works for any associative operation, which gives **matrix exponentiation**: the $n$-th Fibonacci number is the top-right entry of $\begin{pmatrix}1&1\\1&0\end{pmatrix}^n$, computable in $O(\log n)$ $2\times2$ matrix multiplications, and any linear recurrence of order $k$ in $O(k^3\log n)$.
 
 **Binomial coefficients modulo a prime.** Precompute factorials and inverse factorials up to $N$ in $O(N)$: `fact[i] = fact[i-1] * i % p`, then `inv_fact[N] = pow(fact[N], p - 2, p)` and `inv_fact[i-1] = inv_fact[i] * i % p` going down. Then $\binom nk\equiv\text{fact}[n]\cdot\text{inv\_fact}[k]\cdot\text{inv\_fact}[n-k]$ in $O(1)$ per query. For $n\ge p$ (rare in interviews), Lucas's theorem reduces to digits in base $p$.
+
+### Practice when two moduli share a factor
+
+A number is 1 modulo 4 and 2 modulo 6. The first condition makes it odd and the second makes it even, so the two congruences are inconsistent. More generally, if $x=a+mu=b+nv$ for integers $u,v$, then $b-a=mu-nv$, which must be divisible by $\gcd(m,n)$. When that condition holds, dividing the second congruence by this common divisor reduces it to one with an invertible multiplier. For example, $x=2$ modulo 4 and $x=6$ modulo 8 are consistent. The second class already lies in the first. The smallest nonnegative representative is 6, and the complete solution is $6+8j$ for any integer $j$. Modulus 1 puts no restriction on $x$.
 
 ## Primes and factorization
 
@@ -129,7 +163,9 @@ for t109_a in range(1, 400):
 print('smallest a with k Euclid steps:', {k: v for k, v in sorted(t109_worst.items())})
 
 def t109_crt(r1, m1, r2, m2):
-    """Solve x = r1 (mod m1), x = r2 (mod m2) for any moduli; return (x, lcm) or None."""
+    """Return a representative and period, or None, for two positive moduli."""
+    if m1 <= 0 or m2 <= 0:
+        raise ValueError("moduli must be positive")
     g = math.gcd(m1, m2)
     if (r2 - r1) % g:
         return None
@@ -687,6 +723,8 @@ assert sieve_count(10**6) == 78498 and sieve_count(100) == 25
 
 ```python
 def crt_pair(a, m, b, n):
+    if m <= 0 or n <= 0:
+        raise ValueError("moduli must be positive")
     g = math.gcd(m, n)
     if (b - a) % g: return None
     l = m // g * n
@@ -694,6 +732,16 @@ def crt_pair(a, m, b, n):
     return (a + m * k) % l, l
 x = crt_pair(2, 3, 3, 5); x = crt_pair(x[0], x[1], 2, 7)
 assert x == (23, 105)
+for combine in (t109_crt, crt_pair):
+    assert combine(2, 4, 6, 8) == (6, 8)
+    assert combine(1, 4, 2, 6) is None
+    assert combine(0, 1, -2, 5) == (3, 5)
+    try:
+        combine(0, 0, 0, 0)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("zero is not a valid modulus")
 for _ in range(500):
     m, n = rng.randint(1, 30), rng.randint(1, 30); a, b = rng.randrange(m), rng.randrange(n)
     sols = [y for y in range(m * n) if y % m == a and y % n == b]

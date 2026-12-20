@@ -1,16 +1,18 @@
 # The Amazon applied-scientist loop: Leadership Principles, science application and the bar raiser
 
-Amazon's applied-scientist interviews combine four kinds of evidence: science depth in the candidate's own area, science breadth across standard machine learning, the application of science to ill-defined business problems, and coding, with behavioural questions on the Leadership Principles running through every round. Amazon publishes an applied-scientist preparation page that states this structure; candidate reports add detail about the behavioural weight and the bar raiser. This chapter treats the parts of that loop that the rest of the book does not: the sixteen principles and how to prepare stories for them, the bar raiser round, the "science application" round with three worked problems, the phone screen, and a map from Amazon's published topic list to the chapters that cover it. Chapter 166 treats the technical talk that some teams require, and Chapter 146 the general theory of behavioural interviews.
+An interviewer asks how you would predict returns at checkout. Before choosing a model, find out where the prediction goes. Does it change which warehouse ships the item, or which orders a team reviews? Then ask when you can know that an order was kept. Both answers change how you would collect data, set a threshold and test the result.
+
+This chapter works through that kind of scientific decision and the experience questions that accompany it. Prepare one project deeply enough to explain its design, implementation and weakest result. Prepare several shorter stories that describe your own decisions, what colleagues contributed and what you learned.
 
 ## What Amazon says about the process
 
-The applied-scientist preparation page on amazon.jobs (consulted for this edition in November 2026) describes the steps: an application, one or two technical phone screens of 60 minutes with a senior member of the team covering behavioural and technical questions, and then an interview loop of four 55-minute interviews with members of the science community, with a decision normally within five business days. It names the technical areas assessed: *science depth* (mastery of the candidate's field, its methodological trade-offs, and its classical and current literature), *science breadth* (standard methods of the discipline at the level of graduate courses, applied to build working, scalable systems), *science application* (handling ambiguous, poorly defined problems), and *problem solving and coding* (syntactically correct code in a language of choice, with appropriate data structures and algorithms, complexity analysis, edge cases and production-quality hygiene, and exposure to dynamic programming). It lists ML topics by area (supervised and unsupervised learning, probabilistic graphical models, dimensionality reduction, sequential models, reinforcement learning, deep learning, NLP, vision, training and optimisation, evaluation metrics including A/B testing) and says that, depending on the team, candidates may give a one-hour technical talk. On behaviour, it recommends the STAR structure (situation, task, action, result), data in every answer, "I" rather than "we", examples of ownership of mistakes, of disagreement handled openly, of learning outside one's comfort zone, and of delivering projects with metrics.
+Amazon's published guide describes an application, one or two 60-minute technical phone screens depending on the role, and a loop of four 55-minute interviews in its example. It lists coding and problem solving, scientific breadth and depth, and a technical talk among the competencies or activities to prepare for. It also recommends bringing evidence from past work and using Situation, Task, Action and Result (STAR) to organise behavioural answers. Use the instructions for your own role to confirm the schedule and the talk. [Amazon applied scientist interview preparation](https://atoz.amazon/en-us/jobs/hiring-process/interview-prep/applied-scientist)
 
-Candidate reports, which are less reliable but more specific, agree on several points. Every round reserves roughly 10–15 minutes for one or two Leadership Principle questions, so behavioural evidence is collected four or five times, not once. One interviewer is a **bar raiser**, a trained interviewer from outside the hiring team whose role is described below. Loops for experienced candidates are sometimes reported as five rounds. Coding difficulty ranges from standard data-structure problems to harder dynamic programming, and ML rounds mix breadth questions ("explain BERT versus GPT", "derive logistic regression's gradient") with depth questions on the candidate's own work.
+Candidate reports describe variations in round count and emphasis. They include product case studies, technical questions about basic and advanced machine learning, and close discussion of a project. They are useful examples of what to practise. The exercises below are original. [Glassdoor candidate reports](https://www.glassdoor.com/Interview/Amazon-Interview-Questions-E6036.htm?filter.jobTitleExact=Sr.+Applied+Scientist)
 
 ## The Leadership Principles, read as a scientist
 
-Amazon describes sixteen principles. Each interviewer is usually assigned two or three of them and asks questions designed to elicit evidence for those principles. The list below paraphrases each principle, says what evidence a scientist's story should contain, and gives questions of the kind interviewers ask. Use the official wording on amazon.jobs when preparing; the paraphrases here are for orientation.
+Amazon describes sixteen principles. Amazon's guide says that interviewers are assigned principles to evaluate and typically ask two or three behavioural questions. The list below paraphrases each principle, says what evidence a scientist's story should contain, and gives questions of the kind interviewers ask. Use the official wording on amazon.jobs when preparing; the paraphrases here are for orientation.
 
 **Customer Obsession.** Start from the customer and work backwards; earn and keep their trust. For a scientist, "customer" includes the internal teams who consume a model and the end users affected by it. *Evidence*: you found out what customers actually needed (data, interviews, error analysis on their cases) and changed the work because of it. *Questions*: "Tell me about a time you changed your technical approach because of customer feedback." "Describe a time the metric you were optimising did not reflect what customers wanted."
 
@@ -60,7 +62,7 @@ Amazon describes sixteen principles. Each interviewer is usually assigned two or
 
 ## The bar raiser
 
-A bar raiser is an experienced interviewer from outside the hiring team, trained to judge whether the candidate would raise the average level of the role. The bar raiser participates in the debrief and, as described by former Amazon executives (Bryar and Carr, *Working Backwards*, 2021), can veto a hire. Candidate reports describe the bar raiser round as mostly behavioural, often with deeper and more probing follow-ups than other rounds, sometimes with technical content as well; reports of its length vary. Because the interviewer is usually not told which round they are, there is nothing special to do except to apply the same preparation with more care: stories with depth, honest answers, and no claims that cannot be defended under questioning.
+A bar raiser is an experienced interviewer from outside the hiring team, trained to judge whether the candidate would raise the average level of the role. The bar raiser participates in the debrief and, as described by former Amazon executives (Bryar and Carr, *Working Backwards*, 2021), can veto a hire. Candidate reports describe the bar raiser round as mostly behavioural, often with deeper and more probing follow-ups than other rounds, sometimes with technical content as well; reports of its length vary. You may have no advance indication of who holds this role. For every conversation, prepare to explain the evidence behind the outcome and the choices you made when the outcome was still uncertain.
 
 ## The phone screen
 
@@ -86,7 +88,7 @@ Spend the first few minutes on steps 1–3 and say the assumptions aloud. The in
 
 *Formulation.* The unit is an order; the target is "returned within 30 days" (agree on the window with the business); features at checkout time only (product category, price, size options, customer return history, seller, product return rate), to avoid leakage from post-checkout events. The output must be a calibrated probability, because routing decisions compare expected costs.
 
-*The trap: delayed labels.* On any snapshot date, orders placed in the last 30 days have not finished their return window. If the label is "a return exists in the database", recent returners are labelled as non-returns. The bias in the overall rate is modest when the business is stable, but it is large where data are mostly recent, such as a new category or a growing marketplace, and it is not uniform across features: products with long typical return delays are hurt most. Three fixes: train only on *matured* orders, whose window has closed (simple, but discards the most recent data); model the time to return with a survival model, which uses immature orders as *censored* observations; or weight observations by the probability that their label is already final.
+*The trap: delayed labels.* On any snapshot date, orders placed in the last 30 days have not finished their return window. If the label is "a return exists in the database", recent returners are labelled as non-returns. The bias in the overall rate is modest when the business is stable, but it is large where data are mostly recent, such as a new category or a growing marketplace, and it is not uniform across features: products with long typical return delays are hurt most. Three fixes: train only on *matured* orders, whose window has closed (simple, but discards the most recent data); model the time to return with a survival model, which uses immature orders as *censored* observations; or use an observation model with a justified inverse-probability correction. Weighting requires a positive chance of observation for the relevant outcomes and a defensible estimate of that chance.
 
 *Laboratory.* The simulation draws 200,000 orders over 120 days with a logistic return model and exponential return delays (mean 9 days), takes a snapshot on day 120, and compares the estimates.
 
@@ -145,6 +147,28 @@ The true 30-day return rate is 0.1557. Counting returns observed by the snapshot
 
 *Evaluation and launch.* Offline: log loss and calibration by category and by price band on matured orders from a later time period (Chapter 11). Online: the routing policy changes costs, so test the policy, not just the model, in an A/B test on cost per order with delivery-time guardrails. Risks: a model that uses customer return history could penalise customers unfairly in other uses; agree on where the score may and may not be used.
 
+#### Decide what the return probability is worth at checkout
+
+**Interview prompt.** A warehouse route adds 3 dollars in shipping for every order and saves 20 dollars in reverse-logistics costs when an order is returned within 30 days. Suppose the route itself has no effect on the chance of return. You have 100 similar historical orders. Sixty have completed their 30-day window, of which 12 returned. Of the 40 still inside their window, four have already returned. What rate would you use to make a preliminary decision? How would you test the new route?
+
+**Worked answer.** The 12 returns out of 60 mature orders give a rate of $12/60=20\%$ for that cohort. Sixteen returns out of 100 orders gives the share known to have returned so far. The other recent orders still have time to return. You can label the four already returned as positive. You need to leave the remaining 36 recent labels unresolved until they return or close their windows. The mature group's 20 percent is applicable to new orders only if the return habits and product mix are comparable. If the new group differs, a time-to-return model with appropriate features and censoring can use additional partial follow-up.
+
+Let $p$ be the 30-day return probability for the new orders. The expected saving is $20p$ dollars and the certain extra cost is 3 dollars, so expected net saving is $20p-3$. Break-even is $p=3/20=15\%$. A reasonably calibrated 20 percent estimate gives $20(0.20)-3=1$ dollar in expected saving per order. A different supplier or a longer delivery promise may change costs or the probability of return. In that case the threshold calculation needs new assumptions.
+
+Randomly assign eligible orders to the current or new routing policy and compare the total net cost per assigned order after both arms have mature outcomes. Track delivery times and cancellations as separate outcomes. Measure returns and their costs independently if the route can change whether customers return an item. A customer- or region-level allocation may be preferable if repeated orders or warehouse capacity make outcomes in the two arms interact.
+
+```python
+from fractions import Fraction
+
+break_even = Fraction(3, 20)
+mature_rate = Fraction(12, 60)
+observed_share = Fraction(12 + 4, 100)
+assert break_even == Fraction(15, 100)
+assert observed_share == Fraction(16, 100)
+assert 20 * mature_rate - 3 == 1
+assert 40 - 4 == 36
+```
+
 ### Worked problem 2: detecting counterfeit listings with few, biased labels
 
 *Prompt.* "Some sellers list counterfeit branded products. Build a system to find them."
@@ -165,11 +189,13 @@ The true 30-day return rate is 0.1557. Counting returns observed by the snapshot
 
 *Metric.* The widget's own click-through rate is not the goal, because clicks may cannibalise purchases that would have happened anyway. The primary metric is a customer-level outcome such as orders or revenue per visitor over the test period; guardrails include page latency, return rate and the purchase rate of the main product.
 
-*Power.* To detect an absolute change $\delta$ in a per-visitor metric with standard deviation $\sigma$, with two-sided significance $\alpha=0.05$ and power 80%, each arm needs about
+*Power.* Suppose a visitor's metric has standard deviation $\sigma$ and the two arms each receive $n$ independent visitors. The variance of an arm mean is $\sigma^2/n$. Independence between arms adds those variances, so the standard error of their difference is $\sigma\sqrt{2/n}$. In a normal approximation, a two-sided 5 percent test needs an effect about 1.96 standard errors from zero to reach the rejection boundary. To have roughly 80 percent power under the stated alternative, place the expected difference about another 0.84 standard errors past that boundary. For a target absolute difference $\delta$, set $\delta\approx(1.96+0.84)\sigma\sqrt{2/n}$ and solve for $n$:
+
 $$
-n\approx\frac{2(z_{0.975}+z_{0.8})^2\sigma^2}{\delta^2}=\frac{2\times2.80^2\times\sigma^2}{\delta^2}.
+n\approx \frac{2(1.96+0.84)^2\sigma^2}{\delta^2}.
 $$
-With $\sigma=1.5$ orders per visitor and $\delta=0.01$, this is about 353,000 visitors per arm. Variance reduction using pre-experiment covariates (CUPED; Deng et al., 2013) can cut this substantially when the metric is correlated with past behaviour.
+
+With $\sigma=1.5$ orders per visitor and $\delta=0.01$ orders per visitor, this gives $2(2.80)^2(1.5)^2/0.01^2=352{,}800$ visitors per arm. Estimate the variance at the randomisation unit. A pre-experiment covariate can shrink the variance when it predicts the outcome and is measured before treatment. [Deng et al., 2013](https://doi.org/10.1145/2433396.2433413)
 
 *Pitfalls.* Novelty effects (users click on anything new for a while: look at the effect over time), randomisation unit (randomise by customer, not by page view, to avoid one customer seeing both versions), interference (if the widget shifts demand towards items with limited stock, treated customers affect control customers' availability), and multiple metrics (pre-register the primary metric). For long-term effects, keep a small long-running holdout.
 
@@ -194,6 +220,10 @@ With $\sigma=1.5$ orders per visitor and $\delta=0.01$, this is about 353,000 vi
 
 The depth interviewer chooses something from the candidate's CV and goes down until the candidate's knowledge ends. Prepare each major project at four levels: the problem and why it matters (one minute); the method and why it was chosen over alternatives; the evaluation and what it does and does not show; and the details (data sizes, hyperparameters, failure cases, what you would change). Expect questions that connect the work to the literature ("how does this compare with X?", "what is the classical approach?") and to production ("how would this scale to a billion items?", "what is its latency?"). Chapter 62 treats research reasoning and Chapter 146 project deep dives.
 
+### Practice connecting science depth to a decision
+
+A forecasting model reduces average absolute error by 8% but increases missed delivery promises for one region. Start by stating the business decision that used the forecast. If it promised delivery by a chosen quantile, the mean absolute error improvement may not say whether the promised date was calibrated. For each region, compare the promised service probability with the observed share delivered on time and report sample sizes. Show what happened when you changed the promise policy on the same held-out orders. Discuss why you would or would not ship the change and which post-launch measure would make you reverse that decision.
+
 ## Interview questions with model answers
 
 **"Tell me about a time you disagreed with a senior colleague about a technical decision."** Choose a disagreement about substance (a method, an evaluation, a launch), describe the evidence you gathered rather than the argument you won, show that you understood the other view, and state the outcome honestly, including if you were overruled and committed to the decision. The evidence sought is Have Backbone; Disagree and Commit, and Earn Trust.
@@ -214,7 +244,7 @@ The depth interviewer chooses something from the candidate's CV and goes down un
 
 **Exercise 165.3.** In worked problem 3, the widget's click-through rate is 4%, and the A/B test shows +0.3% revenue per visitor with a 95% interval of $[-0.1\%,+0.7\%]$. What do you recommend?
 
-*Solution.* The test does not establish a positive effect at the 5% level, but the interval excludes large negative effects. Before deciding, check guardrails, the effect's trend over time (novelty), and segments specified in advance. If the widget has low cost and the interval is consistent with a business-relevant gain, extending the test to reach the planned power is better than launching or killing on an underpowered result; if the planned sample was already reached, the effect is smaller than the test was designed to detect, and the decision depends on whether a gain of that size matters.
+*Solution.* The interval includes zero and extends from a small loss to a gain of 0.7 percent. Explain which ends of that range would change the product decision. Check the planned analysis time, guardrails and novelty effects. If the study has already reached its planned stopping point, use a separately planned follow-up or a valid sequential design for further evidence. A realised interval that includes zero does not establish that the real effect is smaller than the design target.
 
 ## Fundamentals and follow-up
 

@@ -1,8 +1,8 @@
 # Quizzes and timed tests: rapid-fire fundamentals, multiple-choice screens and logic tests
 
-Several employers filter early with a quiz rather than a conversation. Candidate reports for Google DeepMind describe short-answer quizzes on fundamentals in the first technical stage: an ML quiz on loss functions, classification versus regression, dimensionality reduction, regularisation, convolutional networks, reinforcement learning and training, and for robotics roles a quiz on kinematics, filtering, control, sensors, simulation, imitation learning and safety, followed by coding rounds; some reports describe separate statistics and computer-science segments. G-Research's quantitative research page describes a general quantitative quiz and an ML quiz, and candidates report ten multiple-choice questions with five options each in about 90 minutes, or a two-hour online test on statistics, probability and computer-science basics. Quantitative trading firms (Jane Street, Citadel, Hudson River Trading, Two Sigma) use online assessments with mental arithmetic, probability and short programming problems. Bending Spoons' selection process, by candidate accounts, begins with several timed online tests, mostly of logical and numerical reasoning, before any interview.
+In a timed round, the first useful move is to pin down the question. If it asks for a probability, decide what was observed and what was sampled. If it asks for a count, name what you are counting exactly once. Many short questions reward that one moment of care.
 
-The common feature is time pressure on material the candidate is expected to know cold. Quizzes are passed by recall that is fast and *precise*: an answer of one or two sentences that states the key fact, the condition under which it holds, and nothing wrong. This chapter gives a method for each format and a bank of questions with answers, written for this book in the style reports describe (none are leaked questions). The numerical answers are verified by the laboratory at the end. Chapters 61 and 63 contain the long-form probability and statistics problems; this chapter is for speed.
+The practice here spans rapid explanations, numerical answers, probability and logic. Some prompts have answers short enough to say in a sentence. Others need a quick sketch, a recurrence or a few lines of code. The amount of working should follow the question. Candidate reports can suggest skills to practise, while the written instructions for your own assessment determine its timing and format.
 
 ## How to answer a rapid-fire quiz
 
@@ -131,7 +131,7 @@ Two Sigma online assessments are reported to include efficient implementations o
 
 ## Logic and numerical reasoning tests
 
-Bending Spoons' early tests, as candidates describe them, are timed logic and numerical reasoning tests of 30 minutes each, used for all roles; similar tests are common in graduate recruitment. Items fall into a few types. *Number sequences*: find the rule. *Deduction*: constraints on arrangements or truth-tellers. *Numerical reasoning*: percentages, rates and ratios under time pressure. *Data sufficiency*: decide whether given statements are enough to answer, without answering. *Abstract patterns*: the next figure in a series (here described in words). Speed comes from recognising types quickly; accuracy from writing constraints down instead of holding them in memory.
+Candidate reports about Bending Spoons describe timed logic and numerical reasoning tasks. Treat the accounts as practice ideas and check the instructions for the role you applied for. Items fall into a few types. *Number sequences*: find the rule. *Deduction*: constraints on arrangements or truth-tellers. *Numerical reasoning*: percentages, rates and ratios under time pressure. *Data sufficiency*: decide whether given statements are enough to answer, without answering. *Abstract patterns*: the next figure in a series (here described in words). Speed comes from recognising types quickly; accuracy from writing constraints down instead of holding them in memory.
 
 **Sequences.** (S1) 2, 6, 12, 20, 30, ? *Answer*: 42, the products $n(n+1)$; the differences 4, 6, 8, 10 are the quicker route. (S2) 3, 5, 9, 17, 33, ? *Answer*: 65; each term is twice the previous minus one (differences double). (S3) 1, 4, 27, 256, ? *Answer*: 3125 $=5^5$. A general method: take first differences, then second differences, then ratios, then look for squares, cubes, factorials or interleaved sequences.
 
@@ -146,7 +146,46 @@ Bending Spoons' early tests, as candidates describe them, are timed logic and nu
 - If the scale balances, coins 1–8 are genuine. Weigh 9, 10 and 11 against three genuine coins. If the scale balances again, weigh 12 against a genuine coin to determine its sign. If it tilts, the tilt gives the counterfeit's sign. Weigh 9 against 10. A tie identifies 11, and a tilt identifies 9 or 10 according to that sign.
 - If the scale tilts, label the first pan's coins 1–4 so that this pan was heavier. Coins 1–4 are possible heavy coins, coins 5–8 possible light coins and coins 9–12 genuine. Weigh 1, 2 and 5 against 3, 4 and 6. A heavier left pan leaves 1 heavy, 2 heavy or 6 light. Weigh 1 against 2 to identify the heavy coin or, on a tie, 6 light. A heavier right pan leaves 3 heavy, 4 heavy or 5 light. Weigh 3 against 4 to distinguish them in the same way. A balance leaves 7 light or 8 light. Weigh 7 against 8 and choose the lighter coin.
 
-The raw count of $3^3=27$ outcomes suggests that 24 possibilities may fit. The strategy above shows that they do. For thirteen coins with no known genuine coin, a first weighing of $k$ coins on each pan leaves $2k$ possibilities in each tilted branch. The two later weighings distinguish at most nine, so $k\le4$. A balanced first weighing would then leave $2(13-2k)\ge10$ possibilities. At least one branch exceeds the two-weighing budget.
+Twelve choices of coin and two choices of sign give 24 hypotheses. Three outcomes per weighing give at most $3^3=27$ paths through three weighings. The strategy above shows that they do. For thirteen coins with no known genuine coin, a first weighing of $k$ coins on each pan leaves $2k$ possibilities in each tilted branch. The two later weighings distinguish at most nine, so $k\le4$. A balanced first weighing would then leave $2(13-2k)\ge10$ possibilities. At least one branch exceeds the two-weighing budget.
+
+### A short drill on a changing denominator
+
+A test has 80 eligible attempts at the start. Twenty users leave before seeing the exercise, and 30 of the remaining 60 pass. The conditional pass rate is 50%. The pass rate among all 80 eligible attempts is 37.5%. If two versions differ in abandonment, comparing only the conditional pass rates can hide a change that matters to users. State the two denominators first, then calculate both rates. If the assessment asks for success among people who actually saw the exercise, use 60. If it asks how often starting the session leads to a pass, use 80.
+
+### Choose the highest-value set of tasks within a budget
+
+**Interview prompt.** You have six minutes and three questions. A takes four minutes for 8 points. B and C each take three minutes for 7 points. You earn the points for a question only if you finish it. What do you attempt? How would you solve a longer list when the times and the total budget are positive integers?
+
+**Worked answer.** A leaves only two minutes, so choosing it first earns 8. B and C fit together and earn $7+7=14$. Choosing the largest point value first fails. Even choosing the largest points per minute is unreliable in general. With a budget of four, a three-minute question worth 5 points has a better ratio than either of two two-minute questions worth 3 points each. Its $5/3$ exceeds $3/2$. Taking it earns only 5 points, while the two shorter questions fit together for 6.
+
+For the longer list, let $F_i(b)$ be the most points attainable within $b$ minutes using only the first $i$ questions. With no questions all entries are zero. For question $i$ with time $t_i$ and points $v_i$, either skip it and keep $F_{i-1}(b)$ or take it if $t_i\le b$, giving $v_i+F_{i-1}(b-t_i)$. Using the previous row in both cases prevents taking the same question twice. After filling the table, walk backwards. When taking the question improved the score, save its name and subtract its time from the remaining budget. In a tie, skip the question to get a deterministic result.
+
+```python
+def best_questions(questions, budget):
+    scores = [[0] * (budget + 1)]
+    for _, minutes, points in questions:
+        previous = scores[-1]
+        scores.append([
+            max(previous[left], points + previous[left - minutes])
+            if minutes <= left else previous[left]
+            for left in range(budget + 1)
+        ])
+
+    picked = []
+    left = budget
+    for i in range(len(questions), 0, -1):
+        if scores[i][left] > scores[i - 1][left]:
+            name, minutes, _ = questions[i - 1]
+            picked.append(name)
+            left -= minutes
+    return scores[-1][budget], picked[::-1]
+
+assert best_questions([("A", 4, 8), ("B", 3, 7), ("C", 3, 7)], 6) == (14, ["B", "C"])
+assert best_questions([("A", 3, 5), ("B", 2, 3), ("C", 2, 3)], 4) == (6, ["B", "C"])
+assert best_questions([("A", 2, 3)], 0) == (0, [])
+```
+
+With $n$ questions and a budget of $B$ integer minutes, the table uses $O(nB)$ time and space. The cost depends on the numeric value of $B$. If you need only the best score, a single row suffices when you scan the budgets in descending order.
 
 ## Laboratory: verifying the answers
 

@@ -1,10 +1,10 @@
 # Positional information and long context
 
-Self-attention is permutation-equivariant (Chapters 1 and 16): without extra information, a Transformer cannot tell "dog bites man" from "man bites dog". Positional information must be injected, and how it is injected determines what the model can generalize to, in particular whether it can handle sequences longer than those it was trained on. This chapter develops the main schemes, namely learned absolute embeddings, sinusoidal encodings, relative biases, rotary embeddings (RoPE), and ALiBi, with full derivations, then the methods for extending a trained model's context (position interpolation, NTK-aware scaling, YaRN), the distinct limits on long context, and the recurrence-based Transformer-XL. The operational details of position indices in batched inference also live here, because they are a common source of bugs. Later sections derive the extension rules pair by pair, the lower bound on the RoPE base for a given context, what RoPE's frequencies are used for in trained models, how models without positional encoding recover position and where that fails, the cache arithmetic of interleaved local and global layers, and how effective context is measured beyond needle tests.
+The same word can play a different role depending on where it appears. In “dog bites man” and “man bites dog”, the vocabulary is the same. The order tells us who was bitten. A layer that applies the same lookup to every token will move its outputs along with the tokens when their order is swapped, unless something in the lookup depends on the positions. If a reader sees only the unordered collection of output vectors, that collection cannot tell the two sentences apart.
 
 ## The problem
 
-A Transformer layer sees a set of token vectors. To make the output depend on order, position must enter somewhere: in the inputs (absolute embeddings added to token embeddings), in the attention scores (relative biases or rotations of queries and keys), or implicitly through a causal mask, which breaks the symmetry partially. Two questions separate the schemes. Does attention depend on absolute positions or only on relative offsets $i-j$? And what happens at positions or offsets never seen in training?
+There are several ways to let position affect that lookup. A token can carry its position in its input vector. The score for comparing two tokens can depend on their distance. A causal mask can restrict a token to the prefix available at that position. For any proposed method, ask what happens to the score when both tokens move together, and what the model does at positions or distances it did not see during training.
 
 ## Absolute position embeddings
 
@@ -12,23 +12,21 @@ A Transformer layer sees a set of token vectors. To make the output depend on or
 
 The simplest scheme learns a vector $p_i\in\mathbb{R}^D$ for each position $i<L_{\max}$ and adds it to the token embedding: $x_i=e_{t_i}+p_i$. BERT and GPT-2 used this. It is flexible and works well within the trained range, but positions beyond $L_{\max}$ have no embedding at all, and rarely seen late positions are poorly trained.
 
-After the query projection, the score between positions $i$ and $j$ expands into four terms:
-
+To see how adding a position vector changes the attention score, use column vectors and write $e_i$ for the embedding of the token at position $i$. Use $W_Q$ and $W_K$ for the matrices mapping an input column into a query and a key, respectively. Their outputs have the same size, so the unscaled score is $[W_Q(e_i+p_i)]^\top[W_K(e_j+p_j)]$. Define $M=W_Q^\top W_K$. Distributing the two sums gives
 $$
-(e_i+p_i)^\top W_QW_K^\top(e_j+p_j)=e_i^\top Me_j+e_i^\top Mp_j+p_i^\top Me_j+p_i^\top Mp_j,\qquad M=W_QW_K^\top,
+(e_i+p_i)^\top M(e_j+p_j)=e_i^\top Me_j+e_i^\top Mp_j+p_i^\top Me_j+p_i^\top Mp_j.
 $$
-
-content-content, content-position, position-content, and position-position. The model can learn relative behaviour through the last term only if the learned embeddings happen to make $p_i^\top Mp_j$ depend on $i-j$, which nothing enforces.
+The first term compares content. The middle two mix content with position. The last uses positions alone. The model can learn patterns related to distance from these terms, but the formula itself does not require the score to stay fixed if both tokens move together. In particular, even if the last term depends only on the offset, the mixed terms can still change with absolute position.
 
 ### Sinusoidal encodings
 
-The original Transformer used fixed encodings, for $k=0,\ldots,D/2-1$,
+The original Transformer used fixed encodings, for an even embedding width $D$ and pair index $k=0,\ldots,D/2-1$,
 
 $$
 \mathrm{PE}(p,2k)=\sin(\omega_kp),\qquad\mathrm{PE}(p,2k+1)=\cos(\omega_kp),\qquad\omega_k=10000^{-2k/D}.
 $$
 
-Each pair of coordinates is a point rotating on a circle at frequency $\omega_k$, and the frequencies form a geometric sequence from 1 radian per position (wavelength $2\pi$) down to $10000^{-1}$ (wavelength about 62,800 positions). Low-index pairs change quickly and resolve nearby positions; high-index pairs change slowly and encode coarse position, like the hands of a clock running at many speeds, or a continuous analogue of a binary counter.
+Each pair of coordinates is a point rotating on a circle at frequency $\omega_k$, and the frequencies form a geometric sequence from 1 radian per position (wavelength $2\pi$) down to $10000^{-1+2/D}$, whose wavelength approaches $2\pi\cdot 10000$ positions as the width grows. Low-index pairs change quickly and resolve nearby positions; high-index pairs change slowly and encode coarse position, like the hands of a clock running at many speeds, or a continuous analogue of a binary counter.
 
 **Relative shifts are linear maps.** By the angle-addition formulas,
 
@@ -36,7 +34,9 @@ $$
 \begin{bmatrix}\sin(\omega(p+k))\\\cos(\omega(p+k))\end{bmatrix}=\begin{bmatrix}\cos\omega k&\sin\omega k\\-\sin\omega k&\cos\omega k\end{bmatrix}\begin{bmatrix}\sin\omega p\\\cos\omega p\end{bmatrix},
 $$
 
-so $\mathrm{PE}(p+k)=R_k\thinspace \mathrm{PE}(p)$ for a block-diagonal rotation $R_k$ that depends only on the offset $k$. Vaswani et al. argued this lets the model attend by relative position through linear operations. It also follows that $\mathrm{PE}(p)^\top\mathrm{PE}(p+k)=\sum_k\cos(\omega_kk)$ depends only on the offset. But the encoding is still added to content and then passed through separate projections $W_Q$ and $W_K$, so the score is not a function of $i-j$ alone; sinusoidal encodings are absolute encodings with a convenient structure, and in practice they extrapolate poorly beyond the trained length.
+so $\mathrm{PE}(p+k)=R_k\thinspace \mathrm{PE}(p)$ for a block-diagonal rotation $R_k$ that depends only on the offset $k$. Vaswani et al. argued this lets the model attend by relative position through linear operations. It also follows that $\mathrm{PE}(p)^\top\mathrm{PE}(p+\delta)=\sum_{k=0}^{D/2-1}\cos(\omega_k\delta)$ depends only on the offset $\delta$. Each sine and cosine pair contributes one term because $\sin a\sin b+\cos a\cos b=\cos(a-b)$. But the encoding is still added to content and then passed through separate projections $W_Q$ and $W_K$, so the score is not a function of $i-j$ alone; sinusoidal encodings are absolute encodings with a convenient structure, and in practice they extrapolate poorly beyond the trained length.
+
+The rotation and dot-product identities use complete sine/cosine pairs. If a table has odd width, it can truncate the last pair and keep only its sine coordinate. That table is still a valid fixed encoding, but the unpaired coordinate contributes $\sin(\omega p)\sin(\omega(p+\delta))$ without its matching cosine term. Its contribution can depend on the absolute position. The lab tests the truncated shape and uses even width for the relative-shift check.
 
 ## Relative position methods
 
@@ -68,6 +68,8 @@ $$
 
 which depends on positions only through $m-n$. In real coordinates, $\tilde q_m=R(m\omega)q$ with the rotation matrix $R(\theta)=\begin{bmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{bmatrix}$, and $\tilde q_m^\top\tilde k_n=q^\top R(m\omega)^\top R(n\omega)k=q^\top R((n-m)\omega)k$, because rotations compose by adding angles and $R(\theta)^\top=R(-\theta)$.
 
+**Example.** In one rotation plane, let both input vectors be $(1,0)^\top$ and take $\omega=\pi/2$ radians per position. Put the query at position 1 and the key at position 0. After rotation they are $(0,1)^\top$ and $(1,0)^\top$, so their dot product is zero. Move both forward by one position. They become $(-1,0)^\top$ and $(0,1)^\top$, with dot product still zero. If instead only the query moves from position 1 to 2 while the key stays at 0, the dot product becomes $-1$. Moving both together preserves the offset. Moving just one changes it. This calculation holds the unrotated query and key fixed; in a deep model those vectors can themselves depend on the surrounding tokens.
+
 **Many dimensions.** Split the head dimension $d$ into $d/2$ pairs and rotate pair $k$ by angle $p\thinspace \theta_k$ with frequencies
 
 $$
@@ -86,7 +88,7 @@ a sum over frequency bands, each modulated by the relative offset. Multiple freq
 
 **Implementation.** Two layouts exist: rotating adjacent pairs $(x_0,x_1),(x_2,x_3),\ldots$ (the original "interleaved" form), or pairing the first half of the dimensions with the second half, $(x_k,x_{k+d/2})$, as GPT-NeoX and Llama implementations do with a `rotate_half` function. They are equivalent up to a fixed permutation of the dimensions of $W_Q$ and $W_K$, but checkpoints are not interchangeable between them without permuting weights, a frequent porting bug.
 
-**Why vanilla RoPE does not extrapolate.** During training with context $L_{\text{train}}$, pair $k$ sees rotation angles $(m-n)\theta_k$ only up to $L_{\text{train}}\theta_k$. High-frequency pairs complete many full turns within the training context and have seen every phase, but observing their phases does not guarantee generalization to new offsets, combinations of frequencies, or long-document tasks. Low-frequency pairs, with wavelength $2\pi/\theta_k$ longer than $L_{\text{train}}$, have only seen part of their circle; beyond the training length they produce phases never encountered, and attention scores become out-of-distribution. With $b=10{,}000$ and $d=128$, the lowest frequency has wavelength $2\pi\cdot10000^{126/128}\approx5.4\times10^4$ positions, so a model trained on 4,096 tokens has seen less than a tenth of that pair's circle. Perplexity typically explodes a little beyond the training length.
+**What changes beyond the trained length.** In a training sequence of length $L_{\rm train}$, the largest possible position difference is $L_{\rm train}-1$. Pair $k$ therefore sees phase differences that are integer multiples of $\theta_k$ up to that distance. A high frequency may wrap around its circle many times. The sampled angles are still discrete, and seeing many angles in each plane tells us little about new combinations across planes. A slow frequency may cover just a small arc. For $b=10{,}000$ and $d=128$, the slowest pair has wavelength $2\pi\cdot10{,}000^{126/128}\approx54{,}410$ positions. A 4,096-token training sequence spans about $4{,}095/54{,}410\approx 0.075$ turns in that plane. An offset of 16,000 spans about $0.294$ turns, far outside that training arc. This calculation describes a change in the positional inputs. To measure its effect on the model, test both next-token prediction and tasks that require retrieving or combining distant evidence.
 
 ### ALiBi
 
@@ -96,11 +98,11 @@ $$
 S_{ij}=\frac{q_i^\top k_j}{\sqrt d}-m_h\thinspace (i-j),\qquad j\le i,
 $$
 
-with a head-specific slope $m_h$, a geometric sequence such as $m_h=2^{-8h/H}$ for $h=1,\ldots,H$. Distant tokens are penalized linearly; different slopes give heads different effective ranges, from very local (steep slope) to nearly global (shallow slope). ALiBi extrapolates gracefully to longer inputs than seen in training in the sense that perplexity does not explode, because the bias for unseen offsets is just a continuation of the line. Its strong recency bias, however, means the model effectively ignores very distant tokens, so stable perplexity does not imply that long-range information is used.
+with a head-specific slope $m_h$, a geometric sequence such as $m_h=2^{-8h/H}$ for $h=1,\ldots,H$. Distant tokens are penalized linearly; different slopes give heads different effective ranges, from very local (steep slope) to nearly global (shallow slope). For a fixed query and fixed content scores, a key that is $r$ tokens farther away loses $m_h r$ points from its logit. Its relative softmax weight is multiplied by $e^{-m_h r}$. For example, with $m_h=0.01$, a key 100 tokens farther back needs a content-score advantage of one to tie the nearer key. The same linear formula applies to offsets beyond training. The [ALiBi paper](https://arxiv.org/abs/2108.12409) reports favorable perplexity on its length-extrapolation benchmarks. Perplexity alone leaves open whether the model uses distant evidence on a specific task.
 
 ### No positional encoding
 
-Decoder-only models trained with a causal mask and no positional encoding at all (NoPE) learn to infer position, for example by attending uniformly to all visible tokens and measuring the resulting dilution, and can perform competitively on some benchmarks (Kazemnejad et al., 2023). Some recent architectures interleave NoPE layers with RoPE layers to improve long-context behaviour.
+A causal mask exposes longer prefixes to later positions, even without position embeddings. That can supply a position signal if the prefix includes a recognizable beginning-of-sequence token. As a simple construction, give that token a scalar value of one and all other tokens a value of zero. If all allowed scores are zero, position $i$ (counting from zero) averages $i+1$ values and produces $1/(i+1)$. Later layers can use that changing result. With identical values everywhere, uniform attention gives the same average at every position, so merely having more visible keys is insufficient. Decoder-only models without explicit position embeddings performed competitively on some length-generalization tasks in the [NoPE comparison by Kazemnejad et al.](https://arxiv.org/abs/2305.19466).
 
 ## Extending the context window
 
@@ -156,7 +158,15 @@ $$
 
 where $\mathrm{sg}$ is stop-gradient. Queries come only from the current segment. Because each layer reaches one segment further back than the layer below, the effective dependency length grows linearly with depth, about $L\cdot N$ for $L$ layers and segment length $N$, while training memory stays bounded by one segment plus one cache. The stop-gradient is what keeps training memory bounded; without it, backpropagation would extend through all previous segments.
 
-Reusing states across segments breaks absolute positional encodings: a cached state computed at position 5 of the previous segment and a current state at position 5 would receive the same absolute encoding. Transformer-XL therefore introduced a relative positional scheme, decomposing the score into content-content, content-position, and two learned global bias terms with relative sinusoidal encodings of $i-j$. The cache mechanism is a precursor of the KV cache used in inference today, with the difference that Transformer-XL caches hidden states of a fixed-length previous segment during training as well. Compressive Transformers extend the idea by compressing older memories instead of discarding them. Transformer-XL does not remove the fundamental limits: information older than the cache horizon is lost, gradients do not flow into the past, and the cache costs memory proportional to its length.
+If absolute position indices restart in each segment, token 5 in the previous segment and token 5 in the current segment have the same position label. The attention layer needs to tell how far back a cached token occurred. Transformer-XL adds relative position directly to the score. In column-vector notation, let $q_i$ be the content query at position $i$, $k_j$ the content key at position $j$, and $r_{i-j}$ a projected sinusoidal vector for their offset. Let $u$ and $v$ be learned vectors shared across query positions. Before scaling by the square root of the head dimension, the score is
+$$
+q_i^\top k_j+q_i^\top r_{i-j}+u^\top k_j+v^\top r_{i-j}.
+$$
+The first term matches content. The second lets the query prefer particular distances. The third is a query-independent preference for key content, and the fourth is a query-independent preference for distances. Shifting both indices by the same amount preserves $i-j$.
+
+For example, split a document into four-token segments with positions $0$–$3$ and $4$–$7$. In an isolated segment, the query at position 4 can see only itself. With the previous segment in memory, it can also see positions 0 through 3, at distances 4 through 1. Its attention can use those states without sending a gradient into their original computation. The current segment still produces parameter gradients for the projections applied to the cached states, because those projections run in the current graph.
+
+For $N$ current queries and up to $M$ remembered states, a layer computes up to $N(M+N)$ query-key scores before skipping masked entries. The cached hidden states cost $M$ vectors per layer. Once an old token leaves the cache, the layer cannot directly address it. Information from it may survive in newer contextual states that attended to it earlier. Transformer-XL caches hidden states during training and applies key and value projections to those states when they are used. Standard incremental inference caches already projected keys and values to avoid those repeated projections. Compressive Transformers also preserve an additional, compressed record of older states.
 
 ## Sparse and local attention
 
@@ -258,6 +268,10 @@ Temperature scaling may sharpen attention and partially counter such dilution, b
 A cached key usually represents $R_p k$ for its original logical position $p$. Moving it from one physical slot to another must not rotate it again merely because its storage address changed. If a sliding window evicts the oldest keys, the remaining slots can be compacted while their logical positions continue increasing. Resetting the next token's position to the current number of retained keys without changing the retained rotations gives inconsistent relative offsets.
 
 There is a precise special case where rebasing is possible. If every retained key is multiplied by $R_{-c}$ and every subsequent query uses position reduced by the same $c$, all relative scores are preserved for fixed content vectors. This is a coordinated algebraic transformation. It is not generally correct to rotate only the query, and recomputing a retained token's hidden state after removing its old context would be a different operation again.
+
+**Practice.** A cache holds tokens at positions 100 and 101, and the next query is at position 102. In one RoPE plane, the query and both keys have the same unrotated vector $(1,0)$ and the frequency is $\pi/2$. Find the scores relative to the two keys. Then check what happens if the query starts counting at 2 but the keys keep their cached rotations.
+
+**Solution.** The original offsets are 2 and 1, so the scores are $\cos(2\pi/2)=-1$ and $\cos(\pi/2)=0$. This particular shift of 100 positions spans exactly 25 full rotations, so using position 2 happens to give the same result in this plane. A useful regression test must avoid that coincidence. At frequency $\pi/3$, the original scores are $\cos(2\pi/3)=-1/2$ and $\cos(\pi/3)=1/2$. With query position 2, the offsets become $-98$ and $-99$, giving $-1/2$ and $-1$. Rebasing both keys to positions 0 and 1 restores the original offsets for every frequency.
 
 Dynamic frequency schedules require an even stronger cache contract. If a scaling rule changes the frequencies when the effective context grows, keys already rotated under the old schedule are inconsistent with queries rotated under the new one. Options include fixing the schedule before prefill, retaining unrotated information sufficient for re-encoding, or rebuilding the relevant cache. Merely updating a configuration field does not retroactively change cached tensors.
 
@@ -381,12 +395,22 @@ Retrieving one inserted sentence from filler text is the easiest long-context ta
 import math, torch
 torch.manual_seed(0)
 
-# Sinusoidal encodings: PE(p + k) is a fixed rotation of PE(p).
+# With even width, shifting all positions acts as a rotation of each channel pair.
 def sinusoidal(P, D):
-    pos = torch.arange(P)[:, None].float(); k = torch.arange(D // 2).float()
+    if P < 0 or D <= 0:
+        raise ValueError("use a nonnegative position count and positive width")
+    pos = torch.arange(P, dtype=torch.float32)[:, None]
+    k = torch.arange((D + 1) // 2, dtype=torch.float32)
     w = 10000 ** (-2 * k / D)
-    pe = torch.zeros(P, D); pe[:, 0::2] = torch.sin(pos * w); pe[:, 1::2] = torch.cos(pos * w)
+    pe = torch.zeros(P, D)
+    pe[:, 0::2] = torch.sin(pos * w)
+    pe[:, 1::2] = torch.cos(pos * w[:D // 2])
     return pe, w
+
+odd_pe, odd_w = sinusoidal(4, 5)
+assert odd_pe.shape == (4, 5) and odd_w.shape == (3,)
+assert torch.equal(odd_pe[0], torch.tensor([0., 1., 0., 1., 0.]))
+assert torch.allclose(odd_pe[:, -1], torch.sin(torch.arange(4) * odd_w[-1]))
 pe, w = sinusoidal(256, 64)
 dots = pe @ pe.T
 print("PE(p).PE(p+k) depends only on k:", torch.allclose(dots[10, 15], dots[100, 105]), torch.allclose(dots[3, 40], dots[50, 87]))

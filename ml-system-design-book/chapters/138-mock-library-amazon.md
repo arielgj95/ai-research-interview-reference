@@ -1,8 +1,10 @@
 # Amazon-style system-design mocks and maps of other companies
 
-The Amazon-style track concentrates on commerce: product search with lexical and semantic retrieval and fast-changing offers, delivery-time promises, recommendations across surfaces, sponsored products, marketplace risk and the shared platform that serves all of them. Amazon's own preparation page for experienced engineers, cited and dated in Chapter 103, says that its interviews divide roughly evenly between Leadership Principles questions and technical content; Chapter 146 treats the behavioural part. The chapter closes with short maps of what other large companies tend to emphasise, which help to choose the right archetype when a prompt names a product.
+A shopper can find a relevant product and still be unable to buy it. The offer may be out of stock, the delivery date may have moved, or the seller may serve a different region. Commerce designs have to keep those facts current while still returning results quickly.
 
-| Mock | Prompt | Read first |
+These handbook cases follow search, delivery, recommendations and marketplace decisions. For each one, state what promise the customer sees and what data can justify that promise at the moment it is made. The company maps describe practice topics. Check current role guidance with the hiring team. [Amazon’s hiring and interview resources](https://amazon.jobs/content/en-gb/how-we-hire)
+
+| Mock | Prompt | Related chapters |
 |---|---|---|
 | 1 | Product search | Chapters 34, 79 |
 | 2 | Fulfilment, delivery-time prediction and promises | Chapters 53, 84 |
@@ -860,6 +862,22 @@ That is the answer to internalize.
 **Which quantile to promise.** The mock equates the promise with a quantile of the delivery-time distribution; the costs choose the quantile. If each day late costs $c_L$ and each day of unnecessary slack costs $c_S$ (in lost conversion), the expected cost $c_L E[(T-d)^+]+c_S E[(d-T)^+]$ is minimized where $F(d)=c_L/(c_L+c_S)$, the newsvendor critical ratio (Chapter 84, "Risk pooling and what a service level means"). A 9:1 cost ratio means promising at the 90th percentile. In the laboratory, for a delivery time with mean 48 hours, that promise (80 h) has an expected cost of 49.9, against 62.3 at the 75th percentile and 53.4 at the 95th. Coverage is then tested, not eyeballed: a claimed 95% that delivers 93% on 2,000 orders gives $z=-4.1$, far outside noise.
 
 **Rubric: what fails the bar.** A candidate fails who predicts a point ETA and shows it as a promise, ignores right-censored in-flight orders, evaluates by MAE alone, or tests a promise policy with a user-split experiment while both arms share fulfilment capacity. A candidate passes who models the distribution, chooses the promise quantile from costs, tests coverage by segment with intervals, and designs experiments around capacity interference.
+
+### Check a delivery promise separately for each fulfilment route
+
+A site promises that an order will arrive by the date it shows. Operations wants at least 90% of orders to meet that date. Suppose the date comes from a forecast of the 90th percentile of delivery time. The forecast aims to put at least 90% of realized deliveries on or before the date. Check that coverage on the population where the promise will be used.
+
+Review 1,000 completed orders. A warehouse route handled 900 and delivered 846 on time. A partner route handled 100 and delivered 64 on time. The combined result is $(846+64)/1000=91\%$, which clears the fleet target. The warehouse route achieves $846/900=94\%$. The partner route achieves $64/100=64\%$. If the promise is meant to hold on each route, the partner route fails by 26 percentage points even though it represents only one tenth of the orders.
+
+Check whether the forecast saw the same carrier, inventory and dispatch information available at checkout. Compare observed arrival times with the promised dates at a fixed order age, including still-open, cancelled and lost orders under a declared rule. More conservative dates may reduce late deliveries and also reduce purchases. Measure both before changing the promise policy.
+
+```python
+from fractions import Fraction
+
+assert Fraction(846 + 64, 1000) == Fraction("0.91")
+assert Fraction(846, 900) == Fraction("0.94")
+assert Fraction("0.90") - Fraction(64, 100) == Fraction("0.26")
+```
 
 ## Mock 3: Design Amazon-Scale Recommendations Across Home Page, Product Detail, Cart, and Session Personalization
 
@@ -2466,6 +2484,12 @@ Finally: “The main organizational design principle is logical standardization 
 **Parity checks must be stratified.** The mock's migration and promotion checks compare candidate and production outputs. How the comparisons are sampled decides what they can find. Suppose a bug changes 10% of the outputs in one segment holding 0.1% of traffic. Twenty thousand uniformly sampled comparisons contain about two affected requests and miss the bug with probability 0.14. Five hundred comparisons drawn from that segment contain about fifty. Zero mismatches in $n$ comparisons bound a segment's mismatch rate below about $3/n$, so parity is claimed per segment, with a sample allocated to every segment (Chapter 99, "How much shadow traffic proves parity").
 
 **Rubric: what fails the bar.** A candidate fails who builds one pipeline for every team's problem shape, lets teams bypass lineage and evaluation, schedules first-in-first-out, or migrates on aggregate parity. A candidate passes who provides shared primitives with domain-specific evaluation, enforces governance by default, schedules by priority with reservations, and proves parity per segment before cutover.
+
+### Follow-up on a product with stale offer prices
+
+A product has two sellers. Seller A offers faster delivery, while seller B has a lower price. The product stays in the retrieval index when seller B's stock goes to zero. A cached offer still shows B as eligible. Fetch fresh availability or enforce a documented validity window before displaying a commitment to buy or a promised delivery. Keep product-level recall separate from offer-level eligibility. To catch the bug, replay a stock change between retrieval and final offer selection, then compare the API's answer with an authoritative availability fixture.
+
+Measure candidate survival at each stage using the previous stage's survivors as the denominator. If the probabilities of surviving four consecutive stages are $r_1,r_2,r_3,r_4$ conditional on reaching each stage, total survival is $r_1r_2r_3r_4$ by the chain rule. If each rate came from a separate evaluation of the full candidate set, the product needs a separate dependence assumption. A seller can fail several stages for the same underlying reason.
 
 ## Additional Top-Company System-Design Maps
 

@@ -1,22 +1,36 @@
 # Continuous control, offline RL, imitation, and model-based RL
 
-This chapter completes the reinforcement-learning toolkit. For continuous actions, value-based methods must replace the max over actions with a learned actor: DDPG, TD3, and SAC are the standard off-policy algorithms, and SAC's maximum-entropy formulation connects to soft Q-learning and to the KL-regularized objectives of language-model fine-tuning. Offline RL learns from a fixed dataset without further interaction, where the central problem is extrapolation to actions the data never tried. Imitation learning learns from demonstrations: behavioural cloning and its compounding errors, DAgger, inverse RL, and adversarial imitation. Model-based RL learns a model of the environment and plans or generates synthetic experience with it, trading sample efficiency against model error. The chapter ends with a map of the whole field and of when to use which method, followed by a theory section: the deterministic policy-gradient theorem and soft policy iteration with proofs, coverage and pessimism in offline RL with the lower bounds that limit it, the exact conservatism of CQL, horizon dependence in imitation, maximum-entropy IRL as feature matching, the LQR Riccati recursion, the error bound behind short model rollouts, and the 2023–2025 offline and model-based results.
+A motor command can take any value in a range. When there are several motors, you cannot try every combination to find the one with the highest estimated return. One solution is to train an actor that proposes a command and a critic that estimates how good it is. This works with data collected as the robot explores. If all you have is a fixed data set, the critic has to make decisions about commands the robot may never have tried. That changes which learning strategies you can trust.
 
 ## Off-policy actor-critic for continuous actions
 
 ### The deterministic policy gradient
 
-With continuous actions, $\max_aQ(s,a)$ is itself an optimization problem. Learn instead a deterministic actor $\mu_\theta(s)$ that approximately maximizes a critic $Q_\phi(s,a)$. The deterministic policy-gradient theorem (Silver et al., 2014) gives
+Let $\mu_\theta(s)$ be the action prescribed by a deterministic actor with parameters $\theta$. Let $Q^{\mu_\theta}(s,a)$ be the expected discounted return if we first execute action $a$ and then follow that actor. To derive the update, consider a finite set of states, continuous actions, and a discount $0\le\gamma<1$. Assume the actor, mean rewards, and transition probabilities are differentiable near the actor's current actions.
+
+The actor's value is $V^\mu(s)=Q^\mu(s,\mu_\theta(s))$. If we change $\theta$, the prescribed first action changes. The value also changes because all the later actions are now chosen by a different actor. We can keep the two effects separate. The first-action term is the ordinary chain rule,
 
 $$
-\nabla_\theta J=\mathbb{E}_{s\sim\rho}\big[\nabla_aQ_\phi(s,a)\big|_{a=\mu_\theta(s)}\nabla_\theta\mu_\theta(s)\big],
+g(s)=D_\theta\mu_\theta(s)^\top\nabla_a Q^\mu(s,a)\big|_{a=\mu_\theta(s)}.
 $$
 
-the chain rule through the critic: move the action in the direction that increases $Q$, and adjust the actor's parameters to produce that action. Unlike the stochastic policy gradient, it needs the critic's gradient with respect to the action, so the critic must be differentiable in $a$ and accurate in its slope, not just its values. The expectation is over states only, so it can use states from a replay buffer collected by any policy: the method is off-policy.
+Here $D_\theta\mu_\theta(s)$ has one row per action coordinate and one column per actor parameter. For the future-action term, hold the first action fixed and use $Q^\mu(s,a)=R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V^\mu(s')$, where $R$ is the mean reward and $P$ is the transition law. Only the continuation value depends on $\theta$ in this partial derivative. Writing $P_\mu(s,s')=P(s'\mid s,\mu_\theta(s))$, the two effects give
+
+$$
+\nabla_\theta V^\mu(s)=g(s)+\gamma\sum_{s'}P_\mu(s,s')\nabla_\theta V^\mu(s').
+$$
+
+Iterating the recursion substitutes one more future step each time. The remaining term goes to zero because $\gamma^k\to0$ and the value gradients are bounded over the finite state set at the current parameters. For $J(\theta)=\mathbb E_{s_0\sim\rho_0}[V^\mu(s_0)]$, with initial distribution $\rho_0$ fixed, this gives
+
+$$
+\nabla_\theta J=\sum_{t\ge0}\gamma^t\mathbb E_\mu[g(s_t)].
+$$
+
+Equivalently, if $d_\mu$ is the probability distribution that weights the time-$t$ state law by $(1-\gamma)\gamma^t$, then $\nabla_\theta J=\mathbb E_{s\sim d_\mu}[g(s)]/(1-\gamma)$. This is the discounted deterministic policy gradient (Silver et al., 2014). In an implementation, a learned critic $Q_\phi$ supplies the action derivative. The actor can use states drawn from a replay buffer because it evaluates its current action itself at each sampled state. The buffer's state distribution can differ from $d_\mu$, so the replay-weighted actor update is generally an approximation to the displayed gradient. Coverage near the actor's actions and accuracy of the critic's slopes both matter.
 
 ### DDPG
 
-DDPG (Lillicrap et al., 2016) combines the deterministic actor with DQN's machinery. The critic regresses onto targets computed with target networks for both actor and critic,
+DDPG (Lillicrap et al., 2016) combines the deterministic actor with DQN's machinery. The critic regresses onto targets computed with target networks for both actor and critic. The replay transition contains reward $r$ and successor $s'$, and $d$ is one when it truly ends the return and zero otherwise.
 
 $$
 y=r+\gamma(1-d)\thinspace Q_{\phi^-}\big(s',\mu_{\theta^-}(s')\big),\qquad\mathcal{L}(\phi)=\mathbb{E}\big[(Q_\phi(s,a)-y)^2\big],
@@ -46,19 +60,19 @@ $$
 
 rewarding the policy for acting as randomly as possible while still achieving high return, with temperature $\alpha$ setting the trade-off. Entropy encourages exploration, prevents premature collapse to a deterministic policy, captures multiple good behaviours, and makes the optimization smoother.
 
-**Soft Bellman equations.** The soft action value satisfies
+**Soft Bellman equations.** The soft action value satisfies the equations below, where $r(s,a)$ is the conditional mean immediate reward and the successor expectation is under $P(\cdot\mid s,a)$.
 
 $$
-Q(s,a)=r+\gamma\thinspace \mathbb{E}_{s'}\big[V(s')\big],\qquad V(s)=\mathbb{E}_{a\sim\pi}\big[Q(s,a)-\alpha\log\pi(a\mid s)\big].
+Q(s,a)=r(s,a)+\gamma\thinspace \mathbb{E}_{s'}\big[V(s')\big],\qquad V(s)=\mathbb{E}_{a\sim\pi}\big[Q(s,a)-\alpha\log\pi(a\mid s)\big].
 $$
 
-**Soft policy improvement.** For fixed $Q$, the policy maximizing $\mathbb{E}_{a\sim\pi}[Q(s,a)-\alpha\log\pi(a\mid s)]$ is the Boltzmann distribution
+**Soft policy improvement.** Fix the state $s$ and view $Q(s,a)$ as a function of the action. Take $\alpha>0$ and use a specified measure to define action densities. For continuous actions this is usually Lebesgue measure on the allowed set. If $Z=\int e^{Q(s,a)/\alpha}\,da$ is finite and positive, the policy maximizing $\mathbb{E}_{a\sim\pi}[Q(s,a)-\alpha\log\pi(a\mid s)]$ is the Boltzmann distribution
 
 $$
 \pi^\ast(a\mid s)=\frac{\exp\big(Q(s,a)/\alpha\big)}{\int\exp\big(Q(s,a')/\alpha\big)da'},\qquad V(s)=\alpha\log\int\exp\big(Q(s,a)/\alpha\big)da.
 $$
 
-*Derivation.* $\mathbb{E}_\pi[Q-\alpha\log\pi]=-\alpha\thinspace \mathbb{E}_\pi[\log\pi-Q/\alpha]=-\alpha D_{\mathrm{KL}}(\pi\Vert\pi^\ast)+\alpha\log Z$, with $Z$ the normalizer of $\exp(Q/\alpha)$; maximizing over $\pi$ makes the KL zero. $\square$ The soft value is a log-partition function, a smooth maximum: as $\alpha\to0$ it approaches $\max_aQ(s,a)$ and the policy becomes greedy, recovering ordinary Q-learning; for discrete actions this is soft Q-learning's log-sum-exp backup (Chapter 28). The same closed form, with a reference policy in place of the uniform measure, gives the optimal KL-regularized policy used in RLHF and DPO (Chapter 36).
+*Derivation.* $\mathbb{E}_\pi[Q-\alpha\log\pi]=-\alpha\thinspace \mathbb{E}_\pi[\log\pi-Q/\alpha]=-\alpha D_{\mathrm{KL}}(\pi\Vert\pi^\ast)+\alpha\log Z$, with $Z$ the normalizer of $\exp(Q/\alpha)$; maximizing over $\pi$ makes the KL zero. $\square$ On a finite action set, the soft value lies between the largest $Q$ and that value plus $\alpha\log|\mathcal A|$, so it approaches the largest $Q$ as $\alpha$ tends to zero. A continuous action set needs its own integrability and regularity conditions. For example, on $[-1,1]$ with $Q=0$, the partition function is two and the optimum is the uniform density $1/2$. With the same flat $Q$ on the whole real line, $Z$ is infinite, so there is no Boltzmann density. Uniform policies on $[-A,A]$ give objective $\alpha\log(2A)$, which can increase without bound. The same closed form, with a reference policy in place of the uniform measure, gives the optimal KL-regularized policy used in RLHF and DPO (Chapter 36).
 
 **The algorithm.** SAC learns two critics with clipped double-Q targets that include the entropy term,
 
@@ -72,7 +86,7 @@ $$
 \mathcal{L}(\theta)=\mathbb{E}_{s\sim\mathcal{D},\ \epsilon\sim\mathcal{N}}\Big[\alpha\log\pi_\theta(a_\theta(s,\epsilon)\mid s)-\min_iQ_{\phi_i}\big(s,a_\theta(s,\epsilon)\big)\Big],
 $$
 
-with actions reparameterized as $a_\theta(s,\epsilon)=\tanh(\mu_\theta(s)+\sigma_\theta(s)\odot\epsilon)$ so that gradients flow from $Q$ into the policy parameters through the sampled action (`rsample()` in PyTorch, not `sample()`, which would block the gradient). The tanh squashing requires the log-density correction $-\sum_j\log(1-\tanh^2u_j)$, plus a constant for scaling to the action range; omitting it gives wrong entropy estimates near the bounds, where the squashed density piles up. Log standard deviations are clamped (for example to $[-20,2]$) to avoid numerical extremes. The actor uses the current critics and states sampled from replay; the critics' targets use the target critics.
+with actions reparameterized as $a_\theta(s,\epsilon)=\tanh(\mu_\theta(s)+\sigma_\theta(s)\odot\epsilon)$ so that gradients flow from $Q$ into the policy parameters through the sampled action (`rsample()` in PyTorch, not `sample()`, which would block the gradient). The tanh squashing requires the log-density correction $-\sum_j\log(1-\tanh^2u_j)$, plus a constant for scaling to the action range; it is needed even when actions are far from the bounds. A squashed Gaussian can put much probability close to the bounds for some parameters, but its density at the endpoint need not be large. For fixed finite variance in one dimension, the Gaussian density decays as $e^{-u^2/(2\sigma^2)+O(|u|)}$ as $|u|$ grows. The reciprocal tanh derivative grows only as a constant times $e^{2|u|}$, so their product tends to zero as the executed action approaches either endpoint. Log standard deviations are clamped (for example to $[-20,2]$) to avoid numerical extremes. The actor uses the current critics and states sampled from replay; the critics' targets use the target critics.
 
 **Automatic temperature tuning.** Choosing $\alpha$ by hand is difficult because the right value depends on the reward scale. SAC instead adjusts $\alpha$ to keep the policy's entropy near a target $\bar{\mathcal{H}}$, commonly $-|\mathcal{A}|$ (the negative of the action dimension), by minimizing
 
@@ -96,7 +110,7 @@ Online RL interacts with the environment, so a mistaken value estimate leads to 
 
 ### Solution families
 
-**Behavioural cloning** fits $\pi(a\mid s)$ to the dataset's actions by maximum likelihood, ignoring rewards. It never leaves the data's support and is a strong baseline when the data come from a good policy. Filtered BC trains only on the best trajectories (by return), a simple improvement. For continuous actions, a Gaussian or a mixture density, diffusion, or flow-matching policy (Chapter 24) captures multimodal behaviour that a unimodal regression would average into an invalid action (averaging "swerve left" and "swerve right" gives "drive straight into the obstacle").
+**Behavioural cloning** fits $\pi(a\mid s)$ to the dataset's actions by maximum likelihood, ignoring rewards. In a tabular model fitted separately at each observed state with unrestricted categorical probabilities, this assigns mass only to actions seen at that state. An approximating policy can assign mass to other actions, and an executed policy can still reach states outside the training data. Behavioural cloning is a useful baseline when the data come from a good policy. Filtered BC trains only on the best trajectories (by return), a simple improvement. For continuous actions, a Gaussian or a mixture density, diffusion, or flow-matching policy (Chapter 24) captures multimodal behaviour that a unimodal regression would average into an invalid action (averaging "swerve left" and "swerve right" gives "drive straight into the obstacle").
 
 **Policy constraints.** Keep the learned policy close to the behaviour policy: add a KL or MMD penalty, constrain the actor to perturbations of actions sampled from a generative model of $\mu$ (BCQ), or add a BC term to TD3's actor loss (TD3+BC: maximize $\lambda Q(s,\pi(s))-(\pi(s)-a)^2$, a strikingly simple and strong method). Estimating the behaviour policy can itself be hard when the data mix many policies.
 

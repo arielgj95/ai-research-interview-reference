@@ -1,26 +1,24 @@
 # Practical engineering rounds: spreadsheets, paths, storage and data loaders
 
-Frontier laboratories and many AI start-ups replace some algorithm puzzles with practical problems: implement a small piece of real software, in 45–60 minutes, with working code, tests and a discussion of how it would be extended. Candidate reports for OpenAI in 2025 list, among others, a spreadsheet with `get_cell`/`set_cell`, formula evaluation and dependency tracking; a Unix `cd` command that resolves symbolic links; serialising and deserialising a key-value map whose keys and values may contain any character; a key-value store persisted to disk in fixed-size shards; and resumable iteration over data. OpenAI's own interview guide describes team-dependent skills assessments that can include pair coding, take-home work or technical tests, and emphasises code quality, testing and communicating reasoning. The rounds reward a different emphasis from Chapter 128's algorithm drills: correct handling of a specification's edge cases, a clean decomposition that survives follow-up requests, and the ability to say what a production version would need.
+A practical engineering round might ask you to implement a spreadsheet where one updated cell changes several formulas. The interviewer may then ask what happens when two cells start reading each other, or how the sheet behaves after a rejected update. A short runnable example makes your answer easier to follow than a broad architecture diagram. OpenAI's interview guide describes team-dependent skills assessments such as pair coding, projects and technical tests, and names test coverage among the qualities it looks for in engineering interviews. [OpenAI interview guide](https://openai.com/interview-guide/)
 
-This chapter solves four such problems completely, with tests, and for each one states the design choices an interviewer probes and the follow-ups that usually come next. The problem statements are reconstructions from the public reports cited in the further reading, not leaked questions, and the versions asked in a real interview will differ. Chapter 161 treats the multi-level assessment format, Chapter 163 the numerical and ML coding rounds.
+This chapter works four original projects using ordinary tools from daily engineering. Each has a contract, code and tests that check what happens at an awkward boundary. Start by agreeing on what counts as success or failure for one operation. Then make a small case that crosses that boundary, such as a formula update that introduces a cycle, a record that exactly fills a segment or a restart at the beginning of a multibyte character.
 
 ## How practical rounds are judged
 
-Reports and the published guidance agree on four things. **Working code first**: a correct, simple solution with tests beats an elaborate design that does not run. **Clarify the specification before coding**: which formula syntax, which errors, which path semantics, what durability guarantee. Write the decisions as a short comment at the top of the code. **Tests as part of the answer**: write tests for the examples and for edge cases the interviewer did not mention (cycles, `..` at the root, empty strings, a crash in the middle of a write) and run them. **Extension discussion**: the last part of these rounds is usually "how would you make it concurrent, persistent, faster, safe against malicious input?" The answers draw on Chapters 66 (concurrency), 70 (storage building blocks) and 127 (external-memory algorithms).
-
-A practical pattern for the 45 minutes: 5 minutes to restate the problem, list operations and edge cases, and agree on interfaces; 25 minutes to implement the core with tests; 10 minutes for one extension; 5 minutes to discuss production concerns. If the code does not run at minute 30, simplify the scope rather than adding features.
+First settle the meaning of the operations. For the spreadsheet, write down the formula syntax and when a failed update leaves the old value in place. For a log, distinguish an append that returned from a write that reached durable storage. After implementing one ordinary example, demonstrate the most informative boundary case and explain the invariant that makes the result repeatable. A concurrency or performance follow-up is easier once the single-operation behaviour is clear.
 
 ## Problem 1: a spreadsheet with formulas and dependency tracking
 
 **Statement.** Implement `set(cell, value)` and `get(cell)` for a spreadsheet. A value is a number or a formula beginning with `=`, using cell references, `+ - * /`, parentheses, unary minus, and the functions `SUM`, `MIN`, `MAX` over arguments and ranges such as `A1:B3`. Updating a cell must update every cell that depends on it, directly or indirectly. A formula that would create a circular reference must be rejected, leaving the sheet unchanged.
 
-**Design.** The cells and their references form a directed graph: an edge from $c$ to $d$ means "$c$ reads $d$". Two maps are kept: `deps[c]`, the cells $c$ reads, and `users[d]`, the cells that read $d$ (the reverse edges). Three design choices matter.
+**Design.** A reference from cell C1 to cell A1 is a directed edge from C1 to A1. Keep `deps[C1]` for the cells that C1 reads and `users[A1]` for the cells that read A1. The first map helps diagnose a proposed loop, and the second lets a change flow to readers.
 
-*Parsing.* The formula language is small, so a recursive-descent parser with one function per precedence level (`expr` for addition, `term` for multiplication, `unary`, `atom`) is the right tool; it gives correct precedence and associativity and clear syntax errors. Python's `eval` on a rewritten string works for a quick prototype, but an interviewer will ask about safety, and restricting `eval` is not a reliable sandbox. Ranges are expanded into explicit cell lists before parsing, which makes dependency extraction a regular-expression scan.
+Read the formula left to right with a parser that follows its grammar. At each precedence level a recursive-descent parser calls the parser for tighter operations. This is how multiplication binds before addition. Expand a range such as `A1:A3` into three cell references before extracting dependencies. A repeated cell in overlapping ranges still contributes through both ranges to the sum. In the graph it needs only one edge, because it is one dependency.
 
-*Cycle detection before mutation.* Setting $c$ to a formula that reads $d$ creates a cycle exactly when $c$ is reachable from $d$ along existing dependency edges, or $d=c$. A depth-first search from each new dependency answers this in $O(V+E)$ before any state is changed, so a rejected update needs no rollback. The same principle applies to syntax: the formula is parsed once with dummy values before anything is written.
+Validate a new formula before replacing any old state. If C1 would read A1, ask whether A1 already reads C1 directly or indirectly. A path from A1 back to C1 would close a loop when the edge from C1 to A1 is added. Search from all new dependencies in one pass so that a shared subgraph is visited at most once. Thus validation takes at most $O(V+E)$ graph work for $V$ cells and $E$ existing dependency edges, plus parsing the new formula. The old outgoing edges from C1 cannot occur before the search first reaches C1, so you can run this check while the old formula is still installed.
 
-*Incremental recomputation.* After a change, only the cells that transitively read the changed cell need recomputing, and each must be computed after all the cells it reads. The affected set is found by a breadth-first search over reverse edges, and Kahn's algorithm orders it topologically using in-degrees counted *within* the affected set (cells outside it already have correct values). Recomputing in an arbitrary order, or recursively from each user, computes some cells several times and can read stale values; topological order computes each once. Errors are values: division by zero yields NaN, which propagates through dependent formulas, as spreadsheet error values do.
+After a successful update, follow the reverse edges to collect every affected reader. For each cell in this set, count the dependencies that are also in the set. Cells whose count is zero can be evaluated now, using current values for any unchanged dependencies outside the set. After evaluating one cell, decrement the counts of its affected readers. This is topological order, an order in which changing inputs are evaluated before the formulas that read them.
 
 ```python
 # Problem 1: a spreadsheet with formulas, dependency tracking, cycle detection and incremental recomputation.
@@ -64,6 +62,8 @@ class FormulaParser:
         v = self._term()
         while self._peek()[3] in ("+", "-"):
             op = self._take()[3]; w = self._term()
+            if isinstance(v, list) or isinstance(w, list):
+                raise SyntaxError("a range must be an argument of a function")
             v = v + w if op == "+" else v - w
         return v
 
@@ -71,12 +71,18 @@ class FormulaParser:
         v = self._unary()
         while self._peek()[3] in ("*", "/"):
             op = self._take()[3]; w = self._unary()
-            v = v * w if op == "*" else v / w
+            if isinstance(v, list) or isinstance(w, list):
+                raise SyntaxError("a range must be an argument of a function")
+            v = v * w if op == "*" else (v / w if w != 0 else math.nan)
         return v
 
     def _unary(self):
         if self._peek()[3] == "-":
-            self._take(); return -self._unary()
+            self._take()
+            value = self._unary()
+            if isinstance(value, list):
+                raise SyntaxError("a range must be an argument of a function")
+            return -value
         return self._atom()
 
     def _atom(self):
@@ -93,6 +99,8 @@ class FormulaParser:
                 self._take(); args.append(self._expr())
             self._take(")")
             flat = [x for a in args for x in (a if isinstance(a, list) else [a])]
+            if any(math.isnan(x) for x in flat):
+                return math.nan
             return float(self.FUNCS[func](flat))
         if sym == "(":
             v = self._expr(); self._take(")"); return v
@@ -139,8 +147,8 @@ class Spreadsheet:
     def _parse(self, raw):
         if isinstance(raw, (int, float)):
             return None, set()
-        if not raw.startswith("="):
-            return None, set()
+        if not isinstance(raw, str) or not raw.startswith("="):
+            raise SyntaxError("expected a number or a formula starting with '='")
         expr = self._expand_ranges(raw[1:])
         return expr, set(m.group(0) for m in self.REF.finditer(expr))
 
@@ -149,14 +157,11 @@ class Spreadsheet:
         expr, _ = self._parse(raw)
         if expr is None:
             return float(raw)
-        try:
-            return FormulaParser(expr, lambda ref: self.value.get(ref, 0.0)).parse()
-        except ZeroDivisionError:
-            return math.nan                    # an error value that propagates through dependent formulas
+        return FormulaParser(expr, lambda ref: self.value.get(ref, 0.0)).parse()
 
-    def _reaches(self, start, target):
-        """Is `target` reachable from `start` along dependency edges (start reads ... reads target)?"""
-        stack, seen = [start], set()
+    def _reaches(self, starts, target):
+        """Can any proposed input reach the edited cell through the current dependencies?"""
+        stack, seen = list(starts), set()
         while stack:
             c = stack.pop()
             if c == target:
@@ -169,7 +174,7 @@ class Spreadsheet:
         expr, new_deps = self._parse(raw)
         if expr is not None:                   # validate the syntax before changing any state
             FormulaParser(expr, lambda ref: 1.0).parse()
-        if any(d == cell or self._reaches(d, cell) for d in new_deps):
+        if self._reaches(new_deps, cell):
             raise CycleError(f"setting {cell} to {raw!r} creates a cycle")
         for d in self.deps.get(cell, ()):                       # replace the cell's outgoing edges
             self.users[d].discard(cell)
@@ -219,7 +224,11 @@ def test_sheet():
     assert Spreadsheet._name(Spreadsheet._col("AZ"), 1) == "AZ1"
     s.set("E1", "=-(A1 - 1) * 2 / 4"); assert s.get("E1") == -2.0
     s.set("F1", "=1/(A1-5)"); s.set("F2", "=F1+1"); assert math.isnan(s.get("F2"))
-    for bad in ("=A1 +", "=FOO(A1)", "=A1:A2"):
+    s.set("G1", "=1/(A1-1)")
+    assert s.get("G1") == 0.25
+    s.set("F3", "=MIN(0,F1)")
+    assert math.isnan(s.get("F3"))
+    for bad in ("=A1 +", "=FOO(A1)", "=A1:A2", "=A1:A2+1", "invalid value"):
         try:
             s.set("A1", bad); raise AssertionError(bad)
         except SyntaxError:
@@ -229,6 +238,30 @@ test_sheet()
 ```
 
 **Follow-ups.** *Cost*: a `set` costs $O(V_a+E_a)$ for the affected subgraph plus parsing; cycle detection is $O(V+E)$ in the worst case, which could be reduced by keeping a topological order and checking only between the positions involved (dynamic topological sorting, as in Pearce and Kelly, 2006). *Lazy evaluation*: instead of recomputing eagerly, mark affected cells dirty and compute on `get`, which is better when many updates arrive between reads. *Large sheets*: ranges like `A1:A100000` create many edges; real spreadsheets store range dependencies as intervals and use interval structures to find the formulas that read a changed cell. *Concurrency*: a single writer with snapshot reads is the usual answer, because the recomputation of one update must appear atomic.
+
+### Interview follow-up on overlapping spreadsheet ranges
+
+Set A1, A2 and A3 to 2, 3 and 5. Set B1 to `=SUM(A1:A2,A2:A3)`. Then try replacing A2 with the formula `=B1+1`. What should the implementation retain after that last operation fails?
+
+The first range sums to $2+3=5$. The second sums to $3+5=8$. B1 is 13 because A2 contributes to both arguments. The dependency set of B1 is still just A1, A2 and A3. The proposed edge from A2 to B1 would complete the existing path from B1 to A2, so the replacement must fail. A2 must stay at 3 and B1 at 13. After the rejection, replacing A2 with 7 must still recompute B1 to $(2+7)+(7+5)=21$. This last update checks both the saved values and the reverse index.
+
+```python
+sample_sheet = Spreadsheet()
+sample_sheet.set("A1", 2)
+sample_sheet.set("A2", 3)
+sample_sheet.set("A3", 5)
+sample_sheet.set("B1", "=SUM(A1:A2,A2:A3)")
+assert sample_sheet.get("B1") == 13
+assert sample_sheet.deps["B1"] == {"A1", "A2", "A3"}
+try:
+    sample_sheet.set("A2", "=B1+1")
+except CycleError:
+    assert sample_sheet.get("A2") == 3 and sample_sheet.get("B1") == 13
+else:
+    raise AssertionError("replacement should have been rejected")
+assert sample_sheet.set("A2", 7) == ["A2", "B1"]
+assert sample_sheet.get("B1") == 21
+```
 
 ## Problem 2: `cd` with symbolic links
 
@@ -328,10 +361,21 @@ def decode_map(data):
         for _ in range(2):
             raw, pos = read(pos, 4); (n,) = struct.unpack(">I", raw)
             b, pos = read(pos, n); parts.append(b.decode("utf-8"))
-        d[parts[0]] = parts[1]
+        key, value = parts
+        if key in d:
+            raise ValueError("duplicate key")
+        d[key] = value
     if pos != len(data):
         raise ValueError("trailing bytes")
     return d
+
+key_value_record = encode_map({"k": "v"})[4:]
+try:
+    decode_map(struct.pack(">I", 2) + key_value_record * 2)
+except ValueError:
+    pass
+else:
+    raise AssertionError("duplicate keys are invalid")
 
 def encode_text(d):
     """A text alternative with escaping: '\\' escapes itself, ':' and ','; decoding must scan escapes."""
@@ -495,6 +539,12 @@ def test_kv():
             assert reopened.get("torn") is None
             assert reopened.get("new") == "acknowledged"
     with tempfile.TemporaryDirectory() as d:
+        exact = LogStore(d, segment_bytes=32)
+        exact.put("k", "x" * 19)  # 12 header bytes plus 1 key byte plus 19 value bytes
+        assert os.path.getsize(exact._path(0)) == 32
+        exact.put("next", "")
+        assert exact.active == 1 and exact.get("k") == "x" * 19
+    with tempfile.TemporaryDirectory() as d:
         store = LogStore(d, segment_bytes=32)
         try:
             store.put("key", "x" * 40)
@@ -510,11 +560,17 @@ In the test, 21 small records with a 100-byte segment limit fill 6 segments (444
 
 **Follow-ups.** *Durability.* Sync the file after an append. Sync the containing directory when creating or removing a segment. If the store creates a new directory and must survive power loss, its parent directory entry needs to be synced too. Group commit shares the cost of a flush across writes. *Index size.* The in-memory index needs an entry per key. Sorted segments and sparse indexes are one way to reduce that memory cost. *Atomic replacement.* Write and sync a temporary file, rename it over the old file, then sync the containing directory. *Concurrency.* Readers can share immutable segments. Coordinate their lifetime with compaction so a reader can finish before its segment is removed.
 
+### A check that separates format from data
+
+The binary encoder writes each string's byte length followed by UTF-8 bytes. The string é takes two bytes even though it has one character. A decoder that advances by character count would lose its position. Test a map with a non-ASCII key, values containing delimiter characters, and an empty value. A truncated entry must fail before returning a partly decoded map. A binary payload with the same key twice is invalid under the one-value-per-key format. If the task also requires a canonical byte representation, sort the keys using a specified order before encoding. Preserving insertion order alone does not give identical bytes for two equal maps assembled in different orders.
+
 ## Problem 4: a resumable iterator over sharded data
 
 **Statement.** Iterate over records stored as JSON lines in several files, and support saving the iterator's position so that a restarted process continues exactly where the previous one stopped, without re-reading or skipping records. This is the data-loader requirement of any long training run that is checkpointed and restarted (Chapter 43).
 
-**Design.** The state is (file index, byte offset of the next unread line): small, serialisable, and valid across processes, unlike a Python generator, which cannot be pickled. The offset is advanced only after a *complete* line has been read, so a final line without a newline (a file still being written) is not consumed and will be read whole after a restart. Blank lines are skipped. Saving the state together with the model checkpoint makes the restart exact; saving it separately and later than the model would replay or skip the records between the two saves.
+**Design.** Save the shard index and the byte offset where the next unread record begins. Read in binary mode so that the offset has the same meaning after opening the file in another process. Pin the shard ordering and the data version, since replacing a shard can give the same offset a different meaning. This exercise requires a newline after every record. Skip blank lines. If the final bytes contain no newline, report the incomplete record and keep the cursor at its start rather than moving to the next shard. Only advance after a record is parsed successfully.
+
+For an example, a line that starts at offset 40 and occupies 12 bytes advances the cursor to 52, even if a decoded string inside it contains a single character represented by several bytes. Saving this cursor together with the model state makes the data position correspond to the updates the model has actually applied. That is the checkpoint boundary a resumed training run needs.
 
 ```python
 # Problem 4: a resumable iterator over a dataset sharded into JSON-lines files, as used to restart a training
@@ -539,13 +595,28 @@ class ResumableJsonlIterator:
             if self._fh is None:
                 self._fh = open(self.paths[self.file_idx], "rb"); self._fh.seek(self.offset)
             line = self._fh.readline()
-            if line.endswith(b"\n"):                       # only complete lines count; a partial last line
-                self.offset = self._fh.tell()              # (a file still being written) is not consumed
-                if line.strip():
-                    return json.loads(line)
+            if not line:
+                self._fh.close()
+                self._fh = None
+                self.file_idx += 1
+                self.offset = 0
                 continue
-            self._fh.close(); self._fh = None
-            self.file_idx += 1; self.offset = 0
+            if not line.endswith(b"\n"):
+                self._fh.close()
+                self._fh = None
+                raise ValueError("incomplete final line")
+            next_offset = self._fh.tell()
+            if not line.strip():
+                self.offset = next_offset
+                continue
+            try:
+                record = json.loads(line)
+            except ValueError:
+                self._fh.close()
+                self._fh = None
+                raise
+            self.offset = next_offset
+            return record
         raise StopIteration
 
 def test_resume():
@@ -566,13 +637,42 @@ def test_resume():
         assert first + rest == full and len(full) == 12
         print(f"resumable iterator: state after 6 records {saved}; resumed sequence identical: pass")
 test_resume()
+
+def test_partial_line():
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "unicode.jsonl")
+        complete = '{"name":"Café"}\n'.encode("utf-8")
+        partial = '{"name":"東京"}\n'.encode("utf-8")
+        cut = partial.index("東".encode("utf-8")) + 1
+        with open(path, "wb") as stream:
+            stream.write(complete + partial[:cut])
+        iterator = ResumableJsonlIterator([path])
+        assert next(iterator) == {"name": "Café"}
+        before = iterator.get_state()
+        assert before == {"file": 0, "offset": len(complete)}
+        try:
+            next(iterator)
+        except ValueError as exc:
+            assert str(exc) == "incomplete final line"
+        else:
+            raise AssertionError("partial line was consumed")
+        assert iterator.get_state() == before
+        with open(path, "ab") as stream:
+            stream.write(partial[cut:])
+        with open(path, "rb") as stream:
+            stream.seek(before["offset"])
+            assert stream.read() == partial
+        resumed = ResumableJsonlIterator([path], before)
+        assert list(resumed) == [{"name": "東京"}]
+
+test_partial_line()
 ```
 
 **Follow-ups.** *Shuffling*: training needs shuffled data; make shuffling resumable by deriving the permutation from a seed and the epoch number and storing the position within the permutation. *Multiple workers*: assign shards to workers deterministically (worker $w$ of $W$ reads shards $s$ with $s\bmod W=w$) and store one state per worker; changing the number of workers on restart then needs a redistribution rule. *Compressed or remote files*: byte offsets into compressed streams are not seekable, so store record counts and checkpoint block boundaries, or use formats designed for random access.
 
 ## Laboratory: all four problems together
 
-The four code blocks above run in order in one namespace and print:
+The code blocks above run in order in one namespace and print the main results.
 
     spreadsheet: pass
     cd with symbolic links: pass

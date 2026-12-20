@@ -1,6 +1,6 @@
 # Frameworks: PyTorch, JAX, TensorFlow, and compilation
 
-Interviews for research-engineering roles test whether a candidate understands what a framework does underneath its API, not just which function to call. They cover tensor memory layout and views, how automatic differentiation records and replays computations, how eager, traced, and compiled execution differ, where state lives, how randomness is handled, and how distributed arrays are expressed. This chapter explains those mechanisms for PyTorch, JAX, and TensorFlow from common principles. It derives reverse-mode differentiation and custom gradients, explains tracing and its failure modes (graph breaks, recompilation, and tracer leaks), and compares the frameworks' distributed abstractions (DTensor and DeviceMesh, `jax.sharding`, and distribution strategies). It closes with a protocol for testing that implementations in different frameworks agree. A theory section then derives the cost and memory of reverse mode with optimal (binomial) checkpointing, reverse mode as linearization followed by transposition, tracing as staging with abstract values and guards, functionalization and the min-cut choice of saved tensors, the placement algebra of sharded matrix products, and what an exported program guarantees, with laboratories that count recomputation, compilations and saved tensors. The laboratory implements the same primitives (stable cross-entropy, layer norm, AdamW, and segment aggregation for graphs) in all three frameworks and checks that their values and gradients agree. It also demonstrates strides and views, a custom autograd function with a gradient check, per-sample gradients with `torch.func`, graph breaks under `torch.compile`, recompilation under `jax.jit`, and a parallel associative scan.
+To translate a training step between frameworks, you need to know where it stores parameters, when it updates them, and what its differentiation function returns. A model can produce matching predictions in two frameworks and still take different optimizer steps. We will use small examples where we can compute the derivatives by hand, then compare how frameworks represent state, randomness, compiled operations, and parallel work.
 
 ## Common foundations
 
@@ -10,7 +10,9 @@ A tensor is a view of a flat storage buffer described by a shape, strides (how m
 
 ### Reverse-mode automatic differentiation
 
-For $f:\mathbb{R}^n\to\mathbb{R}$ composed of primitives, the forward pass records each primitive's inputs (or whatever its derivative needs). The backward pass propagates **vector–Jacobian products**: given $\bar y=\partial L/\partial y$ for $y=g(x)$, it computes $\bar x=\bar y^\top J_g(x)$ without forming $J_g$ (Chapter 2). One backward pass costs a small constant multiple of the forward pass, independent of $n$, which is why reverse mode suits scalar losses with many parameters. Forward mode propagates Jacobian–vector products and costs one pass per input direction. It suits functions with few inputs and many outputs, and the two combine for Hessian–vector products (forward-over-reverse).
+Suppose a step of a computation maps an input vector $x\in\mathbb R^n$ to $y=g(x)\in\mathbb R^m$. Its Jacobian $J_g$ has $m$ rows for outputs and $n$ columns for inputs. Write $\bar y=\nabla_y L$ as a column of loss derivatives arriving from later steps. For a small perturbation $dx$, the loss changes by $\bar y^\top dy=\bar y^\top J_g\,dx$. The column derivative with respect to the input is therefore $\bar x=J_g^\top\bar y$. An autodiff rule can compute that product directly without materializing the Jacobian. For common scalar-loss programs whose primitives have efficient derivative rules, a reverse pass costs a small multiple of the forward arithmetic. Saved intermediate values can still be a substantial memory cost.
+
+For example, take $g(x)=(2x_1+x_2,3x_2)^\top$ and incoming gradient $(4,-1)^\top$. The first output sends $2\cdot4=8$ to $x_1$ and $4$ to $x_2$. The second sends $3\cdot(-1)=-3$ to $x_2$. Adding contributions gives $(8,1)^\top$. Forward mode instead starts with an input direction $v$ and propagates $J_gv$ in the same order as the original computation. Forward mode is useful when there are few directions to check. To get a Hessian–vector product for a scalar loss, differentiate its gradient in direction $v$ using a forward pass through the gradient computation.
 
 **PyTorch** builds the graph dynamically as operations execute. Each output tensor with `requires_grad` points to a `grad_fn` node that holds references to saved tensors and its inputs' nodes. `backward()` traverses the graph in reverse topological order, accumulating gradients into the `.grad` of leaf tensors, and frees the graph unless `retain_graph=True`. A version counter on each tensor detects in-place modification of a tensor saved for backward and raises an error. **JAX** transforms functions: `jax.grad(f)` returns a new function computing the gradient. It traces `f` with abstract values into a jaxpr (an intermediate representation of primitive operations), linearizes it, and transposes the linear map. `jax.vjp` and `jax.jvp` expose the primitives, and transformations compose (`jax.jit(jax.vmap(jax.grad(f)))`). **TensorFlow** records operations on a `tf.GradientTape` during eager execution. A non-persistent tape is consumed by one `gradient` call, a persistent tape allows several, and nested tapes give higher derivatives. `tf.Variable` objects are watched automatically, and plain tensors must be watched explicitly.
 
@@ -18,7 +20,9 @@ For $f:\mathbb{R}^n\to\mathbb{R}$ composed of primitives, the forward pass recor
 
 ### Eager, traced, and compiled execution
 
-**Eager execution** runs each operation immediately in Python. It is easy to debug, and data-dependent control flow is ordinary Python, but each operation pays interpreter and launch overhead, and no cross-operation optimization is possible. **Tracing** runs the Python function with symbolic or abstract inputs to record a graph of the operations. The graph can then be optimized (fusion, layout, memory planning) and executed without Python. Tracing captures only what happened for the traced inputs. Python-level `if` statements on tensor values are evaluated once, during tracing, and side effects such as printing or appending to a list happen at trace time, not at run time. Values that depend on data cannot be converted to Python values during tracing ("tracer leaks" or "concretization errors" in JAX). **Compiled execution** lowers the graph to optimized kernels: XLA for JAX and TensorFlow, and TorchInductor (generating Triton) for PyTorch. Compilation is specialized to shapes and data types, and often to static arguments, so a new shape triggers recompilation. Compilation does not change the asymptotic cost of an algorithm. It removes overhead and memory traffic.
+**Eager execution** runs each operation immediately in Python. It is easy to debug, and data-dependent control flow is ordinary Python, but each operation pays interpreter and launch overhead, and no cross-operation optimization is possible. **Tracing** records array operations so a compiler can optimize or replay them. What happens to Python branches depends on the tracer. A tracer running on example values can record only the branch those examples took. A tracer working with abstract values cannot take a Python branch whose condition requires the concrete value of a tensor. For instance, a JIT-compiled JAX function that uses `if x.sum() > 0` needs a graph conditional such as `jax.lax.cond`. TensorFlow AutoGraph can convert some supported Python constructs, and PyTorch Dynamo can break the graph when it cannot capture one. Log ordinary Python side effects separately from runtime tensor computations when debugging captured code.
+
+**Compiled execution** lowers a graph into executable operations. Depending on the framework and settings, new shapes or static values can cause a new compilation, or one graph can cover a range of shapes. Time the first call separately from the warmed-up calls. Fusion often saves launches and intermediate memory traffic. A compiler can also change the algorithm used for a particular operation, so verify the work and output when explaining a speedup.
 
 ### State and randomness
 
@@ -66,15 +70,34 @@ The questions that separate research engineers from API users ask the candidate 
 
 ### Forward mode, reverse mode and the cost of a Jacobian
 
-For $f:\mathbb R^n\to\mathbb R^m$, forward mode computes a Jacobian-vector product $J\dot x$ alongside the forward pass at a small constant multiple of its cost; reverse mode computes a vector-Jacobian product $\bar y^\top J$ with one backward pass at a similar multiple, plus the memory needed to store intermediates. The full Jacobian therefore costs about $n$ forward-mode passes or $m$ reverse-mode passes. A scalar loss of a million parameters ($m=1$, $n=10^6$) is the case for reverse mode: one backward pass instead of a million forward passes. A function from a few inputs to many outputs, such as the sensitivity of a simulated trajectory of 10,000 states to three physical parameters, favours forward mode: three passes instead of 10,000. `jacfwd` and `jacrev` in JAX and `torch.func` select between them; vectorizing the passes with `vmap` batches the $n$ or $m$ products.
+Let $f:\mathbb R^n\to\mathbb R^m$ be a differentiable function and $J$ its Jacobian at the current input. Row $i$ of $J$ contains the derivatives of output coordinate $i$ with respect to the $n$ inputs. An automatic differentiation tool can multiply by this matrix without storing it.
 
-Second derivatives compose the two modes. A Hessian-vector product $Hv$ is the forward-mode derivative of the gradient in direction $v$, so forward-over-reverse computes it at a constant multiple of one gradient evaluation, without forming the $n\times n$ Hessian. This is what Newton-CG, influence functions, sharpness measurements and the Lanczos estimates of Hessian spectra use. Reverse-over-reverse also works but stores more intermediates. Forming a full Hessian for a model with a billion parameters would need $10^{18}$ entries; a Hessian-vector product needs the memory of about two gradient computations.
+In forward mode we choose an input direction $v\in\mathbb R^n$. The output changes to first order by $Jv$ when we make a small move along $v$. Each intermediate operation propagates its own directional derivative, so the final result is the **Jacobian-vector product**. If $v$ is the $j$th input coordinate vector, $Jv$ is the $j$th column of $J$. Taking every input coordinate vector recovers the full Jacobian in $n$ such passes.
+
+In reverse mode we choose an output weight vector $u\in\mathbb R^m$. Take the derivative of the scalar $u^\top f(x)$ with respect to the input. The chain rule gives the column $J^\top u$. This is the transpose of the row $u^\top J$, called the **vector-Jacobian product**. Choosing $u$ equal to the $i$th output coordinate vector selects the $i$th row of $J$. The full Jacobian therefore takes $m$ such passes, although the forward intermediates can often be reused. For a scalar training loss, one reverse pass gives a derivative for every parameter.
+
+**Worked example.** Let $f(x,y)=(xy,x+y^2)$ and evaluate at $(2,3)$. Differentiating the outputs gives $J=\begin{bmatrix}3&2\\1&6\end{bmatrix}$. An input direction $(1,-1)^\top$ gives $Jv=(1,-5)^\top$. An output weight $(1,-1)^\top$ gives $J^\top u=(2,-4)^\top$, the gradient of $xy-x-y^2$ at the same point. With two inputs and two outputs these are both length-two vectors, but they answer different derivative questions.
+
+For a twice-differentiable scalar function $g$, the derivative of its gradient is the Hessian $H$. This makes $Hv$ a forward-mode directional derivative of the reverse-mode gradient of $g$. Forward-over-reverse can compute it without materializing $H$. That saves storage when $n$ is large, because a dense Hessian has $n^2$ entries. Workspace and checkpoint requirements still depend on the execution strategy.
+
+### Check the two products against each other
+
+A rectangular example makes it harder to confuse the input and output directions. Let $f(x,y,z)=(xy,x+y^2)$ at $(2,3,7)$. The function does not use $z$, so the Jacobian has two rows and three columns, with zeros in the last column. Take input direction $v=(1,-1,2)^\top$ and output weight $u=(4,-2)^\top$. The forward product is $(3-2,1-6)^\top=(1,-5)^\top$. The reverse product is $(3\cdot4+1\cdot(-2),2\cdot4+6\cdot(-2),0)^\top=(10,-4,0)^\top$.
+
+Now contract each result with the direction on the opposite side. Both calculations give 14:
+
+$$
+u^\top(Jv)=4\cdot1+(-2)\cdot(-5)
+         =v^\top(J^\top u)=1\cdot10+(-1)\cdot(-4)+2\cdot0.
+$$
+
+The equality follows by expanding the double sum $\sum_{i,j} u_iJ_{ij}v_j$ in either order. This checks that the two implementations are adjoints of each other. It can miss a shared error in both derivative rules, so compare at least one side with a known Jacobian or an independently computed finite difference too. [JAX, Forward- and reverse-mode autodiff](https://docs.jax.dev/en/latest/jacobian-vector-products.html).
 
 ### A reverse-mode tape in a few lines
 
 Reverse mode needs three ingredients: each operation records its inputs and a function that maps the output's adjoint to input adjoints; the backward pass visits nodes in reverse topological order; and adjoints *accumulate* when a value is used more than once. The last point follows from the multivariable chain rule: if $x$ feeds two operations producing $a$ and $b$, then $\bar x=\bar a\thinspace\partial a/\partial x+\bar b\thinspace\partial b/\partial x$. An implementation that assigns rather than adds silently drops one path. The executable section implements this in about twenty lines for scalars and checks it on $f(x,y)=xy+\sin(x)$, where $x$ is used twice and $\partial f/\partial x=y+\cos x$.
 
-PyTorch's `.grad` accumulation across calls to `backward()` is the same rule applied across iterations, which is why training loops call `zero_grad()`. Forgetting it sums gradients over steps, which behaves like an unintended increase of the learning rate combined with momentum; deliberately not zeroing is how gradient accumulation is implemented.
+PyTorch's `.grad` accumulation across calls to `backward()` is the same rule applied across iterations, which is why training loops call `zero_grad()`. Forgetting it adds gradients from earlier parameter values to the current one. This can change the update direction as well as its magnitude. Deliberate accumulation usually holds the parameters fixed while processing several microbatches and makes one optimizer step at the end.
 
 ### Gradients of broadcast operations must be reduced
 
@@ -196,6 +219,12 @@ Optimizers refer to parameter objects. Replacing a parameter after optimizer con
 
 The current [FSDP2 tutorial](https://docs.pytorch.org/tutorials/intermediate/FSDP_tutorial.html) uses `fully_shard` and `DTensor`; its optimizer is constructed after sharding. This differs from treating FSDP merely as an interchangeable wrapper name. Record the installed API version in runnable distributed experiments. The single-device checks below verify objective scaling, not a multi-rank FSDP2 run.
 
+### An unused parameter can still move in a translated optimizer
+
+Let $w$ be a trainable scalar and $b$ another trainable scalar. If this batch computes only $w^2$, the recorded computation has no path to $b$. PyTorch can leave $b$'s gradient as `None`. If the loss includes $0\cdot b$, there is a path and autograd produces a numerical zero. A third case is a frozen parameter: it can contribute to the forward result while the optimizer deliberately excludes it. Inspect the graph and the trainable set before trying to make framework outputs look identical.
+
+The distinction affects the next state. For decoupled weight decay with rate $\lambda$ and step size $\eta$, the shrink alone changes a parameter $b$ to $(1-\eta\lambda)b$ on a step in which it participates. AdamW can also move it using the moments left from earlier nonzero gradients. In PyTorch, a `None` gradient skips that parameter's step, including decay and moment updates. A zero gradient can advance both. If a translation materializes every disconnected derivative as zero, the current losses and connected gradients may match while the parameters and step counters drift. The lab tests all three cases and compares the optimizer's state after a second step. [PyTorch, `zero_grad` semantics](https://docs.pytorch.org/docs/2.15/generated/torch.optim.Optimizer.zero_grad.html) · [AdamW update](https://docs.pytorch.org/docs/stable/generated/torch.optim.AdamW).
+
 ### Transformation order and randomness in JAX
 
 A JAX training step commonly makes state explicit: `(parameters, optimizer_state, key, batch)` maps to new state and metrics. The random key is data. Reusing it intentionally reproduces a draw; forgetting to advance it can unintentionally apply identical dropout masks at every step. Split a step key into keys for logically independent draws, and decide whether examples or devices need independent streams. Merely changing a seed at process startup does not define a portable random-state transition for checkpoint recovery.
@@ -203,6 +232,8 @@ A JAX training step commonly makes state explicit: `(parameters, optimizer_state
 `vmap(grad(loss_one_example))` produces per-example gradients, whereas `grad(mean(vmap(loss_one_example)))` produces the gradient of an average. The former can require memory proportional to batch size times parameter count. Use per-example gradients when the algorithm requires them, such as certain clipping procedures, and avoid allocating them just to compute an ordinary minibatch gradient. Transformations compose, but their outputs and memory costs need not be the same.
 
 The official [JIT guide](https://docs.jax.dev/en/latest/jit-compilation.html) explains that tracing records array operations rather than ordinary Python side effects. A print during tracing is not evidence that every device execution took that branch. Use supported runtime debugging, explicit state and shape-aware compilation boundaries. Compilation cache misses often reflect changing static arguments, shapes or function identities; measuring total wall time without separating compilation can conceal good steady-state execution or exaggerate it.
+
+For a concrete restart contract, derive a key from a root seed, a stable global step, an example ID and a draw identifier such as the layer index. Folding in those integers in the same order gives the same logical example the same draw after the batch is reordered or split across devices. A replica identifier belongs in the key only if the intended algorithm calls for a different draw on each replica of the example. Multiple occurrences of the same example can use an occurrence or view ID to distinguish their draws. Use fixed-width IDs or a deliberate encoding for larger IDs and keep the PRNG implementation and shape of each draw part of the contract. The lab checks keyed values after reversing the batch order. [JAX pseudorandom numbers](https://docs.jax.dev/en/latest/random-numbers.html).
 
 ### TensorFlow graphs, retracing and input pipelines
 
@@ -362,6 +393,76 @@ assert np.isclose(float(p47_floss), p47_loss)
 print('TensorFlow tape objective and variable transition match analytic reference')
 ```
 
+### Laboratory: derivative and state contracts across frameworks
+
+```python
+import numpy as np
+import torch
+import jax
+import jax.numpy as jnp
+import tensorflow as tf
+
+def pair(stack, x):
+    return stack((x[0] * x[1], x[0] + x[1] ** 2))
+
+point = [2., 3., 7.]
+direction = [1., -1., 2.]
+weights = [4., -2.]
+t = torch.tensor(point, dtype=torch.float64)
+v = t.new_tensor(direction)
+u = t.new_tensor(weights)
+tf_t = tf.constant(point, dtype=tf.float64)
+tf_v = tf.constant(direction, dtype=tf.float64)
+jf = lambda x: pair(jnp.stack, x)
+ptf = lambda x: pair(torch.stack, x)
+
+_, t_jvp = torch.func.jvp(ptf, (t,), (v,))
+_, t_pullback = torch.func.vjp(ptf, t)
+_, j_jvp = jax.jvp(jf, (jnp.asarray(point),), (jnp.asarray(direction),))
+_, j_pullback = jax.vjp(jf, jnp.asarray(point))
+with tf.autodiff.ForwardAccumulator(tf_t, tf_v) as forward:
+    output = pair(tf.stack, tf_t)
+with tf.GradientTape() as tape:
+    tape.watch(tf_t)
+    weighted = tf.reduce_sum(pair(tf.stack, tf_t) * tf.constant(weights, tf.float64))
+
+for tangent, cotangent in (
+    (t_jvp, t_pullback(u)[0]),
+    (j_jvp, j_pullback(jnp.asarray(weights))[0]),
+    (forward.jvp(output), tape.gradient(weighted, tf_t)),
+):
+    np.testing.assert_allclose(np.asarray(tangent), [1., -5.])
+    np.testing.assert_allclose(np.asarray(cotangent), [10., -4., 0.])
+    np.testing.assert_allclose(np.dot(weights, tangent), np.dot(direction, cotangent))
+
+# The frozen scalar contributes to forward but is outside the optimizer.
+active = torch.nn.Parameter(torch.tensor(1., dtype=torch.float64))
+skipped = torch.nn.Parameter(active.detach().clone())
+zero_grad = torch.nn.Parameter(active.detach().clone())
+frozen = torch.nn.Parameter(active.detach().clone(), requires_grad=False)
+opt = torch.optim.AdamW([active, skipped, zero_grad], lr=.1, weight_decay=.2)
+(active + skipped + zero_grad + frozen).backward()
+opt.step()
+opt.zero_grad(set_to_none=True)
+before = skipped.detach().clone()
+(active.square() + 0 * zero_grad + frozen).backward()
+assert skipped.grad is None and zero_grad.grad.item() == 0
+opt.step()
+assert torch.equal(skipped, before) and not torch.equal(zero_grad, before)
+assert opt.state[skipped]["step"].item() == 1
+assert opt.state[zero_grad]["step"].item() == 2
+assert frozen.item() == 1.0 and frozen not in opt.state
+
+root = jax.random.fold_in(jax.random.key(47), 3)  # fixed logical step
+def draw(example_id):
+    return jax.random.uniform(jax.random.fold_in(root, example_id), (4,))
+ids = jnp.array([17, 81, 3], dtype=jnp.uint32)
+draws = jax.vmap(draw)(ids)
+permuted = jax.vmap(draw)(ids[::-1])
+np.testing.assert_array_equal(np.asarray(draws), np.asarray(permuted[::-1]))
+print("Rectangular adjoints, optimizer skip semantics and reordered keyed draws passed.")
+```
+
 ### Extend parity to AdamW and checkpoint recovery
 
 Adam maintains first and second moments, conventionally $m_t=\beta_1m_{t-1}+(1-\beta_1)g_t$ and $v_t=\beta_2v_{t-1}+(1-\beta_2)g_t^2$. Bias correction divides by $1-\beta_1^t$ and $1-\beta_2^t$. The placement of $\epsilon$ relative to the square root, weight-decay semantics, clipping order, step numbering and treatment of missing gradients must match before two implementations can be compared. A framework default can differ without either framework having a calculus error.
@@ -393,7 +494,7 @@ The earlier sections describe what each framework does. An expert is also expect
 
 ### The cost and memory of reverse mode
 
-Let a scalar function be computed by a straight-line program of elementary operations. Each operation's vector–Jacobian product can be evaluated at a cost bounded by a small constant multiple of the operation itself (for the usual arithmetic and elementary functions, Griewank and Walther give bounds of a few operations, cited from knowledge). Summing over the program, the gradient costs at most a constant multiple of the function, independently of the number of inputs: the *cheap gradient principle*. The price is memory. The backward sweep visits operations in reverse order and needs each operation's inputs (or whatever its VJP uses), so a tape for a chain of $n$ steps holds $O(n)$ intermediate states. For a deep network this is the activation memory of Chapter 40.
+Let a scalar function be computed by a straight-line program of elementary operations. Each operation's vector–Jacobian product can be evaluated at a cost bounded by a small constant multiple of the operation itself (for the usual arithmetic and elementary functions, see [Griewank, Cheap Gradient Principle](https://www.zib.de/userpage/groetschel/publications/OptimizationStories.pdf)). Summing over the program, the gradient costs at most a constant multiple of the function, independently of the number of inputs: the *cheap gradient principle*. The price is memory. The backward sweep visits operations in reverse order and needs each operation's inputs (or whatever its VJP uses), so a tape for a chain of $n$ steps holds $O(n)$ intermediate states. For a deep network this is the activation memory of Chapter 40.
 
 Memory can be traded for recomputation. Store only every $k$-th state of a chain of $n$ steps, and during the backward sweep recompute each segment from its stored start before reversing it. Peak memory is about $n/k+k$ states, minimized at $k=\sqrt n$, and the extra cost is one additional forward sweep: Chen et al. (2016, abstract) give this $O(\sqrt n)$ scheme for network training. Allowing recursion does better. Suppose $S$ states can be held at once (the input included) and no step may be evaluated more than $r$ times. Reverse the chain by advancing from the stored start to a position $m$, storing the state there, reversing the tail with $S-1$ free checkpoints, then reversing the head with all $S$ checkpoints again. The head's steps have already been evaluated once, so they have $r-1$ evaluations left, and the tail has $r$. The longest chain that can be reversed, $\beta(S,r)$, therefore satisfies
 
@@ -401,7 +502,7 @@ $$
 \beta(S,r)=\beta(S,r-1)+\beta(S-1,r),\qquad \beta(S,0)=\beta(0,r)=1,
 $$
 
-whose solution is the binomial coefficient $\beta(S,r)=\binom{S+r}{S}$. With $S$ checkpoints the length grows like $r^S/S!$, so a chain of $n$ steps needs only $O(\log n)$ checkpoints for $O(n\log n)$ total work, or a fixed number of checkpoints for a cost growing like $n^{1+1/S}$. Griewank's binomial schedule ("revolve", cited from knowledge) attains the minimal number of extra forward steps, $rn-\binom{S+r}{S+1}$, where $r$ is the smallest integer with $\binom{S+r}{S}\ge n$; the laboratory checks this formula against a dynamic program. Activation checkpointing in frameworks applies the same idea with whole layers as steps, usually with the simple $\sqrt n$-style segmenting, while compilers decide at the level of individual operations which values to save (below).
+whose solution is the binomial coefficient $\beta(S,r)=\binom{S+r}{S}$. With $S$ checkpoints the length grows like $r^S/S!$, so a chain of $n$ steps needs only $O(\log n)$ checkpoints for $O(n\log n)$ total work, or a fixed number of checkpoints for a cost growing like $n^{1+1/S}$. Griewank's binomial schedule ([Griewank and Walther, Algorithm 799](https://doi.org/10.1145/347837.347846)) attains the minimal number of extra forward steps, $rn-\binom{S+r}{S+1}$, where $r$ is the smallest integer with $\binom{S+r}{S}\ge n$; the laboratory checks this formula against a dynamic program. Activation checkpointing in frameworks applies the same idea with whole layers as steps, usually with the simple $\sqrt n$-style segmenting, while compilers decide at the level of individual operations which values to save (below).
 
 ### Reverse mode as linearize, then transpose
 
@@ -409,7 +510,7 @@ Forward mode propagates a tangent through each operation and produces the Jacobi
 
 ### Tracing as staging with abstract values
 
-A tracer runs the Python function once with stand-in values and records the array operations it performs. JAX's `jit` substitutes *abstract values* for the dynamic arguments, records the operations into a jaxpr, compiles the jaxpr with XLA and caches the result. The values in a traced function therefore fall into two classes. *Static* values are known at trace time: Python numbers, shapes, dtypes, arguments declared static, and anything computed only from them. *Dynamic* values are tracers whose abstract value is a shape and a dtype. Python code runs on both: arithmetic on tracers is recorded, while a Python `if` on a tracer needs a concrete Boolean and fails with a conversion error, so value-dependent control flow must be written with `jnp.where`, `lax.cond` or `lax.while_loop`. Side effects in Python (printing, appending to a list, reading a global) happen once per trace, not once per call. The cache key of a compiled function is the function identity, the pytree structure of the arguments, the abstract values of the dynamic arguments and the values of the static ones, so the number of compilations equals the number of distinct keys seen. This is staging, or partial evaluation: the program is split into a part evaluated now (Python, static values) and a part evaluated later (the compiled graph).
+A tracer runs the Python function once with stand-in values and records the array operations it performs. JAX's `jit` substitutes *abstract values* for the dynamic arguments, records the operations into a jaxpr, compiles the jaxpr with XLA and caches the result. The values in a traced function therefore fall into two classes. *Static* values are known at trace time: Python numbers, shapes, dtypes, arguments declared static, and anything computed only from them. *Dynamic* values are tracers whose abstract value is a shape and a dtype. Python code runs on both: arithmetic on tracers is recorded, while a Python `if` on a tracer needs a concrete Boolean and fails with a conversion error, so value-dependent control flow must be written with `jnp.where`, `lax.cond` or `lax.while_loop`. Side effects in Python (printing, appending to a list, reading a global) happen once per trace, not once per call. The cache key of a compiled function is the function identity, the pytree structure of the arguments, the abstract values of the dynamic arguments and the values of the static ones, Changes in those inputs can invalidate reuse. Trace counts and actual backend compilations can differ, especially when compiled artifacts are reused from a persistent cache. This is staging, or partial evaluation: the program is split into a part evaluated now (Python, static values) and a part evaluated later (the compiled graph).
 
 TorchDynamo stages at a different level. It intercepts CPython bytecode, runs it symbolically, records PyTorch operations into an FX graph and records *guards*: predicates on the inputs and on Python state (tensor sizes, dtypes, devices, the values of Python constants and globals that were read) under which the captured graph is equivalent to the Python code. On each call the guards are checked; if any fails, Dynamo recompiles for the new condition, up to a cache limit. Code it cannot capture causes a graph break: the graph so far is compiled, the unsupported code runs in Python, and capture restarts. Shapes are handled by *automatic dynamic shapes*: the first call specializes to concrete sizes, and when a later call fails a guard only because a size changed, Dynamo recompiles with that dimension marked symbolic, so later sizes reuse the graph under symbolic guards. Sizes 0 and 1 are specialized separately ("0/1 specialization"), because broadcasting and contiguity semantics differ for them. A dimension whose size depends on data (the number of nonzeros, say) becomes an *unbacked* symbol, and a branch on it cannot be guarded; in compiled training it causes a graph break, in export it is an error.
 
@@ -425,7 +526,7 @@ PyTorch's DTensor and JAX's sharded arrays describe a global tensor by its place
 
 ### Export: what an exported program guarantees
 
-`torch.export` captures a *whole* program into an ATen-level graph with no graph breaks: anything Dynamo would run in Python must instead be captured or the export fails. Its output records the input shapes as symbols with declared ranges and the guards under which the graph is valid, operates on functionalized operations, and carries no Python. A branch on a data-dependent value cannot be guarded and is rejected; the program must express it with `torch.cond`, which stores both branches in the graph. The exported program can then be compiled ahead of time or run by another runtime. JAX's export path serializes the lowered StableHLO module with its shape polymorphism constraints (cited from knowledge). In both cases the guarantee is semantic equivalence to the traced program for inputs that satisfy the recorded constraints; behaviour outside the declared ranges, and numerical equality across backends and kernel choices, are not guaranteed.
+`torch.export` captures a *whole* program into an ATen-level graph with no graph breaks: anything Dynamo would run in Python must instead be captured or the export fails. Its output records the input shapes as symbols with declared ranges and the guards under which the graph is valid, operates on functionalized operations, and carries no Python. A branch on a data-dependent value cannot be guarded and is rejected; the program must express it with `torch.cond`, which stores both branches in the graph. The exported program can then be compiled ahead of time or run by another runtime. [JAX export](https://docs.jax.dev/en/latest/export/export.html) serializes the lowered StableHLO module with metadata, including constraints where symbolic dimensions are used. In both cases the guarantee is semantic equivalence to the traced program for inputs that satisfy the recorded constraints; behaviour outside the declared ranges, and numerical equality across backends and kernel choices, are not guaranteed.
 
 ### Laboratory: checkpointing schedules on a real chain
 
@@ -636,7 +737,7 @@ print(f"placements verified; per-rank communication: Shard(0)xReplicate 0, Repli
 
 ### Research state, 2024–2026
 
-The PyTorch 2 compiler stack (Dynamo, AOTAutograd, Inductor; Ansel et al., ASPLOS 2024, cited from knowledge) made graph capture the default path to performance in PyTorch, and much of 2024–2026 work builds on it: FlexAttention expresses attention variants (ALiBi, document masks, paged attention) as small score-modification and mask functions that the compiler turns into fused kernels (Dong et al., 2024, abstract); TorchTitan composes FSDP2, tensor, pipeline and context parallelism with compilation and Float8 for pretraining (Liang et al., 2024); and libraries of hand-fused Triton kernels such as Liger target the operations compilers still handle poorly. On the JAX side, sharding has moved toward explicit, composable partitioning (GSPMD, `shard_map`, PartIR). The theory of differentiation as linearization and transposition is settled; open problems lie in compiling programs with data-dependent shapes without recompilation, in choosing what to rematerialize jointly with parallel layout and memory limits, and in guaranteeing numerical equivalence between eager, compiled and exported versions of the same model.
+The PyTorch 2 compiler stack (Dynamo, AOTAutograd, Inductor; [Ansel et al., ASPLOS 2024](https://pytorch.org/assets/pytorch2-2.pdf)) made graph capture the default path to performance in PyTorch, and much of 2024–2026 work builds on it: FlexAttention expresses attention variants (ALiBi, document masks, paged attention) as small score-modification and mask functions that the compiler turns into fused kernels (Dong et al., 2024, abstract); TorchTitan composes FSDP2, tensor, pipeline and context parallelism with compilation and Float8 for pretraining (Liang et al., 2024); and libraries of hand-fused Triton kernels such as Liger target the operations compilers still handle poorly. On the JAX side, sharding has moved toward explicit, composable partitioning (GSPMD, `shard_map`, PartIR). The theory of differentiation as linearization and transposition is settled; open problems lie in compiling programs with data-dependent shapes without recompilation, in choosing what to rematerialize jointly with parallel layout and memory limits, and in guaranteeing numerical equivalence between eager, compiled and exported versions of the same model.
 
 ## Implementation laboratory
 
@@ -853,9 +954,9 @@ print('Output-based softplus backward retains tiny nonzero derivatives')
 
 *Solution.* $((a_1,b_1)\circ(a_2,b_2))\circ(a_3,b_3)=(a_3a_2a_1,\ a_3(a_2b_1+b_2)+b_3)$, and $(a_1,b_1)\circ((a_2,b_2)\circ(a_3,b_3))=(a_3a_2a_1,\ a_3a_2b_1+a_3b_2+b_3)$. These are equal. The combine is composition of the affine maps $h\mapsto ah+b$, and function composition is associative.
 
-**Exercise 47.3.** Why is a Python `print(x)` inside a `jax.jit` function printed only once, and what prints at run time?
+**Exercise 47.3.** Why can two calls to a jitted function with the same argument shapes show only one Python `print(x)`? How can you print both runtime values?
 
-*Solution.* The function body runs only during tracing, where `x` is an abstract tracer, so the print shows the tracer once per compilation. `jax.debug.print` inserts a print operation into the compiled program.
+*Solution.* The function body runs only during tracing, where `x` is an abstract tracer, so the print shows a tracer when Python stages the function. A subsequent call can reuse the staged program without running that print statement. `jax.debug.print` inserts a print operation into the compiled program.
 
 **Exercise 47.4.** Write the VJP rule for $y=\mathrm{logsumexp}(x)$.
 
@@ -873,6 +974,10 @@ print('Output-based softplus backward retains tiny nonzero derivatives')
 **Exercise 47.7.** A jitted JAX function takes a learning rate declared static and called with a new value every step. What happens, and how do you fix it?
 
 *Solution.* Static values are part of the cache key, so every step traces and compiles a new program. Pass the learning rate as a traced array (an ordinary argument), so that one compiled program serves all values.
+
+**Exercise 47.8.** You port a training step and its first PyTorch and JAX calls take 80 ms and 400 ms. A second measurement reports 8 ms for PyTorch and 0.3 ms for JAX. What would let you decide which device program has lower steady-state latency?
+
+*Solution.* Use the same input shapes, device, parameter values, precision and loss reduction. Check that the gradient and one parameter update agree. Decide whether input transfers belong in the metric, then put them on the same side of both timing boundaries. Warm each program for the shapes it will see. Synchronize before starting a measurement and wait for the output update before stopping it, for example by calling `jax.block_until_ready` on the JAX result or synchronizing CUDA on the PyTorch device. The host can enqueue work and return before the device has finished, so 0.3 ms could describe dispatch. Report first-call and warmed latency separately. If shapes vary in production, also measure how often they trigger a new trace or compile.
 
 ## Fundamentals and follow-up
 

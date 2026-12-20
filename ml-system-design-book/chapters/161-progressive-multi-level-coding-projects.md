@@ -1,14 +1,12 @@
 # Progressive multi-level coding projects
 
-Several companies, most visibly Anthropic in candidate reports since 2024, screen engineers and research engineers with a single timed project in four levels instead of separate algorithm puzzles. The candidate implements an in-memory database, a banking system or a file-storage service; each level adds requirements to the same code, and the automated tests of a level must pass before the next level opens. The format is CodeSignal's "Industry Coding Assessment" framework, which reports describe as roughly 70–90 minutes with four levels; one 2026 report mentions more parts. What it measures is different from an algorithms round: reading a long specification precisely, choosing state that later levels can extend, and producing correct, tested code quickly. Little of it needs a clever algorithm; most failures come from misread details and from designs that must be rewritten when level 3 or 4 arrives.
+The first version of a small banking program stores a balance for each account. A later requirement adds scheduled payments, and a final one lets two accounts merge. If the balance is the only thing you kept, the program cannot answer what the balance used to be. If a scheduled payment keeps the old identifier, it may try to credit an account that has closed. Progressive projects test how you adapt working code as new requirements arrive.
 
-This chapter explains the format and a method for it, then solves three complete projects of the kind candidates report, each in four levels with tests. The specifications here are reconstructions written for this book from the public descriptions listed in the further reading. They are not leaked assessment text, and the real tasks rotate and differ in detail, so the aim is to practise the design decisions, not to memorise answers. Chapter 162 covers the open-ended practical problems reported for OpenAI and similar companies, Chapter 163 the numerical and ML coding rounds, and Chapter 110 testing and debugging in general.
+The three projects in this chapter are an in-memory database, a bank and a file store. Each starts with a few operations, then adds a feature that forces a decision about time, history, ownership or snapshots. The examples give runnable code and tests. When practising, read one level at a time, implement it and keep its tests for the next level.
 
 ## What is reported about the format
 
-Public reports agree on the outline and disagree on details, which also change over time. A candidate receives a specification for level 1 only, writes code in a browser IDE in a language of their choice (Python is the common choice), and runs a hidden or partly visible test suite; passing the level reveals the next specification, which extends the same classes. Reports for Anthropic describe the in-memory database (level 1: set, get and delete of fields in records; level 2: scans, filtering and sorted output; level 3: timestamps and time-to-live; level 4: backups and historical queries) and the banking system (level 1: accounts, deposits and transfers; level 2: ranking accounts by spending; level 3: scheduled payments with cashback; level 4: merging accounts and historical balances). File-storage and similar services appear in reports about the same framework at other companies. Scoring is reported to depend on the number of tests passed per level, weighted towards later levels, with time as a tiebreaker. Anthropic's own candidate guidance says that use of AI assistants is governed by the instructions of each assessment; follow them exactly.
-
-Because the number of levels completed matters more than polish, the format rewards a particular discipline: get level 1 fully correct fast, but structure the state so that the obvious extensions (timestamps, history, ownership, aliases) can be added without a rewrite.
+CodeSignal describes its Industry Coding Assessment as one project with four progressive levels and a time limit of 90 minutes. Its live interview product also supports progressive questions, where the interviewer can change levels and preserve the candidate's code. Candidate reports describe database, banking and storage variants. The specifications here are original practice problems based on that general format. The instructions supplied with an assessment govern the time limit, scoring and tools. Anthropic, for example, publishes separate candidate guidance on when AI assistance is allowed. [CodeSignal Industry Coding Assessment](https://support.codesignal.com/hc/en-us/articles/19116922232983-What-are-the-Industry-Coding-Assessment-ICA-rules) · [CodeSignal progressive interview questions](https://support.codesignal.com/hc/en-us/articles/7001873354519-Leveraging-Progressive-Questions-in-CodeSignal-Interview) · [Anthropic candidate AI guidance](https://www.anthropic.com/candidate-ai-guidance)
 
 ## A method for multi-level projects
 
@@ -107,7 +105,14 @@ class InMemoryDB:
         return str(count)
 
     def restore(self, ts, ts_to_restore):
-        i = bisect.bisect_right([b[0] for b in self.backups], ts_to_restore) - 1
+        lo, hi = 0, len(self.backups)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if self.backups[mid][0] <= ts_to_restore:
+                lo = mid + 1
+            else:
+                hi = mid
+        i = lo - 1
         if i < 0:
             raise ValueError("no backup at or before the requested timestamp")
         _, snap = self.backups[i]
@@ -140,13 +145,17 @@ def test_db():
 test_db()
 ```
 
-**Discussion.** Three details are where tests are lost. First, the interval is half-open: a field with TTL 5 set at time 10 is visible at 14 and gone at 15, and `delete` of an expired field returns `"false"`. Second, deleting the last field must remove the record, or `backup` will count empty records. Third, the restore rule changes the meaning of time: restoring at time 100 the state of time 5 makes a field that had 6 units left expire at 106, not at its original 11. Lazy expiry has a cost: expired entries stay in memory until overwritten. In a real system a background sweep or a heap of expiry times would reclaim them; in the assessment, say this in a comment rather than implementing it. The complexity is $O(1)$ for `set`, `get` and `delete`, $O(f\log f)$ for scanning a record with $f$ fields, $O(N)$ for a backup of $N$ fields, and $O(\log B)$ to find one of $B$ backups.
+**Discussion.** Three details are where tests are lost. First, the interval is half-open: a field with TTL 5 set at time 10 is visible at 14 and gone at 15, and `delete` of an expired field returns `"false"`. Second, deleting the last field must remove the record, or `backup` will count empty records. Third, the restore rule changes the meaning of time: restoring at time 100 the state of time 5 makes a field that had 6 units left expire at 106, not at its original 11. Lazy expiry has a cost: expired entries stay in memory until overwritten. In a real system a background sweep or a heap of expiry times would reclaim them; in the assessment, say this in a comment rather than implementing it. A hash-table lookup gives expected constant time for `set`, `get` and `delete`. Scanning $f$ fields costs $O(f\log f)$ because the result is sorted. A backup visits all $N$ stored fields. The restore code below finds its target in $O(\log B)$ comparisons for $B$ backups and also visits each field in the restored snapshot.
 
 ## Project 2: a banking system
 
 **Specification (reconstructed).** Every operation has a timestamp in milliseconds, and timestamps increase across calls. *Level 1*: `create_account(ts, id)` returns `False` if the account exists; `deposit(ts, id, amount)` returns the new balance or `None` if the account does not exist; `transfer(ts, src, dst, amount)` returns the source's new balance, or `None` if either account is missing, if `src == dst`, or if funds are insufficient. *Level 2*: `top_spenders(ts, n)` returns up to $n$ accounts as `"id(total)"`, ordered by total outgoing money (transfers sent plus payments) descending, ties by identifier. *Level 3*: `pay(ts, id, amount)` withdraws money, returns a payment identifier `"payment1"`, `"payment2"`, …, and schedules a 2% cashback (rounded down) to be credited exactly 24 hours later; `get_payment_status(ts, id, payment)` returns `"IN_PROGRESS"` or `"CASHBACK_RECEIVED"`, or `None` if the payment does not belong to that account. *Level 4*: `merge_accounts(ts, keep, gone)` moves the balance, the spending total, pending cashbacks and payment ownership of `gone` into `keep` and deletes `gone`; `get_balance(ts, id, time_at)` returns the balance the account had at `time_at`, or `None` if it did not exist then.
 
-**Design.** Cashback is the one feature that changes state with the passage of time, so lazy evaluation is not enough: a balance read at time $t$ must include every cashback due by $t$. A min-heap of pending cashbacks ordered by due time, processed at the start of *every* public method, gives this; ties between cashbacks due at the same instant are broken by payment number for determinism. Level 4 introduces two needs. Historical balances need a per-account list of (timestamp, balance) appended by one `_record` helper, which every mutation calls, including the cashback processing (recorded at the cashback's due time, not the time of the call that processed it). Merging needs pending cashbacks, which still name the old account, to reach the surviving one; an alias map resolved at credit time does this without rewriting the heap.
+**Design.** Keep current balances separate from the history of balance changes. In current state a transfer of 30 from an account with 100 leaves 70 and adds 30 to the recipient. The balance history needs an entry for each account at that time. A historical lookup searches for the last entry at or before the requested timestamp and uses its recorded balance.
+
+A **scheduled event** changes state even if the next user request is unrelated to it. Suppose a payment earns 4 units of cashback at time 20 and the next request is a balance read at time 35. The request must include the cashback, and a later historical lookup at time 22 must include it too. Store pending events in a min-heap ordered by due time. At the start of every public operation, pop all events whose due times are at or before the operation time. Record each resulting balance change at the event's due time.
+
+A merge changes what an identifier means. The closed account keeps its own history for times before the merge. After the merge its old identifier is absent for ordinary operations. Pending payment events can still refer to that identifier, so an alias points to the surviving account. When cash is credited, following that alias reaches the account that should now receive it. This keeps history attached to the original account and avoids scanning the heap to change ownership.
 
 ```python
 # Project 2: a banking system built in four levels. All operations carry a timestamp in milliseconds; calls
@@ -396,6 +405,37 @@ test_files()
 ```
 
 **Discussion.** Treating the level-1 files as owned by an unlimited administrator makes level 3 an extension instead of a special case: every file has an owner, and `add_file` is `add_file_by(ADMIN, …)`. The per-user `used` total is updated only in `add_file_by`, `delete_file` and the level-4 operations, so it stays equal to the sum of the owner's file sizes; the test checks this invariant after a restore. `get_n_largest` uses a bounded heap (`heapq.nsmallest` with a key that negates sizes), which costs $O(m\log n)$ for $m$ matching files; if prefix queries dominated, a trie or a sorted list of names would avoid scanning all files. The restore rule about names that now belong to another user is the kind of conflict a specification states in one sentence that is easy to miss.
+
+### Practice with an interrupted project upgrade
+
+An in-memory database gains snapshots and restore. Your old fixtures still pass, but a new restore test runs after overwriting a value and unexpectedly returns the later value. A snapshot implemented with a shallow copy can still share nested records with the live state. Write a three-step fixture that snapshots, mutates one nested value and restores. Check both the restored value and any index used to find it. Then retry the restore with the same snapshot and verify that the result is identical. If the new level adds persistence, decide what happens to a snapshot interrupted before its metadata is complete.
+
+### Interview follow-up on account history after a merge
+
+Accounts A, B and C exist. A starts with 100 and B with 200. At time 6, B pays 50, earning 1 unit of cashback due exactly one day later. A absorbs B at time 8. At time 10, A transfers 30 to C. A later balance query runs after the cashback is due. What is the correct history for A and B?
+
+Immediately after the payment, B's balance is $200-50=150$. At the merge, A goes from 100 to $100+150=250$. At time 10, A goes down to 220 and C gains 30. The original payment remains attached to B in the queue, but its alias points to A, so the 1 unit is credited to A at the due time. Its balance is 220 just before the credit and 221 at the due time. B's own historical balance remains 150 at time 7. At time 8, B no longer exists as a separate account. Returning A's 250 for that historical lookup would change the meaning of the old account's history. A transfer requested with B as the source after the merge must fail under this contract, even though its pending payment follows the alias.
+
+```python
+history_bank = Bank()
+assert history_bank.create_account(1, "A")
+assert history_bank.create_account(2, "B")
+assert history_bank.create_account(3, "C")
+assert history_bank.deposit(4, "A", 100) == 100
+assert history_bank.deposit(5, "B", 200) == 200
+history_payment = history_bank.pay(6, "B", 50)
+assert history_payment == "payment1"
+assert history_bank.merge_accounts(8, "A", "B")
+assert history_bank.transfer(9, "B", "C", 30) is None
+assert history_bank.transfer(10, "A", "C", 30) == 220
+assert history_bank.get_balance(11, "B", 7) == 150
+assert history_bank.get_balance(12, "B", 8) is None
+assert history_bank.get_balance(13, "A", 8) == 250
+history_due = 6 + DAY_MS
+assert history_bank.get_balance(history_due + 50, "A", history_due - 1) == 220
+assert history_bank.get_balance(history_due + 51, "A", history_due) == 221
+assert history_bank.get_payment_status(history_due + 52, "A", history_payment) == "CASHBACK_RECEIVED"
+```
 
 ## Common failure modes and how to check for them
 

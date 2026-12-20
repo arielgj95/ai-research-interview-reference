@@ -1,8 +1,8 @@
 # Company-style coding mocks with full solutions
 
-This chapter turns the techniques of Chapters 105–128 into full mock interviews in the styles that public reports attribute to OpenAI, Anthropic, Google DeepMind and Google Research, Meta, Amazon, G-Research and Bending Spoons, followed by two cross-company loops. Chapter 103 summarizes what is publicly reported about each company's interview loop, with sources, and Chapter 63 of the ML part covers research and ML-knowledge rounds; this chapter concerns only the coding rounds. The problems are original, written to match the reported emphasis (practical, incremental engineering at OpenAI and Anthropic; algorithmic depth at DeepMind and G-Research; speed on standard patterns at Meta; object-oriented design and the leadership-principle conversation at Amazon; puzzle-like modelling at Bending Spoons). They are not leaked questions, and a company's actual interview may differ from any of them.
+Work through each mock as a conversation. Begin with the prompt, ask about any input or result that could be interpreted in two ways, and test your interpretation on a small example. When a follow-up changes the problem, name the assumption that changed before updating the code.
 
-Each mock has the same structure: the prompt as an interviewer would say it, the clarifying questions worth asking, the reasoning that leads to the approach, a reference implementation with its complexity, the tests (every implementation here is checked against a brute force in the laboratory blocks), the follow-ups an interviewer is likely to ask, and what distinguishes a strong answer. The mocks preserve all 35 problems of the first edition's two mock workbooks, each rewritten, solved and verified.
+Company labels describe the emphasis of the practice case. Public interview formats vary by role and team. On a rehearsal, ask your partner to judge the clarity of the reasoning, the tests, and how you handled the follow-up.
 
 ## How to run a mock
 
@@ -742,6 +742,50 @@ for _ in range(100):
 print("Amazon-style mocks pass")
 ```
 
+### Follow-up on a moving window with replayed events
+
+**Prompt.** A product feed counts one click per event. Each delivery contains an event ID, a product and a timestamp. Deliveries are in timestamp order, although a delivery may repeat an earlier ID. Include deliveries through time $t$, and report the counts in the trailing five-second window $(t-5,t]$. Assume a replay keeps the original event ID and arrives before the record of that ID is discarded.
+
+An event for product A at time 1 arrives twice. A second event, for B, arrives at time 4. At time 4, both events are in the window and A and B have one each. At time 6, the left endpoint is 1, so A expires and B remains. Store active events in a queue ordered by timestamp. Keep a set of their IDs to ignore replayed deliveries and a dictionary of counts by product. A clock advance removes expired events from the front and decrements their product counts. The half-open boundary means an event exactly five seconds old is removed.
+
+```python
+from collections import Counter, deque
+
+def active_click_counts(events, now, width):
+    if width <= 0:
+        raise ValueError("the window width must be positive")
+    live = deque()
+    active_ids = set()
+    counts = Counter()
+
+    def expire(time):
+        while live and live[0][0] <= time - width:
+            _, product, event_id = live.popleft()
+            active_ids.remove(event_id)
+            counts[product] -= 1
+            if counts[product] == 0:
+                del counts[product]
+
+    for time, product, event_id in events:
+        if time > now:
+            break
+        expire(time)
+        if event_id not in active_ids:
+            active_ids.add(event_id)
+            live.append((time, product, event_id))
+            counts[product] += 1
+    expire(now)
+    return dict(counts)
+
+deliveries = [(1, "A", "click1"), (1, "A", "click1"), (4, "B", "click2")]
+assert active_click_counts(deliveries, 4, 5) == {"A": 1, "B": 1}
+assert active_click_counts(deliveries, 6, 5) == {"B": 1}
+assert active_click_counts(deliveries, 9, 5) == {}
+assert active_click_counts(deliveries, 2, 5) == {"A": 1}
+```
+
+Each accepted event enters and leaves the queue once, so the total expected work is linear in deliveries under the ordinary dictionary assumptions. In a long-running system keep the queue between requests. Ask what should happen when events arrive out of timestamp order or when a duplicate arrives after the original ID has expired. Either change breaks the stated clock or retention contract and requires a different admission or reconciliation policy.
+
 ## G-Research-style algorithmic mocks
 
 Quantitative firms are reported to emphasize algorithmic depth, mathematical reasoning and code quality, sometimes with a code-review or refactoring exercise (Chapter 103).
@@ -1043,6 +1087,10 @@ for P in range(1, 8):
 print("Bending Spoons-style mocks pass; one-lie search worst case vs counting bound:",
       {N: (worst[N], bounds[N]) for N in worst}, "; shortest determining prefix by P:", shortest)
 ```
+
+### A follow-up when the input no longer fits in memory
+
+You have just solved a mock that returns the ten most frequent strings in a finite list. Your interviewer now says that the input is a one-shot iterator with billions of strings and millions of distinct values. First ask whether the answer must be exact and whether local disk is available. If it must be exact, a heap of ten partial counts cannot recover a string evicted early that becomes frequent later. An external count table or disk partitions can preserve exact counts. If approximate results are acceptable, clarify whether the guarantee concerns a minimum frequency, an error in the count or the exact ordering of the top ten. Test a late heavy hitter and a tie at the cutoff. Score this part on whether your revised storage assumptions match your revised correctness argument.
 
 ## A mixed four-round loop
 

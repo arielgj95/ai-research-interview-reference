@@ -1,6 +1,6 @@
 # Bandits, exploration, and online learning
 
-The exploration-exploitation trade-off is easiest to study when there is no state at all: repeatedly choose one of several actions, observe a reward, and try to maximize cumulative reward. This is the multi-armed bandit problem, and its theory, with regret bounds, optimism in the face of uncertainty, and posterior sampling, supplies the exploration principles used throughout reinforcement learning, recommendation, online advertising, clinical trials, and hyperparameter search. This chapter develops stochastic bandits (explore-then-commit, $\epsilon$-greedy, UCB, Thompson sampling, and the lower bound they approach), contextual bandits (LinUCB, linear Thompson sampling, and off-policy evaluation from logs), adversarial bandits (EXP3), the online-learning framework of prediction with expert advice and online convex optimization, and the exploration bonuses used in deep RL. The original edition did not have a dedicated chapter on these topics; they are standard interview material for applied-science and research roles. A theory section then develops KL-UCB and MOSS, the information-ratio analysis of Thompson sampling, the Gittins index, best-arm identification, the elliptical-potential proof of linear-bandit regret, contextual bandits by reduction to regression, the core online-convex-optimization proofs, the lower bounds and optimistic and posterior-sampling algorithms for exploration in MDPs, and the 2024–2025 results on exploration with language models.
+Suppose two versions of a headline are available. Each time a reader arrives, you choose one version and observe whether that reader clicks. You see the result only for the headline you showed. If you send most traffic to the current favorite, you can get more clicks now, but you may learn too little about the other choice. This is a bandit problem. Each choice is called an arm because of the analogy to the lever of a slot machine. The simplest model assumes that showing a headline does not change how future readers respond.
 
 ## The stochastic multi-armed bandit
 
@@ -20,27 +20,37 @@ where $N_a(T)$ counts the pulls of arm $a$. The second form, the regret decompos
 
 **Explore-then-commit** pulls each arm $m$ times, then commits to the empirical best. With two arms of gap $\Delta$ and 1-sub-Gaussian rewards, the probability of committing to the wrong arm is at most $\exp(-m\Delta^2/4)$ by Hoeffding's inequality (Chapter 3), since the difference of two empirical means of $m$ samples each has variance proxy $2/m$. The regret is about $m\Delta+T\Delta\exp(-m\Delta^2/4)$, minimized at $m\approx\frac{4}{\Delta^2}\log\frac{T\Delta^2}{4}$, giving regret $O(\frac{1}{\Delta}\log(T\Delta^2))$. It requires knowing $\Delta$ and $T$ in advance; with $m$ chosen without knowing $\Delta$, the worst-case regret is $O(T^{2/3})$.
 
-**$\epsilon$-greedy** explores uniformly with probability $\epsilon$. With constant $\epsilon$, it pulls each suboptimal arm about $\epsilon T/K$ times, so regret is linear. With a decaying schedule $\epsilon_t=\min(1,cK/(d^2t))$ and $d\le\min_a\Delta_a$, regret is logarithmic (Auer, Cesa-Bianchi, and Fischer, 2002), but the schedule requires knowledge of the gaps, and exploration is undirected: a clearly bad arm is explored as often as a promising one.
+**$\epsilon$-greedy** explores uniformly with probability $\epsilon$. With constant $\epsilon$, it pulls each suboptimal arm about $\epsilon T/K$ times, so regret is linear. With a decaying schedule $\epsilon_t=\min(1,cK/(d^2t))$ and $0<d\le\min_{a:\Delta_a>0}\Delta_a$, regret is logarithmic for a sufficiently large $c$ under the original bounded-reward assumptions (Auer, Cesa-Bianchi, and Fischer, 2002), but the schedule requires knowledge of the gaps, and exploration is undirected: a clearly bad arm is explored as often as a promising one.
 
 ### Upper confidence bounds
 
-Optimism in the face of uncertainty: act as if each arm is as good as is plausible given the data. After $N_a$ pulls with empirical mean $\hat\mu_a$, Hoeffding's inequality for rewards in $[0,1]$ gives $P(\mu_a>\hat\mu_a+\sqrt{\log(1/\delta)/(2N_a)})\le\delta$. UCB1 (Auer et al., 2002) plays
+An empirical mean of $0.7$ from ten observations does not carry the same evidence as a mean of $0.7$ from ten thousand. An upper confidence bound adds a bonus that decreases as we collect more observations from the arm. UCB1 tries each of the $K$ arms once and then chooses the arm with the largest index
 
 $$
-a_t=\arg\max_a\Big(\hat\mu_a+\sqrt{\frac{2\log t}{N_a}}\Big),
+U_a(t)=\hat\mu_{a,N_a(t-1)}+\sqrt{\frac{2\log t}{N_a(t-1)}}.
 $$
 
-using a confidence level that tightens with $t$. An arm is played either because its mean is high (exploitation) or because its bonus is large, being rarely tried (exploration), and the bonus of a played arm shrinks while those of unplayed arms grow slowly with $\log t$.
+Here $N_a(t-1)$ counts the pulls through round $t-1$, and $\hat\mu_{a,n}$ is the average of the first $n$ rewards from arm $a$. The term under the square root uses the natural logarithm. It makes a lightly sampled arm worth trying even if its observed mean is somewhat lower.
 
-**Regret bound.** UCB1 satisfies $\mathbb{E}[N_a(T)]\le\frac{8\log T}{\Delta_a^2}+1+\frac{\pi^2}{3}$, so
+**Worked example.** At round $100$ an arm pulled nine times has empirical mean $0.50$. Another arm pulled ninety times has mean $0.65$. The first index is $0.50+\sqrt{2\log(100)/9}\approx1.51$. The second is $0.65+\sqrt{2\log(100)/90}\approx0.97$. UCB1 chooses the first arm. The index is a decision score, so it can exceed one even when all rewards are in $[0,1]$.
+
+**Why the number of inferior pulls is logarithmic.** Assume independent rewards in $[0,1]$ from a fixed distribution for each arm. Conceptually, give each arm a sequence of draws in advance and reveal the next draw each time it is selected. Hoeffding's inequality for the average of the first $n$ draws of an arm gives
 
 $$
-\mathcal{R}_T\le\sum_{a:\Delta_a>0}\Big(\frac{8\log T}{\Delta_a}+\Big(1+\frac{\pi^2}{3}\Big)\Delta_a\Big).
+P\big(\hat\mu_{a,n}-\mu_a\ge b\big)\le e^{-2nb^2},
+\qquad
+P\big(\mu_a-\hat\mu_{a,n}\ge b\big)\le e^{-2nb^2}.
 $$
 
-*Proof sketch.* A suboptimal arm $a$ is played at round $t$ only if its index exceeds the optimal arm's. That requires at least one of three events: the optimal arm's index underestimates $\mu^\ast$, arm $a$'s empirical mean overestimates $\mu_a$ by more than its bonus, or the bonus itself is larger than $\Delta_a/2$, i.e. $N_a<8\log t/\Delta_a^2$. The first two have probability at most $t^{-4}$ each by Hoeffding with the chosen confidence level, and summing over all rounds and pull counts gives a constant; the third can hold for at most $8\log T/\Delta_a^2$ pulls. $\square$
+With $b=\sqrt{2\log(t)/n}$, each probability is at most $t^{-4}$ for a fixed $n$. The count actually used is random and depends on past rewards. To control its error at round $t$, bound the probability that the inequality fails for *any* of the at most $t-1$ counts. The union bound makes each relevant one-sided error probability at most $t^{-3}$.
 
-The bound is logarithmic in $T$ and depends on the gaps: hard problems have small gaps, which require many pulls to resolve. Taking the worst case over gaps gives a problem-independent bound of $O(\sqrt{KT\log T})$: arms with gap smaller than $\sqrt{K\log T/T}$ cost at most that per round, and arms with larger gaps cost their logarithmic term.
+Fix an optimal arm $a^*$ and a suboptimal arm $a$ with gap $\Delta_a=\mu^*-\mu_a>0$. If neither the optimal arm's lower-tail error nor $a$'s upper-tail error occurs, then $U_{a^*}(t)\ge\mu^*$ and $U_a(t)\le\mu_a+2\sqrt{2\log(t)/N_a(t-1)}$. If $N_a(t-1)>8\log(T)/\Delta_a^2$ for a horizon $T\ge t$, the latter index is strictly below $\mu^*$. Hence a pull of $a$ past that count requires one of the two error events. Summing their probabilities over rounds gives a constant, since $\sum_{t\ge2}2t^{-3}$ converges. Including initialization and rounding,
+
+$$
+\mathbb E[N_a(T)]\le \frac{8\log T}{\Delta_a^2}+O(1).
+$$
+
+Each draw of $a$ then contributes $\Delta_a$ to expected regret, so the gap-dependent contribution is at most $8\log T/\Delta_a+O(\Delta_a)$. A bound without gaps follows by choosing a cutoff $h>0$. All arms of gap at most $h$ cost at most $Th$ in total, because we pull one arm per round. Each larger-gap arm costs at most $8\log T/h+O(1)$. Balancing $Th$ with $8K\log T/h$ gives $O(\sqrt{KT\log T})$ regret for $2\le K\le T$. If there are as many arms as rounds or more, the trivial bounded-reward estimate $\mathcal R_T\le T$ is sufficient.
 
 ### The lower bound
 
@@ -151,7 +161,18 @@ $$
 D_{\mathrm{KL}}(P_\nu\Vert P_{\nu'})=\mathbb E_\nu[N_a(T)]\thinspace D_{\mathrm{KL}}(\nu_a\Vert\nu'_a).
 $$
 
-Now choose $\nu'_a$ with mean slightly above $\mu^\ast$, so that arm $a$ is optimal in $\nu'$. A consistent algorithm must pull arm $a$ most of the time under $\nu'$ and rarely under $\nu$. The event "arm $a$ was pulled more than $T/2$ times" therefore has small probability under $\nu$ and large probability under $\nu'$. Any event's probabilities under two laws are constrained by their KL divergence (the Bretagnolle-Huber inequality, $P(E)+P'(E^c)\ge\frac12e^{-D_{\mathrm{KL}}(P\Vert P')}$). Consistency forces both error probabilities to be smaller than any polynomial in $T$, which requires $D_{\mathrm{KL}}(P_\nu\Vert P_{\nu'})\gtrsim\log T$. Substituting the decomposition gives $\mathbb E_\nu[N_a(T)]\gtrsim\log T/D_{\mathrm{KL}}(\nu_a\Vert\nu'_a)$, the stated bound after letting $\nu'_a$ approach the boundary.
+Choose $\nu'_a$ with mean strictly above $\mu^\ast$, so arm $a$ is uniquely optimal under $\nu'$. Assume the algorithm is uniformly efficient, meaning that on each fixed instance its expected regret is $o(T^b)$ for every $b>0$. On $\nu$, each pull of $a$ costs a fixed positive gap, so $\mathbb E_\nu N_a(T)=o(T^b)$. On $\nu'$, each pull of a different arm costs a fixed positive gap, so $\mathbb E_{\nu'}[T-N_a(T)]=o(T^b)$.
+
+Let $E$ be the event $N_a(T)\le T/2$, and write $p=P_\nu(E)$ and $q=P_{\nu'}(E)$. For any fixed $0<b<1$, Markov's inequality gives $1-p=o(T^{b-1})$ and $q=o(T^{b-1})$. Replacing the whole history by the indicator of $E$ can only decrease KL divergence, so
+$$
+D_{\rm KL}(P_\nu\Vert P_{\nu'})\ge p\log\frac{p}{q}+(1-p)\log\frac{1-p}{1-q}\ge p\log\frac1q-\log2.
+$$
+The second inequality uses that the entropy of a binary probability is at most $\log2$ and $-(1-p)\log(1-q)\ge0$. Since $p$ tends to one and $\log(1/q)\ge (1-b)\log T$ for sufficiently large $T$, the limiting lower bound on $D_{\rm KL}(P_\nu\Vert P_{\nu'})/\log T$ is at least $1-b$. Let $b$ decrease to zero and substitute the divergence decomposition. For each such alternative of finite positive KL divergence,
+$$
+\liminf_{T\to\infty}\frac{\mathbb E_\nu N_a(T)}{\log T}\ge
+\frac{1}{D_{\rm KL}(\nu_a\Vert\nu'_a)}.
+$$
+The strongest bound takes the infimum of the divergence over alternatives that make arm $a$ optimal. For an interior Bernoulli problem with $\mu^\ast<1$, approach that boundary from above, giving $\mathrm{kl}(\mu_a,\mu^\ast)$ in the denominator. [Lai and Robbins, Asymptotically Efficient Adaptive Allocation Rules](https://doi.org/10.1016/0196-8858(85)90002-8).
 
 The minimax $\Omega(\sqrt{KT})$ bound uses the same identity with a different construction. In an instance where all arms have mean $1/2$, some arm $a$ satisfies $\mathbb E[N_a(T)]\le T/K$. Raise only that arm's mean by $\Delta$. The KL divergence between the two history laws is at most of order $(T/K)\Delta^2$, which stays bounded when $\Delta=\sqrt{K/T}$. The algorithm then cannot reliably tell the instances apart, so in one of them it plays a suboptimal arm a constant fraction of the time and loses about $T\Delta=\sqrt{KT}$. The argument explains the meaning of the bound: the hard instances have gaps just small enough to be invisible with the number of samples an algorithm can afford to spend on each arm.
 
@@ -185,9 +206,11 @@ $$
 \hat V_{\mathrm{DR}}=\frac1n\sum_i\Big[\sum_a\pi(a\mid x_i)\hat q(x_i,a)+w_i\big(r_i-\hat q(x_i,a_i)\big)\Big].
 $$
 
-With correct propensities, the correction term has conditional expectation $\sum_a\pi(a\mid x)(q(x,a)-\hat q(x,a))$, which exactly cancels the model's error, so the estimator is unbiased for any $\hat q$. If instead the propensities are wrong but $\hat q=q$, the correction has mean zero and the estimator is again unbiased; this is the "double" robustness. When $\hat q$ is accurate, the residuals $r-\hat q$ are small and the variance falls well below plain IPS. Neither property helps when the logger never takes an action the target needs: no reweighting recovers information about actions with zero logging probability, and the model's extrapolation is then untested.
+For a fixed reward model, or one fitted on data separate from the evaluation row, the correction term with correct propensities has conditional expectation $\sum_a\pi(a\mid x)(q(x,a)-\hat q(x,a))$, which exactly cancels the model's error, so the estimator is unbiased for any $\hat q$. If instead the propensities are wrong but $\hat q=q$, the correction has mean zero and the estimator is again unbiased; this is the "double" robustness. When $\hat q$ is accurate, the residuals $r-\hat q$ are small and the variance falls well below plain IPS. Neither property helps when the logger never takes an action the target needs: no reweighting recovers information about actions with zero logging probability, and the model's extrapolation is then untested.
 
-Self-normalized IPS divides by $\sum_iw_i$ instead of $n$. It is biased in finite samples but bounded by the range of rewards and often has much lower variance; with a deterministic target policy it estimates the mean reward among logged rows where the logger agreed with the target.
+Self-normalized IPS uses $\sum_iw_ir_i/\sum_iw_i$ on a sample with positive total weight. Since the normalized weights are nonnegative and sum to one, the estimate stays between the smallest and largest observed rewards. Changing the fixed denominator $n$ to a random one introduces finite-sample bias. It can reduce sampling variance, but a tiny or zero total weight is still evidence of limited agreement between the logger and the target. For a deterministic target, rows where the logger chose a different action have zero weight. Agreement rows keep their inverse logging propensities.
+
+**Practice.** Two agreement rows have rewards 1 and 0, and their logging propensities were $0.1$ and $0.9$. The estimator gives $(10\cdot1+(1/0.9)\cdot0)/(10+1/0.9)=0.9$. The unweighted mean of the same rows is $0.5$. The two calculations coincide if all agreement rows have the same propensity. If no row agrees, the self-normalized estimate is undefined, and the sample does not provide an estimate by this method. [Swaminathan and Joachims, The Self-Normalized Estimator for Counterfactual Learning](https://papers.neurips.cc/paper_files/paper/2015/hash/39027dfad5138c9ca0c474d71db915c3-Abstract.html).
 
 ### EXP3's variance and the role of explicit exploration
 

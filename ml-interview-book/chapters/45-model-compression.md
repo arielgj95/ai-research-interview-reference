@@ -1,6 +1,6 @@
 # Model compression: distillation, quantization, pruning, and low rank
 
-Compression makes a trained model cheaper to store, move, and run while keeping as much of its quality as possible. This chapter covers the four families that interviews ask about. Knowledge distillation trains a small student to imitate a large teacher. Quantization represents weights and activations with fewer bits. Pruning removes weights or whole structures. Low-rank factorization replaces matrices with products of thinner ones. For each family, it derives the core mathematics: the distillation gradient and its temperature scaling; quantization noise and the signal-to-quantization-noise ratio; the second-order error model behind GPTQ, the Optimal Brain Surgeon update, and SparseGPT; activation outliers and SmoothQuant's scale migration; the Wanda criterion; and the Eckart–Young theorem. It then explains why a compression ratio is not a speedup, and how to evaluate and combine methods. A theory section then derives why soft targets reduce the variance of the student's risk, the compounding error that on-policy distillation removes, Lloyd–Max quantizers and NF4, the gap between scalar and vector quantization, GPTQ as Babai's nearest-plane algorithm with its error bound, AWQ's scaling trade-off, the incoherence bound and computational invariance behind rotation methods, the error budget of MXFP4 and NVFP4, precision scaling laws, Wanda as diagonal Optimal Brain Damage, SparseGPT, and activation-aware low rank by whitening, each tested in a laboratory. The laboratory checks the distillation gradient, measures quantization error against theory, implements GPTQ and compares it with round-to-nearest, demonstrates the outlier problem and SmoothQuant, and compares magnitude pruning with Wanda.
+A model that fits on one accelerator may still need too much time to read its weights for each generated token. Another model may be fast enough but too large to download to a phone. Both can benefit from compression, but those goals lead to different choices. We will compare training a smaller student, using fewer bits per value, removing parameters, and replacing a weight matrix with smaller factors. In each case we will ask what changes in the model's outputs and what changes in the runtime cost.
 
 ## The deployment cost model
 
@@ -10,25 +10,52 @@ Compression targets a cost. That cost may be memory capacity (does the model fit
 
 ### Soft targets and temperature
 
-A teacher with logits $z^T$ and a student with logits $z^S$ define softened distributions $p^T_i=\mathrm{softmax}(z^T/\tau)_i$ and $p^S_i=\mathrm{softmax}(z^S/\tau)_i$ at temperature $\tau$ (Hinton, Vinyals, and Dean, 2015). The distillation loss is
+Consider an image labelled 3 that also resembles an 8. The hard label says which answer is correct. A teacher that gives 3 and 8 high scores and 7 a much lower score supplies additional information about this particular input. A *logit* is one of those unnormalized scores. Let $z_i^T$ and $z_i^S$ be the teacher's and student's logits for class $i$, and let $V$ be the number of classes. At temperature $\tau>0$, divide the logits by $\tau$, exponentiate and normalize:
 
 $$
-\mathcal{L}=(1-\lambda)\thinspace \mathrm{CE}\big(y,\mathrm{softmax}(z^S)\big)+\lambda\thinspace \tau^2\thinspace \mathrm{KL}\big(p^T\Vert p^S\big).
+p_i^T=\frac{e^{z_i^T/\tau}}{\sum_j e^{z_j^T/\tau}},
+\qquad
+p_i^S=\frac{e^{z_i^S/\tau}}{\sum_j e^{z_j^S/\tau}}.
 $$
 
-Soft targets carry "dark knowledge": the teacher's relative probabilities for wrong classes (a 3 resembles an 8 more than a 7) give the student more information per example than the one-hot label, and so act as a data-dependent regularizer. Higher temperature exposes the small probabilities.
-
-**The gradient and the $\tau^2$ factor.** $\mathrm{KL}(p^T\Vert p^S)=\sum_ip^T_i\log p^T_i-\sum_ip^T_i\log p^S_i$, and only the cross-entropy term depends on the student. Since $\partial\log p^S_j/\partial(z^S_i/\tau)=\delta_{ij}-p^S_i$ (Chapter 2),
+Larger $\tau$ moves the probabilities toward uniform. The relative scores remain, but the wrong classes receive enough probability to influence the student's update. In the distillation term, the teacher is fixed. With true class $y$ and mixture weight $\lambda\in[0,1]$, one objective combines the ordinary hard-label loss $-\log\mathrm{softmax}(z^S)_y$ with the temperature-scaled divergence from teacher to student:
 
 $$
-\frac{\partial\thinspace \mathrm{KL}}{\partial z^S_i}=\frac1\tau\big(p^S_i-p^T_i\big).
+\mathcal L=(1-\lambda)\big[-\log\mathrm{softmax}(z^S)_y\big]
+   +\lambda\tau^2\sum_i p_i^T\log\frac{p_i^T}{p_i^S}.
 $$
 
-For large $\tau$, expanding $p_i\approx\frac1V\big(1+(z_i-\bar z)/\tau\big)$ gives $p^S_i-p^T_i\approx\frac{1}{V\tau}\big((z^S_i-\bar z^S)-(z^T_i-\bar z^T)\big)$, so the gradient scales as $1/\tau^2$. In the high-temperature limit, distillation becomes matching zero-mean logits with a squared error. The factor $\tau^2$ in the loss keeps the gradient magnitude of the soft term comparable to the hard term as $\tau$ changes, so $\lambda$ does not need retuning. The laboratory checks this scaling.
+The hard-label term uses temperature one. The second term uses the softened probabilities on both sides. A teacher can also be wrong about which classes are plausible. The mixture weight controls how much those errors and the extra information enter the training objective. [Hinton, Vinyals and Dean, §2](https://arxiv.org/abs/1503.02531).
+
+**Where the temperature factor comes from.** Expand the logarithm in the student distribution. Then $\log p_j^S=z_j^S/\tau-\log\sum_k e^{z_k^S/\tau}$. The first term contributes $1/\tau$ when differentiating with respect to the same logit, and zero otherwise. The derivative of the logarithm of the sum is $p_i^S/\tau$. The teacher probabilities sum to one, so differentiating the divergence gives
+
+$$
+\begin{aligned}
+\frac{\partial}{\partial z_i^S}\sum_j p_j^T\log\frac{p_j^T}{p_j^S}
+&=-\sum_jp_j^T\frac{\mathbf 1_{j=i}-p_i^S}{\tau}\\
+&=\frac{p_i^S-p_i^T}{\tau}.
+\end{aligned}
+$$
+
+There is another factor of $1/\tau$ at large temperature. To see it, subtract the mean logit $\bar z=V^{-1}\sum_i z_i$ before applying the softmax. This common shift cancels between numerator and denominator. For fixed logits and large $\tau$, $e^{(z_i-\bar z)/\tau}=1+(z_i-\bar z)/\tau+O(\tau^{-2})$. The linear terms sum to zero, so the denominator is $V+O(\tau^{-2})$ and $p_i=1/V+(z_i-\bar z)/(V\tau)+O(\tau^{-2})$. Therefore
+
+$$
+\tau^2\frac{\partial\mathrm{KL}}{\partial z_i^S}
+\longrightarrow
+\frac{(z_i^S-\bar z^S)-(z_i^T-\bar z^T)}{V}.
+$$
+
+This is the gradient of half the mean squared difference between the two centered logit vectors. The derivative through the student's mean makes no extra term because those centered differences sum to zero. The $\tau^2$ factor compensates for the high-temperature decay. The balance between the two losses can still vary at finite temperature.
+
+For a concrete case, take two classes with teacher logits $(2,0)$ and student logits $(0,0)$. At temperature one, the teacher puts about 0.881 on the first class, the student puts 0.5 there, and the divergence gradient for the student's first logit is about $-0.381$. At temperature two the teacher probability falls to about 0.731, so the raw gradient is $(0.5-0.731)/2\approx-0.116$. Multiplying by $2^2$ gives about $-0.462$. As temperature rises it tends to $-0.5$, the value given by the centered logits.
 
 ### Variants
 
 **Feature distillation** matches intermediate representations through a learned projection (FitNets), and attention or relation distillation matches attention maps or pairwise similarity structure (TinyBERT, MiniLM). **Sequence-level distillation** for generation trains the student on the teacher's beam-search or sampled outputs instead of per-token distributions (Kim and Rush, 2016). This is what most "distillation from a stronger model" into a chat model means: supervised fine-tuning on teacher generations. **Top-$k$ logit distillation** stores only the teacher's top-$k$ probabilities per position to cut storage when distilling large vocabularies offline. **On-policy distillation** (GKD; Agarwal et al., 2024) evaluates the divergence on sequences sampled from the student itself, correcting the train–test mismatch that arises when the student only ever sees teacher-generated prefixes. It can use reverse KL, which is mode-seeking, instead of forward KL, which is mass-covering (Chapter 3), to keep a small student from spreading probability over outputs it cannot model well.
+
+**What happens to teacher mass outside the cached classes?** Suppose the teacher's top two probabilities are 0.6 and 0.25. The other classes carry 0.15. Renormalizing the two stored probabilities to $(0.6/0.85,0.25/0.85)$ changes the training target to the distribution conditional on those two classes. If the student is instead meant to match the total mass on the rest, keep a third “other” bucket with mass 0.15. Give the student bucket the sum of its probabilities across omitted classes. The bucket target constrains overall outside mass. It discards the teacher's relative preferences within that bucket. A teacher ensemble has another choice to make: averaging normalized probabilities gives the expected distribution of a uniformly sampled teacher, whereas averaging logits and then applying softmax gives a renormalized geometric mean of the teacher probabilities at the same temperature. State which target the student learns.
+
+**Other teacher signals.** A policy can be distilled by matching the teacher's action probabilities in states the student visits. A planner can supply a chosen move, a distribution over moves from search, or an estimate of their values. These teach different functions, so define the target before choosing a loss. With self-distillation, a teacher of the same architecture or a saved earlier checkpoint can still supply smoother targets. To test its benefit, compare with continuing training for the same number of updates under the original loss.
 
 **When distillation is the wrong tool.** If the student lacks the capacity to represent the teacher's function, distillation cannot close the gap. If the teacher is miscalibrated or wrong on the deployment distribution, the student inherits its errors. Generating teacher outputs can dominate the cost. Report the student trained on hard labels alone with the same compute as a baseline, because part of a reported gain may come from more training rather than from the teacher.
 
@@ -36,25 +63,60 @@ For large $\tau$, expanding $p_i\approx\frac1V\big(1+(z_i-\bar z)/\tau\big)$ giv
 
 ### Uniform affine quantization
 
-A $b$-bit affine quantizer maps a real value $x$ to an integer
+A uniform affine quantizer chooses a fixed grid of real numbers and stores the index of the nearest grid value. Let $q_{\min}$ and $q_{\max}$ be the smallest and largest available integer codes. Let $s>0$ be their spacing in real units and $z$ an integer zero point, the code that decodes to zero. Encoding and decoding are
 
 $$
-q=\mathrm{clip}\Big(\Big\lfloor\frac xs\Big\rceil+z,\ q_{\min},\ q_{\max}\Big),\qquad\hat x=s(q-z),
+q=\operatorname{clip}\big(\operatorname{round}(x/s)+z,\ q_{\min},q_{\max}\big),
+\qquad \hat x=s(q-z).
 $$
 
-with scale $s$ and integer zero point $z$ chosen so that the clipping range $[\alpha,\beta]$ maps onto $[q_{\min},q_{\max}]$: $s=(\beta-\alpha)/(2^b-1)$. Symmetric quantization fixes $z=0$ and $\alpha=-\beta$. It is standard for weights, which are roughly symmetric, and makes integer GEMMs simple (Chapter 39). Asymmetric quantization suits one-sided distributions such as post-ReLU activations.
+The round operation chooses the nearest integer using a stated rule for ties. Clipping replaces a code below $q_{\min}$ by $q_{\min}$ and one above $q_{\max}$ by $q_{\max}$. Dividing by $s$ expresses the input in grid steps, and adding $z$ moves the zero of the grid to the stored code.
+
+To set a target interval $[\alpha,\beta]$ with $\alpha<\beta$, expand it to include zero if the observed calibration values are all positive or all negative. For that expanded interval, choose $s=(\beta-\alpha)/(q_{\max}-q_{\min})$. If all $2^b$ codes are used, the denominator is $2^b-1$. Making $\alpha$ land exactly at $q_{\min}$ would require $z=q_{\min}-\alpha/s$. To make zero exactly representable, we round $z$ to an integer and keep it inside the allowed code range. When calibration includes zero and rounding does not move the ideal $z$ out of that range, the represented endpoints may shift by up to half a step. For symmetric signed quantization, a common choice is $z=0$ and code range $[-Q,Q]$ with $Q=2^{b-1}-1$, so $s=\beta/Q$ for a range $[-\beta,\beta]$. This uses one fewer code than the full signed integer range and avoids an extra negative level.
+
+**Quick exercise.** With unsigned two-bit codes $0,1,2,3$ and desired range $[-1,2]$, find $s$ and $z$. What do $0.6$ and $2.8$ become after encoding and decoding?
+
+**Solution.** The range covers three units and there are three steps, so $s=1$. The zero point is $0-(-1)/1=1$. For $0.6$, rounding gives one and adding the zero point gives code $2$, which decodes to $1$. For $2.8$, rounding gives three and adding the zero point gives four. Clipping to code $3$ makes it decode to $2$. The first error is ordinary rounding. The second includes saturation at the top of the grid.
 
 **Granularity.** One scale may cover a whole tensor (per-tensor), each output channel (per-channel, the standard for weights), each token (per-token, natural for activations whose rows vary in magnitude), or each group of $g$ consecutive elements along the reduction dimension (per-group, for example $g=128$, standard for 4-bit weights). Finer granularity reduces error and costs storage for scales and more complex kernels: per-group scales must be applied inside the reduction loop. Scales of per-channel weights and per-token activations factor out of the dot product and are applied in the epilogue.
 
+### Turning integer codes into a dot product
+
+The calibration policy and the deployed rounding rule are part of the representation. For an all-zero calibration tensor the observed interval has zero width. The scale formula would return zero and make $x/s$ undefined. An implementation can choose any positive fallback scale and a valid code for zero, then encode the zeros exactly. A constant positive tensor, such as a channel containing only 2, can use the interval $[0,2]$ instead. For unsigned two-bit codes, $s=2/3$ and $z=0$, so both zero and the constant decode exactly. A negative constant can use the interval from that value to zero.
+
+Under round-to-nearest with ties going to the even integer, adding an odd zero point before rounding can change the code at a half step. With $s=0.5$, $z=1$ and $x=0.25$, the encoding in this chapter rounds $x/s=0.5$ to 0 and then adds 1. Rounding $x/s+z=1.5$ instead gives 2. Agree on the order with the runtime and test boundary values. [Jacob et al., §2.2–2.3](https://arxiv.org/abs/1712.05877).
+
+Now let $q^x_j$ and $q^w_j$ be the integer codes of activation $x_j$ and weight $w_j$. If the activation vector and weight row have respective scales $s_x,s_w$ and zero points $z_x,z_w$, then the dot product between their decoded values is
+
+$$
+s_xs_w\sum_{j=1}^d(q_j^x-z_x)(q_j^w-z_w).
+$$
+
+For a quantized activation $(2,0)$ with scale $0.5$ and zero point $1$, the decoded values are $(0.5,-0.5)$. For weight codes $(3,2)$ with scale $0.25$ and zero point $2$, the decoded row is $(0.25,0)$. The centered integer products sum to $1\cdot1+(-1)\cdot0=1$, and the scale product is $0.125$, which matches the decoded dot product. Multiplying the raw codes would give $2\cdot3+0\cdot2=6$. The zero-point subtraction accounts for the translation of each grid.
+
+If the scales are constant over the entire dot product, accumulate the centered code products first and apply $s_xs_w$ once at the end. With different scales on groups along the reduction dimension, compute and scale each group's sum before combining the groups. Accumulator width also matters. Signed 8-bit codes with zero point zero can produce products as large as $128^2$. A 4,096-term sum can reach $67{,}108{,}864$, beyond signed 16-bit range but within a signed 32-bit accumulator. For unsigned codes with nonzero zero points, work out the bound using the largest centered code. The exact rounding and saturation at the final output depend on the target representation.
+
 ### Quantization noise and SQNR
 
-Within the clipping range, rounding error is approximately uniform on $[-s/2,s/2]$ when the signal varies over many quantization steps, so its variance is $s^2/12$. For a signal with variance $\sigma_x^2$ quantized over a range $[-\beta,\beta]$ with $b$ bits, $s=2\beta/(2^b-1)\approx2\beta2^{-b}$, and the signal-to-quantization-noise ratio is
+When no clipping is needed, rounding to the nearest grid point gives an error $e=\hat x-x$ no greater than $s/2$ in magnitude. A common model takes this error to be uniformly spread across the interval $[-s/2,s/2]$. It is a useful approximation when the input density varies little across an individual grid cell and many cells contribute. A tensor concentrated on a few grid points can have a very different error distribution.
+
+The uniform error has mean zero by symmetry. Its variance is its second moment, and its density on the interval is $1/s$. Thus
 
 $$
-\mathrm{SQNR}=\frac{\sigma_x^2}{s^2/12}\approx\frac{3\sigma_x^2}{\beta^2}\thinspace 2^{2b},\qquad\mathrm{SQNR}_{\text{dB}}\approx6.02\thinspace b+10\log_{10}\frac{3\sigma_x^2}{\beta^2}.
+\operatorname{Var}(e)=\frac1s\int_{-s/2}^{s/2}u^2\,du
+=\frac1s\cdot\frac{2(s/2)^3}{3}=\frac{s^2}{12}.
 $$
 
-Each extra bit gains about 6 dB. The second term penalizes clipping ranges much wider than the signal's spread. For a Gaussian with a range of $\pm4\sigma$, it is $10\log_{10}(3/16)\approx-7.3$ dB. Choosing $\beta$ trades rounding noise, which grows with $\beta$, against clipping error for values beyond $\beta$, which shrinks with $\beta$. Calibration searches $\beta$ to minimize the mean-squared error, or a task loss, on calibration data. For heavy-tailed distributions, the optimal range is well inside the maximum.
+Now assume a centered signal with variance $\sigma_x^2$ and a symmetric range $[-\beta,\beta]$ with a number of intervals close to $2^b$. For many levels, $s\approx2\beta 2^{-b}$. Ignoring clipping, the signal-to-quantization-noise ratio and its value in decibels are
+
+$$
+\mathrm{SQNR}=\frac{\sigma_x^2}{s^2/12}
+\approx\frac{3\sigma_x^2}{\beta^2}\,2^{2b},
+\qquad
+10\log_{10}\mathrm{SQNR}\approx6.02b+10\log_{10}\frac{3\sigma_x^2}{\beta^2}.
+$$
+
+One extra bit approximately halves the step at the same range and quarters the modeled error variance, giving $10\log_{10}4\approx6.02$ dB. Increasing $\beta$ makes the roundoff coarser, while reducing the number of inputs that fall outside the grid. In practice the calibration objective measures the consequences of both roundoff and clipping.
 
 **Propagation through a layer.** For $y=Wx$ with independent zero-mean weight errors of variance $\sigma_e^2$, the output error $\Delta y=\Delta Wx$ has variance $\sigma_e^2\Vert x\Vert^2$ per output. The output error therefore depends on the activations, not only on the weights. Large-magnitude input channels amplify the weight errors in the columns they multiply. That observation motivates every data-aware method below: the cost of a weight error is measured by its effect on the layer's outputs on real inputs, $\Vert(W-\hat W)X\Vert_F^2$.
 
@@ -84,6 +146,8 @@ with $\alpha\approx0.5$, so that activation outliers shrink and the correspondin
 
 **Sensitive components.** Embeddings, the output projection, layer norms, softmax, and the first and last layers are usually kept in higher precision. Residual connections accumulate errors across layers, so per-layer errors that look small can compound. The KV cache can be quantized separately (Chapter 44).
 
+**When a scale is fitted.** A static activation scale is calculated from a calibration sample and reused at inference. The cost of learning the range is paid before deployment; a test distribution with larger values can cause clipping. Dynamic scaling re-estimates the range for a tensor, token or group at runtime. It can adapt to varying magnitude, while adding a reduction and scale calculation to the execution path. Test both on the same captured activations, including an outlier token and an all-zero row. If most errors in a layer shift its outputs in one direction, a simple calibration correction can add back their estimated mean. With $e(x)=Wx-\hat W x$, adding $\mathbb E_{\mathrm{cal}}[e(x)]$ to the compressed layer's bias cancels the average calibration error. It leaves variation between inputs and need not cancel the deployment mean when input statistics change.
+
 ### Quantization-aware training
 
 Quantization-aware training (QAT) inserts fake quantization (quantize then dequantize) in the forward pass so that the network learns weights robust to rounding. Rounding has zero derivative almost everywhere, so the backward pass uses the **straight-through estimator**: it treats $\partial\hat x/\partial x$ as 1 inside the clipping range and 0 outside. That is biased, but it works in practice. Learned step sizes (LSQ) make the scale a trainable parameter with its own STE-based gradient. QAT recovers most of the accuracy lost at 4 bits and below, at the cost of a training run. For LLMs, short QAT or distillation-based recovery after PTQ is common.
@@ -101,6 +165,8 @@ QLoRA (Dettmers et al., 2023) fine-tunes a frozen 4-bit base model by training L
 ### Structure and speed
 
 Unstructured sparsity gives the best quality at a given sparsity, but sparse kernels beat dense ones only at very high sparsity (often above 90%), because of indexing overhead and irregular memory access, and storing indices costs memory. **Semi-structured 2:4 sparsity** (two nonzeros in every group of four along the reduction dimension) is accelerated by sparse tensor cores since Ampere, giving up to 2× GEMM throughput, at a quality cost larger than unstructured 50%. **Structured pruning** removes whole neurons, attention heads, channels, or layers and produces a smaller dense model that runs fast everywhere. Its quality loss is larger, and it needs recovery fine-tuning or distillation (Sheared-LLaMA and Minitron prune width and depth and then distill). Dependencies must be respected: removing an MLP neuron removes a column of the first projection and a row of the second, and removing a head removes slices of $Q$, $K$, $V$, and the output projection, which must remain consistent with GQA groups. Depth pruning, which removes whole layers, is attractive because later layers of LLMs are often redundant by similarity measures, and it gives proportional latency savings.
+
+Two masks with the same sparsity can lead to different kernels. Consider a row of eight weights, divided into adjacent groups of four along the input reduction. The mask $(1,1,0,0\mid1,0,1,0)$ keeps two weights in each group. The mask $(1,1,1,1\mid0,0,0,0)$ also keeps four weights but violates that 2:4 pattern. Only the first is a candidate for a kernel requiring exactly two nonzeros per group. It still needs the required dtype, shape alignment and hardware support. The compressed representation must also store enough metadata to recover which two positions remain. Check the packed bytes and actual executed operator before promising capacity or speed savings.
 
 **The lottery ticket hypothesis** (Frankle and Carbin, 2019) observed that dense networks contain sparse subnetworks that, trained from their original initialization, match the dense network's accuracy. Finding them requires training first, and at scale "rewinding" to an early checkpoint rather than to initialization is needed. It is a scientific finding about trainability rather than a practical compression method.
 
@@ -151,7 +217,7 @@ Consider a row with two weights $w=(0.30,0.25)$ and inputs whose covariance give
 
 ### Spreading an outlier with a Hadamard rotation
 
-Let an activation vector in dimension 64 have one outlier of magnitude 100 and all other entries zero. Its maximum is 100 and its root-mean-square value is $100/8=12.5$, so a per-tensor scale must cover a range eight times larger than the typical magnitude. Multiply by the normalized Hadamard matrix $H_{64}/8$, which is orthogonal. Every entry of the result has magnitude exactly $12.5$, so the ratio of maximum to RMS falls from 8 to 1. Because $(xR)(R^\top W)=xW$ for orthogonal $R$, the layer's output is unchanged if the weights are rotated by $R^\top$. Real activations are not a single spike, but rotations reliably reduce the peak-to-average ratio of vectors with a few large coordinates, which is what makes per-tensor quantization of rotated activations workable.
+Let an activation vector in dimension 64 have one outlier of magnitude 100 and all other entries zero. Its maximum is 100 and its root-mean-square value is $100/8=12.5$, so a per-tensor scale must cover a range eight times larger than the typical magnitude. Multiply by the normalized Hadamard matrix $H_{64}/8$, which is orthogonal. Every entry of the result has magnitude exactly $12.5$, so the ratio of maximum to RMS falls from 8 to 1. Because $(xR)(R^\top W)=xW$ for orthogonal $R$, the layer's output is unchanged if the weights are rotated by $R^\top$. The effect depends on orientation. A constant vector of 64 ones has maximum-to-RMS ratio 1. The same normalized deterministic Hadamard matrix maps it to a vector with one entry of magnitude 8 and all others zero, giving ratio 8. Randomizing the input signs before the Hadamard rotation gives a high-probability bound for a fixed input vector, as derived later. A learned rotation can also target the activation distribution seen in calibration.
 
 SmoothQuant moves magnitude instead of spreading it. If one channel's activations reach 100 while the corresponding weight row has maximum $0.1$, and another channel's activations reach 1 with weight maximum $0.1$, then $\alpha=0.5$ gives factors $s_1=\sqrt{100}/\sqrt{0.1}\approx31.6$ and $s_2=1/\sqrt{0.1}\approx3.16$. After scaling, the activation maxima become about $3.16$ and $0.32$, and the weight maxima about $3.16$ and $0.32$: the activation range ratio fell from 100 to 10, at the cost of an equal ratio appearing in the weights. The method works because weights are quantized per output channel and tolerate this better than per-tensor activations.
 
@@ -225,7 +291,7 @@ The argument does not say that a student will *match* its teacher. Stanton et al
 
 ### On-policy distillation and compounding error
 
-Teacher-forced distillation of an autoregressive model trains the student on prefixes drawn from the teacher (or the data). At generation time the student conditions on its own prefixes. If it deviates from the teacher's prefix distribution with probability $\epsilon$ per step, and once off that distribution its errors are uncorrected, the probability of having left by step $t$ is about $1-(1-\epsilon)^t\approx\epsilon t$, and the expected number of erroneous steps over a horizon $T$ is of order $\sum_t\epsilon t\approx\epsilon T^2/2$. A student trained on its *own* prefixes, labelled by the teacher, has error $\epsilon$ per step on the distribution it actually visits, so its total is of order $\epsilon T$. This is the imitation-learning argument of Ross and Bagnell (2010) and the DAgger analysis (Ross, Gordon and Bagnell, 2011), cited from knowledge; the quadratic is a worst case for a system that cannot recover, and a chain that mixes back to the teacher's states shows growth to a plateau instead. On-policy distillation (GKD, Agarwal et al., 2023) and MiniLLM (Gu et al., 2023) apply this to language models: the student samples, the teacher scores every position of the student's samples, and the loss is a divergence between the two next-token distributions at those positions. Reverse KL, $\mathrm{KL}(q_{\mathrm{student}}\Vert p_{\mathrm{teacher}})$, penalizes the student for placing mass where the teacher has none, which is exactly the failure that takes the student off the teacher's distribution.
+Teacher-forced distillation of an autoregressive model trains the student on prefixes drawn from the teacher (or the data). At generation time the student conditions on its own prefixes. If it deviates from the teacher's prefix distribution with probability $\epsilon$ per step, and once off that distribution its errors are uncorrected, the probability of having left by step $t$ is about $1-(1-\epsilon)^t\approx\epsilon t$, and the expected number of erroneous steps over a horizon $T$ is of order $\sum_t\epsilon t\approx\epsilon T^2/2$. A student trained on its *own* prefixes, labelled by the teacher, has error $\epsilon$ per step on the distribution it actually visits, so its total is of order $\epsilon T$. This is the imitation-learning argument of Ross and Bagnell's reduction and the [DAgger analysis (Ross, Gordon and Bagnell, 2011, §2)](https://proceedings.mlr.press/v15/ross11a.html). The quadratic is a worst case for a system that cannot recover, and a chain that mixes back to the teacher's states shows growth to a plateau instead. On-policy distillation (GKD, Agarwal et al., 2023) and MiniLLM (Gu et al., 2023) apply this to language models: the student samples, the teacher scores every position of the student's samples, and the loss is a divergence between the two next-token distributions at those positions. Reverse KL, $\mathrm{KL}(q_{\mathrm{student}}\Vert p_{\mathrm{teacher}})$, penalizes student mass on tokens that the teacher assigns very small probability, and is infinite if the student places positive mass where the teacher probability is exactly zero. The choice of divergence is separate from the choice of prefixes. It is the on-policy sampling that exposes the student to states it actually visits.
 
 ### Laboratory: distillation statistics and compounding error
 
@@ -315,13 +381,23 @@ print(f"contexts with teacher distributions: offline {len(s45_offline_visit)}, o
 
 ### Optimal scalar quantizers: Lloyd–Max and NF4
 
-For a source density $f$ and $L$ reconstruction levels $c_1<\dots<c_L$ with decision thresholds $t_0<\dots<t_L$, the mean-squared error $\sum_k\int_{t_{k-1}}^{t_k}(x-c_k)^2f(x)\thinspace dx$ is stationary when two conditions hold (Lloyd, 1982; Max, 1960, cited from knowledge): each threshold is the midpoint of its neighbouring levels, $t_k=(c_k+c_{k+1})/2$ (nearest-neighbour condition), and each level is the conditional mean of its cell, $c_k=\mathbb E[X\mid t_{k-1}<X\le t_k]$ (centroid condition). Alternating the two is Lloyd's algorithm, the one-dimensional case of $k$-means. For a Gaussian, the centroid of a cell has the closed form $(\varphi(t_{k-1})-\varphi(t_k))/(\Phi(t_k)-\Phi(t_{k-1}))$. The optimal levels are denser near zero, where the density is high, which a uniform grid cannot do.
+A uniform grid puts the same number of reconstruction levels in a dense part of the distribution as in a sparse part of the same width. An adaptive scalar quantizer can move both its thresholds and its levels. Let $f(x)$ be the source density and assign values in cell $(t_{k-1},t_k]$ to level $c_k$. The mean squared error is
+
+$$
+\sum_k\int_{t_{k-1}}^{t_k}(x-c_k)^2f(x)\,dx.
+$$
+
+Fix the levels first. Moving the boundary $t_k$ to the right transfers probability mass from level $c_{k+1}$ to $c_k$. The derivative of the error with respect to $t_k$ is $[(t_k-c_k)^2-(t_k-c_{k+1})^2]f(t_k)$. Where the density is positive and the levels are distinct, this vanishes at the midpoint. This is also the location where the nearest level changes.
+
+Now fix the thresholds. For a cell with positive probability, the derivative with respect to its level is $2\int_{t_{k-1}}^{t_k}(c_k-x)f(x)\,dx$. It vanishes when $c_k$ is the cell's conditional mean. Each of the two operations reduces or preserves the error for the other part of the quantizer fixed. Alternating them is the Lloyd–Max method. In practice, the result can depend on initialization and empty cells need their own policy. [Lloyd, §III](https://doi.org/10.1109/TIT.1982.1056489) · [Max, 1960](https://doi.org/10.1109/TIT.1960.1057548).
+
+For a standard normal, write $\varphi$ and $\Phi$ for its density and distribution function. Since $\varphi'(x)=-x\varphi(x)$, the integral of $xf(x)$ over the cell is $\varphi(t_{k-1})-\varphi(t_k)$, while the cell probability is $\Phi(t_k)-\Phi(t_{k-1})$. A symmetric two-level quantizer has threshold zero, levels $\pm\sqrt{2/\pi}$ and error $1-2/\pi$. The error follows by expanding the square on each side and using that each level is the conditional mean. A uniform-grid design, a minimum squared-error design and a quantile-based codebook solve different calibration problems.
 
 NF4 (QLoRA) places its 16 levels at quantiles of a normal distribution, normalized to $[-1,1]$ and applied after scaling each block of 64 weights by its absolute maximum, with an exact zero. Equal-probability levels are optimal for entropy (each code used equally often), not for mean-squared error; Lloyd–Max levels are spaced more evenly in the tails. Two further details matter in practice. The absmax scale makes the block maximum a level, so the effective distribution inside a block is the Gaussian conditioned on the block's largest value; and a format's levels must be decoded by a lookup table inside the matrix-multiplication kernel, which costs instructions that integer grids avoid.
 
 ### Vector and lattice quantization
 
-Scalar quantization rounds each coordinate independently. The rate–distortion function of a Gaussian source with variance $\sigma^2$ is $D(R)=\sigma^22^{-2R}$ at $R$ bits per sample, achievable only by coding long blocks jointly. At high rate, the best scalar quantizer loses two things relative to this limit. Its cells are intervals, whose normalized second moment $1/12$ exceeds that of a $d$-dimensional sphere; the limit of this *space-filling* loss as $d\to\infty$ is a factor $\pi e/6$, or 1.53 dB, equivalent to 0.254 bits per dimension. And its cells are not shaped to the density (the *shaping* loss), which entropy coding or density-adapted codebooks recover. At 2 bits per weight these losses are a large fraction of the budget, which is why the best 2-bit methods quantize vectors: QuIP# rounds groups of eight weights to a lattice codebook (built from the $E_8$ lattice, cited from knowledge), whose densest packing in eight dimensions gives a large part of the space-filling gain, after making the weights approximately Gaussian by random Hadamard rotations; AQLM represents each group as a sum of codewords from several learned codebooks (additive quantization); and QTIP uses trellis-coded quantization, a stateful decoder whose effective dimension is large while its codebook stays small (abstracts). The cost is decoding: a lookup or a small computation per group inside the kernel, which limits these formats to weight-only, bandwidth-bound use.
+Scalar quantization rounds each coordinate independently. The rate–distortion function of a Gaussian source with variance $\sigma^2$ is $D(R)=\sigma^22^{-2R}$ at $R$ bits per sample, achievable only by coding long blocks jointly. At high rate, the best scalar quantizer loses two things relative to this limit. Its cells are intervals, whose normalized second moment $1/12$ exceeds that of a $d$-dimensional sphere; the limit of this *space-filling* loss as $d\to\infty$ is a factor $\pi e/6$, or 1.53 dB, equivalent to 0.254 bits per dimension. And its cells are not shaped to the density (the *shaping* loss), which entropy coding or density-adapted codebooks recover. At 2 bits per weight these losses are a large fraction of the budget, which is why the best 2-bit methods quantize vectors: QuIP# rounds groups of eight weights to a lattice codebook (built from the $E_8$ lattice using the [E8P codebook in QuIP#, §3](https://arxiv.org/abs/2402.04396)), whose densest packing in eight dimensions gives a large part of the space-filling gain, after making the weights approximately Gaussian by random Hadamard rotations; AQLM represents each group as a sum of codewords from several learned codebooks (additive quantization); and QTIP uses trellis-coded quantization, a stateful decoder whose effective dimension is large while its codebook stays small (abstracts). The cost is decoding: a lookup or a small computation per group inside the kernel, which limits these formats to weight-only, bandwidth-bound use.
 
 ### GPTQ as Babai's nearest-plane algorithm
 
@@ -353,11 +429,15 @@ $$
 
 Any vector, however concentrated its energy, becomes incoherent: its peak-to-average ratio is at most about 5.2 for $n=4096$ and $\delta=0.01$. This is the incoherence processing of QuIP (Chee et al., 2023), which also proves error bounds for adaptive rounding of incoherent weights and Hessians, and it is the basis of QuaRot and SpinQuant for activations, KV caches and weights.
 
-A rotation can be folded into the weights only if the network computes the same function on rotated hidden states, which requires *computational invariance*. RMSNorm without its learned scale satisfies $\mathrm{RMSNorm}(xQ)=\mathrm{RMSNorm}(x)Q$ because $\Vert xQ\Vert=\Vert x\Vert$; the learned scale is absorbed into the next linear layer. LayerNorm subtracts the mean, which is not rotation-invariant unless $Q$ preserves the all-ones direction, so a LayerNorm network must first be converted to RMSNorm form by absorbing the mean subtraction into adjacent linear layers, as SliceGPT does (cited from knowledge). Rotations of the residual stream are then folded into the weights offline, while rotations that cannot be folded (in QuaRot, before the MLP's down-projection and on the KV cache, cited from knowledge) are computed online with a fast Walsh–Hadamard transform at $O(n\log n)$ cost. QuaRot reports 4-bit weights, activations and KV cache for Llama 2 70B with at most 0.47 WikiText-2 perplexity loss; SpinQuant observes that different random rotations differ by up to 13 points of zero-shot accuracy and learns the rotation instead (both abstracts). Rotations do not help weight-only quantization of weights that are already incoherent, and they cannot remove error caused by a genuinely high-rank, high-dynamic-range signal; they redistribute magnitude, they do not create bits.
+A single linear product can always absorb an adjacent pair of inverse rotations. Keeping the whole residual stream rotated also requires the intervening operations to respect that change of basis. For a row vector $x$, unscaled RMSNorm divides $x$ by a scalar that depends only on its squared norm and a fixed stabilizing constant. An orthogonal $Q$ preserves the squared norm, so doing RMSNorm before or after multiplying by $Q$ yields the same rotated row. In a suitable layout, the learned per-coordinate scale can be folded into the matrix that follows.
+
+LayerNorm also subtracts the mean. Write $P=I-\mathbf 1\mathbf 1^\top/n$ for the matrix that removes the mean, where $\mathbf 1$ has $n$ entries equal to one. Mean removal then commutes with a rotation precisely when $PQ=QP$, which holds for orthogonal matrices that preserve the all-ones line. An arbitrary rotation need not do that. For $x=(1,1)$, mean removal gives zero. The normalized two-dimensional Hadamard maps that input to $(\sqrt{2},0)$, whose centered vector is nonzero. SliceGPT rearranges mean removal and the affine normalization parameters for the architectures it transforms, so it can then use an equivalent RMSNorm representation. Simply replacing LayerNorm with RMSNorm changes the function.
+
+QuaRot folds residual-stream rotations into compatible weights offline. It also uses fast Walsh–Hadamard transforms where a change of basis remains online, including before the down projection and in the matching attention/cache operations. The cost of the online rotations has to be included in the latency benchmark. QuaRot reports an increase of at most 0.47 in WikiText-2 perplexity for its 4-bit Llama 2 70B result. SpinQuant learns rotations after finding that different random rotations can give substantially different accuracy. A rotation can distribute a peak over several coordinates. It does not change overall energy or supply additional code levels. [SliceGPT, §3 and Appendix A](https://arxiv.org/abs/2401.15024) · [QuaRot, §3](https://arxiv.org/abs/2404.00456) · [SpinQuant](https://arxiv.org/abs/2405.16406).
 
 ### Microscaling and FP4 formats
 
-Block-scaled formats store a small block of low-precision elements with one shared scale (Chapter 6 defines the formats). MXFP4 (OCP microscaling, Rouhani et al., 2023) uses FP4 E2M1 elements, whose magnitudes are $\{0,0.5,1,1.5,2,3,4,6\}$, in blocks of 32 with an E8M0 scale, a pure power of two. With the scale chosen as $2^{\lfloor\log_2a_{\max}\rfloor-2}$ (cited from the specification from knowledge), the block maximum divided by the scale lies in $[4,8)$, so maxima above 6 are clipped, and the power-of-two constraint wastes up to a factor of two of the grid. NVFP4 uses blocks of 16 with an FP8 E4M3 scale, which can represent $a_{\max}/6$ to within about 6%, plus a per-tensor FP32 scale that keeps the block scales in E4M3's range. The bits per element are $4+8/32=4.25$ for MXFP4, $4+8/16=4.5$ for NVFP4, and $4+16/128=4.125$ for INT4 with an FP16 scale per 128 elements. Floating-point elements have roughly constant relative precision, which suits heavy-tailed data better than a uniform grid; small blocks with finer scales adapt to local magnitude.
+Block-scaled formats store a small block of low-precision elements with one shared scale (Chapter 6 defines the formats). MXFP4 (OCP microscaling, Rouhani et al., 2023) uses FP4 E2M1 elements, whose magnitudes are $\{0,0.5,1,1.5,2,3,4,6\}$, in blocks of 32 with an E8M0 scale, a pure power of two. Under the conversion example in the [OCP MX v1.0 specification, §6.3](https://www.opencompute.org/documents/ocp-microscaling-formats-mx-v1-0-spec-final-pdf), choose $2^{\lfloor\log_2a_{\max}\rfloor-2}$ as the scale for positive block maximum $a_{\max}$. Then the block maximum divided by the scale lies in $[4,8)$, so maxima above 6 are clipped, and the power-of-two constraint wastes up to a factor of two of the grid. NVFP4 uses blocks of 16 with an FP8 E4M3 scale, which can represent $a_{\max}/6$ to within about 6%, plus a per-tensor FP32 scale that keeps the block scales in E4M3's range. The bits per element are $4+8/32=4.25$ for MXFP4, $4+8/16=4.5$ for NVFP4, and $4+16/128=4.125$ for INT4 with an FP16 scale per 128 elements. Floating-point elements have roughly constant relative precision, which suits heavy-tailed data better than a uniform grid; small blocks with finer scales adapt to local magnitude.
 
 Training in FP4 is harder than inference, because gradients have wide dynamic range and rounding bias accumulates over steps. The NVIDIA NVFP4 pretraining study (2025, abstract) trains a 12B model on 10 trillion tokens using random Hadamard transforms to bound block outliers, a two-dimensional scaling scheme so that forward and backward passes see consistent quantized weights, stochastic rounding of gradients for unbiasedness (derived earlier in this chapter), and a few layers kept in higher precision. Quartet (Castro et al., 2025, abstract) proposes a fully FP4 scheme for linear layers and fits a low-precision scaling law. Chapter 40 covers FP8 training.
 
@@ -623,10 +703,60 @@ for tau in (1.0, 4.0, 16.0):
     analytic = (F.softmax(zS / tau, -1) - F.softmax(zT / tau, -1)) / tau
     print(f"tau={tau:4.0f}: autograd vs analytic {(g - analytic).abs().max().item():.1e}; |grad| * tau^2 = {g.norm().item() * tau ** 2:.3f}")
 
+# Finite differences on the temperature-scaled objective and shift invariance.
+def soft_loss(student, teacher, temperature):
+    return temperature**2 * F.kl_div(F.log_softmax(student / temperature, -1),
+                                      F.softmax(teacher / temperature, -1),
+                                      reduction="sum")
+
+direction = torch.linspace(-1, 1, len(zS))
+step = 1e-5
+for tau in (1.0, 4.0, 16.0):
+    loss = soft_loss(zS, zT, tau)
+    grad, = torch.autograd.grad(loss, zS)
+    difference = (soft_loss(zS + step * direction, zT, tau)
+                  - soft_loss(zS - step * direction, zT, tau)) / (2 * step)
+    torch.testing.assert_close(difference, grad @ direction, rtol=1e-6, atol=1e-8)
+    torch.testing.assert_close(soft_loss(zS + 7, zT - 13, tau), loss)
+
+# Fit one affine range in float64 using the tie rule stated in the chapter.
+def encode_u2(calibration, inputs):
+    lo = min(0.0, calibration.min().item())
+    hi = max(0.0, calibration.max().item())
+    scale = (hi - lo) / 3 if hi != lo else 1.0
+    zero_point = round(-lo / scale)
+    codes = ((inputs / scale).round() + zero_point).clamp(0, 3).to(torch.int64)
+    return codes, scale, zero_point
+
+zeros = torch.zeros(4)
+codes, scale, zero_point = encode_u2(zeros, zeros)
+torch.testing.assert_close((codes - zero_point) * scale, zeros)
+constant = torch.full((4,), 2.)
+codes, scale, zero_point = encode_u2(constant, torch.tensor([0., 2.]))
+torch.testing.assert_close((codes - zero_point) * scale, torch.tensor([0., 2.]))
+codes, scale, zero_point = encode_u2(torch.tensor([-.5, 1.]),
+                                      torch.tensor([-3., -.25, 0., .25, .75, 4.]))
+assert codes.tolist() == [0, 1, 1, 1, 3, 3]
+assert (scale, zero_point) == (.5, 1)
+activation = torch.tensor([2, 0]) - 1
+weight = torch.tensor([3, 2]) - 2
+assert .5 * .25 * (activation @ weight).item() == .125
+print("Distillation finite differences and affine quantization boundary cases passed.")
+
 # 2. SQNR of a Gaussian vs bits: measured with MSE-optimal clipping vs 6.02 b + 10 log10(3 sigma^2 / beta^2).
 x = torch.randn(1_000_000)
 def quant_sym(x, beta, b):
-    s = 2 * beta / (2 ** b - 1); return (x.clamp(-beta, beta) / s).round() * s
+    # This even-level grid uses both endpoints; zero is halfway between two levels.
+    max_code = 2 ** b - 1
+    step = 2 * beta / max_code
+    code = ((x + beta) / step).round().clamp(0, max_code)
+    return code * step - beta
+
+
+fixture = torch.tensor([-4.0, -3.0, -2.0, 0.0, 3.0, 4.0], dtype=torch.float64)
+torch.testing.assert_close(quant_sym(fixture, beta=3.0, b=2),
+                           torch.tensor([-3.0, -3.0, -3.0, 1.0, 3.0, 3.0], dtype=fixture.dtype))
+
 for b in (4, 6, 8):
     best = min((((x - quant_sym(x, beta, b)) ** 2).mean().item(), beta) for beta in torch.linspace(1.5, 6, 46).tolist())
     mse, beta = best
@@ -639,8 +769,12 @@ A = torch.randn(d_in, d_in) / math.sqrt(d_in); Xcal = (A @ torch.randn(d_in, n))
 Xtest = (A @ torch.randn(d_in, n)) * torch.linspace(0.2, 3, d_in)[:, None]
 W = torch.randn(d_out, d_in) / math.sqrt(d_in)
 bits = 3; qmax = 2 ** (bits - 1) - 1
-scale = W.abs().max(1, keepdim=True).values / qmax
-rtn = lambda w, s: (w / s).round().clamp(-qmax - 1, qmax) * s
+def positive_scale(amax, max_code):
+    return torch.where(amax > 0, amax / max_code, torch.ones_like(amax))
+
+
+scale = positive_scale(W.abs().amax(dim=1, keepdim=True), qmax)
+rtn = lambda w, s: (w / s).round().clamp(-qmax, qmax) * s
 W_rtn = rtn(W, scale)
 def gptq(W, X, scale, damp=0.01):
     H = X @ X.T; H += damp * H.diag().mean() * torch.eye(H.shape[0])
@@ -659,8 +793,21 @@ print(f"3-bit relative output error on held-out inputs: RTN {rel(W_rtn, Xtest):.
 T = 512
 Xa = torch.randn(T, d_in); Xa[:, :4] *= 60                                   # four outlier channels
 Wl = torch.randn(d_in, d_out) / math.sqrt(d_in)
-def q8_tensor(t): s = t.abs().max() / 127; return (t / s).round().clamp(-127, 127) * s
-def q8_cols(t): s = t.abs().max(0, keepdim=True).values / 127; return (t / s).round().clamp(-127, 127) * s   # per output channel of W
+def q8_tensor(t):
+    scale = positive_scale(t.abs().amax(), 127)
+    return (t / scale).round().clamp(-127, 127) * scale
+
+
+def q8_cols(t):
+    scale = positive_scale(t.abs().amax(dim=0, keepdim=True), 127)
+    return (t / scale).round().clamp(-127, 127) * scale
+
+
+zeros = torch.zeros(3, 2)
+torch.testing.assert_close(q8_tensor(zeros), zeros)
+zero_and_constant = torch.tensor([[0.0, 2.0], [0.0, 2.0], [0.0, 2.0]])
+torch.testing.assert_close(q8_cols(zero_and_constant), zero_and_constant)
+
 ref = Xa @ Wl
 naive = q8_tensor(Xa) @ q8_cols(Wl)
 sm = Xa.abs().max(0).values ** 0.5 / Wl.abs().max(1).values ** 0.5            # alpha = 0.5
@@ -740,7 +887,9 @@ W = rng.standard_normal((64, 512)); W[3] *= 20; W[10, ::97] = 40
 def quant(M, axis_groups):
     out = np.empty_like(M)
     for idx in axis_groups(M):
-        s = np.abs(M[idx]).max() / 7; out[idx] = np.clip(np.round(M[idx] / s), -8, 7) * s
+        amax = np.abs(M[idx]).max()
+        scale = amax / 7 if amax > 0 else 1.0
+        out[idx] = np.clip(np.round(M[idx] / scale), -7, 7) * scale
     return out
 per_tensor = lambda M: [np.s_[:, :]]
 per_row = lambda M: [np.s_[i, :] for i in range(M.shape[0])]
@@ -794,6 +943,10 @@ print("Q6 nonzeros per group of four:", mask.sum(1).tolist(), " kept fraction of
 **Exercise 45.7.** How many bits per element does a block-scaled format with $b$-bit elements, block size $g$ and $k$-bit scales use, and what are the values for MXFP4, NVFP4 and INT4 with FP16 scales per 128?
 
 *Solution.* $b+k/g$: $4+8/32=4.25$, $4+8/16=4.5$ (plus a negligible per-tensor FP32 scale) and $4+16/128=4.125$.
+
+**Exercise 45.8.** A kernel groups a row of 130 weights into groups of 64. Each weight uses four packed bits and each group has one 16-bit scale. The runtime can either pack just the valid weights or pad the final group to 64. How many bytes are needed by either layout, and what compression factor do they give relative to BF16? A larger layer uses many such rows. What else do you need to predict the latency?
+
+*Solution.* There are three groups because $\lceil130/64\rceil=3$. Their scales use six bytes. The unpadded codes occupy $130/2=65$ bytes, giving 71 bytes. With padding, the last group uses 64 codes even though only two are live. There are $3\cdot64=192$ stored codes, or 96 bytes, giving 102 bytes in all. BF16 would use 260 bytes, so the two ratios are $260/71\approx3.66$ and $260/102\approx2.55$, before alignment, headers or a zero point. To estimate latency, check which layout can use the fused kernel, how it loads codes and scales, and whether the serving workload is constrained by weight reads, arithmetic, or another resource. A padded layout can still run faster if it permits more efficient memory accesses and dispatch. Compare actual operators on the target shape and require comparable model quality.
 
 ## Fundamentals and follow-up
 

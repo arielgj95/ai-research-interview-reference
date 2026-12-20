@@ -1,8 +1,8 @@
 # Accelerator, kernel, and network performance for system designers
 
-Every capacity estimate in this part of the book eventually rests on hardware: how many floating-point operations an accelerator sustains on a given operation, how fast bytes move between its memory and its compute units, how long a collective communication takes across a cluster, how the network is wired. A system designer does not need to write kernels, but must be able to reason quantitatively about these numbers: to predict whether an operation is limited by compute or by memory, to explain why a model runs at 30% of peak, to estimate how long an all-reduce of 10 GB takes on 1,024 GPUs, to choose a parallel layout that respects the network topology, and to diagnose a training job that scales poorly. Interviewers at frontier labs and infrastructure teams ask exactly these questions.
+A new accelerator has twice the advertised arithmetic throughput, but an existing model runs only slightly faster. The missing time might be spent reading weights, launching kernels, or waiting for the next machine. To choose a fix, identify the part of the workload that is on the path to completion.
 
-Chapters 38 and 39 explain GPU architecture, CUDA and Triton kernels, and Chapter 46 hardware-aware model design. This chapter gives the system designer's models: the roofline model and the arithmetic intensity of common operations, kernel launch overhead and fusion, the memory hierarchy, the cost model of collective communication, network topologies and placement, storage and host bottlenecks, power and thermal effects, the discipline of measurement, and a worked diagnosis of poor scaling.
+Start by putting bytes, operations and time in consistent units. Then compare a hardware limit with what the profiler measures. A theoretical ceiling and an observed rate answer different questions.
 
 ## The roofline model
 
@@ -16,9 +16,32 @@ The **ridge point** $I^\star=\Pi/\beta$ separates **memory-bound** operations ($
 
 **Matrix multiplication** of an $m\times k$ by a $k\times n$ matrix performs $2mkn$ operations and, in the best case, moves each operand once: $b(mk+kn+mn)$ bytes for $b$ bytes per element. For square matrices of size $N$ in BF16, $I=2N^3/(6N^2)=N/3$, so matrices larger than about 900 are compute-bound on an H100, while small ones are not. **Matrix–vector products**, such as decoding one token through a weight matrix ($m=1$), have $I\approx2kn/(2kn)=1$ FLOP per byte: three hundred times below the ridge, which is why autoregressive decoding is memory-bound and batching (raising $m$) is so effective (Chapter 89). **Elementwise operations and normalizations** (activations, residual additions, LayerNorm, softmax) perform a few operations per element read and written, $I$ around 1, so they are always memory-bound and their cost is the time to move their tensors. **Embedding lookups** gather rows from large tables with almost no arithmetic: pure memory traffic, often with poor locality. **Attention** over sequence length $s$ with head dimension $d$ performs about $4s^2d$ operations per head; naive implementations materialize the $s\times s$ score matrix in memory, making attention memory-bound, while fused implementations such as FlashAttention keep tiles in on-chip memory and become compute-bound (Chapter 39). The laboratory computes the roofline for these operations and measures matrix-multiply throughput as a function of size on a CPU.
 
+### Practice matching the roofline units
+
+One kernel performs $80$ billion floating-point operations and transfers $40$ GB between the accelerator and its main device memory. Its arithmetic intensity is $80/40=2$ operations per byte. If the device can sustain $1.5$ TB/s from that memory level and $120$ TFLOP/s for the chosen datatype, the bandwidth limit is $2\cdot1.5=3$ TFLOP/s. The roofline estimate puts throughput at most at the smaller of 3 and 120 TFLOP/s. Equivalently, the compute-only time is $80/120{,}000\approx0.67$ ms, while the transfer-only time is $40/1500\approx26.7$ ms. Even if compute and transfer overlap perfectly, the larger of those times is a lower bound. If they cannot overlap, the model needs to account for both paths.
+
+Suppose fusion removes 20 GB of intermediate reads and writes without changing the operation count. The transfer bound falls to $20/1500\approx13.3$ ms. Compare with the real device trace to see whether the saved memory traffic reached that level. Some of the original traffic might have stayed in cache, while a fused kernel could also change occupancy.
+
 ## Kernel launch overhead, fusion, and compilation
 
 Each GPU kernel launch costs several microseconds of CPU and driver overhead. A transformer layer implemented as dozens of small kernels (each elementwise operation separately) spends much of its time launching kernels and moving intermediate tensors through HBM. **Fusion** combines several operations into one kernel that reads inputs once, keeps intermediates in registers or shared memory, and writes outputs once: bias, activation and dropout fused into the matrix-multiply epilogue; normalization fused with the residual addition; attention fused end to end. Fusion reduces both launch overhead and memory traffic. **Compilers** (XLA, `torch.compile` with Triton code generation, TensorRT) fuse automatically for many patterns. **CUDA graphs** record a sequence of launches and replay it with a single launch, eliminating CPU overhead for small, repeated workloads such as decoding steps at small batch sizes, where the CPU otherwise becomes the bottleneck. **Shapes** matter: dimensions that are multiples of the hardware tile sizes (multiples of 64 or 128) use tensor cores efficiently, while odd sizes waste part of each tile, and dynamic shapes defeat compiled graphs (Chapter 76).
+
+### Decide which kernel optimization can change the total time
+
+A profiler shows two kernels executed in sequence for one request. The first takes 4 ms and reads a large intermediate from device memory. The second takes 6 ms and spends most of its time doing arithmetic. The request also spends 2 ms in setup and synchronization that both alternatives leave in place. The measured total is $4+6+2=12$ ms.
+
+Suppose fusing the first kernel with its producer removes half the measured time on that segment. The new estimate is $2+6+2=10$ ms, a speedup of $12/10=1.2$. A different optimization reduces the second segment from 6 to 4 ms. That also gives 10 ms. If both changes apply independently, the predicted time is $2+4+2=8$ ms. Each change saves 2 ms from the same starting request, so the combined speedup is $12/8=1.5$.
+
+Before implementing both, test the overlap and dependencies in the real trace. Fusion can affect when the next operation becomes ready or change memory pressure enough to reduce batch size. A larger arithmetic peak only helps the second segment if it is limited by arithmetic at the chosen precision and shape. A roofline plot compares that ceiling with the limit from memory traffic. The measured schedule tells you which segment limits the whole request. [Williams, Waterman and Patterson, Roofline](https://digicoll.lib.berkeley.edu/record/136692)
+
+```python
+from fractions import Fraction
+
+baseline = 4 + 6 + 2
+assert Fraction(baseline, 2 + 6 + 2) == Fraction(6, 5)
+assert Fraction(baseline, 4 + 4 + 2) == Fraction(6, 5)
+assert Fraction(baseline, 2 + 4 + 2) == Fraction(3, 2)
+```
 
 ## The memory hierarchy
 

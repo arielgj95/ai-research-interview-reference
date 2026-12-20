@@ -1,8 +1,8 @@
 # SQL for machine-learning and data interviews: a workbook
 
-SQL appears in most interview loops for machine-learning engineers, applied scientists and data scientists, either as a dedicated round (write queries against a described schema in 30 to 45 minutes) or inside a design or product-sense round (how would you compute this metric, this training label, this experiment result). Chapter 65 explained the relational model, joins, aggregation, point-in-time joins, query plans, transactions and streams at the level of concepts. This chapter is the practice companion. It first states exactly the semantic rules that the traps rely on (NULL beyond comparisons, join cardinality and the grain, correlated subqueries and the COUNT bug, window frames, recursion and percentiles), each checked in SQLite; it then works thirty problems, grouped by technique, each with a query, an explanation of why it is written that way, and the trap the problem is designed to expose. Every query in the chapter is executed in the implementation laboratory against the dataset printed below, and its result is compared with an independent computation in plain Python, so the results quoted in the text are measured, not asserted.
+A SQL interviewer might ask how many assigned users converted, which orders had the highest value, or what price was in effect when each order arrived. Before you write a query, decide what one output row represents. Call that unit the **grain**. A result with one row per order answers a different question from a result with one row per customer. A join can change the grain even when the query runs and returns plausible totals.
 
-The dialect is SQLite, which supports the standard features used here (common table expressions, recursive queries, window functions, all join types). Date functions differ between databases: SQLite's `julianday` and `date(day, '+1 day')` correspond to `DATE_DIFF`, `DATEDIFF` or interval arithmetic elsewhere, and `substr(date, 1, 7)` to `DATE_TRUNC('month', date)`. Interviewers rarely care about the dialect; they care whether the logic is right, whether NULLs and duplicates are handled, and whether the candidate checks the answer on a small example.
+The workbook uses an SQLite database small enough to trace by hand. The examples build from missing values and joins to window functions, recursive queries, experiment metrics and query plans. Where an example uses a dialect-specific date function, explain the operation in words first, such as counting days between two dates. That makes it easier to translate the query when the interviewer uses a different engine.
 
 ## A method for SQL interview questions
 
@@ -35,11 +35,11 @@ The full contents are listed in the laboratory at the end of the chapter.
 
 ## The semantics behind the traps
 
-Most SQL interview traps come from a handful of precise rules about how SQL treats missing values, duplicates, correlation, ordering and recursion. Chapter 65 derives three-valued logic and the NOT IN trap, the cost model of query plans, and serializability and write skew. This section adds the rules that the problems below rely on, states them exactly, and checks each in SQLite. A candidate who knows these rules can predict a query's result before running it. That is what interviewers test when they ask "what does this return?".
+The examples in this section ask what rows a query returns and why. A small input is usually enough to decide. Start with a row that has one match, a row that has several, and a row with no match. Then try a missing value in the columns you compare. These cases are the basis for the join, filtering and counting rules below.
 
 ### NULL beyond comparisons
 
-NULL stands for a missing value, and a comparison with it is UNKNOWN. WHERE, ON and HAVING keep only rows for which the condition is TRUE (Chapter 65 gives the Kleene truth tables). Several other operations treat NULL differently, and each is a frequent follow-up question.
+NULL marks a missing or unknown value. A comparison such as `salary = NULL` evaluates to UNKNOWN. A WHERE clause retains only TRUE rows, and HAVING applies the same rule to groups. In a join, ON uses TRUE to decide which pairs match. A left join still produces a row for an unmatched left record, with NULLs in the right-hand columns. Use `IS NULL` when you intend to test for a missing value. Several other operations treat NULL differently, and each is a frequent follow-up question.
 
 - **Grouping and DISTINCT treat NULLs as equal.** GROUP BY puts all rows with a NULL key into one group, and DISTINCT keeps one NULL. The standard calls this "not distinct": the comparison used is `IS NOT DISTINCT FROM` (written `IS` in SQLite), which is TRUE for two NULLs, not `=`. A join condition `a.k = b.k`, by contrast, never matches NULL keys. Joining on a nullable column silently drops those rows, and `IS NOT DISTINCT FROM` keeps them.
 - **Aggregates skip NULLs.** `COUNT(*)` counts rows, `COUNT(v)` counts non-NULL values, and `SUM`, `AVG`, `MIN` and `MAX` ignore NULLs. Hence `AVG(v)` equals `SUM(v)/COUNT(v)`, not `SUM(v)/COUNT(*)`. If a missing value should count as zero, the query must say `AVG(COALESCE(v, 0))`. Interviewers ask this as "the average looks too high" when missing values were really zeros.
@@ -128,13 +128,13 @@ print(f"triangle query: largest output / |E|^1.5 over 50 random graphs = {worst:
 
 ### Correlated subqueries and the COUNT bug
 
-A **correlated subquery** refers to a column of the outer query. Its meaning is a nested loop: for each outer row, evaluate the subquery with that row's values. Optimisers rewrite such queries into joins (*decorrelation*), because the nested loop is slow on large tables. Candidates are often asked to perform the rewrite themselves. The standard rewrite replaces "compare with an aggregate of the rows that match" by a join with a pre-aggregated table. Kim (1982) proposed such rewrites, and Ganski and Wong (1987) showed that the obvious one is wrong for COUNT.
+A **correlated subquery** uses a value from the outer query. To reason about the result, take one outer row at a time and ask what the inner query returns for that row. The database may compute an equivalent result in another way. One common rewrite counts matches by key once, then joins those counts back to the outer table. The tricky case is an outer row whose key has no matches.
 
 Consider "departments whose headcount equals their budgeted headcount", written with a correlated `(SELECT COUNT(*) FROM emp WHERE emp.d = dept.d)`. For a department with no employees, the subquery returns 0, so a department budgeted for zero people qualifies. The naive rewrite joins `dept` to `SELECT d, COUNT(*) FROM emp GROUP BY d` with an inner join. A department with no employees has no row in the grouped table, so it disappears instead of contributing a count of 0. The correct rewrite uses a LEFT JOIN and `COALESCE(c, 0)`.
 
 The bug exists because COUNT of an empty set is 0, while a join with an empty set is empty. The same trap appears whenever a per-entity aggregate is joined back to an entity table: users with no orders, days with no events, ads with no clicks. The laboratory finds that the correlated query and the outer-join rewrite both return the departments ml and new, while the naive join loses new.
 
-Two equivalences used in rewrites are worth stating with their conditions. `EXISTS (SELECT 1 FROM S WHERE S.k = R.k)` is a semi-join and equals `R.k IN (SELECT k FROM S)` always. `NOT EXISTS` equals `NOT IN` only when the subquery cannot return a NULL; Chapter 65 proves this with the Kleene tables.
+In a WHERE clause with an ordinary equality match, `EXISTS` and positive `IN` keep the same outer rows. The boolean expressions can still differ. When there is no equality match and a candidate comparison is UNKNOWN, `IN` can be UNKNOWN while `EXISTS` is FALSE. Both are filtered out by WHERE. Negation exposes the difference because `NOT UNKNOWN` is still UNKNOWN, while `NOT FALSE` is TRUE. For example, with outer key 3 and inner keys `(2, NULL)`, `3 NOT IN (2, NULL)` is UNKNOWN. The corresponding `NOT EXISTS` is TRUE. A NULL outer key can cause the same split even if all inner keys are known and the subquery is nonempty. Use `NOT EXISTS` to express the absence of an equality match. If missing keys should match each other, specify a null-safe comparison.
 
 ```python
 # Laboratory: a correlated subquery, its naive decorrelation (the COUNT bug), and the correct rewrite.
@@ -153,6 +153,43 @@ fixed = q("""SELECT dept.d FROM dept LEFT JOIN (SELECT d, COUNT(*) AS c FROM emp
              WHERE dept.budget_heads = COALESCE(g.c, 0) ORDER BY dept.d""")
 print("departments whose headcount equals the budget: correlated", correlated, "| naive join", naive, "| outer join", fixed)
 assert correlated == fixed == [('ml',), ('new',)] and naive == [('ml',)]
+```
+
+### Keep revenue and eligibility at the right grain
+
+**Interview prompt.** Order 1 belongs to user A, is worth 30 and has two lines in category X. Order 2 also belongs to A, is worth 30 and has one X line and one Y line. Order 3 belongs to B, is worth 20 and has only a Y line. User C has no orders. Return one row for every user with the total full order value of orders containing at least one X line. Give users with no qualifying orders a zero.
+
+**Worked answer.** First answer the yes-or-no question at order grain: does this order have an X line? Order 1 qualifies once even though it has two X lines. Order 2 qualifies once, and order 3 does not qualify. At user grain the totals are therefore A with $30+30=60$, B with 0, and C with 0.
+
+A join from orders to qualifying lines gives three rows for A and would sum to 90. `SUM(DISTINCT amount)` would give 30, since two separate orders happen to have the same amount. The query below uses `EXISTS` so there is one row per qualifying order. It then groups by user and left joins those totals to the user table. The example assumes order amounts are present. If an unknown amount must remain unknown, define that rule before substituting a zero.
+
+```python
+import sqlite3
+
+with sqlite3.connect(":memory:") as db:
+    db.executescript("""
+        CREATE TABLE buyer(id TEXT PRIMARY KEY);
+        CREATE TABLE purchase(id INTEGER PRIMARY KEY, buyer_id TEXT, amount INTEGER);
+        CREATE TABLE line(purchase_id INTEGER, category TEXT);
+        INSERT INTO buyer VALUES ('A'), ('B'), ('C');
+        INSERT INTO purchase VALUES (1, 'A', 30), (2, 'A', 30), (3, 'B', 20);
+        INSERT INTO line VALUES (1, 'X'), (1, 'X'), (2, 'X'), (2, 'Y'), (3, 'Y');
+    """)
+    result = db.execute("""
+        WITH totals AS (
+            SELECT p.buyer_id, SUM(p.amount) AS revenue
+            FROM purchase AS p
+            WHERE EXISTS (
+                SELECT 1 FROM line AS l
+                WHERE l.purchase_id = p.id AND l.category = 'X'
+            )
+            GROUP BY p.buyer_id
+        )
+        SELECT b.id, COALESCE(t.revenue, 0)
+        FROM buyer AS b LEFT JOIN totals AS t ON t.buyer_id = b.id
+        ORDER BY b.id
+    """).fetchall()
+    assert result == [("A", 60), ("B", 0), ("C", 0)]
 ```
 
 ### Window frames, exactly
@@ -248,27 +285,55 @@ assert sorted(seen) == [n for (n,) in reach_union]
 - **CUME_DIST** of a row is the share of rows with values at most its value. **PERCENT_RANK** is $(\mathrm{rank}-1)/(n-1)$.
 - **NTILE($b$)** splits $n$ rows into $b$ buckets whose sizes differ by at most one, with the larger buckets first. Ties can therefore straddle buckets, and "top quartile" by NTILE is not the same as "at or above the 75th percentile".
 
-Databases without these functions (SQLite, older MySQL) compute them from ROW_NUMBER and COUNT. The laboratory implements both definitions in SQL with window functions and compares them with direct computation on 300 random samples. For the values 1, 2, 3, 4 the continuous median is 2.5 and the discrete one is 2. NTILE(4) over ten rows gives buckets of 3, 3, 2 and 2. For the value 8 in a ten-row sample in which it occurs three times, PERCENT_RANK is $5/9$ and CUME_DIST is 0.8.
+The lab reconstructs these definitions using window functions, so the query works without ordered-set aggregate functions. Filter null inputs before assigning row numbers or computing cumulative shares. If there are no remaining values, both definitions return SQL NULL. The input fraction must lie between zero and one. The Python helpers validate it explicitly; validate the parameter before executing the emulation query too. [PostgreSQL, Aggregate Functions](https://www.postgresql.org/docs/17/functions-aggregate.html). The laboratory implements both definitions in SQL with window functions and compares them with direct computation on 300 random samples. For the values 1, 2, 3, 4 the continuous median is 2.5 and the discrete one is 2. NTILE(4) over ten rows gives buckets of 3, 3, 2 and 2. For the value 8 in a ten-row sample in which it occurs three times, PERCENT_RANK is $5/9$ and CUME_DIST is 0.8.
 
 ```python
 # Laboratory: percentile definitions, with windows, against direct computation.
 rng_pct = random.Random(1442)
-def cont(xs, p):                                   # PERCENTILE_CONT: linear interpolation at position (n - 1) p
-    xs = sorted(xs); h = (len(xs) - 1) * p; lo = math.floor(h)
-    return xs[lo] + (h - lo) * (xs[min(lo + 1, len(xs) - 1)] - xs[lo])
-def disc(xs, p):                                   # PERCENTILE_DISC: smallest value whose cumulative share is >= p
-    xs = sorted(xs); return xs[max(math.ceil(p * len(xs)) - 1, 0)]
-CONT_SQL = """WITH o AS (SELECT v, ROW_NUMBER() OVER (ORDER BY v) - 1 AS i, COUNT(*) OVER () AS n FROM pv),
+def ordered_nonnull(xs, p):
+    if not 0 <= p <= 1:
+        raise ValueError("percentile must be between zero and one")
+    return sorted(x for x in xs if x is not None)
+
+def cont(xs, p):
+    xs = ordered_nonnull(xs, p)
+    if not xs:
+        return None
+    h = (len(xs) - 1) * p
+    lo = math.floor(h)
+    hi = min(lo + 1, len(xs) - 1)
+    return xs[lo] + (h - lo) * (xs[hi] - xs[lo])
+
+def disc(xs, p):
+    xs = ordered_nonnull(xs, p)
+    if not xs:
+        return None
+    return xs[max(math.ceil(p * len(xs)) - 1, 0)]
+
+CONT_SQL = """WITH o AS (SELECT v, ROW_NUMBER() OVER (ORDER BY v) - 1 AS i, COUNT(*) OVER () AS n FROM pv WHERE v IS NOT NULL),
               h AS (SELECT (MAX(n) - 1) * :p AS pos FROM o)
               SELECT (SELECT v FROM o WHERE i = CAST(pos AS INTEGER)) + (pos - CAST(pos AS INTEGER)) *
                      (COALESCE((SELECT v FROM o WHERE i = CAST(pos AS INTEGER) + 1), (SELECT v FROM o WHERE i = CAST(pos AS INTEGER)))
                       - (SELECT v FROM o WHERE i = CAST(pos AS INTEGER))) FROM h"""
-DISC_SQL = """SELECT MIN(v) FROM (SELECT v, CUME_DIST() OVER (ORDER BY v) AS cd FROM pv) WHERE cd >= :p"""
+DISC_SQL = """SELECT MIN(v) FROM (SELECT v, CUME_DIST() OVER (ORDER BY v) AS cd FROM pv WHERE v IS NOT NULL) WHERE cd >= :p"""
 for trial in range(300):
     xs = [rng_pct.randint(0, 50) for _ in range(rng_pct.randint(1, 15))]; p = rng_pct.choice([0.1, 0.25, 0.5, 0.75, 0.9, 1.0])
     sem.execute("DROP TABLE IF EXISTS pv"); sem.execute("CREATE TABLE pv(v REAL)"); sem.executemany("INSERT INTO pv VALUES (?)", [(x,) for x in xs])
     assert abs(sem.execute(CONT_SQL, {"p": p}).fetchone()[0] - cont(xs, p)) < 1e-9
     assert sem.execute(DISC_SQL, {"p": p}).fetchone()[0] == disc(xs, p)
+for xs in ([], [None, None], [None, 2, 4, None]):
+    sem.execute("DELETE FROM pv")
+    sem.executemany("INSERT INTO pv VALUES (?)", [(x,) for x in xs])
+    for p in (0.0, 0.5, 1.0):
+        assert sem.execute(CONT_SQL, {"p": p}).fetchone()[0] == cont(xs, p)
+        assert sem.execute(DISC_SQL, {"p": p}).fetchone()[0] == disc(xs, p)
+for percentile in (cont, disc):
+    try:
+        percentile([1, 2], 1.1)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("invalid percentile")
 xs = [1, 2, 3, 4]
 print("median of 1, 2, 3, 4: PERCENTILE_CONT", cont(xs, 0.5), "| PERCENTILE_DISC", disc(xs, 0.5))
 # NTILE(4) over 10 rows gives bucket sizes 3, 3, 2, 2; PERCENT_RANK = (rank - 1) / (n - 1); CUME_DIST = share of rows <= current.
@@ -572,37 +637,61 @@ FROM s GROUP BY user_id ORDER BY user_id;
 
 Ana's events at 09:00 to 09:20 form one session and the 11:00 view a second; Ben's 10:00 view and 10:50 view are 50 minutes apart, so two sessions (the 11:05 event joins the second). Sessionised events are the input to session-level features and to session-based recommendation models.
 
-**Problem 144.23. An ordered funnel.** A funnel counts users who reach each step in order. Counting users who ever performed each event is not a funnel, because it ignores order (user 3 added to cart before viewing). Compute the first time of each step per user, then require each step's time to follow the previous step's.
+**Problem 144.23. An ordered funnel.** Count users who viewed, those who added to cart after any view, and those who then purchased after that cart. Use strict timestamp order across each user's full observed history. Events with equal timestamps cannot establish the required order. If a product requires ordering within a session, a reporting horizon, or matching by product, add that boundary to both the question and query.
 
 ```sql
-WITH firsts AS (
-  SELECT user_id,
-         MIN(CASE WHEN event = 'view' THEN ts END) AS t_view,
-         MIN(CASE WHEN event = 'add_to_cart' THEN ts END) AS t_cart,
-         MIN(CASE WHEN event = 'purchase' THEN ts END) AS t_buy
-  FROM events GROUP BY user_id)
-SELECT COUNT(t_view) AS viewed,
-       SUM(t_cart > t_view) AS carted_after_view,
-       SUM(t_buy > t_cart AND t_cart > t_view) AS bought_after_cart
-FROM firsts;
+WITH views AS (
+    SELECT user_id, MIN(ts) AS view_time
+    FROM events WHERE event = 'view'
+    GROUP BY user_id
+), carts AS (
+    SELECT v.user_id, MIN(e.ts) AS cart_time
+    FROM views AS v JOIN events AS e
+      ON e.user_id = v.user_id AND e.ts > v.view_time
+     AND e.event = 'add_to_cart'
+    GROUP BY v.user_id
+), purchases AS (
+    SELECT c.user_id
+    FROM carts AS c JOIN events AS e
+      ON e.user_id = c.user_id AND e.ts > c.cart_time
+     AND e.event = 'purchase'
+    GROUP BY c.user_id
+)
+SELECT (SELECT COUNT(*) FROM views) AS viewed,
+       (SELECT COUNT(*) FROM carts) AS carted_after_view,
+       (SELECT COUNT(*) FROM purchases) AS bought_after_cart;
 ```
 
-Five users viewed, two added to cart after viewing (Ana and Ben; Chen's cart came first), and one bought after adding to cart (Ana; Dara bought without a cart step). Using first occurrences is one of several reasonable definitions; asking which one the business uses is part of the answer. Comparisons with NULL are unknown and are not counted by SUM, which conveniently drops users who never reached a step.
+Use the earliest view because every cart after a later view is also after the earliest view. From the carts that follow that view, take the earliest qualifying cart. It gives the broadest chance to find a later purchase. In the baseline data, five users viewed, Ana and Ben added to cart after viewing, and only Ana bought after the cart step. A separate laboratory case inserts a second cart after Chen's view and then a purchase. Even though Chen's earliest cart preceded the view, the later sequence qualifies. This is the difference between looking for any ordered sequence and demanding that the first-ever occurrence of every event already be in order.
 
-**Problem 144.24. Cohort retention.** Group users by signup month (the cohort) and compute the fraction active in each later month. The denominator must be the cohort size, including users who were never active again, which is why the cohort table is the left side of a LEFT JOIN.
+**Problem 144.24. Cohort retention.** Group users by their signup month. For each observed calendar month from signup through March 2026 inclusive, report the share of the cohort who logged in at least once. This example includes the signup month and assumes no login predates signup. Use a complete calendar of observed months so that zero activity and a future month that has yet to be observed have distinct meanings.
 
 ```sql
-WITH cohort AS (SELECT user_id, substr(signup_date, 1, 7) AS cohort FROM users),
-activity AS (SELECT DISTINCT user_id, substr(login_date, 1, 7) AS month FROM logins)
-SELECT c.cohort, a.month,
-       COUNT(DISTINCT a.user_id) AS active,
-       (SELECT COUNT(*) FROM cohort AS c2 WHERE c2.cohort = c.cohort) AS cohort_size
-FROM cohort AS c JOIN activity AS a ON a.user_id = c.user_id
-GROUP BY c.cohort, a.month
-ORDER BY c.cohort, a.month;
+WITH RECURSIVE
+months(month) AS (
+    SELECT '2026-01-01'
+    UNION ALL
+    SELECT date(month, '+1 month') FROM months WHERE month < '2026-03-01'
+), cohort AS (
+    SELECT user_id, date(signup_date, 'start of month') AS cohort
+    FROM users
+), sizes AS (
+    SELECT cohort, COUNT(*) AS cohort_size FROM cohort GROUP BY cohort
+), active AS (
+    SELECT c.cohort, date(l.login_date, 'start of month') AS month,
+           COUNT(DISTINCT l.user_id) AS active_users
+    FROM logins AS l JOIN cohort AS c ON c.user_id = l.user_id
+    GROUP BY c.cohort, date(l.login_date, 'start of month')
+)
+SELECT s.cohort, m.month, COALESCE(a.active_users, 0) AS active_users,
+       s.cohort_size, 1.0 * COALESCE(a.active_users, 0) / s.cohort_size AS retention
+FROM sizes AS s CROSS JOIN months AS m
+LEFT JOIN active AS a ON a.cohort = s.cohort AND a.month = m.month
+WHERE m.month >= s.cohort
+ORDER BY s.cohort, m.month;
 ```
 
-The January cohort (Ana, Ben, Chen) has all three active in March; the February cohort (Dara, Eli) has Dara active in February and both active in March; Fay (March) never logged in, which the cohort size of 1 still records. Retention is `active / cohort_size`. Retention curves by cohort separate product improvements (later cohorts retain better) from the mix of new and old users that a single overall number hides.
+The `sizes` table has one row per cohort and counts all its signups. Crossing it with the calendar, then keeping months on or after signup, gives one row for each valid cohort-month pair. The `active` table may have no row for a pair. The left join keeps the pair and turns the missing count into zero. The January cohort has 0 of 3 active in January, 0 of 3 in February and 3 of 3 in March. The February cohort has 1 of 2 in February and 2 of 2 in March. Fay is the lone March signup and has no login, so March's cohort appears with retention $0/1=0$. Multiple logins from the same user in a month count once.
 
 **Problem 144.25. Users who bought books but never games.** Questions of the form "did A but not B" combine a semi-join with an anti-join. Writing them with EXISTS and NOT EXISTS keeps them readable and immune to NULL problems.
 
@@ -1131,44 +1220,92 @@ check(22, SQL_22, expected)
 
 # Problem 144.23: An ordered funnel
 SQL_23 = """
-WITH firsts AS (
-  SELECT user_id,
-         MIN(CASE WHEN event = 'view' THEN ts END) AS t_view,
-         MIN(CASE WHEN event = 'add_to_cart' THEN ts END) AS t_cart,
-         MIN(CASE WHEN event = 'purchase' THEN ts END) AS t_buy
-  FROM events GROUP BY user_id)
-SELECT COUNT(t_view) AS viewed,
-       SUM(t_cart > t_view) AS carted_after_view,
-       SUM(t_buy > t_cart AND t_cart > t_view) AS bought_after_cart
-FROM firsts;
+WITH views AS (
+    SELECT user_id, MIN(ts) AS view_time
+    FROM events WHERE event = 'view'
+    GROUP BY user_id
+), carts AS (
+    SELECT v.user_id, MIN(e.ts) AS cart_time
+    FROM views AS v JOIN events AS e
+      ON e.user_id = v.user_id AND e.ts > v.view_time
+     AND e.event = 'add_to_cart'
+    GROUP BY v.user_id
+), purchases AS (
+    SELECT c.user_id
+    FROM carts AS c JOIN events AS e
+      ON e.user_id = c.user_id AND e.ts > c.cart_time
+     AND e.event = 'purchase'
+    GROUP BY c.user_id
+)
+SELECT (SELECT COUNT(*) FROM views) AS viewed,
+       (SELECT COUNT(*) FROM carts) AS carted_after_view,
+       (SELECT COUNT(*) FROM purchases) AS bought_after_cart;
 """
-f = {}
-for u, ts, e in EVENTS:
-    f.setdefault(u, {}); f[u][e] = min(f[u].get(e, ts), ts)
-viewed = sum('view' in x for x in f.values())
-cart = sum('view' in x and 'add_to_cart' in x and x['add_to_cart'] > x['view'] for x in f.values())
-buy = sum('view' in x and 'add_to_cart' in x and 'purchase' in x and x['add_to_cart'] > x['view'] and x['purchase'] > x['add_to_cart'] for x in f.values())
-expected = [(viewed, cart, buy)]
-check(23, SQL_23, expected)
+from itertools import product
+
+def funnel_reference(events):
+    by_user = {user: [] for user, _, _ in events}
+    for user, timestamp, event in events:
+        by_user[user].append((timestamp, event))
+    viewed = carted = purchased = 0
+    for history in by_user.values():
+        views = [t for t, e in history if e == 'view']
+        carts = [t for t, e in history if e == 'add_to_cart']
+        purchases = [t for t, e in history if e == 'purchase']
+        viewed += bool(views)
+        carted += any(v < c for v, c in product(views, carts))
+        purchased += any(v < c < b for v, c, b in product(views, carts, purchases))
+    return [(viewed, carted, purchased)]
+
+check(23, SQL_23, funnel_reference(EVENTS))
+db_events = [(3, '2026-03-01 08:15', 'add_to_cart'),
+             (3, '2026-03-01 08:20', 'purchase')]
+db.execute("SAVEPOINT funnel_test")
+try:
+    db.executemany("INSERT INTO events VALUES (?, ?, ?)", db_events)
+    assert db.execute(SQL_23).fetchall() == funnel_reference(EVENTS + db_events) == [(5, 3, 2)]
+finally:
+    db.execute("ROLLBACK TO funnel_test")
+    db.execute("RELEASE funnel_test")
 
 # Problem 144.24: Cohort retention
 SQL_24 = """
-WITH cohort AS (SELECT user_id, substr(signup_date, 1, 7) AS cohort FROM users),
-activity AS (SELECT DISTINCT user_id, substr(login_date, 1, 7) AS month FROM logins)
-SELECT c.cohort, a.month,
-       COUNT(DISTINCT a.user_id) AS active,
-       (SELECT COUNT(*) FROM cohort AS c2 WHERE c2.cohort = c.cohort) AS cohort_size
-FROM cohort AS c JOIN activity AS a ON a.user_id = c.user_id
-GROUP BY c.cohort, a.month
-ORDER BY c.cohort, a.month;
+WITH RECURSIVE
+months(month) AS (
+    SELECT '2026-01-01'
+    UNION ALL
+    SELECT date(month, '+1 month') FROM months WHERE month < '2026-03-01'
+), cohort AS (
+    SELECT user_id, date(signup_date, 'start of month') AS cohort
+    FROM users
+), sizes AS (
+    SELECT cohort, COUNT(*) AS cohort_size FROM cohort GROUP BY cohort
+), active AS (
+    SELECT c.cohort, date(l.login_date, 'start of month') AS month,
+           COUNT(DISTINCT l.user_id) AS active_users
+    FROM logins AS l JOIN cohort AS c ON c.user_id = l.user_id
+    GROUP BY c.cohort, date(l.login_date, 'start of month')
+)
+SELECT s.cohort, m.month, COALESCE(a.active_users, 0) AS active_users,
+       s.cohort_size, 1.0 * COALESCE(a.active_users, 0) / s.cohort_size AS retention
+FROM sizes AS s CROSS JOIN months AS m
+LEFT JOIN active AS a ON a.cohort = s.cohort AND a.month = m.month
+WHERE m.month >= s.cohort
+ORDER BY s.cohort, m.month;
 """
-coh = {u[0]: u[3][:7] for u in USERS}
-size = {}
-for c in coh.values(): size[c] = size.get(c, 0) + 1
-act = {}
-for u, d in LOGINS: act.setdefault((coh[u], d[:7]), set()).add(u)
-expected = [(c, m, len(us), size[c]) for (c, m), us in sorted(act.items())]
+months = ['2026-01-01', '2026-02-01', '2026-03-01']
+cohorts = {month: {user[0] for user in USERS if user[3][:7] == month[:7]}
+           for month in months}
+expected = []
+for cohort_month, members in cohorts.items():
+    for month in months:
+        if members and month >= cohort_month:
+            active_members = {user for user, day in LOGINS
+                              if user in members and day[:7] == month[:7]}
+            count = len(active_members)
+            expected.append((cohort_month, month, count, len(members), count / len(members)))
 check(24, SQL_24, expected)
+assert expected[-1] == ('2026-03-01', '2026-03-01', 0, 1, 0.0)
 
 # Problem 144.25: Users who bought books but never games
 SQL_25 = """

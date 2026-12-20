@@ -1,32 +1,58 @@
 # Large-scale training: design, launch, benchmarking, and debugging
 
-Chapters 40 to 42 supplied the components: a memory model, data parallelism with sharding, and model parallelism. This chapter puts them to work the way an infrastructure or research-engineering interview does. It starts with an end-to-end design exercise for training a large dense model, from FLOP budget to parallel layout and data pipeline. It then covers the quantities used to measure efficiency (model FLOPs utilization and its relatives), a methodology for benchmarking and for diagnosing poor scaling, the mechanics of launching multi-node jobs with `torchrun` and Slurm, the debugging of hangs, numerical instabilities, and loss spikes, and fault tolerance, including the optimal checkpoint interval. A theory section then derives the size of an Adam update after a gradient jump and the stability threshold of a preconditioned step, models failures as a renewal process (Daly's exact expected time, the growth of lost time with cluster size, two-level checkpoints and spare pools), and treats anomaly detection, silent data corruption and the statistics of benchmark comparisons, each with a laboratory. The distributed laboratory launches real four-process jobs with `torchrun` and the Gloo backend. It checks collectives, exact token normalization across ranks, the equivalence of DDP with accumulation to single-process large-batch training, a distributed gradient norm, and per-rank NaN detection.
+Before launching a large training run, you need to know whether the model fits, how long the run is likely to take, and how much progress you lose on a restart. Each answer depends on a different measurement. We will work through a concrete training budget, then turn its assumptions into small experiments that can expose faults before you commit the full cluster.
 
 ## A design exercise
 
 **Problem.** Train a 70B-parameter dense decoder-only Transformer on 2 trillion tokens with 512 H100 GPUs (64 nodes of 8, NVLink within nodes, 400 Gb/s InfiniBand per GPU). Estimate the time, choose a parallel layout, and design the data pipeline.
 
-**Compute budget.** The training FLOPs of a dense Transformer are about $6PD$ for $P$ parameters and $D$ tokens (2 FLOPs per parameter per token for the forward pass, 4 for the backward pass; Chapter 12), plus attention: $6\cdot70\times10^9\cdot2\times10^{12}=8.4\times10^{23}$ FLOPs. The attention term adds about $12Lhs$ FLOPs per token for the score and value products in forward and backward (PaLM, Appendix B, counting full attention). With $L=80$, $h=8192$, and $s=4096$, that is $3.2\times10^{10}$ per token, about 8% of $6P=4.2\times10^{11}$. An H100 SXM delivers 989 TFLOP/s dense BF16 at peak. At 40% utilization, 512 GPUs deliver $2.0\times10^{17}$ FLOP/s, so training takes about $4.5\times10^6$ s, or 52 days, before failures. This estimate is the first thing to write on the whiteboard. Every later choice is judged by how much it moves utilization.
+**Compute budget.** Let $P$ be the parameter count and $D$ the number of training tokens. A dense weight used once per token contributes a multiplication and addition on the forward pass. Training a linear layer also computes gradients with respect to its weights and input, requiring two products comparable in size to the forward product. This yields about $6PD$ floating-point operations for the weight matrix products. Treating every parameter that way is an approximation, since embedding lookups and other operations have different costs. Here $6\cdot70\times10^9\cdot2\times10^{12}=8.4\times10^{23}$ operations.
 
-**Memory.** Model states take $16\times70\times10^9=1.12$ TB (Chapter 40). Activations per layer at $s=4096$ and $b=1$ with fused attention and no dropout come to about $32sbh=1$ GiB, or 80 GiB across 80 layers. Neither fits on one 80 GB device, so the states alone require a division factor above 14 before activations or workspace. Reserving about half of an 80 GB device for those other allocations raises the state-division target to roughly 30.
+The attention score and value products have a separate cost. For a full sequence of length $s$ and combined head width $h$, $QK^\top$ and $PV$ each cost about $2s^2h$ operations per layer in forward, where the head dimensions add up to $h$. Counting their backward products in the same way brings the total to $12s^2h$ per layer and sequence, or $12Lsh$ per training token over $L$ layers. With $L=80$, $h=8192$, and $s=4096$, this is $3.22\times10^{10}$ extra operations per token. This estimate uses full attention. An implementation that skips causal tiles does less work on these two products.
 
-**Layout.** Use tensor parallelism $t=8$ within each node, with sequence parallelism, which divides each layer's parameters and activations by 8 and stays on NVLink. Pipeline parallelism with $p=4$ divides the layers into stages of 20 (the first and last stages are given fewer layers to balance the embedding and the loss), which leaves $d=512/(8\cdot4)=16$ data-parallel replicas. Sharding the optimizer states across $d$ (ZeRO-1, Megatron's "distributed optimizer") at no extra communication gives model states per GPU of $\frac{70\times10^9}{t\thinspace p}(4+12/d)=2.19\times10^9\cdot4.75\approx10.4$ GB. Activations per GPU under 1F1B are at most $p$ microbatches of the stage's 20 layers divided by $t$, about $4\cdot20\cdot1/8=10$ GiB with full storage. Checkpointing is optional at this size, and selective recomputation is cheap insurance. ZeRO-3 is unnecessary, because states already fit, and it would add parameter all-gathers. The arithmetic decides that.
+For this exercise, use $989$ TFLOP/s of BF16 peak per accelerator and assume the training run achieves $40\%$ of that peak under the same operation-count convention. The effective cluster rate is then $512\cdot0.40\cdot989\times10^{12}=2.03\times10^{17}$ FLOP/s. The work estimate including full attention is about $9.04\times10^{23}$ operations. Dividing by the effective rate gives $4.46\times10^6$ seconds, or roughly $52$ days. This is a throughput estimate with no allowance for failures, validation, or startup. A pilot run can replace the assumed $40\%$ with a measured rate.
 
-**Batch.** A global batch of about 4M tokens (1,024 sequences of 4,096) is in the range used for models of this size. Per data-parallel replica, 64 sequences form $m=64$ microbatches of one sequence each, so the pipeline bubble is $(p-1)/(m+p-1)=3/67\approx4.5\%$, or about half that with 2 interleaved chunks. Data-parallel gradient synchronization happens once per step over $70\times10^9/(tp)$ parameters per GPU and overlaps with the last stage's backward pass. Tokens per data-parallel rank per step are $64\times4096\approx262{,}000$, far above the scaling threshold $2F/(3\text{BW})$ of Chapter 41.
+**Memory.** A mixed-precision Adam recipe storing 2-byte weights, 2-byte gradients, and 12 bytes of master weights and optimizer moments uses 16 bytes per parameter. The unsharded state alone is $16\cdot70\times10^9=1.12\times10^{12}$ bytes, or $1.12$ TB. With one sequence per microbatch, the simplified fused-attention estimate of $32$ bytes per token per hidden coordinate per layer gives $32\cdot4096\cdot8192=2^{30}$ bytes, or one GiB, per layer. There are 80 layers, so this estimate adds 80 GiB of activations for a single unsharded microbatch with full activation storage. For an $80\times10^9$-byte budget, model states alone need at least a factor of $14$ reduction and leave no space at equality. Reserving half that byte budget for other allocations raises the target to a factor of $28$ before rounding to a feasible layout. Use the actual allocator's device capacity when choosing the layout.
 
-**Data pipeline.** Tokenize offline into sharded binary files of token ids. Pack documents into fixed-length sequences with document-boundary masks (Chapter 35), and shuffle at the shard and sequence level with a seed recorded per epoch. Each data-parallel rank reads a disjoint stream. Tensor- and pipeline-parallel ranks within a replica receive the same data (only the first pipeline stage needs tokens, and only the last needs labels). The loader state (shard, offset, and random-number state) is saved with each checkpoint so that resumption neither repeats nor skips data. Storage bandwidth is modest: 4M tokens per step at 2 bytes per token every few seconds. Small-file metadata operations and cold starts are more often the problem than bandwidth.
+### Place the model on the cluster
+
+Start with tensor parallelism of degree $t=8$. Eight GPUs in one node each hold a slice of the large projection matrices. Keeping this group inside the node means its frequent reductions use the local high-bandwidth links. Split the network depth across $p=4$ pipeline stages. In the equal-size approximation each stage runs 20 of the 80 layers, and a model replica spans $8\cdot4=32$ GPUs. The cluster fits $d=512/32=16$ such replicas. In a real partition, the stages that handle embeddings or the output loss may need fewer transformer layers to balance their memory and compute.
+
+The average rank owns $70\times10^9/32=2.1875\times10^9$ parameters. Under optimizer-state sharding, each rank keeps the two-byte weight and two-byte gradient for each of those parameters, but holds only $1/16$ of the 12 bytes of optimizer state for them. The modeled state per rank is therefore $2.1875\times10^9(4+12/16)\approx10.4$ GB. A sequence-parallel activation that would take one GiB on a full layer is about one eighth of that if its token rows are evenly sharded. With the 20-layer stage and at most four live microbatches in this idealized forward/backward schedule, these saved activations would take $4\cdot20\cdot1/8=10$ GiB. Norm scales, replicated buffers, gathered activations, pipeline transfers and kernel workspaces can push the actual peak higher. Inspect the first and last stages and change the microbatch size in a pilot to see which memory increases with it.
+
+### Choose the optimizer batch
+
+Take 1,024 sequences of 4,096 tokens, or 4,194,304 tokens per update before any ignored labels. Sixteen replicas each process 64 sequences. With one sequence per microbatch, there are $m=64$ microbatches on each replica. In the ideal noninterleaved pipeline with equal stages and no communication delays, the four stages have three fill and drain slots relative to 64 productive slots, giving an idle fraction $3/(64+3)\approx4.5\%$. Interleaving two model chunks per stage can reduce the ideal bubble overhead relative to useful work from $3/64$ to $3/(2\cdot64)$, at the price of more boundaries and transfers.
+
+Corresponding ranks of the 16 replicas combine their gradients. Under the optimizer sharding recipe, a reduce-scatter delivers the averaged gradient shard each rank will update, and an all-gather distributes the updated weights. A rank's full local tensor is $2\cdot2.1875\times10^9=4.375$ GB in either of those BF16 collectives. On a ring each sends $15/16$ of that size per rank, so the two operations send about 8.20 GB per rank in total. At an ideal effective 50 GB/s per direction, that is about 164 ms of bandwidth time before startup. A reduction can overlap a backward pass if its bucket is ready early. The exchange of updated weights depends on the optimizer and must finish before those weights are used again. The estimate alone says little about how much time these operations add to the step. [Narayanan et al., Megatron-LM, §2–3](https://arxiv.org/abs/2104.04473).
+
+### Feed the same data after a restart
+
+Tokenize offline into sharded files and give each data-parallel replica a disjoint stream of training examples. The tensor and pipeline ranks within that replica share the stream assignment and the metadata needed to interpret it. The first stage needs token IDs, the last needs labels, and intermediate attention layers need the positions and mask information appropriate to their inputs.
+
+Packing short documents into a fixed-length sequence can avoid large runs of padding. Suppose three documents contain 1,024, 1,024 and 2,048 tokens. In three separate 4,096-token padded inputs, the projection layers would process up to 12,288 positions if the kernel also projects the padding. One packed input can project 4,096 positions. Preserve each document's attention and target boundaries. Each query may see preceding tokens within its own document, and the target at the end of one document must not be the beginning of the next. If the attention kernel skips disallowed pairs, the number of allowed score pairs is $\sum_i\ell_i(\ell_i+1)/2=3{,}147{,}776$, where $\ell_i$ is document length. Treating the packed input as a single causal document would allow $4096\cdot4097/2=8{,}390{,}656$ pairs. A kernel that forms dense tiles before applying the mask may execute more work than the allowed-pair count suggests. Track projected positions, legal attention pairs, and supervised loss tokens separately.
+
+At two bytes per ID, 4,194,304 token IDs occupy about 8.4 MB across the cluster per step. A wider vocabulary may need a larger integer type. At roughly nine seconds per step in this example, the raw token payload is modest, but opens, metadata reads, remote I/O and stalls on the slowest rank can still starve the devices. Save the dataset manifest, assigned order and committed data position alongside the optimizer. A checkpoint that restores the step number without restoring the input stream can repeat or skip examples.
 
 **What would change the design?** A longer context ($s=128{,}000$) adds context parallelism. An MoE variant adds expert parallelism over the data-parallel dimension. A smaller cluster pushes toward FSDP with $t=8$ and no pipelining. Slower inter-node links favour HSDP or larger pipeline degrees over larger data-parallel degrees.
 
 ## Measuring efficiency
 
-**Model FLOPs utilization (MFU)** is the ratio of the FLOPs the model mathematically requires per second of training (for example $6P+12Lhs$ per token times tokens per second) to the hardware's peak FLOP/s. It does not count recomputation, so it penalizes activation checkpointing. **Hardware FLOPs utilization (HFU)** counts the FLOPs actually executed, including recomputation. MFU is the right number for comparing training configurations, because recomputed FLOPs do not advance training. Well-tuned dense training reaches 35% to 55% MFU on recent GPUs. PaLM reported 46%, and Llama 3 reported 38% to 43%. Lower values are normal for MoE models, long contexts, and small models.
+Model FLOPs utilization (MFU) asks how much of the available arithmetic rate advanced the stated training workload. If the model calculation takes $F_{\mathrm{model}}$ FLOPs per token, the run processes $q$ tokens per second, and $N$ accelerators each have peak rate $P_{\mathrm{peak}}$, then
+
+$$
+\mathrm{MFU}=\frac{qF_{\mathrm{model}}}{NP_{\mathrm{peak}}}.
+$$
+
+The numerator and denominator both have units of FLOPs per second. Hardware FLOPs utilization (HFU) uses the arithmetic actually executed in the numerator, including repeated forward operations during activation checkpointing. For example, suppose a step advances 40 units of model arithmetic per second on hardware that can do 100, and recomputes 15 more units each second. Its MFU is 40% and its HFU is 55%. If recomputation is removed and the useful rate stays the same, MFU stays at 40% while HFU drops to 40%. Report how attention and padding enter the model count before comparing runs. Published values include 46.2% MFU and 57.8% HFU for PaLM 540B, and 38–43% MFU across the configurations reported for Llama 3 405B. [PaLM, §4.1 and Appendix B](https://jmlr.org/papers/v24/22-1144.html) · [Llama 3, §3.3 and Table 4](https://arxiv.org/html/2407.21783).
 
 Several "utilization" metrics measure different things. `nvidia-smi`'s GPU utilization is the fraction of time in which at least one kernel was running, so a single tiny kernel running continuously reports 100%. SM activity (from DCGM or Nsight) is the fraction of SMs busy. Tensor-core activity is the fraction of cycles in which the tensor pipes are active. HBM bandwidth utilization is achieved bytes per second over peak. A job can show 100% GPU utilization and 10% tensor activity, for example when it is memory-bound or launch-bound. Higher GPU utilization with lower throughput can result from extra recomputation, synchronization spinning, or communication kernels occupying SMs. The useful quantity is tokens per second, or MFU, at fixed training semantics.
 
 ## Benchmarking methodology
 
-Measure after warm-up (compilation, autotuning, allocator growth, and NCCL communicator setup make early steps slow). Synchronize before reading timers, because CUDA is asynchronous. The host returns from a kernel launch immediately, so wall-clock timing without `torch.cuda.synchronize()` or CUDA events measures launch time. In synchronous distributed training, the step time is that of the slowest rank, so report the distribution of step times across steps and ranks (median, 90th and 99th percentiles) rather than a mean, and repeat runs to estimate variability. Keep training semantics fixed when comparing configurations: the same global batch, sequence length, precision, and model. A faster configuration that changes the batch size changes what is being trained. Record the topology (node and GPU types, interconnect, NCCL version and settings, driver and CUDA versions) as part of the result.
+A useful timing window begins after compilation, autotuning, allocator growth and communicator setup have settled. Accelerator launches are asynchronous. If you start a host timer, enqueue a kernel, and read the timer at once, you measure how long the host took to submit it. For elapsed training throughput, drain earlier work before the window, time several normal optimizer steps, then wait for the final accelerator work before stopping the host timer. Synchronizing between every kernel would change the overlap that the benchmark is supposed to measure. For a particular kernel or stream, use accelerator events on that stream and wait before reading the result.
+
+Log the number of supervised tokens and the elapsed wall time across the whole job. In a synchronous run a late dependency on one rank can hold up work elsewhere. Inspect aligned rank traces and report step percentiles over repeated windows. Keep model, batch, sequence mix and precision fixed when measuring strong scaling. Record device and network topology, driver, runtime and collective settings so another reader can reproduce the comparison. When an optimization changes precision or batch semantics, also compare time to the same validation outcome.
 
 **Strong and weak scaling.** Weak scaling increases the number of GPUs with a fixed per-GPU batch, so the global batch grows. Strong scaling fixes the global batch, so per-GPU work shrinks. Report incremental efficiency, $\frac{\text{throughput}(2N)}{2\thinspace \text{throughput}(N)}$, as the cluster grows, which locates where scaling breaks.
 
@@ -40,11 +66,18 @@ At scale, **stragglers** dominate. With thousands of ranks, the probability that
 
 ## Launching distributed jobs
 
-`torchrun --nnodes N --nproc-per-node G --rdzv-backend c10d --rdzv-endpoint HOST:PORT train.py` starts $G$ processes per node and sets `RANK` (global), `LOCAL_RANK` (within the node, used to select the GPU), `WORLD_SIZE`, `MASTER_ADDR`, and `MASTER_PORT`. The program calls `torch.distributed.init_process_group("nccl")`, sets `torch.cuda.set_device(local_rank)`, and wraps the model. Under Slurm, either `srun` starts one `torchrun` per node, with the first node of `scontrol show hostnames $SLURM_JOB_NODELIST` as the rendezvous host, or `srun` starts one task per GPU directly, with `SLURM_PROCID` and `SLURM_LOCALID` mapped to `RANK` and `LOCAL_RANK`. The environment (container image, or a virtual environment activated before `srun`) must be identical on all nodes, because a mismatched PyTorch or NCCL version on one node fails in obscure ways. Bind processes to CPU cores and NIC-local sockets (`--cpu-bind`, `numactl`), since cross-socket memory traffic slows data loading and GPUDirect.
+Launch one worker process per accelerator. The *global rank* identifies the process in the job and the *local rank* identifies the process on its own host. For example, under a fixed two-node launch with eight processes per node, global rank 11 can be local rank 3 on the second node. Use that local rank to select the visible GPU, then initialize the NCCL process group. A rendezvous gives the workers a common place to agree on membership. Launch the same `torchrun` command on both nodes, with a shared job-specific rendezvous ID and a host and port reachable from both.
+
+```bash
+torchrun --nnodes=2 --nproc-per-node=8 --rdzv-backend=c10d \
+  --rdzv-id=training-run-42 --rdzv-endpoint=HOST:PORT train.py
+```
+
+Inside the program, use `torch.cuda.set_device(int(os.environ["LOCAL_RANK"]))` before initializing the GPU process group and before allocating model state on that device. Under Slurm, one pattern starts a `torchrun` launcher on each node. A different pattern lets Slurm launch one worker per GPU and sets the process-group environment from the scheduler's global and local task identifiers, plus the job size and rendezvous endpoint. Choose one process launcher so that workers are not spawned twice. Confirm that the resolved host, device and network interfaces match the assumed topology. Use compatible versions across hosts and check CPU and NIC placement when cross-socket traffic is a bottleneck. [PyTorch elastic launch](https://docs.pytorch.org/docs/main/elastic/run.html) · [PyTorch train-script setup](https://docs.pytorch.org/docs/stable/elastic/train_script.html).
 
 **Process groups.** Multi-dimensional parallelism creates subgroups (`new_group` or `DeviceMesh`) for the tensor, pipeline, and data dimensions. Every rank must create every group in the same order, even groups it does not belong to.
 
-**Hangs and deadlocks.** All ranks must call the same collectives, on the same groups, in the same order, with compatible shapes. A rank that skips an all-reduce (because its data iterator ran out, it took a different branch, or it raised an exception) leaves the others waiting forever. Typical causes are an uneven number of batches per rank, conditionals on local data (such as skipping a step when the local loss is NaN without telling the others), exceptions on one rank, and mismatched tensor sizes. Tools: `NCCL_DEBUG=INFO` (topology and errors), `TORCH_DISTRIBUTED_DEBUG=DETAIL` (checks collective consistency across ranks), the NCCL flight recorder (`TORCH_NCCL_TRACE_BUFFER_SIZE`, which dumps the last collectives of each rank on timeout), `py-spy dump` on hung processes, and collective timeouts with asynchronous error handling so that a hang becomes an error. Initialization hangs (a wrong address or port, a firewall, a different rendezvous id) differ from training hangs (mismatched collectives) and are diagnosed separately.
+**When a run stops at a collective.** Every participant has to call compatible operations in the same order within the group. If one rank exhausts its loader and leaves before the next all-reduce, the ranks that entered the call wait until error handling or timeout intervenes. Find the first rank-specific error, then compare group membership, sequence number, operation and tensor shape. With the PyTorch NCCL flight recorder, a positive `TORCH_NCCL_TRACE_BUFFER_SIZE` keeps a history and `TORCH_NCCL_DUMP_ON_TIMEOUT=1` enables the timeout dump. NCCL topology logs and distributed consistency checks provide different evidence. Validate the rendezvous separately if no rank has entered training at all. [PyTorch NCCL environment variables](https://docs.pytorch.org/docs/stable/torch_nccl_environment_variables.html).
 
 ## Numerical instabilities and loss spikes
 
@@ -58,7 +91,7 @@ At scale, **stragglers** dominate. With thousands of ranks, the probability that
 
 ## Fault tolerance and checkpointing
 
-At scale, failures are routine. Over 54 days of Llama 3 405B pre-training on 16,384 GPUs, Meta reported 466 job interruptions, 419 of them unexpected, about 78% due to hardware (GPUs, HBM, and network). With a mean time between failures $M$ for the whole job and a checkpoint cost $C$ (the time during which training is paused), checkpointing every $\tau$ seconds wastes $C/\tau$ of the time on saving and, on average, $\tau/2$ of recomputation per failure, so the expected waste fraction is
+At scale, failures are routine. Over 54 days of Llama 3 405B pre-training on 16,384 GPUs, Meta reported 466 job interruptions, 419 of them unexpected, about 78% attributed to confirmed or suspected hardware issues. [Llama 3, §3.3.4 and Table 5](https://arxiv.org/html/2407.21783). With a mean time between failures $M$ for the whole job and a checkpoint cost $C$ (the time during which training is paused), checkpointing every $\tau$ seconds wastes $C/\tau$ of the time on saving and, on average, $\tau/2$ of recomputation per failure, so the expected waste fraction is
 
 $$
 w(\tau)\approx\frac{C}{\tau}+\frac{\tau}{2M},\qquad\frac{dw}{d\tau}=-\frac{C}{\tau^2}+\frac{1}{2M}=0\ \Longrightarrow\ \tau^\star=\sqrt{2CM},
@@ -68,7 +101,7 @@ which is Young's formula (Daly gives a higher-order correction), with waste $w(\
 
 ## From a proposed configuration to evidence
 
-A large training job must satisfy three contracts at once: the gradients must represent the stated objective, the timing must describe the job's critical path, and a restart must recover a coherent training state. A fast run that violates one of these contracts is not evidence that the proposed configuration works. The following examples develop how to test each contract before spending a large compute budget.
+Before spending a large compute budget, run a small case whose gradient you can calculate on one device. Then time the distributed step with its usual overlap and stop the pilot after a checkpoint. Comparing the recovery with uninterrupted training can expose a third kind of error even when the gradient and timing checks pass.
 
 ### Unequal tokens and accumulation: derive the scalar loss
 
@@ -131,6 +164,17 @@ The optimum remains $\sqrt{2CM}$ because a constant restart term does not depend
 
 This calculation identifies which intervention helps. Halving blocking save time reduces the optimized save/lost-work contribution by $\sqrt2$, while reducing restart time affects its separate term. Faster storage, less frequent saves, spare capacity, and faster job reformation solve different pieces of the budget. Measure each before deciding to change the checkpoint interval.
 
+### Reconstruct a failure after resuming
+
+A 512-GPU run saved step 19,900. The next checkpoint is written asynchronously, and the job dies while writing step 20,000. The last visible metric was a NaN after the model's learning rate changed. A dashboard plots a new loss spike after restart, although every file loaded. Which checkpoint would you load, and how would you tell whether the optimizer, sample stream or precision caused the failure?
+
+Start from the last checkpoint whose commit marker establishes that every required shard was written and validated. Suppose that is step 19,900. Restore the optimizer and scheduler, establish whether this snapshot is before or after optimizer step 19,900, then record the next batch IDs, valid-token count and learning rate. Compare those values with the interrupted run. Identical weights at load time establish only the starting prediction. A changed optimizer moment or learning rate can change the next update, and the loader can silently start on a different batch.
+
+For a reproducible spike, run a small two-by-two comparison. Use the same suspect batch at the failing state and at an earlier healthy state. At each state also run a nearby control batch. If the suspect batch fails at both states while the controls work, inspect its tokens, labels and masks. If both batches fail only at the later state, inspect the model and optimizer history first. Failure only for the suspect batch at the late state suggests an interaction. Replaying the same recorded inputs at a higher arithmetic precision can further localize overflow. If every local tensor is finite but a reduction's output is not, inspect the collective's dtype and scaling. For example, two finite FP16 values of 40,000 can exceed the largest finite FP16 value when summed before division, even though their mean is still 40,000.
+
+The lab below stages a small checkpoint in a temporary directory, publishes it after writing, and leaves a second partial file unpublished. It checks losses and updates after restoration against an uninterrupted sequence, then changes one part of the restored state at a time. This tests deterministic replay and visibility of the completed snapshot in the example. It does not exercise power-loss durability, storage replication, or resharding across GPU counts. [PyTorch Distributed Checkpoint](https://docs.pytorch.org/docs/2.8/distributed.checkpoint.html).
+
+
 ### Laboratory: objective, critical path, scaling, and restore
 
 ```python
@@ -168,30 +212,89 @@ assert waste < Csave/(interval/2) + (interval/4 + Rrestart)/Mjob
 assert waste < Csave/(interval*2) + (interval + Rrestart)/Mjob
 print(f'Checkpoint optimum {interval:.1f} s; save/lost work {np.sqrt(2*Csave/Mjob):.3%}; with restart {waste:.3%}')
 
-# A real optimizer-state round trip; omitting moments changes the next update.
-import copy, io
-modelc = torch.nn.Linear(4, 1).double()
-optc = torch.optim.AdamW(modelc.parameters(), lr=0.01)
-def updatec(model, opt):
-    opt.zero_grad()
-    lossc = ((model(xtrain).squeeze(1)-ytrain)**2).mean()
-    lossc.backward(); opt.step()
+# Checkpoint replay with a sampler cursor and random augmentation.
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+order43 = torch.randperm(len(xtrain), generator=torch.Generator().manual_seed(7))
+
+def make_run():
+    model = torch.nn.Linear(4, 1).double()
+    optimizer = torch.optim.AdamW(model.parameters(), lr=0.01)
+    schedule = torch.optim.lr_scheduler.ExponentialLR(optimizer, gamma=0.9)
+    rng = torch.Generator().manual_seed(43)
+    return model, optimizer, schedule, rng
+
+def take_step(run, cursor):
+    model, optimizer, schedule, rng = run
+    indices = order43[cursor:cursor + 3]
+    inputs = xtrain[indices]
+    noise = torch.randn(inputs.shape, dtype=inputs.dtype, generator=rng)
+    optimizer.zero_grad()
+    prediction = model(inputs + 0.1 * noise).squeeze(1)
+    loss = (prediction - ytrain[indices]).square().mean()
+    loss.backward()
+    optimizer.step()
+    schedule.step()
+    return cursor + len(indices), loss.detach()
+
+def restore_run(path):
+    saved = torch.load(path, weights_only=True)
+    model, optimizer, schedule, rng = run = make_run()
+    model.load_state_dict(saved["model"])
+    optimizer.load_state_dict(saved["optimizer"])
+    schedule.load_state_dict(saved["schedule"])
+    rng.set_state(saved["rng"])
+    return run, saved["cursor"]
+
+original = make_run()
+cursor = 0
 for _ in range(3):
-    updatec(modelc, optc)
-snapshotc = copy.deepcopy({'model': modelc.state_dict(), 'optimizer': optc.state_dict()})
-streamc = io.BytesIO(); torch.save(snapshotc, streamc); streamc.seek(0)
-loadedc = torch.load(streamc, weights_only=True)
-restoredc = torch.nn.Linear(4, 1).double(); restoredc.load_state_dict(loadedc['model'])
-restoredoptc = torch.optim.AdamW(restoredc.parameters(), lr=0.01)
-restoredoptc.load_state_dict(loadedc['optimizer'])
-weights_onlyc = torch.nn.Linear(4, 1).double(); weights_onlyc.load_state_dict(loadedc['model'])
-weights_optc = torch.optim.AdamW(weights_onlyc.parameters(), lr=0.01)
-for mod, optim in ((modelc, optc), (restoredc, restoredoptc), (weights_onlyc, weights_optc)):
-    updatec(mod, optim)
-for original, restored in zip(modelc.parameters(), restoredc.parameters()):
-    assert torch.equal(original, restored)
-assert any(not torch.equal(a, b) for a, b in zip(modelc.parameters(), weights_onlyc.parameters()))
-print('Next update is identical after full-state restore; weights-only restore differs')
+    cursor, _ = take_step(original, cursor)
+
+with TemporaryDirectory() as directory:
+    published = Path(directory) / "step-3.pt"
+    pending = Path(directory) / "pending.pt"
+    model, optimizer, schedule, rng = original
+    torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(),
+                "schedule": schedule.state_dict(), "rng": rng.get_state(),
+                "cursor": cursor}, pending)
+    pending.replace(published)
+    # A subsequent save stops before it can publish its snapshot.
+    pending.write_bytes(b"partial write")
+    replay, replay_cursor = restore_run(published)
+    wrong_rng, wrong_cursor = restore_run(published)
+    wrong_rng[3].manual_seed(43)
+    weights_model = torch.nn.Linear(4, 1).double()
+    weights_model.load_state_dict(replay[0].state_dict())
+    weights_opt = torch.optim.AdamW(weights_model.parameters(),
+                                    lr=optimizer.param_groups[0]["lr"])
+    weights_schedule = torch.optim.lr_scheduler.ExponentialLR(weights_opt, gamma=0.9)
+    weights_rng = torch.Generator().set_state(replay[3].get_state())
+    weights_only = (weights_model, weights_opt, weights_schedule, weights_rng)
+
+    for _ in range(2):
+        cursor, uninterrupted_loss = take_step(original, cursor)
+        replay_cursor, resumed_loss = take_step(replay, replay_cursor)
+        assert replay_cursor == cursor
+        torch.testing.assert_close(resumed_loss, uninterrupted_loss, rtol=0, atol=0)
+        for actual, expected in zip(replay[0].parameters(), original[0].parameters()):
+            torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+        assert replay[2].get_last_lr() == original[2].get_last_lr()
+
+    _, wrong_rng_loss = take_step(wrong_rng, wrong_cursor)
+    _, weights_only_loss = take_step(weights_only, wrong_cursor)
+    assert not torch.equal(wrong_rng_loss, weights_only_loss)
+    weights_cursor, _ = take_step(weights_only, wrong_cursor + 3)
+    assert weights_cursor == cursor
+    assert any(not torch.equal(a, b) for a, b in
+               zip(weights_model.parameters(), original[0].parameters()))
+    wrong_order, _ = restore_run(published)
+    _, first_wrong_batch_loss = take_step(wrong_order, 0)
+    full_state, correct_cursor = restore_run(published)
+    _, first_right_batch_loss = take_step(full_state, correct_cursor)
+    assert not torch.equal(first_wrong_batch_loss, first_right_batch_loss)
+print("Published checkpoint replays losses, parameters and schedule; partial save is ignored.")
 ```
 
 ## Theory in depth: why runs become unstable, how often they fail, and how to tell
@@ -228,7 +331,7 @@ $$
 
 steps, which for $r=1{,}000$ is 6,904 steps at $\beta_2=0.999$ and 211 steps at $\beta_2=0.95$. A single outlier batch therefore does two kinds of harm: it pushes each affected coordinate by up to about 32 learning-rate units in the direction of the bad gradient, and it then silences those coordinates for thousands of steps, so the damage cannot be undone by ordinary training. Both effects shrink sharply with $\beta_2$, which is the mechanism behind the common practice of using $\beta_2=0.95$ for large Transformers (Chapter 5 gives the general role of $\beta_2$).
 
-Clipping the global gradient norm interacts with this argument through $r$ alone. Adam's update is unchanged when the whole gradient is rescaled, so clipping helps only to the extent that it lowers the jump ratio of individual coordinates relative to their history. If the clipping threshold sits a few times above the typical gradient norm, an outlier batch is reduced to a jump ratio of the same order, where $u(r)$ is about 1.8 (at $r=10$) and $(1-\beta_2)r^2<1$, so there is no silencing at all. A threshold far above the typical norm does nothing. The $\epsilon$ term caps the update at $|m|/\epsilon$ and therefore matters only for coordinates whose $\sqrt v$ is comparable to $\epsilon$; a large $\epsilon$ damps outliers on quiet coordinates but also slows their learning, which is why the OLMo 2 team reports *lowering* $\epsilon$ from $10^{-5}$ to $10^{-8}$ with faster loss improvement (OLMo 2 report, Section 3.4.1, checked in the HTML version).
+Clipping the global gradient norm interacts with this argument through $r$ alone. If every gradient in a coordinate's history is multiplied by the same positive constant, Adam's first moment scales by that constant and its second moment by its square. They cancel in the update when the stabilizing epsilon is negligible. Clipping a single outlier changes its size relative to the preceding gradients, so this cancellation does not remove its effect. If the clipping threshold sits a few times above the typical gradient norm, an outlier batch is reduced to a jump ratio of the same order, where $u(r)$ is about 1.8 (at $r=10$) and $(1-\beta_2)r^2<1$, so there is no silencing at all. A threshold far above the typical norm does nothing. The $\epsilon$ term caps the update at $|m|/\epsilon$ and therefore matters only for coordinates whose $\sqrt v$ is comparable to $\epsilon$; a large $\epsilon$ damps outliers on quiet coordinates but also slows their learning, which is why the OLMo 2 team reports *lowering* $\epsilon$ from $10^{-5}$ to $10^{-8}$ with faster loss improvement (OLMo 2 report, Section 3.4.1, checked in the HTML version).
 
 ### The stability threshold of a preconditioned step
 
@@ -356,7 +459,7 @@ assert s43_results["beta2=0.999"][2] > 5 * s43_results["beta2=0.95"][2]
 
 A detector compares each new value of a monitored signal (log-loss, log gradient norm, maximum attention logit) with its recent history and raises an alarm when the standardized deviation exceeds a threshold $k$. With a trailing window, the centre and scale can be estimated by the mean and standard deviation, or robustly by the median and the median absolute deviation scaled by 1.4826 (which equals the standard deviation for Gaussian data). The robust pair has a 50% breakdown point: a spike inside the window shifts the mean and inflates the standard deviation, which can hide the next spike, whereas the median and MAD barely move.
 
-The false-alarm rate is the tail probability of the standardized noise at $k$, multiplied by the number of steps. Under Gaussian noise, $P(Z>6)=9.9\times10^{-10}$ per step, so a run of $10^5$ steps would see $10^{-4}$ false alarms. Training-loss noise is not Gaussian: it is heavy-tailed because batch difficulty varies. For a Student-$t$ distribution with five degrees of freedom scaled to unit variance, the probability of exceeding six standard deviations is $2.9\times10^{-4}$, five orders of magnitude larger. The threshold must therefore be calibrated on the empirical tail of the run's own standardized residuals, for example by choosing $k$ so that the historical exceedance rate times the run length is below one, rather than taken from a Gaussian table. Monitoring several signals multiplies the false-alarm rate by their number unless the thresholds are adjusted. The response to an alarm should be cheap and reversible: log the batch indices, skip the update collectively (Exercise 43.3), and escalate to a rewind only if the signal stays abnormal.
+The false-alarm rate is the tail probability of the standardized noise at $k$, multiplied by the number of steps. Under Gaussian noise, $P(Z>6)=9.9\times10^{-10}$ per step, so a run of $10^5$ steps would see $10^{-4}$ false alarms. Training-loss noise is not Gaussian: it is heavy-tailed because batch difficulty varies. For a Student-$t$ distribution with five degrees of freedom scaled to unit variance, the probability of exceeding six standard deviations is $2.9\times10^{-4}$, five orders of magnitude larger. The threshold must therefore be calibrated on the empirical tail of the run's own standardized residuals, for example by choosing $k$ so that the historical exceedance rate times the run length is below one, rather than taken from a Gaussian table. With several signals, the sum of their individual exceedance probabilities bounds the probability that any one alarms on a step. An alert on a finite outlier can record batch IDs and keep running while the cause is investigated. A confirmed nonfinite update needs a coordinated step policy across ranks.
 
 ### Failures as a renewal process
 
@@ -372,7 +475,22 @@ $$
 E(\tau)=M\thinspace e^{R/M}\big(e^{(\tau+C)/M}-1\big).
 $$
 
-This expression, due to Daly (2006), is exact for exponential failures. The fraction of wall-clock time spent on useful work is $\tau/E(\tau)$; this is the quantity that Kokolis et al. (2024) call the effective training time ratio when queueing is excluded. Expanding the exponentials to second order in $W/M$ and $R/M$ gives $E/\tau\approx1+C/\tau+\tau/(2M)+R/M$, which recovers the first-order waste of the earlier section and Young's optimum. A higher-order optimum attributed to Daly, $\tau^\star\approx\sqrt{2CM}\big(1+\tfrac13\sqrt{C/(2M)}+\tfrac19C/(2M)\big)-C$ (cited from knowledge), is tested against the exact numerical optimum in the laboratory below.
+To recover the simple waste estimate, start with $e^u-1=u+u^2/2+\cdots$ for $u=(\tau+C)/M$ and $e^{R/M}=1+R/M+\cdots$. If $C$ is small relative to $\tau$ and both $\tau$ and $R$ are small relative to $M$, then $E(\tau)/\tau$ is approximately $1+C/\tau+\tau/(2M)+R/M$. The leading terms give Young's optimum. The exact useful-work fraction in this model is $\tau/E(\tau)$.
+
+For the exact optimum, differentiate $E(\tau)/\tau$. Its derivative has the sign of $\tau E'(\tau)-E(\tau)$. Substitute the expression above and cancel the positive restart factor $e^{R/M}$. Writing $x=\tau/M$ and $c=C/M$, the zero-derivative condition becomes
+
+$$
+(1-x)e^{x+c}=1.
+$$
+
+For $c>0$, the left-hand side starts above 1 at $x=0$, drops strictly for $x>0$ (its derivative is $-xe^{x+c}$), and reaches zero at $x=1$. The root is unique and minimizes elapsed time per second of useful work. Write the condition as $c=-\log(1-x)-x$. Its expansion begins $c=x^2/2+x^3/3+x^4/4+\cdots$. Keeping the quadratic gives $\tau\approx\sqrt{2CM}$. Write $a=\sqrt{2c}$ and substitute $x=a+u a^2+v a^3$. The term $x^2/2$ contributes $a^2/2+u a^3+(v+u^2/2)a^4$. The cubic adds $a^3/3+u a^4$, and the quartic adds $a^4/4$. The left side is $c=a^2/2$, so $u+1/3=0$ and $v+u^2/2+u+1/4=0$. Hence $u=-1/3$ and $v=1/36$. This yields Daly's higher-order approximation
+
+$$
+\tau^\star\approx M\left(a-\frac{a^2}{3}+\frac{a^3}{36}\right),
+\qquad a=\sqrt{2C/M}.
+$$
+
+The model's constant restart factor changes lost time without moving its optimum. A different failure rate during recovery or a checkpoint policy that changes the cost of restart needs its own model. [Daly, 2006, §4 and Eq. 37](https://doi.org/10.1016/j.future.2004.11.016).
 
 The model also predicts how waste grows with the size of the job. If GPUs fail independently with per-device mean time between failures $M_1$, a job on $N$ devices has $M=M_1/N$. Llama 3 reports 419 unexpected interruptions in 54 days on 16,384 GPUs (checked in the HTML version), which corresponds to $M_1\approx50{,}700$ GPU-hours if every interruption is charged to a device. At the first-order optimum, the waste is $\sqrt{2CN/M_1}+RN/M_1$: the checkpoint-and-lost-work term grows like $\sqrt N$ and the restart term linearly in $N$. Doubling a cluster at fixed checkpoint and restart costs therefore increases the fraction of lost time by between $\sqrt2$ and 2, and at some size the useful fraction collapses. The only remedies are to reduce $C$ (asynchronous or in-memory snapshots), to reduce $R$ (hot spares, persistent processes, fast collective re-initialization), or to make failures local (redundancy that lets the job continue on survivors, as in Oobleck and ReCycle). The per-device rate is an extrapolation: correlated failures (a switch, a power domain, shared storage) violate independence, and Kokolis et al. fit their own failure model to eleven months of data from two clusters rather than assuming it.
 
@@ -643,13 +761,13 @@ for C, M in ((60, 3 * 3600), (10, 3 * 3600), (60, 12 * 3600)):
 
 These questions follow the conventions of Chapter 1's question section. Questions about running large training jobs test operational judgment: measuring efficiency honestly, surviving failures, and making decisions from small-scale experiments.
 
-**Q1 (math). "Your 7B model trains at 3,000 tokens per second per GPU on H100s. What is the MFU, and what would you report alongside it?"** Model FLOPs utilization is the model's useful FLOPs per second divided by the hardware's peak: $\mathrm{MFU}=\text{tokens/s}\times6N/\text{peak}$ (adding the attention term $6Ln_{\text{ctx}}d$ per token for long contexts; Chapter 16, Q2). With $N=6.7\times10^9$, $3{,}000\times6\times6.7\times10^9=1.2\times10^{14}$ FLOP/s, which against a dense bfloat16 peak of about $989$ TFLOP/s is about 12%, low for a 7B model, where 35–50% is achievable. MFU deliberately excludes recomputation from activation checkpointing; hardware FLOPs utilization (HFU) includes it, so a run with full recomputation can have HFU about a third higher than its MFU. Report the peak used (dense, not sparse, and at the actual clock), the sequence length, whether attention FLOPs are counted, and tokens per second per GPU, since MFU numbers in the literature are often not comparable for these reasons.
+**Q1 (math). "Your 6.7B model trains at 3,000 tokens per second per GPU on H100s. What is the MFU, and what would you report alongside it?"** Model FLOPs utilization is the model's useful FLOPs per second divided by the hardware's peak: $\mathrm{MFU}=\text{tokens/s}\times6N/\text{peak}$ (adding the attention term $6Ln_{\text{ctx}}d$ per token for long contexts; Chapter 16, Q2). With $N=6.7\times10^9$, $3{,}000\times6\times6.7\times10^9=1.2\times10^{14}$ FLOP/s, which against a dense bfloat16 peak of about $989$ TFLOP/s is about 12.2% under this model count. MFU deliberately excludes recomputation from activation checkpointing; hardware FLOPs utilization (HFU) includes it, so a run with full recomputation can have HFU about a third higher than its MFU. Report the peak used (dense, not sparse, and at the actual clock), the sequence length, whether attention FLOPs are counted, and tokens per second per GPU, since MFU numbers in the literature are often not comparable for these reasons.
 
 **Q2 (stats). "How often do failures occur in a 16,000-GPU training job, and what does that imply?"** If each GPU-server component fails independently with a mean time between failures of, say, $50{,}000$ hours per GPU (including memory, links, and host issues), a job on $16{,}384$ GPUs sees a failure about every $50{,}000/16{,}384\approx3$ hours. Meta reported 419 unexpected interruptions during a 54-day period of Llama 3 405B pre-training on 16,384 H100s, about one every three hours, with GPU and HBM faults the largest categories (Llama 3 report, 2024). The implications: checkpointing must be fast and frequent (Q3), restarts must be automated, including detecting the failed node and replacing it with a spare; failures that do not crash the job, such as silent data corruption producing wrong numbers or a slow node, must be detected by monitoring (loss and gradient-norm anomalies, per-rank step-time distributions); and effective training time, not just MFU, must be tracked, since a job with high MFU but frequent long restarts trains slowly.
 
-**Q3 (math). "What is the optimal checkpoint interval?"** If writing a checkpoint costs $C$ seconds of lost training and failures arrive as a Poisson process with mean time between failures $M$, the expected waste per unit time is about $C/\tau$ for checkpointing every $\tau$ seconds plus $\tau/(2M)$ for the average work lost per failure (half an interval). Minimizing $C/\tau+\tau/(2M)$ gives $\tau^\ast=\sqrt{2CM}$, the Young–Daly approximation, with waste fraction about $\sqrt{2C/M}$. With $C=60$ s and $M=3$ hours, $\tau^\ast\approx19$ minutes and the waste is about 10%; making checkpoints asynchronous, so that $C$ is the time to copy state to host memory, a few seconds, rather than to persistent storage, reduces both, to an interval of about 5 minutes and a waste near 3% for $C=5$ s. Restart time (rescheduling, loading, warming up the data pipeline) adds to the cost of each failure and should be included in the lost work.
+**Q3 (math). "What is the optimal checkpoint interval?"** If writing a checkpoint costs $C$ seconds of lost training and failures arrive as a Poisson process with mean time between failures $M$, the expected waste per unit time is about $C/\tau$ for checkpointing every $\tau$ seconds plus $\tau/(2M)$ for the average work lost per failure (half an interval). Minimizing $C/\tau+\tau/(2M)$ gives $\tau^\ast=\sqrt{2CM}$, the Young–Daly approximation, with waste fraction about $\sqrt{2C/M}$. With $C=60$ s and $M=3$ hours, the interval is about 19 minutes and the modeled waste is about 10.5%. If asynchronous writing gives an effective blocking cost of 5 s, the same model gives about 5.5 minutes and 3.0% waste. These estimates assume each snapshot becomes recoverable before the next and background writes add negligible cost after staging. Restart time (rescheduling, loading, warming up the data pipeline) adds to the cost of each failure and should be included in the lost work.
 
-**Q4 (depth). "What must be true of the data pipeline for a resumed run to be equivalent to an uninterrupted one?"** The data order must be a deterministic function of a seed and the step number, so that after restarting from a checkpoint the job continues exactly where it left off, without repeating or skipping data; the data loader's state (positions in shards, shuffle buffers, random generators of every worker) must be checkpointed with the model, or derived from the step. Tokens should be counted exactly, since the learning-rate schedule and reported token budgets depend on it. Changing the number of data-parallel ranks on restart (elastic training) must re-partition the stream without overlaps. Mixtures of data sources must be sampled with fixed proportions per step, not by exhausting sources in order. Nondeterministic kernels (Chapter 6, Q4) make bitwise equivalence impossible anyway, but the data sequence should be reproducible, both for debugging loss spikes (which batch caused it?) and for skipping bad batches deliberately.
+**Q4 (depth). "What must be true of the data pipeline for a resumed run to be equivalent to an uninterrupted one?"** The data order must be a deterministic function of a seed and the step number, so that after restarting from a checkpoint the job continues exactly where it left off, without repeating or skipping data; the data loader's state (positions in shards, shuffle buffers, random generators of every worker) must be checkpointed with the model, or derived from the step. Tokens should be counted exactly, since the learning-rate schedule and reported token budgets depend on it. Changing the number of data-parallel ranks on restart (elastic training) must re-partition the stream without overlaps. Mixtures of data sources must be sampled with fixed proportions per step, not by exhausting sources in order. The data sequence should be reproducible for diagnosis. Bitwise replay also requires deterministic kernels, a compatible operation order and the matching numerical configuration.
 
 **Q5 (depth). "Your pre-training loss spikes and does not recover. What is the standard procedure?"** The PaLM report (Chowdhery et al., 2022) described restarting from a checkpoint about 100 steps before the spike and skipping roughly 200 to 500 data batches, which avoided the spike in their runs; they attributed spikes to particular combinations of data batches and model state rather than to bad data alone, since the same batches did not cause spikes at other points. Before rolling back, check the gradient norms per layer, the update-to-weight ratios, attention-logit magnitudes, and the output log-partition (Chapter 5, Q6), which indicate whether a known instability mechanism is responsible. If spikes recur, change the recipe: lower the learning rate, add QK-norm or z-loss, lower Adam's $\beta_2$, or increase $\epsilon$. Record every intervention, since the published logs of large runs (OPT's logbook, for example) show that undocumented interventions make results hard to interpret.
 
@@ -728,7 +846,7 @@ $$
 
 **Fundamentals.** A run processes 4,800 tokens in 3 seconds. What is its throughput and what quantity must be stated when measuring on several workers?
 
-**Follow-up.** A baseline processes 100 batches in 50 seconds. A new run processes the same 100 batches in 45 seconds but used with a higher batch size containing 20% padding. What comparison establishes useful throughput?
+**Follow-up.** A baseline processes 100 batches in 50 seconds. A new run processes the same 100 batches in 45 seconds with a larger batch that contains 20% padding. What comparison establishes useful throughput?
 
 ### Worked solutions
 

@@ -1,41 +1,74 @@
 # Binary search, sorting, selection, and intervals
 
-Order is the most powerful structure an algorithm can exploit. A sorted array can be searched in logarithmic time; a monotone predicate over an answer space can be inverted by the same search; sorting a set of intervals makes overlapping ones adjacent; sorting turns many pair problems into two-pointer scans. This chapter treats binary search as a reasoning discipline built on an invariant (rather than as code to memorize, which is where its notorious off-by-one bugs come from), extends it to rotated arrays, peaks and "binary search on the answer", develops the sorting algorithms with their invariants, costs and stability, proves the comparison lower bound and shows how counting and radix sort escape it, treats selection by quickselect and its deterministic variant, and applies sorting to interval problems and sweep lines.
+In a sorted list, locating a value, finding its first occurrence, and deciding where to insert it are different questions. On a list with repeated values, those questions can give different positions. Start by naming the boundary the answer must satisfy, then describe which positions are still possible after each comparison.
+
+Sorting and selection make different promises too. If you only need the third-largest value, you may be able to leave most of the list unordered. For intervals, the meaning of an endpoint can determine whether two jobs overlap.
 
 ## Binary search as an invariant
 
-Binary search finds a boundary in a sequence that is **monotone** with respect to a predicate: a sequence of positions where a predicate is false, followed by positions where it is true (or the reverse). In a sorted array, the predicate "`a[i] >= x`" is false for a prefix and true for the rest, and the first true position is where `x` is or would be inserted. Every binary search problem in this chapter is an instance of: **find the first position where a monotone predicate becomes true**.
+Suppose an array has $n$ positions and a predicate is false for some initial positions and then true for the rest. In a sorted array, the predicate `a[i] >= x` has this shape. It might be false everywhere. Define the answer $b$ as the index of the first true position, or $n$ when there is no such position. The valid probes are $0$ through $n-1$, while the possible answers are $0$ through $n$.
 
-The search keeps an interval that is guaranteed to contain the answer, and halves it by testing the predicate at the middle. With the **half-open convention** used throughout this book, the answer lies in $[\text{lo},\text{hi}]$, where `hi` may equal `n` to mean "no position satisfies the predicate":
+Keep two endpoints such that $\mathrm{lo}\le b\le\mathrm{hi}$. The candidate answer interval is inclusive. The code only probes the half-open interval $[\mathrm{lo},\mathrm{hi})$ because the right endpoint might be the sentinel $n$. Initially `lo = 0` and `hi = n`. With a more general subrange $[L,H)$, the same invariant holds with $H$ serving as its sentinel.
 
 ```python
 # fragment
 def first_true(lo, hi, pred):
-    """Smallest i in [lo, hi) with pred(i) true, or hi if none; pred must be monotone (F...F T...T)."""
+    """Return the first true index in [lo, hi), or the original hi."""
     while lo < hi:
-        mid = (lo + hi) // 2
+        mid = lo + (hi - lo) // 2
         if pred(mid):
-            hi = mid          # mid may be the answer; keep it
+            hi = mid
         else:
-            lo = mid + 1      # mid is not the answer; discard it
+            lo = mid + 1
     return lo
 ```
 
-The invariant is: every position below `lo` has a false predicate, and the answer is at most `hi` (every position from `hi` on, within range, has a true predicate). Each case of the update preserves it: if `pred(mid)` is true, the first true position is at most `mid`; if false, it is at least `mid + 1`. Termination: `mid` satisfies `lo <= mid < hi`, so either update strictly shrinks `hi - lo`. At the end, `lo == hi` is the answer. Chapter 108 gave this proof in detail.
+If `pred(mid)` is true, the first true index is at most `mid`. We shrink the upper endpoint to `mid` and keep it as a possible answer. If the predicate is false, every index at or before `mid` is false, so we raise the lower endpoint to `mid + 1`. Each probe satisfies `lo <= mid < hi`. Thus either update shrinks the integer difference `hi - lo`. Once it is zero, the invariant says the single remaining candidate is $b$. With an empty range the loop never runs and returns the original sentinel.
 
-The two classic bugs are both violations of this reasoning. Writing `lo = mid` (instead of `mid + 1`) when the predicate is false can loop forever when `hi == lo + 1`, because `mid == lo`. Writing `hi = mid - 1` when the predicate is true can discard the answer. A **closed-interval convention** (`lo, hi = 0, n - 1`, loop `while lo <= hi`, updates `lo = mid + 1` and `hi = mid - 1`, with the answer tracked separately) is equally valid when used consistently; mixing conventions is what causes bugs. Choose one and derive the updates from its invariant every time.
+For a range with $n$ probe positions, the difference between endpoints starts at $n$. If it is $d>0$ just before a probe, the true branch leaves difference $\lfloor d/2\rfloor$, and the false branch leaves $d-\lfloor d/2\rfloor-1\le\lfloor d/2\rfloor$. After $k$ probes it is at most $\lfloor n/2^k\rfloor$. Taking $k$ so that $2^k>n$ gives at most $\lceil\log_2(n+1)\rceil$ probes, including zero when $n=0$.
 
-**Why logarithmic.** The interval length at least halves each iteration, so after $k$ iterations it is at most $n/2^k$, and the loop ends after $\lceil\log_2(n+1)\rceil$ iterations.
+In a sorted array the **lower bound** of $x$ is the first index with value at least $x$. The **upper bound** is the first index with value strictly greater than $x$. If the lower bound is smaller than the upper bound, the matching values start at the lower bound and end one before the upper bound. Their difference is the count, including zero when the value is absent. Python provides the two searches as `bisect_left` and `bisect_right`.
 
-**Lower bound, upper bound, first and last occurrence.** The lower bound of `x` is `first_true(0, n, lambda i: a[i] >= x)` (Python's `bisect_left`); the upper bound is `first_true(0, n, lambda i: a[i] > x)` (`bisect_right`). The first occurrence of `x` is the lower bound if `a[lb] == x`; the last occurrence is the upper bound minus one, if that position holds `x`; the count of `x` is their difference. "Search insert position" is the lower bound. "Find the largest element at most `x`" is the upper bound minus one. Expressing everything through `first_true` with the right predicate avoids writing a new loop for each variant.
+**Quick exercise.** In `[1, 2, 2, 2, 7]`, find the number of copies of `2` and locate where to insert `9`.
 
-**Midpoint overflow.** In languages with fixed-width integers, `(lo + hi) / 2` can overflow when `lo + hi` exceeds the maximum integer; `lo + (hi - lo) / 2` avoids it. Python's integers do not overflow, but the safe form costs nothing and shows awareness.
+**Solution.** The first true position for `a[i] >= 2` is index 1. The first true position for `a[i] > 2` is index 4. Every index from 1 through 3 has value 2, so the count is $4-1=3$. For `a[i] >= 9` there are no true positions, and the sentinel 5 is the insertion position after the last item. When looking up a value from a returned index, first check whether the index is inside the array.
+
+The two endpoint updates follow directly from the invariant. Replacing `lo = mid + 1` with `lo = mid` can leave a one-position search unchanged. Replacing `hi = mid` with `hi = mid - 1` can lose the answer when it is exactly `mid`. Other interval conventions work when the corresponding invariant and updates agree. The midpoint expression in the code also avoids adding two potentially large endpoints in a fixed-width language when the indices are nonnegative.
+
+### The recursive form of ordinary binary search
+
+Use the half-open interval $[l,r)$. If it is empty, the target is missing. Otherwise inspect the midpoint. If its value is smaller than the target, recurse on $[m+1,r)$, because the midpoint and all earlier values can be discarded. If its value is larger, recurse on $[l,m)$. Each interval is strictly smaller than its predecessor. This form uses $O(\log n)$ stack frames, whereas the loop uses constant auxiliary space.
+
+```python
+def binary_search_recursive(values, target):
+    def search(left, right):
+        if left == right:
+            return -1
+        mid = (left + right) // 2
+        if values[mid] == target:
+            return mid
+        if values[mid] < target:
+            return search(mid + 1, right)
+        return search(left, mid)
+
+    return search(0, len(values))
+
+assert binary_search_recursive([], 5) == -1
+assert binary_search_recursive([1, 3, 5], 5) == 2
+assert binary_search_recursive([1, 3, 5], 4) == -1
+```
+
+### When equal neighbors hide the peak
+
+A search for the first index at which $a_i\ge a_{i+1}$ works for a sequence that rises strictly before its maximum and then falls, with a possible plateau only at the maximum. With weak monotonicity on either side, the search can stop too early. In $(1,1,2,2,1)$ the first pair stays flat even though the value rises later. The flags for adjacent non-increase are true, false, true, true, so there is no single transition for binary search.
+
+Without a stronger input promise, finding the maximum can require a full scan. An array containing zeros except for a single one is weakly unimodal regardless of where the one appears. On the all-zero array a deterministic algorithm must inspect every position, because an unseen position could hold that one. If the task explicitly rules out nonmaximum plateaus, state the stronger promise and prove the adjacent comparison eliminates one side.
 
 ### Rotated sorted arrays
 
-A sorted array rotated at an unknown pivot (for example `[4, 5, 6, 7, 0, 1, 2]`) consists of two sorted runs. **Finding the minimum**: the predicate "`a[i] <= a[n - 1]`" is false on the first run and true on the second (every element of the second run is at most the last element, every element of the first run is larger), so the minimum is `first_true(0, n, lambda i: a[i] <= a[-1])`. **Searching for a target**: at each step, one half of `[lo, mid]` and `[mid, hi]` is sorted (determined by comparing `a[lo]` with `a[mid]`); if the target lies within the sorted half's range, search there, otherwise in the other half. With **duplicates**, `a[lo] == a[mid] == a[hi]` gives no information about which half is sorted (`[1, 1, 1, 0, 1]` versus `[1, 0, 1, 1, 1]`), and the only safe step is to shrink by one, which degrades the worst case to $O(n)$. This is a classic follow-up: the lower bound for searching a rotated array with duplicates is $\Omega(n)$, since an array of all ones except one zero can hide the zero anywhere.
+A sorted array rotated at an unknown pivot (for example `[4, 5, 6, 7, 0, 1, 2]`) consists of two sorted runs. **Finding the minimum with distinct values in a nonempty array.** The predicate "`a[i] <= a[n - 1]`" is false on the first run and true on the second (every element of the second run is at most the last element, every element of the first run is larger), so the minimum is `first_true(0, n, lambda i: a[i] <= a[-1])`. **Searching for a target**: at each step, one half of `[lo, mid]` and `[mid, hi]` is sorted (determined by comparing `a[lo]` with `a[mid]`); if the target lies within the sorted half's range, search there, otherwise in the other half. With **duplicates**, `a[lo] == a[mid] == a[hi]` gives no information about which half is sorted (`[1, 1, 1, 0, 1]` versus `[1, 0, 1, 1, 1]`), and the only safe step is to shrink by one, which degrades the worst case to $O(n)$. This is a classic follow-up: the lower bound for searching a rotated array with duplicates is $\Omega(n)$, since an array of all ones except one zero can hide the zero anywhere.
 
-**A peak element** (strictly greater than its neighbours, with out-of-range neighbours treated as $-\infty$) is found in $O(\log n)$ even though the array is not sorted: if `a[mid] < a[mid + 1]`, a peak exists to the right of `mid` (the values rise from `mid`, and either keep rising to the end, which is then a peak, or fall at some point, which is a peak); otherwise a peak exists at or left of `mid`. The predicate "`a[i] > a[i + 1]`" is not monotone, but the argument guarantees that the interval always contains a peak, which is all the invariant needs.
+**A peak element.** In a nonempty array with unequal adjacent elements, a strict peak is greater than its neighbours, with out-of-range neighbours treated as $-\infty$. A strict peak can be found in $O(\log n)$ even though the array is not sorted: if `a[mid] < a[mid + 1]`, a peak exists to the right of `mid` (the values rise from `mid`, and either keep rising to the end, which is then a peak, or fall at some point, which is a peak); otherwise a peak exists at or left of `mid`. The predicate "`a[i] > a[i + 1]`" is not monotone, but the argument guarantees that the interval always contains a peak, which is all the invariant needs.
 
 **A sorted matrix.** If each row is sorted and each row's first element exceeds the previous row's last, the matrix is a sorted array of length $mn$ viewed in row-major order: index $k$ maps to `(k // n, k % n)`, and binary search runs in $O(\log mn)$. If rows and columns are sorted independently, start at the top-right corner: if the value is too large, discard its column (everything below in that column is larger); if too small, discard its row; $O(m+n)$. Counting elements at most $x$ in such a matrix uses the same staircase walk, which enables "the $k$-th smallest element in a sorted matrix" by binary search on the value.
 
@@ -58,6 +91,114 @@ Many optimization problems have the form: find the smallest value $v$ such that 
 The recognition clue for binary search on the answer: "minimize the maximum" or "maximize the minimum", a numeric answer in a bounded range, and a condition that is easy to check for a given candidate but hard to optimize directly.
 
 **The median of two sorted arrays** in $O(\log\min(m,n))$ is a well-known hard problem of this family: binary search the number $i$ of elements taken from the shorter array into the left half of the merged order (with $j=\lfloor(m+n+1)/2\rfloor-i$ from the other), such that `A[i-1] <= B[j]` and `B[j-1] <= A[i]`; the median is then read from the four boundary elements, with $\pm\infty$ for out-of-range indices.
+
+### Two binary searches with different answers
+
+A rectangular matrix whose row-major sequence is sorted can be searched without constructing that sequence. If there are $c$ columns, index $i$ in the imagined sequence maps to row $i\mathbin{//}c$ and column $i\bmod c$. This works when each row is sorted and the last value of a row is at most the first of the next. Sorting rows and columns independently does not guarantee that condition. For instance, rows $(1,4)$ and $(2,5)$ are sorted in both directions but flatten to $(1,4,2,5)$. Use the staircase method below for that weaker contract.
+
+To compute the floor of a nonnegative integer's square root, find the largest $m$ such that $m^2\le n$. Every integer between zero and a feasible $m$ is feasible. Start with zero as a known feasible left boundary and $n+1$ as an infeasible right boundary, then cut the interval at its midpoint. Testing $m\le n\mathbin{//}m$ for positive $m$ avoids overflow in a fixed-width multiplication. Here the loop never tests zero, because it stops when the boundaries are adjacent.
+
+```python
+def search_flattened(matrix, target):
+    if not matrix or not matrix[0]:
+        return False
+    rows, cols = len(matrix), len(matrix[0])
+    left, right = 0, rows * cols
+    while left < right:
+        middle = (left + right) // 2
+        row, col = divmod(middle, cols)
+        value = matrix[row][col]
+        if value == target:
+            return True
+        if value < target:
+            left = middle + 1
+        else:
+            right = middle
+    return False
+
+def floor_square_root(n):
+    if n < 0:
+        raise ValueError("the radicand must be nonnegative")
+    left, right = 0, n + 1
+    while right - left > 1:
+        middle = (left + right) // 2
+        if middle <= n // middle:
+            left = middle
+        else:
+            right = middle
+    return left
+
+assert search_flattened([[1, 3, 5], [6, 8, 10]], 6)
+assert not search_flattened([[1, 3, 5], [6, 8, 10]], 7)
+assert not search_flattened([], 1)
+import math
+for value in (*range(100), 10**30 - 1, 10**30, 10**30 + 1):
+    assert floor_square_root(value) == math.isqrt(value)
+```
+
+The matrix search uses $O(\log(rc))$ comparisons for $r$ rows and $c$ columns. The square-root search takes $O(\log(n+1))$ steps for positive $n$. In an arbitrary-precision language, the arithmetic at each step also depends on the number of bits.
+
+### Search a matrix sorted by rows and columns
+
+**Practice.** An $m$-by-$n$ matrix is nondecreasing left to right and top to bottom. Find whether it contains a target in $O(m+n)$ time.
+
+**Solution.** Start at the top-right cell. If its value is too large, all remaining cells below it in that column are at least as large, so remove that column. If it is too small, all remaining cells to its left in that row are at most as large, so remove that row. If it equals the target, return true. Every step removes one row or column from the remaining rectangle, so the target cannot be discarded and there are at most $m+n-1$ comparisons in a nonempty matrix.
+
+```python
+def contains_sorted_matrix(matrix, target):
+    if not matrix or not matrix[0]:
+        return False
+
+    row, col = 0, len(matrix[0]) - 1
+    while row < len(matrix) and col >= 0:
+        value = matrix[row][col]
+        if value == target:
+            return True
+        if value > target:
+            col -= 1
+        else:
+            row += 1
+    return False
+
+
+sorted_fixture = [[1, 4, 7], [2, 5, 9], [3, 6, 12]]
+assert contains_sorted_matrix(sorted_fixture, 6)
+assert contains_sorted_matrix([[1, 1], [1, 1]], 1)
+assert not contains_sorted_matrix(sorted_fixture, 8)
+assert not contains_sorted_matrix([], 1)
+```
+
+The example is rectangular. If rows can have different lengths, the remaining candidates no longer form the rectangle the argument uses.
+
+### Search a matrix whose rows and columns are sorted
+
+Consider rows $[1,4,7]$, $[2,5,9]$ and $[3,6,12]$. Each row and each column is nondecreasing. Reading rows end to end gives a 7 followed by a 2. That order is unsuitable for a single binary search over the flattened positions.
+
+Begin at the top-right cell. At any step, the remaining candidates are the rows at or below your current row and the columns at or left of your current column. If the current cell is too large, all remaining cells below it in that column are at least as large. Move left and discard the column. If the current cell is too small, the rest of that row in the remaining rectangle is at most that value. Move down and discard the row.
+
+For target 6, the comparisons visit 7, then 4, then 5, then 6. With $m$ rows and $n$ columns, every unsuccessful comparison removes one row or column, so there are at most $m+n-1$ comparisons on a nonempty matrix. The method uses constant extra space and permits duplicate values. The code assumes a rectangular matrix with the stated ordering.
+
+```python
+def staircase_position(matrix, target):
+    if not matrix or not matrix[0]:
+        return None
+    row, col = 0, len(matrix[0]) - 1
+    while row < len(matrix) and col >= 0:
+        value = matrix[row][col]
+        if value == target:
+            return row, col
+        if value > target:
+            col -= 1
+        else:
+            row += 1
+    return None
+
+matrix_example = [[1, 4, 7], [2, 5, 9], [3, 6, 12]]
+assert staircase_position(matrix_example, 6) == (2, 1)
+assert staircase_position(matrix_example, 8) is None
+assert staircase_position([[2, 2]], 2) == (0, 1)
+assert staircase_position([], 6) is None
+```
 
 ## Sorting algorithms
 
@@ -94,6 +235,27 @@ Sorting arranges elements in non-decreasing order of a key. Two properties matte
 **Python's sort** is Timsort (Chapter 106): adaptive, stable, $O(n)$ on sorted input. In interviews, use the built-in sort unless asked to implement one; say so, and know its complexity and stability.
 
 **Custom orders.** Some problems need a comparison that is not a simple key. *Largest number formed by concatenating numbers*: order strings $a$ before $b$ if $a+b>b+a$; this relation is a total order on strings of digits (it is transitive, which can be proved by viewing $a+b>b+a$ as comparing $a/(10^{|a|}-1)$ with $b/(10^{|b|}-1)$), and `functools.cmp_to_key` adapts it for `sorted`. A comparator that is not a consistent total order (not transitive) makes sorting results undefined.
+
+### An independent check for bubble sort
+
+After one left-to-right pass of adjacent swaps, the largest remaining value is at the right boundary. To see it, follow that value from the first time a comparison reaches it. Every subsequent comparison in that pass moves it right or leaves an equal largest value in its place. The next pass can ignore the final position. A pass with no swaps certifies that every adjacent pair in the active range is ordered.
+
+```python
+def bubble_sort_example(values):
+    result = list(values)
+    for stop in range(len(result) - 1, 0, -1):
+        swapped = False
+        for i in range(stop):
+            if result[i] > result[i + 1]:
+                result[i], result[i + 1] = result[i + 1], result[i]
+                swapped = True
+        if not swapped:
+            break
+    return result
+
+for values in ([], [4], [2, 2, 1], [-1, 0, 3], [3, 2, 1]):
+    assert bubble_sort_example(values) == sorted(values)
+```
 
 ## Selection
 

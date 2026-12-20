@@ -1,8 +1,8 @@
 # Privacy, security, safety, and governance
 
-Machine-learning systems hold sensitive data, embody valuable models, make consequential decisions, and, in the case of generative models, can produce harmful content or take harmful actions. They therefore need the protections of any critical software system plus protections specific to learning: data that can be memorized and extracted, training sets that can be poisoned, models that can be stolen through their outputs, decisions that can discriminate, and generative capabilities that can be misused. Interviewers at companies that deploy large models increasingly ask candidates to design these protections as systems: a deletion pipeline that honours a user's erasure request across every derived artifact, a safeguards platform that enforces usage policies on a model API at scale, a training pipeline resistant to poisoning, an inference service whose behaviour can be observed and audited.
+A person asks a service to delete their data. Removing the primary database row is one part of the task. The data may also live in feature tables, caches, indexes, backups and training snapshots. The engineer needs to know where the record travelled and what happens if an old backup is restored.
 
-This chapter treats privacy, security, safety and governance as engineering problems. It begins with threat modelling for machine-learning systems, then covers privacy (minimization, consent, retention, deletion and unlearning, anonymization and its limits, differential privacy, regulation), security (protecting weights and infrastructure, poisoning and backdoors, adversarial examples, model extraction, membership inference, supply chains), safety for generative AI (layered safeguards, classifiers and their operating points, enforcement, red-teaming, incident response, behavioural observability), and governance (documentation, risk assessment, oversight, accountability). Worked designs of a safeguards platform and a deletion pipeline and a laboratory close the chapter. Chapter 57 develops the theory of differential privacy and robustness, Chapter 59 fairness and interpretability, Chapter 81 abuse detection, and Chapters 88 and 92 prompt injection.
+This chapter starts with those system boundaries. It follows data and decisions through the platform, then considers how to test the safeguards and keep a record of what happened.
 
 ## Threat modelling
 
@@ -68,6 +68,36 @@ for r97a_w in (1, 7, 30):
 ```
 
 The formula and the simulation agree. One deletion costs a full run without sharding, 0.10 of one with ten shards, 0.055 with ten slices per shard, and 0.011 with fifty shards of ten slices. Batches erode the advantage, because 100 deletions touch most shards: the 50-shard design retrains 0.611 of a full run per batch of 100 (simulated 0.612). At 20 deletions a day, daily batches cost 0.193 full runs per day, weekly batches 0.102 and monthly batches 0.032, with mean waits of 0.5, 3.5 and 15 days.
+
+### Verify deletion across a restore
+
+Consider a test dataset with three records. A backup taken at event offset 100 contains the records for Ana and Ben. At offset 105, Ana's deletion is recorded. At offset 108, a new record for Cara is added. A restore from the backup alone would recreate Ana and lose Cara. A restore that replays additions but skips deletion events would produce all three records.
+
+Keep the deletion event in a durable log governed by its own retention policy. Restore the backup in isolation and replay events after its offset, including deletions, until the restore reaches the required current position. Only then make the restored view available to serving jobs. Apply the same rule to derived indexes and feature stores. For instance, an index built from the backup must be reconciled or rebuilt against the restored live view before traffic is switched to it.
+
+```python
+backup = {"Ana": "row-a", "Ben": "row-b"}
+events = [(105, "delete", "Ana", None), (108, "upsert", "Cara", "row-c")]
+
+def restore_rows(snapshot, snapshot_offset, history):
+    rows = snapshot.copy()
+    for offset, kind, person, value in history:
+        if offset <= snapshot_offset:
+            continue
+        if kind == "delete":
+            rows.pop(person, None)
+        elif kind == "upsert":
+            rows[person] = value
+        else:
+            raise ValueError(f"unknown event kind: {kind}")
+    return rows
+
+restored = restore_rows(backup, 100, events)
+assert restored == {"Ben": "row-b", "Cara": "row-c"}
+assert restore_rows(restored, 100, events) == restored
+```
+
+The example checks ordered replay of source records and the visible state. Assess any remaining influence on trained models using the platform's stated retraining or unlearning requirement. An actual restore test should also include a stale derived index and verify that it cannot be put back into service before reconciliation.
 
 ## User-level privacy in a data system
 
@@ -238,6 +268,12 @@ The research record is read at the level of abstracts. On unlearning, SISA (Bour
 *Requirement.* When a user deletes their account, all their personal data must be removed from production systems within a defined period, and future models must not be trained on it.
 
 *Design.* A deletion service receives the request, records it durably, and publishes a deletion event. Each system that stores personal data subscribes and deletes or anonymizes the user's records: primary databases, feature stores (online and offline), event logs and data lake tables (through table-format deletes or rewrites of affected partitions), search and vector indexes (tombstones then compaction), caches, recommendation candidate lists and embeddings (user embeddings removed; item embeddings that are aggregates over many users need not be), analytics aggregates where the user is identifiable, and backups (which expire on schedule, with restored backups replaying deletions). The **lineage graph** identifies derived datasets containing the user's records; training datasets built after the deletion exclude them, and a **deletion ledger** is checked by dataset builders. Models already trained are handled by policy: periodic retraining on current data removes the influence within a bounded time; for models where individual influence must be removed sooner, SISA-style sharding or retraining is used; and models trained with differential privacy or without personal data limit the issue. Each system reports completion; a reconciliation job verifies that no records for deleted users remain, and audits sample-check the pipeline.
+
+### A deletion test that includes a restored backup
+
+A synthetic account contributed events to the raw log, a daily feature table and a search index. After its deletion request is processed, a team restores an older snapshot to recover from an unrelated storage failure. Before the recovered service accepts traffic, apply the current deletion records to the restored data. Verify that a feature refresh and an index rebuild cannot bring the account back. Keep the fixture small enough to trace one account identifier through each copy and derived artifact.
+
+The deletion ledger should expose the minimum information needed to suppress reappearance and demonstrate the operation completed. Access to it and its retention belong in the design. Separately decide how models that trained on the deleted data are handled under the product's deletion policy. Invalidating search results fixes one serving path, while a claim about a trained model requires evidence about how that model was updated or rebuilt.
 
 ## Implementation laboratory
 

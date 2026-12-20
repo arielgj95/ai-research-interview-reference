@@ -1,8 +1,8 @@
 # Implementation laboratory: building and testing models from scratch
 
-Research and engineering interviews often end with "implement it": a softmax cross-entropy with its gradient, a LayerNorm backward pass, multi-head attention with a causal mask and a KV cache, a convolution, an LSTM, a decision tree, k-means, generalized advantage estimation, or the PPO loss. The difficulty is rarely the formula. It is getting shapes, numerical stability, masking, and gradients right under time pressure, and knowing how to show that the result is correct. This chapter builds those components from NumPy, derives every backward pass it implements, and tests each one against an independent oracle: finite differences, PyTorch's autograd in double precision, scikit-learn, or a mathematical identity that must hold exactly.
+An interviewer gives you logits and labels and asks for cross-entropy and its gradient. The formula fits on one line. The implementation also has to keep probabilities finite, ignore padded tokens, and reduce over the examples that contributed to the loss. Start with a hand-computable batch and write down what each input and output represents. Then compare a little randomized case with a trusted implementation and check the boundaries where the two could disagree.
 
-Earlier chapters contain smaller laboratories on several of these pieces: scalar automatic differentiation (Chapter 2), Adam from scratch (Chapter 5), a two-layer manual backward pass and BatchNorm (Chapter 13), im2col convolution in PyTorch (Chapter 14), RNN and LSTM cells (Chapter 15), single-head attention backward (Chapter 16), the PPO objective (Chapter 29), reward models and shaped rewards (Chapter 35), DPO and GRPO (Chapter 36), segment sums and associative scans in three frameworks (Chapter 47), the volume renderer (Chapter 51), and CTC (Chapter 52); the implementation-round chapters of the system-design book add RMSNorm backward, packing masks, weight EMA, gradient accumulation, classifier-free guidance and a GAN loop (Chapters 148–150), and the rounding-error analysis of the stable primitives below is in Chapter 6. This chapter does not repeat them. It assembles one consistent layer library with explicit backward passes, extends it to a full pre-norm Transformer block, convolution with a NumPy backward pass, max pooling with ties, LSTM backpropagation through time, classical algorithms, and the loss toolkit of RL fine-tuning, and it states the testing discipline that makes such code trustworthy. The code blocks run in sequence, each building on the previous ones, and the whole chapter runs on a CPU in about 7 seconds.
+The examples here run in order. They start with numerical primitives, then use an explicit layer library to build a Transformer block, convolution, pooling and recurrence. Later labs implement small classical models and reinforcement-learning losses. Use the reference checks when changing the shape or the reduction. A forward result can agree while the backward pass still assigns a gradient to an input the loss should ignore.
 
 ## How to approach an implementation question
 
@@ -121,7 +121,7 @@ $$
 \log\sum_je^{z_j}=m+\log\sum_je^{z_j-m},
 $$
 
-an identity, since $e^{z_j}=e^me^{z_j-m}$. Now every exponent is at most 0, the largest term is exactly 1, and the sum lies in $[1,V]$, so neither overflow nor $\log0$ can occur. The log-softmax is $z_j-\mathrm{LSE}(z)$, and the softmax is $e^{z_j-m}/\sum_ke^{z_k-m}$. Computing $\log(\mathrm{softmax}(z))$ in two steps is dangerous because a softmax probability can underflow to 0, giving $-\infty$, even when the log-probability itself is a modest number such as $-1000$.
+an identity, since $e^{z_j}=e^me^{z_j-m}$. Now every exponent is at most 0, the largest term is exactly 1, and the sum lies in $[1,V]$, so neither overflow nor $\log0$ can occur. For log-softmax, subtract $m$ first and keep the result in that coordinate system: $\operatorname{logsoftmax}(z)_j=(z_j-m)-\log\sum_k e^{z_k-m}$. Forming the full log-sum-exp and then subtracting it from a very large $z_j$ can lose the small logarithm to rounding. Two equal logits of $10^{16}$ in float64 should each yield $-\log2$, even though $10^{16}+\log2$ rounds back to $10^{16}$. Computing the probability and then taking its logarithm also loses very small probabilities to underflow.
 
 **Softmax cross-entropy and its gradient.** For one example with label $y$, $\ell=-z_y+\mathrm{LSE}(z)$. Since $\partial\thinspace \mathrm{LSE}/\partial z_j=e^{z_j}/\sum_ke^{z_k}=p_j$,
 
@@ -139,13 +139,25 @@ $$
 
 computed with `log1p`. This is the formula behind `binary_cross_entropy_with_logits`. The sigmoid itself is computed as $1/(1+e^{-z})$ for $z\ge0$ and $e^z/(1+e^z)$ for $z<0$, so that no exponential of a large positive number is formed.
 
+### Normalize a vocabulary split across shards
+
+When vocabulary columns are split across devices, a softmax still normalizes across the whole row. Suppose shard $r$ holds the finite logits $z_{rj}$ for its available classes. First compute the maximum of the local maxima, $m=\max_r\max_j z_{rj}$. Then each shard contributes $d_r=\sum_j e^{z_{rj}-m}$ to the global denominator $d=\sum_r d_r$. The maximum reduction aligns the shifts used in the sums. If the target label lies on shard $r^\ast$, the loss is
+$$
+\ell=\log d-(z_{r^\ast y}-m).
+$$
+A shard that has no allowed classes contributes zero to $d$. It does not need to subtract a local maximum of $-\infty$. The entire supervised row must contain an allowed target. If a row is ignored, omit it from the count and give it zero input gradient, even if it has no valid classes. If every row is ignored, the example below defines zero loss and zero gradient; training code still needs to decide whether to skip an optimizer step that might apply weight decay or momentum.
+
+The gradient on each shard for a supervised row is $e^{z_{rj}-m}/d$ on allowed classes, less one on the target column. Divide it by the number of supervised rows for a batch mean. For logits $(1000,999)$ on one shard and $(998)$ on another, target 998 gives loss $2+\log(1+e^{-1}+e^{-2})$. Averaging local softmax probabilities would give a different result. Their denominators refer to different parts of the vocabulary. If each device has positive local mass but storing all logits together is expensive, only the maximum, normalizer and target contribution need to be exchanged for this calculation.
+
 **Least squares: why not the normal equations.** The solution of $\min_w\Vert Aw-b\Vert^2$ satisfies $A^\top Aw=A^\top b$, but forming $A^\top A$ squares the condition number: if $A=U\Sigma V^\top$, then $A^\top A=V\Sigma^2V^\top$ and $\kappa(A^\top A)=\kappa(A)^2$. A backward-stable solver then has relative error of order $\kappa(A)^2\varepsilon$, against $\kappa(A)\varepsilon$ for QR ($A=QR$, solve $Rw=Q^\top b$) or the SVD (Chapter 1). With $\kappa(A)=10^7$ in float64, the normal equations keep about two digits.
 
 ```python
 # B1. Stable primitives.
 def logsumexp(z, axis=-1):
     m = z.max(axis=axis, keepdims=True); return (m + np.log(np.exp(z - m).sum(axis=axis, keepdims=True))).squeeze(axis)
-def log_softmax(z): return z - logsumexp(z)[..., None]
+def log_softmax(z):
+    shifted = z - z.max(axis=-1, keepdims=True)
+    return shifted - np.log(np.exp(shifted).sum(axis=-1, keepdims=True))
 def softmax(z): e = np.exp(z - z.max(-1, keepdims=True)); return e / e.sum(-1, keepdims=True)
 def softmax_ce(z, y):                                     # mean cross-entropy and its gradient p - onehot, divided by batch
     p = softmax(z); n = len(y); loss = -log_softmax(z)[np.arange(n), y].mean()
@@ -164,6 +176,7 @@ print("BCE naive:", naive_bce.round(4).tolist(), "| stable:", bce_with_logits(zz
 print("sigmoid(+-800):", sigmoid(np.array([-800., 800.])).tolist())
 Z = rng.normal(size=(8, 5)); Y = rng.integers(0, 5, 8)
 print(f"softmax-CE gradient check, relative error {grad_check(lambda q: softmax_ce(q, Y)[0], lambda q: softmax_ce(q, Y)[1], Z):.1e}")
+np.testing.assert_allclose(log_softmax(np.array([1e16, 1e16])), -np.log(2.))
 Tz = rng.normal(size=5); tau = 0.7                         # gradient with respect to a temperature: d/dtau of log p_y(z / tau)
 lp = lambda t: log_softmax(Tz / t)[2]; p_ = softmax(Tz / tau)
 print(f"temperature gradient: analytic {-(Tz[2] - p_ @ Tz) / tau ** 2:.6f}, numeric {(lp(tau + 1e-6) - lp(tau - 1e-6)) / 2e-6:.6f}")
@@ -178,6 +191,71 @@ for kappa in (1e2, 1e5, 1e7):
 ```
 
 The naive log-softmax of the logits $(1000,0,-1000)$ returns `nan` and $-\infty$, and for $(-10^4,-10^4+1,-10^4+2)$ every entry is `nan` (all exponentials underflow to 0, and $0/0$ follows); the stable version returns $(0,-1000,-2000)$ and $(-2.408,-1.408,-0.408)$. Naive binary cross-entropy returns $\infty$ at logits $\pm800$, where the correct value is 800, and 30.001 instead of 30.000 at logit 30, where $1-\sigma(30)$ has lost all its digits. The stable formula agrees with PyTorch. The softmax cross-entropy gradient passed the finite-difference check with relative error $7\times10^{-10}$, and the temperature derivative matched to six digits. For least squares, the relative error of the normal equations grew as $\kappa^2\varepsilon$: $10^{-12}$, $7\times10^{-7}$, and $4.5\times10^{-3}$ at condition numbers $10^2$, $10^5$, and $10^7$, while QR and `lstsq` stayed between $10^{-16}$ and $10^{-11}$.
+
+### Laboratory: sharded cross-entropy with masked classes
+
+This local reference simulates the reductions using arrays. A label of `-1` means an ignored row. The three arrays can have different numbers of columns. The implementation uses `-inf` for masked logits and assumes the usable logits are finite. It compares with autograd on the concatenated vocabulary.
+
+```python
+def sharded_cross_entropy(shards, targets):
+    gradients = [np.zeros_like(logits) for logits in shards]
+    kept = targets != -1
+    count = int(kept.sum())
+    if count == 0:
+        return 0., gradients
+
+    widths = [logits.shape[1] for logits in shards]
+    offsets = np.r_[0, np.cumsum(widths)]
+    labels = targets[kept]
+    if np.any((labels < 0) | (labels >= offsets[-1])):
+        raise ValueError("target index outside the vocabulary")
+
+    active = [logits[kept] for logits in shards]
+    maxima = np.maximum.reduce([logits.max(axis=-1) for logits in active])
+    if not np.isfinite(maxima).all():
+        raise ValueError("a supervised row must have a finite maximum")
+
+    shifted = [logits - maxima[:, None] for logits in active]
+    masses = [np.exp(logits) for logits in shifted]
+    denom = sum(mass.sum(axis=-1) for mass in masses)
+    loss = np.log(denom)
+    for index, (local, mass) in enumerate(zip(shifted, masses)):
+        local_grad = mass / denom[:, None]
+        rows = np.flatnonzero((labels >= offsets[index]) & (labels < offsets[index + 1]))
+        cols = labels[rows] - offsets[index]
+        target_scores = local[rows, cols]
+        if not np.isfinite(target_scores).all():
+            raise ValueError("a supervised target is masked")
+        loss[rows] -= target_scores
+        local_grad[rows, cols] -= 1.
+        gradients[index][kept] = local_grad / count
+    return loss.mean(), gradients
+
+shards = [
+    np.array([[1000., 999.], [-np.inf, -np.inf], [-np.inf, -np.inf]]),
+    np.array([[998.], [-np.inf], [1e16]]),
+    np.array([[-np.inf], [-np.inf], [1e16]]),
+]
+targets = np.array([2, -1, 3])
+loss, gradients = sharded_cross_entropy(shards, targets)
+joined = np.concatenate(shards, axis=-1)[targets != -1]
+oracle = torch.tensor(joined, requires_grad=True)
+oracle_loss = F.cross_entropy(oracle, torch.tensor(targets[targets != -1]))
+oracle_loss.backward()
+np.testing.assert_allclose(loss, oracle_loss.item())
+full_grad = np.concatenate(gradients, axis=-1)
+np.testing.assert_allclose(full_grad[targets != -1], oracle.grad.numpy(), atol=1e-14)
+np.testing.assert_array_equal(full_grad[1], np.zeros(4))
+empty_loss, empty_gradients = sharded_cross_entropy(shards, np.full(3, -1))
+assert empty_loss == 0 and not any(np.any(gradient) for gradient in empty_gradients)
+try:
+    sharded_cross_entropy(shards, np.array([3, -1, 3]))
+except ValueError as error:
+    assert str(error) == "a supervised target is masked"
+else:
+    raise AssertionError("a masked target should fail")
+print("Sharded loss and gradients match the joined vocabulary.")
+```
 
 ## A layer library with explicit backward passes
 
@@ -562,7 +640,10 @@ gm = gnb_fit(Xd[trn], yd[trn]); skg = GaussianNB().fit(Xd[trn], yd[trn])
 print(f"Gaussian naive Bayes: max |log-proba diff| vs scikit-learn {np.abs(gnb_log_proba(gm, Xd[tst]) - skg.predict_log_proba(Xd[tst])).max():.1e}, accuracy {(gnb_log_proba(gm, Xd[tst]).argmax(1) == yd[tst]).mean():.3f}")
 def knn_predict(Xtr, ytr, Xq, k):
     d2 = np.maximum((Xq ** 2).sum(1)[:, None] - 2 * Xq @ Xtr.T + (Xtr ** 2).sum(1)[None], 0)   # clamp: rounding can make it negative
-    nb = np.argpartition(d2, k, 1)[:, :k]; return np.array([np.bincount(ytr[r], minlength=10).argmax() for r in nb])
+    if not 1 <= k <= len(Xtr):
+        raise ValueError("k must be between 1 and the number of training rows")
+    neighbors = np.argpartition(d2, k - 1, axis=1)[:, :k]
+    return np.array([np.bincount(ytr[row], minlength=10).argmax() for row in neighbors])
 Xf32 = (Xd[trn] + rng.normal(0, 0.1, Xd[trn].shape) + 3.0).astype(np.float32); sq = (Xf32 ** 2).sum(1)   # shifted, noisy copy in float32
 self_d2 = np.diag(sq[:, None] - 2 * Xf32 @ Xf32.T + sq[None])   # each point's squared distance to itself by the expansion; exact value 0
 print(f"k-NN (k=5): accuracy {(knn_predict(Xd[trn], yd[trn], Xd[tst], 5) == yd[tst]).mean():.3f}, scikit-learn {KNeighborsClassifier(5).fit(Xd[trn], yd[trn]).score(Xd[tst], yd[tst]):.3f}; "
@@ -573,13 +654,17 @@ The from-scratch CART tree of depth 6 reached test accuracy 0.715, against 0.713
 
 ## The loss toolkit of RL fine-tuning
 
-**Token log-probabilities and masks.** A policy's log-probability of a generated sequence is the sum, over response tokens, of the log-softmax at each position gathered at the token that was generated. The logits at position $t$ predict token $t+1$, so the logits and the tokens must be shifted by one before gathering, a common off-by-one bug. Prompt tokens and padding are excluded with a mask, and every mean must be a masked mean. Whether the mean is taken over all tokens of the batch (token-level) or first within each sequence and then over sequences (sequence-level) changes the weighting: token-level means give a long response more total weight, sequence-level means give each response equal weight, so its tokens get less weight each (Chapter 36). In distributed training, the masked token count must be summed across devices before dividing.
+**Token log-probabilities and masks.** A policy's log-probability of a generated sequence is the sum, over response tokens, of the log-softmax at each position gathered at the token that was generated. The logits at position $t$ predict token $t+1$, so the logits and the tokens must be shifted by one before gathering, a common off-by-one bug. Prompt tokens and padding are excluded with a mask, and every mean must be a masked mean. Whether the mean is taken over all tokens of the batch (token-level) or first within each sequence and then over sequences (sequence-level) changes the weighting: token-level means give a long response more total weight, sequence-level means give each response equal weight, so its tokens get less weight each (Chapter 36). For a sequence-level average, leave out any response with zero valid tokens. The helper below returns zero for that row so it can also be used in a batch reduction, but it does not count the row as an observation. If a global batch is entirely empty, skip the optimizer update, including any momentum or weight-decay update. In distributed training, sum the numerator and valid count across devices before dividing, and have all ranks take the same action on an empty global batch.
 
 **Generalized advantage estimation.** With TD residuals $\delta_t=r_t+\gamma V(s_{t+1})-V(s_t)$, the GAE advantage is $\hat A_t=\sum_{l\ge0}(\gamma\lambda)^l\delta_{t+l}$, computed backward by $\hat A_t=\delta_t+\gamma\lambda\hat A_{t+1}$ (Chapter 29). Two limits give tests. At $\lambda=0$, $\hat A_t=\delta_t$. At $\lambda=1$ the sum telescopes, $\sum_l\gamma^l(r_{t+l}+\gamma V_{t+l+1}-V_{t+l})=\sum_l\gamma^lr_{t+l}-V_t$ (when the final bootstrap value is zero), the Monte Carlo return minus the baseline.
 
 **PPO loss and diagnostics.** With ratio $\rho_t=\exp(\log\pi_\theta-\log\pi_{\mathrm{old}})$, the clipped surrogate is $-\mathbb{E}[\min(\rho_tA_t,\mathrm{clip}(\rho_t,1-\epsilon,1+\epsilon)A_t)]$. At $\rho=1$ (the first minibatch after a rollout) the loss equals minus the mean advantage, a test. The gradient is exactly zero for tokens where the clipped term is the minimum and is constant, that is, where $\rho>1+\epsilon$ with $A>0$ or $\rho<1-\epsilon$ with $A<0$. The *clip fraction* (the share of tokens with $\vert\rho-1\vert>\epsilon$) and an approximate KL between the new and old policies are the standard health metrics; a clip fraction that stays high means the learning rate or the number of epochs per rollout is too large.
 
-**KL estimators.** The KL penalty to the reference policy is estimated per token from samples of the current policy $q$, with $r=p_{\mathrm{ref}}(x)/q(x)$ (Schulman, 2020). The estimator $k_1=-\log r$ is unbiased, since $\mathbb{E}_q[-\log r]=\mathbb{E}_q[\log(q/p)]=\mathrm{KL}(q\Vert p)$, but it has high variance and is negative for many samples. The estimator $k_3=(r-1)-\log r$ is also unbiased, because $\mathbb{E}_q[r]=\sum_xq(x)\frac{p(x)}{q(x)}=1$, so the added term has mean zero; it is nonnegative for every sample, since $\log r\le r-1$; and it has lower variance, because $r-1$ is a control variate negatively correlated with $\log r$. The estimator $k_2=\frac12(\log r)^2$ is nonnegative and has low variance, but it is biased: it agrees with the KL only to second order as $p\to q$.
+Clipping does not bound the loss in every direction. For a negative advantage, an arbitrarily large positive log-ratio is still active and can overflow. It is legitimate to reject that update as numerically invalid. Clamping that ratio to a convenient finite number silently changes the objective. For a positive advantage on the same token, choose the upper clipped branch before calling the exponential. The laboratory uses that ordering, ignores masked entries before numerical operations, and checks extreme ratios in both NumPy and autograd.
+
+**KL estimators.** Let $q$ denote the distribution used to sample a token $x$, let $p$ be the comparison distribution, and assume both are positive on the same tokens. Set $d=\log p(x)-\log q(x)$ and $r=e^d=p(x)/q(x)$. The mean of $k_1=-d$ under $q$ is $\mathrm{KL}(q\Vert p)$ by definition. Individual values of $k_1$ can be negative even though the expectation is nonnegative.
+
+The estimator $k_3=e^d-1-d$ adds $r-1$ to $k_1$. The added term has mean zero because $\mathbb E_q[r]=\sum_xp(x)=1$, so $k_3$ estimates the same KL with no bias. It is nonnegative on each draw because $e^d\ge 1+d$. When $d$ is close to zero, expanding $e^d$ gives $k_3=d^2/2+O(d^3)$. This explains the second-order estimator $k_2=d^2/2$ and the small variance often seen with $k_3$ when the policies are close. For very different distributions, a rare large ratio can make the variance of $k_3$ larger than that of $k_1$. When sampling old-policy tokens for a PPO update, use $q=\pi_{\rm old}$ and $p=\pi_\theta$ for a diagnostic of $\mathrm{KL}(\pi_{\rm old}\Vert\pi_\theta)$. [Schulman, Approximating KL Divergence](https://joschu.net/blog/kl-approx.html).
 
 **Adaptive KL coefficient.** Ziegler et al. (2019) adjust the KL coefficient with a proportional controller, $\beta\leftarrow\beta(1+K\thinspace e)$, where $e=\mathrm{clip}(\mathrm{KL}/\mathrm{KL}_{\mathrm{target}}-1,-0.2,0.2)$ and $K$ is the number of samples in the update divided by a horizon. The clipping bounds how fast $\beta$ can move.
 
@@ -587,7 +672,16 @@ The from-scratch CART tree of depth 6 reached test accuracy 0.715, against 0.713
 # H. Losses and estimators of RL fine-tuning, with the tests that pin them down.
 def token_logprobs(logits, tokens):                          # logits (B, T, V) predicting tokens (B, T): gather the chosen entries
     return np.take_along_axis(log_softmax(logits), tokens[..., None], -1)[..., 0]
-def masked_mean(x, mask, axis=None): return (x * mask).sum(axis) / mask.sum(axis)
+def masked_mean(x, mask, axis=None):
+    valid = np.broadcast_to(np.asarray(mask, dtype=bool), np.shape(x))
+    total = np.where(valid, x, 0).sum(axis)
+    count = valid.sum(axis)
+    return total / np.maximum(count, 1)
+
+assert np.array_equal(
+    masked_mean(np.array([[np.nan, 2.0], [np.inf, np.nan]]), [[0, 1], [0, 0]], axis=1),
+    [2.0, 0.0],
+)
 def gae(rewards, values, gamma, lam):                       # values has one more entry (bootstrap); returns advantages
     T = len(rewards); adv = np.zeros(T); last = 0.0
     for t in reversed(range(T)):
@@ -598,10 +692,51 @@ mc = np.array([sum(gm_ ** (k - t) * r_[k] for k in range(t, 8)) for t in range(8
 print(f"GAE lambda=1 equals Monte Carlo return minus V: {np.abs(gae(r_, V_, gm_, 1.0) - (mc - V_[:8])).max():.1e}; "
       f"lambda=0 equals the TD residual: {np.abs(gae(r_, V_, gm_, 0.0) - (r_ + gm_ * V_[1:] - V_[:-1])).max():.1e}")
 def ppo_loss(logp_new, logp_old, adv, mask, clip=0.2):
-    ratio = np.exp(logp_new - logp_old); unclipped, clipped = ratio * adv, np.clip(ratio, 1 - clip, 1 + clip) * adv
-    loss = -masked_mean(np.minimum(unclipped, clipped), mask)
-    stats = dict(clip_frac=masked_mean((np.abs(ratio - 1) > clip).astype(float), mask), approx_kl=masked_mean((ratio - 1) - np.log(ratio), mask))
-    return loss, stats
+    if not 0 < clip < 1:
+        raise ValueError("clip must be between zero and one")
+    valid = np.asarray(mask, dtype=bool)
+    # Index first so a masked NaN cannot contaminate the subtraction.
+    log_ratio = logp_new[valid] - logp_old[valid]
+    advantage = adv[valid]
+    if log_ratio.size == 0:
+        return 0.0, dict(clip_frac=0.0, approx_kl=0.0)
+    if not np.all(np.isfinite(log_ratio)) or not np.all(np.isfinite(advantage)):
+        raise ValueError("valid tokens require finite log-ratios and advantages")
+
+    low = np.log1p(-clip)
+    high = np.log1p(clip)
+    positive = advantage > 0
+    negative = advantage < 0
+    objective = np.zeros_like(advantage, dtype=float)
+    # Select the active branch in log space before exponentiating.
+    objective[positive] = np.exp(np.minimum(log_ratio[positive], high)) * advantage[positive]
+    with np.errstate(over="raise"):
+        objective[negative] = np.exp(np.maximum(log_ratio[negative], low)) * advantage[negative]
+        loss = -objective.mean()
+    # Very large positive ratios can make the KL diagnostic +inf.
+    with np.errstate(over="ignore"):
+        approx_kl = np.mean(np.expm1(log_ratio) - log_ratio)
+    clip_frac = np.mean((log_ratio < low) | (log_ratio > high))
+    return loss, dict(clip_frac=clip_frac, approx_kl=approx_kl)
+
+extreme_loss, extreme_stats = ppo_loss(
+    np.array([1000.0, -1000.0, np.nan]), np.zeros(3),
+    np.array([1.0, -1.0, np.nan]), np.array([1, 1, 0]),
+)
+assert np.isclose(extreme_loss, -0.2)
+assert np.isposinf(extreme_stats["approx_kl"])
+assert ppo_loss(np.array([np.nan]), np.array([np.nan]), np.array([np.nan]), [0])[0] == 0.0
+
+# Check the stable clipped branches using autograd as well.
+extreme_log_ratio = torch.tensor([1000.0, -1000.0], requires_grad=True)
+upper = extreme_log_ratio.new_tensor(np.log1p(0.2))
+lower = extreme_log_ratio.new_tensor(np.log1p(-0.2))
+extreme_objective = (
+    torch.exp(torch.minimum(extreme_log_ratio[0], upper))
+    - torch.exp(torch.maximum(extreme_log_ratio[1], lower))
+)
+(-extreme_objective / 2).backward()
+assert torch.equal(extreme_log_ratio.grad, torch.zeros_like(extreme_log_ratio))
 B_, T_, V__ = 4, 6, 11; logits_old = rng.normal(size=(B_, T_, V__)); toks = rng.integers(0, V__, (B_, T_))
 mask = (np.arange(T_)[None] < np.array([6, 4, 5, 2])[:, None]).astype(float)       # response lengths 6, 4, 5, 2
 lp_old = token_logprobs(logits_old, toks); adv_ = rng.normal(size=(B_, T_))
@@ -616,7 +751,7 @@ clipped_out = ((((ratio_t > 1.2) & (A_t > 0)) | ((ratio_t < 0.8) & (A_t < 0))) &
 gtok = lt_.grad.abs().sum(-1).numpy()
 print(f"PPO after a perturbation: loss NumPy {l1:.6f} vs torch {loss_t.item():.6f}; clip fraction {s1['clip_frac']:.2f}, approx KL {s1['approx_kl']:.3f}; "
       f"gradient on clipped-and-inactive tokens {gtok[clipped_out].max() if clipped_out.any() else 0:.1e}, on padding {gtok[mask == 0].max():.1e}")
-seq_mean = masked_mean(masked_mean(adv_, mask, 1), np.ones(B_)); tok_mean = masked_mean(adv_, mask)
+seq_mean = masked_mean(masked_mean(adv_, mask, 1), mask.any(axis=1)); tok_mean = masked_mean(adv_, mask)
 print(f"sequence-mean vs token-mean of the same per-token values: {seq_mean:.4f} vs {tok_mean:.4f} (they weight long responses differently)")
 # KL estimators for KL(q || p) from samples x ~ q, with r = p(x) / q(x): k1 = -log r, k2 = (log r)^2 / 2, k3 = (r - 1) - log r.
 for mu_p in (0.1, 0.5, 1.0):
@@ -631,7 +766,7 @@ ctl = AdaptiveKL(0.1, 6.0, 10000); betas = [ctl.update(12.0, 256) for _ in range
 print(f"adaptive KL: observed KL twice the target for 50 updates raises beta from 0.1 to {betas[-1]:.3f}")
 ```
 
-GAE with $\lambda=1$ reproduced the Monte Carlo return minus the value baseline to $8\times10^{-16}$, and with $\lambda=0$ it reproduced the TD residuals exactly. At ratio 1, the PPO loss equalled minus the masked mean advantage (0.204411), with clip fraction 0. After perturbing the logits, the NumPy and PyTorch losses agreed (0.279890), the clip fraction was 0.65 and the approximate KL 0.145, and the PyTorch gradient was exactly zero on padding tokens and on every token whose clipped term was active. The same per-token values averaged to 0.0041 per sequence and to $-0.2044$ per token, which shows how much the choice of mean can change a loss with responses of lengths 6, 4, 5, and 2. For $\mathrm{KL}(\mathcal{N}(0,1)\Vert\mathcal{N}(\mu,1))=\mu^2/2$ with 200,000 samples, $k_1$ and $k_3$ were unbiased at all three values of $\mu$, while $k_2$ overestimated the KL by 6% at $\mu=0.5$ (0.1325 against 0.125) and by 25% at $\mu=1$ (0.626 against 0.5). The standard deviation of $k_3$ was 0.007, 0.185, and 0.832, against 0.100, 0.500, and 1.000 for $k_1$, a reduction by a factor of 14 when the distributions are close. The KL controller, facing a KL twice its target for 50 updates of 256 samples with horizon 10,000, raised $\beta$ from 0.1 to 0.129, about 0.5% per update, which shows how slowly it reacts by design.
+GAE with $\lambda=1$ reproduced the Monte Carlo return minus the value baseline to $8\times10^{-16}$, and with $\lambda=0$ it reproduced the TD residuals exactly. At ratio 1, the PPO loss equalled minus the masked mean advantage (0.204411), with clip fraction 0. After perturbing the logits, the NumPy and PyTorch losses agreed (0.279890), the clip fraction was 0.65 and the approximate KL 0.145, and the PyTorch gradient was exactly zero on padding tokens and on every token whose clipped term was active. The same per-token values averaged to 0.0041 per sequence and to $-0.2044$ per token, which shows how much the choice of mean can change a loss with responses of lengths 6, 4, 5, and 2. For $\mathrm{KL}(\mathcal{N}(0,1)\Vert\mathcal{N}(\mu,1))=\mu^2/2$ with 200,000 samples, $k_1$ and $k_3$ have the expectation derived above, and their sample means were close to the exact values, while $k_2$ overestimated the KL by 6% at $\mu=0.5$ (0.1325 against 0.125) and by 25% at $\mu=1$ (0.626 against 0.5). The standard deviation of $k_3$ was 0.007, 0.185, and 0.832, against 0.100, 0.500, and 1.000 for $k_1$, a reduction by a factor of 14 when the distributions are close. The KL controller, facing a KL twice its target for 50 updates of 256 samples with horizon 10,000, raised $\beta$ from 0.1 to 0.129, about 0.5% per update, which shows how slowly it reacts by design.
 
 ## Interview questions with model answers
 
@@ -795,6 +930,10 @@ print("Q6 max |w - sklearn|:", np.abs(w - sk.coef_[0]).max().round(5), " loss mo
 **Exercise 60.10.** Extend the layer library with an embedding layer with tied input and output weights, and derive its gradient.
 
 *Solution.* The embedding maps token indices to rows $E_{t}$ of $E\in\mathbb{R}^{V\times D}$, and the output logits are $hE^\top$. The gradient of $E$ has two parts: from the output, $dE\mathrel{+}=dZ^\top h$, a dense $(V,D)$ matrix; from the input, a scatter-add of the incoming gradients into the rows of the tokens used, with repeated tokens accumulating. Implementing the scatter with plain assignment instead of addition, so that repeated tokens overwrite each other, is the classic bug; `np.add.at` performs an unbuffered addition.
+
+**Exercise 60.11.** A vocabulary-parallel model returns the right loss when two shards have equal maximum logits. Its result changes when an identical set of logits is repartitioned across the two devices. The code subtracts each shard's own maximum and then adds the local exponential sums. What is missing?
+
+*Solution.* The local sums have different scale factors. Either reduce the row maximum across all shards before exponentiating or multiply each sum based on a local maximum $m_r$ by $e^{m_r-m}$, where $m=\max_r m_r$. An empty or entirely masked shard contributes zero. Compare loss and gradient with the same vocabulary joined on one device, and test a target that moves between shards when you repartition the columns.
 
 ## Fundamentals and follow-up
 

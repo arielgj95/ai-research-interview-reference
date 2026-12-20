@@ -1,8 +1,10 @@
 # Integrated mocks III: post-training regressions, feedback loops and RAG failures
 
-The three integrated mocks in this chapter are diagnoses of compound systems whose components each look healthy. A post-trained model wins offline but loses with users; a recommender degrades because its own ranking policy changes the data it learns from; a retrieval-augmented assistant fails although the language model and average latency are unchanged. Each mock lays out a full investigation: the evidence to collect, the order in which to test hypotheses, and the redesign that prevents recurrence.
+An offline score rises while users prefer the product less. A recommender trains on outcomes its earlier choices helped create. A retrieval assistant answers quickly but uses the wrong evidence. In each case, start by reconstructing a few actual decisions and checking what the dashboard counted.
 
-| Mock | Prompt | Read first |
+These mocks ask you to identify the first stage where a plausible result becomes wrong, then propose a test that can separate two explanations without changing the whole system at once.
+
+| Mock | Prompt | Related chapters |
 |---|---|---|
 | Integrated 8 | Offline scores improve while user preference, tool use and refusals regress | Chapters 35, 36, 91, 95 |
 | Integrated 9 | Feedback-loop-safe recommendation and search learning | Chapters 31, 72, 78, 96 |
@@ -1133,13 +1135,13 @@ M: generation model, P: prompt, $E_q$: query encoder, $E_d$: document encoder, I
 
 This is the RAG equivalent of finding the first non-finite tensor. Find the first stage where correctness disappears.
 
-**Stage-level success probabilities.** For an evidence-dependent question, roughly:
+**What does retrieval recall bound?** Let $E$ be the event that sufficient permitted evidence reaches the model's context, and let $C$ be the event that the answer is correct. If the task also requires a grounded answer, count success only when both events occur. Its probability is $P(E)P(C\mid E)$, which cannot exceed $P(E)$. Factor $P(E)$ further when diagnosing the system. For example, condition retrieval on the document existing, then condition retention on the right document being retrieved. Use the actual sequence of events to define the denominator at each stage. A model can see the right document and still misread it or cite the wrong passage.
 
+If the metric only checks whether the answer is correct, it also includes successes without evidence:
 $$
-P(\mathrm{correct}) = P(\mathrm{doc}~\mathrm{exists}) \cdot P(\mathrm{retrieved}\mid \mathrm{exists}) \cdot P(\mathrm{retained}\mid \mathrm{retrieved}) \cdot P(\mathrm{answer}~\mathrm{correct}\mid \mathrm{evidence})
+P(C)=P(E)P(C\mid E)+(1-P(E))P(C\mid E^c).
 $$
-
-If P(retrieved)=0, generation quality is irrelevant. This is why retrieval recall is a hard upper bound on evidence-grounded answer quality. The product omits one term that matters in diagnosis: a model can sometimes answer correctly without the evidence, from what it memorized, so $P(\mathrm{correct})=P(E)\thinspace P(\mathrm{correct}\mid E)+(1-P(E))\thinspace P(\mathrm{correct}\mid \lnot E)$, where $E$ is "the needed evidence reached the context". Answer quality can therefore fall much less than evidence recall, and only questions about facts the model cannot know expose the full drop. *(Sharpened in this edition; the expert check after this mock gives numbers.)*
+For example, if evidence reaches context on 60% of requests, the assistant answers 90% of those correctly and also answers 20% without evidence correctly, the plain accuracy is $0.6(0.9)+0.4(0.2)=0.62$. Grounded accuracy is at most 0.54 here, because some of the answers with available evidence could still fail to use it. Test facts requiring the retrieved material and score citations separately from answer correctness.
 
 **The “LLM benchmark unchanged” clue.** A standalone LLM benchmark tests: $P(y|x,M)$ without the production retrieval stack. The production system evaluates: P(y|x,retrieved evidence,M). These are different systems. Stable benchmark: $\not\Rightarrow$ stable RAG. This distinction should be stated explicitly.
 
@@ -1631,6 +1633,27 @@ That sequence should become automatic.
 **Why quality can fall less than retrieval.** The corrected formula adds the case where the model answers from memory. Suppose the needed evidence reaches the context with probability 0.9 before the incident and 0.6 after, and the model answers correctly with probability 0.85 given the evidence. If it can never answer without the evidence, quality falls from 0.765 to 0.510. If it answers 30% of questions correctly from memory, quality falls only from 0.795 to 0.630, and at 0.3 recall it is still 0.465. A two-day decline that looks moderate in aggregate can hide a retrieval collapse. The diagnostic is evidence recall measured directly on a golden set, together with quality restricted to questions the model cannot answer from memory, such as recent or tenant-private facts (Chapter 88, "Decomposing RAG failures"). LLM-judge estimates of the decline also need the judge-correction interval of Chapter 88 ("Correcting a judge, and how wide the interval really is").
 
 **Rubric: what fails the bar.** A candidate fails who retrains the LLM first, versions only the model rather than the whole bundle of encoder, index, reranker, prompt and filters, reads "average latency unchanged" as "retrieval healthy", or cannot say how to find the first stage at which the correct document is lost. A candidate passes who replays failing queries stage by stage, checks encoder–index compatibility and deletion handling, measures freshness as time-to-searchable, and adds the per-stage monitors that would have caught the incident on the first day.
+
+### A follow-up about missing outcomes
+
+In a recommendation experiment, an offline replay reports more clicks for the challenger. In production, the challenger sends more users to a slow destination where some click events fail to arrive. Compare assignment records with events observed after the exposure. If the probability of observing the outcome differs by arm, the measured click comparison can be biased. Check outcome availability by arm and destination using a separate source of truth if one exists. Compare end-to-end availability and completed user actions, not just model scores. Delay the decision until the observation issue is understood or report a range that accounts for unresolved outcomes.
+
+### Feedback-loop follow-up: read a conversion rate before the cohort matures
+
+Two recommendation policies each serve 1,000 new users. After one day, the control group has 60 recorded purchases. The treatment has 45. The team normally measures purchases over seven days. In earlier cohorts with comparable purchase timing, 75% of control's seven-day purchases and 50% of treatment's were recorded on day one. What can you tell the team?
+
+The day-one conversion rates are $60/1000=6\%$ and $45/1000=4.5\%$. A model-based projection divides the day-one counts by the estimated fractions that have matured. It gives $60/0.75=80$ projected purchases in control and $45/0.5=90$ in treatment, or 8% and 9%. The direction changes because the policy may shift when users buy. The projection rests on the completion rates applying to the current groups. A promotion or a different device mix could change these rates. Keep the final comparison on the same mature seven-day window.
+
+For training, record the observation date and treat immature examples as such. Otherwise the slower arm's most recent records have more apparent negatives. If you must make a preliminary decision, report the observed day-one counts alongside the projected final rates, show uncertainty from estimating the completion fractions, and check recent fully observed cohorts by arm. Delayed reporting and truly delayed purchasing are separate mechanisms that can be investigated with event and ingestion timestamps.
+
+```python
+from fractions import Fraction
+
+projected_control = 60 / Fraction(3, 4)
+projected_treatment = 45 / Fraction(1, 2)
+assert (projected_control, projected_treatment) == (80, 90)
+assert Fraction(projected_treatment - projected_control, 1000) == Fraction(1, 100)
+```
 
 ## Laboratory: the numbers in the expert checks
 

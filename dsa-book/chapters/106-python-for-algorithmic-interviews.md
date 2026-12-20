@@ -1,8 +1,8 @@
 # Python for algorithmic interviews
 
-An algorithm's cost on paper and the cost of its Python implementation can differ by more than a constant factor when the implementation uses an operation that looks cheap but is not: slicing a list inside a loop, concatenating strings, removing from the front of a list, testing membership in a list instead of a set. And many bugs in interview code are not algorithmic at all but come from Python's model of names and objects: two rows of a grid that are the same list, a default argument shared between calls, a set of nodes that compares by identity when the candidate expected value equality. This chapter explains the parts of Python that matter for algorithmic work from their foundations: the object model, the cost of the built-in containers and why they have those costs, the standard library modules used in nearly every interview, the semantics of integers and floating-point numbers, iteration and generators, functions and closures, recursion limits, and a set of implementation templates used in later chapters.
+A Python list can contain references to the same object more than once. A heap can compare a second tuple field when priorities tie. Details like these affect whether an interview implementation runs and what it returns.
 
-The original edition spread this material over three chapters (Python foundations, data-structure internals, and a long list of Python interview mechanics); readers of that edition annotated the sections on name binding and hashing most heavily, writing out in their own words what a hash does and why equality must still be checked. Those explanations are developed in full here.
+We'll start with what Python stores and what its operations cost. For each tool, practice the part that can surprise you: a tie in a priority queue, a mutation through an alias, or an iterator that has already been consumed.
 
 ## Names, objects, and references
 
@@ -182,6 +182,27 @@ These modules appear in a large fraction of interview solutions; fluency with th
 **`functools`**: `cache` and `lru_cache` memoize functions of hashable arguments (Chapter 119); `cmp_to_key` converts a comparison function into a sort key; `reduce`.
 
 **`math`**: `gcd`, `lcm`, `isqrt` (exact integer square root), `comb`, `perm`, `inf`, `prod`, `log2`.
+
+### Keep equal-priority objects in arrival order
+
+A task queue should return the smallest priority number first. Among tasks with the same priority, return the one submitted earlier. With a Python heap, you might store pairs of priority and task. Tuple comparison uses the first differing field. If the priorities match, the heap tries to order the task objects, which can fail for dictionaries or for objects with no ordering method.
+
+Give each push a sequence number and store the priority, sequence and task in that order. Priorities still choose the first task to return. The unique sequence number settles every tie without comparing task data. With priorities 2, 2 and 1 arriving in that order, the priority-1 task comes out first and the priority-2 tasks then come out in their original order. [Python's priority queue implementation notes](https://docs.python.org/3/library/heapq.html#priority-queue-implementation-notes)
+
+```python
+from heapq import heappop, heappush
+from itertools import count
+
+sequence = count()
+tasks = []
+for priority, task in [(2, {"job": "first"}), (2, {"job": "second"}), (1, {"job": "urgent"})]:
+    heappush(tasks, (priority, next(sequence), task))
+assert [heappop(tasks)[2]["job"] for _ in range(3)] == ["urgent", "first", "second"]
+```
+
+Each push and pop takes $O(\log n)$ comparisons with $n$ queued items. If the follow-up allows cancelling or changing a task's priority, define how entries are identified and how the queue will skip an obsolete heap entry.
+
+An object-model test starts with one nested list and makes a shallow copy of the outer list. Replacing an outer entry affects only that outer list, but appending to the shared inner list is visible through both references. Use a fixture with nested mutation before claiming that two copies are independent.
 
 ## Sorting
 

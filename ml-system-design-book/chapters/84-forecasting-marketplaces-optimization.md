@@ -1,12 +1,8 @@
 # Forecasting, ETA, pricing, marketplaces, and machine learning with optimization
 
-A large class of systems uses machine learning not to rank items but to estimate quantities that feed operational decisions: how many units of a product will sell next week in each warehouse, when a package will arrive, how long a ride will take, how demand will respond to a price, how many drivers will be available in a neighbourhood in ten minutes. These estimates are consumed by optimizers and policies that place inventory, promise delivery dates, match riders to drivers, and set prices. The design questions are therefore about the interface between prediction and decision: what exactly to predict (a mean, a quantile, a distribution), how the system's own decisions censor and bias the data, how to make forecasts coherent across levels at which decisions are made, how to evaluate the whole chain rather than the forecast alone, and how to handle feedback loops in which a forecast changes the behaviour it forecasts.
+A warehouse has to place an order before it knows how much customers will buy. The forecast is a description of possible demand. The order also depends on what happens if stock runs out, what unsold units cost, and whether the supplier can deliver more in time.
 
-This chapter starts from the separation of forecast and decision and the newsvendor problem that connects them, then covers demand forecasting in depth (targets, censoring by stockouts, probabilistic and intermittent demand, hierarchies, global models, covariates, cold start, metrics), inventory decisions, delivery-time prediction and promises, ride-hailing ETA, dispatch and dynamic pricing, price optimization and the causal problem of estimating elasticity, and the general architecture of systems that combine machine learning with optimization. Worked designs of demand forecasting with inventory placement and of a delivery-promise system close the chapter. Chapter 53 develops time-series forecasting models. Theory sections derive risk pooling and the difference between service measures, the efficiency of batched dispatch and the wild-goose-chase equilibria that justify surge pricing, the identification of price elasticity by instruments, and when forecast accuracy and decision quality diverge, each with a laboratory.
-
-![A forecast becomes a customer commitment through resource constraints and a state reservation, not through a point prediction alone.](../diagrams/architecture-forecast-to-commitment.pdf)
-
-Arrows show the flow of decisions or evidence; dashed arrows show a later feedback or recovery path.
+The same distinction appears in delivery promises, dispatch and pricing. Start with the choice the product makes. Then ask what uncertainty the model needs to describe and what the business pays when the choice is wrong.
 
 ## Forecast and decision are different problems
 
@@ -64,7 +60,14 @@ Backtesting must be temporal, reconstructing exactly what was known at each hist
 
 ## Inventory decisions
 
-Beyond the single-period newsvendor, inventory systems manage replenishment over time with **lead times**: an order placed today arrives after $L$ days, during which demand must be covered. With daily demand of mean $\mu$ and standard deviation $\sigma$, independent across days, demand over the lead time has mean $L\mu$ and standard deviation $\sigma\sqrt L$, and a **safety stock** of $z\thinspace\sigma\sqrt L$ above the expected lead-time demand achieves a service level $\Phi(z)$ under a normal approximation; uncertain lead times add a further variance term $\mu^2\sigma_L^2$. **Multi-echelon** networks hold inventory at several levels (regional distribution centres feeding local fulfilment centres), and pooling inventory upstream reduces the total safety stock needed, because independent demands partly cancel (**risk pooling**: the standard deviation of a sum of $n$ independent demands grows as $\sqrt n$, not $n$).
+A **lead time** is the delay from placing an order to receiving it. For a fixed lead time of $L$ days, let $D_j$ be demand on day $j$ and let $D^{(L)}=\sum_{j=1}^L D_j$ be total demand before the delivery. Suppose the daily mean is $\mu$ and the daily variance is $\sigma^2$. Adding the means gives $\mathbb E[D^{(L)}]=L\mu$. The variance is
+$$
+\operatorname{Var}(D^{(L)})=L\sigma^2+
+2\sum_{1\le i<j\le L}\operatorname{Cov}(D_i,D_j).
+$$
+The second term comes from the two copies of each pairwise cross-product when the centered sum is squared. Independent demand makes these covariances zero, giving standard deviation $\sigma\sqrt L$. Choose a reorder level of $L\mu+z\sigma\sqrt L$, where $z=\Phi^{-1}(u)$ sets the target probability $u$ that demand fits in the available stock. Here $\Phi$ is the standard normal cumulative distribution function. The probability equals $u$ in the normal model with continuous stock and no other constraints. For a discrete inventory or nonnormal demand, estimate the appropriate demand quantile and account for rounding.
+
+For a random integer lead time $L$ independent of independent, identically distributed daily demand, first condition on $L$. The conditional demand variance is $L\sigma^2$ and its conditional mean is $L\mu$. The law of total variance gives $\sigma^2\mathbb E[L]+\mu^2\operatorname{Var}(L)$. If the same disruption increases both demand and delivery time, the independence assumption fails. Estimate their joint behavior before using that expression. Multi-echelon networks store goods at several levels. Their pooling benefit depends on how much the demands from distinct locations move together.
 
 **Placement** decides how much of each product to hold in each warehouse to meet regional demand at low shipping cost and high delivery speed, subject to warehouse capacity, inbound and transfer capacity, and product handling constraints. It is a large linear or mixed-integer program whose inputs are demand distributions per region; scenario-based formulations sample demand scenarios from the forecast and optimize expected cost, and risk-averse formulations optimize a tail measure such as **conditional value at risk** to protect against bad scenarios. Service levels are differentiated: critical items (medical supplies, replacement parts) get higher targets than discretionary ones. Perishables and fashion items add obsolescence costs that shorten effective horizons.
 
@@ -103,6 +106,32 @@ for csl in [0.80, 0.95, 0.99]:
     print(f"cycle service {csl:.2f}: order-up-to {S_:.1f}, expected shortage {short:.2f} units, fill rate {1 - short / mu:.4f}")
 ```
 
+### Practice with correlated demand and a stockout
+
+Daily demand has standard deviation 15 units. The delivery takes four days and the target cycle service level is 97.5%. Independent normal daily demands give a standard deviation of $15\sqrt4=30$ units over those four days. The normal quantile is about 1.96, so the safety stock is 58.8 units before rounding. Now assume the four days instead have a joint normal distribution with correlation 0.5 for each pair. The six pairs each contribute covariance $0.5\cdot15^2$. The variance becomes $4\cdot15^2+2\cdot6\cdot0.5\cdot15^2=2250$. Safety stock rises to $1.96\sqrt{2250}\approx93$ units. The change comes entirely from simultaneous high or low demand across days.
+
+On Monday the store sells its entire opening inventory of 12 units and records a stockout in the afternoon. Sales show that at least 12 units were demanded, but they do not reveal how many customers would have bought after the stockout. On Tuesday the store sells 12 and remains in stock. The same sales count carries different information. Retain the availability timeline, prices and promotions, any substitution signals, and the time when each observation became known. If a forecasting pipeline imputes Monday's demand, store the imputed value alongside the observed sales and the method version. Validate the method on comparable in-stock periods by hiding demand after a simulated stockout and comparing its estimates with the actual sales.
+
+### Choose one more unit when demand is discrete
+
+A shop sells either zero, one or two units tomorrow, with probabilities 0.2, 0.4 and 0.4. One unsold unit costs 2 dollars, and missing a sale costs 3 dollars. Assume no later restocking and no other costs. How many units should the shop order?
+
+Start at zero. Ordering the first unit avoids a 3-dollar shortage cost when demand is at least one, an event with probability 0.8. If no one buys, it costs 2 dollars, which happens with probability 0.2. The expected change in loss is $2(0.2)-3(0.8)=-2$ dollars. Now consider the second unit. It sells only when demand is two. The change is $2(0.6)-3(0.4)=0$. Both one and two units minimize the expected loss. A third unit would always go unsold.
+
+In general let $F(q)$ be the chance demand is at most the $q$ units already ordered. The change in loss from ordering one more is $c_oF(q)-c_u[1-F(q)]$, where $c_o$ is the cost of one surplus and $c_u$ is the cost of one missed sale. Add a unit while the change is negative, or equivalently while $F(q)<c_u/(c_o+c_u)$. Equality means the two adjacent orders tie. This is how the critical ratio gives an order in a discrete forecast. A service-level target such as “never stock out more than 5% of the time” adds a separate constraint.
+
+```python
+from fractions import Fraction
+
+probs = [Fraction(1, 5), Fraction(2, 5), Fraction(2, 5)]
+def expected_loss(order):
+    return sum(prob * (2 * max(order - demand, 0) + 3 * max(demand - order, 0))
+               for demand, prob in enumerate(probs))
+
+assert [expected_loss(q) for q in range(4)] == [Fraction(18, 5), Fraction(8, 5),
+                                               Fraction(8, 5), Fraction(18, 5)]
+```
+
 ## Delivery-time prediction and promises
 
 An online store shows a delivery promise ("arrives Thursday") on search results, product pages and checkout. The promise is a commitment that must be kept with high probability, and it affects conversion: faster promises sell more, broken promises cost refunds and trust. The relevant prediction is therefore a **distribution** of delivery time, and the promise is a quantile chosen by policy: promise the date by which delivery happens with, say, 95% probability. The key metric is **on-time rate**, $P(\text{actual}\le\text{promised})$, which should match the target across segments, together with promise speed (how fast the promises are), which trades against it.
@@ -129,7 +158,7 @@ Ride-hailing combines prediction and optimization in real time. **ETA prediction
 
 Matching riders to drivers is an online bipartite matching problem in space, and the two simulations below make its trade-offs quantitative. Greedy dispatch assigns each request to the nearest free driver at once. It is myopic: the driver it takes may have been the only nearby one for the next request, and when few drivers are free, the nearest one is far. **Batching** waits a short window, accumulates requests, and solves a minimum-cost assignment (the Hungarian algorithm or an auction algorithm) between waiting riders and free drivers, which gives each match the benefit of choice on both sides at the cost of the waiting window. The laboratory simulates a 10 km city with 60 drivers at 0.5 km per minute and trips of 15 minutes on average. At 2.5 requests per minute, greedy dispatch gives a mean pickup time of 6.74 minutes and a mean rider wait (queueing plus pickup) of 9.28 minutes; batching every minute gives 3.62 and 4.31. At 3.5 requests per minute the difference becomes qualitative: greedy dispatch completes only 2.44 trips per minute with a mean pickup of 9.87 minutes and waits that grow without bound (108 minutes on average over the simulated ten hours), while batching every half minute completes 3.38 trips per minute with a 2.33-minute pickup.
 
-The collapse of greedy dispatch is the **wild-goose chase** analysed by Castillo, Knoepfle and Weyl (2017, cited from knowledge). When idle drivers are scarce, each request is matched to a distant driver; the long pickup keeps that driver busy without carrying a passenger, which makes idle drivers scarcer still. A fluid model captures it. With $N$ drivers of whom $I$ are idle and spread over the city, the nearest idle driver is about $c/\sqrt I$ minutes away, so a trip occupies a driver for $c/\sqrt I+T$ minutes and the completion rate is
+The collapse of greedy dispatch is the **wild-goose chase** analysed by Castillo, Knoepfle and Weyl (2017). When idle drivers are scarce, each request is matched to a distant driver; the long pickup keeps that driver busy without carrying a passenger, which makes idle drivers scarcer still. A fluid model captures it. With $N$ drivers of whom $I$ are idle and spread over the city, the nearest idle driver is about $c/\sqrt I$ minutes away, so a trip occupies a driver for $c/\sqrt I+T$ minutes and the completion rate is
 
 $$
 Q(I)=\frac{N-I}{c/\sqrt I+T},

@@ -1,8 +1,8 @@
 # A coding problem bank by pattern
 
-Most coding interviews at large technology companies draw on a recognisable pool of problems, organised by the technique that solves them: hashing, two pointers, sliding windows, stacks, binary search, linked lists, trees, tries, heaps, backtracking, graphs, dynamic programming, greedy algorithms, intervals, matrix manipulation and bit manipulation. Widely used preparation lists (such as the "Blind 75" and its extension to 150 problems) collect the canonical examples of each pattern. Chapters 105 to 129 teach the patterns and solve most of these problems inside the chapter of their technique. This chapter does two things. Its second half is an index of 150 canonical problems with the pattern of each and the chapter where it is worked, so that the whole list can be practised as a checklist. Its first half solves, in full, the 48 problems of that list that the earlier chapters treat only in passing or not at all.
+When you recognize an interview problem, ask what makes the familiar solution correct here. A sliding window can discard a prefix while its sum is too large when every input is non-negative. One negative number changes that reasoning. A heap can keep just the best few candidates if its root identifies the one to replace. Both ideas become easier to reuse when you can state exactly what each step preserves.
 
-Before the problems, a section states the proof obligation of each pattern (what must be true for the pattern to be correct on a given problem) and where Chapters 105–129 prove the general result; several of the problems below rely on those arguments. Each solution states the problem, the idea that solves it and why the idea is correct, the code, and its complexity. All solutions are tested in the implementation laboratory, most of them against a brute-force reference on thousands of random inputs. To practise, read only the problem statement, solve it with a timer (20 to 25 minutes for a medium problem), test it on the edge cases yourself, and only then compare with the solution.
+This chapter works through 48 problems and indexes 150 for further practice. Read a problem statement, try a small example and write down what the algorithm must preserve. Then compare your argument and code with the solution. The proof section gives the conditions used by the later examples, and the laboratory checks representative algorithms against direct solutions on small inputs.
 
 The shared helper classes come first.
 
@@ -40,7 +40,7 @@ A pattern is a proof technique with a standard algorithm attached, and an interv
 | Binary search on the answer | The predicate "answer $\le x$ is feasible" is monotone in $x$ | Chapter 113 |
 | Heaps and top-$k$ | The heap holds exactly the $k$ best seen so far (an invariant), and the root is the boundary element | Chapter 115 |
 | Trees | Structural induction: the function is correct on the empty tree and on a node, given correct results for its subtrees | Chapter 114 |
-| BFS and Dijkstra | Nodes leave the queue in non-decreasing order of a path cost that never decreases along a path | Chapter 116 |
+| BFS and Dijkstra | Extending a path preserves the ordering of two costs and cannot improve the original path cost | Chapter 116 |
 | Union–find | The sets are the connected components of the edges processed so far | Chapter 117 |
 | Backtracking | Every solution is reachable from the root of the search tree, and pruning removes only branches without solutions | Chapter 118 |
 | Dynamic programming | The state contains all the information the future needs (optimal substructure), and the recurrence covers every case once | Chapters 119–120 |
@@ -48,7 +48,51 @@ A pattern is a proof technique with a standard algorithm attached, and an interv
 | Intervals and sweeps | The sort order makes every overlap visible between neighbours, or the event order respects the dependencies | Chapters 113, 121 |
 | Bit manipulation | The identity holds for every bit pattern, including the sign bit in fixed-width arithmetic | Chapter 123 |
 
-**Sliding windows need monotone validity.** The variable-size window keeps a left end $l$ and a right end $r$ and advances $r$, moving $l$ forward while the window is invalid. It is correct when validity is monotone in the window: if $[l,r]$ is valid, so is every subwindow. Then for each $r$ the smallest valid $l$ never moves backwards as $r$ grows, so the two pointers enumerate every maximal valid window in $O(n)$ moves. "Longest subarray with sum at most $S$" satisfies this when values are non-negative, because removing elements cannot increase the sum. With negative values it fails: a valid window can contain an invalid subwindow, and the left pointer may pass the true optimum. Prefix sums with a sorted structure, or a monotonic deque of prefix sums, then replace the window. This is the most common silent error in coding rounds, and the laboratory below shows it. The two-pointer solution is wrong on 410 of 2,000 random arrays with negative entries and correct on all 2,000 non-negative ones.
+**Sliding windows need monotone validity.** A window is a contiguous run of elements. To find the longest run with sum at most $S$ when all entries are non-negative, extend the right edge one element at a time. If the sum exceeds $S$, move the left edge forward until the window is valid or empty. Any discarded start remains invalid for future right edges, since adding a non-negative number never decreases its sum. At each right edge the first valid start gives the longest valid window ending there. Each pointer moves forward at most $n$ times for $n$ entries, giving linear time.
+
+With signed entries, try $[4,-3]$ and $S=2$. The first value causes the method to discard the start at index zero. After including $-3$, the whole array sums to 1, so its optimal length is 2. The method has already discarded that start and returns 1. The laboratory reproduces this failure class on random arrays. The following solution retains starts that a later negative value might make feasible.
+
+### Find the longest bounded-sum subarray with negative values
+
+**Interview prompt.** Given a list of integers, return the length of the longest contiguous nonempty subarray with sum at most a given limit $S$. Return zero if no subarray qualifies. Solve it faster than testing every pair of endpoints.
+
+**Worked answer.** Number the boundaries of the array from $0$ to $n$. Define $P[j]$ as the sum of the first $j$ elements, with $P[0]=0$. The subarray that starts at boundary $i$ and ends just before boundary $j$ sums to $P[j]-P[i]$. It is valid when $P[j]-P[i]\le S$, or $P[i]\ge P[j]-S$. At a fixed $j$, the earliest feasible $i<j$ gives the longest length $j-i$.
+
+The original prefix sums can rise and fall. Define $M[i]=\max(P[0],\ldots,P[i])$, the greatest prefix sum seen by boundary $i$. This array never decreases. The first position where $M[i]\ge P[j]-S$ is also the first position where the original $P[i]$ meets that threshold. Before that position the running maximum was too small, so only a new prefix value could have crossed it. Binary search for this first position among boundaries $0,\ldots,j-1$. If there is no crossing, advance to the next end boundary.
+
+For $[4,-3]$, the prefix sums are $[0,4,1]$. At $j=1$ the threshold is $4-2=2$. Only $P[0]$ is eligible and it is too small. At $j=2$ the threshold is $1-2=-1$. The search finds $i=0$ immediately, giving length $2-0=2$. There are $n$ searches over a growing array, each costing $O(\log n)$, and the auxiliary array uses $O(n)$ space.
+
+```python
+from bisect import bisect_left
+from itertools import product
+
+def longest_bounded_sum(values, limit):
+    prefix = 0
+    prefix_maxima = [0]
+    best = 0
+    for end, value in enumerate(values, start=1):
+        prefix += value
+        start = bisect_left(prefix_maxima, prefix - limit)
+        if start < end:
+            best = max(best, end - start)
+        prefix_maxima.append(max(prefix_maxima[-1], prefix))
+    return best
+
+def longest_bounded_sum_reference(values, limit):
+    return max(
+        (end - start
+         for start in range(len(values))
+         for end in range(start + 1, len(values) + 1)
+         if sum(values[start:end]) <= limit),
+        default=0,
+    )
+
+assert longest_bounded_sum([4, -3], 2) == 2
+for length in range(6):
+    for values in product(range(-2, 3), repeat=length):
+        for limit in range(-3, 4):
+            assert longest_bounded_sum(values, limit) == longest_bounded_sum_reference(values, limit)
+```
 
 **Two pointers need an elimination argument.** In "Trapping rain water", the pointer on the side with the smaller running maximum is processed. If $L<R$, the water above the left pointer is $L-h$ exactly, because somewhere to the right there is a bar at least $R>L$ high. The final answer at that position therefore does not depend on anything not yet seen, and the pointer can be advanced. Every two-pointer solution needs a sentence of this kind: why the element being discarded cannot be part of a better answer.
 
@@ -58,7 +102,9 @@ A pattern is a proof technique with a standard algorithm attached, and an interv
 
 **DP loop order encodes what is counted.** In "Coin change II", the update $w_a\leftarrow w_a+w_{a-c}$ with coins in the outer loop counts each multiset of coins once. When coin $c$ is processed, $w_{a-c}$ already includes combinations that use coin $c$ (the inner loop runs upwards), but none that use later coins. Each multiset is therefore built in one canonical order, all of coin 1 first, then coin 2, and so on, which gives a bijection between the counted paths and the multisets. Swapping the loops counts ordered sequences instead. The laboratory confirms both counts by enumeration.
 
-**Dijkstra with a different path cost.** "Swim in rising water" replaces the sum by the maximum. Dijkstra's argument needs only that a path's cost never decreases when the path is extended, and that the cost of an extension depends only on the extended path's cost and the new step. The maximum satisfies both. The solution below also marks a cell as seen when it is first pushed rather than when it is popped. That shortcut is correct here, though not for edge-weighted Dijkstra in general, because the cost of entering a cell is its own elevation, the same from every neighbour. The first time a cell is pushed, it is pushed from the neighbour with the smallest cost so far, which gives its optimal value. With edge weights that differ by direction, the same shortcut is a classic bug.
+**Dijkstra with a different path cost.** In “Swim in rising water,” the path cost is the highest elevation encountered. Extending a path to a cell of height $h$ changes its cost from $a$ to $\max(a,h)$. This can only increase the cost or leave it unchanged. It also preserves ordering. If $a\le b$, then $\max(a,h)\le\max(b,h)$. Both facts matter. The second lets us keep just the best cost so far for a given cell, because it stays at least as good as any larger cost under the same extension. The first lets us settle a cell when its best tentative cost is smallest on the queue: an alternative route has to pass through a queued frontier cell before reaching it, and its cost can only grow after that.
+
+This grid also permits marking a cell as seen on insertion. Every way of entering the same cell uses the same $h$. The first settled neighbour to reach it has the lowest path cost among predecessor cells that could improve the route. Applying the same maximum to any later, larger predecessor cost cannot beat that first entry. In a graph where the final edge has a different cost from different predecessors, a later predecessor can offer a better entry. There, keep tentative distances and allow improvements until a vertex is settled.
 
 **Greedy choices need an exchange argument.** In "Hand of straights", the smallest remaining card must start a group, since no group can contain it otherwise. Removing that group therefore loses no solution. This is the one-line exchange argument that every greedy answer needs, and Chapter 121 develops the general method.
 
@@ -151,10 +197,14 @@ def contains_nearby_duplicate(nums, k):
     return False
 ```
 
-**Top $k$ frequent elements.** Return the $k$ most frequent values. *Idea.* Count with a dictionary, then bucket values by frequency (frequencies are between 1 and $n$), and read buckets from the highest; this is $O(n)$, better than sorting the counts ($O(n\log n)$) or a heap ($O(n\log k)$). Ties are broken arbitrarily unless the interviewer specifies a rule.
+**Top $k$ frequent elements.** Return the $k$ most frequent values. *Idea.* Count with a dictionary, then bucket values by frequency (frequencies are between 1 and $n$), and read buckets from the highest; this is $O(n)$, better than sorting the counts ($O(n\log n)$) or a heap ($O(n\log k)$). This implementation breaks ties by first occurrence, because Python dictionaries preserve insertion order. It returns all distinct keys if k exceeds the number available.
 
 ```python
 def top_k_frequent(nums, k):
+    if k < 0:
+        raise ValueError("k cannot be negative")
+    if k == 0:
+        return []
     count = Counter(nums)
     buckets = [[] for _ in range(len(nums) + 1)]
     for x, c in count.items(): buckets[c].append(x)
@@ -164,6 +214,18 @@ def top_k_frequent(nums, k):
             out.append(x)
             if len(out) == k: return out
     return out
+```
+
+```python
+assert top_k_frequent([1, 1, 2], 0) == []
+assert top_k_frequent([2, 1, 2, 1], 1) == [2]
+assert top_k_frequent([2, 1], 5) == [2, 1]
+try:
+    top_k_frequent([1], -1)
+except ValueError:
+    pass
+else:
+    raise AssertionError("negative k is invalid")
 ```
 
 **Encode and decode a list of strings.** Design `encode(list) -> str` and `decode(str) -> list` that work for any strings, including empty ones and ones containing any delimiter. *Idea.* Length-prefix each string: write its length, a separator, then the string. Decoding reads the length up to the separator and then exactly that many characters, so the content is never searched for delimiters. Linear time.
@@ -579,7 +641,9 @@ def can_partition(nums):
     return bool(reach >> (total // 2) & 1)
 ```
 
-**Coin change II: number of combinations.** Count the ways to make an amount from unlimited coins of given denominations, where order does not matter. *Idea.* Iterate over coins in the outer loop and amounts in the inner loop: $w_a\leftarrow w_a+w_{a-c}$. Putting coins outside counts each multiset once (all uses of coin 1, then of coin 2, ...); swapping the loops would count ordered sequences instead, a classic bug. $O(\text{amount}\times\text{coins})$.
+**Coin change II: number of combinations.** Given distinct positive denominations and unlimited coins of each, count ways to make the amount. The order of coins is irrelevant. Let $w_a$ count combinations for amount $a$ using denominations processed so far. Before any denomination is processed, $w_0=1$ counts the empty combination and the other entries are zero.
+
+Process one denomination $c$ at a time. For each amount $a$ from $c$ upward, retain the old $w_a$ for combinations with no $c$ and add $w_{a-c}$ for combinations with at least one $c$. The latter correspond one-to-one to combinations for $a-c$. Remove one $c$ to go back, or put it back to go forward. The smaller amount has already been updated for denomination $c$, so repeated use is allowed. With denominations 1 and 2, amount 3 has two combinations, $1+1+1$ and $1+2$. If amounts become the outer loop, the recurrence distinguishes the last coin appended and counts $2+1$ separately. The combination algorithm costs $O(\text{amount}\times\text{coins})$ time and $O(\text{amount})$ space.
 
 ```python
 def coin_change_ways(amount, coins):

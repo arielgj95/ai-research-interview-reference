@@ -1,22 +1,20 @@
 # Values, mission and research-discussion rounds, and the technical talk
 
-Beyond coding, design and machine-learning knowledge, most loops contain conversations whose evidence is about judgement, motivation and communication: a values or culture interview (reported at Anthropic, and present in some form everywhere), Google's "Googleyness and leadership" interview, research discussions and paper critiques at Google DeepMind and other laboratories, hiring-manager conversations, founder conversations at start-ups, and the technical talk used by some applied-science and research teams. These rounds are often treated as soft, and candidates prepare them least, but they decide many outcomes, especially at senior levels and at mission-driven organisations. This chapter describes what is reported about each, what they measure, and how to prepare. Chapter 146 covers behavioural interviews in general, Chapter 165 Amazon's Leadership Principles, and Chapter 62 research reasoning and paper critique in depth.
+A technical talk asks the audience to follow one claim from the problem to the evidence. A research discussion asks what would change your mind about that claim. A mission conversation may ask you to make a choice when important goals conflict. The same habits help in all three settings. Say what you observed, who did the work, what the evidence can support and which uncertainty matters for the decision.
 
 ## What is reported about these rounds
 
-**Anthropic.** Candidate reports and preparation guides describe a loop that, besides coding and system design, includes a hiring-manager conversation about past work in depth and a separate values or culture interview about the candidate's views on Anthropic's mission and on AI safety; research roles add rounds on ML and safety research. The careers page describes the company's mission and the expectation that employees care about the safe development of AI. Preparation therefore includes reading what the company has published about its views (its "core views on AI safety" essay, its Responsible Scaling Policy, its research on alignment and interpretability) and forming one's own considered opinions, including where they differ.
+**Anthropic.** Its careers page describes questions about experience and motivation. Candidate reports describe values discussions about the organisation's mission and approach to safety. Prepare for a substantive conversation by choosing a specific published policy or research result and identifying a trade-off you can discuss. [Anthropic careers](https://www.anthropic.com/careers)
 
-**Google and Google DeepMind.** Google's "How we hire" page names four attributes it assesses: general cognitive ability, leadership, role-related knowledge, and "Googleyness", which it describes in terms such as comfort with ambiguity, a bias to action and a collaborative nature. Reports describe a behavioural interview with both past-experience questions ("tell me about a time…") and hypothetical ones ("what would you do if…"), and a hiring committee that decides from written feedback. Google DeepMind's careers pages describe role-specific introductory, skills and final interviews; research-scientist candidates report research interviews in which they are asked what they would work on if they joined, and discussions of their own papers and of recent work.
+**Google and Google DeepMind.** DeepMind's careers guide describes introductory interviews, skills interviews and a final stage that includes team goals, culture, mission and values. The exact stages depend on the role. Reports for research positions also describe discussing previous projects and new directions. [Google DeepMind careers](https://deepmind.google/careers/)
 
-**OpenAI.** OpenAI's interview guide describes interviews focused on the candidate's expertise and emphasises clear communication of reasoning; reports for research roles mention deep discussions of past projects and of research directions, and questions about motivation for the company's mission and views on safety.
+**OpenAI.** Its interview guide says that formats vary by team. It emphasises how candidates make decisions, communicate and collaborate. Prepare to explain a choice you made, the evidence you had at the time and what you would change with new information. [OpenAI interview guide](https://openai.com/interview-guide/)
 
-**Meta.** Meta's behavioural interview, according to the preparation material Meta gives candidates as quoted in preparation guides, focuses on a small set of signals such as handling conflict, continuous growth, embracing ambiguity, driving results and communicating effectively, assessed through past experiences.
-
-**Start-ups.** Founder conversations and paid work trials (Chapter 163) replace much of the formal structure. The questions are direct: why this company, what you would build in the first months, how you work when priorities change weekly.
+**Meta and start-ups.** Behavioural preparation can cover conflict, growth, ambiguity, delivery and communication. A founder conversation or work trial may also ask how you prioritise when constraints change. Review the role description and the actual interview instructions before deciding which examples to prepare.
 
 ## The values or mission interview
 
-**What it measures.** Not agreement with the company, but whether the candidate has thought seriously about the work's consequences, can reason about trade-offs where values conflict, is honest about uncertainty, and would raise concerns rather than ignore them. Rehearsed slogans and unqualified enthusiasm are weak evidence; so is cynicism.
+**What to demonstrate.** Choose a decision with real consequences and explain the obligations in tension. Give the relevant facts, state which are still uncertain, and show how you would raise a concern with the people who can act on it.
 
 **How to prepare.** Read the company's own statements about its mission and policies, and two or three serious critiques of them. Write down your views on a few recurring questions, with reasons: What do you see as the most important risks of advanced AI, and how confident are you? How should a company balance releasing capable models against the risks of misuse? What would you do if you believed a launch you worked on was unsafe? Where do you disagree with the company's approach? Prepare one or two stories in which you acted on a value at a cost (raising a problem with a result, refusing a shortcut, protecting user data).
 
@@ -52,6 +50,35 @@ Amazon describes a one-hour presentation on a topic of the candidate's choice fo
 **Questions.** Expect four kinds. *Clarification*: answer briefly and precisely. *Challenge* ("did you consider X?", "isn't this just Y?"): acknowledge what is right in the question, explain the difference or admit the limitation, and if you did not test something, say so and say how you would. *Extension* ("how would this work at our scale?"): reason aloud from what you know about the system. *Out of scope*: say it is outside what you studied and offer your best reasoning, labelled as such. Never bluff; panels include people who know the answer.
 
 **For applied-science panels in particular,** connect results to decisions and impact: how the model was used, what it changed in a metric that mattered, what it cost, and what you learned about deploying it. A talk that stays at benchmark tables misses the evidence an applied panel looks for.
+
+### Rehearse a technical talk with one skeptical interruption
+
+Explain one result from your work in three slides. First define the problem and the quantity you measured, then explain the experimental comparison, and finally show the result and a limitation. Ask a rehearsal partner to interrupt with a plausible alternative explanation. If they suggest that a new model saw cleaner data, describe the matched-data comparison you actually ran. If that comparison is still missing, say what the available result supports and how you would run the test. Give the audience enough context to assess the claim even if they have never worked on the application.
+
+### Defend a gain when the compute budget changes
+
+**Timed rehearsal.** Take three minutes. A new image retrieval model scores 66 correct top results on a fixed set of 100 queries. The baseline scores 60. You presented the six-point increase as evidence that the new architecture is better. Halfway through, the interviewer learns that the new model received twice the compute. Revise your claim and describe a test.
+
+**Worked response.** “The current comparison measures the combined effect of changing the model and its training budget. It is six more correct queries out of 100 on this set. I cannot isolate the architecture from the budget with these two runs. I would train both architectures at each budget with the same data and evaluation rules, then compare them at each fixed budget. I would record which choices were mine, who ran the experiments and how the actual compute was measured.”
+
+| Fixed evaluation set | One unit of training compute | Two units of training compute |
+| --- | ---: | ---: |
+| Baseline architecture | 60 correct | 64 correct |
+| New architecture | 61 correct | 66 correct |
+
+**Follow-up.** With these illustrative additional results, the architecture difference is $61-60=1$ point at the lower budget and $66-64=2$ points at the higher budget. The baseline's budget difference is $64-60=4$ points. Along that comparison path the observed six-point gain comprises a four-point budget difference and a two-point architecture difference. The new architecture instead gains $66-61=5$ points from the budget, so the estimated architecture difference changes by one point between budgets. One run in each cell cannot tell whether that interaction will repeat. To test it, repeat training across several seeds and compare predictions on the same queries. Report variation across runs and analyse query-level differences at the right independent unit. If related queries come from the same user or session, keep them together in the uncertainty calculation.
+
+**Practice handoff.** By the end of the three minutes, a listener should be able to repeat the qualified claim, point to the missing comparison in the original talk, and say which result would make you retract the architecture claim. Invite the listener to propose a second explanation, such as a shift in the evaluation set, and say how the comparison would change.
+
+```python
+baseline_small, baseline_large = 60, 64
+new_small, new_large = 61, 66
+effect_small = new_small - baseline_small
+effect_large = new_large - baseline_large
+assert (effect_small, effect_large) == (1, 2)
+assert (baseline_large - baseline_small) + effect_large == new_large - baseline_small
+assert effect_large - effect_small == (new_large - new_small) - (baseline_large - baseline_small)
+```
 
 ## Questions to ask the interviewers
 

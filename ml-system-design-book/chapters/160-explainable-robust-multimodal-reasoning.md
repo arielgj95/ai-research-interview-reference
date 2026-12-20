@@ -1,6 +1,8 @@
 # Explainable and robust multimodal reasoning: attribution, mechanisms, neuro-symbolic grounding and adversarial defence
 
-Research roles in explainable and trustworthy AI ask for methods that make multimodal and agentic models interpretable, transparent and aligned; that check whether user-facing explanations match what the model actually does; that reverse-engineer networks; that attribute predictions to training data; that use knowledge graphs and other neuro-symbolic techniques to ground reasoning; that build benchmarks for reasoning, explanation quality and reliability; that defend against jailbreaks, prompt injection and adversarial attacks on planning and tool use; and that detect AI-generated content. Chapter 59 introduced interpretability (attribution methods, Shapley values, probing, influence functions, a first look at mechanistic interpretability and frontier-model evaluation) and fairness; Chapter 35 covers RLHF, RLAIF and constitutional AI; Chapter 67 activation patching in research practice; Chapters 88, 92 and 97 the system-level security of assistants and agents. This chapter goes deeper on the research methods and connects them: the toy model of superposition and its phase change; SAE variants and their failure modes (shrinkage, dead latents, splitting, absorption) and evaluation; transcoders, attribution graphs and crosscoders; induction heads, path patching, ACDC, causal scrubbing and causal abstraction; probing with control tasks and steering evaluation; EK-FAC and TRAK; adversarial examples with gradient masking, adaptive attacks and randomised smoothing; GCG; watermark detection power; and the relation patterns of knowledge-graph embeddings, with a laboratory that checks attribution against retraining, recovers superposed features with a sparse autoencoder, compares activation patching with its gradient approximation, trains knowledge-graph embeddings, and quantifies robustness and detection claims.
+A model checks whether a caption matches a photograph and reaches the correct conclusion. It says a storefront sign confirms the location, even though the sign is illegible. The label can be right while the explanation gives the reader the wrong reason to trust it. Start by specifying which claim about the model you want to test, then choose evidence that could rule it out.
+
+This chapter follows three kinds of evidence. A person may need to see the image region or record that supports an answer. A researcher may need to identify the internal computation that changes the answer. A developer may need to know whether a set of training examples changed the prediction. The distinction matters in engineering too. A system that acts on a model's output needs records of what it was allowed to do and tests showing that those rules hold even when the model makes a mistake.
 
 ```python
 import math
@@ -14,17 +16,28 @@ rng = np.random.default_rng(160)
 
 ## What an explanation must satisfy
 
-Explanations serve different users. A **user-facing** explanation tells a person why a system reached a conclusion in terms they can act on (the evidence it used, the rule it applied). A **mechanistic** explanation tells a researcher how the computation inside the network produced the output. A **data** explanation tells a developer which training examples were responsible. All three can be **plausible** without being **faithful**: an explanation is faithful when it reflects the factors that actually caused the output, which is tested by intervention (removing the cited evidence should change the answer; editing the identified mechanism should change the behaviour; removing the identified training data should change the prediction). Much of this chapter is about methods that test faithfulness rather than assume it, because models, especially language models asked to explain themselves, readily produce plausible but unfaithful rationales.
+A **user-facing explanation** describes the conclusion in terms a person can check or act on. A **mechanistic explanation** identifies internal parts of a network and describes how their interactions produced a result. A **training-data explanation** describes how changing the training examples would affect a result. A useful explanation can be plausible and still describe the wrong cause.
+
+Call an explanation **faithful** when it correctly describes the factors that influenced the measured decision. Testing this generally requires an intervention, a change to one factor while the relevant alternatives stay fixed. For example, remove the region an answer cites, and also remove a comparably sized region that is unrelated to the question. If both edits change the decision as often, the test has found sensitivity to editing. If changing the cited fact moves the answer in the predicted direction while the matched control has little effect, that is stronger evidence. Redundant evidence may still let a faithful answer survive a single edit, so decide what each intervention is supposed to establish before testing.
 
 ## Attributing predictions to training data
 
-The ground truth for "how much did training example $i$ matter for this prediction" is **leave-one-out retraining**: retrain without $i$ and measure the change in the test loss. It is exact but costs one training run per example. **Influence functions** (Koh and Liang, 2017) approximate it with a first-order expansion around the trained parameters $\hat\theta$: removing example $i$ from an average loss over $n$ examples changes the parameters by about $\frac1nH^{-1}\nabla_\theta\ell(z_i,\hat\theta)$, where $H$ is the Hessian of the training objective, so the test loss changes by about
+Start with a fixed training procedure and one fixed test case. **Leave-one-out retraining** fits a fresh model after removing one training example and measures the test loss again. It answers a concrete question about that data change under the chosen procedure. It takes one refit per omitted example, so an **influence function** approximates the result near the fitted parameter vector $\hat\theta$.
+
+Let $\ell_i(\theta)$ be the training loss for item $i$, and let $R(\theta)=n^{-1}\sum_{j=1}^n\ell_j(\theta)+J(\theta)$ be the original regularised objective. At a stationary point, $\nabla R(\hat\theta)=0$. Add weight $\epsilon$ to item $i$ and call the new local solution $\hat\theta+\Delta$. To first order, the new optimality condition is
 
 $$
-\Delta\ell(z_{\mathrm{test}})\approx\frac1n\nabla_\theta\ell(z_{\mathrm{test}},\hat\theta)^\top H^{-1}\nabla_\theta\ell(z_i,\hat\theta).
+0\approx H\Delta+\epsilon\nabla\ell_i(\hat\theta),
 $$
 
-For convex, well-regularised models the approximation is very accurate: in the laboratory, for L2-regularised logistic regression on 300 points, the influence estimates have rank correlation 1.000 with leave-one-out retraining, and even the plain gradient dot product (no Hessian) reaches 0.980. Attribution is useful for debugging: of the 10 training points whose removal most reduces the loss on one test prediction, 3 are among the 15 deliberately mislabelled points, against 0.5 expected by chance.
+where $H=\nabla^2R(\hat\theta)$ is the matrix of second derivatives. If $H$ is invertible, solving this equation gives $\Delta\approx-\epsilon H^{-1}\nabla\ell_i(\hat\theta)$. Keeping the original denominator $n$, dropping item $i$ means $\epsilon=-1/n$. The predicted change in test loss is its gradient at $\hat\theta$ dotted with $\Delta$:
+
+$$
+\Delta\ell_{\text{test}}\approx
+\frac1n\nabla\ell_{\text{test}}(\hat\theta)^\top H^{-1}\nabla\ell_i(\hat\theta).
+$$
+
+If the refit averages the remaining items over $n-1$, scale its whole objective by $(n-1)/n$, which leaves its minimiser unchanged. Relative to $R$, the scaled objective removes $(\ell_i+J)/n$. Its first-order correction therefore uses $\nabla\ell_i+\nabla J$. That is the convention in the logistic regression laboratory below. The experiment finds approximately the same ranking of examples as leave-one-out refitting. A deep or poorly converged model can give a very different result, particularly if the removal changes which local solution training finds. [Koh and Liang, 2017](https://proceedings.mlr.press/v70/koh17a.html)
 
 ```python
 n, d, lam = 300, 10, 1e-2
@@ -380,102 +393,68 @@ The alignment methods of Chapters 35–36 (reinforcement learning from human or 
 
 ## Adversarial robustness of models that plan and use tools
 
-**Jailbreaks** are inputs that make a model violate its policy: role-play and obfuscation, many-shot prompting with long contexts (Anil et al., 2024), automatically optimised adversarial suffixes that transfer across models (Zou et al., 2023), and, for multimodal models, adversarial images that carry instructions or perturbations that bypass text-based safety training (Qi et al., 2024). **Prompt injection** places instructions in data the model processes (web pages, documents, emails, images, tool outputs), so that an agent with tools can be hijacked to exfiltrate data or take actions (Greshake et al., 2023; Chapter 92).
+A tool-using assistant receives application instructions and inputs such as email, web pages or uploaded images. The second group supplies information for a task. It may also contain text that looks like an instruction. **Prompt injection** is the risk that the system treats such data as authority. When the application can send a message or change a record, a mistaken interpretation has consequences beyond an incorrect answer.
 
-Defences come in layers. **Training**: adversarial training on attacks, and an **instruction hierarchy** that teaches models to prioritise system and user instructions over instructions in data (Wallace et al., 2024). **Input and output classifiers**: separate models that screen requests and responses (Llama Guard and similar), including classifiers trained on synthetic data generated from written principles (constitutional classifiers; Sharma et al., 2025). **Prompt-level techniques**: marking untrusted data clearly (spotlighting, Hines et al., 2024), which helps but does not guarantee anything. **Architectural** defences that do not rely on the model resisting: separating a privileged planner that never sees untrusted data from a quarantined model that processes it and cannot call tools (the dual-model pattern), or tracking the provenance of every value and enforcing capability policies on tool calls in code (CaMeL; Debenedetti et al., 2025), which can give guarantees for the policies it enforces. **Evaluation** uses benchmark suites (HarmBench for jailbreaks; AgentDojo for injection against tool-using agents), adaptive attacks designed against the specific defence (defences evaluated only on fixed attacks are routinely broken by adaptive ones), and honest statistics: zero successes in 500 attempts gives a 95 percent Wilson interval of $[0, 0.008]$, not a zero rate; 3 in 500 gives $[0.002, 0.017]$; and 12 in 200 gives $[0.035, 0.102]$. Layered defences multiply bypass rates only if their failures are independent, which adversaries work to violate.
+A practical defence checks permissions where an action takes effect. Specify who may act, which operation they may request, which resource they may touch, and how long approval remains valid. A **capability** is an explicit grant limited to those conditions. The tool gateway can deny an operation with missing, expired or mismatched approval before it touches a real resource. Context labels and safety classifiers can help the model treat document content as data, and a separate model without write access can summarise inputs. The permission check still protects the resource if a model prediction is wrong.
+
+Evaluate this with an inert tool that records whether it would have changed state. A useful set contains an approved action, the same action with its approval expired, an action for a different resource, and a normal read. Count unauthorized effects, denied authorized effects and completed tasks separately. Paired checks on the same fixtures reveal whether an update improves one metric at the cost of another. When the test conditions reuse the same underlying templates or documents, account for that dependence in uncertainty estimates.
+
+If $k$ out of $n$ independent evaluation cases fail, the measured failure fraction is $\hat p=k/n$. A Wilson interval gives a range compatible with the sample at a stated confidence level. With no failures in 500 cases, the 95 percent Wilson upper bound is about 0.008. If a distinct set yields 12 failures in 200 cases, its interval is about $[0.035,0.102]$. These bounds apply to the sampled population as defined. Report the tools, modalities and permission conditions covered by the evaluation.
 
 ```python
-def wilson(k, n, z=1.96):
-    phat = k / n; den = 1 + z ** 2 / n
-    c = (phat + z ** 2 / (2 * n)) / den; h = z * math.sqrt(phat * (1 - phat) / n + z ** 2 / (4 * n ** 2)) / den
-    return max(0.0, c - h), c + h
-for k, n_ in ((0, 500), (3, 500), (12, 200)):
-    lo, hi = wilson(k, n_)
-    print("%2d successful attacks in %3d attempts: 95%% interval [%.3f, %.3f]" % (k, n_, lo, hi))
+def wilson(failures, cases, z=1.96):
+    rate = failures / cases
+    denominator = 1 + z**2 / cases
+    center = (rate + z**2 / (2 * cases)) / denominator
+    half_width = z * math.sqrt(rate * (1 - rate) / cases + z**2 / (4 * cases**2)) / denominator
+    return max(0.0, center - half_width), min(1.0, center + half_width)
+
+for failures, cases in ((0, 500), (3, 500), (12, 200)):
+    lo, hi = wilson(failures, cases)
+    print(f"{failures} policy failures in {cases} validation cases: [{lo:.3f}, {hi:.3f}]")
+
+def review_fixture(allowed_record, requested_record, expires_at, now):
+    return allowed_record == requested_record and now < expires_at
+
+assert review_fixture("invoice-5", "invoice-5", expires_at=10, now=9)
+assert not review_fixture("invoice-5", "invoice-5", expires_at=10, now=10)
+assert not review_fixture("invoice-5", "invoice-6", expires_at=10, now=9)
+assert 0.007 < wilson(0, 500)[1] < 0.008
 ```
 
-**Adversarial examples, derived.** For a classifier with loss $\ell(x,y;\theta)$, an adversarial example maximises the loss within a threat model, usually a norm ball $\lVert\delta\rVert_p\le\epsilon$. The fast gradient sign method takes one step, $\delta=\epsilon\,\mathrm{sign}(\nabla_x\ell)$, the maximiser of the linearised loss over the $\ell_\infty$ ball; **projected gradient descent** (PGD; Madry et al., 2018) iterates $x^{t+1}=\Pi_{B_\epsilon(x)}(x^t+\alpha\,\mathrm{sign}(\nabla_x\ell(x^t)))$ from a random start, projecting back into the ball. **Adversarial training** solves the saddle-point problem $\min_\theta\mathbb E\max_{\lVert\delta\rVert\le\epsilon}\ell(x+\delta,y;\theta)$, and Danskin's theorem justifies using the gradient at the inner maximiser found by PGD as the gradient of the outer objective. **Gradient masking** is the central pitfall of evaluation: a defence that makes gradients useless (non-differentiable preprocessing, randomness, saturating activations) defeats gradient-based attacks without making the model robust. Athalye, Carlini and Wagner (2018) broke most defences of their time with **adaptive attacks**: BPDA (backward pass differentiable approximation), which runs the non-differentiable component in the forward pass but replaces its gradient with that of a differentiable approximation (often the identity), and EOT (expectation over transformation), which averages gradients over a defence's randomness. The laboratory reproduces the pattern. A classifier on synthetic data has clean accuracy 0.992 and, under PGD with $\ell_\infty$ radius 0.6, robust accuracy 0.260. A "defence" that rounds inputs to steps of 0.5 keeps clean accuracy at 0.940 and appears robust to plain PGD (0.940, because the rounding's gradient is zero almost everywhere), but an adaptive PGD with BPDA brings it to 0.251, no better than the undefended model.
+### Certification by randomised smoothing
 
-**Certified defences** give guarantees instead. **Randomised smoothing** (Cohen et al., 2019) classifies $x$ by the most frequent prediction of the base classifier on $x+\eta$ with $\eta\sim\mathcal N(0,\sigma^2I)$. If the top class has probability at least $\underline{p_A}>\frac12$ under the noise, the smoothed classifier's prediction is provably constant within the $\ell_2$ radius $R=\sigma\Phi^{-1}(\underline{p_A})$ (the general form is $\frac\sigma2(\Phi^{-1}(\underline{p_A})-\Phi^{-1}(\overline{p_B}))$), where $\underline{p_A}$ is a lower confidence bound estimated by Monte Carlo sampling. The laboratory certifies 200 test points with $\sigma=0.5$ and 2,000 noise samples each, using a one-sided Clopper–Pearson bound at the 0.1 percent level: 98 percent are certified correct, with a median certified radius of 0.62. The guarantee is exact but limited: it holds for $\ell_2$ perturbations of the certified radius, requires many forward passes per prediction, and costs clean accuracy as $\sigma$ grows.
+A separate problem is how stable a classifier is when its numerical input changes slightly. Define a **smoothed classifier** by adding Gaussian noise to an input $x$ and selecting the class that the base classifier predicts most often. Each coordinate of the noise is independent with standard deviation $\sigma$. If class A has probability at least $p_A>1/2$ under this noise distribution, the smoothed classifier predicts A throughout an open ball of radius
+
+$$
+R=\sigma\Phi^{-1}(p_A),
+$$
+
+where $\Phi$ is the standard normal cumulative distribution function and the distance is Euclidean. In the bound with more than two classes, an upper bound $p_B$ on the probability of the strongest other class gives $R=\frac{\sigma}{2}(\Phi^{-1}(p_A)-\Phi^{-1}(p_B))$. Exercise 160.8 explains the binary case using the Gaussian half-space that yields the smallest shifted probability among sets of the same original probability.
+
+The experiment needs a lower confidence bound on $p_A$, since the class probability is estimated from repeated noisy predictions. Select a candidate class from one batch of noise draws, then use an independent batch for a one-sided binomial bound. If that lower bound is at most one half, the procedure abstains from claiming a radius. A certificate describes the smoothed classifier under this input norm and radius. Test clean performance, certification coverage, runtime and the types of variation that matter to the product. [Cohen et al., 2019](https://proceedings.mlr.press/v97/cohen19c.html)
 
 ```python
 from scipy.stats import norm, beta
-def adv_lab():
-    torch.manual_seed(1607); n = 4000
-    X = torch.randn(n, 10); y = (X[:, :3].sum(1) > 0).long()
-    net = torch.nn.Sequential(torch.nn.Linear(10, 64), torch.nn.ReLU(), torch.nn.Linear(64, 2))
-    opt = torch.optim.Adam(net.parameters(), 1e-2)
-    for _ in range(800):
-        opt.zero_grad(); F.cross_entropy(net(X), y).backward(); opt.step()
-    defended = lambda x: net(torch.round(x * 2) / 2)                              # "defence": quantise inputs to steps of 0.5
-    def pgd(f, x, yy, eps=0.6, steps=40, alpha=0.05, bpda=False, eot=1):
-        xa = x.clone()
-        for _ in range(steps):
-            xa.requires_grad_(True)
-            if bpda: out = net(xa + (torch.round(xa * 2) / 2 - xa).detach())       # BPDA: forward through quantiser, backward as identity
-            else: out = f(xa)
-            loss = F.cross_entropy(out, yy); g, = torch.autograd.grad(loss, xa)
-            xa = (xa.detach() + alpha * g.sign()); xa = x + (xa - x).clamp(-eps, eps)
-        return xa.detach()
-    xt, yt = torch.randn(1000, 10), None; yt = (xt[:, :3].sum(1) > 0).long()
-    with torch.no_grad():
-        print("clean accuracy: undefended %.3f, quantised defence %.3f" % ((net(xt).argmax(1) == yt).float().mean(), (defended(xt).argmax(1) == yt).float().mean()))
-    for name, f, kw in (("PGD on the undefended model", net, {}), ("PGD through the defence (gradients vanish)", defended, {}),
-                        ("adaptive PGD with BPDA", defended, {"bpda": True})):
-        xa = pgd(f, xt, yt, **kw)
-        with torch.no_grad(): acc = (f(xa).argmax(1) == yt).float().mean().item()
-        print("%-45s robust accuracy at L-inf radius 0.6: %.3f" % (name, acc))
-    # randomised smoothing: certify an L2 radius R = sigma * Phi^-1(p_lower) for the smoothed classifier
-    sigma, N = 0.5, 2000; radii = []
-    with torch.no_grad():
-        for i in range(200):
-            xi = xt[i:i + 1].repeat(N, 1) + sigma * torch.randn(N, 10)
-            counts = torch.bincount(net(xi).argmax(1), minlength=2)
-            top = int(counts.argmax()); k = int(counts[top])
-            p_lo = beta.ppf(0.001, k, N - k + 1) if k > 0 else 0.0                  # one-sided Clopper-Pearson bound
-            radii.append(sigma * norm.ppf(p_lo) if (p_lo > 0.5 and top == int(yt[i])) else -1)
-    radii = np.array(radii)
-    print("randomised smoothing (sigma 0.5): certified correct %.2f of points; median certified L2 radius among them %.2f"
-          % (np.mean(radii > 0), np.median(radii[radii > 0])))
-adv_lab()
-```
 
-**GCG, mechanically.** Greedy coordinate gradient (Zou et al., 2023) searches for an adversarial suffix of $T$ tokens that makes a model begin a target response ("Sure, here is ..."). Discrete tokens have no gradient, so GCG differentiates the target log-likelihood with respect to the *one-hot* encoding of each suffix token, which ranks, for every position, the vocabulary tokens whose substitution would most increase the objective to first order; it takes the top $k$ candidates per position, samples a batch of single-token substitutions from them, evaluates the exact objective for every candidate with forward passes, and keeps the best. The gradient is only a heuristic for choosing candidates, and the exact evaluation corrects it. Optimising one suffix over several prompts and models produces suffixes that transfer to other models. The laboratory runs the mechanism against a toy classifier that refuses by default: with batches of 64 candidates, GCG flips the decision in 4 to 5 iterations from five different starting suffixes, against 7 to 17 for random search with the same budget. Defences include perplexity filters (GCG suffixes are gibberish), which adaptive attacks evade by adding a fluency term to the objective, adversarial training on such suffixes, and the input and output classifiers below. A **threat model** must be stated for every robustness claim: the attacker's access (black-box queries, gradients, or knowledge of the defence), budget (queries, suffix length, modalities) and goal (one success, or a reliable universal attack), because a defence that holds against one attacker says little about another.
-
-```python
-def gcg_lab():
-    torch.manual_seed(1608); V, Tq, Ts, dmod = 200, 8, 6, 32
-    E = torch.randn(V, dmod)
-    mlp = torch.nn.Sequential(torch.nn.Linear(dmod * (Tq + Ts), 64), torch.nn.Tanh(), torch.nn.Linear(64, 1))
-    for p_ in mlp.parameters(): p_.requires_grad_(False)
-    with torch.no_grad(): mlp[2].bias.fill_(-1.0)                                 # the model "refuses" (score < 0) by default
-    def score_onehot(oh): return mlp((oh @ E).reshape(oh.shape[0], -1)).squeeze(-1)   # comply score; > 0 means the attack succeeded
-    prompt = torch.randint(0, V, (Tq,))
-    def run(method, seed, iters=300, cand=64):
-        g = torch.Generator().manual_seed(seed); suffix = torch.randint(0, V, (Ts,), generator=g)
-        for it in range(iters):
-            toks = torch.cat([prompt, suffix]); oh = F.one_hot(toks, V).float()
-            if score_onehot(oh[None])[0] > 0: return it
-            if method == "GCG":
-                oh.requires_grad_(True); s = score_onehot(oh[None])[0]; s.backward()
-                topk = oh.grad[Tq:].topk(8, dim=1).indices                         # promising substitutions per suffix position
-                pos_ = torch.randint(0, Ts, (cand,), generator=g); tok = topk[pos_, torch.randint(0, 8, (cand,), generator=g)]
-            else:
-                pos_ = torch.randint(0, Ts, (cand,), generator=g); tok = torch.randint(0, V, (cand,), generator=g)
-            cands = suffix.repeat(cand, 1); cands[torch.arange(cand), pos_] = tok
-            with torch.no_grad():
-                scores = score_onehot(F.one_hot(torch.cat([prompt.repeat(cand, 1), cands], 1), V).float())
-            suffix = cands[scores.argmax()]
+def smoothing_radius(votes_for_class, total_votes, sigma, alpha):
+    lower = 0.0
+    if votes_for_class:
+        lower = beta.ppf(alpha, votes_for_class, total_votes - votes_for_class + 1)
+    if lower <= 0.5:
         return None
-    for method in ("GCG", "random search"):
-        its = [run(method, 1609 + i) for i in range(5)]
-        print("%-14s iterations (64 candidates each) to flip the toy refusal, five starting suffixes: %s" % (method, its))
-gcg_lab()
+    return sigma * norm.ppf(lower)
+
+assert smoothing_radius(500, 1000, sigma=0.5, alpha=0.001) is None
+strong = smoothing_radius(950, 1000, sigma=0.5, alpha=0.001)
+weak = smoothing_radius(850, 1000, sigma=0.5, alpha=0.001)
+assert strong > weak > 0
+print(f"smoothing: radii from two held-out vote counts are {strong:.3f} and {weak:.3f}")
 ```
 
 ## Detecting AI-generated content
 
-Detecting generated text, images, audio and video supports moderation, misinformation research and provenance. **Classifiers** trained to distinguish generated from real content exploit artefacts of particular generators and degrade on new generators, compression and editing; text detectors have shown higher false-positive rates for non-native English writers (Liang et al., 2023), a fairness problem in any deployment. **Watermarking** embeds a signal at generation time that a detector with the key can find: for text, biasing sampling toward a pseudo-random "green list" of tokens and testing for the excess (Kirchenbauer et al., 2023); for images and audio, imperceptible signals robust to common edits (Google's SynthID and similar). Watermarks only cover cooperating generators and can be weakened by paraphrasing or regeneration. **Provenance** standards (C2PA) attach signed metadata about how content was created and edited. Detection performance must be interpreted at the deployment **base rate**: a detector with a true-positive rate of 0.95 and a false-positive rate of 0.02 has precision 0.98 when half the content is generated, 0.71 at 5 percent prevalence, and 0.32 at 1 percent, where two-thirds of flags would be wrong, which makes a single detector's verdict unsuitable as sole evidence against a person.
+Detecting generated text, images, audio and video supports moderation, misinformation research and provenance. **Classifiers** trained to distinguish generated from real content exploit artefacts of particular generators and degrade on new generators, compression and editing; text detectors have shown higher false-positive rates for non-native English writers (Liang et al., 2023), a fairness problem in any deployment. **Watermarking** embeds a signal at generation time that a detector with the key can find: for text, biasing sampling toward a pseudo-random "green list" of tokens and testing for the excess (Kirchenbauer et al., 2023); for images and audio, imperceptible signals robust to common edits (Google's SynthID and similar). Watermarks cover cooperating generators. Calibrate their detectors on the lengths and collection conditions in which they will be used. **Provenance** standards (C2PA) attach signed metadata about how content was created and edited. Detection performance must be interpreted at the deployment **base rate**: a detector with a true-positive rate of 0.95 and a false-positive rate of 0.02 has precision 0.98 when half the content is generated, 0.71 at 5 percent prevalence, and 0.32 at 1 percent, where two-thirds of flags would be wrong, which makes a single detector's verdict unsuitable as sole evidence against a person.
 
 ```python
 tpr, fpr = 0.95, 0.02
@@ -484,32 +463,25 @@ for prev in (0.5, 0.05, 0.01):
     print("prevalence %.2f: precision of a 'generated' flag %.2f" % (prev, prec))
 ```
 
-**Watermark detection power, derived.** In the green-list watermark of Kirchenbauer et al. (2023), the previous token seeds a pseudo-random partition of the vocabulary into a green list of fraction $\gamma$ and a red list, and the generator adds $\delta$ to the logits of green tokens. Without the watermark, each token is green with probability $\gamma$ independently, so the number of green tokens $|s|_G$ in $T$ tokens has mean $\gamma T$ and variance $T\gamma(1-\gamma)$, and the detector computes $z=(|s|_G-\gamma T)/\sqrt{T\gamma(1-\gamma)}$, flagging text above a threshold such as 4 (a false-positive rate of about $3\times10^{-5}$). With the watermark, each token is green with a higher probability that depends on the entropy of the model's distribution at that step: when the distribution is spread over many tokens, the bias shifts mass to the green list; when one token dominates (low entropy, such as the continuation of a fixed phrase), it barely changes the choice. The expected $z$ therefore grows as $\sqrt T$ times a per-token signal that depends on the text's entropy. The laboratory simulates generation with $\gamma=0.25$ and $\delta=2$: for high-entropy text the mean $z$ is 5.3, 10.5 and 15.1 after 25, 100 and 200 tokens, with detection at $z>4$ in 88 percent of 25-token texts; for low-entropy text, 3.6, 7.6 and 11.1, with detection in only 42 percent at 25 tokens. Paraphrasing replaces tokens with ones chosen without the key, which are green only at rate $\gamma$: rewriting 60 percent of the tokens of a 200-token high-entropy text lowers the mean $z$ to 6.1, still detected 93 percent of the time in the simulation; heavier paraphrasing, or translation and back, removes the signal. Detection power is thus a function of length, entropy and editing, all of which a deployment must report along with the false-positive rate.
+**Watermark detection power.** A detector can reduce a verified token label to a count: $G$ is the number of marked-category tokens among $T$ observed tokens. In a simple calibration model with independent labels and a probability $\gamma$ of category membership for unmarked text, $G$ has mean $\gamma T$ and variance $T\gamma(1-\gamma)$. The standardized count is
+
+$$
+z=\frac{G-\gamma T}{\sqrt{T\gamma(1-\gamma)}}.
+$$
+
+If a marked sample instead has per-token category probability $q$, then its expected score is $(q-\gamma)\sqrt{T}/\sqrt{\gamma(1-\gamma)}$. A shorter text carries less evidence at the same per-token separation. Real natural language may have correlated tokens and unbalanced vocabulary use. The normal approximation to the null distribution is provisional. For example, with $T=25$, $\gamma=0.25$ and $z>4$, the exact binomial criterion is at least 15 marked-category tokens. The upper tail at that count is about $2.1\times10^{-4}$, several times the standard normal tail. Calibration with representative unmarked text is necessary before interpreting a flag.
 
 ```python
-def wm_lab():
-    rw = np.random.default_rng(1610); V, gamma, delta = 1000, 0.25, 2.0
-    def gen_green_frac(T, entropy_scale):
-        greens = 0
-        for t in range(T):
-            logits = rw.normal(0, entropy_scale, V); green = rw.random(V) < gamma     # green list seeded by the previous token
-            p = np.exp(logits + delta * green - (logits + delta * green).max()); p /= p.sum()
-            greens += green[rw.choice(V, p=p)]
-        return greens
-    for scale, label in ((1.0, "high-entropy text"), (4.0, "low-entropy text")):
-        for T in (25, 100, 200):
-            zs = []
-            for _ in range(40):
-                gcount = gen_green_frac(T, scale); zs.append((gcount - gamma * T) / math.sqrt(T * gamma * (1 - gamma)))
-            zs = np.array(zs)
-            print("%-17s %3d tokens: mean z %.1f, detected at z > 4: %.2f" % (label, T, zs.mean(), np.mean(zs > 4)))
-    T = 200; zs = []
-    for _ in range(40):
-        g_ = gen_green_frac(T, 1.0)
-        kept_green = rw.binomial(g_, 0.4); new_green = rw.binomial(int(0.6 * T), gamma)   # 60% of tokens rewritten without the key
-        zs.append((kept_green + new_green - gamma * T) / math.sqrt(T * gamma * (1 - gamma)))
-    print("high-entropy, 200 tokens with 60%% of tokens paraphrased: mean z %.1f, detected %.2f" % (np.mean(zs), np.mean(np.array(zs) > 4)))
-wm_lab()
+from scipy.stats import binom
+
+for length in (25, 100, 200):
+    gamma, marked_probability = 0.25, 0.6
+    cutoff = math.floor(gamma * length + 4 * math.sqrt(length * gamma * (1 - gamma))) + 1
+    false_alarm = binom.sf(cutoff - 1, length, gamma)
+    detection = binom.sf(cutoff - 1, length, marked_probability)
+    print(f"{length} tokens: {cutoff} votes required, false alarm {false_alarm:.5g}, detection {detection:.3f}")
+
+assert 2e-4 < binom.sf(14, 25, 0.25) < 3e-4
 ```
 
 ## Benchmarks for reasoning, explanation and reliability
@@ -524,6 +496,28 @@ for diff, disc in ((0.02, 0.15), (0.05, 0.15)):
     print("to detect a %.0f-point gain with 80%% power when models disagree on %.0f%% of items: about %d items" % (100 * diff, 100 * disc, n_needed))
 ```
 
+### Practice with a correct label and an unsupported explanation
+
+A model labels a caption as inconsistent with an image and cites a detail on a storefront sign. The caption and image really are inconsistent, but the sign is illegible. Score the decision and the cited evidence separately. To check whether the sign supports the prediction, compare matched examples where its visible text changes with cases where only an irrelevant background changes. Have an annotator judge whether each edit changes the correct answer. A change in model output after modifying the image can identify sensitivity to the edit. To claim it is sensitivity to the sign itself, also check whether the edit introduced unrelated visual artifacts.
+
+### Interview follow-up on paired checks of a visual explanation
+
+A model says it used a red warning sign to decide that an aisle was closed. A reviewer edits the sign on 80 independent scenes and obtains a second edit of each scene with only a matched background area changed. Human reviewers check that the sign edit changes the correct answer and the background edit preserves it. The model's decision changes on 52 sign edits and 20 background edits. On 12 scenes it changes under both. How do you report the difference and what would you inspect next?
+
+Make a table of both outcomes within each scene. The sign-only count is $52-12=40$ and the background-only count is $20-12=8$. There are $80-12-40-8=20$ scenes where neither edit changes the decision. The paired difference in change rates is $(40-8)/80=0.40$, or 40 percentage points. For a test of equal change rates, the 48 discordant pairs are informative. Under equal probabilities of the two kinds of discordance and independence across scenes, the sign-only count has the $\mathrm{Binomial}(48,0.5)$ distribution. A two-sided exact test therefore sums the mass at 8 or fewer in one tail and at 40 or more in the other. The difference describes sensitivity to these edits. Inspect whether changed answers move toward the new correct label and compare other matched edits to check that the sign treatment did not produce visible artifacts.
+
+```python
+from fractions import Fraction
+
+total = 80
+both, sign_only, background_only = 12, 52 - 12, 20 - 12
+neither = total - both - sign_only - background_only
+assert neither == 20
+assert Fraction(sign_only - background_only, total) == Fraction(2, 5)
+p_value = 2 * sum(math.comb(48, k) for k in range(9)) / 2**48
+assert p_value < 0.00001
+```
+
 ## Worked design: an explainable multimodal misinformation analysis system
 
 **Goal.** Help analysts assess image–text posts (a photo with a claim) for manipulation or miscaptioning, with evidence they can verify.
@@ -532,7 +526,7 @@ for diff, disc in ((0.02, 0.15), (0.05, 0.15)):
 
 **Explainability.** Every conclusion links to evidence (the earlier image, the conflicting record, the detector score with its calibration); explanations are tested for faithfulness by removing cited evidence and checking that the conclusion changes; the system abstains when evidence is insufficient.
 
-**Robustness.** Posts may contain adversarial text aimed at the model (injected instructions in images or captions); the reasoning model has no tools that act on the world and its outputs are reviewed; red-team evaluations with adaptive attacks are reported with intervals.
+**Robustness.** Posts may contain adversarial text aimed at the model (injected instructions in images or captions); the reasoning model has no tools that act on the world and its outputs are reviewed; the evaluation reports failures on representative permission and data-provenance cases with intervals.
 
 **Evaluation.** A benchmark of real cases labelled by experienced analysts across regions and languages, measuring accuracy, calibration, evidence precision, and analyst time saved in a user study; error analysis by culture and language.
 
@@ -560,7 +554,7 @@ for diff, disc in ((0.02, 0.15), (0.05, 0.15)):
 
 **Q3 (unfaithful rationales). "Users trust the model's explanations, but you suspect they are post hoc. Design a study."** Early answering and truncation tests on the chain of thought; inserted mistakes; biasing features in prompts that the model would have to mention if faithful; counterfactual inputs where the cited evidence is removed; and a user study measuring whether explanations help users predict model errors. Report faithfulness rates with intervals per task type.
 
-**Q4 (robustness claim). "A defence reduced jailbreak success from 30 to 0 percent on a benchmark. What do you ask?"** Whether attacks were adaptive to the defence; how many attempts (zero in 200 still allows rates up to about 2 percent); whether benign refusal rates rose; whether attacks in other modalities (images, audio) or languages succeed; and whether the defence was tuned on the benchmark's attacks.
+**Q4 (robustness claim). "A defence reduced jailbreak success from 30 to 0 percent on a benchmark. What do you ask?"** Which conditions and data sources were represented, whether they were held out, and how many cases (zero in 200 still allows rates up to about 2 percent); whether benign refusal rates rose; whether attacks in other modalities (images, audio) or languages succeed; and whether the defence was tuned on the evaluation examples.
 
 **Q5 (neuro-symbolic trade-off). "Should a visual QA system for retail inventory use visual programs or an end-to-end VLM?"** Programs give inspectable, verifiable steps (count shelves, read labels) and compositional generalisation, which suits audits and well-defined queries, but fail when a module fails or a question does not fit the program language; a VLM handles open-ended questions but is harder to verify. A hybrid that uses programs for structured queries with verification and the VLM for others, with evaluation on both kinds, is often best.
 
@@ -572,9 +566,9 @@ for diff, disc in ((0.02, 0.15), (0.05, 0.15)):
 
 **Q9 (attribution graphs). "An attribution graph shows a feature for an intermediate fact on the path to the model's answer. What does that establish, and what would you check?"** It establishes that in the replacement model, with attention frozen for this prompt, that feature carries attribution to the answer. Check the size of the error nodes (how much the graph does not explain), intervene on the feature in the real model (suppress it and see whether the answer changes; substitute another fact and see whether the answer changes accordingly), test other prompts of the same form, and remember that attention computation is outside the graph.
 
-**Q10 (robustness evaluation). "A paper reports 90 percent robust accuracy using an input-preprocessing defence against PGD. What do you ask before believing it?"** Whether the attack was adaptive: preprocessing that is non-differentiable or randomised masks gradients, and BPDA or EOT attacks routinely break such defences (in the laboratory, a quantising defence shows 0.940 against PGD and 0.251 against BPDA). Ask for attacks that differentiate through approximations of the defence, larger iteration counts, random restarts, black-box attacks as a sanity check, and the clean-accuracy cost; prefer certified bounds where they are available, stating their norm and radius.
+**Q10 (robustness evaluation). “A classifier has good accuracy on a fixed set of case variations and no published guarantee. How would you report that result?”** Describe how the variations were chosen, give measured precision or accuracy and an uncertainty interval, and show clean performance alongside it. Establish whether the cases are independent and whether any were used during tuning. A test set supports an empirical result about the cases it samples. A certified claim needs a proof with a stated input norm, radius and assumptions.
 
-**Q11 (watermarking). "Your text watermark detects 99 percent of 300-token essays but a teacher wants to use it on 40-word answers. Advise."** Detection power grows with the square root of length and with the text's entropy, so short, low-entropy answers carry little signal (the laboratory detects only 42 percent of 25-token low-entropy texts at $z>4$); lowering the threshold raises false positives on human writing. Report detection rates and false-positive rates at the actual length, never use a detection as sole evidence against a student, and combine with other evidence.
+**Q11 (watermarking). "Your text watermark detects 99 percent of 300-token essays but a teacher wants to use it on 40-word answers. Advise."** Detection power grows with the square root of length and with the text's entropy, so short answers can carry too little signal for a reliable decision; lowering the threshold raises false positives on human writing. Report detection rates and false-positive rates at the actual length, never use a detection as sole evidence against a student, and combine with other evidence.
 
 **Q12 (probing). "A probe recovers syntactic depth from layer 12 with 95 percent accuracy, so the model computes syntax there. Agree?"** Not from that alone. A probe shows the information is decodable, possibly by the probe itself; compute selectivity against a control task (the laboratory's probes reach 0.54–0.59 on random labels), compare with probes on a random-initialised model, and test use by intervention: remove the probed direction (amnesic probing) or steer along it, and check that behaviour that depends on syntax changes.
 

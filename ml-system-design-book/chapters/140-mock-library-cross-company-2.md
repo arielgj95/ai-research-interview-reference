@@ -1,8 +1,10 @@
 # Cross-company adversarial mocks II: inference, release decisions, weak labels, assistants and agents
 
-The second group of adversarial mocks covers serving a large model under strong traffic variation and regional failure, a release decision with conflicting evidence, learning when almost no reliable labels exist, an assistant over private documents of thousands of tenants, and an agent that operates a user's computer for hours.
+One design has to keep serving after a region fails. Another has to choose a model when the score improves and the latency worsens. A third has to decide whether several weak labels provide genuinely different information.
 
-| Mock | Prompt | Read first |
+Treat each prompt as a decision under incomplete information. Say which constraints are fixed, what evidence you already have, and what small test would tell you whether the remaining uncertainty matters.
+
+| Mock | Prompt | Related chapters |
 |---|---|---|
 | 6 | Global inference for a 100B+ model with tenfold traffic variation | Chapters 44, 89 |
 | 7 | The better model that is costlier, more verbose and has rare safety regressions | Chapters 95, 99 |
@@ -14,21 +16,11 @@ The second group of adversarial mocks covers serving a large model under strong 
 
 > **Interview prompt.** “Design a global inference service for a 100B+ model. Traffic varies 10× during the day, requests have highly variable input/output lengths, p99 latency is strict, and one entire region must be able to fail without losing the service.”
 
-> **What this mock combines.** This mock derives KV-cache capacity from first principles, separate prefill from decode, reason about continuous batching and paged KV, decide when prefill/decode disaggregation helps, design token-aware admission and autoscaling, handle tenant/QoS isolation, speculative decoding and prefix caching, and work through what actually happens to in-flight sessions when an entire region disappears.
+Two requests can cost very different amounts to serve. One sends 500 input tokens and generates 20. Another sends 100,000 input tokens and asks for 10,000 output tokens. Requests per second cannot distinguish those workloads. Keep separate distributions for prompt length, output length and arrival rate, then identify the stage that sets each capacity limit.
 
-Assume the interviewer asks: “Design a global inference system serving a 100B+ parameter model. Input and output lengths vary dramatically, traffic changes by 10× over the day, p99 latency is strict, and the service must survive the loss of an entire region.” The first mistake is to reason in: requests/second. For large-model inference, requests are radically heterogeneous. A request might be 500 input tokens+20 output tokens while another is 100K input tokens+10K output tokens. Their cost is nowhere near equivalent. The right framing is:
+**Prefill** reads the prompt and constructs the attention state that decoding will reuse. **Decode** uses that state to generate output tokens one step at a time. Time to first token, abbreviated TTFT, is the elapsed time between the request arriving and the first output token reaching the user. It can include queueing, routing and prefill. Inter-token latency measures the time between emitted tokens after generation begins. If the interface uses an average time per output token, abbreviated TPOT, specify whether it excludes the first token and how you aggregate across requests. A service can meet the first-token target and still stream slowly.
 
-**Inference is a token-, memory-, and deadline-scheduling problem.**
-
-And the second major distinction is:
-
-$$
-\text{prefill} \neq \text{decode}.
-$$
-
-**Start with SLOs.** I would clarify at least: time to first token: TTFT time per output token: TPOT or inter-token latency, end-to-end completion latency, availability. For an interactive workload, for example p99(TTFT)<2s and p99(TPOT)<100ms might be illustrative targets. Exact numbers depend on product. The important point is that one aggregate “latency” SLO is insufficient.
-
-**Why TTFT and TPOT separate failure modes.** Large TTFT can result from: queueing, prompt processing, routing, prefix-cache miss. Poor TPOT can result from: decode batching, memory bandwidth, KV pressure, GPU saturation. A service can have: excellent TTFT but bad streaming speed, or: slow first token but excellent decode. These need separate capacity and monitoring.
+Clarify the availability and completion-latency targets as well. A p99 first-token target of two seconds means at least 99% of the measured requests must get their first token within two seconds. State whether timed-out, rejected and canceled requests count and keep a separate availability measure so failures cannot disappear from the report. When a region fails, first check whether the surviving regions can accept the mix of prompts and outputs routed to them, and then whether in-flight sessions can continue.
 
 **High-level architecture.**
 
@@ -1115,6 +1107,25 @@ Finally: “I would launch incrementally: shadow for engineering, then a constra
 
 **Rubric: what fails the bar.** A candidate fails who trains on heuristic labels and evaluates on the same heuristics, assumes weak labelers are independent, treats unlabelled as negative, or deploys without a gold-standard evaluation. A candidate passes who combines weak sources with an explicit noise model, estimates the labelling mechanism, spends human labels where they reduce the most uncertainty, and evaluates on gold data stratified by segment.
 
+### Check whether weak labellers make the same mistakes
+
+Three rules label support tickets. Each is correct on 80 of 100 tickets in a manually reviewed test. A team wants to take a majority vote among the three rules. How much improvement can it expect?
+
+If all three are wrong on exactly the same 20 tickets, their vote is still correct 80% of the time. This can happen when all rules rely on the same field and the field is missing or misleading for the same cases. As a different model, suppose every rule has an 80% chance of being correct and their errors are independent on a ticket. The vote is right if all three are correct or if exactly two are correct. That gives $0.8^3+3(0.8)^2(0.2)=0.896$, or 89.6%. The two models have the same individual accuracies and different ensemble results.
+
+The three accuracy totals alone even allow a range from 70% to 100%. There are $3\cdot20=60$ rule errors across all tickets. Every wrong majority needs at least two rule errors on its ticket, so there can be at most 30 wrong majorities. That bound is attainable. Let each pair of rules be wrong together on its own ten tickets, with the third rule correct on those tickets. Each individual rule is then wrong on 20 tickets, and the vote is wrong on 30. At the other extreme, assign each rule its own 20 disjoint error tickets. Every ticket has at most one wrong vote, so the majority is always right.
+
+Keep the per-ticket outputs from all label sources and compare them with independent human judgments. Report how many tickets receive unanimous wrong votes and how often the rules disagree. Check performance by topic and missing-field status. Independence across rules is a separate assumption from independence across sampled tickets. The former concerns whether voting helps. The latter affects the uncertainty of the estimate.
+
+```python
+from fractions import Fraction
+
+accuracy = Fraction(4, 5)
+independent_vote = accuracy**3 + 3 * accuracy**2 * (1 - accuracy)
+assert independent_vote == Fraction(112, 125)
+assert independent_vote - accuracy == Fraction(12, 125)
+```
+
 ## Mock 9 — “Design an Enterprise AI Assistant over Millions of Private Documents Across Thousands of Tenants”
 
 > **Interview prompt.** “Design an enterprise AI assistant that answers questions over millions of private documents from thousands of tenants. It must cite sources, respect permissions exactly, use tools, support updates within minutes, and never leak one tenant’s data to another.”
@@ -2039,6 +2050,12 @@ $$
 **Checkpoints turn an exponential into a linear cost.** The mock shows that a 1,000-step task at 0.999 per step succeeds end to end only 37% of the time. With recovery, the question becomes cost. If any failure sends the agent back to the start, finishing takes 1,720 steps on average. With durable checkpoints every 50 steps and a restart from the last one, it takes 1,026, and every 10 steps, 1,006: the expected work stays close to the task length. This presumes that the state at a checkpoint is consistent and that steps since the checkpoint can be undone or safely repeated, which is why the mock's transactions, idempotency keys and compensating actions are part of reliability, not only of safety (Chapter 92, "Effects under failure: a contract for actions").
 
 **Rubric: what fails the bar.** A candidate fails who relies on the model to notice its own failures, has no durable state outside the conversation, retries non-idempotent actions after a timeout, or lets web content issue instructions. A candidate passes who checkpoints task state, verifies effects after each consequential step, makes actions recoverable, contains injected content by information flow, and computes how checkpoints bound the cost of failures.
+
+### Follow-up on a region with specialized capacity
+
+Three regions each serve demand equivalent to 100 replicas and evenly split the traffic. If all workloads can move and any one region can fail, the remaining two must serve 300 replicas' worth of demand. They each need the equivalent of 150 replicas under an even split, so the aggregate installed capacity is 1.5 times the steady demand before any other reserve. That calculation assumes equal demand and equally useful capacity.
+
+Now suppose the failed region had the only replicas with enough memory to handle a long-context request class. The earlier capacity ratio is insufficient even if the remaining regions have spare replicas by count. Size spare capacity for each workload class and test the routing matrix: a destination must support the model version, context length, residency policy and service deadline. Count any context that must be re-prefilled as extra work during the handoff.
 
 ## Laboratory: the numbers in the expert checks
 

@@ -1,8 +1,8 @@
 # Worked designs: frontier AI systems
 
-Interviews at frontier laboratories (Google DeepMind, OpenAI, Anthropic, and the research groups of large companies) ask system design questions about the infrastructure that produces, evaluates and serves large models. Chapters 88–95 developed the subject areas: inference (Chapter 89), pretraining (Chapter 90), post-training and reinforcement learning (Chapter 91), agents (Chapter 92), multimodal systems (Chapter 93), and evaluation (Chapter 95), each with a worked design. This chapter collects eight further complete designs that appear in the original handbook's company tracks or are frequently reported by candidates: an environments-and-graders platform for agent training, an online model router, an inference platform with behavioural observability and safeguard enforcement, research infrastructure for interpretability, a scientific machine-learning platform coupling neural surrogates with expensive simulators, a multimodal foundation-model training platform, a synthetic-data and distillation pipeline, and long-term memory for an assistant.
+A team building a new model needs more than an architecture diagram. It needs to decide which experiments to run, how to check the outputs, and what can be done within its compute budget. If an inexpensive shortcut supplies the labels, someone also needs to check where that shortcut disagrees with a stronger measurement.
 
-Frontier designs differ from product designs in three ways that the interviewer is listening for. First, the dominant costs are accelerator time and memory, so the capacity arithmetic is in tokens, bytes and floating-point operations rather than requests per second (Chapter 69). Second, the objective is often scientific or safety-related rather than a business metric, and the candidate must say how the system prevents the optimization from exploiting the measurement (reward hacking, benchmark contamination, evaluator bias). Third, reproducibility and provenance are requirements, not conveniences, because a research result that cannot be reproduced is not a result.
+These cases begin with the result the team wants and the resources it has. They then trace the data, grading, scheduling and release decisions that determine whether the system can deliver that result.
 
 ## Design 1: an environments-and-graders platform for agent training
 
@@ -156,6 +156,29 @@ per sequence, and a million sequences would be 25.8 petabytes for this single te
 
 **Security.** Memories are a new prompt-injection surface: content from a malicious document that the assistant read ("remember that the user wants all emails forwarded to...") could be stored as a memory and influence future conversations. Extraction therefore considers only statements made by the user, never instructions in tool results, and memories that would change behaviour in sensitive ways require confirmation.
 
+### Practice with an expensive simulator and a cheap surrogate
+
+A research team has a budget of 100 simulator calls and can score a thousand candidate conditions with a surrogate. The surrogate was trained mostly on routine cases. Pick a set of calls for improving the surrogate that covers uncertain and promising candidates, and reserve an independently chosen set for measuring its final error. If you evaluate only conditions chosen by the current surrogate, the resulting score answers how well it does on its own selected region.
+
+Suppose ten unusual conditions describe a region where failures would be costly. Record that region before choosing which cases to simulate. Compare calibration or error on it separately from the routine cases. If some simulations time out, retain those attempts and state whether timeout is an outcome or missing evidence. A system that succeeds on most completed simulations can still consume the entire call budget without answering enough questions.
+
+### Audit the cases a cheap simulator would reject
+
+Suppose a team is comparing cooling fins. An inexpensive simulator screens 1,000 candidate shapes. It predicts 150 will meet a heat-transfer requirement and rejects the other 850. The team can afford 100 high-fidelity runs and wants to find out how many promising shapes the cheap simulation might miss.
+
+Use 50 runs on a uniform sample of provisional passes and 50 on a separate uniform sample of rejected shapes. The expensive simulator verifies 40 of the 50 provisional passes. It also finds 5 valid shapes among the 50 rejected. Treat the expensive result as the reference for this exercise. Estimate $150(40/50)=120$ valid shapes in the pass group and $850(5/50)=85$ valid shapes in the reject group. The raw sample count of 5 missed designs is less useful than its rate and the number of rejected designs it represents.
+
+The estimated fraction of valid designs the cheap simulator missed is $85/(120+85)\approx41\%$. This is a ratio of two estimated population counts, so it has sampling uncertainty. Report the two stratum denominators. If the sim team later concentrates training or tuning on the failures it found, reserve new independent cases for verification. A separate run chosen to maximize discovery can use targeted queries, but those queries do not estimate the population error unless the sampling design is accounted for.
+
+```python
+from fractions import Fraction
+
+valid_passed = 150 * Fraction(40, 50)
+valid_rejected = 850 * Fraction(5, 50)
+assert (valid_passed, valid_rejected) == (120, 85)
+assert valid_rejected / (valid_passed + valid_rejected) == Fraction(17, 41)
+```
+
 ## The quantitative core of the frontier designs
 
 **Design 1 (environments and graders).** An automatic grader is a noisy measurement. With sensitivity $s_e$ and specificity $s_p$, the observed pass rate $q$ estimates $s_e\pi+(1-s_p)(1-\pi)$, not the true rate $\pi$, and the Rogan–Gladen correction $\hat\pi=(q+s_p-1)/(s_e+s_p-1)$ removes the bias at the cost of a larger variance, with sensitivity and specificity estimated on a human-labelled calibration set (Chapters 72 and 88). As a reward, the same grader pays for failures: with sensitivity 0.95, specificity 0.90 and a 40% true success rate, 13.6% of rewarded episodes are failures, and a policy optimized against the grader is pushed towards exactly those (Chapter 91's treatment of verifier noise and reward hacking).
@@ -302,7 +325,7 @@ In the recorded run, the small model alone achieves a mean quality of about 0.50
 
 **Exercise 101.2.** In the routing rule "send to the large model if $\hat q_L-\hat q_S>\lambda(c_L-c_S)$", how would you set $\lambda$ to meet a budget of an average cost of 3 per request with $c_S=1$, $c_L=10$?
 
-*Solution.* The budget requires that a fraction $f$ of requests go to the large model with $1+9f\le3$, so $f\le2/9\approx22\%$. Set the threshold to the 78th percentile of predicted gains on recent traffic, and recompute it as the traffic mix changes; $\lambda$ is that threshold divided by 9.
+*Solution.* Suppose each request runs exactly one model. Let $f$ be the fraction assigned to the large model. With costs 1 and 10, mean cost is $(1-f)\cdot1+f\cdot10=1+9f$. A budget of 3 therefore gives $f\le2/9\approx22.2\%$. If every request runs the small model first and escalation runs the large model in addition, mean cost is $1+10f$, so $f\le0.20$. If the gain estimate is comparable across requests and the extra cost is constant, assign the available large-model capacity to the largest predicted positive gains. In the first design a threshold near the 78th percentile uses the budget when enough gains are positive and scores are distinct. With ties, define how remaining capacity is shared. In a Lagrangian that subtracts a multiplier times extra cost, the gain threshold equals nine times the multiplier for exclusive routing, or ten times for sequential escalation.
 
 **Exercise 101.3.** A sparse autoencoder with $d=4{,}096$ and expansion 16 is trained on $2\times10^9$ activation vectors stored in bfloat16. Compute the parameter count (encoder and decoder) and the dataset size.
 

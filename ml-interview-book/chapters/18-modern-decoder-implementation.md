@@ -1,6 +1,8 @@
 # The modern decoder block, implemented
 
-Current large language models share a common decoder-only design: token embeddings, a stack of pre-norm blocks each containing causal self-attention with rotary position embeddings and grouped-query attention plus a gated MLP, a final normalization, and a language-model head, trained by next-token prediction and served with a key-value cache. This chapter assembles those components one at a time, deriving each choice's effect on optimization, parameters, compute, and memory, and then implements a complete model from scratch with KV-cached generation and sampling, together with the unit tests that catch the usual bugs. It then derives the main 2024–2026 departures from that design: multi-head latent attention and its absorption algebra, the mechanism of attention-logit growth and the devices that bound it (QK-normalisation, soft-capping, QK-Clip, z-loss), multi-token prediction, and the configurations of recent open models with the cache sizes they imply. It builds on attention (Chapter 16), positional encodings (Chapter 17), and normalization (Chapter 13); serving systems are developed in Chapter 44.
+A model has just read “The station closes at” and is about to predict the next token. If it predicts “midnight”, the next step treats that token as part of the prefix. Earlier tokens can still influence the new prediction. But if each token can only look backward, the computation for “station” did not have access to “midnight” and does not change just because the sequence got longer. That observation lets us reuse some of the work from earlier steps.
+
+We will follow the state for a token through one layer, then work out what to save for the next decoding step and what that storage costs.
 
 ## The block
 
@@ -20,7 +22,7 @@ Pre-norm places the normalization inside the residual branch, so the block's Jac
 
 ### RMSNorm
 
-$\mathrm{RMSNorm}(x)=\gamma\odot x/\sqrt{\frac1D\sum_jx_j^2+\epsilon}$ rescales each token's vector to unit root-mean-square and applies a learned per-channel gain (Chapter 13). With zero epsilon it is invariant to positive rescaling, $\mathrm{RMSNorm}(cx)=\mathrm{RMSNorm}(x)$ for $c>0$; with positive epsilon this is approximate away from zero, it has one reduction instead of LayerNorm's two and no bias, and its quality relative to LayerNorm depends on the architecture and training setup. Its statistics are computed in float32 even in bfloat16 models.
+$\mathrm{RMSNorm}(x)=\gamma\odot x/\sqrt{\frac1D\sum_jx_j^2+\epsilon}$ first divides each token's vector by a regularized root mean square, then applies one learned gain per channel. If the gain is one and the stability constant is zero, a nonzero vector has output root mean square one. With positive stability constant or unequal gains, its final root mean square need not be one. With zero epsilon it is invariant to positive rescaling, $\mathrm{RMSNorm}(cx)=\mathrm{RMSNorm}(x)$ for $c>0$; with positive epsilon this is approximate away from zero, it has one reduction instead of LayerNorm's two and no bias, and its quality relative to LayerNorm depends on the architecture and training setup. Its statistics are computed in float32 even in bfloat16 models.
 
 ### The gated MLP
 
@@ -34,7 +36,11 @@ with $W_{\text{gate}},W_{\text{up}}\in\mathbb{R}^{F\times D}$ and $W_{\text{down
 
 ### Grouped-query attention and the KV cache
 
-**The inference problem.** Autoregressive generation produces one token at a time. Without caching, generating each new token would recompute keys and values for the entire prefix, so producing $T$ tokens would cost $O(T^2)$ projections. Instead, the keys and values of past tokens are stored in a KV cache, and each step computes the query, key, and value for the new token only, appends the key and value to the cache, and attends over the whole cache. Queries need not be cached, since each query is used once, at its own step. RoPE is applied to keys before they are cached, since each key's rotation depends only on its own position.
+**The inference problem.** During generation, a self-attention layer forms a query, key, and value at the new token's position. Its query scores all keys in the visible prefix, including its own. It then uses those scores to average the corresponding values. A **key-value cache** holds the keys and values computed for previous positions so that the layer need only project the new token at this step. Earlier queries can be discarded because future outputs compare their own queries against the earlier *keys*.
+
+To check why reuse works, take a fixed model in evaluation mode and extend an existing sequence by one token. At the input, the token vectors at earlier positions are the same, provided those positions retain the same encoding. At each higher layer, every old position can still attend to the same set of old positions because the causal mask excludes the appended token. Token-wise operations also receive the same inputs as before. By applying this argument one layer at a time, the old states, keys, and values are unchanged. Cache reuse relies on these conditions. If a method changes old position rotations when the length increases, the cache must account for that change. With standard rotary positions, where each rotation is fixed by the token's position, a key can be rotated before it is stored.
+
+If we generate $T$ tokens from a prefix of fixed initial length, the number of projected positions without a cache grows like $1+2+\cdots+T$, hence quadratically in $T$. With a cache, each new token is projected once per layer. Attention still compares each new query with the prefix. The number of these comparisons over the whole generation remains quadratic for full causal attention, even though caching makes the projection work linear.
 
 **Cache size.** Per sequence, the cache holds
 
@@ -42,7 +48,7 @@ $$
 2\times L\times S\times n_{kv}\times d_h\times\text{bytes per value},
 $$
 
-for $L$ layers, context length $S$, $n_{kv}$ key-value heads of dimension $d_h$, with the factor 2 for keys and values. For a 7B-class model with 32 layers, 32 heads of dimension 128, and full multi-head attention ($n_{kv}=32$), at 4,096 tokens in bf16 this is $2\cdot32\cdot4096\cdot32\cdot128\cdot2$ bytes $=2$ GiB per sequence. A batch of 32 such sequences needs 64 GiB, more than the model's 14 GB of weights. The cache grows linearly in context length (not quadratically: each token adds one key and one value per head per layer).
+for $L$ layers, context length $S$, $n_{kv}$ key-value heads of dimension $d_h$, with the factor 2 for keys and values. For a 7B-class model with 32 layers, 32 heads of dimension 128, and full multi-head attention ($n_{kv}=32$), at 4,096 tokens in bf16 this is $2\cdot32\cdot4096\cdot32\cdot128\cdot2$ bytes $=2$ GiB per sequence. A batch of 32 such sequences needs 64 GiB, more than the roughly 14 GB needed to store seven billion two-byte weights, before accounting for other allocations. The cache grows linearly in context length (not quadratically: each token adds one key and one value per head per layer).
 
 **Prefill and decode.** Processing the prompt (prefill) computes all positions in parallel, like training: large matrix multiplications with high arithmetic intensity, compute-bound. Generating each subsequent token (decode) multiplies a single token's activation by every weight matrix and reads the entire KV cache to compute one attention row per head. Its arithmetic intensity is about one multiply-add per weight or cache element loaded, so decode is memory-bandwidth-bound: its speed is set by how fast weights and cache can be read, not by FLOPs. Batching many sequences reuses each weight read across the batch, raising intensity for the weight-matrix products; the KV cache, however, is per-sequence and is not amortized by batching, so for long contexts cache reads dominate decode time. Chapter 44 develops this roofline analysis.
 
@@ -58,11 +64,15 @@ The input embedding $E\in\mathbb{R}^{V\times D}$ maps token IDs to vectors, a ta
 
 ### Shifted targets and parallel training
 
-Next-token prediction uses the sequence shifted by one as targets: the model's output at position $t$ predicts token $t+1$. With inputs $x_{1:S}$, logits at positions $1,\ldots,S-1$ are compared with tokens $x_{2:S}$. With a causal mask, every position's prediction uses only earlier tokens, so one forward pass trains $S-1$ predictions in parallel (teacher forcing, Chapter 15). Off-by-one errors in this shift are among the most common bugs; a model that sees its target can reach near-zero loss suspiciously quickly. At initialization, with small random logits, the predicted distribution is nearly uniform and the loss is close to $\ln V$: about 11.76 for $V=128{,}000$, and 10.82 for 50,257. A very different initial loss signals a bug in initialization, the shift, or the loss.
+Next-token prediction uses the sequence shifted by one as targets: the model's output at position $t$ predicts token $t+1$. With inputs $x_{1:S}$, logits at positions $1,\ldots,S-1$ are compared with tokens $x_{2:S}$. With a causal mask, each prediction uses the token at its own position and all earlier visible tokens, so one forward pass trains $S-1$ predictions in parallel (teacher forcing, Chapter 15). Off-by-one errors in this shift are among the most common bugs; a model that sees its target can reach near-zero loss suspiciously quickly. At initialization, with small random logits, the predicted distribution is nearly uniform and the loss is close to $\ln V$: about 11.76 for $V=128{,}000$, and 10.82 for 50,257. A very different initial loss signals a bug in initialization, the shift, or the loss.
 
 ### Other details
 
 Modern models usually omit biases in linear layers, which saves relatively few parameters and can simplify kernels and sharding. Its quality effect is empirical; a bias-free RMSNorm does not itself supply an additive offset. Dropout is usually disabled in pretraining (Chapter 13). For stability at scale, some models add QK-normalization (normalizing queries and keys per head before the dot product, controlling query/key norms; learned gains and the remaining score scale still need attention), soft-capping of attention or output logits ($c\tanh(z/c)$), and a z-loss term $10^{-4}(\log\sum_je^{z_j})^2$ that keeps the softmax normalizer near 1. The nonlinearities in the whole block are the softmax in attention, the SiLU gate, and the normalizations; everything else is linear.
+
+### Practice tracing projection shapes without allocating their tensors
+
+A layer receives $B=8$ sequences with $S=2{,}048$ token positions each, and a model width of $D=4{,}096$. It has 32 query heads and eight key/value heads of width 128. Queries project each input to $32\cdot128=4{,}096$ values. Keys and values each project to $8\cdot128=1{,}024$. Keep the axes separate. The query tensor has shape $(8,32,2048,128)$ after splitting the last dimension into heads and moving the head axis forward. The key and value tensors have shape $(8,8,2048,128)$. Each key/value head serves four query heads. For a length-8,192 sequence, 32 layers and two bytes per stored element, reducing key/value heads from 32 to eight reduces the cache payload from 4 GiB to 1 GiB for one sequence. The number of query heads stays 32, so the number of dense attention scores per query position does not fall fourfold.
 
 ## Counting parameters, compute, and memory
 
@@ -72,7 +82,11 @@ $$
 \text{params}\approx L\big(\underbrace{2D^2+2Dn_{kv}d_h}_{\text{attention}}+\underbrace{3DF}_{\text{MLP}}+\underbrace{2D}_{\text{norms}}\big)+\underbrace{VD}_{\text{embedding}}+\underbrace{VD}_{\text{head, if untied}}+D.
 $$
 
-For $L=32$, $D=4096$, $H=n_{kv}=32$, $F=11{,}008$, and $V=32{,}000$, this gives about 6.74 billion, the size of Llama 2 7B. Training compute is about $6N$ FLOPs per token for the $N$ non-embedding parameters (Chapter 12), plus attention's $O(S^2D)$ term; inference costs about $2N$ per token plus attention over the cache.
+The query projection maps $D$ inputs to $Hd_h=D$ outputs, so it has $D^2$ weights. The output projection has the same count. Each of the key and value projections has $n_{kv}d_h$ outputs, giving $Dn_{kv}d_h$ weights apiece. SwiGLU has two $D$-to-$F$ projections to form the two branches, then an $F$-to-$D$ projection after multiplying those branches elementwise. Each of the two RMSNorms per block learns $D$ scales. The last $D$ in the formula comes from the final RMSNorm.
+
+For example, set $L=32$, $D=4096$, $H=n_{kv}=32$, $F=11{,}008$, and $V=32{,}000$. The blocks contribute $32(4\cdot4096^2+3\cdot4096\cdot11{,}008+2\cdot4096)=6{,}476{,}267{,}520$ weights and scales. The two vocabulary matrices each contribute $32{,}000\cdot4096=131{,}072{,}000$. Including the final norm gives $6{,}738{,}415{,}616$ parameters for an untied head, about 6.74 billion. Tying the head drops one vocabulary matrix, to about 6.61 billion.
+
+To estimate work in a dense projection, count one multiplication and one addition per weight used, so its forward pass costs about two FLOPs per weight per input token. The weight-gradient and input-gradient matrix multiplications each have a similar cost, giving about six FLOPs per weight per training token. This estimate covers the projection work. Count the vocabulary projection if training evaluates the full vocabulary, and add the query–key and attention–value products separately because they depend on sequence length rather than on a fixed weight matrix.
 
 Training memory is not determined by the parameter count alone. With bf16 weights and gradients, fp32 master weights, and two fp32 Adam moments, the model state costs 16 bytes per parameter, about 108 GB for 6.7 billion parameters before any activations. Activations scale with batch, sequence length, width, and depth, and are reduced by activation checkpointing at block boundaries, which stores only each block's input and recomputes the rest (Chapter 40).
 
@@ -167,6 +181,10 @@ L=\frac{\sum_t m_t[-\log p(x_{t+1}\mid x_{\le t})]}{\sum_t m_t}.
 $$
 
 For instruction tuning, the loss mask may select response tokens while attention still permits those tokens to read the prompt. For packed independent examples, an additional document mask restricts attention. For distributed training, summing numerator and denominator over all ranks reproduces global token weighting. Averaging rank means gives a different result when ranks have different valid-token counts; Chapter 43 derives the required reduction.
+
+**Practice.** In a batch of two independent four-token prompts, the first sequence has three valid targets with losses 1, 2 and 3. The second has one valid target with loss 6. What loss should a token-weighted objective report? What if you want to give each sequence equal weight?
+
+**Solution.** The token-weighted numerator is $1+2+3+6=12$, and its denominator is four, giving 3. The sequence means are 2 and 6, so an objective that weights each sequence equally gives $(2+6)/2=4$. If the sequences land on different workers, computing their means first and averaging them gives 4. To reproduce the token-weighted loss, combine the two sums and counts before dividing.
 
 A batch can have zero valid targets after filtering. Dividing by zero should not be hidden by a random numerical epsilon and treated as an ordinary update. Define whether the batch is skipped, resampled or assigned zero contribution with a coordinated optimizer/scheduler policy. In multi-rank execution, skipping a collective on only one rank can deadlock even if the scalar loss was mathematically well defined elsewhere.
 

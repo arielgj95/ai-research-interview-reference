@@ -1,6 +1,8 @@
 # Human pose, parametric body models and physically plausible tracking
 
-Estimating how people move from images and video is a core problem for robotics (learning humanoid and manipulation skills from human video), telepresence and avatars, sports and health analytics, and egocentric assistants. Roles in this area ask for deep knowledge of articulated tracking and human pose estimation, parametric body models such as SMPL, SMPL-X and GHUM, inverse kinematics and dense mesh estimation, losses that enforce biomechanical and physical constraints, human–scene interaction and contact, multi-view and temporal architectures trained at scale, and the curation of multi-terabyte image and video datasets. This chapter develops those topics from the geometry of rotations upward: distances, interpolation and averaging on rotations; skinning and its derivatives; how SMPL and its relatives are learned from scans; heatmap decoding, detection and multi-person tracking; the ambiguity of lifting and the camera models of mesh regressors; world-grounded trajectory optimisation and its metrics; multi-view and inertial capture; inverse dynamics, balance and physics-based tracking; motion priors and generation; and retargeting to robots. Each computational claim is checked by a laboratory. It builds on camera geometry and triangulation (Chapter 51), keypoint detection (Chapter 50), sequence models (Chapters 15–16), large-scale training (Chapters 41–43), and robotics (Chapter 94); Chapter 155 covers state estimation and Chapter 152 reinforcement learning for control.
+A camera sees how joints project into an image. An application may need much more. An avatar must turn its forearm without collapsing the mesh. A motion study must keep a person's bone lengths stable across frames. A robot learning from a demonstration may need to know where a hand moved in world coordinates, even though the camera also moved.
+
+We start with a single joint and work out how to represent its orientation. When those joints are connected in a skeleton, a small change at the shoulder moves everything downstream, including the wrist. From there we can ask which parts of the pose an image actually determines, how other views or inertial measurements help, and how to keep the surface and motion plausible when observations are missing. Pose estimates, body shapes, surface meshes and whole-person trajectories answer different questions, so the worked examples check them separately.
 
 ```python
 import math
@@ -19,13 +21,16 @@ rng = np.random.default_rng(154)
 
 ## Rotations: the geometry of a joint
 
-A body pose is a set of joint rotations, so the representation of rotations matters for optimisation and learning. A rotation is a matrix $R$ with $R^\top R=I$ and $\det R=1$; the set of such matrices is the group $SO(3)$, a three-dimensional curved manifold. Common parameterisations are the **axis–angle** vector $\omega\in\mathbb{R}^3$ (direction is the axis, length the angle), mapped to a matrix by **Rodrigues' formula**
+Think of a joint rotation as a rule for moving the three unit axes of a local frame. With column vectors, the columns of the rotation matrix $R$ are the directions of those axes after the rotation. The axes remain unit length and perpendicular, so $R^\top R=I$. Requiring $\det R=1$ also keeps the frame right-handed. The name $SO(3)$ refers to the set of all such matrices and to their composition by matrix multiplication.
+
+An **axis–angle vector** $\omega$ stores an angle $\theta=\|\omega\|$ and, for nonzero angles, a unit axis $a=\omega/\theta$. For any vector $v$, split it into $v_\parallel=(a^\top v)a$ and $v_\perp=v-v_\parallel$. The parallel part stays fixed. The perpendicular part rotates in its plane into $\cos\theta\,v_\perp+\sin\theta\,(a\times v_\perp)$. Let $K$ be the skew-symmetric matrix that implements $Kv=a\times v$. Applying that cross product twice gives $K^2v=a(a^\top v)-v=-v_\perp$. Substitution gives Rodrigues' formula:
 
 $$
-R=\exp([\omega]_\times)=I+\sin\theta K+(1-\cos\theta)K^2,\qquad \theta=\lVert\omega\rVert,\quad K=[\omega/\theta]_\times,
+Rv=v+\sin\theta\,Kv+(1-\cos\theta)K^2v,\qquad
+R=\exp([\omega]_\times)=I+\sin\theta\,K+(1-\cos\theta)K^2.
 $$
 
-where $[v]_\times$ is the skew-symmetric matrix with $[v]_\times u=v\times u$; **unit quaternions** (four numbers with a sign ambiguity, $q$ and $-q$ give the same rotation); **Euler angles** (three successive rotations about coordinate axes, with gimbal lock where two axes align); and the rotation matrix itself. The laboratory checks that Rodrigues' formula equals the matrix exponential of the skew-symmetric matrix and yields orthonormal matrices with unit determinant.
+At zero angle the map returns the identity. The matrix exponential gives the same formula because $K^3=-K$ and the odd and even powers group into sine and cosine series. Euler angles store three successive turns about specified axes. The order matters, and two axes can align at some poses, causing gimbal lock. A unit quaternion stores four numbers with unit norm. Two opposite quaternions describe the same rotation, which matters when comparing or interpolating their coordinates.
 
 ```python
 for _ in range(5):
@@ -35,20 +40,44 @@ for _ in range(5):
 print("Rodrigues = exp(skew(w)); rotations are orthonormal with det 1")
 ```
 
-For neural networks that regress rotations, continuity matters. Zhou et al. (2019) showed that every representation of $SO(3)$ in three or four real dimensions (axis–angle, Euler angles, quaternions) is discontinuous somewhere, meaning that some nearby rotations require distant network outputs, which makes regression harder; a **six-dimensional representation**, two 3-vectors orthonormalised by Gram–Schmidt to give the first two columns of $R$ (the third is their cross product), is continuous and has become the default output of pose regressors. The laboratory verifies that any six numbers (except degenerate ones) map to a valid rotation. For optimisation, small updates are applied on the manifold: $R\leftarrow R\exp([\delta]_\times)$ with $\delta\in\mathbb{R}^3$, which keeps $R$ a rotation, the same device used in visual–inertial estimation (Chapter 155).
+Training a network to predict one numerical target per rotation raises a continuity problem. Nearby rotations can require far-apart coordinates, as happens when a chosen axis–angle target wraps at $\pi$. One useful target takes the first two columns of the rotation matrix and asks the network to predict their six entries. A predicted pair $(a_1,a_2)$ will rarely be orthonormal by itself. Recover the first direction as $b_1=a_1/\|a_1\|$. The projection of $a_2$ onto that direction is $(b_1^\top a_2)b_1$. Subtract it to get the perpendicular part and divide by its length to get $b_2$. In code we can normalize $a_2$ first, since its magnitude has no effect on the direction after subtraction. The third column is $b_1\times b_2$. It has unit length and completes the frame with determinant $+1$. [Zhou et al., On the Continuity of Rotation Representations in Neural Networks](https://arxiv.org/abs/1812.07035)
+
+If either input is zero, or if both inputs point along the same line, the perpendicular direction is undefined. Near-collinearity is a numerical problem too. A small change in the input can change the tiny perpendicular component by a large fraction. The implementation normalizes each direction after dividing by its largest component in magnitude to avoid overflow or underflow in the norm. It rejects a perpendicular component below its stated tolerance.
 
 ```python
 def rot6d_to_matrix(x):
+    x = np.asarray(x, dtype=float)
+    if x.shape != (6,) or not np.isfinite(x).all():
+        raise ValueError("expected six finite rotation coordinates")
     a1, a2 = x[:3], x[3:]
+    scale1, scale2 = np.max(np.abs(a1)), np.max(np.abs(a2))
+    if scale1 == 0 or scale2 == 0:
+        raise ValueError("the direction vectors must be nonzero")
+    a1, a2 = a1 / scale1, a2 / scale2
     b1 = a1 / np.linalg.norm(a1)
-    b2 = a2 - (b1 @ a2) * b1; b2 /= np.linalg.norm(b2)
+    direction2 = a2 / np.linalg.norm(a2)
+    perpendicular = direction2 - (b1 @ direction2) * b1
+    norm_perpendicular = np.linalg.norm(perpendicular)
+    if norm_perpendicular <= 1e-12:
+        raise ValueError("the direction vectors must be independent")
+    b2 = perpendicular / norm_perpendicular
     return np.stack([b1, b2, np.cross(b1, b2)], axis=1)
+
 R6 = rot6d_to_matrix(rng.normal(size=6))
 assert np.allclose(R6.T @ R6, np.eye(3)) and abs(np.linalg.det(R6) - 1) < 1e-9
-print("6D -> rotation via Gram-Schmidt is always a rotation")
+assert np.allclose(rot6d_to_matrix([2, 0, 0, 1, 3, 0]), np.eye(3))
+assert np.allclose(rot6d_to_matrix([1e-300, 0, 0, 1e300, 1e300, 0]), np.eye(3))
+for degenerate in ([0, 0, 0, 1, 0, 0], [1, 1, 0, 2, 2, 0], [1, 0, 0, 1, 1e-14, 0]):
+    try:
+        rot6d_to_matrix(degenerate)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("degenerate rotation coordinates")
+print("independent input directions give an orthonormal rotation with determinant 1")
 ```
 
-Why three or four numbers cannot work is a topological fact, not an engineering accident. $SO(3)$ is homeomorphic to real projective space $\mathbb{RP}^3$, the three-sphere of unit quaternions with antipodal points identified, and $\mathbb{RP}^3$ cannot be embedded in $\mathbb{R}^3$ or $\mathbb{R}^4$; it can be embedded in $\mathbb{R}^5$. Any map from rotations to three or four numbers that a network could output, and back, must therefore be discontinuous somewhere: unit quaternions with the sign fixed ($w\ge0$) jump at 180-degree rotations, axis–angle wraps at $\pi$, and Euler angles are singular at gimbal lock. The six-dimensional representation is the first two columns of $R$, a continuous injective map into $\mathbb{R}^6$ whose inverse on network outputs (Gram–Schmidt) is continuous wherever the two vectors are independent; Zhou et al. also give a five-dimensional one.
+Why three or four numbers cannot work is a topological fact, not an engineering accident. $SO(3)$ is homeomorphic to real projective space $\mathbb{RP}^3$, the three-sphere of unit quaternions with antipodal points identified, and $\mathbb{RP}^3$ cannot be embedded in $\mathbb{R}^3$ or $\mathbb{R}^4$; it can be embedded in $\mathbb{R}^5$. Any unique encoding of every rotation in three or four Euclidean coordinates, with a matching decoder, must therefore have a discontinuity somewhere: unit quaternions with the sign fixed ($w\ge0$) jump at 180-degree rotations, axis–angle wraps at $\pi$, and Euler angles are singular at gimbal lock. The six-dimensional representation is the first two columns of $R$, a continuous injective map into $\mathbb{R}^6$ whose inverse on network outputs (Gram–Schmidt) is continuous wherever the two vectors are independent; Zhou et al. also give a five-dimensional one. For local optimization it is often simpler to take a small three-number update $\delta$, turn it into the rotation $\exp([\delta]_\times)$ and compose it on the right, $R\leftarrow R\exp([\delta]_\times)$. Matrix multiplication keeps the result in $SO(3)$ even though the update was specified in an ordinary vector space.
 
 ### Distances, interpolation and averaging on rotations
 
@@ -156,6 +185,26 @@ for twist_deg in (0, 90, 180):
     print("wrist twist %3d deg: mean skin radius at mid-forearm %.3f (rest 0.100)" % (twist_deg, radius))
 rigid = lbs(verts, np.c_[np.ones(16), np.zeros(16)], rest, forward_kinematics(parents, offsets, [rodrigues(np.array([0, 0, 0.7])), np.eye(3)]))
 assert np.allclose(np.linalg.norm(rigid - rigid.mean(0), axis=1), np.linalg.norm(verts - verts.mean(0), axis=1))
+```
+
+### Trace a two-joint pose with noncommuting rotations
+
+A root sits at $(2,0,0)$ and turns by 90 degrees about the world $z$ axis. Its child joint is one unit along the root's local $x$ axis. The child turns 90 degrees about its local $x$ axis. A marker sits at offset $(0,1,0)$ in the child's frame. Where is the marker in the world?
+
+**Worked answer.** The root turn carries the child's rest offset $(1,0,0)$ to $(0,1,0)$, so the child origin is $(2,1,0)$. The marker starts at one unit along the child's $y$ axis. The child rotation sends that direction to $(0,0,1)$. Applying the root rotation next leaves it there since that rotation is about $z$. Add the marker offset to the child origin to get $(2,1,1)$. This uses the order $R_zR_x$, acting on a column from right to left. If only the two rotations are reversed, then the root turn sends the original marker direction to $(-1,0,0)$, which the $x$ turn leaves fixed. Adding that wrong offset to the same origin gives $(1,1,0)$. A straight skeleton with rotations all about the same axis would miss this bug because those rotations commute.
+
+```python
+root_turn = rodrigues(np.array([0.0, 0.0, math.pi / 2]))
+child_turn = rodrigues(np.array([math.pi / 2, 0.0, 0.0]))
+joint_transforms = forward_kinematics(
+    [-1, 0],
+    [np.array([2.0, 0.0, 0.0]), np.array([1.0, 0.0, 0.0])],
+    [root_turn, child_turn],
+)
+marker = np.array([0.0, 1.0, 0.0, 1.0])
+assert np.allclose(joint_transforms[1] @ marker, [2.0, 1.0, 1.0, 1.0])
+wrong = joint_transforms[1][:3, 3] + child_turn @ root_turn @ marker[:3]
+assert np.allclose(wrong, [1.0, 1.0, 0.0])
 ```
 
 ### Derivatives of the skinned mesh
@@ -843,7 +892,7 @@ Two recent systems show the state of practice. GMR ("Retargeting matters", arXiv
 
 *Solution.* Setting the total moment about $p$ of gravity, inertial forces and the ground reaction to zero gives $\sum_im_i[(x_i-p)(\ddot z_i+g)-z_i\ddot x_i]=0$, hence the formula in the text. With one mass at constant height, $\ddot z=0$ and $p=x-z_c\ddot x/g$.
 
-**Exercise 154.10.** Show that in a tree of $B$ bones, orthographic projection cannot distinguish $2^B$ poses, and explain why perspective projection does so only weakly at a distance.
+**Exercise 154.10.** Show that for a tree of $B$ bones with nonzero depth components and no joint-limit constraints, orthographic projection cannot distinguish $2^B$ poses, and explain why perspective projection does so only weakly at a distance.
 
 *Solution.* Each bone vector's projection is its $(d_x,d_y)$ components and its length is $\sqrt{d_x^2+d_y^2+d_z^2}$; both are unchanged by $d_z\to-d_z$, and the bones are independent, giving $2^B$ combinations. Under perspective, a point's image is scaled by $f/Z$; flipping a bone changes the depths of its descendants by about $2|d_z|$, which changes their image positions by a fraction of about $2|d_z|/Z$, small when $Z$ is large compared with the body.
 

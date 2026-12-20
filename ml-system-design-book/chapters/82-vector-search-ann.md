@@ -1,12 +1,8 @@
 # Vector search and approximate nearest-neighbour index engineering
 
-Embedding retrieval sits inside recommendation (Chapter 78), search (Chapter 79), ads (Chapter 80), retrieval-augmented generation (Chapter 88), deduplication, and many other systems. Its core operation is simple to state: given a query vector, find the stored vectors most similar to it. At a billion vectors and tens of thousands of queries per second with a latency budget of a few milliseconds, exact search is too slow and too expensive, so systems use **approximate nearest-neighbour** (ANN) indexes that trade a small loss of recall for orders of magnitude in speed and memory. Designing such an index is an engineering problem with many coupled choices: the algorithm, the compression of vectors, the parameters that trade recall for latency, how metadata filters are applied, how the index is sharded and replicated, how fresh vectors are inserted and old ones deleted, how the index is rebuilt when the encoder changes, and how its recall is monitored in production.
+A query vector represents a document or product the user is looking for. Finding its closest matches sounds like a single operation. At catalogue scale, the service must decide how many vectors to examine, what to do when an item changes, and how to check that the returned neighbours are both current and eligible.
 
-Chapter 34 introduced the main algorithm families and separated search error from compression error. This chapter treats ANN as a system. It covers similarity measures and their equivalences, the cost model of exact search, inverted-file indexes, product quantization, graph indexes, disk-based indexes, the trade-off space and how to choose, filtering, sharding, freshness and deletion, encoder–index compatibility, hardware choices, evaluation and operations, and capacity planning, with a laboratory that implements the main structures from scratch. Theory sections explain why approximate search works only for data of low intrinsic dimension, derive the cost of unbalanced IVF cells and the re-ranking depth forced by quantization, explain navigability and pruning in graph indexes with their worst-case limits, and model filtered search as percolation, each with a laboratory.
-
-![A serving manifest binds encoder and index versions. Recall tests and deletion semantics precede an atomic release.](../diagrams/architecture-vector-index-manifest.pdf)
-
-Arrows show the flow of decisions or evidence; dashed arrows show a later feedback or recovery path.
+Start with an exact answer on a small collection. That gives you a reference when you choose an approximate index, change its tuning or rebuild it. Then measure what the index saves in memory or time and which true neighbours it misses.
 
 ## Similarity and the cost of exact search
 
@@ -301,6 +297,42 @@ When an index exceeds a machine's memory or throughput, it is **sharded**. With 
 
 Indexes are built in batch, but new items must be searchable quickly. The standard pattern is **base plus delta**: a large, optimized base index rebuilt periodically (daily or weekly), plus a small delta index of items added since the build, searched in parallel and merged. The delta is small enough for exact search or a quickly updated HNSW. **Deletions** and updates are applied as tombstones (a deleted-ID set checked during search or merge), so that a deleted item disappears immediately even though its vector remains in the base until the next rebuild. **Upserts** (changed embeddings for existing items) delete the old entry and insert the new one into the delta. At each rebuild, the delta and tombstones are folded into the new base. Deletions that matter for privacy or legal reasons (a user's data, a removed document) must also be removed from caches and replicas, and the next rebuild must not reintroduce them from stale sources.
 
+### Practice with a fresh index update
+
+A base snapshot contains items A, B and C. Since the snapshot, A was deleted, B received a new vector in the delta, and a new item D was added. The requesting user may see B and D. C has the closest base vector but is forbidden for this user. The merged eligible set contains the new version of B and D. Deletion suppresses A, the version map suppresses the old B, and authorization removes C before any result is returned. With approximate retrieval, these filters may eliminate all the candidates fetched from a shard. Fetch more candidates or use a filter-aware route when the system has time to do so.
+
+For an integration test, assign scores so each suppressed entry would otherwise appear ahead of D. Verify the merged results against exact search on the authorized items, then compact the index and repeat. Rebuilds can change approximate recall, so the exact eligible set is the reference while the end-to-end acceptance test uses a recall target. Repeat after rolling back to a previous base snapshot. The current deletion and authorization checks still apply to that snapshot.
+
+### Test a compacted index and a rollback against the same answer
+
+Take the preceding base-plus-delta exercise and assign explicit inner products for one query. In the base, A scores 0.99, B scores 0.96 and C scores 0.97. In the delta, the current B scores 0.70 and new item D scores 0.83. A is deleted and C is outside the requesting user's eligible set. The exact top two are D and the new B, in that order. Returning old B or C is a correctness error in the serving state. An approximate search that misses D has a separate retrieval-quality problem.
+
+During compaction, build the new base from live versions. Run the same query before and after the switch, comparing to an exact scan of the current eligible collection. On rollback, an old base still needs the current deletion overlay, current authorization and the updates needed to make it fit the active contract. In the toy check, those overlays never move backward when the base does.
+
+```python
+base = {"A": 0.99, "B": 0.96, "C": 0.97}
+delta = {"B": 0.70, "D": 0.83}
+deleted, allowed = {"A"}, {"A", "B", "D"}
+
+def eligible_scores(snapshot, updates, hidden, readable):
+    merged = snapshot | updates
+    return {item: score for item, score in merged.items()
+            if item in readable and item not in hidden}
+
+def best_two(scores):
+    return sorted(scores, key=lambda item: (-scores[item], item))[:2]
+
+current = eligible_scores(base, delta, deleted, allowed)
+assert best_two(current) == ["D", "B"]
+compacted = {"B": 0.70, "C": 0.97, "D": 0.83}
+assert eligible_scores(compacted, {}, deleted, allowed) == current
+older_base = {"A": 1.0, "B": 0.95, "C": 0.98, "retired": 0.92}
+assert eligible_scores(older_base, delta, deleted, allowed) == current
+assert eligible_scores(base, delta, deleted, {"D"}) == {"D": 0.83}
+```
+
+The example scans all candidates so the expected answer is exact. A live approximate index may need extra candidates after filtering. Check the returned IDs against eligibility regardless of recall, and measure recall against the eligible exact set. Record the base and delta versions used to interpret failures during a deployment.
+
 ## Encoders, versions, and reindexing
 
 An index is valid only with the encoder that produced its vectors. Changing the item encoder requires re-encoding the whole corpus and rebuilding the index, and the query encoder must switch at the same moment (Chapter 73). The migration builds the new index alongside the old one, validates it (recall against exact search with the new encoder, end-to-end retrieval quality, latency), and switches query encoder and index atomically per region, keeping the old pair for rollback. The cost of reindexing (accelerator time to embed billions of items, plus build time) is a real constraint on how often encoders can change, which motivates **query-side-only fine-tuning** (adapting the query encoder while keeping item embeddings fixed) and **backward-compatible embedding** training. Every query and index carries a version identifier, and the service refuses to search an index with a mismatched query encoder.
@@ -473,7 +505,7 @@ The IVF block shows recall rising with the number of probed cells while the vect
 
 **Exercise 82.2.** A 1,024-dimensional float32 vector is compressed with PQ using $m=128$ sub-vectors and 256 centroids each. What is the compression ratio, and how large is the distance table per query?
 
-*Solution.* 4,096 bytes to 128 bytes, a factor of 32. The table has $128\times256=32{,}768$ entries.
+*Solution.* 4,096 bytes to 128 bytes for the per-vector code, a factor of 32. This excludes identifiers, index metadata, codebooks, and any retained original vectors. The lookup table for one query has $128\times256=32{,}768$ entries.
 
 **Exercise 82.3.** A filter passes 0.5% of items. How many candidates must a post-filtering search retrieve to return 20 results on average?
 

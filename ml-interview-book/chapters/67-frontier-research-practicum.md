@@ -1,8 +1,8 @@
 # A research practicum for frontier-model interviews
 
-Research-depth interviews ask whether an experiment could change your mind. Chapters 25, 35–37, 59 and 62 provide the objectives and background; this chapter takes four research questions through hypotheses, identifiable quantities, controls, calculations and solved follow-ups. The experiments use synthetic data so their ground truth is available. They exercise research reasoning and implementation; they do not reproduce a frontier training run or establish a method's safety at deployment scale.
+A student trained on imperfect labels beats its teacher on a held-out test. What would convince you that the gain is real? You would want to know who supplied the test labels, which mistakes the student corrected, and whether it could still do so on a new set of tasks. An experiment earns its place when two plausible explanations predict different results.
 
-For each case, write a one-page plan before reading its solution: the decision, two competing explanations, the measurement on which they disagree, the unit of replication, the budget and the observation that would falsify your preferred explanation. Then implement the minimal test. A long list of papers without a discriminating experiment is not yet a research answer.
+The cases in this chapter let you practice making that distinction. Before reading a solution, write down the outcome you would measure, the cases you would compare, and the result that would change your mind. The examples use synthetic data so you can check what happened against a known answer.
 
 ## Weak-to-strong learning: when can a student exceed its labels?
 
@@ -139,11 +139,48 @@ Optimizing the attack rate numerically gave $p=0.0040$ per task and safety 0.095
 
 An agent's performance depends on the environment, tool permissions, observation format, timeouts, model checkpoint, scaffolding, retry policy and token budget. Freeze and log those along with the model. A deterministic tool stub can expose an environment-state bug more clearly than another benchmark average. A run that modifies its evaluation workspace can affect later runs; reset state or deliberately model persistent state. Count failed tool calls, expired budgets and malformed outputs in the declared denominator.
 
-For a task with independent per-attempt success probability $p$, a policy allowing $k$ attempts has success probability $1-(1-p)^k$. With $p=0.2$ and $k=5$, this is $0.67232$. Five highly correlated attempts can be much less useful. If all attempts share one latent success/failure outcome, the probability remains 0.2. Reporting the best of five as “single-run success” confounds the policy and compute budget. When there are $n$ sampled completions of which $c$ succeed, the unbiased finite-sample estimator for pass at $k\le n$ is $1-\binom{n-c}{k}/\binom{n}{k}$ under the corresponding sampling protocol; it does not require estimating one shared $p$ first (Chapter 37).
+For a task with independent per-attempt success probability $p$, a policy allowing $k$ attempts has success probability $1-(1-p)^k$. With $p=0.2$ and $k=5$, this is $0.67232$. Five highly correlated attempts can be much less useful. If all attempts share one latent success/failure outcome, the probability remains 0.2. Reporting the best of five as “single-run success” confounds the policy and compute budget. To estimate pass at $k$, generate $n$ independent attempts from the same per-task policy, with $1\le k\le n$, and count the $c$ successes. Of the $\binom{n}{k}$ subsets of attempts, exactly $\binom{n-c}{k}$ contain only failures, with the convention that this count is zero when there are fewer than $k$ failures. Therefore the fraction of subsets that pass is $1-\binom{n-c}{k}/\binom{n}{k}$. Before collecting the $n$ attempts, any fixed subset of $k$ has the same success probability as a fresh batch of $k$ attempts. Taking the mean over subsets preserves that expectation, so the estimator is unbiased for the declared protocol. For example, with $n=5$, $c=2$ and $k=2$, three of ten pairs contain only failures and the estimate is $0.7$. A second attempt that adapts to the first outcome belongs to a different policy. Evaluate the full retry procedure as one unit.
 
 The standard errors, clustering and paired-comparison sample sizes of Chapter 62's section on the statistics of evaluation scores apply directly. Repeated runs of the same task are not new task families. If tasks are independent sampling units but runs within a task are correlated, uncertainty should resample or aggregate at the task level. A hierarchical bootstrap may resample tasks, then runs within tasks, if that matches the target population. Stratify by task family to show where gains originate. With only one repository, seed repetition measures run variability on that repository, not generalization across repositories.
 
-**Paired comparison.** On the same tasks, let $b$ be baseline-only successes and $c$ new-only successes. The accuracy difference is $(c-b)/N$. Under the equal-marginal null, conditioning on $b+c$ discordant tasks gives an exact two-sided binomial test with success probability one half. For $b=4$, $c=16$, $N=100$, the improvement is 12 percentage points and the exact two-sided p-value is about 0.0118. Treating the two accuracies as independent discards pairing; treating every retry as an independent task exaggerates precision. Statistical significance does not establish operational significance: include latency, tool cost, failure severity and the predeclared decision threshold.
+### Compare the answers the user would actually receive
+
+**Prompt.** You are evaluating a document assistant on six independently sampled tasks. Each task allows three calls. Policy A uses all three calls to produce candidates, then chooses one with an existing scorer. Policy B uses one call to draft an answer and two to revise it. An independent grader can check the final answer against the required document facts. How should you compare the policies?
+
+Give both policies the same task and the same call limit. Also record tokens and latency, since three calls can have different costs. Reset the workspace before each run. Keep the scorer that chooses A's answer fixed before the evaluation and keep the independent grader out of that choice. Include every task in the denominator, even when a policy returns no usable answer within budget.
+
+| Task | A generated a correct candidate | A delivered a correct answer | B delivered a correct answer |
+| --- | --- | --- | --- |
+| 1 | Yes | Yes | Yes |
+| 2 | Yes | No | Yes |
+| 3 | Yes | No | No |
+| 4 | No | No | No |
+| 5 | Yes | Yes | No |
+| 6 | Yes | No | Yes |
+
+For A, an oracle that could identify every correct candidate would succeed on five of six tasks. The deployed selection rule succeeds on two. The three tasks with a correct candidate that A failed to deliver tell you where to inspect the scorer. For B, judge the result after the whole revision procedure, including timeouts and abandoned revisions. Its final answer succeeds on three of six tasks.
+
+The paired comparison uses each task once. B wins on tasks 2 and 6. A wins on task 5. The remaining three tasks agree. B therefore gains $(2-1)/6=1/6$, about 17 percentage points in this sample. Six tasks give too little evidence for a firm launch decision. On a larger sample, keep both policies' results together when estimating uncertainty. If a batch of tasks was derived from the same document template, account for that grouping rather than treating every row as independent. If the intended product lets users inspect all three candidates, define and measure that product outcome separately. [Anthropic's guide to agent evaluations](https://www.anthropic.com/research/demystifying-evals-for-ai-agents)
+
+```python
+task_outcomes = [
+    (True, True, True),
+    (True, False, True),
+    (True, False, False),
+    (False, False, False),
+    (True, True, False),
+    (True, False, True),
+]
+oracle_hits = sum(oracle for oracle, _, _ in task_outcomes)
+a_hits = sum(a for _, a, _ in task_outcomes)
+b_hits = sum(b for _, _, b in task_outcomes)
+b_wins = sum(b and not a for _, a, b in task_outcomes)
+a_wins = sum(a and not b for _, a, b in task_outcomes)
+assert (oracle_hits, a_hits, b_hits, b_wins, a_wins) == (5, 2, 3, 2, 1)
+assert b_hits - a_hits == b_wins - a_wins
+```
+
+**Paired comparison.** On the same tasks, let $b$ be baseline-only successes and $c$ new-only successes. The accuracy difference is $(c-b)/N$. If tasks are independent and each discordant result is equally likely to favor either method under the null, then, conditional on $b+c$, the number of new-only successes has a binomial distribution with success probability one half. This gives an exact two-sided test. If tasks share a family or fixture that induces dependence, base uncertainty on independent family-level units or use a design that accounts for the dependence. For $b=4$, $c=16$, $N=100$, the improvement is 12 percentage points and the exact two-sided p-value is about 0.0118. Treating the two accuracies as independent discards pairing; treating every retry as an independent task exaggerates precision. Statistical significance does not establish operational significance: include latency, tool cost, failure severity and the predeclared decision threshold.
 
 **Zero observed failures.** For $n$ independent identically distributed Bernoulli trials with zero failures, a one-sided 95% exact upper bound solves $(1-q)^n=0.05$, giving $q_U=1-0.05^{1/n}$. At $n=300$, it is about 0.00994. It bounds the trial failure probability under the sampling assumptions, not the probability that the system is universally safe. Repeated prompts from a single template, adaptation against the test set and a deployment distribution shift invalidate the simplest interpretation. Preserve a held-out final set after protocol search; if many variants are screened on the same set, that set is development data.
 

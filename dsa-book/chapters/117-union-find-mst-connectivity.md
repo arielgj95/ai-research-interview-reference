@@ -1,8 +1,8 @@
 # Union–find, minimum spanning trees, and advanced connectivity
 
-Some problems ask the same connectivity question many times while the graph grows: after each new friendship, how many friend groups are there? Does adding this edge create a cycle? Are these two accounts the same person, given chains of shared emails? A traversal per question would cost $O(V+E)$ each time. The **union–find** (disjoint-set) structure answers such questions in nearly constant amortized time per operation, by maintaining a partition of the elements into sets under two operations: merge two sets, and find which set an element belongs to. It is also the engine of Kruskal's minimum spanning tree algorithm, which connects all vertices of a weighted graph at minimum total cost.
+As edges arrive in an undirected graph, groups of connected vertices merge. If the question is whether two vertices already belong to the same group, you can often answer without traversing the entire graph again. Union–find keeps one representative for each group and changes those representatives as groups merge.
 
-This chapter develops union–find from a naive version to the optimized one with union by size and path compression, proves the logarithmic depth bound and states the inverse-Ackermann bound, extends it with weights (relative values between elements) and with rollback, and applies it to the standard problems, including offline processing of queries sorted by a threshold. It then proves the cut and cycle properties of minimum spanning trees, derives Kruskal's and Prim's algorithms from them, and treats related questions: minimax paths, critical edges, and dense-graph spanning trees.
+The same idea helps when building a minimum-cost network. Think about which edges join separate groups, which would add a cycle, and what the answer should be when the full graph is disconnected.
 
 ## Union–find
 
@@ -78,6 +78,18 @@ If operations must be undone in last-in-first-out order (offline dynamic connect
 
 A powerful pattern: when queries ask "are $u$ and $v$ connected using only edges with weight below $t_q$?", sort the queries by $t_q$ and the edges by weight; sweep through queries in increasing threshold, adding all edges with weight below the threshold to the union–find before answering. Each edge is added once: $O((E+Q)\log(E+Q))$ for sorting plus near-constant per operation. "Checking existence of edge-length-limited paths", "number of good paths", and minimax-path queries use it. The same idea answers "the smallest threshold at which $u$ and $v$ become connected" for many pairs, through the minimum spanning tree.
 
+### Reconnect a network by moving spare cables
+
+Suppose a cable can be removed and reinstalled between any two computers. Inside each connected component, keep a spanning tree and count the remaining cables as spare. With $n$ computers, $c$ components and $m$ cables, those trees keep $n-c$ cables, leaving $m-n+c$ spares. Connecting the $c$ components takes exactly $c-1$ moves if there are enough spares. Each move can lower the component count by at most one, and that bound is reached by connecting two different components every time. Thus the answer is $c-1$ when $m\ge n-1$, and impossible otherwise. A triangle plus one isolated vertex has one spare and needs one move. Two separate single-edge components have no spare. Counting components alone would give the wrong answer in the second case.
+
+### Keep edges at the threshold out of a strict query
+
+Three vertices have edges $0$–$1$ of weight 2, $1$–$2$ of weight 5 and $0$–$2$ of weight 8. Ask whether vertices 0 and 2 can be joined using only edges whose weight is strictly below a limit $t$. At $t=5$, only the weight-2 edge qualifies, so 2 is separate. At $t=6$, the weight-5 edge qualifies as well, so the path through 1 connects them. If the rule were “at most $t$,” the same path would qualify at $t=5$.
+
+For many queries, sort them by increasing limit. Maintain a union–find of the eligible edges as you go. Before answering the current query, add every remaining edge with weight below its limit. Since the next limit can only be larger, all previous edges remain eligible. The first unprocessed edge has weight at least the current limit. Equal limits leave the same set of edges available, so repeated queries agree. Keep the original query positions so answers can be returned in input order.
+
+Each edge is considered once by the sweep. Sorting the edges and queries costs $O(E\log(E+1)+Q\log(Q+1))$, with the union and connectivity tests added afterward. A query from a vertex to itself succeeds through the empty path under the usual reachability contract.
+
 ## Minimum spanning trees
 
 A **spanning tree** of a connected undirected graph is a subset of $V-1$ edges connecting all vertices without cycles. A **minimum spanning tree** (MST) minimizes the total edge weight. Applications: designing networks (cables, roads, pipes) at minimum cost, clustering (removing the $k-1$ heaviest MST edges gives the $k$-clustering that maximizes the minimum distance between clusters, single-linkage clustering), and approximation algorithms (the MST gives a 2-approximation for the metric travelling-salesman problem).
@@ -100,9 +112,59 @@ A **spanning tree** of a connected undirected graph is a subset of $V-1$ edges c
 
 **Second-best MST.** Add each non-tree edge $(u,v)$ and remove the heaviest tree edge on the tree path between $u$ and $v$; the best such swap gives the second-best MST. With $O(V^2)$ precomputation of path maxima (or binary lifting), $O(V^2)$ or $O(E\log V)$.
 
+### Practice with a disconnected graph
+
+Vertices 0 and 1 are connected by an edge of weight 4. Vertex 2 is isolated. Kruskal accepts the only edge and returns it as the minimum spanning forest, with vertex 2 a one-vertex component. The graph has no spanning tree. The laboratory signals this by returning a missing tree cost along with the forest. Prim started from vertex 0 can reach only 0 and 1, so it too reports no tree. To compute a forest with Prim, restart in each unvisited component. The implementations use an empty-cost convention of zero for a graph with no vertices. State that convention separately from the disconnected-graph result.
+
 ## Advanced connectivity, briefly
 
 Beyond components, connectivity questions include: which edges are **bridges** (their removal disconnects the graph), which vertices are **articulation points**, what are the **strongly connected components** of a directed graph, and how many edge-disjoint paths connect two vertices. These are solved by DFS with discovery times and low-link values (Tarjan's algorithms) and by maximum flow, treated in Chapter 125. Union–find handles the incremental (insert-only) case of undirected connectivity; fully dynamic connectivity with deletions requires sophisticated structures (link–cut trees, Euler-tour trees) that are rarely asked beyond naming them.
+
+### Connectivity queries after edge removals
+
+A union–find structure supports adding an edge by merging two components. Removing an edge is harder because it may split one component into two. If the entire list of queries and deletions is available in advance, reverse the timeline. Build the graph that remains after all deletions, then undo each deletion by adding its edge. At the point where a query is encountered in reverse, the structure contains exactly the edges that were present when the query was asked. Processing the answers in reverse restores their original order.
+
+In the code, each edge has a unique position in the input list. Two parallel edges are therefore independent deletions. The operation list deletes an edge at most once and never inserts an edge in forward time. If forward operations include arbitrary insertions as well, this reversal alone is insufficient.
+
+```python
+def connectivity_after_deletions(n, edges, operations):
+    parent = list(range(n))
+    sizes = [1] * n
+
+    def find(vertex):
+        while parent[vertex] != vertex:
+            parent[vertex] = parent[parent[vertex]]
+            vertex = parent[vertex]
+        return vertex
+
+    def join(u, v):
+        u, v = find(u), find(v)
+        if u == v:
+            return
+        if sizes[u] < sizes[v]:
+            u, v = v, u
+        parent[v] = u
+        sizes[u] += sizes[v]
+
+    deleted = {op[1] for op in operations if op[0] == "delete"}
+    for edge_id, (u, v) in enumerate(edges):
+        if edge_id not in deleted:
+            join(u, v)
+
+    reversed_answers = []
+    for op in reversed(operations):
+        if op[0] == "delete":
+            join(*edges[op[1]])
+        else:
+            reversed_answers.append(find(op[1]) == find(op[2]))
+    return reversed_answers[::-1]
+
+parallel_edges = [(0, 1), (0, 1), (1, 2)]
+queries = [("query", 0, 2), ("delete", 0), ("query", 0, 2),
+           ("delete", 1), ("query", 0, 2)]
+assert connectivity_after_deletions(3, parallel_edges, queries) == [True, True, False]
+assert connectivity_after_deletions(1, [], [("query", 0, 0)]) == [True]
+```
 
 ## Theory of union–find and spanning trees
 
@@ -521,7 +583,14 @@ for _ in range(300):
     assert limited_paths(n, edges, queries) == expected
 
 # Minimum spanning trees: Kruskal, Prim (heap), Prim (dense O(V^2)), against brute force.
+strict_edges = [(0, 1, 2), (1, 2, 5), (0, 2, 8)]
+strict_queries = [(0, 2, 6), (0, 2, 5), (0, 2, 6), (2, 2, 0)]
+assert limited_paths(3, strict_edges, strict_queries) == [True, False, True, True]
+
+
 def kruskal(n, edges):
+    if n == 0:
+        return 0, []
     d, total, used = DSU(n), 0, []
     for u, v, w in sorted(edges, key=lambda e: e[2]):
         if d.union(u, v):
@@ -529,6 +598,8 @@ def kruskal(n, edges):
     return (total, used) if len(used) == n - 1 else (None, used)
 
 def prim(n, edges):
+    if n == 0:
+        return 0
     adj = defaultdict(list)
     for u, v, w in edges:
         adj[u].append((w, v)); adj[v].append((w, u))
@@ -544,7 +615,10 @@ def prim(n, edges):
     return total if len(in_tree) == n else None
 
 def prim_dense(points):                              # complete graph, Manhattan distances
-    n = len(points); best = [math.inf] * n; best[0] = 0; used = [False] * n; total = 0
+    n = len(points)
+    if n == 0:
+        return 0
+    best = [math.inf] * n; best[0] = 0; used = [False] * n; total = 0
     for _ in range(n):
         u = min((i for i in range(n) if not used[i]), key=best.__getitem__)
         used[u] = True; total += best[u]
@@ -572,6 +646,11 @@ for _ in range(100):
     pts = [(rng.randint(0, 20), rng.randint(0, 20)) for _ in range(rng.randint(1, 8))]
     complete = [(i, j, abs(pts[i][0] - pts[j][0]) + abs(pts[i][1] - pts[j][1])) for i in range(len(pts)) for j in range(i + 1, len(pts))]
     assert prim_dense(pts) == kruskal(len(pts), complete)[0]
+
+assert kruskal(0, []) == (0, [])
+assert prim(0, []) == prim_dense([]) == 0
+assert kruskal(3, [(0, 1, 4)]) == (None, [(0, 1, 4)])
+assert prim(3, [(0, 1, 4)]) is None
 
 # Minimax property: the MST path minimizes the maximum edge on any path.
 for _ in range(200):

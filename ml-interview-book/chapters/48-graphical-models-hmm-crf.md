@@ -1,26 +1,30 @@
 # Probabilistic graphical models, state-space models, and structured prediction
 
-A joint distribution over many variables is intractable to store or query unless it has structure. Graphical models make the structure explicit: a graph whose nodes are random variables and whose missing edges encode conditional independences, so that the joint factorizes into small local pieces. This chapter develops directed models (Bayesian networks) and undirected models (Markov random fields and factor graphs), the d-separation criterion for reading independences from a graph, and exact inference by variable elimination and belief propagation, with complexity governed by treewidth. It then treats the sequence models that remain central in practice and in interviews: hidden Markov models, with the forward, backward, Viterbi, and Baum–Welch algorithms derived step by step; linear-Gaussian state-space models and the Kalman filter, derived as exact Bayesian inference; nonlinear filters (extended, unscented, and particle); and conditional random fields for structured prediction, including their gradient and their use on top of neural encoders. The later theory sections treat inference as optimisation (exponential families, mean field, the Bethe free energy and the convergence of loopy belief propagation), structure learning (Chow–Liu trees, Gaussian graphical models, continuous acyclicity constraints), exact MAP inference by graph cuts, the duration law, identifiability and spectral learning of HMMs, and structured prediction beyond the likelihood (label bias, margins, smoothed dynamic programming), ending with the research state to 2026. Every algorithm in the laboratories is checked against brute-force enumeration or exact Gaussian conditioning.
+An indoor robot records a temperature reading and whether its fan is running. The sensor is noisy, and the temperature changes over time. If we model every observation and hidden temperature jointly as one large table, we quickly run out of space. We can instead describe how the next temperature depends on the current one and how a specific reading depends on that temperature. A graphical model records those local dependencies. We will use the graph to decide which probabilities to store and which quantities must be summed out to answer a question.
 
 ## Directed models
 
 ### Factorization
 
-By the chain rule, any joint distribution factorizes as $p(x_1,\dots,x_n)=\prod_ip(x_i\mid x_1,\dots,x_{i-1})$. For binary variables, the last factor alone has $2^{n-1}$ parameters. A **Bayesian network** is a directed acyclic graph (DAG) $G$ together with conditional distributions such that
+Suppose the random variables are $X_1,\ldots,X_n$, with possible values written $x_1,\ldots,x_n$. The probability of a full assignment can always be written as $p(x_1)\prod_{i=2}^n p(x_i\mid x_1,\ldots,x_{i-1})$. To derive it, write the probability of the last variable and its predecessors as the probability of the predecessors times the conditional probability of the last variable, then repeat. An unrestricted binary joint distribution needs $2^n-1$ free probabilities. There are $2^n$ assignments and their probabilities must add to one.
+
+A Bayesian network uses a directed graph with no directed cycles. Label the nodes so every arrow goes from an earlier node to a later node. Let $\mathrm{pa}(i)$ be the set of parent nodes, those with an arrow into $i$. For each assignment to the parents, specify a normalized conditional distribution for $X_i$. Use the following joint distribution:
 
 $$
-p(x_1,\dots,x_n)=\prod_{i=1}^np\big(x_i\mid x_{\mathrm{pa}(i)}\big),
+p(x_1,\ldots,x_n)=\prod_{i=1}^n p\big(x_i\mid x_{\mathrm{pa}(i)}\big).
 $$
 
-where $\mathrm{pa}(i)$ are the parents of node $i$. If each node has at most $k$ binary parents, the model has at most $n2^k$ parameters instead of $2^n-1$. The factorization holds if and only if each variable is conditionally independent of its non-descendants given its parents (the local Markov property).
+This product is normalized. Sum over the last node first. Its value appears in its own factor only because no later node can have it as a parent. The sum of that factor is one for each assignment of its parents, and it drops out of the product. Repeat in reverse order to sum the whole joint to one. For a binary node with $k$ binary parents there are $2^k$ parent assignments, and each requires only one free probability. The other probability is its complement. With at most $k$ parents per node, at most $n2^k$ parameters suffice.
+
+The graph also says which variables a node needs for prediction. Conditioning on its parents makes it independent of the other nodes that are not its descendants. To see the connection with the product, first eliminate its descendants in reverse order. A descendant cannot be a parent of a remaining non-descendant, so each eliminated factor sums to one. In the remaining product the node's value appears only in its own factor. Upon conditioning on the other remaining variables, that factor already sums to one, so it is exactly the conditional distribution of the node. Conversely, if these conditional independences hold for every node, applying them to the predecessors in a topological ordering reduces each term of the ordinary chain rule to the corresponding parent factor.
 
 ### d-separation
 
 Which independences does the graph imply? Consider a path between two nodes and the three kinds of triples along it:
 
 1. A **chain** $A\to B\to C$. Here $p(a,b,c)=p(a)p(b\mid a)p(c\mid b)$, so conditioning on $B$ makes $A$ and $C$ independent.
-2. A **fork** $A\leftarrow B\to C$. The common cause $B$ makes $A$ and $C$ dependent, and conditioning on $B$ makes them independent.
-3. A **collider** $A\to B\leftarrow C$. Here $p(a,b,c)=p(a)p(c)p(b\mid a,c)$, so $A$ and $C$ are marginally independent. Conditioning on $B$, or on any descendant of $B$, makes them dependent. This is "explaining away".
+2. A **fork** $A\leftarrow B\to C$. A shared cause $B$ can make $A$ and $C$ dependent. Conditional on $B=b$, the graph gives the product $p(a\mid b)p(c\mid b)$, so they are independent at that value of $B$.
+3. A **collider** $A\to B\leftarrow C$. Here $p(a,b,c)=p(a)p(c)p(b\mid a,c)$, so $A$ and $C$ are marginally independent. Conditioning on $B$ or a descendant of $B$ can make them dependent. The graph permits this dependence, and the specific conditional probabilities decide whether it occurs. This is "explaining away".
 
 A path is **blocked** by a conditioning set $Z$ if it contains a chain or fork whose middle node is in $Z$, or a collider whose middle node is not in $Z$ and has no descendant in $Z$. $X$ and $Y$ are **d-separated** by $Z$ if every path between them is blocked. d-separation implies conditional independence in every distribution that factorizes according to the graph. Conversely, for almost all parameter values, d-connection implies dependence (faithfulness). The **Markov blanket** of a node, consisting of its parents, children, and children's other parents, renders it independent of all other nodes, which is what Gibbs sampling conditions on.
 
@@ -46,7 +50,11 @@ $$
 p(d)=\sum_{b,c}p(d\mid b,c)\sum_ap(a)p(b\mid a)p(c\mid a)=\sum_{b,c}p(d\mid b,c)\thinspace \tau(b,c).
 $$
 
-Each elimination multiplies the factors containing the variable and sums it out, producing a new factor over the variable's neighbours. The cost is exponential in the size of the largest intermediate factor. The minimum over elimination orders of the largest factor size minus one is the graph's **treewidth**, so exact inference costs $O(nk^{w+1})$ for $k$ states and treewidth $w$. Trees have treewidth 1, chains of states are cheap, and grids of $n\times n$ binary variables have treewidth $n$, so they are intractable for large $n$. Finding the optimal order is NP-hard, and greedy heuristics (min-fill, min-degree) are used.
+For each eliminated variable, collect all factors that contain it, multiply them and sum out that variable. If there are $k$ states per variable, a dense product involving $j$ variables can have $k^j$ entries before the sum. The resulting factor then has at most $k^{j-1}$ entries. For a graph with pairwise interactions, an elimination adds edges among the remaining neighbours of the eliminated variable. The largest number of remaining neighbours seen in an order is its induced width. Treewidth $w$ is the smallest induced width over orders. In the equal-cardinality dense-table model, elimination can take on the order of $nk^{w+1}$ arithmetic operations on $n$ variables, because forming the product and summing it visits the eliminated variable too.
+
+**Practice.** An undirected star has a center $C$ and binary leaves $A,B,D$, with edge factors only. Find the largest product table when computing a scalar normalizer with orders $(A,B,D,C)$, $(A,C,B,D)$ and $(C,A,B,D)$.
+
+**Solution.** In the first order, eliminating a leaf reads a two-variable factor and returns a one-variable factor on $C$. Its largest table has $2^2=4$ entries. In the second order, eliminating $A$ first leaves $C$ attached to $B$ and $D$. Eliminating $C$ multiplies factors involving $C,B,D$, giving $2^3=8$ entries. In the third order the first product involves all four variables, giving $2^4=16$ entries. Each order sums the same joint weight. The intermediate table size changes because eliminating the center couples its remaining neighbours.
 
 ### Belief propagation
 
@@ -56,9 +64,17 @@ $$
 m_{i\to j}(x_j)=\sum_{x_i}\phi_i(x_i)\psi_{ij}(x_i,x_j)\prod_{k\in N(i)\setminus j}m_{k\to i}(x_i),
 $$
 
-and the marginal is $p(x_i)\propto\phi_i(x_i)\prod_{k\in N(i)}m_{k\to i}(x_i)$. The message $m_{i\to j}$ is the result of eliminating the entire subtree on $i$'s side of the edge. Removing an edge of a tree separates it into two independent parts, which is why the messages are exact. Choosing a root, sending messages from the leaves inward and then outward, computes every marginal in time linear in the number of edges. Replacing sums by maxima (**max-product**, or max-sum in log space) computes the most probable configuration. Viterbi decoding is the chain case.
+and the marginal is $p(x_i)\propto\phi_i(x_i)\prod_{k\in N(i)}m_{k\to i}(x_i)$. The message $m_{i\to j}$ is the result of eliminating the entire subtree on $i$'s side of the edge. Removing an edge of a tree separates the factorization into two components. Once the variables at that edge are held fixed, the sums on its two sides can be evaluated independently. Choosing a root and sending messages inward and then outward visits each directed edge once. With fixed state cardinalities and reused products of incoming messages, this costs linear time in the number of edges. For zero messages, reuse products by forming prefix and suffix products rather than dividing out an incoming factor that could be zero. Replacing sums by maxima (**max-product**, or max-sum in log space) computes the most probable configuration. Viterbi decoding is the chain case.
 
 **Loopy belief propagation** applies the same updates on graphs with cycles, iterating until convergence. On a cycle, a node's evidence returns to it through the loop and is counted repeatedly, so the fixed points are generally not the true marginals. Loopy BP may not converge, and when it does, its fixed points are stationary points of the Bethe free energy. It works remarkably well for error-correcting codes (turbo and LDPC decoding) and is a basis for many approximate methods. The **junction tree algorithm** makes inference exact on any graph by clustering variables into a tree of cliques of size treewidth plus one and passing messages between clusters, at cost exponential in the treewidth. **Graph neural networks** (Chapter 49) can be viewed as learned, parameterized message passing.
+
+**Worked example with hard evidence.** Let binary center $C$ link to leaves $A,B,D$. The $C$–$A$ edge permits equality only, and the unary weight at $A$ is $(0,1)$, corresponding to observing $A=1$. The edge tables for $B$ and $D$ have rows for $C$ and columns for their leaf:
+$$
+\psi_{CB}=\begin{bmatrix}2&1\\1&3\end{bmatrix},
+\qquad
+\psi_{CD}=\begin{bmatrix}1&4\\2&1\end{bmatrix}.
+$$
+Every other unary weight is one. The inward message from A is $(0,1)$. To get B's message, sum over B, which gives the row sums $(3,4)$. D sends $(5,3)$. Multiplying these vectors at C gives $(0,12)$, so the normalizer is 12 and $C=1$ has probability one. B consequently has marginal $(1,3)/4$, and D has marginal $(2,1)/3$. If separate evidence forces $C=0$, both weights at C vanish. The evidence has probability zero under this model. Dividing by the sum or adding an arbitrary epsilon would hide the fact that the conditional distribution is undefined. The lab compares these messages and three elimination orders with enumeration.
 
 ### Approximate inference
 
@@ -90,7 +106,9 @@ $$
 
 The first holds because the past and the future observations are conditionally independent given $z_t$.
 
-**Numerical stability.** The products underflow for long sequences: $\alpha_t$ shrinks geometrically. Either normalize at each step, $\hat\alpha_t=\alpha_t/c_t$ with $c_t=\sum_j\alpha_t(j)$, so that $\log p(x_{1:T})=\sum_t\log c_t$ (scaling the backward pass by the same $c_t$), or work in log space with log-sum-exp.
+**Numerical stability.** Rather than store the joint forward probabilities, normalize after every observation. Call the normalized vector $f_t$, so $f_t(j)=p(z_t=j\mid x_{1:t})$. Start from the unnormalized weights $u_1(j)=\pi_j B_j(x_1)$. Later, compute $u_t(j)=B_j(x_t)\sum_i f_{t-1}(i)A_{ij}$. The sum $c_t=\sum_j u_t(j)$ is the probability of observing $x_t$ given the preceding observations. Divide by $c_t$ to get $f_t$. The chain rule gives the sequence likelihood $\prod_t c_t$, so the log-likelihood is $\sum_t\log c_t$. In the scaled backward recurrence, divide the update from $t+1$ to $t$ by $c_{t+1}$. This cancels the scale applied at that step in the forward pass. If any $c_t$ is zero because the model assigns the observation prefix zero probability, the conditional state probabilities are undefined.
+
+**Practice.** Two hidden states have equal prior probability, and an observed symbol has likelihoods 0.8 and 0.2. The unnormalized forward weights are 0.4 and 0.1. Their sum, 0.5, is the predictive probability of the symbol. Dividing by 0.5 gives the filtered state probabilities 0.8 and 0.2. The factor 0.5 still belongs in the sequence likelihood even though the stored state vector now sums to one.
 
 **Viterbi decoding.** The most probable state sequence $\arg\max_zp(z\mid x)$ replaces the sum by a maximum: $\delta_t(j)=B_j(x_t)\max_i\delta_{t-1}(i)A_{ij}$ (in log space, sums of logarithms). Backpointers record the maximizing $i$ for each $j$ and $t$, and the path is traced back from $\arg\max_j\delta_T(j)$. The Viterbi path can differ from the sequence of individually most probable states $\arg\max_i\gamma_t(i)$, and that sequence may even contain impossible transitions (zero-probability links). Which one to report depends on whether the whole sequence or each position is scored.
 
@@ -100,41 +118,59 @@ $$
 \pi_i=\gamma_1(i),\qquad A_{ij}=\frac{\sum_{t<T}\xi_t(i,j)}{\sum_{t<T}\gamma_t(i)},\qquad B_j(v)=\frac{\sum_t\gamma_t(j)\thinspace \mathbb{1}[x_t=v]}{\sum_t\gamma_t(j)},
 $$
 
-which are expected counts normalized, the maximizers of the expected complete-data log-likelihood. Like all EM algorithms, exact E-steps and improving M-steps give nondecreasing likelihood, but convergence to a global optimum or a finite local maximum is not guaranteed, so initialization matters (Chapter 10). The states are identifiable only up to permutation.
+To see where the normalization comes from, take one transition row and write $n_{ij}=\sum_{t<T}\xi_t(i,j)$ for its expected counts. The part of the complete-data objective for this row is $\sum_j n_{ij}\log A_{ij}$. A Lagrange multiplier for $\sum_j A_{ij}=1$ gives $A_{ij}=n_{ij}/\lambda$ for positive counts, and summing fixes $\lambda=\sum_j n_{ij}$. The optimum sets a zero-count entry to zero when other counts are positive. If no transition starts in state $i$ in expectation, the objective places no restriction on the row, so a valid choice is to retain its old value. The same issue arises for an unvisited state's emission parameters. A prior or smoothing rule changes the objective and should be stated separately. Exact E-steps and improving M-steps give nondecreasing likelihood, but the result can depend on initialization. Even when the parameters are identifiable, permuting hidden-state names leaves the observation law unchanged. Degenerate models can have additional ambiguities. [Rabiner, §III and §V](https://www.ee.columbia.edu/~dpwe/e6820/papers/Rabiner89-hmm.pdf).
+
+**Worked decoding comparison.** Suppose every state emits the same observed symbol with probability one. Choose a prior and transition matrix so that the joint mass of the two states is
+$$
+p(z_1,z_2)=
+\begin{bmatrix}
+0.21&0&0.18\\
+0.03&0.30&0\\
+0.04&0.22&0.02
+\end{bmatrix}
+$$
+in state order A, B, C. The prior is the vector of row sums $(0.39,0.33,0.28)$, and each transition row is the corresponding row divided by its prior. Observations do not change these masses. The marginal mode at time one is A, and the column sums $(0.28,0.52,0.20)$ put the time-two mode at B. The path A→B has zero probability. Viterbi selects B→B because 0.30 is the largest joint entry. For Baum–Welch on this one sequence, the expected A→B count is zero while the expected B→B count is 0.30. The same probability table supports three different outputs because each procedure answers a different question.
 
 **Applications.** HMMs were the foundation of speech recognition (with Gaussian-mixture emissions, later neural hybrids; Chapter 52), part-of-speech tagging, gene finding, and regime-switching models in finance. Modern use includes alignment (CTC is a constrained HMM-like lattice) and interpretable sequence models.
 
 ## Linear-Gaussian state-space models and the Kalman filter
 
-The continuous-state analogue of the HMM is the linear-Gaussian state-space model
-
+Suppose a tracker needs to estimate a state $z_t$, such as position and velocity, from a noisy observation $x_t$, such as position alone. Use a Gaussian prior $z_0\sim\mathcal N(m_0,P_0)$ and, for $t\ge1$, the equations
 $$
-z_t=Fz_{t-1}+w_t,\quad w_t\sim\mathcal{N}(0,Q),\qquad x_t=Hz_t+v_t,\quad v_t\sim\mathcal{N}(0,R),
+z_t=Fz_{t-1}+w_t,\quad w_t\sim\mathcal N(0,Q),
+\qquad
+x_t=Hz_t+v_t,\quad v_t\sim\mathcal N(0,R).
 $$
+The process and observation noises are mutually independent across time and independent of the prior. $F$ maps the old state to the new state's predicted value. $H$ maps a state into the measurements it would produce. Known control inputs can add a deterministic term to the first equation.
 
-with $z_1\sim\mathcal{N}(m_0,P_0)$ (control inputs $Bu_t$ can be added to the dynamics). Everything is jointly Gaussian, so the filtering distribution $p(z_t\mid x_{1:t})=\mathcal{N}(m_t,P_t)$ stays Gaussian and is computed exactly by two steps.
+### Predict, then condition on the measurement
 
-**Predict.** The previous posterior pushed through the linear dynamics gives $p(z_t\mid x_{1:t-1})=\mathcal{N}(m_t^-,P_t^-)$ with
+Given the previous filtered mean and covariance $(m_{t-1},P_{t-1})$, linearity of expectation gives the predicted mean $m^-=Fm_{t-1}$. The predicted centered error is the old error multiplied by $F$, plus independent noise $w_t$. Their covariance cross terms vanish, so $P^-=FP_{t-1}F^\top+Q$.
 
+The measurement residual $\nu=x_t-Hm^-$ is called the *innovation*. It can be written as $H(z_t-m^-)+v_t$, so its covariance is $S=HP^-H^\top+R$. Its cross covariance with the state error is $P^-H^\top$. Try a corrected estimate $m=m^-+K\nu$. The remaining error has zero cross covariance with the innovation if
 $$
-m_t^-=Fm_{t-1},\qquad P_t^-=FP_{t-1}F^\top+Q.
+P^-H^\top-KS=0.
 $$
+Assume $S$ is positive definite. Solve $KS=P^-H^\top$ for $K$ rather than forming an explicit inverse. The residual error and the innovation are jointly Gaussian and uncorrelated, so they are independent. The remaining error has mean zero even after observing the innovation, so $m$ is the conditional mean. It also gives the observation likelihood at this step: $x_t$ is Gaussian with predicted mean $Hm^-$ and covariance $S$. The sum of those conditional log-likelihoods is the full observation log-likelihood. [Kalman, 1960](https://doi.org/10.1115/1.3662552).
 
-**Update.** The predicted state and the observation are jointly Gaussian:
+With a scalar prior mean 2 and prior variance 4, suppose a measurement of 5 has noise variance 1 and $H=1$. Then $S=4+1=5$, $K=4/5$, and the corrected estimate is $2+(4/5)(5-2)=4.4$. The new variance is $(1-4/5)4=0.8$. In several dimensions, even an exact measurement directly constrains only the directions measured by $H$. Other directions can keep uncertainty.
 
-```math
-\begin{bmatrix}z_t\\x_t\end{bmatrix}\sim\mathcal{N}\left(\begin{bmatrix}m^-_t\\Hm^-_t\end{bmatrix},\begin{bmatrix}P^-_t&P^-_tH^\top\\HP^-_t&HP^-_tH^\top+R\end{bmatrix}\right).
-```
+### Update the covariance without subtracting nearly equal values
 
-Gaussian conditioning (Chapter 3) gives
-
+The error after the update is $(I-KH)(z_t-m^-)-Kv_t$. The two terms contain independent prior and observation errors. Their covariances add, giving the **Joseph form**:
 $$
-S_t=HP_t^-H^\top+R,\qquad K_t=P_t^-H^\top S_t^{-1},\qquad m_t=m_t^-+K_t\big(x_t-Hm_t^-\big),\qquad P_t=(I-K_tH)P_t^-.
+P=(I-KH)P^-(I-KH)^\top+KRK^\top.
 $$
+With the exact gain, expanding and using $KS=P^-H^\top$ reduces this to $P=(I-KH)P^-$. In exact arithmetic each term in the Joseph form is positive semidefinite for any gain. In floating point it avoids the direct cancellation in the short formula, though it still needs numerical checks. For a scalar prior variance of 1 and a measurement variance of $10^{-10}$ in float32, the computed gain rounds to 1. The short form then returns zero. The Joseph form retains the contribution $1^2\cdot10^{-10}$ from measurement noise. Square-root filters instead carry a factor of the covariance when numerical conditioning requires it.
 
-The **innovation** $x_t-Hm_t^-$ is the surprise in the observation, with covariance $S_t$. The **Kalman gain** $K_t$ weighs it by the relative confidence in prediction against measurement. When $R\to0$, the filter trusts the measurement. When $P^-_t\to0$, it ignores it. The filter is not a heuristic. It is the exact posterior of this model, the minimum-mean-squared-error estimator, and the best linear estimator even when the noise is non-Gaussian but has the given covariances. The log-likelihood $\sum_t\log\mathcal{N}(x_t;Hm_t^-,S_t)$ comes out of the innovations for free, which is how parameters are fitted by maximum likelihood or EM.
+### Smooth after the last observation
 
-**Numerical form.** The update $P=(I-KH)P^-$ can lose symmetry and positive definiteness in floating point. The **Joseph form** $P=(I-KH)P^-(I-KH)^\top+KRK^\top$ is valid for any gain and stays positive semidefinite. Square-root filters propagate Cholesky factors. The **Rauch–Tung–Striebel smoother** runs backward after filtering to compute $p(z_t\mid x_{1:T})$, with gain $G_t=P_tF^\top(P^-_{t+1})^{-1}$ and $m^s_t=m_t+G_t(m^s_{t+1}-m^-_{t+1})$, the Gaussian analogue of the backward pass.
+Filtering estimates the current state from data up to that time. The Rauch–Tung–Striebel smoother uses later observations as well. Conditional on data through $t$, the cross covariance between $z_t$ and $z_{t+1}$ is $P_tF^\top$. Apply the same Gaussian conditioning argument to obtain $G_t=P_tF^\top(P^-_{t+1})^{-1}$. The later observations replace the predicted next-state mean and covariance by $(m^s_{t+1},P^s_{t+1})$. The conditional covariance of the current state given the next state is $P_t-G_tP^-_{t+1}G_t^\top$. It is constant in the next state. Given the later observations, the conditional mean has covariance $G_tP^s_{t+1}G_t^\top$, since its only random part is $G_tz_{t+1}$. Adding these two terms and averaging the conditional mean gives
+$$
+m^s_t=m_t+G_t(m^s_{t+1}-m^-_{t+1}),\qquad
+P^s_t=P_t+G_t(P^s_{t+1}-P^-_{t+1})G_t^\top.
+$$
+Start this backward recursion at the last filtered state. At that time there are no later observations to incorporate.
 
 **Nonlinear models.** For $z_t=f(z_{t-1})+w_t$ and $x_t=h(z_t)+v_t$, the **extended Kalman filter** linearizes $f$ and $h$ with their Jacobians at the current estimate. It fails when the nonlinearity is strong relative to the uncertainty. The **unscented Kalman filter** propagates $2n+1$ deterministically chosen sigma points through the nonlinearities and refits a Gaussian, capturing the mean and covariance to second order without Jacobians. **Particle filters** (sequential Monte Carlo) represent the posterior with weighted samples: propagate each particle through the dynamics, weight it by the likelihood $p(x_t\mid z_t)$, and resample when the effective sample size $(\sum w)^2/\sum w^2$ falls too low. They handle arbitrary nonlinearity and multimodality but need many particles in high dimension, because the weights degenerate (Chapter 3). These filters are the backbone of tracking, navigation, and sensor fusion in robotics and autonomous driving. Structured state-space neural layers (Chapter 19) reuse the same linear recurrence for a different purpose.
 
@@ -265,7 +301,7 @@ $$
 H_{\mathrm B}(b)=\sum_iH(b_i)-\sum_{(i,j)}I(b_{ij})=\sum_{(i,j)}H(b_{ij})-\sum_i(d_i-1)H(b_i),
 $$
 
-with $d_i$ the degree of node $i$ and $I$ the mutual information of the edge pseudomarginal. On a tree both replacements are exact, because a tree distribution is determined by its node and edge marginals, $p(x)=\prod_ip_i(x_i)\prod_{(i,j)}p_{ij}(x_i,x_j)/(p_i(x_i)p_j(x_j))$, and its entropy then equals $H_{\mathrm B}$. Yedidia, Freeman and Weiss (2005) showed that on any graph the fixed points of loopy belief propagation are exactly the stationary points of the **Bethe free energy** $F_{\mathrm B}(b)=-\theta^\top b-H_{\mathrm B}(b)$ on $\mathcal L$. The argument is a Lagrangian computation: introduce multipliers $\lambda_{ji}(x_i)$ for the consistency constraints, set the derivatives with respect to $b_i$ and $b_{ij}$ to zero, and obtain $b_i\propto\phi_i\exp(\sum_{j}\lambda_{ji})$ and $b_{ij}\propto\psi_{ij}\phi_i\phi_j\exp(\sum_{k\ne j}\lambda_{ki}+\sum_{l\ne i}\lambda_{lj})$; writing $m_{j\to i}=\exp(\lambda_{ji})$ and imposing consistency turns these into the sum-product message update. Three consequences follow, and each is a frequent follow-up question. Because $\mathcal L\supsetneq\mathcal M$ on graphs with cycles, belief propagation can return pseudomarginals that no joint distribution has. Because $H_{\mathrm B}$ is not concave in general, the Bethe problem can have several stationary points, so loopy BP can have several fixed points or none it converges to. And $-F_{\mathrm B}$ at a fixed point estimates $\log Z$ but is not a bound in general; for attractive binary pairwise models Ruozzi (2012) proved that it is a lower bound (cited from knowledge). **Tree-reweighted** belief propagation (Wainwright, Jaakkola and Willsky, 2005) replaces $H_{\mathrm B}$ by a convex combination of tree entropies, which is concave and yields an upper bound on $\log Z$ and a unique optimum, at some cost in accuracy.
+with $d_i$ the degree of node $i$ and $I$ the mutual information of the edge pseudomarginal. On a tree both replacements are exact, because a tree distribution is determined by its node and edge marginals, $p(x)=\prod_ip_i(x_i)\prod_{(i,j)}p_{ij}(x_i,x_j)/(p_i(x_i)p_j(x_j))$, and its entropy then equals $H_{\mathrm B}$. Yedidia, Freeman and Weiss (2005) showed that on any graph the fixed points of loopy belief propagation are exactly the stationary points of the **Bethe free energy** $F_{\mathrm B}(b)=-\theta^\top b-H_{\mathrm B}(b)$ on $\mathcal L$. The argument is a Lagrangian computation: introduce multipliers $\lambda_{ji}(x_i)$ for the consistency constraints, set the derivatives with respect to $b_i$ and $b_{ij}$ to zero, and obtain $b_i\propto\phi_i\exp(\sum_{j}\lambda_{ji})$ and $b_{ij}\propto\psi_{ij}\phi_i\phi_j\exp(\sum_{k\ne j}\lambda_{ki}+\sum_{l\ne i}\lambda_{lj})$; writing $m_{j\to i}=\exp(\lambda_{ji})$ and imposing consistency turns these into the sum-product message update. Three consequences follow, and each is a frequent follow-up question. Because $\mathcal L\supsetneq\mathcal M$ on graphs with cycles, belief propagation can return pseudomarginals that no joint distribution has. Because $H_{\mathrm B}$ is not concave in general, the Bethe problem can have several stationary points, so loopy BP can have several fixed points or none it converges to. And $-F_{\mathrm B}$ at a fixed point estimates $\log Z$ but is not a bound in general; Ruozzi proved that the Bethe partition function lower-bounds the true partition function when the variables are binary and the potentials are log-supermodular. A pairwise example is an attractive Ising model. [Ruozzi, 2012](https://papers.nips.cc/paper_files/paper/2012/hash/03afdbd66e7929b125f8597834fa83a4-Abstract.html). **Tree-reweighted** belief propagation (Wainwright, Jaakkola and Willsky, 2005) replaces $H_{\mathrm B}$ by a convex combination of tree entropies, which is concave and yields an upper bound on $\log Z$ and a unique optimum, at some cost in accuracy.
 
 **Convergence.** Loopy BP is a fixed-point iteration $m\leftarrow F(m)$; it converges from any initialisation, to a unique fixed point, if $F$ is a contraction. Mooij and Kappen (2005) gave a sufficient condition for binary pairwise models: the spectral radius of the matrix indexed by directed edges, with entry $\tanh\vert J_{ik}\vert$ from edge $k\to i$ to edge $i\to j$ for $k\in N(i)\setminus j$, must be below one. The condition says that evidence circulating around loops is attenuated faster than it is reinforced, which is the quantitative form of the "double counting" intuition. It is sufficient, not necessary. When updates oscillate, **damping**, $m\leftarrow(1-\lambda)F(m)+\lambda m$ with $\lambda\in(0,1)$, has the same fixed points and often converges where the undamped iteration does not.
 
@@ -365,7 +401,7 @@ $$
 \ell(G)=N\sum_i\Big(\hat I\big(X_i;X_{\mathrm{pa}(i)}\big)-\hat H(X_i)\Big),
 $$
 
-where $\hat I$ and $\hat H$ are the empirical mutual information and entropy: the entropy terms do not depend on $G$, and each family contributes the information its parents carry about the child. Adding a parent never decreases $\hat I$, so the likelihood always prefers denser graphs, and a penalty such as BIC's $\tfrac12\log N$ per free parameter is needed. Search over DAGs is NP-hard in general (Chickering, 1996, cited from knowledge). **Trees** are the exception. If each node has at most one parent, the score is $N\sum_{(i,j)\in\text{tree}}\hat I(X_i;X_j)$ plus a constant, which is maximised by a **maximum-weight spanning tree** with edge weights $\hat I(X_i;X_j)$ (Chow and Liu, 1968). Computing all pairwise informations costs $O(Nd^2)$ and Kruskal's algorithm $O(d^2\log d)$. The direction of the edges does not matter, since trees with the same skeleton have no v-structures and are Markov equivalent. Equivalently, the Chow–Liu tree is the tree distribution closest to the empirical distribution in $\mathrm{KL}(\hat p\Vert q)$. Recovery of the true tree requires each true edge's information to exceed the sampling noise of the competing pairs, so weak edges are found late or never.
+where $\hat I$ and $\hat H$ are the empirical mutual information and entropy: the entropy terms do not depend on $G$, and each family contributes the information its parents carry about the child. Adding a parent never decreases $\hat I$, so the likelihood always prefers denser graphs, and a penalty such as BIC's $\tfrac12\log N$ per free parameter is needed. Learning the best unrestricted DAG from observational data can be NP-hard even with a large sample and a consistent score. [Chickering, Meek and Heckerman](https://arxiv.org/abs/1212.2468). **Trees** are the exception. If each node has at most one parent, the score is $N\sum_{(i,j)\in\text{tree}}\hat I(X_i;X_j)$ plus a constant, which is maximised by a **maximum-weight spanning tree** with edge weights $\hat I(X_i;X_j)$ (Chow and Liu, 1968). Computing all pairwise informations costs $O(Nd^2)$ and Kruskal's algorithm $O(d^2\log d)$. The direction of the edges does not matter, since trees with the same skeleton have no v-structures and are Markov equivalent. Equivalently, the Chow–Liu tree is the tree distribution closest to the empirical distribution in $\mathrm{KL}(\hat p\Vert q)$. Recovery of the true tree requires each true edge's information to exceed the sampling noise of the competing pairs, so weak edges are found late or never.
 
 **Constraint-based learning.** The PC algorithm starts from the complete graph, removes an edge when a conditional-independence test accepts independence given some subset of the current neighbours (growing the subset size), and then orients v-structures and propagates orientations. It is correct under faithfulness with perfect tests; with finite data, one wrong test early on removes an edge for good and changes later tests, and its output is an equivalence class, not a DAG.
 
@@ -457,7 +493,7 @@ chapter48_structure_lab()
 
 ## MAP inference: linear programs and graph cuts
 
-The most probable configuration maximises $\theta^\top\phi(x)$, a linear function of $\phi(x)$, so MAP inference is a linear program over the marginal polytope $\mathcal M$, whose vertices are the configurations. Relaxing $\mathcal M$ to the local polytope $\mathcal L$ gives the standard **LP relaxation**: exact on trees, and in general an upper bound on the MAP score whose solution may be fractional. Max-product belief propagation and dual-decomposition methods can be read as algorithms for this LP or its dual (Sontag, Globerson and Jaakkola, 2011, cited from knowledge), and a certificate of optimality comes from closing the gap between a primal labelling and a dual bound.
+The most probable configuration maximises $\theta^\top\phi(x)$, a linear function of $\phi(x)$, so MAP inference is a linear program over the marginal polytope $\mathcal M$, whose vertices are the configurations. Relaxing $\mathcal M$ to the local polytope $\mathcal L$ gives the standard **LP relaxation**: exact on trees, and in general an upper bound on the MAP score whose solution may be fractional. Dual decomposition gives an upper bound by breaking the model into subproblems and pricing their disagreements. If a valid labelling attains the upper bound, it is globally optimal. On graphs with cycles, ordinary max-product updates alone give no such certificate. [Sontag, Globerson and Jaakkola, 2011](https://people.csail.mit.edu/dsontag/papers/SonGloJaa_optbook.pdf).
 
 One important class is solved exactly in polynomial time even though its marginals are #P-hard: binary pairwise energies
 
@@ -471,7 +507,7 @@ $$
 E_{ij}(x_i,x_j)=A+(C-A)x_i+(D-C)x_j+(B+C-A-D)(1-x_i)x_j.
 $$
 
-The linear terms are absorbed into the unaries, and the last term is nonnegative exactly under submodularity. Now build a graph with a source $s$, a sink $t$ and one node per variable; a cut $(S,T)$ with $s\in S$, $t\in T$ defines the labelling $x_i=0$ for $i\in S$ and $x_i=1$ for $i\in T$. Give the edge $s\to i$ capacity $\theta_i(1)$ (it is cut exactly when $x_i=1$), the edge $i\to t$ capacity $\theta_i(0)$ (cut when $x_i=0$), after shifting both unaries by a constant so they are nonnegative, and the edge $i\to j$ capacity $B+C-A-D$ (cut exactly when $x_i=0$ and $x_j=1$). Every labelling corresponds to one cut whose capacity equals $E(x)$ minus a known constant, so the **minimum cut**, computed as a maximum flow by the max-flow min-cut theorem, is the minimum-energy labelling. Kolmogorov and Zabih (2004) proved that submodularity is also necessary for a binary pairwise energy to be representable this way (cited from knowledge). The ferromagnetic Ising model with arbitrary fields ($J_{ij}\ge0$) is submodular, so its MAP is easy while its partition function is #P-hard; an antiferromagnetic coupling violates the condition, and general non-submodular binary energies contain maximum cut, which is NP-hard. For more than two labels, **$\alpha$-expansion** (Boykov, Veksler and Zabih, 2001) repeatedly solves a binary problem "keep the current label or switch to $\alpha$", each move submodular when the pairwise term is a metric, and is within a factor of two of the optimum for the Potts model. Graph cuts were the workhorse of interactive segmentation (GrabCut) and stereo before learned models, and they remain the reference method for submodular post-processing.
+The linear terms are absorbed into the unaries, and the last term is nonnegative exactly under submodularity. Now build a graph with a source $s$, a sink $t$ and one node per variable; a cut $(S,T)$ with $s\in S$, $t\in T$ defines the labelling $x_i=0$ for $i\in S$ and $x_i=1$ for $i\in T$. Give the edge $s\to i$ capacity $\theta_i(1)$ (it is cut exactly when $x_i=1$), the edge $i\to t$ capacity $\theta_i(0)$ (cut when $x_i=0$), after shifting both unaries by a constant so they are nonnegative, and the edge $i\to j$ capacity $B+C-A-D$ (cut exactly when $x_i=0$ and $x_j=1$). Every labelling corresponds to one cut whose capacity equals $E(x)$ minus a known constant, so the **minimum cut**, computed as a maximum flow by the max-flow min-cut theorem, is the minimum-energy labelling. The necessity of submodularity for binary pairwise energies follows from the graph-representability condition. [Kolmogorov and Zabih, 2004](https://www.robots.ox.ac.uk/~cvrg/trinity2005/kolmogorov_zabih_pami04.pdf). The ferromagnetic Ising model with arbitrary fields ($J_{ij}\ge0$) is submodular, so its MAP is easy while its partition function is #P-hard; an antiferromagnetic coupling violates the condition, and general non-submodular binary energies contain maximum cut, which is NP-hard. For more than two labels, **$\alpha$-expansion** (Boykov, Veksler and Zabih, 2001) repeatedly solves a binary problem "keep the current label or switch to $\alpha$", each move submodular when the pairwise term is a metric, and is within a factor of two of the optimum for the Potts model. Graph cuts were the workhorse of interactive segmentation (GrabCut) and stereo before learned models, and they remain the reference method for submodular post-processing.
 
 ### Laboratory: graph cuts against brute force
 
@@ -552,7 +588,7 @@ $$
 P(x_1,\dots,x_t)=b_\infty^\top B_{x_t}\cdots B_{x_1}b_1,
 $$
 
-computed from moments by an SVD and linear algebra, with no EM. The price is statistical: sample moments are accurate to $O(N^{-1/2})$, the errors are amplified by $1/\sigma_m(P_{21})$, and the estimated "probabilities" can be negative. Tensor-decomposition methods (Anandkumar et al., 2014, cited from knowledge) recover the parameters $T$ and $O$ themselves.
+computed from moments by an SVD and linear algebra, with no EM. The price is statistical: sample moments are accurate to $O(N^{-1/2})$, the errors are amplified by $1/\sigma_m(P_{21})$, and the estimated "probabilities" can be negative. Under the moment-rank and identifiability assumptions, tensor decomposition gives another route to recovering the model parameters. [Anandkumar et al., 2014](https://www.jmlr.org/papers/v15/anandkumar14b.html).
 
 **Hidden Markov models in 2020–2026.** Two lines keep HMMs current. Chiu and Rush (2020) scaled HMM language models to very large state spaces with exact inference, a compact parameterisation and regularisation, and reported better accuracy than earlier HMM and n-gram models while remaining short of neural models. More consequentially, HMMs serve as **tractable surrogates for constrained generation**: GeLaTo (Zhang et al., 2023) distils an HMM from a language model and uses it to compute the probability that a continuation will satisfy a lexical constraint, which the language model alone cannot do, and Ctrl-G (Zhang et al., 2024) generalises the constraints to deterministic finite automata, conditioning on the product of the HMM and the automaton by the forward algorithm. The authors report, for interactive text editing with a 7-billion-parameter model, a constraint-satisfaction rate in human evaluation more than 30% higher than GPT-4's (from the abstract). The mechanism is the one in this chapter: exact conditioning is possible because the forward algorithm on a chain is exact.
 
@@ -883,18 +919,82 @@ joint /= joint.sum()
 brute = np.array([joint.sum(axis=tuple(a for a in range(n) if a != i)) for i in range(n)])
 print("BP vs brute-force marginals, max error:", np.abs(bp - brute).max())
 
+# Hard evidence on a star. Axes in the enumerated joint are C, A, B, D.
+observed_a = np.array([0.0, 1.0])
+equal = np.eye(2)
+edge_b = np.array([[2.0, 1.0], [1.0, 3.0]])
+edge_d = np.array([[1.0, 4.0], [2.0, 1.0]])
+star = [((1,), observed_a), ((0, 1), equal), ((0, 2), edge_b), ((0, 3), edge_d)]
+star_joint = np.empty((2, 2, 2, 2))
+for c, a, b, d in itertools.product(range(2), repeat=4):
+    star_joint[c, a, b, d] = observed_a[a] * equal[c, a] * edge_b[c, b] * edge_d[c, d]
+
+def eliminate_all(factors, order):
+    factors = list(factors)
+    largest_table = 1
+    for variable in order:
+        participating = [(scope, values) for scope, values in factors if variable in scope]
+        factors = [(scope, values) for scope, values in factors if variable not in scope]
+        scope = tuple(sorted({axis for axes, _ in participating for axis in axes}))
+        product = np.ones((2,) * len(scope))
+        for axes, values in participating:
+            product *= values.reshape(tuple(2 if axis in axes else 1 for axis in scope))
+        largest_table = max(largest_table, product.size)
+        summed = product.sum(axis=scope.index(variable))
+        factors.append((tuple(axis for axis in scope if axis != variable), summed))
+    return np.prod([values for _, values in factors]), largest_table
+
+center_weight = (equal @ observed_a) * edge_b.sum(axis=1) * edge_d.sum(axis=1)
+np.testing.assert_array_equal(center_weight, star_joint.sum(axis=(1, 2, 3)))
+normalizer = center_weight.sum()
+assert normalizer == 12
+np.testing.assert_allclose(star_joint.sum(axis=(0, 1, 3)) / normalizer, [0.25, 0.75])
+np.testing.assert_allclose(star_joint.sum(axis=(0, 1, 2)) / normalizer, [2 / 3, 1 / 3])
+for order, peak in [((1, 2, 3, 0), 4), ((1, 0, 2, 3), 8), ((0, 1, 2, 3), 16)]:
+    assert eliminate_all(star, order) == (normalizer, peak)
+conflicting_evidence = star + [((0,), np.array([1.0, 0.0]))]
+assert eliminate_all(conflicting_evidence, (1, 2, 3, 0))[0] == 0
+
 # 3. HMM: forward likelihood, posteriors, and Viterbi vs enumeration; Baum-Welch monotonicity.
 K, V, T = 3, 4, 7
 pi = rng.dirichlet(np.ones(K)); Atr = rng.dirichlet(np.ones(K), K); Bem = rng.dirichlet(np.ones(V), K)
 x = rng.integers(0, V, T)
 def forward_backward(pi, A, B, x):
-    T = len(x); al = np.zeros((T, K)); be = np.ones((T, K)); c = np.zeros(T)
-    al[0] = pi * B[:, x[0]]; c[0] = al[0].sum(); al[0] /= c[0]
-    for t in range(1, T): al[t] = B[:, x[t]] * (al[t - 1] @ A); c[t] = al[t].sum(); al[t] /= c[t]
-    for t in range(T - 2, -1, -1): be[t] = (A @ (B[:, x[t + 1]] * be[t + 1])) / c[t + 1]
-    gamma = al * be
-    xi = np.array([al[t][:, None] * A * (B[:, x[t + 1]] * be[t + 1])[None] / c[t + 1] for t in range(T - 1)])
-    return np.log(c).sum(), gamma, xi
+    steps, states = len(x), len(pi)
+    if steps == 0:
+        return 0.0, np.empty((0, states)), np.empty((0, states, states))
+
+    filtered = np.empty((steps, states))
+    backward = np.ones_like(filtered)
+    scales = np.empty(steps)
+    predicted = pi
+    for t, symbol in enumerate(x):
+        weights = predicted * B[:, symbol]
+        scales[t] = weights.sum()
+        if scales[t] == 0:
+            raise ValueError("the observation prefix has zero probability")
+        filtered[t] = weights / scales[t]
+        predicted = filtered[t] @ A
+
+    pair_posterior = np.empty((steps - 1, states, states))
+    for t in range(steps - 2, -1, -1):
+        next_factor = B[:, x[t + 1]] * backward[t + 1] / scales[t + 1]
+        backward[t] = A @ next_factor
+        pair_posterior[t] = filtered[t, :, None] * A * next_factor[None, :]
+    return np.log(scales).sum(), filtered * backward, pair_posterior
+
+
+one_ll, one_gamma, one_xi = forward_backward(pi, Atr, Bem, x[:1])
+assert one_gamma.shape == (1, K) and one_xi.shape == (0, K, K)
+np.testing.assert_allclose(np.exp(one_ll), pi @ Bem[:, x[0]])
+assert forward_backward(pi, Atr, Bem, x[:0])[0] == 0
+try:
+    forward_backward(np.array([1.0]), np.array([[1.0]]), np.array([[1.0, 0.0]]), [1])
+except ValueError:
+    pass
+else:
+    raise AssertionError("an impossible sequence has no posterior")
+
 ll, gamma, xi = forward_backward(pi, Atr, Bem, x)
 paths = list(itertools.product(range(K), repeat=T))
 pj = np.array([pi[z[0]] * Bem[z[0], x[0]] * np.prod([Atr[z[t - 1], z[t]] * Bem[z[t], x[t]] for t in range(1, T)]) for z in paths])
@@ -903,14 +1003,41 @@ for z, p in zip(paths, pj):
     for t in range(T): post[t, z[t]] += p
 print(f"HMM log-likelihood: forward {ll:.10f}, enumeration {np.log(pj.sum()):.10f}; posterior max error {np.abs(gamma - post / pj.sum()).max():.1e}")
 def viterbi(pi, A, B, x):
-    d = np.log(pi) + np.log(B[:, x[0]]); bp_ = []
-    for t in range(1, len(x)):
-        s = d[:, None] + np.log(A); bp_.append(s.argmax(0)); d = s.max(0) + np.log(B[:, x[t]])
-    path = [int(d.argmax())]
-    for b in reversed(bp_): path.append(int(b[path[-1]]))
+    if len(x) == 0:
+        return []
+    # An impossible transition or emission has log probability -infinity.
+    with np.errstate(divide="ignore"):
+        log_transition = np.log(A)
+        log_emission = np.log(B)
+        scores = np.log(pi) + log_emission[:, x[0]]
+    backpointers = []
+    for symbol in x[1:]:
+        candidates = scores[:, None] + log_transition
+        backpointers.append(candidates.argmax(axis=0))
+        scores = candidates.max(axis=0) + log_emission[:, symbol]
+    if np.isneginf(scores).all():
+        raise ValueError("the observation sequence has no possible state path")
+    path = [int(scores.argmax())]
+    for previous_states in reversed(backpointers):
+        path.append(int(previous_states[path[-1]]))
     return path[::-1]
+
 print("Viterbi path", viterbi(pi, Atr, Bem, x), "== enumeration argmax", list(paths[int(pj.argmax())]),
       "| per-position argmax", list(gamma.argmax(1)))
+joint_two_steps = np.array([[0.21, 0, 0.18], [0.03, 0.30, 0], [0.04, 0.22, 0.02]])
+two_step_prior = joint_two_steps.sum(axis=1)
+two_step_transition = joint_two_steps / two_step_prior[:, None]
+certain_emission = np.ones((3, 1))
+ll_two_steps, gamma_two_steps, xi_two_steps = forward_backward(
+    two_step_prior, two_step_transition, certain_emission, [0, 0]
+)
+np.testing.assert_allclose(ll_two_steps, 0, atol=1e-14)
+np.testing.assert_allclose(gamma_two_steps, [two_step_prior, joint_two_steps.sum(axis=0)])
+np.testing.assert_allclose(xi_two_steps[0], joint_two_steps)
+assert gamma_two_steps.argmax(axis=1).tolist() == [0, 1]
+assert xi_two_steps[0, 0, 1] == 0
+assert viterbi(two_step_prior, two_step_transition, certain_emission, [0, 0]) == [1, 1]
+
 xs = [rng.integers(0, V, 50) for _ in range(20)]                               # Baum-Welch on 20 sequences
 p_, A_, B_ = rng.dirichlet(np.ones(K)), rng.dirichlet(np.ones(K), K), rng.dirichlet(np.ones(V), K)
 lls = []
@@ -931,20 +1058,54 @@ z = [rng.multivariate_normal(m0, P0)]
 for t in range(1, T): z.append(F @ z[-1] + rng.multivariate_normal(np.zeros(2), Q))
 obs = np.array([H @ zt + rng.normal(0, np.sqrt(R[0, 0]), 1) for zt in z])[:, 0]
 m, P = m0, P0
+predicted, filtered_states = [], []
 for t in range(T):
-    if t > 0: m, P = F @ m, F @ P @ F.T + Q
-    S = H @ P @ H.T + R; Kg = P @ H.T @ np.linalg.inv(S)
-    m = m + (Kg @ (obs[t:t + 1] - H @ m)); IKH = np.eye(2) - Kg @ H; P = IKH @ P @ IKH.T + Kg @ R @ Kg.T   # Joseph form
-# Batch: stack all states, build the joint covariance, and condition z_T on all observations.
+    if t > 0:
+        m, P = F @ m, F @ P @ F.T + Q
+    predicted.append((m, P))
+    S = H @ P @ H.T + R
+    gain = np.linalg.solve(S, H @ P).T
+    m = m + gain @ (obs[t:t + 1] - H @ m)
+    residual_map = np.eye(2) - gain @ H
+    P = residual_map @ P @ residual_map.T + gain @ R @ gain.T
+    filtered_states.append((m, P))
+
+# Batch baseline: condition the joint Gaussian over all states on all observations.
 Phi = [np.linalg.matrix_power(F, t) for t in range(T)]
 Cz = np.zeros((2 * T, 2 * T))
 for s in range(T):
     for t in range(T):
         c = Phi[s] @ P0 @ Phi[t].T + sum(Phi[s - k] @ Q @ Phi[t - k].T for k in range(1, min(s, t) + 1))
         Cz[2 * s:2 * s + 2, 2 * t:2 * t + 2] = c
-Hb = np.kron(np.eye(T), H); Sxx = Hb @ Cz @ Hb.T + np.kron(np.eye(T), R); Szx = Cz[-2:] @ Hb.T
-m_batch = Szx @ np.linalg.solve(Sxx, obs); P_batch = Cz[-2:, -2:] - Szx @ np.linalg.solve(Sxx, Szx.T)
-print(f"Kalman vs batch Gaussian conditioning: mean error {np.abs(m - m_batch).max():.1e}, covariance error {np.abs(P - P_batch).max():.1e}")
+Hb = np.kron(np.eye(T), H)
+Sxx = Hb @ Cz @ Hb.T + np.kron(np.eye(T), R)
+Szx = Cz @ Hb.T
+m_batch = Szx @ np.linalg.solve(Sxx, obs)
+P_batch = Cz - Szx @ np.linalg.solve(Sxx, Szx.T)
+np.testing.assert_allclose(m, m_batch[-2:], atol=1e-12)
+np.testing.assert_allclose(P, P_batch[-2:, -2:], atol=1e-12)
+
+# Smoothing recovers every diagonal block of the batch posterior.
+smooth_m, smooth_P = filtered_states[-1]
+for t in range(T - 2, -1, -1):
+    m_t, P_t = filtered_states[t]
+    m_next, P_next = predicted[t + 1]
+    smoothing_gain = np.linalg.solve(P_next, F @ P_t).T
+    smooth_m = m_t + smoothing_gain @ (smooth_m - m_next)
+    smooth_P = P_t + smoothing_gain @ (smooth_P - P_next) @ smoothing_gain.T
+    state_slice = slice(2 * t, 2 * t + 2)
+    np.testing.assert_allclose(smooth_m, m_batch[state_slice], atol=1e-12)
+    np.testing.assert_allclose(smooth_P, P_batch[state_slice, state_slice], atol=1e-12)
+
+prior_variance = np.float32(1)
+measurement_variance = np.float32(1e-10)
+gain32 = prior_variance / (prior_variance + measurement_variance)
+remainder32 = np.float32(1) - gain32
+short = remainder32 * prior_variance
+joseph = remainder32**2 * prior_variance + gain32**2 * measurement_variance
+assert short == 0
+np.testing.assert_allclose(joseph, 1 / (1 + 1 / float(measurement_variance)), rtol=1e-7, atol=0)
+print("Kalman filter and smoother match the batch Gaussian posterior.")
 
 # 5. Linear-chain CRF: log Z by forward algorithm vs enumeration; autograd of log Z gives the marginals.
 T, K = 5, 3
@@ -963,7 +1124,7 @@ print(f"CRF log Z: forward {lz.item():.10f}, enumeration {torch.logsumexp(scores
       f"d logZ / dU equals marginals: {torch.allclose(U.grad, marg)}")
 ```
 
-**Measured results.** In 100,000 samples of the collider, the correlation of $A$ and $C$ was $-0.006$, consistent with independence, while given $B=0$ they were equal with frequency 1.000. Belief propagation on a random 7-node tree with 3 states matched brute-force marginals over all $3^7$ configurations to $4\times10^{-16}$. The scaled forward algorithm gave the HMM log-likelihood $-11.3801006892$, identical to enumeration over $3^7$ paths, and the smoothed posteriors matched to $8\times10^{-16}$. The Viterbi path equalled the enumerated maximum. In this instance it also coincided with the per-position maxima, which is not guaranteed in general. Baum–Welch on 20 random sequences increased the log-likelihood monotonically over 15 iterations, from $-1495.8$ to $-1386.3$. The Kalman filter with the Joseph-form update matched exact conditioning of the full joint Gaussian of states and observations to $2\times10^{-15}$ in the mean and $7\times10^{-16}$ in the covariance. The CRF forward algorithm reproduced $\log Z$ from enumeration over $3^5$ labellings, and the autograd gradient of $\log Z$ with respect to the unary scores equalled the enumerated marginals.
+**Measured results.** In 100,000 samples of the collider, the correlation of $A$ and $C$ was $-0.006$, consistent with independence, while given $B=0$ they were equal with frequency 1.000. Belief propagation on a random 7-node tree with 3 states matched brute-force marginals over all $3^7$ configurations to $4\times10^{-16}$. The scaled forward algorithm gave the HMM log-likelihood $-11.3801006892$, identical to enumeration over $3^7$ paths, and the smoothed posteriors matched to $8\times10^{-16}$. The random HMM returned the enumerated best path. In the two-step example, marginal decoding chose an impossible path and Viterbi returned B→B. Baum–Welch on 20 random sequences increased the log-likelihood monotonically over 15 iterations, from $-1495.8$ to $-1386.3$. The filter and smoother matched conditioning of the full joint Gaussian within the stated numerical tolerance. The float32 example reproduced the zero returned by the short update and the positive variance retained by the Joseph form. The CRF forward algorithm reproduced $\log Z$ from enumeration over $3^5$ labellings, and the autograd gradient of $\log Z$ with respect to the unary scores equalled the enumerated marginals.
 
 ## Interview questions with model answers
 
@@ -1060,7 +1221,7 @@ print("Q4 mean-field variances:", np.round(1 / np.diag(Lam), 4), " true marginal
 
 **Exercise 48.3.** For a scalar Kalman filter with $F=H=1$, $Q=0$, and prior variance $P_0$, what is $P_t$ after $t$ observations with noise variance $R$?
 
-*Solution.* Without process noise, the update gives $1/P_t=1/P_{t-1}+1/R$, so $P_t=\big(1/P_0+t/R\big)^{-1}$. This is the posterior variance of a mean from $t$ Gaussian observations.
+*Solution.* Assume $P_0,R>0$. The prediction leaves the variance $P_{t-1}$ unchanged. With $K=P_{t-1}/(P_{t-1}+R)$, the updated variance is $(1-K)P_{t-1}=RP_{t-1}/(P_{t-1}+R)$. Taking the reciprocal gives $1/P_t=1/P_{t-1}+1/R$. Repeat this for $t$ independent measurements to get $P_t=\big(1/P_0+t/R\big)^{-1}$.
 
 **Exercise 48.4.** Why is a CRF's log-likelihood concave in its parameters when scores are linear in them?
 
@@ -1072,7 +1233,7 @@ print("Q4 mean-field variances:", np.round(1 / np.diag(Lam), 4), " true marginal
 
 **Exercise 48.6.** For $\Theta=\begin{bmatrix}2&-1&0\\-1&2&-1\\0&-1&2\end{bmatrix}$, are $x_1$ and $x_3$ independent? Conditionally independent given $x_2$? Compute the partial correlation of $x_1$ and $x_2$.
 
-*Solution.* $\Sigma=\Theta^{-1}$ has $\Sigma_{13}=1/4\ne0$, so they are dependent; $\Theta_{13}=0$, so they are conditionally independent given $x_2$. The partial correlation of $x_1,x_2$ is $-\Theta_{12}/\sqrt{\Theta_{11}\Theta_{22}}=1/2$.
+*Solution.* $\Sigma=\Theta^{-1}$ has $\Sigma_{13}=1/4\ne0$, so they are marginally dependent. Since $\Theta_{13}=0$, the Gaussian conditional density given $x_2$ contains no $x_1x_3$ term and separates into a function of $x_1$ times a function of $x_3$. Thus they are conditionally independent. The partial correlation of $x_1,x_2$ is $-\Theta_{12}/\sqrt{\Theta_{11}\Theta_{22}}=1/2$.
 
 **Exercise 48.7.** Give the graph-cut capacities for a Potts pair term $E_{ij}=w\thinspace\mathbb 1[x_i\ne x_j]$ with $w\ge0$.
 
@@ -1089,6 +1250,10 @@ print("Q4 mean-field variances:", np.round(1 / np.diag(Lam), 4), " true marginal
 **Exercise 48.10.** Why does document-completion perplexity barely penalise $K=8$ when the data have four topics, while it penalises $K=2$ heavily (36.8 against 31.2 in the laboratory)?
 
 *Solution.* With $K=2$, the model cannot represent four distinct word distributions; every document's predictive distribution mixes at most two word distributions, each spread over two true blocks, so it assigns systematically too little probability to the words actually used. With $K=8$, the true model is (approximately) contained in the larger model: two learned topics can split one true topic, or extra topics can receive little mass because $\alpha<1$ favours sparse proportions. The predictive distribution of a held-out document is then close to the true one, and the extra variance of estimating more parameters costs little with 15,000 training tokens. The asymmetry is the usual one between underfitting (bias, which does not vanish with data) and mild overfitting (variance, which does).
+
+**Exercise 48.11.** You are implementing a tree message in log space. For one receiving state, every possible sending state is forbidden. For another, the two log weights are $-1000$ and $-1001$. What should the implementation return, and how should a caller handle an impossible observation?
+
+*Solution.* A zero factor has log weight $-\infty$. The first message component is $-\infty$. Detect that case before subtracting the maximum, since $-\infty-(-\infty)$ is undefined. For the other state, subtract the finite maximum to compute $-1000+\log(1+e^{-1})\approx-999.687$. If all the unnormalized log weights of the final posterior are $-\infty$, the observed event has probability zero. Give the caller that result and leave the posterior undefined.
 
 ## Fundamentals and follow-up
 

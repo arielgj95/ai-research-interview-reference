@@ -1,8 +1,10 @@
 # Cross-company adversarial mocks I: scale, incidents, cost and scaling failures
 
-The cross-company adversarial mocks (Chapters 139 to 141) remove the comfort of a named template. Several begin with symptoms rather than a product; others mix model quality, systems performance, causality, privacy and reliability in one question. Diagnose the first-order bottleneck before proposing a redesign, and state which measurement would prove you wrong.
+Latency doubles and quality falls, but the service has the same software version as yesterday. The incident might be in upstream data, the traffic mix, or the resources each request consumes. Start with a symptom and find a measurement that can tell two explanations apart.
 
-| Mock | Prompt | Read first |
+The cases below change one important constraint at a time. Use the numbers to decide what to inspect first and what would justify a fix.
+
+| Mock | Prompt | Related chapters |
 |---|---|---|
 | 1 | Rank billions of dynamic candidates under 100 ms | Chapters 78, 82, 100 |
 | 2 | Quality down 15%, p99 doubled, GPU utilisation halved, no deployment | Chapters 77, 102 |
@@ -1081,6 +1083,25 @@ All static candidate representations are precomputed. Feature reads are bulk-pac
 
 **Rubric: what fails the bar.** A candidate fails who cuts cost by shrinking the model without measuring retention of the heavy model's choices, quantizes without a non-inferiority test by slice, adds caching without invalidation, or reports cost per request without the latency and quality constraints. A candidate passes who decomposes cost by stage, distills and prunes with a measured retention target, routes hard requests to the expensive path, and states the frontier.
 
+### Explain a cost increase after the request mix changes
+
+A service handles 1,000 requests per minute on both days. A short request takes 1 unit of accelerator work and a long one takes 10. The measured work per request within each class is stable. On day one, 100 requests are long. On day two, 400 are long. What increase can the change in traffic explain?
+
+Day one uses $900\cdot1+100\cdot10=1900$ units per minute. Day two uses $600\cdot1+400\cdot10=4600$. That is about $4600/1900=2.42$ times as much work. To test whether the serving system became less efficient within either class, apply day one's mix to day two's measured per-request work. The normalized estimate is still 1,900 units. That points toward a different workload distribution rather than inefficiency within the two measured classes.
+
+Work and billed cost may diverge if the fleet carries idle replicas or the price per accelerator changes. Verify request lengths, actual device work, replica uptime and cost separately. Compare the observed mix with the expected product traffic before blaming either the model or the scheduler.
+
+```python
+from fractions import Fraction
+
+def work_per_minute(long_requests):
+    return (1000 - long_requests) + 10 * long_requests
+
+assert work_per_minute(100) == 1900
+assert work_per_minute(400) == 4600
+assert Fraction(work_per_minute(400), work_per_minute(100)) == Fraction(46, 19)
+```
+
 ## Mock 4 — “Offline Improved, Shadow Passed, A/B Was +3% for Two Days, Then the Lift Vanished and Long-Term Metrics Turned Negative”
 
 > **Interview prompt.** “A model improved substantially in offline evaluation, passed shadow testing, and showed a +3% lift during the first two days of A/B testing. After two weeks, the lift disappeared and several long-term metrics became negative. Diagnose what happened and redesign the system.”
@@ -1758,6 +1779,12 @@ Finally: “Outside the model I would verify that the input and checkpoint pipel
 **A step-time model locates the loss.** The mock lists causes; an expert writes the step time as compute plus pipeline bubble plus exposed communication and puts numbers on each. Take a 200B dense model, a global batch fixed at 1,024 sequences of 4,096 tokens, 400 TFLOP/s per GPU, NVLink at 450 GB/s and inter-node links at 50 GB/s. On 64 GPUs (TP8 inside a node, PP8, all 1,024 sequences as microbatches) a step takes 219 s, almost all compute. On 1,024 GPUs with the mock's bad layout (TP16 across nodes, PP16, 16 microbatches), compute falls to 12.3 s but the bubble adds 11.5 s and cross-node tensor parallelism 24.9 s: 48.7 s, a 4.5× speedup (28% efficiency). With TP8 on NVLink, PP8 and 64 microbatches, the step is 15.0 s, a 14.6× speedup (91%). The model accounts for most of the loss through two configuration choices. Stragglers, data stalls and exposed data-parallel traffic explain the rest of the observed 2.5×. MFU follows directly: 45% at 64 GPUs and 2.5× the throughput on 16× the GPUs is 7%, as the corrected text now states (ML Chapters 41 and 42; ML Chapter 43, "Strong scaling and useful training progress").
 
 **Rubric: what fails the bar.** A candidate fails who blames "the network" without measuring, scales pipeline depth without microbatches, lets tensor parallelism cross nodes, or ignores that a fixed global batch shrinks per-GPU work. A candidate passes who writes the step-time model, measures each term, maps parallel dimensions to the fabric, and states the GPU-hour cost of poor scaling (6.4× in the mock).
+
+### How many shards can use the whole latency budget?
+
+Suppose a request finishes its parallel retrieval phase only when all 100 shards report back. If each shard independently misses the deadline with probability $p$, the request misses with probability $1-(1-p)^{100}$. To allow a one-percent request miss probability, solve $(1-p)^{100}\ge0.99$, so $p\le1-0.99^{1/100}\approx0.0001005$. The full request also needs time for serial work before and after the fan-out. A shard budget should use the time actually available to the retrieval phase.
+
+If shard outcomes are dependent, the product formula no longer applies. The union bound still controls the chance of any miss by the sum of the shard probabilities. For example, 100 shards each with miss probability at most $0.0001$ give an upper bound of one percent regardless of their dependence. That can be conservative. Use traces of slow requests to see whether poor performance comes from isolated shards, a common dependency, or a tight budget inherited from an earlier stage.
 
 ## Laboratory: the numbers in the expert checks
 

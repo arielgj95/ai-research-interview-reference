@@ -1,8 +1,8 @@
 # Shared ML platforms, research compute, and zero-downtime migration
 
-As organizations grow, every team building machine learning re-implements the same infrastructure: data pipelines, feature computation, training orchestration, model registries, serving, monitoring. A **shared ML platform** provides these once, consistently, with governance built in, and becomes one of the largest engineering investments of a company. At frontier labs, the corresponding investment is a **research-compute platform** that lets thousands of researchers share a fleet of accelerators fairly and productively. And because platforms and production systems evolve, organizations must periodically **migrate** live machine-learning systems (to a new feature store, a new serving runtime, a new embedding space, a new data pipeline) without downtime and without silently changing behaviour. Staff-level interviews often probe these questions, because they involve systems interacting with systems: multi-tenancy, isolation, fairness, compatibility, and change management.
+A team moves a feature store while the old one is still serving requests. Copying the stored data finishes at noon, but the live log keeps receiving clicks, corrections and deletions. A safe handover has to say which changes the new store has applied and what would happen if the team switched back.
 
-This chapter covers the design of a shared ML platform (users and workloads, layers, a common object model, multi-tenancy and isolation, governance), the research-compute platform (job specifications, scheduling, quotas and fairness, preemption, interactive work, reproducibility, health and failures, cost attribution), the release architecture that turns a checkpoint into a production deployment, and zero-downtime migration (invariants, dual writes and dual reads, state bootstrapping, parity verification, embedding and index migration, feedback-loop contamination, ramp and rollback). Worked designs and a laboratory close the chapter.
+The same need for explicit state runs through platform design. Decide who owns a dataset, job, model or release. Then give each handoff a condition you can test with a real request and recover after an interrupted operation.
 
 ## Designing a shared ML platform
 
@@ -129,6 +129,28 @@ Migrating a live machine-learning system, for example moving a recommender from 
 
 **Canary, ramp and rollback.** Traffic moves to the new system in deterministic, sticky assignments (so users do not flip between systems within a session), in stages, with **durable ramp state** and **automatic rollback** on guardrail breaches. Stateful services complicate rollback: if the new system wrote state that the old one cannot read, rollback loses it, so new-only state changes are avoided until the old system is decommissioned, or are written in both formats. **Capacity** for the new system is provisioned before ramping, and **cold caches** in the new system are warmed before traffic arrives. **Compatibility adapters** (translating old feature formats or APIs) carry an expiry date so they do not become permanent debt. Finally, the old system is decommissioned only after the new one has run at full traffic for a defined period.
 
+### Check both log partitions before cutover
+
+The current feature store has applied events through offset 120 in partition A and 45 in partition B. At a proposed handover, the new store reports offsets 122 and 43. Adding the numbers gives 165 for both stores. That sum hides the lag in partition B. Offsets count positions in separate ordered streams, so being ahead on A cannot make up for missing B's updates.
+
+Record the required cutover position as a pair, $(120,45)$. Check both coordinates. The new store must show that it has applied every event through each required position. If event 44 arrives before event 43, record the gap and advance the applied position once both are in the derived state. After catching up, compare the two stores at a common read point. A store that has already processed additional events can legitimately give different values, so use a snapshot or replayable trace for the comparison.
+
+In the interview follow-up, ask what happened at offsets 44 and 45 on B. One may be a deletion. A row-count comparison might pass if another user was inserted at the same time. Compare stable keys, value units, missing values and deleted records in the changed partition. Keep rollback current by continuing to consume the same canonical stream until the old path can safely be retired.
+
+```python
+required = {"A": 120, "B": 45}
+
+def reached_cutover(applied_through, required_through):
+    return all(applied_through.get(partition, -1) >= offset
+               for partition, offset in required_through.items())
+
+unready = {"A": 122, "B": 43}
+assert sum(unready.values()) == sum(required.values())
+assert not reached_cutover(unready, required)
+assert not reached_cutover({"A": 122}, required)
+assert reached_cutover({"A": 122, "B": 45}, required)
+```
+
 ## How much shadow traffic proves parity
 
 The parity report of a migration is a statistical claim, and its strength depends on how the comparisons are sampled. **Zero mismatches bound a rate, not prove its absence**: if $n$ independent comparisons show no mismatch, the one-sided 95% upper bound on the mismatch rate is about $3/n$ (the rule of three of Chapter 94), so 500 clean comparisons bound a segment's rate below 0.6%, not at zero. **Uniform samples miss segment-specific bugs**: semantic differences are usually confined to a cell (one country's currency rounding, one platform's default value, one event type's late-arrival handling). If a bug affects a fraction $m$ of the requests in a segment that carries a share $q$ of traffic, a uniform sample of $n$ comparisons detects it with probability $1-(1-qm)^n$, small when $q$ is small. **Stratified sampling** by segment, with a minimum number of comparisons per cell, gives each cell its own bound and detects such bugs with probability $1-(1-m)^{n_h}$. **Multiplicity**: comparing hundreds of features and segments with statistical tests at a fixed level produces false alarms (Chapter 95's union alarms), so parity checks use exact equality for discrete values and tolerances derived from numerics for floating-point values, not significance tests. **Tolerances from rounding analysis**: two correct implementations of the same floating-point feature differ when they sum in different orders; recursive summation of $n$ terms has a relative error bound of about $nu$ for positive terms ($u$ the unit roundoff, $2^{-24}$ in single precision), and typical errors are far smaller, of order $\sqrt nu$. A tolerance set at the bound passes reorderings and still catches semantic changes larger than the bound; a change smaller than the bound (a 0.01% scaling, say) needs a tighter, empirically calibrated tolerance or an exact reference computation.
@@ -166,6 +188,10 @@ print(f"tolerance n*u flags reorderings in {np.mean(r99c_rel > r99c_tol):.3f} of
 ```
 
 The buggy segment carries 0.039% of traffic, so a day of uniform sampling detects the bug with probability 0.538 (simulated 0.553), while 500 comparisons per segment detect it with probability 1.000. Reordering the sums makes 97.2% of the features differ bitwise, with a maximum relative difference of $3.09\times10^{-6}$, far inside the $nu$ bound of $2.44\times10^{-4}$; a tolerance at the bound flags none of the reorderings and all of the 0.1% changes.
+
+### Practice finding a rare migration error
+
+A new feature pipeline differs from the old pipeline on 10% of requests in a locale that accounts for 0.1% of traffic. Assume sampled comparisons are independent and traffic proportions stay fixed. A uniform comparison has probability $0.001\cdot0.10=0.0001$ of showing the difference. With 1,000 such comparisons, the chance of seeing at least one is $1-(1-0.0001)^{1000}\approx9.5\%$. Taking 30 independent requests from the locale itself raises that chance to $1-0.9^{30}\approx95.8\%$. The second sample is better for diagnosing that locale. To estimate the fleetwide mismatch fraction, combine estimates from separate locales using their traffic proportions. A clean replay cannot cover time-dependent failures that never occur in its sampled period.
 
 ## Research state, 2023–2026
 
@@ -314,7 +340,7 @@ The scheduling simulation shows backfilling raising utilization from 0.76 to 0.8
 
 **Exercise 99.4.** Job runtimes are exponential with mean 10 hours. What is the mean residual runtime of a job found running, and why?
 
-*Solution.* $\mathbb E[T^2]/(2\mathbb E[T])=2\times100/20=10$ hours: the exponential distribution is memoryless, so the length bias exactly offsets the elapsed age. For more variable runtimes the residual exceeds the mean.
+*Solution.* $\mathbb E[T^2]/(2\mathbb E[T])=2\times100/20=10$ hours: the exponential distribution is memoryless, so the length bias exactly offsets the elapsed age. For a job observed by sampling at a stationary random time in a renewal process, the residual exceeds the unweighted mean runtime when the variance of $T$ exceeds $\mathbb E[T]^2$. The variance identity follows from $\mathbb E[T^2]=\operatorname{Var}(T)+\mathbb E[T]^2$. A scheduler that selects jobs by known age, deadline or priority samples a different population and must use its conditional residual distribution.
 
 **Exercise 99.5.** A cluster has 12 GPUs and 96 CPUs. User A's tasks need ⟨2 GPU, 4 CPU⟩ and B's ⟨0 GPU, 12 CPU⟩. Find the DRF allocation.
 

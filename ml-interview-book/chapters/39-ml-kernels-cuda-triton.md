@@ -1,6 +1,6 @@
 # Writing ML kernels in CUDA and Triton
 
-Chapter 38 developed the GPU execution model and the canonical parallel algorithms. This chapter applies them to the operations that dominate machine-learning workloads and that interviewers for systems and research-engineering roles ask candidates to design: numerically stable softmax and its online form, normalization layers forward and backward, fused elementwise epilogues, fused cross-entropy over large vocabularies, attention, with a complete derivation of FlashAttention's forward and backward passes and its IO complexity, decode-time attention, and quantized matrix multiplication. It then introduces Triton, a Python-embedded language for writing tiled GPU kernels, with working kernels for vector addition, fused softmax, layer normalization, autotuned matrix multiplication with a fused activation, and causal flash attention, all checked against PyTorch on an RTX 3090. Three theory parts follow the basic material: attention kernels in depth (FlashAttention's I/O complexity derived and related to the matrix-multiplication bound of Chapter 38, the tiled backward pass and its accumulation choices, why the exponential limits attention on Hopper and Blackwell and what FlashAttention-3 and -4 do about it, the exactness of conditional rescaling, and FP8 attention with incoherent processing); other training kernels (fused cross-entropy derived with gradient filtering, the bandwidth-bound optimiser step, grouped GEMMs for mixture-of-experts, block-scaled GEMMs); and tile-level programming models (what Triton's compiler decides, CuTe layouts as functions, FlexAttention's block masks). Their laboratories run on the CPU. It ends with compilers (`torch.compile`, XLA), libraries (cuBLAS, CUTLASS), and a template for specifying and testing a kernel.
+Take a row of attention scores. A straightforward program writes the scores to device memory, reads them to compute softmax, and writes the probabilities for another kernel to read. With a long sequence, the intermediate matrices are large. We can compute the same output in tiles by keeping just a few statistics per row and combining them as new scores arrive. The same question comes up in other kernels: which intermediate values must survive, and which can be kept close to the computation or recomputed later?
 
 ## Why ML needs custom kernels
 
@@ -12,7 +12,7 @@ Libraries already provide fast matrix multiplications and convolutions. Most of 
 
 ### Stable softmax and its passes
 
-For a row $x\in\mathbb{R}^n$, stable softmax computes $m=\max_jx_j$, $\ell=\sum_je^{x_j-m}$, and $y_j=e^{x_j-m}/\ell$ (Chapter 2). Done naively, this reads the row three times (max, sum, normalize) and writes it once. If a row fits in registers or shared memory, one global read suffices; one warp per row works well for rows of up to a few thousand elements, one block per row for longer ones.
+For a nonempty row $x\in\mathbb{R}^n$ of finite scores, stable softmax computes $m=\max_jx_j$, $\ell=\sum_je^{x_j-m}$, and $y_j=e^{x_j-m}/\ell$ (Chapter 2). Done naively, this reads the row three times (max, sum, normalize) and writes it once. If a row fits in registers or shared memory, one global read suffices; one warp per row works well for rows of up to a few thousand elements, one block per row for longer ones.
 
 ### Online softmax
 
@@ -28,7 +28,7 @@ $$
 m=\max(m_A,m_B),\qquad\ell=\ell_Ae^{m_A-m}+\ell_Be^{m_B-m}.
 $$
 
-*Correctness.* Each partial state satisfies the invariant $\ell_A=\sum_{j\in A}e^{x_j-m_A}$. Then $\ell_Ae^{m_A-m}=\sum_{j\in A}e^{x_j-m}$, and similarly for $B$, so the combined $\ell=\sum_{j\in A\cup B}e^{x_j-m}$ with $m$ the overall maximum. The combination is associative and commutative (up to floating-point rounding), so partial states can be computed by different threads, warps, or blocks in any order and merged in a tree, the same pattern as a reduction (Milakov and Gimelshein, 2018). The exponents $m_A-m\le0$, so nothing overflows. The chapter's CUDA kernel `softmax_warp` (Appendix B) computes per-lane online states in one read of the row, merges them across the warp with butterfly shuffles, and writes the outputs in a second pass; against a float64 reference on rows of 1,000 logits with standard deviation 5, its maximum error was $2.7\times10^{-7}$. Lanes that saw no elements carry $m=-\infty$, which must be special-cased in the merge to avoid $e^{-\infty+\infty}$.
+*Correctness.* Each partial state satisfies the invariant $\ell_A=\sum_{j\in A}e^{x_j-m_A}$. Then $\ell_Ae^{m_A-m}=\sum_{j\in A}e^{x_j-m}$, and similarly for $B$, so the combined $\ell=\sum_{j\in A\cup B}e^{x_j-m}$ with $m$ the overall maximum. The combination is associative and commutative (up to floating-point rounding), so partial states can be computed by different threads, warps, or blocks in any order and merged in a tree, the same pattern as a reduction (Milakov and Gimelshein, 2018). The exponents $m_A-m\le0$, so nothing overflows. The repository’s CUDA kernel `softmax_warp` computes per-lane online states in one read of the row, merges them across the warp with butterfly shuffles, and writes the outputs in a second pass; against a float64 reference on rows of 1,000 logits with standard deviation 5, its maximum error was $2.7\times10^{-7}$. Lanes that saw no elements carry $m=-\infty$, which must be special-cased in the merge to avoid $e^{-\infty+\infty}$.
 
 **Example.** Elements $(2,1,5)$ in order: after 2, $(m,\ell)=(2,1)$; after 1, $(2,1+e^{-1})=(2,1.368)$; after 5, $m'=5$ and $\ell'=1.368e^{-3}+e^0=1.068$. Directly, $e^{-3}+e^{-4}+1=1.068$.
 
@@ -52,15 +52,76 @@ $$
 
 After the last key block, $O_i=\tilde o/\ell$, and the log-sum-exp $L_i=m+\log\ell$ is saved for the backward pass. The accumulator update extends the online softmax: the output is a weighted sum of value rows with weights $e^{s-m}/\ell$, and whenever the reference maximum increases, every previously accumulated term must be scaled by the same correction $e^{m-m^{\text{new}}}$ as the denominator. By the invariant argument above, after all blocks $\tilde o=\sum_je^{s_j-m}v_j$ and $\ell=\sum_je^{s_j-m}$ exactly, so $\tilde o/\ell=\sum_jP_jv_j$: the algorithm is exact, not an approximation, up to floating-point rounding. Computing the softmax of each block independently and averaging would be wrong, because each block's normalization uses only its own scores.
 
+### Practice merging two blocks of logits
+
+A row has scores $(1,2)$ in the first block and $(3,4)$ in the second. After the first block the reference maximum is 2 and the denominator is $e^{-1}+1$. The second block raises the maximum to 4, so multiply that earlier sum by $e^{-2}$. The second block contributes $e^{-1}+1$ at the new scale. The full denominator is $e^{-3}+e^{-2}+e^{-1}+1$, exactly what a dense calculation obtains after subtracting 4. With scalar values $(10,20,30,40)$, the numerator at that scale is $10e^{-3}+20e^{-2}+30e^{-1}+40$. Divide by the denominator only after the last block. If a third block were entirely masked, its denominator and numerator contributions would both be zero. Leave the existing reference state unchanged.
+
+### What happens when a tile has no allowed keys?
+
+The expressions above assume that the merged state has at least one finite allowed score. A tile with no allowed keys has denominator zero and contributes no value. Skip it. If the running state is empty but the next tile has allowed keys, start from that tile’s maximum, denominator and weighted value. In particular, never subtract $-\infty$ from $-\infty$ to rescale an empty state. If the whole row has no allowed keys, the usual softmax distribution is undefined. The reference here returns a zero value and uses a separate validity flag or a zero denominator to bypass the corresponding backward row.
+
+**Practice.** An attention row sees an empty tile, then one allowed key with score 0 and value 2, then one with score $\log3$ and value 10. The first state is empty. The next tile gives maximum 0, denominator 1 and weighted value 2. At the final tile, the new maximum is $\log3$, so the old denominator and weighted value are divided by three. The new denominator is $1/3+1$ and the new weighted value is $2/3+10$. Their ratio is 8, the same as weighting the two values by $1/4$ and $3/4$.
+
+```python
+import numpy as np
+
+
+def row_tile_state(scores, values, permitted):
+    if not np.any(permitted):
+        return -np.inf, 0.0, np.zeros(values.shape[1], dtype=values.dtype)
+    allowed_scores = scores[permitted]
+    peak = allowed_scores.max()
+    weights = np.exp(allowed_scores - peak)
+    return peak, weights.sum(), weights @ values[permitted]
+
+
+def merge_row_states(left, right):
+    left_peak, left_mass, left_value = left
+    right_peak, right_mass, right_value = right
+    if left_mass == 0:
+        return right
+    if right_mass == 0:
+        return left
+    peak = max(left_peak, right_peak)
+    left_weight = np.exp(left_peak - peak)
+    right_weight = np.exp(right_peak - peak)
+    return (peak,
+            left_weight * left_mass + right_weight * right_mass,
+            left_weight * left_value + right_weight * right_value)
+
+
+def finish_row(state):
+    _, mass, weighted = state
+    return weighted / mass if mass > 0 else weighted
+
+
+values = np.array([[999.0], [2.0], [10.0]])
+scores = np.array([-np.inf, 0.0, np.log(3)])
+empty_tile = row_tile_state(scores[:1], values[:1], np.array([False]))
+low_tile = row_tile_state(scores[1:2], values[1:2], np.array([True]))
+high_tile = row_tile_state(scores[2:], values[2:], np.array([True]))
+state = merge_row_states(merge_row_states(empty_tile, low_tile), high_tile)
+np.testing.assert_allclose(finish_row(state), [8.0])
+np.testing.assert_array_equal(finish_row(merge_row_states(empty_tile, empty_tile)), [0.0])
+```
+
 **Exactness check.** The chapter's CUDA kernel `flash_attn_fwd` (one thread per query row, key and value tiles staged through shared memory) matched a float64 reference to $5\times10^{-7}$ for full and causal attention with $N=300$ and $d=64$, a size that is not a multiple of the tile size, exercising the boundary paths.
 
 ### IO complexity
 
-Let $M$ be the size of on-chip memory. Standard attention moves $\Theta(Nd+N^2)$ elements between global and on-chip memory. FlashAttention with blocks sized to fill on-chip memory ($B_c\approx M/(4d)$, $B_r\approx\min(B_c,d)$) loads each $K,V$ block once per query block, so it moves $\Theta\big(\frac{N^2d^2}{M}\big)$ elements (Dao et al., 2022, Theorem 2): for typical $d=64$ to 128 and $M\approx100$ KB, $d^2/M$ is well below 1, and traffic falls by a large factor. They also proved that no exact attention algorithm can be asymptotically better for every $M$ in the range $[d,Nd]$, which is weaker than optimality at each fixed $M$ (the derivation and the proof's scope are given in the section on attention kernels in depth below). The FLOP count is unchanged, $\Theta(N^2d)$, and the backward pass adds recomputation FLOPs. Memory falls from $\Theta(N^2)$ to $\Theta(N)$ per head (the output and the $N$ log-sum-exp values).
+Count data movement between off-chip device memory and on-chip memory in units of scalar entries. Let $M$ be the number of such entries that fit on chip, after converting the capacity from bytes. For example, $64\,\mathrm{KiB}$ holds $32{,}768$ two-byte entries if all entries use two bytes. Real kernels can use different precisions for inputs, scores, and accumulators, so use actual byte counts when sizing their tiles.
+
+The published FlashAttention Algorithm 1 puts the key and value blocks in the outer loop. It loads a block of $B_c=\Theta(M/d)$ key and value rows and processes all query blocks against it. Across all outer passes the key and value loads are $\Theta(Nd)$ entries. For each pass, reading all queries and reading and writing their partial outputs and row statistics costs $\Theta(Nd)$ more. There are $\lceil N/B_c\rceil=\Theta(Nd/M)$ passes in the stated range $d\le M\le Nd$. Thus the total traffic is $\Theta(N^2d^2/M)$. The query-outer loop from the preceding section is another valid schedule for the online recurrence, and its traffic has to be counted using its own tile sizes and what it keeps resident. [FlashAttention, Algorithm 1 and Theorem 2](https://proceedings.neurips.cc/paper_files/paper/2022/file/67d57c32e20fd0a7a302cb81d36e40d5-Paper-Conference.pdf)
+
+Dense attention still does $\Theta(N^2d)$ arithmetic. The method saves memory by keeping the score and probability tiles temporary. The output itself has $Nd$ entries. The saved row statistics require only $O(N)$ extra entries beyond inputs and output, so the total stored per-head forward state is $O(Nd)$ when those matrices are included. Backward recomputes probabilities from the scores and saved statistics instead of reading a stored $N\times N$ matrix. The lower bound in the original paper rules out an asymptotic improvement across all memory sizes in the stated range. It is not a claim that the same bound is tight at every individual memory size.
+
+**Quick exercise.** In the scalar-entry model, take $N=4096$, $d=64$, and $M=32{,}768$. Use $B_c=M/(4d)$. How many outer passes load a key and value block, and how many query entries are read if each pass reads the whole query matrix once?
+
+**Solution.** The block has $32{,}768/(4\cdot64)=128$ rows. There are $4096/128=32$ passes. Each reads $4096\cdot64=262{,}144$ query entries, or $8{,}388{,}608$ entries in total. The partial outputs and statistics add traffic, while the key and value entries are each read only once in this schedule.
 
 ### Causal attention, masking, and variable lengths
 
-With a causal mask, key blocks entirely above the diagonal contribute nothing and are skipped, so about half of the block pairs are computed, a speedup of nearly 2 that a dense-then-mask implementation cannot get. Blocks on the diagonal apply the mask elementwise. Padding and packed sequences (Chapter 35) use variable-length interfaces: cumulative sequence offsets tell each program which rows and keys belong to the same sequence, so no attention crosses sequence boundaries and no padding is computed. Sliding-window attention skips blocks outside the window. Arbitrary masks can be supported as additive biases at a cost in memory traffic; structured masks (causal, local, document) should be computed from indices inside the kernel.
+With a causal mask, key blocks entirely above the diagonal contribute nothing and are skipped, so about half the block pairs are computed for long square attention. Wall-clock speedup depends on tile occupancy, memory traffic, and other costs. Blocks on the diagonal apply the mask elementwise. Padding and packed sequences (Chapter 35) use variable-length interfaces: cumulative sequence offsets tell each program which rows and keys belong to the same sequence, so no attention crosses sequence boundaries and no padding is computed. Sliding-window attention skips blocks outside the window. Arbitrary masks can be supported as additive biases at a cost in memory traffic; structured masks (causal, local, document) should be computed from indices inside the kernel.
 
 ### The backward pass by recomputation
 
@@ -94,21 +155,15 @@ The sections above give the algorithm and its exactness. An expert interview con
 
 ### FlashAttention's I/O complexity, derived
 
-Count the elements that move between HBM and on-chip memory for one head, with sequence length $N$, head dimension $d$ and an on-chip budget of $M$ elements. Take the FlashAttention-2 loop order: an outer loop over query blocks of $B_r$ rows and an inner loop over key–value blocks of $B_c$ rows. A query block is loaded once and its output written once, $2Nd$ elements over all blocks. For each of the $N/B_r$ query blocks, all of $K$ and $V$ stream through, $2Nd$ elements per query block. The total is
+For the query-outer schedule, count transfers between HBM and on-chip memory with $M$ scalar slots available for one head. A query block has $B_r$ rows. Hold that block and its output accumulator on chip while processing $K,V$ in blocks of $B_c$ rows. This schedule loads each query once and writes each final output once, $2Nd$ scalar transfers. It also reads all of $K,V$ for each of the $\lceil N/B_r\rceil$ query blocks. Ignoring the small row-statistics term, the transfer count is
 
 $$
-Q_{\mathrm{flash}}=2Nd+\frac{2N^2d}{B_r}.
+Q_{\mathrm{query\ outer}}=2Nd+2Nd\left\lceil\frac{N}{B_r}\right\rceil.
 $$
 
-The on-chip budget must hold the query block and its FP32 output accumulator ($2B_rd$ elements), the current key and value blocks ($2B_cd$), and the score block ($B_rB_c$). With $B_c$ of order $d$, the first term dominates and $B_r\approx M/(2d)$, so
+In a uniform-slot model, the query tile and output accumulator take $2B_rd$ slots, the key and value tiles $2B_cd$, and the scores $B_rB_c$. This counts one score-sized tile. Allocate another $B_rB_c$ slots if probabilities retain a separate live tile instead of overwriting the scores. The maximum and sum add $O(B_r)$ more. To see the scaling, choose $B_c$ no larger than $d$ or a small constant fraction of $M/d$. Then the score tile is at most $B_rd$ slots, and $B_r$ can scale as $M/d$ if the tiles fit with room for statistics. That gives the same order $\Theta(N^2d^2/M)$ in the idealized transfer model away from rounding and minimum tile size constraints. It does not give the same leading constant as Algorithm 1. In practice the score tile and accumulator can have a different precision from the inputs, and the feasible tile shapes depend on the kernel and device.
 
-$$
-Q_{\mathrm{flash}}\approx2Nd+\frac{4N^2d^2}M=\Theta\Big(\frac{N^2d^2}M\Big)\quad\text{for }d\le M\le Nd,
-$$
-
-which is Theorem 2 of Dao et al. (2022). FlashAttention-1 used the opposite loop order, with key–value blocks outside, and reaches the same order. Standard attention writes the $N\times N$ scores, reads them for the softmax, writes the probabilities and reads them for the product with $V$: at least $4N^2$ element transfers in addition to the $O(Nd)$ inputs and outputs. The ratio of the two is about $d^2/M$. With 228 KB of shared memory, about $1.17\times10^5$ BF16 elements, $4d^2/M$ is 0.56 for $d=128$ and 0.14 for $d=64$, so the blocked algorithm moves 7 to 29 times fewer elements than the four passes over $N^2$ scores, and its memory is linear in $N$.
-
-Chapter 38's I/O analysis explains where this number comes from. $QK^\top$ is a matrix product whose inner dimension $d$ is smaller than $\sqrt M$. In that regime the best schedule keeps a block of about $M/d$ rows of the left operand resident and streams the right operand past it, loading $Nd+N^2d^2/M$ elements instead of the $2N^2d/\sqrt M$ of square tiles. A GEMM would still have to store its $N^2$ outputs. Attention's outputs are consumed on chip by the softmax and the second product, so that term disappears, and what remains is the streaming term. Fusion is what removes the $N^2$ stores; tiling with a resident query block is what makes the streaming term small. Causal masking skips the blocks above the diagonal, which halves both the FLOPs and the key–value traffic for long sequences (the laboratory's ratio is 0.625 with four query blocks, $\tfrac12+\tfrac1{2\cdot4}$). Grouped-query attention lets the $g$ query heads that share a key–value head be processed together, so each key–value block loaded serves $g$ heads and the streaming term falls by $g$.
+Plain attention that materializes scores and probabilities writes and later reads each $N\times N$ matrix, for $4N^2$ transfers in this accounting in addition to the model inputs and output. Fusion removes those transfers by consuming the probability tile as soon as it is computed. A causal mask also skips entire tiles at sufficiently large sequence length. With four equal-size query and key blocks and a causal mask, the allowed block pairs number $1+2+3+4=10$ instead of $16$, so the retained fraction is $10/16=0.625$. A diagonal tile can still contain masked entries. Grouped-query attention can reuse a key and value block across query heads when the schedule processes the group together and has room for their state.
 
 Dao et al. also prove a lower bound (their Proposition 3): no exact attention algorithm has $o(N^2d^2/M)$ HBM accesses for every $M$ in $[d,Nd]$. The proof uses the endpoint $M=\Theta(Nd)$, where the bound is $\Theta(Nd)$ and any algorithm must at least read its inputs. The statement is therefore weaker than it sounds: it shows that the formula cannot be improved uniformly over the whole range, not that $\Theta(N^2d^2/M)$ is optimal at each fixed $M$. The laboratory runs a blocked forward pass with explicit counters for $N=1024$ and $d=64$. With $M=8{,}192$, 32,768 and 131,072 elements it moves 2,228,224, 655,360 and 262,144 elements, exactly $2Nd+2N^2d/B_r$, against 4,194,304 for the four passes over the score matrix, and the outputs match a dense reference to $4\times10^{-16}$.
 
@@ -782,4 +837,4 @@ print("Q3 tiled vs direct:", np.abs(C - A @ B).max())
 
 Current course PDFs (verified 1 November 2026): [Stanford CS336 (Spring 2026)](source:C05). The source guide distinguishes posted course PDFs from executable-only lectures and current web notes.
 
-Primary sources: Milakov and Gimelshein, "Online normalizer calculation for softmax" (2018); Dao et al., "FlashAttention" (2022); Dao, "FlashAttention-2" (2023); Shah et al., "FlashAttention-3" (2024); Rabe and Staats, "Self-attention does not need $O(n^2)$ memory" (2021); the FlashDecoding and FlashInfer write-ups; Tillet, Kung, and Cox, "Triton" (MAPL 2019) and the Triton tutorials (vector add, fused softmax, layer norm, matmul, fused attention), on which the examples above are modelled; Ansel et al., "PyTorch 2" (ASPLOS 2024) for TorchDynamo and Inductor; Jacob et al., "Quantization and training of neural networks for efficient integer-arithmetic-only inference" (2018) for zero-point arithmetic; Frantar et al., "Marlin" (2024) for mixed-precision kernels; Wijmans et al., "Cut your losses in large-vocabulary language models" (2024). The CUTLASS and CuTe documentation describe production GEMM design. Appendix B lists the CUDA kernels of Chapters 38 and 39 in full. For the theory parts: Dao et al. (2022), Theorem 2 and Proposition 3, for the I/O analysis ([arXiv:2205.14135](https://arxiv.org/abs/2205.14135)); Shah et al. (2024), FlashAttention-3 ([arXiv:2407.08608](https://arxiv.org/abs/2407.08608)); Zadouri et al. (2026), FlashAttention-4 ([arXiv:2603.05451](https://arxiv.org/abs/2603.05451)); Cody and Waite, *Software Manual for the Elementary Functions* (1980), for range reduction; Wijmans et al. (2024), Cut Cross-Entropy ([arXiv:2411.09009](https://arxiv.org/abs/2411.09009)); Hsu et al. (2024), Liger kernels ([arXiv:2410.10989](https://arxiv.org/abs/2410.10989)); Gale et al. (2022), MegaBlocks ([arXiv:2211.15841](https://arxiv.org/abs/2211.15841)); Dong et al. (2024), FlexAttention ([arXiv:2412.05496](https://arxiv.org/abs/2412.05496)); Spector et al. (2024), ThunderKittens ([arXiv:2410.20399](https://arxiv.org/abs/2410.20399)); the DeepSeek-V3 report for block-scaled FP8 GEMMs with promotion ([arXiv:2412.19437](https://arxiv.org/abs/2412.19437)); and the CuTe documentation in the CUTLASS repository for layouts and swizzles.
+Primary sources: Milakov and Gimelshein, "Online normalizer calculation for softmax" (2018); Dao et al., "FlashAttention" (2022); Dao, "FlashAttention-2" (2023); Shah et al., "FlashAttention-3" (2024); Rabe and Staats, "Self-attention does not need $O(n^2)$ memory" (2021); the FlashDecoding and FlashInfer write-ups; Tillet, Kung, and Cox, "Triton" (MAPL 2019) and the Triton tutorials (vector add, fused softmax, layer norm, matmul, fused attention), on which the examples above are modelled; Ansel et al., "PyTorch 2" (ASPLOS 2024) for TorchDynamo and Inductor; Jacob et al., "Quantization and training of neural networks for efficient integer-arithmetic-only inference" (2018) for zero-point arithmetic; Frantar et al., "Marlin" (2024) for mixed-precision kernels; Wijmans et al., "Cut your losses in large-vocabulary language models" (2024). The CUTLASS and CuTe documentation describe production GEMM design. [Full CUDA kernel listings in the book repository](https://github.com/arielgj95/ai-research-interview-reference/blob/main/ml-interview-book/cuda/kernels.cu). For the theory parts: Dao et al. (2022), Theorem 2 and Proposition 3, for the I/O analysis ([arXiv:2205.14135](https://arxiv.org/abs/2205.14135)); Shah et al. (2024), FlashAttention-3 ([arXiv:2407.08608](https://arxiv.org/abs/2407.08608)); Zadouri et al. (2026), FlashAttention-4 ([arXiv:2603.05451](https://arxiv.org/abs/2603.05451)); Cody and Waite, *Software Manual for the Elementary Functions* (1980), for range reduction; Wijmans et al. (2024), Cut Cross-Entropy ([arXiv:2411.09009](https://arxiv.org/abs/2411.09009)); Hsu et al. (2024), Liger kernels ([arXiv:2410.10989](https://arxiv.org/abs/2410.10989)); Gale et al. (2022), MegaBlocks ([arXiv:2211.15841](https://arxiv.org/abs/2211.15841)); Dong et al. (2024), FlexAttention ([arXiv:2412.05496](https://arxiv.org/abs/2412.05496)); Spector et al. (2024), ThunderKittens ([arXiv:2410.20399](https://arxiv.org/abs/2410.20399)); the DeepSeek-V3 report for block-scaled FP8 GEMMs with promotion ([arXiv:2412.19437](https://arxiv.org/abs/2412.19437)); and the CuTe documentation in the CUTLASS repository for layouts and swizzles.

@@ -1,6 +1,8 @@
 # Testing, debugging, refactoring, and code review
 
-The verification dimension of a coding rubric (Chapter 105) asks whether the candidate finds their own bugs, and some interviews make verification the whole task: "here is a function with bugs; review it", "this test fails intermittently; find out why", "refactor this code so that it can support a new requirement". Quantitative trading firms, where a subtle bug can lose money quickly, and frontier laboratories, where code is shared across large research teams, are reported to value careful code reading highly (Chapter 103). This chapter treats verification as a skill with methods: choosing test cases by partitioning the input space, testing properties instead of examples, differential and metamorphic testing, debugging by locating the first violated invariant, minimizing failing inputs, refactoring safely, and reviewing code systematically. It ends with worked code-review exercises of the kind used in interviews.
+A function returns the correct answer on the example in its prompt and still fails when the caller uses it twice. The useful test might be a sequence of calls, a repeated value, or an input that is just large enough to expose a bad assumption.
+
+Start with what the caller can observe. Write a small test that crosses the boundary you care about, and say what result would show that the implementation broke its promise. Then trace the first step where the actual and expected states differ.
 
 ## Choosing test cases: partitions and boundaries
 
@@ -50,6 +52,28 @@ A bug is a point where the program's state stops satisfying what the programmer 
 **Distinguish the classes of failure.** A wrong answer, a crash (an exception with a traceback, read from the bottom up: the last frame is where it was raised, the earlier frames how it was reached), a timeout (complexity, or an infinite loop: a loop variable that does not progress), and non-determinism (dependence on iteration order of sets, on timing in concurrent code, on uninitialized or shared state between tests, on floating-point accumulation order). Each class suggests different hypotheses.
 
 **Common root causes**, listed in Chapter 105 and worth repeating as a checklist: off-by-one bounds; updating a variable before its old value is used; aliasing of mutable objects; mutation during iteration; wrong comparison direction or strictness; missing base case; integer division and negative modulo; uninitialized or stale state reused across calls (mutable defaults, class attributes shared by instances); and assuming an order that is not guaranteed.
+
+### Check an input that changes even when the answer is right
+
+A utility returns the median of an odd, nonempty list while leaving the caller's input intact. An implementation sorts the list in place and returns the middle item. A test that checks only the median passes on the input $[3,1,2]$, since the middle value after sorting is 2. A caller holding another reference to that same list will see the order change to $[1,2,3]$.
+
+Write one test for the answer and another assertion for the side effect. Keep an independent copy of the input before calling the function. Assigning a second name to the list would preserve the same reference, so both names would show the changed order and an equality check between them would miss the mutation.
+
+```python
+def input_preserving_median(values):
+    ordered = sorted(values)
+    return ordered[len(ordered) // 2]
+
+def check_median_contract(median):
+    values = [3, 1, 2]
+    original_order = values.copy()
+    assert median(values) == 2
+    assert values == original_order
+
+check_median_contract(input_preserving_median)
+```
+
+The copy is sufficient here because the list contains integers and the observable mutation is a reordering. With nested records, also check whether the caller expects fields inside those records to stay intact or to retain their identities. The contract tells you which part of the state the test must observe.
 
 ## Refactoring
 
@@ -126,6 +150,8 @@ assert moving_average([1, 2, 3, 4], 2) == [1.0, 1.5, 2.5, 3.5]
 assert moving_average([1, 2, 3, 4], 2) == [1.0, 1.5, 2.5, 3.5]   # no state leaks between calls
 assert moving_average([], 3) == []
 ```
+
+**Follow-up on a running sum.** Set the window length to two and read $10^{16},1,1$. In ordinary float64 arithmetic, adding 1 to $10^{16}$ can round to $10^{16}$. When the large value leaves the window, the running total can therefore be zero even though the window contains two ones. A precise per-window reference such as a compensated sum over the actual stored values exposes the discrepancy. If exact integer minor units are available, keep an integer total. If the data are floating-point measurements, choose an error budget and test realistic changes in scale. Periodic recomputation limits some error accumulation, but the recomputation interval alone does not bound the error from a large term just leaving the window.
 
 ### Exercise B: a thread-safe counter
 

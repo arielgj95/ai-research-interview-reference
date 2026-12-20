@@ -1,8 +1,8 @@
 # Company tracks and interview loops
 
-The original handbook organized much of its practice by company: a Google DeepMind track, an OpenAI track, an Anthropic track, a Meta track, an Amazon track, and maps for several other companies. This chapter keeps that organization for readers who are preparing for a specific loop, but it changes two things. First, it separates what is publicly reported about each company's process, with sources and dates, from what the book recommends practising; the original mixed the two, and its "company-style" mocks were written by the authors, not collected from interviews. Second, it covers the whole loop, not only system design: a typical loop contains coding rounds (Chapters 105–129 of this book), machine-learning breadth and depth rounds (Chapters 1–67), system design (Chapters 68–102) and behavioural rounds, and preparation time must be divided among them according to the role.
+An interview loop is a series of conversations that assess different skills. A coding round may ask you to implement and test an algorithm. A research round may give you two plausible explanations for a result and ask how you would distinguish them. A design round may ask what happens to a system when traffic or reliability requirements change.
 
-The statements about processes below were gathered on 2 November 2026 from first-party pages where they exist and otherwise from candidate reports and third-party preparation guides. Processes differ by team, level, location and year, candidates are often bound by non-disclosure agreements, and preparation guides copy each other. Treat every description as an indication of emphasis and confirm the current format with the recruiter, who will usually tell you the rounds, their length and what each assesses. Asking is expected and costs nothing.
+Use the role and the recruiter’s description to decide which skills to rehearse. The company sections point to public guidance and reported formats. Treat candidate accounts as examples from particular interviews, and check the current format with the hiring team for your role.
 
 ## The structure of a technical loop
 
@@ -62,6 +62,12 @@ The same company runs very different loops for different roles, so the role dete
 
 **Quantitative researcher or developer.** Probability, statistics and brainteasers (Chapters 3, 4 and 61, with the trick-question bank of Problems 61.84–61.139 grouped by trap type, and the worked questions of ML Chapter 63), coding (algorithmic, with attention to efficiency), sometimes ML. Time depends on the variant; quantitative researchers about 50% probability and statistics, 30% coding, 20% ML and discussion.
 
+### A design-round rehearsal with changing requirements
+
+Ask a partner to pose an image search problem with 20,000 daily uploads and a five-minute freshness requirement. Begin by naming the search unit, the relevance objective and the evaluation data. Draw ingestion, embedding, indexing and query serving, then give one capacity estimate with units. After ten minutes, have the partner change the requirement to a five-second freshness target. Explain which components change. A small delta index may make fresh images visible soon after embedding, but a slow embedding queue can still consume the whole freshness budget. Give a test that begins at upload time and ends when the new item is retrievable under its permissions.
+
+When the rehearsal ends, review whether the initial assumptions were explicit and whether the revised plan still meets the safety and quality constraints. These are fictional interview requirements. For the actual loop, use role-specific guidance from the recruiter or the employer's public material.
+
 ## Study plans
 
 **Eight-week plan for a machine-learning engineer loop.** Weeks 1–3: core data structures and algorithms (Chapters 111–123), three to four problems a day, timed, reviewing every problem against the chapter's patterns; review Python mechanics (Chapter 106). Weeks 2–4 in parallel: ML fundamentals review (Chapters 7–18), one chapter's interview questions a day. Weeks 4–6: ML system design method and building blocks (Chapters 68–77), then product designs (Chapters 78–84, 100), with one full timed design per day spoken aloud or written. Week 6: behavioural stories (eight to ten stories covering ownership, conflict, failure, ambiguity, impact, mentorship), each rehearsed aloud. Week 7: mixed mock interviews (Chapters 102, 128 and 129), at least two full mock loops with another person. Week 8: weak areas, the formula sheet and playbook (Chapter 104), rest before the onsite.
@@ -69,6 +75,14 @@ The same company runs very different loops for different roles, so the role dete
 **Three-week compressed plan.** Week 1: the highest-frequency coding patterns (arrays and hashing, two pointers, sliding window, binary search, trees, graphs BFS/DFS, heaps, dynamic programming on sequences) and the system design method. Week 2: two designs per day from Chapters 78–102 relevant to the target team, and one coding mock per day. Week 3: full mock loops, behavioural stories, and the playbook.
 
 **Principles for any plan.** Practise under realistic conditions: a timer, speaking aloud, writing code without running it first, and then running and testing it. Review solved problems a few days later to retain the pattern (spaced repetition). Track errors by category (off-by-one, missed edge case, wrong complexity, slow start) and target the categories. Do mock interviews with other people, because explaining while thinking is a separate skill from thinking.
+
+### Rehearse the same project for two different rounds
+
+Say you built a search ranker. In a research discussion, a useful question is “Why did held-out accuracy improve while the online result stayed flat?” Explain how the evaluation set was made, which cases moved, and what experiment would separate a modelling improvement from a logging or traffic change. Use enough detail that someone else could reproduce the check.
+
+In a systems round, the same project gives a different prompt. Suppose the ranker scores 500 items per query at a peak of 2,000 queries per second. That is one million item scores per second. If ranking can handle only 600,000 scores per second within its deadline, a first capacity bound is 300 items per query. Explain how you would test recall at that shorter shortlist, which requests could still use more candidates, and how the service behaves when the queue fills.
+
+Give yourself five minutes to present the initial answer, then ask a practice partner to change one requirement. For the research round, ask what you would do if the apparent gain occurred only in a high-volume language. For the systems round, ask what changes if only half the fleet stays available. During review, identify one assumption you stated early, one measurement you would request, and one decision you could defend from the numbers. For an example of public technical preparation guidance, see [Amazon’s software development interview topics](https://www.amazon.jobs/content/en-gb/how-we-hire/interview-prep/software-development-topics).
 
 ## Behavioural interviews
 

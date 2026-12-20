@@ -1,8 +1,10 @@
 # Integrated mocks IV: fraud, privileged agents and release selection
 
-The last integrated mocks are high-stakes decision systems. Fraud detection must decide under delayed and selectively observed labels with asymmetric costs; a privileged enterprise agent must remain safe when its inputs are adversarial and its own reasoning is not trusted; and a release decision among five checkpoints must combine capability, safety, cost and statistical uncertainty into one defensible choice.
+A payment service must decide while some outcomes are still unknown. An enterprise assistant must verify that a person has approved a change before making it. A release committee needs to decide whether a better score is worth a regression elsewhere. In all three cases, begin by naming the decision, the information available at that moment, and the condition that would make you stop.
 
-| Mock | Prompt | Read first |
+The mocks give you three ways to practise turning those conditions into tests. Work through the examples with the decision in view, then revisit the architecture when a requirement changes.
+
+| Mock | Prompt | Related chapters |
 |---|---|---|
 | Integrated 11 | Real-time fraud detection and intervention | Chapters 81, 96 |
 | Integrated 12 | Privileged enterprise agent with email, databases, cloud and code execution | Chapters 92, 97 |
@@ -12,31 +14,11 @@ The last integrated mocks are high-stakes decision systems. Fraud detection must
 
 > **Interview prompt.** “Design a real-time fraud detection and intervention platform processing millions of transactions per second under delayed labels, graph dependencies, strict latency, and adaptive attackers.”
 
-> **What this mock combines.** That would combine streaming feature computation, state consistency, GBDT/neural/graph models, delayed/selective labels, review capacity, threshold optimization, adversarial drift, online experimentation, explainability, high availability, and incident response into one complete production system.
+The system handles two million authorization requests per second at peak, with a 50 ms p99 decision target. It can approve a transaction, ask for additional authentication, queue it for manual review, or decline it. Manual reviewers can inspect at most 50,000 transactions per hour. Chargebacks and dispute records can take between a day and a month to arrive. Those constraints determine what the model can do for the business.
 
-Design a Real-Time Fraud Detection and Intervention Platform at Millions of Transactions per Second Assume the interviewer asks: “Design a fraud-detection platform that processes millions of transactions per second. Decisions must be made in tens of milliseconds. Fraud labels are delayed, graph relationships matter, manual-review capacity is limited, and attackers adapt to the system.” This is not simply:
+Start with a trace of one transaction. Ingest the event, fetch the information currently available for the account and payment, compute a risk estimate, and choose an action. Keep the risk score separate from the action so the same estimate can support several policies. Record the score, action, feature versions and time of the decision. Later, when confirmed outcomes arrive, join them back to that decision for evaluation. An intervention can change what is observable. A declined transaction, for example, does not generate the same chargeback record as one that went through. Treat that missing outcome as missing evidence.
 
-**train a binary classifier**
-
-It is a real-time decision system operating against an adversary. The full problem is:
-
-**events → state/features → risk estimation → decision policy → intervention → delayed outcomes → learning**
-
-with the crucial complication that intervention itself changes which labels become observable. A strong answer must therefore cover:
-
-$$
-\text{streaming systems} + \text{ML} + \text{graph reasoning} + \text{causal selection} + \text{cost-sensitive decisions} + \text{adversarial adaptation} + \text{reliability}
-$$
-
-**Start from the decision, not the model.** I would begin: “Before choosing a fraud model, I want to define the allowed interventions and their costs. A fraud score is only useful because it drives actions such as approve, step-up authentication, manual review, or decline, and those actions have very different false-positive costs.” Assume the platform receives: 2M transaction authorization requests per second at global peak. Latency target: p99 < 50ms. Possible actions:
-
-$$
-A= \lbrace \mathrm{approve}, \mathrm{step}\text{-}\mathrm{up}, \mathrm{review}, \mathrm{decline} \rbrace
-$$
-
-Manual-review capacity: 50K/hour. Confirmed fraud labels may take: 1-30 days depending on chargeback/dispute process. This immediately tells us that:
-
-**thresholding must incorporate action cost and capacity.**
+Even if review ran continuously, 50,000 reviews per hour is about 14 reviews per second. Against two million peak requests per second, that is fewer than seven reviews per million requests if the peak persists. The system needs an explicit rule for spending that scarce capacity on cases where review is likely to change the decision.
 
 **Fraud probability is not itself the decision.** Suppose model predicts $p_f=P(\mathrm{Fraud}=1\mid x)$. For a transaction of value: V, expected fraud loss from approving is roughly $p_fL_F(V)$. Declining also has expected cost: $L_{\mathrm{FP}}$ from blocking a legitimate user. So a simplistic approve/decline policy would decline when: $p_fL_F(V) > (1-p_f)L_{\mathrm{FP}}$. Rearranging: $p_f > \frac{L_{\mathrm{FP}}} {L_F(V)+L_{\mathrm{FP}}}$. This immediately shows why:
 
@@ -1770,6 +1752,35 @@ That is the right release-governance frame.
 **Selecting the best of five inflates its score.** Choosing the highest-scoring of five checkpoints on the same items reports the winner's luck. If all five have the same true accuracy of 0.72 on 500 items, the observed best exceeds its true accuracy by 2.3 points on average, matching $1.163$ standard errors, the expected maximum of five standard normals. In a quarter of trials it leads the runner-up by two points or more. The selected checkpoint must be re-scored on held-out items before its number is reported or compared with production (Chapter 95, "Selection among checkpoints, and the reuse of a test set").
 
 **Rubric: what fails the bar.** A candidate fails who ships the top of a weighted score, ranks checkpoints on differences smaller than the suite can resolve, reports the selection score as the expected production score, treats pass@$k$ as $1-(1-p)^k$ with a pooled $p$, or lets a security regression trade against capability in a weighted average. A candidate passes who defines hard gates and non-inferiority margins before seeing results, uses paired statistics with clustered errors, re-scores the chosen candidate on held-out data, and ties the decision to the product workload, including cost and latency.
+
+### Follow-up on a missing risk feature
+
+The real-time feature service stops returning account-age values for one payment route. Approvals rise, while confirmed fraud remains flat for the first day. Compare the fraction of missing values and the approval rate by route, and allow outcomes the same follow-up time before drawing a conclusion about losses. If missing account age is encoded as zero, check whether zero also represents a genuinely new account and whether the model trained on that distinction. A fallback can use a model with a smaller, consistently available set of features. Evaluate it at the same manual-review capacity, and report how many legitimate transactions it delays. This is a degraded-service test as well as a model comparison.
+
+### Choose among checkpoints with release constraints
+
+A team compares three checkpoints using the same traffic replay and held-out task set. For release it requires p99 latency at or below 300 ms, a cost of at most 5 dollars per thousand requests, and a confirmed result on held-out tasks. The p99 is the time by which 99% of the measured requests finished. Assume the three latency and cost measurements are sufficiently precise for this exercise.
+
+| Checkpoint | Held-out success | p99 latency | Cost per thousand requests |
+| --- | ---: | ---: | ---: |
+| A | 78% | 240 ms | 4 dollars |
+| B | 82% | 350 ms | 4 dollars |
+| C | 81% | 270 ms | 5 dollars |
+
+Check the constraints first. B exceeds the deadline target by $350-300=50$ ms. A and C both qualify on cost and latency, with C exactly at the cost ceiling. C has the higher measured success among those two, by $81-78=3$ percentage points. Before choosing it, compare their outcomes on the same held-out items. Check how often C fixes a failure of A and how often the reverse happens. Those paired counts help quantify the uncertainty in the three-point difference.
+
+For the follow-up, suppose a launch review tightens the cost ceiling to 4.50 dollars. Then C exceeds the limit by 0.50 dollars, and A is the only checkpoint that fits both measured constraints. Explain which decision changed and which evidence is still useful. A rollout should still have its own load test and conditions for stopping.
+
+```python
+candidates = [("A", 78, 240, 4), ("B", 82, 350, 4), ("C", 81, 270, 5)]
+
+def best_feasible(max_cost):
+    feasible = [row for row in candidates if row[2] <= 300 and row[3] <= max_cost]
+    return max(feasible, key=lambda row: row[1])[0]
+
+assert best_feasible(5) == "C"
+assert best_feasible(4.5) == "A"
+```
 
 ## Laboratory: the numbers in the expert checks
 

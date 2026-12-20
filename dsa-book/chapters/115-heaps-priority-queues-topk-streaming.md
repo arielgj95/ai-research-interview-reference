@@ -1,8 +1,8 @@
 # Heaps, priority queues, top-k, streaming, and multiway merge
 
-A priority queue maintains a changing collection and answers one question quickly: which element is the smallest (or largest) right now? Many problems reduce to that question asked repeatedly while elements arrive and leave: the next event in a simulation, the closest unexplored node in Dijkstra's algorithm, the smallest head among $k$ sorted lists, the $k$ largest elements seen in a stream, the earliest-ending meeting still in progress, the most frequent task that is allowed to run. The binary heap implements a priority queue with $O(\log n)$ insertion and removal of the minimum and $O(1)$ access to it, in a plain array.
+A scheduler needs the next task to run. A score stream needs the largest few values seen so far. Neither task requires maintaining a fully sorted list. A heap keeps enough order to find one extreme quickly and to adjust when an item arrives or leaves.
 
-This chapter derives the heap from its invariant, implements and analyses its operations (including the linear-time construction whose analysis interviewers like to ask about), explains Python's `heapq` and its pitfalls (min-heap only, tuple comparison, non-comparable payloads), and develops the heap patterns: bounded top-$k$ selection, $k$-way merging, the two-heap median, lazy deletion, event simulation, and greedy algorithms driven by a heap (task scheduling, reorganizing strings, Huffman coding). It compares heaps with sorting, quickselect and balanced trees, so that the right tool is chosen for each variant.
+Start by deciding what should come out first, including ties. Then ask how updates are represented and whether the physical entries still in the heap agree with the live items the caller expects.
 
 ## The binary heap
 
@@ -56,11 +56,57 @@ Cost: $O(n\log k)$ time and $O(k)$ memory, and it works on **streams** (the inpu
 
 **Find $k$ pairs with the smallest sums** from two sorted arrays: the pair $(i,j)$'s successors in sum order are $(i+1,j)$ and $(i,j+1)$, so a heap initialized with $(a_i+b_0,i,0)$ for the first $k$ values of $i$, expanding $(i,j)$ to $(i,j+1)$ when popped, generates pairs in increasing order of sum with $O(k\log k)$ work. This "frontier expansion" pattern also finds the $k$-th smallest element of a sorted matrix (Chapter 113 gave the binary-search alternative).
 
+### Practice with a heap of size two
+
+Read the stream 4, 1, 4, 3. Keep the two largest observations, including repeats. After the first two values the heap contains 1 and 4, with 1 at the root. The next 4 replaces 1. The final 3 cannot replace the root, which is now 4. Return 4 and 4. If the task asks for distinct values instead, the result must be 4 and 3. Ask which interpretation applies before deciding what belongs in the heap. The observation-based laboratory returns an empty list for k equal to zero and all observations if the stream ends before k items arrive.
+
 ## Multiway merge
 
 **Merging $k$ sorted lists** with $N$ elements in total: a heap holds the current head of each list, keyed by value (with the list index as a tie-breaker, since list nodes are not comparable). Pop the smallest, append it to the output, push the next element of the same list. Each element is pushed and popped once: $O(N\log k)$. Scanning all $k$ heads at each step would cost $O(Nk)$. An alternative is divide and conquer: merge the lists in pairs, then the results in pairs, for $\log k$ rounds each touching all $N$ elements, also $O(N\log k)$, without a heap.
 
 Applications: **external sorting** (sort chunks that fit in memory, write them to disk, and merge them with a heap; each pass reads and writes every element once), merging sorted log files by timestamp, merging posting lists in search engines, and the "smallest range covering at least one element from each of $k$ lists" problem: keep one pointer per list in a heap of current values along with the current maximum; the range $[\text{heap minimum},\text{current maximum}]$ covers all lists; advance the list holding the minimum, updating the maximum, until some list is exhausted; the smallest range seen is the answer, in $O(N\log k)$.
+
+### Merge linked lists in pairs
+
+Suppose each input is a sorted linked list and the inputs have disjoint nodes that the caller lets you relink. Merge adjacent pairs of lists, then pair their results, until one remains. Merging a pair means advancing one head whenever its node is appended. At every step the next value is the smaller head value, because every later value in a list is at least its head. With $k$ lists and $N$ total nodes, there are at most $\lceil\log_2 k\rceil$ rounds and each round touches at most $N$ nodes. Empty lists require no node work. The queue of list heads uses $O(k)$ references. If the caller wants the original list links preserved, create new nodes when appending.
+
+```python
+class MergeNode:
+    def __init__(self, value=0, next_node=None):
+        self.value = value
+        self.next = next_node
+
+def merge_linked_pair(a, b):
+    head = tail = MergeNode()
+    while a is not None and b is not None:
+        if a.value <= b.value:
+            tail.next, a = a, a.next
+        else:
+            tail.next, b = b, b.next
+        tail = tail.next
+    tail.next = a if a is not None else b
+    return head.next
+
+def merge_linked_lists(heads):
+    round_heads = list(heads)
+    while len(round_heads) > 1:
+        round_heads = [
+            merge_linked_pair(round_heads[i], round_heads[i + 1])
+            if i + 1 < len(round_heads) else round_heads[i]
+            for i in range(0, len(round_heads), 2)
+        ]
+    return round_heads[0] if round_heads else None
+
+left_head = MergeNode(1, MergeNode(3))
+right_head = MergeNode(1, MergeNode(2))
+merged_head = merge_linked_lists([left_head, None, right_head])
+observed_nodes = []
+while merged_head is not None:
+    observed_nodes.append(merged_head.value)
+    merged_head = merged_head.next
+assert observed_nodes == [1, 1, 2, 3]
+assert merge_linked_lists([]) is None
+```
 
 ## The two-heap median
 
@@ -73,6 +119,37 @@ Why it works: the ordering invariant means `low`'s maximum and `high`'s minimum 
 ## Lazy deletion and stale entries
 
 Heaps cannot efficiently delete or update an arbitrary element. The standard workaround is to push a new entry when a priority changes and to **skip stale entries** when they are popped: an entry is stale if its priority no longer matches the authoritative value stored elsewhere (a `dist` dictionary in Dijkstra's algorithm, a "current version" counter per item, an "expiry" map in a cache, or a deletion-count dictionary). The heap may grow to the number of pushes rather than the number of live items, which costs at most a logarithmic factor in time and extra memory proportional to the updates. Forgetting the staleness check is a subtle bug: the algorithm processes outdated entries and can produce wrong answers (in Dijkstra, relaxing edges from a node with an outdated distance is harmless for correctness but wastes work; in a scheduler, executing a cancelled task is wrong).
+
+### Recognize a stale entry after a priority returns to its old value
+
+A scheduler inserts task A at priority 2, changes it to 5, and later changes it back to 2. The heap may contain all three entries. A check that compares only the popped priority with the current priority cannot tell the first priority-2 entry from the current one. This matters when updates join the end of the tie queue, or when an entry carries an outdated payload.
+
+Give each push a unique ticket. Keep the current ticket in a dictionary keyed by task ID. The heap orders by priority and then ticket, with smaller numbers first. An entry can run only if its ticket is still the task's current one. When A returns to priority 2 after B arrived at that priority, the old A entry is discarded and B runs first.
+
+```python
+from heapq import heappop, heappush
+from itertools import count
+
+def run_scheduled_updates(updates):
+    tickets = count()
+    pending, current = [], {}
+    for task, priority in updates:
+        ticket = next(tickets)
+        current[task] = ticket
+        heappush(pending, (priority, ticket, task))
+    order = []
+    while pending:
+        _, ticket, task = heappop(pending)
+        if current.get(task) == ticket:
+            order.append(task)
+            del current[task]
+    return order
+
+assert run_scheduled_updates([("A", 2), ("A", 5), ("B", 2), ("A", 2)]) == ["B", "A"]
+assert run_scheduled_updates([]) == []
+```
+
+Every pushed entry may eventually need one pop, so the cost depends on the number of updates as well as the number of tasks. If a long-lived queue accumulates too many obsolete entries, rebuild the heap from live tickets and include the rebuilding cost in the design.
 
 ## Event simulation and scheduling
 
@@ -87,6 +164,43 @@ Simulations process events in time order; a heap of (time, sequence number, even
 **Reorganize string** (rearrange so that no two adjacent characters are equal): repeatedly place the most frequent remaining character that differs from the previous one, using a max-heap of counts and holding back the last used character for one step. It is impossible exactly when the most frequent character occurs more than $\lceil n/2\rceil$ times.
 
 **Huffman coding** builds an optimal prefix code: repeatedly merge the two least frequent symbols (or subtrees) into a new node with the sum of their frequencies, until one tree remains. A min-heap makes each merge $O(\log n)$, so the construction is $O(n\log n)$. Optimality follows from an exchange argument: in some optimal tree, the two least frequent symbols are siblings at the deepest level. **Connecting ropes with minimum cost** (merging costs the sum of lengths) is the same greedy.
+
+### Build a skyline when two buildings meet
+
+A building of height $h>0$ occupies $[l,r)$. At coordinate $x$, the skyline height is the greatest height among buildings with $l\le x<r$, or zero if none are active. Sort the distinct start and end coordinates. At each coordinate, insert all starting buildings into a heap ordered by height, then remove expired buildings from the top until the remaining top is active. Expired entries farther down can stay there because they do not influence the maximum. Emit a point only when the height changes. Processing all starts and expirations at the same coordinate before emitting avoids a fictitious vertical drop between adjacent buildings of equal height.
+
+Every building enters and leaves the heap at most once. With $n$ buildings, sorting the event coordinates and maintaining the heap take $O(n\log n)$ time and $O(n)$ space. The final right edge emits the return to ground height.
+
+```python
+from heapq import heappop, heappush
+
+def skyline(buildings):
+    starts = {}
+    coordinates = set()
+    for left, right, height in buildings:
+        if left >= right or height <= 0:
+            raise ValueError("use positive-width, positive-height buildings")
+        starts.setdefault(left, []).append((-height, right))
+        coordinates.update((left, right))
+
+    active = []
+    previous_height = 0
+    answer = []
+    for x in sorted(coordinates):
+        for entry in starts.get(x, ()):
+            heappush(active, entry)
+        while active and active[0][1] <= x:
+            heappop(active)
+        height = -active[0][0] if active else 0
+        if height != previous_height:
+            answer.append((x, height))
+            previous_height = height
+    return answer
+
+assert skyline([(0, 2, 4), (2, 3, 4)]) == [(0, 4), (3, 0)]
+assert skyline([(0, 2, 4), (1, 3, 5), (1, 4, 2)]) == [(0, 4), (1, 5), (3, 2), (4, 0)]
+assert skyline([]) == []
+```
 
 ## Theory of priority queues
 
@@ -429,6 +543,10 @@ for n in [1_000, 10_000, 100_000]:
 
 # Top-k with a bounded min-heap, and k-th largest in a stream.
 def top_k(stream, k):
+    if k < 0:
+        raise ValueError("k cannot be negative")
+    if k == 0:
+        return []
     heap = []
     for x in stream:
         if len(heap) < k:
@@ -440,7 +558,15 @@ for _ in range(500):
     xs = [rng.randint(-20, 20) for _ in range(rng.randint(1, 30))]; k = rng.randint(1, len(xs))
     assert top_k(iter(xs), k) == sorted(xs, reverse=True)[:k]
 
+assert top_k(iter([1]), 0) == []
+assert top_k(iter([]), 5) == []
+assert top_k(iter([2, 1, 2]), 5) == [2, 2, 1]
+
 def top_k_frequent(nums, k):
+    if k < 0:
+        raise ValueError("k cannot be negative")
+    if k == 0:
+        return []
     counts = Counter(nums); buckets = [[] for _ in range(len(nums) + 1)]
     for v, c in counts.items():
         buckets[c].append(v)
@@ -455,6 +581,8 @@ for _ in range(500):
     xs = [rng.randint(0, 6) for _ in range(rng.randint(1, 20))]; k = rng.randint(1, len(set(xs)))
     expected = [v for v, _ in sorted(Counter(xs).items(), key=lambda t: (-t[1], t[0]))[:k]]
     assert top_k_frequent(xs, k) == expected
+assert top_k_frequent([7, 7], 0) == []
+assert top_k_frequent([2, 1, 2, 1], 3) == [1, 2]
 
 def k_smallest_pairs(a, b, k):
     if not a or not b:

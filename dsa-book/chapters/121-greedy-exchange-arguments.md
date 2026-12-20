@@ -1,8 +1,8 @@
 # Greedy algorithms and exchange arguments
 
-A greedy algorithm builds a solution by repeatedly making the choice that looks best now, never reconsidering. When it works, it is usually the simplest and fastest algorithm available, often a sort followed by a scan. The difficulty is that it often does not work: many natural greedy rules are wrong, and a candidate who proposes one without a proof, or without testing it against counterexamples, is taking a risk that interviewers deliberately probe. The defining skill of this chapter is therefore not the algorithms (which are short) but the **proofs**: the exchange argument and the "greedy stays ahead" argument, and the habit of searching for a counterexample before trusting a local rule.
+A greedy algorithm commits to a choice while a problem is still partly unsolved. For example, it might book the meeting that ends first, then consider what still fits. Before trusting the rule, look for a reason why that first choice leaves enough room for an optimal answer.
 
-The chapter develops both proof techniques, applies them to the classic greedy problems (interval scheduling and partitioning, scheduling to minimize lateness and completion time, fractional knapsack, jump games, gas station, candy distribution, two-pointer pairings, partition labels, queue reconstruction), treats greedy algorithms driven by a heap (maximizing capital, deadline scheduling, refuelling), states when greedy is guaranteed to work (matroids), and catalogues the standard failures (0/1 knapsack, coin change with non-canonical coins, longest path) with counterexamples.
+The examples here show two ways to build that reason. One changes an optimal solution to include the greedy choice without making it worse. The other shows that every competing solution must obey a bound and that the greedy choices reach it.
 
 ## Two ways to prove a greedy algorithm
 
@@ -14,7 +14,7 @@ The chapter develops both proof techniques, applies them to the classic greedy p
 
 ## Interval scheduling
 
-**Maximum number of non-overlapping intervals (activity selection).** Sort by end time; select an interval if it starts at or after the end of the last selected one. *Proof (exchange).* Let $g_1$ be the interval that ends first. In any optimal solution, replace its first interval $o_1$ by $g_1$: $g_1$ ends no later than $o_1$, so it does not overlap $o_2$ (which starts at or after $o_1$ ends); the size is unchanged. Repeating on the intervals that start after $g_1$ ends gives the result.
+**Maximum number of non-overlapping intervals (activity selection).** Use positive-length half-open intervals, so jobs that meet at a boundary are compatible. Sort by end time; select an interval if it starts at or after the end of the last selected one. *Proof (exchange).* Let $g_1$ be the interval that ends first. In any optimal solution, replace its first interval $o_1$ by $g_1$: $g_1$ ends no later than $o_1$, so it does not overlap $o_2$ (which starts at or after $o_1$ ends); the size is unchanged. Repeating on the intervals that start after $g_1$ ends gives the result.
 
 Three plausible rules fail, each with a two- or three-interval counterexample: **earliest start** (one long interval starting first blocks many short ones: $[0,10]$, $[1,2]$, $[3,4]$); **shortest interval** (a short interval overlapping two long compatible ones: $[0,5]$, $[6,10]$, $[4,7]$); **fewest conflicts** (fails on a more elaborate instance with a central interval having few conflicts but blocking an optimal chain). The laboratory finds counterexamples for each automatically.
 
@@ -24,9 +24,15 @@ Three plausible rules fail, each with a two- or three-interval counterexample: *
 
 **Weighted interval scheduling** (maximize total weight rather than count) is **not** greedy: a heavy interval may overlap several light ones whose sum is larger, or vice versa. It is a DP: sort by end, `dp[i] = max(dp[i-1], w_i + dp[p(i)])` with $p(i)$ the last interval ending before interval $i$ starts, found by binary search; $O(n\log n)$.
 
+### Practice when two jobs touch
+
+Three jobs occupy $[1,3)$, $[3,5)$ and $[2,4)$, where the endpoint on the right is excluded. Select the first job because it finishes at 3. The second job starts at 3 and is compatible with it. The middle job overlaps both. If the job intervals include both endpoints, the first two share time 3 and cannot be selected together. Under that contract the largest compatible set has one job. In the half-open case accept a job whose start is at least the previous finish. In the closed case it must be strictly later. Weighted jobs give a separate problem. If the middle job is worth 10 and the outer jobs are worth 4 each, the two-job schedule has greater cardinality while the middle job alone has greater value.
+
 ## Scheduling
 
-**Minimizing maximum lateness.** Jobs with processing times $t_i$ and deadlines $d_i$ run on one machine; lateness is $\max(0,\ \text{completion}_i-d_i)$; minimize the maximum lateness. Rule: **earliest deadline first**. *Exchange proof.* Any schedule with an **inversion** (a job with a later deadline scheduled immediately before one with an earlier deadline) can swap the two adjacent jobs without increasing the maximum lateness. After the swap, the earlier-deadline job finishes earlier than before, so its lateness does not increase. The later-deadline job now finishes at time $C$, when the earlier-deadline job used to finish, so its new lateness is $C-d_{\text{later}}\le C-d_{\text{earlier}}$, which was the earlier-deadline job's lateness before the swap. All other jobs are unaffected. Removing all inversions yields the EDF schedule without increasing the objective.
+**Minimizing maximum lateness.** Job $i$ has processing time $t_i$, deadline $d_i$ and completion time $C_i$. Its lateness is $C_i-d_i$, which can be negative. Tardiness is $\max(0,C_i-d_i)$. If all jobs are available at time zero and must run without interruption on one machine, sorting by increasing deadline minimizes maximum lateness and therefore also minimizes maximum tardiness.
+
+To prove it, take an adjacent pair with the later-deadline job first. Swap the pair. The earlier-deadline job now finishes sooner, so its lateness cannot increase. The later-deadline job finishes when the earlier one used to finish. Its lateness at that time is no greater than the earlier job's old lateness, because its deadline is later. Other completion times are unchanged. Repeating the swap removes every inverted pair without increasing maximum lateness. This argument uses the fact that both jobs are available at the start of the pair. With release times, the swap could be infeasible.
 
 **Minimizing total (or average) completion time** on one machine: **shortest processing time first**. Swapping an adjacent pair where the longer job comes first reduces the sum of completion times by the difference of their lengths. With weights, **Smith's rule** orders by $t_i/w_i$ ascending (equivalently $w_i/t_i$ descending); the same adjacent-swap argument shows any other order can be improved. These rules justify the "single-threaded CPU" simulation of Chapter 115.
 
@@ -58,6 +64,31 @@ Items can be taken fractionally; maximize value within capacity $W$. Sort by val
 
 **Largest number from concatenation** (Chapter 113) and **remove $k$ digits** (Chapter 112) are greedy with custom orders and monotonic stacks.
 
+### Find the earliest place a string can be split
+
+Split a string into as many contiguous pieces as possible while keeping every occurrence of each character in a single piece. For $s=\mathrm{abacbdde}$, the first piece must include both copies of a, so it reaches at least index 2, using zero-based indices. Before that point we encounter b at index 1. Its last occurrence is at index 4, so extend the required end to 4. The c at index 3 already has its last occurrence inside this region. After scanning index 4, all characters started so far end by index 4, so close the first piece there.
+
+Start again at index 5. The two d characters require you to reach index 6. The e at index 7 can form the final one-character piece. The lengths are 5, 2 and 1. The proof follows the boundary calculation. Every time you see a character, any valid piece containing that position must extend through its last occurrence. Once the scan catches the required end, the prefix through that end is a valid piece. Splitting there leaves the maximum freedom for the rest: any optimal partition with a longer first piece can split that piece at this same boundary without dividing the occurrences of a character.
+
+```python
+def partition_lengths(text):
+    last = {char: i for i, char in enumerate(text)}
+    lengths = []
+    start = end = 0
+    for i, char in enumerate(text):
+        end = max(end, last[char])
+        if i == end:
+            lengths.append(end - start + 1)
+            start = i + 1
+    return lengths
+
+assert partition_lengths("abacbdde") == [5, 2, 1]
+assert partition_lengths("aaaa") == [4]
+assert partition_lengths("") == []
+```
+
+The two scans take expected linear time with dictionary lookups. The dictionary stores one entry per distinct character.
+
 ## Greedy with a heap
 
 When the set of available options changes as choices are made, a heap provides the current best option.
@@ -73,6 +104,70 @@ When the set of available options changes as choices are made, a heap provides t
 A **matroid** is a finite set $E$ with a family of "independent" subsets that contains the empty set, is closed under taking subsets, and satisfies the **exchange property**: if $A$ and $B$ are independent with $|A|<|B|$, some element of $B\setminus A$ can be added to $A$ keeping it independent. Examples: linearly independent sets of vectors; forests in a graph (the **graphic matroid**); sets of at most $k$ elements; sets of tasks that can all meet their deadlines (scheduling unit tasks with deadlines and penalties).
 
 **Theorem (Rado–Edmonds).** For every non-negative weight function, the greedy algorithm that scans elements in decreasing weight and adds each element that keeps the set independent finds a maximum-weight independent set, if and only if the independence system is a matroid. Kruskal's algorithm is this theorem for the graphic matroid (with weights negated for a minimum spanning tree). The theorem explains why greedy works for spanning trees and unit-task scheduling, and why it fails for the 0/1 knapsack, whose feasible sets (subsets within capacity) violate the exchange property. In interviews, the matroid characterization is a strong answer to "why does greedy work here?" when the structure fits.
+
+### Save ladders for the largest climbs
+
+You move forward through buildings of known heights. An uphill move of $d$ needs either $d$ bricks or one ladder. Downhill and level moves are free. After considering any prefix, the cheapest use of bricks assigns ladders to its largest positive climbs. If a smaller climb has a ladder and a larger one is paid with bricks, swapping their payment methods saves the difference and leaves all moves feasible.
+
+Keep the ladder-covered climbs in a min-heap. Insert each new climb as if it used a ladder. If the heap now has more entries than available ladders, remove its smallest climb and pay for that one in bricks. If the brick budget goes negative, even the cheapest allocation for this prefix is infeasible. Return the index before that step.
+
+```python
+from heapq import heappop, heappush
+
+def furthest_building(heights, bricks, ladders):
+    if not heights:
+        return -1
+    ladder_climbs = []
+    for i, (start, end) in enumerate(zip(heights, heights[1:])):
+        climb = end - start
+        if climb <= 0:
+            continue
+        heappush(ladder_climbs, climb)
+        if len(ladder_climbs) > ladders:
+            bricks -= heappop(ladder_climbs)
+            if bricks < 0:
+                return i
+    return len(heights) - 1
+
+assert furthest_building([4, 2, 7, 6, 9, 14, 12], 5, 1) == 4
+assert furthest_building([0, 1, 5], 1, 1) == 2
+assert furthest_building([0, 1, 5], 0, 0) == 0
+assert furthest_building([], 5, 1) == -1
+```
+
+### Choose projects that unlock later work
+
+Suppose you can choose at most $k$ projects, each at most once. A project can start if current capital meets its requirement. Finishing adds its nonnegative profit to capital, and the requirement is a threshold, not a cost deducted on completing the project. Choosing the most profitable affordable project at each step is safe under these rules. Exchanging a lower-profit affordable project for a higher-profit one never lowers current capital. Future projects from the original schedule remain affordable, and if the higher-profit project was already in that schedule, the earlier lower-profit one can move to that position. A change to the problem that charges costs or introduces mutual exclusions needs a different argument.
+
+Sort the projects by their requirements and move each newly affordable profit into a max-heap. Since capital never falls, once a project is affordable it stays eligible until selected. If the heap is empty, the process cannot unlock another project.
+
+```python
+from heapq import heappop, heappush
+
+def maximize_capital(projects, initial_capital, limit):
+    if limit < 0:
+        raise ValueError("project limit must be nonnegative")
+    projects = sorted(projects)
+    if any(profit < 0 for _, profit in projects):
+        raise ValueError("this exercise assumes nonnegative profits")
+    capital = initial_capital
+    affordable = []
+    cursor = 0
+    for _ in range(limit):
+        while cursor < len(projects) and projects[cursor][0] <= capital:
+            _, profit = projects[cursor]
+            heappush(affordable, -profit)
+            cursor += 1
+        if not affordable:
+            break
+        capital -= heappop(affordable)
+    return capital
+
+assert maximize_capital([(0, 1), (0, 2), (2, 5)], 0, 2) == 7
+assert maximize_capital([(4, 100)], 0, 2) == 0
+assert maximize_capital([(0, 2), (0, 2)], 0, 1) == 2
+assert maximize_capital([], 3, 0) == 3
+```
 
 ## When greedy fails
 

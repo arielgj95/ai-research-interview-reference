@@ -1,8 +1,10 @@
 # Integrated mocks II: robot learning, global inference and a training-run incident
 
-This chapter continues the integrated mocks with three problems of a different kind: a physical system (a robot fleet whose learned policy must stay safe when the network or the cloud fails), a serving platform that must be both designed and debugged, and an incident in a running training job. The incident mock is the first of several in the library that begin from symptoms instead of a product prompt; its lesson is to separate a numerical failure (the loss spike) from an infrastructure failure (collective timeouts and lost utilisation) before acting on either.
+A robot has to keep responding to its surroundings, an inference service has to admit and finish live requests, and a training run has to recover after losing a worker. For each case, first name the part of the system that owns the state and the evidence you would keep if it failed.
 
-| Mock | Prompt | Read first |
+The cases below let you practise following that failure through the entire system, from the first symptom to the decision about whether to resume, reroute or wait.
+
+| Mock | Prompt | Related chapters |
 |---|---|---|
 | Integrated 5 | Vision-language-action model and training platform for 10,000 robots | Chapters 26, 30, 94 |
 | Integrated 6 | Design and debug a global inference platform | Chapters 44, 76, 89 |
@@ -513,70 +515,37 @@ because the deployed policy changes the future training distribution. That is th
 
 ## Integrated Mock 6: Design and debug a global inference platform
 
-> **Interview prompt.** Design and debug a globally distributed foundation-model inference platform under strict cost and latency constraints.
+### Candidate prompt
 
-> **What this mock combines.** This mock combines tensor parallelism, continuous batching, KV cache, P/D disaggregation, speculative decoding, routing, autoscaling, multi-region failover, observability, capacity modeling, and failure injection into one interview-sized design.
+You are designing a service that streams replies from a 70-billion-parameter model in several regions. At peak it accepts 100,000 requests per second. A request has an average of 2,000 prompt tokens and 300 output tokens. The 95th and 99th percentiles of prompt length are 16,384 and 65,536 tokens. At least 95% of requests should receive their first token within one second, and at least 95% of multi-token replies should average less than 40 ms per subsequent token. The availability target is 99.99%. How would you size the service, and where would you expect long requests to cause trouble?
 
-Design and Debug a Globally Distributed Foundation-Model Inference Platform Assume the interviewer asks: “Design a global inference platform serving a 70B–100B foundation model. It should support interactive chat, long-context requests, streaming generation, multiple regions, strict p99 latency, and aggressive cost targets.” This question combines:
+**Follow-up.** A benchmark reports a 36 ms decode step with 256 active sequences. The test claims to use four 80 GB accelerators, BF16 weights, and a 4,096-token context per sequence. Each context needs 320 KiB of key-value cache per token. Is this a configuration you can deploy as described? Name one change that could make the claim plausible, and say what you would measure before using that result to size the fleet.
 
-**GPU systems + distributed inference + KV memory + scheduling + parallelism + autoscaling + reliability + capacity planning**
+### Turn requests into work
 
-The biggest mistake is to start with: “Deploy the model on GPUs behind a load balancer.” The difficult part is not the HTTP endpoint. It is keeping thousands of accelerators efficiently saturated while preserving: TTFT, TPOT, availability, cost. 
+At 100,000 requests per second, the incoming prompt rate is $100{,}000\times2{,}000=200$ million tokens per second. The output rate is $100{,}000\times300=30$ million tokens per second. These rates are a starting point for measurement. Prefill processes the prompt in parallel and writes the attention cache. Decode produces the reply one token at a time, reading the cache and adding to it at each step. An implementation that samples the first output directly from prefill has about 29.9 million *subsequent* tokens per second to decode. For a rough decode-only fleet calculation we will round that to 30 million.
 
-**Clarify the workload first.** I would start: “I want to separate prompt processing from generation because they stress hardware differently. I also need the prompt/output length distributions, peak token rates, model precision, availability target, regions, and whether the SLO is TTFT, TPOT, or full completion latency.” Assume 100K peak requests/s globally. Average prompt: 2000 tokens. p95: 16K. p99: 64K. Average output: 300 tokens. Model: 70B dense decoder Transformer. Availability: 99.99%. Targets: $\mathrm{TTFT}_{p95}<1s$ and $\mathrm{TPOT}_{p95}<40\mathrm{ms}$. Streaming required. These numbers already imply that request count alone is almost useless for capacity planning.
+Measure time to first token (TTFT) from request arrival through tokenization, queueing, prefill and delivery of the first token. For a response with $O>1$ output tokens, measure time per output token (TPOT) here as the elapsed time between the first and last tokens divided by $O-1$. Aggregate those per-response values for the target in this prompt. Also inspect individual token gaps to find pauses that a per-response mean can conceal. Capacity planning needs the joint distribution of prompt and output lengths, arrival bursts, and the number of active sequences, because long requests use more cache for longer.
 
-**Convert traffic into token demand.** Input-token rate: $R_{\mathrm{in}} = 100K\times2000 = 200M$ input tokens/s. Output-token rate: $R_{\mathrm{out}} = 100K\times300 = 30M$ generated tokens/s. But:
+### Count cache bytes before choosing the batch
 
-$$
-1~\mathrm{prefill}~\mathrm{token} \neq 1~\mathrm{decode}~\mathrm{token}
-$$
+At BF16 precision, each of the $70\times10^9$ weights takes two bytes. The weights alone occupy $140\times10^9$ bytes, or 140 decimal GB. At eight or four bits per weight the raw sizes would be about 70 or 35 GB, before scales and packing overhead. This determines which replica layouts are possible. Then set aside memory for the runtime, workspaces and the attention cache. Training also keeps gradients and optimizer state. Those are absent from this serving estimate.
 
-in systems cost. Prefill is highly parallel. Decode is sequential and often memory-bandwidth constrained. This is why the two phases should be modeled separately.
-
-**Request lifecycle.** For each request: tokenize $\downarrow$ queue/admission $\downarrow$ prefill $\downarrow$ KV cache created $\downarrow$ decode one token $\downarrow$ append KV $\downarrow$ repeat until stop $\downarrow$ free KV. TTFT is mostly affected by queue + prefill. TPOT is mostly affected by decode scheduling + decode compute/communication. Always distinguish them.
-
-**Weight memory.** A: 70B parameter model in BF16 requires raw weight memory: $70\times10^9\times2 = 140\mathrm{GB}$. That already exceeds one 80 GB accelerator. If FP8/INT8 weight storage is used: $\sim70\mathrm{GB}$ raw. INT4: $\sim35\mathrm{GB}$ raw before scales/metadata. This directly changes minimum tensor-parallel degree. Quantization is not merely cost optimization. It can alter topology.
-
-**No training state at inference.** Unlike training, we do not need: optimizer moments, gradients, saved backward activations. Inference memory is dominated by:
+The key-value (KV) cache stores a key vector and a value vector for every cached token at every attention layer. Let $n$ be the number of layers, $h_{\mathrm{KV}}$ the number of key-value heads per layer, $d$ the width of one head, and $b$ the bytes per cached element. Each layer stores $h_{\mathrm{KV}}d$ key elements and the same number of value elements per token. Summing across layers gives
 
 $$
-\mathrm{weights} + \mathrm{KV}~\mathrm{cache} + \mathrm{temporary}~\mathrm{buffers} + \mathrm{runtime}/\mathrm{capture}~\mathrm{pools}
+m_{\mathrm{token}}=2nh_{\mathrm{KV}}db\quad\text{bytes}.
 $$
 
-That is why very large models are much easier to serve than train—but serving concurrency introduces the KV-cache problem.
+With 80 layers, eight key-value heads, head width 128 and BF16 storage, that is $2\cdot80\cdot8\cdot128\cdot2=327{,}680$ bytes, or 320 KiB, per token. Across one model replica, an 8,192-token sequence needs $8{,}192\cdot327{,}680=2{,}684{,}354{,}560$ bytes, exactly 2.5 GiB. A 65,536-token sequence uses eight times as much, or 20 GiB. To budget the active batch, multiply the per-token size by the sum of all cached sequence lengths, then account for partial cache pages and any prefix sharing. Divide among devices only for cache heads or positions that are actually sharded.
 
-**KV cache formula.** For decoder-only Transformer:
+In grouped-query attention (GQA), multiple query heads share each key-value head. Here 64 query heads share eight key-value heads. If every query head instead had its own key and value, the 8,192-token sequence would use eight times the cache, or 20 GiB. Multi-query attention (MQA) goes further and shares just one key-value head. These are model architecture choices. A change to the number of key-value heads alters the weight shapes and requires a compatible model.
 
-$$
-M_{\mathrm{KV}} = B L N_{\mathrm{layers}} 2 H_{\mathrm{KV}} d_h b
-$$
+### Build a batch a token at a time
 
-where:
+For a single decode request, the accelerator brings a large set of weights from memory to produce one token. With several active sequences, it can reuse the same weights across the batch. In a simple bandwidth model, if $W$ bytes of weights and $K$ bytes of cache are read in one step over a bandwidth of $H$ bytes per second, the step takes at least $(W+K)/H$ seconds for those reads. With $B$ active sequences it can produce $B$ tokens in the step, provided they all advance. As $B$ increases, the weight cost per output token falls, but the cache read grows with the sum of the active context lengths. Compute and communication can also limit the step. The roofline compares the rate allowed by bytes moved with the rate allowed by arithmetic, then uses the smaller of those rates as a ceiling.
 
-B: active sequences, L: sequence length, $N_{\mathrm{layers}}$: layers, $H_{\mathrm{KV}}$: KV heads, $d_h$: head dimension, b: bytes per stored element. The factor two represents: K+V. This formula should be almost automatic in an inference interview.
-
-**Example KV calculation.** Suppose illustrative architecture: $N_{\mathrm{layers}}=80$, $H_q=64$, $H_{\mathrm{KV}}=8$, $d_h=128$,
-BF16: $b=2$. Per token per sequence: $2 \times80 \times8 \times128 \times2$. That equals 327,680 bytes/token. Approximately 320KiB/token. At 8192 tokens: $\sim2.5\mathrm{GiB}$ KV per sequence. At 64K: roughly 20GiB. One long-context request can therefore consume the KV memory of many ordinary users.
-
-**Why GQA matters enormously.** With standard MHA: $H_{\mathrm{KV}}=H_q=64$. Compared with $H_{\mathrm{KV}}=8$, KV memory is $8\times$ larger. The same 8K sequence would require roughly 20GiB instead of 2.5GiB. GQA is therefore partly a serving architecture decision. It reduces: memory, KV bandwidth.
-
-**MQA.** Multi-query attention uses $H_{\mathrm{KV}}=1$. Maximum KV reduction. But this is a model architecture choice with potential quality trade-offs. You cannot simply take an already-trained MHA model and enable MQA at serving time. The projection weights and training architecture differ.
-
-**Decode is often memory-bandwidth bound.** Consider batch size: $B=1$. To generate one token, much of the model's weights must be read for relatively little arithmetic. Operational intensity is low. Roofline:
-
-$$
-\mathrm{Performance} = \min( \mathrm{PeakFLOPs}, \mathrm{Bandwidth}\times \mathrm{ArithmeticIntensity} )
-$$
-
-For small-batch decode, the bandwidth term often dominates. This explains why GPU compute utilization can look low while the service is already close to its efficient decode regime.
-
-**Why batching improves decode.** Suppose model weights are loaded once for B active sequences. The same weight matrix contributes to all B tokens. Weight reuse rises. Arithmetic intensity rises. Therefore throughput/token improves. This is the reason continuous batching is so powerful. But batching increases: queueing, KV usage, tail latency. So there is always a:
-
-**throughput-latency frontier.**
-
-**Static batching is poor for generation.** Suppose batch has four requests generating: 20,50,200,500 tokens. With naïve static batch, short requests leave unused slots while the 500-token request continues. This wastes capacity. Continuous batching removes completed sequences and inserts new requests at iteration boundaries. That keeps the decode batch full.
-
-**Continuous-batching scheduler.** Conceptually:
+A static batch with output lengths of 20, 50, 200 and 500 tokens ties up the batch until the last reply finishes. After the first 20 steps there are only three active sequences. After step 200 there is just one. Continuous batching can recycle slots as sequences finish. At an iteration boundary, admit requests whose work and cache allocations fit, run another decode step for the active batch, and return or free a sequence's cache when it finishes. Assign a budget to prefill too, since a large prompt chunk can delay every sequence waiting for the next decode step.
 
 ```python
 # fragment: iteration-level scheduling (pseudocode; the helpers are not defined here)
@@ -591,43 +560,15 @@ while True:
             remove(request)
 ```
 
-Production schedulers are much more complex because they must balance: prefill work, decode work, priority, KV capacity, SLOs. But the core idea is iteration-level scheduling.
+### Allocate cache in pages
 
-**Why paged KV allocation matters.** Naïve serving might reserve contiguous cache for maximum output: $L_{\max }=128K$ for every request. Most requests use 2K-8K. Huge memory waste. Instead divide KV memory into token blocks/pages. A sequence has a logical block table mapping:
+Reserving space for 131,072 tokens per request makes admission easy to reason about and wastes capacity when most requests use a few thousand tokens. Paged allocation divides cache memory into fixed-size token blocks. The request keeps a table from the block numbers in its sequence to the blocks actually allocated in memory. A new block is allocated as the sequence grows. With 16-token blocks, a sequence with 17 cached tokens occupies two blocks and leaves 15 token slots unused in the second. The scheduler needs these rounded-up counts when deciding which sequences fit. [Kwon et al., PagedAttention, sections 3 and 4](https://arxiv.org/abs/2309.06180).
 
-$$
-\mathrm{logical}~\mathrm{block} \rightarrow \mathrm{physical}~\mathrm{block}
-$$
+FlashAttention and paged allocation address different parts of the calculation. FlashAttention tiles the scoring and softmax so the kernel can avoid writing a full attention-score matrix to accelerator memory. Paged allocation and addressing let the kernel use key and value blocks that live at noncontiguous addresses. The service still needs the old keys and values for future tokens. [Dao et al., FlashAttention, §3](https://proceedings.neurips.cc/paper/2022/hash/67d57c32e20fd0a7a302cb81d36e40d5-Abstract.html).
 
-Allocate blocks as the sequence grows. This drastically reduces overreservation and external fragmentation.
+A cache can also share the blocks for a prefix that many requests repeat. For example, suppose 10,000 of the 100,000 requests per second belong to a class with a reusable 4,000-token prefix. Those prefixes account for 40 million of the fleet's 200 million input tokens per second. A 75% hit rate **within that class** avoids recomputing $0.75\cdot40=30$ million prefix tokens per second. The remaining prefill work still processes the suffixes and attends to cached tokens as needed. Check cache identity using the exact token prefix in the same model, adapter, positional configuration and authorized sharing scope. A token change ends the matching prefix at that position.
 
-**Paged attention versus FlashAttention.** These are different. FlashAttention:
-
-**attention compute / memory-I/O optimization**
-
-Paged attention:
-
-**KV cache memory management / addressing**
-
-FlashAttention avoids materializing large attention score matrices during prefill. Paged attention allows the decode kernel to read a noncontiguous paged KV cache. Do not conflate them. This is a common interview trap.
-
-**FlashAttention does not eliminate KV cache.** FlashAttention reduces temporary attention-score memory and memory traffic. But autoregressive serving still needs cached: K,V for previous tokens. So:
-
-$$
-\mathrm{FlashAttention} \not\Rightarrow \mathrm{KV}~\mathrm{cache}~\mathrm{disappears}.
-$$
-
-Long-context concurrency remains constrained by KV memory.
-
-**Prefix caching.** Enterprise/chat systems often reuse identical prefixes: system prompt, tool definitions, policy instructions. If first: 4000 tokens are identical across millions of requests, caching their KV state can save substantial prefill computation. But cache key must include: model version, exact tokens, adapter, relevant security scope. One token difference invalidates subsequent autoregressive prefix state.
-
-**Prefix cache economics.** Suppose shared prefix: 4000 tokens. At 100KQPS, without cache: 400M prefix tokens/s must be repeatedly prefilled. Even moderate hit rate can remove enormous compute. This is why system-prompt bloat has real infrastructure cost.
-
-**Prefix cache security.** Never share user-specific private context merely because two prompts look semantically similar. Safe prefix cache should generally use: exact token identity and security-compatible scope. A shared public system prompt is one thing. A private customer document is another.
-
-**Prompt-length distribution matters more than average.** Average: 2K tokens. But p99: 64K. The 1% tail can dominate: KV allocation, prefill latency, queueing. Always inspect workload by length bucket: 0-2K, 2-8K, 8-32K, 32K+. Global averages hide the expensive tail.
-
-**Long-context bulkhead.** I would probably route very long prompts to a separate queue/pool. Interactive pool: $L\le8K$. Long-context pool: L>8K. Why? A single 64K prefill can block or interfere with dozens of short requests. Bulkheading protects interactive p99. This is one of the most useful serving-design patterns.
+The 65,536-token prompt uses eight times the cache of an 8,192-token prompt and can occupy the prefill hardware much longer. Give these requests a separate queue or reserve a capacity share for ordinary interactive requests. Benchmark both classes at the expected mix. A policy that meets the fleet-wide average can still miss the first-token target for either class.
 
 **Chunked prefill.** Instead of allowing a 64K prompt to monopolize compute for one massive prefill operation, split it: $64K \rightarrow 8\times8K$. Interleave chunks with decode iterations. This bounds the delay inflicted on active decoders. Trade-off: lower prefill efficiency and more scheduling overhead. Chunk size is an SLO knob.
 
@@ -656,7 +597,7 @@ stream tokens
 
 Benefits: independent scaling, phase-specific batching, better TPOT isolation. Cost: KV transfer, routing complexity, additional failure modes. At very high scale, this can be worthwhile.
 
-**KV transfer cost.** Suppose prefill creates: 2.5GiB of KV for one request. Interconnect transfer bandwidth: 100GB/s effective. Transfer lower bound: $\frac{2.5}{100} = 25\mathrm{ms}$. At 64K context and roughly 20 GiB KV: 200ms. Disaggregation is therefore not free. Long prompts make KV transport a major systems concern.
+**KV transfer cost.** If the prefill and decode pools are separate, the decode worker cannot start from the completed cache until it receives the blocks it needs. At an effective 100 decimal GB/s across the transfer path, 2.5 GiB is $2.5\cdot2^{30}/10^{11}=0.0268$ seconds, or roughly 27 ms. The same calculation for 20 GiB gives about 215 ms. These are transfer-only times for an otherwise idle path at that effective rate. Queueing, startup, concurrent requests and a change of shard layout can add to them.
 
 **When disaggregation helps.** It helps if saved interference/independent scaling exceeds transfer overhead. For many short prompts: KV transfers small. For very long contexts: transfer can dominate. A sensible system might disaggregate common workloads but colocate selected long-context prefill/decode. Architecture can be workload-specific.
 
@@ -716,7 +657,9 @@ to KV cache unless KV is separately quantized. KV INT8 can roughly halve KV memo
 
 **Why verification can be faster than ordinary decode.** Ordinary decode: 1 target token per forward step. Speculation allows target to evaluate several candidate tokens together, improving parallelism. If draft acceptance is high, effective tokens/target-step increases. Target still determines final distribution under correct algorithm.
 
-**Acceptance rate is key.** Suppose each proposed token accepted independently with probability: a. The expected number of accepted draft tokens is $\sum_{i=1}^{k}a^i$, and every verification pass also yields one token from the target (the correction at the first rejection, or a bonus token if all $k$ are accepted), so a target pass produces $(1-a^{k+1})/(1-a)$ tokens on average. The speedup divides this by the cost of a step, one target pass plus $k$ draft passes (ML Chapter 44, "Exact speculation and the economic block length"). If $a=0.9$ and $k=8$, a pass yields about 6.1 tokens; if $a=0.3$, about 1.4, and the draft cost can erase the gain. *(Corrected in this edition: the handbook called the sum the expected accepted prefix and omitted the target token and the draft cost.)* Draft quality and domain match matter.
+**How many tokens does verification commit?** The draft model proposes $k$ tokens. Write $a$ for the conditional probability of accepting the next proposal given that every earlier proposal in this block was accepted. In this example $a$ is the same at each position. The probability of accepting at least $j$ proposals is then $a^j$. A prefix of length $m$ contributes one to each of the first $m$ indicators of this event, so the expected prefix length is $\sum_{j=1}^k a^j$. If there is no end-of-sequence token, the target also emits a correction at the first rejection or a bonus token when all $k$ accept. The total is $1+\sum_{j=1}^k a^j$. For $a<1$ this equals $(1-a^{k+1})/(1-a)$, and for $a=1$ it equals $k+1$.
+
+At $a=0.9$ and $k=8$, this is about 6.1 committed tokens per target verification pass. At $a=0.3$ it is about 1.4. To estimate speedup against one-token decoding, divide the expected commits by the total time for drafting and verification, then compare that output rate with ordinary decode under the same load. A verification pass can take longer than a one-token target pass. Acceptance also changes with the workload, so profile the draft and target together. [Leviathan et al., Fast Inference from Transformers via Speculative Decoding](https://proceedings.mlr.press/v202/leviathan23a.html).
 
 **Multi-token prediction connection.** A model trained with MTP heads can sometimes provide multiple future-token proposals useful for speculative-style inference. But distinguish:
 
@@ -813,9 +756,9 @@ $$
 
 But request lengths vary strongly. So a better scheduler tracks actual active token counts rather than multiplying by average. For long-tail distributions, average-based capacity can be dangerously optimistic.
 
-**Little’s Law for serving.** If request rate: $\lambda$ and mean end-to-end request duration: W, concurrency: $L=\lambda W$. Suppose 100KQPS and the average response lasts 12.5 s (0.5 s to the first token and 300 tokens at 40 ms each, the figures used below). Then about 1.25M requests are in progress globally. *(Corrected in this edition: the handbook used 8 s here, inconsistent with its own TPOT and output length.)* Even though each starts quickly. This explains why per-sequence KV footprint is crucial.
+**How many requests are in progress?** Let $\lambda$ be the admitted request rate in requests per second and $W$ the mean time from admission to departure, in seconds. Under stable operation, Little's law gives $L=\lambda W$ requests in the system on average. For a rough calculation, suppose requests get their first token in 0.5 seconds and have 299 further token gaps averaging 40 ms. A 300-token reply takes about $0.5+299(0.040)=12.46$ seconds. At 100,000 admitted requests per second, this gives about 1.25 million in progress globally. Finishing the first token quickly leaves almost all that residence time in streaming generation.
 
-**Output length dramatically affects concurrency.** At TPOT: 40ms and 300 output tokens: generation time roughly 12s plus TTFT. At 100KQPS, steady-state active decode population can exceed: 1M. These are huge fleet-level numbers. Streaming does not make compute disappear.
+Use this estimate to check the scale of the serving problem. To size the KV cache, measure the number of active sequences and the token footprint at each point in their lifetimes. To size a replica pool, replay realistic mixtures of prompt lengths, completion lengths and arrival bursts. A mean number of requests in progress is insufficient for a tail-latency target or a hard admission limit.
 
 **Context length during generation.** If prompt length: L and generate: O tokens, attention work across decode roughly scales with:
 
@@ -1015,7 +958,9 @@ Depending on scale, prefill/decode may instead remain colocated. That is a measu
 
 **Correction: speculative decoding.** The corrected paragraph gives $(1-a^{k+1})/(1-a)$ tokens per target pass. With a draft that costs 5% of a target pass per token, the speedup is 4.4 at $a=0.9$ and $k=8$, 2.3 at $a=0.7$ and $k=4$, and 1.2 at $a=0.3$ and $k=4$. A simulation of acceptance runs confirms 6.12 tokens per pass for the first case. Chapter 44 of the ML book chooses $k$ from this trade-off and shows that rejection sampling keeps the target distribution exact.
 
-**The decode fleet from a roofline.** The mock sizes replicas from an assumed throughput. An expert derives that throughput from bandwidth (ML Chapter 44, "A decode roofline that includes the cache"). Take a 70B BF16 model on a four-H100 tensor-parallel replica with 13.4 TB/s of aggregate HBM bandwidth and 4K-token contexts at 320 KiB per token. Every decode step reads the 140 GB of weights once and the KV cache of every sequence in the batch. At batch 16 a step takes 12.1 ms and the replica produces 1,330 tokens/s. At batch 256 a step takes 36.1 ms and the replica produces 7,100 tokens/s. The arithmetic stays well below the memory time (18 ms at 50% of peak), so decode is bandwidth-bound throughout. Serving 30M output tokens/s needs about 22,600 replicas at batch 16 but 4,200 at batch 256. The TPOT target therefore sets the batch, and the batch sets the fleet, here by a factor of five. This is also why quantizing weights (fewer bytes per step) and KV (more sequences per step) are the first levers.
+**Solution to the batch-size follow-up.** A 4,096-token request uses $4{,}096\cdot327{,}680=1.342$ decimal GB in this cache format. At batch 256 the cache alone uses about 344 GB. With 140 GB of weights, the replica would need about 484 GB before its runtime allocations. The four devices provide only 320 GB. The claimed step time could describe a run with shorter contexts, shared prefixes, a different cache format or more memory. Ask for the actual resident bytes and workload before using its throughput.
+
+Suppose the four devices reserve 40 GB in total for runtime buffers and the rest of the 320 GB can be divided evenly. After weights, that leaves 140 GB for the cache. With independent 4,096-token contexts, at most $\lfloor 140/1.342\rfloor=104$ fit, even before accounting for growth or allocator headroom. As a bandwidth-only calculation, assume every step reads the 140 GB of weights once and the 139.6 GB of cache once, at 13.4 TB/s across the group. That takes about 20.9 ms and corresponds to about 4,985 tokens per second per replica. On those optimistic terms alone, $30$ million tokens per second would require about 6,020 replicas. That is a lower bound for this assumed layout and workload model. Sustained bytes per second, batch occupancy, communication, cache growth, preemption and the latency distribution must come from load tests before buying capacity.
 
 **Failover headroom.** With $R$ equal regions, losing one sends each survivor $R/(R-1)$ of its load: 2.0, 1.5, 1.33 and 1.2 for two, three, four and six regions. That is the headroom to provision, or the degradation (smaller model, shorter outputs, shed batch work) to plan, before the incident.
 
@@ -1543,6 +1488,26 @@ These three questions solve a surprising fraction of distributed-training incide
 **Silent data corruption is a hypothesis of its own.** "Several nodes", a loss anomaly and no hardware error are compatible with silent corruption: Llama 3 attributes 6 of its 419 unexpected interruptions to it. Without sharded optimizer state, all data-parallel replicas hold bitwise-identical parameters, so comparing a hash of each replica's shard every $k$ steps finds the odd replica and bounds the damage to $k$ steps (ML Chapter 43, "Silent data corruption"). The hypothesis table should carry this row.
 
 **Rubric: what fails the bar.** A candidate fails who restarts before preserving evidence, overwrites the last good checkpoint, reads a NCCL timeout as a network fault without comparing collective entry times across ranks, averages per-rank mean losses when token counts differ, or reaches for gradient clipping as the diagnosis. A candidate passes who builds one timeline, decomposes the 1.68× step-time increase into its terms, separates arrival skew from transfer time, tests the loss spike independently of the slowdown, and names the mechanism and the evidence that would confirm it.
+
+### A follow-up about a worker that was replaced
+
+A job restarts after losing one worker. The new job has the same number of accelerators, but one replica now spans two racks instead of one. The training step slows even after the data loader stabilizes. Compare the old and new rank placement, time the same collective on both layouts, and check how much of that time appears on the critical path. A large transfer that completely overlaps the backward pass has a different cost from one that must finish before the next operation. Verify separately that the saved input position and optimizer state were restored. Fast communication cannot establish that the resumed training run processes the correct batches.
+
+### Global inference follow-up: allocate capacity after losing a region
+
+A service has three regions, each with 60 warmed replicas. One replica can serve 80 requests per second at the tested request mix. The operating target is 75% of that rate, or 60 requests per second per replica. The current traffic rates are 3,500, 3,000 and 2,000 requests per second. Suppose the first region disappears. Can the two survivors accept all its traffic within the operating target?
+
+Each remaining region can handle $60\cdot60=3600$ requests per second at that target. The second region can absorb $3600-3000=600$ more. The third can absorb $3600-2000=1600$ more. Together that is 2,200 requests per second of spare capacity, leaving $3500-2200=1300$ requests per second that need another response. They can be rejected promptly or sent to a pretested lower-cost fallback, if the product allows it.
+
+If every request must keep the original serving path, and the added fleet can be placed where it can take the overflow, the lower bound is $\lceil1300/60\rceil=22$ extra warmed replicas across the survivors. This arithmetic assumes both regions can serve the redirected requests and that their traffic mixes stay comparable. Verify any residency limits and the delay of the rerouted network path. A newly provisioned replica only helps the first few minutes if it can become ready before those requests expire.
+
+```python
+from math import ceil
+
+spare = (3600 - 3000) + (3600 - 2000)
+overflow = 3500 - spare
+assert (spare, overflow, ceil(overflow / 60)) == (2200, 1300, 22)
+```
 
 ## Laboratory: the numbers in the expert checks
 

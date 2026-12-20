@@ -1,8 +1,8 @@
 # Graphs: traversal, topological order, shortest paths, and grids
 
-A graph is a set of **vertices** (nodes) and **edges** connecting pairs of them. Graphs model anything with relationships: road networks, social networks, dependencies between tasks, states of a puzzle connected by moves, cells of a grid connected to their neighbours, words connected by single-letter changes. The difficulty of graph problems in interviews is rarely the algorithm, of which there are only a handful; it is **modelling**: recognizing that a problem is a graph problem, deciding what the vertices and edges are, and choosing the traversal that matches the question (reachability, shortest path in edges, shortest path with weights, ordering under dependencies, connectivity).
+A map has junctions and roads. A build system has jobs and prerequisites. Both can be described as a graph, with a vertex for each thing and an edge for each connection. The meaning of an edge decides which algorithm fits. A one-way road changes reachability, and a travel time changes what it means for a route to be shortest.
 
-This chapter covers representations, depth-first and breadth-first search with their properties and proofs, connected components and cycle detection in undirected and directed graphs, grids as implicit graphs and multi-source BFS, bipartite graphs, topological sorting and dynamic programming on directed acyclic graphs, the shortest-path algorithms (BFS, 0–1 BFS, Dijkstra, Bellman–Ford with its "at most $k$ edges" variant, Floyd–Warshall, A*, bidirectional search), state-space search with composite states, and Euler paths. Union–find and minimum spanning trees follow in Chapter 117; strongly connected components, bridges, matching and flow in Chapter 125.
+When you draw a small graph, also write down the question the search must answer. Finding one route, counting equally short routes, and ordering work by prerequisites each require different information from the traversal.
 
 ## Vocabulary
 
@@ -50,6 +50,150 @@ def bfs(adj, s):
 
 **Reconstructing a path**: record `parent[v] = u` when $v$ is discovered, then follow parents back from the target and reverse.
 
+### Check two search frontiers in a word ladder
+
+Words are adjacent when they have the same length and differ in exactly one character. Shortest path length here counts words, including both endpoints. Start a breadth-first frontier at each endpoint and expand one whole level at a time, choosing the smaller current frontier. Store the number of edges from the appropriate endpoint for each visited word. An edge that reaches a word visited from the other side gives a complete path. Take the smallest candidate total among meetings in the current expansion. Every shorter complete path would already have connected the two explored depth ranges, so the first level that meets suffices. For directed graphs, expansion from the goal needs predecessor edges. Word transformations are symmetric.
+
+Return zero if there is no path. A word equal to the starting word needs no transformation and yields length one. In other cases the target must be among the permitted words.
+
+```python
+def word_ladder_bidirectional(start, target, words):
+    if start == target:
+        return 1
+    allowed = {word for word in words if len(word) == len(start)}
+    if target not in allowed:
+        return 0
+    allowed.add(start)
+    letters = sorted(set("".join(allowed)))
+    frontier, other_frontier = {start}, {target}
+    distances, other_distances = {start: 0}, {target: 0}
+
+    while frontier and other_frontier:
+        if len(frontier) > len(other_frontier):
+            frontier, other_frontier = other_frontier, frontier
+            distances, other_distances = other_distances, distances
+        following = set()
+        best = None
+        for word in frontier:
+            next_distance = distances[word] + 1
+            for i, current in enumerate(word):
+                for replacement in letters:
+                    if replacement == current:
+                        continue
+                    neighbor = word[:i] + replacement + word[i + 1:]
+                    if neighbor not in allowed:
+                        continue
+                    if neighbor in other_distances:
+                        path_words = next_distance + other_distances[neighbor] + 1
+                        best = path_words if best is None else min(best, path_words)
+                    if neighbor not in distances:
+                        distances[neighbor] = next_distance
+                        following.add(neighbor)
+        if best is not None:
+            return best
+        frontier = following
+    return 0
+
+assert word_ladder_bidirectional("hit", "cog", ["hot", "dot", "dog", "lot", "log", "cog"]) == 5
+assert word_ladder_bidirectional("a", "a", []) == 1
+assert word_ladder_bidirectional("a", "b", ["b"]) == 2
+assert word_ladder_bidirectional("aaa", "bbb", ["bbb"]) == 0
+```
+
+### Return every shortest word ladder
+
+For the length-only problem, it is enough to remember the distance to each word. To list all shortest paths, also remember every predecessor from the previous layer. If one path first reaches a word from a vertex at distance $d$, assign the new word distance $d+1$. If another vertex at distance $d$ reaches the same word, keep that predecessor too. A later edge from a greater distance cannot be part of a shortest path to the word. When the target is first discovered, finish processing its predecessor layer, then stop expanding deeper paths. Backtrack from the target along the predecessor links. Each link reduces distance by one, so even if the original graph has cycles, the predecessor links cannot loop.
+
+For hit to cog, a dictionary containing hot, dot, dog, lot, log and cog gives two shortest ladders. They share hot, diverge at the next step, and meet again at cog. Recording only the first predecessor of cog loses one answer. A target equal to the start gives one path containing just that word.
+
+```python
+from collections import defaultdict, deque
+
+def all_shortest_word_ladders(start, target, words):
+    if start == target:
+        return [[start]]
+    allowed = {word for word in words if len(word) == len(start)}
+    if target not in allowed:
+        return []
+    allowed.add(start)
+
+    buckets = defaultdict(list)
+    for word in sorted(allowed):
+        for i in range(len(word)):
+            buckets[i, word[:i], word[i + 1:]].append(word)
+    distance = {start: 0}
+    predecessors = defaultdict(list)
+    pending = deque([start])
+    target_distance = None
+    while pending:
+        word = pending.popleft()
+        next_distance = distance[word] + 1
+        if target_distance is not None and next_distance > target_distance:
+            break
+        for i in range(len(word)):
+            for neighbor in buckets[i, word[:i], word[i + 1:]]:
+                if neighbor not in distance:
+                    distance[neighbor] = next_distance
+                    pending.append(neighbor)
+                if distance[neighbor] == next_distance:
+                    predecessors[neighbor].append(word)
+                    if neighbor == target:
+                        target_distance = next_distance
+
+    if target not in distance:
+        return []
+
+    def paths_to(word):
+        if word == start:
+            yield [start]
+        else:
+            for prev in predecessors[word]:
+                for prefix in paths_to(prev):
+                    yield prefix + [word]
+
+    return list(paths_to(target))
+
+assert sorted(all_shortest_word_ladders(
+    "hit", "cog", ["hot", "dot", "dog", "lot", "log", "cog"]
+)) == [["hit", "hot", "dot", "dog", "cog"], ["hit", "hot", "lot", "log", "cog"]]
+assert all_shortest_word_ladders("a", "a", []) == [["a"]]
+assert all_shortest_word_ladders("aa", "bb", ["bb"]) == []
+```
+
+The work includes building and scanning the neighbor buckets and storing the qualifying predecessor edges. It also includes listing the paths themselves. Their number can be exponential in the shortest-path length, so returning them all needs output-sensitive time and space. This small reference uses recursive reconstruction and list copies. A streaming interface with an explicit stack and a reusable path buffer is appropriate when paths are deep or the caller cannot store them all.
+
+### Count shortest paths without counting longer routes
+
+Suppose an unweighted directed graph has edges A → B, A → C, B → D, C → D and B → C. A path's length is its number of edges. From A to D, the routes A → B → D and A → C → D both have length two. A → B → C → D has length three. How can breadth-first search count the first two paths while ignoring the third?
+
+Keep a distance and a path count for each reached vertex. Begin with distance zero and count one at A. The count of one represents the path containing only A. When an edge first reaches a vertex, set its distance to the parent's distance plus one and copy the parent's count. When another parent reaches it with the same candidate distance, add that parent's count. The paths through different last edges are disjoint. Any edge that would increase the already known distance contributes nothing. Here B and C both have distance one. B → C would reach C at distance two, so it leaves C's count alone. The two edges into D both propose distance two, so D's count is two.
+
+```python
+from collections import deque
+
+def shortest_path_counts(graph, source):
+    distance, ways = {source: 0}, {source: 1}
+    queue = deque([source])
+    while queue:
+        vertex = queue.popleft()
+        next_distance = distance[vertex] + 1
+        for neighbor in graph.get(vertex, ()):
+            if neighbor not in distance:
+                distance[neighbor] = next_distance
+                ways[neighbor] = 0
+                queue.append(neighbor)
+            if distance[neighbor] == next_distance:
+                ways[neighbor] += ways[vertex]
+    return distance, ways
+
+distance, ways = shortest_path_counts({"A": ["B", "C"], "B": ["D", "C"], "C": ["D"]}, "A")
+assert (distance["D"], ways["D"]) == (2, 2)
+assert (distance["C"], ways["C"]) == (1, 1)
+assert shortest_path_counts({}, "A") == ({"A": 0}, {"A": 1})
+```
+
+The queue processes every distance-$d$ vertex before any distance-$(d+1)$ vertex. That is why a parent's count is complete before its outgoing edges are processed. Each reachable edge is examined once. The $O(V+E)$ bound counts arithmetic operations; storing exact counts can require more bits on large graphs. If parallel edges represent the same route, deduplicate them before counting.
+
 ## Connected components and cycles
 
 **Counting components** in an undirected graph: run DFS or BFS from each unvisited vertex; each run discovers one component. $O(V+E)$. Union–find (Chapter 117) does the same incrementally as edges arrive.
@@ -68,9 +212,134 @@ A grid of $m\times n$ cells is a graph whose vertices are cells and whose edges 
 
 **Multi-source BFS.** When the question is the distance from each cell to the nearest of several sources (rotting oranges spreading minute by minute, distance to the nearest zero in a binary matrix, distance to the nearest gate), put **all** sources in the queue initially with distance 0. The BFS then expands in layers of increasing distance from the set of sources, and each cell is reached first from its nearest source. Correctness follows from the single-source proof applied to a virtual super-source connected to all sources by zero-length edges. Running a separate BFS from each source would cost $O(k\,mn)$.
 
+### Two grid directions and a shared queue
+
+Water can travel from a cell to an adjacent cell of no greater height. To find the cells that can reach both oceans, run the search backward. Start one search on the top and left edges, the other at the bottom and right edges. Each traversal can move uphill or stay at the same height, because that is the reverse of an allowed water step. Take the intersection of the two visited sets. Each ocean needs a separate visited set. If they share one, reaching a cell from the first ocean can prevent it from being marked for the second.
+
+For a grid of rooms, walls and gates, put every gate into one BFS queue at distance zero. Update only unvisited rooms. The first time a room is reached, the layer number is its minimum distance to any gate. Walls are blocked and rooms unreachable from all gates keep the initial infinity value.
+
+```python
+from collections import deque
+
+def four_neighbors(r, c, rows, cols):
+    for rr, cc in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
+        if 0 <= rr < rows and 0 <= cc < cols:
+            yield rr, cc
+
+def cells_reaching_both_oceans(heights):
+    if not heights or not heights[0]:
+        return set()
+    rows, cols = len(heights), len(heights[0])
+
+    def uphill(starts):
+        visited = set(starts)
+        queue = deque(visited)
+        while queue:
+            r, c = queue.popleft()
+            for nr, nc in four_neighbors(r, c, rows, cols):
+                if (nr, nc) not in visited and heights[nr][nc] >= heights[r][c]:
+                    visited.add((nr, nc))
+                    queue.append((nr, nc))
+        return visited
+
+    first = [(0, c) for c in range(cols)] + [(r, 0) for r in range(rows)]
+    second = [(rows - 1, c) for c in range(cols)] + [(r, cols - 1) for r in range(rows)]
+    return uphill(first) & uphill(second)
+
+def fill_gate_distances(rooms):
+    if not rooms or not rooms[0]:
+        return
+    rows, cols = len(rooms), len(rooms[0])
+    queue = deque((r, c) for r in range(rows) for c in range(cols) if rooms[r][c] == 0)
+    while queue:
+        r, c = queue.popleft()
+        for nr, nc in four_neighbors(r, c, rows, cols):
+            if rooms[nr][nc] == float("inf"):
+                rooms[nr][nc] = rooms[r][c] + 1
+                queue.append((nr, nc))
+
+assert cells_reaching_both_oceans([[1, 2], [4, 3]]) == {(0, 1), (1, 0), (1, 1)}
+unreached = float("inf")
+room_fixture = [[0, -1, unreached], [unreached, -1, unreached], [unreached, unreached, -1]]
+fill_gate_distances(room_fixture)
+assert room_fixture == [[0, -1, unreached], [1, -1, unreached], [2, 3, -1]]
+```
+
+Both algorithms take time linear in the number of grid cells and may store a queue or visited set of that size. The room routine changes the supplied grid. Clone its rows first if the caller needs both the old and new states.
+
+### Count island shapes under translation
+
+Two islands have the same shape when translating one makes its land cells coincide with the other. Rotation and reflection are different unless the problem explicitly allows them. For each four-neighbor component, choose its lexicographically first cell as an anchor. Subtract that cell's row and column from each occupied position. A translation changes every position and the anchor by the same amount, so the set of offsets is unchanged. Equal offset sets also imply that aligning the anchors makes every cell coincide. Store each offset set once.
+
+```python
+def distinct_islands_translation(grid):
+    seen = set()
+    shapes = set()
+    rows = len(grid)
+    cols = len(grid[0]) if rows else 0
+    for r in range(rows):
+        for c in range(cols):
+            if not grid[r][c] or (r, c) in seen:
+                continue
+            seen.add((r, c))
+            pending = [(r, c)]
+            offsets = set()
+            while pending:
+                rr, cc = pending.pop()
+                offsets.add((rr - r, cc - c))
+                for nr, nc in four_neighbors(rr, cc, rows, cols):
+                    if grid[nr][nc] and (nr, nc) not in seen:
+                        seen.add((nr, nc))
+                        pending.append((nr, nc))
+            shapes.add(frozenset(offsets))
+    return len(shapes)
+
+shape_grid = [[1, 1, 0, 1, 1, 0, 0],
+              [0, 0, 0, 0, 0, 0, 1],
+              [0, 0, 0, 0, 0, 0, 1]]
+assert distinct_islands_translation(shape_grid) == 2
+assert distinct_islands_translation([]) == 0
+```
+
 ## Bipartite graphs
 
 A graph is **bipartite** if its vertices can be split into two sets with every edge between the sets; equivalently, if it can be 2-coloured. Test it by BFS or DFS colouring each component: give the start colour 0, each neighbour the opposite colour, and report failure if an edge joins two vertices of the same colour. A graph is bipartite **if and only if it has no odd cycle**: an odd cycle cannot be 2-coloured (colours alternate around the cycle and an odd length returns to the start with the wrong colour), and conversely, if BFS colouring fails on an edge $(u,v)$ with $u$ and $v$ at the same BFS depth parity, the two BFS-tree paths to their lowest common ancestor plus the edge form an odd cycle. "Possible bipartition" (split people into two groups so that no pair of people who dislike each other is together) is exactly this test.
+
+### Clone a graph with cycles
+
+A graph clone must preserve which references point to the same vertex. Memoize by the identity of the original node, not by its label, because two nodes may have the same label. Record a vertex's clone before exploring its neighbors. That lets an edge back to a visited vertex reuse the clone instead of starting another traversal. Preserve neighbor order and repeated edges if they are part of the interface. In this example, a node can also have an edge to itself.
+
+```python
+class GraphVertex:
+    def __init__(self, value):
+        self.value = value
+        self.neighbors = []
+
+def clone_component(root):
+    if root is None:
+        return None
+    clones = {id(root): GraphVertex(root.value)}
+    queue = deque([root])
+    while queue:
+        node = queue.popleft()
+        copy_node = clones[id(node)]
+        for neighbor in node.neighbors:
+            key = id(neighbor)
+            if key not in clones:
+                clones[key] = GraphVertex(neighbor.value)
+                queue.append(neighbor)
+            copy_node.neighbors.append(clones[key])
+    return clones[id(root)]
+
+first_node, second_node = GraphVertex(7), GraphVertex(7)
+first_node.neighbors = [second_node, first_node, second_node]
+second_node.neighbors = [first_node]
+copied = clone_component(first_node)
+assert copied is not first_node and copied.neighbors[0] is not second_node
+assert copied.neighbors[0] is copied.neighbors[2]
+assert copied.neighbors[0].neighbors[0] is copied
+assert copied.neighbors[1] is copied
+```
 
 ## Topological sorting
 
@@ -119,9 +388,77 @@ Start with edges from $s$ to $a$ of weight 2, from $s$ to $b$ of weight 3, and f
 
 With nonnegative edge weights, the cost along a path is nondecreasing. To see the consequence, suppose a still-unexplored path could reach $a$ at less than 2. Its first unprocessed vertex would have path cost at most the path's final cost, hence less than 2. Its predecessor has already been processed, so this cheaper prefix would already have supplied a heap entry with priority below 2. The negative edge in the example invalidates precisely that step. The prefix to $b$ is more expensive than the complete improvement to $a$.
 
+### Practice with a free edge and a paid edge
+
+A graph has edges $s\to a$ of cost 1, $s\to b$ of cost 0 and $b\to a$ of cost 0. Ordinary BFS finds a one-edge route to $a$ and can report cost 1, whereas the two-edge route through $b$ costs 0. In 0–1 BFS, relax both edges from $s$. Put $b$ at the front of the deque because its edge costs zero and put $a$ at the back. Expanding $b$ improves $a$ from cost 1 to 0 and puts the improved entry at the front. That is why marking $a$ final when it first enters the deque would be wrong. If you store distances with queued entries, ignore the entry with cost 1 when it eventually reaches the front.
+
+### Dijkstra without a heap
+
+For a dense graph, it can be simpler to find the next vertex by scanning the distance array. Mark the best unvisited vertex final and relax its outgoing edges. Finding the minimum takes $O(V)$ per vertex, and relaxation scans each outgoing edge once, for total time $O(V^2+E)$ and $O(V)$ extra space. The same nonnegative-weight argument used for heap-based Dijkstra applies, because both select a vertex of minimum tentative distance. Stop when every unvisited vertex still has infinite tentative distance.
+
+```python
+def dijkstra_scan(adjacency, source):
+    size = len(adjacency)
+    distances = [float("inf")] * size
+    distances[source] = 0
+    done = [False] * size
+    for _ in range(size):
+        u = min((v for v in range(size) if not done[v]), key=distances.__getitem__)
+        if distances[u] == float("inf"):
+            break
+        done[u] = True
+        for v, weight in adjacency[u]:
+            distances[v] = min(distances[v], distances[u] + weight)
+    return distances
+
+assert dijkstra_scan([[(1, 5), (2, 0)], [], [(1, 2)], []], 0) == [0, 2, 0, float("inf")]
+```
+
 ## State-space search
 
 Many problems are shortest-path problems on a graph of **states** that the problem never mentions. *Open the lock* (four wheels, deadends, minimum turns to reach a target code): states are the $10^4$ codes, edges are single-wheel turns, BFS. *Word ladder*: states are words; generating neighbours by trying all one-letter substitutions and checking a set costs $O(L\cdot26)$ per word, better than comparing against all words; intermediate "wildcard" patterns (`h*t`) group words as an alternative. *Sliding puzzle*: states are board configurations encoded as strings or tuples. *Shortest path to collect all keys*: the state must include which keys have been collected, so it is (cell, bitmask of keys), and BFS runs over $mn\cdot2^k$ states. The general lesson: **the state must contain everything that determines the future**; if two situations with the same position but different keys are merged into one state, the search becomes wrong.
+
+### Practice with a shortest path and a limited resource
+
+A graph has unit-length moves from $s$ to $a$ and $s$ to $b$, and from $b$ to $a$. The direct move from $s$ to $a$ consumes one battery charge. The route through $b$ consumes none. The only exit from $a$ to $t$ consumes one charge, and the traveler starts with one. If the search marks only vertex $a$ as visited, the direct route can prevent it from considering the later arrival through $b$. The direct route cannot reach $t$.
+
+A BFS state is the pair of current vertex and remaining charge. Start from $(s,1)$. The direct move reaches $(a,0)$ and the route through $b$ reaches $(a,1)$. The first state cannot use the exit, while the second reaches $(t,0)$ in three moves. With initial integer budget $B$, there are at most $V(B+1)$ states for a graph of $V$ vertices. Mark states when enqueuing them and stop when the first target state is dequeued, since every move costs one in the shortest-path objective. If edges have different travel times, use a weighted shortest-path algorithm on the same expanded state space.
+
+### Practice with one half-price edge
+
+A directed graph has nonnegative integer travel prices. You can pay half price on at most one edge. To keep half units exact, scale all costs by two. A full-price traversal of an edge of price $w$ then adds $2w$, and a discounted traversal adds $w$. A state is $(v,u)$, where $v$ is the current vertex and $u$ records whether the coupon has already been used. Normal transitions keep $u$ unchanged. A discount transition moves from unused to used. All transition costs are nonnegative, so Dijkstra can stop at the first state that reaches the destination. If the coupon must be used, only destination states with $u=1$ qualify. If the rules round prices, specify how that rounding works before choosing units.
+
+```python
+from fractions import Fraction
+from heapq import heappop, heappush
+
+def cheapest_with_coupon(adjacency, source, target):
+    distance = [[float("inf"), float("inf")] for _ in adjacency]
+    distance[source][0] = 0
+    heap = [(0, source, 0)]
+    while heap:
+        cost, vertex, used = heappop(heap)
+        if cost != distance[vertex][used]:
+            continue
+        if vertex == target:
+            return Fraction(cost, 2)
+        for neighbor, price in adjacency[vertex]:
+            full = cost + 2 * price
+            if full < distance[neighbor][used]:
+                distance[neighbor][used] = full
+                heappush(heap, (full, neighbor, used))
+            if not used:
+                discounted = cost + price
+                if discounted < distance[neighbor][1]:
+                    distance[neighbor][1] = discounted
+                    heappush(heap, (discounted, neighbor, 1))
+    return None
+
+assert cheapest_with_coupon([[(1, 3), (2, 11)], [(2, 4)], []], 0, 2) == 5
+assert cheapest_with_coupon([[(1, 3)], []], 0, 1) == Fraction(3, 2)
+assert cheapest_with_coupon([[], []], 0, 1) is None
+assert cheapest_with_coupon([[]], 0, 0) == 0
+```
 
 ## Euler paths
 

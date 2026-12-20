@@ -1,6 +1,6 @@
 # Language modelling foundations, tokenization, and decoding
 
-Text is discrete, structured, and ambiguous: meaning depends on word order, morphology, context, world knowledge, and pragmatics, and the same sentence can be read several ways. Language modelling, assigning probabilities to sequences of tokens, turned out to be a general route to learning all of these, because predicting the next token well requires modelling whatever determines it. This chapter covers the foundations interviews still probe: classical representations (bag-of-words, TF-IDF), n-gram language models and smoothing, perplexity, tokenization (BPE, WordPiece, unigram, byte-level) worked through by hand, word embeddings, the three Transformer families and their pretraining objectives, and decoding from a trained model (greedy, beam search, sampling with temperature, top-$k$, top-$p$, and constrained decoding). Retrieval is in Chapter 34, post-training in Chapters 35 and 36, evaluation in Chapter 37.
+How much should a language model expect “york” after “new”? A simple approach is to count how often the pair appears. A model that can use more context might make a different prediction after “I live in New” and “We need a new.” Both models assign probabilities to the next token, and those probabilities give us a way to score a whole sequence. This chapter works through what gets counted, how a tokenizer decides what a token is, and how the model's predicted probabilities become a generated answer.
 
 ## Classical text representations
 
@@ -20,13 +20,23 @@ with $N$ documents and $\mathrm{df}(t)$ the number containing term $t$. A word a
 
 ### The Markov approximation
 
-By the chain rule, $p(w_{1:T})=\prod_tp(w_t\mid w_{<t})$ (Chapter 3). An $n$-gram model truncates the history to the previous $n-1$ tokens,
+Let $w_{1:T}=(w_1,\ldots,w_T)$ be a sequence of tokens. The probability of the sequence is the probability of its first token times the conditional probability of each later token given all earlier tokens. To see the product, repeatedly write $p(w_{1:t})=p(w_{1:t-1})p(w_t\mid w_{1:t-1})$ for prefixes with positive probability. If a prefix has zero probability, any sequence extending it has zero probability too.
+
+An $n$-gram model uses only the last $n-1$ tokens of the prefix to predict the next token. A bigram has $n=2$. A trigram has $n=3$. At the start of a document, an implementation can pad the history with designated start tokens. It may add an end token as a prediction target if the model should learn when the document ends.
+
+Write $h$ for the truncated history. In the training corpus, let $c(h,w)$ count occurrences where the next token after $h$ is $w$. Let $c(h)=\sum_w c(h,w)$ count all such predictions. For $c(h)>0$, define observed proportions $q(w)=c(h,w)/c(h)$. The likelihood for any proposed probability vector $p(\cdot\mid h)$ is the product of its probabilities of the observed next tokens. Its negative log-likelihood per occurrence is
 
 $$
-p(w_t\mid w_{<t})\approx p(w_t\mid w_{t-n+1:t-1}),
+-\sum_w q(w)\log p(w\mid h)
+=-\sum_w q(w)\log q(w)
+ +\sum_{w:q(w)>0} q(w)\log\frac{q(w)}{p(w\mid h)}.
 $$
 
-and estimates each conditional by counting: $\hat p(w\mid h)=\frac{c(h,w)}{c(h)}$, the maximum-likelihood estimate. A bigram model predicts each word from the previous one, a trigram from the previous two.
+The first term depends only on the counts. The second is a KL divergence, which is nonnegative and vanishes when $p=q$. This gives the maximum-likelihood rule $\hat p(w\mid h)=c(h,w)/c(h)$. If $c(h)=0$, there is no evidence about the probabilities after that history and the formula is undefined. Smoothing can assign probabilities to those histories too.
+
+**Quick exercise.** In a vocabulary consisting of $\{\mathrm{york},\mathrm{ideas},\mathrm{plan}\}$, the bigram counts after “new” are $8,2,0$. What does the unsmoothed model predict? What changes if we add one to each count?
+
+**Solution.** The original total is $10$, so the probabilities are $0.8,0.2,0$. Adding one gives counts $9,3,1$ and total $13$, so the probabilities are $9/13,3/13,1/13$. The pseudocount gives “plan” one positive count before all three counts are divided by the new total.
 
 ### Sparsity and smoothing
 
@@ -463,7 +473,14 @@ The same quantity reappears twice later in the book. It tells a smoothing method
 
 ## When an autoregressive model is a distribution over finite strings
 
-A model that emits EOS with probability $h_t(x_{<t})$ at step $t$ assigns to the event "the string has length at least $t$" the probability $\prod_{s<t}(1-h_s)$ along each path. The mass on finite strings is one minus the limit of that survival probability. A model is called **tight** when the limit is zero.
+At step $t$, an autoregressive model assigns some probability $h_t(x_{<t})$ to EOS, the token that ends the string. The mass still generating after $T$ steps is a sum over all length-$T$ prefixes with no EOS. To express that sum, define $q_t(a\mid x_{<t})$ as the model's next-token distribution conditioned on choosing a token other than EOS at that prefix. For each non-EOS token $a$, its original probability factors into $[1-h_t(x_{<t})]q_t(a\mid x_{<t})$. Multiplying along each prefix and summing gives
+$$
+\Pr(\text{no EOS in the first }T\text{ steps})
+=\mathbb E_q\!\left[\prod_{t=1}^T(1-h_t(X_{<t}))\right].
+$$
+The expectation draws a prefix one token at a time from the conditional continuation probabilities $q_t$. At a prefix where EOS has probability one, define any continuation rule, because the factor $1-h_t$ already makes that path's weight zero. A model is called **tight** if the mass still generating tends to zero as $T$ grows.
+
+**Practice.** Suppose the first token is A with probability $0.6$ and B with probability $0.4$, and EOS is impossible on that first step. On the second step, its probability is $0.1$ after A and $0.9$ after B. The two survival factors on that step are $0.9$ and $0.1$. The mass still generating is $0.6\cdot0.9+0.4\cdot0.1=0.58$. Neither pathwise factor by itself answers the question.
 
 Take first the simplest case, a hazard that does not depend on the prefix, $h_t=h(t)$. Then the survival probability is $\prod_{s=1}^{T}(1-h(s))$, and since $\log(1-h)\le-h$, it tends to zero whenever $\sum_th(t)=\infty$. Conversely, if $\sum_th(t)<\infty$ and every $h(t)<1$, the product converges to a positive number and mass leaks to infinite strings. Du et al. (2022) prove the general version: if the EOS probability at step $t$ is bounded below by $f(t)$ for every prefix, and $\sum_tf(t)$ diverges, the model is tight. A softmax output layer over a finite vocabulary with bounded logits gives EOS a probability bounded below by a positive constant, so Transformer language models with bounded hidden states are tight; the authors show that recurrent models whose hidden-state norm can grow fast enough need not be.
 
@@ -473,13 +490,15 @@ The laboratory computes three cases over $10^6$ steps. A constant hazard of 0.01
 
 ### The unigram language-model tokenizer, derived
 
-Kudo's unigram tokenizer (2018) treats segmentation as a latent variable. A vocabulary $\mathcal V$ of pieces carries probabilities $\theta_v$, a word or text $s$ is generated by drawing pieces independently until their concatenation is complete, and the likelihood of $s$ sums over all segmentations $z$ that spell it:
+Kudo’s unigram tokenizer treats segmentation as a latent variable. A vocabulary $\mathcal V$ of pieces carries probabilities $\theta_v$. For an observed string $s$, score each segmentation $z$ by the product of its pieces’ probabilities and sum the scores of every segmentation that spells $s$. This is a score for the fixed observed string in the segmentation objective.
 
 $$
 p_\theta(s)=\sum_{z:\thinspace\mathrm{concat}(z)=s}\ \prod_{v\in z}\theta_v.
 $$
 
-The sum is computed by a forward recursion over the segmentation lattice, $\alpha_j=\sum_{i<j:\thinspace s_{i:j}\in\mathcal V}\alpha_i\theta_{s_{i:j}}$ with $\alpha_0=1$ and $p_\theta(s)=\alpha_{|s|}$, the same dynamic programme as for an HMM. Training uses expectation–maximisation. In the E-step a backward recursion $\beta_i$ gives the posterior expected count of each piece occurrence, $\alpha_i\theta_{s_{i:j}}\beta_j/\alpha_{|s|}$. In the M-step the probabilities are set to normalised expected counts. EM never decreases the corpus likelihood. Vocabulary selection alternates EM with pruning: pieces whose removal reduces the likelihood least are dropped until the target size is reached, always keeping single characters so that every string remains representable. Encoding uses the **Viterbi** segmentation, the maximum-probability path through the lattice, and subword regularisation samples segmentations from the posterior instead.
+The piece weights normalize the posterior *over segmentations of a given string* after dividing by $p_\theta(s)$ as defined above. They do not specify when to stop generating strings. For each fixed number of pieces $m$, the products sum to one over every length-$m$ piece sequence. Adding over all piece counts without a length distribution or a stopping probability adds one for every $m$. To use the pieces as a generative model of arbitrary finite strings, specify that extra rule.
+
+The sum is computed by a forward recursion over the segmentation lattice, $\alpha_j=\sum_{i<j:\thinspace s_{i:j}\in\mathcal V}\alpha_i\theta_{s_{i:j}}$ with $\alpha_0=1$ and $p_\theta(s)=\alpha_{|s|}$, the same dynamic programme as for an HMM. Training uses expectation–maximisation. In the E-step a backward recursion $\beta_i$ gives the posterior expected count of each piece occurrence, $\alpha_i\theta_{s_{i:j}}\beta_j/\alpha_{|s|}$. In the M-step the probabilities are set to normalised expected counts. With a fixed vocabulary and exact updates, EM does not decrease the corpus objective. Vocabulary selection also prunes pieces, which changes the model class: pieces whose removal reduces the likelihood least are dropped until the target size is reached, always keeping single characters so that every string remains representable. Encoding uses the **Viterbi** segmentation, the maximum-probability path through the lattice, and subword regularisation samples segmentations from the posterior instead.
 
 The laboratory runs this on the toy corpus of the BPE example, seeded with all substrings of up to four characters. The log-likelihood rises monotonically from $-123.39$ to $-61.26$ over six iterations with pruning to 28 pieces, and the Viterbi segmentations of the unseen words are `low|est` and `new|er`. BPE and unigram differ in kind: BPE is a deterministic greedy compressor defined by its merge list, while unigram defines a probability model whose segmentations can be scored, sampled and marginalised.
 
@@ -895,22 +914,39 @@ print("lowest ->", encode("lowest"), "  newer ->", encode("newer"))
 # A bigram model with add-k and absolute-discount interpolation; perplexity on held-out text.
 text = ("the cat sat on the mat . the dog sat on the log . the cat saw the dog . "
         "a dog sat on a mat . the cat sat on a log . ") * 20
-train, test = text.split()[:-40], text.split()[-40:] + ["the", "cow", "sat", "."]
-V = sorted(set(train) | set(test)); unigram = Counter(train); bigram = Counter(zip(train, train[1:]))
-followers = defaultdict(set); preceders = defaultdict(set)
-for a, b in bigram: followers[a].add(b); preceders[b].add(a)
+train, held_out = text.split()[:-40], text.split()[-40:] + ["the", "cow", "sat", "."]
+unknown = "<unk>"
+vocabulary = set(train) | {unknown}
+V = sorted(vocabulary)
+test = [token if token in vocabulary else unknown for token in held_out]
+bigram = Counter(zip(train, train[1:]))
+outgoing = Counter()
+followers = defaultdict(set)
+preceders = defaultdict(set)
+for (previous, token), frequency in bigram.items():
+    outgoing[previous] += frequency
+    followers[previous].add(token)
+    preceders[token].add(previous)
 n_bigram_types = len(bigram)
-def p_addk(b, a, k=1.0): return (bigram[(a, b)] + k) / (unigram[a] + k * len(V))
-def p_kn(b, a, d=0.75):
-    cont = (len(preceders[b]) + 1e-3) / (n_bigram_types + 1e-3 * len(V))             # continuation probability
-    if unigram[a] == 0: return cont
-    lam = d * len(followers[a]) / unigram[a]
-    return max(bigram[(a, b)] - d, 0) / unigram[a] + lam * cont
-for name, p in [("add-1", p_addk), ("Kneser-Ney", p_kn)]:
-    nll = -np.mean([math.log(p(b, a)) for a, b in zip(test, test[1:])])
+
+def p_addk(token, previous, k=1.0):
+    return (bigram[previous, token] + k) / (outgoing[previous] + k * len(V))
+
+def p_kn(token, previous, discount=0.75):
+    cont = (len(preceders[token]) + 1e-3) / (n_bigram_types + 1e-3 * len(V))
+    total = outgoing[previous]
+    if total == 0:
+        return cont
+    backoff_weight = discount * len(followers[previous]) / total
+    return max(bigram[previous, token] - discount, 0) / total + backoff_weight * cont
+
+assert "cow" not in vocabulary and unknown in test
+assert outgoing[train[-1]] == train.count(train[-1]) - 1
+for name, probability in [("add-1", p_addk), ("Kneser-Ney", p_kn)]:
+    for previous in V:
+        assert math.isclose(sum(probability(token, previous) for token in V), 1.0)
+    nll = -np.mean([math.log(probability(token, previous)) for previous, token in zip(test, test[1:])])
     print(f"{name:10s} held-out perplexity {math.exp(nll):.2f}")
-# With this tiny, repetitive corpus and a 14-word vocabulary, add-one smoothing is competitive; Kneser-Ney's
-# advantage appears with realistic vocabularies, where add-one gives most of the mass to unseen words.
 
 # Greedy versus beam search on a tiny explicit model; length normalization.
 model = {(): {"A": 0.51, "B": 0.49}, ("A",): {"x": 0.5, "y": 0.5}, ("B",): {"z": 0.99, "w": 0.01},

@@ -1,6 +1,6 @@
 # Generative adversarial networks and normalizing flows
 
-This chapter treats two generative families that sample in a single network pass but sit at opposite ends of the likelihood spectrum. A generative adversarial network trains a generator against a discriminator and never evaluates a density; its theory is the theory of divergences estimated by classifiers, and its practice is the art of stabilizing a two-player game. A normalizing flow is an invertible network whose Jacobian determinant is cheap, giving exact likelihoods by the change-of-variables formula; its theory is the theory of triangular maps, and its practice is the design of layers that are both expressive and invertible. Both remain useful: GAN losses for sharp image synthesis, super-resolution, and fast distilled samplers, and flows for exact densities, variational posteriors, and as the conceptual bridge to continuous flows and flow matching (Chapter 24).
+Suppose you want a model that generates new images. One approach is to give it a random input and train another network to judge whether the result could have come from the training set. This is a generative adversarial network, or GAN. Another approach is to start with a distribution whose density you can compute, then learn an invertible transformation that bends it into the shape of the data. This is a normalizing flow. Its inverse lets you score an observed image as well as generate one.
 
 ## Generative adversarial networks
 
@@ -16,19 +16,26 @@ The discriminator is trained as a binary classifier with cross-entropy, labellin
 
 ### The optimal discriminator and the Jensen-Shannon divergence
 
-Assume $p_{\text{data}}$ and $p_g$ have densities with respect to a common base measure and the discriminator ranges over all functions into $[0,1]$. For fixed $G$, write the objective as an integral, $V=\int\big[p_{\text{data}}(x)\log D(x)+p_g(x)\log(1-D(x))\big]dx$, and maximize the integrand pointwise. The function $a\log y+b\log(1-y)$ for $a,b\ge0$ not both zero is maximized at $y=a/(a+b)$ (derivative $a/y-b/(1-y)=0$), so
+Fix the generator. Write $a=p_{\mathrm{data}}(x)$ and $b=p_g(x)$ for the two densities at a particular input $x$, measured against the same underlying measure $\mu$. Use counting measure for discrete outcomes or ordinary volume for continuous ones. We can combine the two expectations in the game into one integral because both are now over $x$. At each $x$ the contribution to that integral is $F(y)=a\log y+b\log(1-y)$, where $y=D(x)$. Allow any measurable discriminator taking values in $[0,1]$, including the endpoints for the theoretical optimum. Then each choice of $y$ can be optimized separately.
+
+When $a,b>0$, set $F'(y)=a/y-b/(1-y)=0$. Multiplying by $y(1-y)$ gives $a(1-y)=by$, so $y=a/(a+b)$. The second derivative $-a/y^2-b/(1-y)^2$ is negative throughout $(0,1)$, so this is the unique maximizer. If only $a$ is positive, $F$ increases up to $y=1$. If only $b$ is positive, it decreases from its maximum at $y=0$. The density ratio formula therefore applies anywhere $a+b>0$. Where both densities vanish the choice of $D(x)$ has no effect.
+
+Set $m=(p_{\mathrm{data}}+p_g)/2$. For two densities $p$ and $q$, the Kullback–Leibler divergence is $\mathrm{KL}(p\Vert q)=\int p(x)\log(p(x)/q(x))\,d\mu$, with zero contribution wherever $p=0$. The Jensen–Shannon divergence between $p_{\mathrm{data}}$ and $p_g$ is the average of their two KL divergences to $m$. Substitution gives
 
 $$
-D^\ast(x)=\frac{p_{\text{data}}(x)}{p_{\text{data}}(x)+p_g(x)}
+\begin{aligned}
+V(D^*,G)
+&= \int p_{\mathrm{data}}\log\frac{p_{\mathrm{data}}}{2m}\,d\mu
+   +\int p_g\log\frac{p_g}{2m}\,d\mu \\
+&= \mathrm{KL}(p_{\mathrm{data}}\Vert m)+\mathrm{KL}(p_g\Vert m)-2\log 2.
+\end{aligned}
 $$
 
-wherever $p_{\text{data}}+p_g>0$; elsewhere the value of $D$ does not affect the objective. Substituting $D^\ast$,
+The last term comes from integrating each density to one. Each KL divergence is nonnegative. For example, on the support of $p$, the inequality $-\log u\ge 1-u$ for $u>0$ gives $\mathrm{KL}(p\Vert m)\ge 1-\int_{p>0}m(x)\,d\mu\ge0$. Equality requires $m=p$ almost everywhere. The generator with the smallest possible objective therefore has $p_g=p_{\mathrm{data}}$, if its model family can represent that distribution. At this optimum the discriminator outputs $1/2$ wherever the shared density is positive and the value of the game is $-\log 4$.
 
-$$
-V(D^\ast,G)=\mathbb{E}_{p_{\text{data}}}\Big[\log\frac{p_{\text{data}}}{p_{\text{data}}+p_g}\Big]+\mathbb{E}_{p_g}\Big[\log\frac{p_g}{p_{\text{data}}+p_g}\Big]=-\log4+2\thinspace \mathrm{JS}(p_{\text{data}}\Vert p_g),
-$$
+**Quick exercise.** Suppose real samples are red with probability $3/4$ and blue with probability $1/4$. The generator reverses those probabilities. What does the optimum discriminator output?
 
-obtained by adding and subtracting $\log2$ in each term to form KL divergences to the mixture $m=\frac12(p_{\text{data}}+p_g)$. Minimizing over $G$ with an optimal discriminator therefore minimizes the Jensen-Shannon divergence, whose minimum is at $p_g=p_{\text{data}}$, where $D^\ast=\frac12$ everywhere and $V=-\log4$. The optimal discriminator is a density-ratio estimator: $\frac{D^\ast}{1-D^\ast}=\frac{p_{\text{data}}}{p_g}$. This is the general principle of "classifier-based density-ratio estimation", which also underlies noise-contrastive estimation and the $f$-GAN family below.
+**Solution.** The red masses add to one, so $D^*(\mathrm{red})=(3/4)/1=3/4$. Likewise $D^*(\mathrm{blue})=1/4$. In the red class, there are three real examples per fake example in expectation when the two sources are sampled equally often. The discriminator's red odds are therefore three to one.
 
 ### Why optimization is hard
 
@@ -50,19 +57,19 @@ $$
 W_1(p,q)=\inf_{\gamma\in\Pi(p,q)}\mathbb{E}_{(x,y)\sim\gamma}\Vert x-y\Vert,
 $$
 
-over couplings $\gamma$ with marginals $p$ and $q$. Unlike JS, it varies smoothly as two disjoint distributions approach each other: two point masses at distance $\delta$ have $W_1=\delta$, while their JS divergence is $\log2$ for every $\delta>0$. Computing it directly is an optimal-transport problem. The Kantorovich-Rubinstein duality gives
+where a coupling $\gamma$ is a joint distribution on source and destination points. Its source marginal must be $p$ and its destination marginal must be $q$. For two point masses, one at 0 and one at $\delta$, there is only one possible coupling. It moves the full unit of mass by $|\delta|$, so $W_1=|\delta|$. At every nonzero $\delta$, the Jensen–Shannon divergence is $\log 2$. The transport distance decreases continuously to zero as the point masses approach each other and has a corner at zero. Computing it directly is an optimal-transport problem. The Kantorovich-Rubinstein duality gives
 
 $$
 W_1(p,q)=\sup_{\Vert f\Vert_L\le1}\ \mathbb{E}_{x\sim p}[f(x)]-\mathbb{E}_{x\sim q}[f(x)],
 $$
 
-a supremum over 1-Lipschitz functions. The WGAN (Arjovsky, Chintala, and Bottou, 2017) trains a critic $f_\phi$ (no sigmoid, real-valued output) to maximize $\mathbb{E}_{\text{data}}[f]-\mathbb{E}_g[f]$, approximating the Kantorovich potential, and the generator to minimize $-\mathbb{E}_z[f(G(z))]$. The Lipschitz constraint is essential: without it, the supremum is infinite. The original paper enforced it crudely by clipping weights to a small box, which limits capacity and causes optimization problems. WGAN-GP (Gulrajani et al., 2017) instead penalizes the critic's gradient norm on random interpolates $\hat x$ between real and fake samples,
+a supremum over 1-Lipschitz functions. The WGAN (Arjovsky, Chintala, and Bottou, 2017) trains a critic $f_\phi$ (no sigmoid, real-valued output) to maximize $\mathbb{E}_{\text{data}}[f]-\mathbb{E}_g[f]$, approximating the Kantorovich potential, and the generator to minimize $-\mathbb{E}_z[f(G(z))]$. The constraint fixes the scale of the critic. Suppose a critic gives an expectation difference of $c>0$. Multiplying its values by a constant $a>0$ gives difference $ac$, so an unconstrained function class containing all such rescalings has no finite optimum. When the two distributions are identical, every integrable critic has difference zero. The original paper enforced it crudely by clipping weights to a small box, which limits capacity and causes optimization problems. WGAN-GP (Gulrajani et al., 2017) instead penalizes the critic's gradient norm on random interpolates $\hat x$ between real and fake samples,
 
 $$
 \lambda\thinspace \mathbb{E}_{\hat x}\big[(\Vert\nabla_{\hat x}f(\hat x)\Vert-1)^2\big],
 $$
 
-motivated by the fact that the optimal critic has unit gradient norm along the transport lines; this is a soft, practical approximation, not an exact enforcement of the constraint, and it requires second-order gradients (`create_graph=True`, Chapter 2). Because the critic estimates a distance that remains informative even when it is near-optimal, it can be trained for several steps per generator step, and its loss correlates with sample quality better than the original GAN loss. The relation to modern flow matching and optimal-transport paths is developed in Chapter 24.
+A differentiable optimal critic can have gradient norm one along segments joining optimally coupled points. The training penalty samples interpolates between real and generated draws, which usually come from independent samples rather than that optimal coupling. It controls the sampled gradient norms. To update the critic using this penalty, differentiate the input gradient with respect to the critic parameters. In PyTorch that requires keeping a differentiable graph for the first gradient (`create_graph=True`). Because the critic estimates a distance that remains informative even when it is near-optimal, it can be trained for several steps per generator step, and its loss correlates with sample quality better than the original GAN loss. The relation to modern flow matching and optimal-transport paths is developed in Chapter 24.
 
 ### Spectral normalization and other regularizers
 
@@ -90,15 +97,20 @@ GANs are rarely used for text: discrete tokens make $G(z)$ non-differentiable, s
 
 ### Change of variables
 
-Let $z\sim p_Z$ be a simple base distribution (standard normal) and $x=f(z)$ an invertible, differentiable map with differentiable inverse. By the change-of-variables formula (Chapter 3),
+Let $z\in\mathbb R^d$ have a known density $p_Z$, such as a standard Gaussian. Define $x=f(z)$, where $f$ is a differentiable bijection with a differentiable inverse. The source and target both have dimension $d$. A density describes probability per unit volume. When $f$ stretches a region, the region's probability stays the same and its density decreases.
+
+To see the factor, let $J_f(z)$ be the $d\times d$ matrix whose entry in row $i$, column $j$ is $\partial f_i(z)/\partial z_j$. Near $z$, a small displacement $u$ maps approximately to $J_f(z)u$. A linear map changes volume by the absolute value of its determinant, so a small volume $dz$ near $z$ maps to a volume $dx=|\det J_f(z)|\,dz$ to first order. The mass of a region and its image agree, giving $p_Z(z)\,dz=p_X(x)\,dx$ in the limit. Thus
 
 $$
-\log p_X(x)=\log p_Z\big(f^{-1}(x)\big)+\log\Big|\det\frac{\partial f^{-1}(x)}{\partial x}\Big|=\log p_Z(z)-\log\Big|\det\frac{\partial f(z)}{\partial z}\Big|.
+\log p_X(x)=\log p_Z(z)-\log|\det J_f(z)|,
+\qquad z=f^{-1}(x).
 $$
 
-A flow composes many such maps, $f=f_K\circ\cdots\circ f_1$, so the log-determinant is the sum of the layers' log-determinants. Training maximizes the exact log-likelihood of the data. Sampling draws $z$ and computes $f(z)$; density evaluation computes $f^{-1}(x)$. A flow keeps the dimension fixed: $z$ has the same dimension as $x$.
+For example, if $z$ is uniform on $(0,1)$ and $x=3z$, the output is uniform on $(0,3)$. The inverse is $z=x/3$, the forward derivative is $3$, and the density at any $x\in(0,3)$ is $1/3$. Its integral over $(0,3)$ is one.
 
-The difficulty is the determinant. For a general $d\times d$ Jacobian it costs $O(d^3)$, and an arbitrary neural network is neither invertible nor equipped with a cheap determinant. Flow architectures are designed so that the Jacobian is triangular (determinant equals the product of the diagonal) or otherwise structured.
+A flow composes $K$ transforms. Write $z_0=z$, $z_j=f_j(z_{j-1})$ for $1\le j\le K$, and $x=z_K$. The chain rule gives the forward Jacobian as the matrix product $J_{f_K}(z_{K-1})\cdots J_{f_1}(z_0)$. A determinant of a product is the product of the determinants, so the log absolute determinant is $\sum_{j=1}^K\log|\det J_{f_j}(z_{j-1})|$. At training time, start at observed $x$, compute the intermediates in reverse, and use that sum to evaluate the data likelihood. At sampling time, draw $z_0$ and apply the maps in forward order.
+
+A dense $d\times d$ Jacobian usually requires $O(d^3)$ arithmetic to factor and evaluate its determinant with standard elimination. A triangular Jacobian has determinant equal to the product of its diagonal entries, so the determinant itself takes only $O(d)$ arithmetic once those entries are known. Structured flow layers give you this shortcut without requiring each output coordinate to depend on just one input coordinate.
 
 ### Elementwise and linear layers
 
@@ -167,13 +179,15 @@ Let $P_0$ put all mass on the point $0$ and $P_\theta$ on the point $\theta$. Fo
 
 ### FID is biased, and the bias depends on sample size
 
-FID fits Gaussians to Inception features of real and generated samples and computes the Fréchet distance
-
+FID fits Gaussian means $\mu_r,\mu_g$ and covariances $\Sigma_r,\Sigma_g$ to features from real and generated samples. In its Gaussian formula, the covariance term uses a symmetric positive semidefinite matrix:
 $$
-\mathrm{FID}=\Vert\mu_r-\mu_g\Vert^2+\mathrm{tr}\big(\Sigma_r+\Sigma_g-2(\Sigma_r\Sigma_g)^{1/2}\big).
+\operatorname{FID}=\|\mu_r-\mu_g\|_2^2+
+\operatorname{tr}\!\left(\Sigma_r+\Sigma_g
+ -2(\Sigma_r^{1/2}\Sigma_g\Sigma_r^{1/2})^{1/2}\right).
 $$
+A positive semidefinite square root keeps the eigenvectors of the matrix and replaces each nonnegative eigenvalue by its square root. In one dimension the covariance matrices are scalars $\sigma_r^2$ and $\sigma_g^2$, so the root in the trace is $\sigma_r\sigma_g$. The covariance term becomes $(\sigma_r-\sigma_g)^2$.
 
-In one dimension the trace term reduces to $(\sigma_r-\sigma_g)^2$. With estimated means and covariances, FID is biased upward: two independent samples from the *same* distribution give a positive FID that shrinks roughly like $1/N$ as the sample size grows, with a constant that increases with feature dimension. The executable check shows this in eight dimensions: the FID between two samples of 500 points from one Gaussian is clearly positive and falls by about a factor of ten when the sample size grows to 5,000. With 2,048-dimensional Inception features, comparisons made at different sample sizes are not comparable, and differences of a few points can be within the bias and sampling variation (Chong and Forsyth, 2020). Reporting the sample size, using the same size for all models, and estimating variability over several draws are therefore part of a valid FID comparison. FID also inherits Inception's feature space, so it measures similarity of ImageNet-relevant features, not perceptual quality in general.
+Even if both feature distributions are identical, empirical FID can be positive because the two sample means and covariances fluctuate. For example, if the common variance is $s^2$ in one dimension and both independent samples have size $N$, the mean-difference term alone has expectation $2s^2/N$. That follows by adding the two sample-mean variances. It does not predict the error of any single score. For different models the finite-sample bias can differ, so a fixed sample size makes the comparison easier to interpret but does not remove the bias. Use a fixed feature extractor and preprocessing, and report sample sizes and variation across draws. [Chong and Forsyth on FID bias](https://openaccess.thecvf.com/content_CVPR_2020/html/Chong_Effectively_Unbiased_FID_and_Inception_Score_and_Where_to_Find_CVPR_2020_paper.html).
 
 ### Coupling layers have cheap exact log-determinants
 
@@ -189,13 +203,19 @@ The networks $s$ and $t$ can be arbitrarily complex because they never need to b
 
 ### From a density to bits per dimension
 
-Image flows are trained on continuous data obtained by dequantization: 8-bit pixel values $k\in\lbrace0,\ldots,255\rbrace$ become $x=(k+u)/256$ with $u$ uniform on $[0,1)$. A density $p(x)$ on $[0,1)^D$ then gives a discrete probability $P(k)=\int_{[0,1)^D}p((k+u)/256)\thinspace256^{-D}\thinspace du$, and Jensen's inequality shows that the training objective $\mathbb E_u[\log p(x)]-D\log256$ is a lower bound on $\log P(k)$. Bits per dimension is
-
+For an 8-bit image, each discrete coordinate $k_i$ takes an integer value from 0 to 255. Add a uniform offset $u_i\in[0,1)$, then divide by 256 to produce a continuous coordinate. With $D$ coordinates, the discrete probability assigned by a continuous density $p$ is the integral over the bin for $k$. The substitution $x=(k+u)/256$ scales volume by $256^{-D}$:
 $$
-\mathrm{bpd}=\frac{-\big(\mathbb E_u[\log p(x)]-D\log256\big)}{D\ln2}.
+P(k)=256^{-D}\int_{[0,1)^D}p((k+u)/256)\,du.
 $$
+Since the integration domain for $u$ has volume one, that integral is a uniform expectation. Applying concavity of the logarithm gives
+$$
+\log P(k)\ge \mathbb E_u[\log p((k+u)/256)]-D\log256.
+$$
+Multiplying by $-1/(D\ln 2)$ reverses the inequality and converts nats per image to bits per coordinate. Consequently uniform dequantization gives an upper bound on the discrete bits per dimension. For a $32\times32\times3$ image, $D=3{,}072$. If its expected continuous log-density is $5{,}000$ nats, the bound is $(3{,}072\ln256-5{,}000)/(3{,}072\ln 2)\approx5.65$ bits per dimension. A single random offset produces a Monte Carlo estimate of the bound for that image.
 
-Forgetting the $D\log256$ term, or reporting a density on rescaled data as a discrete likelihood, produces values that look several bits better than they are. For a $32\times32\times3$ image ($D=3{,}072$), a continuous log-density of $+5{,}000$ nats on $[0,1)^D$ corresponds to $(17{,}034-5{,}000)/(3{,}072\ln2)\approx5.65$ bits per dimension, far from the 3 to 3.5 bits per dimension of good CIFAR-10 models. Variational dequantization, which learns the distribution of $u$, tightens the lower bound and is one reason later flows improved reported likelihoods.
+**Practice.** A model gives constant density one throughout the unit interval. What discrete distribution and bits per dimension does it induce after 8-bit dequantization?
+
+**Solution.** Each of the 256 bins has width $1/256$ and density one. Its probability is $1/256$ and its negative log-probability is exactly 8 bits. The dequantization bound is tight because the density is constant throughout each bin. With a variable density, the gap comes from the difference between the log of the bin’s average density and the average of its log.
 
 ### High likelihood is not the same as typical
 
@@ -429,7 +449,7 @@ $$
 T'(0)=\frac{1/\sqrt{2\pi}}{e^{-2m^2}/(0.5\sqrt{2\pi})}=\tfrac12e^{2m^2}.
 $$
 
-The Lipschitz constant needed grows like $e^{2m^2}$ with the separation: 3.7 for modes 2 apart, 45 for 3 apart and 1,490 for 4 apart, as the laboratory confirms. In higher dimensions the same argument runs through Gaussian isoperimetry: the preimage of the low-density gap must be a set that separates the base Gaussian into two parts of probability $\frac12$ while carrying only the gap's small mass, and the thinnest such set is a slab around a hyperplane, whose width is proportional to that mass; the map must stretch that width into the full gap. Large Lipschitz constants mean large weights or many layers and badly conditioned Jacobians, and a finite-capacity flow leaves a visible bridge of probability between the modes. Mixture base distributions, discrete latents, surjective or stochastic layers, or noise-augmented training (below) avoid the obstruction.
+The slope at the midpoint alone gives a lower bound on the map’s Lipschitz constant, because any global constant must bound its local derivative. For separations $2m$ of 2, 3 and 4, the midpoint slopes are about 3.7, 45 and 1,490. In higher dimensions the same argument runs through Gaussian isoperimetry: the preimage of the low-density gap must be a set that separates the base Gaussian into two parts of probability $\frac12$ while carrying only the gap's small mass, and the thinnest such set is a slab around a hyperplane, whose width is proportional to that mass; the map must stretch that width into the full gap. Large Lipschitz constants mean large weights or many layers and badly conditioned Jacobians, and a finite-capacity flow leaves a visible bridge of probability between the modes. Mixture base distributions, discrete latents, surjective or stochastic layers, or noise-augmented training (below) avoid the obstruction.
 
 **Rational-quadratic spline flows.** Affine couplings transform each coordinate by an affine function, which is a weak elementwise transform. Neural spline flows (Durkan et al., 2019) use a monotone rational-quadratic spline whose knots are output by the conditioner. On $[-B,B]$ with $K$ bins of widths $w_k$ and heights $h_k$, knots $(x_k,y_k)$, positive knot derivatives $\delta_k$ and bin slopes $s_k=h_k/w_k$, the map in bin $k$ is, with $\xi=(x-x_k)/w_k\in[0,1]$,
 
@@ -605,6 +625,48 @@ with torch.no_grad():
 print("integral of density over the grid:", mass.item())
 ```
 
+### A round-trip check with alternating masks
+
+Each coupling layer conditions on the coordinates it leaves unchanged. This check uses eight coordinates and alternates the fixed half, so every coordinate is transformed once. To invert the pair, reverse the layer order and subtract the log-scale accumulated by each layer. The full Jacobian check also verifies the sign of the log-determinant used in the likelihood.
+
+```python
+import torch
+
+def masked_affine(x, fixed, inverse=False):
+    unchanged = x[..., fixed]
+    log_scale = 0.1 * torch.tanh(unchanged)
+    shift = 0.2 * unchanged
+    y = x.clone()
+    if inverse:
+        y[..., ~fixed] = (x[..., ~fixed] - shift) * torch.exp(-log_scale)
+        return y, -log_scale.sum(dim=-1)
+    y[..., ~fixed] = x[..., ~fixed] * torch.exp(log_scale) + shift
+    return y, log_scale.sum(dim=-1)
+
+
+fixed = torch.arange(8) % 2 == 0
+point = torch.linspace(-1, 1, 8, dtype=torch.float64)
+middle, forward_first = masked_affine(point, fixed)
+end, forward_second = masked_affine(middle, ~fixed)
+reverse_middle, inverse_second = masked_affine(end, ~fixed, inverse=True)
+restored, inverse_first = masked_affine(reverse_middle, fixed, inverse=True)
+torch.testing.assert_close(restored, point, atol=1e-12, rtol=0)
+forward_logdet = forward_first + forward_second
+torch.testing.assert_close(forward_logdet + inverse_first + inverse_second,
+                           torch.zeros_like(forward_logdet), atol=1e-12, rtol=0)
+
+def composed(x):
+    first, _ = masked_affine(x, fixed)
+    last, _ = masked_affine(first, ~fixed)
+    return last
+
+
+jacobian = torch.autograd.functional.jacobian(composed, point)
+sign, full_logdet = torch.linalg.slogdet(jacobian)
+assert sign.item() == 1
+torch.testing.assert_close(forward_logdet, full_logdet, atol=1e-12, rtol=0)
+```
+
 ## Interview questions with model answers
 
 **"Derive the optimal discriminator and what the generator then minimizes."** Pointwise maximization of $p_{\text{data}}\log D+p_g\log(1-D)$ gives $D^\ast=p_{\text{data}}/(p_{\text{data}}+p_g)$; substituting yields $2\thinspace \mathrm{JS}(p_{\text{data}}\Vert p_g)-\log4$.
@@ -629,7 +691,7 @@ These questions follow the conventions of Chapter 1's question section. GAN ques
 
 **Q2 (math). "Why does simultaneous gradient descent fail on the game $\min_x\max_yxy$?"** The unique equilibrium is $(0,0)$. Simultaneous updates are $x\leftarrow x-\eta y$ and $y\leftarrow y+\eta x$, a linear map with matrix $\begin{pmatrix}1&-\eta\\\eta&1\end{pmatrix}$, whose eigenvalues $1\pm i\eta$ have modulus $\sqrt{1+\eta^2}>1$. The iterates spiral outward and diverge for every step size; alternating updates cycle without converging. The vector field of a game is not the gradient of any function, so its rotational component makes gradient methods orbit equilibria. Remedies studied for GANs include optimistic or extragradient methods, which take a look-ahead step and correct, consensus optimization, which adds a penalty on the norm of the vector field, and the practical regularizers of Q3, which damp the discriminator. This bilinear example is the standard explanation of oscillation in GAN training.
 
-**Q3 (depth). "Compare weight clipping, gradient penalty, spectral normalization, and R1 regularization."** WGAN requires the critic to be 1-Lipschitz. Weight clipping enforces this crudely and pushes weights to the clipping bounds, which reduces capacity and can cause vanishing or exploding gradients. WGAN-GP penalizes $(\Vert\nabla_{\hat x}D(\hat x)\Vert-1)^2$ at random interpolates between real and generated points, since the optimal critic has gradient norm one on lines between coupled samples; it works well but needs an extra backward pass. Spectral normalization divides each weight matrix by its largest singular value, estimated by one power-iteration step per update, which bounds the network's Lipschitz constant by the product of layers' constants (Chapter 1, Q12) and is cheap. R1 regularization penalizes $\Vert\nabla_xD(x)\Vert^2$ on real data only; Mescheder et al. (2018) showed it gives local convergence for non-saturating GANs, and it is used in StyleGAN. The common thread is controlling how sharply the discriminator can change, which keeps the generator's gradients informative.
+**Q3 (depth). "Compare weight clipping, gradient penalty, spectral normalization, and R1 regularization."** WGAN requires the critic to be 1-Lipschitz. Weight clipping enforces this crudely and pushes weights to the clipping bounds, which reduces capacity and can cause vanishing or exploding gradients. WGAN-GP penalizes $(\Vert\nabla_{\hat x}D(\hat x)\Vert-1)^2$ at random interpolates between real and generated points, since the optimal critic has gradient norm one on lines between coupled samples; it works well but needs an extra backward pass. Spectral normalization divides each weight matrix by its largest singular value, estimated by one power-iteration step per update, which is cheap and helps control layer norms. A product of exact layer bounds certifies a sequential network; a finite power-iteration estimate may underestimate the spectral norm and need not certify the constraint. R1 regularization penalizes $\Vert\nabla_xD(x)\Vert^2$ on real data only; Mescheder et al. (2018) showed it gives local convergence for non-saturating GANs, and it is used in StyleGAN. The common thread is controlling how sharply the discriminator can change, which keeps the generator's gradients informative.
 
 **Q4 (math). "Derive the log-determinant of an affine coupling layer."** An affine coupling layer splits $x=(x_a,x_b)$ and outputs $y_a=x_a$, $y_b=x_b\odot\exp(s(x_a))+t(x_a)$, where $s$ and $t$ are arbitrary networks. The Jacobian $\partial y/\partial x$ is block lower triangular, $\begin{pmatrix}I&0\\\partial y_b/\partial x_a&\mathrm{diag}(\exp(s(x_a)))\end{pmatrix}$, so its determinant is the product of the diagonal entries and $\log\vert\det\vert=\sum_js_j(x_a)$, computable in linear time regardless of how complex $s$ and $t$ are. The inverse is equally cheap: $x_a=y_a$, $x_b=(y_b-t(y_a))\odot\exp(-s(y_a))$. These two properties, tractable determinant and tractable inverse, are why coupling layers (RealNVP, Glow) allow exact likelihood training and fast sampling. Alternating which half is transformed, or permuting dimensions between layers, ensures every dimension is eventually transformed.
 

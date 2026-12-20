@@ -1,16 +1,20 @@
 # ML coding, numerical and debugging rounds, AI-assisted coding, and take-home work
 
-Research-engineer and ML-engineer loops add coding rounds that are neither algorithm puzzles nor general software: implement a model component in NumPy or PyTorch, make a computation numerically safe, find the bugs in a training script, or, increasingly, solve a multi-file task with an AI assistant in the editor. Take-home projects and paid work trials, common at AI start-ups, extend the same skills over hours or days. Candidate reports for OpenAI describe a 60-minute ML coding round that was "always NumPy plus numerical stability", with tasks such as a fully vectorised 1-nearest-neighbour classifier without loops, a KL divergence for continuous distributions, and debugging a training script with subtle bugs. Google DeepMind and Anthropic research-engineering reports mention implementing Transformer components and training loops. Meta has introduced an AI-assisted coding round, reported since late 2025, that replaces one of the two onsite coding rounds for some engineering roles.
+A nearest-neighbour classifier can pass its small tests and still choose the wrong neighbour when the same points are moved far from the origin. A training script can reach the expected accuracy while minimising the wrong loss. Both are useful interview exercises because they ask how you would verify a result that looks plausible.
 
-Chapters 60, 148–150 implement models from scratch at length. This chapter concentrates on what these rounds test: vectorisation, numerical safety, verification by gradient checks and reference implementations, systematic debugging, and the judgement required when an AI assistant writes part of the code. Every block runs in order in one namespace and every number in the text was printed by it.
+Start with a reference you trust, such as a direct calculation on three points or the same layer with known weights. Then choose a case that separates the correct behaviour from a specific failure. This chapter uses that approach for distances, masks, loss functions, gradients and training loops. A take-home or a multi-file coding round gives you more room to apply the same checks to real code.
 
 ## Vectorisation and the distance identity
 
-"Implement $k$-nearest neighbours without Python loops" tests whether the candidate knows the identity
+A nearest-neighbour classifier finds training points close to a new point and predicts from their labels. Let $a$ and $b$ be two vectors with $d$ coordinates. The squared Euclidean distance is the sum of the $d$ squared coordinate differences. Expanding one square gives $(a_i-b_i)^2=a_i^2+b_i^2-2a_i b_i$. Summing gives
+
 $$
-\lVert a-b\rVert^2=\lVert a\rVert^2+\lVert b\rVert^2-2a^\top b ,
+\lVert a-b\rVert^2=\lVert a\rVert^2+\lVert b\rVert^2-2a^\top b .
 $$
-which turns all $nm$ squared distances between $n$ test and $m$ training points into one matrix product of cost $O(nmd)$, dominated by a BLAS call, plus two vectors of squared norms broadcast against each other. Three follow-ups come next. *Selection*: the $k$ smallest distances per row are found with `argpartition` in $O(m)$ per row instead of sorting in $O(m\log m)$. *Memory*: the $n\times m$ matrix may not fit; process test points in blocks. *Numerics*: the identity subtracts large nearly equal numbers when points are far from the origin and close to each other, and in single precision this **catastrophic cancellation** can produce errors larger than the distances themselves, even negative squared distances. Clipping at zero hides the sign error but not the loss of precision; centring the data first (subtracting the mean, which does not change distances) removes most of the problem. The same issue appears on GPUs, where matrix products often run in reduced precision (TF32 when it is enabled, or bfloat16 under mixed precision): a nearest-neighbour search or a contrastive loss that relies on this identity should compute the final distances, or at least the candidates' distances, in float32 or float64.
+
+Put $n$ query vectors in the rows of a matrix $A$ and $m$ training vectors in the rows of $B$. The entry $(i,j)$ of $AB^\top$ is the dot product between query $i$ and training point $j$. Add the squared norm of query $i$ to its entire row, the squared norm of training point $j$ to its entire column, and subtract twice the dot-product matrix. The work is $O(nmd)$. A matrix-multiplication library can share that work efficiently across vector units. Blocking the query rows reduces the size of the temporary distance matrix. For a fixed row, selection can find the smallest $k$ entries without sorting all $m$.
+
+These algebraically equal formulas behave differently in finite precision. For two nearby points far from the origin, the three terms of the expanded form may be large while their sum is small. Rounding then changes the answer by more than the distance itself. Applying a lower bound of zero removes negative outputs from the squared-distance array, but cannot recover the missing differences. A common shift of both query and training vectors leaves all true differences unchanged. Choose the shift before forming squared norms. Computing coordinate differences directly in a higher precision is a useful reference. For exact neighbour selection, recomputing only the retrieved shortlist cannot recover a true neighbour that the first calculation left out.
 
 ## Stable softmax, cross-entropy and KL divergence
 
@@ -52,18 +56,57 @@ print(f"float32 relative error of off-diagonal distances: identity {np.abs(ident
 
 # Part 2: stable log-sum-exp, softmax, cross-entropy from logits, and log-sigmoid.
 def logsumexp(z, axis=-1):
-    m = z.max(axis=axis, keepdims=True)
-    return (m + np.log(np.exp(z - m).sum(axis=axis, keepdims=True))).squeeze(axis)
+    return np.logaddexp.reduce(np.asarray(z, dtype=float), axis=axis)
 
 def softmax(z, axis=-1):
-    e = np.exp(z - z.max(axis=axis, keepdims=True))
-    return e / e.sum(axis=axis, keepdims=True)
+    z = np.asarray(z, dtype=float)
+    if np.isnan(z).any() or np.isposinf(z).any():
+        raise ValueError("use finite logits or -inf masks")
+    maximum = z.max(axis=axis, keepdims=True)
+    if np.isneginf(maximum).any():
+        raise ValueError("a softmax slice has no unmasked logits")
+    weights = np.exp(z - maximum)
+    return weights / weights.sum(axis=axis, keepdims=True)
 
-def cross_entropy_from_logits(z, y):
-    """Mean negative log probability for a batch of finite logits."""
+def cross_entropy_from_logits(z, y, ignore_index=None):
+    """Mean negative log probability over the active rows."""
+    z, y = np.asarray(z, dtype=float), np.asarray(y)
+    if z.ndim != 2 or min(z.shape) == 0 or y.shape != (z.shape[0],):
+        raise ValueError("expected a nonempty batch and one class ID per row")
+    if not np.issubdtype(y.dtype, np.integer):
+        raise ValueError("class IDs must be integers")
+    if ignore_index is not None:
+        active = y != ignore_index
+        z, y = z[active], y[active]
+    if len(y) == 0:
+        raise ValueError("the mean loss needs at least one active row")
+    if (y < 0).any() or (y >= z.shape[1]).any():
+        raise ValueError("active class IDs must be in 0..number_of_classes-1")
+    if not np.isfinite(z).all():
+        raise ValueError("this loss expects finite logits")
     shifted = z - z.max(axis=1, keepdims=True)
     log_normalizer = np.log(np.exp(shifted).sum(axis=1))
     return np.mean(log_normalizer - shifted[np.arange(len(y)), y])
+
+no_mass = np.array([[-np.inf, -np.inf]])
+assert np.isneginf(logsumexp(no_mass)[0])
+assert np.array_equal(softmax(np.array([[0.0, -np.inf]])), [[1.0, 0.0]])
+for check, args in (
+    (softmax, (no_mass,)),
+    (cross_entropy_from_logits, (np.zeros((1, 2)), [-1])),
+    (cross_entropy_from_logits, (np.zeros((1, 2)), [2])),
+    (cross_entropy_from_logits, (np.zeros((0, 2)), np.array([], dtype=int))),
+    (cross_entropy_from_logits, (np.zeros((1, 2)), [-100], -100)),
+):
+    try:
+        check(*args)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("expected an invalid numerical input")
+
+logged = cross_entropy_from_logits([[0, 0], [1, 4], [2, 2]], [0, -100, 1], -100)
+assert np.isclose(logged, np.log(2))
 
 def log_sigmoid(x):
     return -np.logaddexp(0.0, -x)                 # log(1/(1+e^{-x})) without overflow for either sign
@@ -107,13 +150,42 @@ assert kl_discrete([0.5, 0.5, 0], [0.25, 0.25, 0.5]) == np.log(2) and kl_discret
 
 The printed results show each trap. For five float32 points about $10^3$ from the origin and $10^{-2}$ apart, the distance identity has a relative error of about $1.4\times10^3$ in the off-diagonal distances, so its nearest neighbours are meaningless; after centring, the error is $1.0\times10^{-7}$. The naive softmax of logits $(1000,999,-1000)$ returns NaN, and the naive cross-entropy for the third class is infinite, while the stable computations give $(0.731,0.269,0.000)$ and a finite loss of 2000.3. The naive log-sigmoid at $-800$ is $-\infty$, the stable one $-800.0$. For $\mathrm{KL}(\mathcal N(0.5,1.2^2)\Vert\mathcal N(0,1))$, the closed form and quadrature agree at 0.16268, and the Monte Carlo estimate from 200,000 samples is 0.16174 with standard error 0.00151, within one standard error.
 
+### What should an all-masked row return?
+
+A mask often represents a forbidden class with a logit of $-\infty$. Its exponential is zero. If all classes are masked, the log of their total unnormalized mass is $\log0=-\infty$, which is a valid log-sum-exp result. Softmax would have to divide zero by zero, so this generic helper reports an invalid row. An attention kernel may instead define an all-masked query's output as zero, provided it implements that convention explicitly and tests the resulting gradients. For cross-entropy, check class IDs before using them as array indices. A negative ID in NumPy can select a class counting backward from the last column.
+
+### Recover the correct neighbour when distances round to a tie
+
+**Interview prompt.** The query is $10{,}000$. Two training points, in index order, are $10{,}002$ and $10{,}001$. Use float32. If the dot-product identity returns a tie, can you recover the right nearest neighbour by recalculating the distance to the chosen point?
+
+**Worked answer.** The direct differences are $-2$ and $-1$, so the correct squared distances are 4 and 1. In the expanded formula the individual terms are of order $10^8$. At $10^8$, adjacent float32 values differ by 8. The rounding of intermediate terms can erase both residuals. Here the identity returns zero for both points. If ties go to the first point, a shortlist of length one retains the point at distance 4. Checking that point again will reveal its distance but will give no information about the point excluded earlier. Subtract the query from the whole set before forming norms, or compute coordinate differences directly in blocks before selecting.
+
+```python
+query = np.array([[10_000]], dtype=np.float32)
+candidates = np.array([[10_002], [10_001]], dtype=np.float32)
+unstable = pairwise_sq_dists(query, candidates)[0]
+stable = pairwise_sq_dists(query - query, candidates - query)[0]
+assert unstable.tolist() == [0, 0] and int(unstable.argmin()) == 0
+assert stable.tolist() == [4, 1] and int(stable.argmin()) == 1
+```
+
+For a padded batch, define the loss denominator before averaging. A label such as $-100$ may mark a row to skip. Filter those rows before indexing target classes. If two active rows each have loss $\log 2$ and one row is padding, the mean is $(\log 2+\log 2)/2=\log 2$. With no active rows, this helper raises an error because the requested mean is undefined. A training loop can instead skip the update and record zero active examples. When summing losses across devices, reduce both the loss sum and the active count before dividing.
+
 ## Attention from scratch, checked against a reference
 
-"Implement multi-head self-attention" is the most common model-component task. The points examined are shapes (split $d$ into heads of size $d/H$ and transpose so heads become a batch dimension), the scaling by $\sqrt{d/H}$ (Chapter 16 explains why), the causal mask applied as $-\infty$ *before* the softmax (masking after it leaves rows that do not sum to one), and the output projection. The strongest way to show correctness in an interview is a test against an independent reference and a property test: here, agreement with `torch.nn.MultiheadAttention` given the same weights, and causality, checked by changing the last token and verifying that earlier outputs do not move.
+Start with one sequence containing $T$ tokens and an input matrix with $T$ rows and $d$ columns. A learned linear projection produces a query, key and value vector for each token. A query describes what a token is looking for, a key describes what another token offers, and a value is the vector mixed into the output. With $H$ heads and $d$ divisible by $H$, split each projected row into $H$ pieces of length $h=d/H$. Group the pieces by head so that a query or key array has shape $(H,T,h)$.
+
+Within a head, each query makes one dot product with each key, producing a $T$ by $T$ score matrix. If the coordinatewise products have mean zero, variance one and are uncorrelated, their sum has variance $h$. Dividing by $\sqrt h$ leaves variance one under those assumptions. In a causal sequence, a query at token $i$ may use keys at positions $j\le i$. Place $-\infty$ in all other score entries **before** computing each row's softmax so their exponential mass is zero. Multiply those weights by the head's value matrix. This leaves $T$ outputs of length $h$ per head. Concatenate along each row to recover width $d$, then apply the output projection.
+
+The laboratory uses the same weights in the implementation and PyTorch's reference layer. It also checks a property that depends on the mask: changing the final input token may change its own output, while all earlier outputs should be identical to numerical precision.
 
 ## Manual backpropagation and gradient checking
 
-Deriving and coding the backward pass of a small network tests understanding of the chain rule in matrix form (Chapter 2). For softmax cross-entropy the gradient with respect to the logits is $(p-\mathrm{onehot}(y))/n$ for a mean over $n$ examples; through a linear layer $z=hW+b$, $\nabla_W=h^\top\nabla_z$, $\nabla_b=\sum_i\nabla_{z_i}$ and $\nabla_h=\nabla_zW^\top$; through ReLU, the gradient is masked by $h_{\mathrm{pre}}>0$. The check is the central difference $(L(\theta+\epsilon e_i)-L(\theta-\epsilon e_i))/(2\epsilon)$, whose error is $O(\epsilon^2)$, compared with the analytic gradient by a *relative* difference; with double precision and $\epsilon=10^{-5}$, correct gradients agree to about $10^{-8}$ or better, while a wrong gradient typically disagrees at order one. Two cautions: use double precision for the check, and avoid points where a ReLU input is within $\epsilon$ of zero, where the function is not differentiable.
+For one training example, let $z_j$ be the logit for class $j$ and let $y$ be the correct class. Its loss is $\log\sum_j e^{z_j}-z_y$. Differentiating the first term with respect to $z_j$ gives $e^{z_j}/\sum_\ell e^{z_\ell}$, the softmax probability $p_j$. The second term contributes $-1$ only when $j=y$. A batch mean over $n$ examples adds the factor $1/n$ to each row's gradient.
+
+For a linear layer, write the batch output as $Z=HW+b$, with $H$ containing one row per example and the bias $b$ added to each row. Let $G$ have entries $G_{ij}=\partial L/\partial Z_{ij}$. The scalar $W_{kj}$ affects output $Z_{ij}$ by a factor $H_{ik}$ for every example $i$. Summing gives $\partial L/\partial W_{kj}=\sum_i H_{ik}G_{ij}$, which forms the matrix $H^\top G$. Since each bias contributes once per row, its gradient is the sum of the rows of $G$. Similarly, changing $H_{ik}$ changes output $j$ by $W_{kj}$, giving $\nabla_H=GW^\top$. A preceding ReLU passes that gradient where its input was positive and sets it to zero where its input was negative.
+
+To check one parameter, perturb that coordinate by $+\epsilon$ and $-\epsilon$, evaluate the two losses, and divide their difference by $2\epsilon$. For a smooth loss the second-order terms of the two expansions cancel, so the approximation error is proportional to $\epsilon^2$ for small steps in exact arithmetic. In floating point, very small steps can lose the numerator to rounding. Use double precision, compare absolute as well as relative error near zero, and keep the two test points on the same side of each ReLU kink.
 
 ```python
 import torch
@@ -279,9 +351,9 @@ The two most instructive rows are those with *no* accuracy change. The double so
 
 ## The AI-assisted coding round
 
-Meta introduced an onsite coding round in which the candidate works in a CoderPad environment with an AI assistant, reported from late 2025 for some software and ML engineering roles; reports describe a 60-minute multi-file project with existing code, tests and sometimes data, in which the candidate extends functionality or fixes failures, and the assistant can be asked questions and to propose code. Reports differ on which models are offered and on how widely the round is used, and none of this is published by Meta, so confirm the format with the recruiter. Other companies, including OpenAI and Anthropic, state that AI use depends on the assessment's instructions; in some rounds it is allowed, in many it is not.
+Check the instructions for the assessment in front of you. OpenAI describes several assessment formats and says permitted tools vary by interview. Anthropic says to complete live interviews and take-home assessments independently unless it explicitly permits assistance. Reports about particular editor setups can help you choose a practice format. The recruiter or written assessment instructions determine what you can use on the day. [OpenAI interview guide](https://openai.com/interview-guide/) · [Anthropic candidate guidance](https://www.anthropic.com/candidate-ai-guidance)
 
-What is reported to be evaluated, and what follows from first principles about such a round, is the same: understanding of the problem and the code, the quality of decisions, and verification, not the amount of code produced. A working method:
+In a round that permits an assistant, give the interviewer enough evidence to evaluate your reasoning. Explain the problem in your own words, make implementation choices explicit, and test the result.
 
 1. **Read before prompting.** Spend the first minutes reading the task, the existing code and the tests, and state the plan aloud. An interviewer cannot assess a candidate who delegates understanding to the assistant.
 2. **Delegate bounded, checkable pieces.** Ask for a specific function with a stated signature, a test case, or an explanation of an unfamiliar API; avoid "solve the task".
@@ -311,11 +383,11 @@ AI start-ups and some laboratories use take-home projects or paid work trials in
 
 **Exercise 163.2.** Show that adding a constant $c$ to all logits leaves softmax unchanged, and explain why subtracting the maximum is the best choice of $c$.
 
-*Solution.* $e^{z_i+c}/\sum_je^{z_j+c}=e^ce^{z_i}/(e^c\sum_je^{z_j})$. With $c=-\max_jz_j$, all exponents are at most zero, so nothing overflows, and the largest term is exactly $e^0=1$, so the denominator is at least one and never underflows to zero; any larger shift risks overflow, and any smaller one risks the whole sum underflowing.
+*Solution.* $e^{z_i+c}/\sum_je^{z_j+c}=e^ce^{z_i}/(e^c\sum_je^{z_j})$. With $c=-\max_jz_j$, all exponents are at most zero, so nothing overflows, and the largest term is exactly $e^0=1$, so the denominator is at least one and never underflows to zero. Nearby shifts may also work. The maximum is a simple choice that gives both guarantees for any finite logits.
 
 **Exercise 163.3.** In the debugging laboratory, why does the missing `zero_grad` destroy training rather than merely slowing it?
 
-*Solution.* Without zeroing, the gradient used at step $t$ is the sum of all gradients since the start, so its magnitude grows roughly linearly with $t$, and with momentum the update grows further. The effective learning rate therefore increases without bound, the parameters are thrown far from any minimum, and the model ends near chance (0.107 here, with ten classes). Gradient accumulation is legitimate only when done deliberately over a fixed number of micro-batches followed by a zeroing step (Chapter 40).
+*Solution.* Without zeroing, the gradient used at step $t$ is the sum of all gradients since the start, so stale gradients from earlier parameter values keep affecting the update. If those gradients point in a similar direction, the sum can grow quickly. Its norm need not grow on every step, since the terms can also cancel. In this example the model ended near chance (0.107 for ten classes). Gradient accumulation is legitimate only when done deliberately over a fixed number of micro-batches followed by a zeroing step (Chapter 40).
 
 ## Fundamentals and follow-up
 

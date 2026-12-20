@@ -1,12 +1,8 @@
 # Recommendation and feed systems
 
-"Design a recommendation system" is the most common machine-learning system design prompt, in many variants: a video feed, a short-video stream, a social news feed, product recommendations on a store's home page, related items on a product page, music playlists, people to follow, notifications. The variants share an architecture, a cascade of retrieval, ranking and re-ranking fed by logged interactions, and a set of hard problems: choosing an objective that captures long-term value rather than clicks, learning from data that the system's own choices produced, giving new items and new users a fair chance, adapting within seconds to what a user is doing now, and evaluating changes whose effects play out over weeks. Chapter 54 develops the models (matrix factorization, two-tower retrieval with sampled softmax, feature-interaction rankers, sequential models, learning to rank, position bias); this chapter designs the system around them.
+A shopper opens a home page with room for ten products. The service has to find candidates in a large catalogue, decide which are worth scoring, and choose a set that makes sense together. If a new product never enters the candidate list, even a perfect ranker cannot show it. If the first three products are near duplicates, a good score for each still yields a poor page.
 
-The chapter defines the problem and its objectives, lays out the architecture and its scale, and then goes through each stage: candidate generation from many sources, pre-ranking, multi-task ranking and the value function, slate composition with diversity and business rules. It treats exploration, cold start and long-term value; real-time personalization and continual learning; the specifics of social feeds and e-commerce; the use of language models in recommendation; evaluation offline and online; serving, capacity and failure modes; and integrity and privacy. Theory sections derive the stage recall of a pre-ranker as a function of its agreement with the ranker, what miscalibration does to a value function, the greedy guarantee for diverse slates, and the economics of an exploration budget, each checked by a laboratory. It ends with a complete worked design of a short-video feed and a set of diagnoses.
-
-![Retrieval, ranking and the observation policy form one learning loop; exposure identity makes delayed outcomes interpretable.](../diagrams/architecture-recommendation-loop.pdf)
-
-Arrows show the flow of decisions or evidence; dashed arrows show a later feedback or recovery path.
+We will follow these decisions from retrieval to the displayed list, then look at what the resulting clicks, purchases and returns actually tell us. Start by naming the surface and what a good recommendation should accomplish on it.
 
 ## Defining the problem
 
@@ -202,6 +198,14 @@ print(f"greedy/optimum: mean {cov_g.mean():.4f}, worst {cov_g.min():.4f}, optima
 print(f"top-k by individual value/optimum: mean {cov_t.mean():.4f}, worst {cov_t.min():.4f}; bound 1-1/e = {1 - 1/np.e:.4f}")
 ```
 
+### Find where a new item disappears
+
+A store wants at least one slot for an eligible new item in a three-item recommendation panel. Define a new item as one added in the past seven days, and apply the same inventory and regional rules to all items. The main retriever learns from purchase histories and rarely proposes new items. A second retriever uses descriptions and images, so it can propose an item with no purchases.
+
+In one request the history retriever proposes A, B and C with scores 0.94, 0.90 and 0.86. The content retriever proposes new item D, scored 0.72 by the same scoring model. If the pre-ranker keeps only the best three scores, the slate builder never sees D. The slot requirement must reach upstream. Keep D in a separate eligible-new pool until the slate is assembled, then fill the other two slots with A and B. If no eligible new item exists, document whether the slot returns to the general pool or whether the panel becomes shorter.
+
+Track the fraction of requests with any eligible new candidate after retrieval, the fraction still having one after pre-ranking, and the fraction that shows one. Use the same eligibility definition for those counts. The first loss points toward retrieval or catalogue coverage. The second points toward the shortlist. The third points toward the slate rules. To find out whether the reserved slot helps users, randomize the policy at the user level and watch purchases, returns and repeat visits, alongside actual exposure of the new items.
+
 ## Exploration, cold start, and long-term value
 
 **Feedback loops.** The system learns only from what it showed. Items it ranks highly get impressions, interactions and better estimates; items it ranks low get none and stay underestimated. Without intervention, exposure concentrates on a shrinking set of items and creators, new items cannot break through, and offline metrics computed on logged data cannot detect the loss (Chapter 72). The laboratory simulates this.
@@ -326,6 +330,12 @@ Cost is reduced by caching candidate pools for users who return within minutes, 
 ## Integrity, manipulation, and privacy
 
 Recommenders are targets. **Fake engagement** (bots, click farms, coordinated campaigns) inflates items' counters and embeddings; defences include bot detection, trust-weighted counting, rate limits on counted engagement per account, and anomaly detection on engagement velocity. **Shilling attacks** inject fake profiles to promote or demote items in collaborative filtering. **Creator manipulation** games known signals (clickbait thumbnails, engagement bait), which integrity models must track. **Privacy** requires honouring deletion requests across logs, features, embeddings and training data (Chapter 97), respecting personalization opt-outs with non-personalized fallbacks, and minimizing sensitive inferences. **Explanations** such as "because you watched X" come naturally from item-to-item sources and increase trust and control; users who can say "show less of this" give valuable negative feedback.
+
+### Follow-up when candidate recall falls after a migration
+
+A recommender uses six candidate sources with at most 500 entries each. The union contains at most 3,000 items before deduplication. After an index refresh, aggregate click-through rate barely moves, but a review finds that new items almost never appear. Run exact search with the same embeddings and compare its top candidates with the approximate index. This checks approximation error for the index's scoring function. Then compare both against relevant new items judged for the same requests. Exact nearest neighbors can still be poor product candidates if the embeddings or the source policy neglect new items.
+
+Log source membership and eligibility through every stage of the ranking pipeline. If a candidate disappears at deduplication or an eligibility rule, raising ANN recall will not restore it. If candidates reach the ranker but are never displayed, inspect the rank and slate constraints. Run the same queries with the old and new matched encoder/index pairs before attributing the change to statistical drift or to the index.
 
 ## Worked design: a short-video feed
 
@@ -470,7 +480,7 @@ The weighted logistic regression's log-odds track the log of expected watch time
 
 **Exercise 78.3.** A feed serves 200,000 requests per second, retrieves 2,000 candidates per request, and fetches 30 item features per candidate. How many feature values per second must be served, and how does caching hot items help?
 
-*Solution.* $1.2\times10^{10}$ feature values per second. If 10% of items account for 80% of candidate slots and are cached in process, remote lookups fall roughly fivefold.
+*Solution.* The unbatched count is $1.2\times10^{10}$ feature values per second. If 10% of the catalogue accounts for 80% of candidate accesses and all those accesses hit in-process cache, 20% of candidate slots still need remote features. That is a fivefold reduction in candidate slots sent remotely. A remote request can carry multiple IDs, and a batch may contain duplicates. To estimate request rate and bytes on the network, count distinct misses after deduplication and include payload size, batch limits and fan-out. A hot cache also changes which item cohorts remain on the remote path, so check freshness and failure behavior for those items.
 
 **Exercise 78.4.** Why is the offline recall of a candidate source measured against items users later engaged with a biased estimate of its value?
 
@@ -650,7 +660,7 @@ Check average order value, returns, and downstream outcomes. Potentially train m
 
 ### Ranking and exposure
 
-**Fundamentals.** A ranked feed places a relevant item fifth. A reranker moves it to second. What happens to hit rate at three for this user?
+**Fundamentals.** The only relevant item for this user starts in fifth place. A reranker moves it to second. How does the top-three hit indicator change?
 
 **Follow-up.** A feed change increases clicks by showing more items per session. Give an evaluation design for sustained user value.
 

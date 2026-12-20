@@ -1,6 +1,8 @@
 # Algorithm analysis, recurrences, amortization, and proofs of correctness
 
-Every algorithm in this part is accompanied by two claims: that it is correct, and that it runs within a stated time and space. Interviewers probe both ("why is this linear when there is a nested loop?", "why does this greedy choice not miss the optimum?", "what is the space complexity including the recursion?"), and at quantitative firms and research laboratories a precise argument is expected rather than an intuition. This chapter develops the tools once, so that later chapters can use them briefly: asymptotic notation and the cost model behind it, counting the work of loops, summations, recurrences and the master theorem, amortized analysis by the aggregate, accounting and potential methods, expected-time analysis of randomized algorithms, lower bounds, space analysis, and the techniques for proving correctness: loop invariants, induction on recursive structure, termination arguments, and exchange arguments. A template for presenting a complexity and correctness argument in an interview closes the chapter.
+Two functions both cut their input in half. One continues with one half. The other solves both halves and then combines the answers. Counting how many times the input can be halved tells you the depth of both computations, but it does not yet tell you their total work.
+
+We will count what happens at each level, account for any output that has to be retained, and prove that the calculation actually returns the requested result. Small inputs help reveal where the work goes and give you a way to check the formula.
 
 ## The cost model
 
@@ -89,6 +91,29 @@ The theorem does not apply to recurrences that subtract rather than divide ($T(n
 **Substitution (induction).** Guess the form and prove it by induction. To show $T(n)=2T(\lfloor n/2\rfloor)+n\le cn\log_2 n$ for $n\ge2$: assume it for smaller arguments; then $T(n)\le2c\lfloor n/2\rfloor\log_2\lfloor n/2\rfloor+n\le cn(\log_2 n-1)+n=cn\log_2 n-(c-1)n\le cn\log_2 n$ for $c\ge1$, with base cases covered by choosing $c$ large enough. Substitution is the rigorous method; the tree is the method for guessing.
 
 **Recursion with memoization.** A memoized recursion's time is (number of distinct states) times (work per state excluding recursive calls), because each state is computed once. Fibonacci with memoization: $n$ states, $O(1)$ each: $O(n)$; without memoization $T(n)=T(n-1)+T(n-2)+1=\Theta(\varphi^n)$ with $\varphi\approx1.618$. This is the bridge to dynamic programming (Chapter 119).
+
+### Separate the work at each level from the number of levels
+
+A function splits a list of $n$ items in half, recursively processes both halves, then scans the $n$ items once to combine the results. Assume $n=2^h$ and the work of a one-item call is 1. We can describe the total work by $T(1)=1$ and $T(n)=2T(n/2)+n$ for $n>1$. The first term counts the child calls. The second counts just the current call's scan.
+
+At the root, the scan costs $n$. On the next level, two scans cost $n/2$ each, again $n$ in total. At level $d$, there are $2^d$ scans of size $n/2^d$. Their product is still $n$. These scan levels run from $d=0$ through $d=h-1$, giving $nh$ work. The last level contains $n$ one-item calls, contributing another $n$. Therefore $T(n)=n\log_2 n+n$. For eight items the three scan levels cost 8 each, and the leaves cost 8 more, for a total of 32.
+
+If the combining work were a single operation per call, the total work would be $1+2+4+\cdots+n=2n-1$. The recursion depth would still be $\log_2 n$. For the space calculation, distinguish the active call stack from any arrays the code allocates. The stack of one depth-first traversal holds $h+1$ frames, but combining by copying data may require additional storage.
+
+```python
+def combine_work(size):
+    if size == 1:
+        return 1
+    return 2 * combine_work(size // 2) + size
+
+for exponent in range(7):
+    n_items = 2 ** exponent
+    assert combine_work(n_items) == n_items * (exponent + 1)
+```
+
+### Count the space used by the output
+
+Returning all subsets of $n$ distinct items as copied lists requires storing $2^n$ lists and $n2^{n-1}$ element references. Each item appears in exactly half of the subsets, since toggling that item's membership pairs every subset containing it with one that does not. This makes the total size $O(n2^n)$ even if a generator can describe each next subset by changing a single bit.
 
 ## Amortized analysis
 

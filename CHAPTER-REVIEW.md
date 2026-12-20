@@ -1,5 +1,13 @@
 # Chapter-by-chapter release check
 
+## Revised reading edition · 20 December 2026
+
+All 166 chapters received a detailed rewrite. Each chapter contains a fundamentals question and a worked follow-up. The [verification record](verification.json) gives the PDF page count, checksum and chapter navigation counts. The [build report](build-report.json) records the source files used to typeset the edition.
+
+The source review indexed the three available archives and compared selected proofs, examples and exercises directly. Exact comparisons for every inherited proof and exercise remain open. The public PDF contains the unified teaching chapters and references.
+
+## Historical release check · 3 December 2026
+
 Checked after publishing [release v0.1.0](https://github.com/arielgj95/ai-research-interview-reference/releases/tag/v0.1.0) on 3 December 2026. The review covers the [pushed source commit](https://github.com/arielgj95/ai-research-interview-reference/commit/5dae97ce3c95c6f7ed95d45a0ac51f6f5a4e51db) and the [published PDF](https://github.com/arielgj95/ai-research-interview-reference/releases/download/v0.1.0/ai-research-interview-reference.pdf).
 
 The public download is **5,034 pages**. Its SHA-256 is `39306bd0850ca36005a867bf702f14c3c9512d13dd3a967dbfd2598cff009b39`, which matches the build report and published checksum. All **166 chapters** match the published source manifest. Each chapter opens at its bookmarked location and contains the two new prompts and their two worked answers in the downloadable PDF. The separate navigation check also verified all 166 links in the printed contents.

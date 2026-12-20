@@ -1,4 +1,4 @@
-"""Build the canonical Claude-derived, 166-chapter interview reference.
+"""Build the canonical 166-chapter interview reference.
 
 Two reading editions are produced: chapters only, and chapters with editorial
 appendices/references plus a complete eligible noncommercial source collection.
@@ -187,6 +187,7 @@ treat company-specific rounds: assessments, practical and ML coding, quizzes, th
 '''
 
 EDITION_DATE = '18 November 2026'
+READING_EDITION_DATE = '20 December 2026'
 
 def preamble(title_page, header, pdf_title, right_header, variant_note='', contents=CONTENTS,
              edition_date=EDITION_DATE):
@@ -324,8 +325,8 @@ def manuscript(part, page_map, chapters=None, appendices=True, attached_sources=
         edition = 'Complete edition'
         date = EDITION_DATE
         if public_draft:
-            edition = 'Editorial draft'
-            date = '3 December 2026'
+            edition = 'Revised reading edition'
+            date = READING_EDITION_DATE
             cover = cover.replace('Complete edition', edition)
             cover = cover.replace('company-style mocks, and attributed course appendices',
                                   'company-style mocks, and worked exercises')
@@ -482,7 +483,7 @@ def main():
         if not args.public_draft:
             evidence_paths += list((root/'appendices').glob('*.md'))
         check_laboratory_evidence(evidence_paths, root)
-    report = {'edition': '3 December 2026' if args.public_draft else EDITION_DATE,
+    report = {'edition': READING_EDITION_DATE if args.public_draft else EDITION_DATE,
               'base_commit':('e2f28f90ea739549ffdc05ee4e62ba4d69fda5c9' if args.public_draft
                              else '61b22beb31b4be8321cf97f9af449a5dd2d22f29'),
               'chapters':LAST_CHAPTER, 'outputs':{}, 'variants':{}}

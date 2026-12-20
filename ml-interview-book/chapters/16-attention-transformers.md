@@ -1,6 +1,8 @@
 # Attention and the Transformer
 
-The Transformer (Vaswani et al., 2017) replaced recurrence with attention: every position computes a weighted average of information from every other position, with weights computed from the content itself. That single operation, applied in parallel across a sequence and stacked with MLPs and residual connections, underlies essentially every modern language model and many vision, speech, and multimodal systems. Interviewers expect a complete derivation: queries, keys, and values; the $1/\sqrt{d_k}$ scaling; causal and padding masks; multi-head attention with exact shapes, parameter counts, FLOPs, and memory; the attention backward pass; and an implementation from scratch. This chapter provides them, and then develops the theory a researcher who modifies attention is expected to know: the geometry of softmax (temperature, entropy, dilution and the failure of Lipschitz continuity), rank collapse in deep attention stacks, what fixed-depth Transformers can compute and what chain of thought adds, attention as a modern Hopfield network and as an in-context learning algorithm, and the attention variants of 2024–2026 (learned sinks, gated, differential and sigmoid attention). Positional information is the subject of Chapter 17, the modern decoder block (RMSNorm, SwiGLU, grouped-query attention, KV caching) of Chapter 18, and fast attention kernels of Chapter 39.
+Suppose you see the fragment “the keys on the table” and need to work out what is on the table. The word “keys” gives a more useful clue than “the”. Attention gives a model a way to assign different weights to those clues. Each position asks its own question, scores the available positions, and combines what they contribute.
+
+The scores depend on the input. The rules about which positions are available depend on the task. A model predicting the next word, for instance, must work from what has appeared so far. We will build one weighted lookup first and then apply it to a whole sequence.
 
 ## Why attention
 
@@ -62,7 +64,9 @@ The projections are ordinary linear layers producing $(B,S,D)$, reshaped to $(B,
 
 ### Permutation equivariance and the need for position
 
-Chapter 1 proved that self-attention without positional information is permutation-equivariant: permuting the input tokens permutes the outputs in the same way, $\mathrm{Attn}(PX)=P\thinspace \mathrm{Attn}(X)$. "Dog bites man" and "man bites dog" produce the same set of output vectors. Order must be injected through positional encodings (Chapter 17). A causal mask breaks the symmetry partially, since the mask is not permuted with the tokens, so decoder-only models without explicit positional encodings can infer some positional information (for example by counting how many tokens they can see), but explicit encodings remain standard.
+Consider self-attention without positional information or a fixed attention mask. Let $P$ be a permutation matrix, which rearranges the rows of a sequence $X$. Since the same projection is applied separately to each row, rearranging $X$ rearranges queries, keys, and values in the same way: $Q'=PQ$, $K'=PK$, and $V'=PV$. If the original score matrix is $S=QK^\top/\sqrt{d_k}$, the new one is $S'=PSP^\top$. Its rows and columns are both rearranged. Row-wise softmax commutes with these rearrangements: moving a column within a row moves its numerator, while the sum in the denominator is unchanged. Therefore, if the original attention weights are $A$, the new weights are $PAP^\top$. The new output is $(PAP^\top)(PV)=PAV$ because $P^\top P=I$. So output rows move with input rows. This is permutation equivariance.
+
+With global averaging, these two arrangements would yield the same result. A model that needs to distinguish “dog bites man” from “man bites dog” must use order somewhere. A causal mask already makes each position's visible prefix depend on its place in the sequence. Explicit position representations can provide additional information about order and distance.
 
 ### Causal masking
 
@@ -72,9 +76,9 @@ $$
 S_{ij}\leftarrow\begin{cases}S_{ij}&j\le i,\\-\infty&j>i,\end{cases}
 $$
 
-so $e^{-\infty}=0$ and those weights vanish exactly. For $S=4$ the allowed pattern is lower triangular: position 1 sees itself, position 4 sees all four. Masking happens before the softmax; masking after it, by zeroing weights, would leave rows that no longer sum to one. In low precision, implementations use a large negative finite value or the dtype's minimum instead of $-\infty$, and must ensure that a fully masked row (possible with padding) does not produce $0/0$.
+so $e^{-\infty}=0$ and those weights vanish exactly. For $S=4$ the allowed pattern is lower triangular: position 1 sees itself, position 4 sees all four. Masking happens before the softmax; masking after it, by zeroing weights, would leave rows that no longer sum to one. A finite negative sentinel only approximates exclusion. If some entries have ordinary scores, the masked exponentials may round to zero, depending on the format and the score differences. If a row is entirely filled with the same finite sentinel, softmax gives a uniform row: subtracting the row maximum produces zeros, and their exponentials are all one. Filling the row with $-\infty$ can instead give an undefined result because normalization divides by zero, or because a stable implementation computes $-\infty-(-\infty)$. Decide how to handle an empty row explicitly. One choice is to skip it and return a zero output for it, then exclude any corresponding padded query from the loss. Another is to ensure that each query which contributes to the loss has at least one valid key. Include an all-masked row in tests of the implementation.
 
-Causal attention still trains in parallel. Every position's prediction is computed in one pass, with the mask preventing information from the future, and teacher forcing supplies the true prefix for all positions at once. A sequence of $S$ tokens provides $S$ next-token prediction targets per forward pass.
+Causal attention still trains in parallel. Every position's prediction is computed in one pass, with the mask preventing information from the future, and teacher forcing supplies the true prefix for all positions at once. A sequence of $S$ tokens supplies $S-1$ adjacent next-token targets within that sequence. A setup can supply an additional target by including another token, such as an end-of-sequence token, or by reading the next token from a longer stream.
 
 ### Padding masks and their combination
 
@@ -473,8 +477,10 @@ class MultiHeadAttention(nn.Module):
         allowed = allowed[None, None]
         if key_padding is not None:                    # True where the key is a real token
             allowed = allowed & key_padding[:, None, None, :]
+        row_has_key = allowed.any(dim=-1, keepdim=True)
         scores = scores.masked_fill(~allowed, float("-inf"))
-        p = torch.softmax(scores, dim=-1)
+        safe_scores = torch.where(row_has_key, scores, torch.zeros_like(scores))
+        p = torch.softmax(safe_scores, dim=-1).masked_fill(~allowed, 0)
         y = (p @ v).transpose(1, 2).reshape(B, S, D)
         return self.out(y), p
 
@@ -484,6 +490,22 @@ x = torch.randn(B, S, D)
 y, p = mha(x)
 print(y.shape, p.shape, torch.allclose(p.sum(-1), torch.ones(B, H, S)))
 print("future weights are zero:", p[0, 0].triu(1).abs().max().item())
+
+# Left padding creates causal rows with no available keys. Check backward too.
+left_padded = x[:1].detach().clone().requires_grad_()
+real_keys = torch.tensor([[False, False, True, True, True, True]])
+padded_y, padded_p = mha(left_padded, key_padding=real_keys)
+assert torch.isfinite(padded_y).all()
+assert torch.count_nonzero(padded_p[:, :, :2]) == 0
+assert torch.count_nonzero(padded_y[:, :2]) == 0
+torch.testing.assert_close(padded_p[:, :, 2:].sum(-1), torch.ones(1, H, 4))
+unpadded_y, _ = mha(left_padded[:, 2:])
+torch.testing.assert_close(padded_y[:, 2:], unpadded_y)
+zero_grad, = torch.autograd.grad(padded_y[:, :2].sum(), left_padded, retain_graph=True)
+assert torch.count_nonzero(zero_grad) == 0
+valid_grad, = torch.autograd.grad(padded_y[:, 2:].square().sum(), left_padded)
+assert torch.isfinite(valid_grad).all()
+assert torch.count_nonzero(valid_grad[:, :2]) == 0
 
 # Agreement with PyTorch's fused kernel.
 q, k, v = (t.view(B, S, H, D // H).transpose(1, 2) for t in mha.qkv(x).split(D, -1))
@@ -522,6 +544,8 @@ D = 4096
 attn = 4 * D * D; mlp = 2 * D * 4 * D
 print("per layer:", (attn + mlp) / 1e6, "M; 32 layers:", 32 * (attn + mlp) / 1e9, "B")
 ```
+
+The mask test uses left padding with causal attention and checks two different paths. The two early queries have no allowed keys, so their outputs and their input gradients are zero. The four real queries give the same outputs as when the padding is removed. In this example the output projection has no bias. If you add a bias and want the entire attention block to be zero at empty rows, apply the row mask after the output projection as well.
 
 ### Laboratory: the theory of attention, checked
 
@@ -659,7 +683,7 @@ for p16_lab in (p16_lab_lipschitz, p16_lab_dobrushin, p16_lab_sensitivity, p16_l
 
 **"Why separate query, key, and value projections?"** They let what a token searches for, what it is matched on, and what it transmits differ, and make attention asymmetric; a single shared projection would give symmetric scores $XX^\top$.
 
-**"How does causal masking work, and why is training still parallel?"** Scores for future keys are set to $-\infty$ before the softmax, so their weights are exactly zero; with teacher forcing all positions are predicted in one pass, giving $S$ targets per sequence.
+**"How does causal masking work, and why is training still parallel?"** Scores for future keys are set to $-\infty$ before the softmax, so their weights are exactly zero; with teacher forcing all positions are predicted in one pass, giving $S-1$ within-sequence next-token targets unless the data supply an additional target.
 
 **"What is the complexity of self-attention?"** Projections cost $8SD^2$ FLOPs and the core $4S^2D$ per sequence per layer; naive memory for scores is $O(BHS^2)$. Parameters are $4D^2$, independent of sequence length.
 
@@ -681,7 +705,7 @@ These questions follow the conventions of Chapter 1's question section. The Tran
 
 **Q5 (math). "What happens to attention without the $1/\sqrt{d_k}$ scaling, quantitatively?"** With independent unit-variance components, the score $q^\top k$ has variance $d_k$. For $d_k=128$, scores have a standard deviation of about $11.3$, and the softmax over 512 keys becomes very peaked: in the laboratory the mean entropy of the attention distribution is $0.57$ nats without scaling against $5.73$ with it (the uniform distribution has $6.24$), and the largest weight averages $0.80$ against $0.03$. The gradient of the softmax with respect to the score of key $j$ is proportional to $p_j$ (Chapter 2, Q9), so keys with negligible weight receive negligible gradient: without scaling, almost all of the learning signal for the keys goes to one or two of them per query, and the model cannot easily learn to move attention to keys it currently ignores. Aggregated over 64 queries, only 28% of the keys receive more than 1% of the largest key gradient without scaling, against all of them with scaling. The gradient with respect to the queries is not small in norm, because it is multiplied by the large unscaled scores, which is a second problem: the effective learning rate of the attention projections grows with $\sqrt{d_k}$. As norms grow further during training, the distribution approaches one-hot and the Jacobian $\mathrm{diag}(p)-pp^\top$ approaches zero, which is the saturation that Vaswani et al. gave as the reason for the scaling. With the scaling, scores start with unit variance and the attention distribution starts diffuse. Some models replace the fixed scaling by a learned temperature or by normalizing queries and keys (QK-norm, Q8), which keeps the scores controlled during training as well.
 
-**Q6 (debugging). "Your model trains in float32 but produces NaNs in float16. The attention mask is implemented by adding a large negative constant. What is wrong?"** A mask of $-10^9$ cannot be represented in float16 (whose maximum magnitude is $65{,}504$), so it becomes $-\infty$; adding scores and taking the softmax is then still fine for rows that have at least one unmasked key, but a row that is entirely masked, such as a padding query, gives $\exp(-\infty-(-\infty))$, which is NaN. Conversely, a mask of $-10^4$ added to scores that themselves have magnitude near $10^4$ may fail to suppress masked keys. Correct implementations use the most negative finite value of the dtype (`torch.finfo(dtype).min`), compute the softmax in float32, and handle fully masked rows explicitly, by setting their output to zero, or ensure that every query has at least one valid key. PyTorch's `scaled_dot_product_attention` handles these cases. Another source of float16 overflow is the score matrix itself when queries and keys have large norms, which is one motivation for QK-norm.
+**Q6 (debugging). “Your attention becomes NaN in float16. Where do you start?”** First check whether the scores are finite before masking. Moving the softmax to FP32 cannot repair a product that already overflowed. Then count the valid keys per query. In FP16, converting a mask value of $-10^9$ can overflow to negative infinity or raise a conversion error, depending on how the value is constructed. For a row filled with negative infinity, a naive stable softmax subtracts its maximum and computes $-\infty-(-\infty)$. A finite sentinel avoids that subtraction but assigns a uniform distribution if it fills the row. Use a Boolean allowed mask and choose what an empty row means. The reference lab returns zero with zero gradient and tests that convention in both passes. If you switch to a fused implementation, run the same mask fixture on the target backend.
 
 **Q7 (depth). "Self-attention without residual connections and MLPs: what happens with depth?"** Dong, Cordonnier, and Loukas (2021) showed that a stack of pure self-attention layers loses rank doubly exponentially with depth: the token representations converge to a rank-one matrix, in which every token has the same representation. The intuition is that each attention layer averages tokens with positive weights, a smoothing operator that pulls all rows towards a common vector, and composing such averages contracts differences quickly. In the laboratory, after 12 random attention layers without residual connections, the centred token matrix has relative norm $0.0$ (all tokens identical up to rounding), while with residual connections it keeps a relative spread of $0.09$. Skip connections counteract this decisively, by adding back each token's own representation, and MLPs help further, while layer normalization alone does not. This is a theoretical reason the residual stream is essential in Transformers, beyond the optimization argument of Chapter 13, Q6, and it relates to over-smoothing in graph neural networks (Chapter 49), which are attention-like averaging over neighbourhoods.
 

@@ -1,41 +1,53 @@
 # Policy gradients, actor-critic methods, TRPO, and PPO
 
-Value-based methods learn values and derive a policy by maximization. Policy-gradient methods parameterize the policy directly and climb the gradient of expected return. They handle continuous and very large action spaces naturally, learn stochastic policies, and, through PPO, became the standard way to fine-tune language models with reinforcement learning. This chapter derives the policy-gradient theorem from the log-derivative trick, reduces its variance with causality, baselines, and critics, develops actor-critic methods and generalized advantage estimation in practice, and then derives the trust-region view (natural gradient, TRPO) that motivates PPO's clipped objective. It closes with the full PPO algorithm, its diagnostics, its continuous-action pitfalls, and what changes when the "actions" are tokens. A theory section then proves the policy-gradient theorem in occupancy form and the compatible-function-approximation theorem, shows that the natural gradient is regression onto advantages, derives gradient domination and summarizes the convergence rates of softmax, entropy-regularized and natural policy gradients, proves the improvement bound behind trust regions, and reviews what is known about actor-critic convergence, action-dependent baselines and PPO.
+A policy tells an agent how to choose an action from its current state. For a robot, the action might be a motor torque. For a game agent, it might be one of several moves. In policy-gradient methods we train the rule that chooses those actions directly. We sample what happens when the agent follows the rule, then use the rewards to estimate how a small change to the rule would affect its average return. The challenge is to do that when the environment itself may be impossible to differentiate.
 
 ## The policy-gradient theorem
 
 ### The objective
 
-A stochastic policy $\pi_\theta(a\mid s)$ induces a distribution over trajectories $\tau=(s_0,a_0,r_1,s_1,a_1,\ldots)$:
+Let $\theta$ be the policy parameters and $\pi_\theta(a\mid s)$ the probability of choosing action $a$ in state $s$. Begin with a finite horizon of $T$ actions. The trajectory $\tau=(s_0,a_0,r_1,s_1,\ldots,s_T)$ contains states, actions, and observed rewards. Write $\rho_0$ for the initial-state law and $P(s',r\mid s,a)$ for the environment's joint law of next state and reward. The controller chooses the action, then the environment draws the next reward and state. Thus the trajectory probability is the product
 
 $$
-p_\theta(\tau)=\rho_0(s_0)\prod_{t}\pi_\theta(a_t\mid s_t)P(s_{t+1}\mid s_t,a_t).
+p_\theta(\tau)=\rho_0(s_0)\prod_{t=0}^{T-1}
+         \pi_\theta(a_t\mid s_t)P(s_{t+1},r_{t+1}\mid s_t,a_t).
 $$
 
-The objective is the expected return $J(\theta)=\mathbb{E}_{\tau\sim p_\theta}[R(\tau)]$, with $R(\tau)=\sum_t\gamma^tr_{t+1}$.
+For a fixed discount $\gamma$, let $R(\tau)=\sum_{t=0}^{T-1}\gamma^t r_{t+1}$ and $J(\theta)=\mathbb E_{\tau\sim p_\theta}[R(\tau)]$. The objective changes with $\theta$ because the policy changes how often we see each trajectory.
 
 ### The log-derivative trick
 
-Differentiating an expectation whose distribution depends on $\theta$ uses $\nabla_\theta p_\theta=p_\theta\nabla_\theta\log p_\theta$ (Chapter 3):
+First suppose the possible trajectories form a finite set and that the policy gives positive probability to its available actions, with a fixed set of available actions at each state. We can differentiate the sum for $J$ term by term. Wherever $p_\theta(\tau)>0$, differentiating its logarithm gives $\nabla_\theta\log p_\theta(\tau)=\nabla_\theta p_\theta(\tau)/p_\theta(\tau)$. Therefore
 
 $$
-\nabla_\theta J=\int R(\tau)\nabla_\theta p_\theta(\tau)\thinspace d\tau=\mathbb{E}_{\tau\sim p_\theta}\big[R(\tau)\thinspace \nabla_\theta\log p_\theta(\tau)\big].
+\begin{aligned}
+\nabla_\theta J
+&=\sum_\tau R(\tau)\nabla_\theta p_\theta(\tau)\\
+&=\sum_\tau p_\theta(\tau)R(\tau)\nabla_\theta\log p_\theta(\tau).
+\end{aligned}
 $$
 
-Expanding the log of the trajectory probability, $\log p_\theta(\tau)=\log\rho_0(s_0)+\sum_t\log\pi_\theta(a_t\mid s_t)+\sum_t\log P(s_{t+1}\mid s_t,a_t)$, the initial-state and transition terms do not depend on $\theta$, so their gradients vanish:
+Trajectories with zero probability under the fixed environment contribute zero. For continuous variables the sum becomes an integral and the identity still works when differentiation may pass under the integral, for example when the probability derivatives times the return are bounded in magnitude locally by an integrable function and the support stays fixed.
+
+Taking the log of the trajectory probability turns the product into a sum. The initial-state and environment terms contribute no parameter derivative when $\rho_0$ and $P$ are independent of $\theta$. Only the policy terms remain:
 
 $$
-\nabla_\theta J=\mathbb{E}_\tau\Big[R(\tau)\sum_t\nabla_\theta\log\pi_\theta(a_t\mid s_t)\Big].
+\nabla_\theta J=\mathbb E_{\tau\sim p_\theta}
+\left[R(\tau)\sum_{t=0}^{T-1}\nabla_\theta\log\pi_\theta(a_t\mid s_t)\right].
 $$
 
-The environment's dynamics have disappeared. The gradient can be estimated from sampled trajectories without a model of the environment and without differentiating through it; the environment can be a nondifferentiable simulator, a game, a human rater, or a compiler that runs generated code. This is the REINFORCE estimator (Williams, 1992): increase the log-probability of every action in a trajectory in proportion to the trajectory's return.
+This is the REINFORCE estimator (Williams, 1992). You can estimate the expectation from sampled trajectories. Computing the estimator only requires the return of each sampled trajectory and the gradient of the log-probabilities of its actions. You never had to take a derivative of the environment transition.
+
+**Quick exercise.** In a one-step problem, action A pays $1$ and action B pays $0$. The probability of A is $p=1/(1+e^{-u})$ for a policy parameter $u$. At $u=0$, find the exact gradient, and then compute the expectation of the REINFORCE estimate.
+
+**Solution.** The expected reward is $J(u)=p$. Its derivative is $p(1-p)=1/4$ at $u=0$. Sampling A gives return $1$ and score $d\log p/du=(1/p)p(1-p)=1-p=1/2$. Sampling B gives return zero, hence a zero estimate. Each action occurs with probability $1/2$, so the estimator averages to $(1/2)(1/2)=1/4$.
 
 ### Variance reduction by causality
 
-Using the full return for every action means an action at time $t$ is credited with rewards received before it, which it cannot have caused. Those terms have zero expected contribution: for $t'<t$, $\mathbb{E}[r_{t'+1}\nabla\log\pi(a_t\mid s_t)]=\mathbb{E}\big[r_{t'+1}\thinspace \mathbb{E}[\nabla\log\pi(a_t\mid s_t)\mid s_t,\text{past}]\big]=0$, since the score has zero mean under the policy given $s_t$. Dropping them gives the reward-to-go form,
+Using the full return for every action means an action at time $t$ is credited with rewards received before it, which it cannot have caused. Those terms have zero expected contribution: for $t'<t$, $\mathbb{E}[r_{t'+1}\nabla\log\pi(a_t\mid s_t)]=\mathbb{E}\big[r_{t'+1}\thinspace \mathbb{E}[\nabla\log\pi(a_t\mid s_t)\mid s_t,\text{past}]\big]=0$, since at fixed $s_t$ the mean score is $\sum_a\pi_\theta(a\mid s_t)\nabla_\theta\log\pi_\theta(a\mid s_t)=\nabla_\theta\sum_a\pi_\theta(a\mid s_t)=\nabla_\theta 1=0$. Removing the past rewards gives the reward-to-go form,
 
 $$
-\nabla_\theta J=\mathbb{E}\Big[\sum_t\gamma^t\nabla_\theta\log\pi_\theta(a_t\mid s_t)\thinspace G_t\Big],\qquad G_t=\sum_{k\ge t}\gamma^{k-t}r_{k+1},
+\nabla_\theta J=\mathbb{E}\Big[\sum_{t=0}^{T-1}\gamma^t\nabla_\theta\log\pi_\theta(a_t\mid s_t)\thinspace G_t\Big],\qquad G_t=\sum_{k=t}^{T-1}\gamma^{k-t}r_{k+1},
 $$
 
 The expectation is unchanged by removing the past-reward terms. This commonly reduces variance, although a universal variance ordering would require additional covariance assumptions. The outer $\gamma^t$ is part of the stated discounted objective. Dropping it gives a generally biased update field; there need not be another scalar objective whose gradient it equals.
@@ -114,7 +126,11 @@ $$
 \log\pi(a\mid s)=\log\mathcal{N}(u;\mu,\sigma^2)-\sum_j\log\big(1-\tanh^2(u_j)\big),
 $$
 
-which SAC uses (Chapter 30). A Beta distribution on the bounded interval is another option.
+The sum is over action coordinates. It converts the Gaussian density of the stored vector $u$ to the density of the executed vector $a$. If the action range is rescaled by a positive factor in each coordinate, also subtract the log of each scale factor.
+
+**Practice.** In PPO, the old and new Gaussian policies both execute $a=1+2\tanh u$. The old latent policy has mean 0, the new one has mean $0.5$, and both have variance one. The rollout stored $u=0.5$. What is the probability ratio for this action?
+
+**Solution.** Both policies use the same fixed invertible map. At the same stored $u$, both subtract the same $\log[2(1-\tanh^2u)]$ from their latent log-density, so that term cancels when subtracting the old log-density from the new one. The Gaussian normalizers also cancel. The log ratio is $-\tfrac12(0.5-0.5)^2+\tfrac12(0.5-0)^2=0.125$, giving $e^{0.125}\approx1.133$. The Jacobian still matters for absolute action densities or entropy. Clipping instead of squashing creates atoms at the bounds, so this invertible-map calculation does not apply to the executed clipped action.
 
 **Why stochastic policies.** In fully observed MDPs an optimal deterministic policy exists, but stochastic policies are needed for exploration during learning, are optimal in some partially observable problems (where aliased states require randomization) and in games (rock-paper-scissors), and make the objective smooth in the parameters. Deterministic policy gradients for continuous actions exist as a separate theorem (Chapter 30).
 

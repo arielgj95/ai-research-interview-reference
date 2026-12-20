@@ -1,12 +1,8 @@
 # Pretraining system design
 
-Pretraining a large language model is a project measured in trillions of tokens, millions of accelerator-hours and tens of millions of dollars, carried out on clusters where some component fails every few hours. The design questions span the whole pipeline: how to turn raw web crawls, books, code and other sources into a clean, deduplicated, uncontaminated, well-mixed stream of tokens; how to choose the model size and token budget for a compute budget; how to lay the model out across thousands of accelerators; how to keep a run numerically stable and recover quickly from failures; how to know, during the run, whether it is on track; and how to manage the run as an organization, deciding when to intervene, rewind or stop. Interviewers at frontier labs often pose this as "design the platform to pretrain a 100-billion-parameter model from raw web data to final checkpoints", expecting a quantitative answer that connects data, compute, parallelism, reliability and evaluation.
+A training plan specifies a model, a dataset and a token target. Those numbers do not say how many days the run will take. The input pipeline may leave devices idle. Long batches may cost more than short ones. Checkpoints, evaluation and restarts can take time without advancing the training run.
 
-Chapters 40–43 develop memory, mixed precision and the parallelism strategies, and Chapter 75 the general machinery of distributed training, checkpointing and failures. This chapter assembles them into a pretraining system. It covers planning the run (compute, scaling laws, token budgets, model shape), the data pipeline (sources, extraction, filtering, deduplication, contamination control, mixtures, tokenization, packing and sharding), the training configuration (batch size, learning-rate schedule, precision, stability), the parallel layout and its validation, the input pipeline and deterministic resumption, checkpointing and failure handling at scale, monitoring and evaluation during training, extensions to long context and multimodal pretraining, and the governance of the run. A worked design and a laboratory close the chapter.
-
-![A training run binds data order, optimizer state and distributed ownership; recovery and evaluation consume consistent artifacts.](../diagrams/architecture-pretraining-artifact-flow.pdf)
-
-Arrows show the flow of decisions or evidence; dashed arrows show a later feedback or recovery path.
+Begin by separating the work the model needs from the progress the cluster can deliver. Then account for the hardware, data and recovery plan that make a measured token rate credible.
 
 ## Planning the run
 
@@ -114,6 +110,12 @@ Data quality and composition are the largest determinants of model quality after
 **Tokenization.** The tokenizer is part of the model: it determines sequence lengths (and therefore compute per document), the treatment of numbers, code and whitespace, and the efficiency across languages, since a tokenizer trained mostly on English splits other scripts into many more tokens. Byte-level BPE or unigram tokenizers with vocabularies of 100,000–250,000 tokens are typical. The tokenizer is trained on a sample of the mixture and fixed before training, because changing it requires retraining.
 
 **Packing and sharding.** Tokenized documents are concatenated and cut into fixed-length training sequences (packing), with end-of-document tokens and, ideally, attention masks that prevent attending across document boundaries (Chapter 18), which avoids cross-document contamination of context. Sequences are written to shards in a compact binary format with checksums, together with an index, so that the input pipeline can stream them and resume deterministically. **Dataset versioning** records every stage's code, parameters and outputs, so that a model can be traced to its data and a problem found in data can be traced to the models it affected.
+
+### Practice with causal attention and compute accounting
+
+Let $S$ be the sequence length and $d$ the total query head width, summed over all heads. Count a multiply and add as two operations. With full attention, the $S^2$ query-key pairs each need about $2d$ operations for their dot products, and applying the attention weights to the values needs about another $2d$ per pair. This gives $4S^2d$ operations in the forward pass for those two products. In causal attention, only $S(S+1)/2$ pairs are visible, counting the diagonal. A kernel that skips all invisible pairs would use about $2S(S+1)d$ operations for the same products. A dense implementation can still perform masked work. Tiled kernels often execute some of it at block boundaries. State which count you are estimating and keep projection, softmax and backward costs separate.
+
+As a check, for four tokens, full attention has 16 pairs and causal attention has $1+2+3+4=10$. The ideal causal count for these two products is $10/16$ of the full count. That arithmetic ratio is not a hardware speedup prediction. Time the actual kernel and include memory traffic when planning a training run.
 
 ## Repeated data and the mixture as an allocation problem
 
@@ -269,6 +271,32 @@ print(f"simulated goodput {100*r90d_useful/r90d_wall:.1f}% vs first-order {100*r
 ```
 
 At 1,024 GPUs the three designs differ by a few points (95.0%, 98.4%, 99.4%). At 16,384 GPUs synchronous remote checkpointing keeps 73.9% of the time useful, asynchronous 87.7% and in-memory copies with fast restart 96.5%; at 100,000 GPUs the figures are 6.2%, 40.2% and 85.5%. A renewal simulation of the asynchronous design at 16,384 GPUs gives 88.4% against the first-order 87.7% (the first-order formula double-counts slightly when failures are frequent). The Llama 3 report states an effective training time above 90% on 16,384 GPUs, which is consistent with a restart time well below the 15 minutes assumed here. The model ignores correlated failures (a switch or a power domain taking out many nodes), silent data corruption, which costs more than a crash because it is found late (ML Chapter 43), and stragglers, which lower throughput without interrupting it.
+
+### Practice stating which clock measures checkpoint spacing
+
+A checkpoint stops training for five minutes. If scheduling starts a checkpoint every 30 minutes of wall time, each interval provides 25 minutes of training. Over 24 hours the checkpoint fraction is $5/30$, or four hours of downtime. If scheduling instead waits for 30 minutes of productive training between checkpoints, a cycle lasts 35 minutes. The checkpoint fraction is then $5/35\approx14.3\%$, or about 3.43 hours in a 24-hour steady-state day. These calculations assume blocking writes and a regular schedule, and ignore partial cycles at day boundaries.
+
+To size the trade-off, also estimate how often failures occur and how much completed work you lose when restoring the latest durable checkpoint. Test an interrupted upload and verify that the loader replays the expected next example IDs. A fast restart with a stale input cursor can quietly change which examples the model sees.
+
+### Estimate finish time from committed progress
+
+Two training layouts have the same model and token target. A 24-hour trial gives these measurements. The rate in the first column is measured only while training is active. The last column counts tokens processed after the last recoverable checkpoint that had to be replayed.
+
+| Layout | Tokens per active second | Active training time | Tokens replayed |
+| --- | ---: | ---: | ---: |
+| A | 100,000 | 20 hours | 360 million |
+| B | 115,000 | 18 hours | 900 million |
+
+Layout A processes $100{,}000\cdot20\cdot3600=7.20$ billion tokens during the trial. Subtract the 0.36 billion replayed tokens, leaving 6.84 billion tokens of progress. Layout B processes $115{,}000\cdot18\cdot3600=7.452$ billion. Subtract 0.90 billion, leaving 6.552 billion. A is slower while training but advances the run further in a day. At the observed rates, a remaining 68.4 billion tokens would take 10 days on A and about 10.44 on B.
+
+Use committed progress from the job ledger when available, rather than estimating replay by summing restart durations. Count active seconds, downtime and replay with consistent boundaries. If the token counter already advances only after a committed update, subtracting replay a second time understates progress. Compare trials over multiple failure cycles and keep validation schedules fixed. A one-day trial is too short to establish long-run failure and repair rates.
+
+```python
+trial_a = 100_000 * 20 * 3600 - 360_000_000
+trial_b = 115_000 * 18 * 3600 - 900_000_000
+assert (trial_a, trial_b) == (6_840_000_000, 6_552_000_000)
+assert 68_400_000_000 / trial_a == 10
+```
 
 ## Monitoring and evaluation during training
 
@@ -429,7 +457,7 @@ The planning block reproduces the estimates: the 100-billion-parameter, 2-trilli
 
 **Exercise 90.4.** A source has 50 billion tokens and receives 6% of a 2-trillion-token mixture. How many epochs, and is that a concern?
 
-*Solution.* 120 billion tokens, 2.4 epochs; acceptable for high-quality data, though returns diminish with further repetition.
+*Solution.* The run consumes 120 billion token presentations. If it samples evenly from 50 billion tokens, this corresponds to 2.4 passes over the available token count. The same average can hide heavier repetition in one source. Compare equal-compute runs that vary replay of the small source while holding the evaluation set fixed, and check whether gains persist on independent data. The arithmetic alone gives no quality threshold for an acceptable number of repeats.
 
 **Exercise 90.5.** A 70-billion-parameter model has 80 layers of width 8,192. By what factor does a training token at 65,536 tokens of context cost more than at 4,096?
 

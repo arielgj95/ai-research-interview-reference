@@ -1,7 +1,8 @@
 # Decision trees and ensembles
 
-On tabular data, gradient-boosted decision trees remain the method to beat. Trees handle mixed feature types, missing values, monotone transformations, and interactions without preprocessing, and ensembles of trees turn a high-variance learner into an accurate one. This chapter derives tree construction from impurity reduction, explains why single trees are unstable, and develops the two ensemble principles: bagging, which reduces variance by averaging decorrelated models (random forests), and boosting, which reduces bias by adding models that correct the current ensemble's errors (AdaBoost, gradient boosting, and the second-order methods of XGBoost and LightGBM). It closes with what trees cannot do, such as extrapolate or handle rotated boundaries gracefully, and with feature-importance pitfalls.
+Suppose you want to predict whether someone will renew a membership. You might first ask whether they used the service in the last month. Among those who did, you might next ask how many times they used it. Among those who did not, a different question might help. A decision tree builds this sequence of tests from examples. Each test is chosen using only the examples that reach that point.
 
+A small change to the training set can change the first test and, with it, much of the tree below. Averaging a collection of trees is one way to reduce this sensitivity. Building trees in sequence to improve the current prediction is another. We start by asking what makes one split better than another.
 
 ![Weight each child impurity by its sample share before computing the split gain.](../diagrams/foundation-tree-split.pdf)
 
@@ -25,7 +26,7 @@ $$
 
 It is the probability that two samples drawn at random with replacement from the node have different labels, or equivalently the error rate of a classifier that predicts by sampling a label from the node's class distribution. It is 0 for a pure node and maximal, $1-1/K$, for a uniform one.
 
-The entropy is $H=-\sum_kp_k\log_2p_k$ (Chapter 3), 0 for pure nodes and $\log_2K$ for uniform ones. The reduction in entropy achieved by a split is the information gain, which equals the mutual information between the split indicator and the label at that node.
+Another impurity measure is entropy, $H=-\sum_k p_k\log_2 p_k$. A zero-probability class contributes zero by continuity. If a node has only one class, its probability is one and its entropy is zero. If the $K$ classes are equally frequent, every $-\log_2p_k$ equals $\log_2K$, which is also the average. After a split, average the two child entropies using their sample fractions. This is the entropy of the label conditional on knowing which child the example entered. Its difference from the parent entropy is the information gain: it measures the reduction in expected uncertainty about the label from knowing the branch.
 
 Gini and entropy behave very similarly in practice; Gini avoids logarithms and is slightly faster, and entropy penalizes impure nodes slightly more. Misclassification error, $1-\max_kp_k$, is a poor splitting criterion because it is not strictly concave: a split can improve the class purity of both children without changing either child's majority class, so the misclassification error sees no gain. Gini and entropy, being strictly concave, register every such improvement.
 
@@ -73,21 +74,28 @@ Grown until its leaves are pure, a tree has zero training error and memorizes no
 
 ### Bootstrap aggregation
 
-Bagging trains $B$ models on bootstrap samples (samples of size $N$ drawn with replacement) and averages their predictions (or takes a majority vote). If each model has variance $\sigma^2$ and the pairwise correlation between models' predictions is $\rho$, the variance of the average of $B$ models is
+Start with a training set of $N$ examples. A bootstrap sample draws $N$ indices independently and uniformly with replacement. Some examples appear more than once and others do not appear at all. Bagging trains a separate model on each of $B$ such samples. For regression, suppose the predictions at a fixed input are $T_1,\ldots,T_B$. The bagged prediction is their mean. For classification we can average estimated probabilities or vote on hard labels. Those two procedures can make different decisions.
+
+To see what averaging buys, assume each $T_i$ has variance $\sigma^2$ and each pair of distinct predictions has covariance $\rho\sigma^2$, across repetitions of the whole data collection and training procedure. In the variance of their sum, the $B$ individual variance terms contribute $B\sigma^2$. The $B(B-1)$ ordered pairs contribute $B(B-1)\rho\sigma^2$. After division by $B^2$,
 
 $$
-\rho\sigma^2+\frac{1-\rho}{B}\sigma^2,
+\operatorname{Var}\left(\frac1B\sum_iT_i\right)
+=\sigma^2\left(\rho+\frac{1-\rho}{B}\right).
 $$
 
-the equicorrelated-mean formula of Chapter 3. Increasing $B$ removes the second term but not the first. Averaging cannot reduce variance below $\rho\sigma^2$, so the key to effective bagging is low correlation between models. Bagging leaves the bias unchanged, approximately, so it helps learners with low bias and high variance, such as deep trees, and does little for stable, high-bias learners such as linear regression.
+If the predictions are uncorrelated, the variance is $\sigma^2/B$. Sharing the same training data makes fitted models similar even when the bootstrap draws are made independently. With positive $\rho$, adding models only reduces the second term. If the models have the same mean prediction, averaging preserves that mean. That is a statement about the ensemble and its member distribution, not a claim that one model trained directly on the original data must have the same bias.
+
+**Quick exercise.** Each tree has prediction variance 4 and pairwise correlation $1/4$. How much variance remains with four trees? Can you reach variance $0.5$ simply by adding more trees under those assumptions?
+
+**Solution.** The variance is $4[1/4+(3/4)/4]=1.75$. As the number grows, the variance approaches $4/4=1$. To go below $0.5$ you would need to change the individual variance or the correlation, or both.
 
 ### Random forests
 
-Bootstrap samples alone produce correlated trees: if one feature is a strong predictor, nearly every tree splits on it at the root. Random forests (Breiman, 2001) decorrelate the trees further by considering, at each split, only a random subset of $m$ of the $d$ features; common defaults are $m=\sqrt d$ for classification and $m=d/3$ for regression. Smaller $m$ lowers the correlation $\rho$ and raises each tree's variance and bias; $m$ is the main hyperparameter, while more trees never hurt accuracy, only cost. Trees are usually grown deep, with little or no pruning, since averaging handles the variance.
+A strong predictor can lead many bootstrap trees to make the same first split. A random forest samples a set of candidate features at each node, in addition to resampling the training examples for each tree. This lets some trees split first on alternatives. The feature count per split changes both the quality of an individual tree and the correlation between trees, so compare those choices on validation data. Adding trees can reduce variability of the averaged prediction, but validation accuracy need not improve at each finite increment and serving cost grows with the ensemble.
 
-**Out-of-bag error.** A bootstrap sample omits each training point with probability $(1-1/N)^N\to e^{-1}\approx0.368$, so each point is left out of about 37% of the trees. Predicting each point with only the trees that did not train on it gives the out-of-bag estimate of generalization error, nearly equivalent to cross-validation and computed for free.
+**Out-of-bag evaluation.** A particular example is absent from one bootstrap draw with probability $1-1/N$. It is absent from all $N$ draws for a tree with probability $(1-1/N)^N$, which tends to $e^{-1}\approx0.368$. For each training example, collect predictions from just the trees whose samples omitted it. Compare that average or vote with the known label and aggregate across examples. This reuses the fitted trees, but a small forest can leave some examples with no out-of-bag prediction. If users have repeated records, leaving one record out does not guarantee that the tree omitted the user. Match the resampling and evaluation units to the intended generalization.
 
-**Inference cost.** Prediction traverses $B$ trees of depth about $\log_2N$, which is embarrassingly parallel but can be slow and memory-hungry for large forests; distillation into a smaller model or limiting depth helps in latency-critical settings.
+**Inference cost.** An input visits one root-to-leaf path per tree. A balanced tree with $N$ singleton leaves has depth roughly $\log_2N$, but an unbalanced tree can have a much longer path. A deployment budget depends on the observed path lengths, representation of the nodes, and number of trees as well as how efficiently the traversals run in parallel.
 
 ### Feature importance and its pitfalls
 
@@ -108,6 +116,10 @@ $$
 and reweights $w_i\leftarrow w_i\exp(-\alpha_ty_ih_t(x_i))$, normalized to sum to one. Misclassified points gain weight, correctly classified points lose it. The final classifier is $\mathrm{sign}\big(\sum_t\alpha_th_t(x)\big)$. A learner with $\epsilon_t<\frac12$, better than chance on the weighted data, receives positive weight.
 
 AdaBoost is stagewise minimization of the exponential loss $\sum_ie^{-y_iF(x_i)}$, where $F=\sum_t\alpha_th_t$ (Friedman, Hastie, and Tibshirani, 2000). Given the current $F$, the loss of adding $\alpha h$ is $\sum_iw_ie^{-\alpha y_ih(x_i)}$ with $w_i\propto e^{-y_iF(x_i)}$, which splits into $e^{-\alpha}(1-\epsilon)+e^{\alpha}\epsilon$ over correctly and incorrectly classified points. Setting the derivative $-e^{-\alpha}(1-\epsilon)+e^{\alpha}\epsilon$ to zero gives $e^{2\alpha}=(1-\epsilon)/\epsilon$, which is exactly $\alpha_t$ above. The training error falls exponentially: it is at most $\prod_t2\sqrt{\epsilon_t(1-\epsilon_t)}\le\exp\big(-2\sum_t\gamma_t^2\big)$ with $\gamma_t=\frac12-\epsilon_t$, the edge of round $t$.
+
+**Worked round.** Suppose four examples have equal weights and the new stump misclassifies one. The weighted error is $1/4$. The stump receives weight $\alpha=\tfrac12\log 3$. The single mistake is multiplied by $e^\alpha=\sqrt3$, while each of the three correct examples is multiplied by $e^{-\alpha}=1/\sqrt3$. Before normalization the misclassified example and the three correct examples together therefore have equal total weight. After normalization the mistake has weight $1/2$ and each correct example has weight $1/6$. The next stump is trained on this changed distribution.
+
+At error $1/2$, the coefficient is zero and the stump changes nothing. If no candidate beats chance, the fit can stop. At zero error, the exponential objective decreases as the coefficient goes to infinity. A simple teaching implementation can stop with that perfect learner instead of computing the logarithm at zero. If it replaces the previous ensemble with the perfect stump, its training classification is exact, but its predictions away from the training set can differ from a finite capped update. State which convention the code uses.
 
 The exponential loss grows exponentially for misclassified points, so mislabelled examples receive ever-increasing weight and AdaBoost is sensitive to label noise; logistic-loss boosting (LogitBoost, or gradient boosting with log loss) grows only linearly and is more robust. AdaBoost's test error often keeps decreasing after the training error reaches zero, which the margin theory explains: further rounds increase the margins $y_iF(x_i)/\sum_t\alpha_t$ of the training points, and generalization bounds depend on the margin distribution rather than the number of rounds (Schapire et al., 1998; see MIT 6.867 lectures 12 to 14).
 
@@ -281,7 +293,7 @@ $$
 \mathrm{Var}\Big(\frac1B\sum_bT_b\Big)=\frac1{B^2}\Big(B\sigma^2+B(B-1)\rho\sigma^2\Big)=\rho\sigma^2+\frac{1-\rho}B\sigma^2.
 $$
 
-The derivation is one line, and its consequences are what matter. The second term vanishes as $B$ grows, so adding trees never hurts and eventually stops helping; the floor $\rho\sigma^2$ is set by how similar the trees are. Bootstrap resampling alone leaves $\rho$ high, because every tree sees most of the same data and the same dominant features. Random feature subsampling at each split lowers $\rho$ but raises $\sigma^2$, because each tree is a worse fit; the forest wins when the product $\rho\sigma^2$ falls, which is why the subsample size $m$ is a tuning parameter with an interior optimum rather than "smaller is better". The bias of the average equals the bias of one tree, so bagging helps low-bias, high-variance learners (deep trees) and does almost nothing for stable ones (linear models, $k$-NN with large $k$); Breiman (1996, cited from knowledge) called the property that bagging exploits **instability**. Because the out-of-bag prediction for each training point averages only the trees that did not see it, it estimates the test error of a forest of about $0.368B$ trees, slightly pessimistic for the full forest.
+The derivation is one line, and its consequences are what matter. The second term vanishes as $B$ grows, so the modeled variance is nonincreasing and the change from adding more trees becomes small; the floor $\rho\sigma^2$ is set by how similar the trees are. Bootstrap resampling alone leaves $\rho$ high, because every tree sees most of the same data and the same dominant features. Random feature subsampling at each split lowers $\rho$ but raises $\sigma^2$, because each tree is a worse fit; the forest wins when the product $\rho\sigma^2$ falls, which is why the subsample size $m$ is a tuning parameter with an interior optimum rather than "smaller is better". The bias of the average equals the bias of one tree, so bagging helps low-bias, high-variance learners (deep trees) and does almost nothing for stable ones (linear models, $k$-NN with large $k$); Breiman (1996) called the property that bagging exploits **instability**. Because the out-of-bag prediction for each training point averages only the trees that did not see it, it estimates the test error of a forest of about $0.368B$ trees, slightly pessimistic for the full forest.
 
 ```python
 import numpy as np, math
@@ -322,7 +334,7 @@ $$
 
 *Proof.* Let $Z_t=\sum_iw_i^{(t)}e^{-\alpha_ty_ih_t(x_i)}$ be the normaliser at round $t$. Unrolling the weight update from $w_i^{(1)}=1/n$ gives $w_i^{(T+1)}=e^{-y_iF(x_i)}/(n\prod_tZ_t)$, and since the final weights sum to one, $\frac1n\sum_ie^{-y_iF(x_i)}=\prod_tZ_t$. A misclassified point has $y_iF(x_i)\le0$, so $\mathbf 1[H(x_i)\ne y_i]\le e^{-y_iF(x_i)}$, and the training error is at most $\prod_tZ_t$. Finally $Z_t=(1-\epsilon_t)e^{-\alpha_t}+\epsilon_te^{\alpha_t}$, minimised by the AdaBoost choice $\alpha_t=\frac12\log\frac{1-\epsilon_t}{\epsilon_t}$ with value $2\sqrt{\epsilon_t(1-\epsilon_t)}$; the last inequality is $1-x\le e^{-x}$. $\square$ The proof is the exponential-loss view of the chapter in another form: AdaBoost greedily minimises an upper bound on the training error, and any edge $\gamma_t\ge\gamma>0$ makes it fall like $e^{-2\gamma^2T}$. This is also why the weak-learning assumption is a strong one: on noisy data the reweighting eventually concentrates on points no weak learner can classify, $\gamma_t\to0$, and the bound stalls.
 
-The training-error theorem does not explain why test error often keeps improving after training error reaches zero. Schapire, Freund, Bartlett and Lee (1998, cited from knowledge) bound the test error by the fraction of training points with **normalised margin** $y_iF(x_i)/\sum_t\alpha_t$ below $\theta$, plus a term of order $\sqrt{d\log^2n/(n\theta^2)}$ that does not depend on $T$, where $d$ is the weak learners' VC dimension (Chapter 12). Boosting keeps increasing the margins after the training error is zero, because the exponential loss still rewards larger $y_iF(x_i)$, so the bound improves with $T$ even though the number of parameters grows. The explanation is incomplete: Breiman's arc-gv (1999) produced larger minimum margins than AdaBoost and worse test error, which showed that the minimum margin alone is not the right quantity; later work refined the argument to the margin distribution (Gao and Zhou 2013, cited from knowledge). An expert answer presents margins as a partial, not a complete, explanation, and adds that with label noise AdaBoost does overfit, which is why logistic-loss boosting and early stopping are the practical defaults.
+The training-error theorem does not explain why test error often keeps improving after training error reaches zero. Schapire, Freund, Bartlett and Lee (1998) bound the test error by the fraction of training points with **normalised margin** $y_iF(x_i)/\sum_t\alpha_t$ below $\theta$, plus a term of order $\sqrt{d\log^2n/(n\theta^2)}$ that does not depend on $T$, where $d$ is the weak learners' VC dimension (Chapter 12). Boosting keeps increasing the margins after the training error is zero, because the exponential loss still rewards larger $y_iF(x_i)$, so the bound improves with $T$ even though the number of parameters grows. The explanation is incomplete: Breiman's arc-gv (1999) produced larger minimum margins than AdaBoost and worse test error, which showed that the minimum margin alone is not the right quantity; later work refined the argument to the margin distribution (Gao and Zhou 2013). An expert answer presents margins as a partial, not a complete, explanation, and adds that with label noise AdaBoost does overfit, which is why logistic-loss boosting and early stopping are the practical defaults.
 
 ```python
 # AdaBoost with stumps: the training-error bound, and margins that keep growing after zero training error.
@@ -350,7 +362,7 @@ With decision stumps on a circular boundary, the training error falls from 0.057
 
 ### Why impurity importance prefers many-valued features
 
-The mean decrease in impurity credits a feature with the impurity reduction of every split on it, measured on the training data. A tree chooses, at each node, the best of all candidate thresholds of all features. An uninformative feature with $K$ distinct values offers $K-1$ candidate splits, and the best impurity reduction among $K-1$ random splits grows with $K$, roughly like the expected maximum of $K-1$ noisy statistics, which by Chapter 3's maximal inequality grows like $\sqrt{2\log K}$ standard errors. A continuous noise feature therefore wins splits deep in the tree, where nodes are small and the noise is large, and accumulates importance it does not deserve; an identifier column with $n$ distinct values is the extreme case (Strobl et al. 2007, cited from knowledge). Two remedies are standard. Permutation importance on **held-out** data measures the loss in accuracy when a feature's values are shuffled, which is near zero for a feature the model does not use to generalise. It has its own failure mode: with correlated features, permuting one creates unrealistic inputs and a second, correlated feature can substitute for it, so both appear unimportant; conditional permutation or dropping the feature and refitting address that at higher cost. Shapley-value attributions for trees (TreeSHAP, Chapter 59) distribute a prediction among features under a model of feature dependence and inherit the same question of what "removing" a feature means.
+The mean decrease in impurity credits a feature with the impurity reduction of every split on it, measured on the training data. A tree chooses, at each node, the best of all candidate thresholds of all features. An uninformative feature with $K$ distinct values offers $K-1$ candidate splits, and the best impurity reduction among $K-1$ random splits grows with $K$, roughly like the expected maximum of $K-1$ noisy statistics, which by Chapter 3's maximal inequality grows like $\sqrt{2\log K}$ standard errors. A continuous noise feature therefore wins splits deep in the tree, where nodes are small and the noise is large, and accumulates importance it does not deserve; an identifier column with $n$ distinct values is the extreme case (Strobl et al. 2007). Two remedies are standard. Permutation importance on **held-out** data measures the loss in accuracy when a feature's values are shuffled, which is near zero for a feature the model does not use to generalise. It has its own failure mode: with correlated features, permuting one creates unrealistic inputs and a second, correlated feature can substitute for it, so both appear unimportant; conditional permutation or dropping the feature and refitting address that at higher cost. Shapley-value attributions for trees (TreeSHAP, Chapter 59) distribute a prediction among features under a model of feature dependence and inherit the same question of what "removing" a feature means.
 
 ```python
 # Impurity importance is biased toward high-cardinality noise; permutation importance on held-out data is not.
@@ -377,7 +389,7 @@ With one informative binary feature and four pure-noise features of cardinality 
 
 ### What makes trees strong on tabular data
 
-Grinsztajn, Oyallon and Varoquaux (2022, cited from knowledge; summarised in this chapter's Q9) attribute the advantage of tree ensembles on medium-sized tabular benchmarks to three properties, each checked by a controlled transformation of the data: tabular targets are often irregular functions of the features, which smooth neural networks fit poorly; tabular data contain uninformative features, which hurt neural networks more; and tabular features carry meaning in their individual coordinates, which trees exploit because their splits are axis-aligned, while standard neural networks trained by gradient descent are **rotationally invariant** learners. The last property has a theorem behind it. Ng (2004, cited from knowledge) showed that any rotationally invariant learning algorithm, one whose output is unchanged when the training inputs are multiplied by an orthogonal matrix and test inputs likewise, needs a number of samples that grows at least linearly in the dimension to learn some sparse targets, while $\ell_1$-regularised methods, and trees, need only logarithmically many. Logistic regression with an $\ell_2$ penalty and fully connected networks with rotation-invariant initialisation are rotationally invariant in this sense; trees are not, because a split on one coordinate becomes a split on a dense linear combination after rotation. Where the coordinates carry meaning, this is an advantage of trees; where they do not (pixels, embeddings), it is irrelevant or a disadvantage. On the theory side, random forests are consistent under conditions on the tree construction (Scornet, Biau and Vert 2015, for Breiman's original algorithm under an additive regression model; cited from knowledge), but a complete theory of their adaptivity remains open.
+Grinsztajn, Oyallon and Varoquaux (2022; summarised in this chapter's Q9) attribute the advantage of tree ensembles on medium-sized tabular benchmarks to three properties, each checked by a controlled transformation of the data: tabular targets are often irregular functions of the features, which smooth neural networks fit poorly; tabular data contain uninformative features, which hurt neural networks more; and tabular features carry meaning in their individual coordinates, which trees exploit because their splits are axis-aligned, while standard neural networks trained by gradient descent are **rotationally invariant** learners. The last property has a theorem behind it. Ng (2004) showed that any rotationally invariant learning algorithm, one whose output is unchanged when the training inputs are multiplied by an orthogonal matrix and test inputs likewise, needs a number of samples that grows at least linearly in the dimension to learn some sparse targets, while $\ell_1$-regularised methods, and trees, need only logarithmically many. Logistic regression with an $\ell_2$ penalty and fully connected networks with rotation-invariant initialisation are rotationally invariant in this sense; trees are not, because a split on one coordinate becomes a split on a dense linear combination after rotation. Where the coordinates carry meaning, this is an advantage of trees; where they do not (pixels, embeddings), it is irrelevant or a disadvantage. On the theory side, random forests are consistent under conditions on the tree construction (Scornet, Biau and Vert 2015, for Breiman's original algorithm under an additive regression model), but a complete theory of their adaptivity remains open.
 
 ```python
 # Trees exploit axis-aligned structure; a random rotation of the features destroys it.
@@ -412,24 +424,45 @@ def gini(y):
     return 1.0 - (p ** 2).sum()
 
 def best_split(X, y):
-    """Exhaustive best threshold split by weighted Gini, with an incremental sweep."""
-    n, d = X.shape; K = y.max() + 1
-    best = (0.0, None, None)                       # (gain, feature, threshold)
+    """Return weighted Gini gain, feature, and <= threshold for finite data."""
+    n, d = X.shape
+    if len(y) != n:
+        raise ValueError("one label is required per row")
+    best = (0.0, None, None)
+    if n < 2:
+        return best
+    if not np.all(np.isfinite(X)):
+        raise ValueError("this split search requires finite feature values")
+    K = y.max() + 1
     parent = gini(y)
     for j in range(d):
-        order = np.argsort(X[:, j]); xs, ys = X[order, j], y[order]
-        left = np.zeros(K); right = np.bincount(ys, minlength=K).astype(float)
+        order = np.argsort(X[:, j])
+        xs, ys = X[order, j], y[order]
+        left = np.zeros(K)
+        right = np.bincount(ys, minlength=K).astype(float)
         for i in range(n - 1):
-            left[ys[i]] += 1; right[ys[i]] -= 1
-            if xs[i] == xs[i + 1]: continue            # only split between distinct values
+            left[ys[i]] += 1
+            right[ys[i]] -= 1
+            if xs[i] == xs[i + 1]:
+                continue
             nl, nr = i + 1, n - i - 1
-            g = parent - (nl / n) * (1 - ((left / nl) ** 2).sum()) - (nr / n) * (1 - ((right / nr) ** 2).sum())
-            if g > best[0]: best = (g, j, (xs[i] + xs[i + 1]) / 2)
+            weighted_left = nl / n * (1 - ((left / nl)**2).sum())
+            weighted_right = nr / n * (1 - ((right / nr)**2).sum())
+            gain = parent - weighted_left - weighted_right
+            if gain > best[0]:
+                # With <=, the greatest observed value on the left suffices.
+                best = (gain, j, xs[i])
     return best
 
 # Six positives then four negatives along one feature: a perfect split exists.
-yA = np.array([1, 1, 1, 1, 1, 1, 0, 0, 0, 0]); xA = np.array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9.0])[:, None]
-print(best_split(xA, yA))                          # (0.48, 0, 5.5): the gain equals the parent impurity
+yA = np.array([1, 1, 1, 1, 1, 1, 0, 0, 0, 0])
+xA = np.arange(10, dtype=float)[:, None]
+print(best_split(xA, yA))  # (0.48, 0, 5.0)
+assert best_split(np.empty((0, 1)), np.array([], dtype=int)) == (0.0, None, None)
+boundary = np.array([1.e308, np.nextafter(1.e308, np.inf)])[:, None]
+gain, feature, threshold = best_split(boundary, np.array([0, 1]))
+assert gain == 0.5
+assert (boundary[:, feature] <= threshold).tolist() == [True, False]
 
 # Gradient boosting for squared loss with depth-1 regression trees (stumps).
 def fit_stump(x, r):
@@ -464,6 +497,76 @@ print("leaf values:", -GL / (HL + lam), -GR / (HR + lam), " gain:", gain)
 # Out-of-bag fraction tends to 1/e.
 N = 10_000
 print("OOB fraction:", 1 - len(np.unique(rng.integers(0, N, N))) / N, "vs", np.exp(-1))
+```
+
+## Practice with the first and last rounds of AdaBoost
+
+In binary AdaBoost, train a weak classifier using the current example weights. Let $q$ be the sum of the weights it misclassifies, with all weights normalized to sum to one. A positive vote $\alpha$ multiplies the weight of each correctly classified example by $\exp(-\alpha)$, and each incorrect example by $\exp(\alpha)$. Before renormalizing, the new total is $(1-q)\exp(-\alpha)+q\exp(\alpha)$. The derivative with respect to the vote is $-(1-q)\exp(-\alpha)+q\exp(\alpha)$. Setting it to zero gives $\exp(2\alpha)=(1-q)/q$. Hence $\alpha=\tfrac12\log((1-q)/q)$. For $0<q<1$, the second derivative of the total is positive, so this stationary point is the unique minimum.
+
+When $q=1/2$, the vote is zero and this weak learner does not advance the ensemble. The implementation stops if $q\ge1/2$. It could instead search for a different learner. If $q=0$, the formal vote tends to infinity. In this implementation the perfect-on-training classifier becomes the returned classifier, corresponding to that vote dominating every prior finite vote. If no learner is accepted, the zero model score resolves to the positive class by convention. A perfect fit on the training set says nothing by itself about unseen inputs. [Freund and Schapire, A Decision-Theoretic Generalization of On-Line Learning and an Application to Boosting](https://cseweb.ucsd.edu/~yfreund/papers/adaboost.pdf).
+
+```python
+import numpy as np
+
+def adaboost_binary(X, y, train_weak, rounds):
+    weights = np.full(len(y), 1.0 / len(y))
+    learners = []
+    for _ in range(rounds):
+        weak = train_weak(X, y, weights)
+        prediction = weak(X)
+        wrong = prediction != y
+        error = float(weights[wrong].sum())
+        if not wrong.any():
+            return weak
+        if error >= 0.5:
+            break
+        vote = 0.5 * (np.log1p(-error) - np.log(error))
+        learners.append((weak, vote))
+        weights *= np.exp(-vote * y * prediction)
+        weights /= weights.sum()
+
+    def predict(examples):
+        score = np.zeros(len(examples))
+        for weak, vote in learners:
+            score += vote * weak(examples)
+        return np.where(score >= 0, 1, -1)
+
+    return predict
+
+toy_x = np.array([[0], [1], [2], [3]])
+toy_y = np.array([-1, -1, 1, 1])
+
+def perfect_weak(examples, labels, weights):
+    return lambda rows: np.where(rows[:, 0] >= 2, 1, -1)
+
+def chance_weak(examples, labels, weights):
+    return lambda rows: np.full(len(rows), -1)
+
+assert np.array_equal(adaboost_binary(toy_x, toy_y, perfect_weak, 3)(toy_x), toy_y)
+assert np.array_equal(adaboost_binary(toy_x, toy_y, chance_weak, 3)(toy_x), [1, 1, 1, 1])
+
+weight_trace = []
+def partly_correct(examples, labels, weights):
+    weight_trace.append(weights.copy())
+    return lambda rows: np.where(rows[:, 0] >= 1, 1, -1)
+
+assert np.array_equal(adaboost_binary(toy_x, toy_y, partly_correct, 2)(toy_x), [-1, 1, 1, 1])
+assert np.isclose(weight_trace[1][1], 0.5)
+```
+
+### Check Gini gain by hand before scanning thresholds
+
+A node contains six positive and four negative cases. Its Gini impurity is $1-0.6^2-0.4^2=0.48$. A trial split puts four positives on the left. The other six cases, two positives and four negatives, go right. The left child is pure. The right child's impurity is $1-(2/6)^2-(4/6)^2=4/9$. Weighting by child sizes leaves impurity $(4/10)0+(6/10)(4/9)=4/15\approx0.2667$. The gain is about 0.2133. The parent still has the same class counts after splitting. The reduction measures how much knowing the branch helps predict which class a row belongs to.
+
+Weights by child size matter. An unweighted average would give the pure four-row child the same influence as the less pure six-row child. The fixture puts all rows at only two distinct feature values, so the advertised split is the only threshold partition that can separate rows.
+
+```python
+gini_features = np.array([[0.0]] * 4 + [[1.0]] * 6)
+gini_classes = np.array([1] * 6 + [0] * 4)
+gini_gain, gini_column, gini_threshold = best_split(gini_features, gini_classes)
+assert gini_column == 0 and gini_threshold == 0.0
+assert np.isclose(gini_gain, 0.48 - 4 / 15)
+assert best_split(np.zeros((10, 1)), gini_classes) == (0.0, None, None)
 ```
 
 ## Interview questions with model answers

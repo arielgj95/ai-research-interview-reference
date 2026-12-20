@@ -1,8 +1,10 @@
 # Cross-company adversarial mocks III: continual learning, unstable evaluations, privacy, calibration, forecasting and technical debt
 
-The last group of adversarial mocks asks when systems should learn continuously and when they must stay still, how to evaluate a model whose results in one domain are unstable, how to personalise without centralising sensitive data, when to fix errors with rules, retrieval or optimisation instead of more training, how to keep probabilities calibrated across regions, how to forecast demand and place inventory, and how to regain control of a platform whose costs and dependencies have grown without anyone noticing.
+A service can learn from fresh data and still get worse. An evaluation can improve on average while one group of requests becomes unreliable. Before changing the model, work out which stage created the problem and how you can observe it.
 
-| Mock | Prompt | Read first |
+The cases cover several ways a system changes over time. Work through each with one concrete example of what you would measure before and after the proposed intervention.
+
+| Mock | Prompt | Related chapters |
 |---|---|---|
 | 11 | Recommendation or search updated within minutes without instability | Chapters 75, 78 |
 | 12 | Better aggregate evaluations, unstable critical domain | Chapter 95 |
@@ -2111,6 +2113,23 @@ Finally: “The calibrated probability remains separate from the action policy. 
 
 **Rubric: what fails the bar.** A candidate fails who reports only global ECE, refits a full model for a pure prior shift, fits isotonic calibrators on a few hundred positives per segment without shrinkage, or changes thresholds without logging the calibrator version. A candidate passes who separates model, calibrator and policy, uses the closed-form correction where it applies, calibrates per segment with hierarchical shrinkage, and evaluates by decision cost.
 
+### Check calibration at the score the product actually uses
+
+Two regions use the same model. Among cases scored 0.8, a mature audit finds that 72 of 80 outcomes are positive in region A and 8 of 20 are positive in region B. Assume the numbers describe all cases in this score bin for the audit period. A probability of 0.8 is calibrated at that score when roughly 80% of the cases receiving it turn out positive.
+
+The pooled count is $72+8=80$ out of $80+20=100$, so the bin looks calibrated. In region A the observed rate is $72/80=90\%$, ten points above the forecast. In B it is $8/20=40\%$, forty points below. The pooled error cancels because the larger region overcontributes positives by $72-0.8(80)=8$, while the smaller region undercontributes by $8-0.8(20)=-8$.
+
+Check the time window and outcome definitions before fitting anything. A regional shift in label delay may produce a temporary apparent miscalibration. If the differences persist on mature, independent data, test calibration by region and decide whether small groups need shrinkage toward a common calibration curve. Keep ranking evaluation separate. Replacing a score with a monotone within-region calibration map can preserve rankings within that region while changing the decisions made at a probability threshold.
+
+```python
+from fractions import Fraction
+
+forecast = Fraction(4, 5)
+assert Fraction(72 + 8, 80 + 20) == forecast
+assert Fraction(72, 80) - forecast == Fraction(1, 10)
+assert Fraction(8, 20) - forecast == Fraction(-2, 5)
+```
+
 ## Mock 16 — “Design a Demand-Forecasting and Inventory-Placement System for Millions of Products Across a Global Fulfillment Network”
 
 > **Interview prompt.** “Design a demand-forecasting and inventory-placement system for millions of products across a global fulfillment network. Demand is sparse, promotions create shocks, stockouts censor the labels, and bad forecasts create both lost sales and excess inventory.”
@@ -2822,6 +2841,10 @@ Not as absolute truth. But useful trend indicator. If quality flat while complex
 **Every dependency is a recurring cost.** The mock's re-ablation argument has a simple operational counterpart. If each upstream feature breaks (schema change, outage, silent drift) on 0.1% of days, 500 features produce about 180 feature incidents a year and 150 features about 55. Removing features whose marginal contribution has vanished cuts the failure surface in proportion, which is why periodic ablation and ownership review are part of reliability, not only of cost (Sculley et al. 2015, "Hidden technical debt in machine learning systems", cited in Chapter 77's further reading). Chapter 77's incident arithmetic and burn-rate alerting decide which dependencies deserve their own monitors.
 
 **Rubric: what fails the bar.** A candidate fails who proposes a rewrite, measures component value only by offline metrics, keeps features without owners, or cuts cost without measuring the quality lost. A candidate passes who builds a lineage and cost inventory, re-ablates periodically, assigns owners and expiry, and retires components with measured impact.
+
+### A follow-up when fast updates change the input distribution
+
+A recommender updates a popularity feature every minute. After one faulty aggregation window, most impressions go to the same small set of items. The next update uses interaction data produced by that ranking, which can reinforce the change even after the faulty window expires. Keep the last known good feature snapshot and version every update. During the incident, compare the affected model with the same model on the good snapshot. Also count how much traffic each candidate source received, since a shifted input distribution can outlast the first scoring error. A small randomized exposure sample with independently set limits can help measure changes outside the feedback loop.
 
 ## Laboratory: the numbers in the expert checks
 

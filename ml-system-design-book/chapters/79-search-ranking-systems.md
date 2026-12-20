@@ -1,18 +1,22 @@
 # Search, query understanding, and ranking systems
 
-Search differs from recommendation in one decisive way: the user states an intent. The query "wireless noise-cancelling headphones under 200 euros" constrains what is relevant far more than any user profile, and failing to honour it (returning wired headphones, or an exact product the user named ranked below semantically similar ones) is a visible failure in a way that a mediocre recommendation is not. Search systems must therefore combine exact matching of terms, identifiers and attributes with semantic understanding of meaning; rank by relevance first and personalize second; handle a long tail of queries seen once; and keep billions of documents or products indexed with minute-level freshness. Search also underlies retrieval-augmented generation (Chapter 88), and many of its techniques reappear there.
+A user searches for “wireless noise-cancelling headphones under 200 euros.” Some words describe a product family, and the price is a constraint that the result must satisfy. The search engine needs to preserve both when spelling, synonyms, or an incomplete catalogue make the query hard to match.
 
-This chapter covers the objectives and metrics of search, query understanding (normalization, spelling correction, rewriting, classification), retrieval (inverted indexes and BM25, dense and learned sparse retrieval, hybrid fusion), ranking (learning to rank, cross-encoders, distillation), the labels that train and evaluate rankers (human judgments and clicks), indexing (build pipelines, sharding, freshness, deletion), serving (scatter–gather, early termination, caching, latency budgets), freshness, personalization, spam, multilingual search, and the particular structure of product search. Theory sections derive the entropy bound for posting lists and how close practical codes come to it, how deep each shard must search for an exact merged top $k$ and what result caching buys under a Zipf query law, why interleaving needs fewer queries than an A/B test and what a click model identifies, and intent-aware diversification, each with a laboratory where one applies. It ends with a worked design of product search for a large online store. Chapter 34 derives the retrieval models and Chapter 82 the approximate nearest-neighbour indexes.
-
-![Organic utility and sponsored decisions meet at an explicit blending policy; they are evaluated through the delivered exposures.](../diagrams/architecture-search-and-sponsored.pdf)
-
-Arrows show the flow of decisions or evidence; dashed arrows show a later feedback or recovery path.
+The following sections start with how to tell whether a search helped. They then trace the query through term matching, semantic retrieval, ranking, and the decision to return a result or ask for clarification.
 
 ## Objectives and metrics
 
 The goal of search is to satisfy the information need behind the query with as little effort as possible. **Navigational** queries seek one specific target (a website, a product by name, a model number) and are satisfied by putting it first. **Informational** queries seek knowledge and may be satisfied by several documents or by an answer. **Transactional** queries seek to do something (buy, download). In product search, the objective is usually successful purchases (net of returns) per query, with relevance and the user's effort as constraints.
 
 **Offline metrics** use graded relevance judgments: NDCG at $K$ for ranked lists with graded relevance, mean reciprocal rank when one result suffices, precision at $K$, and recall at $K$ for retrieval stages (Chapter 11). **Online metrics** capture success and effort: click-through rate, the **success rate** (a click followed by a long dwell or a purchase), **abandonment** (no click; ambiguous, since a good answer on the results page also yields no click), **query reformulation rate** (the user rephrased, usually indicating failure), time to success, the **zero-result rate**, and purchases and revenue per query in commerce. **Guardrails** include an **exact-match guardrail** (queries naming a specific item must return it at the top), latency, and the share of results from spam or low-quality sources.
+
+### Two searches with zero clicks
+
+One search shows the closing time of a shop directly on the results page. The user reads it and leaves without clicking. A second search returns several unrelated pages. That user also leaves without clicking. In both cases the click count is zero. Only the first session succeeded.
+
+Suppose two designs each receive 100 answerable queries and get 30 clicks. For this exercise, every click leads to a successful outcome. In design A, a review of the unclicked sessions finds 40 more successes from direct answers. In design B, the same review finds 10. The click rate is 30% for both. The measured task success rates are $(30+40)/100=70\%$ and $(30+10)/100=40\%$. In a real study, sample and judge clicked sessions as well. A click can open an irrelevant page, and a second query can indicate either failure or a productive follow-up.
+
+For the interview follow-up, explain how you would measure success without being shown the session's eventual outcome. Start with a small labelled set where a reviewer sees the query and verifies the returned answer. Report accuracy and coverage for direct answers. Add a separate reformulation and abandonment analysis for ordinary results, stratified by query type. For example, an identifier lookup may need an exact product match even when a longer, descriptive query benefits from semantic retrieval.
 
 ## Query understanding
 
@@ -30,21 +34,26 @@ where $P(c)$ is a language model of queries (how common the corrected query is) 
 
 The **inverted index** maps each term to a **posting list** of the documents containing it, with term frequencies and often positions (for phrase queries). A query retrieves documents by traversing the posting lists of its terms. Posting lists are sorted by document identifier and compressed (delta encoding of identifiers with variable-byte or bit-packed codes), so that billions of postings fit in memory or fast storage.
 
-**BM25** is the standard lexical scoring function. For a query $q$ and document $d$,
+**BM25** scores a document by adding a contribution for each matched query term. Let $q$ be the set of distinct tokens in the query and $d$ a document. The frequency $f(t,d)$ counts occurrences of token $t$ in $d$. For a collection of $N$ documents, let $n_t$ count the documents containing $t$, and let $\bar L$ be the average document length in tokens. Write $L_d$ for the length of $d$. Use parameters $k_1>0$ and $0\le b\le1$ and assume $\bar L>0$. This version uses the natural logarithm $\ln$ and scores each distinct query token once. A system that gives extra weight to repeated query terms must specify that separately.
 
 $$
-\text{BM25}(q,d)=\sum_{t\in q}\text{IDF}(t)\thinspace\frac{f(t,d)\thinspace(k_1+1)}{f(t,d)+k_1\big(1-b+b\thinspace|d|/\overline{|d|}\big)},
-\qquad
-\text{IDF}(t)=\ln\negthinspace\Big(1+\frac{N-n_t+0.5}{n_t+0.5}\Big),
+\begin{aligned}
+A_d&=k_1(1-b+bL_d/\bar L),\\
+\mathrm{IDF}(t)&=\ln\!\left(1+\frac{N-n_t+0.5}{n_t+0.5}\right),\\
+\mathrm{BM25}(q,d)&=\sum_{t\in q}\mathrm{IDF}(t)
+  \frac{(k_1+1)f(t,d)}{f(t,d)+A_d}.
+\end{aligned}
 $$
 
-where $f(t,d)$ is the term's frequency in the document, $|d|$ the document length, $\overline{|d|}$ the average length, $N$ the number of documents and $n_t$ the number containing $t$. The term-frequency part saturates (controlled by $k_1$, typically 1.2–2), so a term repeated fifty times is not fifty times as relevant; $b$ (typically 0.75) normalizes for document length; IDF weights rare terms more. **Fielded** variants (BM25F) weight matches in titles above matches in bodies.
+The inverse document frequency $\mathrm{IDF}(t)$ gives rarer terms more weight. A term absent from $d$ contributes zero. If the term appears once in an average-length document, then $A_d=k_1$ and the frequency factor is exactly one. As the frequency grows, the factor approaches $k_1+1$. The first few matches can help considerably, but each additional repeat adds less. If $b>0$, increasing the document length while holding the count fixed increases $A_d$ and lowers the contribution. Fielded variants such as BM25F allow titles and other fields to carry different weight. [Robertson and Zaragoza, The Probabilistic Relevance Framework](https://doi.org/10.1561/1500000019).
+
+For example, consider one query term appearing in 9 of 19 documents. Its inverse document frequency is $\ln(1+10.5/9.5)=\ln(20/9.5)\approx0.744$. Take $k_1=1.2$ and $b=0.75$. One match in an average-length document contributes about $0.744$. Two matches in a document twice as long give $A_d=1.2(0.25+1.5)=2.1$, so the score is about $0.744(4.4/4.1)=0.798$. Doubling both the count and the length barely changed the score. That is a useful hand check for a retrieval implementation.
 
 Lexical retrieval remains essential. It matches exact identifiers, model numbers, names and rare terms precisely, is interpretable, needs no training, generalizes to new documents immediately, and is fast. Its weakness is **vocabulary mismatch**: "laptop" does not match "notebook computer", and "how to fix a leaking tap" does not match "faucet drip repair".
 
 ### Index compression and its entropy bound
 
-An inverted index is mostly posting lists, so its size, and with it the number of machines and how much fits in memory, is set by how few bits a posting can take. The information-theoretic answer comes from counting. A term that occurs in $n$ of $N$ documents has a posting list that is one of $\binom{N}{n}$ possible subsets, so any code needs at least $\log_2\binom{N}{n}\approx n\log_2(eN/n)$ bits for it when $n\ll N$, about $\log_2(N/n)+1.44$ bits per posting. The same bound appears from the gaps between consecutive document identifiers: if the $n$ documents are spread at random, each gap is approximately geometric with success probability $p=n/N$, whose entropy is
+An inverted index is mostly posting lists, so its size, and with it the number of machines and how much fits in memory, is set by how few bits a posting can take. The information-theoretic answer comes from counting. A term that occurs in $n$ of $N$ documents has a posting list that is one of $\binom{N}{n}$ possible subsets, so a code with one fixed length for all possible lists needs at least $\log_2\binom{N}{n}\approx n\log_2(eN/n)$ bits for it when $n\ll N$, about $\log_2(N/n)+1.44$ bits per posting. The same bound appears from the gaps between consecutive document identifiers: if the $n$ documents are spread at random, each gap is approximately geometric with success probability $p=n/N$, whose entropy is
 
 $$
 H(p)=\frac{-(1-p)\log_2(1-p)-p\log_2p}{p}\approx\log_2\frac1p+\log_2e\quad(p\ll1).
@@ -52,7 +61,7 @@ $$
 
 Practical codes trade closeness to this bound against decoding speed. **Variable-byte** coding writes each gap in 7-bit groups with a continuation bit; it is byte-aligned and fast, but never uses fewer than 8 bits, which wastes most of the space on dense lists. **Elias–gamma** writes a gap $g$ in $2\lfloor\log_2g\rfloor+1$ bits, close to optimal for small gaps and nearly twice the bound for large ones. **Elias–Fano** stores each identifier's low $\lfloor\log_2(N/n)\rfloor$ bits verbatim and its high bits in a unary-coded bucket array, using at most $2+\lceil\log_2(N/n)\rceil$ bits per posting, within about two bits of the bound at every density, and it supports jumping to the first identifier at least $x$ in near-constant time, which is what WAND-style skipping needs (Vigna, 2013). The laboratory encodes random posting lists in a collection of $10^6$ documents. For a rare term (100 postings) the bound is 14.73 bits per posting, Elias–Fano needs 16.00, variable-byte 17.60 and gamma 24.58; for a term in 10,000 documents the figures are 8.08, 9.00, 10.22 and 11.74; for a term in half the documents they are 2.00, 3.00, 8.00 and 2.26. No single gap code is best at all densities, which is why production indexes choose a code per list or per block.
 
-The bound assumes random placement, and real collections are not random. If documents are numbered so that similar ones are adjacent (by URL, so that a site's pages are consecutive, or by graph-bisection reordering), a term's occurrences cluster and its gaps shrink. In the laboratory, 8,847 postings clustered in runs within 200-document windows take 4.27 bits each with gamma coding, below the 8.26 bits that the random-placement bound gives for the same density. Document reordering is therefore one of the cheapest index-size reductions available, and it also speeds up query processing because skipped blocks become longer. The size of a whole index follows by summing $n_t\times\text{bits}(n_t)$ over terms, with positions (for phrase queries) typically several times larger than document identifiers.
+The counting bound applies to the full family of lists. It is also an average-length lower bound for prefix-free coding when all lists are equally likely. A code can use fewer bits on particular clustered lists if it uses more on other lists. If documents are numbered so that similar ones are adjacent (by URL, so that a site's pages are consecutive, or by graph-bisection reordering), a term's occurrences cluster and its gaps shrink. In the laboratory, 8,847 postings clustered in runs within 200-document windows take 4.27 bits each with gamma coding, below the 8.26 bits that the random-placement bound gives for the same density. Document reordering is therefore one of the cheapest index-size reductions available, and it also speeds up query processing because skipped blocks become longer. The size of a whole index follows by summing $n_t\times\text{bits}(n_t)$ over terms, with positions (for phrase queries) typically several times larger than document identifiers.
 
 ```python
 import numpy as np
@@ -182,6 +191,12 @@ print(f"queries needed: A/B {n_ab:,.0f}; same-query pairing of both rankers {n_p
       f"team-draft interleaving {n_il:,.0f} (preference {pref.mean():.4f}, sd {pref.std():.3f})")
 ```
 
+### Practice when two retrieval routes return the same document
+
+A lexical route and an embedding route each retrieve 500 documents and share 150. The union has $500+500-150=850$ distinct documents. Deduplicate before spending reranker work, but retain the ranks from both routes as signals. For reciprocal rank fusion with constant $c=60$ and ranks starting at one, a document receives $1/(60+r)$ from each route where it appears at rank $r$. A missing document contributes zero on that route. A document ranked second by both routes gets $2/62\approx0.0323$, above a document ranked first by only one route at $1/61\approx0.0164$. Agreement across routes can help, but on a rare part-number query the first lexical result may be the only correct item. Evaluate those queries separately from broad semantic searches.
+
+If both routes run in parallel and each needs 20 ms, their critical path is about 20 ms before coordination or shared-resource contention. A 5 ms query parser, 20 ms of feature work, 20 ms of reranking and 15 ms of response assembly then give $5+20+20+20+15=80$ ms in this simplified trace. This is a timing estimate for a stated execution order. It does not result from adding separately measured stage p99 values.
+
 ## Indexing
 
 The **index build pipeline** reads the corpus (crawled pages, the product catalogue, documents), processes each document (parsing, language detection, tokenization, field extraction, embedding computation, quality scoring, spam classification), and writes index segments. Indexes are built as **snapshots**, large optimized indexes rebuilt periodically, plus **delta indexes** for recent additions and updates, merged at query time and compacted into the next snapshot. **Deletions** are recorded as **tombstones** that suppress documents at query time until compaction removes them; deletions that matter for legal or safety reasons must take effect immediately, which tombstones provide. **Index version rollout** builds a new index alongside the old, validates it (document counts, recall probes, query-level comparisons), and switches traffic atomically, with the query encoder versioned together with a dense index.
@@ -255,6 +270,12 @@ Global search serves many languages. Options are per-language indexes and models
 ## No results, low confidence, and clarification
 
 A search system should know when it has no good answer. The **zero-result rate** is monitored per query class; when it occurs, the system relaxes constraints (drop the least important term or filter), corrects spelling, or suggests related queries rather than showing nothing. Query-level confidence, estimated from the score distribution of the top results, can trigger such fallbacks or, in conversational search, a **clarifying question**. In retrieval-augmented generation, low retrieval confidence should lead the generator to say it does not know rather than answer from unsupported context (Chapter 88).
+
+### Practice with an ambiguous query
+
+Two queries have zero clicks. One asks for the current time in Rome and gets the answer on the page. The other asks whether a particular charger works with a laptop and sees irrelevant accessories. Click-through rate reports the same outcome, even though the first user got an answer and the second still has a question. Check answer correctness and follow-up behavior separately for direct-answer queries and shopping queries. Use human judgments or direct feedback to validate those signals. A session ending without a click can also mean the user gave up.
+
+Suppose a query has two likely intents. A direct answer succeeds with probability 0.65. A clarification is answered by 80% of users, and the result is successful for 95% of those who answer. Assume people who abandon after the question get no answer. Then asking yields a success probability of $0.80\cdot0.95=0.76$. That is an 11 percentage point improvement before charging for the extra turn. If that friction costs the equivalent of 0.15 units of success for every user asked, the net value is $0.76-0.15=0.61$ and the direct answer wins. In a real experiment, estimate the abandonment and success probabilities separately for queries where ambiguity matters.
 
 ## Product search
 

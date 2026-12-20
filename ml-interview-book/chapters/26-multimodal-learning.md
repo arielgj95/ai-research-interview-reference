@@ -1,6 +1,6 @@
 # Multimodal learning and sensor fusion
 
-Real systems see the world through several channels at once: images with captions, video with audio, a robot's cameras with its lidar and joint encoders, a patient's scans with their records. Multimodal learning builds representations and predictions that combine such signals. This chapter develops contrastive image-text pretraining (CLIP) in full, including its loss, gradients, zero-shot classification, and distributed implementation; the trade-offs between dual encoders, cross-encoders, and fusion models; generative multimodal models that connect vision encoders to language models; and the engineering of sensor fusion: early, late, and intermediate fusion, missing modalities, synchronization, and evaluation. The contrastive machinery is introduced in Chapter 25, retrieval systems in Chapter 34, and 3D sensing in Chapter 51.
+An image search system can use a photograph and its caption to learn what the words “red kayak” look like. A robot can use two sensors to estimate the distance to the same wall. Both systems learn from more than one kind of input, but they have different needs. For search, the image and text must be comparable even when only one is available at query time. For distance estimation, the sensors are present together and their measurements have to agree in time and space. We will work through an example of each.
 
 ## Contrastive image-text pretraining
 
@@ -22,7 +22,27 @@ $$
 \mathcal{L}=\frac12\Big[\frac1N\sum_i-\log\frac{e^{S_{ii}}}{\sum_je^{S_{ij}}}+\frac1N\sum_j-\log\frac{e^{S_{jj}}}{\sum_ie^{S_{ij}}}\Big].
 $$
 
-Each direction is InfoNCE with $N-1$ in-batch negatives. Both directions matter: the image-to-text term trains the image encoder to find its caption among all captions and the text encoder to provide distinguishable captions, and the text-to-image term does the converse, so both encoders receive gradients from both roles. By the analysis of Chapter 25, the gradient on $u_i$ from the image-to-text term is $\frac1\tau\big(\sum_jp_{ij}w_j-w_i\big)$: pull toward its own caption, push away from captions with probability $p_{ij}$ in proportion to their current similarity.
+A row of $S$ asks which caption goes with a fixed image. A column asks which image goes with a fixed caption. Let $R_{ij}=\exp(S_{ij})/\sum_k\exp(S_{ik})$ be the row probability and $C_{ij}=\exp(S_{ij})/\sum_k\exp(S_{kj})$ be the column probability at the same entry. The matched pair at $(i,i)$ is the correct class for both questions.
+
+In the row term, entry $S_{ij}$ contributes to $\log \sum_k\exp(S_{ik})$ with derivative $R_{ij}$. It also appears with coefficient $-1$ in the target term when $i=j$. The corresponding column derivatives are $C_{ij}$ and $-1$ when $i=j$. Averaging both tasks over the batch gives
+
+$$
+\frac{\partial\mathcal L}{\partial S_{ij}}
+=\frac{R_{ij}+C_{ij}-2\mathbf1[i=j]}{2N}.
+$$
+
+Now hold the text vectors fixed and differentiate $S_{ij}=u_i^\top w_j/\tau$ with respect to the normalized image vector $u_i$. Its gradient is $w_j/\tau$. Thus
+
+$$
+\nabla_{u_i}\mathcal L
+=\frac{1}{2N\tau}\left[\sum_j(R_{ij}+C_{ij})w_j-2w_i\right].
+$$
+
+The row part compares the image to different captions. The column part also measures how often the image competes with the correct image for other captions. In code, the normalized vector sits inside the computation graph. Backpropagation continues through the division by its norm and into the image encoder.
+
+**Quick exercise.** Suppose a batch has two different pairs and every logit in $S$ is initially zero. What are the loss and the four logit gradients?
+
+**Solution.** Each row and column assigns probability $1/2$ to its target, so their average loss is $\log 2$. With $N=2$, the two diagonal logit gradients are $(1/2+1/2-2)/4=-1/4$. The off-diagonal gradients are $(1/2+1/2)/4=1/4$. A gradient step that could move each logit independently would raise the matched scores and lower the mismatched scores. The encoder parameters in the real model couple those moves.
 
 **Learned temperature.** A fixed temperature must be tuned; learning it lets the model sharpen the softmax as its embeddings become more discriminative. Early in training, when embeddings are poor, a high temperature spreads gradient over many negatives; later, a low one focuses on hard negatives. The clamp prevents the temperature from collapsing to a value that makes logits overflow.
 
@@ -86,7 +106,16 @@ Early fusion combines raw or low-level features, for example projecting lidar po
 
 ### Missing and unreliable modalities
 
-Production data are often incomplete: a camera is occluded, a microphone is muted, metadata are missing. A model trained only on complete inputs can fail badly when one modality disappears, because it relied on it. Modality dropout during training (randomly removing a modality, replacing its features with a learned null token) teaches the model to use whatever is available and to degrade gracefully. Explicit reliability estimates (predicted uncertainty per modality, or learned gating) let the fusion down-weight a noisy sensor; under Gaussian assumptions, optimal fusion of independent estimates weights each by its inverse variance, the principle behind the Kalman filter (Chapter 48). Evaluate performance with each modality removed and with each corrupted.
+A camera can be occluded, a microphone can be muted, and metadata can be missing. A model trained only on complete inputs may rely almost entirely on a modality that is easy to use during training. Modality dropout deliberately removes input channels from some training examples. The model learns how to use the remaining channels and can receive an explicit flag for missing data. At evaluation time, remove one channel at a time and separately test corrupted but present channels. Those cases give the model different information.
+
+**Worked example of reliability weighting.** Two sensors measure a fixed scalar distance $m$. Let their readings be $Y_1=m+E_1$ and $Y_2=m+E_2$, with independent, zero-mean errors and known variances $v_1,v_2>0$. An estimate $\hat m=wY_1+(1-w)Y_2$ is unbiased because the coefficients sum to one. Its variance is $w^2v_1+(1-w)^2v_2$. Independence makes the covariance term vanish. Differentiate with respect to $w$ to obtain $2wv_1-2(1-w)v_2$. Setting this to zero gives
+
+$$
+w=\frac{v_2}{v_1+v_2}
+ =\frac{1/v_1}{1/v_1+1/v_2}.
+$$
+
+The second derivative $2(v_1+v_2)>0$ confirms the minimum. The coefficient on each sensor is proportional to the inverse of its own error variance. Suppose the first sensor reads $10$ m with variance $1\,\mathrm{m}^2$, and the second reads $12$ m with variance $4\,\mathrm{m}^2$. The fused estimate is $0.8\cdot10+0.2\cdot12=10.4$ m and its variance is $0.8^2\cdot1+0.2^2\cdot4=0.8\,\mathrm{m}^2$. This argument works for minimum-variance linear unbiased fusion even if the errors are not Gaussian. With independent Gaussian errors it also gives the maximum-likelihood estimate. If the sensors share the same calibration error, their errors may be correlated. The variance then includes $2w(1-w)\operatorname{Cov}(E_1,E_2)$, so the weights above may no longer be optimal.
 
 ### Synchronization and calibration
 
@@ -108,17 +137,17 @@ $$
 \frac{\partial\ell}{\partial\kappa}=\mathbb E_{j\sim p}[c_j]-c_i,
 $$
 
-the softmax-weighted average similarity minus the positive's similarity. Whenever the positive is more similar than that average, which happens as soon as the embeddings carry any signal, the derivative is negative and gradient descent increases $\kappa$: the temperature falls. In the limit of perfectly separated rows, the loss can be pushed toward zero just by sharpening, without any change in the embeddings. That is why CLIP clamps $1/\tau\le100$: without the clamp, the temperature can run away, logits grow, gradients concentrate on the hardest negatives, and training becomes unstable, especially in low precision. The clamp is commonly reached early in training, so the "learned" temperature is often effectively a tuned constant for most of the run.
+the softmax-weighted average similarity minus the positive similarity. A negative derivative pushes $\kappa$ up and sharpens that row. A positive derivative pushes it down. For example, take a positive similarity of $0.4$ and negative similarities of $0.9$ and $-0.5$. At $\kappa=0$ the weights are uniform, so the derivative is $(0.4+0.9-0.5)/3-0.4\approx-0.133$. At $\kappa=10$ the incorrect candidate with score $0.9$ gets nearly all the weight, and the derivative is about $0.497$. A row can have some useful separation and still penalize further sharpening. When the positive strictly exceeds every negative, the row loss approaches zero as $\kappa$ grows, even with fixed embeddings. CLIP caps this scale. The full training derivative averages contributions from rows and columns, which can disagree about where that scale should settle.
 
 ### Initializing SigLIP's bias from the positive rate
 
-SigLIP applies a binary loss $-\log\sigma(y_{ij}(\kappa c_{ij}+b))$ to all $N^2$ pairs in a batch, of which only $N$ are positive. At initialization the cosine similarities are near zero, so every pair's predicted probability is $\sigma(b)$. The expected loss per pair is minimized when $\sigma(b)$ equals the positive rate $1/N$, which gives
+Suppose the binary pair loss weights all $N^2$ pairs equally and exactly the $N$ diagonal pairs are positive. In a constant-logit approximation at initialization, take $\kappa c_{ij}=0$ so every predicted probability is $\sigma(b)$. If $\pi$ is the positive fraction, the derivative of the average binary cross-entropy with respect to $b$ is $\sigma(b)-\pi$. Setting it to zero at $\pi=1/N$ gives
 
 $$
 b^\ast=\log\frac{1/N}{1-1/N}=-\log(N-1).
 $$
 
-For $N=32{,}768$ this is about $-10.4$, consistent with the published initialization of $b=-10$ together with $\kappa=10$. Starting at $b=0$ instead makes the initial loss dominated by the $N^2-N$ negatives, each contributing about $\log2$, and the first updates spend their effort pushing all similarities down rather than learning which pairs match. This is the same prior-matching argument as initializing a classifier's output bias to the log-odds of a rare class (Chapter 11). Because the sigmoid loss treats pairs independently, it needs no all-gather for normalization and can be computed in device-local blocks, which is its main systems advantage over the softmax loss.
+For $N=32{,}768$ this is about $-10.4$, consistent with the published initialization of $b=-10$ together with $\kappa=10$. Starting at $b=0$ instead makes the initial loss dominated by the $N^2-N$ negatives, each contributing about $\log2$, and the first updates spend their effort pushing all similarities down rather than learning which pairs match. This is the same prior-matching argument as initializing a classifier's output bias to the log-odds of a rare class (Chapter 11). The pair loss has no global softmax denominator, so its values can be added over blocks of pairs. Cross-device negatives still require exchanging representations or computing their pair scores where both representations are available. For example, if eight devices each use 32 pairs and only local negatives, the positive fraction in the compared pairs is $1/32$. With all cross-device pairs it is $1/256$. Their constant-logit initial biases are therefore $-\log31$ and $-\log255$, respectively.
 
 ### The contrastive loss is blind to some geometry
 
@@ -605,7 +634,7 @@ print("Q6 lateral error at 50 m:", round(50 * np.tan(np.radians(0.5)), 3), "m;  
 
 **Q11 (depth). "Your audio–video classifier ignores audio. Explain the mechanism and give two fixes, with their trade-offs."** With the logistic loss every example's gradient weight $\sigma(-y\ell)$ decays exponentially in its margin. If video separates the training data quickly, all margins grow through the video weights and the gradient reaching the audio branch shrinks before audio has been learned: the total gradient audio ever receives is bounded (gradient starvation), and in deep networks the audio encoder may never learn its features (modality competition, Huang et al., 2022). Fixes: modality dropout, which keeps examples with video removed so that audio receives full gradient on them, at the cost of some training signal for the fused model; gradient modulation (OGM-GE) or gradient blending, which rescale each modality's gradient by its dominance or its overfitting behaviour, at the cost of extra hyperparameters; or unimodal pretraining or auxiliary unimodal heads. Evaluate with each modality removed and corrupted; the laboratory shows the joint model's weaker modality reaching only 29 percent of its standalone weight norm, and modality dropout restoring it.
 
-**Q12 (math). "Two perception modules on the same camera each output a pedestrian position with covariance $P$. How should you fuse them?"** Their errors are correlated because they see the same pixels, so independent (inverse-covariance) fusion, which would claim covariance $P/2$, is overconfident. If the cross-covariance $P_{12}$ can be estimated on held-out data, use the best linear unbiased combination $\hat x_1+K(\hat x_2-\hat x_1)$ with $K=(P_1-P_{12})(P_1+P_2-P_{12}-P_{12}^\top)^{-1}$; with equal covariances this gives $K=\frac12I$ and covariance $\frac12(P+P_{12})$, which is $P$ for perfectly correlated errors (the second module adds nothing). If it cannot, use covariance intersection, whose covariance $(\omega P^{-1}+(1-\omega)P^{-1})^{-1}=P$ is consistent for any correlation, proven by the convexity argument in the text. In either case, check calibration of the fused covariance with the normalised estimation error squared on real data.
+**Q12 (math). "Two perception modules on the same camera each output a pedestrian position with covariance $P$. How should you fuse them?"** Their errors are correlated because they see the same pixels, so independent (inverse-covariance) fusion, which would claim covariance $P/2$, is overconfident. If the cross-covariance $P_{12}$ can be estimated on held-out data, use the best linear unbiased combination $\hat x_1+K(\hat x_2-\hat x_1)$ with $K=(P_1-P_{12})(P_1+P_2-P_{12}-P_{12}^\top)^{-1}$; with equal covariances and symmetric cross-covariance, it gives $K=\tfrac12I$ when the difference covariance is invertible. The fused covariance is $\tfrac12(P+P_{12})$. If the errors are identical, the difference covariance is zero, the inverse formula does not apply, and averaging leaves covariance $P$. If it cannot, use covariance intersection, whose covariance $(\omega P^{-1}+(1-\omega)P^{-1})^{-1}=P$ is consistent for any correlation, proven by the convexity argument in the text. In either case, check calibration of the fused covariance with the normalised estimation error squared on real data.
 
 ```python
 # Checks for Q9-Q12.

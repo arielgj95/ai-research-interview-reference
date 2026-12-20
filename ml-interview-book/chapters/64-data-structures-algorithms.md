@@ -1,8 +1,8 @@
 # Algorithmic coding for machine-learning research
 
-A research implementation has two contracts. It must compute the intended mathematical quantity, and it must do so within the available time and memory. A correct formula implemented with an accidental quadratic intermediate can be unusable. A fast approximation with an unspecified error can answer a different question. This chapter connects the numerical implementations of Chapter 60 to the complete algorithm curriculum in Chapters 105–129. Those chapters teach arrays, hashing, lists, trees, graphs, dynamic programming and their proofs. Here we use those tools to solve ML-specific problems, keeping the objective, invariant, complexity and reference check together.
+You have a set of query vectors and a catalogue of item vectors. A colleague suggests computing every score in one matrix and sorting its rows. The formula is correct, but the score matrix may be bigger than memory. Which parts of the calculation do you need to keep?
 
-In a coding interview, clarify the input before selecting a technique. Are scores finite? Are ties interchangeable? Do samples have an identity beyond their vector? Can the corpus fit in memory? Is a requested sample uniform over rows, users or events? Do sequence boundaries change the attention mask? These questions often decide correctness before the first loop is written.
+That question comes up in several forms in this chapter. A search keeps the best matches seen so far, a sampler keeps a few rows from a stream, and a variance calculation keeps three numbers for each shard. In each case, start by specifying the result. If two scores tie, do the items have a fixed order? If you sample a row, do you mean a user or an event? Once the result is defined, you can explain what information the algorithm may safely discard.
 
 ## Exact retrieval without the pairwise matrix
 
@@ -11,21 +11,27 @@ In a coding interview, clarify the input before selecting a technique. Are score
 
 Suppose a query vector $q\in\mathbb{R}^d$ must retrieve the $k$ highest inner products from $N$ item vectors. A direct matrix multiplication followed by sorting computes all scores in $O(Nd+N\log N)$ time. For one query, the score array costs $O(N)$ extra storage. For a batch of $B$ queries, materializing all scores costs $O(BN)$ storage, which can dominate the vectors themselves. The output needs only $Bk$ pairs.
 
-Process the items in blocks and maintain a bounded heap for each query. For a single query, the heap contains the best $k$ pairs among the items already examined. Its root is the least desirable retained pair. If a new pair is better than the root, replace the root; otherwise discard it. Induction proves correctness: a discarded item already has at least $k$ observed items above it, so no future item can make it necessary. At termination, sort the heap to produce the requested order.
+A heap lets us ask for the worst of the retained items without sorting the entire collection. First decide how to compare two results. Let higher scores win, with smaller integer item IDs winning ties. The heap key $(s,-i)$ puts both preferences in the same direction. If two items score 9, ID 4 has key $(9,-4)$ and beats ID 7 with key $(9,-7)$. Assume that each catalogue entry has a distinct ID and that scores are finite. If input can include repeated records for one ID, reconcile those records before the scan so a single item cannot take two result slots.
 
-Tie behavior belongs in the specification. Let a larger score win, then a smaller item identifier. A heap key $(s,-i)$ orders both preferences in the desirable direction: larger tuples are better. The root is the worst retained tuple. Do not let Python compare a payload tensor after equal scores; comparing arrays may be ambiguous or expensive. Do not leave NaN ordering implicit. Reject nonfinite values or specify a separate missing-score policy.
+Keep up to $k$ items for each query in a min-heap. Its root is the worst retained item. If the heap has room, insert the next item. If it is full, replace the root only when the new item outranks it. To see why this works, assume the heap contains the best items from the prefix already scanned. A new item below the root has $k$ items ahead of it. One above the root belongs in the new best $k$, and the old root falls to position $k+1$. The empty starting heap satisfies the same claim, so it remains true after each step. Finally sort the retained keys to return best first.
 
-The scan takes $O(Nd+N\log k+k\log k)$ time and $O(k)$ working storage beyond the input, for one query. A block implementation can use efficient dense multiplication while limiting scratch storage to $O(Bc)$ for block size $c$. It still performs the exact $BN$ dot products: bounded memory does not make exact search sublinear. Chapters 34 and 82 explain when approximate retrieval is an acceptable change to the contract.
+For one query, the $N$ dot products take $O(Nd)$ time. Heap maintenance takes $O(N\log(k+1))$ for $k\ge1$, and sorting at most $k$ retained entries takes $O(k\log(k+1))$. The heap uses $O(k)$ additional space. Requesting $k=0$ returns an empty list. A batch of $B$ queries can compute scores for $c$ items at a time, keeping $O(Bc)$ scratch space for the current scores in addition to the heaps. It still scores every eligible query–item pair.
+
+The score choice can change which items enter the heap. For a fixed nonzero query $q$ and nonzero item $x$, cosine similarity is $q^\top x/(\|q\|_2\|x\|_2)$. Squared Euclidean distance is $\|q\|_2^2+\|x\|_2^2-2q^\top x$. When all indexed items have the same positive norm, both of these rank items in the same order as the inner product if distance is sorted ascending. For example, with $q=(1,0)$ and items $(2,2)$ and $(1,0)$, inner product ranks $(2,2)$ first, but cosine and distance rank $(1,0)$ first. Their item norms differ. Declare how you handle zero vectors before using cosine.
 
 ### Merging shards proves a useful systems rule
 
 If each of $r$ disjoint shards returns its own top $k$ under the same total order, the global top $k$ lies in their union. If an item was excluded locally, at least $k$ items in that shard alone beat it globally. Merge the $rk$ candidates. The argument fails if shards use inconsistent score normalization or omit an authorization filter that changes eligibility after retrieval. It also needs adjustment if the global objective includes diversity constraints: an item below local top $k$ can become useful when similar higher-ranked items are excluded.
 
+Try $k=2$. An item ranked third on a shard can be absent from the shard's answer because its first two items beat it. Now suppose those first two items are excluded by a language filter after the shards send their results. The third item might be the best eligible result in the entire catalogue. Apply the filter before taking each local top two. If the shards cannot apply the filter, a fixed number of extra candidates offers no worst-case guarantee because an arbitrary number of rejected items may precede the first eligible item.
+
 For approximate shard search, this proof describes only the exact merge. It does not repair candidates the local ANN index failed to find. Report candidate-generation recall and merge correctness separately.
 
 ## Sampling from a stream: identify the probability law
 
-Uniform reservoir sampling of $k$ rows from a stream needs $O(k)$ storage. Fill the reservoir with the first $k$ rows. At one-based position $t>k$, draw an integer uniformly from $0$ through $t-1$; replace that reservoir slot if it is below $k$. The new row enters with probability $k/t$. A previous row was retained with probability $k/(t-1)$ and survives this step with probability $1-1/t$, giving $k/t$. This proves equal marginal inclusion probabilities; the stronger uniform-subset statement follows by induction on subsets.
+Uniform reservoir sampling of $k$ rows from a stream needs $O(k)$ storage. Fill the reservoir with the first $k$ rows. At one-based position $t>k$, draw an integer uniformly from $0$ through $t-1$; replace that reservoir slot if it is below $k$. The new row enters with probability $k/t$. A previous row was retained with probability $k/(t-1)$ and survives this step with probability $1-1/t$, giving $k/t$. This proves equal marginal inclusion probabilities. For uniformity over whole subsets, suppose every size-$k$ subset of the first $t-1$ rows has probability $1/\binom{t-1}{k}$. Fix a size-$k$ subset $S$ of the first $t$ rows. If $S$ omits the new row, the previous reservoir had to be $S$ and reject the new row. The probability is $(1-k/t)/\binom{t-1}{k}=1/\binom{t}{k}$. If $S$ contains the new row, the previous reservoir must have had the other $k-1$ members of $S$ plus one of the $t-k$ rows outside $S$. For each of those previous reservoirs the probability of replacing that extra member is $1/t$. Thus the total probability is $(t-k)/(t\binom{t-1}{k})$, the same result. At $t=k$ the reservoir is the only possible subset. If the stream ends before $k$ rows, return every row.
+
+Take $k=2$ and a stream of three distinct events A, B and C. After A and B fill the reservoir, the draw for C can be 0, 1 or 2. Draw 0 gives the subset B and C. Draw 1 gives A and C. Draw 2 keeps A and B. Each subset has probability $1/3$, and each event appears in two of the three subsets, so its inclusion probability is $2/3$. The reservoir positions themselves are not a uniformly random ordering. For instance, if C replaces A, the stored order is C then B. Shuffle the final reservoir separately if the caller needs random output order.
 
 Equal row inclusion is not equal user inclusion. A user producing 100 events receives more chances than a user producing one. If the evaluation unit is a user, sample user identifiers first or use a correctly specified weighted design. No post hoc statement that the reservoir was “random” resolves a mismatched sampling unit.
 
@@ -54,6 +60,10 @@ Without a per-batch launch cost or a minimum occupancy constraint, the optimum t
 
 The recurrence is exact for the stated consecutive-batch model. It does not prove that sorted contiguous batches are optimal for every arbitrary packing objective. Token packing into a fixed-length context is a different combinatorial problem, and attention masks must prevent unrelated samples from attending across their boundaries. Length-dependent sampling can also alter which examples appear in early updates, so audit the training distribution and weighting.
 
+### Practice with the cost of one more batch
+
+The sorted sequence lengths are $(1,2,4)$, the batch capacity is two, and each batch costs a fixed 5 units in addition to padded attention. One batch of lengths 1 and 2 costs $5+2\cdot2^2=13$. Running the length-4 sequence by itself costs $5+4^2=21$. This plan costs 34. Splitting all three into singletons costs $(5+1)+(5+4)+(5+16)=36$. Putting 2 and 4 together costs $5+2\cdot4^2=37$, plus 6 for the length-1 singleton, giving 43. The recurrence picks 34 because allowing one extra batch saves too little padding. If the launch cost drops to zero, singletons cost 21 and the former winner costs 24. A runtime benchmark can tell you whether the fixed-cost approximation holds on the hardware.
+
 ## Sufficient statistics as an associative reduction
 
 Many distributed ML problems become simpler when the retained state has a merge operation. For a partition of observations, store count $n$, mean $m$ and centered sum of squares $M_2=\sum_i(x_i-m)^2$. Given two nonempty states $(n_a,m_a,M_a)$ and $(n_b,m_b,M_b)$, let $\delta=m_b-m_a$ and $n=n_a+n_b$. The combined state is
@@ -63,7 +73,14 @@ m=m_a+\delta\frac{n_b}{n},\qquad
 M_2=M_a+M_b+\delta^2\frac{n_an_b}{n}.
 $$
 
-To derive the second identity, write each observation's displacement from the merged mean as its displacement from its partition mean plus the shift of that partition mean. The cross terms vanish because centered deviations sum to zero inside a partition. The remaining two shift-square contributions simplify to the final correction. Return $M_2/(n-1)$ for the unbiased sample variance when $n\ge2$, or $M_2/n$ for the empirical second central moment. These answer different questions.
+For $x$ in partition A, write $x-m=(x-m_a)+(m_a-m)$. The square has a term $(x-m_a)^2$, a cross term $2(x-m_a)(m_a-m)$, and a term $(m_a-m)^2$. When we sum over A, the first terms give $M_a$ and the cross terms sum to zero because $\sum_{x\in A}(x-m_a)=0$. This leaves $M_a+n_a(m_a-m)^2$. The same calculation for B gives $M_b+n_b(m_b-m)^2$. From the formula for $m$ we have $m_a-m=-\delta n_b/n$ and $m_b-m=\delta n_a/n$. Adding the two shift contributions gives
+$$
+n_a\delta^2\frac{n_b^2}{n^2}
++n_b\delta^2\frac{n_a^2}{n^2}
+=\delta^2\frac{n_an_b(n_a+n_b)}{n^2}
+=\delta^2\frac{n_an_b}{n}.
+$$
+With shard A containing $1,3$ and shard B containing $6$, the local means are 2 and 6. The three observations have combined mean $10/3$. Their combined centered sum of squares is $2+0+(6-2)^2(2/3)=38/3$. The empirical variance of those three values is $38/9$. If the observations are independent draws from a common population and we want the unbiased estimate of its variance, divide by $n-1=2$ instead, giving $19/3$. An empty shard contributes no observations and can be skipped.
 
 In exact arithmetic the merge is associative and commutative because it represents the same multiset statistics. Floating-point implementations need not agree bit for bit across reduction trees. Centered updates avoid the catastrophic cancellation of $\sum x_i^2-(\sum x_i)^2/n$ when the mean is huge relative to the spread, but cannot recover variation already lost when input numbers were rounded. Weighted versions need a specified weight interpretation; frequency weights, normalized importance weights and reliability weights do not share one universal unbiased-variance denominator.
 
@@ -232,6 +249,27 @@ assert state[0] == len(values)
 assert math.isclose(state[1], mean, abs_tol=1e-9)
 assert math.isclose(state[2], reference, abs_tol=1e-7)
 print('Exact and sharded top-k; reservoir boundaries; optimal batching; stable moments: pass')
+```
+
+### Checking boundary cases with small inputs
+
+```python
+rows_with_ties = [(7, [9]), (4, [9]), (2, [7])]
+assert exact_topk(rows_with_ties, [1], 0) == []
+assert exact_topk(rows_with_ties, [1], 1) == [(4, 9.0)]
+assert exact_topk(rows_with_ties, [1], 8) == [(4, 9.0), (7, 9.0), (2, 7.0)]
+
+empty_shard = (0, 0.0, 0.0)
+singletons = [(1, x, 0.0) for x in (1.0, 3.0, 6.0)]
+first, second, third = singletons
+left_tree = merge_moments(merge_moments(first, second), third)
+right_tree = merge_moments(first, merge_moments(second, third))
+assert merge_moments(empty_shard, first) == first
+assert merge_moments(first, empty_shard) == first
+assert left_tree[0] == right_tree[0] == 3
+assert all(math.isclose(a, b) for a, b in zip(left_tree, right_tree))
+assert math.isclose(left_tree[1], 10 / 3)
+assert math.isclose(left_tree[2], 38 / 3)
 ```
 
 ## Interview simulation: “make it fit”

@@ -1,6 +1,8 @@
 # Real-time vision systems: C++, GPUs, TensorRT and edge deployment
 
-Many vision roles are not about training a better model but about making a model and the code around it run within a strict latency and power budget: a telepresence system that must render a remote person within tens of milliseconds, a drone that must detect obstacles at 60 frames per second on a few watts, an inspection camera on a production line, or a robot whose controller waits for perception. These roles ask for clean, performant C, C++ or Rust; GPU programming with CUDA and inference engines such as TensorRT; interfacing with cameras and sensors on Linux; profiling, debugging, version control, package management and containers; and the judgement to meet latency targets on resource-constrained hardware. This chapter covers that engineering: latency measurement and the queueing theory of pipelines; the V4L2 buffer lifecycle, zero-copy paths and timestamps; codecs, GStreamer and WebRTC; real-time Linux, scheduling and priority inversion; modern C++ and the C++ memory model, with a correctness argument for lock-free queues; caches, false sharing and SIMD; embedded GPUs, CUDA graphs, fused pre-processing and GPU NMS; reading a profiler timeline; TensorRT's explicit quantisation, calibration algorithms, layer sensitivity, plugins and dynamic shapes; thermal and bandwidth budgets; and Rust. It builds on GPU architecture and CUDA (Chapters 38–39), inference optimisation and compression (Chapters 44–46), concurrency (Chapter 66), and on-device deployment (Chapter 87). Its laboratory has a Python part and a C++ part, the latter compiled with warnings as errors and also run under ThreadSanitizer by `tools/check_cpp.py`.
+A model can finish inference in 12 milliseconds while its prediction describes a frame from half a second ago. A backlog formed between the camera and the model. The inference benchmark stayed fast because it measured only the time after a frame reached the accelerator.
+
+This chapter follows a frame from exposure to a displayed image or controller update. It asks who owns the camera buffer at each step, when it is safe to reuse it, how much work fits on the CPU and GPU, and what the system should do when frames arrive faster than it can process them. Those questions lead to the camera interfaces, queues, C++ memory ordering, profiling and inference-engine design used in real-time vision. The Python examples model timing and numerical choices. The C++ laboratory tests buffer and queue behavior in compiled code.
 
 ```python
 import math
@@ -10,9 +12,11 @@ rng = np.random.default_rng(156)
 
 ## Latency budgets: glass to glass
 
-The latency that matters is from the moment light reaches the sensor to the moment the result is used: displayed (glass to glass), sent to a controller, or transmitted. It is the sum of **exposure** (half the exposure time on average, for a moving scene), **sensor readout** (milliseconds; for rolling-shutter sensors, rows are exposed at different times), **transfer and capture** (MIPI CSI-2, USB3 Vision or GigE Vision into memory, with driver buffering), **pre-processing** (debayering, colour conversion, resizing, normalisation), **inference**, **post-processing** (decoding boxes, non-maximum suppression, tracking), and **output** (rendering, encoding, network). A design starts by assigning a budget to each stage, measuring each on the target hardware, and identifying which stages can overlap. Averages are not enough: real-time systems are specified by worst-case or high-percentile latency and by **jitter**, the variation from frame to frame, which controllers and rendering are sensitive to.
+**Glass-to-glass latency** is the interval from an event reaching the camera to its visible result on the display. For a controller, the useful endpoint is when the prediction becomes available to the controller. Pick that endpoint before collecting numbers. Time can elapse during exposure and sensor readout, transfer, preprocessing such as resize or colour conversion, inference, postprocessing such as detection filtering or tracking, and rendering or transmission after inference. Some stages also wait for a buffer or for earlier work. A frame's end-to-end age includes those waits.
 
-**Throughput and latency differ.** A pipeline of stages running in parallel on different frames can sustain one frame per period of the slowest stage, while each frame's latency is the sum of all stages. If any stage is slower than the frame interval, frames accumulate. The laboratory simulates a 30-frame-per-second camera feeding an inference stage that takes 40 ms on average. With an unbounded queue, latency grows without limit (median 2.0 s, 3.8 s by the end of 20 seconds): the system processes ever older frames, the classic failure of a naive producer–consumer design. A bounded queue of four frames that drops the oldest keeps latency at about 156 ms (p99 178 ms). A "latest frame" policy, in which the processing stage always takes the newest frame and discards the rest, keeps latency at 57 ms (p99 79 ms) by dropping about a sixth of the frames. For interactive systems the latest-frame policy is almost always right; for recording or offline analysis where every frame matters, the queue must be sized for bursts and the pipeline made fast enough on average.
+**Throughput** counts completed frames per unit of time. Suppose preprocessing takes 5 ms, inference takes 16 ms and postprocessing takes 4 ms. If they run on separate resources and can overlap across frames, finishing one frame still takes $5+16+4=25$ ms without queueing. In a long run the slowest stage finishes a frame every 16 ms, which is at most 62.5 frames per second. If all three stages use one resource and serialize, the period grows to 25 ms and the ceiling falls to 40 frames per second. Parallel stages and shared resources change the throughput calculation, and waits can make latency larger than either ideal estimate.
+
+The laboratory simulates a 30-frame-per-second camera feeding an inference stage that averages 40 ms per frame. An unbounded queue accumulates old frames because the input rate exceeds the processing rate. A four-frame queue that drops the oldest pending frame caps that backlog. A **latest-frame** policy keeps only the newest pending frame and sacrifices coverage for freshness. For an interactive preview that may be desirable. For recording or an algorithm that must observe each frame, measure the burst and make the downstream pipeline fast enough, or define which work can be done offline. Report the drop rate and the latency tail alongside the median.
 
 ```python
 def simulate(policy, frame_ms=33.3, infer_ms=40.0, jitter_ms=5.0, frames=600, cap=4):
@@ -626,7 +630,7 @@ __global__ void preprocess_nv12(const uint8_t* y, const uint8_t* uv, int src_w, 
 
 Two details in it are the source of many silent accuracy losses: the **pixel-centre convention** of the resize (the `+0.5` and `-0.5`, which must match the resize used in training, a mismatch shifting every coordinate by half a pixel), and the **colour matrix and range** (BT.601 or BT.709, full or limited range), which must match the camera's encoding; both are invisible in a visual check and show up only as a drop in accuracy against the reference pipeline.
 
-**Non-maximum suppression** is sequential in its definition: keep the highest-scoring box, remove those that overlap it by more than a threshold, repeat. GPU implementations split it into a parallel part and a cheap sequential part. Boxes are sorted by score; one thread block per row computes, for each box, a bit mask of the later boxes it suppresses (IoU above the threshold), which is the $O(n^2)$ work and parallelises perfectly; a single thread then scans the boxes in order, keeping a box if no kept box has suppressed it and OR-ing its mask into a running "removed" mask, which is $O(n^2/64)$ word operations. The laboratory implements the textbook greedy loop and the bit-mask formulation and checks that they keep the same 77 boxes out of 296. **Class-aware** suppression, which suppresses only boxes of the same class, can be run as one class-agnostic pass by offsetting each box's coordinates by its class index times a constant larger than the image, so boxes of different classes never overlap; on three random classes the laboratory checks that this keeps exactly the boxes of a per-class loop (143). TensorRT and the major detection libraries provide such kernels (and plugins that fuse box decoding with NMS), so the engineering decision is usually where the post-processing runs and whether its output must return to the CPU, not how to write it.
+**Non-maximum suppression** is sequential in its definition: keep the highest-scoring box, remove those that overlap it by more than a threshold, repeat. GPU implementations split it into a parallel part and a cheap sequential part. Boxes are sorted by score; one thread block per row computes a bit mask of the later boxes it suppresses. Two boxes overlap enough for suppression if their intersection area divided by their union area, called **intersection over union** (IoU), exceeds the threshold. These comparisons account for the $O(n^2)$ work and can be evaluated in parallel. A single thread then scans the boxes in order, keeping a box if no kept box has suppressed it and OR-ing its mask into a running "removed" mask, which is $O(n^2/64)$ word operations when rows contain 64-bit words. Tied scores keep their original input order in both laboratory implementations. The laboratory implements the textbook greedy loop and the bit-mask formulation and checks that they keep the same 77 boxes out of 296. **Class-aware** suppression, which suppresses only boxes of the same class, can be run as one class-agnostic pass by offsetting each box's coordinates by its class index times a constant larger than the image, so boxes of different classes never overlap; on three random classes the laboratory checks that this keeps exactly the boxes of a per-class loop (143). TensorRT and the major detection libraries provide such kernels (and plugins that fuse box decoding with NMS), so the engineering decision is usually where the post-processing runs and whether its output must return to the CPU, not how to write it.
 
 ```python
 def iou_matrix(b):
@@ -636,19 +640,26 @@ def iou_matrix(b):
     inter = np.clip(xx2 - xx1, 0, None) * np.clip(yy2 - yy1, 0, None)
     return inter / (area[:, None] + area[None] - inter)
 def nms_greedy(b, s, thr):
-    order = list(np.argsort(-s)); keep = []
+    order = list(np.argsort(-s, kind="stable")); keep = []
     while order:
         i = order.pop(0); keep.append(i)
         order = [j for j in order if iou_matrix(b[[i, j]])[0, 1] <= thr]
     return keep
 def nms_bitmask(b, s, thr):
-    order = np.argsort(-s); bs = b[order]; n = len(b)
+    order = np.argsort(-s, kind="stable"); bs = b[order]; n = len(b)
     mask = np.triu(iou_matrix(bs) > thr, 1)                                    # parallel part: one row per box
     removed = np.zeros(n, bool); keep = []
     for i in range(n):                                                         # sequential part: a scan over bit rows
         if removed[i]: continue
         keep.append(order[i]); removed |= mask[i]
     return keep
+empty_boxes, empty_scores = np.empty((0, 4)), np.empty(0)
+assert nms_greedy(empty_boxes, empty_scores, 0.5) == []
+assert nms_bitmask(empty_boxes, empty_scores, 0.5) == []
+tie_boxes = np.array([[0, 0, 2, 2], [0, 0, 2, 2], [5, 5, 7, 7]])
+tie_scores = np.array([0.8, 0.8, 0.8])
+assert nms_greedy(tie_boxes, tie_scores, 0.5) == [0, 2]
+assert nms_bitmask(tie_boxes, tie_scores, 0.5) == [0, 2]
 rn = np.random.default_rng(1564)
 centres = rn.uniform(0, 600, (30, 2)); boxes = []
 for c in centres:
@@ -665,7 +676,7 @@ print("class-aware NMS, 3 random classes: offset trick keeps %d, per-class loop 
 
 ### Streams, the timeline, and a profiling walk-through
 
-A GPU has separate engines for copying to the device, computing and copying back, and they run concurrently only if work is issued on different **streams** and the host memory involved is **pinned** (page-locked), since the copy engines need physical addresses; a copy from pageable memory is staged through a pinned buffer by the driver and is synchronous with respect to the host. With one stream, frame $i+1$'s upload waits for frame $i$'s download, so the period is the sum of the three stages; with two or three streams and double buffering, frame $i+1$ uploads while frame $i$ computes, and the period is the slowest stage. The laboratory models frames arriving every 10 ms with a 3 ms upload, 8 ms of compute and a 1 ms download. On one stream the pipeline's capacity is 83 frames per second, below the 100 arriving, so latency grows from 111 ms over the first 100 frames to 1.9 s over the last 100; with overlapped streams it sustains 100 frames per second at a constant 12.0 ms per frame. Overlap changes throughput, not the latency of an individual frame, which is still the sum of its stages.
+A CUDA **stream** is an ordered queue of device operations. A device with copy engines that support concurrent transfer and computation can overlap work scheduled in different streams. Host memory used for that overlap must be **pinned**, meaning the operating system will keep its pages resident. A copy involving pageable memory may use an internal staging buffer and block the host. Check the device's copy-engine capability and inspect the stream timeline before assuming overlap. [NVIDIA CUDA C++ Programming Guide, Overlap of Data Transfer and Kernel Execution](https://docs.nvidia.com/cuda/archive/12.9.2/cuda-c-programming-guide/index.html#overlap-of-data-transfer-and-kernel-execution) With one stream, frame $i+1$'s upload waits for frame $i$'s download, so the period is the sum of the three stages; with two or three streams and double buffering, frame $i+1$ uploads while frame $i$ computes, and the period is the slowest stage. The laboratory models frames arriving every 10 ms with a 3 ms upload, 8 ms of compute and a 1 ms download. On one stream the pipeline's capacity is 83 frames per second, below the 100 arriving, so latency grows from 111 ms over the first 100 frames to 1.9 s over the last 100; with overlapped streams it sustains 100 frames per second at a constant 12.0 ms per frame. Overlap changes throughput, not the latency of an individual frame, which is still the sum of its stages.
 
 This is what to look for in a profiler. **Nsight Systems** shows, per CPU thread and per GPU stream, the CUDA API calls, kernels, copies and synchronisations on one time axis. A typical first trace of a vision pipeline shows four patterns, and each has a standard fix. *Gaps between kernels* while the CPU is busy launching mean launch-bound execution: fuse kernels or use CUDA graphs. *Copies and kernels never overlapping*, with copies marked as pageable, mean missing pinned memory or a single stream: pin the buffers and give each pipeline stage a stream with events between them. *Long `cudaStreamSynchronize` or `cudaDeviceSynchronize` calls on the CPU thread*, often followed by small device-to-host copies, mean the CPU waits for the GPU every frame, for example to read a detection count: move the dependent post-processing to the GPU, or read results one frame late. *A periodic long frame* aligned with another process's activity (the video encoder, the display compositor, a logging thread flushing to disk) means contention, found by enabling the trace for all processes or correlating with `perf sched`. Only after the timeline is dense does kernel-level optimisation pay, and then **Nsight Compute** places each kernel on the roofline and reports achieved memory bandwidth, occupancy, and the stall reasons of its warps. The order matters: optimising a kernel that is 10 percent of a timeline that is 50 percent idle cannot help much.
 
@@ -826,6 +837,38 @@ for pw in (30.0, 45.0):
 cam_bytes = 1920 * 1080 * 1.5 * 60 * 4                                        # four NV12 1080p60 streams
 print("4 x 1080p60 NV12 capture writes %.0f MB/s; with one read for preprocessing, one RGB-planar write at 640x384 fp16 and one read by inference: %.2f GB/s"
       % (cam_bytes / 1e6, (2 * cam_bytes + 2 * (640 * 384 * 3 * 2 * 60 * 4)) / 1e9))
+```
+
+### Practice with a frame dropped before inference
+
+A tracker receives frames at 60 per second, roughly one every 16.7 ms. The device sometimes takes 24 ms to process a frame. If every arriving frame waits in an unbounded queue, even a short overload can make the displayed prediction stale. For a live preview, compare keeping only the newest unprocessed frame with reducing image resolution to stay under budget. Record the capture time of each displayed result and the count of frames dropped before inference. A low model-runtime median alone cannot tell you whether the on-screen result tracks the current scene. If a downstream tracker assumes equally spaced samples, pass the actual capture-time interval when it receives a frame after a drop.
+
+### Trace a busy GPU with one pending frame
+
+The camera captures at 0, 10, 20, 30 and 40 ms. A frame can wait in one pending slot. A new capture replaces any frame still waiting there. Once the worker takes a frame, it owns that capture buffer through 1 ms of host preparation and 20 ms of GPU processing. The GPU reads the capture buffer through the end of those 20 ms. Then the host needs 3 ms to publish the prediction and holds the worker slot until publishing is done. Within this model the stages for distinct frames do not overlap. Which frames reach the tracker, how old are they when published, and when can the driver take the buffers back?
+
+**Worked answer.** Frame 0 starts immediately and finishes at $1+20+3=24$ ms. Frame 10 waits, but frame 20 replaces it and is ready when the worker becomes free. Frame 20 starts at 24 ms and finishes at 48 ms. While it runs, frame 40 replaces frame 30. The final frame starts at 48 ms and finishes at 72 ms. The delivered capture times are 0, 20 and 40 ms, with ages $24-0=24$, $48-20=28$ and $72-40=32$ ms. Two of five arrivals are dropped. The delivered frames finish 24 ms apart, or about 41.7 frames per second while busy. Give the tracker the 20 ms capture interval between delivered observations, even though completions are 24 ms apart.
+
+The capture buffer for an active frame may be released when the GPU finishes reading it, at 21, 45 or 69 ms in this trace, assuming publishing uses a separate output buffer. Wait for a device completion event. Submitting GPU work on the host establishes intent to read, and releasing on submission could let a driver overwrite the image while a kernel is still using it. The dropped pending frames have never been submitted, so their buffers may be released when those frames are replaced. The one pending slot is an application queue bound. The camera and in-flight work still need enough distinct buffers to respect their own lifetimes.
+
+```python
+captures = [0, 10, 20, 30, 40]
+worker_time = 1 + 20 + 3
+free_at = 0
+next_capture = 0
+published, dropped = [], []
+while next_capture < len(captures):
+    start = max(free_at, captures[next_capture])
+    while next_capture + 1 < len(captures) and captures[next_capture + 1] <= start:
+        dropped.append(captures[next_capture])
+        next_capture += 1
+    capture = captures[next_capture]
+    free_at = start + worker_time
+    published.append((capture, start + 1 + 20, free_at))
+    next_capture += 1
+assert published == [(0, 21, 24), (20, 45, 48), (40, 69, 72)]
+assert dropped == [10, 30]
+assert [finish - capture for capture, _, finish in published] == [24, 28, 32]
 ```
 
 ## Tooling, profiling and containers

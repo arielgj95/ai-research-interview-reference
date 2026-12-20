@@ -1,8 +1,10 @@
 # Anthropic-style system-design mocks
 
-The Anthropic-style track concentrates on safeguards, alignment and RL robustness, behavioural evaluation and auditing, observability inside the serving path, interpretability infrastructure and agents whose decisions are not trusted as an authorisation boundary. Its recurring principle is that a learned component can inform a decision but must not be the only barrier between a model and a consequential action.
+A service can complete its requests successfully and still give users the wrong response. A rubric can make the same mistake repeatedly while appearing consistent. To diagnose either problem, decide what the user should have received and which evidence can check that decision independently.
 
-| Mock | Prompt | Read first |
+These handbook mocks cover evaluation, safeguards and interpretability. In the defensive cases, explain where the system enforces a rule, how you would verify it, and what should happen when the service cannot establish whether the rule was met.
+
+| Mock | Prompt | Related chapters |
 |---|---|---|
 | 1 | Safeguards platform for a frontier model and agents | Chapters 37, 97 |
 | 2 | Alignment and RL training robust to reward hacking | Chapters 35, 36, 91 |
@@ -1417,6 +1419,23 @@ Audits often estimate first term. System safety controls affect third. This conn
 
 **Rubric: what fails the bar.** A candidate fails who reports a behaviour without its denominator and conditions, generalizes from one scaffold, uses the same model family as subject and only judge, or cannot reproduce a finding from stored versions. A candidate passes who states rates with intervals, designs factorial experiments over model, prompt and tools, allocates samples between prompts and repetitions deliberately, and keeps every audit reproducible.
 
+### Distinguish reliable grading from agreement caused by an easy majority
+
+Two reviewers independently grade 100 responses against the same rubric. They both pass 80 and both fail 6. Reviewer A passes 9 that reviewer B fails, and B passes 5 that A fails. Their observed agreement is $(80+6)/100=86\%$.
+
+Now calculate how often they would agree if each reviewer used their overall pass rate independently on every item. A passes $80+9=89$ items and B passes $80+5=85$. The chance of two independent passes would be $0.89\cdot0.85=0.7565$. The chance of two independent fails would be $0.11\cdot0.15=0.0165$. Add them to get an expected agreement of 0.773 under this comparison model. Cohen's kappa divides the observed agreement above that baseline by the maximum possible improvement above it. Here it is $(0.86-0.773)/(1-0.773)=87/227$, about 0.38.
+
+Report the two rates and the four counts. A different mix of responses changes the pass rates and can change kappa even at similar observed agreement. Read disagreement examples before changing the rubric, and use an agreed reference when estimating whether either reviewer is correct.
+
+```python
+from fractions import Fraction
+
+observed = Fraction(86, 100)
+independent = Fraction(89, 100) * Fraction(85, 100) + Fraction(11, 100) * Fraction(15, 100)
+assert independent == Fraction(773, 1000)
+assert (observed - independent) / (1 - independent) == Fraction(87, 227)
+```
+
 ## Mock 4: Design a Frontier-Model Inference Platform With Behavioral Observability and Safeguard Enforcement
 
 > **Interview prompt.** Design a large-scale frontier-model inference platform with behavioral observability and safeguard enforcement built into the serving path.
@@ -2594,6 +2613,10 @@ That is the target.
 **Containment is quantitative too.** The mock's $0.9999^{1000}=0.905$ shows that a long task will meet errors. Containment limits what each error can cost. The retry arithmetic of Chapter 133's Integrated Mock 12 shows how verified, idempotent steps restore reliability. The attacker arithmetic of Mock 1 above shows why short-lived, narrowly scoped capabilities and per-session detection bound what a compromised agent can do. A capability that expires in five minutes and names one resource limits both the window and the reach of a hijack, whatever the model's behaviour (Chapter 92, "Delegated authorization for tools"; Chapter 97).
 
 **Rubric: what fails the bar.** A candidate fails who grants standing administrator credentials, lets approvals cover more than the exact previewed action, treats the model's refusal as the security boundary, or has no kill switch and audit trail. A candidate passes who derives capabilities from the user's delegation, separates reading from writing and reversible from irreversible actions, and quantifies how the containment bounds the worst case.
+
+### Follow-up on correlated misses
+
+Two defensive filters each miss 10 of the same 100 annotated synthetic cases when tested individually. If their misses are disjoint, applying both catches all 100. If they miss exactly the same ten cases, applying both still misses ten. With independent misses at rates of 10%, the expected joint miss rate would be $0.1^2=0.01$, but the marginal counts alone do not establish that independence. Run both layers on the same fixtures, record which cases each missed and compare the combined result alongside the effect on ordinary permitted requests. If a separate permission check deterministically denies an operation, keep that invariant outside the statistical estimate for the filters.
 
 ## Laboratory: the numbers in the expert checks
 

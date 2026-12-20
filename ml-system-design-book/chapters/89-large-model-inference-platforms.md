@@ -1,12 +1,8 @@
 # Large-model inference platforms
 
-Serving a frontier language model is now one of the largest computing workloads in the industry, and its design is a recurring interview topic at companies that build or deploy such models. It differs from serving a ranking model in almost every respect. A request's cost depends on its prompt and output lengths, which vary by orders of magnitude; generation is sequential, one token per forward pass; every in-flight sequence holds a key–value cache that consumes accelerator memory for as long as it runs; prompt processing is compute-bound while generation is bound by memory bandwidth; and the user experiences two latencies, the time to the first token and the pace of the rest. A good platform turns these properties into scheduling, batching, memory management, routing and capacity decisions that keep accelerators busy while meeting latency objectives, and survives the loss of accelerators, nodes and whole regions.
+Two prompts ask for answers of the same length. One contains a few lines and the other contains a long document. The long prompt takes more work before the model can produce its first token. Both requests then occupy memory while the model generates their answers.
 
-Chapter 44 derived the performance model of transformer inference, and Chapters 42 and 45 the parallelism and compression techniques it uses. This chapter designs the platform. It covers workload characterization and service objectives; the performance model in the form needed for capacity planning; serving-engine mechanisms (continuous batching, paged KV memory, chunked prefill, prefix caching, speculative decoding, quantization); the choice of parallelism; disaggregated prefill and decode; scheduling, admission, preemption and fairness; routing across regions, clusters and replicas; capacity planning and autoscaling under large daily variation; multi-region reliability; observability and debugging; cost; and safety checks in the serving path. A worked design of a global platform for a 100-billion-parameter model ties them together.
-
-![Admission reserves state before scheduling work. Completion and cancellation return ownership while latency is measured by workload and tenant.](../diagrams/architecture-inference-admission-kv.pdf)
-
-Arrows show the flow of decisions or evidence; dashed arrows show a later feedback or recovery path.
+A serving platform must plan for those two phases separately. We will count input and output work, the memory kept for attention, and the capacity needed when traffic arrives faster than new replicas can open.
 
 ## Workload and objectives
 
@@ -98,6 +94,22 @@ for r89c_name, r89c_bw in (('host DRAM over PCIe 5 x4', 4*50e9), ('local NVMe x4
 ```
 
 The fleet needs 125 prefill and 97 decode replicas at peak (a ratio of 1.29), matching the worked design below.
+
+### Calculate what a shared prefix saves
+
+A model serves 100 active requests. Each starts with the same 1,024-token prefix, then uses 256 private prompt tokens. Each request has also generated 128 tokens. Suppose its attention cache stores 128 KiB per token, and every count is aligned to the cache block size. The attention cache contains the keys and values the model will need when it generates the next token.
+
+Without sharing, all requests together hold $100(1024+256+128)=140800$ token positions. With read-only sharing of the common prefix, the cache holds one copy of its 1,024 positions and 100 copies of the 384 private positions. That gives $1024+100(384)=39424$ token positions. Multiply by 128 KiB per position. The totals are 17,600 MiB and 4,928 MiB, saving 12,672 MiB for this set of requests. The prefix still takes memory and each continuing sequence still has to read the relevant attention state while it generates. Sharing can avoid processing a cached prompt prefix again, but the memory saving does not directly tell you the generation rate. [vLLM documentation on automatic prefix caching](https://docs.vllm.ai/en/latest/features/automatic_prefix_caching/)
+
+```python
+requests, shared, private = 100, 1024, 256 + 128
+kib_per_token = 128
+independent_mib = requests * (shared + private) * kib_per_token // 1024
+shared_mib = (shared + requests * private) * kib_per_token // 1024
+assert (independent_mib, shared_mib) == (17600, 4928)
+```
+
+The example assumes one compatible model and a shareable prefix. Count partial blocks, replication and inactive retained blocks in a fleet budget. Measure cache hits and first-token latency separately from the time between generated tokens.
 
 ## Scheduling, admission, preemption, and fairness
 
@@ -704,7 +716,7 @@ The first block reproduces the worked design: the step time grows only from 15 m
 
 **Exercise 89.2.** Speculative decoding with acceptance probability 0.7 and 5 draft tokens: expected tokens per target pass?
 
-*Solution.* $(1-0.7^6)/(1-0.7)=(1-0.1176)/0.3\approx2.94$.
+*Solution.* Count the accepted draft prefix plus the one target token emitted at the first rejection or after all five accept. Assume there is no end-of-sequence token in the block and the conditional chance of accepting the next draft is 0.7 given that all earlier drafts were accepted. The probability of accepting a prefix of length at least $j$ is $0.7^j$. The expectation is therefore $1+\sum_{j=1}^5 0.7^j=(1-0.7^6)/(1-0.7)\approx2.94$ committed tokens per target pass. A fleet speed estimate must also include the time taken by the draft and verification passes. [Leviathan et al., Fast Inference from Transformers via Speculative Decoding](https://proceedings.mlr.press/v202/leviathan23a.html).
 
 **Exercise 89.3.** A decode step reads 140 GB of weights from 3 accelerators with 3.35 TB/s each. What is the minimum step time, and the maximum tokens per second for one sequence?
 
@@ -729,6 +741,20 @@ The first block reproduces the worked design: the step time grows only from 15 m
 **Exercise 89.8.** Four regions share a peak load. What fraction of load must be shed during the loss of one region for the fleet to need no failure reserve?
 
 *Solution.* $R(1-d)/(R-1)\le1$ gives $d\ge1/R=0.25$.
+
+### Practice with cache pages and an admission limit
+
+A model stores one key and one value per token in each layer. With 80 layers, eight key/value heads of width 128, and one byte per element, each token needs $2\cdot80\cdot8\cdot128=163{,}840$ bytes. A 32,000-token context uses 5.24288 GB in decimal units before metadata and allocation waste, about 4.88 GiB. If the allocator uses pages of 16 token slots, a 32,001-token sequence needs $\lceil32{,}001/16\rceil=2{,}001$ pages. With 2,100 pages free and no sharing, accepting it leaves 99 pages, enough for at most 1,584 additional token slots to be reserved. Actual per-device usage depends on how the cache is sharded and replicated.
+
+Capacity also needs a time budget. A replica may admit a request into free memory and still fail its inter-token latency goal when many users decode at once. Under load, replay short and long requests across tenants and record prefill tokens, decode tokens, the rate at which they finish, and latency per tenant. Repeat while canceling streams and verify that private pages are returned only after pending device work completes.
+
+### Practice calculating capacity without mixing GB and GiB
+
+A fleet replica has eight devices, each with a decimal 80 GB of memory. Suppose its weights consume 200 GB and other fixed usage is 40 GB across the replica, leaving $8\cdot80-200-40=400$ decimal GB. A sequence takes 12 GiB of cache. Since $1~\mathrm{GiB}=2^{30}$ bytes, the largest integer count that fits in the aggregate is
+$$
+\left\lfloor \frac{400\cdot10^9}{12\cdot2^{30}}\right\rfloor=31.
+$$
+Dividing 400 by 12 without converting gives 33, which would be correct if the cache quantity were 12 decimal GB. The aggregate count is still an upper bound. A hot shard, blocked allocator pages or additional workspace can make per-device memory tighter than the total suggests. Repeat the check with the actual layout and reserve.
 
 ## Worked incident: twice as many replicas, almost no throughput gain
 

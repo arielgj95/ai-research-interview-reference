@@ -1,12 +1,8 @@
 # Agents, tool use, and computer-use platforms
 
-An agent is a language model in a loop: it observes the state of a task, decides on an action (call a tool, edit a file, run a command, click a button, ask the user), observes the result, and continues until the task is done. Coding agents work in repositories for minutes to hours, writing code, running tests and fixing failures; computer-use agents operate browsers and desktop applications through screenshots and input events; enterprise agents act across ticketing systems, email, calendars and databases. The model supplies judgment and flexibility; everything else, state that survives failures, credentials and permissions, sandboxes that contain mistakes, verification that tasks are actually done, and the recovery from errors that long horizons make inevitable, is system design. The organizing principle of this chapter is that **the model proposes actions, and trusted systems own state, authorization, execution, verification and commitment**.
+An assistant can read a document, prepare a draft or ask another service to change something. Reading and writing make different demands on recovery. If a read times out, repeating it usually changes nothing. If a write times out, the requested change may already have happened.
 
-This chapter covers the architecture of an agent platform, durable execution and state, context management over long horizons, tools and their contracts, sandboxes and computer use, security against prompt injection and misuse, reliability through verification and recovery, multi-agent designs, the evaluation of agents with environments and graders, the scaling of agent platforms to millions of users, and the connection to agent training. Worked designs of a coding and computer-use agent platform and of a high-autonomy agent with sensitive tools close the chapter. Chapter 88 introduced tools and prompt injection for assistants, Chapter 91 the training of agents with reinforcement learning, and Chapter 32 the theory of agents.
-
-![The model proposes an action; an external authorization boundary controls execution and a durable ledger supports recovery.](../diagrams/architecture-agent-authority-boundary.pdf)
-
-Arrows show the flow of decisions or evidence; dashed arrows show a later feedback or recovery path.
+The platform needs to know which step is in progress, what the user approved, and which actions actually finished. We will follow that state through a restart, then use it to reason about how to evaluate and operate the system.
 
 ## Architecture
 
@@ -83,6 +79,37 @@ for r92a_design, r92a_miss in (('no retry', 0.0), ('retry, new request', 0.0), (
 ```
 
 Treating a timeout as a failure without retrying never applies 1,032 actions and, worse, records 2,537 actions as failed that were in fact applied. Retrying with a new request applies 2,564 actions twice. Idempotency keys at the system of record and reconciliation with a complete lookup both apply every action exactly once; reconciliation with a lookup that misses 10% of recent effects applies 244 actions twice, about a tenth of the unprotected duplicates. The rates are assumptions; the ordering is not.
+
+### Recover a saved draft when the reply is lost
+
+A user approves saving one draft in a shared workspace. The service writes draft 42, then the connection drops before it can return the ID. The assistant restarts and sees an action marked pending. Marking it failed and sending a fresh request could create a second draft. Marking it done would be premature if the write had not reached the service.
+
+Before the first attempt, record the action's stable ID and the exact approved content. On restart, ask the receiving service for the result of that action ID, or retry with the same ID if the service guarantees it returns the committed result. The receiver needs to store the action ID and draft in the same durable transaction. If a later user edit changes the content, treat that as a distinct approved action. If the receiver cannot look up a result or deduplicate retries, report the action as unresolved and reconcile before attempting another write.
+
+```python
+class DraftStore:
+    # Small, in-memory model of a single atomic write boundary.
+    def __init__(self):
+        self.by_action = {}
+
+    def save(self, action_id, approved_text):
+        if action_id in self.by_action:
+            saved_text, number = self.by_action[action_id]
+            if saved_text != approved_text:
+                raise ValueError("the action already has different approved content")
+            return number
+        number = 42 + len(self.by_action)
+        self.by_action[action_id] = (approved_text, number)
+        return number
+
+store = DraftStore()
+store.save("approved-17", "Meeting notes")  # The first response is lost.
+assert store.save("approved-17", "Meeting notes") == 42
+assert len(store.by_action) == 1
+assert store.save("approved-18", "Edited notes") == 43
+```
+
+A production restart test should stop the assistant after the service commits and before the assistant records the result. Resume from the durable action log and verify that the user sees one saved draft with the committed ID. The model's conversational memory is not evidence that a write succeeded.
 
 ## Context management over long horizons
 
@@ -242,6 +269,10 @@ Long tasks fail by accumulation. If each step succeeds independently with probab
 
 **Human-in-the-loop** design is part of reliability: the agent asks for clarification when the task is ambiguous, reports progress, and hands over to the user when stuck, rather than guessing or looping.
 
+### Practice with a restart in a fixed-budget evaluation
+
+An assistant opens a synthetic support case, requests a price quote from a stub, and records the quote in a case record. A test run is stopped after the external stub accepted the quote request and before the assistant receives its response. Give the restarted assistant the same time and call budget as other policies under test. Compare restoring both the case record and operation identifier with restoring only the conversational text. A reliable restart can check the original operation's status and continue with the committed result. Count any duplicate quote record as a failure even if the final message is correct. Keep one result per task, with exhausted retries, denied operations and timeouts in the same denominator.
+
 ## Multi-agent designs
 
 Several agents can work in parallel: exploring alternative approaches, splitting a large task into independent subtasks, or reviewing each other's work. Parallelism reduces wall-clock time and can improve quality (choosing the best of several attempts, verified by tests), at proportional cost. Coordination is the difficulty: agents editing the same files conflict, so subtasks are assigned disjoint scopes or separate workspaces (branches) merged afterwards; shared state needs ownership rules; and communication between agents consumes context and tokens. A common, robust pattern is a lead agent that plans and delegates to subagents with isolated contexts and narrow tasks, then integrates their results and verifies the whole.
@@ -300,6 +331,12 @@ for r92d_W in (135, 150, 160, 170):
 ```
 
 A pool equal to the mean ($\beta=0$) starts 6.6% of sessions cold (simulation 6.8%); 150 sandboxes ($\beta=1.29$) bring this to 1.6%, 160 to 0.36% and 170 to 0.05% (simulation 0.03%). Each additional ten to fifteen sandboxes, about one $\sqrt a\approx11.6$, cuts cold starts by a factor of four to seven at this load.
+
+### Practice sizing actors when the environment slows down
+
+There are 10,000 active environments. Each completes an interaction in about three seconds on average and needs an average of 50 generated output tokens per interaction. If those rates hold together under steady operation, the expected actor output rate is roughly $(10{,}000/3)\cdot50=166{,}667$ tokens per second. A replica sustaining 5,000 output tokens per second contributes 3,000 at 60% target use, so the first estimate is $\lceil166{,}667/3{,}000\rceil=56$ replicas.
+
+Suppose the external environment becomes twice as slow. Actor token demand can fall even though task completion gets worse. Before reducing actor capacity, measure time waiting on the environment, time queued for generation, and valid completed trajectories per hour. This distinguishes slow tools from a shortage of decoder capacity. Also account for input tokens if each interaction includes a new prompt or rebuilt state, and check for bursts when many environments resume at once.
 
 ## Training agents
 
@@ -436,11 +473,11 @@ The reliability block shows how quickly per-step errors compound (at 98% per ste
 
 **Exercise 92.1.** A task has 80 steps with per-step success 0.99. What is the success probability, and what per-step success is needed for 90%?
 
-*Solution.* $0.99^{80}\approx0.45$; $p=0.9^{1/80}\approx0.9987$.
+*Solution.* Let $S_i$ be the event that step $i$ succeeds. By the chain rule, the probability of completing all 80 steps is the product of the probabilities $P(S_i\mid S_1,\ldots,S_{i-1})$. If each of those is $0.99$, the product is $0.99^{80}\approx0.448$. To make the product $0.9$ with the same conditional rate $p$ at each step, solve $p^{80}=0.9$, which gives $p\approx0.998684$. A marginal success rate of $0.99$ measured separately for every step is insufficient to justify that product.
 
 **Exercise 92.2.** With $p=0.97$, detection 0.8 and repair 0.75, what is the effective per-step success?
 
-*Solution.* $0.97+0.03\times0.8\times0.75=0.988$.
+*Solution.* Either the first attempt succeeds, with probability 0.97, or it fails and is both detected and repaired. Treat 0.8 as the chance of detection given failure and 0.75 as the chance of repair given detected failure. These are disjoint paths. Add their probabilities to get $0.97+0.03\cdot0.8\cdot0.75=0.988$. This number counts step success. A separate calculation is needed if the repair can introduce a duplicate external effect.
 
 **Exercise 92.3.** A session adds 2,000 tokens per step for 150 steps with a 5,000-token prefix. How many tokens are processed in total with full history?
 

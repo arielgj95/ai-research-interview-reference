@@ -1,11 +1,8 @@
 # Trees, binary search trees, traversals, and tree dynamic programming
 
-Trees are the most common structure in coding interviews after arrays, because they test recursion in its purest form: a tree is either empty or a node with subtrees, so nearly every tree algorithm is a function that combines the answers for the subtrees with the node's own data. The difficulty is deciding what the recursive function returns. For the height of a tree it returns a height; for the diameter it must return a height while separately recording the best diameter seen, because the quantity needed by the parent (the longest downward path) differs from the quantity asked for (the longest path anywhere). Getting this distinction right is the core skill of the chapter.
+A tree problem often sounds simple until you ask what an empty child contributes. Consider a root with one child, and that child with one child of its own. If a function takes the smaller of the two child depths and treats an empty child as depth zero, it can return a path that stops at the root.
 
-The chapter covers tree vocabulary and properties; depth-first traversals in recursive, iterative and constant-space (Morris) forms; breadth-first, level-by-level traversal; the recursive patterns (top-down state, bottom-up returned values, and a global answer updated from returned values), illustrated by depth, balance, diameter, maximum path sum, path sums and lowest common ancestors; binary search trees and their operations; constructing and serializing trees; tree dynamic programming; and Python's recursion limit. Balanced search trees, order statistics and range queries are in Chapter 124; Euler tours, binary lifting and heavy–light decomposition in Chapter 125.
-
-
-![A tree LCA is a shared path-prefix property; node values here merely label the example.](../diagrams/dsa-lca-paths.pdf)
+Before recursing, define the answer for a leaf and say what the parent needs from its children. The same habit applies when traversing, rebuilding a tree, or deciding which nodes to include in a solution.
 
 ## Vocabulary and basic properties
 
@@ -39,6 +36,32 @@ A **level-order traversal** visits nodes by depth, using a queue: dequeue a node
 **Minimum depth** illustrates when BFS is preferable: the first leaf dequeued is at minimum depth, so BFS stops early on a tree with a shallow leaf and a deep subtree. A recursive solution must be careful: the minimum depth of a node with only one child is not $1+\min(\text{left},\text{right})$, because the missing child does not lead to a leaf; it is one plus the depth of the existing child.
 
 **Vertical order** assigns each node a column (root 0, left child column $-1$, right child $+1$) and a row, and groups nodes by column, ordered by row and then value; a BFS with coordinates and a sort produces it. **Maximum width** (counting gaps between the leftmost and rightmost nodes of a level) assigns heap-style indices ($2i+1$, $2i+2$) and takes the difference per level; normalizing indices per level avoids huge numbers in deep skewed trees.
+
+### Find the nearest actual leaf
+
+A leaf is a node with no children. Measure depth here by counting nodes on a path, so a one-node tree has depth one and an empty tree has depth zero. For the chain A → B → C, the only leaf is C and the minimum depth is three. At A, the missing branch contains no leaf and offers no path to compare with the branch through B.
+
+Work from the bottom. C returns one. B has one child, so B returns one plus C's answer, or two. A returns one plus B's answer, or three. When both children exist, either can lead to a leaf, so take the smaller of their answers and add one. This assumes every child is a subtree and that the input has no cycle.
+
+```python
+def nearest_leaf_depth(node):
+    if node is None:
+        return 0
+    left, right = node
+    if left is None:
+        return 1 + nearest_leaf_depth(right)
+    if right is None:
+        return 1 + nearest_leaf_depth(left)
+    return 1 + min(nearest_leaf_depth(left), nearest_leaf_depth(right))
+
+leaf = (None, None)
+chain = ((leaf, None), None)
+assert nearest_leaf_depth(chain) == 3
+assert nearest_leaf_depth((chain, leaf)) == 2
+assert nearest_leaf_depth(None) == 0
+```
+
+Each node is visited once, so the worst-case time is $O(n)$ and the call stack grows with the height. A queue-based traversal can stop as soon as it reaches the first leaf because it visits shallower nodes before deeper ones.
 
 ## Recursive patterns
 
@@ -84,9 +107,120 @@ A **binary search tree** (BST) stores keys so that for every node, all keys in i
 
 **Serialization** converts a tree to a string from which it can be rebuilt. A preorder traversal with explicit null markers (`"1,2,#,#,3,4,#,#,5,#,#"`) determines the tree uniquely: during deserialization, each value creates a node whose left and right subtrees are read recursively, and each marker returns `None`. Null markers are necessary, because a preorder sequence of values alone cannot distinguish a left child from a right child. A level-order format (as used by many practice sites: `[1, 2, 3, null, null, 4, 5]`) works equally well with a queue.
 
-**Subtree of another tree.** Checking `same(s_node, t)` at every node of `s` costs $O(mn)$. Linear alternatives serialize both trees with null markers and delimiters (so that `"12"` does not match `"2"`) and search for `t`'s serialization as a substring of `s`'s with a linear string-matching algorithm (Chapter 126), or compute a hash of each subtree's serialization (Merkle-style) and compare hashes, verifying matches.
+**Subtree of another tree.** At each node of the larger tree, try matching the smaller tree recursively. This costs up to $O(mn)$ for trees with $m$ and $n$ nodes. To search in linear time, serialize both trees in preorder as sequences of value tokens and null tokens. Search for the smaller sequence as a contiguous sequence of tokens, using a linear-time pattern matcher such as KMP. Starting from a value token starts at a node. The subtree there occupies exactly the tokens consumed by its recursive parse, because every node declares two child slots and the null tokens close them. Thus a complete matched serialization represents a whole subtree. Delimiters must protect both token boundaries if you search a string: the text for key 2 alone must never match the final digit of key 12. A hash can filter candidates, followed by exact comparison if collisions are unacceptable.
 
 **Counting nodes of a complete tree in $O(\log^2 n)$.** Compare the height along the leftmost path and the rightmost path; if equal, the tree is perfect with $2^{h+1}-1$ nodes; otherwise recurse on both children. Only one of the two recursive calls can be on a non-perfect subtree, so there are $O(\log n)$ levels with $O(\log n)$ height computations each.
+
+### Rebuild from inorder and postorder
+
+**Practice.** Inorder is `[2, 1, 4, 3]` and postorder is `[2, 4, 3, 1]`. Rebuild the tree, then explain the recursion order if you consume postorder from the end.
+
+**Solution.** The last postorder key, 1, is the root. Inorder places 2 on its left and 4 and 3 on its right. The next postorder element read backward is 3, the root of the right subtree. Its inorder slice puts 4 on the left of 3. Finish that subtree before reading 2, the left child of 1. In reverse, postorder reads root, right, then left.
+
+```python
+def from_inorder_postorder(inorder, postorder):
+    if len(inorder) != len(postorder):
+        raise ValueError("the traversal lengths differ")
+    positions = {value: index for index, value in enumerate(inorder)}
+    if len(positions) != len(inorder) or set(positions) != set(postorder):
+        raise ValueError("traversals must have the same distinct keys")
+    cursor = len(postorder) - 1
+
+    def build(start, stop):
+        nonlocal cursor
+        if start == stop:
+            return None
+        value = postorder[cursor]
+        cursor -= 1
+        split = positions[value]
+        if not start <= split < stop:
+            raise ValueError("inconsistent traversal order")
+        right = build(split + 1, stop)
+        left = build(start, split)
+        return value, left, right
+
+    return build(0, len(inorder))
+
+
+assert from_inorder_postorder([], []) is None
+assert from_inorder_postorder([2, 1, 4, 3], [2, 4, 3, 1]) == (
+    1, (2, None, None), (3, (4, None, None), None)
+)
+try:
+    from_inorder_postorder([1, 2, 3], [3, 1, 2])
+except ValueError:
+    pass
+else:
+    raise AssertionError("inconsistent traversals were accepted")
+```
+
+With a hash table of inorder indices, each root and the bounds of its children take expected constant time under ordinary hashing assumptions. The entire construction uses expected $O(n)$ time, $O(n)$ space for the index, and $O(h)$ call-stack space. To handle a chain beyond the recursion limit, keep the same ranges and read order in an explicit stack.
+
+### A codec that can handle a deep tree
+
+Recursion matches the traversal definition, but a long chain can exceed Python’s call-stack limit. Use a stack of pending slots when reading preorder tokens. The next token fills the slot on top. A null marker needs no further work. A value creates a node and places its right and left slots on the stack, in that order, so the left slot is filled first. When the stack is empty, the tree is complete. A leftover slot means the input ended too early, and a leftover token means the input described more than one tree.
+
+```python
+from dataclasses import dataclass
+from typing import Optional
+
+
+@dataclass
+class CodecNode:
+    value: int
+    left: Optional["CodecNode"] = None
+    right: Optional["CodecNode"] = None
+
+
+def preorder_tokens(root):
+    pending = [root]
+    while pending:
+        node = pending.pop()
+        if node is None:
+            yield "#"
+        else:
+            yield str(node.value)
+            pending.append(node.right)
+            pending.append(node.left)
+
+
+def read_preorder(tokens):
+    placeholder = CodecNode(0)
+    pending = [(placeholder, "left")]
+    for token in tokens:
+        if not pending:
+            raise ValueError("unexpected token after the complete tree")
+        parent, side = pending.pop()
+        if token == "#":
+            continue
+        node = CodecNode(int(token))
+        setattr(parent, side, node)
+        pending.append((node, "right"))
+        pending.append((node, "left"))
+    if pending:
+        raise ValueError("input ended before all children were specified")
+    return placeholder.left
+
+
+deep = CodecNode(0)
+cursor = deep
+for value in range(1, 2000):
+    cursor.left = CodecNode(value)
+    cursor = cursor.left
+serialized = list(preorder_tokens(deep))
+assert len(serialized) == 4001
+assert list(preorder_tokens(read_preorder(serialized))) == serialized
+assert read_preorder(["#"]) is None
+for malformed in (["1", "#"], ["#", "#"]):
+    try:
+        read_preorder(malformed)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("malformed preorder was accepted")
+```
+
+Each of the $n$ nodes produces one value token and each missing child produces a null token. There are $n+1$ missing children because the $n$ nodes have $2n$ child slots but only $n-1$ edges. The traversal therefore uses $2n+1$ tokens, counting each value as one token. The stack stores pending branches along a path and needs at most $O(h)$ auxiliary slots for tree height $h$. The tree itself and any materialized serialized text require their own space.
 
 ## Tree dynamic programming
 
@@ -106,7 +240,7 @@ This section proves four results behind the techniques above that interviewers u
 
 **Theorem.** If the keys are distinct, the preorder and inorder sequences determine the binary tree. *Proof by induction on $n$.* The first preorder key is the root. Its position in the inorder sequence splits the inorder sequence into the keys of the left subtree and of the right subtree; let the left part have $k$ keys. In preorder, the root is followed by the whole left subtree and then the whole right subtree, so the next $k$ preorder keys are the left subtree's preorder and the rest are the right subtree's. Each part is a smaller instance with its preorder and inorder, so by induction both subtrees are determined, and so is the tree. $\square$ The same argument works for postorder and inorder (the root is last).
 
-**Preorder and postorder do not determine a tree.** A root with a single child has the same preorder (root, child) and postorder (child, root) whether the child is on the left or on the right. In general, the pair determines everything except the side of each only child: the preorder successor of a node with children is the root of its first child's subtree, its extent is found in the postorder, and the remaining keys form the second child's subtree if any remain, but when only one subtree exists nothing tells whether it is left or right. For **full** binary trees (every node has zero or two children) no node has an only child, so preorder and postorder determine the tree. The number of distinct (preorder, postorder) pairs on $n$ nodes is therefore the number of trees in which each node has zero, one or two children and an only child has no side, which is the Motzkin number $M_{n-1}$ (1, 1, 2, 4, 9, 21, 51, 127, 323, ...). The serialisation of the earlier section avoids the problem by writing null markers, which record the side of every child.
+**Preorder and postorder do not determine a tree.** A root with a single child has the same preorder (root, child) and postorder (child, root) whether the child is on the left or on the right. In general, the pair determines everything except the side of each only child: the preorder successor of a node with children is the root of its first child's subtree, its extent is found in the postorder, and the remaining keys form the second child's subtree if any remain, but when only one subtree exists nothing tells whether it is left or right. For **full** binary trees (every node has zero or two children) no node has an only child, so preorder and postorder determine the tree. With the preorder labels fixed, the number of distinct postorders on $n$ nodes is therefore the number of shapes in which each node has zero, one or two children and an only child has no side, which is the Motzkin number $M_{n-1}$ (1, 1, 2, 4, 9, 21, 51, 127, 323, ...). The serialisation of the earlier section avoids the problem by writing null markers, which record the side of every child.
 
 ```python
 import math, random
@@ -296,6 +430,75 @@ A recursive traversal of a tree of height $h$ needs $h$ stack frames. Python's d
 | downward paths with a given sum | prefix sums on the root path with removal on backtrack |
 | optimal selection with parent–child constraints | tree DP returning a tuple of states |
 | reconstruction or comparison of structure | traversal with null markers, or subtree hashing |
+
+### Return paths, not just their sums
+
+A root-to-leaf path qualifies only when it ends at a node with no children. A partial sum that matches the target at an internal node does not finish a path. Keep a working list of values, append when entering a node, and pop before returning to its parent. When a leaf qualifies, save a copy. Saving the working list itself would let later pops change a result already recorded. Negative values are allowed, so a partial sum above the target cannot be pruned without an extra bound.
+
+```python
+from collections import deque
+from dataclasses import dataclass
+
+@dataclass
+class PathNode:
+    val: int
+    left: object = None
+    right: object = None
+
+def matching_leaf_paths(root, target):
+    result = []
+    path = []
+
+    def visit(node, remaining):
+        if node is None:
+            return
+        path.append(node.val)
+        remaining -= node.val
+        if node.left is None and node.right is None:
+            if remaining == 0:
+                result.append(path.copy())
+        else:
+            visit(node.left, remaining)
+            visit(node.right, remaining)
+        path.pop()
+
+    visit(root, target)
+    return result
+
+path_fixture = PathNode(1, PathNode(4), PathNode(8, PathNode(-4)))
+assert matching_leaf_paths(path_fixture, 5) == [[1, 4], [1, 8, -4]]
+assert matching_leaf_paths(path_fixture, 1) == []
+```
+
+### Width when there are gaps
+
+The ordinary breadth of a level is its count of existing nodes. Some problems instead count the positions between the outermost nodes, including gaps. Number positions as in a complete binary tree. Starting with root position zero, the children at position $i$ have positions $2i$ and $2i+1$ at the next level. Subtract the first position of a level before generating the next one. That shifts all its derived child positions by the same amount, which preserves their differences. It avoids carrying the huge common offset of a deep narrow tree. A level can still have genuinely large width if its outermost nodes are far apart.
+
+```python
+def indexed_tree_width(root):
+    if root is None:
+        return 0
+    queue = deque([(root, 0)])
+    best = 0
+    while queue:
+        base = queue[0][1]
+        width = queue[-1][1] - base + 1
+        best = max(best, width)
+        for _ in range(len(queue)):
+            node, position = queue.popleft()
+            position -= base
+            if node.left is not None:
+                queue.append((node.left, 2 * position))
+            if node.right is not None:
+                queue.append((node.right, 2 * position + 1))
+    return best
+
+width_fixture = PathNode(0, PathNode(1, PathNode(3)), PathNode(2, None, PathNode(4)))
+assert indexed_tree_width(width_fixture) == 4
+assert indexed_tree_width(None) == 0
+```
+
+This visits each existing node once and stores only nodes that exist. The integer operation cost also depends on the number of bits in a genuinely large index.
 
 ## Implementation laboratory
 

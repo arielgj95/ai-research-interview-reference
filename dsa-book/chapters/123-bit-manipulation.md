@@ -1,8 +1,8 @@
 # Bit manipulation
 
-An integer stored in a computer is a row of bits, and the bitwise operators act on all of those bits at once. That parallelism is the source of every trick in this chapter. A single machine instruction can test whether a number is a power of two, remove its lowest set bit, combine two sets of up to 64 elements, or add a whole row of a dynamic-programming table to a shifted copy of itself. Interviewers ask bit-manipulation questions for two reasons. Some problems have a bitwise solution that is both shorter and asymptotically better than the obvious one (the single-number family, Gray codes, subset enumeration). Others test whether the candidate understands representation: what a negative number looks like, why Python's integers behave differently from C's, and why `x & 1 == 0` does not mean what it appears to mean.
+A row of eight flags can fit in one integer. Each position represents one fact, such as whether a room is occupied. To update the flags correctly, decide which end holds position zero and how wide the stored value is.
 
-The chapter starts from the binary representation of non-negative and negative integers and derives the identities that the tricks rely on, each with a proof rather than a memorized rule. It then treats the problem families in order of increasing structure: single-bit operations, the lowest set bit, counting bits, XOR algebra and the single-number problems, bit reversal and addition without the `+` operator, Gray codes, sets represented as masks (subset and submask enumeration, Gosper's hack, bitmask signatures), per-bit contribution counting, bitsets as a source of word-level parallelism in dynamic programming, prefix parity masks, and linear algebra over the two-element field (XOR bases). A section on Python-specific pitfalls closes the main text. Bitmask dynamic programming over subsets (the travelling-salesman recurrence, assignment, sum over subsets) is developed in Chapter 120 and is only connected here.
+The examples begin with what a bit represents and how to pick out a single position. Then they use those operations to encode sets and solve problems where whole groups of positions can be checked together.
 
 ## Binary representation
 
@@ -58,6 +58,10 @@ Two identities are behind a large share of bit tricks.
 Consequences follow immediately. A positive $x$ is a **power of two** if and only if it has exactly one set bit, which means clearing the lowest set bit leaves zero: `x > 0 and x & (x - 1) == 0`. The condition $x>0$ is necessary because $0\mathbin{\&}(-1)=0$. A number is a **power of four** if it is a power of two whose single bit is at an even position: `x > 0 and x & (x - 1) == 0 and x & 0x55555555 != 0` for 32-bit inputs, or, without a width-dependent mask, a power of two with `(x.bit_length() - 1) % 2 == 0`; an arithmetic alternative is that powers of four are exactly the powers of two with $x\bmod 3=1$ (since $4^k\equiv1$ and $2\cdot4^k\equiv2\pmod 3$). The **index** of the lowest set bit is `(x & -x).bit_length() - 1`, and the index of the highest is `x.bit_length() - 1`. The **next power of two** at least $x$ (for $x\ge1$) is `1 << (x - 1).bit_length()`: if $x$ is already a power of two, $x-1$ has bit length $\log_2 x$; otherwise $x-1$ has the same bit length as $x$, and shifting gives the next power. **`x | (x - 1)`** sets all bits below the lowest set bit; **`x & (x + 1)`** clears the trailing ones; **`(x ^ (x + 1))`** is a block of ones ending at the lowest zero bit. These variants are derived in the same way from the borrow and carry patterns and are useful for exercises rather than memorization.
 
 **Alternating bits.** A number has alternating bits (`10101` or `1010`) if and only if $y=x\oplus(x\gg1)$ has all its low bits set, that is, $y\mathbin{\&}(y+1)=0$. Shifting by one aligns each bit with its neighbour; XOR is 1 exactly where neighbours differ; alternating means they always differ, up to the top bit.
+
+### Practice with a fixed-width negative number
+
+Reverse the eight bits of the two's-complement representation of $-2$. In Python, mask the input with $2^8-1=255$ to keep only the eight low bits. The resulting bit pattern is 11111110. Its reverse is 01111111, or 127 as an unsigned integer. The number of one bits in the original eight-bit word is seven. If the word width were four, the two's-complement representation would instead be 1110 and its reverse would represent 7. Specify the width and output interpretation before operating on a signed number. Without a width, Python's arithmetic shift on a negative integer keeps introducing ones at the left.
 
 ## Counting bits
 
@@ -169,6 +173,31 @@ x = (((r ^ x) >> 2) // c) | r
 ```
 
 *Why.* Let the lowest block of consecutive ones in $x$ have length $t$, starting at the lowbit $c$. Adding $c$ clears that block and sets the bit above it, giving $r$; this is the smallest change that increases $x$ while moving one bit up. The bits of the block that were cleared, minus the one that moved up, must be placed at the very bottom to make the next number as small as possible. $r\oplus x$ is a block of $t+1$ ones starting at $c$; shifting by 2 and dividing by $c$ moves it to the bottom and shortens it to $t-1$ ones; OR-ing with $r$ completes the next mask. It is useful for iterating over $k$-subsets in combinatorial searches; `itertools.combinations` is the idiomatic Python alternative.
+
+### Check an entire interval of occupied slots
+
+Number eight slots from 0 to 7, with slot 0 represented by the rightmost bit. A bit equal to 1 means occupied. Suppose slots 1 and 5 are occupied, so the state is binary $00100010$. Can a request reserve the three consecutive slots starting at slot 2?
+
+First make three low bits equal to 1. The value $2^3-1=7$ is binary $111$. Shift it left by two places to get $00011100$. A bitwise AND retains positions where both operands have a 1. Applying it to the occupancy and request mask gives zero, so all three requested slots are free. A bitwise OR sets all bits from either operand. It produces $00111110$, preserving the old reservations and adding slots 2, 3 and 4.
+
+A later request for slots 4 and 5 uses mask $00110000$. Both of those bits are already set, so that request fails. Validate the range before constructing the mask to keep bits inside the eight declared slots. In this example a successful empty reservation leaves the state as it was.
+
+```python
+def reserve_slots(occupied, start, length, width=8):
+    if start < 0 or length < 0 or start + length > width:
+        raise ValueError("reservation must fit the declared width")
+    request_bits = ((1 << length) - 1) << start
+    if occupied & request_bits:
+        return None
+    return occupied | request_bits
+
+claimed = reserve_slots(0b00100010, 2, 3)
+assert claimed == 0b00111110
+assert reserve_slots(claimed, 4, 2) is None
+assert reserve_slots(claimed, 8, 0) == claimed
+```
+
+For a fixed machine word, this uses a constant number of operations. With arbitrary-width integers, the number of machine words used to store and operate on the mask can grow with the declared width.
 
 ## Bitmask signatures and compact states
 

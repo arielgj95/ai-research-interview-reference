@@ -1,46 +1,54 @@
 # Preference optimization, reasoning RL, and post-training evaluation
 
-PPO-based RLHF (Chapter 35) works but is expensive and fragile. Two developments reshaped post-training. Direct preference optimization showed that the KL-regularized RLHF objective can be optimized on preference pairs with a classification-style loss, with no reward model and no sampling in the loop. Reinforcement learning with verifiable rewards, using group-relative baselines instead of a learned critic (GRPO), trained models to produce long chains of reasoning that improve accuracy on mathematics and code. This chapter derives DPO and its variants (IPO, KTO, ORPO, SimPO) with their failure modes, develops process and outcome supervision, best-of-$n$, self-consistency, rejection sampling, and GRPO with its normalization choices, discusses test-time compute, and closes with how post-training is evaluated and run as a system: overoptimization curves, judges and their biases, regression suites, data flywheels, and the infrastructure of RL at scale.
+For one prompt, suppose two answers are available and a reviewer prefers the first. Direct preference optimization uses that comparison to train a language model. The same setup does not tell us whether either answer is correct on its own. For tasks with reliable checks, such as a known numeric answer, we can instead sample solutions and reward the ones that pass. Both methods convert a signal about an entire response into training updates. To interpret the results, we need to see what the signal actually measures.
 
 ## Direct preference optimization
 
 ### Derivation
 
-Start from the KL-regularized objective and its optimal policy (Chapter 35):
+Fix a prompt $x$ and a set of possible responses $y$. Let $r(x,y)$ be a reward for a response and let $q(y)=\pi_{\mathrm{ref}}(y\mid x)$ be a frozen reference policy. Choose $\beta>0$ to set the cost of moving away from that policy. For a candidate policy $p(y)$ on the reference support, the regularized objective is
 
 $$
-\pi^\ast(y\mid x)=\frac{1}{Z(x)}\pi_{\text{ref}}(y\mid x)\exp\big(r(x,y)/\beta\big).
+J(p)=\sum_y p(y)r(x,y)-\beta\sum_y p(y)\log\frac{p(y)}{q(y)}.
 $$
 
-Solve for the reward in terms of the policy by taking logarithms:
+Define $Z(x)=\sum_y q(y)e^{r(x,y)/\beta}$ and assume it is finite and positive. The distribution $p^*(y)=q(y)e^{r(x,y)/\beta}/Z(x)$ sums to one. Its log ratio to the reference is $r(x,y)/\beta-\log Z(x)$. Substituting this expression back into the objective gives
 
 $$
-r(x,y)=\beta\log\frac{\pi^\ast(y\mid x)}{\pi_{\text{ref}}(y\mid x)}+\beta\log Z(x).
+\begin{aligned}
+J(p)
+&=\beta\sum_y p(y)\left(\log\frac{p^*(y)}{q(y)}+\log Z(x)-\log\frac{p(y)}{q(y)}\right)\\
+&=\beta\log Z(x)-\beta D_{\mathrm{KL}}(p\Vert p^*).
+\end{aligned}
 $$
 
-The partition function is intractable, but it depends only on the prompt. In the Bradley-Terry model only reward differences between two responses to the same prompt appear, so it cancels:
+The KL is nonnegative and vanishes at $p=p^*$, which proves that $p^*$ maximizes the objective. Rearranging the same relationship gives $r(x,y)=\beta\log[p^*(y)/q(y)]+\beta\log Z(x)$. The final term depends on $x$ and is the same for every response to that prompt.
+
+For a preference pair, let $y_w$ be the response the reviewer chose and $y_l$ be the response they rejected. The Bradley–Terry model assigns probability $\sigma(r(x,y_w)-r(x,y_l))$ to that outcome, where $\sigma(z)=1/(1+e^{-z})$. Since the two responses share a prompt, the $\beta\log Z(x)$ term cancels in the reward difference. Replace the unknown optimal policy by the model $\pi_\theta$ and fit by minimizing the negative log-probability of the observed preferences. Define the margin
 
 $$
-r(x,y_w)-r(x,y_l)=\beta\log\frac{\pi^\ast(y_w\mid x)}{\pi_{\text{ref}}(y_w\mid x)}-\beta\log\frac{\pi^\ast(y_l\mid x)}{\pi_{\text{ref}}(y_l\mid x)}.
+\Delta_\theta=\beta\left[
+ \log\frac{\pi_\theta(y_w\mid x)}{\pi_{\mathrm{ref}}(y_w\mid x)}
+-\log\frac{\pi_\theta(y_l\mid x)}{\pi_{\mathrm{ref}}(y_l\mid x)}
+\right].
 $$
 
-Every reward function corresponds to a policy through this map, so instead of fitting a reward model and then optimizing a policy, parameterize the reward by the policy itself, the implicit reward $\hat r_\theta(x,y)=\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\text{ref}}(y\mid x)}$, and fit it to preferences by maximum likelihood (Rafailov et al., 2023):
+Then the direct preference optimization loss is $\mathcal L_{\mathrm{DPO}}=\mathbb E[-\log\sigma(\Delta_\theta)]$. This is the loss of Rafailov et al. (2023). The derivation assumes the compared responses have positive reference and policy probabilities so the log ratios are finite. The loss is based on a model of comparisons, which is an assumption about the feedback rather than a guarantee that a finite data set identifies the right policy.
 
-$$
-\mathcal{L}_{\text{DPO}}(\theta)=-\mathbb{E}_{(x,y_w,y_l)}\Big[\log\sigma\Big(\beta\log\frac{\pi_\theta(y_w\mid x)}{\pi_{\text{ref}}(y_w\mid x)}-\beta\log\frac{\pi_\theta(y_l\mid x)}{\pi_{\text{ref}}(y_l\mid x)}\Big)\Big].
-$$
-
-If the Bradley-Terry model is correct and the policy class is rich enough, the minimizer is the RLHF-optimal policy for the reward that best fits the preferences. The training loop resembles SFT: compute the log-probabilities of the chosen and rejected responses under the policy and the frozen reference, form the margin, apply a logistic loss.
+**Worked example.** The reference assigns probabilities $0.4$ and $0.2$ to the chosen and rejected answers, with the remaining $0.4$ on other answers. A new policy assigns them $0.3$ and $0.1$. Use $\beta=1$. The margin is $\log(0.3/0.4)-\log(0.1/0.2)=\log 1.5$. The modeled probability of the observed preference is $1/(1+1/1.5)=0.6$ and the loss is $-\log 0.6$. The initial policy equal to the reference has margin zero and loss $-\log 0.5$. In this example the loss falls even though the chosen answer's probability also falls. The rejected answer lost a larger fraction of its initial probability.
 
 ### The gradient
 
-With $\Delta=\hat r_\theta(x,y_w)-\hat r_\theta(x,y_l)$,
+For one preference pair, write its loss as $\log(1+e^{-\Delta_\theta})$. Its derivative with respect to the margin is $-e^{-\Delta_\theta}/(1+e^{-\Delta_\theta})=-\sigma(-\Delta_\theta)$. The frozen reference has no parameter derivative, so the average gradient is
 
 $$
-\nabla_\theta\mathcal{L}_{\text{DPO}}=-\beta\thinspace \mathbb{E}\Big[\sigma(-\Delta)\Big(\nabla_\theta\log\pi_\theta(y_w\mid x)-\nabla_\theta\log\pi_\theta(y_l\mid x)\Big)\Big].
+\nabla_\theta\mathcal L_{\mathrm{DPO}}
+=-\beta\,\mathbb E\left[\sigma(-\Delta_\theta)
+\left(\nabla_\theta\log\pi_\theta(y_w\mid x)-
+      \nabla_\theta\log\pi_\theta(y_l\mid x)\right)\right].
 $$
 
-Each pair raises the chosen response's log-probability and lowers the rejected one's, weighted by $\sigma(-\Delta)$, the implicit reward model's probability of ranking the pair wrongly: pairs already ordered correctly by a wide margin contribute little (adaptive pair weighting). Without this weighting (unlikelihood on the rejected response with constant weight), the model degenerates. The reference term matters: it makes the reward relative to the reference, so the loss compares how much each response's probability has moved from where it started, not raw probabilities, which acts as the implicit KL regularization.
+The factor $\sigma(-\Delta_\theta)$ is the modeled probability of the opposite preference. It becomes small for pairs the model already ranks with a large positive margin. The gradient pushes the chosen and rejected log probabilities in opposite directions if they are treated as independent variables. In a neural network they share parameters and the probabilities must sum to one, so only the change in the margin is directly rewarded.
 
 ### Practical details
 
@@ -107,7 +115,9 @@ $$
 
 **Why the group baseline works.** The mean reward of other samples for the same prompt is a Monte Carlo estimate of $V(x)$, the expected reward of the policy on that prompt. Subtracting it is the baseline of the policy-gradient theorem (Chapter 29): it removes prompt difficulty, which otherwise dominates reward variance (easy prompts give high rewards to every response). Same-prompt grouping is essential, since baselines from other prompts would not remove this. For iid groups of the same fixed size, including a response's own reward in the mean preserves the expected unnormalized gradient direction but changes its scale: the leave-one-out baseline $\frac{1}{G-1}\sum_{j\neq i}R_j$ (RLOO; Ahmadian et al., 2024), which is independent of sample $i$ and therefore exactly unbiased, gives advantages equal to $\frac{G}{G-1}$ times the mean-subtracted ones, so the two differ only by a constant scale. Bias enters through the division by the group standard deviation, which depends on every sample. GRPO avoids a learned critic, not value information: it obtains the baseline by Monte Carlo instead, at the cost of $G$ samples per prompt, which play the role of a critic's estimate with variance shrinking as $1/G$.
 
-**Binary rewards.** With correctness rewards $R_i\in\lbrace0,1\rbrace$ and $k$ correct responses out of $G$, the group mean is $p=k/G$ and the standard deviation $\sqrt{p(1-p)}$, so correct responses get advantage $\sqrt{(1-p)/p}$ and incorrect ones $-\sqrt{p/(1-p)}$. A rare success in a hard problem ($p$ small) receives a large positive advantage. If every response is correct or every response is wrong, the group has zero variance and all advantages are zero: the prompt contributes no gradient. The probability that a group is mixed is $1-p^G-(1-p)^G$, small when $p$ is near 0 or 1, which is why prompts should be filtered or resampled toward the model's frontier of difficulty (dynamic sampling, as in DAPO), while keeping some easier problems to prevent forgetting.
+**Binary rewards.** Suppose a group has $G$ samples and $k$ of them are correct. Write $\hat p=k/G$ for the observed success fraction. Using divisor $G$, the group variance is $\hat p(1-\hat p)$ because $R^2=R$ for a binary reward $R$. For a mixed group, divide the centered reward by the group’s standard deviation. Ignoring the small stabilizing epsilon gives $\sqrt{(1-\hat p)/\hat p}$ for a correct response and $-\sqrt{\hat p/(1-\hat p)}$ for an incorrect one. If all rewards match, the centered rewards and the reward-driven advantages are zero. Any explicit KL or entropy term can still have a gradient.
+
+For the probability of getting a mixed group before sampling, use $p$ for the policy’s success probability on this prompt. If the $G$ samples are independent, the chance of all correct is $p^G$ and of all wrong is $(1-p)^G$. The remaining probability is $1-p^G-(1-p)^G$. For $p=0.2$ and $G=4$, this is $0.5888$. In a realized group with one success, $\hat p=1/4$ and the successful response’s standardized advantage is $\sqrt{3}$.
 
 **Standard-deviation normalization** equalizes the scale of advantages across prompts, but it upweights prompts with low reward variance, those that are almost always or almost never solved, relative to their information content, and it amplifies noise when variance is tiny. Dr. GRPO (Liu et al., 2025) drops the standard-deviation division and the per-response length normalization, arguing both introduce biases; inclusive group-mean subtraction alone scales the expected unnormalized score gradient by $(G-1)/G$ for iid groups of fixed size $G>1$; a leave-one-out mean, or an explicit $G/(G-1)$ correction, preserves its expectation.
 
@@ -653,6 +663,23 @@ loss2, margin2 = dpo_loss(seq_logp(tok_c[:, 2:], m[:, 2:]), seq_logp(tok_r[:, 2:
                           seq_logp(ref_c[:, 2:], m[:, 2:]), seq_logp(ref_r[:, 2:], m[:, 2:]))
 print("margin with shared prefix", margin.item(), " without it", margin2.item())
 
+# Swapping the pair flips its margin. Identical responses give zero gradient.
+swapped_loss, swapped_margin = dpo_loss(
+    seq_logp(tok_r, m), seq_logp(tok_c, m), seq_logp(ref_r, m), seq_logp(ref_c, m)
+)
+torch.testing.assert_close(swapped_margin, -margin)
+torch.testing.assert_close(swapped_loss, -F.logsigmoid(-margin).mean())
+identical = tok_c.clone().requires_grad_()
+identical_logp = seq_logp(identical, m)
+ref_identical_logp = seq_logp(ref_c, m)
+identical_loss, identical_margin = dpo_loss(
+    identical_logp, identical_logp, ref_identical_logp, ref_identical_logp
+)
+identical_grad, = torch.autograd.grad(identical_loss, identical)
+assert torch.count_nonzero(identical_margin) == 0
+assert torch.count_nonzero(identical_grad) == 0
+torch.testing.assert_close(identical_loss, torch.tensor(math.log(2)))
+
 # DPO with shared parameters: when chosen and rejected responses have similar features, the margin can grow
 # while BOTH log-probabilities fall, with mass moving to responses outside the pair.
 torch.manual_seed(4)
@@ -703,7 +730,7 @@ print({k: round(1 - (1 - 0.3) ** k, 3) for k in [1, 4, 16, 64]})
 
 **"Explain GRPO and why the group baseline is valid."** Sample several responses per prompt, standardize their rewards within the group, and use them as advantages in a PPO-style clipped objective; the group mean estimates the prompt's value and removes prompt difficulty. Mean subtraction equals the unbiased leave-one-out baseline up to the factor $G/(G-1)$; the standard-deviation division is what introduces bias.
 
-**"What happens when all responses in a group are correct?"** All advantages are zero and the prompt contributes no gradient; such prompts should be filtered or replaced by harder ones.
+**"What happens when all responses in a group are correct?"** The reward-driven advantages are zero for that group. Any explicit KL or entropy term can still affect the update. If mixed reward groups are the aim, check group difficulty and sampling before changing the prompt set.
 
 **"Process or outcome rewards?"** Process rewards give denser credit and penalize lucky answers but are expensive and exploitable; outcome rewards from verifiers are cheap, robust, and dominate large-scale reasoning RL.
 

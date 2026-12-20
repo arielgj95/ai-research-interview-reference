@@ -1,11 +1,8 @@
 # Statistics: estimation, testing, experiments, and causality
 
-Statistics asks what can be learned about an unknown data-generating process from finite, noisy observations. In machine-learning practice it answers questions such as these. Is model B really better than model A, or did it win by chance on this test set? How many examples do we need to detect a one-point improvement? Did the new ranking model increase engagement, or did engagement rise for another reason? Why did a feature that predicts the outcome fail when we intervened on it? The hard part is rarely the arithmetic. It is deciding what quantity is being estimated, under which assumptions it is estimable, and what uncertainty statement a procedure actually supports.
+Two classifiers answer the same 100 questions. Model A gets 80 right and Model B gets 84 right. The difference on this test is four percentage points. Before using it to decide which model to deploy, find out where the answers differ. If B fixed four mistakes and introduced none, the evidence is different from a case where B fixed 14 mistakes and introduced 10. The average difference is the same. The disagreements tell us how much the result varies across questions.
 
-This chapter develops estimation (maximum likelihood, Bayesian inference, Fisher information), interval estimation and the bootstrap, hypothesis testing and power, multiple comparisons, the design and analysis of A/B tests, the statistics of comparing ML models, and causal inference from potential outcomes and causal graphs. Evaluation metrics and calibration, which build on this material, have their own chapter (Chapter 11); the design of research experiments and ablations continues in Chapter 62.
-
-A recurring discipline runs through every section: state the estimand first, then the sampling unit and independence structure, then the estimator and its uncertainty, then the assumptions under which the conclusion holds.
-
+The way we collected the questions matters too. If they came in groups of near-duplicates, a set of 100 may contain much less independent evidence than 100 separately drawn questions. And if we picked the model using this same set, the result can exaggerate its advantage. To interpret a number, we need to say what we wanted to learn and how the observations were obtained.
 
 ![The experimental unit follows randomization and dependence, not the number of rows in a data frame.](../diagrams/foundation-cluster-units.pdf)
 
@@ -21,7 +18,17 @@ $$
 
 To see this, add and subtract $\mathbb{E}\hat\theta$: $\mathbb{E}[(\hat\theta-\mathbb{E}\hat\theta+\mathbb{E}\hat\theta-\theta)^2]$ expands into the variance, the squared bias, and a cross term $2(\mathbb{E}\hat\theta-\theta)\mathbb{E}[\hat\theta-\mathbb{E}\hat\theta]=0$. An unbiased estimator is not automatically good; accepting some bias to reduce variance can lower the MSE, which is the logic of shrinkage, ridge regression, and regularization in general.
 
-**Bessel's correction.** For independent $X_i$ with variance $\sigma^2$, the estimator $\frac1n\sum_i(X_i-\bar X)^2$ has expectation $\frac{n-1}{n}\sigma^2$. The reason: $\sum_i(X_i-\bar X)^2=\sum_i(X_i-\mu)^2-n(\bar X-\mu)^2$, whose expectation is $n\sigma^2-n\cdot\sigma^2/n=(n-1)\sigma^2$. Measuring deviations from the sample mean, which is itself fitted to the data, makes them systematically too small. Dividing by $n-1$ removes the bias. The difference is negligible for large $n$ but matters for the small samples typical of seed-level comparisons.
+### Why sample variance divides by one less than the sample size
+
+Let $X_1,\ldots,X_n$ be independent observations from the same distribution, with mean $\mu$ and finite variance $\sigma^2$. Assume $n\ge2$. The sample mean is $\bar X=(X_1+\cdots+X_n)/n$. If we knew $\mu$, the average of $(X_i-\mu)^2$ would have expectation $\sigma^2$. Usually we estimate the center using the same sample. That brings it closer to the observations, as the following calculation shows.
+
+Write $X_i-\mu=(X_i-\bar X)+(\bar X-\mu)$. Square this and sum over $i$. The cross term is $2(\bar X-\mu)\sum_i(X_i-\bar X)=0$, since the deviations from the sample mean sum to zero. This gives
+
+$$
+\sum_{i=1}^{n}(X_i-\mu)^2=\sum_{i=1}^{n}(X_i-\bar X)^2+n(\bar X-\mu)^2.
+$$
+
+The left side has expectation $n\sigma^2$. The variance of $\bar X$ is $\sigma^2/n$: independence removes the covariances, the variances of the $n$ observations add, and division by $n$ scales that sum of variances by $1/n^2$. Since $\bar X$ has mean $\mu$, the last term has expectation $n\cdot\sigma^2/n=\sigma^2$. So the middle sum has expectation $(n-1)\sigma^2$. Dividing it by $n-1$ gives an unbiased estimate of the population variance. For example, with observations 2 and 4, the sample mean is 3, the squared deviations sum to 2, and the sample variance is $2/(2-1)=2$.
 
 An estimator is consistent if $\hat\theta_n\to\theta$ in probability as $n\to\infty$. Consistency and unbiasedness are different properties: the variance estimator with divisor $n$ is biased but consistent, and an estimator that ignores all but the first observation is unbiased but inconsistent. Efficiency compares an estimator's variance with the Cramér-Rao bound below.
 
@@ -29,11 +36,51 @@ An estimator is consistent if $\hat\theta_n\to\theta$ in probability as $n\to\in
 
 ### Definition and examples
 
-For independent observations $x_1,\ldots,x_n$ from a model $p(x\mid\theta)$, the likelihood is $L(\theta)=\prod_ip(x_i\mid\theta)$, viewed as a function of $\theta$ with the data fixed. It is not a probability distribution over $\theta$ and need not integrate to 1 over $\theta$. The same expression $p(x\mid\theta)$ is a probability (or density) of data when $\theta$ is fixed and a likelihood of parameters when the data are fixed. Products of many probabilities underflow, and the logarithm is monotone, so one maximizes the log-likelihood $\ell(\theta)=\sum_i\log p(x_i\mid\theta)$, or equivalently minimizes the negative log-likelihood.
+Suppose a model uses an unknown parameter $\theta$ to describe an observation. Write $p(x\mid\theta)$ for the probability of $x$ if the observations are discrete, or its density if they are continuous. After observing the values $x_1,\ldots,x_n$, treat them as fixed and ask which candidate $\theta$ gives the observations the largest joint probability or density. The function of $\theta$ used for that comparison is the **likelihood**. If the observations are independent under the model, it is the product $L(\theta)=\prod_{i=1}^{n}p(x_i\mid\theta)$. With dependent data, use the relevant joint model. A likelihood assigns relative support to parameter values. A probability distribution over the parameters requires an additional construction, such as a prior and Bayes' rule.
 
-**Bernoulli.** With $S=\sum_ix_i$ successes in $n$ trials, $\ell(p)=S\log p+(n-S)\log(1-p)$. Setting $\ell'(p)=S/p-(n-S)/(1-p)=0$ gives $S(1-p)=(n-S)p$, so $\hat p=S/n$, the observed frequency. The second derivative $-S/p^2-(n-S)/(1-p)^2<0$ confirms a maximum.
+For positive likelihood, taking the natural logarithm preserves the ordering of parameter values and changes the product to the sum $\ell(\theta)=\sum_i\log p(x_i\mid\theta)$. Adding these terms also avoids storing an extremely small product. For an impossible observation under a candidate parameter, the log likelihood is $-\infty$.
 
-**Gaussian.** For $x_i\sim\mathcal{N}(\mu,\sigma^2)$, $\ell(\mu,\sigma^2)=-\frac n2\log(2\pi\sigma^2)-\frac{1}{2\sigma^2}\sum_i(x_i-\mu)^2$. The derivative in $\mu$, $\frac1{\sigma^2}\sum_i(x_i-\mu)$, vanishes at $\hat\mu=\bar x$. The derivative in $\sigma^2$, $-\frac{n}{2\sigma^2}+\frac{1}{2\sigma^4}\sum_i(x_i-\mu)^2$, vanishes at $\hat\sigma^2=\frac1n\sum_i(x_i-\bar x)^2$, the biased variance estimator: maximum likelihood estimators are often biased in finite samples.
+**A coin with an unknown probability of heads.** Let $p$ be the chance of heads. Write each result as $x_i=1$ for heads or $x_i=0$ for tails, and let $S=\sum_i x_i$. Each heads observation contributes $p$ to the product, and each tails contributes $1-p$. For $0<p<1$ the log likelihood is
+
+$$
+\ell(p)=S\log p+(n-S)\log(1-p).
+$$
+
+If both outcomes occurred, setting its derivative to zero gives $S/p-(n-S)/(1-p)=0$. Multiplying by $p(1-p)$ gives $S(1-p)=(n-S)p$, and collecting the terms in $p$ gives $S=np$. The second derivative is $-S/p^2-(n-S)/(1-p)^2<0$, so $S/n$ is the unique maximum. If every result is tails the likelihood is $(1-p)^n$, maximized at zero. If every result is heads it is $p^n$, maximized at one. Those cases are handled directly at the boundary.
+
+**A Gaussian model with unknown mean and variance.** Let the mean be $\mu$ and put $v=\sigma^2>0$ for the variance. For one observation, the log of the normal density is $-\tfrac12\log(2\pi v)-(x-\mu)^2/(2v)$. Summing gives
+
+$$
+\ell(\mu,v)=-\frac n2\log(2\pi v)-\frac{1}{2v}\sum_{i=1}^{n}(x_i-\mu)^2.
+$$
+
+At any fixed $v>0$, maximizing over $\mu$ is the same as minimizing the sum of squared deviations. Its derivative is $2\sum_i(\mu-x_i)=2n(\mu-\bar x)$, with positive second derivative $2n$. Hence the maximizing mean is $\bar x$ for every $v$. Define $Q=\sum_i(x_i-\bar x)^2$. The derivative of the remaining function of $v$ is $-n/(2v)+Q/(2v^2)=(Q-nv)/(2v^2)$. When $Q>0$, it is positive below $Q/n$ and negative above it, so the maximum occurs at $v=Q/n$. When all observations coincide, $Q=0$ and the likelihood grows without bound as $v$ decreases to zero. There is then no maximizing variance within the model $v>0$.
+### Check a Bernoulli likelihood at both endpoints
+
+If seven of ten recorded outcomes are heads, the fitted heads probability is $7/10$. For the observed ordered sequence, the likelihood at $p=0.7$ is $0.7^7(1-0.7)^3$. If the data are reported only as the count seven, multiply by $\binom{10}{7}$ to account for all orders. That factor is constant in $p$, so it leaves the maximum unchanged.
+
+A direct expression such as $S\log p+(n-S)\log(1-p)$ needs care at zero and one. For no heads, the first term represents an empty sum and contributes zero, even at $p=0$. A parameter that makes any observed outcome impossible instead has log likelihood $-\infty$. The lab tests those two facts. With no observations at all, every $p$ has likelihood one and there is no unique fit.
+
+```python
+from math import inf, log, log1p
+
+def bernoulli_log_likelihood(heads, trials, probability):
+    if not 0 <= heads <= trials or not 0 <= probability <= 1:
+        raise ValueError("invalid count or probability")
+    tails = trials - heads
+    if (heads and probability == 0) or (tails and probability == 1):
+        return -inf
+    return ((heads * log(probability) if heads else 0.0)
+            + (tails * log1p(-probability) if tails else 0.0))
+
+grid = [i / 100 for i in range(101)]
+assert max(grid, key=lambda p: bernoulli_log_likelihood(7, 10, p)) == 0.7
+assert bernoulli_log_likelihood(0, 10, 0) == 0.0
+assert bernoulli_log_likelihood(10, 10, 1) == 0.0
+assert bernoulli_log_likelihood(7, 10, 0) == -inf
+assert bernoulli_log_likelihood(7, 10, 1) == -inf
+assert bernoulli_log_likelihood(0, 0, 0) == bernoulli_log_likelihood(0, 0, 1) == 0.0
+```
 
 ### Loss functions are noise models
 
@@ -45,25 +92,50 @@ Choosing between MSE and MAE is therefore choosing between assumptions about the
 
 ### Asymptotics and the delta method
 
-Under regularity conditions (identifiability, smoothness, the true parameter in the interior of the parameter space), the maximum-likelihood estimator is consistent and asymptotically normal:
+Suppose $X_1,\ldots,X_n$ are independent draws from a model $p_{\theta^*}$, and write $\ell_n(\theta)=\sum_i\log p_\theta(X_i)$ for their log-likelihood. The score for observation $i$ is $u_i(\theta)=\nabla_\theta\log p_\theta(X_i)$. For a regular model, $u_i(\theta^*)$ has mean zero and covariance $F(\theta^*)$, the per-observation Fisher information. The mean is zero because $\mathbb E_\theta[u_i(\theta)]=\int\nabla_\theta p_\theta(x)\,dx=\nabla_\theta 1=0$. This requires a fixed support and enough regularity to exchange differentiation and integration.
+
+Here is the local argument for the asymptotic distribution. Assume the maximum-likelihood estimate $\hat\theta_n$ is consistent and eventually lies in the interior, that the average log-likelihood Hessian near $\theta^*$ converges to $-F(\theta^*)$, and that $F(\theta^*)$ is invertible. These are assumptions about the model and the data. A stationary point alone does not establish them. Expanding the total score along the segment from $\theta^*$ to the estimate gives
 
 $$
-\sqrt n\thinspace (\hat\theta_n-\theta^\ast)\Rightarrow\mathcal{N}\big(0,\thinspace F(\theta^\ast)^{-1}\big),
+0=\nabla\ell_n(\hat\theta_n)=\sum_i u_i(\theta^*)+H_n(\hat\theta_n-\theta^*),
+\qquad H_n=\int_0^1\nabla^2\ell_n\big(\theta^*+t(\hat\theta_n-\theta^*)\big)\,dt.
 $$
 
-where $F$ is the per-observation Fisher information of Chapter 3. The intuition: the log-likelihood is a sum of $n$ terms, its gradient at $\theta^\ast$ is a sum of zero-mean scores with covariance $nF$, and a Newton step from $\theta^\ast$ divides that gradient by the curvature $nF$. Standard errors of maximum-likelihood estimates come from the inverse of the observed information, $-\nabla^2\ell(\hat\theta)$. When the model is misspecified, the estimator converges to the KL-closest member of the model family, and the correct asymptotic covariance becomes the "sandwich" $F^{-1}JF^{-1}$, with $J$ the covariance of the score, which is the basis of robust standard errors.
+Solving this equation for the scaled error gives
+
+$$
+\sqrt n(\hat\theta_n-\theta^*)
+=\left(-H_n/n\right)^{-1}\frac{1}{\sqrt n}\sum_i u_i(\theta^*).
+$$
+
+The central limit theorem makes the scaled score sum converge in distribution to a mean-zero normal with covariance $F$. The factor before it converges to $F^{-1}$. Multiplying a mean-zero vector of covariance $F$ by $F^{-1}$ gives covariance $F^{-1}F(F^{-1})^\top=F^{-1}$, since $F$ is symmetric. The asymptotic distribution of the unscaled estimator therefore has covariance approximately $F^{-1}/n$. In practice, one estimate of that covariance is the inverse of the negative total Hessian evaluated at the estimate.
+
+If the data law is outside the model class and a regular interior maximizer $\theta^\dagger$ of the expected log-likelihood exists, use that parameter in the expansion. Write $A=-\mathbb E[\nabla^2\log p_{\theta^\dagger}(X)]$ for the curvature and $J=\operatorname{Cov}(\nabla_\theta\log p_{\theta^\dagger}(X))$ for the variability of the score under the actual data law. The expectation and covariance now use the same actual data law. The curvature and score covariance can differ. The scaled error then has covariance $A^{-1}J(A^{-1})^\top$, called the sandwich covariance because $J$ appears between the two inverse curvature factors.
 
 The delta method transfers asymptotic normality through a smooth function: if $\sqrt n(\hat\theta-\theta)\Rightarrow\mathcal{N}(0,\sigma^2)$ and $g$ is differentiable with $g'(\theta)\neq0$, then $\sqrt n(g(\hat\theta)-g(\theta))\Rightarrow\mathcal{N}(0,g'(\theta)^2\sigma^2)$. It follows from the linearization $g(\hat\theta)\approx g(\theta)+g'(\theta)(\hat\theta-\theta)$. For example, the standard error of a log-odds estimate $\log\frac{\hat p}{1-\hat p}$ is approximately $\frac{1}{\sqrt{np(1-p)}}$, because $g'(p)=\frac{1}{p(1-p)}$ and $\mathrm{Var}(\hat p)=p(1-p)/n$.
 
 ### The Cramér-Rao bound
 
-For an unbiased estimator from $n$ independent observations, under regularity conditions,
+Let $X=(X_1,\ldots,X_n)$ be independent identically distributed observations, and let $T(X)$ be a finite-variance unbiased estimator of a scalar parameter $\theta$. Its mean is $\theta$ for every parameter in an open interval. Write $p_\theta(X)$ for the joint density or mass function and $S(X)=\partial_\theta\log p_\theta(X)$ for the joint score. Assume a fixed support, finite positive Fisher information, and sufficient integrability to differentiate expectations. Then
 
 $$
-\mathrm{Var}(\hat\theta)\ge\frac{1}{nF(\theta)}
+1=\frac{d}{d\theta}\mathbb E_\theta[T(X)]
+  =\int T(x)\frac{\partial}{\partial\theta}p_\theta(x)\,dx
+  =\mathbb E_\theta[T(X)S(X)].
 $$
 
-(in several dimensions, $\mathrm{Cov}(\hat\theta)\succeq(nF)^{-1}$). *Proof sketch in one dimension.* Let $s=\sum_i\partial_\theta\log p(x_i\mid\theta)$ be the total score, with mean 0 and variance $nF$. Differentiating $\mathbb{E}_\theta[\hat\theta]=\theta$ with respect to $\theta$ gives $\mathrm{Cov}(\hat\theta,s)=1$. By Cauchy-Schwarz, $1=\mathrm{Cov}(\hat\theta,s)^2\le\mathrm{Var}(\hat\theta)\thinspace nF$. $\square$ For a Bernoulli parameter, $F=1/(p(1-p))$, and $\hat p=S/n$ has variance $p(1-p)/n$, attaining the bound. The bound does not apply to biased estimators, which can have lower variance, or to irregular models such as the uniform on $[0,\theta]$, where the maximum of the sample converges at rate $1/n$ rather than $1/\sqrt n$.
+The score has mean zero, so this is $\operatorname{Cov}_\theta(T,S)$. Independence means the individual scores add without covariance terms, giving $\operatorname{Var}_\theta(S)=nF(\theta)$, where $F(\theta)$ is the variance of one score. Cauchy–Schwarz bounds the square of a covariance by the product of the variances. It gives
+
+$$
+1=\operatorname{Cov}_\theta(T,S)^2\le
+\operatorname{Var}_\theta(T)\,nF(\theta),
+\qquad
+\operatorname{Var}_\theta(T)\ge\frac{1}{nF(\theta)}.
+$$
+
+For a vector parameter and an unbiased vector estimator, differentiating each component's expected value with respect to each parameter gives $\operatorname{Cov}(T,S)=I$. Put $B=\operatorname{Cov}(S)=nF$ and assume $B$ is invertible. Expanding the covariance of $T-B^{-1}S$ gives $\operatorname{Cov}(T)-B^{-1}$. Every covariance matrix is positive semidefinite because its quadratic form in a direction is the variance of the projection in that direction. This proves $\operatorname{Cov}(T)\succeq(nF)^{-1}$, meaning that the covariance on the left has at least as large a quadratic form in every direction.
+
+**Worked example.** For one Bernoulli outcome $X\in\{0,1\}$ with success probability $0<p<1$, the log-likelihood is $X\log p+(1-X)\log(1-p)$. Its derivative is $X/p-(1-X)/(1-p)=(X-p)/(p(1-p))$. Since $\operatorname{Var}(X)=p(1-p)$, the score variance is $1/(p(1-p))$. The sample proportion is unbiased and has variance $p(1-p)/n$, exactly the bound. The proof uses unbiasedness and fixed support. If the mean of an estimator has derivative other than one, the left-hand side of the covariance argument changes. If the support moves with the parameter, as with a uniform distribution on $[0,\theta]$, even exchanging the derivative and integral requires accounting for that moving boundary.
 
 ### Sufficiency
 
@@ -105,17 +177,43 @@ a Beta($\alpha+s,\beta+f$). The posterior mean $\frac{\alpha+s}{\alpha+\beta+s+f
 
 A 95% credible interval contains 95% of the posterior probability. Given the model and prior, it supports the statement "the parameter lies in this interval with probability 0.95", which a frequentist confidence interval does not. It does not by itself guarantee frequentist coverage. A posterior predictive check simulates replicated data from the fitted model, $y^{\mathrm{rep}}\sim p(y\mid\theta)$ with $\theta\sim p(\theta\mid D)$, and compares statistics of the replicates with those of the observed data. A model that cannot reproduce basic features of the data, such as its variance, tail behaviour, or proportion of zeros, can yield a precise posterior that is precisely wrong.
 
+**Practice.** A model treats eight consecutive outcomes as independent Bernoulli draws with a shared probability $p$. The observations are $1,1,1,1,0,0,0,0$. The posterior for $p$ describes the overall success rate. How could you check whether the model explains the ordering?
+
+**Solution.** Compare replicated sequences with four successes, so the overall rate cannot account for differences in order. Given $p$, every such sequence has probability $p^4(1-p)^4$. Conditioning on four successes thus makes all $\binom84=70$ arrangements equally likely. The same applies after averaging over any posterior for $p$ that assigns positive probability to a four-success replicate. The observed sequence changes state only once. Of the 70 arrangements, only the one with all successes first and the one with all failures first have one change. The conditional predictive probability for at most one change is $2/70\approx0.029$. That gives a reason to check for drift or serial dependence. A comfortable fit to the total count can coexist with a poor fit to the order.
+
 ## Confidence intervals and the bootstrap
 
 ### Normal and $t$ intervals
 
 If $\hat\mu$ is approximately $\mathcal{N}(\mu,\mathrm{SE}^2)$, then $\hat\mu\pm z_{1-\alpha/2}\thinspace \mathrm{SE}$ is an approximate $1-\alpha$ confidence interval, with $z_{0.975}\approx1.96$. For a mean, $\mathrm{SE}=s/\sqrt n$ with $s$ the sample standard deviation. For an accuracy $\hat p$ on $n$ independent examples, $\mathrm{SE}=\sqrt{\hat p(1-\hat p)/n}$; at $\hat p=0.8$ and $n=1000$ this is $\sqrt{0.16/1000}\approx0.0126$, so the 95% interval is about $\pm2.5$ percentage points. Distinguishing two models that differ by one point on such a test set requires either far more data or a paired analysis.
 
-For Gaussian data with unknown variance, $(\bar X-\mu)/(s/\sqrt n)$ follows Student's $t$ distribution with $n-1$ degrees of freedom, whose heavier tails widen the interval for small $n$: $t_{0.975,2}=4.30$ and $t_{0.975,4}=2.78$, against 1.96. With three training seeds, an interval for the mean score is more than twice as wide as the normal approximation suggests. For proportions near 0 or 1, or small $n$, the Wilson interval is more reliable than the normal approximation.
+For independent Gaussian observations with unknown positive variance $\sigma^2$, estimate the variance using $s^2=\sum_i(X_i-\bar X)^2/(n-1)$, with $n\ge2$. The centered sample mean divided by its true standard deviation, $Z=(\bar X-\mu)/(\sigma/\sqrt n)$, is standard normal. To see where the estimated denominator comes from, take the normalized observation vector with entries $(X_i-\mu)/\sigma$. Choose an orthonormal basis whose first direction is the all-ones vector divided by $\sqrt n$. The coordinate along that direction is $Z$. The remaining $n-1$ coordinates describe deviations from the sample mean. An orthogonal change of basis preserves the standard Gaussian density, which is proportional to the exponential of minus half the squared length. The new coordinates are therefore again independent standard normals. The sum of squares of the last $n-1$ coordinates is $V=(n-1)s^2/\sigma^2$. A sum of squares of $n-1$ independent standard normals is called a chi-square variable with $n-1$ degrees of freedom.
+
+Since $Z$ is independent of those residual coordinates, it is independent of $V$. Substituting these two quantities gives $(\bar X-\mu)/(s/\sqrt n)=Z/\sqrt{V/(n-1)}$. This ratio defines Student's $t$ distribution with $n-1$ degrees of freedom. Its two-sided 95% critical value is about 4.30 at two degrees of freedom, 2.78 at four, and approaches 1.96 as the degrees of freedom increase. An interval from three independent approximately Gaussian training runs can therefore be much wider than one calculated with 1.96. For a binary proportion near zero or one, the normal interval can extend past the possible range or falsely report zero uncertainty when every outcome agrees. The Wilson interval instead inverts a proportion test and keeps the bounds inside $[0,1]$.
 
 **Interpretation.** A 95% confidence procedure produces intervals that contain the fixed true parameter in 95% of repeated samples. After a specific interval is computed, the frequentist framework assigns it no probability of containing the parameter; it either does or does not. The width scales like $\sigma/\sqrt n$, so precision can be bought with more data, but also with lower measurement variance, pairing, and stratification.
 
-A confidence interval estimates a parameter such as a mean. A prediction interval covers a future observation and must include the observation's own variability: for Gaussian data it is roughly $\bar x\pm1.96\thinspace s\sqrt{1+1/n}$, which does not shrink to zero width as $n$ grows. Mean latency can be known very precisely while individual requests remain highly variable.
+A confidence interval estimates a parameter such as a mean. A prediction interval covers a future observation and must include the observation's own variability: for an independent future draw from the same Gaussian population, the exact 95 percent interval is $\bar x\pm t_{0.975,n-1}s\sqrt{1+1/n}$, which does not shrink to zero width as $n$ grows. Mean latency can be known very precisely while individual requests remain highly variable.
+
+### Deriving and using the Wilson interval
+
+Suppose $n$ independent trials share an unknown success probability $p$. Their observed fraction is $\hat p$. To test a candidate value $p_0$ in $(0,1)$, use the standard error under that value, $\sqrt{p_0(1-p_0)/n}$. An approximate two-sided score test accepts $p_0$ when
+$$
+|\hat p-p_0|\le z\sqrt{p_0(1-p_0)/n},
+$$
+where $z$ is the usual standard-normal critical value. Treating the unknown candidate as a variable $p$ and squaring both sides gives
+$$
+(1+z^2/n)p^2-(2\hat p+z^2/n)p+\hat p^2\le0.
+$$
+The coefficient on $p^2$ is positive, so the accepted values lie between the roots. In terms of the observed fraction, the center of the interval and its half-width are
+$$
+\frac{\hat p+z^2/(2n)}{1+z^2/n}
+\quad\text{and}\quad
+\frac{z}{1+z^2/n}\sqrt{\frac{\hat p(1-\hat p)}{n}+\frac{z^2}{4n^2}} .
+$$
+The interval uses the score test's normal approximation. Its coverage is not exactly the nominal value for every $n$ and $p$. [Wilson, Probable Inference, the Law of Succession, and Statistical Inference](https://doi.org/10.1080/01621459.1927.10502953).
+
+For zero successes in ten trials, $\hat p=0$. The quadratic becomes $p[(1+z^2/n)p-z^2/n]\le0$, so the interval starts at zero and ends at $z^2/(n+z^2)$. At 95% confidence this is about 0.278. The plug-in normal interval would have zero width because it estimates the variance as zero. Ten failures provide evidence for a low success rate, but ten trials cannot distinguish zero from every small positive rate. If the trials repeatedly measure one user or one task, independence must be justified before applying either formula.
 
 ### The bootstrap
 
@@ -131,7 +229,11 @@ A test specifies a null hypothesis $H_0$, a test statistic $T$, and the distribu
 
 A Type I error rejects a true null, with probability controlled at the significance level $\alpha$. A Type II error fails to reject a false null, with probability $\beta$; the power is $1-\beta$, defined for a specific alternative effect size. Power increases with the effect size and the sample size, and decreases with noise and with stricter $\alpha$.
 
-"Fail to reject" does not mean "the null is true". A non-significant result from an underpowered experiment is uninformative. To claim equivalence, define a margin $\delta$ of practically irrelevant differences and test whether the effect lies in $[-\delta,\delta]$ (two one-sided tests, TOST). A noninferiority test, used when replacing a model with a cheaper one, asks whether the new model's metric exceeds the old one's minus an acceptable margin.
+A test of zero difference can leave both practically important gains and losses compatible with the observations. To support a different conclusion, decide in advance what difference would matter. Suppose the effect $\Delta$ is the new score minus the original score, with larger scores preferred. Choose a tolerance $m>0$ in the same units as the score. **Noninferiority** asks whether the new method loses less than $m$. Its null hypothesis is $\Delta\le-m$, so use a one-sided lower confidence bound and ask whether it lies above $-m$.
+
+**Equivalence** requires $-m<\Delta<m$. The null is the union of two claims, $\Delta\le-m$ or $\Delta\ge m$. Reject both with a one-sided test at level $\alpha$. If the null is true, at least one of its claims is true, so the probability of rejecting both cannot exceed the level of that true test. With the usual symmetric normal or $t$ intervals, two one-sided tests at $\alpha=0.05$ correspond to checking whether the two-sided $90\%$ interval lies strictly inside $(-m,m)$.
+
+**Worked example.** A cheaper model improves accuracy by an estimated 0.20 percentage points, with standard error 0.25 points. Use a normal approximation and tolerance $m=0.50$ points. The two one-sided $95\%$ bounds are $0.20\pm1.645\cdot0.25$, or about $[-0.21,0.61]$ when written together as a $90\%$ interval. The lower bound is above $-0.50$, which supports noninferiority. The upper bound exceeds $0.50$, so these data do not establish equivalence under the same margin. They still allow a gain larger than the equivalence tolerance.
 
 Statistical significance is not practical significance. With a million test examples, a 0.01-point accuracy difference can be significant and operationally irrelevant; with 200 examples, a five-point improvement can be non-significant. Report the effect size with its confidence interval, and decide in advance what size of effect matters.
 
@@ -139,7 +241,14 @@ Statistical significance is not practical significance. With a million test exam
 
 **One-sample and two-sample $t$-tests.** $t=(\bar X-\mu_0)/(s/\sqrt n)$ for a one-sample test. For two independent groups, Welch's statistic $(\bar X_A-\bar X_B)/\sqrt{s_A^2/n_A+s_B^2/n_B}$ does not assume equal variances.
 
-**Two proportions.** For conversion rates $\hat p_A$ and $\hat p_B$, $z=(\hat p_B-\hat p_A)/\sqrt{\hat p(1-\hat p)(1/n_A+1/n_B)}$ with the pooled rate $\hat p$ under the null.
+**Two proportions.** Suppose group A contains $n_A$ independent users and group B contains $n_B$ independent users, with one binary conversion outcome per user. Write $c_A$ and $c_B$ for the numbers who convert. Their observed rates are $\hat p_A=c_A/n_A$ and $\hat p_B=c_B/n_B$. If the null hypothesis says both groups share one conversion probability $p$, its natural estimate under the null is $\hat p=(c_A+c_B)/(n_A+n_B)$.
+
+A binary outcome has variance $p(1-p)$, so an average of $n$ independent outcomes has variance $p(1-p)/n$. Under independent groups the covariance between their averages is zero. Adding their variances gives $p(1-p)(1/n_A+1/n_B)$ for the difference. Estimate $p$ with the pooled rate and divide the observed difference by that estimated standard deviation:
+$$
+z=\frac{\hat p_B-\hat p_A}
+{\sqrt{\hat p(1-\hat p)(1/n_A+1/n_B)}}.
+$$
+This is a normal approximation to the null distribution. It needs enough successes and failures for that approximation to be useful. When every observation agrees, the estimated denominator is zero. When users contribute repeated outcomes, the variance calculation must reflect dependence within users. And when the same users or examples appear in both groups, use the pairing rather than treating the two rates as independent.
 
 **Paired tests.** When two models are evaluated on the same examples, analyze per-example differences $D_i=X_{A,i}-X_{B,i}$. Pairing helps because
 
@@ -151,7 +260,31 @@ and two models tend to find the same examples easy or hard, which makes the cova
 
 **McNemar's test.** For paired binary outcomes (correct or wrong), only the discordant examples carry information about which model is better: $n_{01}$ examples where A is wrong and B right, and $n_{10}$ where A is right and B wrong. Under the null of equal accuracy, each discordant example is equally likely to go either way, so $n_{01}\sim\mathrm{Binomial}(n_{01}+n_{10},1/2)$, with the statistic $(n_{01}-n_{10})^2/(n_{01}+n_{10})\approx\chi^2_1$ for large counts. Examples both models get right, or both get wrong, say nothing about their difference.
 
-**Permutation tests.** Under the null that group labels are exchangeable, permuting them leaves the distribution of the statistic unchanged. Compute the statistic on many random permutations and report the fraction at least as extreme as the observed value, as $(k+1)/(B+1)$ to avoid a p-value of zero. For paired model comparisons, randomly swap the A and B outputs within each example. Permutation tests make no distributional assumption beyond exchangeability, and they are exact for any statistic.
+**Permutation tests.** First ask which rearrangements the null hypothesis permits. In an independent two-group comparison with the same outcome distribution in both groups, group labels are exchangeable under the null. Conditional on the pooled outcomes, valid assignments of the observed group sizes have equal probability. Compare the observed statistic with the statistic calculated for each permitted assignment. Counting assignments at least as extreme as the observed one and dividing by the total gives a valid p-value. Ties can make it conservative. With $B$ uniformly sampled null rearrangements, if $k$ are at least as extreme, use the corresponding Monte Carlo p-value $(k+1)/(B+1)$ under the exchangeable randomization scheme.
+
+Equal means alone do not imply an exchangeable joint distribution. For example, two groups can both have mean zero and have different variances. Pooling raw observations and swapping labels then changes which mixtures the statistic sees. Use a test whose assumptions match the intended null. In a paired design, the rearrangement normally swaps the two labels *within* each pair. The exact test needs joint invariance under the swaps used, as in independent pairs with exchangeable outcomes under the null. If several pairs share a subject, decide which blocks can be swapped together.
+
+**Worked randomization test.** Six units have measured outcomes $0,1,2,3,4,5$. Three were assigned uniformly at random to treatment, which happened to receive $3,4,5$. Under the sharp null that treatment changes none of the six outcomes, the outcomes would stay fixed under every assignment. There are $\binom63=20$ equally likely treated triples. The observed difference in means, treatment minus control, is $4-1=3$. The only assignments whose differences have magnitude at least 3 are the top three and bottom three as treatment. The two-sided exact p-value is $2/20=0.1$. No simulation or normal approximation is needed.
+
+```python
+from itertools import combinations
+
+outcomes = (0, 1, 2, 3, 4, 5)
+all_indices = tuple(range(len(outcomes)))
+total = sum(outcomes)
+observed_treatment = (3, 4, 5)
+
+# The two arms have equal sizes. Comparing absolute differences of
+# sums is therefore equivalent to comparing absolute mean differences.
+def absolute_difference(indices):
+    treated_sum = sum(outcomes[i] for i in indices)
+    return abs(2 * treated_sum - total)
+
+observed = absolute_difference(observed_treatment)
+assignments = list(combinations(all_indices, len(observed_treatment)))
+as_extreme = sum(absolute_difference(indices) >= observed for indices in assignments)
+assert (as_extreme, len(assignments)) == (2, 20)
+```
 
 **Likelihood-ratio, Wald, and score tests.** For nested models, $2(\ell(\hat\theta_1)-\ell(\hat\theta_0))$ is asymptotically $\chi^2$ with degrees of freedom equal to the difference in parameter count (Wilks' theorem). The Wald test measures how many standard errors the estimate lies from the null value; the score test measures the slope of the log-likelihood at the null. They agree asymptotically and can differ in finite samples or irregular problems; Wilks' theorem fails when the null lies on the boundary of the parameter space, for example when testing whether a variance component is zero.
 
@@ -159,23 +292,38 @@ and two models tend to find the same examples easy or hard, which makes the cova
 
 ### Sample size and power
 
-For a two-sample comparison of means with equal group sizes $n$, known standard deviation $\sigma$, and true difference $\Delta$, the difference of means has standard error $\sigma\sqrt{2/n}$. A two-sided test at level $\alpha$ rejects when the observed difference exceeds $z_{1-\alpha/2}\sigma\sqrt{2/n}$. For power $1-\beta$ under the alternative, the true difference must sit $z_{1-\beta}$ standard errors beyond that threshold:
+Suppose we will compare two means using $n$ independent observations in each arm. Assume the arms are independent and every observation has known variance $\sigma^2$. Write $D=\bar X_B-\bar X_A$ for the observed difference, and $\Delta$ for the true difference. Each sample mean has variance $\sigma^2/n$, so the standard error of $D$ is $s=\sigma\sqrt{2/n}$. If the observations are Gaussian, $D$ is Gaussian with mean $\Delta$ and variance $s^2$. Otherwise we are using a normal approximation that requires sufficiently large samples.
+
+Write $\Phi$ for the cumulative distribution function of a standard normal variable and $z_q$ for its $q$-quantile, so $\Phi(z_q)=q$. Under the null $\Delta=0$, a two-sided test at level $\alpha$ rejects when $|D|/s>c$, where $c=z_{1-\alpha/2}$. The cutoff leaves probability $\alpha/2$ in each tail of the null distribution. Under a positive alternative, $D/s=Z+\Delta/s$ with $Z$ standard normal. The two rejection events are $Z>c-\Delta/s$ and $Z<-c-\Delta/s$. Their probabilities add to give the power,
 
 $$
-\Delta=(z_{1-\alpha/2}+z_{1-\beta})\thinspace \sigma\sqrt{2/n}\quad\Longrightarrow\quad n=\frac{2\sigma^2(z_{1-\alpha/2}+z_{1-\beta})^2}{\Delta^2}.
+1-\Phi(c-\Delta/s)+\Phi(-c-\Delta/s).
 $$
 
-With $\alpha=0.05$ and 80% power, $(1.96+0.84)^2=7.84$, so $n\approx15.7\thinspace \sigma^2/\Delta^2$ per group. For a standardized effect $d=\Delta/\sigma=0.5$, $n\approx63$ per group. Two facts follow. The required sample size scales as $1/\Delta^2$: detecting an effect half as large needs four times the data. And power analysis belongs before the experiment, fixing the minimum effect worth detecting. For a conversion rate near 5%, $\sigma^2=0.05\cdot0.95=0.0475$, and detecting a relative lift of 2% ($\Delta=0.001$) needs $n\approx15.7\cdot0.0475/10^{-6}\approx745{,}000$ users per arm. This is why small product effects need large experiments or variance reduction.
+To get a simple planning formula, require power $1-\beta$ from the upper tail alone. The discarded lower tail adds a little power, so this gives a conservative sample size under the assumed normal model. Since $1-\Phi(-z_{1-\beta})=1-\beta$, set $c-\Delta/s=-z_{1-\beta}$ and solve for $n$,
+
+$$
+n\approx\frac{2\sigma^2\big(z_{1-\alpha/2}+z_{1-\beta}\big)^2}{\Delta^2}
+\qquad\text{observations per arm.}
+$$
+
+Round up. With $\alpha=0.05$, target power $0.8$, and a standardized effect $\Delta/\sigma=0.5$, the calculation is $2(1.96+0.842)^2/0.5^2\approx62.8$, so plan for $63$ per arm. To detect an effect half as large with the same error rates, multiply the sample size by four.
+
+**Worked example.** Baseline conversion is $5\%$ and the smallest lift worth detecting is $2\%$ relative. The alternative rate is $0.05\times1.02=0.051$, which differs from baseline by $0.001$, or $0.1$ percentage point. A Bernoulli outcome at baseline has variance $0.05(1-0.05)=0.0475$. Using this common variance as a planning approximation gives $2(1.96+0.842)^2\cdot0.0475/0.001^2\approx746{,}000$ users per arm. A more precise calculation can use the two distinct Bernoulli variances under the alternative. If people contribute repeated observations, use a variance and a sample size defined at the randomization unit. Counting each observation as independent can make the experiment look much stronger on paper than it is.
 
 ### Multiple comparisons
 
-If $m$ independent null hypotheses are each tested at $\alpha=0.05$, the probability of at least one false rejection when all nulls are true is $1-(1-\alpha)^m$: 0.64 for $m=20$ and 0.994 for $m=100$. Trying 100 hyperparameter configurations and reporting the best against a baseline is a multiple-comparison problem, as is evaluating on 20 benchmarks and highlighting the ones that improved.
+Suppose a benchmark compares two models on $m$ tasks and we run a separate test for each task. The **family** is the set of tests whose conclusions we want to interpret together. If every null hypothesis is true, the tests are independent, and each rejects with probability exactly $\alpha$, the chance of no rejection is $(1-\alpha)^m$. The chance of at least one is its complement. At $\alpha=0.05$, that probability is about $0.64$ for 20 tests. For dependent tests this exact calculation does not apply.
 
-The family-wise error rate (FWER) is the probability of any false rejection. Bonferroni controls it by testing each hypothesis at $\alpha/m$, which is valid under arbitrary dependence (by the union bound) but conservative. Holm's step-down procedure sorts p-values $p_{(1)}\le\cdots\le p_{(m)}$ and rejects $p_{(i)}$ while $p_{(i)}\le\alpha/(m-i+1)$, stopping at the first failure; it also controls FWER and is uniformly more powerful.
+The **family-wise error rate** (FWER) is the probability of rejecting at least one true null, including when some of the other nulls are false. A valid null p-value has $P(p\le t)\le t$ for every $0\le t\le1$. Bonferroni uses the cutoff $\alpha/m$ for every test. Although the tests may be dependent, the union bound gives at most $m_0\alpha/m\le\alpha$ for the chance of a false rejection, where $m_0$ is the number of true nulls.
 
-The false discovery rate (FDR) is the expected fraction of false rejections among all rejections. The Benjamini-Hochberg procedure finds the largest $k$ with $p_{(k)}\le\frac kmq$ and rejects hypotheses $1,\ldots,k$; it controls the FDR at level $q$ for independent or positively dependent tests. FDR control is more appropriate when many discoveries are expected and a few false ones are acceptable, such as screening features or genes. The choice between FWER and FDR depends on the cost of a single false positive.
+Holm's procedure can reject more hypotheses while preserving the same guarantee. Sort the p-values from smallest to largest, as $p_{(1)},\ldots,p_{(m)}$. Test the smallest against $\alpha/m$, the next against $\alpha/(m-1)$, and so on. Stop at the first p-value that exceeds its cutoff, and keep only the rejections before it. If the procedure ever rejects a true null, it must reach the smallest true-null p-value. At that step at least the $m_0$ true nulls are still in the list, so its cutoff is at most $\alpha/m_0$. The probability that any of those $m_0$ valid p-values is at most $\alpha/m_0$ is at most $\alpha$ by the union bound. This proves control even when tests are dependent.
 
-Multiplicity also arises without formal tests. Choosing among metrics, subsets, checkpoints, seeds, and preprocessing variants after seeing the results ("researcher degrees of freedom") inflates the effective number of hypotheses, and reporting only the favourable outcome is p-hacking even when unintentional. Pre-specifying the primary analysis, separating exploratory from confirmatory work, and holding out a final test set are the remedies.
+**Worked example.** Three metric comparisons give p-values $0.008$, $0.023$, and $0.040$. Use family level $0.05$. Bonferroni uses $0.05/3\approx0.0167$, so it rejects only the first null. Holm compares the first to $0.0167$, the second to $0.025$, and the third to $0.05$. All three pass their cutoffs. If the second p-value had been $0.030$, Holm would stop there even though $0.040$ is below the final cutoff.
+
+If a procedure rejects $R$ hypotheses and $V$ of them are true nulls, the realized false discovery proportion is $V/\max(R,1)$. The false discovery rate (FDR) is its expectation. Benjamini–Hochberg chooses the largest rank $k$ with $p_{(k)}\le kq/m$, and rejects all ranks through $k$. If no rank passes, it rejects none. It controls the FDR at level $q$ under independence and under certain forms of positive dependence. FDR is useful for a screening study where some false leads are tolerable. FWER addresses the chance of making any false claim within the family.
+
+The family can be larger than the one in the final table. Choosing which metrics, checkpoints, data slices, or seeds to report after examining their results creates additional opportunities to find an apparent gain. Define the primary analysis before looking at outcomes. Report exploratory findings as such, and use fresh data for a confirmatory test when the selection was made on the original data.
 
 ### Sequential testing and peeking
 
@@ -191,7 +339,15 @@ An online controlled experiment randomly assigns units (users, sessions, request
 
 **Sample ratio mismatch.** If a nominal 50/50 split yields 50.8%/49.2% of a million users, a chi-squared test gives a p-value around $10^{-57}$, far too small for chance: something is broken in bucketing, logging, eligibility, or bot filtering. Investigate before interpreting any metric.
 
-**Variance reduction (CUPED).** If a pre-experiment covariate $X$ (such as each user's metric in the previous month) is correlated with the outcome $Y$, the adjusted outcome $Y-\theta(X-\bar X)$, with $\theta=\mathrm{Cov}(X,Y)/\mathrm{Var}(X)$, has the same expected treatment difference (because $X$ is unaffected by treatment and balanced by randomization) and variance reduced by the factor $1-\rho^2$. With $\rho=0.7$, the variance roughly halves, which is equivalent to doubling the sample. It is the control-variate idea of Chapter 3 applied to experiments. Stratified randomization achieves similar gains by design.
+**Variance reduction with a pre-experiment measurement.** Let $Y$ be a user's outcome in the experiment and $X$ a measurement from before assignment, such as that user's prior activity. If $X$ predicts $Y$, compare treatment and control using the adjusted outcome $Y'=Y-\theta(X-\mu_X)$, where $\mu_X$ is a common centering constant. This is the basic CUPED adjustment. The difference of adjusted means equals the difference of the original means minus $\theta(\bar X_T-\bar X_C)$. With valid random assignment, the expected pre-experiment difference is zero. A fixed coefficient $\theta$ therefore leaves the expected treatment effect unchanged. Using a variable measured after assignment can remove part of the treatment effect itself.
+
+For a population of outcomes with $\operatorname{Var}(X)>0$, expand the adjusted variance:
+
+$$
+\operatorname{Var}(Y')=\operatorname{Var}(Y)+\theta^2\operatorname{Var}(X)-2\theta\operatorname{Cov}(X,Y).
+$$
+
+The derivative is $2\theta\operatorname{Var}(X)-2\operatorname{Cov}(X,Y)$. Its root minimizes the quadratic at $\theta=\operatorname{Cov}(X,Y)/\operatorname{Var}(X)$. Substituting leaves variance $\operatorname{Var}(Y)(1-\rho^2)$, where $\rho$ is the correlation between $X$ and $Y$. At correlation 0.7, the adjusted outcome has about $51\%$ of the original variance under this model. If the same relationship holds in both arms, the standard error of their difference falls by roughly $\sqrt{0.51}\approx0.71$ at the same sample size. In an experiment, plan how to estimate the coefficient and account for that choice in the inference. The algebra above describes a fixed population coefficient.
 
 **Time effects.** Novelty effects (users explore a new feature, then lose interest) and primacy effects (users initially resist change) make early results unrepresentative; look at treatment effects over time and by user tenure. Carryover arises when users who switch arms retain the previous experience.
 
@@ -203,7 +359,7 @@ An online controlled experiment randomly assigns units (users, sessions, request
 
 Benchmark comparisons fail at the statistical level more often than at the modelling level. The following points are the ones interviewers probe.
 
-**Two sources of variance.** A reported score varies because the test set is a finite sample from the deployment distribution, and because training is random (initialization, data order, dropout, nondeterministic kernels). They are different sources and must not be conflated. If $M_{s,i}$ is the metric for training seed $s$ and test item $i$, a complete analysis accounts for both, for example by a hierarchical bootstrap that resamples seeds and items. Two seeds trained on the same data and evaluated on the same test set are not independent samples of the deployment metric.
+**Two sources of variance.** A reported score varies because the test set is a finite sample from the deployment distribution, and because training is random (initialization, data order, dropout, nondeterministic kernels). They are different sources and must not be conflated. If $M_{s,i}$ is the metric for training seed $s$ and test item $i$, a complete analysis accounts for both, for example by resampling runs and examples according to how they were collected. When every seed is evaluated on the same test set, seed and item are crossed factors. Draw one resampled item set and use it across every selected run and both models. If two methods use paired training runs, keep each run pair together when resampling seeds. Resampling a separate item set inside each seed would treat the shared evaluation variation as though it changed independently between runs.
 
 **Standard deviation versus standard error.** "$85.2\pm0.3$" is ambiguous: it may be a standard deviation across seeds, a standard error of the mean, or a confidence interval, and it may refer to seeds or test examples. Label it. With $k$ seeds, the standard error of the mean is $s/\sqrt k$, and with $k=3$ the sample standard deviation itself is very noisy; a 95% interval for $\sigma$ from three samples spans roughly a factor of 12 (from about $0.52s$ to $6.3s$).
 
@@ -211,19 +367,55 @@ Benchmark comparisons fail at the statistical level more often than at the model
 
 **Paired comparisons.** Evaluate both models on the same examples and use paired tests: a paired $t$-test or paired bootstrap on per-example scores, McNemar for accuracy, a paired permutation test for complex metrics. For seeds, pairing each seed of A with the same seed and data order of B removes shared variance.
 
+**Practice.** On the same 100 test examples, a new classifier fixes 14 mistakes made by the old one and introduces 10 new mistakes. Its accuracy goes up by four percentage points. Can you assess the evidence for an improvement using only the two accuracies? For this example, compute the exact two-sided paired p-value if the examples are independent and the null makes either classifier equally likely to win on a disagreement.
+
+**Solution.** The two accuracy totals give the net improvement, but they do not give the total number of disagreements. Here there are $14+10=24$ disagreements. Define a win as a correct answer by the new model when the old model is wrong. Under the null, after conditioning on which examples disagree, the number of wins has a binomial distribution with 24 trials and win probability $1/2$. We observe 14 wins. Equally or more extreme outcomes in this symmetric two-sided test are at least 14 wins or at most 10. Thus
+$$
+p=2\sum_{j=14}^{24}\binom{24}{j}2^{-24}\approx0.541.
+$$
+The estimated improvement is still four points. This test asks how unusual the observed imbalance in the 24 disagreements would be under the null. The independence assumption matters: if multiple examples are paraphrases of one underlying question, the 24 outcomes may share information and this binomial calculation need not apply.
+
+Here is the calculation in Python. Use the smaller of the two disagreement counts for the lower tail by symmetry. Multiplying that tail by two would exceed one when the two tails overlap at the middle value. Cap the result at one. With no disagreements, the paired comparison gives no evidence that one model wins more often.
+
+```python
+from fractions import Fraction
+from math import comb
+
+def exact_paired_pvalue(wins: int, losses: int) -> Fraction:
+    if wins < 0 or losses < 0:
+        raise ValueError("Disagreement counts must be nonnegative")
+    disagreements = wins + losses
+    tail = sum(comb(disagreements, j) for j in range(min(wins, losses) + 1))
+    return min(Fraction(1), Fraction(2 * tail, 2 ** disagreements))
+
+assert exact_paired_pvalue(14, 10) == Fraction(2270193, 4194304)
+assert exact_paired_pvalue(10, 14) == exact_paired_pvalue(14, 10)
+assert exact_paired_pvalue(0, 0) == 1
+assert exact_paired_pvalue(5, 5) == 1
+assert exact_paired_pvalue(4, 0) == Fraction(1, 8)
+```
+
 **Matched comparisons.** An architecture claim requires matching what is not being studied: training compute (a model trained with twice the FLOPs may win for that reason alone), data, tuning effort, and evaluation protocol. Chapter 62 develops ablation design.
 
 **Cross-validation.** $K$-fold cross-validation trains on $K-1$ folds and validates on the held-out fold, rotating so every example is validated once. It uses data efficiently for model selection on small datasets. The $K$ fold scores are not independent, because the training sets overlap heavily, so the naive standard error $s/\sqrt K$ underestimates uncertainty; no unbiased estimator of the variance of $K$-fold cross-validation exists in general (Bengio and Grandvalet, 2004). When cross-validation is used both to tune hyperparameters and to report performance, nested cross-validation (an inner loop for tuning inside each outer fold) is needed to avoid optimistic bias.
 
 **Leakage.** Leakage occurs when the training procedure uses information that would not be available at prediction time, producing unrealistically good evaluations. Common forms are fitting preprocessing (normalization statistics, imputation, feature selection, vocabularies) on the full dataset before splitting; random splits of time series that let the model train on the future; the same user, patient, or document appearing in both train and test (use group splits); target-derived features; duplicates and near-duplicates across splits; and, for foundation models, benchmark contamination, test items present in web-scale pretraining data. Fit every preprocessing step on the training split only, and treat any surprisingly strong result as a leakage suspect first.
 
-**Means, tails, and heavy-tailed data.** Two systems with the same mean latency can have very different p99 latency, and estimating a 99th percentile reliably needs many more samples than estimating a mean, since only 1% of observations inform it. Heavy-tailed measurements (training times, financial returns, some per-example losses) make sample means unstable; the median, trimmed means, or median-of-means estimators (split the data into groups, average within groups, take the median of the group means) give robust estimates with exponential concentration under only a finite-variance assumption. Worst-group accuracy and distributionally robust objectives (Chapter 57) target tails across subpopulations rather than across examples.
+**Means, tails, and heavy-tailed data.** Two systems with the same mean latency can have different p99 latencies. The p99 is the latency threshold below which roughly 99 percent of observations fall. With 100 independent requests, the number above the true p99 is one on average if exactly one percent of the population lies above that threshold. If there is a probability mass at the threshold, the expected count strictly above it can be smaller. With only a few observations in that range, a change of a few requests near the top can shift the estimate considerably. Precision depends both on this variation in ranks and on how tightly latency values are packed near the threshold. In particular, widely spaced values near p99 make small rank changes translate to large latency changes. Heavy-tailed measurements (training times, financial returns, some per-example losses) make sample means unstable; the median, trimmed means, or median-of-means estimators (split the data into groups, average within groups, take the median of the group means) give robust estimates with exponential concentration under only a finite-variance assumption. Worst-group accuracy and distributionally robust objectives (Chapter 57) target tails across subpopulations rather than across examples.
 
 **Measurement error.** If labels or judges are noisy, metrics are biased toward chance and differences between models shrink. Estimate annotator agreement with Cohen's kappa, $\kappa=(p_o-p_e)/(1-p_e)$, which corrects the observed agreement $p_o$ for the agreement $p_e$ expected by chance. Two annotators labelling 90% "positive" agree by chance 82% of the time ($0.9^2+0.1^2$), so 90% raw agreement corresponds to $\kappa=(0.9-0.82)/0.18\approx0.44$, only moderate. Consensus is not truth when annotators share a misconception.
 
 ## Linear regression as statistical inference
 
-In the model $y=X\beta+\varepsilon$, the ordinary least squares estimator $\hat\beta=(X^\top X)^{-1}X^\top y$ (computed by QR, Chapter 1) is unbiased when $\mathbb{E}[\varepsilon\mid X]=0$ (exogeneity): substituting, $\hat\beta=\beta+(X^\top X)^{-1}X^\top\varepsilon$, whose conditional mean is $\beta$. If additionally the errors are uncorrelated with constant variance $\sigma^2$ (homoscedasticity), $\mathrm{Cov}(\hat\beta\mid X)=\sigma^2(X^\top X)^{-1}$, and the Gauss-Markov theorem states that OLS has the smallest variance among linear unbiased estimators. Homoscedasticity is not needed for unbiasedness, only for this variance formula; with heteroscedastic errors, the sandwich estimator $(X^\top X)^{-1}X^\top\mathrm{diag}(\hat\varepsilon_i^2)X(X^\top X)^{-1}$ gives valid ("robust") standard errors without changing the point estimate. Multicollinearity makes $X^\top X$ ill-conditioned and inflates coefficient variances, the variance inflation factor for coefficient $j$ being $1/(1-R_j^2)$ where $R_j^2$ is the fit of feature $j$ on the others; predictions can remain accurate while individual coefficients are unstable and uninterpretable.
+Let $X$ have one row for each of $n$ observations and one column for each of $d$ features. Let $y$ collect the observed responses and let $\beta$ be the column of unknown coefficients. Assume $y=X\beta+\varepsilon$, where $\varepsilon$ is the vector of errors. If the columns of $X$ are independent, $X^\top X$ is invertible: for every nonzero $v$, $v^\top X^\top Xv=\lVert Xv\rVert_2^2>0$. The ordinary least-squares estimator can then be written $\hat\beta=Ky$, with $K=(X^\top X)^{-1}X^\top$. The formula is convenient for proofs. To compute the estimate one can solve the least-squares problem by QR, which works with $X$ directly.
+
+Because $KX=I_d$, substitution gives $\hat\beta=\beta+K\varepsilon$. If $\mathbb E[\varepsilon\mid X]=0$, then $\mathbb E[\hat\beta\mid X]=\beta$. This condition says the fitted covariates leave no systematic mean error. For uncertainty, let $\Omega=\mathrm{Cov}(\varepsilon\mid X)$. Multiplying a random column by a fixed matrix multiplies its covariance on the left by that matrix and on the right by its transpose, so $\mathrm{Cov}(\hat\beta\mid X)=K\Omega K^\top$. For uncorrelated errors with equal variance $\sigma^2$, $\Omega=\sigma^2I_n$. Substituting $K$ and canceling the middle $X^\top X$ gives $\sigma^2(X^\top X)^{-1}$.
+
+This case also gives the Gauss–Markov comparison. Take any other estimator $Cy$ that is linear in $y$ and conditionally unbiased for every $\beta$. Then $CX=I_d$. Write $C=K+D$. Subtracting $KX=I_d$ gives $DX=0$, so $DK^\top=DX(X^\top X)^{-1}=0$. Its conditional covariance is therefore $\sigma^2CC^\top=\sigma^2KK^\top+\sigma^2DD^\top$. The extra term can only add variance to any linear combination of coefficients: for a direction $u$ it contributes $\sigma^2\lVert D^\top u\rVert_2^2$. The conclusion applies to this class of linear unbiased estimators under the stated covariance model.
+
+If the errors are conditionally uncorrelated but have different variances, $\Omega$ is diagonal with different entries, and the equal-variance formula no longer applies. A common large-sample estimate substitutes the squared fitted residuals $\hat\varepsilon_i^2$ for the unknown diagonal entries and uses the resulting $K\widehat\Omega K^\top$. This is the HC0 sandwich estimate. It needs enough independent information for the sample approximation to work. Clustered errors need a covariance estimate that allows correlations within clusters.
+
+Finally, if one column is almost a linear combination of the others, a coefficient change can make very little difference to the prediction. With an intercept or a centered design, under the equal-variance model the variance of coefficient $j$ is inflated by a factor $1/(1-R_j^2)$ relative to the same centered feature orthogonal to the others. Here $R_j^2$ is the proportion of that column's squared centered length explained by regressing it on the other columns. The denominator comes from the squared length of the unexplained part: only that part distinguishes a change in coefficient $j$ from changes in the other coefficients. If the unexplained part vanishes, the individual coefficient is not identified by the data.
 
 In logistic regression, $\log\frac{p}{1-p}=x^\top\beta$, so increasing $x_j$ by one unit multiplies the odds, not the probability, by $e^{\beta_j}$. An odds ratio of 2 moves a probability of 0.5 to 0.67 but a probability of 0.01 only to about 0.02.
 
@@ -235,13 +427,19 @@ A predictive model estimates $P(Y\mid X=x)$: what we expect to see in units that
 
 ### Potential outcomes
 
-For each unit $i$ and binary treatment, define potential outcomes $Y_i(1)$ and $Y_i(0)$, the outcomes under treatment and under control. The individual effect is $Y_i(1)-Y_i(0)$, and the average treatment effect is $\mathrm{ATE}=\mathbb{E}[Y(1)-Y(0)]$. The fundamental problem of causal inference is that only one potential outcome is observed per unit, so individual effects are never observed directly. Under random assignment, treatment $T$ is independent of the potential outcomes, so $\mathbb{E}[Y\mid T=1]=\mathbb{E}[Y(1)\mid T=1]=\mathbb{E}[Y(1)]$, and similarly for control; the difference in observed group means is an unbiased estimate of the ATE. In observational data, treated and untreated units differ systematically, and
+Imagine testing a new search ranking. For user $i$, write $Y_i(1)$ for the outcome under the new ranking and $Y_i(0)$ for the outcome under the old one. These are **potential outcomes**: the two outcomes refer to the same user under two different choices. We observe one of them. Write $T_i=1$ for assignment to the new ranking, and $T_i=0$ for the old ranking. We assume each user's outcome depends on their own assignment under the experiment and that the observed outcome equals $Y_i(T_i)$. A shared inventory, a social network, or a seller response affecting other users can invalidate the first assumption.
 
-$$
-\mathbb{E}[Y\mid T=1]-\mathbb{E}[Y\mid T=0]=\mathrm{ATT}+\underbrace{\mathbb{E}[Y(0)\mid T=1]-\mathbb{E}[Y(0)\mid T=0]}_{\text{selection bias}},
-$$
+The **average treatment effect**, or ATE, is $\mathbb E[Y(1)-Y(0)]$ for the target population. Random assignment makes $T$ independent of both potential outcomes in the population model. In the treated group the observed $Y$ equals $Y(1)$, so $\mathbb E[Y\mid T=1]=\mathbb E[Y(1)\mid T=1]=\mathbb E[Y(1)]$. The first equality uses the link between received treatment and observed outcome. The second uses independence. The same reasoning gives $\mathbb E[Y\mid T=0]=\mathbb E[Y(0)]$. Subtracting identifies the ATE. In a completely randomized experiment on a fixed set of users with fixed nonzero group sizes, each arm mean is unbiased for the corresponding average potential outcome over those users, because each user has the same chance of appearing in that arm.
 
-where ATT is the average effect on the treated. The naive difference mixes the effect with the baseline difference between groups. The framework also assumes consistency (the observed outcome equals the potential outcome of the received treatment) and no interference between units (SUTVA).
+For an observational comparison, start with the actual group difference and add and subtract $\mathbb E[Y(0)\mid T=1]$:
+$$
+\begin{aligned}
+\mathbb E[Y\mid T=1]-\mathbb E[Y\mid T=0]
+={}&\mathbb E[Y(1)-Y(0)\mid T=1]\\
+ &+\mathbb E[Y(0)\mid T=1]-\mathbb E[Y(0)\mid T=0].
+\end{aligned}
+$$
+The first line is the average effect on the treated. The second is a difference that would have existed even under control. If users who opt into the new design tend to shop more already, the second line can be positive even if the design helps nobody. The observed group difference alone cannot separate the two terms.
 
 ### Causal graphs: confounders, mediators, colliders
 
@@ -267,13 +465,19 @@ An association can reverse when data are stratified. Suppose model A is evaluate
 
 ### Estimating effects from observational data
 
-**Propensity scores and inverse probability weighting.** Let $e(x)=P(T=1\mid X=x)$ be the propensity score. If $X$ contains all confounders (unconfoundedness) and $0<e(x)<1$ for all $x$ (overlap, or positivity), then
+**Propensity scores and inverse probability weighting.** Let $X$ be measured pre-treatment features and let $e(x)=P(T=1\mid X=x)$, the chance of treatment among users with features $x$. To identify the mean outcomes, assume the potential outcomes are independent of treatment conditional on $X$. Also require $0<e(X)<1$ almost surely in the target population. This is called **overlap**. It allows both treatments to be represented at relevant feature values.
 
+Within a feature group $X=x$, the product $TY$ is zero for controls and equals the observed outcome for treated users. Therefore
 $$
-\mathrm{ATE}=\mathbb{E}\Big[\frac{TY}{e(X)}-\frac{(1-T)Y}{1-e(X)}\Big].
+\mathbb E\left[\frac{TY}{e(X)}\,\middle|\,X=x\right]
+=\frac{P(T=1\mid X=x)\mathbb E[Y\mid T=1,X=x]}{e(x)}
+=\mathbb E[Y(1)\mid X=x].
 $$
-
-Each treated unit is weighted by the inverse probability of being treated, recreating a population in which treatment is independent of $X$. When propensities approach 0 or 1, the weights explode and the variance can become arbitrarily large. Where $e(x)$ equals exactly 0 or 1 for a region of $x$, no data exist for the counterfactual arm there, and the effect is not identified nonparametrically in that region by any method. Trimming or overlap weighting changes the estimand to the population with overlap, which must be stated.
+The last step uses consistency and conditional independence. Replacing $T$ by $1-T$ and $e$ by $1-e$ gives the control counterpart. Averaging over the feature distribution in the target population and subtracting gives
+$$
+\mathrm{ATE}=\mathbb E\left[\frac{TY}{e(X)}-\frac{(1-T)Y}{1-e(X)}\right].
+$$
+For example, if only one in ten users in a group is treated, each treated outcome in that group receives weight ten. The weight undoes the group's underrepresentation in the treated sample in expectation. It can also make individual observations influential, increasing variance. At zero probability, the corresponding arm has no observations there and this derivation cannot recover its mean. Trimming such groups or using overlap weights can stabilize an analysis by changing the population whose effect is being estimated. State that population explicitly.
 
 **Doubly robust estimation.** Combine an outcome model $\hat\mu_t(x)\approx\mathbb{E}[Y\mid X=x,T=t]$ with the propensity model:
 
@@ -281,7 +485,7 @@ $$
 \hat\tau_{\mathrm{DR}}=\frac1n\sum_i\Big[\hat\mu_1(x_i)-\hat\mu_0(x_i)+\frac{T_i(Y_i-\hat\mu_1(x_i))}{\hat e(x_i)}-\frac{(1-T_i)(Y_i-\hat\mu_0(x_i))}{1-\hat e(x_i)}\Big].
 $$
 
-It is consistent if either the outcome model or the propensity model is correct, and it underlies modern double machine learning, which fits both nuisance models with flexible ML and uses cross-fitting to avoid overfitting bias.
+The expected score equals the treatment effect if either the propensity function equals the true probability or both outcome regressions equal the true conditional means. This is a population identity under overlap and integrability, for fixed functions. Consistency of a sample estimator additionally requires the relevant fitted functions to converge and the empirical score average to approach its population counterpart. One way to help justify the latter step is to fit the functions on one group of observations and evaluate the score on held-out observations. Cross-fitting repeats this idea across folds so that every observation contributes a held-out score.
 
 **Instrumental variables.** When unobserved confounding cannot be adjusted for, an instrument $Z$ can identify an effect if $Z$ affects the treatment $X$ (relevance), affects $Y$ only through $X$ (exclusion), and is independent of the unobserved confounders. With a binary instrument and treatment, and under monotonicity (no defiers), the Wald estimator $\frac{\mathbb{E}[Y\mid Z=1]-\mathbb{E}[Y\mid Z=0]}{\mathbb{E}[X\mid Z=1]-\mathbb{E}[X\mid Z=0]}$ estimates the effect for compliers, rather than necessarily the population ATE. Random assignment in an experiment with noncompliance is the cleanest instrument. Exclusion cannot be tested from data and must be argued from the domain; weak instruments (small denominators) give unstable, biased estimates.
 
@@ -752,7 +956,7 @@ A survival model can use incomplete follow-up, but now event times and censorshi
 
 Let $A\in\{0,1\rbrace$ be treatment, $Y$ outcome and $X$ pretreatment covariates. Under consistency, conditional exchangeability and positivity, the average treatment effect is $\theta=E[m_1(X)-m_0(X)]$, where $m_a(x)=E[Y\mid A=a,X=x]$ and $e(x)=P(A=1\mid X=x)$. These assumptions identify an observational causal effect; a flexible regression algorithm does not supply them.
 
-For candidate nuisance functions $\widehat m_a$ and $\widehat e$, define the augmented inverse-propensity score
+Write $W=(X,A,Y)$ for a single observed record. The propensity and the two conditional outcome means are called **nuisance functions** because they help estimate the treatment effect but are not the target themselves. For candidate functions $\widehat m_a$ and $\widehat e$, define the augmented inverse-propensity score
 
 $$
 \psi(W)=\widehat m_1(X)-\widehat m_0(X)
@@ -852,15 +1056,16 @@ The maximum-likelihood section states that the estimator is consistent and asymp
 
 ### Consistency, asymptotic normality and misspecification
 
-Let $x_1,\ldots,x_n$ be independent draws from a distribution $P$ that need not belong to the model $\lbrace p_\theta\rbrace$, and let $\hat\theta$ maximise $\ell_n(\theta)=\frac1n\sum_i\log p_\theta(x_i)$. By the law of large numbers $\ell_n(\theta)\to\ell(\theta)=\mathbb E_P\log p_\theta(X)$, and $\ell(\theta)=-D_{\mathrm{KL}}(P\Vert p_\theta)+\mathrm{const}$. The maximiser of the limit is the **KL projection** $\theta^\ast$ of $P$ onto the model, which equals the true parameter when the model is correct. *Consistency (Wald's argument, sketched).* If the convergence of $\ell_n$ to $\ell$ is uniform over a compact parameter set and $\theta^\ast$ is the unique maximiser of $\ell$ (identifiability), then for every $\epsilon>0$ the gap $\ell(\theta^\ast)-\sup_{\Vert\theta-\theta^\ast\Vert\ge\epsilon}\ell(\theta)$ is positive, and once the uniform error is below half of it the maximiser of $\ell_n$ must lie within $\epsilon$ of $\theta^\ast$. $\square$ Both hypotheses matter: without identifiability (a mixture's label symmetry, an over-parameterised network) there is no single limit, and without uniformity a sequence of increasingly spiky densities can make $\ell_n$ unbounded, which is the degeneracy of Gaussian mixtures in Chapter 10.
+Let $x_1,\ldots,x_n$ be independent draws from a distribution $P$ that need not belong to the model $\lbrace p_\theta\rbrace$, and let $\hat\theta$ maximise $\ell_n(\theta)=\frac1n\sum_i\log p_\theta(x_i)$. By the law of large numbers $\ell_n(\theta)\to\ell(\theta)=\mathbb E_P\log p_\theta(X)$, and $\ell(\theta)=-D_{\mathrm{KL}}(P\Vert p_\theta)+\mathrm{const}$. The maximiser of the limit is the **KL projection** $\theta^\ast$ of $P$ onto the model, which equals the true parameter when the model is correct. *Consistency (Wald's argument, sketched).* If the convergence of $\ell_n$ to $\ell$ is uniform over a compact parameter set, $\ell$ is upper semicontinuous, and $\theta^\ast$ is the unique maximiser of $\ell$, then for every $\epsilon>0$ the gap $\ell(\theta^\ast)-\sup_{\Vert\theta-\theta^\ast\Vert\ge\epsilon}\ell(\theta)$ is positive, and once the uniform error is below half of it the maximiser of $\ell_n$ must lie within $\epsilon$ of $\theta^\ast$. $\square$ Both hypotheses matter: without identifiability (a mixture's label symmetry, an over-parameterised network) there is no single limit, and without uniformity a sequence of increasingly spiky densities can make $\ell_n$ unbounded, which is the degeneracy of Gaussian mixtures in Chapter 10.
 
-*Asymptotic normality.* Expand the score $S_n(\theta)=\nabla\ell_n(\theta)$ around $\theta^\ast$: $0=S_n(\hat\theta)=S_n(\theta^\ast)+\nabla^2\ell_n(\tilde\theta)(\hat\theta-\theta^\ast)$ for some $\tilde\theta$ between the two. The central limit theorem gives $\sqrt nS_n(\theta^\ast)\Rightarrow\mathcal N(0,B)$ with $B=\mathrm{Cov}_P\nabla\log p_{\theta^\ast}(X)$, and the law of large numbers gives $-\nabla^2\ell_n(\tilde\theta)\to A=-\mathbb E_P\nabla^2\log p_{\theta^\ast}(X)$. Therefore
+*Asymptotic normality.* Write $S_n(\theta)=\nabla\ell_n(\theta)$ for the gradient of the average log likelihood. Suppose the maximizer $\hat\theta$ is interior so that $S_n(\hat\theta)=0$. Integrate the derivative of the score along the segment from $\theta^\ast$ to $\hat\theta$. This gives
+$0=S_n(\theta^\ast)+H_n(\hat\theta-\theta^\ast)$, with $H_n=\int_0^1\nabla^2\ell_n(\theta^\ast+t(\hat\theta-\theta^\ast))\,dt$. Using the integrated Hessian avoids assuming that all components of the score share one intermediate point. If $\hat\theta$ is consistent, the Hessians converge uniformly near $\theta^\ast$, and the limiting expected Hessian is continuous there, then $-H_n$ converges to $A=-\mathbb E_P\nabla^2\log p_{\theta^\ast}(X)$. Assume $A$ is invertible. If differentiating inside the expectation is valid, the score has mean zero at the interior population maximizer. With independent identically distributed data and finite score covariance $B=\mathrm{Cov}_P(\nabla\log p_{\theta^\ast}(X))$, the central limit theorem gives $\sqrt n S_n(\theta^\ast)\Rightarrow\mathcal N(0,B)$. Solving the score equation multiplies this random limit by $A^{-1}$, so
 
 $$
 \sqrt n(\hat\theta-\theta^\ast)\Rightarrow\mathcal N\big(0,A^{-1}BA^{-1}\big).
 $$
 
-When the model is correct, the information identity of Chapter 3 gives $A=B=F$ and the covariance collapses to $F^{-1}$. When it is wrong, $A\ne B$ in general and the model-based standard errors, computed from $A^{-1}$ alone, are wrong, while the **sandwich** $A^{-1}BA^{-1}$ (Huber 1967, White 1982, cited from knowledge) remains valid for the projection parameter. The same expansion covers every M-estimator, including the minimiser of any training loss: $A$ is the Hessian of the expected loss and $B$ the covariance of the per-example gradient. For least squares, $A^{-1}BA^{-1}$ becomes $(X^\top X)^{-1}X^\top\mathrm{diag}(e_i^2)X(X^\top X)^{-1}$, the heteroscedasticity-consistent (HC0) covariance; its small-sample variants HC1–HC3 inflate the residuals to reduce downward bias. Two cautions accompany it. A valid standard error for $\theta^\ast$ does not make $\theta^\ast$ the quantity of interest; under misspecification it is the best approximation in KL, not a causal or structural parameter. And clustered data need the score covariance $B$ computed over clusters, which is the cluster-robust variance behind the "resample the independent unit" rule of the bootstrap section.
+When the model is correct, the information identity of Chapter 3 gives $A=B=F$ and the covariance collapses to $F^{-1}$. When it is wrong, $A\ne B$ in general and the model-based standard errors, computed from $A^{-1}$ alone, are wrong, while the **sandwich** $A^{-1}BA^{-1}$ (Huber 1967, White 1982) remains valid for the projection parameter. The same expansion covers smooth M-estimators when the minimiser is interior and the consistency, curvature and score conditions hold. In that case $A$ is the Hessian of the expected loss and $B$ the covariance of the per-example gradient. For least squares, $A^{-1}BA^{-1}$ becomes $(X^\top X)^{-1}X^\top\mathrm{diag}(e_i^2)X(X^\top X)^{-1}$, the heteroscedasticity-consistent (HC0) covariance; its small-sample variants HC1–HC3 inflate the residuals to reduce downward bias. Two cautions accompany it. A valid standard error for $\theta^\ast$ does not make $\theta^\ast$ the quantity of interest; under misspecification it is the best approximation in KL, not a causal or structural parameter. And clustered data need the score covariance $B$ computed over clusters, which is the cluster-robust variance behind the "resample the independent unit" rule of the bootstrap section.
 
 ```python
 import numpy as np, math
@@ -895,7 +1100,7 @@ To test $H_0:\theta=\theta_0$ for a $k$-dimensional parameter of a correct model
 
 The three differ in finite samples and in invariance: the likelihood ratio is invariant to reparameterisation, the Wald statistic is not (testing $\theta=1$ and $\log\theta=0$ can give different Wald p-values), and Wald intervals can be absurd near a boundary, which is why profile-likelihood intervals are preferred for variance components and odds ratios near zero or one. Nested-model comparisons in the ANOVA section above and in Chapter 7's logistic regression deviance are likelihood-ratio tests.
 
-**Boundary failure.** The proof needs $\theta_0$ in the interior, because the expansion assumes $\hat\theta$ can fall on either side of $\theta_0$. Testing whether a variance component is zero, whether a mixture weight is zero, or whether a constrained mean $\mu\ge0$ equals zero violates this. In the last case, with Gaussian data of unit variance, $\hat\mu=\max(\bar x,0)$, so $\Lambda=n\max(\bar x,0)^2$: half the time it is exactly zero and half the time it is the square of a standard normal. Its null law is the mixture $\tfrac12\chi^2_0+\tfrac12\chi^2_1$ (Self and Liang 1987, cited from knowledge), and using the $\chi^2_1$ critical value halves the test's size. The correct 5 percent critical value is the 90 percent quantile of $\chi^2_1$.
+**Boundary failure.** The proof needs $\theta_0$ in the interior, because the expansion assumes $\hat\theta$ can fall on either side of $\theta_0$. Testing whether a variance component is zero, whether a mixture weight is zero, or whether a constrained mean $\mu\ge0$ equals zero violates this. In the last case, with Gaussian data of unit variance, $\hat\mu=\max(\bar x,0)$, so $\Lambda=n\max(\bar x,0)^2$: half the time it is exactly zero and half the time it is the square of a standard normal. Its null law is the mixture $\tfrac12\chi^2_0+\tfrac12\chi^2_1$ (Self and Liang 1987), and using the $\chi^2_1$ critical value halves the test's size. The correct 5 percent critical value is the 90 percent quantile of $\chi^2_1$.
 
 ```python
 # Wilks's theorem holds in the interior and fails on the boundary.
@@ -958,7 +1163,7 @@ $$
 
 because the events $C_k^{(i)}$ for $k=1,\ldots,m$ partition the sample space. Summing over the $m_0$ true nulls gives $m_0q/m$. $\square$
 
-The equality is exact, not a bound, under independence. Benjamini and Yekutieli (2001, cited from knowledge) showed that the same procedure still controls the FDR at $q$ under positive regression dependence, which covers one-sided tests of positively correlated Gaussian statistics, and that replacing $q$ by $q/\sum_{j=1}^m1/j$ controls it under arbitrary dependence, at a cost of a factor of about $\ln m+0.58$ in the threshold. Since the FDR is $\frac{m_0}mq$, knowing or estimating the fraction of true nulls (Storey's procedure) allows a less conservative threshold. The FDR is an expectation: the realised false discovery proportion of a single study can be much larger, especially when few hypotheses are rejected.
+The equality is exact, not a bound, under independence. Benjamini and Yekutieli (2001) showed that the same procedure still controls the FDR at $q$ under positive regression dependence, which covers one-sided tests of positively correlated Gaussian statistics, and that replacing $q$ by $q/\sum_{j=1}^m1/j$ controls it under arbitrary dependence, at a cost of a factor of about $\ln m+0.58$ in the threshold. Since the FDR is $\frac{m_0}mq$, knowing or estimating the fraction of true nulls (Storey's procedure) allows a less conservative threshold. The FDR is an expectation: the realised false discovery proportion of a single study can be much larger, especially when few hypotheses are rejected.
 
 ```python
 # Benjamini-Hochberg controls the FDR at (m0/m) q; the bootstrap fails for the sample maximum.
@@ -980,7 +1185,7 @@ With 1,000 tests of which 900 are null and 100 have a shift of 3 standard deviat
 
 ### Why the bootstrap works, and when it does not
 
-The bootstrap is the **plug-in principle** applied to a sampling distribution. A statistic is a functional $T(F)$ of the distribution; its estimate is $T(\hat F_n)$; its sampling distribution under $F$ is unknown, so the bootstrap uses the sampling distribution of $T(\hat F_n^\ast)$ under $\hat F_n$, where $\hat F_n^\ast$ is the empirical distribution of a resample. The approximation is justified when $\sqrt n(T(\hat F_n)-T(F))$ has a limit that depends continuously on $F$, which holds for smooth (Hadamard-differentiable) functionals such as means, quantiles at points where the density is positive, correlations and most metrics (van der Vaart 1998, Chapter 23, cited from knowledge). For an asymptotically pivotal statistic such as a studentised mean, the bootstrap is more accurate than the normal approximation: an Edgeworth-expansion argument shows its error is $O(n^{-1})$ against $O(n^{-1/2})$ for the normal (Hall 1992, cited from knowledge), which is the theoretical reason to prefer bootstrap-$t$ and BCa intervals over percentile intervals for skewed statistics.
+The bootstrap is the **plug-in principle** applied to a sampling distribution. A statistic is a functional $T(F)$ of the distribution; its estimate is $T(\hat F_n)$; its sampling distribution under $F$ is unknown, so the bootstrap uses the sampling distribution of $T(\hat F_n^\ast)$ under $\hat F_n$, where $\hat F_n^\ast$ is the empirical distribution of a resample. The approximation is justified when $\sqrt n(T(\hat F_n)-T(F))$ has a limit that depends continuously on $F$, which holds for smooth (Hadamard-differentiable) functionals such as means, quantiles at points where the density is positive, correlations and most metrics (van der Vaart 1998, Chapter 23). For an asymptotically pivotal statistic such as a studentised mean, the bootstrap is more accurate than the normal approximation: an Edgeworth-expansion argument shows its error is $O(n^{-1})$ against $O(n^{-1/2})$ for the normal (Hall 1992), which is the theoretical reason to prefer bootstrap-$t$ and BCa intervals over percentile intervals for skewed statistics.
 
 The justification fails when the limit is not continuous in $F$. The standard counterexample is the maximum of a sample from the uniform distribution on $(0,\theta)$: $n(\theta-\max_ix_i)/\theta$ converges to a continuous Exp(1) law, but a bootstrap resample contains the sample maximum with probability $1-(1-1/n)^n\to1-1/e\approx0.632$, so the bootstrap distribution puts an atom of mass 0.632 at zero. The same failure occurs for extremes and boundary parameters in general, for means of heavy-tailed variables with infinite variance, and for non-smooth functionals at their kinks (a median when the density vanishes there). The usual repair is the **$m$-out-of-$n$ bootstrap**, which resamples $m\ll n$ points so that the resample's maximum rarely repeats the sample's; it is consistent when $m\to\infty$ and $m/n\to0$, at the price of choosing $m$.
 
@@ -1003,7 +1208,7 @@ For 100 uniform draws, 63.60 percent of 20,000 bootstrap maxima equal the sample
 
 Almost every estimator used in practice is **asymptotically linear**: $\hat\theta-\theta=\frac1n\sum_i\varphi(x_i)+o_p(n^{-1/2})$ for a mean-zero function $\varphi$, its **influence function**. It is the derivative of the functional $T$ at $F$ in the direction of a point mass, $\varphi(x)=\frac{d}{d\epsilon}T((1-\epsilon)F+\epsilon\delta_x)$ at $\epsilon=0$, and it immediately gives the asymptotic variance, $\mathrm{Var}\varphi(X)/n$, estimated by the sample variance of the estimated $\varphi$. Three examples cover most interview questions. The mean has $\varphi(x)=x-\mu$. A ratio of means $T=\mathbb E[C]/\mathbb E[V]$, such as clicks per view pooled over users, has $\varphi=(C-TV)/\mathbb E[V]$, which is the delta method written per unit and shows why the variance must be computed over the randomised unit (the user) and not over views. And the maximum-likelihood estimator has $\varphi=F^{-1}\nabla\log p_\theta(x)$, or $A^{-1}\nabla\log p_{\theta^\ast}(x)$ under misspecification, so the sandwich is the variance of this influence function.
 
-Influence functions also explain the augmented inverse-propensity estimator of the orthogonal-estimation section above. Among all regular estimators of a functional in a nonparametric model, the smallest asymptotic variance is the variance of the **efficient influence function** (the semiparametric Cramér–Rao bound). For the average treatment effect under ignorability the efficient influence function is exactly the AIPW score minus the effect, $\psi(W)-\theta$ in that section's notation (Hahn 1998, cited from knowledge). Solving the empirical version of "mean influence equals zero" therefore gives an efficient estimator, and the first-order insensitivity to nuisance errors (Neyman orthogonality) is the property that the efficient influence function has a zero derivative in the nuisance directions. Debiased (one-step) estimation generalises the construction: start from any plug-in estimate and add the sample mean of its estimated influence function to remove the first-order bias.
+Influence functions also explain the augmented inverse-propensity estimator of the orthogonal-estimation section above. Among all regular estimators of a functional in a nonparametric model, the smallest asymptotic variance is the variance of the **efficient influence function** (the semiparametric Cramér–Rao bound). For the average treatment effect under ignorability the efficient influence function is exactly the AIPW score minus the effect, $\psi(W)-\theta$ in that section's notation (Hahn 1998). Solving the empirical version of "mean influence equals zero" therefore gives an efficient estimator, and the first-order insensitivity to nuisance errors (Neyman orthogonality) is the property that the efficient influence function has a zero derivative in the nuisance directions. Debiased (one-step) estimation generalises the construction: start from any plug-in estimate and add the sample mean of its estimated influence function to remove the first-order bias.
 
 ```python
 # Influence functions: the standard error of a ratio metric (clicks per view, pooled over users).
@@ -1027,7 +1232,7 @@ For 2,000 users with Poisson numbers of views and heterogeneous click rates, the
 
 Covariate adjustment identifies a causal effect when the measured covariates block all confounding paths and the other identification conditions hold, including overlap. The absence of unmeasured confounding generally cannot be verified from the observed outcomes and covariates alone. Difference-in-differences, regression discontinuity and instrumental variables use their own identifying assumptions. Here we ask how much hidden confounding a covariate-adjusted estimate can tolerate. In the linear model $Y=\tau D+\gamma U+\epsilon$, assume $\mathrm{Cov}(D,\epsilon)=0$ and omit the confounder $U$. The short-regression slope is $\mathrm{Cov}(Y,D)/\mathrm{Var}(D)=\tau+\gamma\delta$, with $\delta=\mathrm{Cov}(U,D)/\mathrm{Var}(D)$. The bias is the product of the confounder's outcome coefficient and its imbalance across treatment. Tabulating pairs $(\gamma,\delta)$ shows which confounders could cancel the estimate. Cinelli and Hazlett (2020) express the bias using partial $R^2$ values that can be benchmarked against observed covariates.
 
-For risk ratios, VanderWeele and Ding (2017, cited from knowledge) define the **E-value** of an observed ratio $RR>1$ as $RR+\sqrt{RR(RR-1)}$: the minimum strength of association, on the risk-ratio scale, that an unmeasured confounder would need with both treatment and outcome to explain away the estimate. It follows from the Ding–VanderWeele bounding factor: a confounder with associations $RR_{UD}$ and $RR_{UY}$ can change the risk ratio by at most $RR_{UD}RR_{UY}/(RR_{UD}+RR_{UY}-1)$, and setting the two equal and solving for the value that makes this factor reach the observed ratio gives the E-value. An observed risk ratio of 2 has E-value 3.41; a confounder associated with both treatment and outcome by a factor of 3.41 each could fully explain it, but weaker ones could not. Rosenbaum's sensitivity parameter $\Gamma$ plays the same role for matched designs, bounding how much the odds of treatment may differ between matched units. None of these makes an observational estimate causal; they quantify how fragile the causal reading is.
+For risk ratios, VanderWeele and Ding (2017) define the **E-value** of an observed ratio $RR>1$ as $RR+\sqrt{RR(RR-1)}$: the minimum strength of association, on the risk-ratio scale, that an unmeasured confounder would need with both treatment and outcome to explain away the estimate. It follows from the Ding–VanderWeele bounding factor: a confounder with associations $RR_{UD}$ and $RR_{UY}$ can change the risk ratio by at most $RR_{UD}RR_{UY}/(RR_{UD}+RR_{UY}-1)$, and setting the two equal and solving for the value that makes this factor reach the observed ratio gives the E-value. An observed risk ratio of 2 has E-value 3.41; a confounder associated with both treatment and outcome by a factor of 3.41 each could fully explain it, but weaker ones could not. Rosenbaum's sensitivity parameter $\Gamma$ plays the same role for matched designs, bounding how much the odds of treatment may differ between matched units. None of these makes an observational estimate causal; they quantify how fragile the causal reading is.
 
 ```python
 # Omitted-variable bias is exactly gamma * delta in a linear model; E-values.
@@ -1140,7 +1345,9 @@ $$
 
 With $\alpha=0.05$ and power $0.8$, $(1.960+0.842)^2=7.85$; with $p_1=0.05$ and $p_2=0.055$, the variance term is $0.0475+0.0520=0.0995$; dividing by $0.005^2$ gives about $31{,}200$ users per arm. Interviewers then probe the inputs. The minimum detectable effect should come from the business, not from what is convenient: halving it quadruples $n$. Users must be the randomization unit, and if the metric is per session the variance must account for correlation within users (Q6). Duration should cover whole weekly cycles even if the sample size is reached earlier. And the test should be stopped at the planned size, not when it first looks significant (Q2).
 
-**Q2 (stats). "A colleague checks the p-value every day and stops as soon as it is below 0.05. What is wrong, quantitatively?"** Under the null hypothesis the p-value is uniform at any fixed time, but the sequence of daily p-values is a random walk-like process that will eventually cross any fixed threshold. With continuous monitoring the probability of ever declaring significance approaches one; with a finite number of looks it is still far above $0.05$. With 10 equally spaced looks the false-positive rate is about $0.20$, and with 100 looks about $0.37$ (computed by simulation in the code below). Valid alternatives are a fixed horizon, group-sequential designs with alpha-spending boundaries (O'Brien–Fleming boundaries spend almost nothing at early looks, so the final test is close to the nominal $1.96$), and always-valid inference such as mixture sequential probability ratio tests, which give confidence sequences that hold at every time simultaneously. Chapter 63's laboratory reproduces the inflation for an A/A test checked 96 times.
+**Q2 (stats). "A colleague checks the p-value every day and stops as soon as it is below 0.05. What is wrong, quantitatively?"** A valid fixed-time p-value guarantees at most a 5 percent false-positive rate for a test at a prespecified time. The new decision rejects when *any* of the daily tests crosses 0.05. If each day's p-value were an independent continuous null p-value, the probability of no rejection in $k$ looks would be $0.95^k$, so the probability of at least one rejection would be $1-0.95^k$. For ten independent looks that is about 40 percent. This is a calculation for independent tests, not for daily tests of cumulative data.
+
+In a cumulative test, today's statistic shares earlier observations with yesterday's, so the boundaries are crossed with a probability that depends on the test and the look schedule. Without assuming independence we can use the union bound: if each of $k$ prespecified looks uses a valid p-value and has rejection threshold $0.05/k$, the total probability of any false rejection is at most the sum of those $k$ probabilities, which is 0.05. This conservative rule shows one way to account for the decision procedure. A fixed horizon uses one test. Group-sequential designs can use boundaries chosen for the dependence structure to trade early decisions against the ability to detect an effect later. Always-valid procedures use a different guarantee: control over the chance of crossing at any allowed time.
 
 **Q3 (stats). "You test 20 metrics at $\alpha=0.05$ and one is significant. Is it real?"** If all 20 null hypotheses were true and the tests independent, the probability of at least one false positive would be $1-0.95^{20}\approx0.64$, so one significant result out of 20 is what chance alone produces most of the time. Control the family-wise error rate with Bonferroni ($\alpha/20=0.0025$ per test) or Holm's step-down procedure, which is uniformly more powerful; or control the false discovery rate with Benjamini–Hochberg, which sorts the $p$-values and rejects the largest $k$ with $p_{(k)}\le k\alpha/m$. FDR control is the usual choice when many metrics are exploratory and some false discoveries are tolerable. The better answer adds design: declare one primary metric and a few guardrails in advance, treat the rest as exploratory, and replicate a surprising secondary result in a new experiment.
 
@@ -1280,6 +1487,8 @@ print("Q12 P(bootstrap max = sample max):", np.mean(boots == data.max()), " 1-(1
 **Follow-up.** Summarize each user's outcome over the same observation horizon. Average those summaries in each randomized group and subtract the two group means. Each user contributes one summary regardless of how many sessions they generate. In a bootstrap, resample users with their entire histories within each group. Resampling sessions independently would break the dependence between sessions of one randomized user.
 
 ## Further reading
+
+The [NIST Engineering Statistics Handbook](https://www.itl.nist.gov/div898/handbook/eda/section3/eda352.htm) gives the confidence interval for a mean with estimated variance.
 
 Current course PDFs (verified 1 November 2026): [Stanford CS229 (2026)](source:C01). The source guide distinguishes posted course PDFs from executable-only lectures and current web notes.
 

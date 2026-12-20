@@ -1,8 +1,8 @@
 # Recursion, backtracking, constraint search, and pruning
 
-When a problem asks for **all** solutions (all subsets, all permutations, all valid placements), or for one solution of a combinatorial puzzle with no known polynomial algorithm (Sudoku, $N$-queens, partitioning into equal sums), the method is to explore the space of partial solutions systematically, extending a partial solution one decision at a time and abandoning it as soon as it cannot lead to a valid complete solution. This is **backtracking**. Its running time is exponential in the worst case, so the interview questions are about structuring the search correctly (every solution generated exactly once, no duplicates, state restored after each branch) and making it fast in practice by **pruning** (cutting branches early), **ordering** (trying the most constrained decisions first), and recognizing when overlapping subproblems allow memoization, which turns backtracking into dynamic programming (Chapter 119).
+A grid contains letters, and you want to spell a word by moving between adjacent squares. A square may be used once on a path, but it can be used again when you try a different path. The search must remember which squares belong to the current attempt and release them when it backs out.
 
-This chapter develops the search-tree model and the choose–explore–unchoose template, applies it to the canonical enumeration problems (subsets, permutations, combinations, with and without duplicates), to constraint problems (generate parentheses, palindrome partitioning, word search, $N$-queens, Sudoku, restoring IP addresses, partitioning into $k$ equal subsets), and to search with evaluation (expression add operators). It then treats complexity analysis of backtracking, pruning techniques, branch and bound, meet in the middle, and iterative deepening.
+That small rule is the heart of many backtracking problems. We'll describe what a partial answer contains, which choices extend it, and why some choices can be rejected without losing a valid answer.
 
 ## The search tree
 
@@ -64,11 +64,23 @@ Three implementation rules prevent most bugs. **Record a copy**: the state (a li
 
 **Word break II** (all sentences formed by splitting a string into dictionary words): backtracking with memoization of the list of sentences for each suffix; without memoization, strings like `"aaaa...ab"` with dictionary `{a, aa, aaa}` cause exponential repeated work on suffixes that have no solution. The number of output sentences can itself be exponential.
 
+### Practice with two copies of the same value
+
+Generate unique subsets of $(1,1,2)$. Give the two ones distinct positions temporarily. At the root, choosing the second one would produce the same result as choosing the first, so skip the second at that level. After choosing the first one, the second is the first available choice at the next level. Taking it makes $(1,1)$, which should appear. The six subsets are the empty subset, $(1)$, $(1,1)$, $(2)$, $(1,2)$ and $(1,1,2)$. A rule that skips equal neighbors everywhere would lose the subsets containing two ones. A skip based on equality and the index being greater than the current level's start index avoids that error.
+
 ## Complexity of backtracking
 
 The running time is (number of nodes visited) times (work per node). Without pruning, the number of nodes follows from the tree's shape: $2^n$ for subsets, $n!$ for permutations (more precisely $\sum_k n!/(n-k)!\approx e\cdot n!$ nodes), $b^d$ for a tree of branching factor $b$ and depth $d$. Work per node includes copying the solution at leaves, often $O(n)$. When the output itself is exponential, the algorithm is **output-sensitive**: generating all subsets in $O(n2^n)$ is optimal because the output has that size. Pruning reduces the visited nodes but rarely changes the worst-case bound, and its effect is best measured empirically, which is what the laboratory does.
 
 Stating backtracking complexity in an interview: "There are at most $\binom{n}{k}$ leaves, each costing $O(k)$ to copy, and internal nodes are at most $k$ times the leaves, so $O(k\binom nk)$." Or for $N$-queens: "At most $n!$ placements since each row's queen takes a distinct column, and diagonal pruning cuts this substantially; the exact count is not known in closed form."
+
+### Give each path its own set of used squares
+
+Take a one-row board containing A, B and A. The word ABA succeeds by moving from left to right. ABAB fails, because after reaching the final A the only adjacent B is already part of that path. Starting the search from the rightmost A is a new attempt. The earlier attempt must leave its squares available again.
+
+Keep a set of coordinates belonging to the current path. A call adds its square after checking bounds, membership and the next character, then removes the square when the call ends. On a successful branch the cleanup still runs before control returns to the caller. Keeping path membership outside the board also allows symbols such as the number sign to be searched as ordinary characters. Define the empty word as already matched, including on an empty board.
+
+For a word of length $L$ on an $m$-by-$n$ board, there are $mn$ possible starting squares and at most four choices for the first move. After that, the square just used to arrive is already part of the path, leaving at most three choices per move. The search can still have exponential time in $L$, with $O(L)$ space for the path and the recursive calls. A quick failure when $L>mn$ avoids searching for a path longer than the board can hold. The implementation and checks appear together in the laboratory.
 
 ## Pruning, ordering, and memoization
 
@@ -425,20 +437,44 @@ for _ in range(200):
     assert sorted(palindrome_partitions(s)) == sorted(brute)
 
 def word_search(board, word):
-    m, n = len(board), len(board[0])
-    def dfs(r, c, k):
-        if k == len(word):
-            return True
-        if not (0 <= r < m and 0 <= c < n) or board[r][c] != word[k]:
+    if not word:
+        return True
+    if not board or not board[0]:
+        return False
+    rows, cols = len(board), len(board[0])
+    if len(word) > rows * cols:
+        return False
+    used = set()
+
+    def visit(row, col, position):
+        if not (0 <= row < rows and 0 <= col < cols):
             return False
-        saved, board[r][c] = board[r][c], "#"                 # mark as used on this path
-        found = any(dfs(r + dr, c + dc, k + 1) for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-        board[r][c] = saved                                   # restore
-        return found
-    return any(dfs(r, c, 0) for r in range(m) for c in range(n))
-b = [list("ABCE"), list("SFCS"), list("ADEE")]
-assert word_search(b, "ABCCED") and word_search(b, "SEE") and not word_search(b, "ABCB")
-assert b == [list("ABCE"), list("SFCS"), list("ADEE")]        # board restored
+        square = (row, col)
+        if square in used or board[row][col] != word[position]:
+            return False
+        if position == len(word) - 1:
+            return True
+        used.add(square)
+        try:
+            return any(visit(row + dr, col + dc, position + 1)
+                       for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+        finally:
+            used.remove(square)
+
+    return any(visit(row, col, 0) for row in range(rows) for col in range(cols))
+
+board = [list("ABCE"), list("SFCS"), list("ADEE")]
+original = [row.copy() for row in board]
+for word, expected in [("ABCCED", True), ("SEE", True), ("ABCB", False)]:
+    assert word_search(board, word) == expected
+    assert board == original
+
+assert word_search([list("ABA")], "ABA")
+assert not word_search([list("ABA")], "ABAB")
+assert not word_search([list("#A"), list("BC")], "#A#")
+assert word_search([list("#A")], "#A")
+assert word_search([], "")
+assert not word_search([], "A")
 
 def n_queens(n):
     count, cols, d1, d2 = 0, set(), set(), set()
@@ -918,15 +954,7 @@ def palindrome_partitions_ref(s):
             parts = [s[i:j] for i, j in zip((0,) + c, c + (len(s),))]
             if all(p == p[::-1] for p in parts): out.append(tuple(parts))
     return sorted(out)
-def word_search(board, word):
-    m, n = len(board), len(board[0])
-    def go(i, j, k):
-        if k == len(word): return True
-        if not (0 <= i < m and 0 <= j < n) or board[i][j] != word[k]: return False
-        board[i][j] = "#"                              # mark as used on this path
-        found = any(go(i + di, j + dj, k + 1) for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-        board[i][j] = word[k]; return found            # restore: other paths may use this cell
-    return any(go(i, j, 0) for i in range(m) for j in range(n))
+# Compare the word_search implementation from the earlier laboratory with an exhaustive oracle.
 def word_search_ref(board, word):
     m, n = len(board), len(board[0]); cells = [(i, j) for i in range(m) for j in range(n)]
     for p in itertools.permutations(cells, len(word)):

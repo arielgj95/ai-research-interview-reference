@@ -1,8 +1,8 @@
 # Dynamic programming: foundations and core families
 
-Dynamic programming (DP) solves problems whose solutions combine solutions of smaller instances of the same problem, when those smaller instances **overlap**: the same subproblem is needed by many larger ones. By solving each distinct subproblem once and storing the result, an exponential recursion becomes polynomial. DP has a reputation for being hard in interviews because candidates try to recall the table for each problem. The reliable approach is the opposite: derive the DP from a brute-force recursion by asking what information the recursion really needs, which is the **state**. Once the state is right, the transition, the base cases, the evaluation order and the complexity follow almost mechanically.
+A purse contains two coins with the same value. Depending on the question, you may be counting combinations of denominations, sequences of payments, or subsets of the physical coins. Those choices can give different answers even on an input of three items.
 
-This chapter develops that method, shows the two implementation styles (memoized recursion and bottom-up tables) and how to reconstruct solutions and save memory, and works through the core families with proofs of their recurrences: one-dimensional sequences (stairs, house robber, decoding, word break, coin change with the loop-order subtlety), knapsack (0/1 with the backward loop, unbounded with the forward loop, subset sums, target sum), longest increasing subsequence in $O(n^2)$ and $O(n\log n)$, two-sequence problems (longest common subsequence, edit distance, distinct subsequences, interleaving), grid paths, interval DP (palindromes, burst balloons, matrix-chain ordering), and state-machine DP (stock trading with cooldowns, fees and transaction limits). Chapter 120 continues with advanced state design (bitmasks, digits, trees, probabilities) and optimizations.
+Dynamic programming starts by naming what one entry of the table means. Then determine which smaller answers are needed to fill it, which entries are already known, and how to recover a solution when a count or score alone is insufficient.
 
 ## From brute force to dynamic programming
 
@@ -70,6 +70,34 @@ $O(nW)$ time and memory, reducible to one row of size $W+1$. With one row, **the
 
 **When $W$ is huge but values are small**, swap the roles: `dp[v]` = minimum weight to achieve value exactly $v$, $O(n\sum v)$. And when $n\le40$ with arbitrary weights, meet in the middle (Chapter 118).
 
+### Practice with denominations and labeled objects
+
+For amount 3 and denominations 1 and 2, there are two multisets, one using three ones and one using a one and a two. There are three sequences, 1–1–1, 1–2 and 2–1. If the denomination list contains two copies of 1, these counts stay the same. The copies specify the same unlimited supply. If the input describes individual physical coins, the copies may matter and a different problem counts subsets of those coin positions. Zero is excluded from unbounded counting because arbitrarily many zero coins could be added to any solution without changing its total.
+
+### Count subsets when zeros change the answer
+
+Consider three labeled items with values $[0,0,2]$. How many subsets have sum 2 if each item can be used once? You must choose the item with value 2. Either zero can be included or left out independently, giving $2\cdot2=4$ subsets. A zero is relevant to counting even when it leaves the target sum unchanged.
+
+Let $D_i(s)$ count subsets of the first $i$ positions with sum $s$. For no items, $D_0(0)=1$ because the empty subset has sum zero, and positive sums have count zero. For the next item of value $x$, a subset of sum $s$ either omits it, contributing $D_i(s)$, or includes it, contributing $D_i(s-x)$ when $s\ge x$. These are distinct choices of positions. For $x=0$ both terms refer to the same previous count, so the new count is twice the old one.
+
+A one-row implementation visits sums from the target down to $x$. For $x>0$, the smaller sum $s-x$ still holds its value from before the item was processed. For $x=0$, both reads use the same old value and the assignment doubles it once. In the example the count at zero moves from 1 to 2 to 4, then adding the 2 copies that count to sum 2.
+
+```python
+def count_subsets(values, target):
+    counts = [1] + [0] * target
+    for value in values:
+        for subtotal in range(target, value - 1, -1):
+            counts[subtotal] += counts[subtotal - value]
+    return counts[target]
+
+assert count_subsets([0, 0, 2], 2) == 4
+assert count_subsets([1, 1], 1) == 2
+assert count_subsets([], 0) == 1
+assert count_subsets([0, 0], 1) == 0
+```
+
+This version assumes nonnegative integer values and a nonnegative target. It uses $O(T+1)$ table entries and $O(n(T+1))$ additions for target $T$ and $n$ items. Exact counts can be large, so those bounds count arithmetic operations without charging separately for the number of bits.
+
 ## Longest increasing subsequence
 
 **$O(n^2)$ DP.** `dp[i]` = length of the longest strictly increasing subsequence **ending at** $i$: $\text{dp}[i]=1+\max_{j<i,\ a_j<a_i}\text{dp}[j]$ (or 1 if no such $j$). The answer is the maximum over $i$. Correctness: the element before $a_i$ in an optimal subsequence ending at $i$ is some $a_j<a_i$ with $j<i$, and the prefix ending at $j$ must itself be optimal (otherwise replace it by a longer one).
@@ -93,6 +121,32 @@ When the input is two sequences, the state is usually a pair of prefix lengths $
 **Longest common substring** (contiguous) differs from subsequence: `dp[i][j]` is the length of the common suffix of the prefixes, $\text{dp}[i-1][j-1]+1$ if the characters match, else 0; the answer is the maximum entry. Suffix automata or suffix arrays solve it faster for long strings (Chapter 126).
 
 **Regular expression matching** with `.` and `*`, and **wildcard matching** with `?` and `*`, are two-sequence DPs over (position in text, position in pattern), whose transitions encode the semantics of `*` (zero occurrences: skip the pattern element; one or more: consume a text character and stay).
+
+### A substring ends as soon as the characters differ
+
+Find the longest common contiguous run in a pair of sequences. Let $D[i,j]$ be the length of the common suffix of the first $i$ and $j$ items. A matching pair of final items extends the suffix for $(i-1,j-1)$ by one. A mismatch gives zero because no nonempty common suffix can end in two different items. Inspect the maximum entry over the entire table. The optimum does not have to reach either sequence's final item.
+
+For abxcd and abyd, the longest common substring is ab, of length two. The common subsequence abd has length three because it can skip the mismatches. In the implementation, the current row starts at zero and the preceding row supplies every dependency. Its space usage is linear in the shorter sequence, and time is the product of the lengths.
+
+```python
+def common_substring_length(a, b):
+    if len(b) > len(a):
+        a, b = b, a
+    previous = [0] * (len(b) + 1)
+    best = 0
+    for item in a:
+        current = [0] * (len(b) + 1)
+        for j, other in enumerate(b, 1):
+            if item == other:
+                current[j] = previous[j - 1] + 1
+                best = max(best, current[j])
+        previous = current
+    return best
+
+assert common_substring_length("abxcd", "abyd") == 2
+assert common_substring_length("abc", "zabcx") == 3
+assert common_substring_length("", "abc") == 0
+```
 
 ## Grid paths
 
@@ -367,24 +421,45 @@ def word_break_brute(s, words):
 check(word_break, word_break_brute, lambda: ("".join(rng.choice("ab") for _ in range(rng.randint(0, 9))),
                                             ["".join(rng.choice("ab") for _ in range(rng.randint(1, 3))) for _ in range(3)]))
 
+def denominations(coins, amount):
+    coins = set(coins)
+    if amount < 0 or any(c <= 0 for c in coins):
+        raise ValueError("use positive denominations and a nonnegative amount")
+    return coins
+
 def coin_min(coins, A):
+    coins = denominations(coins, A)
     dp = [0] + [math.inf] * A
     for a in range(1, A + 1):
         dp[a] = 1 + min((dp[a - c] for c in coins if c <= a), default=math.inf)
     return dp[A] if dp[A] < math.inf else -1
 def coin_combinations(coins, A):
+    coins = denominations(coins, A)
     dp = [1] + [0] * A
     for c in coins:
         for a in range(c, A + 1):
             dp[a] += dp[a - c]
     return dp[A]
 def coin_sequences(coins, A):
+    coins = denominations(coins, A)
     dp = [1] + [0] * A
     for a in range(1, A + 1):
         for c in coins:
             if c <= a:
                 dp[a] += dp[a - c]
     return dp[A]
+assert coin_combinations([1, 1], 1) == 1
+assert coin_sequences([1, 1], 1) == 1
+assert coin_combinations([], 0) == coin_sequences([], 0) == 1
+assert coin_min([], 1) == -1
+for solve in (coin_min, coin_combinations, coin_sequences):
+    try:
+        solve([0, 1], 1)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("zero is not a denomination")
+
 def coin_brute(coins, A):
     multisets = [c for r in range(A + 1) for c in itertools.combinations_with_replacement(sorted(coins), r) if sum(c) == A]
     sequences = sum(len(set(itertools.permutations(m))) for m in multisets)

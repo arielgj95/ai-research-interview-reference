@@ -1,6 +1,8 @@
 # Generative modelling and variational autoencoders
 
-A generative model represents a probability distribution over data, $p_\theta(x)$, in a form that allows sampling new data, evaluating probabilities, or both. Language models, image generators, speech synthesizers, and molecule designers are generative models, and they differ mainly in how they represent the distribution and how they are trained. This chapter first maps the families (autoregressive models, variational autoencoders, GANs, normalizing flows, diffusion and flow-matching models) by what they can and cannot do, then develops the variational autoencoder in full: the evidence lower bound, amortized inference and its gaps, the reparameterization trick, decoder likelihoods, posterior collapse, the rate-distortion view, hierarchical and conditional VAEs, and the discrete VQ-VAE. GANs and flows are in Chapter 23, diffusion and flow matching in Chapter 24.
+Suppose we want a model that can draw new pictures of simple shapes. One way to describe the pictures is to first choose things we cannot observe directly in the finished image, such as a center, a size, and an orientation. Then draw an image using those choices. A **latent variable** plays the role of one of those unobserved choices. A variational autoencoder uses this construction even when the latent coordinates have no names humans can assign to them.
+
+Drawing a picture from known latent values is one operation. Given a real picture, figuring out which latent values are plausible is another. Training needs to connect the two. The central calculation is a bound that can be evaluated using an approximate distribution over the latent values.
 
 ## What "generative model" means
 
@@ -61,27 +63,30 @@ The integral is intractable for a neural decoder, and so is the posterior $p_\th
 
 ### The evidence lower bound
 
-Introduce an approximate posterior $q_\phi(z\mid x)$, the encoder. For any $q$,
-
+Fix an observed $x$ with finite positive marginal likelihood $p_\theta(x)$. The exact posterior $p_\theta(z\mid x)$ describes plausible latent values for this observation. Let $q=q_\phi(z\mid x)$ be a distribution we can sample from and evaluate, such as a Gaussian whose mean and variance come from the encoder. Define
 $$
-\log p_\theta(x)=\log\int q_\phi(z\mid x)\frac{p_\theta(x,z)}{q_\phi(z\mid x)}dz\ge\mathbb{E}_{q_\phi(z\mid x)}\Big[\log\frac{p_\theta(x,z)}{q_\phi(z\mid x)}\Big]=:\mathrm{ELBO}(x),
+\mathcal L(x)=\mathbb E_{z\sim q}\bigl[\log p_\theta(x,z)-\log q(z\mid x)\bigr].
 $$
+Assume these expectations are well defined. For a finite bound we need $q$ to put no mass on impossible latents under the true posterior. When $q$ gives positive mass where the posterior gives none, the bound is $-\infty$ under the usual extended-value convention.
 
-by Jensen's inequality for the concave logarithm. The gap is exactly a KL divergence (as in EM, Chapter 10):
-
+To see why $\mathcal L$ is a lower bound, use the product rule $p_\theta(x,z)=p_\theta(x)p_\theta(z\mid x)$. The first factor is constant in $z$, so
 $$
-\log p_\theta(x)=\mathrm{ELBO}(x)+D_{\mathrm{KL}}\big(q_\phi(z\mid x)\Vert p_\theta(z\mid x)\big).
+\mathcal L(x)
+=\log p_\theta(x)-
+\mathbb E_q\!\left[\log \frac{q(z\mid x)}{p_\theta(z\mid x)}\right]
+=\log p_\theta(x)-D_{\mathrm{KL}}\bigl(q\Vert p_\theta(\cdot\mid x)\bigr).
 $$
+The divergence is nonnegative. One way to see the sign is to apply concavity of the logarithm to the ratio of posterior density to $q$ on the support of $q$. Its expectation is the posterior mass on that support, at most one. The expected logarithm is therefore at most $\log1=0$. The bound is exact if $q$ equals the posterior. It is called the **evidence lower bound**, or ELBO, because the marginal likelihood of the observation is also called its evidence.
 
-*Derivation.* Write $p_\theta(x,z)=p_\theta(z\mid x)p_\theta(x)$ inside the ELBO: $\mathbb{E}_q[\log p_\theta(x)+\log p_\theta(z\mid x)-\log q(z\mid x)]=\log p_\theta(x)-D_{\mathrm{KL}}(q\Vert p_\theta(z\mid x))$. $\square$
-
-Maximizing the ELBO over $\phi$ therefore pushes $q$ toward the true posterior, and maximizing over $\theta$ raises a lower bound on the likelihood. Splitting $p_\theta(x,z)=p_\theta(x\mid z)p(z)$ gives the familiar form
-
+There is a second way to split the joint density. Write $p_\theta(x,z)=p_\theta(x\mid z)p(z)$ and separate the logarithms. This gives
 $$
-\mathrm{ELBO}(x)=\underbrace{\mathbb{E}_{q_\phi(z\mid x)}\big[\log p_\theta(x\mid z)\big]}_{\text{reconstruction}}-\underbrace{D_{\mathrm{KL}}\big(q_\phi(z\mid x)\Vert p(z)\big)}_{\text{regularization}}.
+\mathcal L(x)
+=\underbrace{\mathbb E_q[\log p_\theta(x\mid z)]}_{\text{reconstruction term}}
+-\underbrace{D_{\mathrm{KL}}(q\Vert p(z))}_{\text{prior term}}.
 $$
+The reconstruction term rewards latent samples that help the decoder assign probability to the observed $x$. The prior term charges for using a distribution that differs from the one we will sample at generation time. The two terms can pull in different directions. The objective lets the decoder and encoder trade reconstruction fidelity against use of the latent variable.
 
-The first term rewards latents from which $x$ can be reconstructed; the second keeps each posterior close to the prior, so that the region of latent space used by data matches the region the prior samples from.
+**Example.** Give the two latent values 0 and 1 equal prior probabilities. Suppose the observed outcome $x=1$ has likelihood $1/4$ at $z=0$ and $3/4$ at $z=1$. The evidence is $(1/2)(1/4)+(1/2)(3/4)=1/2$. The posterior probabilities are $1/4$ and $3/4$ because the two joint probabilities are $1/8$ and $3/8$. Take $q$ to put all its mass on $z=1$. The ELBO is $\log(3/8)$, since $q(1)=1$ and the joint at that point is $3/8$. The gap to $\log(1/2)$ is $\log(4/3)$, exactly the divergence of that point mass from the posterior. The omitted latent value contributes to the evidence even though it contributes nothing to this ELBO.
 
 ### Amortized inference and its two gaps
 
@@ -115,7 +120,7 @@ Each term is zero exactly when $\mu_j=0$ and $\sigma_j=1$: the posterior equals 
 
 ### The decoder likelihood determines the loss
 
-The reconstruction term is the decoder's log-likelihood, and its form follows from the assumed observation model. A Gaussian decoder with fixed variance, $p_\theta(x\mid z)=\mathcal{N}(x;\mu_\theta(z),\sigma^2I)$, gives $-\log p=\frac{1}{2\sigma^2}\Vert x-\mu_\theta(z)\Vert^2+\frac D2\log(2\pi\sigma^2)$: mean squared error weighted by $1/(2\sigma^2)$. The weight matters. Using plain MSE with an implicit $\sigma^2=\frac12$ against a KL term in nats fixes a particular balance between reconstruction and regularization; a learned or tuned $\sigma$ changes the trade-off, and "the VAE loss is MSE plus KL" hides that choice. A Bernoulli decoder for binary (or $[0,1]$-valued) pixels gives binary cross-entropy, computed from logits for stability. A categorical decoder over 256 intensity levels gives softmax cross-entropy per pixel and is a proper discrete likelihood. A learned decoder variance, per pixel or per image, lets the model calibrate its own reconstruction uncertainty but needs a lower bound on $\sigma$ to avoid degenerate solutions on data with zero-variance regions.
+The reconstruction term is the decoder's log-likelihood, and its form follows from the assumed observation model. A Gaussian decoder with fixed variance, $p_\theta(x\mid z)=\mathcal{N}(x;\mu_\theta(z),\sigma^2I)$, gives $-\log p=\frac{1}{2\sigma^2}\Vert x-\mu_\theta(z)\Vert^2+\frac D2\log(2\pi\sigma^2)$: mean squared error weighted by $1/(2\sigma^2)$. The weight matters. Using plain MSE with an implicit $\sigma^2=\frac12$ against a KL term in nats fixes a particular balance between reconstruction and regularization; a learned or tuned $\sigma$ changes the trade-off, and "the VAE loss is MSE plus KL" hides that choice. A Bernoulli decoder for binary pixels gives binary cross-entropy, computed from logits for stability. Fractional targets in $[0,1]$ can be used as soft labels or as an expected loss under stochastic binarization. The resulting calculation is not a continuous density for the original pixel value. A categorical decoder over 256 intensity levels gives softmax cross-entropy per pixel and is a proper discrete likelihood. A learned decoder variance, per pixel or per image, lets the model calibrate its own reconstruction uncertainty but needs a lower bound on $\sigma$ to avoid degenerate solutions on data with zero-variance regions.
 
 The reductions must match. The ELBO is a sum over pixels of the reconstruction log-likelihood plus a sum over latent dimensions of the KL. Averaging the reconstruction over pixels while summing the KL silently multiplies the KL weight by the number of pixels, often 784 or more, which drives the model toward posterior collapse.
 
@@ -197,7 +202,17 @@ To differentiate $\mathbb E_{z\sim\mathcal N(\mu,1)}[f(z)]$ with respect to $\mu
 
 ### A weighted loss is a choice of decoder noise
 
-With a Gaussian decoder of fixed variance $\sigma^2$ over $D$ output dimensions, the negative log-likelihood is $\frac{1}{2\sigma^2}\Vert x-\mu(z)\Vert^2+\frac D2\log(2\pi\sigma^2)$. Training on "mean-squared error plus $\beta$ times KL" is therefore, up to an additive constant and an overall factor, the ELBO of a Gaussian decoder with $\sigma^2=\beta/2$. A small $\beta$ corresponds to an assumption of very little pixel noise, which forces sharp reconstructions and permits large KL; a large $\beta$ assumes noisy pixels, so the decoder explains detail as noise and samples look blurry. Learning $\sigma^2$ instead of fixing it gives the maximum-likelihood value $\sigma^2=\mathrm{MSE}$ per dimension, which removes an arbitrary hyperparameter but can drive $\sigma$ toward zero on data the model fits closely. Blurriness of VAE samples is thus partly a consequence of the Gaussian likelihood and its variance, not only of the latent bottleneck.
+Let $D$ be the number of real-valued coordinates reconstructed for one example. A Gaussian decoder with a fixed variance $\sigma^2$ per coordinate has negative log-likelihood
+$$
+\frac{\|x-\mu(z)\|_2^2}{2\sigma^2}+\frac D2\log(2\pi\sigma^2).
+$$
+For fixed $\sigma^2$, multiply the negative ELBO by $2\sigma^2$ and drop the additive constant. The objective becomes $\|x-\mu(z)\|_2^2+2\sigma^2\mathrm{KL}$, with the reconstruction term averaged over latent draws. A sum of squared errors plus $\beta\mathrm{KL}$ therefore corresponds to $\sigma^2=\beta/2$. If the code uses the mean over the $D$ outputs instead, multiply that code’s loss by $D$ before matching coefficients, which gives $\sigma^2=D\beta/2$.
+
+**Practice.** An implementation averages squared error across 784 pixels and adds $0.01$ times the per-example KL. You switch to summing squared error. What KL coefficient preserves the objective up to an overall factor?
+
+**Solution.** Multiply both terms by 784. The new coefficient is $7.84$. Using $0.01$ with the summed error would reduce the relative KL penalty by 784. Keep the batch reduction the same in both runs.
+
+If $\sigma^2$ is learned, the logarithmic term is part of the objective. For fixed reconstruction errors, write $R$ for their expected squared sum and differentiate with respect to $s=\sigma^2$: the derivative is $-R/(2s^2)+D/(2s)$. It vanishes at $s=R/D$, the mean squared error per coordinate. If $R=0$, the likelihood rewards taking $s$ toward zero, which motivates constraining the variance in a flexible decoder.
 
 ### Importance weighting tightens the bound
 
@@ -207,11 +222,15 @@ $$
 \mathcal L_K=\mathbb E\Big[\log\frac1K\sum_{k=1}^K\frac{p(x,z_k)}{q(z_k\mid x)}\Big],
 $$
 
-equals the ELBO for $K=1$, increases monotonically with $K$, and converges to $\log p(x)$ as $K\to\infty$ when the weights have finite variance (Burda, Grosse and Salakhutdinov, 2016). The reason is Jensen's inequality applied to an average whose variance shrinks with $K$. On the linear-Gaussian example with a deliberately poor $q=\mathcal N(0,1)$, the executable check estimates $\mathcal L_1$, $\mathcal L_{10}$ and $\mathcal L_{100}$ and confirms that they increase toward the exact log evidence. Two caveats matter in practice. Using $\mathcal L_K$ for training can weaken the encoder's gradient signal as $K$ grows, because the bound becomes less sensitive to $q$. And the gap $\log p(x)-\mathcal L_K$ for large $K$ depends on how heavy-tailed the weights are, which is why IWAE estimates with a few thousand samples are reported as likelihood estimates rather than exact values.
+equals the ELBO for $K=1$. If $q$ covers the support of the joint density at the observed $x$, each importance weight $w_i=p_\theta(x,z_i)/q_\phi(z_i\mid x)$ has expectation $p_\theta(x)$. Jensen’s inequality then bounds the expected log of their mean by $\log p_\theta(x)$.
+
+For monotonicity, first draw $K+1$ weights and form the $K+1$ averages obtained by leaving out one weight at a time. Their mean is the full average because every weight appears in exactly $K$ of the leave-one-out sums. By concavity of the logarithm, the log of the full average is at least the average of the logs of those smaller averages. Taking expectations gives $\mathcal L_{K+1}\ge\mathcal L_K$, since each smaller average has the law of an average of $K$ independent draws. For convergence of the expected log, one simple sufficient condition is that the weights are bounded above and bounded away from zero. The sample average then converges to the evidence by the law of large numbers, and its log is bounded, so the expectations also converge. With weights arbitrarily close to zero, convergence of their sample averages alone does not justify moving the limit through the expected log. [Importance Weighted Autoencoders](https://arxiv.org/abs/1509.00519).
+
+The lab estimates the three bounds for a linear-Gaussian example. A finite Monte Carlo estimate can fluctuate even when its expectation is monotone. Larger $K$ can also weaken the encoder’s gradient signal during training, so smaller bias in the bound and easier optimization are separate goals.
 
 ### Measuring posterior collapse and codebook use
 
-Posterior collapse is visible directly in two statistics. The KL term per latent dimension shows which dimensions carry information: a dimension with KL near zero for all inputs has collapsed to the prior. The *active-unit* count measures the same through the encoder means: a unit is active if $`\mathrm{Var}_x(\mathbb E_q[z_i\mid x])`$ exceeds a small threshold such as $0.01$. A model with 64 latent dimensions may use only a handful.
+Posterior collapse is visible directly in two statistics. The KL term per latent dimension shows which dimensions carry information: a dimension with KL near zero for all inputs has collapsed to the prior. The *active-unit* count measures the same through the encoder means: a unit is active if $`\mathrm{Var}_x(\mathbb E_q[z_i\mid x])`$ exceeds a small threshold such as $0.01$. This statistic measures variation in posterior means. It can miss information carried by the posterior scale. For example, two input classes can both have posterior mean zero while one has standard deviation $0.2$ and the other has standard deviation $2$. The variance of the means is zero, yet the magnitude of a draw from the latent carries some class information.
 
 For VQ-VAE, the analogue is codebook usage. If code $k$ is selected with frequency $\pi_k$, the usage perplexity $\exp(-\sum_k\pi_k\log\pi_k)$ is the effective number of codes. A codebook of 512 entries with perplexity 40 is mostly unused, which wastes capacity and limits reconstruction quality. Dead codes arise because codebook vectors far from any encoder output are never selected and never updated. Remedies include initializing codes from encoder outputs (k-means), resetting dead codes to recent encoder outputs, exponential-moving-average codebook updates, lower-dimensional or normalized code lookups, and replacing the learned codebook by fixed scalar quantization (FSQ), which avoids the collapse mechanism entirely.
 

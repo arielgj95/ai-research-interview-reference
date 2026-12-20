@@ -1,10 +1,10 @@
 # Google DeepMind-style system-design mocks
 
-The company-specific tracks (Chapters 134 to 138) change emphasis, not fundamentals: the same grammar of requirements, estimates, architecture, deep dives and failure handling applies, but the likely problems and the depth expected in particular infrastructure differ. Interview formats change and vary by role; Chapter 103 summarises what the companies publicly report, and the mocks should be read as practice problems in a company's typical domain, not as leaked or official questions.
+Imagine a team has enough accelerators to try several ideas, but only enough time to run one experiment carefully. The useful design identifies what result could change the decision, what it would cost to obtain it, and how someone else would reproduce it.
 
-The Google DeepMind-style track concentrates on frontier training, research infrastructure, multimodal and scientific systems and evaluation under scientific uncertainty. Its mocks expect quantitative reasoning about parallelism, memory and communication, and they reward precise statements of what an experiment can and cannot show.
+These are handbook practice cases about training, research compute, evaluation and simulation. The hiring team can describe the steps for a particular role. [Google DeepMind careers and interview process](https://deepmind.google/careers/)
 
-| Mock | Prompt | Read first |
+| Mock | Prompt | Related chapters |
 |---|---|---|
 | 1 | Training platform for a 1-trillion-parameter model | Chapters 41, 42, 90, 98 |
 | 2 | Frontier multimodal foundation-model training platform | Chapters 26, 93 |
@@ -35,7 +35,11 @@ The Google DeepMind track contains six core mocks:
 
 ## Mock 1: Design a Training Platform for a 1-Trillion-Parameter Frontier Model
 
-Assume: “Design the infrastructure to train a 1-trillion-parameter Transformer using tens of thousands of accelerators. The system must achieve high utilization, survive frequent hardware failures, support experiments on parallelism strategies, and produce reproducible checkpoints.” The first thing to say is: “At this scale, I would design around compute, memory, topology, and failure probability before choosing implementation details. A 1T model is too large for ordinary data parallelism, so we need multidimensional model parallelism plus sharded optimizer state, and the physical accelerator topology must influence the logical parallelism topology.” That establishes the right frame. For BF16 parameters alone: $1T\times2~\mathrm{bytes} = 2\mathrm{TB}$. With Adam-like training state, a useful rough persistent-state estimate is 16-18 bytes/parameter. So: $M_{\mathrm{persistent}} \approx 16-18\mathrm{TB}$. And this excludes: activations, temporary buffers, communication workspaces. Therefore there is no universe in which this model lives on one machine or simple replicated DDP. The architecture becomes:
+Design a training platform for a dense Transformer with one trillion parameters and tens of thousands of accelerators. It needs to survive hardware failures, support trials of different parallel layouts and resume from a reproducible checkpoint.
+
+Start by computing what must be stored. In BF16, each parameter takes two bytes. The weights alone occupy $10^{12}\cdot2=2$ decimal TB. One common Adam setup stores BF16 weights and gradients at two bytes each, an FP32 master weight at four bytes and two FP32 moment estimates at four bytes each. That totals 16 bytes per parameter, or 16 TB. With four-byte gradients it becomes 18 TB. These estimates leave out activations, temporary buffers and communication workspaces. Different precision and sharding choices also change which tensors stay live together. Write down the per-device peak before deciding that a layout fits.
+
+Ordinary replicated data parallelism would put a full copy of those weights and training state on every worker. Instead, partition model layers or weight matrices across groups of devices, then choose which training state to shard across replicas. Use measured communication paths to pick group boundaries. A layout that keeps frequent transfers within a fast fabric can outperform another layout that uses the same number of accelerators. The following design separates input delivery, device coordination and checkpoint storage.
 
 ```text
                          Training controller
@@ -1889,6 +1893,21 @@ Only ambiguous examples reach stage 4. This can reduce human workload dramatical
 **Power before compute.** The mock asks for a power calculation for a 2-point difference without doing it. At a success rate near 0.7, a two-sided 5% test with 80% power needs about 8,200 items per checkpoint if the comparisons are unpaired. Paired on the same items with 15% discordant outcomes, it needs about 2,900. A suite of a few hundred items cannot rank checkpoints that differ by two points, whatever the evaluation fleet costs. Sequential testing saves items only with a stopping rule designed for repeated looks. In the laboratory, testing at the 5% level after each of ten batches with no true difference declares a difference 18.9% of the time. Group-sequential boundaries or mixture sequential tests keep the error at 5% (Chapter 96, "Sequential tests that remain valid under continuous monitoring"). Chapter 95 shows how to split a fixed budget between items, samples per item and seeds.
 
 **Rubric: what fails the bar.** A candidate fails who ranks checkpoints on differences smaller than the suite resolves, peeks without a sequential design, reuses the selection set for the reported number, or lets benchmark contamination go unmeasured. A candidate passes who plans sample sizes from the decision's resolution, uses paired and clustered statistics, keeps a hidden release set, and allocates human evaluation adaptively.
+
+### Spend the evaluation budget on screening and confirmation
+
+A lab receives 120 candidate checkpoints. A screening suite of 200 examples can run on every checkpoint. The full suite uses 2,000 other examples per checkpoint, and all evaluations together can cost at most 60,000 model responses. For simplicity, count one response per example and assume the two suites have the same unit cost.
+
+Screening all 120 costs $120\cdot200=24000$ responses. The full suite can use the remaining $60000-24000=36000$ responses, enough for $36000/2000=18$ checkpoints. If the lab must include two reference checkpoints on the full suite, that leaves 16 places for candidates. Screening everyone on the full suite would have cost $120\cdot2000=240000$ responses before generating any comparisons with references.
+
+Write down how the screening results choose those 16 places before running the full suite. If diversity across research directions matters, reserve places by a declared grouping rule. Once the full suite itself is used to pick a winner among many checkpoints, a separate confirmation set can assess that selected winner without using the same examples twice. Budget it separately if that is part of the release decision. Reuse the same prompts across models when collecting paired evidence, and keep the prompt, grader and model versions with the results.
+
+```python
+screen_cost = 120 * 200
+full_slots = (60_000 - screen_cost) // 2000
+assert screen_cost == 24_000
+assert full_slots == 18 and full_slots - 2 == 16
+```
 
 ## Mock 6: Design a Scientific-ML Platform Coupling Neural Models With Expensive Simulators
 

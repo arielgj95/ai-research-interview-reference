@@ -1,6 +1,6 @@
 # SQL and data engineering for machine-learning interviews
 
-A model can pass every numerical test in Chapters 18 and 60 and still fail in production because the training table describes information that was unavailable when predictions were made. This chapter connects relational reasoning to experimental units, point-in-time features, transactions and streaming. Work the queries against the small database below before optimizing them. State the grain of each intermediate table: one row per impression, user, assignment, feature version or transaction. Most surprisingly good offline results are worth inspecting at that level first.
+You want one training row for every prediction a system made last week. The events table has several rows per user, some outcomes are still missing, and a feature was corrected after the prediction. A join can run successfully and still give you the wrong training set. Start by saying what one output row represents, which inputs can match it, and which versions were visible at prediction time.
 
 ## Relational contracts, joins and missing values
 
@@ -23,7 +23,7 @@ For large monetary totals use an exact decimal type with a specified scale, or i
 
 ## Three-valued logic, and why `NOT IN` returns nothing
 
-SQL comparisons with `NULL` evaluate to a third truth value, UNKNOWN, and the connectives follow Kleene's strong three-valued logic: `AND` is the minimum and `OR` the maximum under the order FALSE < UNKNOWN < TRUE, and `NOT` swaps TRUE and FALSE and leaves UNKNOWN fixed. Two rules turn this into query behaviour. A `WHERE`, `ON` or `HAVING` clause keeps a row only when its predicate is TRUE, so UNKNOWN behaves like FALSE for filtering; a `CHECK` constraint rejects a row only when the predicate is FALSE, so UNKNOWN passes. The asymmetry is deliberate and is the source of most `NULL` bugs.
+SQL comparisons with `NULL` evaluate to a third truth value, UNKNOWN, and the connectives follow Kleene's strong three-valued logic: `AND` is the minimum and `OR` the maximum under the order FALSE < UNKNOWN < TRUE, and `NOT` swaps TRUE and FALSE and leaves UNKNOWN fixed. Two rules turn this into query behaviour. `WHERE` and `HAVING` keep a row or group only when the predicate is TRUE. A join predicate in `ON` considers a pair of rows a match only when it evaluates to TRUE. An outer join can still retain an unmatched row, filling unavailable columns with nulls. A `CHECK` constraint rejects a row only when its predicate evaluates to FALSE, so UNKNOWN passes. The asymmetry is deliberate and is the source of most `NULL` bugs.
 
 **The `NOT IN` proof.** `x NOT IN (v_1, ..., v_k)` is defined as `x <> v_1 AND ... AND x <> v_k`. If some $v_j$ is `NULL`, the conjunct `x <> NULL` is UNKNOWN, so the conjunction is at most UNKNOWN for every $x$: it is FALSE when $x$ equals some non-null $v_i$ and UNKNOWN otherwise, never TRUE. A `WHERE id NOT IN (subquery)` therefore returns no rows as soon as the subquery yields one `NULL`, whatever the other values are. `NOT EXISTS` with an equality predicate tests existence of a matching row, which is TRUE or FALSE, and gives the intended anti-join. **Aggregates.** `COUNT(*)` counts rows, `COUNT(x)` counts non-null values, and `SUM`, `AVG`, `MIN` and `MAX` ignore nulls, so `AVG(x)` divides by `COUNT(x)`, not by the number of rows; an average over a column with missing values is an average over the observed subpopulation, which is the denominator question of the previous section in another form. `GROUP BY` and `DISTINCT` treat all nulls as one group although `NULL = NULL` is UNKNOWN; the standard defines grouping by "not distinct", which `IS NOT DISTINCT FROM` exposes as a predicate.
 
@@ -51,6 +51,10 @@ print("COUNT(*), COUNT(x), AVG(x), SUM(x)/COUNT(*):", tv_db.execute("SELECT COUN
 ```
 
 SQLite reproduces the Kleene tables (for example, TRUE `AND` UNKNOWN is UNKNOWN and FALSE `AND` UNKNOWN is FALSE). With a banned list `(2, NULL)`, `NOT IN` returned no users and `NOT EXISTS` returned users 1 and 3. On the values `(1, 3, NULL)`, `COUNT(*)` is 3, `COUNT(x)` is 2, `AVG(x)` is 2.0, and the sum divided by all rows is 1.33.
+
+### Practice with a missing value in an outer join
+
+A left table contains customer 7. A right table has a row for customer 7 with an unknown purchase amount. Join on matching customer ID and amount greater than zero. The amount comparison evaluates to UNKNOWN, so the two rows do not match. A left outer join still returns customer 7 with null values for the right-side columns. Now join on customer ID and move the amount comparison to WHERE. The join finds the row, but WHERE removes it because the comparison does not evaluate to TRUE. Customer 7 disappears from the result. Place the predicate in ON if the requirement is to retain customers without a qualifying purchase.
 
 ## Aggregation, windows and cohort denominators
 
@@ -154,6 +158,69 @@ SELECT prediction_id, value FROM candidates WHERE rn = 1;
 
 Labels need a related contract. For a seven-day purchase target, only examples whose seven-day observation window has closed can be labelled negative. A late-arrival allowance may be needed after that closure. Fit imputers, normalization, feature selection and vocabularies on the training period only; preserve their versions with the model. Randomly splitting overlapping user histories can leak identities or duplicate documents even if the as-of join is correct. Use the entity and temporal separation appropriate to the deployment question, and test for exact and near duplicates across partitions.
 
+### A late correction withdraws an earlier feature
+
+**Interview prompt.** For one user, an older event at time 7 has feature value 4. An event at time 8 first reports value 9, which becomes available at time 9. A correction available at time 12 withdraws the event-time-8 value. Return one row for each prediction made at times 10 and 12. The product uses the most recent **remaining** event. How do you keep the withdrawn value from returning?
+
+At time 10, value 9 is the newest visible choice. At time 12, the withdrawal is also visible. It removes the event at time 8, so the prediction falls back to value 4. Filtering withdrawals out before choosing a revision would give value 9 again because its earlier revision would be left in the table.
+
+This example stores a distinct event for each pair of user and event time. Every revision of that event keeps the same event time, and the highest available revision number wins. A withdrawal is a revision whose `withdrawn` flag is set. A live revision may have a missing feature value. We keep the event time in the result so the caller can distinguish a selected event with a missing value from the absence of an eligible event.
+
+First join only rows whose event and availability times are on or before the prediction. Then use `ROW_NUMBER()` with a separate partition for every prediction and event time. Rank by revision number within that partition. Remove withdrawn events after picking the winning revision, then rank the remaining events from newest to oldest within each prediction. A final left join keeps predictions with no remaining event. The window ordering determines which row wins. The final ordering controls the rows returned to the caller. [SQLite window function reference](https://www.sqlite.org/windowfunctions.html)
+
+```python
+import sqlite3
+
+with sqlite3.connect(":memory:") as database:
+    database.executescript("""
+      CREATE TABLE predictions (
+        prediction_id INTEGER PRIMARY KEY, user_id INTEGER, cutoff INTEGER
+      );
+      CREATE TABLE revisions (
+        user_id INTEGER, event_time INTEGER, available_time INTEGER,
+        revision INTEGER, withdrawn INTEGER, value INTEGER,
+        PRIMARY KEY (user_id, event_time, revision)
+      );
+      INSERT INTO predictions VALUES
+        (1, 1, 10), (2, 1, 12), (3, 2, 12), (4, 3, 12);
+      INSERT INTO revisions VALUES
+        (1, 7, 7, 1, 0, 4), (1, 8, 9, 1, 0, 9),
+        (1, 8, 12, 2, 1, NULL), (1, 13, 12, 1, 0, 100),
+        (3, 8, 12, 1, 0, NULL);
+    """)
+    result = database.execute("""
+      WITH ranked_revisions AS (
+        SELECT p.prediction_id, r.event_time, r.withdrawn, r.value,
+               ROW_NUMBER() OVER (
+                 PARTITION BY p.prediction_id, r.event_time
+                 ORDER BY r.revision DESC
+               ) AS revision_rank
+        FROM predictions AS p
+        JOIN revisions AS r ON r.user_id = p.user_id
+          AND r.event_time <= p.cutoff AND r.available_time <= p.cutoff
+      ),
+      ranked_events AS (
+        SELECT prediction_id, event_time, value,
+               ROW_NUMBER() OVER (
+                 PARTITION BY prediction_id ORDER BY event_time DESC
+               ) AS event_rank
+        FROM ranked_revisions
+        WHERE revision_rank = 1 AND withdrawn = 0
+      )
+      SELECT p.prediction_id, e.event_time, e.value
+      FROM predictions AS p
+      LEFT JOIN ranked_events AS e
+        ON e.prediction_id = p.prediction_id AND e.event_rank = 1
+      ORDER BY p.prediction_id
+    """).fetchall()
+
+assert result == [(1, 8, 9), (2, 7, 4), (3, None, None), (4, 8, None)]
+```
+
+The time-13 row tests a value that was already available but describes a future event, so it remains ineligible at time 12. The last two result rows distinguish a missing event from a live event with a missing value. If your interviewer's schema instead treats withdrawal as a command to clear the entire current feature, ask whether returning no value takes precedence over falling back. That answer changes the query.
+
+This exercise uses the kind of window-function follow-up that appears in candidate reports. [Data engineering interview account](https://www.glassdoor.com/Interview/1-Recursion-2-window-function-3-difference-between-rank-and-row-number-4-sql-with-lead-and-lag-function-QTN_7463531.htm)
+
 ## Query plans, indexes and memory
 
 A nested-loop join of two unindexed tables with $n$ and $m$ rows can perform $nm$ comparisons. A hash join has expected linear input work under a suitable hash distribution but needs memory for its build side; a skewed key can dominate the output or spill. A sort-merge join pays for ordering unless usable sorted inputs already exist. These are algorithmic models, not promises that an optimizer selects a particular plan. Inspect estimated versus actual row counts with an execution plan on representative data.
@@ -253,6 +320,12 @@ For a single inventory count, combine the check and decrement in one conditional
 Retries create a second problem: a client can time out after a successful commit. Use an idempotency key with a unique constraint, store the request's canonical payload and committed result, and perform both the deduplication record and the effect in the same transaction. A duplicate key with a different payload is a conflict, not a harmless retry. Return the original committed result, rather than a new balance observed later. This gives one durable effect per key within that database boundary. An external payment or message is outside the boundary unless a suitable protocol couples it. A transactional outbox records the intended external event with the business change; its relay may deliver more than once, so consumers must deduplicate or make their effect idempotent too.
 
 The laboratory's balance update is intentionally local and single-process. It tests duplicate effects, conflicting payloads and rollback on an injected failure. It does not establish distributed exactly-once delivery, isolation-level behavior or performance under contention.
+
+### Practice with a retry after a successful commit
+
+A client submits operation r17. The database commits both the balance change and a record for r17, but the response is lost. If retrying r17 adds the amount a second time, the transaction was atomic on each attempt and the API still violated its contract. Store a unique request identifier with the committed result in the same transaction as the balance change. A repeated request with the same identifier and payload reads that result. If the payload differs, report a conflict. The uniqueness constraint must also cover concurrent attempts for the same identifier.
+
+If a serialization failure occurs before commit, start a new transaction and redo the reads as well as the writes. A previous read can be stale in the new snapshot. For a test with an external notification, commit an outbox record with the balance change, crash before dispatch, and verify that dispatch resumes. The external receiver must deduplicate repeated delivery of the outbox event if it promises one business effect. [PostgreSQL, Transaction Isolation](https://www.postgresql.org/docs/current/transaction-iso.html).
 
 ## Streams, watermarks and data contracts
 

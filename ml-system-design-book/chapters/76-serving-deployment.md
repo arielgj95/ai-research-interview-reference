@@ -1,8 +1,8 @@
 # Serving, inference architecture, and deployment
 
-Serving is where a model meets its constraints. A model that scores well offline is worthless if it cannot answer within the latency budget at peak traffic, if a single slow dependency makes it fail, if a new version cannot be rolled out without risk and rolled back within minutes, or if its cost per prediction exceeds the value it creates. Serving questions in interviews therefore test systems judgment more than modelling: where computation should happen, how requests are batched and routed, how capacity scales with traffic, what happens when things fail, and how new models are released.
+An inference request arrives while a new model is rolling out. One replica is warm, another is still loading weights, and a third is serving requests with the previous version. The load balancer must decide where new requests can go. The service must also decide what to do with requests already in progress.
 
-This chapter covers the serving modes (batch, online, streaming, on-device) and how to choose among them; the anatomy of a model server and its performance levers (batching, hardware, compilation, quantization); scaling with replication, load balancing, autoscaling and sharding; caching; resilience patterns specific to inference; the release process from registry to rollback, including shadow, canary, blue–green and experiments; multi-model and multi-tenant serving; cascades and routing; validation and observability; performance testing; and the particular shapes of recommendation, fraud and robotics serving. Language-model serving, whose economics are dominated by key–value memory and autoregressive decoding, is introduced here and developed in Chapter 89; Chapter 44 derives its performance model. Theory paragraphs, each checked by a laboratory where a simulation can test the claim, derive the headroom an autoscaler needs from the ramp rate and provisioning delay, the sequential test that makes continuous canary monitoring valid, the exposure of a bad release as a function of canary size and of monitoring and rollback delays, the expand–migrate–contract protocol that keeps releases reversible, and the isolation that fair queueing gives tenants of a shared server.
+The design starts with what the caller needs and when. A nightly prediction job can wait for a batch. An interactive request needs a deadline, an admission policy and a compatible fallback. We'll follow those choices from the request queue to the model and through a release.
 
 ## Serving modes
 
@@ -157,6 +157,29 @@ for f in [1.0, 0.25, 0.05, 0.01]:
 **Rollback** must be fast and practised. If the previous bundle is still loaded or quickly loadable and traffic routing is configuration, rollback takes seconds. Rollback is harder when the new model wrote state that the old one cannot read (new feature formats, new embedding spaces in caches), which is why releases keep backward compatibility and why caches are keyed by version. **Regional rollouts** release to one region at a time, which limits the blast radius of a bad release and provides a natural comparison.
 
 **Rollback-safe changes to state: expand, migrate, contract.** A release is reversible only if the previous version can still read everything the new version wrote. The standard protocol enforces this as an invariant across three releases. **Expand**: add the new field, table, feature version or embedding namespace alongside the old one, and make readers tolerate both; writers keep writing the old form. **Migrate**: switch writers to write both forms (or the new form with a translation), backfill historical state, and move readers to the new form behind a flag; at every point both versions of the code can run against the stored state. **Contract**: only after the old version can no longer be rolled back to (its bundle retired, its caches expired), stop writing and then delete the old form. Each step is independently reversible, and the step that destroys information comes last. For model systems the "state" includes feature definitions, embedding indexes, cache entries keyed by model version, online-learned parameters, and the decision logs that the next training run will read, so a model release that changes any of them follows the same sequence.
+
+### Roll back without mixing model, features and cache
+
+Consider a ranker release that replaces weights W1 with W2 and changes the feature transformation from F1 to F2. Both transformations produce vectors of length 32. A shape check therefore cannot catch an accidental combination of W1 and F2. The release also caches feature vectors. A cache keyed only by user ID can return an F2 vector to a W1 request immediately after rollback.
+
+Publish a bundle containing the weights, feature version and cache namespace. A request reads the active bundle once and keeps using it until completion. A rollback changes the bundle for newly admitted requests. A request already admitted under W2 either finishes with W2 and F2 or is explicitly cancelled under the service's policy. Keep the old bundle warm until you have tested rollback under load. Otherwise a working pointer flip can still cause timeouts while replicas reload the old weights.
+
+```python
+bundles = {"old": ("W1", "F1"), "new": ("W2", "F2")}
+vectors = {("F1", "shopper"): (1, 2), ("F2", "shopper"): (2, 1)}
+
+def ranker_inputs(frozen_bundle, shopper):
+    weights, feature_version = bundles[frozen_bundle]
+    return weights, vectors[(feature_version, shopper)]
+
+active = "new"
+in_flight = active
+active = "old"  # Rollback changes the next admission.
+assert ranker_inputs(in_flight, "shopper") == ("W2", (2, 1))
+assert ranker_inputs(active, "shopper") == ("W1", (1, 2))
+```
+
+In production, the namespace also needs any context required for a safe cache hit, including tenant and applicable feature freshness. Log bundle IDs with the request so you can explain a mixed-version result if one occurs.
 
 ## Multi-model and multi-tenant serving
 
@@ -515,19 +538,9 @@ $$
 
 The fleet must satisfy both compute and memory constraints.
 
-**Example LLM Capacity Calculation.** Suppose peak: $\mathrm{QPS}=20$. Average prompt: 4000 tokens. Average output: 500 tokens. Input token rate:
+**Capacity for a mixed inference workload.** At 20 requests per second, an average prompt length of 4,000 and average answer length of 500 imply 80,000 prompt tokens and 10,000 output tokens per second. A replica measured on prefill alone sustains 10,000 prompt tokens per second at the first-token target. A replica measured on decode alone sustains 1,500 output tokens per second at the streaming target.
 
-$$
-20\times4000 = 80K\text{ input tokens/s}
-$$
-
-Output token rate:
-
-$$
-20\times500 = 10K\text{ output tokens/s}
-$$
-
-If one model replica sustains 10K input tokens/s at target TTFT and 1500 output tokens/s at target TPOT, you need at least: 8 replicas for prefill capacity and $\frac{10K}{1500} \approx6.7$ for decode. So prefill suggests at least 8 replicas before headroom. Then check KV-cache memory and failure tolerance. This is much better than planning by 20 QPS alone.
+With separate pools, these measurements suggest at least eight prefill replicas and seven decode replicas before headroom and cache transfer. With a colocated pool, eight replicas is a lower bound, because even a fleet devoted entirely to prefill would require eight. It is not necessarily sufficient. For example, if the two kinds of work cannot overlap at all and the measured rates hold during time sharing, they use $80{,}000/10{,}000+10{,}000/1{,}500\approx14.67$ replica-seconds per second. That calls for at least 15 colocated replicas under this model. Real batching and overlap can change the rates, so load-test the combined mix and check both latency targets. Also size KV memory for the active length distribution and check the effect of losing a replica or a region.
 
 **Observability During Deployment.** When canarying a new model, compare not only output quality but resource profile. Perhaps new model uses 30% more KV cache. Or has longer generated outputs. Or changes batch efficiency. A small architecture change can alter fleet capacity dramatically. Serving capacity must be revalidated for every meaningful model change.
 
@@ -575,6 +588,12 @@ This distinction is foundational.
 
 > **Part orientation.** These chapters show how the common primitives combine into high-scale product systems. The recurring pattern is a decision cascade under feedback: retrieve broadly, rank precisely, enforce constraints, log exposures and outcomes, and measure the policy rather than only the model.
 
+### What happens when a generation request is canceled?
+
+A user disconnects after the first token of a response. The streaming connection can close immediately, but the worker may already have this sequence in a device batch. Mark the request canceled and prevent it from being scheduled in later iterations. Keep its private cache pages pinned until any device work that reads them has finished. Once that operation completes, release their references and return pages whose reference counts reached zero to the allocator. Shared prefix pages still in use by another request remain allocated. Treat a repeated cancellation as a no-op on an already canceled request.
+
+To test the design, submit two requests that share a cached prefix. Cancel one while a decode iteration is in flight. The other should continue with the same logits as a run without cancellation. Confirm that the canceled sequence’s private pages become reusable after the device operation and that its shared prefix remains valid until the surviving request releases it. Track time from cancellation to reclaimed memory separately from time to first token and inter-token latency. Unreleased pages cause capacity loss even if canceled requests disappear from the frontend metrics.
+
 ## Fundamentals and follow-up
 
 ### Deployment and canaries
@@ -591,6 +610,6 @@ This distinction is foundational.
 
 ## Further reading
 
-Daniel Crankshaw et al., "Clipper: a low-latency online prediction serving system" (NSDI 2017), and Christopher Olston et al., "TensorFlow-Serving" (2017), describe general model-serving architectures. Woosuk Kwon et al., "Efficient memory management for large language model serving with PagedAttention" (SOSP 2023), introduces paged KV memory, and Gyeong-In Yu et al., "Orca" (OSDI 2022), iteration-level scheduling. Ying Sheng et al., "S-LoRA: serving thousands of concurrent LoRA adapters" (2023), covers adapter serving. Ron Kohavi, Diane Tang and Ya Xu, *Trustworthy Online Controlled Experiments* (Cambridge, 2020), covers experiments and canary analysis; Olivier Chapelle et al., "Large-scale validation and analysis of interleaved search evaluation" (TOIS 2012), covers interleaving. Betsy Beyer et al., *Site Reliability Engineering* (2016), covers release engineering and load shedding. Chapter 44 derives the inference performance model, Chapter 45 compression, and Chapter 89 the language-model serving platform. For the theory added in this edition: Abraham Wald, *Sequential Analysis* (1947); Ramesh Johari et al., "Always valid inference" ([arXiv:1512.04922](https://arxiv.org/abs/1512.04922)); M. Shreedhar and George Varghese, "Efficient fair queuing using deficit round robin" (SIGCOMM 1995, IEEE/ACM Transactions on Networking 1996); and Ruiqi Lai et al., "TokenScale" ([arXiv:2512.03416](https://arxiv.org/abs/2512.03416)). The arXiv items were read at the level of their abstracts; Wald and Shreedhar–Varghese are cited from knowledge.
+Daniel Crankshaw et al., "Clipper: a low-latency online prediction serving system" (NSDI 2017), and Christopher Olston et al., "TensorFlow-Serving" (2017), describe general model-serving architectures. Woosuk Kwon et al., "Efficient memory management for large language model serving with PagedAttention" (SOSP 2023), introduces paged KV memory, and Gyeong-In Yu et al., "Orca" (OSDI 2022), iteration-level scheduling. Ying Sheng et al., "S-LoRA: serving thousands of concurrent LoRA adapters" (2023), covers adapter serving. Ron Kohavi, Diane Tang and Ya Xu, *Trustworthy Online Controlled Experiments* (Cambridge, 2020), covers experiments and canary analysis; Olivier Chapelle et al., "Large-scale validation and analysis of interleaved search evaluation" (TOIS 2012), covers interleaving. Betsy Beyer et al., *Site Reliability Engineering* (2016), covers release engineering and load shedding. Chapter 44 derives the inference performance model, Chapter 45 compression, and Chapter 89 the language-model serving platform. For the theory added in this edition: Abraham Wald, *Sequential Analysis* (1947); Ramesh Johari et al., "Always valid inference" ([arXiv:1512.04922](https://arxiv.org/abs/1512.04922)); M. Shreedhar and George Varghese, "Efficient fair queuing using deficit round robin" (SIGCOMM 1995, IEEE/ACM Transactions on Networking 1996); and Ruiqi Lai et al., "TokenScale" ([arXiv:2512.03416](https://arxiv.org/abs/2512.03416)).
 
 **Primary course material (Appendix E).** [D01: Machine Learning Systems, Volume I: Introduction to Machine Learning Systems](source:D01); [D06: Production ML engineering: technical debt and readiness](source:D06); [D11: Large-model inference and serving systems](source:D11).

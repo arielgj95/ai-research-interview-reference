@@ -1,8 +1,8 @@
 # Object-oriented programming, design patterns, and object-oriented design
 
-Many coding interviews are not about a clever algorithm but about organizing code: "design a parking lot", "implement an in-memory key-value store, then add transactions", "build a rate limiter that supports several policies", "model a file system with directories and size queries". Amazon is known for object-oriented design questions in its coding rounds, frontier laboratories report practical multi-part problems in which each part extends the last (Chapter 103), and every company's rubric includes code quality. These interviews test whether the candidate can turn a vague specification into a small set of classes with clear responsibilities and invariants, choose data structures that make the operations efficient, and keep the design open to the extension that the interviewer will inevitably ask for next.
+A rate limiter should give each client its own budget. A reservation object should prevent releasing the same room twice. Both designs benefit from naming the part of the program that owns the state and the rules it must enforce whenever the state changes.
 
-This chapter covers object-oriented programming in Python from its purpose (protecting invariants) through the language mechanisms (classes, methods, inheritance, protocols, the data model, dataclasses, properties), the principles that guide design (composition over inheritance, dependency injection, the SOLID principles applied without ceremony), the design patterns that recur in interview-sized problems (strategy, factory, adapter, facade, decorator, proxy, observer, command, state, chain of responsibility, iterator, builder, template method, repository, and why singleton is usually a mistake), and a procedure for object-oriented design interviews, followed by complete case studies with tests.
+Start with an operation and a promise the caller can observe. Then decide which object can enforce that promise, what state it needs, and how the design responds to a retry, an error, or a new policy.
 
 ## Why objects: invariants and responsibilities
 
@@ -213,6 +213,10 @@ except ValueError as e:
 print("pattern examples pass")
 ```
 
+### Practice with an observer that unsubscribes during a callback
+
+Publish an event to listeners A and B. Listener A removes B during its callback. Decide whether B still receives this event. A snapshot of the listener list at the start of delivery means it does, while a freshly checked membership rule can skip B. Either policy can work if the caller knows which delivery semantics it gets. Iterating directly over a list while removing from it can accidentally skip a later listener even when it should still receive the event. Test removal of the current listener and removal of the next one. Decide whether a failing callback stops delivery, or whether the dispatcher records the failure and continues. For an event that changes application state, also specify which side effects are safe to retry.
+
 ## A procedure for object-oriented design interviews
 
 **Clarify scope and use cases.** "Design a parking lot" could mean one floor or many, cars only or several vehicle types, payment or not, reservations or not. Ask for the core use cases and list them: park a vehicle, remove a vehicle, find available spots, compute the fee. Agree on what is out of scope.
@@ -409,8 +413,13 @@ class SlidingLog:
 class RateLimiter:
     def __init__(self, policy_factory, clock):
         self._factory, self._clock, self._per_client = policy_factory, clock, {}
+        self._last_seen = None
+
     def allow(self, client):
         now = self._clock()
+        if self._last_seen is not None and now < self._last_seen:
+            raise ValueError("the clock moved backward")
+        self._last_seen = now
         if client not in self._per_client:
             self._per_client[client] = self._factory(now)
         return self._per_client[client].allow(now)
@@ -424,6 +433,32 @@ rl2 = RateLimiter(lambda now: SlidingLog(limit=2, window=10, now=now), clock=lam
 t[0] = 0; assert rl2.allow("v") and rl2.allow("v") and not rl2.allow("v")
 t[0] = 10; assert rl2.allow("v")                                         # oldest entries expired
 ```
+
+### Test client isolation with an injected clock
+
+Give each client a token bucket with capacity two and a refill rate of one token per second. A token is permission to make one request. At time zero, client A can make two requests and uses both tokens. A third request from A fails. A request from B at that same time succeeds because B has its own bucket. At time one, A has regained one token and B has returned to its capacity of two.
+
+The wrapper accepts a clock function so the test can advance time explicitly. Require that readings stay the same or increase between calls. If the clock goes backward, reject the reading before giving it to a policy. Otherwise the bucket can subtract tokens or the sliding log can count events against the wrong interval. Use a monotonic clock for measuring elapsed time in a running process.
+
+```python
+clock_reading = [0]
+limiter = RateLimiter(lambda now: TokenBucket(1, 2, now), lambda: clock_reading[0])
+assert [limiter.allow("A") for _ in range(3)] == [True, True, False]
+assert limiter.allow("B")
+clock_reading[0] = 1
+assert limiter.allow("A")
+clock_reading[0] = 0
+try:
+    limiter.allow("B")
+except ValueError:
+    pass
+else:
+    raise AssertionError("a backward clock reading was accepted")
+clock_reading[0] = 1
+assert [limiter.allow("B") for _ in range(3)] == [True, True, False]
+```
+
+This test follows the public method throughout. It catches a bug in the wrapper even if tests of the individual policy classes pass. For a concurrent implementation, protect the lookup and mutation of the per-client state together.
 
 ## Case study: a file system with size queries
 

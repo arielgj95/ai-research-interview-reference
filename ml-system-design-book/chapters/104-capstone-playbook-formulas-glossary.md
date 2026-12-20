@@ -1,6 +1,8 @@
 # Capstone, playbook, formula sheet, and glossary
 
-This chapter closes the system design part. It begins with the capstone of the original handbook, a deliberately ambiguous 60-minute interview that mixes search, recommendation, advertising, a conversational agent and transactions, worked as the candidate would deliver it. It then condenses the method of the preceding chapters into a playbook for the interview itself: the procedure by phase, checklists by domain, the traps interviewers set and the answers to "why not X?" questions, how to respond to follow-ups, and how seniority changes what is expected. A formula sheet collects the estimates used throughout, with a laboratory that checks every number, and a glossary defines the terms of Chapters 68–103.
+A shopper uses a search assistant to compare products and then asks it to buy one. Searching and purchasing place different demands on the system. Search can sometimes tolerate a slightly old candidate list. A purchase needs the current price, stock and user approval before the order is committed.
+
+The capstone follows that request through the system. Use the playbook and formulas to check the decisions you make along the way. When an interviewer changes a requirement, recompute the measurements affected by that change and explain what they mean.
 
 ## The capstone: a global shopping and discovery assistant
 
@@ -115,19 +117,41 @@ At mid level: a correct, complete design with sensible components, some trade-of
 
 Review this playbook and the formula sheet, not new material. Prepare a clean workspace (a whiteboard tool you know, a quiet room, a tested camera and microphone). In the interview, take a few seconds to think before answering, write down requirements and estimates where the interviewer can see them, and manage time aloud ("I have about 15 minutes left; I'd like to cover evaluation and failures").
 
+### Read a formula through one request
+
+Suppose a discovery service admits $\lambda=400$ requests per second and admitted requests spend on average $W=0.12$ seconds between entry and departure. If the system is stable and the measurements use the same boundary, Little's law gives $L=\lambda W=48$ requests in the system on average. The two measurements can include waiting as long as both start at the same admission point. If a separate frontend counts 500 offered requests per second because 100 are rejected before admission, using 500 with the admitted-request duration would combine two populations. A parallel calculation for frontend admission decisions would need their own duration.
+
+The average of 48 cannot size a strict concurrency limit on its own. Inspect the distribution and the effects of bursty arrivals, timeouts and retries. In an interview, state what each term measures before putting numbers into the formula. When the scope changes, recompute each term at that boundary.
+
+### Size the ranker from the work that reaches it
+
+At peak, the assistant admits 4,000 requests per second. Half enter product search, and a response cache serves 30% of those searches without running the ranker. Each remaining search scores 200 offers. Begin with the flow of requests. Search receives $4000\cdot0.5=2000$ requests per second. The ranker receives $2000(1-0.30)=1400$ requests per second. Multiplying by the shortlist length gives $1400\cdot200=280000$ offer scores per second.
+
+A load test shows that one ranker replica sustains 20,000 scores per second with the required request mix. The team plans to use at most 70% of that rate, or 14,000 scores per second. Dividing the required work by that rate gives 20 replicas. If the cache is cold, all 2,000 searches reach the ranker. The required work grows to 400,000 scores per second and the result is $\lceil400000/14000\rceil=29$ replicas.
+
+To justify the request deadline, test the cold and warm paths with traffic arriving on its normal schedule, and include time spent waiting for batches as well as running them. An interview follow-up can ask which responses may safely use a smaller shortlist while the cache warms.
+
+```python
+from math import ceil
+
+safe_scores_per_replica = 20_000 * 7 // 10
+assert ceil(1_400 * 200 / safe_scores_per_replica) == 20
+assert ceil(2_000 * 200 / safe_scores_per_replica) == 29
+```
+
 ## Formula sheet
 
-**Traffic and concurrency.** Average requests per second $=\text{daily requests}/86{,}400$; peak is typically two to five times the average. Little's law: concurrency $L=\lambda W$ (arrival rate times time in system); servers needed $\approx\lambda W/(\text{concurrency per server}\times\text{target utilization})$. Fan-out tail: with $n$ parallel calls each slow with probability $p$, $P(\text{request slow})=1-(1-p)^n\approx np$ for small $np$.
+**Traffic and concurrency.** Divide a day's request count by 86,400 seconds to obtain its average requests per second. Estimate peak traffic over the time window that matters for the service, using measured traces or a stated scenario. A daily average does not determine the peak. With stable admitted traffic, $L=\lambda W$ relates mean in-system population $L$, admitted rate $\lambda$ and mean time in system $W$. Its accounting argument is that the integral of in-system population over time counts the total residence time of the requests. Dividing by the length of the window gives the admitted rate times the mean residence time when the start and end boundary contributions are negligible. To estimate instance count, divide mean concurrency by the usable concurrency per instance, then check peak arrivals and tail latency separately.
 
-**Storage and bandwidth.** Bytes $=$ items $\times$ bytes per item $\times$ replication; an embedding of dimension $d$ in 32-bit floats is $4d$ bytes ($d=256$: 1 KB). Read bandwidth $=$ requests per second $\times$ bytes per request.
+**Storage and bandwidth.** Multiply item count by bytes per item and by the replication factor to estimate payload storage. A $d$-dimensional float32 embedding uses $4d$ bytes, so 256 entries take 1,024 bytes, or 1 KiB. A read rate of $r$ requests per second at $b$ bytes per request transfers $rb$ bytes per second before retries, headers and replication traffic. If a batch shares work across requests, measure which bytes each request actually adds.
 
-**Availability.** Serial dependencies multiply availabilities: $A=\prod_i A_i$; redundant replicas with independent failures give $A=1-\prod_i(1-A_i)$. Downtime per year: 99.9% is about 8.8 hours, 99.99% about 53 minutes.
+**Availability.** When every dependency must be available, the service is available when all of them are up. The product $\prod_i A_i$ applies if their up states are independent, or if the factors are written as the conditional probabilities in the chain rule. If one live replica suffices and replica outages are independent, availability is $1-\prod_i(1-A_i)$, since service fails only when every replica is down. Shared power, network, software and control-plane failures can undermine both calculations. To convert a target availability $A$ to a time-based annual downtime budget, multiply $(1-A)$ by $365\cdot24$ hours. At 99.9% that gives 8.76 hours, and at 99.99% it gives 0.876 hours, about 53 minutes. A request-count SLO uses a different denominator.
 
-**Model memory.** Parameters $\times$ bytes per parameter (2 for bfloat16, 1 for 8-bit); mixed-precision Adam training needs about 16 bytes per parameter for weights, gradients and optimizer states (2 + 2 + 4 + 4 + 4 for bf16 weights and gradients, fp32 master weights and two moments) before activations.
+**Model memory.** Weight payload is the parameter count times the bytes stored per parameter. BF16 uses two bytes per value, and an 8-bit encoding uses one byte before scales and other metadata. In one mixed-precision Adam setup, BF16 weights and gradients take two bytes each. The FP32 master weights and two FP32 moment estimates take four bytes each. That is 16 bytes per parameter before activations, staging buffers or workspace. Per-device memory depends on which state is sharded and which copies coexist.
 
-**KV cache.** Per token: $2\times L\times n_{\text{kv}}\times d_{\text{head}}\times\text{bytes}$ (keys and values, all layers); per sequence multiply by the context length. For $L=80$, $n_{\text{kv}}=8$, $d_{\text{head}}=128$, bfloat16: 327,680 bytes, about 0.33 MB per token, 1.3 GB for a 4,096-token sequence.
+**KV cache.** Let $L$ be the number of layers, $h$ the number of key/value heads per layer, $d$ the width of one head, and $b$ the bytes per stored element. Keys and values each require $Lhd$ elements for one token, so the token footprint is $2Lhdb$ bytes. For 80 layers, eight heads, width 128 and two bytes per value, that gives 327,680 bytes per token. For 4,096 cached positions the payload is about 1.34 decimal GB, before page padding and allocator metadata. Compute the per-device count from how the heads and layers are placed.
 
-**Training compute.** Dense transformer training: about $6ND$ floating-point operations for $N$ parameters and $D$ tokens; inference about $2N$ per generated token. Training time $=6ND/(\text{GPUs}\times\text{peak FLOP/s}\times\text{MFU})$.
+**Training compute.** For dense weight multiplications, count a multiply-add as two operations. With $N$ parameters that take part in these multiplications, a forward pass costs roughly $2N$ operations per token. Backpropagating to inputs and weights costs roughly another $4N$, giving $6ND$ for training on $D$ token presentations. This approximation omits attention mixing and other work, which can matter for long sequences. To estimate elapsed compute time, divide by the number of accelerators times sustained FLOP/s per accelerator. For example, 128 devices each rated at 300 TFLOP/s and achieving 40% of peak give $128\cdot300\cdot0.4=15{,}360$ TFLOP/s under balanced load. Add time spent outside the measured training work if that rate excludes it.
 
 **Compute-optimal scaling.** Hoffmann et al. (2022) reported roughly 20 tokens per parameter at the compute-optimal point from two of their three estimation methods; their third, parametric fit $L=E+AN^{-\alpha}+BD^{-\beta}$ gives about 100 tokens per parameter at $10^{24}$ FLOPs, and a replication (Besiroglu et al., 2024) disputes that fit (Chapter 90 and ML Chapter 12). Treat 20 as a rough convention, not a constant. Inference-heavy deployments train smaller models on many more tokens: minimizing training plus lifetime inference compute moves the optimum to hundreds or thousands of tokens per parameter (Chapter 90).
 
@@ -135,7 +159,7 @@ Review this playbook and the formula sheet, not new material. Prepare a clean wo
 
 **Classification decisions.** Choose the threshold that minimizes expected cost: act if $p\cdot c_{\text{FN}}>(1-p)\cdot c_{\text{FP}}$, that is $p>c_{\text{FP}}/(c_{\text{FP}}+c_{\text{FN}})$. Precision $=\text{TP}/(\text{TP}+\text{FP})$, recall $=\text{TP}/(\text{TP}+\text{FN})$. Prior-shift correction in Chapter 102.
 
-**Ranking.** $\text{DCG@}k=\sum_{i=1}^k (2^{\text{rel}_i}-1)/\log_2(i+1)$, $\text{NDCG}=\text{DCG}/\text{IDCG}$; recall at $k$; mean reciprocal rank $=\frac1{|Q|}\sum_q 1/\text{rank}_q$. Cascade recall is the product of stage recalls.
+**Ranking.** $\text{DCG@}k=\sum_{i=1}^k (2^{\text{rel}_i}-1)/\log_2(i+1)$, $\text{NDCG}=\text{DCG}/\text{IDCG}$; recall at $k$; mean reciprocal rank $=\frac1{|Q|}\sum_q 1/\text{rank}_q$. For a fixed relevant item, cascade survival is the product of the probabilities at successive stages when each probability is conditional on reaching that stage. A product of marginal stage recalls measured on different inputs does not have that interpretation.
 
 **Experiments.** Sample size per arm for a difference in means: $n\approx2(z_{1-\alpha/2}+z_{1-\beta})^2\sigma^2/\delta^2$, about $16\sigma^2/\delta^2$ for $\alpha=0.05$ and 80% power; for a proportion $p$ and an absolute effect $\delta$, $\sigma^2=p(1-p)$. Sample-ratio mismatch test: a chi-squared test on the counts.
 

@@ -1,8 +1,8 @@
 # Arrays, hashing, two pointers, sliding windows, and prefix sums
 
-Arrays and strings are the input of most coding problems, and five techniques solve a large share of them: **hashing** (remember what has been seen, so that a search becomes a lookup), **two pointers** (move two indices monotonically through a sorted or structured sequence), **sliding windows** (maintain a contiguous range and its aggregate while the ends move forward), **prefix sums** (precompute cumulative aggregates so that any range aggregate is a difference), and **in-place index tricks** (use the array itself as storage, by swapping elements into their "home" positions or by marking signs). Each technique replaces a quadratic brute force with a linear algorithm by removing a specific kind of repeated work, and the art is to recognize which repeated work is present.
+A range-update problem might ask you to add a value to a long stretch of an array. Doing that element by element is easy to understand, but nearby updates can repeat a great deal of work. Recording where each update begins and ends gives you a different representation of the same changes.
 
-This chapter develops each technique from its invariant, proves its complexity, and applies it to the canonical problems with tested implementations, traced by hand where the mechanics are easy to get wrong. Kadane's algorithm and its variants, difference arrays for range updates, two-dimensional prefix sums, the majority-vote algorithm, cyclic placement for missing numbers, array rotation and matrix traversals complete the chapter. Binary search, sorting and intervals are in Chapter 113; stacks and deques over arrays (monotonic structures) in Chapter 112; heaps for top-$k$ in Chapter 115.
+Look for the information each problem needs you to retain. A dictionary keeps counts or positions. Two pointers mark a changing range. A prefix sum records what has happened up to each position. The worked examples show how those choices turn into an algorithm and why they work.
 
 ## Arrays as a data structure
 
@@ -63,7 +63,11 @@ for right in range(n):
     best = max(best, right - left + 1)
 ```
 
-Invariant after the `while` loop: the window `[left, right]` is valid, and it is the longest valid window ending at `right`. The second part holds because, by monotonicity, if a window starting before `left` and ending at `right` were valid, then the window that was shrunk past would have been valid too, and shrinking would have stopped earlier. Complexity is $O(n)$ by the argument of Chapter 108: `left` only moves forward.
+The reasoning has two parts. During the shrinking loop, test each candidate start in increasing order and discard it only if the resulting window is invalid. If deleting items cannot spoil an already valid window, the first valid start gives the longest valid window among the starts still under consideration. Why can starts discarded on earlier iterations stay discarded? For an at-most condition of this kind, extending an invalid window cannot make it valid: if the extension were valid, its shorter subwindow would be valid too. Thus an earlier rejection still applies to the larger right endpoint. The invariant is that after shrinking, the current start is the earliest valid one, provided there is a valid window. A practical implementation also needs a contract for an empty window when no nonempty window works. The running time is linear when every addition, removal and check takes constant time, because each element enters the window once and leaves at most once.
+
+For example, find the longest run with sum at most 5 in $[2,4,1,1]$. After reading 2 the sum is 2. Adding 4 makes 6, so remove the initial 2 and keep the window containing only 4. Adding the first 1 gives a valid sum of 5 and length two. Adding the second 1 makes 6 again, so remove 4 and keep the last two entries. There is no longer valid window: its earlier start was already too large before the right endpoint advanced, and all values added were nonnegative.
+
+That proof explains the failure on signed data. For $[5,-4]$ with a limit of 2, the sum of the first window is 5, so the shrinking loop discards its start. The next value would have brought the sum down to 1 if that start had been retained. An invalid window can become valid when extended, invalidating the exact step of the proof that allows starts to be forgotten.
 
 *Longest substring without repeating characters.* The window is valid if all its characters are distinct. Maintain the set of characters in the window; when `s[right]` is already present, remove characters from the left until it is not. An optimized version stores the last index of each character and jumps `left` directly to one past the previous occurrence of `s[right]`, provided that occurrence is inside the window (`left = max(left, last[ch] + 1)`; the `max` prevents moving `left` backwards when the previous occurrence is already outside the window, a classic bug). A trace on `"abba"` makes the `max` necessary:
 
@@ -94,6 +98,28 @@ where $N$ denotes the number of subarrays with the stated number of distinct val
 
 **When windows fail.** With negative numbers, a sum condition is not monotone (adding an element can decrease the sum), so the sliding window is invalid for "longest subarray with sum at most $k$" or "subarray sum equals $k$" over arbitrary integers; prefix sums with hashing or with a monotonic deque are needed. Saying this when asked to apply a window to signed data is a strong signal; the original edition highlighted the question "can the values be negative?" for this reason.
 
+### Jump directly over the previous occurrence
+
+To find the longest substring with no repeated character, store the last position where each character appeared. When reading a character again, set the left boundary to the larger of its current value and one past the previous occurrence. Taking the maximum matters. In abba the second b moves the left boundary to position 2. At the final a, its previous occurrence is position 0, already outside the window. Moving the boundary back to 1 would put both b characters into the window. The longest valid length is 2.
+
+```python
+def longest_distinct_jump(text):
+    last_seen = {}
+    left = 0
+    best = 0
+    for right, char in enumerate(text):
+        left = max(left, last_seen.get(char, -1) + 1)
+        last_seen[char] = right
+        best = max(best, right - left + 1)
+    return best
+
+assert longest_distinct_jump("") == 0
+assert longest_distinct_jump("abba") == 2
+assert longest_distinct_jump("dvdf") == 3
+```
+
+After each update, the current window is the longest distinct suffix of the prefix seen so far. Extending an earlier boundary would include the new character twice or preserve an earlier duplicate. The loop reads the text once and updates a dictionary of at most one position per distinct character.
+
 ## Prefix sums
 
 Define $P_0=0$ and $P_{i+1}=P_i+a_i$, so $P_j=\sum_{t<j}a_t$ is the sum of the first $j$ elements. Then the sum of the subarray $a_l,\dots,a_r$ is
@@ -123,6 +149,29 @@ $$
 by inclusion–exclusion (the top-left block is counted twice and subtracted once). The sum of the submatrix with rows $r_1..r_2$ and columns $c_1..c_2$ is $S_{r_2+1,c_2+1}-S_{r_1,c_2+1}-S_{r_2+1,c_1}+S_{r_1,c_1}$. Counting submatrices with sum $k$ reduces to the one-dimensional problem by fixing a pair of rows and treating column sums between them as an array: $O(m^2n)$.
 
 **Difference arrays: range updates.** The inverse operation of the prefix sum is the difference. To add $x$ to every element in $[l,r]$ for many updates and read the final array once, record `diff[l] += x` and `diff[r + 1] -= x`, then take the prefix sum of `diff`. Each update is $O(1)$, the final reconstruction $O(n)$. Applications: "car pooling" (passengers board and alight at positions; check capacity), "corporate flight bookings", counting how many intervals cover each point (the sweep-line idea of Chapter 113), and in two dimensions, adding to rectangles with four corner updates.
+
+### Add to a range that reaches the final position
+
+Start with five zeroes. The first update adds 3 to indices 1 through 4, including both ends. The second subtracts 2 from indices 0 through 1. Recording each update at every affected index would require four additions for the first update and two for the second.
+
+Instead allocate a difference array with six entries. For an update of value $v$ on the inclusive range $[l,r]$, put $+v$ at $l$ and $-v$ at $r+1$. The running sum turns the addition on at the first included index and turns it off immediately after the final one. The extra entry at index 5 lets the same rule work when the update reaches the last real element. Here the difference array is $[-2,3,2,0,0,-3]$. Scanning entries 0 through 4 gives running sums $[-2,1,3,3,3]$. The last difference entry belongs to the boundary beyond the result.
+
+```python
+from itertools import accumulate
+
+def range_additions(size, updates):
+    changes = [0] * (size + 1)
+    for left, right, value in updates:
+        changes[left] += value
+        changes[right + 1] -= value
+    return list(accumulate(changes))[:-1]
+
+assert range_additions(5, [(1, 4, 3), (0, 1, -2)]) == [-2, 1, 3, 3, 3]
+assert range_additions(1, [(0, 0, 9)]) == [9]
+assert range_additions(0, []) == []
+```
+
+With $u$ updates and $n$ output positions, this takes $O(u+n)$ time and $O(n)$ storage. The calculation assumes the bounds have already been checked and that values are needed after all updates. If the interviewer wants a point query after every update, you also need a way to maintain and query the running sum as the differences change.
 
 ## Kadane's algorithm and its family
 
@@ -1209,6 +1258,26 @@ print(f"sqrt by bisection: sqrt(2) error {abs(sqrt_bisect(2.0) - math.sqrt(2)):.
 ```
 
 The tests compare every function with a brute-force version on 300 random inputs (200 for the shipping problem, whose brute force enumerates all splits); all pass.
+
+### Practice with anagrams
+
+Two strings are anagrams when every character occurs equally often in both. Comparing sets loses multiplicity. For example, `"aab"` and `"abb"` have the same set of characters and the same length, but the first has two occurrences of `a` and the second has one. A frequency map preserves that information. With a fixed alphabet, use an array of counts. With arbitrary Unicode code points, use a map and decide up front whether case, punctuation, or Unicode normalization belongs to the problem definition.
+
+```python
+from collections import Counter
+
+
+def are_anagrams(left, right):
+    return len(left) == len(right) and Counter(left) == Counter(right)
+
+
+assert are_anagrams("silent", "listen")
+assert not are_anagrams("aab", "abb")
+assert are_anagrams("", "")
+assert not are_anagrams("", "a")
+```
+
+With a hash table, the two frequency maps take expected linear time and space proportional to the number of distinct characters. If the task defines anagrams after normalization, normalize both strings before applying the length and count checks.
 
 ## Fundamentals and follow-up
 

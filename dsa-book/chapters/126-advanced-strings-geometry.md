@@ -1,8 +1,8 @@
 # Advanced string algorithms and computational geometry
 
-This chapter collects two families of algorithms that are asked less often than the core patterns but decide hard rounds when they are: linear-time string structures beyond the prefix function, and computational geometry. They share a theme. In both, a naive algorithm re-examines the same information repeatedly (the same characters, the same pairs of points), and the efficient algorithm preprocesses the structure once so that later questions are answered from it: the palindromic radii of all centres at once, all suffixes of a string in sorted order, all patterns in one automaton, the convex hull of a point set before measuring its diameter.
+A search service may need to find several words in one piece of text. A geometry routine may need to decide whether two touching segments intersect. Both problems reward a precise definition of what counts as a match, especially when several answers share a boundary.
 
-The string half builds on Chapter 122 (tries, the prefix function and KMP, the Z-function, rolling hashes) and covers Manacher's algorithm, the Aho–Corasick automaton for many patterns and its use in counting DPs, suffix arrays with longest-common-prefix arrays and their applications, suffix automata, and the minimal rotation of a string. The geometry half develops vectors and the cross product as the single primitive behind orientation tests, then segment intersection, polygon area and point location, convex hulls, the diameter by rotating calipers, the closest pair of points, sweep-line algorithms, and the problem of exactness: when floating point gives wrong answers and how integer and rational arithmetic avoid them.
+We will start from small cases and keep track of the evidence each algorithm reuses. For text, that can be a prefix already matched. For geometry, it can be an ordering or a sign that lets us rule out an entire group of points.
 
 ## Manacher's algorithm
 
@@ -17,6 +17,14 @@ To find all occurrences of $k$ patterns of total length $m$ in a text of length 
 Build a trie of the patterns. For each trie node $v$ (a string), define its **failure link** as the node for the longest proper suffix of $v$'s string that is also a trie node, exactly as the prefix function defines the longest border, but across all patterns at once. Failure links are computed by BFS: the failure link of a child $v\cdot c$ is found by following failure links from $v$ until a node with a child $c$ is found (or the root). Each node also gets an **output link**, the nearest node along its failure chain that ends a pattern, so that all patterns ending at a text position are reported by following output links. Matching walks the automaton character by character: on a missing transition, follow failure links. Precomputing the full transition function $\delta(v,c)$ for every node and character turns the walk into one table lookup per character; it costs $O(m|\Sigma|)$ memory.
 
 **Counting with the automaton.** The automaton's states are exactly the information needed to know which patterns can still complete. "Count the strings of length $L$ over $\Sigma$ that contain none of the forbidden patterns" is a DP over (length, automaton state), excluding states whose output chain contains a pattern end: $O(L\cdot m\cdot|\Sigma|)$, and with matrix exponentiation over the state graph $O(m^3\log L)$. With a single pattern, the automaton is the KMP automaton of Chapter 120's string DPs. This is the standard approach to "number of passwords avoiding banned words" and DNA problems with forbidden motifs.
+
+### Report every pattern that ends at the same character
+
+Search the text ushers for the patterns he, she and hers. Number character positions from zero. When you reach the e at position 3, the text ending there contains she starting at 1. Its final two characters are also he starting at 2. A search that reports only the longest pattern at each position misses the shorter occurrence.
+
+The Aho–Corasick automaton builds a prefix tree of the patterns. Its state records the longest suffix of the text scanned so far that is also a prefix in the tree. A failure link from a state leads to the longest shorter suffix that is a tree prefix. The state for she has a failure link to he. Both nodes mark complete words, so reaching she reports both pattern IDs. For a pattern of length $L$ ending at position $i$, its start is $i-L+1$. The search also reports hers at position 2 when it reaches the final s.
+
+The same fallback rule helps continue the search. If there is no r extension from she, follow its link to he and take he → her. Continue matching without starting the entire text scan over. Keep the output list for each state separate from its outgoing transitions, since reaching one state can finish several patterns.
 
 ## Suffix arrays
 
@@ -73,6 +81,10 @@ Given $n$ points, find the pair with the smallest distance. Brute force is $O(n^
 ## Sweep lines
 
 A **sweep line** moves across the plane and processes events (segment endpoints, rectangle edges, circle tops) in order, maintaining the set of objects that intersect the line in a structure ordered along it. Chapter 113 used one-dimensional sweeps for interval overlap and Chapter 115 combined a sweep with a heap for the skyline. Two-dimensional instances follow the same pattern. **Area of a union of rectangles**: sweep a vertical line over $x$-coordinates; maintain the covered length of the line with a segment tree over compressed $y$-coordinates that stores, per node, a cover count and the covered length (Chapter 124); between consecutive events, add covered length times the $x$-gap. $O(n\log n)$. **Detecting whether any two of $n$ segments intersect** (the Shamos–Hoey algorithm) keeps the segments crossing the sweep line in a balanced tree ordered by their $y$ at the current $x$; only neighbours in that order can intersect first, so each insertion or deletion checks $O(1)$ new neighbour pairs. Reporting all $k$ intersections (Bentley–Ottmann) costs $O((n+k)\log n)$.
+
+### Practice with a hull made of points on a line
+
+The distinct input points are $(0,0)$, $(1,1)$ and $(2,2)$, with $(1,1)$ appearing twice in the raw input. The hull as a convex set is the segment from $(0,0)$ to $(2,2)$. If the task asks only for extreme vertices, return the two endpoints. If it asks for every distinct boundary input point, include $(1,1)$ once. All orientation tests on these points evaluate to zero. A monotone-chain variant that retains collinear points needs to avoid reporting the same interior point in both scans of this degenerate hull. Also test a single unique point and the empty set under the stated return convention.
 
 ## Exactness and degenerate cases
 
@@ -373,6 +385,10 @@ class AhoCorasick:
             v = self.delta[v][ch]
             for idx in self.out[v]: res.append((i - len(patterns[idx]) + 1, idx))
         return sorted(res)
+
+suffix_patterns = ["he", "she", "hers"]
+suffix_automaton = AhoCorasick(suffix_patterns, "ehrsu")
+assert suffix_automaton.find_all("ushers", suffix_patterns) == [(1, 1), (2, 0), (2, 2)]
 
 def count_avoiding(patterns, alpha, L):
     ac = AhoCorasick(patterns, alpha); bad = [bool(o) for o in ac.out]

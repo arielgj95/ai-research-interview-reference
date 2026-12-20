@@ -1,12 +1,8 @@
 # Fraud, abuse, trust and safety, and content moderation
 
-Fraud detection, abuse prevention and content moderation share a structure that sets them apart from recommendation: the positive class is rare, costly and adversarial. Fraud is a fraction of a percent of payments and costs real money when missed; harmful content is a tiny fraction of posts and causes real harm when shown; and in both, the people producing the positives study the system and adapt to it. Labels arrive late and selectively, because the system's own decisions determine which cases are ever investigated. Decisions are graded (approve, challenge, review, decline; allow, downrank, age-restrict, remove), constrained by human review capacity, and expensive in both directions: a false decline loses a customer, a false removal silences a legitimate user.
+A payment service can approve a transaction, ask for more verification, or send it to a reviewer. Each choice has a cost. Blocking a legitimate purchase can lose a customer, while missing a fraudulent one can lose the amount at risk. Review can help, but the queue can only take so many cases and some outcomes arrive weeks later.
 
-This chapter treats these systems as decision systems under asymmetric costs. It covers decision policies and metrics; labels that are delayed, weak, positive-unlabeled and selectively observed; the combination of rules and models; features, especially streaming velocity features and their consistency problems; graph methods for coordinated abuse; models from gradient-boosted trees to sequence models and anomaly detectors; adversarial dynamics; human review as a constrained resource; the real-time decision path and its degraded modes; evaluation without leakage; specific abuse types (account takeover, synthetic identities, promotion abuse); and content moderation with its policy taxonomies, prevalence measurement, hash matching and appeals. Two worked designs, a payment fraud platform and a harmful-content system, close the chapter. Theory sections derive precision and recall for rare events with their uncertainty, positive-unlabeled correction and its assumptions, the leak of non-atomic velocity counters, a leader–follower model of adversaries, the isolation score and Neyman allocation for prevalence sampling, each checked by a laboratory where one applies.
-
-![The intervention changes which outcomes become observable. Audit sampling and delayed-label joins are part of the design.](../diagrams/architecture-fraud-decision-learning.pdf)
-
-Arrows show the flow of decisions or evidence; dashed arrows show a later feedback or recovery path.
+We will start with the choices the service can make and how to measure them. The design has to explain where labels come from, how to compare policies at the same staffing level, and how to detect when one group of legitimate customers starts to bear more of the cost.
 
 ## Decisions, costs, and metrics
 
@@ -54,6 +50,12 @@ print(f"24 of 30 caught: recall 0.800, Clopper-Pearson 95% interval [{lo:.3f}, {
 need = int(np.ceil(z**2 * 0.8 * 0.2 / 0.05**2))
 print(f"positives needed for +/-0.05 at recall 0.8: {need}; random audit size at prevalence 0.2%: {need / 0.002:,.0f}")
 ```
+
+### Practice choosing between approval and an imperfect challenge
+
+A payment of \$10,000 has an estimated 8% chance of fraud. Suppose any fraud on an approved payment loses the full amount. Approval then carries \$800 in expected fraud loss. A challenge costs \$5 per transaction in expected operational and customer costs. If it prevents a fraction $r$ of the fraud that would otherwise succeed, the expected cost after challenge is $5+800(1-r)$ dollars. Challenge has smaller cost if $800r>5$, or $r>0.00625$. The 8% risk helps set the stakes, but it does not determine $r$.
+
+Now suppose abandonment by legitimate customers creates another \$30 of cost *conditional on a legitimate transaction*. Add $0.92\cdot30=\$27.60$ to the expected challenge cost. The break-even prevention fraction becomes $32.60/800\approx4.08\%$. In production, estimate prevention and abandonment from observations made under an appropriate comparison policy. The outcome of a transaction that was challenged does not tell you what would have happened if it had been approved immediately. A manual-review decision also has to fit the available review queue.
 
 ## Labels: delayed, weak, and selectively observed
 
@@ -204,6 +206,20 @@ for name, m, cols in [("A all features", A, all_cols), ("B costly only", B, cost
 ## Human review
 
 Manual review is the most expensive and most informative component. **Queue prioritization** orders cases by expected loss averted per review minute and respects SLAs (an order held for review cannot wait days). **Investigator decisions are biased**: reviewers see the model's score and tend to agree with it, and their labels reflect what they were shown, so review outcomes used as training labels inherit the model's biases. Blind review of a random sample, rotating reviewers, and measuring inter-reviewer agreement mitigate this. **Active learning** sends uncertain cases and cases where models disagree to review, which improves the model fastest, but these cases are not representative, so a separate random sample is reviewed for unbiased measurement of precision and recall ("exploration review" versus "exploitation review"). **Abstention**, routing uncertain cases to review rather than deciding automatically, is the main use of uncertainty estimates.
+
+### Practice with a fixed review budget
+
+A review team can inspect 100 cases per day. On fully matured samples of ten matched days, model A's top 100 cases per day included 155 confirmed fraud cases in total and model B's included 170. The corresponding precision at the review budget is $155/1000=15.5\%$ and $170/1000=17\%$. This comparison keeps workload fixed. To compare harm prevented, also check whether intervention was possible in time and estimate how much loss could be prevented. Review cost and benign customer delays belong in the same decision.
+
+Today there are only seven confirmed cases. A recent drop in confirmations could reflect fewer fraud attempts, more delayed labels, or a review backlog. Log when a case entered the queue, when it was reviewed, and when its final outcome became available. Estimate precision on cohorts with the same label follow-up. If only flagged cases receive labels, take a small random audit sample from the rest under the same privacy and review rules. Otherwise the historical labels cannot estimate how much fraud each model would miss.
+
+### Compare review policies at the same staffing level
+
+A review team can take 100 cases each day. Two policies each fill all 100 slots on the same mature, independently adjudicated evaluation cohort. Policy A would send 30 confirmed fraud cases and 70 legitimate purchases. Policy B would send 25 confirmed fraud cases and 75 legitimate purchases. Assume reviewers catch every confirmed fraud case in this example. Each captured case from A carries 8 dollars of avoidable loss, and each from B carries 16 dollars. Reviewing a legitimate purchase causes an estimated 1 dollar of friction. Review labor is the same in both policies.
+
+Policy A would save $30\cdot8-70=170$ dollars net. Policy B would save $25\cdot16-75=325$ dollars net. A catches more cases. B prevents more loss under the assumed costs, and it inconveniences five more legitimate purchasers. If the business caps those inconvenienced purchases at 72 per day, only A satisfies that constraint on the example. If reviewers miss some fraud cases or save only part of the loss, substitute the expected avoidable loss after review for the full transaction amount. Compare the same 100-slot budget throughout.
+
+In deployment, labels come back slowly and may be much easier to observe on reviewed transactions. Evaluate with a mature holdout and independent outcome review, or disclose where the effect cannot be identified. Break legitimate-case burden out by product and customer cohorts and monitor review wait time. A fixed slot count can still conceal long waits or a shift in whom the policy affects.
 
 ## The real-time decision path
 

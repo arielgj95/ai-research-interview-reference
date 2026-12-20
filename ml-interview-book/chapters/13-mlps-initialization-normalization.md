@@ -1,6 +1,6 @@
 # MLPs, initialization, normalization, and invariance
 
-The multilayer perceptron is the smallest deep network and the building block of every larger one: the feed-forward sublayer of a Transformer, the heads of vision models, and the update functions of graph networks are all MLPs. This chapter derives what an MLP can represent, how much it costs, why activations, initialization, and normalization determine whether a deep network trains at all, what dropout and residual connections do, and how weight sharing builds invariance and equivariance into an architecture. It then develops the theory that architecture researchers use to reason about these choices: mean-field signal propagation (order, chaos, criticality and dynamical isometry), the width scaling of hyperparameters and the maximal-update parameterisation, the interaction of normalisation with the optimiser (scale invariance, effective learning rate and the weight-decay equilibrium), normalisation placement in deep Transformers with the 2024–2025 alternatives, and the parameter-tying theorem for equivariant linear layers. Backpropagation through these layers is derived in Chapter 2; the optimizers that train them are in Chapter 5.
+A multilayer perceptron (MLP) alternates linear combinations with nonlinear functions. The nonlinear functions are what let it represent more than a single linear layer. You’ll find small MLPs inside Transformer blocks, image classifiers and graph networks. In each case, the same practical questions come up. How should the layers begin training? What happens to a signal as it passes through many layers? Which quantities should a layer normalize? We’ll work from a small network to those questions, then use the same calculations to reason about deep and wide models.
 
 ## The multilayer perceptron
 
@@ -50,7 +50,13 @@ Initialization is not cosmetic. A poorly scaled network has activations or gradi
 
 ### Symmetry breaking
 
-If all weights in a layer start equal (for example, zero), every hidden unit computes the same function and receives the same gradient, so after any number of gradient steps they remain identical: the layer effectively has one unit. With zero weights in all layers of a ReLU network, the gradients with respect to all weights except the last layer's biases are zero. Random initialization breaks the symmetry. Biases can start at zero, since the random weights already differentiate the units.
+Two hidden units with identical input weights and biases compute the same output. Whether their updates also match depends on the rest of the model. For instance, take two scalar hidden units with shared activation function $\phi$ and outputs $h_1=\phi(w_1x+b_1)$ and $h_2=\phi(w_2x+b_2)$. Suppose the next calculation is $u=a_1h_1+a_2h_2$. If the loss is $L(u)$, the derivative of $L$ with respect to $w_j$ is
+$$
+\frac{dL}{du}\,a_j\,\phi'(w_jx+b_j)\,x.
+$$
+Even when $w_1=w_2$ and $b_1=b_2$, different outgoing weights $a_1,a_2$ can give different derivatives. The symmetry that traps training requires the incoming parameters, outgoing parameters, and update rule to treat both units identically. If those conditions hold, their gradients agree and an identical update preserves equality. The next step faces the same situation.
+
+For a ReLU network whose weights and biases all start at zero, all hidden outputs are zero. The gradient of an output weight is multiplied by its hidden input, so it vanishes. The gradient sent back to a hidden layer is multiplied by the outgoing weights, so it also vanishes. A final output bias can still change if the loss derivative there is nonzero. Randomizing weights gives units different computations and normally avoids this exact symmetry. Biases can start at zero when the weights already distinguish the units.
 
 ### Variance propagation and Xavier initialization
 
@@ -82,15 +88,15 @@ $$
 \sigma_W^2=\frac{2}{n_{\text{in}}},
 $$
 
-He et al. (2015). The factor 2 compensates for the half of the signal that ReLU discards. With Xavier scaling in a deep ReLU network, the variance halves at every layer: after 30 layers it shrinks by $2^{-30}\approx10^{-9}$. With He scaling it is preserved, which allowed training very deep plain ReLU networks. The "fan-in" mode preserves forward activations; "fan-out" ($2/n_{\text{out}}$) preserves backward gradients; for square layers they coincide.
+He et al. (2015). The factor 2 compensates for the half of the signal that ReLU discards. With Xavier scaling in a deep ReLU network, the factor at a layer with equal fan-in and fan-out is $1/2$. In general, combining the Xavier weight variance $2/(n_{\rm in}+n_{\rm out})$ with the ReLU second-moment factor $1/2$ gives $n_{\rm in}/(n_{\rm in}+n_{\rm out})$. In a stack of equal-width layers, after 30 layers it shrinks by $2^{-30}\approx10^{-9}$. With He scaling it is preserved, which allowed training very deep plain ReLU networks. The "fan-in" mode preserves forward activations; "fan-out" ($2/n_{\text{out}}$) preserves backward gradients; for square layers they coincide.
 
 ### Beyond variance
 
-Variance preservation is necessary, not sufficient. Orthogonal initialization makes each layer an isometry, preserving the norms of all vectors rather than their average, which helps very deep and recurrent networks; dynamical-isometry analyses aim for the input-output Jacobian's singular values to concentrate near 1. Data-dependent schemes such as LSUV rescale each layer so its outputs have unit variance on a real batch.
+A layer can preserve average variance while shrinking some directions and stretching others. A linear map $W$ with orthonormal columns preserves every input norm because $\|Wx\|_2^2=x^\top W^\top W x=\|x\|_2^2$. The map needs at least as many outputs as inputs to have that property. For example, $W=[1\;0]$ has an orthonormal row and sends the nonzero input $(0,1)$ to zero. A nonlinear activation can change norms even after a square orthogonal map. Dynamical isometry concerns the singular values of the full network Jacobian, including those activation derivatives. Data-dependent schemes such as LSUV rescale each layer so its outputs have unit variance on a real batch.
 
 ### Initialization with residual connections
 
-In a residual network $x_{l+1}=x_l+F_l(x_l)$, each block adds its output's variance to the stream. If every branch adds variance of order one, the stream's variance grows linearly with depth, so the scale of the residual stream at layer 100 is about ten times that at layer 1. Remedies scale the branches down at initialization: GPT-2 scales the output projection of each residual branch by $1/\sqrt{2L}$ for $L$ layers (two branches per layer); Fixup and ReZero initialize each branch's last layer or a learnable scalar gate to zero, so every block starts as the identity and depth is "switched on" gradually; T-Fixup and DeepNorm derive depth-dependent scalings that allow training post-norm Transformers with hundreds or a thousand layers.
+In a residual network $x_{l+1}=x_l+F_l(x_l)$, consider one coordinate of the stream and call the corresponding branch output $b_l$. Its next variance is $\operatorname{Var}(x_l)+\operatorname{Var}(b_l)+2\operatorname{Cov}(x_l,b_l)$. If the branch and its input are uncorrelated at initialization, and each branch contributes variance $v$, then after $L$ blocks the variance is $\operatorname{Var}(x_0)+Lv$. For $v=1$ and negligible initial variance, the standard deviation is about ten times larger at block 100 than at block 1. Remedies scale the branches down at initialization: GPT-2 scales the output projection of each residual branch by $1/\sqrt{2L}$ for $L$ layers (two branches per layer); Fixup and ReZero initialize each branch's last layer or a learnable scalar gate to zero, so every block starts as the identity and depth is "switched on" gradually; T-Fixup and DeepNorm derive depth-dependent scalings that allow training post-norm Transformers with hundreds or a thousand layers.
 
 ## Normalization
 
@@ -102,28 +108,37 @@ $$
 \mu_B=\frac1B\sum_iz_i,\qquad\sigma_B^2=\frac1B\sum_i(z_i-\mu_B)^2,\qquad\hat z_i=\frac{z_i-\mu_B}{\sqrt{\sigma_B^2+\epsilon}},\qquad y_i=\gamma\hat z_i+\beta.
 $$
 
-The learnable scale $\gamma$ and shift $\beta$ restore the layer's expressiveness, since the network can undo the normalization by learning $\gamma=\sigma$ and $\beta=\mu$. For convolutional layers, the statistics are computed per channel over the batch and both spatial dimensions.
+The learnable scale $\gamma$ and shift $\beta$ let the next layer receive activations on a useful scale. With fixed statistics $\mu$ and $v$, setting $\gamma=\sqrt{v+\epsilon}$ and $\beta=\mu$ exactly recovers the input. During training, the same learned pair generally cannot undo normalization for every batch because the statistics change. For convolutional layers, the statistics are computed per channel over the batch and both spatial dimensions.
 
-**Training versus inference.** During training the statistics come from the current batch; they also update running averages, $\mu_{\text{run}}\leftarrow(1-m)\mu_{\text{run}}+m\mu_B$ (and similarly for the variance), with momentum $m$ around 0.1. At inference the running averages are used, so a prediction does not depend on the other examples in the batch. Forgetting to switch modes (`model.eval()` in PyTorch) is a classic bug: inference with batch statistics makes predictions depend on batch composition, and with batch size 1 the normalized output is zero for every feature.
+**Training versus inference.** During training, the statistics come from the current batch. With tracking enabled, PyTorch also updates a running mean by $\mu_{\rm run}\leftarrow(1-m)\mu_{\rm run}+m\mu_B$, where $m$ is the weight of the new estimate, usually $0.1$. The variance update has the same form but uses the sample variance with divisor $B-1$ for $B>1$. The training forward pass still uses divisor $B$ as in the formula above. For spatial input, use the number of batch and spatial values per channel in place of $B$. In evaluation, running statistics make a prediction independent of the other examples in its batch. With tracking disabled, evaluation uses current-batch statistics. [PyTorch BatchNorm documentation](https://docs.pytorch.org/docs/stable/generated/torch.nn.BatchNorm1d.html?highlight=batchnorm1d).
+
+Calling a dense BatchNorm layer in training mode with one value per channel would give zero centered values and an output of $\beta$ by the formula. PyTorch rejects that training input. A single image can still provide multiple values per channel through its spatial positions.
 
 **Weaknesses.** BatchNorm couples examples within a batch, which leaks information across examples (a problem for contrastive learning, where batch statistics can reveal which examples are positives) and makes behaviour depend on batch size. With small batches, per-device statistics are noisy, which is why detection and segmentation models with few images per GPU use synchronized BatchNorm (all-reducing statistics across devices), GroupNorm, or frozen statistics. The mismatch between batch statistics in training and running statistics at inference can hurt under distribution shift. For sequences of varying length and for autoregressive models, batch statistics are awkward or would leak information from future positions, which is why Transformers use LayerNorm.
 
-**Why it helps.** The original motivation, reducing "internal covariate shift" (changes in each layer's input distribution during training), is not well supported: Santurkar et al. (2018) showed that injecting distribution shift after BatchNorm layers does not hurt training, and that BatchNorm's benefit correlates instead with a smoother loss landscape (smaller gradient Lipschitz constants), which permits larger learning rates. BatchNorm also makes the layer's output invariant to the scale of the preceding weights, which interacts with weight decay as an effective learning-rate schedule (Chapter 5), and the noise of batch statistics acts as a regularizer.
+**Why it helps.** The original motivation, reducing "internal covariate shift" (changes in each layer's input distribution during training), is not well supported: Santurkar et al. (2018) showed that injecting distribution shift after BatchNorm layers does not hurt training, and that BatchNorm's benefit correlates instead with a smoother loss landscape (smaller gradient Lipschitz constants), which permits larger learning rates. Multiplying every activation in a channel by $a>0$ changes its normalized output from $(z-\mu)/\sqrt{v+\epsilon}$ to $(z-\mu)/\sqrt{v+\epsilon/a^2}$. This is approximately invariant when both epsilon terms are small relative to $v$. The approximation affects how the norm of the preceding weights influences their update direction and size, and the noise of batch statistics acts as a regularizer.
 
 ### BatchNorm backward couples the normalization population
 
 For one feature, let $M$ be the number of activations used to estimate its training mean and variance. In a dense batch this is usually the batch dimension; for spatial BatchNorm it also includes the spatial positions. Write $\mu=M^{-1}\sum_i x_i$, $v=M^{-1}\sum_i(x_i-\mu)^2$, $r=(v+\epsilon)^{-1/2}$, $\widehat x_i=r(x_i-\mu)$ and $y_i=\gamma\widehat x_i+\beta$. The forward variance here uses divisor $M$. Do not silently substitute an unbiased sample-variance estimator; running-variance update conventions are a separate implementation detail.
 
-Given upstream derivatives $u_i=\partial L/\partial y_i$, define $g_i=\gamma u_i$. Differentiating through the mean and variance gives
+Let $L$ be the loss, and let $u_i=\partial L/\partial y_i$ be the derivative arriving at output $i$. Because $y_i=\gamma\widehat x_i+\beta$, the derivative arriving at $\widehat x_i$ is $g_i=\gamma u_i$. Write $c_i=x_i-\mu$ for the centered input and use an overbar for the mean over the $M$ inputs.
 
+To work out which derivatives are shared across the population, perturb the inputs by small amounts $dx_i$. The mean changes by $d\mu=\overline{dx}$, so $dc_i=dx_i-\overline{dx}$. The variance is the mean of $c_i^2$, hence $dv=2\overline{c\,dc}$. Substituting the expression for $dc_i$ gives $dv=2\overline{c\,dx}$ because $\overline c=0$. Differentiating $r=(v+\epsilon)^{-1/2}$ now gives $dr=-r^3\overline{c\,dx}$. Combine those results in $\widehat x_i=rc_i$:
 $$
-\frac{\partial L}{\partial x_i}
-=r\left(g_i-\overline g-\widehat x_i\overline{g\widehat x}\right),\qquad
+d\widehat x_i=r(dx_i-\overline{dx})-r^3c_i\overline{c\,dx}.
+$$
+Multiply by $g_i$ and sum to get the change in loss. The first term contributes $rg_j$ as the coefficient of $dx_j$. The mean term contributes $-r\overline g$ to each coefficient. The last term contributes $-r^3c_j\overline{gc}=-r\widehat x_j\overline{g\widehat x}$, using $c_i=\widehat x_i/r$. This gives
+$$
+\frac{\partial L}{\partial x_j}
+=r\left(g_j-\overline g-\widehat x_j\overline{g\widehat x}\right).
+$$
+For the two affine parameters, change them while holding the normalized inputs fixed. Each $y_i$ changes by $\widehat x_i\,d\gamma+d\beta$, so
+$$
 \frac{\partial L}{\partial\gamma}=\sum_i u_i\widehat x_i,\qquad
 \frac{\partial L}{\partial\beta}=\sum_i u_i.
 $$
-
-The mean term removes sensitivity to a common additive shift. The final term accounts for the effect of each input on the shared variance; treating the computed mean and variance as constants misses both couplings. This is the same reduction algebra as LayerNorm's backward, but over a different population. Moving the axis changes which examples interact and which reductions must cross devices.
+The two averages in the input derivative explain why the computation couples positions or examples. A change to one activation changes the mean and variance used by all the other activations in its normalization population.
 
 For each feature, $\sum_i\partial L/\partial x_i=0$. The normalized-input direction is not removed *exactly* when $\epsilon>0$: since $\overline{\widehat x^2}=v/(v+\epsilon)$,
 
@@ -203,7 +218,7 @@ $$
 \mu=\frac1d\sum_jx_j,\qquad\sigma^2=\frac1d\sum_j(x_j-\mu)^2,\qquad y_j=\gamma_j\frac{x_j-\mu}{\sqrt{\sigma^2+\epsilon}}+\beta_j.
 $$
 
-Each example and each token is normalized independently, so behaviour is identical in training and inference and independent of batch size and sequence length, which suits Transformers and recurrent networks. Its backward pass removes the mean and the component along the normalized input from the incoming gradient (Chapter 2).
+Each example and each token is normalized independently, so behaviour is identical in training and inference and independent of batch size and sequence length, which suits Transformers and recurrent networks. Its backward pass uses the same reduction formula as BatchNorm above, with the feature axis as the normalization population and $g_j=\gamma_j\,\partial L/\partial y_j$ because each feature has its own affine scale. A common shift of all inputs has zero derivative. With positive $\epsilon$, some gradient can remain along the normalized input.
 
 RMSNorm (Zhang and Sennrich, 2019) drops the mean subtraction and the bias:
 
@@ -211,15 +226,37 @@ $$
 y_j=\gamma_j\frac{x_j}{\sqrt{\frac1d\sum_kx_k^2+\epsilon}}.
 $$
 
-It is cheaper (one reduction instead of two), and empirically works as well as LayerNorm in Transformers, suggesting that re-scaling rather than re-centering provides most of the benefit. Most current language models use RMSNorm in a pre-norm arrangement (Chapter 18).
+The sum of squares needs just one scalar statistic per token. In a low-precision implementation, promote the inputs before squaring and averaging. For example, 300 is representable in FP16, but its square, 90,000, exceeds FP16’s largest finite value of 65,504. Casting the squared result to FP32 is too late. In the example below, the token $(300,400)$ has mean square $(90{,}000+160{,}000)/2=125{,}000$. Its two normalized coordinates are about $0.8485$ and $1.1314$ before applying the learned scales.
+
+```python
+import torch
+
+def rms_norm_fp32(x, scale, eps=1e-6):
+    work = x.to(dtype=torch.float32)
+    mean_square = work.square().mean(dim=-1, keepdim=True)
+    normalized = work * torch.rsqrt(mean_square + eps)
+    return (normalized * scale.float()).to(dtype=x.dtype)
+
+token = torch.tensor([[300.0, 400.0]], dtype=torch.float16)
+scale = torch.ones(2, dtype=torch.float16)
+assert torch.isinf(token.square()).all()
+actual = rms_norm_fp32(token, scale)
+expected = (token.double() / (125000.0 + 1e-6)**0.5).half()
+torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+print("FP32 RMSNorm intermediate avoids FP16 square overflow")
+```
 
 ### Other normalizations
 
-Group normalization divides channels into groups and normalizes each example over each group's channels and spatial positions, independent of batch size; instance normalization (one channel per group) removes per-image contrast, useful in style transfer; LayerNorm is the one-group case. Weight normalization reparameterizes $w=g\thinspace v/\Vert v\Vert$, decoupling direction from scale. Spectral normalization divides a weight matrix by its largest singular value (estimated by power iteration), bounding the layer's Lipschitz constant, which stabilizes GAN discriminators (Chapter 23). QK-normalization applies LayerNorm or RMSNorm to queries and keys before attention, preventing attention-logit growth in large models.
+Group normalization divides channels into groups and normalizes each example over each group's channels and spatial positions, independent of batch size; instance normalization uses one channel per group, so the statistics span only that channel’s spatial positions. One-group GroupNorm and LayerNorm over all channel and spatial axes compute the same normalization if they use the same $\epsilon$. Their affine parameters may differ. Standard GroupNorm shares its scale and shift across spatial positions in a channel. LayerNorm over $(C,H,W)$ can learn a different pair for every position and channel. Transformer LayerNorm typically normalizes only the features of one token, so its reduction axes are different. Weight normalization reparameterizes $w=g\thinspace v/\Vert v\Vert$, decoupling direction from scale. Spectral normalization divides a weight matrix by its largest singular value (estimated by power iteration), bounding the layer's Lipschitz constant, which stabilizes GAN discriminators (Chapter 23). QK-normalization applies LayerNorm or RMSNorm to queries and keys before attention, preventing attention-logit growth in large models.
 
 ## Dropout
 
-During training, dropout sets each activation to zero independently with probability $p$ and scales the survivors by $1/(1-p)$ (inverted dropout), so that the expected activation is unchanged: $\mathbb{E}[\tilde h]=(1-p)\cdot\frac{h}{1-p}=h$. At inference, dropout is disabled, and no rescaling is needed. Dropout prevents units from relying on specific other units being present (co-adaptation) and can be read as training an exponential ensemble of thinned subnetworks that share weights, with inference approximating their average. For linear regression, dropout on the inputs is equivalent in expectation to a ridge penalty scaled by each feature's variance. Keeping dropout active at test time and averaging several stochastic passes (Monte Carlo dropout) gives an approximate predictive distribution (Chapter 55).
+During training, dropout sets each activation to zero independently with probability $p$ and scales the survivors by $1/(1-p)$ (inverted dropout), so that the expected activation is unchanged: $\mathbb{E}[\tilde h]=(1-p)\cdot\frac{h}{1-p}=h$. At inference, dropout is disabled, and no rescaling is needed. Dropout prevents units from relying on specific other units being present (co-adaptation) and can be read as training an exponential ensemble of thinned subnetworks that share weights, with inference approximating their average. For linear regression, the extra squared-error penalty depends on each feature’s second moment. To see it, fix one training example with features $x$ and target $y$. Let $B_j$ be independent masks taking value one with probability $1-p$, and define $z=\sum_j w_j x_j B_j/(1-p)$ for $0\le p<1$. Then $\mathbb E[z]=w^\top x$. Since the masks are independent, their covariance terms vanish and $\operatorname{Var}(z)=\frac{p}{1-p}\sum_j w_j^2x_j^2$. Expanding the square around $\mathbb E[z]$ gives
+$$
+\mathbb E[(y-z)^2]=(y-w^\top x)^2+\frac{p}{1-p}\sum_j w_j^2x_j^2.
+$$
+Averaging over the training examples weights each $w_j^2$ by the empirical mean of $x_j^2$. That equals the empirical variance with divisor equal to the sample size if the feature is centered. For example, values 1 and 3 yield a second moment of 5 and a variance of 1. With $p=1/2$, the penalty for this feature is $5w_j^2$. Keeping dropout active at test time and averaging several stochastic passes (Monte Carlo dropout) gives an approximate predictive distribution (Chapter 55).
 
 Dropout interacts badly with BatchNorm: the variance of an activation differs between training (with dropout) and inference (without), so BatchNorm's running statistics are mismatched; placing dropout after the last BatchNorm layer avoids most of the problem. Large-scale language-model pretraining usually uses no dropout, since a single pass over huge data leaves little room to overfit; fine-tuning on small data often reintroduces it. Weight decay and dropout regularize differently: weight decay shrinks parameters toward zero, dropout injects multiplicative noise into activations.
 
@@ -227,7 +264,7 @@ Dropout interacts badly with BatchNorm: the variance of an activation differs be
 
 A residual block computes $y=x+F(x)$, with Jacobian $I+J_F$, so the gradient $\bar x=\bar y+J_F^\top\bar y$ always contains the upstream gradient unchanged (Chapter 2). Residual connections made networks with hundreds of layers trainable (He et al., 2016). They also change what each block learns: a block need only learn a correction to the identity, and an unnecessary block can learn $F\approx0$. In Transformers, the residual stream view treats the stream as a shared communication channel into which each attention and MLP sublayer reads and writes additively.
 
-Residual connections do not by themselves prevent explosion. The product $\prod_l(I+J_{F_l})$ grows if the $J_{F_l}$ have positive eigenvalues of moderate size, and the stream's variance grows with depth unless branches are scaled (above). Gradient flow is guaranteed only in the sense that a path with an identity Jacobian exists.
+Residual connections do not by themselves prevent explosion. For example, if every branch is $F_l(x)=ax$ with $a>0$, the full derivative multiplies by $(1+a)^L$ after $L$ blocks. More general branches can stretch different directions, so an eigenvalue from one block does not identify a direction that keeps expanding through all the blocks. An identity path can even be canceled by the branch derivative. If $F(x)=-x$ near the evaluation point, the block derivative is zero.
 
 ## Invariance, equivariance, and weight sharing
 

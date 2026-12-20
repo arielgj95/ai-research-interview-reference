@@ -1,8 +1,8 @@
 # Probability, logic, and estimation problems
 
-Research and quantitative interviews often include short problems that look like puzzles: a host opens a door, a coin is tossed until a pattern appears, two players remove stones from a pile, a city's piano tuners must be counted. The difficulty is rarely the arithmetic. It lies in deciding what the random experiment is, what information has actually been revealed, which quantities are independent, whether a symmetry is real, and which conserved quantity or state description makes a game tractable. The same skills decide whether an experiment in machine learning is interpreted correctly: selection, conditioning, multiplicity, and stopping rules produce trick questions and invalid research conclusions alike.
+A host opens a door and shows a goat. A coin is tossed until two heads appear in a row. A city wants an estimate of how many piano tuners it needs. Each question starts with a different story, but the first step is the same. Decide how the observations were produced and what you are trying to calculate.
 
-This chapter collects the problems of the original reference's practice part, organized by method, and adds two things that the practice part lacked: a section of theory on the four mechanisms behind most probability trick questions (conditioning on an observation protocol, ignorable and non-ignorable stopping and reporting, size-biased sampling, and martingales with optional stopping), and a bank of 56 trick questions in the style of quantitative and puzzle interviews, grouped by the trap they set. Worked interview questions that extend these problems (Q1–Q44: quantitative arithmetic, estimators, experiments) are in Chapter 63. Each problem is solved in full, and every numerical answer is checked by exact enumeration, by solving the corresponding linear system or dynamic program, or by simulation in a laboratory. Several answers in the original were wrong or garbled and are corrected here: the claim that an $8\times8$ board with one black and one white square removed need not be tileable (it always is, by Gomory's theorem), a pairing argument for a number-erasing game that does not prove what it claims (a greedy argument does), a Simpson's-paradox example that did not reverse, and several fractions whose numerators or denominators were lost. The statistical background is in Chapter 4, Markov chains and dynamic programming in Chapter 27, and the systems quantities in Chapters 40 to 44.
+For the host, you need to know whether opening a door was mandatory and how the host chose it. For the coin, one head at the end of the sequence matters because it can be the first half of the pattern. For the city, start with the number of pianos, how often they need tuning, and how many tunings a person can do in a year. This chapter works through those decisions in the calculations. The same habits help when a model evaluation samples users unevenly or an experiment ends as soon as the result looks favorable.
 
 ## A method for unfamiliar problems
 
@@ -12,13 +12,14 @@ This chapter collects the problems of the original reference's practice part, or
 
 **Conditioning filters information.** For $P(B)>0$, $P(A\mid B)=P(A\cap B)/P(B)$: observing $B$ deletes the outcomes outside $B$ and renormalizes. Conditioning can create dependence. Two independent fair bits $X$ and $Y$ become perfectly dependent given $X+Y=1$. This is the elementary form of collider bias (Chapter 4). The law of total probability, $P(A)=\sum_iP(A\mid B_i)P(B_i)$ over a partition, reverses the operation and is the natural first step whenever an unobserved branch (which urn, which coin, which subpopulation) exists.
 
-**Bayes in odds form.** $P(H\mid E)=P(E\mid H)P(H)/P(E)$. The likelihood $P(E\mid H)$ asks how probable the evidence is if the hypothesis is true; the posterior $P(H\mid E)$ asks how probable the hypothesis is after the evidence. Confusing them is the most common error. The odds form,
+**Updating odds with evidence.** Let $H_1$ and $H_0$ be two hypotheses, and let $E$ be the observation. The odds in favor of $H_1$ over $H_0$ are the ratio of their probabilities. Bayes' rule gives $P(H_i\mid E)=P(E\mid H_i)P(H_i)/P(E)$ for each hypothesis. Divide the formula for $H_1$ by the formula for $H_0$. The common $P(E)$ cancels, leaving
 
 $$
-\frac{P(H_1\mid E)}{P(H_0\mid E)}=\frac{P(H_1)}{P(H_0)}\times\frac{P(E\mid H_1)}{P(E\mid H_0)},
+\frac{P(H_1\mid E)}{P(H_0\mid E)}
+=\frac{P(H_1)}{P(H_0)}\times\frac{P(E\mid H_1)}{P(E\mid H_0)}.
 $$
 
-separates the base rate from the evidence, and independent pieces of evidence multiply their likelihood ratios, or add their logarithms.
+This ratio form assumes the probabilities in the denominators are positive. The first factor is the odds before observing $E$. The second is the likelihood ratio, which says how many times more probable the observation is under $H_1$ than under $H_0$. For observations $E_1$ and $E_2$, multiply their individual likelihood ratios only when the observations are independent under each hypothesis. In other cases use the probability of observing both under each hypothesis. The double-alarm exercise works through a case where this distinction changes the answer.
 
 **Symmetry needs exchangeability.** In a uniformly random permutation, every object is equally likely to occupy every position, which makes many probabilities immediate. But symmetry is often claimed where the observation protocol breaks it. A random time is more likely to fall in a long interval than a short one, even though all intervals come from the same distribution (Problem 61.17).
 
@@ -479,6 +480,10 @@ the probability of $E$ under the size-biased law with weights $n_s$; the logarit
 **Problem 61.41 (St. Petersburg).** A coin is tossed until the first head; if it appears on toss $k$, you receive $2^k$. What is the expected payoff? What if the game stops after $m$ tosses with no payment?
 
 *Solution.* $\sum_k2^k2^{-k}=\infty$. With the cap, $\sum_{k=1}^m2^k2^{-k}=m$, linear in the cap although the largest prize grows as $2^m$. The infinite expectation comes from astronomically rare outcomes. Finite wealth of the payer, concave utility, and the impossibility of unbounded prizes explain why nobody pays a large fee, which separates expected monetary value from decision-making.
+
+### Practice with a two-cycle in a random permutation
+
+Choose a permutation of $\{1,2,3,4\}$ uniformly. A pair $\{i,j\}$ is a two-cycle if $i$ maps to $j$ and $j$ maps to $i$. There are $4!=24$ permutations. Fixing those two assignments leaves $2!=2$ ways to map the remaining elements, so one particular pair is a two-cycle with probability $2/24=1/12$. Six unordered pairs are possible. Add the expected value of their indicator variables to get $6/12=1/2$ expected two-cycles. Independence of the indicators is unnecessary. In fact, two pairs sharing an element cannot both form two-cycles. The expected count can be $1/2$ even though a single permutation always has an integer number of cycles.
 
 ## Optimal stopping
 
@@ -2064,6 +2069,49 @@ print(f"first head wins: P(first player) = {Fr(1, 2) / (1 - Fr(1, 4))}; first si
 t = tqg_rng.geometric(1 / 6, 1_000_000)
 print(f"simulated first six on an odd roll: {(t % 2 == 1).mean():.4f}")
 ```
+
+## When two alarms share a cause
+
+**Question.** Ten percent of packages on a conveyor have a damaged seal. Each of two sensors flags 80% of damaged packages and 20% of intact packages. Both sensors flag the same package. What is the chance its seal is damaged? First assume the sensor outputs are independent among damaged packages and also independent among intact packages. Then suppose both sensors always agree on intact packages because the same harmless seam triggers both.
+
+Call a damaged seal $D$ and a double alarm $F$. We want the damaged share of packages with a double alarm. Imagine 1,000 packages with the stated proportions. The following counts are expected counts, so the argument also works directly with probabilities.
+
+| Package condition | Expected packages | Chance of two flags within the group | Expected double alarms |
+| --- | ---: | ---: | ---: |
+| Damaged | 100 | $0.8\times0.8=0.64$ | 64 |
+| Intact | 900 | $0.2\times0.2=0.04$ | 36 |
+
+Among the $64+36=100$ double alarms, 64 come from damaged seals. Thus $P(D\mid F)=64/100=64\%$. Multiplying the two flag probabilities works because we do it separately within each seal condition. For instance, once we know a package is intact, hearing from the first sensor leaves the second sensor's flag probability at $0.2$ under the independence assumption.
+
+In the second setup, a first flag on an intact package guarantees a second flag. The double-alarm probability in that group is $0.2\times1=0.2$, so 180 intact packages contribute double alarms. The damaged group still contributes 64. Now
+$$
+P(D\mid F)=\frac{64}{64+180}=\frac{16}{61}\approx26.2\%.
+$$
+Each sensor has exactly the same individual performance in both setups. To distinguish the setups, test both sensors on the same packages with independently verified seal conditions. Count double alarms separately among known damaged and known intact packages.
+
+The Python check below lays out equally likely outcomes for each setup. A reading from 0 to 9 represents a sensor's random draw. On an intact package in the shared-seam case, both sensors use the first draw.
+
+```python
+from fractions import Fraction
+from itertools import product
+
+def damage_given_double_alarm(shared_seam):
+    damaged_alarms = total_alarms = 0
+    for package, first_draw, second_draw in product(range(10), repeat=3):
+        damaged = package == 0
+        cutoff = 8 if damaged else 2
+        if shared_seam and not damaged:
+            second_draw = first_draw
+        if first_draw < cutoff and second_draw < cutoff:
+            total_alarms += 1
+            damaged_alarms += damaged
+    return Fraction(damaged_alarms, total_alarms)
+
+assert damage_given_double_alarm(False) == Fraction(16, 25)
+assert damage_given_double_alarm(True) == Fraction(16, 61)
+```
+
+For more short problems where conditioning changes the sample space, see the diamonds suit in the [Jane Street probability practice deck](https://www.janestreet.com/probability-playing-cards/).
 
 ## Fundamentals and follow-up
 

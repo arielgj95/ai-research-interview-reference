@@ -1,10 +1,8 @@
 # Worked designs: product machine-learning systems
 
-The chapters of Parts XIII–XV each ended with one or two worked designs chosen to illustrate the chapter's subject. This chapter and the next two collect complete interview walk-throughs instead, organized as an interview unfolds rather than by subject. The prompts here are the product systems most often asked at large technology companies that are not already worked in full elsewhere in the book: query autocomplete, a notification system, two-sided job matching, a page of personalized rows, a results page that blends organic and sponsored results, recommendations across several surfaces of an online store, a real-time user-state platform, ranking over billions of dynamic candidates under a tight latency budget, ride dispatch with dynamic pricing, and search ranking for stays on a lodging marketplace.
+When an interview asks you to design a product, start with a request the user could make. A guest needs a place that fits their dates and budget. A shopper wants a product that can actually arrive. A notification needs to reach a person at a time when it helps.
 
-Each walk-through follows the method of Chapter 68 and the time budget of a 45-minute interview: about five minutes of clarification and framing, five of estimation, ten of architecture, fifteen of deep dives chosen by the interviewer, and ten of evaluation, failure modes and follow-ups. The text is written as the candidate would say it, with the reasoning that the interviewer is trying to elicit made explicit. Equations and estimates use the formula sheet of Chapter 104 and the derivations of Chapters 69, 78–80 and 96.
-
-A walk-through is not a script to memorize. Interviewers deliberately change one constraint (the latency budget, the label delay, the availability of features, a privacy restriction) to see whether the candidate's design follows from the requirements or was prepared in advance. While reading, ask at each decision which requirement forced it and what would change if that requirement changed. The exercises at the end ask exactly that.
+The cases in this chapter work from that request toward a system. Each spends time where the prompt requires it. For one design, the difficult part is capacity. For another, it is deciding what to measure when two users compete for the same item.
 
 ## How a complete answer is organized
 
@@ -231,6 +229,29 @@ where $\pi_s$ is the attention (examination probability) of slot $s$, $b$ the ad
 **Location.** The relevance of a listing's location depends on the query: a search for a city should favour central or popular neighbourhoods, while a search for a specific address favours proximity. Learned location preferences from bookings for each searched area (a distribution of booked locations given the query location) provide a feature.
 
 **Evaluation.** Offline: NDCG of booked listings on held-out searches, with the caveat that offline gains often do not transfer because the logged data reflects the previous ranker's positions (counterfactual evaluation, Chapter 96). Online: guest-randomized experiments with bookings per guest as the primary metric and guardrails on cancellations, review scores and host-side metrics. Because listings are shared across arms, a treatment that books the best listings faster takes them away from control guests, inflating the measured effect; the company reported using marketplace-aware experiment designs to correct for this interference.
+
+### Practice with matching and limited supply
+
+Two buyers each see three suitable listings, but both ranking lists put the same limited-stock listing first. Giving each buyer a better-looking page may concentrate demand and increase cancellations. Decide whether the system is making recommendations, temporarily reserving capacity, or committing to an assignment. A listing impression consumes no inventory, while a reservation changes what can be offered to the next buyer.
+
+On a synthetic replay, allow one unit per listing and score both completed matches and cancellations. Keep the same arrival order for the two policies and log candidate availability at decision time. If the policy promises fair exposure to sellers, track the distribution of impressions and completed matches separately. A fair distribution of impressions can coexist with a concentrated distribution of orders when availability differs.
+
+### Check the price and availability of the actual offer
+
+A guest needs one place for nights 12 and 13, with a total budget of 250 dollars. The retriever returns two properties. Property A has an offer for 90 dollars a night with a 40-dollar service fee, but it is free only on night 12. Another offer at the same property is free both nights and costs 120 dollars a night plus 30 dollars. Property B has an offer free both nights at 108 dollars a night plus a 20-dollar fee.
+
+The first offer at A would cost $2\cdot90+40=220$ dollars for the two nights, but cannot provide the requested stay. The second fits the dates and costs $2\cdot120+30=270$, beyond the budget. The offer at B meets both constraints and costs $2\cdot108+20=236$. A property-level feature such as “lowest price 90 dollars” remains useful for finding candidates. It cannot certify that an offer meets the request.
+
+Fetch and check current offers before ranking. Use the same price basis in filtering and display, including any mandatory fees included in the budget. Reserve or revalidate inventory at booking time to account for bookings made after the search. Report how many candidates disappear because of stale prices or dates. That can distinguish an inventory problem from a poor ranking model.
+
+```python
+nights = {12, 13}
+offers = [("A-short", {12}, 90, 40), ("A-full", {12, 13}, 120, 30),
+          ("B-full", {12, 13}, 108, 20)]
+eligible = {offer: rate * len(nights) + fee for offer, free, rate, fee in offers
+            if nights <= free and rate * len(nights) + fee <= 250}
+assert eligible == {"B-full": 236}
+```
 
 ## The quantitative core of the ten designs
 

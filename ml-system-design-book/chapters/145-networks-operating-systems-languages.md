@@ -1,8 +1,8 @@
 # Computer-systems fundamentals for interviews: networks, operating systems, memory and languages
 
-Software-engineering loops, and many machine-learning engineering loops, include questions about how computers and networks actually work: what happens when you type a URL, why a service with idle CPUs is slow, what a context switch costs, why one thread writing a counter slows another thread down, what a smart pointer owns. These questions start short, but the follow-ups reveal whether a candidate can reason below the level of libraries, which is what performance work, debugging and system design require. An interviewer who hears "TCP has congestion control" asks why additive increase and multiplicative decrease share a link fairly, why one connection over a long lossy path is slow, and what BBR changes. One who hears "the page cache" asks what `fsync` promises and what happens when it fails. One who hears "the GIL" asks why it exists and what removing it costs.
+A client reports that an endpoint takes 120 milliseconds. The server spends only 12 milliseconds computing the answer. Where did the rest of the time go? The request may wait for a connection, sit in a queue, or spend most of its time moving a large response over a slow link. A useful diagnosis measures each interval before proposing a fix.
 
-This chapter therefore teaches the theory behind each answer. For networks it covers reliable transfer and its timers; congestion control, with the Chiu–Jain convergence argument, the derivation of the Mathis throughput formula, slow start, CUBIC and BBR; head-of-line blocking; TLS 1.3, QUIC, load balancing and RDMA. For operating systems it covers scheduling theory with a proof that SRPT is optimal, virtual memory and page replacement with Belady's anomaly and the stack property, file-system crash consistency and the semantics of `fsync`, I/O models, and locks with their kernel support. For languages and runtimes it covers memory models, garbage collection, the Python GIL and its free-threaded build, JIT compilation and Rust's ownership rules. Each theory section is followed by a laboratory that tests its claim on the CPU. Chapter 38 treats GPU architecture. Chapter 66 covers concurrency in services, including deadlock, the store-buffering test and linearizability. Chapter 69 covers queueing, tail latency and the power of two choices. Chapter 98 covers data-centre networks for training. Chapter 106 covers the Python object model and C++ ownership in a coding context, and Chapter 112 proves the optimality of Belady's offline caching rule and the competitive ratio of LRU. This chapter refers to those treatments rather than repeating them.
+This chapter follows the work from the network into the operating system and down to memory. It also examines how a language runtime changes the cost of the same program. In each setting, you can reason from a short trace. That might be a sequence of bytes sent and acknowledged, a page-table lookup, or two threads writing counters on the same cache line. The exercises ask when a model of that trace predicts the observation and where it stops applying.
 
 ## Latency and bandwidth numbers to reason with
 
@@ -43,19 +43,32 @@ The layering hides one fact that explains most of what follows: the network laye
 
 **Reliability.** Every byte has a sequence number, and the receiver acknowledges the next byte it expects (a cumulative acknowledgement). Selective acknowledgements (SACK) also report the blocks received beyond a gap, so that the sender retransmits only what is missing. The receiver reorders segments and delivers a contiguous byte stream to the application. A sender detects loss in two ways. **Fast retransmit** treats three duplicate acknowledgements, meaning three later segments arrived while one is missing, as a loss and retransmits at once. The **retransmission timeout** (RTO) fires when no acknowledgement arrives at all.
 
-**Estimating the timeout.** The RTO must exceed the round-trip time with high probability. If it does not, the sender retransmits segments that were only delayed, which wastes capacity exactly when the network is congested. If the RTO is far too large, a real loss stalls the connection. The original TCP set the RTO to a fixed multiple of a smoothed mean. Jacobson (1988) showed that this fails when queueing makes the round-trip time variable, and added a variance term. The rule now standardised in RFC 6298 keeps a smoothed round-trip time $S$ and a smoothed mean deviation $V$, and updates them on each measurement $R$:
+**Estimating the timeout.** The **round-trip time** is the interval from sending a segment to receiving its acknowledgement. A **retransmission timeout** is how long the sender waits before resending when acknowledgements offer no evidence of progress. Too short a timeout resends delayed segments and adds traffic to a busy network. Too long a timeout leaves a genuine loss unresolved.
+
+Let $R$ be a new valid round-trip measurement. Let $S$ be the previous smoothed round-trip estimate, $V$ the previous smoothed absolute deviation, and $G$ the clock granularity. The first valid measurement initializes $S=R$ and $V=R/2$. For each later measurement, compute the deviation from the **previous** $S$ before updating the two estimates.
 
 $$
-S \leftarrow \tfrac{7}{8}S+\tfrac{1}{8}R,\qquad V \leftarrow \tfrac{3}{4}V+\tfrac{1}{4}\vert S-R\vert,\qquad \mathrm{RTO}=S+4V .
+V_{\mathrm{new}}=\tfrac34 V+\tfrac14\lvert S-R\rvert,\qquad
+S_{\mathrm{new}}=\tfrac78 S+\tfrac18 R .
 $$
 
-The factor 4 places the timeout about four deviations above the mean. For a roughly normal delay distribution that is far in the tail, and for heavy-tailed delays it is still conservative. RFC 6298 recommends a floor of one second; Linux uses 200 ms. Two further rules matter. **Karn's rule** discards round-trip samples from retransmitted segments, because an acknowledgement of a retransmitted segment could belong to either transmission and the sample would be ambiguous. Each successive timeout of the same segment doubles the RTO (**exponential backoff**), which is the stabilising response when the network is so congested that nothing gets through.
+The raw timeout is $S_{\mathrm{new}}+\max(G,4V_{\mathrm{new}})$. The extra term adds slack when round-trip times vary and covers at least one timer tick. It is an engineering rule based on a smoothed absolute deviation, with no universal probabilistic tail guarantee. RFC 6298 recommends raising a computed value below one second to one second. Specific implementations may choose a different floor. An acknowledgement after a retransmission can be ambiguous about which transmission it covers. Karn's rule skips ambiguous samples, and after a timeout the sender doubles the timeout. [RFC 6298, Sections 2–5](https://www.rfc-editor.org/rfc/rfc6298.html#section-2)
 
-**Head-of-line blocking.** Because TCP delivers a single ordered stream, one lost segment delays all later bytes of the connection until it is retransmitted, even if they have arrived. The cost is at least one round trip, or a full RTO if fast retransmit cannot trigger (for example, when the lost segment is among the last few of a response and too few later segments arrive to produce three duplicate acknowledgements). The section on QUIC quantifies what this costs multiplexed protocols.
+#### Work through a retransmission timer update
 
-**Flow control** prevents a fast sender from overflowing a slow receiver: the receiver advertises a window, the amount of buffer space it has, and the sender keeps at most that much unacknowledged data in flight. Window scaling (a shift negotiated at set-up) extends the 16-bit window field to the gigabyte range that long, fast paths need.
+**Interview prompt.** Before the latest sample, $S=800$ ms and $V=100$ ms. You now measure a round trip of 1,200 ms. The timer has 10 ms granularity. What is the new timeout? What happens if the timer expires and nothing else changes?
 
-**Small messages.** Nagle's algorithm delays small writes to coalesce them, and delayed acknowledgements wait to piggyback; together they can add tens of milliseconds to request–response protocols, which is why latency-sensitive services set `TCP_NODELAY`.
+**Worked answer.** Start by computing the absolute difference from the old $S$, which is $1{,}200-800=400$ ms. The new deviation is $0.75(100)+0.25(400)=175$ ms. The smoothed round-trip time becomes $0.875(800)+0.125(1{,}200)=850$ ms. Four deviations give 700 ms, which exceeds the 10 ms granularity, so the raw value is $850+700=1{,}550$ ms. The one-second floor has no effect. If that timeout expires, the sender retransmits and doubles the timeout to 3,100 ms. Updating $S$ too early would use an absolute difference of 350 ms and produce 1,500 ms. Updating in the prescribed order keeps the full contribution of the new discrepancy.
+
+```python
+from fractions import Fraction
+
+previous_rtt, previous_deviation, sample = 800, 100, 1200
+deviation = Fraction(3, 4) * previous_deviation + Fraction(1, 4) * abs(previous_rtt - sample)
+rtt = Fraction(7, 8) * previous_rtt + Fraction(1, 8) * sample
+timeout = max(1000, rtt + max(10, 4 * deviation))
+assert (rtt, deviation, timeout, 2 * timeout) == (850, 175, 1550, 3100)
+```
 
 ### Congestion control: why AIMD, and what it costs
 
@@ -280,6 +293,10 @@ assert max(counts) - min(counts) <= 1 and moved < 0.02 and mod_moved > 0.8
 
 InfiniBand avoids loss with credit-based link-level flow control. RDMA over Converged Ethernet (RoCEv2, over UDP and IP) needs a lossless Ethernet, because its simple go-back-N recovery collapses under loss. Losslessness comes from **priority flow control** (PFC), in which a congested switch port sends pause frames upstream. PFC has its own failure modes. A paused link blocks every flow on it, not only the flows causing congestion, so congestion spreads backwards through the fabric, and cyclic buffer dependencies can deadlock it. **DCQCN** (Zhu et al., SIGCOMM 2015) adds ECN-based rate control so that pauses are rare. Chapter 98 describes how training clusters build these fabrics, with rail-optimised topologies and the collective-communication traffic patterns that stress them. Chapter 41 describes how collectives use them.
 
+### Read a latency trace one interval at a time
+
+A client opens a warmed connection and sends a small request. The measured round-trip network time is 20 ms. The server waits 8 ms in a queue and does 12 ms of work. Its response is 2 MB, and the bottleneck link transmits at 200 Mb/s. Sending the response takes $2\cdot8/200=0.08$ seconds at that rate. If the trace has no overlap, retransmissions or other waits, the total is about $20+8+12+80=120$ ms. The 20 ms already includes propagation in both directions. Adding a separate one-way propagation estimate on top would double-count part of the trip. If queuing and response generation overlap with transmission through streaming, read timestamps on the critical path instead of adding every interval.
+
 ## Operating systems
 
 ### Processes, threads and the cost of switching
@@ -417,7 +434,15 @@ assert abs(max(cost(C_SWITCH, t) / min(t, C_SWITCH) for t in holds) - 2) < 0.03
 
 Each process sees a private virtual address space. The memory-management unit translates virtual addresses to physical ones through **page tables** (pages are usually 4 KB; huge pages of 2 MB or 1 GB reduce translation overhead for large memory users). On x86-64 with 48-bit addresses, the table is a four-level radix tree: each level is indexed by 9 bits of the address, and the last 12 bits are the offset within the page. A fifth level extends this to 57 bits. Recent translations are cached in the **translation lookaside buffer** (TLB). A TLB miss walks the tree, up to four dependent memory references, mitigated by caches of upper-level entries.
 
-**Effective access time.** If a fraction $h$ of accesses hit the TLB, a hit costs $t_m$ (the memory access itself) and a walk adds $t_w$, the mean access time is $t_m+(1-h)t_w$. The **TLB reach**, entries times page size, decides $h$ for random access. A second-level TLB with about 1,500 entries reaches 6 MB with 4 KB pages and 3 GB with 2 MB pages. Random lookups into a 100 GB embedding table therefore miss the TLB on almost every access with small pages, and each miss can add a walk that itself misses the caches. Huge pages are the remedy for such workloads, and databases, JVMs and inference servers use them.
+**Effective access time.** A translation cache, or TLB, holds recent mappings from virtual pages to physical pages. Assuming the work is serial, let $t_m$ be the ordinary time to finish one data access, and let $t_w$ be the extra time for a page-table walk when the TLB misses. If the TLB hit fraction is $h$, then $h$ of accesses cost $t_m$ and $1-h$ cost $t_m+t_w$. The average is
+
+$$
+h t_m+(1-h)(t_m+t_w)=t_m+(1-h)t_w.
+$$
+
+The **TLB reach** is the number of translations it can hold times the page size. With 1,500 entries and pages of 4 KiB, it is 6,000 KiB, or about 5.86 MiB. With 2 MiB pages the same number of entries would cover 3,000 MiB. Hardware can have different TLB capacities for different page sizes, so treat this as a comparison under equal entry counts.
+
+Suppose accesses independently pick a page uniformly from a 100 GiB embedding table. If 1,500 distinct entries are cached, the next access hits one of those entries with probability $\min(1,1500/M)$, where $M$ is the number of pages in the table. At 4 KiB there are 26,214,400 pages, so the hit probability is about 0.0057 percent. At 2 MiB there are 51,200 pages, and the same model gives about 2.93 percent. The larger pages help, but the access pattern still produces frequent misses. Real workload locality, page-walk caches and overlapping memory operations can change the observed latency.
 
 **Page faults.** Accessing a page that is not in physical memory causes a **page fault**: the kernel allocates a page, reads it from the file it maps, or from swap, and resumes the program. A minor fault (a first touch of allocated memory, or a copy-on-write) costs about a microsecond. A major fault reads from storage and costs about 100 µs on NVMe and milliseconds on disk. Faults enter the effective access time as their rate times their cost. A major-fault rate of one per $10^5$ accesses at 100 µs adds 1 ns per access. One per $10^3$ adds 100 ns, which doubles the cost of every memory access. This is why a process whose working set does not fit in memory slows by orders of magnitude rather than by a few percent.
 
@@ -650,7 +675,15 @@ assert (1, 0) not in mp_outcomes(False, False) and (1, 0) in mp_outcomes(True, F
 
 ### Parallel speed-up
 
-**Amdahl's law**: if a fraction $s$ of a program is serial, the speed-up on $n$ processors is at most $1/(s+(1-s)/n)$, which tends to $1/s$; with 5 percent serial work, no number of processors gives more than a twentyfold speed-up. **Gustafson's law** observes that larger machines are usually used for larger problems, in which the parallel part grows, so the scaled speed-up $s+(1-s)n$ is more relevant for workloads such as training on more data. **Little's law** relates queue length, throughput and latency in any stable system: the average number of requests in the system equals the arrival rate times the average time each spends in it, $L=\lambda W$. A service receiving 2,000 requests per second with 50 ms average latency holds 100 requests in flight on average, so it needs at least that much concurrency (threads, connections, batch slots); Chapter 69 derives the law and uses it for capacity estimates.
+Let the original wall-clock time be one unit. Suppose a fraction $s$ must run serially, and the other fraction $1-s$ divides evenly across $n$ processors with no overhead. The serial part still needs $s$ units. The parallel part takes $(1-s)/n$ units. **Amdahl's law** gives the ideal fixed-workload speed-up as the old time divided by the new time.
+
+$$
+\text{speed-up}=\frac{1}{s+(1-s)/n}.
+$$
+
+With five percent serial work and eight processors, the new time is $0.05+0.95/8=0.16875$ units, about $5.93$ times faster. Even with indefinitely many processors the serial part takes 0.05 units, so the speed-up approaches 20. Communication, imbalance and scheduling can lower the achieved speed-up. **Gustafson's law** asks a different question: how much work fits in a fixed elapsed time? If the serial part is a fraction $s$ of that elapsed time on $n$ processors, doing the parallel work on one processor would take $n(1-s)$ units. The scaled speed-up is $s+n(1-s)$.
+
+**Little's law** describes a stable service measured across a consistent boundary. Let $\lambda$ be the mean completed requests per second, $W$ the mean seconds a request spends in that boundary including its queue, and $L$ the mean number of requests there. Then $L=\lambda W$. At 2,000 completed requests per second and 0.050 seconds per request, $L=100$. One way to see the units is to sum each request's residence time over a long observation interval. That sum measures the area under the count-in-system curve. Divide the sum by the duration to get the mean number present. The mean is a starting point for capacity planning, since bursts can require substantially more concurrent work.
 
 ### NUMA
 

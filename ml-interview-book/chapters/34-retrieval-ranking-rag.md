@@ -1,6 +1,6 @@
 # Retrieval, ranking, and retrieval-augmented generation
 
-Search engines, recommendation candidate generation, question answering over documents, and retrieval-augmented language models all solve the same core problem: given a query, find the few relevant items among millions or billions, quickly, and order them well. This chapter develops sparse retrieval with inverted indexes and BM25, dense retrieval with dual encoders trained contrastively, approximate nearest-neighbour search (graph indexes, inverted files, product quantization), reranking with cross-encoders and late interaction, hybrid retrieval, and retrieval-augmented generation (RAG) with chunking, query handling, and evaluation that separates retrieval failures from generation failures. Ranking metrics are defined in Chapter 11; recommender systems in Chapter 54.
+A search for an error code should usually return the documents that contain that code. A search for “how do I get my money back?” should also find a page titled “Refund policy,” even when it uses none of the same words. A retrieval system has to find both kinds of match within a latency budget. It often starts by gathering a short list of candidates using inexpensive scores, then spends more compute comparing that list with the query. If the results feed a language model, we also have to check that the retrieved passages contain enough evidence for the answer.
 
 ## Sparse retrieval
 
@@ -10,13 +10,22 @@ An inverted index maps each term to its postings list: the documents containing 
 
 ### BM25
 
-BM25 (Robertson and Zaragoza, 2009) scores a document $d$ for a query $q$ as
+BM25 scores a document by adding a contribution from each query term. Let $N$ be the number of indexed documents and let $n_t$ count how many contain term $t$. Write $f(t,d)$ for the number of occurrences of $t$ in document $d$, $|d|$ for the document's length in indexed tokens, and $L$ for the average document length. Assume $L>0$. With one contribution per distinct query term, one common BM25 formula is
 
 $$
-\mathrm{score}(q,d)=\sum_{t\in q}\mathrm{idf}(t)\cdot\frac{f(t,d)\thinspace (k_1+1)}{f(t,d)+k_1\Big(1-b+b\frac{|d|}{\mathrm{avgdl}}\Big)},\qquad\mathrm{idf}(t)=\log\Big(1+\frac{N-n_t+0.5}{n_t+0.5}\Big),
+\begin{aligned}
+\operatorname{IDF}(t)&=\log\left(1+\frac{N-n_t+0.5}{n_t+0.5}\right),\\
+A_d&=k_1\left(1-b+b\frac{|d|}{L}\right),\\
+\operatorname{score}(q,d)&=\sum_{t\in q}\operatorname{IDF}(t)
+      \frac{(k_1+1)f(t,d)}{f(t,d)+A_d}.
+\end{aligned}
 $$
 
-with $f(t,d)$ the term's frequency in $d$, $|d|$ the document length, $\mathrm{avgdl}$ the average length, $n_t$ the number of documents containing $t$, and typical parameters $k_1\in[1.2,2]$ and $b=0.75$. Two refinements over TF-IDF matter. **Saturation**: for fixed length, the term contribution $\frac{f(k_1+1)}{f+k_1}$ increases with $f$ but approaches $k_1+1$, so the tenth occurrence of a term adds far less than the first, reflecting diminishing evidence. **Length normalization**: $b$ controls how much longer documents are penalized, since they contain more terms by chance; $b=0$ disables it and $b=1$ normalizes fully. BM25 is fast, interpretable, needs no training, and is a strong baseline that dense retrievers often fail to beat out of domain, especially for rare terms, names, codes, and exact matches.
+The symbol $\operatorname{IDF}$ stands for inverse document frequency. The expression inside the log is $(N+1)/(n_t+0.5)$, which decreases as more documents contain the term. A term with no matches adds zero to every document, regardless of its IDF. We score an empty document as zero. For nonempty documents, $A_d$ is positive when $k_1>0$ and $0\le b\le1$.
+
+For a fixed document length, treat the count as a real variable $f\ge0$ to see what the weighting does. The derivative of $(k_1+1)f/(f+A_d)$ is $(k_1+1)A_d/(f+A_d)^2$. It is positive and gets smaller as $f$ grows. The score therefore increases with occurrences but levels off toward a factor of $k_1+1$. If $b=0$, $A_d=k_1$ for every document. If $b>0$, increasing the document length increases $A_d$. With the same term count, a longer document then gets a smaller contribution. This accounts for a term being more likely to appear by chance in a longer document.
+
+**Worked example.** Suppose a query contains a single term which appears in two of ten documents. Its IDF is $\log(1+8.5/2.5)=\log 4.4$. The average document length is $100$ tokens. Set $k_1=1.2$ and $b=0.75$. Two candidate documents each contain the query term twice. In the $100$-token document, $A_d=1.2$, giving score $(4.4/3.2)\log 4.4\approx2.04$. In the $200$-token document, $A_d=2.1$, giving $(4.4/4.1)\log 4.4\approx1.59$. Since the term is equally rare in both calculations, the length factor accounts for the difference.
 
 Learned sparse retrieval (SPLADE) uses a Transformer to predict term weights over the vocabulary, including terms not in the text (expansion), keeping the efficiency of inverted indexes while learning semantics.
 
@@ -98,7 +107,7 @@ Models do not use context perfectly: they attend more to the beginning and end o
 
 ### Evaluating RAG
 
-Evaluate retrieval and generation separately, or failures cannot be attributed. Retrieval metrics are recall@$k$ (is a supporting passage among those given to the model?), MRR, and NDCG on labelled query-passage pairs. Generation metrics are answer correctness against references, faithfulness (is every claim supported by the retrieved passages?), citation precision and recall, and appropriate abstention when the answer is not in the corpus. A decomposition experiment isolates components by evaluating four conditions: no retrieval (parametric knowledge only), retrieved passages, gold passages (a retrieval intervention, not a mathematical upper bound on measured generation quality), and gold passages mixed with distractors (robustness). If accuracy with gold passages is high but with retrieved passages low, fix retrieval; if accuracy is low even with gold passages, fix generation. LLM-based judges of faithfulness scale evaluation but must themselves be validated against human labels.
+Evaluate retrieval and generation separately, or failures cannot be attributed. On labelled query-passage pairs, recall@$k$ counts the fraction of labelled passages retrieved in the top $k$. Hit rate@$k$ asks whether at least one appears. When one passage is labelled per query, the two coincide for that query. MRR and NDCG measure where relevant material appears in the ranking. Generation metrics are answer correctness against references, faithfulness (is every claim supported by the retrieved passages?), citation precision and recall, and appropriate abstention when the answer is not in the corpus. A decomposition experiment isolates components by evaluating four conditions: no retrieval (parametric knowledge only), retrieved passages, gold passages (a retrieval intervention, not a mathematical upper bound on measured generation quality), and gold passages mixed with distractors (robustness). If accuracy with gold passages is high but with retrieved passages low, fix retrieval; if accuracy is low even with gold passages, fix generation. LLM-based judges of faithfulness scale evaluation but must themselves be validated against human labels.
 
 **Latency budget.** A RAG request's latency decomposes into query encoding (milliseconds), ANN search (milliseconds), reranking (tens of milliseconds for a hundred pairs on a GPU), and generation (dominant: prefill grows with the number of retrieved tokens, and decoding with the answer length). Retrieving more passages raises recall but increases prefill cost and distraction. Caching embeddings of frequent queries and the KV cache of fixed prompt prefixes reduces cost (Chapter 44).
 
@@ -113,6 +122,10 @@ Relevance recall asks what fraction of known relevant items were returned. ANN r
 If the exact embedding ranking puts a relevant document at rank 11, an approximate top-10 search that happens to include it can improve relevance recall while lowering agreement with the exact top 10. That does not make approximation errors a dependable relevance strategy; it shows that the metrics have different targets. Improving ANN recall toward a poor embedding ranking need not improve answer accuracy. Fixing the embedding model need not repair a badly configured approximate index.
 
 For questions requiring two premises, retrieving either premise alone can have high passage-level relevance but insufficient evidence. Define whether evidence annotations are individual passages, sets of passages or answer spans. Missing annotations are not proof of irrelevance, especially in large corpora. A held-out evaluation should include searches for unlabelled relevant alternatives and an adjudication policy for them.
+
+**Practice.** A question asks which warranty applies to a particular device. Passage A maps the model number to a product family. Passage B gives the warranty for that family. The top four hits include A and three unrelated passages. Suppose A and B are the two labelled passages, and exact vector search would have returned three of the four approximate results.
+
+**Solution.** The approximate index’s agreement with the exact top four is $3/4$. Passage recall is $1/2$, and the hit indicator is one because A appeared. The retrieved set cannot establish a warranty because it contains no passage for the second premise. Record the evidence-set success indicator as zero. Adding A again would leave evidence-set success unchanged, even if it occupied another high rank.
 
 ## Similarity, score calibration and training objectives
 
@@ -457,7 +470,7 @@ def p34_two_poisson(lam_e=6.0, lam_n=0.5, pe_rel=0.8, pe_non=0.1):
     return w[[1, 2, 5, 10, 30]], limit
 
 
-def p34_wand(N=20000, V=2000, k=10, seed=342):
+def p34_wand(N=20000, V=2000, k=10, seed=342, query=None):
     g = np.random.default_rng(seed)
     zipf = 1 / np.arange(1, V + 1) ** 1.05; zipf /= zipf.sum()
     lens = g.integers(20, 200, N)
@@ -466,9 +479,11 @@ def p34_wand(N=20000, V=2000, k=10, seed=342):
         for t, f in Counter(g.choice(V, lens[d], p=zipf)).items(): postings[t].append((d, f))
     avgdl = lens.mean(); k1, b = 1.2, 0.75
     def score(t, d, f): return math.log(1 + (N - len(postings[t]) + .5) / (len(postings[t]) + .5)) * f * (k1 + 1) / (f + k1 * (1 - b + b * lens[d] / avgdl))
-    query = [3, 40, 250, 900]                          # one frequent, two medium, one rare term
+    if query is None:
+        query = [3, 40, 250, 900]
+    query = list(dict.fromkeys(query))  # This example scores each query term once.
     plist = {t: postings[t] for t in query}
-    ub = {t: max(score(t, d, f) for d, f in plist[t]) for t in query}
+    ub = {t: max((score(t, d, f) for d, f in plist[t]), default=0.0) for t in query}
     exact = Counter()
     for t in query:
         for d, f in plist[t]: exact[d] += score(t, d, f)
@@ -479,14 +494,19 @@ def p34_wand(N=20000, V=2000, k=10, seed=342):
         if not live: break
         theta = heap[0][0] if len(heap) == k else -1.0
         acc, pivot = 0.0, None
-        for doc, t in live:                            # pivot: first position where the bound sum exceeds theta
+        for doc, t in live:
             acc += ub[t]
-            if acc > theta: pivot = doc; break
+            if acc >= theta:
+                pivot = doc
+                break
         if pivot is None: break
         if live[0][0] == pivot:                        # all terms before the pivot sit on it: score fully
             s = sum(score(t, plist[t][ptr[t]][0], plist[t][ptr[t]][1]) for d0, t in live if d0 == pivot); scored += 1
-            if len(heap) < k: heapq.heappush(heap, (s, -pivot))
-            elif s > heap[0][0]: heapq.heapreplace(heap, (s, -pivot))
+            candidate = (s, -pivot)  # Higher score first, then smaller document ID.
+            if len(heap) < k:
+                heapq.heappush(heap, candidate)
+            elif candidate > heap[0]:
+                heapq.heapreplace(heap, candidate)
             for d0, t in live:
                 if d0 == pivot: ptr[t] += 1
         else:                                          # advance a lagging list to the pivot without scoring
@@ -495,6 +515,12 @@ def p34_wand(N=20000, V=2000, k=10, seed=342):
     top_wand = sorted(((-d, s) for s, d in heap), key=lambda x: (-x[1], x[0]))
     same = [d for d, _ in top_exact] == [d for d, _ in top_wand]
     return same, scored, len(exact)
+
+
+assert p34_wand(N=20, V=3, k=5, query=[99]) == (True, 0, 0)
+baseline_with_match = p34_wand(N=20, V=3, k=5, query=[1])
+assert baseline_with_match[0] and baseline_with_match[2] > 0
+assert p34_wand(N=20, V=3, k=5, query=[1, 99]) == baseline_with_match
 
 
 def p34_free_embeddings(dims=(2, 3, 4, 5), steps=1500):

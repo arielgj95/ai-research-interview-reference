@@ -1,12 +1,8 @@
 # Experimentation, causal inference, and online decisions
 
-Offline metrics predict; experiments decide. Almost every change to a production machine-learning system, a new ranker, a retrained fraud model, a different value function, a larger language model, is launched only after a controlled online experiment shows that it improves the objective without harming guardrails. Large companies run thousands of experiments concurrently, and the experimentation platform is a core piece of infrastructure. Interviewers probe experimentation in two ways: as statistics (power, variance, peeking, ratio metrics) and as system design (how to randomize when users interact, when treatment shares a budget with control, when outcomes take months, when experiments overlap). Both matter, because the most common experimental failures are design failures that no amount of statistics can repair.
+A retailer tests a new ranking policy. The experiment dashboard reports revenue went up, but most of the increase comes from customers who saw both versions on different devices. Before discussing statistical significance, check who was assigned to each version, who could be affected, and how the outcome was counted.
 
-Chapter 4 develops hypothesis testing, causal inference and A/B testing from first principles, and Chapter 31 bandits. This chapter builds on them. It covers the potential-outcomes framework and the assumptions experiments need; the architecture of an experimentation platform (assignment, layering, exposure logging, metric pipelines, analysis); metric design, including ratio metrics and heavy tails; power and minimum detectable effects; validity checks; sequential testing and the peeking problem; variance reduction; long-term effects and surrogates; interference in networks and marketplaces and the designs that address it; quasi-experimental methods when randomization is impossible; heterogeneous effects and uplift; off-policy evaluation and the cascade from offline to online evaluation; and the governance of experiments. Worked designs and a laboratory close the chapter.
-
-![The randomized unit and observation window determine the analysis. More logged requests do not create more independent assignments.](../diagrams/architecture-experiment-assignment-unit.pdf)
-
-Arrows show the flow of decisions or evidence; dashed arrows show a later feedback or recovery path.
+A useful experiment starts with a decision the team might make. We will define the outcome and the assignment unit, work out what the experiment can detect, and check cases where the usual assumptions fail.
 
 ## Potential outcomes and the assumptions behind an experiment
 
@@ -30,15 +26,33 @@ which the laboratory checks against a bootstrap and compares with the naive per-
 
 **Heavy-tailed metrics** (revenue, watch time) have enormous variance driven by a few users; a handful of outliers can swing the result. Capping (winsorizing) at a high percentile, log transforms, or analysing medians and quantiles stabilize them, at the cost of measuring a slightly different quantity, which must be stated.
 
+### See how an imbalanced split changes precision
+
+An experiment measures one spend outcome per randomized user. Assume outcomes are independent across users, with standard deviation 10 dollars in each arm. The difference in means has variance $100/n_T+100/n_C$, where $n_T$ and $n_C$ are the numbers assigned to treatment and control. Each sample mean has variance $10^2/n$, and adding the two variances gives the variance of their difference because the arms are independent in this model.
+
+With 1,000 users split evenly, the variance is $100/500+100/500=0.4$ square dollars. The standard error is $\sqrt{0.4}\approx0.63$ dollars. Now give the new policy only 10% of the traffic. With 100 treated and 900 controls, the variance is $100/100+100/900=10/9$, so the standard error is about 1.05 dollars. The standard error grows by a factor of $1.05/0.63\approx1.67$. To recover the precision of the even split at the same 10% allocation, multiply the total sample size by the square of that factor. Using the exact variances gives $(10/9)/0.4=25/9$, or roughly 2,778 users before rounding to a feasible assignment count.
+
+A small exposure can be justified during a safety ramp. For the confirmatory estimate, plan the precision around the actual allocation and use the user as the unit even if that user makes several visits. If variance differs by arm or assignment happens by store or market, this calculation needs a different variance model.
+
+```python
+from fractions import Fraction
+
+equal = Fraction(100, 500) + Fraction(100, 500)
+skewed = Fraction(100, 100) + Fraction(100, 900)
+assert equal == Fraction(2, 5)
+assert skewed / equal == Fraction(25, 9)
+```
+
 ## Power and the minimum detectable effect
 
-Before running an experiment, compute how many units it needs to detect an effect of the size that matters. For a two-sided test at level $\alpha$ with power $1-\beta$, comparing means with per-unit variance $\sigma^2$ and equal arms of $n$ units each, the **minimum detectable effect** is approximately
+The **minimum detectable effect** is a change the experiment is designed to detect with a specified probability. Suppose observations are independent, the two arms have $n$ observations each, and a single observation in either arm has variance approximately $\sigma^2$. The variance of each sample mean is $\sigma^2/n$. Independence between arms gives standard error $\mathrm{SE}=\sqrt{2\sigma^2/n}$ for their difference.
 
+Let $\alpha$ be the two-sided false-positive rate allowed when the null is true. Under a normal approximation, reject for an estimated difference larger than $z_{1-\alpha/2}\mathrm{SE}$ in magnitude, where $z_q$ is the $q$-quantile of a standard normal. To detect a positive effect $\Delta$, center the sampling distribution at $\Delta$ instead of zero. It crosses the positive rejection boundary with probability approximately $1-\beta$ when $\Delta-z_{1-\alpha/2}\mathrm{SE}=z_{1-\beta}\mathrm{SE}$. This calculation neglects the small probability of crossing the opposite boundary. Solving for $n$ gives an approximate per-arm sample size:
 $$
-\text{MDE}\approx(z_{1-\alpha/2}+z_{1-\beta})\sqrt{\frac{2\sigma^2}{n}},
+n\approx \frac{2(z_{1-\alpha/2}+z_{1-\beta})^2\sigma^2}{\Delta^2}.
 $$
 
-so $n\approx2(z_{1-\alpha/2}+z_{1-\beta})^2\sigma^2/\text{MDE}^2\approx16\sigma^2/\text{MDE}^2$ for $\alpha=0.05$ and 80% power. For a conversion rate of 5% ($\sigma^2=0.0475$) and a relative MDE of 2% (0.1 percentage points), each arm needs about 750,000 users. Small effects need very large samples, which is why variance reduction and well-chosen metrics are valuable. **Statistical significance is not practical significance**: with enough traffic, negligible effects become significant, and decisions should consider the effect size and its interval against the cost of the change.
+For a baseline conversion probability of 5%, a 2% **relative** lift is $0.05\cdot0.02=0.001$, or 0.1 percentage points. Use $\sigma^2=0.05(0.95)=0.0475$. At $\alpha=0.05$ and 80% power, the normal quantiles are about 1.96 and 0.84, giving about 745,000 users per arm, or 1.49 million total. A per-session formula cannot be used directly if repeated sessions from one user share the same assignment and behavior. Estimate variance at the randomization unit and allow for exclusions or clustering when planning the experiment. Choose the size of effect that matters to the decision before calculating the sample size.
 
 ## Validity checks
 
@@ -376,6 +390,10 @@ print('Exact OPE nuisance-reuse counterexample and fixed-fit comparison: pass')
 
 **Exercise 96.S2.** The sharp-null p-value is small. Does that prove the effect after a permanent launch is 2.25 points? **Solution.** No. The estimate concerns the selected settled windows and market state, while the test addresses a sharp null under its design assumptions. Long-run adaptation, feedback, budget depletion and cross-market spillovers require their own estimand and evidence.
 
+
+### Practice with inventory that remains after a switch
+
+A marketplace alternates its ranking policy in time blocks. In a treated block, the top-ranked sellers sell their limited inventory during the first ten minutes. When control starts, the sellers are still out of stock. Dropping the first five minutes of the control block leaves much of the shift in inventory in place, so the next estimate mixes the current policy with the previous one. Measure replenishment times and track the available inventory at each boundary. Longer blocks or independent markets can help when they create enough comparable periods with settled inventory. If the target question is what happens under repeated switching itself, keep the policy history in the analysis and state which sequences and outcomes are being compared. The individual requests share the same assignment and inventory state, so their count alone does not set the precision of the experiment.
 
 ## Implementation laboratory
 

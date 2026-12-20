@@ -1,7 +1,6 @@
 # Markov decision processes, dynamic programming, and temporal-difference learning
 
-Reinforcement learning studies agents that learn to act from rewards. Everything in the field, from tabular Q-learning to PPO for language models, rests on a small set of ideas developed in this chapter: the Markov decision process as the model of interaction, value functions and the Bellman equations that relate them, the contraction property that makes dynamic programming converge, the policy improvement theorem, and the two ways of estimating values from experience, Monte Carlo returns and temporal-difference bootstrapping, connected by $n$-step returns, TD($\lambda$), and generalized advantage estimation. A theory section then proves the existence of deterministic optimal policies and the greedy-policy loss bound, derives policy iteration as Newton's method and states its complexity, treats the finite-horizon and average-reward criteria with Blackwell optimality, analyses TD as stochastic approximation with a finite-time bound and the minimax sample complexity of evaluation and planning, and derives LSTD, gradient-TD and the modern view of target networks. Control algorithms (SARSA, Q-learning, DQN) follow in Chapter 28, policy gradients in Chapter 29.
-
+A delivery robot can take a short route that sometimes gets blocked, or a longer route that usually stays open. Taking a route affects where the robot will be and which options it will have next. Reinforcement learning studies decisions like these, where the consequences play out over a sequence of actions. We will first write down a model of that sequence and calculate how much a policy earns. Then we will see how to improve the policy and how to estimate its value from experience.
 
 ![The environment averages stochastic outcomes; the policy chooses among action values.](../diagrams/foundation-bellman.pdf)
 
@@ -9,7 +8,7 @@ Reinforcement learning studies agents that learn to act from rewards. Everything
 
 ### The model
 
-A Markov decision process (MDP) is a tuple $(\mathcal{S},\mathcal{A},P,R,\gamma)$: states $\mathcal{S}$, actions $\mathcal{A}$, transition probabilities $P(s'\mid s,a)$, a reward function $R(s,a)$ (or $R(s,a,s')$, or a reward distribution), and a discount factor $\gamma\in[0,1)$. At each step the agent observes $s_t$, chooses $a_t$, receives $r_{t+1}$, and moves to $s_{t+1}\sim P(\cdot\mid s_t,a_t)$. A policy $\pi(a\mid s)$ maps states to action distributions.
+For the calculations below, assume finitely many states and actions and bounded rewards. A Markov decision process (MDP) is a tuple $(\mathcal{S},\mathcal{A},P,R,\gamma)$: states $\mathcal{S}$, actions $\mathcal{A}$, transition probabilities $P(s'\mid s,a)$, an expected immediate reward $R(s,a)$, and a discount factor $\gamma\in[0,1)$. At each step the agent observes $s_t$, chooses $a_t$, receives $r_{t+1}$, and moves to $s_{t+1}\sim P(\cdot\mid s_t,a_t)$. A policy $\pi(a\mid s)$ maps states to action distributions.
 
 **The Markov property** requires that the next state and reward depend on the past only through the current state and action: $P(s_{t+1},r_{t+1}\mid s_t,a_t,s_{t-1},\ldots)=P(s_{t+1},r_{t+1}\mid s_t,a_t)$. Whether it holds depends on what we call the state. A single frame of a video game is not Markov if velocity matters (a ball's direction cannot be read from one frame), while a stack of recent frames may be. When the agent observes only partial information $o_t$ about a hidden state, the problem is a partially observable MDP (POMDP); the optimal agent then acts on its belief, the posterior over hidden states, or on a learned summary of history such as a recurrent state. Language-model generation is an MDP whose state is the prompt plus all tokens generated so far, which is Markov by construction.
 
@@ -29,10 +28,10 @@ $$
 V^\pi(s)=\mathbb{E}_\pi[G_t\mid s_t=s],
 $$
 
-and the action-value function conditions also on the first action,
+and the action-value function starts by deliberately using action $a$ at state $s$, then follows $\pi$. This definition applies even if $\pi$ would never choose $a$ at $s$. We write the first-action experiment as
 
 $$
-Q^\pi(s,a)=\mathbb{E}_\pi[G_t\mid s_t=s,a_t=a].
+Q^\pi(s,a)=\mathbb{E}[G_t\mid\text{start at }s,\ \text{take }a,\ \text{then follow }\pi].
 $$
 
 They are related by $V^\pi(s)=\sum_a\pi(a\mid s)Q^\pi(s,a)$ and $Q^\pi(s,a)=R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V^\pi(s')$. The advantage $A^\pi(s,a)=Q^\pi(s,a)-V^\pi(s)$ measures how much better an action is than the policy's average; it has zero mean under the policy, $\sum_a\pi(a\mid s)A^\pi(s,a)=0$.
@@ -51,17 +50,32 @@ $$
 v_\pi=r_\pi+\gamma P_\pi v_\pi\quad\Longrightarrow\quad v_\pi=(I-\gamma P_\pi)^{-1}r_\pi.
 $$
 
-The inverse exists because $P_\pi$ is a stochastic matrix with spectral radius 1, so $\gamma P_\pi$ has spectral radius $\gamma<1$, and $(I-\gamma P_\pi)^{-1}=\sum_k\gamma^kP_\pi^k$ converges, each term being the expected reward $k$ steps ahead. Exact policy evaluation is a linear solve, $O(|\mathcal{S}|^3)$ directly, or iterative for large sparse MDPs.
+Here $I$ is the identity matrix and $P_\pi$ is the state transition matrix under the policy. Each row of $P_\pi$ sums to one and has nonnegative entries. Multiplying a vector by this matrix takes weighted averages, so it cannot make the largest absolute entry bigger.
+
+That observation lets us justify the inverse. The product of stochastic matrices is stochastic, so every term $\gamma^kP_\pi^k$ has maximum absolute row sum $\gamma^k$. Because $0\le\gamma<1$, their series converges. Multiplying the partial sum by $I-\gamma P_\pi$ cancels consecutive terms and leaves $I-\gamma^{m+1}P_\pi^{m+1}$ after term $m$. The remainder goes to zero, proving the series is the inverse. Applying it to $r_\pi$ gives the discounted sum of expected rewards at each future step. A dense linear solve takes $O(|\mathcal S|^3)$ arithmetic with standard elimination. Large sparse transition matrices can make iteration more practical.
 
 ### The Bellman operator is a contraction
 
-Define the Bellman expectation operator $(T^\pi v)(s)=r_\pi(s)+\gamma\sum_{s'}P_\pi(s,s')v(s')$. Then $v_\pi$ is its fixed point, and $T^\pi$ is a $\gamma$-contraction in the max norm:
+Define the policy backup $T^\pi$ by $(T^\pi v)(s)=r_\pi(s)+\gamma\sum_{s'}P_\pi(s,s')v(s')$. It takes a table of guesses $v$ and uses one-step reward and transition information to produce a new table. The value table $v_\pi$ is a fixed point, meaning that $T^\pi v_\pi=v_\pi$.
+
+The maximum norm $\|x\|_\infty=\max_s|x(s)|$ measures the largest absolute entry of a table. For two starting tables $u$ and $v$, the rewards cancel when the backups are subtracted. The difference at state $s$ satisfies
 
 $$
-\Vert T^\pi u-T^\pi v\Vert_\infty=\gamma\Vert P_\pi(u-v)\Vert_\infty\le\gamma\Vert u-v\Vert_\infty,
+\begin{aligned}
+|(T^\pi u)(s)-(T^\pi v)(s)|
+&=\gamma\left|\sum_{s'}P_\pi(s,s')\big(u(s')-v(s')\big)\right|\\
+&\le\gamma\sum_{s'}P_\pi(s,s')|u(s')-v(s')|\\
+&\le\gamma\|u-v\|_\infty.
+\end{aligned}
 $$
 
-because each row of $P_\pi$ is a probability distribution, so $|(P_\pi x)(s)|\le\max_{s'}|x(s')|$. By the Banach fixed-point theorem, the fixed point is unique, and iterating $v_{k+1}=T^\pi v_k$ from any start converges geometrically: $\Vert v_k-v_\pi\Vert_\infty\le\gamma^k\Vert v_0-v_\pi\Vert_\infty$. With $\gamma=0.99$, reducing the error by a factor of $10^{-3}$ takes about $\ln(10^3)/0.01\approx690$ sweeps. A useful stopping criterion follows from the contraction: if $\Vert v_{k+1}-v_k\Vert_\infty\le\epsilon$, then $\Vert v_{k+1}-v_\pi\Vert_\infty\le\frac{\gamma\epsilon}{1-\gamma}$.
+The last step uses the fact that the transition weights sum to one. Taking the maximum over $s$ gives the same bound on the two tables. If both were fixed points, this inequality would imply $\|u-v\|_\infty\le\gamma\|u-v\|_\infty$, which for $\gamma<1$ forces $u=v$. Starting from any $v_0$ and iterating $v_{k+1}=T^\pi v_k$, each step shrinks the error relative to the fixed point by a factor at most $\gamma$. After $k$ sweeps the error is at most $\gamma^k\|v_0-v_\pi\|_\infty$.
+
+A practical stopping rule uses only tables already computed. If $\|v_{k+1}-v_k\|_\infty\le\epsilon$, then subsequent differences are at most $\gamma\epsilon,\gamma^2\epsilon,\ldots$. By the triangle inequality, the distance from $v_{k+1}$ to the limit is at most the sum of those differences, $\gamma\epsilon/(1-\gamma)$.
+
+**Quick exercise.** One state has one action. It always stays in the same state and pays reward $2$. Use $\gamma=1/2$. Find the exact value and the first two updates from a zero guess.
+
+**Solution.** The equation is $v=2+v/2$, so $v=4$. From zero the updates give $2$ and $3$. After the second update the observed change is $1$. The stopping bound gives $(1/2)\cdot1/(1-1/2)=1$, equal to the true error $4-3$ in this example.
 
 ### Policy improvement and optimality
 
@@ -151,7 +165,11 @@ Each TD error is broadcast to recently visited states in proportion to their eli
 
 ### Semi-gradient TD with function approximation
 
-With a parameterized value function $V_\theta$, TD updates $\theta\leftarrow\theta+\alpha\thinspace \delta_t\thinspace \nabla_\theta V_\theta(s_t)$, treating the target $r_{t+1}+\gamma V_\theta(s_{t+1})$ as a constant. This is a semi-gradient: it ignores the target's dependence on $\theta$. It is not the gradient of any fixed objective. Differentiating through the target as well gives the residual-gradient method, which minimizes the squared Bellman residual $\mathbb{E}[(r+\gamma V_\theta(s')-V_\theta(s))^2]$ by true gradient descent, but it converges slowly and, with stochastic transitions, requires two independent samples of $s'$ to be unbiased (the "double sampling" problem: $\mathbb{E}[\delta^2]$ includes the variance of $V(s')$, which a single sample cannot separate). Semi-gradient TD with linear function approximation converges on-policy to the TD fixed point, whose error is within a factor $\frac{1}{1-\gamma}$ of the best achievable in the representation (Tsitsiklis and Van Roy, 1997); off-policy, or with nonlinear approximators, it can diverge (the deadly triad, Chapter 28). Modern deep RL trains critics by regressing $V_\theta(s)$ onto stop-gradient targets such as $n$-step or $\lambda$-returns, which is semi-gradient TD in supervised form.
+With a parameterized value function $V_\theta$, TD updates $\theta\leftarrow\theta+\alpha\thinspace \delta_t\thinspace \nabla_\theta V_\theta(s_t)$, treating the target $r_{t+1}+\gamma V_\theta(s_{t+1})$ as a constant. This is a semi-gradient: it ignores the target's dependence on $\theta$. It is not the gradient of any fixed objective. For a fixed state $s$, write $U=r+\gamma V_\theta(s')$ for the random one-step target and $m_\theta(s)=\mathbb E[U\mid s]$ for its Bellman expectation. The squared Bellman error at $s$ is $(m_\theta(s)-V_\theta(s))^2$. Its gradient is twice
+$$
+(m_\theta(s)-V_\theta(s))(\nabla_\theta m_\theta(s)-\nabla_\theta V_\theta(s)).
+$$
+The two factors are expectations over the reward and next state. Multiplying two estimates from independent transitions out of the same state gives an unbiased estimate of their product. Using the same transition in both factors generally adds a covariance term. In particular, differentiating the sample loss $(U-V_\theta(s))^2$ estimates the gradient of an objective that adds $\operatorname{Var}(U\mid s)$ to the squared Bellman error. This is the double-sampling problem. Semi-gradient TD with linear function approximation converges on-policy to the TD fixed point, whose error is within a factor $\frac{1}{1-\gamma}$ of the best achievable in the representation (Tsitsiklis and Van Roy, 1997); off-policy, or with nonlinear approximators, it can diverge (the deadly triad, Chapter 28). Modern deep RL trains critics by regressing $V_\theta(s)$ onto stop-gradient targets such as $n$-step or $\lambda$-returns, which is semi-gradient TD in supervised form.
 
 ### Generalized advantage estimation
 
@@ -161,7 +179,16 @@ $$
 \hat A_t^{\mathrm{GAE}(\gamma,\lambda)}=\sum_{l=0}^\infty(\gamma\lambda)^l\delta_{t+l},
 $$
 
-computed backward with the recursion $\hat A_t=\delta_t+\gamma\lambda(1-d_{t+1})\hat A_{t+1}$, where $d_{t+1}$ marks termination. $\lambda=0$ gives the one-step TD advantage (low variance, biased by the value function's errors), $\lambda=1$ gives the Monte Carlo advantage $G_t-V(s_t)$ (unbiased, high variance); values of 0.9 to 0.97 are typical. The value function's targets are then $\hat A_t+V(s_t)$, the $\lambda$-returns. The termination mask must stop the recursion at episode boundaries, so that advantages do not leak across episodes in a batch; at truncation, the bootstrap value of the last state must be included. In LLM fine-tuning with PPO (Chapter 35), each token is a step, the reward usually arrives only at the end of the response, and GAE propagates it back over the tokens.
+For a stored rollout, define two flags for the transition out of $s_t$. Let $d_t=1$ if the task really terminates. Let $c_t=1$ if the next entry in the array continues the same episode. These answer different questions: whether the next state has future value and whether we should keep adding TD errors from later array entries. Use
+$$
+\delta_t=r_{t+1}+\gamma(1-d_t)V(s_{t+1})-V(s_t),\qquad
+\hat A_t=\delta_t+\gamma\lambda c_t\hat A_{t+1}.
+$$
+At a true terminal state, both the bootstrap and the trace stop. If a time limit interrupts a continuing task, use the value of the last observation **before** the reset for the bootstrap, but stop the trace before the next episode. If the time limit is part of the task’s objective, treat it as termination and include the remaining time in the state when needed. [Farama’s explanation of termination and truncation](https://farama.org/Gymnasium-Terminated-Truncated-Step-API).
+
+**Practice.** Take $\gamma=0.9$, $\lambda=0.8$, integer rewards $(1,10)$, current values $(2,0)$ and next values $(4,100)$. The first transition ends a rollout by truncation, and the second belongs to a new episode that truly terminates. The first TD error is $1+0.9\cdot4-2=2.6$ and the second is 10. The advantages are $(2.6,10)$ because the trace cannot connect those episodes.
+
+With $\lambda=0$, the advantage is the one-step TD error. With $\lambda=1$ the value terms telescope until the boundary. This gives the Monte Carlo advantage for a complete episode, or a return with a value estimate at the end of a truncated rollout. The target for the value prediction at $t$ is $\hat A_t+V(s_t)$.
 
 ### On-policy and off-policy prediction
 
@@ -327,7 +354,11 @@ Two facts about the Bellman operators do most of the work. Both $T^\pi$ and $T^\
 
 *Proof.* Greediness means $T^{\pi^\ast}v^\ast=T^\ast v^\ast=v^\ast$, so $v^\ast$ is a fixed point of $T^{\pi^\ast}$, whose unique fixed point is $v_{\pi^\ast}$; hence $v_{\pi^\ast}=v^\ast$. For any stationary $\pi$, $T^\pi v^\ast\le T^\ast v^\ast=v^\ast$; applying the monotone $T^\pi$ repeatedly gives $(T^\pi)^kv^\ast\le v^\ast$ for all $k$, and the left side converges to $v_\pi$. $\square$
 
-The theorem compares stationary policies only. That nothing is gained by remembering the history or by randomizing is a further result (Puterman, 1994, chapters 5 and 6): for every history-dependent randomized policy there is a Markov randomized policy with the same state–action occupancies, and the linear-programming dual of Chapter 27's earlier section then puts the optimum at a vertex, which is deterministic. The conclusion fails in partially observable problems and under added constraints, as discussed above.
+The same $v^\ast$ bounds policies that use the entire past. At any time, condition on the history up through the current state $S_t$. For each possible action, the one-step reward plus $\gamma v^\ast(S_{t+1})$ has conditional expectation at most $v^\ast(S_t)$ by the maximizing Bellman equation. Averaging over the action preserves the inequality. Multiply the inequality at time $t$ by $\gamma^t$ and sum in expectation for $t=0,\ldots,T-1$. The adjacent value terms cancel, leaving
+$$
+\mathbb E\left[\sum_{t=0}^{T-1}\gamma^t R_{t+1}+\gamma^T v^\ast(S_T)\ \middle|\ S_0=s\right]\le v^\ast(s).
+$$
+Because $v^\ast$ is bounded and $\gamma<1$, the final term vanishes as $T$ grows. The greedy stationary policy already achieves $v^\ast$, so neither extra history nor action randomization increases value in this fully observable, unconstrained discounted problem.
 
 **Theorem (greedy-policy loss).** If $\Vert v-v^\ast\Vert_\infty\le\varepsilon$ and $\pi$ is greedy with respect to $v$, then $\Vert v^\ast-v_\pi\Vert_\infty\le2\gamma\varepsilon/(1-\gamma)$.
 
@@ -738,19 +769,43 @@ def td_lambda(lam, n_ep=3000, alpha=0.02):
 for name, V in [("MC", mc()), ("TD(0)", td_lambda(0.0)), ("TD(0.8)", td_lambda(0.8))]:
     print(f"{name:8s} max error vs exact V^pi: {np.abs(V - v_true)[:-1].max():.4f}")
 
-# GAE from TD errors, with termination masking, checked against the definition.
-def gae(rewards, values, next_values, dones, gamma=0.99, lam=0.95):
-    adv = np.zeros_like(rewards); last = 0.0
+# GAE uses the final observation before reset for next_values at a truncation.
+def gae(rewards, values, next_values, terminated, truncated=None, gamma=0.99, lam=0.95):
+    rewards = np.asarray(rewards, dtype=float)
+    terminated = np.asarray(terminated, dtype=bool)
+    if truncated is None:
+        truncated = np.zeros_like(terminated)
+    boundaries = terminated | np.asarray(truncated, dtype=bool)
+    adv = np.empty_like(rewards)
+    last = 0.0
     for t in reversed(range(len(rewards))):
-        delta = rewards[t] + gamma * next_values[t] * (1 - dones[t]) - values[t]
-        last = delta + gamma * lam * (1 - dones[t]) * last
+        bootstrap = 0.0 if terminated[t] else gamma * next_values[t]
+        delta = rewards[t] + bootstrap - values[t]
+        last = delta if boundaries[t] else delta + gamma * lam * last
         adv[t] = last
     return adv
-r = rng.normal(size=6); v = rng.normal(size=6); nv = np.r_[v[1:], 0.0]; d = np.array([0, 0, 0, 0, 0, 1.0])
-a = gae(r, v, nv, d)
-deltas = r + 0.99 * nv * (1 - d) - v
+
+
+r = rng.normal(size=6)
+v = rng.normal(size=6)
+nv = np.r_[v[1:], 0.0]
+terminated = np.array([False, False, False, False, False, True])
+a = gae(r, v, nv, terminated)
+deltas = r + 0.99 * nv * (~terminated) - v
 direct = np.array([sum((0.99 * 0.95) ** l * deltas[t + l] for l in range(6 - t)) for t in range(6)])
-print("GAE recursion equals the sum of discounted TD errors:", np.allclose(a, direct))
+np.testing.assert_allclose(a, direct)
+
+truncated_example = gae(
+    rewards=[1, 10],
+    values=[2, 0],
+    next_values=[4, 100],
+    terminated=[False, True],
+    truncated=[True, False],
+    gamma=0.9,
+    lam=0.8,
+)
+np.testing.assert_allclose(truncated_example, [2.6, 10.0])
+print("GAE matches the discounted error sum and respects truncation boundaries")
 ```
 
 ## Interview questions with model answers

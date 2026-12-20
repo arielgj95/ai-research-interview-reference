@@ -1,6 +1,6 @@
 # Floating point and numerical computing
 
-Many failures that look like optimizer instability are numerical: a softmax that overflows, a variance that comes out negative, a gradient that underflows to zero in float16, a weight update that rounds away in bfloat16, a loss that differs in the fourth digit between one GPU and eight. Reasoning about them requires knowing how real numbers are represented, how rounding errors arise and propagate, and which algebraically equivalent formulas are numerically safe. This chapter builds that knowledge from the IEEE 754 representation through the low-precision formats used in modern training and inference (bfloat16, float16, TF32, FP8, block-scaled formats) to stable implementations of the functions used everywhere in ML, mixed-precision recipes, reproducibility, and a procedure for debugging NaNs. Quantization of models, which builds on the same ideas, is developed in Chapter 45.
+Suppose a model adds a small update to a weight, but the stored weight stays the same. The update may have reached the right line of code and still disappeared when the result was rounded. To diagnose this, we need to know which numbers the format can store near the current weight. Those numbers are farther apart at some magnitudes than at others.
 
 ## Representation
 
@@ -18,7 +18,13 @@ The all-ones exponent is reserved for infinities (fraction zero) and NaNs (nonze
 
 ### Machine epsilon and unit roundoff
 
-Machine epsilon $\epsilon_{\text{mach}}=2^{-f}$ is the gap between 1 and the next representable number. Rounding to nearest gives a relative error of at most the unit roundoff $u=2^{-p}=\epsilon_{\text{mach}}/2$. Two consequences are worth internalizing. First, adding a small number to a large one can do nothing: $a+b$ rounds to $a$ when $|b|$ is less than half the spacing at $a$. In bfloat16, $1+0.003$ rounds to $1$, while $1+0.004$ rounds to $1.0078125$, because the spacing at 1 is $2^{-7}=0.0078125$ and $0.004$ just exceeds half of it. Second, integers are exact only up to $2^p$: in float16, $2049$ is stored as $2048$, and in bfloat16, $257$ is stored as $256$. A token counter or position index kept in a 16-bit float silently stops incrementing.
+The next representable number **above** 1 is $1+2^{-f}$, where $f$ is the number of stored fraction bits. The gap $2^{-f}$ is often called **machine epsilon**. The next number **below** 1 lies in the preceding interval $[1/2,1)$, where the spacing is half as large. At such a boundary, the distance you need to move to round away from a stored value depends on the direction.
+
+For a real exact result $x$ in $[2^k,2^{k+1})$ in the normal finite range, the spacing between successive representable values in that interval is $2^{k-f}$. Rounding to nearest incurs absolute error at most $2^{k-f-1}$. Since $x\ge 2^k$, dividing the bound by $x$ gives relative error at most $2^{-f-1}=2^{-p}$, where $p=f+1$. This bound is called the **unit roundoff**, $u$. The same argument applies to negative results using absolute values. Near zero, subnormal numbers use a fixed absolute spacing and this relative bound can fail.
+
+**Worked example.** In bfloat16, $f=7$. The first value above 1 is $1+2^{-7}=1.0078125$. The midpoint is $1.00390625$. If an exact real result is $1.003$, it rounds to 1. If it is $1.004$, it rounds up to $1.0078125$. Below 1 the previous value is $1-2^{-8}=0.99609375$ and the midpoint is $0.998046875$. The exact result $0.997$ rounds down to $0.99609375$. These examples round the final exact sum once. An implementation may round the operands as well.
+
+Every integer up to $2^p$ is representable because the spacing below that boundary is at most one. Above it the spacing becomes two, so only every other integer in the next interval can be stored. In float16, $p=11$ and 2049 is halfway between 2048 and 2050. Round-to-nearest-even chooses 2048 because its last stored significand bit is zero. In bfloat16 the same thing happens at 257. This is how a counter stored in low precision can stop incrementing even though the arithmetic keeps adding one.
 
 ### The formats used in machine learning
 
@@ -32,7 +38,7 @@ Machine epsilon $\epsilon_{\text{mach}}=2^{-f}$ is the gap between 1 and the nex
 | FP8 E4M3 | 4, 3 | 4 | $0.125$ | $448$ | $1.56\times10^{-2}$ |
 | FP8 E5M2 | 5, 2 | 3 | $0.25$ | $57{,}344$ | $6.1\times10^{-5}$ |
 
-FP16 has three more fraction bits than BF16 but a far smaller range. Its largest finite value is 65,504, so $e^{z}$ overflows for $z>\ln65504\approx11.09$, a squared activation of 256 overflows, and the smallest positive subnormal is $2^{-24}\approx5.96\times10^{-8}$; magnitudes below half that value round to zero under ideal round-to-nearest, while device-specific flush-to-zero paths can discard a wider subnormal range. BF16 keeps FP32's 8-bit exponent and therefore its range, with only 8 bits of precision (about 2.4 decimal digits). For training, range failures are catastrophic and sudden while precision losses are gradual and often tolerable, which is why BF16 has largely replaced FP16 for training on hardware that supports it. Converting FP32 to BF16 is simply dropping the low 16 bits (with rounding), which makes conversion cheap.
+FP16 has three more fraction bits than BF16 but a far smaller range. Its largest finite value is 65,504, so an exact $e^z$ rounded to FP16 with ties to even first overflows at $z=\ln65520\approx11.09$, a squared activation of 256 overflows, and the smallest positive subnormal is $2^{-24}\approx5.96\times10^{-8}$; magnitudes below half that value round to zero under ideal round-to-nearest, while device-specific flush-to-zero paths can discard a wider subnormal range. BF16 and FP32 both use an 8-bit exponent with the same bias, so they share the minimum positive normal value $2^{-126}$. The shorter BF16 significand makes its maximum finite value slightly smaller and its smallest positive subnormal $2^{-133}$, versus $2^{-149}$ for FP32. For training, range failures are catastrophic and sudden while precision losses are gradual and often tolerable, which is why BF16 has largely replaced FP16 for training on hardware that supports it. Converting FP32 to BF16 is simply dropping the low 16 bits (with rounding), which makes conversion cheap.
 
 TF32 is a compute mode of NVIDIA tensor cores since Ampere: FP32 inputs are rounded to 10 fraction bits inside the matrix unit and products are accumulated in FP32. It gives large speedups for FP32 code at FP16-like precision. In PyTorch, `torch.backends.cuda.matmul.allow_tf32` (or `torch.set_float32_matmul_precision("high")`) controls it; results of "FP32" matrix multiplications therefore depend on a flag, which matters when comparing numerics across machines.
 
@@ -63,7 +69,7 @@ $$
 
 Transcendental functions such as `exp` and `log` are usually accurate to within one or two units in the last place but not necessarily correctly rounded, and GPU fast-math intrinsics (such as `__expf`) are less accurate still. Different libraries can therefore return different last bits for the same input.
 
-Round-to-nearest-even breaks ties toward the value with an even last bit, avoiding the systematic upward bias of always rounding halves up. Stochastic rounding rounds $x$ up with probability equal to its fractional distance to the lower neighbour, so $\mathbb{E}[\mathrm{fl}(x)]=x$; repeated tiny updates that round-to-nearest would discard entirely survive on average, which is why stochastic rounding enables low-precision weight updates (Chapter 5).
+Round-to-nearest-even breaks ties toward the value with an even last bit, avoiding the systematic upward bias of always rounding halves up. Stochastic rounding chooses between neighbours $a\le x\le b$ with $a<b$. The probability of choosing $b$ is $(x-a)/(b-a)$ and the probability of choosing $a$ is what remains. The expected rounded result is $a+(b-a)(x-a)/(b-a)=x$; repeated tiny updates that round-to-nearest would discard entirely survive on average, which is why stochastic rounding enables low-precision weight updates (Chapter 5).
 
 ### Forward error, backward error, and conditioning
 
@@ -73,25 +79,28 @@ $$
 \text{relative forward error}\lesssim\kappa_f(x)\times\text{relative backward error},\qquad\kappa_f(x)=\Big|\frac{xf'(x)}{f(x)}\Big|.
 $$
 
-A backward-stable algorithm applied to an ill-conditioned problem still produces a large forward error, and that is the problem's fault, not the algorithm's. Chapter 1 gave the linear-system version, $\kappa(A)=\sigma_{\max}/\sigma_{\min}$. Householder QR and Cholesky are backward stable; forming the normal equations is not, because it effectively squares the condition number.
+An ill-conditioned problem can amplify a small backward error into a large forward error. The condition number bounds the worst local amplification. A particular perturbation may be much less damaging. Chapter 1 gave the linear-system version, $\kappa(A)=\sigma_{\max}/\sigma_{\min}$. Householder QR and Cholesky are backward stable; forming the normal equations is not, because it effectively squares the condition number.
 
 ### Catastrophic cancellation
 
-Subtracting two nearly equal computed numbers cancels their shared leading digits, leaving a result whose relative error can be enormous. Subtraction itself is exact when its operands are within a factor of two of each other (Sterbenz's lemma); the damage comes from errors already present in the operands, which the subtraction exposes. If $a$ and $b$ each carry relative error $u$ and $a-b$ is a factor $10^k$ smaller than $a$, the result carries relative error of order $10^ku$.
+Subtracting two nearly equal computed numbers cancels their shared leading digits, leaving a result whose relative error can be enormous. For positive floating-point operands within a factor of two, subtraction itself is exact when the format supports the resulting value (Sterbenz's lemma); the damage comes from errors already present in the operands, which the subtraction exposes. If $a$ and $b$ each carry relative error $u$ and $a-b$ is a factor $10^k$ smaller than $a$, the result carries relative error of order $10^ku$.
 
-**Variance.** The formula $\mathrm{Var}=\mathbb{E}[X^2]-\mathbb{E}[X]^2$ subtracts two large, nearly equal numbers when the mean is large relative to the standard deviation. For data around $10^4$ with standard deviation 1 in float32, $\mathbb{E}[X^2]\approx10^8$, whose spacing is 8; the subtraction leaves mostly rounding noise and can even be negative, after which a square root returns NaN. This is a classic source of NaNs in hand-written normalization layers. The two-pass algorithm (compute the mean, then average squared deviations) and Welford's one-pass algorithm avoid it:
+**Variance.** The formula $\operatorname{Var}(X)=\mathbb E[X^2]-\mathbb E[X]^2$ is exact on paper. In floating-point arithmetic the two terms can round independently. For observations close to $10^4$ with standard deviation about one, the terms are both close to $10^8$. In float32, adjacent values near $10^8$ are 8 apart, so a true difference near 1 can be hidden by rounding. Subtracting the two computed terms can even give a negative variance.
 
-$$
-\mu_n=\mu_{n-1}+\frac{x_n-\mu_{n-1}}{n},\qquad M_n=M_{n-1}+(x_n-\mu_{n-1})(x_n-\mu_n),\qquad\sigma_n^2=\frac{M_n}{n}.
-$$
+A two-pass calculation first estimates the mean and then averages squared deviations from it. To compute the same quantities in one pass, keep the current number of observations $n$, mean $\mu_n$ and sum of squared deviations $M_n=\sum_{i=1}^n(x_i-\mu_n)^2$. Begin with $\mu_1=x_1$ and $M_1=0$. On receiving observation $x_n$ with $n\ge2$, write $\delta=x_n-\mu_{n-1}$. The new mean is $\mu_n=\mu_{n-1}+\delta/n$ because the sum of the first $n-1$ observations is $(n-1)\mu_{n-1}$.
 
-Welford's update accumulates centered quantities, which are small, so no large terms cancel. Two partial results $(n_a,\mu_a,M_a)$ and $(n_b,\mu_b,M_b)$ can be merged exactly (Chan et al.): with $\delta=\mu_b-\mu_a$ and $n=n_a+n_b$,
+For the old observations, the change in mean shifts every deviation by $-(\mu_n-\mu_{n-1})$. When we square and sum the shifted deviations, the cross term vanishes because the old deviations sum to zero. The first $n-1$ points therefore contribute $M_{n-1}+(n-1)(\delta/n)^2$. The new point contributes $(x_n-\mu_n)^2=\delta^2(1-1/n)^2$. Adding and simplifying gives
 
 $$
-\mu=\mu_a+\delta\frac{n_b}{n},\qquad M=M_a+M_b+\delta^2\frac{n_an_b}{n}.
+M_n=M_{n-1}+\delta^2(1-1/n)
+=M_{n-1}+(x_n-\mu_{n-1})(x_n-\mu_n).
 $$
 
-The merge is what a parallel GPU reduction for layer normalization uses: each thread or warp computes local statistics, and they are combined in a tree.
+This is Welford's update. The variance with divisor $n$ is $M_n/n$. To estimate the population variance from independent observations with a common distribution, the usual unbiased sample estimate uses $M_n/(n-1)$ for $n\ge2$.
+
+To merge two nonempty batches, let their counts be $n_a,n_b$, means $\mu_a,\mu_b$, and sums of squared deviations $M_a,M_b$. Their common mean is $\mu=(n_a\mu_a+n_b\mu_b)/(n_a+n_b)$. Shifting each batch's deviations to the common mean again cancels the cross terms, giving $M=M_a+M_b+n_a(\mu_a-\mu)^2+n_b(\mu_b-\mu)^2$. If $\Delta=\mu_b-\mu_a$ and $n=n_a+n_b$, substitution simplifies the last two terms to $\Delta^2 n_an_b/n$. The merge computes the same statistic in exact arithmetic. A tree of merges can differ in low bits from a serial update.
+
+**Worked example.** Split $(2,4,8)$ into $(2,4)$ and $(8)$. The first batch has $\mu_a=3$ and $M_a=2$. The second has $\mu_b=8$ and $M_b=0$. The merged mean is $14/3$. The merged sum is $2+0+(8-3)^2\cdot2\cdot1/3=56/3$. Thus the mean squared deviation is $56/9$ and the sample variance with divisor two is $28/3$.
 
 **The quadratic formula.** For $x^2+bx+c=0$ with $b^2\gg|c|$, the root $\frac{-b+\sqrt{b^2-4c}}{2}$ subtracts nearly equal quantities. Computing the larger-magnitude root $x_1=\frac{-b-\mathrm{sign}(b)\sqrt{b^2-4c}}{2}$ and then $x_2=c/x_1$ (from $x_1x_2=c$) avoids the cancellation. The general lesson: when a formula subtracts nearly equal quantities, look for an algebraically equivalent form that does not.
 
@@ -116,11 +125,11 @@ def kahan_sum(values):
     return s
 ```
 
-Its error bound is $2u\sum|x_i|$, independent of $n$, at the cost of four operations per element and a serial dependency; on GPUs a wider accumulator is usually the cheaper fix. Compilers with fast-math optimizations may "simplify" `(t - s) - y` to zero and silently destroy the algorithm.
+Its standard leading-order absolute error bound is $\bigl(2u+O(nu^2)\bigr)\sum_i|x_i|$ under the usual rounding model, at the cost of four operations per element and a serial dependency; on GPUs a wider accumulator is usually the cheaper fix. Compilers with fast-math optimizations may "simplify" `(t - s) - y` to zero and silently destroy the algorithm.
 
 ## Stable formulas for the functions ML uses
 
-**Log-sum-exp and softmax.** For $m=\max_iz_i$, $\log\sum_ie^{z_i}=m+\log\sum_ie^{z_i-m}$ and $\mathrm{softmax}(z)_i=e^{z_i-m}/\sum_je^{z_j-m}$. The shifted exponents are at most $e^0=1$, so nothing overflows, and the sum is at least 1, so the logarithm is safe. Derivation and the online (streaming) version used by FlashAttention are in Chapters 2 and 39.
+**Log-sum-exp and softmax.** For a nonempty row of finite logits and $m=\max_iz_i$, $\log\sum_ie^{z_i}=m+\log\sum_ie^{z_i-m}$ and $\mathrm{softmax}(z)_i=e^{z_i-m}/\sum_je^{z_j-m}$. The shifted exponents are at most $e^0=1$, so nothing overflows, and the sum is at least 1, so the logarithm is safe. Derivation and the online (streaming) version used by FlashAttention are in Chapters 2 and 39.
 
 **Cross-entropy from logits.** Compute $\mathrm{logsumexp}(z)-z_y$, never $-\log(\mathrm{softmax}(z)_y)$: if the true class's probability underflows to zero, the latter returns $+\infty$ while the former returns the correct large finite loss.
 
@@ -134,17 +143,25 @@ where the exponent $-|z|$ is never positive. This is what `binary_cross_entropy_
 
 **log1p, expm1, softplus.** For small $x$, $1+x$ loses the low digits of $x$ before the logarithm sees them; `log1p(x)` computes $\log(1+x)$ accurately, and `expm1(x)` computes $e^x-1$. The softplus $\log(1+e^z)$ is evaluated as $\max(z,0)+\mathrm{log1p}(e^{-|z|})$. Log-sigmoid is $-\mathrm{softplus}(-z)$. A sigmoid should be evaluated as $1/(1+e^{-z})$ for $z\ge0$ and $e^z/(1+e^z)$ for $z<0$, so that the exponential never overflows.
 
-**Norms.** $\sqrt{\sum_ix_i^2}$ overflows if any $|x_i|$ exceeds about $\sqrt{\text{max}}$, which is only 256 in float16, and underflows for tiny inputs. Scaling by $\max_i|x_i|$ first (as `hypot` and BLAS `nrm2` do) avoids both. Gradient-norm computations for clipping should accumulate in float32 regardless of the gradient dtype.
+**Norms.** $\sqrt{\sum_ix_i^2}$ overflows if any $|x_i|$ exceeds about $\sqrt{\text{max}}$, which is only 256 in float16, and underflows for tiny inputs. For finite inputs let $m=\max_i|x_i|$. If $m=0$, return zero. Otherwise compute $m\sqrt{\sum_i(x_i/m)^2}$ with an adequate accumulator. The squared terms are now at most one, though the final norm can still exceed the output format. Gradient-norm computations for clipping should accumulate in float32 regardless of the gradient dtype.
 
-**Normalization layers.** Layer and RMS normalization divide by $\sqrt{\sigma^2+\epsilon}$; the $\epsilon$ (typically $10^{-5}$ or $10^{-6}$) prevents division by zero for constant inputs and bounds the gradient, which scales like $1/\sigma$. Their statistics should be computed in float32 even when inputs are bfloat16, which is what fused implementations do.
+**Normalization layers.** Layer normalization divides centered features by the square root of their centered variance plus $\epsilon$. RMS normalization divides the original features by the square root of their mean square plus $\epsilon$. In both cases $\epsilon>0$ keeps the denominator at least $\sqrt\epsilon$. Their statistics should be computed in float32 even when inputs are bfloat16, which is what fused implementations do.
 
 **Logarithms of probabilities.** Multiply probabilities by adding their logarithms; a product of 1,000 per-token probabilities of 0.1 is $10^{-1000}$, below the float64 range, while its logarithm, $-2302.6$, is unremarkable. HMM forward recursions, CRFs, beam search, and sequence likelihoods all work in log space, combining with log-sum-exp where probabilities would be added.
 
 **Division and square roots near zero.** $\sqrt{x}$ has an infinite derivative at 0; $x/\Vert x\Vert$ is undefined at 0. Add $\epsilon$ inside the root or clamp the denominator, and remember that `torch.where` evaluates the gradients of both branches (Chapter 2), so clamp the input of the branch that is not selected.
 
+### Work through a shift before writing softmax
+
+To form the log-sum-exp, choose $m=\max_i z_i$ and factor $e^m$ out of the sum: $\sum_i e^{z_i}=e^m\sum_i e^{z_i-m}$. Taking logs gives $m+\log\sum_i e^{z_i-m}$. To obtain the softmax, factor out the same quantity from the numerator and denominator. For logits 1000 and 999 the shifted logits are zero and $-1$, and the first probability is $1/(1+e^{-1})\approx0.731$. For log loss, subtract the target's **shifted** logit from the shifted log normalizer. This avoids rounding away the small difference between two large terms, such as when every logit is $10^{20}$ and the correct negative log probability is $\log 2$ for two classes.
+
 ## Integer arithmetic and indexing
 
-Numerical errors are not only floating-point ones. A 32-bit signed integer overflows at $2^{31}-1\approx2.1\times10^9$; a tensor of 8,192 tokens by 262,144 vocabulary logits has $2.1\times10^9$ elements, so linear indices computed in `int32` inside a custom kernel wrap around and read the wrong memory. CUDA kernels should compute offsets in 64-bit (`size_t` or `int64_t`) whenever a tensor can exceed $2^{31}$ elements (Chapter 38). Integer quantization (INT8, INT4) uses integer multiply-accumulate with 32-bit accumulators precisely so that sums of many 8-bit products do not overflow; a dot product of length 4,096 of INT8 values can reach $4096\cdot127^2\approx6.6\times10^7$, comfortably inside int32.
+A signed 32-bit integer can represent values from $-2^{31}$ through $2^{31}-1$. Consider an array with 8,192 rows and 262,144 columns. Its entry count is exactly $2^{31}$. The valid zero-based flat indices still fit because the last index is $2^{31}-1$. The entry count itself, the exclusive upper bound, and many byte offsets already need a wider type. With 8,193 rows, the final row starts at index $8192\cdot262144=2^{31}$, so even some valid flat indices exceed the signed 32-bit limit.
+
+Widen the operands before evaluating an expression such as `row * width + col`. Casting the result after multiplication cannot recover a value already computed outside the smaller type's range. For a strided array, apply the same check to the sum of index-times-stride terms and to any conversion from element offsets to bytes.
+
+In an INT8 dot product, the largest absolute product can be $128^2$ because $-128$ is a valid operand. With 4,096 terms the worst-case absolute sum is bounded by $4096\cdot128^2=2^{26}$, which fits in signed 32-bit accumulation. If the dot product subtracts a zero point from either operand, bound those centered operands separately before reusing this calculation.
 
 ## Mixed-precision computation
 
@@ -156,7 +173,7 @@ Every operation in a mixed-precision program involves four separate dtype choice
 
 `torch.autocast` runs selected operations (matrix multiplications, convolutions) in a lower precision and keeps numerically sensitive ones (softmax, log, normalization, losses, reductions) in float32. Parameters remain float32: the optimizer updates float32 master weights, which avoids the update-underflow problem of Chapter 5.
 
-With BF16, no loss scaling is needed:
+With BF16, loss scaling is usually unnecessary in this setup:
 
 ```python
 # fragment: a usage pattern, not a standalone script
@@ -166,7 +183,7 @@ loss.backward()
 optimizer.step(); optimizer.zero_grad(set_to_none=True)
 ```
 
-With FP16, gradients must be scaled, and the order of operations matters:
+With FP16, loss scaling often helps preserve small gradients. When scaling is used, the order of operations matters:
 
 ```python
 # fragment: a usage pattern, not a standalone script
@@ -291,7 +308,7 @@ The summation section quotes error bounds that grow like $nu$, $u\log_2n$ and $2
 
 ### The $\gamma_n$ lemma and the error of sums, dot products and matrix products
 
-**Lemma.** If $|\delta_i|\le u$, $\rho_i=\pm1$ and $nu<1$, then $\prod_{i=1}^n(1+\delta_i)^{\rho_i}=1+\theta_n$ with $|\theta_n|\le\gamma_n=nu/(1-nu)$. *Proof.* By induction: $(1+\theta_{n-1})(1+\delta_n)=1+\theta_n$ with $|\theta_n|\le\gamma_{n-1}+u+\gamma_{n-1}u\le\gamma_n$, and a factor $(1+\delta_n)^{-1}$ is handled by $|(1+\delta)^{-1}-1|\le u/(1-u)$. $\square$ (Higham 2002, Lemma 3.1, cited from knowledge.)
+**Lemma.** If $|\delta_i|\le u$, $\rho_i=\pm1$ and $nu<1$, then $\prod_{i=1}^n(1+\delta_i)^{\rho_i}=1+\theta_n$ with $|\theta_n|\le\gamma_n=nu/(1-nu)$. *Proof.* By induction: $(1+\theta_{n-1})(1+\delta_n)=1+\theta_n$ with $|\theta_n|\le\gamma_{n-1}+u+\gamma_{n-1}u\le\gamma_n$, and a factor $(1+\delta_n)^{-1}$ is handled by $|(1+\delta)^{-1}-1|\le u/(1-u)$. $\square$ (Higham 2002, Lemma 3.1.)
 
 Summing $x_1,\ldots,x_n$ left to right, every partial sum is rounded, so by the standard model
 
@@ -307,7 +324,7 @@ $$
 
 with absolute values taken elementwise. The bound shows why matrix products are accurate when $|A||B|$ is comparable with $|AB|$ (positive data) and lose accuracy when large terms cancel, and why the inner dimension $n$, not the output size, governs the error.
 
-**Kahan's compensated summation** keeps a correction term. Each step computes $y=x_i-c$, $t=s+y$, $c=(t-s)-y$ and $s=t$. When $|s|\ge|y|$, the quantity $(t-s)-y$ is computed exactly and equals the rounding error of $s+y$ (the Fast2Sum property, a consequence of Sterbenz's lemma), so the error of each addition is carried into the next. The resulting bound is $|\hat s-s|\le(2u+O(nu^2))\sum_i|x_i|$, independent of $n$ to first order (Higham 2002, Section 4.3, cited from knowledge). It costs four operations per term and a serial dependency; on accelerators a wider accumulator achieves the same effect more cheaply, which is why FP8 and FP16 tensor-core products accumulate in FP32, and why limited-width accumulation is a known accuracy hazard for FP8 training (Chapter 40 discusses DeepSeek-V3's periodic promotion of partial sums to FP32).
+**Kahan's compensated summation** keeps a correction term. Each step computes $y=x_i-c$, $t=s+y$, $c=(t-s)-y$ and $s=t$. When $|s|\ge|y|$, the quantity $(t-s)-y$ is computed exactly and equals the rounding error of $s+y$ (the Fast2Sum property, a consequence of Sterbenz's lemma), so the error of each addition is carried into the next. The resulting bound is $|\hat s-s|\le(2u+O(nu^2))\sum_i|x_i|$, independent of $n$ to first order (Higham 2002, Section 4.3). It costs four operations per term and a serial dependency; on accelerators a wider accumulator achieves the same effect more cheaply, which is why FP8 and FP16 tensor-core products accumulate in FP32, and why limited-width accumulation is a known accuracy hazard for FP8 training (Chapter 40 discusses DeepSeek-V3's periodic promotion of partial sums to FP32).
 
 ```python
 import numpy as np, math
@@ -353,7 +370,7 @@ The assumptions are not automatic. Round-to-nearest errors are deterministic fun
 
 ### Stochastic rounding
 
-Stochastic rounding maps $x$ between consecutive representable numbers $a<x<b$ to $b$ with probability $(x-a)/(b-a)$ and to $a$ otherwise. Its error $\delta=\mathrm{fl}(x)-x$ has $\mathbb E\delta=0$ exactly, and $\mathbb E\delta^2=(b-x)(x-a)\le(b-a)^2/4$, so its standard deviation is at most half a spacing, about $u|x|$; a single error can be as large as a full spacing, twice round-to-nearest's maximum, but there is no bias. Connolly, Higham and Mary (2021, *SIAM J. Sci. Comput.*, cited from knowledge) show that the rounding errors of a computation under stochastic rounding form a martingale-difference sequence, so the Azuma–Hoeffding inequality gives the $\lambda\sqrt nu$ bounds of the previous subsection **without** assuming independence: stochastic rounding makes the probabilistic analysis a theorem rather than a model. In particular it cannot stagnate in expectation. An update $w\leftarrow w+\Delta$ with $|\Delta|$ below half the spacing at $w$ is lost entirely by round-to-nearest, but under stochastic rounding it moves $w$ to the next representable value with probability $|\Delta|/\mathrm{spacing}$, so the expected change is exactly $\Delta$ and many small updates accumulate correctly on average. This is why stochastic rounding allows weights and optimiser states to be stored in bfloat16 or lower precision without an FP32 master copy (Gupta et al. 2015 for fixed point; current FP8 and FP4 training recipes use it for gradients, Chapter 45; cited from knowledge). The cost is a random-number draw per rounding and a variance that does not vanish, so stochastic rounding is applied to updates and gradients, not to forward activations.
+Stochastic rounding maps $x$ between consecutive representable numbers $a<x<b$ to $b$ with probability $(x-a)/(b-a)$ and to $a$ otherwise. Its error $\delta=\mathrm{fl}(x)-x$ has $\mathbb E\delta=0$ exactly, and $\mathbb E\delta^2=(b-x)(x-a)\le(b-a)^2/4$, so its standard deviation is at most half a spacing, about $u|x|$; a single error can be as large as a full spacing, twice round-to-nearest's maximum, but there is no bias. Connolly, Higham and Mary (2021, *SIAM J. Sci. Comput.*) show that the rounding errors of a computation under stochastic rounding form a martingale-difference sequence, so the Azuma–Hoeffding inequality gives the $\lambda\sqrt nu$ bounds of the previous subsection **without** assuming independence: stochastic rounding makes the probabilistic analysis a theorem rather than a model. In particular it cannot stagnate in expectation. An update $w\leftarrow w+\Delta$ with $|\Delta|$ below half the spacing at $w$ is lost entirely by round-to-nearest, but under stochastic rounding it moves $w$ to the next representable value with probability $|\Delta|/\mathrm{spacing}$, so the expected change is exactly $\Delta$ and many small updates accumulate correctly on average. This is why stochastic rounding allows weights and optimiser states to be stored in bfloat16 or lower precision without an FP32 master copy (Gupta et al. 2015 for fixed point; current FP8 and FP4 training recipes use it for gradients, Chapter 45). The cost is a random-number draw per rounding and a variance that does not vanish, so stochastic rounding is applied to updates and gradients, not to forward activations.
 
 ```python
 # Kahan summation, and stochastic rounding against stagnation, both simulated in float16.
@@ -389,7 +406,7 @@ In float16 ($u=2^{-11}\approx4.88\times10^{-4}$), recursive summation of 20,000 
 
 ### Block floating point and microscaled formats
 
-A low-precision format with few exponent bits has a narrow dynamic range, so tensors are stored as small integers or minifloats times a scale. With one scale per tensor, a single outlier fixes the scale for every element. **Block floating point** shares one scale across a block of $b$ consecutive elements. The OCP Microscaling (MX) specification (2023, cited from knowledge) fixes $b=32$, a scale that is a power of two stored in 8 bits (E8M0), and element formats FP8, FP6 or FP4 (E2M1, whose magnitudes are 0, 0.5, 1, 1.5, 2, 3, 4 and 6). The scale is $2^{\lfloor\log_2\max_{\mathrm{block}}|x|\rfloor-e}$, with $e$ the largest exponent of the element format ($e=2$ for E2M1), so the block maximum maps into the top binade of the element format. NVIDIA's NVFP4 uses blocks of 16 with an FP8 (E4M3) scale and a second per-tensor scale (cited from knowledge), trading one more scale per 16 elements for a scale that is not restricted to powers of two.
+A low-precision format with few exponent bits has a narrow dynamic range, so tensors are stored as small integers or minifloats times a scale. With one scale per tensor, a single outlier fixes the scale for every element. **Block floating point** shares one scale across a block of $b$ consecutive elements. The OCP Microscaling (MX) specification (2023) fixes $b=32$, a scale that is a power of two stored in 8 bits (E8M0), and element formats FP8, FP6 or FP4 (E2M1, whose magnitudes are 0, 0.5, 1, 1.5, 2, 3, 4 and 6). The scale is $2^{\lfloor\log_2\max_{\mathrm{block}}|x|\rfloor-e}$, with $e$ the largest exponent of the element format ($e=2$ for E2M1), so the block maximum maps into the top binade of the element format. NVIDIA's NVFP4 uses blocks of 16 with an FP8 (E4M3) scale and a second per-tensor scale, trading one more scale per 16 elements for a scale that is not restricted to powers of two.
 
 The error analysis follows from the scale. An element $x$ in a block with maximum $M$ is represented on a grid whose spacing near $|x|$ is that of the element format at $|x|/\mathrm{scale}$; for E2M1, elements below a quarter of the scale (half the smallest nonzero element value 0.5) are flushed to zero, which happens to every element more than 16 to 32 times smaller than the block maximum, and an element $2^{-k}M$ keeps only the mantissa bits that remain after the shift. With $m$ mantissa bits, the relative error of the block maximum is at most $2^{-m-1}$ up to the rounding of the scale, while an element $k$ binades below it has relative error up to $2^{k-m-1}$ or is lost. The total error is therefore governed by the **dynamic range within each block**, and smaller blocks reduce it because an outlier spoils only its own block. The costs are the scale storage (8 bits per 32 elements is 0.25 bit per element for MX) and the requirement that hardware apply the scales inside the matrix-multiply pipeline. Rotations that spread outliers across channels before quantisation (Chapter 45) attack the same dynamic-range problem from the other side.
 
@@ -470,7 +487,7 @@ print((v.sum() - v[torch.randperm(len(v))].sum()).item())   # usually a nonzero 
 
 These questions follow the conventions of Chapter 1's question section. Numerical questions appear in research-engineer, ML-systems, and quantitative-developer interviews; the best answers give the specific numbers (bits, ranges, thresholds) and then the remedy.
 
-**Q1 (breadth). "Compare float32, float16, bfloat16, and the two FP8 formats. Why did bfloat16 win for training?"** The formats differ in how they split bits between exponent (range) and mantissa (precision). Float32 has 8 exponent bits and 23 explicit mantissa bits: machine epsilon $2^{-23}\approx1.2\times10^{-7}$, maximum about $3.4\times10^{38}$. Float16 has 5 and 10: epsilon $2^{-10}\approx9.8\times10^{-4}$, maximum $65{,}504$, smallest normal $6.1\times10^{-5}$, smallest subnormal $6.0\times10^{-8}$. Bfloat16 has 8 and 7: the same range as float32 and epsilon $2^{-7}\approx7.8\times10^{-3}$, about two to three significant decimal digits. FP8 E4M3 has maximum $448$ and E5M2 has maximum $57{,}344$. Bfloat16 won because training failures come mostly from range (overflowing activations, underflowing gradients), not from precision: with float32's exponent, no loss scaling is needed, and converting from float32 is a truncation. Its low precision is tolerable because matrix multiplications accumulate in float32 and master weights and optimizer states stay in float32 (Chapter 40). FP8 training uses E4M3 for weights and activations in the forward pass and often E5M2 for gradients, which need range more than precision, with per-tensor or per-block scaling factors.
+**Q1 (breadth). "Compare float32, float16, bfloat16, and the two FP8 formats. Why did bfloat16 win for training?"** The formats differ in how they split bits between exponent (range) and mantissa (precision). Float32 has 8 exponent bits and 23 explicit mantissa bits: machine epsilon $2^{-23}\approx1.2\times10^{-7}$, maximum about $3.4\times10^{38}$. Float16 has 5 and 10: epsilon $2^{-10}\approx9.8\times10^{-4}$, maximum $65{,}504$, smallest normal $6.1\times10^{-5}$, smallest subnormal $6.0\times10^{-8}$. Bfloat16 has 8 and 7: the same exponent width and minimum positive normal as float32, but a shorter significand and epsilon $2^{-7}\approx7.8\times10^{-3}$, about two to three significant decimal digits. FP8 E4M3 has maximum $448$ and E5M2 has maximum $57{,}344$. Bfloat16 won because training failures come mostly from range (overflowing activations, underflowing gradients), not from precision: its exponent range usually lets training omit loss scaling. Conversion from float32 commonly rounds to the nearest supported value. Its low precision is tolerable because matrix multiplications accumulate in float32 and master weights and optimizer states stay in float32 (Chapter 40). FP8 training uses E4M3 for weights and activations in the forward pass and often E5M2 for gradients, which need range more than precision, with per-tensor or per-block scaling factors.
 
 **Q2 (depth). "In float32, start at zero and add 1.0 a hundred million times. What do you get?"** You get $16{,}777{,}216=2^{24}$. Float32 has 24 significant bits (23 stored plus the implicit leading one), so integers are exact up to $2^{24}$; at that point the spacing between representable numbers is $2$, and $2^{24}+1$ is exactly halfway between two neighbours and rounds to the one with an even mantissa, which is $2^{24}$ itself. Every further addition does nothing. The general lesson is that the absolute rounding error of a running sum grows with the magnitude of the sum, so naive accumulation of many small terms loses them: summing ten million copies of $0.1$ sequentially in float32 gives $1{,}087{,}937$ instead of $10^6$, while NumPy's pairwise summation gives $999{,}989$. Remedies: pairwise (tree) summation, whose error grows like $O(\log n)$ instead of $O(n)$, which is what NumPy and GPU reductions effectively do; Kahan compensated summation, which carries the lost low-order bits in a correction term; or accumulation in a wider type. The same mechanism explains why a tiny learning-rate update applied to a bfloat16 weight can vanish entirely: an update smaller than half the weight's spacing, $2^{-8}\vert w\vert$, rounds to no change, which is why master weights are kept in float32 or updated with stochastic rounding.
 

@@ -1,7 +1,6 @@
 # Evaluation metrics, calibration, and uncertainty sets
 
-A model is only as good as the measurement used to judge it, and many interview questions are really about measurement: why accuracy misleads on imbalanced data, what ROC-AUC means, why a model with high AUC can still give useless probabilities, how to choose a decision threshold, how to compute pass@k without bias, or how to produce prediction sets with a coverage guarantee. This chapter develops classification metrics from the confusion matrix, ranking-based summaries (ROC and precision-recall curves), proper scoring rules, calibration and its repair, decision-theoretic thresholds, selective prediction, conformal prediction, and the metrics used for regression, ranking, retrieval, and generation. The statistical machinery for comparing models with these metrics (confidence intervals, paired tests, the bootstrap) is in Chapter 4.
-
+A fraud detector flags ten transactions. Nine of those transactions are fraudulent. That tells us how often the detector is right when it raises an alert. It tells us nothing about the fraudulent transactions that the detector missed. To answer that question we need to know how many fraudulent transactions there were in total. Both measurements use the same nine correct alerts. They differ in what goes in the denominator.
 
 ![A complete rare-event confusion matrix makes competing evaluation denominators visible.](../diagrams/foundation-rare-events.pdf)
 
@@ -15,13 +14,15 @@ Accuracy is $\frac{TP+TN}{TP+FP+TN+FN}$. Precision (positive predictive value) i
 
 **Accuracy and imbalance.** With 1% positives, predicting "negative" for everything is 99% accurate and useless. Accuracy weights all errors equally and is dominated by the majority class. Balanced accuracy, the mean of recall and specificity, removes the dependence on prevalence.
 
-**Precision depends on prevalence; recall and specificity do not.** Recall and specificity are conditional on the true class, so they are properties of the classifier alone. Precision mixes the classifier with the base rate:
+**Changing the mix of positives and negatives.** Let $\pi=P(Y=1)$ be the positive prevalence and let $A$ be the event that the detector raises an alert. Recall $P(A\mid Y=1)$ and the false-positive rate $P(A\mid Y=0)$ condition on the true class. They stay fixed when only the class proportions change, provided the score distribution within each class and the threshold stay fixed. A shift within a class can change either rate.
 
+The unconditional chance of a correct alert is the chance a transaction is positive times the chance of flagging it given that it is positive. The unconditional chance of a false alert is the corresponding product for negatives. These events are disjoint and together make up all alerts. Thus, for a positive probability of an alert,
 $$
-\text{precision}=\frac{\text{recall}\cdot\pi}{\text{recall}\cdot\pi+\mathrm{FPR}\cdot(1-\pi)},
+P(Y=1\mid A)=
+\frac{\pi\,P(A\mid Y=1)}
+{\pi\,P(A\mid Y=1)+(1-\pi)\,P(A\mid Y=0)}.
 $$
-
-with $\pi$ the positive prevalence, by Bayes' theorem (Chapter 3). A detector with 90% recall and 1% false positive rate has precision $\frac{0.9\cdot0.5}{0.9\cdot0.5+0.01\cdot0.5}=0.989$ at 50% prevalence, but $\frac{0.009}{0.009+0.0099}\approx0.48$ at 1% prevalence. Precision measured on a balanced test set says little about precision in a deployment with rare positives.
+With 90 percent recall and a 1 percent false-positive rate, a balanced test set gives precision $0.45/(0.45+0.005)\approx0.989$. At deployment with 1 percent positives and the same conditional rates, 10,000 transactions give about 90 true alerts and 99 false alerts. The expected-rate precision is $90/(90+99)\approx0.476$. The comparison depends on stable conditional rates; in a changed deployment it is better to check them than to assume them.
 
 ### F-scores
 
@@ -31,7 +32,7 @@ $$
 F_1=\frac{2PR}{P+R}=\frac{2TP}{2TP+FP+FN}.
 $$
 
-The harmonic mean is dominated by the smaller value: $P=1$, $R=0.01$ gives $F_1\approx0.02$, where the arithmetic mean would give about 0.5. The general $F_\beta=\frac{(1+\beta^2)PR}{\beta^2P+R}$ weights recall $\beta$ times as much as precision; $F_2$ suits screening, where misses are costly, and $F_{0.5}$ suits settings where false alarms are costly. $F_1$ ignores true negatives entirely, which is appropriate for retrieval-like tasks and inappropriate when correct rejections matter. It is also not a linear function of per-example outcomes, so the $F_1$ of a dataset is not the average of the $F_1$ scores of its parts.
+The harmonic mean is dominated by the smaller value: $P=1$, $R=0.01$ gives $F_1\approx0.02$, where the arithmetic mean would give about 0.5. The general $F_\beta=\frac{(1+\beta^2)PR}{\beta^2P+R}$ gives precision and recall different weights via $1/F_\beta=(1/P+\beta^2/R)/(1+\beta^2)$ when both are positive. Increasing $\beta$ places more emphasis on recall; $F_2$ suits screening, where misses are costly, and $F_{0.5}$ suits settings where false alarms are costly. $F_1$ ignores true negatives entirely, which is appropriate for retrieval-like tasks and inappropriate when correct rejections matter. It is also not a linear function of per-example outcomes, so the $F_1$ of a dataset is not the average of the $F_1$ scores of its parts.
 
 ### Multiclass averaging
 
@@ -41,21 +42,29 @@ With $K$ classes, per-class precision, recall, and $F_1$ are computed one-versus
 
 ### ROC curves and AUC
 
-A probabilistic classifier produces scores $s(x)$; the threshold $t$ determines the confusion matrix. Sweeping $t$ from $+\infty$ to $-\infty$ traces the receiver operating characteristic (ROC) curve, true positive rate against false positive rate, from $(0,0)$ to $(1,1)$. A random scorer gives the diagonal; a perfect scorer passes through $(0,1)$.
+Let $s(x)$ be a real-valued score, with higher values meant to indicate the positive class. Predict positive when $s(x)$ is above a threshold. As we lower the threshold, more positive examples are accepted, and so are more negative examples. At each threshold, the receiver operating characteristic (ROC) curve plots the fraction of all negatives accepted on the horizontal axis and the fraction of all positives accepted on the vertical axis.
 
-The area under the ROC curve has a precise interpretation:
+For an empirical curve with $n_+$ positives and $n_-$ negatives, sort the scores from high to low. Process equal scores together, since a threshold cannot split a tie. Consider a group that contains $g_+$ positives and $g_-$ negatives, with $p$ positives already passed. Sweeping past the group moves horizontally by $g_-/n_-$ and vertically from $p/n_+$ to $(p+g_+)/n_+$. Trapezoidal area over that interval is
 
 $$
-\mathrm{AUC}=P\big(s(X^+)>s(X^-)\big)+\tfrac12P\big(s(X^+)=s(X^-)\big),
+\frac{g_-}{n_-}\left(\frac p{n_+}+\frac{g_+}{2n_+}\right).
 $$
 
-the probability that a randomly chosen positive is scored above a randomly chosen negative. To see this, note that the ROC curve is a plot of $P(s^+>t)$ against $P(s^->t)$ as $t$ varies; the area is $\int\mathrm{TPR}\thinspace d\mathrm{FPR}=\int P(s^+>t)\thinspace dF^-(t)$, which averages, over the score distribution of negatives, the probability that a positive beats that negative score. The empirical AUC is therefore the fraction of positive-negative pairs ranked correctly, which equals the Mann-Whitney $U$ statistic divided by $n^+n^-$ and can be computed in $O(n\log n)$ by sorting.
+For every negative in the group, the $p$ earlier positives beat it and the $g_+$ positives in the group tie it. The area thus counts all correctly ordered positive-negative pairs, gives half credit to ties, and divides by $n_+n_-$. The population version uses independently drawn positive and negative examples $X^+$ and $X^-$:
 
-AUC is invariant to any strictly increasing transformation of the scores, so it measures ranking quality alone and says nothing about calibration: multiplying all logits by 10 leaves AUC unchanged while ruining the probabilities. It is also insensitive to class prevalence, which is both a strength (comparability across datasets) and a weakness. With very rare positives, a huge number of negatives means that a small false positive rate still produces many false positives, and the ROC curve's region of practical interest, very low FPR, occupies a sliver of its area. Partial AUC over a range of FPR focuses on that region.
+$$
+\mathrm{AUC}=P\big(s(X^+)>s(X^-)\big)+\tfrac12P\big(s(X^+)=s(X^-)\big).
+$$
+
+**Quick exercise.** The positive scores are $0.9$ and $0.5$. The negative scores are $0.5$ and $0.2$. What is the AUC?
+
+**Solution.** The higher positive beats both negatives. The lower positive beats $0.2$ and ties $0.5$. That is $2+1+1/2=3.5$ out of four pairs, for AUC $0.875$. Treating the tied examples as if one had a higher score would give a result that depended on their order in the data file.
+
+Any strictly increasing transformation keeps every pair in the same order and preserves ties. This is why AUC can stay fixed even if the transformation substantially changes probability calibration. AUC also stays fixed under a pure prevalence change with the same class-conditional score distributions. If those distributions change, AUC can change too. For a service that only tolerates very few false alarms, report the relevant part of the curve and the metrics at the intended threshold.
 
 ### Precision-recall curves
 
-The precision-recall curve plots precision against recall as the threshold varies. A random classifier has precision equal to the prevalence $\pi$ at every recall, so the baseline depends on the data, unlike the ROC diagonal. With rare positives, PR curves expose differences between classifiers that look nearly identical in ROC space, because precision reacts strongly to the absolute number of false positives. The area under the PR curve is usually estimated by average precision, $\mathrm{AP}=\sum_k(R_k-R_{k-1})P_k$ over the ranked list, a step-function sum; linear interpolation between PR points is incorrect, because precision is not linear in recall between operating points. Prefer PR curves and AP when positives are rare and the positive class is the focus, as in fraud detection, retrieval, and object detection (where mean average precision over classes and IoU thresholds is the standard metric, Chapter 50).
+The precision-recall curve plots precision against recall as the threshold varies. For a score independent of the label, conditioning on acceptance leaves the positive probability equal to the prevalence $\pi$ whenever some examples are accepted. This is the population precision baseline. A finite random ranking can produce a different average precision. With rare positives, PR curves expose differences between classifiers that look nearly identical in ROC space, because precision reacts strongly to the absolute number of false positives. The area under the PR curve is usually estimated by average precision, $\mathrm{AP}=\sum_k(R_k-R_{k-1})P_k$ over the ranked list, a step-function sum; linear interpolation between PR points is incorrect, because precision is not linear in recall between operating points. Prefer PR curves and AP when positives are rare and the positive class is the focus, as in fraud detection, retrieval, and object detection (where mean average precision over classes and IoU thresholds is the standard metric, Chapter 50).
 
 ### Verification metrics: DET curves, equal error rate and detection cost
 
@@ -81,16 +90,26 @@ from scipy.stats import norm
 # Laboratory: equal error rate and the detection cost function for a verification system.
 eer_rng = np.random.default_rng(1101)
 def eer_and_threshold(target, nontarget):
-    """EER from scores (higher = more likely same identity): sweep thresholds over all scores and interpolate
-    linearly where the false-reject and false-accept curves cross."""
-    s = np.concatenate([target, nontarget]); lab = np.r_[np.ones(len(target)), np.zeros(len(nontarget))]
-    order = np.argsort(s); s, lab = s[order], lab[order]
-    frr = np.r_[0, np.cumsum(lab)] / len(target)                  # targets at or below threshold are rejected
-    far = 1 - np.r_[0, np.cumsum(1 - lab)] / len(nontarget)        # non-targets above threshold are accepted
-    i = np.flatnonzero(frr >= far)[0]                              # first index where the curves have crossed
-    a, b = frr[i - 1] - far[i - 1], frr[i] - far[i]                # a < 0 <= b
-    w = a / (a - b)
-    return (1 - w) * frr[i - 1] + w * frr[i]
+    """Compute linearly interpolated EER across distinct score levels."""
+    if len(target) == 0 or len(nontarget) == 0:
+        raise ValueError("both score groups must be nonempty")
+    scores = np.concatenate([target, nontarget])
+    if not np.all(np.isfinite(scores)):
+        raise ValueError("scores must be finite")
+    is_target = np.arange(len(scores)) < len(target)
+    order = np.argsort(scores)
+    scores, is_target = scores[order], is_target[order]
+    group_ends = np.r_[np.flatnonzero(scores[1:] != scores[:-1]), len(scores) - 1]
+    misses = np.cumsum(is_target)[group_ends]
+    rejected_nontargets = np.cumsum(~is_target)[group_ends]
+    frr = np.r_[0, misses] / len(target)
+    far = 1 - np.r_[0, rejected_nontargets] / len(nontarget)
+    i = np.flatnonzero(frr >= far)[0]
+    a, b = frr[i - 1] - far[i - 1], frr[i] - far[i]
+    weight = a / (a - b)
+    return (1 - weight) * frr[i - 1] + weight * frr[i]
+
+assert eer_and_threshold([0., 0.], [0., 0., 0.]) == 0.5
 
 for d in (1.0, 2.0, 3.0):                                          # separation in standard deviations
     tgt, non = eer_rng.normal(d, 1, 5000), eer_rng.normal(0, 1, 50000)
@@ -208,11 +227,15 @@ for any model, however poor, and any data distribution. A poor model gives large
 
 ## Regression metrics
 
-Mean squared error and its square root (RMSE, in the target's units) estimate the conditional mean's error and are sensitive to outliers; mean absolute error targets the median and is more robust. The coefficient of determination $R^2=1-\frac{\sum_i(y_i-\hat y_i)^2}{\sum_i(y_i-\bar y)^2}$ compares with predicting the mean; it can be negative on test data when the model is worse than the constant, and it depends on the variance of the test targets, so it is not comparable across datasets with different spreads. Mean absolute percentage error, $\frac1n\sum_i|y_i-\hat y_i|/|y_i|$, is undefined at zero, explodes near zero, and penalizes over-prediction more than under-prediction for positive data; symmetric variants and scaled errors (MASE, which divides by a naive forecast's error, Chapter 53) avoid some of these problems. For probabilistic regression, the pinball loss evaluates quantiles, interval coverage and width evaluate prediction intervals, the Gaussian negative log-likelihood evaluates predicted means and variances, and the continuous ranked probability score evaluates whole predictive distributions and is proper.
+Mean squared error averages squared prediction errors. Its square root, RMSE, is expressed in the original target units. Under squared loss the population-optimal prediction given an input is its conditional mean, but the metric can be applied to any predictor. Mean absolute error averages absolute deviations and has a conditional median as a population optimum. Squaring gives large errors more influence. The coefficient of determination $R^2=1-\frac{\sum_i(y_i-\hat y_i)^2}{\sum_i(y_i-\bar y)^2}$ compares squared error with that of the constant mean on the evaluated data. It can be negative when the model is worse than that constant. If every target equals the same value, the denominator is zero. State how your evaluator reports that case before averaging results across data sets. Mean absolute percentage error, $\frac1n\sum_i|y_i-\hat y_i|/|y_i|$, is undefined at zero, explodes near zero, and penalizes over-prediction more than under-prediction for positive data; symmetric variants and scaled errors (MASE, which divides by a naive forecast's error, Chapter 53) avoid some of these problems. For probabilistic regression, the pinball loss evaluates quantiles, interval coverage and width evaluate prediction intervals, the Gaussian negative log-likelihood evaluates predicted means and variances, and the continuous ranked probability score evaluates whole predictive distributions and is proper.
 
 ## Ranking and retrieval metrics
 
-For a ranked list of results for a query, precision@$k$ is the fraction of relevant items in the top $k$ and recall@$k$ the fraction of all relevant items retrieved in the top $k$. The reciprocal rank is $1/\text{rank}$ of the first relevant item, averaged over queries as mean reciprocal rank (MRR), appropriate when one good answer suffices. Average precision averages precision@$k$ over the ranks $k$ of the relevant items, and its mean over queries is MAP.
+For one query, precision at $k$ asks how many of the first $k$ results are relevant, divided by $k$. Here unfilled slots count as nonrelevant. Recall at $k$ divides the same count by the total number of judged relevant documents for the query, including those the system failed to retrieve. A query without any judged relevant documents has no recall denominator. Decide whether to exclude it or assign a convention, and report how many such queries you encountered.
+
+Reciprocal rank uses only the first relevant result. At rank $i$ it is $1/i$, and it is zero when no relevant result is returned. Average precision credits every relevant result. At each relevant rank $i$, add $\mathrm{precision@}i$ and divide the final sum by the total number of judged relevant documents. Missing relevant documents then contribute zero. A truncated version must state its cutoff and denominator. Mean reciprocal rank and mean average precision average their per-query scores over the declared query set.
+
+Suppose two queries each have two relevant documents. For the first query the relevant ranks are 1 and 2, and for the second they are 1 and 4. Both reciprocal ranks are 1. Average precision for the first query is $(1/1+2/2)/2=1$. For the second it is $(1/1+2/4)/2=0.75$. The system's mean reciprocal rank is 1 and its mean average precision is 0.875. The difference matters if users benefit from seeing more than one result. These metrics use an ordered list. If scores tie, pick a deterministic ordering or compute an explicit expected score over tie orders before reporting results.
 
 With graded relevance $\mathrm{rel}_i$, discounted cumulative gain rewards relevant items more when they appear earlier:
 
@@ -220,7 +243,7 @@ $$
 \mathrm{DCG@}k=\sum_{i=1}^k\frac{2^{\mathrm{rel}_i}-1}{\log_2(i+1)},\qquad\mathrm{NDCG@}k=\frac{\mathrm{DCG@}k}{\mathrm{IDCG@}k},
 $$
 
-where IDCG is the DCG of the ideal ordering, so NDCG lies in $[0,1]$ and is comparable across queries. The logarithmic discount models declining attention down the list. Some definitions use $\mathrm{rel}_i$ instead of $2^{\mathrm{rel}_i}-1$ in the numerator; results must state which. Offline ranking metrics are proxies for online outcomes such as clicks or purchases and are biased by the logging policy that determined what users saw (Chapter 54).
+where IDCG is the DCG of the ideal ordering. For nonnegative relevance grades and positive IDCG, the ratio lies in $[0,1]$. If every available grade is zero, IDCG is zero. The evaluation must state whether such queries are excluded or assigned a convention such as zero. The logarithmic discount models declining attention down the list. Some definitions use $\mathrm{rel}_i$ instead of $2^{\mathrm{rel}_i}-1$ in the numerator; results must state which. Offline ranking metrics are proxies for online outcomes such as clicks or purchases and are biased by the logging policy that determined what users saw (Chapter 54).
 
 ## Metrics for generative models
 
@@ -325,7 +348,7 @@ The chapter defines proper scoring rules, the Brier score's decomposition, calib
 
 Write a scoring rule as a loss $\ell(q,y)$ for forecast $q\in[0,1]$ and outcome $y\in\lbrace0,1\rbrace$, with expected loss $L(p,q)=p\ell(q,1)+(1-p)\ell(q,0)$ when $y\sim\mathrm{Bernoulli}(p)$. Its **generalised entropy** is the Bayes risk $H(p)=L(p,p)$, the expected loss of the honest forecast.
 
-**Theorem (Savage 1971; Gneiting and Raftery 2007; cited from knowledge).** A scoring rule is proper if and only if there is a concave $H$ on $[0,1]$ such that, for a supergradient $H'(q)$,
+**Theorem (Savage 1971; Gneiting and Raftery 2007).** A scoring rule is proper if and only if there is a concave $H$ on $[0,1]$ such that, for a supergradient $H'(q)$,
 
 $$
 \ell(q,y)=H(q)+H'(q)\thinspace(y-q),
@@ -335,7 +358,7 @@ and it is strictly proper if and only if $H$ is strictly concave.
 
 *Proof of sufficiency.* The expected loss of reporting $q$ is $L(p,q)=H(q)+H'(q)(p-q)$, the value at $p$ of the tangent line to $H$ at $q$. A concave function lies below each of its tangent lines, so $L(p,q)\ge H(p)=L(p,p)$, with equality only at $q=p$ when $H$ is strictly concave. *Necessity* follows by noting that $H(p)=\min_qL(p,q)$ is a minimum of functions linear in $p$, hence concave, and that properness makes $L(p,q)$ a supporting line of $H$ at $q$. $\square$
 
-The representation organises everything else. The log score corresponds to Shannon entropy, $H(q)=-q\log q-(1-q)\log(1-q)$; the Brier score to $H(q)=q(1-q)$; the spherical score to another strictly concave $H$. The excess expected loss $L(p,q)-H(p)$ is the **Bregman divergence** of $-H$ between $p$ and $q$: KL divergence for the log score, $(p-q)^2$ for the Brier score. Every proper scoring rule is a mixture of cost-weighted misclassification losses at thresholds $c\in(0,1)$, with the mixing weight given by $-H''$ (Schervish 1989, cited from knowledge), which is the precise sense in which the choice of score is a choice of which decision thresholds matter: the log score weights extreme thresholds heavily, the Brier score uniformly. Rules outside the family elicit something else: the absolute error $|q-y|$ is minimised by the median of $y$, which is 0 or 1, so it rewards overconfidence.
+The representation organises everything else. The log score corresponds to Shannon entropy, $H(q)=-q\log q-(1-q)\log(1-q)$; the Brier score to $H(q)=q(1-q)$; the spherical score to another strictly concave $H$. The excess expected loss $L(p,q)-H(p)$ is the **Bregman divergence** of $-H$ between $p$ and $q$: KL divergence for the log score, $(p-q)^2$ for the Brier score. Every proper scoring rule is a mixture of cost-weighted misclassification losses at thresholds $c\in(0,1)$, with the mixing weight given by $-H''$ (Schervish 1989), which is the precise sense in which the choice of score is a choice of which decision thresholds matter: the log score weights extreme thresholds heavily, the Brier score uniformly. Rules outside the family elicit something else: the absolute error $|q-y|$ is minimised by the median of $y$, which is 0 or 1, so it rewards overconfidence.
 
 ```python
 import numpy as np, math
@@ -367,7 +390,7 @@ $$
 \frac1n\sum_i(q_i-y_i)^2=\underbrace{\sum_v\frac{n_v}n(v-\bar o_v)^2}_{\text{reliability}}-\underbrace{\sum_v\frac{n_v}n(\bar o_v-\bar o)^2}_{\text{resolution}}+\underbrace{\bar o(1-\bar o)}_{\text{uncertainty}}.
 $$
 
-*Derivation.* Within the group at value $v$, $\sum_i(v-y_i)^2=n_v(v-\bar o_v)^2+\sum_i(y_i-\bar o_v)^2$, because the cross term vanishes by the definition of $\bar o_v$, and $\frac1{n_v}\sum_i(y_i-\bar o_v)^2=\bar o_v(1-\bar o_v)$ for binary outcomes. Summing over groups and using $\sum_v\frac{n_v}n\bar o_v(1-\bar o_v)=\bar o(1-\bar o)-\sum_v\frac{n_v}n(\bar o_v-\bar o)^2$, the law of total variance for the outcome, gives the result. $\square$ (Murphy 1973, cited from knowledge.) Reliability is a calibration error (zero for a calibrated forecast), resolution measures how much the forecast's groups differ from the base rate (discrimination), and uncertainty depends only on the data. The decomposition shows why a calibrated but uninformative forecast (always the base rate) scores exactly the uncertainty, and why post-hoc recalibration can lower the reliability term but never raise resolution. The same decomposition holds for every proper score with its own divergence and entropy (Bröcker 2009, cited from knowledge).
+*Derivation.* Within the group at value $v$, $\sum_i(v-y_i)^2=n_v(v-\bar o_v)^2+\sum_i(y_i-\bar o_v)^2$, because the cross term vanishes by the definition of $\bar o_v$, and $\frac1{n_v}\sum_i(y_i-\bar o_v)^2=\bar o_v(1-\bar o_v)$ for binary outcomes. Summing over groups and using $\sum_v\frac{n_v}n\bar o_v(1-\bar o_v)=\bar o(1-\bar o)-\sum_v\frac{n_v}n(\bar o_v-\bar o)^2$, the law of total variance for the outcome, gives the result. $\square$ (Murphy 1973.) Reliability is a calibration error (zero for a calibrated forecast), resolution measures how much the forecast's groups differ from the base rate (discrimination), and uncertainty depends only on the data. The decomposition shows why a calibrated but uninformative forecast (always the base rate) scores exactly the uncertainty, and why post-hoc recalibration can lower the reliability term but never raise resolution. The same decomposition holds for every proper score with its own divergence and entropy (Bröcker 2009).
 
 ```python
 # Murphy's decomposition of the Brier score, exact for forecasts with finitely many values.
@@ -390,7 +413,7 @@ For 50,000 forecasts rounded to a 0.1 grid from a deliberately miscalibrated tra
 
 ### Notions of calibration and how they relate
 
-For a $K$-class predictor $q(x)\in\Delta_K$, the strongest common notion is **canonical** (distribution) calibration, $P(Y=k\mid q(X)=q)=q_k$ for every $k$ and every $q$. **Class-wise** calibration requires it only for each coordinate separately, $P(Y=k\mid q_k(X)=c)=c$, and **top-label** (confidence) calibration only for the predicted class, $P(Y=\hat Y\mid\max_kq_k=c)=c$, which is what the ECE of this chapter measures. Canonical implies class-wise and top-label, and neither of the weaker notions implies the other. A model can be top-label calibrated and badly miscalibrated on the probabilities it assigns to the second most likely class, which matters for any decision that uses the full distribution. **Multicalibration** (Hébert-Johnson, Kim, Reingold and Rothblum 2018, cited from knowledge) asks for calibration simultaneously on every subgroup in a rich collection $\mathcal C$, $\mathbb E[Y-q(X)\mid q(X)=c,X\in S]\approx0$ for all $S\in\mathcal C$; it is the formal version of "calibrated for every demographic group", is achievable by an iterative boosting-like post-processing, and implies good performance for downstream loss minimisation over $\mathcal C$ (the omniprediction results, cited from knowledge). Marginal calibration, like marginal conformal coverage in the sections above, can hide failures on subgroups.
+For a $K$-class predictor $q(x)\in\Delta_K$, the strongest common notion is **canonical** (distribution) calibration, $P(Y=k\mid q(X)=q)=q_k$ for every $k$ and every $q$. **Class-wise** calibration requires it only for each coordinate separately, $P(Y=k\mid q_k(X)=c)=c$, and **top-label** (confidence) calibration only for the predicted class, $P(Y=\hat Y\mid\max_kq_k=c)=c$, which is what the ECE of this chapter measures. Canonical implies class-wise and top-label, and neither of the weaker notions implies the other. A model can be top-label calibrated and badly miscalibrated on the probabilities it assigns to the second most likely class, which matters for any decision that uses the full distribution. **Multicalibration** (Hébert-Johnson, Kim, Reingold and Rothblum 2018) asks for calibration simultaneously on every subgroup in a rich collection $\mathcal C$, $\mathbb E[Y-q(X)\mid q(X)=c,X\in S]\approx0$ for all $S\in\mathcal C$; it is the formal version of "calibrated for every demographic group", is achievable by an iterative boosting-like post-processing, and implies good performance for downstream loss minimisation over $\mathcal C$ (the omniprediction results). Marginal calibration, like marginal conformal coverage in the sections above, can hide failures on subgroups.
 
 ### The bias of binned ECE, and what to use instead
 
@@ -400,7 +423,7 @@ $$
 \mathbb E[\mathrm{ECE}]\approx\sum_m\frac{n_m}n\sqrt{\frac{2\bar p_m(1-\bar p_m)}{\pi n_m}},
 $$
 
-which with $M$ equal-mass bins is of order $\sqrt{M/n}$. Doubling the number of bins raises the bias by about $\sqrt2$, and models evaluated on different test-set sizes cannot be compared by raw ECE. The plug-in estimator is also not a continuous function of the predictor: moving predictions across a bin boundary changes it discontinuously, and a model that is far from calibrated can have small binned ECE by the choice of bins. Błasiok, Gopalan, Hu and Nakkiran (2023, cited from knowledge) formalise the requirement as **consistent calibration measures**, those within constant or polynomial factors of the distance to the nearest perfectly calibrated predictor, and show that binned ECE is not one while smoothed and interval variants are. **SmoothECE** (Błasiok and Nakkiran, ICLR 2024, [arXiv:2309.12236](https://arxiv.org/abs/2309.12236)) smooths the outcomes with a Gaussian kernel in the confidence before measuring the miscalibration, with a principled bandwidth, and is consistent in that sense. Debiased estimators that subtract the expected noise contribution (Kumar, Liang and Ma 2019, cited from knowledge) address the bias without the discontinuity. In practice, report a proper score (NLL or Brier) together with a calibration measure, and give the calibration measure's confidence interval.
+which with $M$ equal-mass bins is of order $\sqrt{M/n}$. Doubling the number of bins raises the bias by about $\sqrt2$, and models evaluated on different test-set sizes cannot be compared by raw ECE. The plug-in estimator is also not a continuous function of the predictor: moving predictions across a bin boundary changes it discontinuously, and a model that is far from calibrated can have small binned ECE by the choice of bins. Błasiok, Gopalan, Hu and Nakkiran (2023) formalise the requirement as **consistent calibration measures**, those within constant or polynomial factors of the distance to the nearest perfectly calibrated predictor, and show that binned ECE is not one while smoothed and interval variants are. **SmoothECE** (Błasiok and Nakkiran, ICLR 2024, [arXiv:2309.12236](https://arxiv.org/abs/2309.12236)) smooths the outcomes with a Gaussian kernel in the confidence before measuring the miscalibration, with a principled bandwidth, and is consistent in that sense. Debiased estimators that subtract the expected noise contribution (Kumar, Liang and Ma 2019) address the bias without the discontinuity. In practice, report a proper score (NLL or Brier) together with a calibration measure, and give the calibration measure's confidence interval.
 
 ```python
 # Binned ECE of a perfectly calibrated model is biased upward by about sqrt(M/n).
@@ -435,7 +458,7 @@ $$
 \mathrm{Var}(\hat A)\approx\frac{\mathrm{Var}(V_{10})}m+\frac{\mathrm{Var}(V_{01})}k,
 $$
 
-and DeLong, DeLong and Clarke-Pearson (1988, cited from knowledge) estimate it with the sample variances of these components; the same construction gives the covariance of two AUCs computed on the same examples, which is what a paired comparison of two models needs. Two consequences matter in practice. The variance is dominated by the smaller class: with 60 positives the first term is typically the larger, however many negatives there are, so a test set's effective size for AUC is closer to its number of positives than to its total. And the variance shrinks as the AUC approaches 1, so differences between strong models are measured more precisely in absolute terms than differences between weak ones; the Hanley–McNeil formula (1982, cited from knowledge) makes this explicit under an exponential-score model. The stratified bootstrap (resampling positives and negatives separately) estimates the same variance without the U-statistic algebra.
+and DeLong, DeLong and Clarke-Pearson (1988) estimate it with the sample variances of these components; the same construction gives the covariance of two AUCs computed on the same examples, which is what a paired comparison of two models needs. Two consequences matter in practice. The variance is dominated by the smaller class: with 60 positives the first term is typically the larger, however many negatives there are, so a test set's effective size for AUC is closer to its number of positives than to its total. And the variance shrinks as the AUC approaches 1, so differences between strong models are measured more precisely in absolute terms than differences between weak ones; the Hanley–McNeil formula (1982) makes this explicit under an exponential-score model. The stratified bootstrap (resampling positives and negatives separately) estimates the same variance without the U-statistic algebra.
 
 ```python
 # DeLong's variance of the empirical AUC against the bootstrap and the true sampling spread.
@@ -482,6 +505,8 @@ def auc(scores, labels):
         while j + 1 < len(s) and s[j + 1] == s[i]: j += 1
         ranks[i:j + 1] = (i + j) / 2 + 1; i = j + 1
     npos, nneg = y.sum(), len(y) - y.sum()
+    if npos == 0 or nneg == 0:
+        raise ValueError("AUC requires positive and negative examples")
     return (ranks[y == 1].sum() - npos * (npos + 1) / 2) / (npos * nneg)
 
 y = (rng.random(2000) < 0.1).astype(int)
@@ -489,12 +514,24 @@ score = y * 1.0 + rng.standard_normal(2000)
 brute = np.mean([[sp > sn for sn in score[y == 0]] for sp in score[y == 1]])
 print("AUC:", auc(score, y), "pairwise:", brute, "after monotone transform:", auc(np.exp(3 * score), y))
 
-# Average precision versus prevalence: the random baseline equals the positive rate.
+# Average precision over score thresholds, with equal scores grouped.
 def average_precision(scores, labels):
-    order = np.argsort(-scores); hits = labels[order]
-    prec_at_k = np.cumsum(hits) / np.arange(1, len(hits) + 1)
-    return (prec_at_k * hits).sum() / hits.sum()
-print("AP:", average_precision(score, y), " random-score AP:", average_precision(rng.random(2000), y), " prevalence:", y.mean())
+    scores, labels = np.asarray(scores), np.asarray(labels)
+    positives = labels.sum()
+    if positives == 0:
+        raise ValueError("average precision requires at least one positive")
+    order = np.argsort(-scores)
+    scores, hits = scores[order], labels[order]
+    group_ends = np.r_[np.flatnonzero(scores[1:] != scores[:-1]), len(scores) - 1]
+    true_positives = np.cumsum(hits)[group_ends]
+    precision = true_positives / (group_ends + 1)
+    recall = true_positives / positives
+    return np.sum(precision * np.diff(np.r_[0, recall]))
+
+assert average_precision([.5, .5], [1, 0]) == .5
+assert average_precision([.5, .5], [0, 1]) == .5
+print("AP:", average_precision(score, y), " random-score AP:",
+      average_precision(rng.random(2000), y), " prevalence:", y.mean())
 
 # Overconfident logits, ECE, and temperature scaling (accuracy unchanged).
 n, K = 6000, 10
@@ -545,13 +582,16 @@ print("pass@1, pass@10 with n=200 samples, c=12 correct:", pass_at_k(200, 12, 1)
 def ndcg(rels, k):
     rels = np.asarray(rels, float)
     dcg = lambda r: ((2 ** r[:k] - 1) / np.log2(np.arange(2, min(k, len(r)) + 2))).sum()
-    return dcg(rels) / dcg(np.sort(rels)[::-1])
+    ideal = dcg(np.sort(rels)[::-1])
+    # This example assigns zero to queries with no positive graded gains.
+    return dcg(rels) / ideal if ideal > 0 else 0.0
+assert ndcg([0, 0, 0], 3) == 0.0
 print("NDCG@5:", ndcg([3, 2, 0, 1, 2], 5), ndcg([0, 1, 2, 2, 3], 5))
 ```
 
 ## Interview questions with model answers
 
-**"What does an AUC of 0.85 mean?"** A randomly chosen positive receives a higher score than a randomly chosen negative 85% of the time. It measures ranking only: it is unchanged by monotone transformations of the scores, insensitive to prevalence, and silent about calibration and about performance at any particular threshold.
+**"What does an AUC of 0.85 mean?"** If the score distributions have no ties, a randomly chosen positive receives a higher score than a randomly chosen negative 85% of the time. With ties, the 0.85 includes half the tie probability. It measures ranking only: it is unchanged by monotone transformations of the scores, insensitive to prevalence, and silent about calibration and about performance at any particular threshold.
 
 **"ROC or precision-recall curve for fraud detection?"** Precision-recall: positives are rare, and the operating region of interest has a very low false positive rate, where the ROC curve compresses large differences in the number of false alarms. Precision reflects the actual alert workload.
 
@@ -573,7 +613,7 @@ These questions follow the conventions of Chapter 1's question section. Evaluati
 
 **Q2 (math). "A fraud model has a true-positive rate of 90% and a false-positive rate of 1%. Fraud prevalence is 0.1%. What is its precision?"** Precision is $P(\text{fraud}\mid\text{flagged})=\mathrm{TPR}\thinspace\pi/(\mathrm{TPR}\thinspace\pi+\mathrm{FPR}(1-\pi))$. With $\pi=0.001$, this is $0.0009/(0.0009+0.00999)\approx0.083$: about 92% of alerts are false. The same ROC point gives precision $0.909$ at prevalence $10\%$. Precision, and the precision–recall curve, depend on prevalence, while the ROC curve does not. That is why the PR curve is the more informative display for rare-positive problems (the baseline of a random classifier's PR-AUC is the prevalence, not $0.5$), and why a precision number reported on a balanced test set says nothing about deployment unless it is converted with the deployment prevalence. The operational follow-up is capacity: at 100,000 transactions a day, this model flags about 1,090, of which 90 are fraud.
 
-**Q3 (math). "For a calibrated classifier, which threshold maximizes the expected cost, and which maximizes F1?"** If false positives cost $c_{\text{FP}}$ and false negatives $c_{\text{FN}}$, predicting positive at a point with probability $p$ costs $(1-p)c_{\text{FP}}$ in expectation, and predicting negative costs $pc_{\text{FN}}$. So predict positive when $p>c_{\text{FP}}/(c_{\text{FP}}+c_{\text{FN}})$; with equal costs the threshold is $1/2$, and if a missed fraud costs 50 times a false alert, it is $1/51\approx0.02$. F1 is not an expected cost of individual decisions, and its optimal threshold depends on the data: Lipton, Elkan, and Naryanaswamy (2014) showed that for a calibrated classifier the F1-optimal threshold equals half of the optimal F1 score. (In the laboratory's simulation the best F1 is $0.434$, reached at a threshold of $0.21$, against the prediction $0.217$; the F1 curve is flat near its maximum.) Since the best F1 is below one, the optimal threshold is below $1/2$, often far below for rare classes. In practice the threshold should be chosen on validation data for the metric that reflects the decision, and recomputed when prevalence changes.
+**Q3 (math). "For a calibrated classifier, which threshold minimizes the expected cost, and which maximizes F1?"** If false positives cost $c_{\text{FP}}$ and false negatives $c_{\text{FN}}$, predicting positive at a point with probability $p$ costs $(1-p)c_{\text{FP}}$ in expectation, and predicting negative costs $pc_{\text{FN}}$. So predict positive when $p>c_{\text{FP}}/(c_{\text{FP}}+c_{\text{FN}})$; with equal costs the threshold is $1/2$, and if a missed fraud costs 50 times a false alert, it is $1/51\approx0.02$. F1 is not an expected cost of individual decisions, and its optimal threshold depends on the data: Lipton, Elkan, and Naryanaswamy (2014) showed that for a calibrated classifier the F1-optimal threshold equals half of the optimal F1 score. (In the laboratory's simulation the best F1 is $0.434$, reached at a threshold of $0.21$, against the prediction $0.217$; the F1 curve is flat near its maximum.) Since the best F1 is below one, the optimal threshold is below $1/2$, often far below for rare classes. In practice the threshold should be chosen on validation data for the metric that reflects the decision, and recomputed when prevalence changes.
 
 **Q4 (math). "Decompose the Brier score. How is it related to calibration?"** The Brier score is the mean squared error of probabilistic predictions, $\frac1n\sum_i(p_i-y_i)^2$. Grouping predictions into bins with mean forecast $\bar p_k$, observed frequency $\bar y_k$, and count $n_k$, Murphy's decomposition is $\mathrm{BS}=\underbrace{\tfrac1n\sum_kn_k(\bar p_k-\bar y_k)^2}_{\text{reliability}}-\underbrace{\tfrac1n\sum_kn_k(\bar y_k-\bar y)^2}_{\text{resolution}}+\underbrace{\bar y(1-\bar y)}_{\text{uncertainty}}$ (exact when predictions take only the bin values). Reliability is a calibration error; resolution measures how much the forecasts separate cases with different outcome rates; uncertainty depends only on the base rate. A forecaster that always predicts the base rate is perfectly calibrated (reliability zero) and useless (resolution zero). This is the precise sense in which calibration is necessary but not sufficient, and why calibration methods such as temperature scaling, which change reliability but cannot increase resolution beyond what the ranking provides, never make a poor model good.
 
@@ -685,7 +725,7 @@ print("Q11 expected max - true accuracy:", round(best.mean() - 0.9, 4), " in SEs
 
 **Exercise 11.5.** With $n=999$ calibration points and $\alpha=0.1$, which order statistic is $\hat q$, and what is the exact coverage guarantee?
 
-*Solution.* $\lceil1000\cdot0.9\rceil=900$-th smallest score. Coverage is at least $900/1000=0.9$, and at most $0.9+1/1000$ when scores have no ties.
+*Solution.* $\lceil1000\cdot0.9\rceil=900$-th smallest score. The coverage is at least $900/1000=0.9$ under exchangeability. With no ties, the rank of the new score among all 1,000 scores is uniform. The new score is included precisely when its rank is at most 900, so its coverage is exactly 0.9 in that case. Including ties at the cutoff can make coverage larger.
 
 **Exercise 11.6.** Why does the empirical ECE of a perfectly calibrated model tend to be positive, and what happens as the number of bins increases with fixed data?
 

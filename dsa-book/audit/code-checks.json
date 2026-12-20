@@ -1,184 +1,3010 @@
 [
-  {
-    "file": "chapters/105-coding-interview-method.md",
-    "python_code_sha256": "c96632e5f89b674da8b355b741d31d37e23d5b1c2eceabad9c7e4ce18bebda61",
-    "execution": {
-      "status": "pass"
+ {
+  "file": "chapters/105-coding-interview-method.md",
+  "python_fences": 11,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "4213b49aaca6ecf5860604898bf0d19e962d919e1f67abf72ceec8cb56f78dab",
+  "execution": {
+   "status": "pass",
+   "seconds": 6.3,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "fragment"
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 6.25,
+     "stdout": "bare loop iterations per second: 3.5e+07; hash-map steps per second: 1.1e+07\n  n log n  largest n in one second at the hash-map rate: 564,015\n  n^2      largest n in one second at the hash-map rate: 3,282\n  n^3      largest n in one second at the hash-map rate: 220\n  2^n n    largest n in one second at the hash-map rate: 19\nn= 1 values in [-3,3]: p measured 0.4238, exact 4.29e-01, tests for 99% detection 11\nn= 1 values in [-10,10]: p measured 0.4762, exact 4.76e-01, tests for 99% detection 10\nn= 2 values in [-3,3]: p measured 0.1803, exact 1.84e-01, tests for 99% detection 26\nn= 2 values in [-10,10]: p measured 0.2295, exact 2.27e-01, tests for 99% detection 21\nn= 4 values in [-3,3]: p measured 0.0359, exact 3.37e-02, tests for 99% detection 137\nn= 4 values in [-10,10]: p measured 0.0519, exact 5.14e-02, tests for 99% detection 90\nn= 8 values in [-3,3]: p measured 0.0011, exact 1.14e-03, tests for 99% detection 4,047\nn= 8 values in [-10,10]: p measured 0.0020, exact 2.64e-03, tests for 99% detection 1,742\nn=16 values in [-3,3]: p measured 0.0000, exact 1.30e-06, tests for 99% detection 3,555,284\nn=16 values in [-10,10]: p measured 0.0000, exact 6.99e-06, tests for 99% detection 658,802\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "prefix-sum counter agrees with brute force on 2000 random inputs\nminimal failing input for the buggy version: ([0], 0)\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.04,
+     "stdout": "shortest failing input: abcb buggy: 2 correct: 3\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "n=1000 took 0.013 s; scaled estimate for n=20000: 5.1 s\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
     }
-  },
-  {
-    "file": "chapters/106-python-for-algorithmic-interviews.md",
-    "python_code_sha256": "d292e81e6e54154b596c05b5ba19d4686b7ac370d402ee82ff7b5a32506ff273",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/107-oop-patterns-object-oriented-design.md",
-    "python_code_sha256": "ac1c5e352e98ea0896578dc54355a5a4e963b2be5ba80097959a6fd57acef605",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/108-analysis-recurrences-correctness.md",
-    "python_code_sha256": "d475061747504fb48b770d6012af5d73fd78aa0fd6092b6229693848e23b7c14",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/109-discrete-math-number-theory.md",
-    "python_code_sha256": "87f9ce4a93e276ce0f81bca84ec4daef48aa495fba284b28aa1c4fb5205a9964",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/110-testing-debugging-code-review.md",
-    "python_code_sha256": "c45357cf6107b6b8ffb41057132b9d172ec994c016d2110efab326b8bb377552",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/111-arrays-hashing-two-pointers-windows.md",
-    "python_code_sha256": "ad6439e829aac211c9ff191b35598ad71d2367ed8ba2bc7e40611ab63882340d",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/112-linked-lists-stacks-queues-monotonic.md",
-    "python_code_sha256": "16933584563f14f390b95be80344eba35ea10dfa83cc80ad9a0e1f9ca2c86947",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/113-binary-search-sorting-selection-intervals.md",
-    "python_code_sha256": "a3f4cae7b473fbd8c2a8a22f34db78124864b68cfcc905b6cc3d1703ad538458",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/114-trees-bsts-traversals-tree-dp.md",
-    "python_code_sha256": "b24d27214879b8911830736bc2c30d11ad1189aa11f8723013c0f092e8ec8107",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/115-heaps-priority-queues-topk-streaming.md",
-    "python_code_sha256": "519078bae6a6c85b7948537067fb7a0d187938fab42a5690cbda5ef2fbb8785c",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/116-graphs-traversal-topological-shortest-paths.md",
-    "python_code_sha256": "982dedd1ad6dcb77335fe1347bd4c53815f53697d6d1932fe7451c487258e2de",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/117-union-find-mst-connectivity.md",
-    "python_code_sha256": "bd75c875269aa364df3254316fc3d40b1186a820857eabaa4fbe23d1e275afbf",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/118-backtracking-constraint-search.md",
-    "python_code_sha256": "431c07d60ef41d4a6b330def923ceab834f042a32847bbfbe2872ba29cc7d7e6",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/119-dynamic-programming-foundations.md",
-    "python_code_sha256": "d1cec68fc05f3abd993d92a0ed8cc2ffa4ba05a99bc0476b3ece09c2bd039229",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/120-dynamic-programming-advanced.md",
-    "python_code_sha256": "a289e83212e00f2a2f265afd36fd1e5c21f5cb3762c81c37c6d480f941541bf3",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/121-greedy-exchange-arguments.md",
-    "python_code_sha256": "d0a44b1668617392d0740462cf2ca9891bdc5004aad223a297582aa2de19d6c9",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/122-tries-string-algorithms.md",
-    "python_code_sha256": "96ad5cc18d58aa79a1c06eac00dc206980b5557761a24ae0e85dfe9cda29e95a",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/123-bit-manipulation.md",
-    "python_code_sha256": "bbf64d3bffb6847324948605c365b5362f64c8c438ca9e0a66f3c068f054cbdd",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/124-ordered-structures-range-queries.md",
-    "python_code_sha256": "ae1f7b61508e9ac0e7044a6ceb839b4aa41b9b9a89692bc76aad16d68e3489e9",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/125-advanced-trees-graphs-flows.md",
-    "python_code_sha256": "4676bdfbb588ad3369cd554d6ab5f03a1484c77cf652397000266bc27f871f97",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/126-advanced-strings-geometry.md",
-    "python_code_sha256": "010153887b22e51d16a97febf19b0e443c922924f786678f25cbc34ed2a5b125",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/127-randomized-streaming-concurrency-complexity.md",
-    "python_code_sha256": "176c6b5a25ad6b11f7e408b96ea42b58881561551b88874b2636e091bbaae5f4",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/128-recognition-drills-practice-bank.md",
-    "python_code_sha256": "9a625c451aff972b6c4d1f01d17cc7916024270a916ce4c71ecaf7f92daae42a",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/129-company-coding-mocks.md",
-    "python_code_sha256": "2eed65c019e00f2c7f4854a11dd3b99462b3007e2d1a92a96d202df56b6b6e52",
-    "execution": {
-      "status": "pass"
-    }
-  },
-  {
-    "file": "chapters/147-coding-problem-bank-by-pattern.md",
-    "python_code_sha256": "bb37a62b01d4536ebbd12a6fb68dff0d62f82402aec853b9b9b1417a53fe5d66",
-    "execution": {
-      "status": "pass"
-    }
+   ],
+   "fragments": 1,
+   "stdout_tail": "bare loop iterations per second: 3.5e+07; hash-map steps per second: 1.1e+07\n  n log n  largest n in one second at the hash-map rate: 564,015\n  n^2      largest n in one second at the hash-map rate: 3,282\n  n^3      largest n in one second at the hash-map rate: 220\n  2^n n    largest n in one second at the hash-map rate: 19\nn= 1 values in [-3,3]: p measured 0.4238, exact 4.29e-01, tests for 99% detection 11\nn= 1 values in [-10,10]: p measured 0.4762, exact 4.76e-01, tests for 99% detection 10\nn= 2 values in [-3,3]: p measured 0.1803, exact 1.84e-01, tests for 99% detection 26\nn= 2 values in [-10,10]: p measured 0.2295, exact 2.27e-01, tests for 99% detection 21\nn= 4 values in [-3,3]: p measured 0.0359, exact 3.37e-02, tests for 99% detection 137\nn= 4 values in [-10,10]: p measured 0.0519, exact 5.14e-02, tests for 99% detection 90\nn= 8 values in [-3,3]: p measured 0.0011, exact 1.14e-03, tests for 99% detection 4,047\nn= 8 values in [-10,10]: p measured 0.0020, exact 2.64e-03, tests for 99% detection 1,742\nn=16 values in [-3,3]: p measured 0.0000, exact 1.30e-06, tests for 99% detection 3,555,284\nn=16 values in [-10,10]: p measured 0.0000, exact 6.99e-06, tests for 99% detection 658,802\nprefix-sum counter agrees with brute force on 2000 random inputs\nminimal failing input for the buggy version: ([0], 0)\nshortest failing input: abcb buggy: 2 correct: 3\nn=1000 took 0.013 s; scaled estimate for n=20000: 5.1 s\n",
+   "stderr_tail": ""
   }
+ },
+ {
+  "file": "chapters/106-python-for-algorithmic-interviews.md",
+  "python_fences": 17,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "768b73499e9a4daae7850aeb6a53d15220db7ed2f77be46aed693acfdc610d19",
+  "execution": {
+   "status": "pass",
+   "seconds": 1.8,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.27,
+     "stdout": "alpha | perturbed hit/miss | uniform bound | linear hit/miss | Knuth linear\n0.50 | 1.38 / 2.03 | 1.39 / 2.00 | 1.52 / 2.61 | 1.50 / 2.50\n0.67 | 1.63 / 2.95 | 1.65 / 3.00 | 1.94 / 4.85 | 2.00 / 5.00\n0.90 | 2.54 / 10.39 | 2.56 / 10.00 | 5.31 / 49.63 | 5.50 / 50.50\nn=1000: colliding integer keys 2.8 ms, distinct hashes 0.01 ms\nn=2000: colliding integer keys 10.7 ms, distinct hashes 0.02 ms\nn=4000: colliding integer keys 43.0 ms, distinct hashes 0.05 ms\nfirst list resizes (size, capacity): [(1, 4), (5, 8), (9, 16), (17, 24), (25, 32), (33, 40), (41, 52), (53, 64), (65, 76), (77, 92)]\ngrowth factor at the last resize: 1.128\nrandom: 208026 log2(n!) = 205747\nsorted: 16383 reversed: 16383\n2 runs: 32769 comparisons, n(log2 k + 1) = 32768\n4 runs: 49150 comparisons, n(log2 k + 1) = 49152\n16 runs: 81882 comparisons, n(log2 k + 1) = 81920\n64 runs: 114576 comparisons, n(log2 k + 1) = 114688\nbig-integer multiplication: doubling the size multiplies the time by 2^1.61\nint/str digit limit: 4300\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "templates pass their tests\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 1.44,
+     "stdout": "n=  10000: doubling copies     16,383 (1.64 per append); +100 growth copies      495,100 (50 per append)\nn= 100000: doubling copies    131,071 (1.31 per append); +100 growth copies   49,951,000 (500 per append)\ngetsizeof of a list while appending 20 items: [56, 88, 120, 184, 248]\nlist.pop(0)                 116.39 ms\ndeque.popleft()               1.32 ms\ns = s + 'x'                   1.13 ms\nsame, s still referenced    311.64 ms\n''.join                       1.06 ms\n1,000 lookups in list        75.30 ms\n1,000 lookups in set          0.07 ms\ngood hashes (ints)  :      1.0 probes per successful lookup\nconstant hash       :   1000.5 probes per successful lookup\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "Object-model checks, 64 cycle shapes, 255 restored palindrome cases: pass\n"
+    }
+   ],
+   "fragments": 0,
+   "stdout_tail": "alpha | perturbed hit/miss | uniform bound | linear hit/miss | Knuth linear\n0.50 | 1.38 / 2.03 | 1.39 / 2.00 | 1.52 / 2.61 | 1.50 / 2.50\n0.67 | 1.63 / 2.95 | 1.65 / 3.00 | 1.94 / 4.85 | 2.00 / 5.00\n0.90 | 2.54 / 10.39 | 2.56 / 10.00 | 5.31 / 49.63 | 5.50 / 50.50\nn=1000: colliding integer keys 2.8 ms, distinct hashes 0.01 ms\nn=2000: colliding integer keys 10.7 ms, distinct hashes 0.02 ms\nn=4000: colliding integer keys 43.0 ms, distinct hashes 0.05 ms\nfirst list resizes (size, capacity): [(1, 4), (5, 8), (9, 16), (17, 24), (25, 32), (33, 40), (41, 52), (53, 64), (65, 76), (77, 92)]\ngrowth factor at the last resize: 1.128\nrandom: 208026 log2(n!) = 205747\nsorted: 16383 reversed: 16383\n2 runs: 32769 comparisons, n(log2 k + 1) = 32768\n4 runs: 49150 comparisons, n(log2 k + 1) = 49152\n16 runs: 81882 comparisons, n(log2 k + 1) = 81920\n64 runs: 114576 comparisons, n(log2 k + 1) = 114688\nbig-integer multiplication: doubling the size multiplies the time by 2^1.61\nint/str digit limit: 4300\ntemplates pass their tests\nn=  10000: doubling copies     16,383 (1.64 per append); +100 growth copies      495,100 (50 per append)\nn= 100000: doubling copies    131,071 (1.31 per append); +100 growth copies   49,951,000 (500 per append)\ngetsizeof of a list while appending 20 items: [56, 88, 120, 184, 248]\nlist.pop(0)                 116.39 ms\ndeque.popleft()               1.32 ms\ns = s + 'x'                   1.13 ms\nsame, s still referenced    311.64 ms\n''.join                       1.06 ms\n1,000 lookups in list        75.30 ms\n1,000 lookups in set          0.07 ms\ngood hashes (ints)  :      1.0 probes per successful lookup\nconstant hash       :   1000.5 probes per successful lookup\nObject-model checks, 64 cycle shapes, 255 restored palindrome cases: pass\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/107-oop-patterns-object-oriented-design.md",
+  "python_fences": 16,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "1de50170fa9b9055f42df808422ae89e8eb88e197db5bb7c2ce8f3bfd0f9d33d",
+  "execution": {
+   "status": "pass",
+   "seconds": 0.9,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "pattern examples pass\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "key-value store passes its tests\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "case studies pass\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.89,
+     "stdout": "observe state=False length  6: buggy commit detected in 0 of 3000 random sequences\nobserve state=False length 20: buggy commit detected in 11 of 3000 random sequences\nobserve state=True  length  6: buggy commit detected in 0 of 3000 random sequences\nobserve state=True  length 20: buggy commit detected in 164 of 3000 random sequences\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "{'scan': (240, 'no starvation', 14), 'reopen': (278, 'call at floor 0 can wait forever'), 'nearest': (272, 'call at floor 0 can wait forever')}\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "atomic increment | 6 interleavings | 0 not linearizable | 0 end below 4\nread, then write | 70 interleavings | 64 not linearizable | 64 end below 4\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    }
+   ],
+   "fragments": 0,
+   "stdout_tail": "pattern examples pass\nkey-value store passes its tests\ncase studies pass\nobserve state=False length  6: buggy commit detected in 0 of 3000 random sequences\nobserve state=False length 20: buggy commit detected in 11 of 3000 random sequences\nobserve state=True  length  6: buggy commit detected in 0 of 3000 random sequences\nobserve state=True  length 20: buggy commit detected in 164 of 3000 random sequences\n{'scan': (240, 'no starvation', 14), 'reopen': (278, 'call at floor 0 can wait forever'), 'nearest': (272, 'call at floor 0 can wait forever')}\natomic increment | 6 interleavings | 0 not linearizable | 0 end below 4\nread, then write | 70 interleavings | 64 not linearizable | 64 end below 4\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/108-analysis-recurrences-correctness.md",
+  "python_fences": 11,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "af9bf8935680582ddadaf4230e960715954f28c43f212e257cba9736c77d6614",
+  "execution": {
+   "status": "pass",
+   "seconds": 0.4,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "fragment"
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "T = 8T(n/2) + n^2  (case 1)            T(n)/prediction at n=2^10, 2^15, 2^20: [1.999, 2.0, 2.0]\nT = 2T(n/2) + n    (case 2)            T(n)/prediction at n=2^10, 2^15, 2^20: [1.1, 1.067, 1.05]\nT = 2T(n/2) + n log n (case 2, k=1)    T(n)/prediction at n=2^10, 2^15, 2^20: [0.56, 0.538, 0.527]\nT = 2T(n/2) + n^2  (case 3)            T(n)/prediction at n=2^10, 2^15, 2^20: [1.999, 2.0, 2.0]\nT = 3T(n/2) + n    (Karatsuba)         T(n)/prediction at n=2^10, 2^15, 2^20: [2.965, 2.995, 2.999]\nAkra-Bazzi p for (1/3, 2/3): 1.0 | for (1/5, 7/10): 0.8398\nT(n)/(n log2 n) for the 1/3-2/3 split: [1.118, 1.104, 1.099]\nT(n)/n for median of medians: [6.021, 8.082, 9.078]\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "halve below 0.5: 16,390,191 moves for 12,097 operations (1354.9 per operation)\nhalve below 0.25: 8,191 moves for 12,097 operations (0.7 per operation)\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.25,
+     "stdout": "n=2: 1 comparisons, n + ceil(log2 n) - 2 = 1\nn=3: 2 comparisons, n + ceil(log2 n) - 2 = 3\nn=5: 6 comparisons, n + ceil(log2 n) - 2 = 6\nn=8: 9 comparisons, n + ceil(log2 n) - 2 = 9\nn=100: 105 comparisons, n + ceil(log2 n) - 2 = 105\nn=1000: 1008 comparisons, n + ceil(log2 n) - 2 = 1008\nn=1024: 1032 comparisons, n + ceil(log2 n) - 2 = 1032\nn=1025: 1034 comparisons, n + ceil(log2 n) - 2 = 1034\nn=4: merge sort average 4.667, worst 5, log2 n! = 4.585\nn=6: merge sort average 9.833, worst 11, log2 n! = 9.492\nn=8: merge sort average 15.733, worst 17, log2 n! = 15.299\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "Ackermann values and steps: [(1, 3, 5, 8), (2, 3, 9, 44), (3, 3, 61, 2432)]\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.14,
+     "stdout": "2T(n/2)+n   (merge sort)         T(n)/prediction at n=2^10,2^15,2^20:  1.100   1.067   1.050\nT(n/2)+1    (binary search)      T(n)/prediction at n=2^10,2^15,2^20:  1.100   1.067   1.050\n3T(n/2)+n   (Karatsuba)          T(n)/prediction at n=2^10,2^15,2^20:  2.965   2.995   2.999\nT(n/2)+n    (ideal quickselect)  T(n)/prediction at n=2^10,2^15,2^20:  1.999   2.000   2.000\n7T(n/2)+n^2 (Strassen)           T(n)/prediction at n=2^10,2^15,2^20:  2.328   2.333   2.333\nbinary counter: 131071 flips for 65536 increments = 2.0000 per increment (bound 2)\ntwo-stack queue: 50005 element moves over 100000 operations (0.500 per operation)\nrandomized quicksort on sorted input, n=20000: 331,423 comparisons; 2n ln n = 396,140\nquickselect minimum: 2.39 n comparisons on average\nquickselect median : 3.31 n comparisons on average\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "T(n)/(n ln n): [1.613, 1.601, 1.593, 1.589]\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    }
+   ],
+   "fragments": 1,
+   "stdout_tail": "T = 8T(n/2) + n^2  (case 1)            T(n)/prediction at n=2^10, 2^15, 2^20: [1.999, 2.0, 2.0]\nT = 2T(n/2) + n    (case 2)            T(n)/prediction at n=2^10, 2^15, 2^20: [1.1, 1.067, 1.05]\nT = 2T(n/2) + n log n (case 2, k=1)    T(n)/prediction at n=2^10, 2^15, 2^20: [0.56, 0.538, 0.527]\nT = 2T(n/2) + n^2  (case 3)            T(n)/prediction at n=2^10, 2^15, 2^20: [1.999, 2.0, 2.0]\nT = 3T(n/2) + n    (Karatsuba)         T(n)/prediction at n=2^10, 2^15, 2^20: [2.965, 2.995, 2.999]\nAkra-Bazzi p for (1/3, 2/3): 1.0 | for (1/5, 7/10): 0.8398\nT(n)/(n log2 n) for the 1/3-2/3 split: [1.118, 1.104, 1.099]\nT(n)/n for median of medians: [6.021, 8.082, 9.078]\nhalve below 0.5: 16,390,191 moves for 12,097 operations (1354.9 per operation)\nhalve below 0.25: 8,191 moves for 12,097 operations (0.7 per operation)\nn=2: 1 comparisons, n + ceil(log2 n) - 2 = 1\nn=3: 2 comparisons, n + ceil(log2 n) - 2 = 3\nn=5: 6 comparisons, n + ceil(log2 n) - 2 = 6\nn=8: 9 comparisons, n + ceil(log2 n) - 2 = 9\nn=100: 105 comparisons, n + ceil(log2 n) - 2 = 105\nn=1000: 1008 comparisons, n + ceil(log2 n) - 2 = 1008\nn=1024: 1032 comparisons, n + ceil(log2 n) - 2 = 1032\nn=1025: 1034 comparisons, n + ceil(log2 n) - 2 = 1034\nn=4: merge sort average 4.667, worst 5, log2 n! = 4.585\nn=6: merge sort average 9.833, worst 11, log2 n! = 9.492\nn=8: merge sort average 15.733, worst 17, log2 n! = 15.299\nAckermann values and steps: [(1, 3, 5, 8), (2, 3, 9, 44), (3, 3, 61, 2432)]\n2T(n/2)+n   (merge sort)         T(n)/prediction at n=2^10,2^15,2^20:  1.100   1.067   1.050\nT(n/2)+1    (binary search)      T(n)/prediction at n=2^10,2^15,2^20:  1.100   1.067   1.050\n3T(n/2)+n   (Karatsuba)          T(n)/prediction at n=2^10,2^15,2^20:  2.965   2.995   2.999\nT(n/2)+n    (ideal quickselect)  T(n)/prediction at n=2^10,2^15,2^20:  1.999   2.000   2.000\n7T(n/2)+n^2 (Strassen)           T(n)/prediction at n=2^10,2^15,2^20:  2.328   2.333   2.333\nbinary counter: 131071 flips for 65536 increments = 2.0000 per increment (bound 2)\ntwo-stack queue: 50005 element moves over 100000 operations (0.500 per operation)\nrandomized quicksort on sorted input, n=20000: 331,423 comparisons; 2n ln n = 396,140\nquickselect minimum: 2.39 n comparisons on average\nquickselect median : 3.31 n comparisons on average\nT(n)/(n ln n): [1.613, 1.601, 1.593, 1.589]\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/109-discrete-math-number-theory.md",
+  "python_fences": 14,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "a03c4fa557e3cd10ad239bed12d40f63a27ac43b91c8d20fc2fdcca9efb07c3d",
+  "execution": {
+   "status": "pass",
+   "seconds": 2.6,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.04,
+     "stdout": "smallest a with k Euclid steps: {1: (1, 1), 2: (3, 2), 3: (5, 3), 4: (8, 5), 5: (13, 8), 6: (21, 13), 7: (34, 21), 8: (55, 34), 9: (89, 55), 10: (144, 89), 11: (233, 144), 12: (377, 233)}\ngeneral CRT merge agrees with brute force for all moduli up to 12\nEuler's theorem holds for all moduli below 200\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 2.14,
+     "stdout": "Carmichael numbers below 20,000: [561, 1105, 1729, 2465, 2821, 6601, 8911, 10585, 15841]\nstrong liars for 561: 10 of 560 bases\nlargest fraction of strong liars among odd composites below 4,000: 0.2500 (n = 9)\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.1,
+     "stdout": "linear sieve up to 10^5: 9592 primes, 90407 crossings = composites\nreflection count C(2n,n) - C(2n,n+1) equals the brute-force count for n <= 10\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "necklaces of length 8 with 3 colours: 834\ncoprime pairs in [1,10]^2: 63 (fraction 0.6300; 6/pi^2 = 0.6079)\ncoprime pairs in [1,50]^2: 1547 (fraction 0.6188; 6/pi^2 = 0.6079)\ncoprime pairs in [1,300]^2: 54795 (fraction 0.6088; 6/pi^2 = 0.6079)\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "Grundy values 0..13 for moves {1,3,4}: [0, 1, 0, 1, 2, 3, 2, 0, 1, 0, 1, 2, 3, 2]\nSprague-Grundy prediction matches brute force on 455 three-heap positions\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.21,
+     "stdout": "fib(10^18) mod p = 209783453\nFisher-Yates permutation frequencies of [0,1,2]: 0.165 0.166 0.166 0.167 0.167 0.169  (uniform = 0.167)\nnaive        permutation frequencies of [0,1,2]: 0.146 0.149 0.151 0.183 0.184 0.186  (uniform = 0.167)\nnaive shuffle exact path counts out of 27: [4, 4, 4, 5, 5, 5]\nreservoir inclusion frequencies (expected 0.300): 0.305 0.300 0.299 0.300 0.302 0.298 0.303 0.296 0.300 0.298\nrand10 from rand7: min/max frequency 0.0984/0.1027, 2.452 rand7 calls per sample (theory 2.45)\nnumber theory, combinatorics, sampling and Nim checks pass\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": ""
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    }
+   ],
+   "fragments": 0,
+   "stdout_tail": "smallest a with k Euclid steps: {1: (1, 1), 2: (3, 2), 3: (5, 3), 4: (8, 5), 5: (13, 8), 6: (21, 13), 7: (34, 21), 8: (55, 34), 9: (89, 55), 10: (144, 89), 11: (233, 144), 12: (377, 233)}\ngeneral CRT merge agrees with brute force for all moduli up to 12\nEuler's theorem holds for all moduli below 200\nCarmichael numbers below 20,000: [561, 1105, 1729, 2465, 2821, 6601, 8911, 10585, 15841]\nstrong liars for 561: 10 of 560 bases\nlargest fraction of strong liars among odd composites below 4,000: 0.2500 (n = 9)\nlinear sieve up to 10^5: 9592 primes, 90407 crossings = composites\nreflection count C(2n,n) - C(2n,n+1) equals the brute-force count for n <= 10\nnecklaces of length 8 with 3 colours: 834\ncoprime pairs in [1,10]^2: 63 (fraction 0.6300; 6/pi^2 = 0.6079)\ncoprime pairs in [1,50]^2: 1547 (fraction 0.6188; 6/pi^2 = 0.6079)\ncoprime pairs in [1,300]^2: 54795 (fraction 0.6088; 6/pi^2 = 0.6079)\nGrundy values 0..13 for moves {1,3,4}: [0, 1, 0, 1, 2, 3, 2, 0, 1, 0, 1, 2, 3, 2]\nSprague-Grundy prediction matches brute force on 455 three-heap positions\nfib(10^18) mod p = 209783453\nFisher-Yates permutation frequencies of [0,1,2]: 0.165 0.166 0.166 0.167 0.167 0.169  (uniform = 0.167)\nnaive        permutation frequencies of [0,1,2]: 0.146 0.149 0.151 0.183 0.184 0.186  (uniform = 0.167)\nnaive shuffle exact path counts out of 27: [4, 4, 4, 5, 5, 5]\nreservoir inclusion frequencies (expected 0.300): 0.305 0.300 0.299 0.300 0.302 0.298 0.303 0.296 0.300 0.298\nrand10 from rand7: min/max frequency 0.0984/0.1027, 2.452 rand7 calls per sample (theory 2.45)\nnumber theory, combinatorics, sampling and Nim checks pass\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/110-testing-debugging-code-review.md",
+  "python_fences": 18,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "d63b4e4296dd176a81a3a8265e7fe9c7f658bfc33896aed3ef46cc94937df49a",
+  "execution": {
+   "status": "pass",
+   "seconds": 0.1,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "fragment"
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 3,
+     "status": "fragment"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 5,
+     "status": "fragment"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 7,
+     "status": "fragment"
+    },
+    {
+     "block": 8,
+     "status": "fragment"
+    },
+    {
+     "block": 9,
+     "status": "fragment"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "three examples: killed 13 of 15 mutants; survivors: ['line 3: len(a) - 1', 'line 10: return hi']\nexamples + edge cases + random: killed 14 of 15 mutants; survivors: ['line 10: return hi']\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "input of 16: ddmin 34 tests, one-at-a-time removal 31 tests\ninput of 64: ddmin 50 tests, one-at-a-time removal 125 tests\ninput of 256: ddmin 63 tests, one-at-a-time removal 622 tests\ninput of 1024: ddmin 88 tests, one-at-a-time removal 1878 tests\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "monotone history: (613, 10)\nflaky test, 1 run(s) per commit: first bad commit found in 3.2% of searches\nflaky test, 3 run(s) per commit: first bad commit found in 51.8% of searches\nflaky test, 5 run(s) per commit: first bad commit found in 84.5% of searches\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "moving average: 500 random cases agree with the definition and the shift relation\nbuggy insertion point: {'wrong answer': 352, 'infinite loop': 695} smallest failing case: ([1], 5, 'wrong answer')\nfailing input of length 25 shrunk to [-2, 1]: buggy -1, correct 1\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    }
+   ],
+   "fragments": 6,
+   "stdout_tail": "three examples: killed 13 of 15 mutants; survivors: ['line 3: len(a) - 1', 'line 10: return hi']\nexamples + edge cases + random: killed 14 of 15 mutants; survivors: ['line 10: return hi']\ninput of 16: ddmin 34 tests, one-at-a-time removal 31 tests\ninput of 64: ddmin 50 tests, one-at-a-time removal 125 tests\ninput of 256: ddmin 63 tests, one-at-a-time removal 622 tests\ninput of 1024: ddmin 88 tests, one-at-a-time removal 1878 tests\nmonotone history: (613, 10)\nflaky test, 1 run(s) per commit: first bad commit found in 3.2% of searches\nflaky test, 3 run(s) per commit: first bad commit found in 51.8% of searches\nflaky test, 5 run(s) per commit: first bad commit found in 84.5% of searches\nmoving average: 500 random cases agree with the definition and the shift relation\nbuggy insertion point: {'wrong answer': 352, 'infinite loop': 695} smallest failing case: ([1], 5, 'wrong answer')\nfailing input of length 25 shrunk to [-2, 1]: buggy -1, correct 1\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/111-arrays-hashing-two-pointers-windows.md",
+  "python_fences": 17,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "1446a5e8bc57bb7f7efe62135e97bbcf3895c9824abd25ae3f2fead6395f3582",
+  "execution": {
+   "status": "pass",
+   "seconds": 0.4,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "fragment"
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.07,
+     "stdout": "scan versus brute force, disagreements in 3,000 random arrays: {'at most 2 distinct': 0, 'sum <= 4, non-negative': 0, 'sum <= 4, signed': 505}\ncounterexample [5, -5, 4], sum <= 4: scan 2 brute force 3\nexactly-k identity holds on 500 random arrays for k = 1, 2, 3\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.04,
+     "stdout": "Boyer-Moore: pairing invariant holds and the majority survives on 2,000 inputs\nstream of 100,000 items with 413 distinct values\nk=  10: largest undercount  2735, bound n/k = 10000\nk= 100: largest undercount    23, bound n/k = 1000\nk=1000: largest undercount     0, bound n/k = 100\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "next permutation walks every multiset permutation in lexicographic order, then wraps\nmaximum-sum rectangle in O(m^2 n) agrees with brute force on 200 grids\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.2,
+     "stdout": "all array, hashing, pointer, window and prefix-sum checks pass\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "two_sum                            ok (300 random cases against brute force)\ngroup_anagrams                     ok (300 random cases against brute force)\nsubarray_sum_k (prefix hash)       ok (300 random cases against brute force)\nsubarray_xor_k                     ok (300 random cases against brute force)\nproduct_except_self                ok (300 random cases against brute force)\nrange_add (difference array)       ok (300 random cases against brute force)\ntwo_sum_sorted                     ok (300 random cases against brute force)\ndedup / move_zeroes / dutch_flag   ok (300 random cases each)\nmax_area                           ok (300 random cases against brute force)\nthree_sum                          ok (300 random cases against brute force)\nlongest_unique                     ok (300 random cases against brute force)\nmin_subarray_len (positive)        ok (300 random cases against brute force)\nchar_replacement                   ok (300 random cases against brute force)\nmin_window                         ok (300 random cases against brute force)\nkoko (binary search on answer)     ok (300 random cases against brute force)\nship_days                          ok (200 random cases against brute force)\nsearch_rotated                     ok (300 random cases against brute force)\nfind_min_rotated                   ok (300 random cases against brute force)\nmedian_two_sorted                  ok (300 random cases against brute force)\nkadane                             ok (300 random cases against brute force)\nmax_product                        ok (300 random cases against brute force)\nsqrt by bisection: sqrt(2) error 0.0e+00, sqrt(1e-6) error 0.0e+00\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    }
+   ],
+   "fragments": 1,
+   "stdout_tail": "scan versus brute force, disagreements in 3,000 random arrays: {'at most 2 distinct': 0, 'sum <= 4, non-negative': 0, 'sum <= 4, signed': 505}\ncounterexample [5, -5, 4], sum <= 4: scan 2 brute force 3\nexactly-k identity holds on 500 random arrays for k = 1, 2, 3\nBoyer-Moore: pairing invariant holds and the majority survives on 2,000 inputs\nstream of 100,000 items with 413 distinct values\nk=  10: largest undercount  2735, bound n/k = 10000\nk= 100: largest undercount    23, bound n/k = 1000\nk=1000: largest undercount     0, bound n/k = 100\nnext permutation walks every multiset permutation in lexicographic order, then wraps\nmaximum-sum rectangle in O(m^2 n) agrees with brute force on 200 grids\nall array, hashing, pointer, window and prefix-sum checks pass\ntwo_sum                            ok (300 random cases against brute force)\ngroup_anagrams                     ok (300 random cases against brute force)\nsubarray_sum_k (prefix hash)       ok (300 random cases against brute force)\nsubarray_xor_k                     ok (300 random cases against brute force)\nproduct_except_self                ok (300 random cases against brute force)\nrange_add (difference array)       ok (300 random cases against brute force)\ntwo_sum_sorted                     ok (300 random cases against brute force)\ndedup / move_zeroes / dutch_flag   ok (300 random cases each)\nmax_area                           ok (300 random cases against brute force)\nthree_sum                          ok (300 random cases against brute force)\nlongest_unique                     ok (300 random cases against brute force)\nmin_subarray_len (positive)        ok (300 random cases against brute force)\nchar_replacement                   ok (300 random cases against brute force)\nmin_window                         ok (300 random cases against brute force)\nkoko (binary search on answer)     ok (300 random cases against brute force)\nship_days                          ok (200 random cases against brute force)\nsearch_rotated                     ok (300 random cases against brute force)\nfind_min_rotated                   ok (300 random cases against brute force)\nmedian_two_sorted                  ok (300 random cases against brute force)\nkadane                             ok (300 random cases against brute force)\nmax_product                        ok (300 random cases against brute force)\nsqrt by bisection: sqrt(2) error 0.0e+00, sqrt(1e-6) error 0.0e+00\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/112-linked-lists-stacks-queues-monotonic.md",
+  "python_fences": 22,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "b1fc47a0d83f3c64eedaae1771289221e3aeeed45ca72dc6ab7ebede0191f84e",
+  "execution": {
+   "status": "pass",
+   "seconds": 0.4,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "fragment"
+    },
+    {
+     "block": 2,
+     "status": "fragment"
+    },
+    {
+     "block": 3,
+     "status": "fragment"
+    },
+    {
+     "block": 4,
+     "status": "fragment"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 6,
+     "status": "fragment"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.14,
+     "stdout": "evaluations per (mu + lambda), mean over 300 random mappings: Floyd 3.91, Brent 3.06\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.04,
+     "stdout": "stack-built Cartesian trees match the recursive definition; LCA equals range-minimum position\naggregate queue: product of the queued matrices correct; 10644 transfers in 20000 operations\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "cyclic over k+1 pages: misses {'LRU': 9000, 'FIFO': 9000, 'OPT': 1132}, LRU/OPT = 7.95\nskewed random: misses {'LRU': 2193, 'FIFO': 2818, 'OPT': 1368}, LRU/OPT = 1.60\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.08,
+     "stdout": "linked-list, LRU, stack, monotonic stack and deque checks pass\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": ""
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "merge_sorted                       ok (300 random cases against brute force)\nmiddle                             ok (300 random cases against brute force)\ncycle_entry (Floyd)                ok (300 random cases against brute force)\nintersection                       ok (300 random cases against brute force)\nis_palindrome (and list restored)  ok (300 random cases against brute force)\nreverse_k_group                    ok (300 random cases against brute force)\ncopy_random (deep copy)            ok (300 random cases against brute force)\nLRU cache                          ok (200 random operation sequences against OrderedDict)\nvalid_parens                       ok (300 random cases against brute force)\nqueue from two stacks              ok (2000 random operations)\nnext_greater                       ok (300 random cases against brute force)\nnext_greater (circular)            ok (300 random cases against brute force)\ndaily_temperatures                 ok (300 random cases against brute force)\nlargest_rectangle                  ok (300 random cases against brute force)\nsliding_max                        ok (300 random cases against brute force)\nshortest_subarray_at_least (deque) ok (300 random cases against brute force)\nwildcard parentheses               ok (300 random cases against brute force)\ncalculator (+ - * and parentheses) ok (300 random cases against brute force)\n"
+    }
+   ],
+   "fragments": 5,
+   "stdout_tail": "evaluations per (mu + lambda), mean over 300 random mappings: Floyd 3.91, Brent 3.06\nstack-built Cartesian trees match the recursive definition; LCA equals range-minimum position\naggregate queue: product of the queued matrices correct; 10644 transfers in 20000 operations\ncyclic over k+1 pages: misses {'LRU': 9000, 'FIFO': 9000, 'OPT': 1132}, LRU/OPT = 7.95\nskewed random: misses {'LRU': 2193, 'FIFO': 2818, 'OPT': 1368}, LRU/OPT = 1.60\nlinked-list, LRU, stack, monotonic stack and deque checks pass\nmerge_sorted                       ok (300 random cases against brute force)\nmiddle                             ok (300 random cases against brute force)\ncycle_entry (Floyd)                ok (300 random cases against brute force)\nintersection                       ok (300 random cases against brute force)\nis_palindrome (and list restored)  ok (300 random cases against brute force)\nreverse_k_group                    ok (300 random cases against brute force)\ncopy_random (deep copy)            ok (300 random cases against brute force)\nLRU cache                          ok (200 random operation sequences against OrderedDict)\nvalid_parens                       ok (300 random cases against brute force)\nqueue from two stacks              ok (2000 random operations)\nnext_greater                       ok (300 random cases against brute force)\nnext_greater (circular)            ok (300 random cases against brute force)\ndaily_temperatures                 ok (300 random cases against brute force)\nlargest_rectangle                  ok (300 random cases against brute force)\nsliding_max                        ok (300 random cases against brute force)\nshortest_subarray_at_least (deque) ok (300 random cases against brute force)\nwildcard parentheses               ok (300 random cases against brute force)\ncalculator (+ - * and parentheses) ok (300 random cases against brute force)\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/113-binary-search-sorting-selection-intervals.md",
+  "python_fences": 17,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "3eb2d57431562c30aa490909c8736fe085a19e89972684543a807a16c15b38f1",
+  "execution": {
+   "status": "pass",
+   "seconds": 1.6,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "fragment"
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.56,
+     "stdout": "n=   1,000: binary 10 probes (ceil log2(n+1) = 10); interpolation mean 2.94 (log2 log2 n = 3.32); exponential, answer below 32: mean 8.39\nn= 100,000: binary 17 probes (ceil log2(n+1) = 17); interpolation mean 4.00 (log2 log2 n = 4.05); exponential, answer below 32: mean 8.34\nn=1,000,000: binary 20 probes (ceil log2(n+1) = 20); interpolation mean 4.43 (log2 log2 n = 4.32); exponential, answer below 32: mean 8.39\nkeys 2^0..2^59, searching for 2^50: interpolation 51 probes, binary 6 probes\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.69,
+     "stdout": "n=   100: mean 647 (sd 60) comparisons; 2(n+1)H_n - 4n = 648; 1.386 n log2 n = 921\nn=  1000: mean 10,887 (sd 570) comparisons; 2(n+1)H_n - 4n = 10,986; 1.386 n log2 n = 13,813\nn= 10000: mean 154,997 (sd 6,851) comparisons; 2(n+1)H_n - 4n = 155,772; 1.386 n log2 n = 184,168\n2,000 equal keys: Lomuto 1999000 comparisons; three-way 2000\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.07,
+     "stdout": "median of medians, n=  1,000: 8.9 n comparisons\nmedian of medians, n= 10,000: 9.5 n comparisons\nmedian of medians, n=100,000: 9.7 n comparisons\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.15,
+     "stdout": "binary search, sorting, selection and interval checks pass\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.09,
+     "stdout": "insertion sort                     ok (300 random cases against brute force)\nmerge sort + inversions            ok (300 random cases against brute force)\nmerge sort is stable               ok (300 random cases against brute force)\nquicksort (Lomuto, random pivot)   ok (300 random cases against brute force)\nquicksort (Hoare)                  ok (300 random cases against brute force)\nquicksort (three-way)              ok (300 random cases against brute force)\nquickselect                        ok (300 random cases against brute force)\nmedian of medians                  ok (300 random cases against brute force)\ncounting sort (stable)             ok (300 random cases against brute force)\nradix sort (signed)                ok (300 random cases against brute force)\nbucket sort                        ok (300 random cases against brute force)\nsort a k-sorted array (heap)       ok (300 random cases against brute force)\nmerge sorted arrays in place       ok (300 random cases against brute force)\ncount smaller after self           ok (300 random cases against brute force)\nreverse pairs                      ok (300 random cases against brute force)\nlargest number                     ok (300 random cases against brute force)\nRussian doll envelopes             ok (300 random cases against brute force)\ncoordinate compression             ok (300 random cases against brute force)\nn =     8: merge sort used 16 comparisons; lower bound log2(n!) = 15; n log2 n = 24\nn =    64: merge sort used 295 comparisons; lower bound log2(n!) = 296; n log2 n = 384\nn =  1024: merge sort used 8952 comparisons; lower bound log2(n!) = 8769; n log2 n = 10240\n"
+    }
+   ],
+   "fragments": 1,
+   "stdout_tail": "n=   1,000: binary 10 probes (ceil log2(n+1) = 10); interpolation mean 2.94 (log2 log2 n = 3.32); exponential, answer below 32: mean 8.39\nn= 100,000: binary 17 probes (ceil log2(n+1) = 17); interpolation mean 4.00 (log2 log2 n = 4.05); exponential, answer below 32: mean 8.34\nn=1,000,000: binary 20 probes (ceil log2(n+1) = 20); interpolation mean 4.43 (log2 log2 n = 4.32); exponential, answer below 32: mean 8.39\nkeys 2^0..2^59, searching for 2^50: interpolation 51 probes, binary 6 probes\nn=   100: mean 647 (sd 60) comparisons; 2(n+1)H_n - 4n = 648; 1.386 n log2 n = 921\nn=  1000: mean 10,887 (sd 570) comparisons; 2(n+1)H_n - 4n = 10,986; 1.386 n log2 n = 13,813\nn= 10000: mean 154,997 (sd 6,851) comparisons; 2(n+1)H_n - 4n = 155,772; 1.386 n log2 n = 184,168\n2,000 equal keys: Lomuto 1999000 comparisons; three-way 2000\nmedian of medians, n=  1,000: 8.9 n comparisons\nmedian of medians, n= 10,000: 9.5 n comparisons\nmedian of medians, n=100,000: 9.7 n comparisons\nbinary search, sorting, selection and interval checks pass\ninsertion sort                     ok (300 random cases against brute force)\nmerge sort + inversions            ok (300 random cases against brute force)\nmerge sort is stable               ok (300 random cases against brute force)\nquicksort (Lomuto, random pivot)   ok (300 random cases against brute force)\nquicksort (Hoare)                  ok (300 random cases against brute force)\nquicksort (three-way)              ok (300 random cases against brute force)\nquickselect                        ok (300 random cases against brute force)\nmedian of medians                  ok (300 random cases against brute force)\ncounting sort (stable)             ok (300 random cases against brute force)\nradix sort (signed)                ok (300 random cases against brute force)\nbucket sort                        ok (300 random cases against brute force)\nsort a k-sorted array (heap)       ok (300 random cases against brute force)\nmerge sorted arrays in place       ok (300 random cases against brute force)\ncount smaller after self           ok (300 random cases against brute force)\nreverse pairs                      ok (300 random cases against brute force)\nlargest number                     ok (300 random cases against brute force)\nRussian doll envelopes             ok (300 random cases against brute force)\ncoordinate compression             ok (300 random cases against brute force)\nn =     8: merge sort used 16 comparisons; lower bound log2(n!) = 15; n log2 n = 24\nn =    64: merge sort used 295 comparisons; lower bound log2(n!) = 296; n log2 n = 384\nn =  1024: merge sort used 8952 comparisons; lower bound log2(n!) = 8769; n log2 n = 10240\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/114-trees-bsts-traversals-tree-dp.md",
+  "python_fences": 19,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "d2bdd60281b39463cf0ee2de8ce7661a4e475a2fb91effad951d85bfff41d6de",
+  "execution": {
+   "status": "pass",
+   "seconds": 1.4,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "fragment"
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "n=1:     1 shapes; with preorder fixed,     1 distinct inorders,    1 distinct postorders; full trees   1 with   1 postorders\nn=2:     2 shapes; with preorder fixed,     2 distinct inorders,    1 distinct postorders; full trees   0 with   0 postorders\nn=3:     5 shapes; with preorder fixed,     5 distinct inorders,    2 distinct postorders; full trees   1 with   1 postorders\nn=4:    14 shapes; with preorder fixed,    14 distinct inorders,    4 distinct postorders; full trees   0 with   0 postorders\nn=5:    42 shapes; with preorder fixed,    42 distinct inorders,    9 distinct postorders; full trees   2 with   2 postorders\nn=6:   132 shapes; with preorder fixed,   132 distinct inorders,   21 distinct postorders; full trees   0 with   0 postorders\nn=7:   429 shapes; with preorder fixed,   429 distinct inorders,   51 distinct postorders; full trees   5 with   5 postorders\nn=8:  1430 shapes; with preorder fixed,  1430 distinct inorders,  127 distinct postorders; full trees   0 with   0 postorders\nn=9:  4862 shapes; with preorder fixed,  4862 distinct inorders,  323 distinct postorders; full trees  14 with  14 postorders\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.98,
+     "stdout": "n=   100: mean depth 6.42 (exact 2(1+1/n)H_n - 4 = 6.48); mean height 12.3 (4.311 ln n = 19.9)\nn=  1000: mean depth 10.88 (exact 2(1+1/n)H_n - 4 = 10.99); mean height 20.4 (4.311 ln n = 29.8)\nn= 10000: mean depth 15.60 (exact 2(1+1/n)H_n - 4 = 15.58); mean height 31.1 (4.311 ln n = 39.7)\nn=100000: mean depth 20.52 (exact 2(1+1/n)H_n - 4 = 20.18); mean height 38.8 (4.311 ln n = 49.6)\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.04,
+     "stdout": "Morris traversal: largest pointer moves per node over 300 random trees 3.55 (bound 4)\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "double sweep equals the all-pairs diameter on 300 random weighted trees\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.17,
+     "stdout": "recursion limit 1000 - recursive height on a 100,000-node path succeeded: False\ntree traversal, recursion, BST, construction and tree-DP checks pass\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": "traversals (iterative, Morris)     ok (300 random trees)\ndiameter / max path sum / path sum ok (300 random trees)\nBST ops (validate, kth, delete, LCA) ok (300 random trees)\nserialize, subtree, distance-k, ... ok (300 random trees)\n"
+    }
+   ],
+   "fragments": 1,
+   "stdout_tail": "n=1:     1 shapes; with preorder fixed,     1 distinct inorders,    1 distinct postorders; full trees   1 with   1 postorders\nn=2:     2 shapes; with preorder fixed,     2 distinct inorders,    1 distinct postorders; full trees   0 with   0 postorders\nn=3:     5 shapes; with preorder fixed,     5 distinct inorders,    2 distinct postorders; full trees   1 with   1 postorders\nn=4:    14 shapes; with preorder fixed,    14 distinct inorders,    4 distinct postorders; full trees   0 with   0 postorders\nn=5:    42 shapes; with preorder fixed,    42 distinct inorders,    9 distinct postorders; full trees   2 with   2 postorders\nn=6:   132 shapes; with preorder fixed,   132 distinct inorders,   21 distinct postorders; full trees   0 with   0 postorders\nn=7:   429 shapes; with preorder fixed,   429 distinct inorders,   51 distinct postorders; full trees   5 with   5 postorders\nn=8:  1430 shapes; with preorder fixed,  1430 distinct inorders,  127 distinct postorders; full trees   0 with   0 postorders\nn=9:  4862 shapes; with preorder fixed,  4862 distinct inorders,  323 distinct postorders; full trees  14 with  14 postorders\nn=   100: mean depth 6.42 (exact 2(1+1/n)H_n - 4 = 6.48); mean height 12.3 (4.311 ln n = 19.9)\nn=  1000: mean depth 10.88 (exact 2(1+1/n)H_n - 4 = 10.99); mean height 20.4 (4.311 ln n = 29.8)\nn= 10000: mean depth 15.60 (exact 2(1+1/n)H_n - 4 = 15.58); mean height 31.1 (4.311 ln n = 39.7)\nn=100000: mean depth 20.52 (exact 2(1+1/n)H_n - 4 = 20.18); mean height 38.8 (4.311 ln n = 49.6)\nMorris traversal: largest pointer moves per node over 300 random trees 3.55 (bound 4)\ndouble sweep equals the all-pairs diameter on 300 random weighted trees\nrecursion limit 1000 - recursive height on a 100,000-node path succeeded: False\ntree traversal, recursion, BST, construction and tree-DP checks pass\ntraversals (iterative, Morris)     ok (300 random trees)\ndiameter / max path sum / path sum ok (300 random trees)\nBST ops (validate, kth, delete, LCA) ok (300 random trees)\nserialize, subtree, distance-k, ... ok (300 random trees)\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/115-heaps-priority-queues-topk-streaming.md",
+  "python_fences": 16,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "f51ac98710cfc87cf6beb411915d965cebc58f04c330c207afd155cc60c36e87",
+  "execution": {
+   "status": "pass",
+   "seconds": 3.6,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 2.61,
+     "stdout": "pop-heavy: n pushes, n pops | comparisons per operation | d=2: 14.30, d=4: 14.59, d=8: 19.50, d=16: 30.03\npush-heavy: 8n pushes, n pops | comparisons per operation | d=2: 5.92, d=4: 5.41, d=8: 6.68, d=16: 9.64\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.22,
+     "stdout": "V=2000, E=20000: links 18874, cuts 2525, max degree 11 (log_phi V = 15.8)\nV=5000, E=100000: links 52371, cuts 7649, max degree 12 (log_phi V = 17.7)\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.15,
+     "stdout": "k=   10: mean replacements 91, k(H_n - H_k) = 92; increasing input: 99,990\nk=  100: mean replacements 704, k(H_n - H_k) = 690; increasing input: 99,900\nk= 1000: mean replacements 4,641, k(H_n - H_k) = 4,605; increasing input: 99,000\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.07,
+     "stdout": "Huffman cost equals the exhaustive optimum on 30 random alphabets of up to 6 symbols\n200 symbols: entropy 5.6257 bits, Huffman average length 5.6583 bits\n200 symbols: entropy 5.1215 bits, Huffman average length 5.1661 bits\n200 symbols: entropy 5.4536 bits, Huffman average length 5.4837 bits\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.37,
+     "stdout": "n=   1000: heapify swaps      992 (0.99 per element); insert one-by-one swaps     7,987 (7.99 per element)\nn=  10000: heapify swaps    9,992 (1.00 per element); insert one-by-one swaps   113,631 (11.36 per element)\nn= 100000: heapify swaps   99,990 (1.00 per element); insert one-by-one swaps 1,468,946 (14.69 per element)\nheap, top-k, merge, median, scheduling and Huffman checks pass\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": ""
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.09,
+     "stdout": "heap sort with array heap          ok (300 random cases against brute force)\ntop_k_frequent                     ok (300 random cases against brute force)\nk_way_merge                        ok (300 random cases against brute force)\nk_smallest_pairs (sums)            ok (300 random cases against brute force)\nrunning median (two heaps)         ok (300 random streams)\nsliding_median (lazy deletion)     ok (300 random cases against brute force)\nmerge_intervals                    ok (300 random cases against brute force)\nmin_rooms (sweep)                  ok (300 random cases against brute force)\nmin_rooms (heap)                   ok (300 random cases against brute force)\nmax_nonoverlapping (earliest end)  ok (300 random cases against brute force)\nmin_arrows                         ok (300 random cases against brute force)\ncan_jump                           ok (300 random cases against brute force)\nmin_jumps                          ok (300 random cases against brute force)\ngas_station                        ok (300 random cases against brute force)\npartition_labels                   ok (300 random cases against brute force)\ntask_scheduler (formula vs simulation) ok (300 random cases against brute force)\nreorganize_string                  ok (300 random strings; feasibility = max count <= ceil(n/2))\nconnect_ropes (Huffman)            ok (300 random cases against brute force)\ncoin change {1, 3, 4}, amount 6: greedy 3 coins, optimal 2\nboats (two pointers)               ok (300 random cases against brute force)\nsmallest_range covering k lists    ok (300 random cases against brute force)\njob_sequencing (deadline heap)     ok (300 random cases against brute force)\n"
+    }
+   ],
+   "fragments": 0,
+   "stdout_tail": "pop-heavy: n pushes, n pops | comparisons per operation | d=2: 14.30, d=4: 14.59, d=8: 19.50, d=16: 30.03\npush-heavy: 8n pushes, n pops | comparisons per operation | d=2: 5.92, d=4: 5.41, d=8: 6.68, d=16: 9.64\nV=2000, E=20000: links 18874, cuts 2525, max degree 11 (log_phi V = 15.8)\nV=5000, E=100000: links 52371, cuts 7649, max degree 12 (log_phi V = 17.7)\nk=   10: mean replacements 91, k(H_n - H_k) = 92; increasing input: 99,990\nk=  100: mean replacements 704, k(H_n - H_k) = 690; increasing input: 99,900\nk= 1000: mean replacements 4,641, k(H_n - H_k) = 4,605; increasing input: 99,000\nHuffman cost equals the exhaustive optimum on 30 random alphabets of up to 6 symbols\n200 symbols: entropy 5.6257 bits, Huffman average length 5.6583 bits\n200 symbols: entropy 5.1215 bits, Huffman average length 5.1661 bits\n200 symbols: entropy 5.4536 bits, Huffman average length 5.4837 bits\nn=   1000: heapify swaps      992 (0.99 per element); insert one-by-one swaps     7,987 (7.99 per element)\nn=  10000: heapify swaps    9,992 (1.00 per element); insert one-by-one swaps   113,631 (11.36 per element)\nn= 100000: heapify swaps   99,990 (1.00 per element); insert one-by-one swaps 1,468,946 (14.69 per element)\nheap, top-k, merge, median, scheduling and Huffman checks pass\nheap sort with array heap          ok (300 random cases against brute force)\ntop_k_frequent                     ok (300 random cases against brute force)\nk_way_merge                        ok (300 random cases against brute force)\nk_smallest_pairs (sums)            ok (300 random cases against brute force)\nrunning median (two heaps)         ok (300 random streams)\nsliding_median (lazy deletion)     ok (300 random cases against brute force)\nmerge_intervals                    ok (300 random cases against brute force)\nmin_rooms (sweep)                  ok (300 random cases against brute force)\nmin_rooms (heap)                   ok (300 random cases against brute force)\nmax_nonoverlapping (earliest end)  ok (300 random cases against brute force)\nmin_arrows                         ok (300 random cases against brute force)\ncan_jump                           ok (300 random cases against brute force)\nmin_jumps                          ok (300 random cases against brute force)\ngas_station                        ok (300 random cases against brute force)\npartition_labels                   ok (300 random cases against brute force)\ntask_scheduler (formula vs simulation) ok (300 random cases against brute force)\nreorganize_string                  ok (300 random strings; feasibility = max count <= ceil(n/2))\nconnect_ropes (Huffman)            ok (300 random cases against brute force)\ncoin change {1, 3, 4}, amount 6: greedy 3 coins, optimal 2\nboats (two pointers)               ok (300 random cases against brute force)\nsmallest_range covering k lists    ok (300 random cases against brute force)\njob_sequencing (deadline heap)     ok (300 random cases against brute force)\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/116-graphs-traversal-topological-shortest-paths.md",
+  "python_fences": 20,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "6a0ee8b19ae0e096763c7c245f1efea42c436c5343142cf8ffe36fd5ecaee299",
+  "execution": {
+   "status": "pass",
+   "seconds": 0.4,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "fragment"
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "parenthesis theorem and edge classification hold on 500 random digraphs; edge kinds: {'tree': 1563, 'cross': 1017, 'back': 828, 'forward': 252}\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "Johnson's algorithm equals Floyd-Warshall on 200 graphs containing 749 negative edges\nDijkstra (h = 0)                   cost 137, expansions 2863, reopened 0\nA*, Manhattan                      cost 137, expansions 1487, reopened 0\nA*, admissible but inconsistent    cost 137, expansions 1635, reopened 12\nA*, 3 x Manhattan (inadmissible)   cost 161, expansions 179, reopened 6\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "Hierholzer finds an Euler circuit on 300 random Eulerian graphs, directed and undirected\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.14,
+     "stdout": "graph traversal, ordering, shortest-path, grid and Euler checks pass\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.15,
+     "stdout": "BFS path, components, cycles, bipartite ok (300 random graphs)\ntopological sort, DAG DP, SCC      ok (300 random graphs)\nDijkstra, 0-1 BFS, Bellman-Ford, Floyd ok (300 random graphs)\nMST: Kruskal = Prim = brute force  ok (300 random graphs)\nitinerary (Hierholzer)             ok (300 random graphs)\ngrid BFS: eliminations, rotting, islands ok (300 random graphs)\nvisit all nodes (bitmask BFS)      ok (300 random graphs)\nword ladder hit -> cog: 5 words (BFS layers)\n"
+    }
+   ],
+   "fragments": 1,
+   "stdout_tail": "parenthesis theorem and edge classification hold on 500 random digraphs; edge kinds: {'tree': 1563, 'cross': 1017, 'back': 828, 'forward': 252}\nJohnson's algorithm equals Floyd-Warshall on 200 graphs containing 749 negative edges\nDijkstra (h = 0)                   cost 137, expansions 2863, reopened 0\nA*, Manhattan                      cost 137, expansions 1487, reopened 0\nA*, admissible but inconsistent    cost 137, expansions 1635, reopened 12\nA*, 3 x Manhattan (inadmissible)   cost 161, expansions 179, reopened 6\nHierholzer finds an Euler circuit on 300 random Eulerian graphs, directed and undirected\ngraph traversal, ordering, shortest-path, grid and Euler checks pass\nBFS path, components, cycles, bipartite ok (300 random graphs)\ntopological sort, DAG DP, SCC      ok (300 random graphs)\nDijkstra, 0-1 BFS, Bellman-Ford, Floyd ok (300 random graphs)\nMST: Kruskal = Prim = brute force  ok (300 random graphs)\nitinerary (Hierholzer)             ok (300 random graphs)\ngrid BFS: eliminations, rotting, islands ok (300 random graphs)\nvisit all nodes (bitmask BFS)      ok (300 random graphs)\nword ladder hit -> cog: 5 words (BFS layers)\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/117-union-find-mst-connectivity.md",
+  "python_fences": 11,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "cd146916d7645d6d4ceadccfc2fe64275dab3538b715f038265785456a1409d3",
+  "execution": {
+   "status": "pass",
+   "seconds": 11.9,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "fragment"
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 2.15,
+     "stdout": "chain  workload, parent hops per find: neither 2047.50; rank only 0.67; compression only 1.00; both 0.67\nrandom workload, parent hops per find: neither 198.09; rank only 1.43; compression only 1.95; both 0.83\nrank facts hold: maximum rank <= log2 n and at most n / 2^r nodes of rank r\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.2,
+     "stdout": "Boruvka: minimum forest weight matches Kruskal; rounds at most ceil(log2 V), largest ratio 1.00\nthe maximum edge on every MST path equals the bottleneck distance (150 random graphs)\nChu-Liu/Edmonds equals brute force on 300 random directed graphs (negative weights allowed)\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 9.55,
+     "stdout": "naive            :    25132.4 parent steps per find (5,000 random finds, n = 50,000)\nunion by size    :        1.0 parent steps per find (5,000 random finds, n = 50,000)\npath compression :       12.2 parent steps per find (5,000 random finds, n = 50,000)\nboth             :        1.0 parent steps per find (5,000 random finds, n = 50,000)\nunion-find, weighted DSU, offline queries and MST checks pass\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "Equal-weight Boruvka rounds: acyclic minimum forests and connectivity pass\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    }
+   ],
+   "fragments": 1,
+   "stdout_tail": "chain  workload, parent hops per find: neither 2047.50; rank only 0.67; compression only 1.00; both 0.67\nrandom workload, parent hops per find: neither 198.09; rank only 1.43; compression only 1.95; both 0.83\nrank facts hold: maximum rank <= log2 n and at most n / 2^r nodes of rank r\nBoruvka: minimum forest weight matches Kruskal; rounds at most ceil(log2 V), largest ratio 1.00\nthe maximum edge on every MST path equals the bottleneck distance (150 random graphs)\nChu-Liu/Edmonds equals brute force on 300 random directed graphs (negative weights allowed)\nnaive            :    25132.4 parent steps per find (5,000 random finds, n = 50,000)\nunion by size    :        1.0 parent steps per find (5,000 random finds, n = 50,000)\npath compression :       12.2 parent steps per find (5,000 random finds, n = 50,000)\nboth             :        1.0 parent steps per find (5,000 random finds, n = 50,000)\nunion-find, weighted DSU, offline queries and MST checks pass\nEqual-weight Boruvka rounds: acyclic minimum forests and connectivity pass\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/118-backtracking-constraint-search.md",
+  "python_fences": 12,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "85d330c7f90648028adbf86313fe85ec7515a65306df33bcec89ba110cebdfa6",
+  "execution": {
+   "status": "pass",
+   "seconds": 5.5,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "fragment"
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.35,
+     "stdout": "8-queens: exact 2,057 nodes; mean of 2,000 probes 2,068 (standard error 24); one probe has relative sd 0.51\n9-queens: exact 8,394 nodes; mean of 2,000 probes 8,416 (standard error 109); one probe has relative sd 0.58\n10-queens: exact 35,539 nodes; mean of 2,000 probes 35,661 (standard error 507); one probe has relative sd 0.64\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 3.27,
+     "stdout": "45 blanks: plain backtracking median 173 nodes; arc consistency + MRV median 2 nodes\n55 blanks: plain backtracking median 926 nodes; arc consistency + MRV median 12 nodes\n60 blanks: plain backtracking median 718 nodes; arc consistency + MRV median 22 nodes\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "Algorithm X counts the same exact covers as brute force on 200 random instances\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 1.57,
+     "stdout": "permutations of [1,1,1,2,2,3,3]: nodes visited with 'skip if previous unused' 650, with 'skip if previous used' 2083\npartition into 4 with pruning: (False, 4010)  without: (False, 550245)\nbacktracking, constraint search, pruning and meet-in-the-middle checks pass\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.08,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "sudoku recursive calls: most-constrained-first 52 reading order 4209\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.11,
+     "stdout": "subsets                            ok (200 random cases against brute force)\npermutations (with duplicates)     ok (200 random cases against brute force)\ncombinations (pruned)              ok (200 random cases against brute force)\ncombination_sum (reuse)            ok (200 random cases against brute force)\ncombination_sum2 (no reuse)        ok (200 random cases against brute force)\ngenerate_parens (Catalan count)    ok (10 random cases against brute force)\npalindrome_partitions              ok (200 random cases against brute force)\nword_search                        ok (200 random cases against brute force)\nN-queens solutions n = 1..10: [1, 0, 0, 2, 10, 4, 40, 92, 352, 724]\nsudoku solved and valid: True\npartition into k equal subsets     ok (200 random cases against brute force)\ngraph colouring                    ok (200 random cases against brute force)\nword_break (memo)                  ok (200 random cases against brute force)\ntrie insert/search/delete/prefix   ok (200 random operation sequences)\nthe cat was rat by the bat\nword_search_ii (trie pruning)      ok (200 random cases against brute force)\n"
+    }
+   ],
+   "fragments": 1,
+   "stdout_tail": "8-queens: exact 2,057 nodes; mean of 2,000 probes 2,068 (standard error 24); one probe has relative sd 0.51\n9-queens: exact 8,394 nodes; mean of 2,000 probes 8,416 (standard error 109); one probe has relative sd 0.58\n10-queens: exact 35,539 nodes; mean of 2,000 probes 35,661 (standard error 507); one probe has relative sd 0.64\n45 blanks: plain backtracking median 173 nodes; arc consistency + MRV median 2 nodes\n55 blanks: plain backtracking median 926 nodes; arc consistency + MRV median 12 nodes\n60 blanks: plain backtracking median 718 nodes; arc consistency + MRV median 22 nodes\nAlgorithm X counts the same exact covers as brute force on 200 random instances\npermutations of [1,1,1,2,2,3,3]: nodes visited with 'skip if previous unused' 650, with 'skip if previous used' 2083\npartition into 4 with pruning: (False, 4010)  without: (False, 550245)\nbacktracking, constraint search, pruning and meet-in-the-middle checks pass\nsudoku recursive calls: most-constrained-first 52 reading order 4209\nsubsets                            ok (200 random cases against brute force)\npermutations (with duplicates)     ok (200 random cases against brute force)\ncombinations (pruned)              ok (200 random cases against brute force)\ncombination_sum (reuse)            ok (200 random cases against brute force)\ncombination_sum2 (no reuse)        ok (200 random cases against brute force)\ngenerate_parens (Catalan count)    ok (10 random cases against brute force)\npalindrome_partitions              ok (200 random cases against brute force)\nword_search                        ok (200 random cases against brute force)\nN-queens solutions n = 1..10: [1, 0, 0, 2, 10, 4, 40, 92, 352, 724]\nsudoku solved and valid: True\npartition into k equal subsets     ok (200 random cases against brute force)\ngraph colouring                    ok (200 random cases against brute force)\nword_break (memo)                  ok (200 random cases against brute force)\ntrie insert/search/delete/prefix   ok (200 random operation sequences)\nthe cat was rat by the bat\nword_search_ii (trie pruning)      ok (200 random cases against brute force)\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/119-dynamic-programming-foundations.md",
+  "python_fences": 14,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "e470a1077a38c10ec2593565e9f9b18e3cf18ed4228228cf1c967ed54493b8fc",
+  "execution": {
+   "status": "pass",
+   "seconds": 2.1,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "fragment"
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": "one DAG, three semirings for amount 12: ordered ways 372 (brute force 372), fewest coins 3, reachable True\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.26,
+     "stdout": "n=200: Hirschberg LCS length 128, cells computed 79,651 = 1.99 mn (bound 2mn), memory O(n) per row\nn=800: Hirschberg LCS length 520, cells computed 1,278,853 = 2.00 mn (bound 2mn), memory O(n) per row\nFPTAS worst ratio over 200 instances: {0.5: 0.89, 0.1: 0.977}\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "patience piles = LIS on 300 sequences; Erdos-Szekeres holds on 600 permutations of length rs + 1\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 1.66,
+     "stdout": "coins [1, 2, 5], amount 5: combinations 4 ordered sequences 9\nitems [(3, 5)], W = 9: 0/1 backward loop 5  forward loop 15\nall dynamic-programming checks pass\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": ""
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    }
+   ],
+   "fragments": 1,
+   "stdout_tail": "one DAG, three semirings for amount 12: ordered ways 372 (brute force 372), fewest coins 3, reachable True\nn=200: Hirschberg LCS length 128, cells computed 79,651 = 1.99 mn (bound 2mn), memory O(n) per row\nn=800: Hirschberg LCS length 520, cells computed 1,278,853 = 2.00 mn (bound 2mn), memory O(n) per row\nFPTAS worst ratio over 200 instances: {0.5: 0.89, 0.1: 0.977}\npatience piles = LIS on 300 sequences; Erdos-Szekeres holds on 600 permutations of length rs + 1\ncoins [1, 2, 5], amount 5: combinations 4 ordered sequences 9\nitems [(3, 5)], W = 9: 0/1 backward loop 5  forward loop 15\nall dynamic-programming checks pass\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/120-dynamic-programming-advanced.md",
+  "python_fences": 14,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "373f056581106a1b5b6189ec5902e238962d1ab643d3a0abbd2211c8f9b5bada",
+  "execution": {
+   "status": "pass",
+   "seconds": 1.2,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "fragment"
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.11,
+     "stdout": "Li Chao tree answers 100 random line sets exactly, lines added in arbitrary slope order\nsquared group sums satisfy the quadrangle inequality; split points are monotone; divide and conquer evaluated 1072 candidates against 4100 naive\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "Lagrangian relaxation recovers the exact k-group optimum on 40 instances (cost convex in k, checked)\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.1,
+     "stdout": "sum over subsets in n 2^n steps matches direct submask sums\nmin-plus matrix powers give shortest walks with exactly k edges (k = 1, 5, 13, 40)\nexpected absorption times from (I - Q) t = 1: [9, 16, 21, 24, 25, 24, 21, 16, 9] ; simulated from 3: 20.80 (standard error 0.14; exact 21)\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.36,
+     "stdout": "numbers up to 10^18 with digit sum 50: 1264175877686580\nexpected rolls until a six: theory 6, simulation 5.991\nadvanced DP and optimization checks pass\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.11,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": ""
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.41,
+     "stdout": "climbing stairs                    ok (300 random cases against brute force)\nhouse robber                       ok (300 random cases against brute force)\nhouse robber (circular)            ok (300 random cases against brute force)\ncoin change: min / combos / sequences ok (300 random cases against brute force)\n0/1 knapsack                       ok (300 random cases against brute force)\nunbounded knapsack                 ok (300 random cases against brute force)\nsubset sum (bitset) / partition    ok (300 random cases against brute force)\nLIS strict and non-decreasing      ok (300 random cases against brute force)\nLCS length (+ valid reconstruction) ok (300 random cases against brute force)\nedit distance                      ok (150 random cases against brute force)\nmin path sum                       ok (300 random cases against brute force)\nmaximal square                     ok (300 random cases against brute force)\nlongest palindromic subsequence    ok (300 random cases against brute force)\nburst balloons (interval DP)       ok (300 random cases against brute force)\nstock with at most k transactions  ok (300 random cases against brute force)\nstock with fee                     ok (300 random cases against brute force)\ndecode ways                        ok (300 random cases against brute force)\nTSP (Held-Karp)                    ok (150 random cases against brute force)\nassignment (bitmask DP)            ok (300 random cases against brute force)\ndigit DP (digit sum)               ok (300 random cases against brute force)\nweighted interval scheduling       ok (300 random cases against brute force)\nDP + monotonic deque               ok (300 random cases against brute force)\n"
+    }
+   ],
+   "fragments": 1,
+   "stdout_tail": "Li Chao tree answers 100 random line sets exactly, lines added in arbitrary slope order\nsquared group sums satisfy the quadrangle inequality; split points are monotone; divide and conquer evaluated 1072 candidates against 4100 naive\nLagrangian relaxation recovers the exact k-group optimum on 40 instances (cost convex in k, checked)\nsum over subsets in n 2^n steps matches direct submask sums\nmin-plus matrix powers give shortest walks with exactly k edges (k = 1, 5, 13, 40)\nexpected absorption times from (I - Q) t = 1: [9, 16, 21, 24, 25, 24, 21, 16, 9] ; simulated from 3: 20.80 (standard error 0.14; exact 21)\nnumbers up to 10^18 with digit sum 50: 1264175877686580\nexpected rolls until a six: theory 6, simulation 5.991\nadvanced DP and optimization checks pass\nclimbing stairs                    ok (300 random cases against brute force)\nhouse robber                       ok (300 random cases against brute force)\nhouse robber (circular)            ok (300 random cases against brute force)\ncoin change: min / combos / sequences ok (300 random cases against brute force)\n0/1 knapsack                       ok (300 random cases against brute force)\nunbounded knapsack                 ok (300 random cases against brute force)\nsubset sum (bitset) / partition    ok (300 random cases against brute force)\nLIS strict and non-decreasing      ok (300 random cases against brute force)\nLCS length (+ valid reconstruction) ok (300 random cases against brute force)\nedit distance                      ok (150 random cases against brute force)\nmin path sum                       ok (300 random cases against brute force)\nmaximal square                     ok (300 random cases against brute force)\nlongest palindromic subsequence    ok (300 random cases against brute force)\nburst balloons (interval DP)       ok (300 random cases against brute force)\nstock with at most k transactions  ok (300 random cases against brute force)\nstock with fee                     ok (300 random cases against brute force)\ndecode ways                        ok (300 random cases against brute force)\nTSP (Held-Karp)                    ok (150 random cases against brute force)\nassignment (bitmask DP)            ok (300 random cases against brute force)\ndigit DP (digit sum)               ok (300 random cases against brute force)\nweighted interval scheduling       ok (300 random cases against brute force)\nDP + monotonic deque               ok (300 random cases against brute force)\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/121-greedy-exchange-arguments.md",
+  "python_fences": 12,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "1c9a4d6ee6e88369d2819800affe9da1ef4c38baae809d2af74a63aba3185b01",
+  "execution": {
+   "status": "pass",
+   "seconds": 1.3,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "instances where greedy is not optimal (300 each): {'graphic': 0, 'scheduling': 0, 'matching': 14}\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "set cover: worst greedy/optimal over 150 random instances 1.667; on the classic instance greedy pays 6.00 against 2.02, with H_n = 5.42\nk-center: worst farthest-first/optimal 1.941 (bound 2); max coverage: worst greedy/optimal 0.900 (bound 1 - 1/e = 0.632)\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "273 of 400 random coin systems are non-canonical; in every one the smallest counterexample is below the sum of the two largest coins\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.87,
+     "stdout": "'earliest start' fails on [(1, 4), (2, 4), (8, 11), (8, 12), (11, 14)]: greedy 2, optimal 3\n'shortest' fails on [(0, 4), (6, 8), (6, 9), (7, 12), (11, 16)]: greedy 2, optimal 3\n'fewest conflicts' on the classic instance: greedy 3, optimal 4\n0/1 knapsack, capacity 50: ratio greedy 160, optimal 220, fractional bound 240\ngreedy algorithm checks pass\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": ""
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.33,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    }
+   ],
+   "fragments": 0,
+   "stdout_tail": "instances where greedy is not optimal (300 each): {'graphic': 0, 'scheduling': 0, 'matching': 14}\nset cover: worst greedy/optimal over 150 random instances 1.667; on the classic instance greedy pays 6.00 against 2.02, with H_n = 5.42\nk-center: worst farthest-first/optimal 1.941 (bound 2); max coverage: worst greedy/optimal 0.900 (bound 1 - 1/e = 0.632)\n273 of 400 random coin systems are non-canonical; in every one the smallest counterexample is below the sum of the two largest coins\n'earliest start' fails on [(1, 4), (2, 4), (8, 11), (8, 12), (11, 14)]: greedy 2, optimal 3\n'shortest' fails on [(0, 4), (6, 8), (6, 9), (7, 12), (11, 16)]: greedy 2, optimal 3\n'fewest conflicts' on the classic instance: greedy 3, optimal 4\n0/1 knapsack, capacity 50: ratio greedy 160, optimal 220, fractional bound 240\ngreedy algorithm checks pass\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/122-tries-string-algorithms.md",
+  "python_fences": 11,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "dd8d147c5d91c48c304d88a1a5aa7ee010b0fa6cef01407cdde4556ee7ca3e50",
+  "execution": {
+   "status": "pass",
+   "seconds": 0.6,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.11,
+     "stdout": "a^n            : 99,999 character comparisons for n = 100,000 (1.000 n; bound 2n)\na^n b          : 199,997 character comparisons for n = 100,000 (2.000 n; bound 2n)\nFibonacci word : 100,020 character comparisons for n = 100,000 (1.000 n; bound 2n)\nrandom binary  : 135,097 character comparisons for n = 100,000 (1.351 n; bound 2n)\nFine-Wilf holds for every binary string up to length 12; strings of length p + q - gcd - 1 without period gcd, e.g.: {(2, 3): 'aba', (3, 4): 'aabaa', (2, 5): 'ababa'}\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.15,
+     "stdout": "m= 4: Horspool 0.277 comparisons per text character, KMP 1.038\nm=16: Horspool 0.086 comparisons per text character, KMP 1.039\nm=64: Horspool 0.041 comparisons per text character, KMP 1.038\nHorspool worst case, text a^n and pattern b a^49: 49.9 comparisons per character\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "compressed tries have at most 2k - 1 nodes for k words (300 random sets)\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.25,
+     "stdout": "modulus                 10,007: 11319 colliding hashes among 20000 distinct strings\nmodulus              1,000,003:   175 colliding hashes among 20000 distinct strings\nmodulus 2,305,843,009,213,693,951:     0 colliding hashes among 20000 distinct strings\ntrie, palindrome, prefix-function, Z-function and hashing checks pass\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    }
+   ],
+   "fragments": 0,
+   "stdout_tail": "a^n            : 99,999 character comparisons for n = 100,000 (1.000 n; bound 2n)\na^n b          : 199,997 character comparisons for n = 100,000 (2.000 n; bound 2n)\nFibonacci word : 100,020 character comparisons for n = 100,000 (1.000 n; bound 2n)\nrandom binary  : 135,097 character comparisons for n = 100,000 (1.351 n; bound 2n)\nFine-Wilf holds for every binary string up to length 12; strings of length p + q - gcd - 1 without period gcd, e.g.: {(2, 3): 'aba', (3, 4): 'aabaa', (2, 5): 'ababa'}\nm= 4: Horspool 0.277 comparisons per text character, KMP 1.038\nm=16: Horspool 0.086 comparisons per text character, KMP 1.039\nm=64: Horspool 0.041 comparisons per text character, KMP 1.038\nHorspool worst case, text a^n and pattern b a^49: 49.9 comparisons per character\ncompressed tries have at most 2k - 1 nodes for k words (300 random sets)\nmodulus                 10,007: 11319 colliding hashes among 20000 distinct strings\nmodulus              1,000,003:   175 colliding hashes among 20000 distinct strings\nmodulus 2,305,843,009,213,693,951:     0 colliding hashes among 20000 distinct strings\ntrie, palindrome, prefix-function, Z-function and hashing checks pass\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/123-bit-manipulation.md",
+  "python_fences": 26,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "279e7ec31cf379fcf90e28eb0d1240a431fa2f1e6edf142a082433bd7b82d74f",
+  "execution": {
+   "status": "pass",
+   "seconds": 0.6,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "fragment"
+    },
+    {
+     "block": 2,
+     "status": "fragment"
+    },
+    {
+     "block": 3,
+     "status": "fragment"
+    },
+    {
+     "block": 4,
+     "status": "fragment"
+    },
+    {
+     "block": 5,
+     "status": "fragment"
+    },
+    {
+     "block": 6,
+     "status": "fragment"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "XOR convolution matches brute force for sizes 1..256; pairs of 5,000 values with XOR 99: 3037 (hashing agrees)\nranked zeta transforms compute subset convolution exactly for n = 0..7\nde Bruijn multiplication gives the index of the lowest set bit for all tested 32-bit words\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.08,
+     "stdout": "transitive closure of 300 vertices: bitset rows 5.1 ms, boolean lists 73 ms; average reachable set 183 vertices\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "identities, popcount and contribution checks pass\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.04,
+     "stdout": "single-number family passes\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "reversal, addition, range AND checks pass\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "Gray code, submask (3^n) and Gosper checks pass\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": "signatures, parity masks, team DP, N-queens and bitset checks pass\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.21,
+     "stdout": "XOR basis checks pass\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": ""
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 24,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 25,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 26,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    }
+   ],
+   "fragments": 6,
+   "stdout_tail": "XOR convolution matches brute force for sizes 1..256; pairs of 5,000 values with XOR 99: 3037 (hashing agrees)\nranked zeta transforms compute subset convolution exactly for n = 0..7\nde Bruijn multiplication gives the index of the lowest set bit for all tested 32-bit words\ntransitive closure of 300 vertices: bitset rows 5.1 ms, boolean lists 73 ms; average reachable set 183 vertices\nidentities, popcount and contribution checks pass\nsingle-number family passes\nreversal, addition, range AND checks pass\nGray code, submask (3^n) and Gosper checks pass\nsignatures, parity masks, team DP, N-queens and bitset checks pass\nXOR basis checks pass\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/124-ordered-structures-range-queries.md",
+  "python_fences": 20,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "ac7524f1c21a187d754bf2711e17bcf0d32c254f795a4d08cccbdfbecdec8c87",
+  "execution": {
+   "status": "pass",
+   "seconds": 1.4,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "fragment"
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "minimum AVL sizes are F(h+3) - 1 and every height satisfies h < 1.4405 log2(n+2) - 1.3277 (h < 40)\n  height 10: at least 232 nodes; a perfectly balanced tree of that size has height 7\n  height 20: at least 28,656 nodes; a perfectly balanced tree of that size has height 14\n  height 30: at least 3,524,577 nodes; a perfectly balanced tree of that size has height 21\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.53,
+     "stdout": "skip list n=  1000: mean search cost 22.4 steps, levels 13; 2 log2 n = 19.9\nskip list n= 10000: mean search cost 29.8 steps, levels 16; 2 log2 n = 26.6\nskip list n=100000: mean search cost 37.2 steps, levels 16; 2 log2 n = 33.2\nsplay n= 1000 sequential: 4.37 rotations per access (3 log2 n + 1 = 30.9)\nsplay n= 1000 random    : 12.64 rotations per access (3 log2 n + 1 = 30.9)\nsplay n=10000 sequential: 4.41 rotations per access (3 log2 n + 1 = 40.9)\nsplay n=10000 random    : 17.98 rotations per access (3 log2 n + 1 = 40.9)\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "Mo block    100: 81,810,835 pointer moves (bound qB + n(n/B + 1) = 101,100,000)\nMo block   1000: 13,138,578 pointer moves (bound qB + n(n/B + 1) = 20,100,000)\nMo block  10000: 33,617,492 pointer moves (bound qB + n(n/B + 1) = 101,100,000)\nqueries in input order: 530,767,403 pointer moves\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.16,
+     "stdout": "Fenwick (build, range update, order statistics, 2D) checks pass\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "compression-based counting checks pass\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.12,
+     "stdout": "segment tree (non-commutative, lazy assign+add) checks pass\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "sparse table, Mo's algorithm and offline distinct-count checks pass\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.31,
+     "stdout": "ordered-set checks pass; treap heights after sorted insertion (n, height, 2 ln n): [(1000, 18, 13.8), (4000, 26, 16.6), (16000, 33, 19.4)]\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.14,
+     "stdout": "popcount (Kernighan)               ok (300 random cases against brute force)\nsingle number (XOR)                ok (300 random cases against brute force)\nsingle number II (bits mod 3)      ok (300 random cases against brute force)\ntwo single numbers                 ok (300 random cases against brute force)\nmissing number                     ok (300 random cases against brute force)\nsubmask enumeration total = 3^n    ok (20 random cases against brute force)\nmax XOR pair (bit trie)            ok (300 random cases against brute force)\nreverse bits                       ok (300 random cases against brute force)\nGray code (adjacent differ by 1 bit) ok (20 random cases against brute force)\nFenwick (build, update, query, kth) ok (300 random arrays, 20 operations each)\nsegment tree, lazy tree, sparse table ok (300 random arrays, 20 operations each)\ncount smaller after self (Fenwick) ok (300 random cases against brute force)\neven vowels (parity mask)          ok (300 random cases against brute force)\nsubarrays divisible by k           ok (300 random cases against brute force)\nlongest equal 0/1 subarray         ok (300 random cases against brute force)\nsum of subarray minimums           ok (300 random cases against brute force)\n2D prefix sums                     ok (300 random cases against brute force)\nRabin-Karp                         ok (300 random cases against brute force)\nZ-function                         ok (300 random cases against brute force)\nbinary lifting (k-th ancestor)     ok (300 random cases against brute force)\n"
+    }
+   ],
+   "fragments": 1,
+   "stdout_tail": "0)\n  height 10: at least 232 nodes; a perfectly balanced tree of that size has height 7\n  height 20: at least 28,656 nodes; a perfectly balanced tree of that size has height 14\n  height 30: at least 3,524,577 nodes; a perfectly balanced tree of that size has height 21\nskip list n=  1000: mean search cost 22.4 steps, levels 13; 2 log2 n = 19.9\nskip list n= 10000: mean search cost 29.8 steps, levels 16; 2 log2 n = 26.6\nskip list n=100000: mean search cost 37.2 steps, levels 16; 2 log2 n = 33.2\nsplay n= 1000 sequential: 4.37 rotations per access (3 log2 n + 1 = 30.9)\nsplay n= 1000 random    : 12.64 rotations per access (3 log2 n + 1 = 30.9)\nsplay n=10000 sequential: 4.41 rotations per access (3 log2 n + 1 = 40.9)\nsplay n=10000 random    : 17.98 rotations per access (3 log2 n + 1 = 40.9)\nMo block    100: 81,810,835 pointer moves (bound qB + n(n/B + 1) = 101,100,000)\nMo block   1000: 13,138,578 pointer moves (bound qB + n(n/B + 1) = 20,100,000)\nMo block  10000: 33,617,492 pointer moves (bound qB + n(n/B + 1) = 101,100,000)\nqueries in input order: 530,767,403 pointer moves\nFenwick (build, range update, order statistics, 2D) checks pass\ncompression-based counting checks pass\nsegment tree (non-commutative, lazy assign+add) checks pass\nsparse table, Mo's algorithm and offline distinct-count checks pass\nordered-set checks pass; treap heights after sorted insertion (n, height, 2 ln n): [(1000, 18, 13.8), (4000, 26, 16.6), (16000, 33, 19.4)]\npopcount (Kernighan)               ok (300 random cases against brute force)\nsingle number (XOR)                ok (300 random cases against brute force)\nsingle number II (bits mod 3)      ok (300 random cases against brute force)\ntwo single numbers                 ok (300 random cases against brute force)\nmissing number                     ok (300 random cases against brute force)\nsubmask enumeration total = 3^n    ok (20 random cases against brute force)\nmax XOR pair (bit trie)            ok (300 random cases against brute force)\nreverse bits                       ok (300 random cases against brute force)\nGray code (adjacent differ by 1 bit) ok (20 random cases against brute force)\nFenwick (build, update, query, kth) ok (300 random arrays, 20 operations each)\nsegment tree, lazy tree, sparse table ok (300 random arrays, 20 operations each)\ncount smaller after self (Fenwick) ok (300 random cases against brute force)\neven vowels (parity mask)          ok (300 random cases against brute force)\nsubarrays divisible by k           ok (300 random cases against brute force)\nlongest equal 0/1 subarray         ok (300 random cases against brute force)\nsum of subarray minimums           ok (300 random cases against brute force)\n2D prefix sums                     ok (300 random cases against brute force)\nRabin-Karp                         ok (300 random cases against brute force)\nZ-function                         ok (300 random cases against brute force)\nbinary lifting (k-th ancestor)     ok (300 random cases against brute force)\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/125-advanced-trees-graphs-flows.md",
+  "python_fences": 17,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "ef342b5b5e5b98718492bf917c50607cf57c9b3037d2581d17c0a45aaa711061",
+  "execution": {
+   "status": "pass",
+   "seconds": 1.0,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "fragment"
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.09,
+     "stdout": "Edmonds-Karp and Dinic agree on 150 random networks; flow equals the residual cut; augmentations on networks of 5 or more vertices reached at most 0.150 of the VE/2 bound\nunit bipartite graph with 100 vertices: matching 47, Dinic phases 4 (2 sqrt(V) = 20)\nunit bipartite graph with 400 vertices: matching 187, Dinic phases 7 (2 sqrt(V) = 40)\nDilworth: minimum chain cover by matching equals the largest antichain on 200 random posets\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.28,
+     "stdout": "Hungarian: assignment cost equals brute force and the dual objective (zero duality gap) on 100 matrices\nKarger, n=6: one contraction run finds the minimum cut (1) in 0.805 of runs; guarantee 2/(n(n-1)) = 0.067\nKarger, n=10: one contraction run finds the minimum cut (1) in 0.433 of runs; guarantee 2/(n(n-1)) = 0.022\nKarger, n=14: one contraction run finds the minimum cut (1) in 0.467 of runs; guarantee 2/(n(n-1)) = 0.011\ncycle on 8 vertices: one particular minimum cut found in 0.0368 of 20,000 runs; 2/(n(n-1)) = 0.0357\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "2-SAT via strongly connected components agrees with brute force on 500 random formulas\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.29,
+     "stdout": "Euler tour and binary-lifting LCA agree with networkx\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "HLD path maxima agree with explicit paths; most chains crossed in one query: 8\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.08,
+     "stdout": "bridges, articulation points, SCCs (Kosaraju, Tarjan) and 2-SAT pass\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.07,
+     "stdout": "Dinic max flow, min cut, Kuhn matching (Konig), min-cost flow and assignment pass\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "61 persistent versions; rollback; 120 exhaustive-cut flow checks; hull: pass\n"
+    }
+   ],
+   "fragments": 1,
+   "stdout_tail": "Edmonds-Karp and Dinic agree on 150 random networks; flow equals the residual cut; augmentations on networks of 5 or more vertices reached at most 0.150 of the VE/2 bound\nunit bipartite graph with 100 vertices: matching 47, Dinic phases 4 (2 sqrt(V) = 20)\nunit bipartite graph with 400 vertices: matching 187, Dinic phases 7 (2 sqrt(V) = 40)\nDilworth: minimum chain cover by matching equals the largest antichain on 200 random posets\nHungarian: assignment cost equals brute force and the dual objective (zero duality gap) on 100 matrices\nKarger, n=6: one contraction run finds the minimum cut (1) in 0.805 of runs; guarantee 2/(n(n-1)) = 0.067\nKarger, n=10: one contraction run finds the minimum cut (1) in 0.433 of runs; guarantee 2/(n(n-1)) = 0.022\nKarger, n=14: one contraction run finds the minimum cut (1) in 0.467 of runs; guarantee 2/(n(n-1)) = 0.011\ncycle on 8 vertices: one particular minimum cut found in 0.0368 of 20,000 runs; 2/(n(n-1)) = 0.0357\n2-SAT via strongly connected components agrees with brute force on 500 random formulas\nEuler tour and binary-lifting LCA agree with networkx\nHLD path maxima agree with explicit paths; most chains crossed in one query: 8\nbridges, articulation points, SCCs (Kosaraju, Tarjan) and 2-SAT pass\nDinic max flow, min cut, Kuhn matching (Konig), min-cost flow and assignment pass\n61 persistent versions; rollback; 120 exhaustive-cut flow checks; hull: pass\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/126-advanced-strings-geometry.md",
+  "python_fences": 17,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "90c4504bda5f8fd6341cf3fd1384cf7208cbb4b9c438139173dcde4913f146ef",
+  "execution": {
+   "status": "pass",
+   "seconds": 8.3,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "pass",
+     "seconds": 0.18,
+     "stdout": "a^n             n=20000: Manacher 2.00 n comparisons (longest palindrome 20000); Kasai 1.00 n character matches\nrandom over ab  n=20000: Manacher 4.00 n comparisons (longest palindrome 39); Kasai 1.00 n character matches\nperiodic abc    n=20001: Manacher 3.00 n comparisons (longest palindrome 1); Kasai 1.00 n character matches\nKasai and Manacher agree with brute force on 200 random strings\n"
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "a b^(n-1)    n=50: 99 states (2n - 1 = 99), 99 transitions (3n - 4 = 146)\na b^(n-2) c  n=50: 98 states (2n - 1 = 99), 146 transitions (3n - 4 = 146)\nDuval: the factors concatenate to the string, are Lyndon words and are non-increasing (500 strings)\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 2.48,
+     "stdout": "randomised grid, n=  1000: rebuild work over 200 runs: mean 1.98 n (standard error 0.06 n), largest 4.93 n (expectation at most 2n)\nrandomised grid, n= 10000: rebuild work over 40 runs: mean 1.75 n (standard error 0.15 n), largest 3.93 n (expectation at most 2n)\nrandomised grid, n= 50000: rebuild work over 12 runs: mean 2.49 n (standard error 0.29 n), largest 3.85 n (expectation at most 2n)\ndivide and conquer: never more than 7 strip neighbours checked; both methods match brute force on 100 point sets\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "Manacher and Aho-Corasick (matching and counting DP) pass\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.13,
+     "stdout": "suffix array, LCP, distinct substrings, LCS, suffix automaton and minimal rotation pass\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 5.28,
+     "stdout": "geometry passes; Pick checked on 1858 random star polygons; float slopes merge distinct lines: True\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": ""
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.04,
+     "stdout": ""
+    }
+   ],
+   "fragments": 0,
+   "stdout_tail": "a^n             n=20000: Manacher 2.00 n comparisons (longest palindrome 20000); Kasai 1.00 n character matches\nrandom over ab  n=20000: Manacher 4.00 n comparisons (longest palindrome 39); Kasai 1.00 n character matches\nperiodic abc    n=20001: Manacher 3.00 n comparisons (longest palindrome 1); Kasai 1.00 n character matches\nKasai and Manacher agree with brute force on 200 random strings\na b^(n-1)    n=50: 99 states (2n - 1 = 99), 99 transitions (3n - 4 = 146)\na b^(n-2) c  n=50: 98 states (2n - 1 = 99), 146 transitions (3n - 4 = 146)\nDuval: the factors concatenate to the string, are Lyndon words and are non-increasing (500 strings)\nrandomised grid, n=  1000: rebuild work over 200 runs: mean 1.98 n (standard error 0.06 n), largest 4.93 n (expectation at most 2n)\nrandomised grid, n= 10000: rebuild work over 40 runs: mean 1.75 n (standard error 0.15 n), largest 3.93 n (expectation at most 2n)\nrandomised grid, n= 50000: rebuild work over 12 runs: mean 2.49 n (standard error 0.29 n), largest 3.85 n (expectation at most 2n)\ndivide and conquer: never more than 7 strip neighbours checked; both methods match brute force on 100 point sets\nManacher and Aho-Corasick (matching and counting DP) pass\nsuffix array, LCP, distinct substrings, LCS, suffix automaton and minimal rotation pass\ngeometry passes; Pick checked on 1858 random star polygons; float slopes merge distinct lines: True\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/127-randomized-streaming-concurrency-complexity.md",
+  "python_fences": 17,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "3528d52ff597b199e8633030f201ad18222d0ab0ac07255ea3effcb1fabd9053",
+  "execution": {
+   "status": "pass",
+   "seconds": 5.2,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.59,
+     "stdout": "p=31, m=4: worst pair collision probability 0.2258 <= 1/m = 0.2500\np=37, m=6: worst pair collision probability 0.1441 <= 1/m = 0.1667\np=53, m=10: worst pair collision probability 0.0835 <= 1/m = 0.1000\nFKS n=  1000: first-level sum of squares 1.91 n (expectation < 2n), second-level space 1.91 n, 1.15 tries per bucket\nFKS n= 10000: first-level sum of squares 2.02 n (expectation < 2n), second-level space 2.02 n, 1.15 tries per bucket\nFKS n=100000: first-level sum of squares 2.00 n (expectation < 2n), second-level space 2.00 n, 1.15 tries per bucket\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 3.03,
+     "stdout": "count-min eps=0.01, delta=0.05 (w=272, d=3): fraction of items with error > eps n: 0.0000\ncount-min eps=0.001, delta=0.01 (w=2719, d=5): fraction of items with error > eps n: 0.0000\nAMS second moment with  16 averaged counters: relative sd 0.161 (bound sqrt(2/k) = 0.354)\nAMS second moment with  64 averaged counters: relative sd 0.081 (bound sqrt(2/k) = 0.177)\nAMS second moment with 256 averaged counters: relative sd 0.058 (bound sqrt(2/k) = 0.088)\nMorris counter n=100: mean estimate 99 (unbiased: 100); relative sd 0.697 (theory sqrt((n-1)/(2n)) = 0.704)\nMorris counter n=10000: mean estimate 10258 (unbiased: 10000); relative sd 0.701 (theory sqrt((n-1)/(2n)) = 0.707)\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "peterson        : 20 reachable states; mutual exclusion violated: False; deadlock: False\nflag only       :  8 reachable states; mutual exclusion violated: False; deadlock: True\nnever waits     : 32 reachable states; mutual exclusion violated: True; deadlock: False\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "3-SAT to independent set: formula satisfiable iff the graph has an independent set of size m (150 formulas)\ndistinct counting over a universe of 12: 4096 subsets give distinct answers to the 12 follow-up queries, so at least 12 bits of state are needed\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.14,
+     "stdout": "naive shuffle outcome counts out of 27: (4.0, 5.0); rand5 calls per rand7: 2.382 (theory 2.381)\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.91,
+     "stdout": "Bloom: k=7, measured false positives 0.0089, formula 0.0082; count-min fraction over eps*n: 0.0000; HLL relative RMSE 0.0140 vs 1.04/sqrt(m) = 0.0163\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.07,
+     "stdout": "external merge sort: 2 merge passes over 50 runs with fan-in 8\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.11,
+     "stdout": "unsynchronized counter lost 6000 of 8000 increments in this run; locked counter exact; queue, ordering, FooBar, philosophers and crawler (294 pages, peak 8 workers) pass\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.18,
+     "stdout": "worst observed ratios: vertex cover 2.00 (bound 2), greedy set cover 1.67 (bound H_10 = 2.93), MST-doubling TSP 1.29 (bound 2)\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": ""
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": ""
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    }
+   ],
+   "fragments": 0,
+   "stdout_tail": "p=31, m=4: worst pair collision probability 0.2258 <= 1/m = 0.2500\np=37, m=6: worst pair collision probability 0.1441 <= 1/m = 0.1667\np=53, m=10: worst pair collision probability 0.0835 <= 1/m = 0.1000\nFKS n=  1000: first-level sum of squares 1.91 n (expectation < 2n), second-level space 1.91 n, 1.15 tries per bucket\nFKS n= 10000: first-level sum of squares 2.02 n (expectation < 2n), second-level space 2.02 n, 1.15 tries per bucket\nFKS n=100000: first-level sum of squares 2.00 n (expectation < 2n), second-level space 2.00 n, 1.15 tries per bucket\ncount-min eps=0.01, delta=0.05 (w=272, d=3): fraction of items with error > eps n: 0.0000\ncount-min eps=0.001, delta=0.01 (w=2719, d=5): fraction of items with error > eps n: 0.0000\nAMS second moment with  16 averaged counters: relative sd 0.161 (bound sqrt(2/k) = 0.354)\nAMS second moment with  64 averaged counters: relative sd 0.081 (bound sqrt(2/k) = 0.177)\nAMS second moment with 256 averaged counters: relative sd 0.058 (bound sqrt(2/k) = 0.088)\nMorris counter n=100: mean estimate 99 (unbiased: 100); relative sd 0.697 (theory sqrt((n-1)/(2n)) = 0.704)\nMorris counter n=10000: mean estimate 10258 (unbiased: 10000); relative sd 0.701 (theory sqrt((n-1)/(2n)) = 0.707)\npeterson        : 20 reachable states; mutual exclusion violated: False; deadlock: False\nflag only       :  8 reachable states; mutual exclusion violated: False; deadlock: True\nnever waits     : 32 reachable states; mutual exclusion violated: True; deadlock: False\n3-SAT to independent set: formula satisfiable iff the graph has an independent set of size m (150 formulas)\ndistinct counting over a universe of 12: 4096 subsets give distinct answers to the 12 follow-up queries, so at least 12 bits of state are needed\nnaive shuffle outcome counts out of 27: (4.0, 5.0); rand5 calls per rand7: 2.382 (theory 2.381)\nBloom: k=7, measured false positives 0.0089, formula 0.0082; count-min fraction over eps*n: 0.0000; HLL relative RMSE 0.0140 vs 1.04/sqrt(m) = 0.0163\nexternal merge sort: 2 merge passes over 50 runs with fan-in 8\nunsynchronized counter lost 6000 of 8000 increments in this run; locked counter exact; queue, ordering, FooBar, philosophers and crawler (294 pages, peak 8 workers) pass\nworst observed ratios: vertex cover 2.00 (bound 2), greedy set cover 1.67 (bound H_10 = 2.93), MST-doubling TSP 1.29 (bound 2)\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/128-recognition-drills-practice-bank.md",
+  "python_fences": 9,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "7ca8479646b3a2b89e50ed30a458e2b6e28622500724190902e3330a6e0997eb",
+  "execution": {
+   "status": "pass",
+   "seconds": 4.0,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "binary search on a non-monotone predicate gave a wrong answer on 156 of 500 arrays; on the monotone reformulation, never\ncontribution counting, wrong results in 500 arrays with repeated values: {'strict both': 361, 'non-strict both': 361, 'asymmetric': 0}\noffline deletions answered by adding edges in reverse order: correct on 300 random graphs\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "Set A passes\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "Set B passes\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 2.99,
+     "stdout": "Set C passes\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.07,
+     "stdout": "Set D passes\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "Set E passes\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.82,
+     "stdout": "split array (min largest sum)      ok (300 random cases against brute force)\nmax minimum distance               ok (300 random cases against brute force)\nmax-profit increasing subsequence  ok (300 random cases against brute force)\nclosest subset sum (meet in middle) ok (300 random cases against brute force)\nbidirectional BFS                  ok (300 random cases against brute force)\ncritical path (DAG)                ok (300 random cases against brute force)\nmax frequency after k increments   ok (300 random cases against brute force)\nreservoir sampling over 5 items, 50,000 runs: counts [10109, 10072, 9910, 9967, 9942], chi-square p = 0.56\ncount range sum (Fenwick)          ok (300 random cases against brute force)\ncontinuous subarray multiple of k  ok (300 random cases against brute force)\nmax subarray with updates (segment) ok (300 arrays, 15 updates each)\ncomponents after deletions (offline) ok (300 random cases against brute force)\nmax performance (sum x min)        ok (300 random cases against brute force)\nmax events attended                ok (300 random cases against brute force)\nk-way merge of 20 streams (heapq.merge) ok\n"
+    }
+   ],
+   "fragments": 0,
+   "stdout_tail": "binary search on a non-monotone predicate gave a wrong answer on 156 of 500 arrays; on the monotone reformulation, never\ncontribution counting, wrong results in 500 arrays with repeated values: {'strict both': 361, 'non-strict both': 361, 'asymmetric': 0}\noffline deletions answered by adding edges in reverse order: correct on 300 random graphs\nSet A passes\nSet B passes\nSet C passes\nSet D passes\nSet E passes\nsplit array (min largest sum)      ok (300 random cases against brute force)\nmax minimum distance               ok (300 random cases against brute force)\nmax-profit increasing subsequence  ok (300 random cases against brute force)\nclosest subset sum (meet in middle) ok (300 random cases against brute force)\nbidirectional BFS                  ok (300 random cases against brute force)\ncritical path (DAG)                ok (300 random cases against brute force)\nmax frequency after k increments   ok (300 random cases against brute force)\nreservoir sampling over 5 items, 50,000 runs: counts [10109, 10072, 9910, 9967, 9942], chi-square p = 0.56\ncount range sum (Fenwick)          ok (300 random cases against brute force)\ncontinuous subarray multiple of k  ok (300 random cases against brute force)\nmax subarray with updates (segment) ok (300 arrays, 15 updates each)\ncomponents after deletions (offline) ok (300 random cases against brute force)\nmax performance (sum x min)        ok (300 random cases against brute force)\nmax events attended                ok (300 random cases against brute force)\nk-way merge of 20 streams (heapq.merge) ok\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/129-company-coding-mocks.md",
+  "python_fences": 16,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "68a8e91ef0570e319cab84e1a9229620279a5cfe6495e50b6ae93fd4e66d4b08",
+  "execution": {
+   "status": "pass",
+   "seconds": 1.0,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.08,
+     "stdout": "OpenAI-style mocks 1-2 pass\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.04,
+     "stdout": "OpenAI-style mocks 3-4 pass\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "Anthropic-style mocks pass\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.14,
+     "stdout": "DeepMind-style mocks pass\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "Meta-style mocks pass\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "Amazon-style mocks pass\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.1,
+     "stdout": "G-Research-style mocks pass; doubling the input multiplied time by 3.9 (slicing) and 2.0 (index)\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.24,
+     "stdout": "Bending Spoons-style mocks pass; one-lie search worst case vs counting bound: {2: (3, 3), 5: (6, 5), 8: (7, 6), 16: (8, 7), 24: (9, 8)} ; shortest determining prefix by P: {1: 1, 2: 2, 3: 4, 4: 6, 5: 8, 6: 10, 7: 12}\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.11,
+     "stdout": "mixed loop passes\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "research-engineer loop passes\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.18,
+     "stdout": "quantitative loop passes; P(heavy user) by session sampling: 0.818 by min-hash: 0.337\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "per-arrival inversion counts determine the sorted order on 300 random streams\nvolume conservation: each question splits the volume exactly into the volumes of its two answers (2,000 states)\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    }
+   ],
+   "fragments": 0,
+   "stdout_tail": "OpenAI-style mocks 1-2 pass\nOpenAI-style mocks 3-4 pass\nAnthropic-style mocks pass\nDeepMind-style mocks pass\nMeta-style mocks pass\nAmazon-style mocks pass\nG-Research-style mocks pass; doubling the input multiplied time by 3.9 (slicing) and 2.0 (index)\nBending Spoons-style mocks pass; one-lie search worst case vs counting bound: {2: (3, 3), 5: (6, 5), 8: (7, 6), 16: (8, 7), 24: (9, 8)} ; shortest determining prefix by P: {1: 1, 2: 2, 3: 4, 4: 6, 5: 8, 6: 10, 7: 12}\nmixed loop passes\nresearch-engineer loop passes\nquantitative loop passes; P(heavy user) by session sampling: 0.818 by min-hash: 0.337\nper-arrival inversion counts determine the sorted order on 300 random streams\nvolume conservation: each question splits the volume exactly into the volumes of its two answers (2,000 states)\n",
+   "stderr_tail": ""
+  }
+ },
+ {
+  "file": "chapters/147-coding-problem-bank-by-pattern.md",
+  "python_fences": 52,
+  "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
+  "python_code_sha256": "789f4a4b4d4980ca9a4f8019ac92120cd96be1d1ae96ee9483fce1a7bb54416f",
+  "execution": {
+   "status": "pass",
+   "seconds": 0.6,
+   "blocks": [
+    {
+     "block": 1,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.08,
+     "stdout": ""
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.37,
+     "stdout": "two-pointer window wrong on 2,000 random arrays: {'non-negative': 0, 'with negatives': 410}\nwildcard interval invariant and coin-change loop orders checked\nFloyd's meeting argument checked on 500 random functions\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 24,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 25,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 26,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 27,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 28,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 29,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 30,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 31,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 32,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 33,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 34,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 35,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 36,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 37,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 38,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 39,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 40,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 41,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 42,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 43,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 44,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 45,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 46,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 47,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 48,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 49,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 50,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 51,
+     "status": "pass",
+     "seconds": 0.12,
+     "stdout": "all problem tests passed: 10911 randomised and hand-worked checks\n"
+    },
+    {
+     "block": 52,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "additional randomised checks passed\n"
+    }
+   ],
+   "fragments": 0,
+   "stdout_tail": "two-pointer window wrong on 2,000 random arrays: {'non-negative': 0, 'with negatives': 410}\nwildcard interval invariant and coin-change loop orders checked\nFloyd's meeting argument checked on 500 random functions\nall problem tests passed: 10911 randomised and hand-worked checks\nadditional randomised checks passed\n",
+   "stderr_tail": ""
+  }
+ }
 ]

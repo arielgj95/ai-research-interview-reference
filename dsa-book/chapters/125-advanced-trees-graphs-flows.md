@@ -1,8 +1,8 @@
 # Advanced tree and graph algorithms: ancestors, decompositions, components, matching and flow
 
-Chapters 114, 116 and 117 covered traversals, shortest paths, union–find and spanning trees. This chapter treats the algorithms that hard rounds and quantitative firms add on top: answering many queries about paths in a tree (lowest common ancestors, path aggregates, subtree updates), decomposing a tree so that path queries reduce to array queries, finding the strongly connected components, bridges and articulation points of a graph, reducing Boolean constraint problems to graph reachability (2-SAT), and the network-flow family: bipartite matching, maximum flow and minimum cut, minimum-cost flow, and the assignment problem. These algorithms are longer than the ones in earlier chapters, and an interviewer rarely expects all of them to be written from memory. What is expected is the reduction (recognizing that a scheduling problem is a matching, that "which servers are single points of failure" asks for articulation points, that a project-selection problem is a minimum cut), the invariant behind the algorithm, and a correct implementation of the core routine when the problem demands it.
+A project can be assigned to several reviewers, but each reviewer can take only one project. Filling the first available slot can strand a project that has fewer choices. Reassigning an earlier project may make room for both.
 
-The order is: tree techniques (Euler tours, LCA by binary lifting and by range-minimum queries, path queries, heavy–light and centroid decomposition), depth-first search with low-link values (bridges, articulation points, strongly connected components, 2-SAT), and flows (augmenting paths, the max-flow min-cut theorem, Edmonds–Karp and Dinic, matching, minimum-cost flow, the Hungarian algorithm), each with proofs of the key facts and an implementation verified against an independent reference.
+That kind of hidden dependency appears throughout this chapter. We will make the structure explicit, whether it is a path in a tree, a directed component, or an alternating chain of assignments that can be changed together.
 
 ## Euler tours: subtrees as intervals
 
@@ -47,6 +47,10 @@ the earliest discovery time reachable from $v$'s subtree using one back edge. It
 **Articulation points.** A non-root vertex $p$ is an articulation point (cut vertex) if it has a child $c$ with $\text{low}(c)\ge\text{tin}(p)$: no back edge from $c$'s subtree climbs above $p$, so removing $p$ separates that subtree. The root is an articulation point if and only if it has at least two DFS children (any edge between their subtrees would have made one a descendant of the other). Maximal sets of edges with no articulation point between them are the **biconnected components**, found by keeping a stack of edges during the DFS.
 
 These answer infrastructure questions directly: "which network links are critical" (bridges), "which servers' failure disconnects the network" (articulation points). The LeetCode problem "critical connections in a network" is the bridge algorithm.
+
+### Practice with parallel edges
+
+Vertices 0 and 1 are connected by two roads with different identifiers. One more road connects 1 and 2. Either parallel road can be removed while all vertices remain connected. The road from 1 to 2 is a bridge, and vertex 1 is an articulation point. If DFS reaches vertex 1 from vertex 0, it skips the arrival edge. The other edge to vertex 0 is still visible and sets $\mathrm{low}(1)=\mathrm{tin}(0)$ after the subtree is processed. This equality is why the arrival edge does not satisfy the strict bridge test. Skipping every edge to the parent vertex would incorrectly classify it as a bridge.
 
 ## Strongly connected components
 
@@ -97,6 +101,14 @@ def try_kuhn(u, seen):
 ```
 
 **Hopcroft–Karp** finds a maximal set of shortest vertex-disjoint augmenting paths per phase, with $O(\sqrt V)$ phases, for $O(E\sqrt V)$. **König's theorem**: in a bipartite graph, the size of a maximum matching equals the size of a minimum **vertex cover** (a set of vertices touching every edge); the cover is constructed from the residual reachability after the matching. Matching models "assign each job to a qualified worker", "pair students to projects", "place the maximum number of non-attacking rooks on allowed squares" (rows to columns), and "minimum path cover of a DAG" (which equals $V$ minus the maximum matching between out-copies and in-copies of vertices).
+
+### Make room by moving an earlier assignment
+
+Project A can go to reviewer X or Y. Project B can go only to X. Start with A assigned to X. Project B wants X, so try moving the current occupant A. Reviewer Y is free and can take A. Move A to Y, then give X to B. The total rises from one assignment to two.
+
+Draw the path B → X → A → Y. The edge from B to X is unused. The step from X back to A follows an existing match in reverse. The step from A to Y is unused. This is an augmenting path: its edges alternate between unused and used, and it starts and ends at unmatched vertices. Along the path, remove the old match A–X and add B–X and A–Y. There is one more newly used edge than removed edge. Interior vertices exchange one match for one match, and each endpoint gains a match.
+
+The search marks reviewers already considered in this attempt so it cannot cycle between matched pairs. Start with a fresh set for the next unmatched project, since earlier searches may have changed the assignments. If the requirements include prices or preferences, state the objective before choosing the algorithm. The example maximizes the number of assignments. [Princeton Algorithms, augmenting-path matching](https://algs4.cs.princeton.edu/code/edu/princeton/cs/algs4/BipartiteMatching.java.html)
 
 ## Minimum-cost flow and the assignment problem
 
@@ -224,6 +236,10 @@ def t125_max_matching(adj, n_left):
                     return True
         return False
     return sum(augment(u, set()) for u in range(n_left))
+
+# Left side A, B and right side X, Y.
+assert t125_max_matching([[0, 1], [0]], 2) == 2
+assert t125_max_matching([[0], [0]], 2) == 1
 
 for _ in range(200):                                   # Dilworth: minimum chain cover = n - maximum matching
     n = t125_rng.randint(1, 7)
@@ -1132,12 +1148,16 @@ class RollbackDSU:
             self.parent[b], self.size[a] = b, old_size
 
 def max_flow(n, edges, source, sink):
+    if not (0 <= source < n and 0 <= sink < n):
+        raise ValueError("source and sink must be valid vertices")
     if source == sink:
         raise ValueError('distinct source and sink required')
     # Residual matrix aggregates parallel arcs; reverse capacity includes
     # cancellation and any original arc in the opposite direction.
     capacity = [[0] * n for _ in range(n)]
     for u, v, c in edges:
+        if not (0 <= u < n and 0 <= v < n):
+            raise ValueError("edge endpoint is outside the graph")
         if c < 0:
             raise ValueError('negative capacity')
         capacity[u][v] += c
@@ -1170,6 +1190,14 @@ def max_flow(n, edges, source, sink):
 
 def cross(a, b, c):
     return (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0])
+
+assert max_flow(3, [(0, 1, 2), (0, 1, 3), (1, 0, 7), (1, 2, 4)], 0, 2)[0] == 4
+try:
+    max_flow(3, [], -1, 2)
+except ValueError:
+    pass
+else:
+    raise AssertionError("expected an invalid source")
 
 def hull(points):
     p = sorted(set(points))

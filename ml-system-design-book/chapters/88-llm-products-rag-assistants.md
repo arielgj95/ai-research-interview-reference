@@ -1,12 +1,8 @@
 # LLM products, retrieval-augmented generation, and enterprise assistants
 
-Large language models turned many machine-learning products into systems built around a general model: customer-support assistants, enterprise knowledge assistants, coding helpers, writing tools, document processors, conversational search. The model supplies language understanding and generation; the system supplies everything the model cannot: current and private facts, permissions, tools that act on the world, memory across sessions, safety controls, cost and latency management, and evaluation. A strong design treats the model as one probabilistic component among deterministic ones and asks, for each requirement, which component should own it. Facts that change belong in retrieval, not weights; permissions belong in an authorization service, not the prompt; arithmetic belongs in code; consequential actions belong in services that validate and commit them.
+An employee asks, “How many days do I have to submit an expense claim?” A useful answer must use the policy that applies to that employee today. Finding a document with the words “expense claim” is only the first step. The service must distinguish an old policy from the current one and show where the answer came from.
 
-This chapter covers choosing between prompting, retrieval, fine-tuning and smaller specialized models; the retrieval-augmented generation pipeline from ingestion through chunking, retrieval, re-ranking and context construction to grounded generation with citations; how to decompose RAG failures; the security architecture of enterprise assistants (authorization, tenant isolation, caches, deletion); prompt injection and its containment; tools and structured outputs; conversational memory; caching, routing and cost; evaluation in layers; and operations. Two worked designs close the chapter: an enterprise assistant over millions of private documents and a customer-support assistant with tools. Chapter 34 develops retrieval and RAG as models; Chapter 89 designs the inference platform underneath; Chapter 92 extends tools into agents. Theory sections state the guarantee of greedy context packing and the sufficient-context view of abstention, quantify permission staleness, explain why prompting cannot contain injection and what an information-flow design guarantees, derive the cost–accuracy frontier of routing and the economics of semantic caches, and correct LLM-judge measurements for judge error with honest intervals, each with a laboratory where one applies.
-
-![Trace gold evidence through corpus, authorization, retrieval, packing, generation and citation resolution to localize a quality incident.](../diagrams/architecture-rag-evidence-pipeline.pdf)
-
-Arrows show the flow of decisions or evidence; dashed arrows show a later feedback or recovery path.
+Retrieval-augmented generation gives a language model selected evidence for a request. We'll follow that evidence from the source document to the passages shown with the answer, then look at how to measure failures at each step.
 
 ## Choosing the approach
 
@@ -58,6 +54,23 @@ The generator is instructed to answer from the provided evidence, cite the chunk
 ## Decomposing RAG failures
 
 When a RAG answer is wrong, the failure lies in one of a few places, and the fix depends on which. The relevant information may be **absent from the corpus** (a content gap); **present but not retrieved** (a retrieval miss: chunking, embedding, query understanding, filters); **retrieved but not included** in the final context (re-ranking or budget); **included but not used** (the generator ignored or misread it, or was distracted); or **used but misrepresented** (hallucinated details, wrong synthesis, a citation attached to the wrong claim). A diagnostic pipeline logs each stage's outputs per request, so failures can be attributed: with a labelled set of questions and their supporting passages, **context recall** (whether the supporting passages were retrieved), **context precision** (how much of the context was relevant), **faithfulness** (whether the answer's claims are supported by the context), and **answer correctness** isolate the stages. Retrieval recall is an upper bound on answer quality, so it is measured first.
+
+### Find which stage lost the evidence
+
+On 100 questions whose answers are in the current handbook, the retriever returns the necessary passage for 80 questions. Because of a limit on the space available for source text, the answer model actually receives the passage for only 60. It answers correctly with a supporting citation for 45 of those 60. For this exercise, a correct answer without the available policy passage receives no credit.
+
+Start with the three nested counts. Retrieval succeeds on $80/100=80\%$. The context builder keeps the right passage on $60/80=75\%$ of successful retrievals. Answering succeeds on $45/60=75\%$ of questions with the right context. The overall grounded success rate is $45/100=45\%$. Multiplying the three fractions cancels the intermediate counts. This calculation uses conditional probabilities and requires no assumption that the stages fail independently.
+
+There are 20 misses at retrieval, 20 losses at context assembly, and 15 failures despite having the evidence. To investigate the second group, put the correct passage into the context while keeping the same question and answer model. If the answer improves on those cases, inspect the sorting, deduplication and passage-budget rules. A larger context budget might also increase latency, so measure the effect before applying the same change to all requests. Keep a separate set of questions with no current policy answer and score whether the assistant says it could not verify an answer.
+
+```python
+from fractions import Fraction
+
+questions, retrieved, included, grounded = 100, 80, 60, 45
+assert (Fraction(retrieved, questions) * Fraction(included, retrieved)
+        * Fraction(grounded, included)) == Fraction(45, 100)
+assert (questions - retrieved, retrieved - included, included - grounded) == (20, 20, 15)
+```
 
 ## The security architecture of enterprise assistants
 
@@ -253,9 +266,21 @@ for _ in range(300):
 print(f"coverage of the true win rate over 300 studies: raw interval {cov_raw / 300:.3f}, corrected bootstrap {cov_rg / 300:.3f}")
 ```
 
+### Practice with document revocation during retrieval
+
+A test user could read document D yesterday and received an answer that quoted it. Today D is removed from that user's permissions. The old search index and answer cache still reference it. Use a synthetic document and exercise the old base, the new delta and the cache path after the revocation takes effect. At the final context assembly, check that each document is still readable by this user. A cached answer needs verifiable authorization for the documents it used, or a cache policy that makes the entry unavailable after revocation. Test the returned citations and answer body as well as the context passed to the generator. Any denied document must be absent from all three.
+
+A generic answer or an explicit statement that the system lacks sufficient evidence can still be appropriate. Check that the fallback stays within the permitted information and respects the product's response time. A successful authorization check has its own acceptance criterion and should not be inferred from aggregate answer accuracy. [NIST SP 800-207, Zero Trust Architecture](https://doi.org/10.6028/NIST.SP.800-207).
+
 ## Operations
 
 **Prompts are code**: system prompts, templates and tool descriptions are versioned, reviewed, and tested with regression suites before release, because a small wording change can shift behaviour broadly. **Traces** record, per request, the rewritten queries, retrieved chunks with scores, authorization decisions, the final context, model version and parameters, tool calls and results, and the answer, with access controls, so failures can be reproduced and attributed. **Latency budgets** for RAG include query rewriting (a model call), parallel retrieval, re-ranking, generation (time to first token and streaming), and verification; streaming the answer while verification runs on completed sentences, or verifying asynchronously and retracting rarely, keeps perceived latency low. **Capacity** for ingestion (documents per hour, embedding throughput, index updates) is planned separately from query serving, with backpressure and priority for permission changes and deletions.
+
+### Practice finding enough time for a grounded answer
+
+A trace records 100 ms for query rewriting, 80 ms for retrieval, 150 ms for reranking, and 700 ms for model prefill. Treat them as serial on this request. Before transmission or any separate first-token work, they take $100+80+150+700=1{,}030$ ms against an 800 ms target. Removing rewriting alone saves at most 100 ms here. Even removing rewriting and reranking entirely would leave $80+700=780$ ms, a margin of only 20 ms for everything else. The largest stage is a sensible place to start measuring.
+
+Try limiting the context from 20,000 retrieved tokens to 5,000 on a replay. Keep the same retrieval candidates before packing so the comparison isolates the changed context budget. Measure prefill time and the fraction of tasks whose required evidence still appears in the final prompt. A faster answer with less evidence can miss the product target. If some retrieval work can start before rewriting finishes, validate the actual overlap and check how speculative retrieval affects load.
 
 ## Worked design: an enterprise assistant over private documents
 
@@ -381,7 +406,7 @@ The first block shows that a cache keyed only by tenant and question served answ
 
 **Exercise 88.1.** A corpus question set shows retrieval recall at 10 of 0.7. What is the best achievable answer accuracy if the generator is perfect and every question needs one retrievable passage?
 
-*Solution.* At most 0.7 (plus questions answerable without retrieval); retrieval is the ceiling.
+*Solution.* If recall here means that 70% of questions receive the required passage in their top ten, at most 70% can be answered under the stated requirement. A perfect generator reaches 70% if it always answers correctly when given the passage and there are no other constraints. If only a fraction of questions need retrieval, use the same overall denominator for both branches. For example, if 80% need evidence and 70% of those retrieve it, their maximum contribution is $0.8\cdot0.7=0.56$. The other 20% can contribute at most 0.20, giving 0.76 overall. Recall over individual relevant passages is a different metric from the fraction of questions with enough evidence to answer.
 
 **Exercise 88.2.** A context budget of 3,000 tokens must hold a 600-token system prompt, a 900-token conversation history and room for a 500-token answer. How much remains for evidence, and how many 350-token chunks fit?
 

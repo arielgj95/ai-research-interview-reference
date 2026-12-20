@@ -1,21 +1,21 @@
 # Classic system design interviews worked in full
 
-Chapter 71 solved sixteen classic problems compactly, concentrating on the one hard part of each. This chapter works twenty-five classic problems the way they are asked in a 45 to 60 minute general system-design round: the candidate clarifies the requirements, estimates the load, writes the interface and the data model, draws the architecture, goes deep on two or three parts, explains how the system fails and recovers, and answers the follow-up questions that interviewers typically ask. Nine of the problems do not appear in Chapter 71 (a distributed cache, a message queue, an object store, ad-click aggregation, hotel and ticket booking, a stock exchange, maps with routing, an e-mail service, and real-time collaborative editing), and the other sixteen expand Chapter 71's summaries into complete answers.
+A URL shortener must return the right destination even when one link gets millions of clicks. A booking service must settle a race between two people who want the same seat. A chat service has to decide what an acknowledgement means when the recipient is offline. All three are distributed systems, but each answer turns on a different promise.
 
-Every design rests on the building blocks of Chapter 70 and on the estimation method of Chapter 69, and the arithmetic in each design is checked in the implementation laboratory at the end of the chapter. Where a design's correctness or capacity depends on a result that an interviewer can probe, the design has a **quantitative core**: a derivation or a precise argument, followed by a laboratory that tests it. These cover the token-bucket envelope, cache hit ratios and stampedes, the fan-out threshold, watermark lateness, replicated-log durability, content-defined chunking, overbooking, A* with landmarks, operational transformation and mergeable quantile sketches. Results proved in Chapter 70, such as quorum intersection, consensus safety, CRDT convergence, exactly-once effects, fencing and erasure-coding durability, are cited rather than repeated. All numbers are assumptions chosen to be plausible for a large consumer service; an interviewer may give different ones, and the point is to show how the design follows from them.
+The twenty-five designs in this chapter start with what the user needs to be true. They estimate how often the system must keep that promise, then trace a request and examine what happens when something fails. Some problems take a short calculation. Others need a timing diagram or a proof that a particular outcome cannot occur. The traffic figures are assumptions for the exercises. If the interviewer gives you a different figure, say which part of the design you would reconsider.
 
 ## How to run a general design round
 
 A general design round is judged on four things: whether the candidate asks the questions that change the design, whether the numbers are used to make decisions, whether the architecture is coherent and simple, and whether the candidate can go deep on the parts that are genuinely hard. A reliable sequence takes about 45 minutes:
 
 1. **Requirements (5 minutes).** Separate functional requirements (what the system does) from non-functional ones (scale, latency, availability, consistency, durability, cost). Ask which operations dominate and which guarantees are non-negotiable. Write them down.
-2. **Estimates (5 minutes).** Convert users and actions into requests per second (average and peak), storage per year, and bandwidth. Use round numbers: a day has about $10^5$ seconds (86,400), a month about $2.6\times10^6$, a year about $3\times10^7$. Peak is typically two to three times average.
+2. **Estimates (5 minutes).** Convert users and actions into requests per second (average and peak), storage per year, and bandwidth. Use round numbers: a day has about $10^5$ seconds (86,400), a month about $2.6\times10^6$, a year about $3\times10^7$. If peak is unknown, state an assumption and test a second scenario. A daily average alone gives no upper bound on a short burst.
 3. **Interface and data model (5 minutes).** List the main API calls with their parameters and the main entities with their keys. The choice of keys decides the partitioning later.
 4. **High-level design (10 minutes).** Draw the request path for the dominant operations: clients, load balancers, services, caches, stores, queues and asynchronous workers. Keep it simple enough to explain in two minutes.
 5. **Deep dives (15 minutes).** Pick the two or three parts where the design can fail: a hot key, a consistency requirement, a fan-out, a hard algorithm. Explain the alternatives and choose.
 6. **Failures, scaling and wrap-up (5 minutes).** What happens when a component, a zone or a region fails; what changes at ten times the load; what you would monitor.
 
-The worked designs follow this sequence. Their diagrams are drawn as the candidate would draw them on a whiteboard.
+Use the sequence to keep the interview moving. Give more time to a decision when the requirements or evidence make it difficult. A booking system may warrant a detailed diagram of a single seat claim, while a crawler may need a capacity estimate for the busiest host.
 
 ## Design 1: a URL shortener
 
@@ -44,9 +44,11 @@ client --> CDN/edge --> load balancer --> redirect service --> cache (alias -> U
 client --> API --> link service --> ID allocator --> key-value store
 ```
 
-**Deep dive: generating aliases.** There are three common methods. (a) Hash the long URL (for example SHA-256) and take the first seven base-62 characters. The same URL then maps to the same alias, which is sometimes desirable, but different URLs collide with probability that grows with the number of links: by the birthday bound, with $N$ links in a space of size $S$ the expected number of colliding pairs is about $N^2/(2S)$, which for $N=6\times10^9$ and $S=3.5\times10^{12}$ is about $5\times10^6$, so collisions must be detected on insert and resolved (append a counter and rehash). (b) Encode a unique 64-bit counter in base 62. A single counter is a bottleneck, so a range allocator hands each link-service instance a block of, say, 10,000 identifiers from a strongly consistent store, and the instance encodes them locally. Plain counters give sequential aliases that can be enumerated, so the identifier is first passed through a reversible permutation of the identifier space, which keeps uniqueness and destroys order. With identifiers below $2^{41}\approx2.2\times10^{12}$ (more than 300 times the five-year need, and below $62^7$, so seven characters suffice), a few rounds of a small block cipher work, and so does the cheaper combination of multiplication by an odd constant modulo $2^{41}$ and an exclusive-or shift, both of which are invertible. (c) Generate random aliases and check for existence; this is simple and works while the space is sparse (the probability that a random alias is taken is the fraction of the space in use, here below 0.2 percent). Method (b) with a permutation is the standard answer because it never collides.
+**Deep dive on alias assignment.** Give the database a uniqueness constraint on the alias. On creation, generate seven characters independently and uniformly from the 62 allowed characters, then attempt the insert. If an alias is already in use, draw a fresh one. An ordinary existence check followed by an insert leaves a race between two creators. The uniqueness constraint resolves the race at the insert itself. With $S=62^7=3{,}521{,}614{,}606{,}208$ possibilities and $N=6\times10^9$ occupied aliases, a new draw hits an occupied slot with probability $N/S\approx0.00170$, or 0.17 percent. If occupancy stays effectively constant across retries, the mean number of draws is $1/(1-N/S)\approx1.00171$. In practice, cap retries and report an allocation failure if the cap is reached.
 
-**Deep dive: the redirect path.** Redirect traffic is heavily skewed toward popular links, so a cache in front of the store absorbs most reads; with an 80 percent hit rate at 20,000 redirects per second, the store sees 4,000 reads per second, easily handled. The status code is a product decision: **301** (moved permanently) lets browsers and proxies cache the redirect, which reduces load but hides repeat clicks from the statistics; **302** (found, temporary) makes every click reach the service. Services that sell analytics use 302. Expired links return 404 or 410.
+A counter encoded in base 62 also provides unique identifiers when each counter value is used once. Servers can take disjoint blocks of, say, 10,000 identifiers from an allocator to avoid a remote call per link. The resulting identifiers have a visible sequence, so use the random allocation design for the public URLs in this exercise. If a link is private, authenticate the visitor and check access to the destination. An alias identifies a link. Access control decides who can follow it.
+
+**Deep dive: the redirect path.** Redirect traffic is heavily skewed toward popular links, so a cache in front of the store absorbs most reads; with an 80 percent hit rate at 20,000 redirects per second, the store sees 4,000 reads per second, easily handled. The status code is a product decision: **301** (moved permanently) lets browsers and proxies cache the redirect, which reduces load but hides repeat clicks from the statistics; **302** (found, temporary) with an explicit cache policy such as `Cache-Control: no-store` keeps repeat requests visible to the redirect service under normal HTTP caching behaviour. If an edge server serves a cached answer, count that request at the edge for analytics. Expired links return 404 or 410.
 
 **Deep dive: statistics.** Writing a counter row per click synchronously would put the statistics store on the redirect path. Instead, the redirect service appends a click event (alias, time, coarse location, referrer) to a log and returns immediately; a stream processor aggregates counts per alias per minute and writes them to a statistics store (Design 10 treats this aggregation pattern in depth).
 
@@ -60,7 +62,9 @@ client --> API --> link service --> ID allocator --> key-value store
 
 **Estimates.** Assume 1 million requests per second across the fleet and 10 million active keys. The limiter state per key is two numbers (tokens and last refill time), about 16 bytes plus key overhead, so 10 million keys need well under 10 GB, which fits in memory on a few machines.
 
-**Algorithms.** Chapter 71 compares the token bucket, leaky bucket, fixed window, sliding-window log and sliding-window counter. The token bucket is the usual choice: capacity $B$ (the largest burst), refill rate $r$, state $(\text{tokens},t_{\text{last}})$ updated lazily on each request as $\text{tokens}\leftarrow\min(B,\text{tokens}+r(t-t_{\text{last}}))$; the request passes if at least its cost remains. For a language-model API the cost is the number of tokens, which is not known until the response is generated, so the limiter reserves an estimate (the prompt length plus the requested maximum output) and refunds the difference afterwards.
+**Algorithms.** A fixed-window counter caps activity within each clock-aligned interval. A sliding-window log keeps the timestamps needed to count activity over the last interval at each decision. A sliding-window counter estimates that count from buckets of time. A leaky bucket in its queueing form releases work at a controlled pace. A token bucket allows some bursts while capping long-run admitted work.
+
+Let $B$ be the largest number of tokens the bucket can hold and $r$ the number added per second. The store remembers the balance $b$ and the time $t_{\mathrm{last}}$ when it recorded it. At request time $t$, add $r(t-t_{\mathrm{last}})$ to the old balance and cap the result at $B$. Admit only if this new balance covers the request's cost, then subtract that cost and record the time. For a service priced in model tokens, the gateway can reserve the prompt length plus the allowed output length and settle against measured usage after generation. Each reservation needs an identifier so that a retried settlement cannot refund it twice.
 
 **High-level design.**
 
@@ -75,7 +79,7 @@ client --> load balancer --> API gateway [limiter middleware] --> backend servic
 
 **Deep dive: correctness under concurrency.** Two gateway instances may check the same key at the same time. If each reads "one token left" and each decrements, both requests pass. The check and decrement must therefore be one atomic operation in the store, implemented as a server-side script (for example a Lua script in Redis) or a compare-and-set loop. Because the store is partitioned by key, all operations on one key go to one shard, so atomicity is local and cheap.
 
-**Deep dive: latency and the local-budget alternative.** An atomic remote check adds one round trip, about 0.5 to 1 ms inside a data centre. When that is too much, each gateway keeps a local bucket holding a share of the global limit (for example $r/n$ for $n$ gateways) and reconciles with the central store every few hundred milliseconds. The cost is accuracy: a client that hits all gateways at once can exceed the limit by up to one reconciliation interval of traffic. Contractual limits (paid quotas) use the central store; protective limits (shielding a backend from overload) can use local budgets.
+**Deep dive on local budgets.** An atomic remote check adds a network round trip to every admission. One alternative is to allocate disjoint shares of both the allowed burst and the refill rate to each gateway. That choice trades utilization for a firm aggregate limit. Another is to let all gateways admit against a stale copy of the same global counter. That choice shares capacity more freely and permits overshoot. The bounds for these two designs follow from different assumptions.
 
 **Failures.** If the limiter store is unreachable, the gateway must fail open (let traffic through) or fail closed (reject). A limiter that protects a fragile backend fails closed or falls back to conservative local limits; one that enforces commercial quotas usually fails open for a short time and reconciles later, because rejecting all paying customers is worse than briefly over-serving some. Hot keys (a single tenant sending a large share of traffic) are handled by giving large tenants dedicated limiter shards.
 
@@ -84,7 +88,7 @@ client --> load balancer --> API gateway [limiter middleware] --> backend servic
 
 This is the arrival curve of network calculus (Cruz, 1991): $B$ bounds the burst and $r$ the long-run rate. It is what a backend's capacity plan can rely on, whatever the clients do. A fixed window of limit $L$ per window $W$ gives no such guarantee: a client can send $L$ at the end of one window and $L$ at the start of the next, so $2L$ in an instant. That is why the token bucket or a sliding window is preferred when bursts matter.
 
-Distributing the limit across $n$ gateways trades accuracy for latency. Suppose each gateway admits while its view of the global count, last synchronised $\Delta$ seconds ago plus its own admissions since, is below $L$, and an adversary sends at rate $R$ to every gateway. In the last synchronisation interval before the global count reaches $L$, each gateway can admit at most $\min(R\Delta,L-s)$, where $s$ is the count at the last synchronisation. So the total admitted is at most $L+(n-1)\min(R\Delta,L)$. The overshoot grows with the number of gateways, the synchronisation interval and the attack rate, which is why contractual quotas are enforced centrally and only protective limits use local budgets.
+When gateways act on a stale copy of the same counter, spreading the work across $n$ gateways trades accuracy for latency. Suppose each gateway admits while its view of the global count, last synchronised $\Delta$ seconds ago plus its own admissions since, is below $L$, and requests arrive at rate $R$ to every gateway. In the last synchronisation interval before the global count reaches $L$, each gateway can admit at most $\min(R\Delta,L-s)$, where $s$ is the count at the last synchronisation. So the total admitted is at most $L+(n-1)\min(R\Delta,L)$. The overshoot grows with the number of gateways, the synchronisation interval and the incoming request rate, so use a central check or disjoint grants when the quota must hold exactly.
 
 The laboratory checks the envelope on 200 random buckets with bursty arrivals. The largest ratio of admissions to $B+r\tau$ over 10,000 random intervals is 0.998. With a limit of 1,000 per second, 100 ms synchronisation and 2,000 requests per second at each gateway, one gateway admits exactly 1,000. Four admit 1,600, at their bound of 1,600, and sixteen admit 3,200, within their bound of 4,000.
 
@@ -130,6 +134,24 @@ for n in (1, 4, 16):
 
 **Follow-up questions.** *Where should the limiter run: client, gateway or service?* At the gateway for per-client limits, and inside each service for protective concurrency limits (Chapter 66). *How do you rate-limit by IP address behind a corporate proxy?* Combine IP with authenticated identity; anonymous traffic gets stricter, coarser limits. *How do you tell a client when to retry?* Compute the time until enough tokens accumulate, $(\text{cost}-\text{tokens})/r$, and return it in `Retry-After`.
 
+### Keep a global burst limit with local budgets
+
+**Interview prompt.** Four gateways serve one tenant. The contract allows a burst of 60 requests and an ongoing refill of 120 requests per second. If equal local budgets are assigned, how many requests can the fleet admit in 0.25 seconds? Now suppose all traffic reaches one gateway during that interval. How much capacity can it use?
+
+**Worked answer.** Give each gateway a capacity of $60/4=15$ requests and a rate of $120/4=30$ per second. At the start of an arbitrary interval it can hold at most 15 tokens. Over 0.25 seconds it can earn at most $30(0.25)=7.5$ more. Requests cost one token, so it admits at most $\lfloor22.5\rfloor=22$ requests. Four gateways together can therefore admit at most $4(22)=88$ requests, within the global bound $60+120(0.25)=90$. This calculation assumes fixed shares, no token borrowing and initially full buckets for attaining the local maximum. With all traffic at one gateway, only 22 requests can pass. The other shares are idle.
+
+**Follow-up.** A controller wants to move ten burst tokens from gateway B to gateway A. It needs to retire those ten tokens from B's current grant before A spends a replacement grant. Otherwise B can still admit against its old grant while A admits against its new one. Use grants with explicit ownership and a handover protocol that prevents a stale grant from being spent after reassignment.
+
+```python
+from fractions import Fraction
+
+interval = Fraction(1, 4)
+local_limit = int(15 + 30 * interval)
+global_limit = int(60 + 120 * interval)
+assert local_limit == 22
+assert 4 * local_limit == 88 <= global_limit == 90
+```
+
 ## Design 3: unique ID generation
 
 **Requirements.** Generate unique 64-bit identifiers at up to millions per second across many machines and data centres, without coordination on each call. Identifiers should be roughly sortable by creation time (useful for pagination and for range-partitioned stores) and should fit in a 64-bit integer.
@@ -145,6 +167,10 @@ Forty-one bits of milliseconds last $2^{41}/(1000\times3600\times24\times365)\ap
 **Deep dive: clocks.** Snowflake identifiers depend on each machine's clock moving forward. If the clock jumps backwards (after a time-synchronisation correction), the generator could repeat identifiers. Generators therefore remember the last timestamp used and, if the clock reads earlier, wait until it catches up or refuse to issue identifiers and raise an alert. If the sequence overflows within one millisecond, the generator waits for the next millisecond. Machine identifiers must be unique, so they are assigned from a coordination service (Chapter 70) at startup and released on shutdown, with a lease so that a crashed machine's identifier is not reused while it might still be running.
 
 **Follow-up questions.** *Are Snowflake identifiers strictly ordered?* Only per machine; across machines they are ordered to within clock skew, typically a few milliseconds. *What if you need 10 million per second on one machine?* Use more sequence bits and fewer machine bits, or hand out blocks of identifiers.
+
+### Practice with an ID generator after a clock correction
+
+A service builds identifiers from a worker number, a millisecond timestamp and a sequence number within that millisecond. If the clock goes backward and the worker resets the sequence, it can reuse an earlier identifier. Define whether the worker waits for the clock to catch up, keeps a logical timestamp, or refuses allocation until it can recover its state. Test a frozen clock separately, since there are only finitely many sequence values in one timestamp. In a system that restarts workers, two instances must never allocate from the same worker namespace at the same time. A unique identifier still does not make a retry idempotent. For that, a repeated logical request also has to carry the identifier created for the first attempt.
 
 ## Design 4: a distributed key–value store
 
@@ -165,7 +191,11 @@ client --> any node (coordinator for this request)
 
 **Deep dive: partitioning and replication.** Keys are placed on a consistent-hash ring with a few hundred virtual nodes per physical node, so that adding a node moves only about $1/n$ of the data and load is balanced (Chapter 70 and its laboratory). Each key is stored on the next $N$ distinct physical nodes clockwise (its preference list), placed in different racks or zones.
 
-**Deep dive: quorum reads and writes.** A write is sent to all $N$ replicas and succeeds after $W$ acknowledge; a read queries $R$ replicas and returns the newest version. When $R+W>N$, every read set intersects every write set, so a read *contacts* at least one replica holding the latest acknowledged write and, with versions, can identify it. That is weaker than it sounds. Chapter 70 shows that intersection alone does not give linearizability: two reads concurrent with a write can return new and then old values unless the reader writes the value it returns back to a write quorum before returning. A write that fails after reaching fewer than $W$ replicas can also surface later. The intersection argument also assumes the quorums are drawn from the key's $N$ home replicas. A *sloppy quorum* (below) accepts writes on substitute nodes, so a read quorum and a write quorum may not intersect at all, and $R+W>N$ then guarantees nothing. With $N=3$, $W=R=2$ is the balanced choice; $W=1,R=3$ favours write latency; $W=3,R=1$ favours read latency. Latency is set by the slowest of the $W$ or $R$ fastest replicas, which is why the coordinator sends to all $N$ and waits for the first $W$.
+**Deep dive on quorum reads and writes.** Let $N$ be the number of replicas for one key. The coordinator asks all of them to write, then acknowledges after $W$ have durably stored the value. A reader collects $R$ replies and picks the largest version under a shared, well-defined version order. Suppose a write completed before the read began. If their two groups were disjoint, they would contain $W+R$ different replicas out of $N$. When $W+R>N$, that is impossible. At least one read reply must therefore come from a replica that acknowledged the write. If replicas keep their versions or advance them, the reply is at least as recent as that write.
+
+Intersection establishes that lower bound. Now trace a write that is still in progress. Start with version 1 at replicas A, B and C, and set $R=W=2$. Version 2 reaches A first. A read from A and B returns 2, then a later read from B and C returns 1 while the write is still outstanding. The reads went backwards. A register algorithm can prevent the reversal by having a reader write its chosen version back to a write quorum before replying, with replicas refusing to overwrite newer versions. In this example, after a write-back to A and B, a later read from B and C finds at least version 2 at B. A timed-out write may still have reached a replica and become visible. An API that promises definitive failure needs a separate way to resolve such outcomes.
+
+The argument assumes both quorums come from the same $N$ home replicas. A *sloppy quorum* may count a substitute outside that set. A write to A and substitute D can be disjoint from a read of B and C. With three home replicas, $W=R=2$ balances the number of replies needed. $W=1,R=3$ favours write latency and $W=3,R=1$ favours read latency. A coordinator contacting all three waits according to the response times of the first $W$ or $R$ successful replies.
 
 **Deep dive: versions and conflicts.** With leaderless replication, two clients can write the same key concurrently through different coordinators. Each value carries a version: a **vector clock** records, for each replica, how many updates it has coordinated, which lets the system tell whether one version descends from another (discard the older) or whether they are concurrent (keep both and let the reader merge, or resolve by last-writer-wins). Last-writer-wins by timestamp is simple and loses concurrent updates, which is acceptable for caches and features and unacceptable for shopping carts.
 
@@ -443,39 +473,49 @@ ad servers / click redirect --> click log (partitioned by ad_id, retained 7 days
 
 **Deep dive: exactly-once counting.** Clicks can be duplicated by client retries and by the log's at-least-once delivery. Each click carries a unique identifier assigned at the redirect, and the aggregator deduplicates within a window using a set of recent identifiers (or a Bloom filter with exact fallback). The aggregator's output and its consumption offsets must be committed atomically, so that a restarted aggregator neither loses nor repeats a window: stream processors achieve this with checkpoints of state and offsets together, and with idempotent writes keyed by (ad, minute) so that rewriting a window gives the same row.
 
-**Deep dive: event time and late events.** Clicks are aggregated by when they happened, not when they arrived. The aggregator keeps windows open until the watermark (its estimate of the oldest event still in flight, for example the latest event time minus 30 seconds) passes the end of the window, then emits the count. Events arriving after the watermark either update the already emitted row (if late updates are allowed) or are counted by the daily batch recomputation. This **lambda-style reconciliation**, a fast streaming estimate corrected by a batch recomputation over the archived raw events, is common for billing.
+**Deep dive: event time and late events.** Clicks are aggregated by when they happened, not when they arrived. The aggregator keeps windows open until the watermark (its estimate of the oldest event still in flight, for example the latest event time minus 30 seconds) passes the end of the window, then emits the count. Once the watermark reaches a window's end, the aggregator emits its first count. An event for that already emitted window can trigger an update if late revisions are allowed. Otherwise it is picked up by batch recomputation. This **lambda-style reconciliation**, a fast streaming estimate corrected by a batch recomputation over the archived raw events, is common for billing.
 
 **Deep dive: hot ads.** A single viral ad can produce a large share of clicks, overloading one partition of the aggregator. The remedy is to pre-aggregate: split the hot key into sub-keys (`ad_id#k` for random $k$ in 1 to 16), count each, and sum the sub-counts in a second stage.
 
 **Fraud and corrections.** Invalid clicks (bots, click farms) are detected by rules and models (Chapter 80) with some delay; corrections are written as negative adjustments keyed by click identifier, so that totals can be recomputed and billing adjusted with an audit trail.
 
 
-**Quantitative core: lateness against latency.** A watermark is the aggregator's assertion that no events older than it remain in flight. A common rule sets it to the largest event time seen minus an allowed lateness $L$. With many events per second, the largest event time seen is close to the current time minus the smallest delays, so an event is late, arriving after its window was emitted, roughly when its own delay exceeds $L$. The fraction of late events is therefore about $P(D>L)$ for the delay distribution $D$, and every window's result appears $L$ seconds after the window closes.
+**Quantitative core on lateness and reporting delay.** Let $M$ be the greatest event timestamp seen before the new event arrives and let $L$ be the configured lag. This example uses watermark $M-L$. An event with timestamp $t<M-L$ is behind that watermark. For tumbling one-minute windows, which divide time into non-overlapping intervals, its window ends at $60(\lfloor t/60\rfloor+1)$. The first result for the window has been emitted when that end is at or below $M-L$.
 
-This is the completeness–latency trade-off in one formula: a shorter $L$ means faster results and more late events to correct. Delay distributions are heavy-tailed (mobile clients batching offline clicks), so the fraction late falls slowly in $L$. Billing systems therefore emit fast provisional results and correct them later, the lambda-style reconciliation above.
+For example, the greatest timestamp seen might be 70 seconds and the lag 20 seconds, giving a watermark of 50. An incoming event stamped 40 is behind the watermark, but its window is $[0,60)$ and remains open. If a later event advances the greatest timestamp to 81, the watermark becomes 61 and the window emits. A newly arriving event stamped 40 now belongs to a window already emitted.
 
-The laboratory streams 200,000 events at 200 per second with lognormal delays (median 2 s, $\sigma=1$). With $L=2$, 10, 30 and 120 s, the late fractions are 44, 4.99, 0.31 and 0.001 percent. The tail probabilities $P(D>L)$ are 50, 5.38, 0.34 and 0.002 percent. The simulated values are slightly lower because the watermark lags real time by the smallest recent delays.
+At a high event rate, $M$ can stay close to wall-clock time if at least some recent messages arrive quickly. Under that approximation, the fraction of events *behind the watermark* is close to $P(D>L)$, where $D$ is the delivery delay. Emission requires one additional wait: the time from the given event's timestamp to that window's end. Batch reconciliation over archived events lets the dashboard emit early while billing uses corrected totals.
+
+The laboratory simulates 200,000 events at 200 per second with lognormal delays, a two-second median and log-scale standard deviation of 1. It compares the fraction behind the watermark with the probability that a delay exceeds $L$. It separately measures arrivals for windows already emitted, which must be a subset of the first fraction.
 
 ```python
-# Laboratory: watermark lateness. Events occur at 200 per second; their arrival delay is lognormal (median 2 s, heavy tail).
-# The watermark is the largest event time seen minus an allowed lateness L; an event is late if it arrives after the
-# watermark has passed its event time, i.e. after its one-minute window may have been emitted.
+# Laboratory: distinguish events behind the watermark from emitted windows.
 rng_d10 = random.Random(14310)
 def late_fraction(L, n=200_000, rate=200.0, mu=math.log(2.0), sigma=1.0):
     ev = []; t = 0.0
     for _ in range(n):
         t += rng_d10.expovariate(rate); ev.append((t + rng_d10.lognormvariate(mu, sigma), t))   # (arrival, event time)
-    ev.sort(); max_event, late = -math.inf, 0
+    ev.sort()
+    max_event = -math.inf
+    behind, after_emission = 0, 0
     for arrival, et in ev:
-        if et < max_event - L: late += 1
+        watermark = max_event - L
+        window_end = 60 * (math.floor(et / 60) + 1)
+        behind += et < watermark
+        after_emission += window_end <= watermark
         max_event = max(max_event, et)
-    return late / n
+    return behind / n, after_emission / n
 for L in (2, 10, 30, 120):
-    sim = late_fraction(L)
+    sim, closed = late_fraction(L)
     tail = 0.5 * math.erfc((math.log(L) - math.log(2.0)) / math.sqrt(2))      # P(delay > L) for the lognormal
-    print(f"allowed lateness {L:4d} s: late events {100 * sim:6.3f}%, P(delay > L) = {100 * tail:6.3f}%; "
-          f"a one-minute window is emitted {L} s after it closes")
-    assert sim <= tail + 1e-4 and (L > 60 or sim >= 0.6 * tail)      # at L = 120 only a handful of events are late
+    print(f"lag {L} s: behind watermark {100 * sim:.3f}%, "
+          f"after emission {100 * closed:.3f}%, delay tail {100 * tail:.3f}%")
+    assert closed <= sim <= tail + 1e-4
+    if L <= 60:
+        assert sim >= 0.6 * tail
+
+assert 40 < 70 - 20 < 60
+assert 60 <= 81 - 20
 ```
 
 **Follow-up questions.** *Why not write each click to a database and count with SQL?* At 50,000 writes per second with hot rows, the database becomes the bottleneck and concurrent counter updates conflict; pre-aggregation in the stream reduces writes by orders of magnitude. *How do you query arbitrary filters?* Store aggregates in a columnar analytical store with the filter dimensions as columns.
@@ -1083,7 +1123,7 @@ API --> job store (definitions, schedules, dependencies; strongly consistent)
 
 ## Implementation laboratory
 
-The laboratory checks the arithmetic of the designs and implements four of their algorithms with tests: alias encoding through a reversible permutation (Design 1), the token bucket (Design 2), the price–time-priority order book (Design 19) and geohash cells with neighbours (Design 20). It also checks the count-min sketch bound (Design 12), the erasure-coding loss estimate (Design 14) and the crawler staleness formula (Design 6) by simulation.
+The laboratory checks the arithmetic of the designs and implements four of their algorithms with tests: base-62 encoding and collision-safe alias assignment (Design 1), the token bucket (Design 2), the price–time-priority order book (Design 19) and geohash cells with neighbours (Design 20). It also checks the count-min sketch bound (Design 12), the erasure-coding loss estimate (Design 14) and the crawler staleness formula (Design 6) by simulation.
 
 ```python
 import math, random, hashlib
@@ -1094,7 +1134,7 @@ from math import comb
 day, month = 86_400, 2.6e6
 assert round(1e8 / month) == 38                          # URL shortener writes per second
 assert 62**7 / 6e9 > 500                                 # alias space vs five-year need
-assert abs(6e9**2 / (2 * 62**7) - 5.1e6) < 2e5           # expected colliding pairs if hashing
+assert abs(6e9**2 / (2 * 62**7) - 5.1e6) < 2e5           # expected colliding pairs for independent random draws
 assert abs(2**41 / (1000 * 3600 * 24 * 365) - 69.7) < 0.1  # Snowflake timestamp lifetime, years
 assert round(2e10 / day) == 231_481                      # chat messages per second
 assert abs(1e9 * 604_800 / 1e12 - 604.8) < 1e-9          # message-queue retention, TB per replica
@@ -1104,33 +1144,33 @@ assert abs(bits_per_s / 1e12 - 125) < 1                  # about 125 Tb/s
 assert abs(4**18 / 6.87e10 - 1) < 0.01                   # map tiles at zoom 18
 print("estimates ok")
 
-# Design 1: base-62 aliases from a counter through a reversible permutation of 64-bit space.
+# Design 1: base-62 capacity and insertion with generated aliases.
 ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-BITS = 41
-MASK = (1 << BITS) - 1
-A = 0x1E3779B97F5 | 1                      # odd, hence invertible modulo 2^41
-A_INV = pow(A, -1, 1 << BITS)
-def xorshift(x):  return x ^ (x >> 21)     # self-inverse because 2 * 21 >= 41
-def permute(x):   return xorshift((x * A) & MASK)
-def unpermute(y): return (xorshift(y) * A_INV) & MASK
-assert MASK < 62**7
-def base62(n):
-    s = ""
+
+def base62(index):
+    encoded = ""
     while True:
-        n, r = divmod(n, 62); s = ALPHABET[r] + s
-        if n == 0: return s
-def unbase62(s):
-    n = 0
-    for c in s: n = n * 62 + ALPHABET.index(c)
-    return n
-ids = range(1, 20_001)
-aliases = [base62(permute(i)) for i in ids]
-assert len(set(aliases)) == len(aliases)                              # unique
-assert all(unpermute(unbase62(a)) == i for a, i in zip(aliases, ids))  # reversible
-assert max(len(a) for a in aliases) <= 7
-gaps = [abs(permute(i + 1) - permute(i)) for i in range(1, 1000)]
-assert sorted(gaps)[len(gaps) // 2] > 2**36             # consecutive counters land far apart
-print("aliases:", aliases[:3])
+        index, remainder = divmod(index, len(ALPHABET))
+        encoded = ALPHABET[remainder] + encoded
+        if index == 0:
+            return encoded
+
+def claim_alias(aliases, destination, draw, attempts):
+    for _ in range(attempts):
+        candidate = draw()
+        if candidate not in aliases:
+            # One process in this laboratory. A service uses a unique
+            # database constraint and attempts the insert atomically.
+            aliases[candidate] = destination
+            return candidate
+    raise RuntimeError("no alias claimed within the retry limit")
+
+assert base62(62**7 - 1) == "ZZZZZZZ"
+assert len(base62(62**7)) == 8
+aliases = {"0000001": "/first"}
+draws = iter(["0000001", "0000002"])
+assert claim_alias(aliases, "/second", lambda: next(draws), 2) == "0000002"
+assert aliases == {"0000001": "/first", "0000002": "/second"}
 
 # Design 2: token bucket with lazy refill.
 class TokenBucket:
@@ -1255,7 +1295,7 @@ assert abs(stale / 200_000 - formula) < 0.005
 print("staleness ok: %.3f" % formula)
 ```
 
-The permutation is multiplication by an odd constant modulo $2^{41}$ followed by an exclusive-or shift; both steps are bijections on 41-bit integers, so distinct counters give distinct aliases of at most seven characters and the original counter can be recovered; consecutive counters map to scattered values, which prevents enumeration of aliases. The order-book test checks the three rules that interviewers probe: better prices match first, earlier orders match first at one price, and a market order never rests. The geohash test confirms the standard test vector and the reason a radius search must include the eight neighbouring cells.
+The alias test forces a collision before a successful insert. The first destination must survive unchanged. The order-book test checks that better prices match first, earlier orders match first at the same price, and a market order never rests. The spatial-index test checks a reference cell and its neighbours.
 
 ## Interview questions with model answers
 
@@ -1287,7 +1327,7 @@ The permutation is multiplication by an odd constant modulo $2^{41}$ followed by
 
 **Exercise 143.1.** A URL shortener uses six base-62 characters. How many links can it issue, and after how many random aliases does the probability of at least one collision reach one half?
 
-*Solution.* $62^6\approx5.7\times10^{10}$ aliases. The birthday bound gives a collision probability of about $1-e^{-N^2/(2S)}$, which equals one half when $N\approx\sqrt{2S\ln2}\approx\sqrt{1.39\times5.7\times10^{10}}\approx2.8\times10^5$. Random aliases therefore need a collision check from the start, whereas a permuted counter never collides.
+*Solution.* $62^6\approx5.7\times10^{10}$ aliases. The birthday bound gives a collision probability of about $1-e^{-N^2/(2S)}$, which equals one half when $N\approx\sqrt{2S\ln2}\approx\sqrt{1.39\times5.7\times10^{10}}\approx2.8\times10^5$. Random aliases therefore need a collision check from the start, even when the space is mostly empty. Each insertion has a small chance of a clash, and the number of pairs grows quadratically with $N$.
 
 **Exercise 143.2.** A token bucket has capacity 20 and rate 5 per second and is full at time 0. A client sends 30 requests at time 0 and then one request every 0.1 s. How many of the first 30 pass, and when does the next request pass?
 

@@ -1,18 +1,20 @@
 # Tabular control and deep Q-learning
 
-Prediction estimates the value of a fixed policy; control finds a good policy. Value-based control learns action values and acts (nearly) greedily with respect to them, following generalized policy iteration (Chapter 27). This chapter develops SARSA and Q-learning with their convergence conditions, the overestimation bias of the max operator and its correction by double Q-learning, exploration strategies, off-policy learning with importance sampling, and then the transition to deep networks: DQN's target networks and experience replay, the deadly triad that makes bootstrapped off-policy learning with function approximation unstable, and the extensions combined in Rainbow (double, dueling, prioritized, $n$-step, distributional, and noisy networks), along with the engineering of replay buffers and distributed actors. A theory section then proves tabular convergence, derives why step sizes and undirected exploration can make learning exponentially slow, states the tight sample complexity of Q-learning, analyses the deadly triad as a linear system in the neural tangent kernel, states what fitted Q iteration needs from its function class, and explains value learning by classification and the 2023–2025 results on scaling value-based agents.
+Suppose an agent moves through a small grid. It does not know which moves lead to a reward, so it tries actions and records what happens. It can keep a table with one entry per state and action, then improve its decisions as those estimates improve. The question is what number it should use to update the table after each move. SARSA uses the value of the next action the agent actually takes. Q-learning uses its current estimate of the best next action. That choice matters whenever the agent explores.
 
 ## Tabular control
 
 ### SARSA
 
-SARSA learns $Q^\pi$ for the policy it is following and improves that policy toward greedy, on-policy. After a transition $(s,a,r,s')$ and the next action $a'\sim\pi(\cdot\mid s')$,
+Let $Q(s,a)$ be the current estimate of the discounted return for first taking action $a$ in state $s$. After taking it, observe a reward $r$ and the next state $s'$. If $s'$ is nonterminal, sample the next action $a'$ from the behavior policy $\pi(\cdot\mid s')$. Estimate the current return by the observed reward plus the estimated continuation, $y=r+\gamma Q(s',a')$, where $\gamma$ discounts future rewards. The return ends after the terminal transition, so use $y=r$ if $s'$ is terminal.
+
+One update moves the old estimate a fraction $\alpha$ of the way toward $y$. Expanding $(1-\alpha)Q(s,a)+\alpha y$ gives
 
 $$
 Q(s,a)\leftarrow Q(s,a)+\alpha\big[r+\gamma Q(s',a')-Q(s,a)\big].
 $$
 
-The name lists the quintuple $(s,a,r,s',a')$ used by the update. Because $a'$ comes from the behaviour policy, typically $\epsilon$-greedy with respect to $Q$, SARSA evaluates the policy actually being executed, exploration included. Expected SARSA replaces $Q(s',a')$ with its expectation under the policy, $\sum_{a'}\pi(a'\mid s')Q(s',a')$, removing the variance due to sampling $a'$; it often learns faster and is stable with larger step sizes.
+The name SARSA lists the state, action, reward, next state, and next action used by the update. The next action is sampled from the policy that collects the data, so its target accounts for exploration. Expected SARSA replaces $Q(s',a')$ with $\sum_{a'}\pi(a'\mid s')Q(s',a')$. This has the same conditional mean for the observed $s'$ and removes the extra randomness from picking $a'$. It does not remove randomness in the reward or successor state.
 
 ### Q-learning
 
@@ -22,7 +24,20 @@ $$
 Q(s,a)\leftarrow Q(s,a)+\alpha\big[r+\gamma\max_{a'}Q(s',a')-Q(s,a)\big].
 $$
 
-The target is a sample of the Bellman optimality operator, so Q-learning learns $Q^\ast$ directly while behaving with any sufficiently exploratory policy: it is off-policy. In the tabular case it converges to $Q^\ast$ with probability 1 if every state-action pair is visited infinitely often and the step sizes satisfy the Robbins-Monro conditions, $\sum_t\alpha_t(s,a)=\infty$ and $\sum_t\alpha_t(s,a)^2<\infty$ for each pair (Watkins and Dayan, 1992). With a constant step size, estimates fluctuate around $Q^\ast$ rather than converging exactly, but they track nonstationary environments, which is why constant steps are common in practice. The one-step target needs no importance weights, because it evaluates the greedy policy at $s'$ explicitly rather than sampling its action; this is what makes Q-learning naturally compatible with replayed data.
+To see which quantity this estimates, let $P(s'\mid s,a)$ be the transition probabilities and let $R(s,a)$ be the mean immediate reward. For a fixed table $Q$, averaging the sampled target over $r,s'$ gives
+
+$$
+\mathbb E\left[r+\gamma\max_{a'}Q(s',a')\mid s,a\right]
+=R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)\max_{a'}Q(s',a').
+$$
+
+Treat the maximum at a terminal state as zero. An optimal action-value table satisfies this equation with $Q(s,a)$ on the left because the agent can choose the best first action after it reaches $s'$. Q-learning uses the sampled target to move toward that equation. The policy deciding which training experiences to collect can still explore. We call this off-policy because the target evaluates a greedy choice at $s'$, while the behavior policy can take a different action there. There is no importance ratio for that next action because the update enumerates its possible values and does not sample the action used in the target.
+
+In a finite tabular MDP with bounded rewards and $0\le\gamma<1$, the standard convergence guarantee requires that every state-action pair be visited infinitely often. Along the visits to each pair, the nonnegative step sizes must sum to infinity and their squares must have a finite sum. For example, on the $n$th visit, $\alpha_n=1/n$ has both properties. The first condition keeps the accumulated correction large enough to remove the effect of initialization. The second keeps the accumulated variance from sample noise finite. The visited pairs and step sizes matter even though the behavior policy need not be greedy.
+
+**Quick exercise.** The current estimate is $Q(s,a)=4$. The reward is $1$, the successor is nonterminal, $\gamma=0.9$, and $\alpha=0.5$. At the next state the two action estimates are $2$ and $6$, with the behavior policy choosing the action valued at $2$. What are the updated estimates?
+
+**Solution.** SARSA uses target $1+0.9\cdot2=2.8$ and updates to $4+0.5(2.8-4)=3.4$. Q-learning uses target $1+0.9\cdot6=6.4$ and updates to $4+0.5(6.4-4)=5.2$. If the successor is terminal, both targets are $1$ and both updates give $2.5$.
 
 **Cliff walking** (Sutton and Barto) shows the difference. An agent must walk along a cliff edge to a goal; falling costs $-100$. With $\epsilon$-greedy exploration, Q-learning learns the optimal path right along the edge, because its target assumes greedy future behaviour, but while exploring it occasionally falls. SARSA learns a safer path farther from the edge, because its values account for the exploratory actions it will actually take. SARSA achieves higher reward during learning; Q-learning learns the policy that is optimal once exploration stops.
 
@@ -40,7 +55,7 @@ $$
 \mathbb{E}\big[\max_a\hat Q(s',a)\big]\ge\max_a\mathbb{E}\big[\hat Q(s',a)\big]=\max_aQ(s',a).
 $$
 
-With many actions of equal true value, the expected maximum of the noisy estimates grows with the noise level and the number of actions: for $K$ actions with independent standard Gaussian errors, the bias is about $\sigma\sqrt{2\ln K}$ for large $K$. Bootstrapping propagates the bias through the values of predecessor states, so Q-learning systematically overestimates and can prefer actions whose values are merely noisy.
+With many actions of equal true value, the expected maximum of the noisy estimates grows with the noise level and the number of actions: for $K$ actions with independent centered Gaussian errors with standard deviation $\sigma$, the bias is about $\sigma\sqrt{2\ln K}$ for large $K$. While the estimates remain noisy, bootstrapping can propagate upward max bias to predecessor states. The policy may then favor actions that look good partly because their estimates are noisy.
 
 Double Q-learning (van Hasselt, 2010) decouples selection from evaluation with two estimators: one chooses the maximizing action, the other evaluates it,
 
@@ -178,25 +193,25 @@ The lower bound holds because the sum contains the largest term; the upper bound
 
 ### Prioritized replay and the importance-weight correction
 
-Uniform replay estimates the mean gradient over the buffer, $\frac1N\sum_i g_i$. Sampling transition $i$ with probability $P(i)$ and weighting its gradient by $w_i=(NP(i))^{-\beta}$ gives, at $\beta=1$,
+Uniform replay estimates the mean gradient over the buffer, $\frac1N\sum_i g_i$. Sampling transition $i$ with probability $P(i)$ with $P(i)>0$ for every buffer entry and weighting its gradient by $w_i=(NP(i))^{-\beta}$ gives, at $\beta=1$,
 
 $$
 \mathbb E_{i\sim P}\big[w_ig_i\big]=\sum_iP(i)\frac{1}{NP(i)}g_i=\frac1N\sum_ig_i,
 $$
 
-the uniform-replay expectation, so prioritization then changes only the variance and the order of updates. With $\beta<1$, the expected update is tilted toward high-priority transitions, which speeds early learning but changes the fixed point. Annealing $\beta$ to 1 restores the uniform objective late in training. Normalizing the weights by their maximum rescales all of them by one constant, equivalent to a smaller learning rate, and keeps any single update bounded.
+the uniform-replay expectation, so prioritization then changes only the variance and the order of updates. With $\beta<1$, the expected update is tilted toward high-priority transitions, which speeds early learning but changes the fixed point. Annealing $\beta$ to 1 restores the uniform objective late in training. Dividing by the maximum over the entire buffer, held fixed during the draw, multiplies that expectation by a constant and caps the weights at one. Dividing by the maximum in the sampled minibatch makes the divisor random and dependent on the sampled transitions. With a one-transition minibatch the normalized weight is always one, so this version no longer corrects the sampling bias.
 
 A two-transition example shows the variance trade-off. Suppose one transition has gradient $g_1=10$ and another $g_2=0$, so the uniform mean is $5$. Uniform sampling gives an estimate with variance $25$. Sampling transition 1 with probability $0.9$ and reweighting with $\beta=1$ gives values $10/(2\times0.9)$ and $0$, still with mean $5$ but variance about $2.8$. Prioritizing the large-error transition reduced variance here; with noisy rewards, large TD errors can be noise rather than useful signal, and the same mechanism concentrates updates on irreducible noise.
 
 ### The C51 projection preserves the mean inside the support
 
-C51 represents a return distribution on atoms $z_j=V_{\min}+j\Delta z$. A target atom $\hat z=r+\gamma z_j$ generally falls between two atoms $z_l\le\hat z\le z_u$, and its probability mass $p$ is split linearly:
+C51 represents a return distribution on atoms $z_j=V_{\min}+j\Delta z$. For a nonterminal transition a target atom has location $r+\gamma z_j$. For a terminal transition it has location $r$. Clip that location to the support and call the result $\hat z$. If it is exactly a grid atom, place all its probability mass $p$ there. Otherwise it falls strictly between adjacent atoms $z_l$ and $z_u=z_l+\Delta z$, and its mass is split linearly.
 
 $$
 m_l\mathrel{+}=p\frac{z_u-\hat z}{\Delta z},\qquad m_u\mathrel{+}=p\frac{\hat z-z_l}{\Delta z}.
 $$
 
-The split preserves total mass, and it preserves the mean contribution because $z_l\frac{z_u-\hat z}{\Delta z}+z_u\frac{\hat z-z_l}{\Delta z}=\hat z$. Target atoms beyond the support are clipped to $V_{\min}$ or $V_{\max}$, which changes the mean. A support chosen too narrow for the game's returns therefore biases values and can hide a large-reward discovery; a support chosen too wide wastes resolution. Quantile methods avoid this design choice by learning locations instead of probabilities. The cross-entropy between projected target and prediction is not a Wasserstein distance; the contraction proof applies to the distributional operator itself, not to C51's projected cross-entropy update, which is one reason quantile regression was introduced.
+The two coefficients sum to $(z_u-z_l)/\Delta z=1$, preserving mass. The split preserves the mean contribution because $z_l\frac{z_u-\hat z}{\Delta z}+z_u\frac{\hat z-z_l}{\Delta z}=\hat z$. Target atoms beyond the support are clipped to $V_{\min}$ or $V_{\max}$, which changes the mean. A support chosen too narrow for the game's returns therefore biases values and can hide a large-reward discovery; a support chosen too wide wastes resolution. Quantile methods avoid this design choice by learning locations instead of probabilities. The cross-entropy between projected target and prediction is not a Wasserstein distance; the contraction proof applies to the distributional operator itself, not to C51's projected cross-entropy update, which is one reason quantile regression was introduced.
 
 ### Target-network time constants
 
@@ -235,11 +250,25 @@ def control_derivation_checks():
     assert np.isclose((P * w * g).sum(), g.mean())
     var_per = (P * (w * g)**2).sum() - g.mean()**2
     assert np.isclose(var_per, .9 * (10 / 1.8)**2 - 25) and var_per < 25   # about 2.78 versus 25
-    # C51 split preserves mass and mean.
-    z = np.linspace(-10, 10, 51); dz = z[1] - z[0]; target = 3.37
-    l = int(np.floor((target - z[0]) / dz)); u = l + 1
-    ml, mu_ = (z[u] - target) / dz, (target - z[l]) / dz
-    assert np.isclose(ml + mu_, 1) and np.isclose(ml * z[l] + mu_ * z[u], target)
+    # Project each clipped location, preserving mass at exact grid points.
+    def project_atoms(grid, locations, masses):
+        projected = np.zeros(len(grid), dtype=float)
+        for location, mass in zip(np.clip(locations, grid[0], grid[-1]), masses):
+            upper = np.searchsorted(grid, location)
+            if grid[upper] == location:
+                projected[upper] += mass
+            else:
+                lower = upper - 1
+                fraction = (location - grid[lower]) / (grid[upper] - grid[lower])
+                projected[lower] += mass * (1 - fraction)
+                projected[upper] += mass * fraction
+        return projected
+
+    grid = np.array([0.0, 1.0, 2.0])
+    projected = project_atoms(grid, [0.25, 1.0, 3.0], [0.4, 0.3, 0.3])
+    np.testing.assert_allclose(projected, [0.3, 0.4, 0.3])
+    np.testing.assert_allclose(projected.sum(), 1)
+    np.testing.assert_allclose(projected @ grid, 0.4 * 0.25 + 0.3 + 0.3 * 2)
     tau = .005
     assert np.isclose((1 - tau) / tau, 199)
     print('Control: E[max of two normals]', emax, 'double/single estimates', double, single,
@@ -554,7 +583,7 @@ print("learned V:", V[1:-1].round(3)); print("true V*:  ", true_V[1:-1].round(3)
 
 ## Interview questions with model answers
 
-**"SARSA versus Q-learning?"** SARSA is on-policy, bootstrapping from the action the behaviour policy takes, so it learns the value of the exploring policy; Q-learning is off-policy, bootstrapping from the greedy action, so it learns $Q^\ast$ regardless of behaviour. On cliff walking SARSA learns a safer path during $\epsilon$-greedy training.
+**"SARSA versus Q-learning?"** SARSA is on-policy, bootstrapping from the action the behaviour policy takes, so it learns the value of the exploring policy; Q-learning is off-policy, bootstrapping from the greedy action, so its target uses the greedy policy even when the data comes from an exploring policy. Convergence of tabular Q-learning requires repeated coverage of each state-action pair and suitable decreasing step sizes. On cliff walking SARSA learns a safer path during $\epsilon$-greedy training.
 
 **"Why does Q-learning overestimate, and how does Double Q-learning help?"** The max of noisy estimates is biased upward (Jensen), and bootstrapping propagates the bias. Using one estimator to select and an independent one to evaluate removes the selection bias.
 
@@ -574,7 +603,7 @@ These questions follow the conventions of Chapter 1's question section. Value-ba
 
 **Q2 (math). "Under what conditions does tabular Q-learning converge to $Q^\ast$?"** Watkins and Dayan (1992) proved convergence with probability one if every state–action pair is visited infinitely often, the step sizes for each pair satisfy $\sum_t\alpha_t=\infty$ and $\sum_t\alpha_t^2<\infty$, and rewards are bounded. The behaviour policy can be anything that satisfies the visitation condition, because Q-learning is off-policy: it estimates the greedy policy's values from any data. The proof views the update as a stochastic approximation of the Bellman optimality operator, a contraction (Chapter 27, Q1). With a constant step size, as used in practice, Q-learning converges only to a neighbourhood. For the agent's own behaviour to become optimal, exploration must also decay appropriately ("greedy in the limit with infinite exploration," GLIE), for example $\epsilon_t=1/t$. None of these guarantees survives function approximation in general (Q4).
 
-**Q3 (depth). "Why does prioritized experience replay need importance-sampling weights?"** Prioritized replay samples transition $i$ with probability $P(i)\propto p_i^\alpha$, where $p_i$ is the magnitude of its last TD error plus a small constant, so the agent replays surprising transitions more often. The expected update is then taken under $P$ instead of the uniform distribution over the buffer, which changes the fixed point the updates converge to: transitions with large errors are effectively up-weighted in the loss. Multiplying each sampled transition's loss by $w_i=(1/(NP(i)))^\beta$, normalized by $\max_iw_i$, corrects this when $\beta=1$, making the expected gradient equal to the uniform one. Schaul et al. (2016) anneal $\beta$ from about $0.4$ to $1$ over training, accepting bias early, when the policy and targets change quickly anyway, and removing it near convergence. Without the correction, prioritization can hurt stability, especially with stochastic rewards, where large TD errors reflect noise rather than learnable signal.
+**Q3 (depth). "Why does prioritized experience replay need importance-sampling weights?"** Prioritized replay samples transition $i$ with probability $P(i)\propto p_i^\alpha$, where $p_i$ is the magnitude of its last TD error plus a small constant, so the agent replays surprising transitions more often. The expected update is then taken under $P$ instead of the uniform distribution over the buffer, which changes the fixed point the updates converge to: transitions with large errors are effectively up-weighted in the loss. At $\beta=1$, weighting by $1/(NP(i))$ recovers the uniform expected gradient if every $P(i)$ is positive. Normalizing by a fixed buffer-wide maximum changes that gradient by a common scale. Normalizing by the current minibatch maximum can change the expectation itself. Schaul et al. (2016) anneal $\beta$ from about $0.4$ to $1$ over training, accepting bias early, when the policy and targets change quickly anyway, and removing it near convergence. Without the correction, prioritization can hurt stability, especially with stochastic rewards, where large TD errors reflect noise rather than learnable signal.
 
 **Q4 (math). "Give an example where off-policy TD with linear function approximation diverges."** Baird's counterexample is the classic one: seven states with linear value features, zero rewards, so the true values are zero and representable, and an off-policy distribution of updates. Semi-gradient TD updates with any positive step size make the weights grow without bound. A simpler two-state example (Tsitsiklis and Van Roy) has values $w$ and $2w$ for two states with a transition from the first to the second and zero reward: updating only the first state with TD gives $w\leftarrow w+\alpha(\gamma2w-w)=w(1+\alpha(2\gamma-1))$, which diverges for $\gamma>1/2$ because the update at the first state keeps increasing the shared weight that also raises the target. The cause is the combination of function approximation, bootstrapping, and off-policy updates, the "deadly triad"; with on-policy sampling, linear TD converges, and gradient-TD methods (GTD, TDC) converge off-policy by minimizing the projected Bellman error with a second set of weights.
 

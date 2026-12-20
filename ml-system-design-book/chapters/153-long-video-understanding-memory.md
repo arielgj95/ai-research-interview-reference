@@ -1,8 +1,10 @@
 # Long-video understanding with multimodal models: tokens, compression, memory, retrieval and spatial reasoning
 
-A growing body of research and products asks multimodal models to understand video that lasts hours, days or weeks: life-logging glasses, security cameras, film archives, sports broadcasts and robots that must remember where things are. A representative research programme (from one group, published 2023–2026) includes a retrieve-then-compress video model trained with a compression-aware variant of GRPO (MARC), its extension to joint audio and video (O-MARC), any-to-any audio–video–text retrieval distilled from a fused teacher (OmniRetriever), structured graph memory for agentic reasoning over week-long egocentric video (MAGIC-Video), metric 3D memory for spatial questions about egocentric video (SpatialMem), a language-encoded memory for life-logging (Encode-Store-Retrieve), a benchmark of simulated life logs up to 16 hours long (X-LeBench), spatiotemporal reasoning about egocentric video with reverse thinking and reinforcement learning (ST-Think), a Mamba–Transformer hybrid video encoder pretrained autoregressively (VideoMAP), dense captioning of user-generated video with audio (UGC-VideoCaptioner), security-video understanding (Memories-S0), and prompt-driven editing agents for long-form media. This chapter teaches the topics those works build on, from first principles, so that a reader can discuss any of them critically in an interview: the prefill, decode and cache costs of long inputs and how quantised, paged and reused caches change them; positions in time (multimodal rotary embeddings, absolute time, textual timestamps and frequency allocation); self-supervised video objectives and why the shape of the mask matters; frame selection as submodular coverage; token compression and the positional bias of attention-based pruning; streaming models with bounded memory and the decision of when to respond; long-context training; temporal grounding and reinforcement learning with verifiable video rewards; retrieval, graph memory and its maintenance; audio–visual alignment; egocentric and spatial tasks and how their benchmarks are built and gamed; evaluation statistics; and the systems that decode, store and serve video. Its descriptions of the specific papers come from their abstracts and project pages (consulted on 4 November 2026); their reported numbers are the authors' own and have not been independently replicated.
+Imagine searching an hour of workshop video for the moment a red tool was put away. Most frames are irrelevant. The few useful ones must show which tool was moved, where it ended up, and whether someone took it out again later. A system that compresses the whole recording, a system that retrieves a few clips, and a system that stores a running summary can all answer this question, but each can lose different evidence.
 
-The chapter assumes the vision-language model architecture of Chapter 26, the attention and positional-encoding material of Chapters 16–17, state-space models (Chapter 19), retrieval (Chapter 34), reinforcement learning with verifiable rewards (Chapters 36 and 152), and the video systems of Chapter 85. Chapter 158 treats the construction of multimodal language models at scale, and Chapter 157 three-dimensional scene representations such as Gaussian splatting.
+A **visual token** is a vector that represents a patch of an image or a short piece of video. Video quickly creates more of these vectors than a model can afford to process together. We will count the tokens first, then work through ways to select, compress and store the parts a later question may need. The retrieval examples cover MARC and O-MARC for retrieval followed by compression, OmniRetriever for matches across audio, video and text, and MAGIC-Video and Encode-Store-Retrieve for long-running memory. The spatial and temporal examples cover SpatialMem, ST-Think and X-LeBench, with VideoMAP as an example of a hybrid encoder. Dense captioning and editing extend the same ideas to UGC-VideoCaptioner, Memories-S0 and long-form media. Figures attributed to these projects are the authors' reported results.
+
+The design will depend on whether questions arrive live or after recording, how precisely an answer must be located in time, and whether the original recording can be recovered. The worked examples give each of those choices a measurable consequence.
 
 ```python
 import math
@@ -14,17 +16,33 @@ torch.set_num_threads(4)
 
 ## Why long video is hard: the token budget
 
-A vision-language model turns each frame into visual tokens and feeds them, with the text, to a language model. Take a common recipe: frames resized to 448 by 448 pixels, cut into 14-pixel patches (a 32 by 32 grid, 1,024 patches), with each 2 by 2 block of patches merged into one token (256 tokens), and pairs of consecutive frames merged temporally into one group, as Qwen2-VL and its successors do with a three-dimensional patch embedding. An hour sampled at one frame per second then yields 460,800 visual tokens. The language model must store keys and values for every token in every layer; for a 7-billion-parameter decoder with 28 layers and 4 key-value heads of dimension 128 in 16-bit precision (the configuration of Qwen2.5-7B), that is 57 KB per token, or 26.4 GB for the hour, before any computation. At two frames per second the cache doubles to 52.8 GB, and the cost of attention over the sequence grows with its square during prefill. A day of life-logging is 24 times larger again.
+Consider preprocessing that resizes each frame to 448 by 448 pixels and cuts it into patches 14 pixels on a side. There are $448/14=32$ patches along each axis and $32^2=1{,}024$ positions on the grid. Joining each block of 2 by 2 patches leaves 16 tokens along each axis, or 256 tokens for a frame group. A temporal patch size of two means those 256 tokens describe two consecutive frames. These spatial and temporal steps are based on the Qwen2-VL patch and merger design. [Qwen2-VL, Section 2](https://arxiv.org/abs/2409.12191)
+
+At one sampled frame per second, an hour gives 3,600 frames. Divide by two to get 1,800 groups, then multiply by 256 to get 460,800 visual tokens. The count assumes a complete grid. If one frame is left over, this planner repeats that frame to form a full group. If either spatial dimension fails to align with the patch and merge strides, the caller must explicitly resize, crop or pad before calling the planner. Use the actual number of frames kept by the sampler when it is available. The duration-times-rate estimate in the loop below is for a uniform sample.
+
+During generation, the decoder saves a **key–value cache**, which holds the attention key and value vectors computed for each earlier token. Counting this memory requires the number of key–value heads, even if several query heads share each of those heads. Our illustrative decoder has 28 layers, four key–value heads per layer, 128 numbers per head and two bytes per number. A token needs 14,336 numbers for keys and the same number for values, for $2\cdot28\cdot4\cdot128\cdot2=57{,}344$ bytes. The entire hour needs $460{,}800\cdot57{,}344=26{,}424{,}115{,}200$ bytes, or about 26.4 GB in decimal units. Doubling the sample rate doubles that cache. The encoder, model weights, text tokens and computation still need their own budget.
 
 ```python
-def video_tokens(seconds, fps, side=448, patch=14, merge=2, temporal_patch=2):
-    per_frame = (side // patch) ** 2 // merge ** 2
-    return int(seconds * fps / temporal_patch * per_frame), per_frame
+def video_tokens(frame_count, side=448, patch=14, merge=2, temporal_patch=2):
+    if min(frame_count, side, patch, merge, temporal_patch) <= 0:
+        raise ValueError("the frame count and strides must be positive")
+    spatial_stride = patch * merge
+    if side % spatial_stride:
+        raise ValueError("resize, crop or pad to match the spatial stride")
+    tokens_per_group = (side // spatial_stride) ** 2
+    groups = (frame_count + temporal_patch - 1) // temporal_patch
+    return groups * tokens_per_group, tokens_per_group
+
 def kv_bytes(tokens, layers=28, kv_heads=4, head_dim=128, bytes_per=2):
     return tokens * 2 * layers * kv_heads * head_dim * bytes_per
+
+assert video_tokens(3600) == (460_800, 256)
+assert video_tokens(5) == (768, 256)
+assert kv_bytes(768) == 44_040_192
 for fps in (0.5, 1, 2):
-    n, pf = video_tokens(3600, fps)
-    print("1 h at %.1f fps: %d tokens (%d per frame group), KV cache %.1f GB" % (fps, n, pf, kv_bytes(n) / 1e9))
+    n, per_group = video_tokens(int(3600 * fps))
+    print("1 h at %.1f fps: %d tokens (%d per frame group), KV cache %.1f GB"
+          % (fps, n, per_group, kv_bytes(n) / 1e9))
 ```
 
 Three consequences shape the field. First, models cannot simply read all of a long video; they sample frames, compress tokens, or retrieve the relevant parts, and each choice can discard the evidence a question needs. Second, the relevant evidence is sparse and its location depends on the question: "what did I put in the drawer on Tuesday?" concerns a few seconds of a week. Third, many questions require relating distant moments (the order of events, how a room changed, what someone said before doing something), which neither independent clip processing nor a short context can answer. The research directions in this chapter are answers to these three problems: compact encoders and token compression for the first, retrieval and memory for the second, and structured memory and reasoning for the third.
@@ -303,6 +321,18 @@ for _ in range(200):
     worst_ratio = min(worst_ratio, f(S) / opt)
 print("greedy facility location vs exhaustive optimum, 200 instances: worst ratio %.3f (bound 1-1/e = %.3f)" % (worst_ratio, 1 - 1 / math.e))
 ```
+
+### Practice with an event that lasts less than a sampling interval
+
+A video contains a half-second action that answers the question. A uniform sampler keeps one frame every two seconds. If the start phase of the action is uniform within each sampling interval, the chance that the sample overlaps the action is one fourth. That is an observation probability, before any encoder or answer error. A relevance-based sampler might raise the hit rate for visible actions and still miss an unfamiliar but important action. Label the supporting intervals in an evaluation set, and measure sampler coverage and answering accuracy given coverage. With the same frame and token budget, compare uniform coverage, query-based selection and a mixture of both.
+
+### Check an odd frame count and two pieces of evidence
+
+An archive samples a workshop video at times 0, 2, 4, 6 and 8 seconds. A tool enters a drawer from 2.8 to 3.2 seconds. The drawer closes at 4 seconds, a later shot at 6 seconds repeats the closed drawer, and a different red tool appears at 8 seconds. The question asks what was put in the drawer and whether the drawer then closed. Suppose the evidence annotation requires one direct view of the tool going in and one later view of the drawer. How long is the token sequence, and how should you score the result?
+
+**Worked answer.** Five frames give two full pairs and one pair completed with a copy of the last frame. That is three groups at 256 tokens each, or 768 tokens. The decoder cache for those visual tokens takes $768\cdot57{,}344=44{,}040{,}192$ bytes. The duplicated frame costs capacity and contributes no new evidence. If the deployment drops that frame instead, it uses 512 tokens and loses the chance to see anything appearing only in the last frame.
+
+No uniform sample falls between 2.8 and 3.2 seconds. The later drawer views give one of the two evidence requirements, even if both are retrieved, so the complete-evidence indicator is zero. The late red tool is a distractor. Query-time access to the original recording could request a frame at 3.0 seconds and a later frame at 4 or 6 seconds. Score complete-evidence retrieval before measuring answer accuracy with those clips. If the system still gives the wrong tool when shown the annotated clips, inspect recognition and evidence use. Correct guesses on questions with missing evidence should be reported separately from correct answers supported by the video.
 
 ## Compressing visual tokens
 
@@ -912,7 +942,7 @@ print("one hour: 1080p video at 5 Mb/s %.2f GB; 1024-d fp16 embedding per second
 
 **Exercise 153.5.** Design an evaluation that separates retrieval errors from reasoning errors in a retrieve-then-reason video model.
 
-*Solution.* Annotate evidence intervals for each question. Measure retrieval recall (does the retrieved set overlap the evidence), then answer accuracy conditional on successful retrieval, and accuracy when the oracle evidence is given directly. The gap between oracle-evidence and end-to-end accuracy is attributable to retrieval; errors with oracle evidence are reasoning or perception errors.
+*Solution.* Annotate evidence intervals for each question. Measure retrieval recall (does the retrieved set overlap the evidence), then answer accuracy conditional on successful retrieval, and accuracy when the oracle evidence is given directly. The oracle comparison measures the effect of replacing retrieved clips with annotated evidence, under the same token budget and prompt format. That intervention can remove distractors as well as recover missing evidence. Errors with oracle clips still include perception and reasoning failures, and possibly incomplete annotations.
 
 **Exercise 153.6.** A spatial question asks "is the lamp to the left of the sofa?" Specify how the system should choose the frame of reference and what it should answer when the question is ambiguous.
 

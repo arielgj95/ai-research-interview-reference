@@ -40,13 +40,19 @@ which is the mutual information between the hypothesis and the outcome by the en
 
 **Tuning budgets.** If the new method receives 100 tuning runs and the baseline three, the comparison is biased, because the maximum over more noisy trials is larger (Problem 61.21). Treat tuning compute as an experimental resource and give each method the same search budget, or report performance as a function of search budget. The laboratory measures the bias directly: the best of 30 random configurations, chosen on a 150-example validation set, scored 2.3 points higher on validation than on test, against 1.2 points for an average configuration.
 
-**Seeds, pairing, and replication.** Training is stochastic, so one run per method measures one draw. Pairing removes shared noise: with the same initialization seed, the same data order, and the same split, the difference between two configurations varies much less than either configuration alone. In the laboratory, accuracy over ten seeds had a standard deviation of 1.1 points, while the paired differences had 0.45 points, because the paired runs were correlated at 0.92. Paired runs measure sensitivity; independent seeds measure robustness; both are needed. When architectures differ in shape, identical initialization is impossible, but data order and splits can still be shared.
+**Pair runs and repeat the comparison.** Train both methods on the same split and present training examples in the same order within each pair. A split that happens to be easy can raise both scores, and much of that variation can cancel when you subtract. The laboratory uses ten paired seeds. The accuracy of one configuration varied by about 1.1 points across runs, while the paired differences varied by 0.45 points. Pairing helps when the two scores tend to move together. Repeat the pairs with independently chosen seeds to measure how much the result changes across runs. When model shapes differ, identical initial weights may be impossible. The split and example order can still be shared.
 
 **Selection protocols.** Use the same checkpoint-selection rule for every method: reporting the best of 100 evaluations for one method and the final checkpoint for the other is unfair, and repeatedly choosing checkpoints on the same validation set overfits it. For generative models, prompts, few-shot examples, temperature, top-p, beam size, and token limits change scores, so they must be fixed or tuned with equal budgets. Comparing best-of-64 sampling with greedy decoding conflates the model with test-time compute; report quality against inference budget. A model with retrieval or tools against one without is a system comparison, which is legitimate if stated; decomposing base model, retrieval, tools, and reranking shows each component's contribution.
 
 **Baselines.** A method that beats a weak baseline proves little, and a surprising fraction of published gains shrink or vanish against a modern, well-tuned baseline with the same data and augmentation. A *lower-bound* baseline (majority class, nearest neighbour, linear probe, TF-IDF with logistic regression) shows whether complexity is justified. An *oracle* baseline shows the headroom: if perfect retrieval adds only one point, a better retriever cannot add twenty. In a pipeline $A\to B\to C$, replacing each component by an oracle in turn measures the recoverable gap of each, and research should go where the gap is largest. A *ceiling analysis* compares the system with the best achievable score (human agreement, label noise): from 98.7% against a 99% ceiling, a complex method worth 0.05 points is low value.
 
 **Error decomposition and slices.** Instead of one aggregate score, classify failures (for question answering: retrieval failure, reasoning failure, missing knowledge, formatting, hallucination) and count them. If 70% of failures are retrieval, decoder improvements have limited room. The taxonomy needs clear definitions and several annotators, or the research agenda follows annotation noise. Aggregates hide conditional failures, so slice by length, difficulty, domain, language, rarity, and confidence, where mechanisms often show clearly. But searching 100 slices and reporting the one with a large gain is a multiple-comparison problem: discover slices on exploratory data and confirm them on held-out data.
+
+### Practice with a larger batch and the same number of steps
+
+Run A uses batches of 512 examples and run B uses batches of 8,192. Both train for 10,000 optimizer steps. Run A processes $512\cdot10{,}000=5.12$ million examples, while run B processes $8{,}192\cdot10{,}000=81.92$ million. B saw 16 times as many example presentations. Those presentations can include repeats, and sequences of different lengths can give different token counts at the same example count. If B scored better, the experiment does not isolate a benefit from batch size.
+
+For an equal-example comparison with the same 5.12 million presentations, run B for $5{,}120{,}000/8{,}192=625$ steps. Keep the stream of example presentations comparable and state how the learning-rate schedule and warmup are expressed. The step count now differs, which is an inherent part of using larger batches at fixed data. Report a separate fixed-compute comparison if efficiency is the claim, and state whether compute means measured accelerator time, training FLOPs or total cost.
 
 ## Testing mechanisms
 
@@ -58,11 +64,42 @@ which is the mutual information between the hypothesis and the outcome by the en
 
 **Mechanism-specific scaling and dose–response.** A mechanism predicts how the effect should change along some axis. A method that reduces attention cost from $O(S^2)$ to $O(S)$ should help more as sequence length $S$ grows; if its speedup is the same at 512 and 64k tokens, the bottleneck lies elsewhere. A communication optimization should matter more with more devices, variance reduction more with small noisy batches, a better positional method more beyond the training length. A regularizer should help more with less data. Sweeping the strength of an intervention (a dose–response curve) is stronger than one on/off comparison: if a regularizer raises representation rank monotonically while accuracy peaks and then falls, rank alone cannot explain accuracy. Sweeps must control compute, since a stronger setting may also cost more. The laboratory's conditioning test shows the logic. For the quadratic $\frac12(x^2+\kappa y^2)$, gradient descent needs about $6.5\kappa$ steps to reach a fixed loss (63, 653, and 6,558 steps at $\kappa=10$, 100, and 1000), while a diagonal preconditioner needs one at every $\kappa$. An optimizer claimed to improve conditioning should show an advantage that grows with $\kappa$; one whose advantage is flat in $\kappa$ helps for another reason.
 
-**Factorial designs and interactions.** With two factors, run all four combinations: if the gain from A appears only when B is present, crediting A alone is wrong. The effect of A then depends on B, $\Delta_A(B=0)\ne\Delta_A(B=1)$, and no single "effect of A" exists. Deep learning is full of such interactions: normalization and learning rate, batch size and optimizer, architecture and data scale. In the laboratory, widening a one-layer MLP from 8 to 64 units added 16.4 points of accuracy with 100 training examples and 10.7 points with 900, an interaction of $-5.8\pm2.1$ points paired by seed. A claim such as "width helps by 13 points" would describe neither condition.
-
 **Pre-specified observables.** Measuring 50 internal statistics after seeing a benchmark gain and picking the one that correlates is post hoc storytelling. A mechanism should name in advance the intermediate quantity it changes. Representation metrics (effective rank, CKA, probe accuracy, attention entropy) are diagnostics, not quality. Attention weights are not explanations; a decodable feature may be unused; and interventions such as activation patching and ablations should keep activations near the data distribution (Chapter 59).
 
 **When an experiment contradicts the hypothesis.** Do not explain it away. Check that the measurement was valid, that the intervention actually manipulated the intended factor, whether the hypothesis needs refinement, and whether a hidden variable interacts. An adequately powered null result eliminates a hypothesis and saves compute; an underpowered null does not. The useful statement is a bound, "we can rule out effects larger than 0.5 points", and a confidence interval works as a falsification tool: if a hypothesis predicts at least three points and the observed effect is $0.2\pm0.4$, it is strongly contradicted. Strong hypotheses predict magnitudes, not only signs, which makes experiments more discriminating.
+
+### Measuring an interaction in a four-run experiment
+
+Suppose you want to test whether a new training schedule helps a classifier more when data augmentation is enabled. Augmentation creates modified training examples, such as cropped or flipped images. Test each schedule with augmentation off and on. These two choices are the experiment's two factors. Running every combination gives a full factorial design. [NIST/SEMATECH Engineering Statistics Handbook](https://www.itl.nist.gov/div898/handbook/prc/section4/prc437.htm)
+
+| Augmentation | Old schedule accuracy | New schedule accuracy | Schedule gain |
+| --- | ---: | ---: | ---: |
+| Off | 70% | 72% | $72-70=2$ percentage points |
+| On | 73% | 80% | $80-73=7$ percentage points |
+
+The interaction on the accuracy scale is the change in the schedule's gain when augmentation is enabled. Here it is $7-2=5$ percentage points. You can also predict the bottom-right cell under an additive model. Starting at 70%, add 2 points for changing the schedule alone and 3 points for enabling augmentation alone. This predicts 75%. The observed 80% is 5 points higher. An equal-weight average of the two schedule gains would be 4.5 points and would answer a different question about a mixture of the two augmentation settings.
+
+Suppose the table comes from the first of four independent repeats. Each repeat contains all four runs and uses a common training split within the repeat. A repeat is a block. Compute the interaction within each block so the uncertainty reflects variation in the measured *difference of differences*. If the four block contrasts are $5,1,3,7$ points, their mean is $4$. To estimate the standard error across independent blocks, subtract the mean from each contrast, square those deviations, and add. The result is $1^2+(-3)^2+(-1)^2+3^2=20$. Divide by $4-1=3$ for the sample variance, then divide by 4 and take a square root for the standard error, $\sqrt{20/(3\cdot4)}\approx1.29$ points.
+
+With four independent, normally distributed block contrasts of common variance, a two-sided 95% Student interval uses the multiplier 3.182 with three degrees of freedom. This gives $4\pm3.182(1.29)$, or roughly $[-0.11,8.11]$ points. Four repeats leave considerable uncertainty about even the direction of the interaction. If all repeats also use a single fixed test set, this interval addresses repeat-to-repeat variation conditional on that test set. To generalize across future test users, the comparison needs a sampling plan and an uncertainty calculation that account for those users as well.
+
+```python
+from math import isclose, sqrt
+from statistics import mean, variance
+
+# Each block has old/off, new/off, old/on, new/on accuracy in percentage points.
+blocks = [(70, 72, 73, 80), (68, 71, 72, 76),
+          (69, 71, 72, 77), (72, 73, 74, 82)]
+contrasts = [(new_on - old_on) - (new_off - old_off)
+             for old_off, new_off, old_on, new_on in blocks]
+assert contrasts == [5, 1, 3, 7]
+estimate = mean(contrasts)
+standard_error = sqrt(variance(contrasts) / len(contrasts))
+lower = estimate - 3.182 * standard_error
+upper = estimate + 3.182 * standard_error
+assert estimate == 4 and isclose(standard_error, sqrt(20 / 12))
+assert round(lower, 2) == -0.11 and round(upper, 2) == 8.11
+```
 
 ## Scaling studies
 
