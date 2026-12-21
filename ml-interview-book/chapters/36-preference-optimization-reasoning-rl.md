@@ -8,30 +8,30 @@ For one prompt, suppose two answers are available and a reviewer prefers the fir
 
 Fix a prompt $x$ and a set of possible responses $y$. Let $r(x,y)$ be a reward for a response and let $q(y)=\pi_{\mathrm{ref}}(y\mid x)$ be a frozen reference policy. Choose $\beta>0$ to set the cost of moving away from that policy. For a candidate policy $p(y)$ on the reference support, the regularized objective is
 
-$$
+```math
 J(p)=\sum_y p(y)r(x,y)-\beta\sum_y p(y)\log\frac{p(y)}{q(y)}.
-$$
+```
 
-Define $Z(x)=\sum_y q(y)e^{r(x,y)/\beta}$ and assume it is finite and positive. The distribution $p^*(y)=q(y)e^{r(x,y)/\beta}/Z(x)$ sums to one. Its log ratio to the reference is $r(x,y)/\beta-\log Z(x)$. Substituting this expression back into the objective gives
+Define $Z(x)=\sum_y q(y)e^{r(x,y)/\beta}$ and assume it is finite and positive. The distribution $`p^*(y)=q(y)e^{r(x,y)/\beta}/Z(x)`$ sums to one. Its log ratio to the reference is $r(x,y)/\beta-\log Z(x)$. Substituting this expression back into the objective gives
 
-$$
+```math
 \begin{aligned}
 J(p)
 &=\beta\sum_y p(y)\left(\log\frac{p^*(y)}{q(y)}+\log Z(x)-\log\frac{p(y)}{q(y)}\right)\\
 &=\beta\log Z(x)-\beta D_{\mathrm{KL}}(p\Vert p^*).
 \end{aligned}
-$$
+```
 
-The KL is nonnegative and vanishes at $p=p^*$, which proves that $p^*$ maximizes the objective. Rearranging the same relationship gives $r(x,y)=\beta\log[p^*(y)/q(y)]+\beta\log Z(x)$. The final term depends on $x$ and is the same for every response to that prompt.
+The KL is nonnegative and vanishes at $`p=p^*`$, which proves that $`p^*`$ maximizes the objective. Rearranging the same relationship gives $`r(x,y)=\beta\log[p^*(y)/q(y)]+\beta\log Z(x)`$. The final term depends on $x$ and is the same for every response to that prompt.
 
 For a preference pair, let $y_w$ be the response the reviewer chose and $y_l$ be the response they rejected. The Bradley–Terry model assigns probability $\sigma(r(x,y_w)-r(x,y_l))$ to that outcome, where $\sigma(z)=1/(1+e^{-z})$. Since the two responses share a prompt, the $\beta\log Z(x)$ term cancels in the reward difference. Replace the unknown optimal policy by the model $\pi_\theta$ and fit by minimizing the negative log-probability of the observed preferences. Define the margin
 
-$$
+```math
 \Delta_\theta=\beta\left[
  \log\frac{\pi_\theta(y_w\mid x)}{\pi_{\mathrm{ref}}(y_w\mid x)}
 -\log\frac{\pi_\theta(y_l\mid x)}{\pi_{\mathrm{ref}}(y_l\mid x)}
 \right].
-$$
+```
 
 Then the direct preference optimization loss is $\mathcal L_{\mathrm{DPO}}=\mathbb E[-\log\sigma(\Delta_\theta)]$. This is the loss of Rafailov et al. (2023). The derivation assumes the compared responses have positive reference and policy probabilities so the log ratios are finite. The loss is based on a model of comparisons, which is an assumption about the feedback rather than a guarantee that a finite data set identifies the right policy.
 
@@ -41,18 +41,18 @@ Then the direct preference optimization loss is $\mathcal L_{\mathrm{DPO}}=\math
 
 For one preference pair, write its loss as $\log(1+e^{-\Delta_\theta})$. Its derivative with respect to the margin is $-e^{-\Delta_\theta}/(1+e^{-\Delta_\theta})=-\sigma(-\Delta_\theta)$. The frozen reference has no parameter derivative, so the average gradient is
 
-$$
+```math
 \nabla_\theta\mathcal L_{\mathrm{DPO}}
 =-\beta\,\mathbb E\left[\sigma(-\Delta_\theta)
 \left(\nabla_\theta\log\pi_\theta(y_w\mid x)-
       \nabla_\theta\log\pi_\theta(y_l\mid x)\right)\right].
-$$
+```
 
 The factor $\sigma(-\Delta_\theta)$ is the modeled probability of the opposite preference. It becomes small for pairs the model already ranks with a large positive margin. The gradient pushes the chosen and rejected log probabilities in opposite directions if they are treated as independent variables. In a neural network they share parameters and the probabilities must sum to one, so only the change in the margin is directly rewarded.
 
 ### Practical details
 
-**Sequence log-probabilities.** $\log\pi(y\mid x)=\sum_t\log\pi(y_t\mid x,y_{<t})$ summed over response tokens only, including the end-of-sequence token; prompt tokens must not enter. Summing makes long responses' log-probabilities large in magnitude; DPO's implicit reward is a sum over tokens, which creates a length bias (longer chosen responses are easier to separate). Averaging per token (as SimPO does) removes the bias but changes the objective. Logs of tiny sequence probabilities are stable to compute as sums of log-softmax values; compute the margin in float32. Tokens shared by the chosen and rejected responses (for example a common prefix) contribute equally to both log-ratios and cancel in the margin, a useful unit test. Truncating one response of a pair but not the other, or applying different chat templates or end-token conventions to them, biases the margin.
+**Sequence log-probabilities.** $\log\pi(y\mid x)=\sum_t\log\pi(y_t\mid x,y_{< t})$ summed over response tokens only, including the end-of-sequence token; prompt tokens must not enter. Summing makes long responses' log-probabilities large in magnitude; DPO's implicit reward is a sum over tokens, which creates a length bias (longer chosen responses are easier to separate). Averaging per token (as SimPO does) removes the bias but changes the objective. Logs of tiny sequence probabilities are stable to compute as sums of log-softmax values; compute the margin in float32. Tokens shared by the chosen and rejected responses (for example a common prefix) contribute equally to both log-ratios and cancel in the margin, a useful unit test. Truncating one response of a pair but not the other, or applying different chat templates or end-token conventions to them, biases the margin.
 
 **Reference log-probabilities** can be precomputed once per pair, since the reference is frozen, which halves the forward passes during training. This is invalid if the data, template, or truncation change, or if the reference must be quantized differently later. With LoRA, the reference is the base model with adapters disabled, so no second copy is needed.
 
@@ -91,9 +91,9 @@ For tasks with checkable answers, mathematics with a known final answer, code wi
 
 An outcome reward scores only the final answer; a process reward scores each intermediate step. Lightman et al. (2023) collected human step-level labels on mathematical solutions and found a process reward model (PRM) more effective than an outcome reward model (ORM) at selecting correct solutions among many samples. Process supervision gives denser credit assignment and penalizes lucky answers reached by wrong reasoning. It is expensive: human step labels are costly, and automatic step labels are estimated by Monte Carlo, completing each prefix many times and scoring it by the fraction of completions that reach the right answer (Wang et al., 2024), which costs many rollouts per step. Learned PRMs can also be exploited. Outcome verifiers are sometimes stronger precisely because they are simpler: a final-answer check cannot be gamed by writing steps that look correct to a learned grader. Large-scale reasoning RL has mostly relied on outcome rewards.
 
-### Selection at inference: best-of-$n$, self-consistency, and search
+### Selection at inference: best-of-$`n`$, self-consistency, and search
 
-Given a model that sometimes solves a problem, sampling $n$ solutions and selecting one improves accuracy. **Best-of-$n$** with a verifier or reward model picks the highest-scoring sample; with a perfect verifier, accuracy becomes pass@$n$ (Chapter 11), the probability that at least one of $n$ samples is correct. **Self-consistency** (majority voting; Wang et al., 2023) samples several reasoning chains and returns the most common final answer, with no verifier. It works because errors tend to scatter across different wrong answers while correct reasoning converges on the same answer; it fails when the model is systematically wrong or when answers are not easily compared. **Search** uses a PRM or value estimate to guide step-by-step expansion (beam search over steps, MCTS), spending compute where it is most useful.
+Given a model that sometimes solves a problem, sampling $n$ solutions and selecting one improves accuracy. **Best-of-$`n`$** with a verifier or reward model picks the highest-scoring sample; with a perfect verifier, accuracy becomes pass@$`n`$ (Chapter 11), the probability that at least one of $n$ samples is correct. **Self-consistency** (majority voting; Wang et al., 2023) samples several reasoning chains and returns the most common final answer, with no verifier. It works because errors tend to scatter across different wrong answers while correct reasoning converges on the same answer; it fails when the model is systematically wrong or when answers are not easily compared. **Search** uses a PRM or value estimate to guide step-by-step expansion (beam search over steps, MCTS), spending compute where it is most useful.
 
 ### Rejection sampling and expert iteration
 
@@ -103,15 +103,15 @@ Sample $k$ solutions per training problem, keep those that pass the verifier, an
 
 Group relative policy optimization (Shao et al., 2024) is PPO without a learned critic. For each prompt $x$, sample a group of $G$ responses $y_1,\ldots,y_G$ from the current policy, score them with rewards $R_1,\ldots,R_G$, and give every token of response $i$ the same advantage, the reward standardized within the group:
 
-$$
+```math
 \hat A_i=\frac{R_i-\mathrm{mean}(R_{1:G})}{\mathrm{std}(R_{1:G})+\epsilon}.
-$$
+```
 
 Then maximize a PPO-style clipped objective with these advantages, usually with a KL penalty to a reference model added directly to the loss (with the $k_3$ estimator) rather than folded into the reward:
 
-$$
-\mathcal{J}(\theta)=\mathbb{E}\Big[\frac1G\sum_i\frac{1}{|y_i|}\sum_t\min\big(\rho_{i,t}\hat A_i,\ \mathrm{clip}(\rho_{i,t},1\pm\epsilon)\hat A_i\big)-\beta D_{\mathrm{KL}}(\pi_\theta\Vert\pi_{\text{ref}})\Big],\qquad\rho_{i,t}=\frac{\pi_\theta(y_{i,t}\mid x,y_{i,<t})}{\pi_{\text{old}}(y_{i,t}\mid x,y_{i,<t})}.
-$$
+```math
+\mathcal{J}(\theta)=\mathbb{E}\Big[\frac1G\sum_i\frac{1}{|y_i|}\sum_t\min\big(\rho_{i,t}\hat A_i,\ \mathrm{clip}(\rho_{i,t},1\pm\epsilon)\hat A_i\big)-\beta D_{\mathrm{KL}}(\pi_\theta\Vert\pi_{\text{ref}})\Big],\qquad\rho_{i,t}=\frac{\pi_\theta(y_{i,t}\mid x,y_{i,< t})}{\pi_{\text{old}}(y_{i,t}\mid x,y_{i,< t})}.
+```
 
 **Why the group baseline works.** The mean reward of other samples for the same prompt is a Monte Carlo estimate of $V(x)$, the expected reward of the policy on that prompt. Subtracting it is the baseline of the policy-gradient theorem (Chapter 29): it removes prompt difficulty, which otherwise dominates reward variance (easy prompts give high rewards to every response). Same-prompt grouping is essential, since baselines from other prompts would not remove this. For iid groups of the same fixed size, including a response's own reward in the mean preserves the expected unnormalized gradient direction but changes its scale: the leave-one-out baseline $\frac{1}{G-1}\sum_{j\neq i}R_j$ (RLOO; Ahmadian et al., 2024), which is independent of sample $i$ and therefore exactly unbiased, gives advantages equal to $\frac{G}{G-1}$ times the mean-subtracted ones, so the two differ only by a constant scale. Bias enters through the division by the group standard deviation, which depends on every sample. GRPO avoids a learned critic, not value information: it obtains the baseline by Monte Carlo instead, at the cost of $G$ samples per prompt, which play the role of a critic's estimate with variance shrinking as $1/G$.
 
@@ -131,7 +131,7 @@ For the probability of getting a mixed group before sampling, use $p$ for the po
 
 **Length emergence.** DeepSeek-R1-Zero (DeepSeek-AI, 2025), trained with outcome-reward RL from a base model, spontaneously produced longer chains of thought with self-verification and backtracking as training progressed. Longer reasoning can help because a 10,000-token trajectory performs far more serial computation than a short answer: each generated token is another forward pass through the network conditioned on everything before it. But length can also become a reward hack (longer outputs explore more candidate answers or simply cost more), so the conditional value of length should be measured: accuracy as a function of length for fixed problems, not only average length.
 
-**RL as distribution sharpening.** Much of the gain from RL on verifiable rewards can be explained as sharpening: shifting probability toward solutions the base model could already produce with lower probability, raising pass@1 toward the base model's pass@$k$. Some studies find that at large $k$, base models' pass@$k$ matches or exceeds RL-trained models', suggesting limited expansion of capability; others report new behaviours emerging with long training. Pure RL can discover behaviours absent from demonstrations, as R1-Zero did with self-reflection, but whether RL extends the support of solvable problems, rather than reweighting it, is an open empirical question.
+**RL as distribution sharpening.** Much of the gain from RL on verifiable rewards can be explained as sharpening: shifting probability toward solutions the base model could already produce with lower probability, raising pass@1 toward the base model's pass@$`k`$. Some studies find that at large $k$, base models' pass@$`k`$ matches or exceeds RL-trained models', suggesting limited expansion of capability; others report new behaviours emerging with long training. Pure RL can discover behaviours absent from demonstrations, as R1-Zero did with self-reflection, but whether RL extends the support of solvable problems, rather than reweighting it, is an open empirical question.
 
 **Distillation versus direct RL for small models.** Fine-tuning a small model on reasoning traces of a large RL-trained model often outperforms running RL on the small model directly, because the small model cannot discover the strategies itself within a reasonable budget; teacher reasoning quality matters.
 
@@ -145,7 +145,7 @@ Accuracy can be improved by spending more compute at inference: longer reasoning
 
 ### Quality versus divergence
 
-Plot evaluation metrics against the KL divergence from the reference model during training, or against best-of-$n$'s $n$: true quality rises then falls once the policy overoptimizes the proxy reward (Chapter 35). The proxy reward is not an evaluation. Independent evaluation sources, such as a different reward model, human raters, verifiable benchmarks, and LLM judges validated against humans, must be used to choose checkpoints, and training should stop when independent evaluation peaks.
+Plot evaluation metrics against the KL divergence from the reference model during training, or against best-of-$`n`$'s $n$: true quality rises then falls once the policy overoptimizes the proxy reward (Chapter 35). The proxy reward is not an evaluation. Independent evaluation sources, such as a different reward model, human raters, verifiable benchmarks, and LLM judges validated against humans, must be used to choose checkpoints, and training should stop when independent evaluation peaks.
 
 ### Human and model judges
 
@@ -175,15 +175,15 @@ A post-training cluster runs several workloads with different profiles. SFT and 
 
 ### Complete the variational argument behind DPO
 
-At one prompt, let the reference distribution be $q(y)$ and maximize $J(p)=\mathbb{E}_p[r(y)]-\beta\mathrm{KL}(p\Vert q)$ with $\beta>0$. Assume the normalizer $Z=\sum_yq(y)e^{r(y)/\beta}$ is finite and restrict attention to reference-supported outputs. Define $p^\ast(y)=q(y)e^{r(y)/\beta}/Z$. Substituting into the KL gives
+At one prompt, let the reference distribution be $q(y)$ and maximize $`J(p)=\mathbb{E}_p[r(y)]-\beta\mathrm{KL}(p\Vert q)`$ with $\beta>0$. Assume the normalizer $Z=\sum_yq(y)e^{r(y)/\beta}$ is finite and restrict attention to reference-supported outputs. Define $p^\ast(y)=q(y)e^{r(y)/\beta}/Z$. Substituting into the KL gives
 
-$$
+```math
 \begin{aligned}
 \beta\mathrm{KL}(p\Vert p^\ast)
 &=\beta\mathrm{KL}(p\Vert q)-\mathbb{E}_p[r]+\beta\log Z,\\
 J(p)&=\beta\log Z-\beta\mathrm{KL}(p\Vert p^\ast).
 \end{aligned}
-$$
+```
 
 The optimum is therefore $p^\ast$. Rearranging yields $r(y)=\beta\log(p^\ast(y)/q(y))+\beta\log Z$. The prompt-dependent normalizer cancels between a preferred and rejected response, producing the DPO logistic margin. This derivation relates a population preference model to a KL-regularized optimum; it does not prove that minimizing a separable finite pair dataset constrains every output's KL. Reference support matters: an output assigned exactly zero probability by $q$ cannot receive positive mass at finite forward KL.
 
@@ -193,9 +193,9 @@ Finite deterministic pairs can keep improving their empirical logistic likelihoo
 
 For margin $\Delta=\beta[(\log p_w-\log q_w)-(\log p_l-\log q_l)]$, the gradient is $-\beta\sigma(-\Delta)(g_w-g_l)$, where $g_w=\nabla\log p_w$ and $g_l=\nabla\log p_l$. Along a small gradient-descent step, the preferred log-probability changes to first order by a quantity proportional to
 
-$$
+```math
 g_w^\top(g_w-g_l)=\Vert g_w\Vert ^2-g_w^\top g_l.
-$$
+```
 
 This can be negative when the gradients are strongly aligned and the rejected gradient has a larger projection on $g_w$. The margin can improve while the preferred likelihood falls. The two log-probabilities are not independent trainable coordinates. Shared tokens, normalization, and shared network parameters couple them. This is the precise limitation of the shorthand that DPO "raises chosen probability and lowers rejected probability". A chosen-response likelihood term can counteract some undesired movement, but its weight changes the optimization problem.
 
@@ -203,10 +203,10 @@ This can be negative when the gradients are strongly aligned and the rejected gr
 
 Let $G$ independent responses to one prompt have rewards $R_i$ and scores $g_i=\nabla\log\pi(Y_i\mid x)$. Use $\bar R=G^{-1}\sum_jR_j$ as a baseline and ignore standard-deviation normalization for the moment. Since the baseline includes each response's own reward,
 
-$$
+```math
 \mathbb{E}[g_i(R_i-\bar R)]
 =\left(1-\frac1G\right)\mathbb{E}[g_iR_i].
-$$
+```
 
 The other rewards are independent of $g_i$, whose mean is zero. A leave-one-out baseline $\bar R_{-i}$ removes the self-dependence and preserves the unscaled score expectation. A constant factor shared by every prompt can be absorbed into an update scale, but changing group size across prompts changes their relative weighting unless corrected. Dividing by a random within-group standard deviation introduces additional reward-dependent weighting and cannot generally be justified as a constant learning-rate change.
 
@@ -252,23 +252,23 @@ preference_depth_checks()
 
 ## Mechanisms in depth: optima, selection, process rewards, and evaluation statistics
 
-This section derives the quantitative behaviour behind the methods above: where DPO and IPO put their population optimum, what the reference-free and unpaired objectives optimize, when majority voting converges to the wrong answer, how an imperfect verifier caps best-of-$n$, why process rewards should be potential differences, how group size trades informative prompts against informative samples, how many prompts a win-rate comparison needs, and how much KV-cache memory a rollout group occupies. The code at the end of the section reproduces every number.
+This section derives the quantitative behaviour behind the methods above: where DPO and IPO put their population optimum, what the reference-free and unpaired objectives optimize, when majority voting converges to the wrong answer, how an imperfect verifier caps best-of-$`n`$, why process rewards should be potential differences, how group size trades informative prompts against informative samples, how many prompts a win-rate comparison needs, and how much KV-cache memory a rollout group occupies. The code at the end of the section reproduces every number.
 
 ### Where DPO and IPO put their optimum
 
 Fix one prompt and two responses, and let $h=\log\frac{\pi_\theta(y_1)}{\pi_{\text{ref}}(y_1)}-\log\frac{\pi_\theta(y_2)}{\pi_{\text{ref}}(y_2)}$ be the policy's log-ratio margin. If annotators prefer $y_1$ with probability $p$, the expected DPO loss is $-p\log\sigma(\beta h)-(1-p)\log\sigma(-\beta h)$, a logistic loss in $\beta h$ whose derivative vanishes at
 
-$$
+```math
 \beta h^\star=\log\frac{p}{1-p}.
-$$
+```
 
 The optimum margin is the logit of the preference probability divided by $\beta$, so DPO learns calibrated preference strength through $h$, and for $p\to1$ the optimum moves to infinity. With $\beta=0.1$, the laboratory finds optimal margins of 4.05, 21.97, and 45.95 for $p=0.6$, $0.9$, and $0.99$; for $p=1$ there is no finite analytic optimum, and a numerical optimizer can stop only because its search is bounded or its floating-point logistic loss has saturated. Deterministic preferences in a finite dataset make every observed pair look like $p=1$, which is the overfitting problem of Azar et al. (2023): the implicit regularization by $\beta$ disappears exactly where the data are cleanest.
 
 IPO replaces the logistic loss with a squared loss toward a fixed target. With pairs presented in both orders, its expected loss is $p\big(h-\frac{1}{2\tau}\big)^2+(1-p)\big(-h-\frac{1}{2\tau}\big)^2$, minimized at
 
-$$
+```math
 h^\star=\frac{2p-1}{2\tau},
-$$
+```
 
 which is bounded by $1/(2\tau)$ even for $p=1$ (the laboratory gives 1.0, 4.0, 4.9, and 5.0 for $\tau=0.1$ and $p=0.6$, $0.9$, $0.99$, and $1$). IPO's margin is linear in $p$ rather than logistic, so it does not represent preference strength as a probability; it trades logistic preference calibration for a finite optimum of this observed pair's margin. A bound on finitely many margins is not a bound on the full policy KL: probability can still move to responses absent from the comparison data.
 
@@ -278,17 +278,17 @@ The implicit reward $\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\text{ref}}(y\mid 
 
 SimPO (Meng et al., 2024) uses the length-normalized log-likelihood as the reward and requires a margin $\gamma$:
 
-$$
+```math
 \mathcal{L}_{\text{SimPO}}=-\log\sigma\Big(\frac{\beta}{\vert y_w\vert}\log\pi_\theta(y_w\mid x)-\frac{\beta}{\vert y_l\vert}\log\pi_\theta(y_l\mid x)-\gamma\Big).
-$$
+```
 
 Dividing by length removes the direct sum-over-tokens factor, but does not eliminate length preferences or make the score the sequence sampling probability. Ordinary autoregressive generation uses a product of conditional token probabilities; its length-normalized geometric mean is a different ranking criterion. Without a reference, nothing ties the absolute likelihood of the chosen response to its starting value.
 
-ORPO (Hong et al., 2024) adds an odds-ratio term to the SFT loss. With the length-normalized likelihood $P_\theta(y\mid x)=\exp\big(\frac{1}{\vert y\vert}\sum_t\log\pi_\theta(y_t\mid x,y_{<t})\big)$ and odds $P/(1-P)$,
+ORPO (Hong et al., 2024) adds an odds-ratio term to the SFT loss. With the length-normalized likelihood $P_\theta(y\mid x)=\exp\big(\frac{1}{\vert y\vert}\sum_t\log\pi_\theta(y_t\mid x,y_{< t})\big)$ and odds $P/(1-P)$,
 
-$$
+```math
 \mathcal{L}_{\text{ORPO}}=\mathcal{L}_{\text{SFT}}(y_w)-\lambda\log\sigma\Big(\log\frac{\mathrm{odds}_\theta(y_w\mid x)}{\mathrm{odds}_\theta(y_l\mid x)}\Big).
-$$
+```
 
 The SFT term is the anchor that the reference provides in DPO; ORPO is therefore not "DPO without a reference" but a single-stage replacement for SFT followed by preference optimization.
 
@@ -298,15 +298,15 @@ KTO (Ethayarajh et al., 2024) needs only a label saying whether a single respons
 
 Majority voting over $k$ samples returns the most frequent final answer. By the law of large numbers, the answer frequencies converge to their probabilities, so as $k\to\infty$ majority voting returns the answer with the highest probability under the model, the mode of the answer distribution, which is the correct answer only if the correct answer is more likely than every individual wrong answer. The condition is a plurality condition, weaker than $p>1/2$ but not implied by a high single-sample accuracy. In the laboratory, with correct-answer probability 0.4 and the remaining mass spread over six wrong answers of 0.1 each, accuracy rises from 0.40 with one sample to 0.60 with 5, 0.95 with 25, and 1.00 with 101. With the same 0.4 but a single wrong answer of probability 0.5, accuracy falls with more samples: 0.40, 0.39, 0.30, and 0.14. Majority voting amplifies whatever the model's most likely answer is, which is why it helps on problems where errors scatter (arithmetic slips) and hurts on problems with a common misconception.
 
-### Best-of-$n$ with an imperfect verifier
+### Best-of-$`n`$ with an imperfect verifier
 
 Let a sample be correct with probability $p$, and let the verifier accept correct samples with probability $a$ and wrong ones with probability $b$. Returning a uniformly random accepted sample, or a random sample when none is accepted, gives, with $q=pa+(1-p)b$ the acceptance probability of one sample,
 
-$$
+```math
 \mathrm{acc}(n)=\big(1-(1-q)^n\big)\frac{pa}{q}+(1-q)^n\frac{p(1-a)}{1-q},
-$$
+```
 
-because an accepted sample is correct with probability $pa/q$ and a rejected one with probability $p(1-a)/(1-q)$. As $n$ grows, accuracy approaches the precision of the verifier, $pa/(pa+(1-p)b)$, not 1. With $p=0.3$, $a=0.9$, and $b=0.2$, accuracy is 0.30 at $n=1$, 0.585 at $n=4$, and 0.659 at $n=16$ and beyond, matching simulation to within 0.005. Two practical conclusions follow. Increasing $n$ beyond the point where some sample is almost always accepted buys nothing; only a better verifier does. And reporting pass@$n$, which assumes a perfect verifier, overstates what a system with a learned reward model or LLM judge will achieve with the same samples.
+because an accepted sample is correct with probability $pa/q$ and a rejected one with probability $p(1-a)/(1-q)$. As $n$ grows, accuracy approaches the precision of the verifier, $pa/(pa+(1-p)b)$, not 1. With $p=0.3$, $a=0.9$, and $b=0.2$, accuracy is 0.30 at $n=1$, 0.585 at $n=4$, and 0.659 at $n=16$ and beyond, matching simulation to within 0.005. Two practical conclusions follow. Increasing $n$ beyond the point where some sample is almost always accepted buys nothing; only a better verifier does. And reporting pass@$`n`$, which assumes a perfect verifier, overstates what a system with a learned reward model or LLM judge will achieve with the same samples.
 
 ### Process rewards: Monte Carlo labels and potential-based shaping
 
@@ -420,19 +420,19 @@ The section "A sequence preference is a direction in parameter space" showed to 
 
 **The squeezing effect of a negative gradient.** Consider one softmax output with logits $z$ and probabilities $p$, and a gradient step that lowers $\log p_l$ for a rejected token $l$: $\Delta z=-\eta\nabla_z\log p_l=-\eta(e_l-p)$. Every other logit rises by $\eta p_k$, so tokens that are already likely rise the most. The change in log-probability of a token $k\ne l$ is
 
-$$
+```math
 \Delta\log p_k=\Delta z_k-\sum_jp_j\Delta z_j=\eta\Big(p_k-\sum_jp_j^2+p_l\Big),
-$$
+```
 
 so a token gains probability only if $p_k>\sum_jp_j^2-p_l$, that is, only if it is more likely than the distribution's collision probability (minus the small $p_l$). The mass removed from $l$, and more, flows to the few most likely tokens; most other tokens *lose* mass. Ren and Sutherland (2024) call this the squeezing effect and show that it is strongest when the pushed-down token is already unlikely, which is the typical situation for an off-policy rejected response: the negative gradient sharpens the distribution toward its mode. In the laboratory, five gradient steps that push down a token of probability 0.0054 in a 20-token softmax raise the top token from 0.193 to 0.324, and 17 of the 19 other tokens lose probability (the first-order rule predicts 16 at the first step; the threshold rises as the top token grows).
 
 **Likelihood displacement.** Razin et al. (2024) analyse the full DPO gradient in an unconstrained-features model, in which the hidden representations are treated as free parameters. For single-token responses with output embeddings $W_y$ and a trainable hidden vector $h$, the DPO margin depends on $h$ only through $(W_{y^+}-W_{y^-})^\top h$ (the log-partition function cancels), so every step moves $h$ along $W_{y^+}-W_{y^-}$, and
 
-$$
+```math
 \Delta\log\pi(y^+)\propto\big\langle W_{y^+}-\mathbb E_{\pi}[W_y],\ W_{y^+}-W_{y^-}\big\rangle.
-$$
+```
 
-The preferred response gains likelihood only if its embedding, centred by the model's mean embedding, has a positive projection on the difference between preferred and rejected embeddings. When the two embeddings are similar, the difference is small and dominated by directions that may favour other tokens, and the preferred likelihood falls while the margin still grows. For multi-token responses the authors define the **centred hidden embedding similarity** $\mathrm{CHES}(y^+,y^-)=\langle\sum_kh^+_k,\sum_kh^-_k\rangle-\Vert\sum_kh^+_k\Vert^2$, built from the hidden states that precede each token, and show that pairs with high CHES drive displacement. Filtering such pairs mitigated a striking failure in their experiments: training on refusal-versus-refusal pairs reduced Llama-3-8B-Instruct's refusal rate on harmful prompts from 74.4 to 33.4 percent, because mass displaced from the preferred refusal moved to harmful responses. The laboratory runs 30 DPO steps on 400 single-token pairs in this model: the single-token score $\langle W_{y^+}-\mathbb E W,\ W_{y^-}-W_{y^+}\rangle$ correlates at $-0.887$ with the change in the preferred log-probability, which fell in none of the lowest-quartile pairs and in all of the highest-quartile pairs. Remedies follow from the mechanism: curate pairs whose responses differ substantially, add a likelihood term on preferred responses (DPO-Positive, RPO), or sample pairs on-policy, where the rejected response is not already improbable.
+The preferred response gains likelihood only if its embedding, centred by the model's mean embedding, has a positive projection on the difference between preferred and rejected embeddings. When the two embeddings are similar, the difference is small and dominated by directions that may favour other tokens, and the preferred likelihood falls while the margin still grows. For multi-token responses the authors define the **centred hidden embedding similarity** $`\mathrm{CHES}(y^+,y^-)=\langle\sum_kh^+_k,\sum_kh^-_k\rangle-\Vert\sum_kh^+_k\Vert^2`$, built from the hidden states that precede each token, and show that pairs with high CHES drive displacement. Filtering such pairs mitigated a striking failure in their experiments: training on refusal-versus-refusal pairs reduced Llama-3-8B-Instruct's refusal rate on harmful prompts from 74.4 to 33.4 percent, because mass displaced from the preferred refusal moved to harmful responses. The laboratory runs 30 DPO steps on 400 single-token pairs in this model: the single-token score $\langle W_{y^+}-\mathbb E W,\ W_{y^-}-W_{y^+}\rangle$ correlates at $-0.887$ with the change in the preferred log-probability, which fell in none of the lowest-quartile pairs and in all of the highest-quartile pairs. Remedies follow from the mechanism: curate pairs whose responses differ substantially, add a likelihood term on preferred responses (DPO-Positive, RPO), or sample pairs on-policy, where the rejected response is not already improbable.
 
 ## Online and offline preference optimisation: the coverage argument
 
@@ -454,7 +454,7 @@ The laboratory has three responses in a 0.8-probability cycle and a fourth that 
 
 The GRPO objective written earlier in this chapter was revised several times in 2025. Chapter 152 derives the sequence-level ratio of GSPO, the rollout–training mismatch with its truncated importance-sampling correction, and the entropy dynamics of policy-gradient training, and reproduces the sharpening experiment; this section adds the revisions that concern the clipped objective itself.
 
-**Clip-higher (DAPO).** In PPO's clipped objective with a positive advantage, the gradient of a token vanishes once its ratio exceeds $1+\epsilon$. Within one round of updates, a token sampled with probability $p_{\mathrm{old}}$ can therefore reach at most about $(1+\epsilon)p_{\mathrm{old}}$, an absolute gain of $\epsilon p_{\mathrm{old}}$, which is negligible for a rare token. Exploratory tokens, which are rare by definition, can barely grow, while already likely tokens grow by much more in absolute terms; entropy falls. DAPO (Yu et al., 2025) decouples the bounds and raises the upper one ($\epsilon_{\mathrm{low}}=0.2$, $\epsilon_{\mathrm{high}}=0.28$ in the paper), which leaves the protection against collapsing probabilities unchanged and lets rare tokens grow faster. In the laboratory, one round of updates raises a rewarded token from 0.02 to 0.0243 with $\epsilon_{\mathrm{high}}=0.2$ and to 0.0258 with 0.28, against 0.9979 without clipping; a token starting at 0.5 reaches 0.6006 and 0.6419. DAPO's other changes are dynamic sampling (resample prompts whose groups are all correct or all wrong, which carry no gradient, as derived earlier), token-level averaging of the loss over all tokens in the batch (so long responses are not down-weighted per token), and a soft penalty for responses that approach the length limit.
+**Clip-higher (DAPO).** For a positive-advantage sample, its own PPO objective becomes flat when its ratio exceeds $1+\epsilon$. That point corresponds to an absolute increase of $\epsilon p_{\mathrm{old}}$, smaller for rare tokens. Other samples can still push its probability higher. Suppose the old probability of action A was 0.1 and the new one is 0.13. Its positive term is flat with upper ratio 1.2. The other action has moved from 0.9 to 0.87, a ratio of about 0.967. With a negative advantage it still supplies a gradient that lowers its own probability and therefore raises A's. Clipping changes the incentive from each sample. It does not impose a probability limit on the updated policy. DAPO (Yu et al., 2025) decouples the bounds and raises the upper one ($\epsilon_{\mathrm{low}}=0.2$, $\epsilon_{\mathrm{high}}=0.28$ in the paper), which leaves the protection against collapsing probabilities unchanged and lets rare tokens grow faster. In the laboratory, one round of updates raises a rewarded token from 0.02 to 0.0243 with $\epsilon_{\mathrm{high}}=0.2$ and to 0.0258 with 0.28, against 0.9979 without clipping; a token starting at 0.5 reaches 0.6006 and 0.6419. DAPO's other changes are dynamic sampling (resample prompts whose groups are all correct or all wrong, which carry no gradient, as derived earlier), token-level averaging of the loss over all tokens in the batch (so long responses are not down-weighted per token), and a soft penalty for responses that approach the length limit.
 
 **Dr. GRPO.** Liu et al. (2025) remove the per-response division by length and the division by the group standard deviation, whose biases this chapter derived (the length term favours long wrong answers; the standard deviation reweights prompts by their difficulty); they report similar accuracy with shorter incorrect responses.
 
@@ -472,9 +472,9 @@ The GRPO objective written earlier in this chapter was revised several times in 
 
 **The repeated-sampling law, derived.** Brown et al. (2024) observed that coverage, the fraction of problems solved by at least one of $k$ samples, grows smoothly over four orders of magnitude of $k$ and fitted it with an exponentiated power law. A simple model explains power-law behaviour. Let each problem have a per-sample success probability $p$ drawn from a distribution over problems, with independent samples. Coverage is $c(k)=1-\mathbb E[(1-p)^k]$. If the density of $p$ near zero behaves like $p^{a-1}$, the failure probability $\mathbb E[(1-p)^k]$ is dominated by hard problems, and for a $\mathrm{Beta}(a,b)$ distribution it is exactly
 
-$$
+```math
 1-c(k)=\frac{B(a,b+k)}{B(a,b)}=\frac{\Gamma(a+b)\thinspace\Gamma(b+k)}{\Gamma(b)\thinspace\Gamma(a+b+k)}\sim\frac{\Gamma(a+b)}{\Gamma(b)}\thinspace k^{-a},
-$$
+```
 
 a power law in $k$ whose exponent is the shape of the difficulty distribution near zero. Problems with $p=0$ exactly (unsolvable by this model) add a floor that no amount of sampling removes, which bends the curve. In the laboratory, 2,000 problems with $\mathrm{Beta}(0.4,2)$ difficulties and 1,024 samples each give a log–log slope of the failure rate of $-0.368$ between $k=4$ and 64 (the asymptotic theory says $-0.4$); extrapolating that fit to $k=1{,}024$ predicts a pass rate of 0.918, against 0.917 measured with the unbiased estimator and 0.922 from the Beta formula. Coverage is not accuracy: without a perfect verifier, selection from the samples plateaus (the imperfect-verifier section above), which Brown et al. also observed for majority voting and reward models beyond about a hundred samples.
 
@@ -651,10 +651,18 @@ import math, torch, torch.nn.functional as F
 torch.manual_seed(0)
 
 # DPO loss from sequence log-probabilities; shared prefix tokens cancel in the margin.
-def seq_logp(token_logps, mask): return (token_logps * mask).sum(-1)
+def seq_logp(token_logps, mask):
+    return torch.where(mask.bool(), token_logps, 0).sum(-1)
 def dpo_loss(pc, pr, rc, rr, beta=0.1):
     margin = beta * ((pc - rc) - (pr - rr))
     return -F.logsigmoid(margin).mean(), margin
+padded_logp = torch.tensor([[-2., -torch.inf], [-torch.inf, -torch.inf]], requires_grad=True)
+target_mask = torch.tensor([[True, False], [False, False]])
+summed = seq_logp(padded_logp, target_mask)
+torch.testing.assert_close(summed, torch.tensor([-2., 0.]))
+summed.sum().backward()
+torch.testing.assert_close(padded_logp.grad, target_mask.float())
+
 tok_c = torch.tensor([[-0.5, -0.7, -1.0, -0.2]]); tok_r = torch.tensor([[-0.5, -0.7, -2.0, -0.9]])
 ref_c = torch.tensor([[-0.6, -0.8, -1.2, -0.3]]); ref_r = torch.tensor([[-0.6, -0.8, -1.5, -0.5]])
 m = torch.ones(1, 4)
@@ -662,6 +670,14 @@ loss, margin = dpo_loss(seq_logp(tok_c, m), seq_logp(tok_r, m), seq_logp(ref_c, 
 loss2, margin2 = dpo_loss(seq_logp(tok_c[:, 2:], m[:, 2:]), seq_logp(tok_r[:, 2:], m[:, 2:]),
                           seq_logp(ref_c[:, 2:], m[:, 2:]), seq_logp(ref_r[:, 2:], m[:, 2:]))
 print("margin with shared prefix", margin.item(), " without it", margin2.item())
+torch.testing.assert_close(margin, margin2)
+start_loss, start_margin = dpo_loss(seq_logp(ref_c, m), seq_logp(ref_r, m),
+                                   seq_logp(ref_c, m), seq_logp(ref_r, m))
+torch.testing.assert_close(start_margin, torch.zeros_like(start_margin))
+torch.testing.assert_close(start_loss, torch.tensor(math.log(2)))
+extreme_loss = -F.logsigmoid(torch.tensor([-1000., 1000.]))
+torch.testing.assert_close(extreme_loss, torch.tensor([1000., 0.]))
+
 
 # Swapping the pair flips its margin. Identical responses give zero gradient.
 swapped_loss, swapped_margin = dpo_loss(
@@ -697,6 +713,9 @@ print(f"chosen logp {ref_logp[0]:.2f} -> {lp[0]:.2f}; rejected {ref_logp[1]:.2f}
 
 # GRPO advantages for binary rewards; zero-variance groups give no signal.
 def grpo_adv(R, eps=1e-6): return (R - R.mean()) / (R.std(unbiased=False) + eps)
+for rewards in (torch.zeros(4), torch.ones(4), torch.tensor([0.75])):
+    assert torch.count_nonzero(grpo_adv(rewards)) == 0
+assert math.isclose(1 - 0.2 ** 4 - 0.8 ** 4, 0.5888)
 for k in [1, 4, 8, 16]:
     R = torch.zeros(16); R[:k] = 1
     a = grpo_adv(R)
@@ -721,6 +740,14 @@ print("single sample 0.40 ->", {n: round(accuracy(0.4, n), 3) for n in [1, 5, 15
 # pass@k as a selection ceiling for best-of-n with a perfect verifier.
 print({k: round(1 - (1 - 0.3) ** k, 3) for k in [1, 4, 16, 64]})
 ```
+
+### Check that padding cannot influence a preference
+
+Direct preference optimization, or DPO, compares two scores. For each response, sum the policy's log-probabilities over its response tokens and subtract the reference's sum over those same tokens. Subtract the rejected response's difference from the chosen response's difference. If the differences are $+0.3$ and $-0.2$, their gap is $0.5$. With coefficient $\beta=0.1$, the logistic margin is $0.05$ and the loss is $\log(1+e^{-0.05})$. When the policy equals the reference, both differences vanish and the loss is $\log 2$. With a truly identical response on both sides, the two gradient paths cancel as well. [Rafailov et al., Direct Preference Optimization](https://proceedings.neurips.cc/paper_files/paper/2023/hash/a85b405ed65c6477a4fe8302b5e06ce7-Abstract-Conference.html)
+
+Apply the same tokenization, template and EOS convention to all four sums. Padding may contain $-\infty$ in a log-probability tensor. Multiplying by zero produces a NaN, so choose a zero contribution at ignored positions before summing. The implementation uses zero as the empty sum. The data pipeline should reject an empty response when the task requires a nonempty answer and apply its stated convention if EOS alone counts as a response. Normalizing the loss across the batch is a separate choice from summing each response's log-probabilities.
+
+In group relative policy optimization, or GRPO, suppose independent samples solve a prompt with probability $p=0.2$ and there are four samples. The probability of exactly all successes is $0.2^4$ and the probability of all failures is $0.8^4$. Thus $1-0.2^4-0.8^4=0.5888$ of groups contain both outcomes. This uses the population success probability, not the measured success fraction of the group you already drew. A constant-reward group has zero centered advantages. An explicit reference penalty can still produce a gradient.
 
 ## Interview questions with model answers
 
@@ -748,9 +775,9 @@ These questions follow the conventions of Chapter 1's question section. Direct p
 
 **Q4 (math). "GRPO normalizes advantages by the group's standard deviation and averages the loss over tokens per sequence. What biases does that introduce?"** For a prompt with $G$ sampled responses and rewards $r_i$, GRPO uses $A_i=(r_i-\bar r)/\mathrm{std}(r)$. Dividing by the standard deviation upweights prompts whose rewards vary little: with binary correctness and success rate $p$, the standard deviation is $\sqrt{p(1-p)}$, so a prompt with $p=0.05$ or $p=0.95$ has its advantages magnified by about $2.3$ times relative to $p=0.5$, emphasizing very easy and very hard prompts. Averaging each sequence's token losses over its own length gives each token in a short response more weight than each token in a long one, so for incorrect answers (negative advantage) long responses are penalized less per token, which can encourage longer wrong answers. Liu et al. (2025, "Dr. GRPO") identified both effects and proposed removing the standard-deviation normalization and normalizing by a constant instead of per-sequence length. Other refinements (DAPO) raise the upper clip bound to prevent entropy collapse, filter groups whose rewards are all equal (which give zero advantage, as the short questions above discuss), and use token-level loss averaging across the batch.
 
-**Q5 (stats). "How do you estimate pass@$k$, and what does RL with verifiable rewards do to it?"** With $n$ samples per problem, of which $c$ are correct, the unbiased estimator of pass@$k$ is $1-\binom{n-c}{k}/\binom{n}{k}$, the probability that a random subset of $k$ of the $n$ samples contains at least one correct one (Chen et al., 2021); computing $1-(1-c/n)^k$ instead is biased low (in the laboratory, with true per-sample success $0.1$, $n=20$, and $k=10$, the true pass@10 is $0.651$, the unbiased estimator averages $0.652$, and the plug-in estimate $0.568$). Yue et al. (2025) found that RL with verifiable rewards on math and code raises pass@1 substantially but that, at large $k$ (for example 256), the base model's pass@$k$ often matches or exceeds the RL model's: RL concentrates probability on solutions the base model could already sample, improving reliability more than expanding the set of solvable problems. The interpretation is debated, and longer RL with exploration incentives may change it, but the evaluation lesson is firm: report pass@$k$ curves over a range of $k$, with the unbiased estimator, rather than a single pass@1.
+**Q5 (stats). "How do you estimate pass@$`k`$, and what does RL with verifiable rewards do to it?"** With $n$ samples per problem, of which $c$ are correct, the unbiased estimator of pass@$`k`$ is $1-\binom{n-c}{k}/\binom{n}{k}$, the probability that a random subset of $k$ of the $n$ samples contains at least one correct one (Chen et al., 2021); computing $1-(1-c/n)^k$ instead is biased low (in the laboratory, with true per-sample success $0.1$, $n=20$, and $k=10$, the true pass@10 is $0.651$, the unbiased estimator averages $0.652$, and the plug-in estimate $0.568$). Yue et al. (2025) found that RL with verifiable rewards on math and code raises pass@1 substantially but that, at large $k$ (for example 256), the base model's pass@$`k`$ often matches or exceeds the RL model's: RL concentrates probability on solutions the base model could already sample, improving reliability more than expanding the set of solvable problems. The interpretation is debated, and longer RL with exploration incentives may change it, but the evaluation lesson is firm: report pass@$`k`$ curves over a range of $k$, with the unbiased estimator, rather than a single pass@1.
 
-**Q6 (depth). "How should a fixed inference budget be spent: one long chain of thought, many samples with majority voting, or search with a verifier?"** Snell et al. (2024) studied compute-optimal test-time scaling and found that the best strategy depends on problem difficulty and on the quality of the verifier: for easy problems, sequential revisions of a single answer were efficient; for harder problems, parallel sampling with a process reward model and search did better; and a model with a well-chosen test-time strategy could match a much larger model at equal compute on problems of moderate difficulty, but not on the hardest. Majority voting needs no verifier but saturates when the most common answer is wrong (Chapter 32, Q3); best-of-$n$ with a reward model can exploit the reward model's errors as $n$ grows; and long single chains trained by RL (as in o1- and R1-style models) internalize search and verification. The answer an interviewer wants combines these with cost: tokens per query, latency, and the verifier's own reliability.
+**Q6 (depth). "How should a fixed inference budget be spent: one long chain of thought, many samples with majority voting, or search with a verifier?"** Snell et al. (2024) studied compute-optimal test-time scaling and found that the best strategy depends on problem difficulty and on the quality of the verifier: for easy problems, sequential revisions of a single answer were efficient; for harder problems, parallel sampling with a process reward model and search did better; and a model with a well-chosen test-time strategy could match a much larger model at equal compute on problems of moderate difficulty, but not on the hardest. Majority voting needs no verifier but saturates when the most common answer is wrong (Chapter 32, Q3); best-of-$`n`$ with a reward model can exploit the reward model's errors as $n$ grows; and long single chains trained by RL (as in o1- and R1-style models) internalize search and verification. The answer an interviewer wants combines these with cost: tokens per query, latency, and the verifier's own reliability.
 
 **Q7 (depth). "Distillation or RL to give a small model reasoning ability?"** DeepSeek-R1's report (2025) found that distilling reasoning traces from a large RL-trained model into smaller models by supervised fine-tuning gave better small models than applying the same large-scale RL directly to the small models, at far lower cost. The explanation offered is that the large model discovers reasoning behaviours through RL that a small model would have difficulty discovering by exploration, while imitation transfers them directly. RL on top of the distilled model can then add further gains. The trade-offs are that distillation is bounded by the teacher's quality and inherits its errors and style, requires access to a teacher's outputs (often restricted by terms of use), and can teach the form of reasoning, such as long outputs, without the reliability, so the distilled model must be evaluated on held-out problems, not on the teacher's distribution.
 
@@ -823,7 +850,7 @@ print(f"Q5 true pass@10 {1 - (1 - true_p) ** k:.4f}; unbiased estimator mean {np
 
 **Exercise 36.5.** For a softmax with probabilities $p$ and a gradient step $\Delta z=-\eta(e_l-p)$ that lowers $\log p_l$, derive $\Delta\log p_k$ for $k\ne l$ to first order and identify which tokens lose probability.
 
-*Solution.* $\Delta z_k=\eta p_k$ for $k\ne l$ and $\Delta z_l=-\eta(1-p_l)$, so $\sum_jp_j\Delta z_j=\eta(\sum_jp_j^2-p_l)$. Then $\Delta\log p_k=\Delta z_k-\sum_jp_j\Delta z_j=\eta(p_k-\sum_jp_j^2+p_l)$, negative whenever $p_k<\sum_jp_j^2-p_l$.
+*Solution.* $\Delta z_k=\eta p_k$ for $k\ne l$ and $\Delta z_l=-\eta(1-p_l)$, so $\sum_jp_j\Delta z_j=\eta(\sum_jp_j^2-p_l)$. Then $\Delta\log p_k=\Delta z_k-\sum_jp_j\Delta z_j=\eta(p_k-\sum_jp_j^2+p_l)$, negative whenever $p_k< \sum_jp_j^2-p_l$.
 
 **Exercise 36.6.** Show that for a symmetric constant-sum preference game the Nash policy $\pi^\star$ satisfies $\mathcal P(\pi^\star\succ\pi)\ge\frac12$ for every $\pi$.
 

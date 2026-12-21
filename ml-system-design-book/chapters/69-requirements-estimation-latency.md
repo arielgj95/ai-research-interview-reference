@@ -39,24 +39,24 @@ A few ratios are worth deriving rather than memorizing. The H100's ratio of comp
 
 Most first-pass estimates follow one pattern: a population, multiplied by a rate per member, multiplied by a size per event. From it:
 
-$$
+```math
 \text{QPS}_{\text{avg}} = \frac{\text{events per day}}{86{,}400},\qquad
 \text{QPS}_{\text{peak}} = \alpha\thinspace\text{QPS}_{\text{avg}},
-$$
+```
 
 where the peak factor $\alpha$ is typically 2–5 for consumer traffic with a daily cycle and larger for event-driven spikes (a product launch, a sports final). Storage over a retention period $T$ is
 
-$$
+```math
 S = N_{\text{events/day}}\times s_{\text{event}}\times T\times r,
-$$
+```
 
 with replication factor $r$ (often 3 for durable storage). Bandwidth is requests per second times bytes per request. The number of serving machines is
 
-$$
+```math
 N_{\text{machines}} = \frac{\text{QPS}_{\text{peak}}}{\text{QPS}_{\text{machine}}\times U_{\text{target}}},
-$$
+```
 
-where $\text{QPS}_{\text{machine}}$ is the measured throughput of one machine at the required latency percentile and $U_{\text{target}}<1$ is the target utilization, which leaves headroom for bursts, failures and deployments. The next section explains why $U_{\text{target}}$ is usually 0.5–0.7 rather than 0.95. Redundancy across failure domains adds more: if the service must survive the loss of one of three zones, each zone needs capacity for half the load, so total provisioned capacity is 1.5 times the peak.
+where $`\text{QPS}_{\text{machine}}`$ is the measured throughput of one machine at the required latency percentile and $U_{\text{target}}<1$ is the target utilization, which leaves headroom for bursts, failures and deployments. The next section explains why $U_{\text{target}}$ is usually 0.5–0.7 rather than 0.95. Redundancy across failure domains adds more: if the service must survive the loss of one of three zones, each zone needs capacity for half the load, so total provisioned capacity is 1.5 times the peak.
 
 Be honest about which inputs are measured. "How many requests per second can one GPU handle?" has no answer without the model, the sequence lengths, the batch policy, the hardware and the latency target. The right answer is: "I would benchmark it under the expected request distribution; for planning, if one server sustains 2,000 requests per second at the required p99, then 200,000 at peak needs about 100 servers before headroom and redundancy." The interviewer is checking that you know which numbers are assumptions.
 
@@ -64,13 +64,13 @@ Be honest about which inputs are measured. "How many requests per second can one
 
 A back-of-the-envelope estimate is a product of uncertain factors, and its uncertainty can be propagated with one line of algebra. If the estimate is $E=\prod_kX_k$ and each factor is known only to within a range, a convenient model is that each $X_k$ is log-normal: $\ln X_k\sim\mathcal N(\mu_k,s_k^2)$. A stated 90% range $[\ell_k,h_k]$ then fixes $\mu_k=\tfrac12(\ln\ell_k+\ln h_k)$ and $s_k=(\ln h_k-\ln\ell_k)/(2\times1.645)$. Because logarithms of independent factors add,
 
-$$
+```math
 \ln E\sim\mathcal N\Big(\sum_k\mu_k,\ \sum_ks_k^2\Big),
-$$
+```
 
 The median is the product of the factors’ geometric midpoints. The central 90% interval is $\exp(\sum_k\mu_k\pm1.645\sqrt{\sum_k s_k^2})$. Multiplying all the interval endpoints treats the log-widths as if their extremes occurred together. Under independent log-normal factors the log standard deviations combine in quadrature. The contribution $s_k^2/\sum_j s_j^2$ shows where better measurement can most reduce the modeled uncertainty.
 
-For correlated factors, suppose their logarithms are **jointly** normal. The variance of the log product is $\sum_k s_k^2+2\sum_{i<j}\operatorname{Cov}(\log X_i,\log X_j)$. Positive covariance widens the interval and negative covariance can narrow it. For example, if the number of users and uploads per user both rise during popular events, begin by measuring their joint variation at a common time resolution. Independent estimates made on mismatched periods can miss the shared peak.
+For correlated factors, suppose their logarithms are **jointly** normal. The variance of the log product is $\sum_k s_k^2+2\sum_{i< j}\mathop{\mathrm{Cov}}\nolimits (\log X_i,\log X_j)$. Positive covariance widens the interval and negative covariance can narrow it. For example, if the number of users and uploads per user both rise during popular events, begin by measuring their joint variation at a common time resolution. Independent estimates made on mismatched periods can miss the shared peak.
 
 The laboratory estimates one year of photo storage from five factors: 20–100 million daily users, 0.5–4 uploads per user per day, 1–5 MB per upload, 365 days, and a replication factor of 2–3. The median is 126 PB with an analytic 90% interval of 27 to 599 PB; a Monte Carlo simulation gives 27 to 596 PB. Multiplying the range ends gives 7 to 2,190 PB, more than three times wider on each side. The number of uploads per user carries 45% of the log-variance, the user count and the upload size 27% each, and replication 2%, so the first question to ask is how often people upload.
 
@@ -104,17 +104,17 @@ Throughput and latency are linked by queueing, and three results cover most inte
 
 **Little's law.** In any stable system, the average number of requests in the system $L$ equals the arrival rate $\lambda$ times the average time a request spends in the system $W$:
 
-$$
+```math
 L = \lambda W.
-$$
+```
 
 It holds regardless of arrival or service distributions. It converts between concurrency and latency: a service receiving 10,000 requests per second with a mean latency of 50 ms has on average 500 requests in flight, which determines connection pools, thread counts, and, for language models, the number of concurrent sequences whose key–value caches must fit in memory.
 
 **The M/M/1 queue.** Suppose requests arrive as a Poisson process with rate $\lambda$ and a single server processes them one at a time with exponentially distributed service times of rate $\mu$ (mean service time $1/\mu$). The utilization is $\rho=\lambda/\mu$, and the system is stable only if $\rho<1$. The number of requests in the system is geometrically distributed, $P(n)=(1-\rho)\rho^n$, so its mean is $L=\rho/(1-\rho)$, and by Little's law the mean time in the system is
 
-$$
+```math
 W = \frac{L}{\lambda} = \frac{1}{\mu-\lambda} = \frac{1/\mu}{1-\rho}.
-$$
+```
 
 For first-come-first-served service, the time in the system is itself exponential with rate $\mu-\lambda$, so its $q$-quantile is $t_q=-\ln(1-q)/(\mu-\lambda)$, and the 99th percentile is $\ln 100/(\mu-\lambda)\approx4.6\thinspace W$. With a service time of 1 ms ($\mu=1000$ per second), the mean latency is 2 ms at $\rho=0.5$, 10 ms at $\rho=0.9$, and 100 ms at $\rho=0.99$; the p99 is 9 ms, 46 ms and 460 ms. Latency grows like $1/(1-\rho)$: the last few percent of utilization are bought with an explosion of delay. This is why services are provisioned to run at 50–70% utilization at peak, and why "the machines are only 60% busy" is not evidence of waste.
 
@@ -128,15 +128,15 @@ The single-server formulas above extend to pools, and two results carry most of 
 
 Consider $N$ servers, each serving one job at a time in first-come order with exponential service of rate 1, and Poisson arrivals of total rate $\lambda N$ with $\lambda<1$. Each arrival samples $d$ servers uniformly at random and joins the one with the fewest jobs. Let $s_i$ be the fraction of servers with at least $i$ jobs, so $s_0=1$ and $s_1=\lambda$ (the fraction busy equals the load). In the limit of many servers the fractions evolve deterministically (a mean-field limit, proved by Mitzenmacher and by Vvedenskaya, Dobrushin and Karpelevich). The number of servers with at least $i$ jobs grows when an arrival joins a server that has exactly $i-1$ jobs. That happens when the least loaded of the $d$ sampled servers has exactly $i-1$ jobs, that is, when all $d$ samples have at least $i-1$ jobs but not all have at least $i$, which has probability $s_{i-1}^d-s_i^d$. It falls when a server with exactly $i$ jobs completes one, at rate $s_i-s_{i+1}$ per server. Hence
 
-$$
+```math
 \frac{ds_i}{dt}=\lambda\big(s_{i-1}^d-s_i^d\big)-\big(s_i-s_{i+1}\big),
-$$
+```
 
 and summing the stationary equations from $i$ upward (the terms telescope, and $s_j\to0$) gives $s_i=\lambda s_{i-1}^d$, so
 
-$$
+```math
 s_i=\lambda^{\frac{d^i-1}{d-1}}\quad(d\ge2),\qquad s_i=\lambda^i\quad(d=1).
-$$
+```
 
 With one random choice the queue lengths decay geometrically, as for independent M/M/1 queues. With two choices they decay **doubly exponentially**: at $\lambda=0.9$, the fraction of servers with at least four jobs is $0.9^{15}\approx0.21$ instead of $0.9^4\approx0.66$. By Little's law the mean response time is $\frac1\lambda\sum_{i\ge1}s_i$, which at $\lambda=0.9$ is 10 for random routing and 2.61 for two choices. Most of the gain comes from the second sample; a third helps much less. The result explains why load balancers that probe two backends, or route by least outstanding requests among a few, are close to the ideal of joining the shortest queue at a fraction of the coordination cost, and why purely random or round-robin routing behaves like independent queues. Two cautions apply: the information must be fresh, since routing on stale queue lengths makes every router pick the same server (herding), and with highly variable job sizes the number of jobs is a poor proxy for the work queued.
 
@@ -194,9 +194,9 @@ for d in [1, 2, 3, pd_N]:
 
 Users experience the slow requests, and systems that fan out to many backends amplify slowness. Suppose a request is served by calling $n$ backends in parallel and waiting for all of them, and each backend independently exceeds latency $t$ with probability $p$. The request exceeds $t$ unless all backends are fast:
 
-$$
+```math
 P(\text{request} > t) = 1-(1-p)^n.
-$$
+```
 
 With $p=0.01$ (each backend's p99) and $n=100$ shards, $1-0.99^{100}\approx0.63$: almost two-thirds of requests wait for at least one backend's 99th-percentile response. To keep the request's p99 at a target, each backend must meet a much stricter percentile, here about its 99.99th. This is the "tail at scale" problem (Dean and Barroso, 2013), and it matters for sharded indexes, feature fan-outs and distributed inference.
 
@@ -206,9 +206,9 @@ Remedies follow from the formula. **Reduce fan-out**: fewer, larger shards, or r
 
 The fan-out formula is a statement about the maximum of $n$ latencies. If the backends are independent with distribution function $F$, the request latency $M=\max_iT_i$ has $P(M\le t)=F(t)^n$, so the request's $q$-quantile is the backends' $q^{1/n}$-quantile:
 
-$$
+```math
 t_q(M)=F^{-1}\big(q^{1/n}\big).
-$$
+```
 
 For a request p99 with fan-out 100, each backend must meet its $0.99^{1/100}=0.9999$ quantile, its p99.99. Independence is the pessimistic case for the median and typical requests. Real slowness is often **shared**: a garbage-collection pause on a host serving several shards, a hot rack, a slow network path, a burst of load that slows every backend at once. If a common factor multiplies all backends' latencies for some requests, those requests are slow everywhere and the others are fast everywhere, so the maximum is much less inflated for most requests, while the slow requests remain slow. The tail is then governed by how often the shared event happens, not by $1-(1-p)^n$. The laboratory gives each of 100 backends a log-normal latency and a 2% chance of a threefold slowdown, either independently per backend or shared by all backends of a request. The backends' own p99 is 15 ms in both cases. With independent slowdowns 63.2% of requests exceed it and the request median is 16.8 ms; with a shared slowdown only 3.0% exceed it and the median is 10.5 ms, while the request p99 is similar (32.6 and 31.7 ms). Measuring whether slowness is independent or shared tells you which remedy helps: hedging and replication help against independent stragglers and do little against a shared cause.
 
@@ -244,9 +244,9 @@ print(f"sum of stage p99s {sum(np.quantile(s, 0.99) for s in stages):.1f} ms, p9
 
 A hedged request sends a second copy to another replica if the first has not answered after a delay $h$, and uses whichever answers first. If the two copies' latencies $T_1,T_2$ are independent with survival function $\bar F(t)=P(T>t)$, the hedged latency $T_h$ satisfies
 
-$$
-P(T_h>t)=\begin{cases}\bar F(t), & t<h,\\[2pt] \bar F(t)\thinspace\bar F(t-h), & t\ge h,\end{cases}
-$$
+```math
+P(T_h>t)=\begin{cases}\bar F(t), & t< h,\\[2pt] \bar F(t)\thinspace\bar F(t-h), & t\ge h,\end{cases}
+```
 
 so beyond the hedge delay the tail is squared, shifted by $h$. The cost is the extra work: a fraction $\bar F(h)$ of requests is sent twice. Choosing $h$ at the p95 adds about 5% load and, when the slow tail is caused by independent stragglers, removes most of it; this is the result Dean and Barroso (2013) reported for the tail at scale, and it is what the laboratory at the end of the chapter shows without queueing.
 
@@ -296,9 +296,9 @@ A latency **budget** allocates the end-to-end target among stages. Sequential st
 
 **Amdahl's law** limits what optimizing one stage can achieve. If a fraction $f$ of latency is accelerated by a factor $s$, the overall speedup is
 
-$$
+```math
 S=\frac{1}{(1-f)+f/s}\le\frac{1}{1-f}.
-$$
+```
 
 If model inference is 20% of request latency, even an infinitely fast model gives at most a speedup of 1.25. The first step in any latency discussion is therefore to find the dominant term.
 
@@ -320,7 +320,7 @@ Every latency number in a design is eventually measured, and three errors of mea
 
 Say you measured $n$ independent requests from a continuous latency distribution and want a confidence interval for the true $q$-quantile $\xi_q$. Sort the observations from smallest to largest, and write $X_{(j)}$ for observation number $j$. Let $B$ be the number of observations below $\xi_q$. Each request falls below it with probability $q$, so $B$ has a binomial distribution with $n$ trials and probability $q$.
 
-An interval with observed endpoints $[X_{(\ell)},X_{(u)}]$ covers $\xi_q$ when $\ell\le B<u$. If $B<\ell$, even the lower endpoint exceeds the quantile. If $B\ge u$, the upper endpoint falls below it. To get at least 95% coverage, choose the largest lower index $\ell$ with $P(B<\ell)\le0.025$ and the smallest upper index $u$ with $P(B\ge u)\le0.025$. Use an unbounded endpoint if no observed endpoint meets the corresponding condition. The binomial probabilities change in discrete steps, so actual coverage can exceed 95%.
+An interval with observed endpoints $[X_{(\ell)},X_{(u)}]$ covers $\xi_q$ when $\ell\le B< u$. If $B< \ell$, even the lower endpoint exceeds the quantile. If $B\ge u$, the upper endpoint falls below it. To get at least 95% coverage, choose the largest lower index $\ell$ with $P(B< \ell)\le0.025$ and the smallest upper index $u$ with $P(B\ge u)\le0.025$. Use an unbounded endpoint if no observed endpoint meets the corresponding condition. The binomial probabilities change in discrete steps, so actual coverage can exceed 95%.
 
 For $n=1{,}000$ and $q=0.999$, even the sample maximum is below the true p99.9 whenever all requests fall below it. That happens with probability $0.999^{1000}\approx0.368$. The equal-tail interval needs an unbounded upper end. Substituting the sample maximum for infinity would lose about 37% coverage at that end alone. In this example, a sample maximum first qualifies when $0.999^n\le0.025$, which requires at least 3,688 independent observations. A finite bound can still be wide. Its usefulness depends on how quickly the latency distribution rises near the quantile and on whether the requests represent the traffic you want to measure.
 
@@ -386,16 +386,18 @@ The following estimates show how the numbers point to the hard part of each desi
 Prefill reads the prompt and builds the state used for decoding. It processes many prompt positions in parallel and can be compute-bound. Decode produces one token at a time for each active sequence and often spends much of its time moving weights and cached state. Large batches or long contexts can change those bottlenecks. Measure input-token demand and output-token demand separately at the intended request mix.
 
 For a response of $N_{\rm out}\ge1$ tokens, let TTFT be the time from the request boundary to delivery of the first token. Let $g_i$ be the time from token $i$ to token $i+1$. The last token arrives at
-$$
+
+```math
 T_{\rm last}=\mathrm{TTFT}+\sum_{i=1}^{N_{\rm out}-1}g_i.
-$$
+```
+
 If the gaps are roughly equal, use their mean times $N_{\rm out}-1$. State the measurement boundary, since a client timing can include network transit and a server timing may stop at emission. Track availability separately and say how timeouts and canceled requests enter the latency report.
 
 The key–value cache usually limits concurrency. A transformer with $L$ layers, $n_{kv}$ key–value heads of dimension $d_h$, and $b$ bytes per element stores
 
-$$
+```math
 M_{\text{KV}} = 2\thinspace L\thinspace n_{kv}\thinspace d_h\thinspace b \quad\text{bytes per token}
-$$
+```
 
 (the factor 2 for keys and values). For $L=80$, $n_{kv}=8$, $d_h=128$ and BF16 ($b=2$), that is 327,680 bytes, about 320 KiB per token, so a single 8,000-token context occupies 2.6 GB. With 140 GB of weights for a 70-billion-parameter model on four 80 GB accelerators, about 180 GB remain for caches and activations, enough for roughly 70 such contexts. Grouped-query attention, which shares each key–value head among several query heads, is what makes this feasible: with 64 key–value heads instead of 8, the cache would be eight times larger. Chapter 44 derives these quantities, and Chapter 89 designs the serving system around them.
 
@@ -442,25 +444,25 @@ Components compose. If a request requires $n$ components in series, each indepen
 
 Availability is a consequence of how often things fail and how fast they are repaired. If a component alternates between up periods with mean $\mathrm{MTTF}$ and down periods with mean $\mathrm{MTTR}$, the renewal-reward theorem gives the long-run fraction of time it is up as
 
-$$
+```math
 A=\frac{\mathrm{MTTF}}{\mathrm{MTTF}+\mathrm{MTTR}},
-$$
+```
 
 whatever the distributions of the two periods. Unavailability is approximately $\mathrm{MTTR}/\mathrm{MTTF}$ when repairs are short, so halving the time to detect and repair is worth as much as halving the failure rate, and is usually cheaper. One failure a month with two hours to repair gives $A=0.99723$; halving the repair time gives 0.99861.
 
 **Redundancy of the N+k kind.** A service that needs $m$ healthy replicas and runs $n=m+k$, each independently unavailable with probability $u$, is available when at most $k$ are down:
 
-$$
+```math
 A_{n}=\sum_{j=0}^{k}\binom{n}{j}u^j(1-u)^{n-j}.
-$$
+```
 
 With $u=0.00277$ (the replica above) and $m=8$, the laboratory finds 0.978 with no spare, 0.99973 with one, 0.9999975 with two and 0.99999998 with three. Each added spare multiplies the unavailability by roughly $(n+1)u/(k+2)$, a factor of about $10^{-2}$ here, which is why one or two spares per failure domain are usually enough, provided failures are independent.
 
 **Common-mode failures.** They are not independent. A configuration push, a shared dependency, a bad model release or a region-wide network event takes out every replica at once. The simplest model that captures this, the beta-factor model from reliability engineering, attributes a fraction $\beta$ of each replica's unavailability to causes shared by all replicas. For two replicas either of which suffices, the unavailability is then
 
-$$
+```math
 1-A\approx\beta u+(1-\beta)^2u^2 .
-$$
+```
 
 When $u$ is small, the shared term dominates as soon as $\beta$ exceeds about $u$: with $u=0.00277$, independence predicts $7.67\times10^{-6}$, while $\beta=0.01$ gives $3.52\times10^{-5}$ and $\beta=0.1$ gives $2.83\times10^{-4}$, close to the simulated $3.26\times10^{-5}$ and $2.84\times10^{-4}$. In practice the achievable availability of a replicated service is set by its common-mode failures, so the levers are those that reduce $\beta$: staged rollouts of configuration and models across failure domains (Chapter 76), independent dependencies per region, and fallbacks that do not share the failed component.
 
@@ -637,7 +639,7 @@ The initial fleet is split among three equal regions. Now require service to con
 
 *Solution.* Weights take 26 GB, leaving 54 GB. The cache per token is $2\times40\times40\times128\times2=819{,}200$ bytes, so a 4,096-token sequence takes 3.36 GB, and 16 sequences fit (53.7 GB). Grouped-query attention with 8 KV heads would allow 80.
 
-**Exercise 69.5.** A request needs five services in sequence. Each is available $99.95\%$ of the time. One service has an equally available hot standby. Assume instantaneous failover and independent availability across all six instances. What is the end-to-end availability?
+**Exercise 69.5.** A request needs five services in sequence. Each is available $`99.95\%`$ of the time. One service has an equally available hot standby. Assume instantaneous failover and independent availability across all six instances. What is the end-to-end availability?
 
 *Solution.* An instance has unavailability $q=0.0005$. The replicated service fails only when both of its instances are down, with probability $q^2=0.00000025$. Each of the other four services must also be up, so the end-to-end availability is $(1-q)^4(1-q^2)\approx0.998001$. Over 30 days this corresponds to expected downtime of $30\cdot24\cdot60\cdot(1-0.998001)\approx86.4$ minutes. If a shared outage takes services down together, these marginal availabilities alone do not identify their joint availability.
 
@@ -665,25 +667,25 @@ The first-edition handbook's chapter "Requirements, Metrics, Capacity, and Laten
 
 **Estimating the Number of Serving Machines.** Suppose a single inference server handles: 2,000 QPS at the required latency. Peak traffic is 300,000 QPS. Ignoring redundancy: $N = \frac{300,000}{2,000} = 150$ servers. If we want 30% additional headroom: $N \approx 150\times1.3 = 195$. We might round to approximately 200 servers. Now suppose each GPU server costs USD 3 per hour. Then hourly serving cost is $200\times3=\mathrm{USD} 600/\text{hour}$. Daily: $600\times24=\mathrm{USD} 14,400$. Annualized: 14,400×365 ≈ USD 5.26 million. Now imagine another model gives 0.2% better NDCG but requires twice as many GPUs. The interviewer may ask: “Is it worth it?” You cannot answer using ML metrics alone. The decision becomes economic. If the improved ranking generates USD 50 million of additional annual profit, yes. If it generates USD 100,000, probably not. The system objective is not: $\max \text{NDCG}$. The real objective is closer to:
 
-$$
+```math
 \max \left( \text{business value} - \text{compute cost} - \text{operational risk} \right)
-$$
+```
 
 That way of thinking is particularly important in Amazon-style interviews.
 
-**Why Accuracy Is Often a Bad Metric.** Suppose you are detecting fraudulent transactions. Fraud rate is 0.1%. Out of one million transactions: 1,000 are fraudulent. A trivial classifier predicts not fraud for every transaction. It gets: 999,000 correct. Accuracy: $\frac{999,000}{1,000,000} = 99.9\%$. This model is completely useless. Therefore class imbalance can make accuracy meaningless. Instead we care about quantities such as precision and recall. Precision:
+**Why Accuracy Is Often a Bad Metric.** Suppose you are detecting fraudulent transactions. Fraud rate is 0.1%. Out of one million transactions: 1,000 are fraudulent. A trivial classifier predicts not fraud for every transaction. It gets: 999,000 correct. Accuracy: $`\frac{999,000}{1,000,000} = 99.9\%`$. This model is completely useless. Therefore class imbalance can make accuracy meaningless. Instead we care about quantities such as precision and recall. Precision:
 
-$$
+```math
 \text{Precision} = \frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FP}}
-$$
+```
 
-Recall: $\text{Recall} = \frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FN}}$. Suppose the system catches 800 fraud cases: $\mathrm{TP}=800$. It incorrectly flags 2,000 legitimate transactions: $\mathrm{FP}=2,000$. Then precision is $\frac{800}{2800} \approx28.6\%$. Recall is $\frac{800}{1000} = 80\%$. Whether this is good depends on business cost.
+Recall: $\text{Recall} = \frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FN}}$. Suppose the system catches 800 fraud cases: $\mathrm{TP}=800$. It incorrectly flags 2,000 legitimate transactions: $\mathrm{FP}=2,000$. Then precision is $`\frac{800}{2800} \approx28.6\%`$. Recall is $`\frac{800}{1000} = 80\%`$. Whether this is good depends on business cost.
 
 **Choosing the Correct Primary Metric.** Suppose an interviewer says: “Design a video recommendation system. What metric would you optimize?” Saying “CTR” is often too simplistic. CTR rewards clicks. It does not necessarily reward satisfaction. A sensational thumbnail may get many clicks but lead to immediate abandonment. Perhaps a better metric is watch time or P(watch>30 sec). But watch time itself can also be problematic. Very long videos may dominate. Then perhaps use fraction watched or a multi-objective function. You could model:
 
-$$
+```math
 U = \alpha \cdot P(\text{click}) + \beta\cdot E[\text{watch time}] + \gamma\cdot P(\text{like}) - \delta\cdot P(\text{negative feedback})
-$$
+```
 
 The exact function would be learned or tuned based on product objectives. The system-design skill is recognizing that a proxy metric can be gamed or misaligned.
 
@@ -693,47 +695,47 @@ The exact function would be learned or tuned based on product objectives. The sy
 
 **Back-of-the-Envelope Calculation Pattern.** For almost every scale calculation, use:
 
-$$
+```math
 \text{population} \times \text{events/population} \times \text{size/event}
-$$
+```
 
 For traffic:
 
-$$
+```math
 \mathrm{QPS} = \frac{\text{events/day}}{86,400}
-$$
+```
 
 Then apply a peak factor:
 
-$$
+```math
 \mathrm{QPS}_{\text{peak}} = \alpha \mathrm{QPS}_{\text{avg}}
-$$
+```
 
 For storage:
 
-$$
+```math
 S = N_{\text{events}} \times S_{\text{event}} \times T_{\text{retention}}
-$$
+```
 
 For inference servers:
 
-$$
+```math
 N = \frac{\mathrm{QPS}_{\text{peak}}} {\mathrm{QPS}_{\text{machine}}\times U_{\text{target}}}
-$$
+```
 
-where $0<U_{\text{target}}<1$. For bandwidth:
+where $0< U_{\text{target}}<1$. For bandwidth:
 
-$$
+```math
 \mathrm{BW} = \mathrm{QPS}\times\text{bytes/request}
-$$
+```
 
 These few formulas solve a surprisingly large fraction of first-pass system capacity questions.
 
 **A Common Interview Trap: Solving the Wrong Bottleneck.** Suppose a system processes: 1,000 QPS. A candidate spends ten minutes discussing extreme horizontal scaling. But the actual model takes: 3 seconds/request and must respond within: 100 ms. The bottleneck is model latency, not distributed traffic. Or suppose the model responds in: 5 ms but the feature store takes: 300 ms. Optimizing the model to 3 ms is nearly useless. A strong candidate identifies the dominant term. If:
 
-$$
+```math
 T_{\text{total}} = T_1+T_2+\cdots+T_n
-$$
+```
 
 improving a component that contributes only 1% of latency has limited impact. This resembles Amdahl's law. If fraction p of runtime can be accelerated by factor s, speedup is $S = \frac{1} {(1-p)+\frac{p}{s}}$. Suppose inference accounts for only 20% of total request latency. Even infinitely accelerating inference gives maximum speedup: $S_{\max} = \frac{1}{0.8} = 1.25$. Only 25% total speedup. That is a useful systems intuition.
 

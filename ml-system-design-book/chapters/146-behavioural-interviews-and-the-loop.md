@@ -41,11 +41,11 @@ The authors estimated a higher average validity for structured interviews than f
 
 **What a validity of .42 means in a model.** Suppose applicant scores $X$ and later performance $Y$ follow a joint normal distribution and have both been scaled to mean zero and variance one. In this model, the expected performance conditional on score $X=x$ is $rx$. One way to see this is to write $Y=rX+\sqrt{1-r^2}Z$, where $Z$ is an independent standard normal variable. Its mean is zero, so at any fixed $x$ only $rx$ contributes to the conditional mean.
 
-Suppose the employer hires the top fraction $s$ by score. Let $\Phi$ and $\varphi$ denote the standard normal cumulative distribution function and density. The score cutoff $z_s=\Phi^{-1}(1-s)$ leaves fraction $s$ above it. The mean score conditional on hiring is $\int_{z_s}^{\infty} x\varphi(x)\,dx / s$. The derivative $\varphi'(x)=-x\varphi(x)$ makes the numerator $\varphi(z_s)$, since the density tends to zero at infinity. The hires' expected performance in standard deviations above the population mean is then
+Suppose the employer hires the top fraction $s$ by score. Let $\Phi$ and $\varphi$ denote the standard normal cumulative distribution function and density. The score cutoff $z_s=\Phi^{-1}(1-s)$ leaves fraction $s$ above it. The mean score conditional on hiring is $\int_{z_s}^{\infty} x\varphi(x)\thinspace dx / s$. The derivative $\varphi'(x)=-x\varphi(x)$ makes the numerator $\varphi(z_s)$, since the density tends to zero at infinity. The hires' expected performance in standard deviations above the population mean is then
 
-$$
+```math
 r\,\frac{\varphi(z_s)}{s}.
-$$
+```
 
 For $s=0.10$, the cutoff is about 1.282 and its density about 0.1755. The average hire scores $0.1755/0.10=1.755$ standard deviations above the applicant mean. With $r=0.42$, the model predicts an average performance of $0.42(1.755)\approx0.74$ standard deviations above the performance mean. With $r=0.19$, it gives about 0.33.
 

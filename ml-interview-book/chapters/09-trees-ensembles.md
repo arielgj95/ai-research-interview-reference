@@ -20,9 +20,9 @@ Let $p_k$ be the fraction of class $k$ among the samples at a node. Two impurity
 
 The Gini impurity is
 
-$$
+```math
 G=\sum_kp_k(1-p_k)=1-\sum_kp_k^2.
-$$
+```
 
 It is the probability that two samples drawn at random with replacement from the node have different labels, or equivalently the error rate of a classifier that predicts by sampling a label from the node's class distribution. It is 0 for a pure node and maximal, $1-1/K$, for a uniform one.
 
@@ -34,9 +34,9 @@ Gini and entropy behave very similarly in practice; Gini avoids logarithms and i
 
 A split sends $n_L$ of a node's $n$ samples left and $n_R$ right. The quality of a split is the impurity decrease
 
-$$
+```math
 \Delta=I(\text{parent})-\frac{n_L}{n}I(L)-\frac{n_R}{n}I(R).
-$$
+```
 
 The children's impurities must be weighted by their sizes. Without weighting, a split that peels off a single sample into a pure child would look excellent, because the pure child has impurity 0, even though it barely changes the larger child.
 
@@ -46,25 +46,42 @@ Because the parent's impurity is fixed, maximizing the gain is minimizing the we
 
 ### Splitting continuous features efficiently
 
-For a numeric feature, only thresholds between consecutive distinct sorted values matter, so a node with $n$ samples has at most $n-1$ candidate thresholds per feature. Sort the samples by the feature once, then sweep from left to right, moving one sample at a time from the right child to the left and updating class counts incrementally; each candidate's impurity is then computed in $O(K)$. A node costs $O(dn\log n)$ for sorting (or $O(dn)$ if the sort order is maintained from the parent), and since each level of the tree processes all $N$ samples once, building a balanced tree costs about $O(dN\log N\cdot\text{depth})$. Histogram methods (below) reduce the sweep to a fixed number of bins.
+Sort the values of one feature. A candidate split sends a row left if its value is at most the threshold. Slide the boundary from left to right. When it passes a row, increment the count for that row's class on the left and decrement the same count on the right. Only score the boundary when the next value is larger. If two rows have the same feature value, no threshold can send one left and the other right. For example, with sorted values $[0,0,2,5]$, the two admissible partitions are after the second 0 and after the 2.
+
+Let $d$ be the number of features and $K$ the number of classes. Sorting costs $O(dn\log n)$ for $n$ rows. The straightforward sweep updates a count in constant time and scans the $K$ counts when it scores a candidate. That sweep costs $O(dnK)$ in the worst case. Gini admits a constant-time score update. If a class count moves from $c$ to $c+1$, its contribution to the sum of squared counts increases by $(c+1)^2-c^2=2c+1$. When a count falls from $c$ to $c-1$, the change is $(c-1)^2-c^2=1-2c$. Maintain those squared sums on each side and divide by the squared child sizes when computing Gini.
+
+A midpoint is a conventional threshold, but two distinct floating-point values can be adjacent, leaving no representable value between them. The choice of comparison matters. With the rule $x\le t$, setting $t$ to the largest observed value on the left always reproduces the partition. Different thresholds in a gap can still send a *new* point down different branches. Document the convention and use it in both fitting and prediction.
 
 ### Regression trees
 
-For regression, a leaf predicts the mean $\bar y$ of its samples, which minimizes the squared error within the leaf. The impurity is the within-node sum of squares $\sum_{i\in\text{node}}(y_i-\bar y)^2$, and the best split maximizes its reduction, the variance reduction. The incremental sweep updates running sums $\sum y$ and $\sum y^2$, from which each child's sum of squares is $\sum y^2-(\sum y)^2/n$. A regression tree is a piecewise-constant approximation to the regression function, and the split criterion is exactly least squares restricted to such functions. Other losses give other leaf values: absolute error gives the median.
+A regression leaf holds a numerical prediction. Start with one leaf containing $n$ targets $y_1,\ldots,y_n$. If it predicts a constant $a$, its squared error is $E(a)=\sum_i(y_i-a)^2$. Differentiating gives $E'(a)=2na-2\sum_i y_i$. The derivative vanishes at the mean $\bar y=\sum_i y_i/n$, and the second derivative is $2n>0$. This is why the mean is the best constant for squared loss.
+
+Expand the squares and insert the mean to find the error of the leaf:
+
+```math
+\begin{aligned}
+E(\bar y)&=\sum_i y_i^2-2\bar y\sum_i y_i+n\bar y^2\\
+         &=\sum_i y_i^2-\frac{(\sum_i y_i)^2}{n}.
+\end{aligned}
+```
+
+To score a split, subtract the errors of the two new leaves from the error of the original leaf. In sorted feature order, store two prefix sums, one of the targets and one of their squares. A prefix sum stores the total up to a boundary. The total on the left is the prefix at that boundary, and the total on the right is the full total minus the prefix. This gives both child errors in constant time per candidate after the sort. If the responses are very large relative to their spread, the two squared terms can nearly cancel. Center the targets by a common offset before accumulating these sums. The error is unaffected because shifting the targets shifts the fitted means by the same amount.
+
+For instance, take targets $[2,4,10,12]$ in feature order. The original prediction is 7, with error $25+9+9+25=68$. Split after the second target and predict 3 and 11. Each child has error 2, so the decrease is $68-4=64$. Under absolute error, moving the prediction a little to the right increases the error for targets to its left and decreases the error for targets to its right. A median balances those counts and minimizes the total absolute error.
 
 ### Stopping, pruning, and regularization
 
-Grown until its leaves are pure, a tree has zero training error and memorizes noise; with continuous features it can place every sample in its own leaf. Trees are regularized by limiting depth, requiring a minimum number of samples per leaf or per split, requiring a minimum impurity decrease for a split, or limiting the number of leaves. Pre-pruning (stopping early) can miss splits that look useless alone but enable good splits below them; the classic example is XOR, where no single split on either feature reduces impurity but two levels of splits separate the data perfectly. Post-pruning grows a large tree and then removes subtrees. Cost-complexity pruning minimizes $R(T)+\alpha|T|$, training error plus a penalty per leaf, and the sequence of optimal subtrees as $\alpha$ increases is nested and computed efficiently; $\alpha$ is chosen by cross-validation.
+For classification, a tree with only pure leaves has zero training error. If identical feature rows have conflicting labels, a feature-based split cannot separate them. When enough rows have distinct feature values and splitting rules permit it, a deep tree can fit each training row separately, including mislabeled rows. Trees are regularized by limiting depth, requiring a minimum number of samples per leaf or per split, requiring a minimum impurity decrease for a split, or limiting the number of leaves. Pre-pruning (stopping early) can miss splits that look useless alone but enable good splits below them; the classic example is XOR, where no single split on either feature reduces impurity but two levels of splits separate the data perfectly. Post-pruning grows a large tree and then removes subtrees. Cost-complexity pruning minimizes $R(T)+\alpha|T|$, training error plus a penalty per leaf, and the sequence of optimal subtrees as $\alpha$ increases is nested and computed efficiently; $\alpha$ is chosen by cross-validation.
 
 ### Properties of trees
 
-**Invariance to monotone transformations.** A split $x_j\le t$ depends only on the ordering of $x_j$'s values, so replacing $x_j$ by $\log x_j$ or by its rank leaves the partition unchanged (the threshold moves). Trees need no feature scaling and are robust to skewed features and outliers in the inputs. Scaling still matters indirectly when trees are combined with other components, such as linear models in leaves or regularizers in boosting.
+**Invariance to monotone transformations.** An exact split search depends on the order of the observed values. A strictly increasing transformation preserves that order and the available training partitions. For instance, taking logs of a positive feature keeps the same groups on each side of the transformed threshold. Binning or rounding the values can merge distinct candidates, and selecting a new midpoint after transformation can change the routing of unseen values between training points. Feature scaling alone is usually unnecessary for exact search. Scaling still matters indirectly when trees are combined with other components, such as linear models in leaves or regularizers in boosting.
 
 **Instability.** Trees have high variance. A small change in the data can change the root split, and every split below inherits the change, so the fitted tree can look entirely different. This is the motivation for averaging many trees.
 
 **Axis alignment.** Trees approximate a diagonal boundary such as $x_1>x_2$ by a staircase, needing many splits for a boundary that a linear model represents with one weight. Rotating the data can make a tree-friendly problem hard; oblique trees and rotation forests address this at extra cost.
 
-**No extrapolation.** A regression tree predicts constants learned from training data, so outside the training range it predicts the value of the nearest edge leaf. A tree trained on house prices up to $10^6$ can never predict $2\times10^6$. Ensembles of trees inherit this; when trends continue beyond the training range, as in forecasting, a linear component or target transformation is needed.
+**No extrapolation.** A regression tree predicts constants learned from training data, so outside the training range it predicts the value of the nearest edge leaf. A tree whose leaves predict training means cannot predict above the largest training target. The same bound holds for averages of such trees with nonnegative weights summing to one. An additive boosted model can exceed that target range, yet still has a constant prediction along a direction once the input has passed all of its thresholds. A model with an explicit trend can extrapolate beyond that region.
 
 **Missing values.** CART handles missing values with surrogate splits, alternative splits on other features that best mimic the primary split. Modern boosting libraries learn a default direction at each split: samples with the feature missing are sent to whichever child gives the larger gain.
 
@@ -78,10 +95,10 @@ Start with a training set of $N$ examples. A bootstrap sample draws $N$ indices 
 
 To see what averaging buys, assume each $T_i$ has variance $\sigma^2$ and each pair of distinct predictions has covariance $\rho\sigma^2$, across repetitions of the whole data collection and training procedure. In the variance of their sum, the $B$ individual variance terms contribute $B\sigma^2$. The $B(B-1)$ ordered pairs contribute $B(B-1)\rho\sigma^2$. After division by $B^2$,
 
-$$
-\operatorname{Var}\left(\frac1B\sum_iT_i\right)
+```math
+\mathop{\mathrm{Var}}\nolimits \left(\frac1B\sum_iT_i\right)
 =\sigma^2\left(\rho+\frac{1-\rho}{B}\right).
-$$
+```
 
 If the predictions are uncorrelated, the variance is $\sigma^2/B$. Sharing the same training data makes fitted models similar even when the bootstrap draws are made independently. With positive $\rho$, adding models only reduces the second term. If the models have the same mean prediction, averaging preserves that mean. That is a statement about the ensemble and its member distribution, not a claim that one model trained directly on the original data must have the same bias.
 
@@ -99,7 +116,7 @@ A strong predictor can lead many bootstrap trees to make the same first split. A
 
 ### Feature importance and its pitfalls
 
-The mean decrease in impurity (MDI) sums each feature's impurity reductions over all splits and trees. It is computed on training data and is biased toward features with many possible split points, such as continuous or high-cardinality features, which can achieve impurity reductions by chance even when uninformative; a random ID column can appear important. Permutation importance measures the drop in a validation metric when one feature's values are randomly shuffled, breaking its relation to the target. It is less biased and model-agnostic, but when features are correlated, permuting one creates unrealistic combinations and its importance is shared with its correlated partners, so both can appear unimportant even if together they matter. Conditional permutation, grouped permutation, and SHAP values (Chapter 59) refine this. No importance measure is causal: an important feature may be a proxy for, or a consequence of, the target (Chapter 4).
+Mean decrease in impurity (MDI) adds the impurity decreases of splits that use the feature, weighting each split by the share of training weight that reaches its node. Forest implementations typically normalize the per-tree totals and average them. It is computed on training data and is biased toward features with many possible split points, such as continuous or high-cardinality features, which can achieve impurity reductions by chance even when uninformative; a random ID column can appear important. Permutation importance measures the drop in a validation metric when one feature's values are randomly shuffled, breaking its relation to the target. It is less biased and model-agnostic, but when features are correlated, permuting one creates unrealistic combinations and its importance is shared with its correlated partners, so both can appear unimportant even if together they matter. Conditional permutation, grouped permutation, and SHAP values (Chapter 59) refine this. No importance measure is causal: an important feature may be a proxy for, or a consequence of, the target (Chapter 4).
 
 ## Boosting
 
@@ -109,11 +126,11 @@ Bagging fits models independently and averages them; boosting fits models sequen
 
 For binary labels $y\in\lbrace-1,+1\rbrace$, AdaBoost (Freund and Schapire, 1997) maintains weights $w_i$ on the training points, initially $1/N$. At round $t$ it fits a weak classifier $h_t$ to the weighted data, computes its weighted error $\epsilon_t=\sum_iw_i\mathbf 1[h_t(x_i)\neq y_i]$, sets
 
-$$
+```math
 \alpha_t=\tfrac12\log\frac{1-\epsilon_t}{\epsilon_t},
-$$
+```
 
-and reweights $w_i\leftarrow w_i\exp(-\alpha_ty_ih_t(x_i))$, normalized to sum to one. Misclassified points gain weight, correctly classified points lose it. The final classifier is $\mathrm{sign}\big(\sum_t\alpha_th_t(x)\big)$. A learner with $\epsilon_t<\frac12$, better than chance on the weighted data, receives positive weight.
+and reweights $w_i\leftarrow w_i\exp(-\alpha_ty_ih_t(x_i))$, normalized to sum to one. Misclassified points gain weight, correctly classified points lose it. The final classifier is $\mathrm{sign}\big(\sum_t\alpha_th_t(x)\big)$. A learner with $\epsilon_t< \frac12$, better than chance on the weighted data, receives positive weight.
 
 AdaBoost is stagewise minimization of the exponential loss $\sum_ie^{-y_iF(x_i)}$, where $F=\sum_t\alpha_th_t$ (Friedman, Hastie, and Tibshirani, 2000). Given the current $F$, the loss of adding $\alpha h$ is $\sum_iw_ie^{-\alpha y_ih(x_i)}$ with $w_i\propto e^{-y_iF(x_i)}$, which splits into $e^{-\alpha}(1-\epsilon)+e^{\alpha}\epsilon$ over correctly and incorrectly classified points. Setting the derivative $-e^{-\alpha}(1-\epsilon)+e^{\alpha}\epsilon$ to zero gives $e^{2\alpha}=(1-\epsilon)/\epsilon$, which is exactly $\alpha_t$ above. The training error falls exponentially: it is at most $\prod_t2\sqrt{\epsilon_t(1-\epsilon_t)}\le\exp\big(-2\sum_t\gamma_t^2\big)$ with $\gamma_t=\frac12-\epsilon_t$, the edge of round $t$.
 
@@ -127,9 +144,9 @@ The exponential loss grows exponentially for misclassified points, so mislabelle
 
 Gradient boosting (Friedman, 2001) generalizes boosting to any differentiable loss. The model is an additive expansion $F_M(x)=F_0(x)+\sum_{m=1}^M\nu f_m(x)$, built by functional gradient descent. At stage $m$, compute for every training point the negative gradient of the loss with respect to the current prediction,
 
-$$
+```math
 r_{im}=-\frac{\partial\ell(y_i,F)}{\partial F}\Big|_{F=F_{m-1}(x_i)},
-$$
+```
 
 the pseudo-residual, fit a regression tree $f_m$ to the pairs $(x_i,r_{im})$, optionally re-optimize the leaf values for the actual loss, and update $F_m=F_{m-1}+\nu f_m$.
 
@@ -145,27 +162,27 @@ Why negative gradients? Treat the vector of predictions $(F(x_1),\ldots,F(x_N))$
 
 XGBoost (Chen and Guestrin, 2016) approximates the loss of adding a tree $f$ by a second-order Taylor expansion around the current predictions, with gradients $g_i=\partial\ell/\partial F$ and Hessians $h_i=\partial^2\ell/\partial F^2$ at $F_{m-1}(x_i)$:
 
-$$
+```math
 \sum_i\ell(y_i,F_{m-1}(x_i)+f(x_i))\approx\text{const}+\sum_i\Big[g_if(x_i)+\tfrac12h_if(x_i)^2\Big],
-$$
+```
 
 and regularizes the tree by $\Omega(f)=\gamma T+\frac\lambda2\sum_{j=1}^Tw_j^2$, where $T$ is the number of leaves and $w_j$ the leaf values. A tree assigns value $w_j$ to all samples in leaf $j$, so with $G_j=\sum_{i\in j}g_i$ and $H_j=\sum_{i\in j}h_i$ the objective separates by leaf:
 
-$$
+```math
 \sum_{j=1}^T\Big[G_jw_j+\tfrac12(H_j+\lambda)w_j^2\Big]+\gamma T.
-$$
+```
 
 Each term is a quadratic in $w_j$, minimized at
 
-$$
+```math
 w_j^\ast=-\frac{G_j}{H_j+\lambda},
-$$
+```
 
 a Newton step for the leaf, damped by $\lambda$. Substituting back, the optimal objective value is $-\frac12\sum_j\frac{G_j^2}{H_j+\lambda}+\gamma T$, which scores a tree structure. The gain of splitting a leaf into left and right children is therefore
 
-$$
+```math
 \mathrm{Gain}=\frac12\Big[\frac{G_L^2}{H_L+\lambda}+\frac{G_R^2}{H_R+\lambda}-\frac{(G_L+G_R)^2}{H_L+H_R+\lambda}\Big]-\gamma.
-$$
+```
 
 A split is worthwhile only if its gain exceeds $\gamma$, which acts as built-in pruning. For squared loss, $g_i=F-y_i$ and $h_i=1$, so $H_j$ counts samples and the leaf value is a shrunken mean residual. For log loss, $g_i=p_i-y_i$ and $h_i=p_i(1-p_i)$; the Hessian down-weights points whose predictions are already confident, which is why second-order steps help: they size each leaf's update by the local curvature of the loss, just as Newton's method does (Chapter 5). The parameter `min_child_weight` bounds $H_j$ from below, preventing leaves supported by too little curvature.
 
@@ -180,6 +197,12 @@ Bagging reduces variance by averaging independently trained, decorrelated low-bi
 **Why boosted trees dominate tabular data.** Tabular features are heterogeneous in type and scale, often have irregular, piecewise relationships with the target, contain missing values and uninformative features, and come in datasets of thousands to millions of rows. Trees handle all of this natively and are invariant to monotone transformations, while neural networks need careful preprocessing and are biased toward smooth functions. Benchmarks (Grinsztajn et al., 2022) found tree ensembles ahead of deep models on medium-sized tabular data. Neural networks win when the inputs have spatial, sequential, or relational structure that convolution, attention, or message passing can exploit, as in images, audio, and language, and they can win on very large tabular datasets or when combined with learned embeddings of high-cardinality categories, as in recommender systems (Chapter 54).
 
 **Leakage in trees.** Trees are excellent at finding leaks: a target-derived feature, a timestamp that correlates with label collection, or an ID ordered by outcome will appear at the root with enormous importance. A suspiciously dominant feature is a prompt to check for leakage (Chapter 4).
+
+### Choose a model under a serving budget
+
+**Interview prompt.** A classifier predicts whether an order needs a manual check. At 1,000 requests per second, the application requires 99 percent of predictions to finish in 8 ms or less. On the same held-out orders, logistic regression catches 68 of 100 cases that need review. A full forest catches 76 and a smaller forest catches 73. Each queues exactly 120 orders for review. In a load test the three models have 99th-percentile latencies of 2 ms, 11 ms and 7 ms. Which model would you try?
+
+**Worked answer.** The review volume is fixed, so compare how many of the 100 true cases each model catches. The gains over logistic regression are 8 and 5 percentage points of recall for the full and smaller forests. The full forest exceeds the tail-latency limit. The smaller forest meets it in the load test and catches five more true cases at the same queue size. That leaves 47 unnecessary reviews instead of 52. Measure the latency for the complete prediction path, including feature lookup and queueing, at the offered load. Run both feasible models on the same held-out cases so that you can check which orders changed and how uncertain the five-case gain is. If the seven-millisecond result leaves too little headroom under realistic bursts, keep the simpler model or reduce the forest again and repeat the comparison.
 
 ## Stacking and blending
 
@@ -223,9 +246,9 @@ Gradient-boosted trees remain the default for tabular data, and the boosting sec
 
 **Prior-data fitted networks.** Choose a prior over data-generating processes $\varphi$, sample many synthetic datasets $D=\lbrace(x_i,y_i)\rbrace_{i\le n}\sim p(\cdot\mid\varphi)$ together with a held-out point $(x^\ast,y^\ast)$, and train a network $q_\theta(y^\ast\mid x^\ast,D)$ to minimize $\mathbb{E}\big[-\log q_\theta(y^\ast\mid x^\ast,D)\big]$ (Müller et al., 2022). For each fixed $(x^\ast,D)$ the expected cross-entropy is minimized, over all distributions, by the true conditional of $y^\ast$ given $(x^\ast,D)$ under the joint generative process, which is the Bayesian posterior predictive
 
-$$
+```math
 p(y^\ast\mid x^\ast,D)=\int p(y^\ast\mid x^\ast,\varphi)\thinspace p(\varphi\mid D)\thinspace d\varphi .
-$$
+```
 
 The argument is the one that makes any log-loss minimizer a calibrated predictor (Chapter 3): the expected cross-entropy equals the conditional entropy plus a KL divergence that vanishes only at the true conditional. A sufficiently expressive network trained long enough on the prior therefore approximates Bayesian inference under that prior, without ever writing down the posterior. It is meta-learning in which the meta-training distribution is a designed prior rather than a collection of real tasks, the same idea as meta-learning a universal predictor in Chapter 32.
 
@@ -289,9 +312,9 @@ The chapter states the bagging variance formula, AdaBoost's update and its expon
 
 Let $T_1,\ldots,T_B$ be predictions at a fixed input, identically distributed with variance $\sigma^2$ and pairwise correlation $\rho$ (over both the training sample and the randomisation). Then
 
-$$
+```math
 \mathrm{Var}\Big(\frac1B\sum_bT_b\Big)=\frac1{B^2}\Big(B\sigma^2+B(B-1)\rho\sigma^2\Big)=\rho\sigma^2+\frac{1-\rho}B\sigma^2.
-$$
+```
 
 The derivation is one line, and its consequences are what matter. The second term vanishes as $B$ grows, so the modeled variance is nonincreasing and the change from adding more trees becomes small; the floor $\rho\sigma^2$ is set by how similar the trees are. Bootstrap resampling alone leaves $\rho$ high, because every tree sees most of the same data and the same dominant features. Random feature subsampling at each split lowers $\rho$ but raises $\sigma^2$, because each tree is a worse fit; the forest wins when the product $\rho\sigma^2$ falls, which is why the subsample size $m$ is a tuning parameter with an interior optimum rather than "smaller is better". The bias of the average equals the bias of one tree, so bagging helps low-bias, high-variance learners (deep trees) and does almost nothing for stable ones (linear models, $k$-NN with large $k$); Breiman (1996) called the property that bagging exploits **instability**. Because the out-of-bag prediction for each training point averages only the trees that did not see it, it estimates the test error of a forest of about $0.368B$ trees, slightly pessimistic for the full forest.
 
@@ -328,9 +351,9 @@ For a fixed query point and 100 independent training sets, fully grown trees usi
 
 **Theorem (Freund and Schapire 1997).** If the weak learner at round $t$ has weighted error $\epsilon_t=\tfrac12-\gamma_t$, the training error of the final classifier $H=\mathrm{sign}(F)$, $F=\sum_t\alpha_th_t$, satisfies
 
-$$
+```math
 \frac1n\sum_i\mathbf 1[H(x_i)\ne y_i]\le\prod_{t=1}^T2\sqrt{\epsilon_t(1-\epsilon_t)}=\prod_t\sqrt{1-4\gamma_t^2}\le\exp\Big(-2\sum_t\gamma_t^2\Big).
-$$
+```
 
 *Proof.* Let $Z_t=\sum_iw_i^{(t)}e^{-\alpha_ty_ih_t(x_i)}$ be the normaliser at round $t$. Unrolling the weight update from $w_i^{(1)}=1/n$ gives $w_i^{(T+1)}=e^{-y_iF(x_i)}/(n\prod_tZ_t)$, and since the final weights sum to one, $\frac1n\sum_ie^{-y_iF(x_i)}=\prod_tZ_t$. A misclassified point has $y_iF(x_i)\le0$, so $\mathbf 1[H(x_i)\ne y_i]\le e^{-y_iF(x_i)}$, and the training error is at most $\prod_tZ_t$. Finally $Z_t=(1-\epsilon_t)e^{-\alpha_t}+\epsilon_te^{\alpha_t}$, minimised by the AdaBoost choice $\alpha_t=\frac12\log\frac{1-\epsilon_t}{\epsilon_t}$ with value $2\sqrt{\epsilon_t(1-\epsilon_t)}$; the last inequality is $1-x\le e^{-x}$. $\square$ The proof is the exponential-loss view of the chapter in another form: AdaBoost greedily minimises an upper bound on the training error, and any edge $\gamma_t\ge\gamma>0$ makes it fall like $e^{-2\gamma^2T}$. This is also why the weak-learning assumption is a strong one: on noisy data the reweighting eventually concentrates on points no weak learner can classify, $\gamma_t\to0$, and the bound stalls.
 
@@ -467,15 +490,21 @@ assert (boundary[:, feature] <= threshold).tolist() == [True, False]
 # Gradient boosting for squared loss with depth-1 regression trees (stumps).
 def fit_stump(x, r):
     order = np.argsort(x); xs, rs = x[order], r[order]
-    cs = np.cumsum(rs); total = cs[-1]; n = len(x)
+    offset = rs.mean()
+    cs = np.cumsum(rs - offset)
+    total, n = cs[-1], len(x)
     best = (np.inf, None, None, None)
     for i in range(1, n):
         if xs[i - 1] == xs[i]: continue
         lm, rm = cs[i - 1] / i, (total - cs[i - 1]) / (n - i)
         sse = -(cs[i - 1] ** 2) / i - ((total - cs[i - 1]) ** 2) / (n - i)   # SSE up to a constant
-        if sse < best[0]: best = (sse, (xs[i - 1] + xs[i]) / 2, lm, rm)
+        if sse < best[0]: best = (sse, xs[i - 1], lm, rm)
     _, t, lm, rm = best
-    return lambda z: np.where(z <= t, lm, rm)
+    if t is None:
+        return lambda z: np.full(np.shape(z), offset + total / n)
+    return lambda z: offset + np.where(z <= t, lm, rm)
+
+assert fit_stump(np.ones(3), np.array([2., 4., 9.]))(np.ones(2)).tolist() == [5., 5.]
 
 x = rng.uniform(0, 6, 500); y = np.sin(x) + 0.2 * rng.standard_normal(500)
 xv = rng.uniform(0, 6, 500); yv = np.sin(xv) + 0.2 * rng.standard_normal(500)
@@ -499,9 +528,63 @@ N = 10_000
 print("OOB fraction:", 1 - len(np.unique(rng.integers(0, N, N))) / N, "vs", np.exp(-1))
 ```
 
+### Fit a weighted classification stump
+
+The split with the largest Gini improvement need not minimize the weighted classification error. To fit one AdaBoost learner, try each admissible feature boundary and both **polarities**, or assignments of labels to the two sides. With positive on the left and negative on the right, the error is the sum of negative weight on the left and positive weight on the right. Reverse the labels to get the other candidate. Also consider constant predictions, which matter on a constant feature or when one label has most of the weight.
+
+Suppose two positive examples share feature value 0 and a negative example has feature value 1. Predicting positive on the left gives zero weighted error. Flipping the polarity gives error 1 when the weights sum to one. The equal features must move together. The implementation sweeps the sorted rows and uses the running weight of each label, so no candidate needs a new prediction pass over the whole sample.
+
+```python
+def train_weighted_stump(X, y, weights):
+    X, y = np.asarray(X), np.asarray(y)
+    weights = np.asarray(weights, dtype=float)
+    if X.ndim != 2 or not len(X) or not np.isfinite(X).all():
+        raise ValueError("use a nonempty finite feature matrix")
+    if y.shape != (len(X),) or not np.isin(y, [-1, 1]).all():
+        raise ValueError("use one -1 or +1 label per row")
+    if weights.shape != y.shape or not np.isfinite(weights).all() or (weights < 0).any():
+        raise ValueError("use one finite nonnegative weight per row")
+    if not weights.sum() > 0:
+        raise ValueError("use a positive total weight")
+
+    positive = weights[y == 1].sum()
+    negative = weights[y == -1].sum()
+    constant = 1 if positive >= negative else -1
+    best_error = min(positive, negative)
+    rule = None
+
+    for feature in range(X.shape[1]):
+        order = np.argsort(X[:, feature], kind="stable")
+        values = X[order, feature]
+        is_positive = y[order] == 1
+        left_pos = np.cumsum(np.where(is_positive, weights[order], 0))
+        left_neg = np.cumsum(np.where(is_positive, 0, weights[order]))
+        for i in np.flatnonzero(values[1:] != values[:-1]):
+            error_left_positive = left_neg[i] + positive - left_pos[i]
+            error_left_negative = left_pos[i] + negative - left_neg[i]
+            if error_left_positive <= error_left_negative:
+                error, left_label = error_left_positive, 1
+            else:
+                error, left_label = error_left_negative, -1
+            if error < best_error:
+                best_error = error
+                rule = feature, values[i], left_label
+
+    if rule is None:
+        return lambda rows: np.full(len(rows), constant)
+    feature, threshold, left_label = rule
+    return lambda rows: np.where(np.asarray(rows)[:, feature] <= threshold, left_label, -left_label)
+
+stump_x = np.array([[0.], [0.], [1.]])
+stump_y = np.array([1, 1, -1])
+stump_w = np.array([0.1, 0.2, 0.7])
+assert np.array_equal(train_weighted_stump(stump_x, stump_y, stump_w)(stump_x), stump_y)
+assert np.all(train_weighted_stump(np.ones_like(stump_x), stump_y, stump_w)(stump_x) == -1)
+```
+
 ## Practice with the first and last rounds of AdaBoost
 
-In binary AdaBoost, train a weak classifier using the current example weights. Let $q$ be the sum of the weights it misclassifies, with all weights normalized to sum to one. A positive vote $\alpha$ multiplies the weight of each correctly classified example by $\exp(-\alpha)$, and each incorrect example by $\exp(\alpha)$. Before renormalizing, the new total is $(1-q)\exp(-\alpha)+q\exp(\alpha)$. The derivative with respect to the vote is $-(1-q)\exp(-\alpha)+q\exp(\alpha)$. Setting it to zero gives $\exp(2\alpha)=(1-q)/q$. Hence $\alpha=\tfrac12\log((1-q)/q)$. For $0<q<1$, the second derivative of the total is positive, so this stationary point is the unique minimum.
+In binary AdaBoost, train a weak classifier using the current example weights. Let $q$ be the sum of the weights it misclassifies, with all weights normalized to sum to one. A positive vote $\alpha$ multiplies the weight of each correctly classified example by $\exp(-\alpha)$, and each incorrect example by $\exp(\alpha)$. Before renormalizing, the new total is $(1-q)\exp(-\alpha)+q\exp(\alpha)$. The derivative with respect to the vote is $-(1-q)\exp(-\alpha)+q\exp(\alpha)$. Setting it to zero gives $\exp(2\alpha)=(1-q)/q$. Hence $\alpha=\tfrac12\log((1-q)/q)$. For $0< q<1$, the second derivative of the total is positive, so this stationary point is the unique minimum.
 
 When $q=1/2$, the vote is zero and this weak learner does not advance the ensemble. The implementation stops if $q\ge1/2$. It could instead search for a different learner. If $q=0$, the formal vote tends to infinity. In this implementation the perfect-on-training classifier becomes the returned classifier, corresponding to that vote dominating every prior finite vote. If no learner is accepted, the zero model score resolves to the positive class by convention. A perfect fit on the training set says nothing by itself about unseen inputs. [Freund and Schapire, A Decision-Theoretic Generalization of On-Line Learning and an Application to Boosting](https://cseweb.ucsd.edu/~yfreund/papers/adaboost.pdf).
 
@@ -552,6 +635,8 @@ def partly_correct(examples, labels, weights):
 
 assert np.array_equal(adaboost_binary(toy_x, toy_y, partly_correct, 2)(toy_x), [-1, 1, 1, 1])
 assert np.isclose(weight_trace[1][1], 0.5)
+assert np.array_equal(adaboost_binary(toy_x, toy_y, train_weighted_stump, 3)(toy_x), toy_y)
+assert np.array_equal(adaboost_binary(toy_x, -toy_y, train_weighted_stump, 3)(toy_x), -toy_y)
 ```
 
 ### Check Gini gain by hand before scanning thresholds
@@ -589,9 +674,9 @@ These questions follow the conventions of Chapter 1's question section. Tree ens
 
 **Q1 (math). "Why does a random forest reduce variance, and why does it sample features at each split?"** Let each tree's prediction at a point have variance $\sigma^2$ and pairwise correlation $\rho$ between trees. The average of $B$ trees has variance
 
-$$
+```math
 \mathrm{Var}\left(\frac1B\sum_bT_b\right)=\rho\sigma^2+\frac{1-\rho}{B}\sigma^2 .
-$$
+```
 
 As $B\to\infty$ the second term vanishes but the first remains, so averaging alone cannot remove variance shared between trees. Bootstrap resampling makes trees differ somewhat, but with a few dominant features all trees choose the same top splits and $\rho$ stays high. Restricting each split to a random subset of $m$ features (typically $\sqrt d$ for classification, $d/3$ for regression) decorrelates the trees, lowering $\rho$ at the price of a slightly higher individual-tree bias and variance. This formula also answers the follow-up "can adding trees overfit?": no, the variance decreases monotonically in $B$ and the test error converges; overfitting in a random forest comes from tree depth and leaf size, not from the number of trees.
 
@@ -601,9 +686,9 @@ As $B\to\infty$ the second term vanishes but the first remains, so averaging alo
 
 **Q4 (math). "Derive the split gain used by XGBoost."** XGBoost approximates the loss around the current predictions by a second-order expansion: for a new tree $f$, $\sum_i[g_if(x_i)+\tfrac12h_if(x_i)^2]+\gamma T+\tfrac12\lambda\sum_jw_j^2$, where $g_i$ and $h_i$ are the first and second derivatives of the loss at the current prediction, $T$ is the number of leaves, and $w_j$ the leaf values. For a fixed tree structure the objective separates by leaf: with $G_j=\sum_{i\in j}g_i$ and $H_j=\sum_{i\in j}h_i$, leaf $j$ contributes $G_jw_j+\tfrac12(H_j+\lambda)w_j^2$, minimized at $w_j^\ast=-G_j/(H_j+\lambda)$ with value $-\tfrac12G_j^2/(H_j+\lambda)$. Splitting a leaf into left and right parts therefore changes the objective by
 
-$$
+```math
 \mathrm{Gain}=\frac12\left[\frac{G_L^2}{H_L+\lambda}+\frac{G_R^2}{H_R+\lambda}-\frac{(G_L+G_R)^2}{H_L+H_R+\lambda}\right]-\gamma ,
-$$
+```
 
 and a split is made only if the gain is positive. The parameter $\gamma$ is a minimum gain per added leaf (pruning), $\lambda$ shrinks leaf values, and for log loss $h_i=p_i(1-p_i)$, so the `min_child_weight` constraint on $H$ prevents leaves dominated by confidently classified points.
 
@@ -700,9 +785,9 @@ print("Q8 exponential weights:", np.round(np.exp(-margins), 1), " logistic gradi
 
 *Solution.* Each boosting round fits the current residuals, which eventually consist of noise, so later trees reduce training loss by fitting noise and increase variance. Adding trees to a random forest only averages more independent fits of the same target and can only reduce the variance term.
 
-**Exercise 9.7.** Show that, for a fixed context $(x^\ast,D)$, the expected log-loss $\mathbb{E}_{y^\ast}[-\log q(y^\ast)]$ under the joint generative process is minimized by the posterior predictive, and state what a PFN learns if its prior assigns zero probability to the true data-generating process.
+**Exercise 9.7.** Show that, for a fixed context $(x^\ast,D)$, the expected log-loss $`\mathbb{E}_{y^\ast}[-\log q(y^\ast)]`$ under the joint generative process is minimized by the posterior predictive, and state what a PFN learns if its prior assigns zero probability to the true data-generating process.
 
-*Solution.* $\mathbb{E}_{p}[-\log q]=H(p)+D_{\mathrm{KL}}(p\Vert q)$ with $p=p(y^\ast\mid x^\ast,D)$, minimized exactly at $q=p$. If the prior excludes the true process, the network still approximates the posterior predictive under the prior, which is the best Bayesian answer for a wrong model class: it may be well calibrated on synthetic data and miscalibrated on the real data, so a PFN must be validated on held-out real tables like any other model.
+*Solution.* $`\mathbb{E}_{p}[-\log q]=H(p)+D_{\mathrm{KL}}(p\Vert q)`$ with $p=p(y^\ast\mid x^\ast,D)$, minimized exactly at $q=p$. If the prior excludes the true process, the network still approximates the posterior predictive under the prior, which is the best Bayesian answer for a wrong model class: it may be well calibrated on synthetic data and miscalibrated on the real data, so a PFN must be validated on held-out real tables like any other model.
 
 ## Fundamentals and follow-up
 

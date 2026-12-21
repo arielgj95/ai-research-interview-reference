@@ -19,11 +19,11 @@ In **data parallelism**, each worker keeps a copy of the model at the same param
 
 Let $P$ be the number of workers, $B$ the total number of training examples in a step, and $g_j$ the gradient for example $j$ at the current parameters. Suppose worker $i$ holds the examples in $S_i$, exactly $B/P$ of them. Its local mean gradient is $g^{(i)}=(P/B)\sum_{j\in S_i}g_j$. Adding these local means and dividing by $P$ gives
 
-$$
+```math
 \frac{1}{P}\sum_{i=1}^{P}g^{(i)}
 =\frac{1}{P}\sum_{i=1}^{P}\frac{P}{B}\sum_{j\in S_i}g_j
 =\frac{1}{B}\sum_{j=1}^{B}g_j.
-$$
+```
 
 Each example contributes once, with weight $1/B$. **Gradient accumulation** splits the same computation across time. Divide a batch into smaller pieces called *micro-batches*, accumulate their gradient sums, divide by the total number of examples, and update the parameters once after all pieces have been processed. Taking an optimiser step between pieces changes the point at which the later gradients are evaluated.
 
@@ -89,11 +89,11 @@ Rank A has three valid tokens whose scalar gradient contributions are $2,2,2$. R
 
 Give device $i$ a block $A_i$ of columns of $A$ and the matching block $B_i$ of rows of $B$. The hidden output on that device is $H_i=\mathrm{GELU}(XA_i)$. The device can compute it using its local $A_i$ and a copy of $X$ because the activation acts on one number at a time. The multiplication by $B$ then splits by the same hidden features:
 
-$$
+```math
 Y=[H_1\ \cdots\ H_P]
 \begin{bmatrix}B_1\\ \vdots\\ B_P\end{bmatrix}
 =\sum_{i=1}^{P}H_iB_i.
-$$
+```
 
 Every device computes one output contribution, and one all-reduce sums them. If you split the other way, by rows of $A$ and matching columns of $X$, each device instead computes a *partial contribution to every hidden feature*. Those contributions must be summed before applying GELU, since GELU of a sum generally differs from the sum of the separately activated terms.
 
@@ -113,12 +113,12 @@ print("tensor parallel MLP ok with one all-reduce of", Y.size, "values per layer
 
 **The backward pass.** Let $L$ be the scalar loss and $G=\partial L/\partial Y$ the gradient arriving from the rest of the model. In the previous expression for $Y$, each $H_iB_i$ is added to the output, so the gradient reaching each partial output is the same $G$. On device $i$, first differentiate its output product with respect to $B_i$ and $H_i$. Then multiply the gradient of $H_i$ entry by entry by the derivative of GELU. If $Z_i=XA_i$ and $D_i=\partial L/\partial Z_i$, these steps give
 
-$$
+```math
 \frac{\partial L}{\partial B_i}=H_i^\top G,
 \qquad
 \frac{\partial L}{\partial H_i}=G B_i^\top,
 \qquad D_i=(G B_i^\top)\odot\mathrm{GELU}'(Z_i).
-$$
+```
 
 The symbol $\odot$ means element-wise multiplication. Differentiating $Z_i=XA_i$ now gives the local weight gradient $X^\top D_i$ and a partial input gradient $D_iA_i^\top$. Each weight block belongs to one device, so its gradient is already complete. All of the devices used $X$, so its full gradient is $\sum_i D_iA_i^\top$ and needs one all-reduce. The code checks both claims against PyTorch's automatic differentiation on the unsplit block.
 
@@ -150,10 +150,10 @@ print("tensor-parallel backward: weight gradients are local shards; input gradie
 
 In the **GPipe** schedule, all forward passes finish before the backward phase. The $m$ micro-batches take $m+p-1$ forward slots. The first micro-batch needs $p$ slots to finish, and one more micro-batch finishes in each of the next $m-1$ slots. The backward phase follows the same count in reverse. The total time is $(m+p-1)(t_f+t_b)$. Each stage spends only $m(t_f+t_b)$ computing, so its idle fraction, or *pipeline bubble*, is
 
-$$
+```math
 \frac{(m+p-1)(t_f+t_b)-m(t_f+t_b)}{(m+p-1)(t_f+t_b)}
 =\frac{p-1}{m+p-1}.
-$$
+```
 
 The **1F1B** schedule starts alternating backward and forward passes after filling the pipeline. Under the same assumptions, it has the same idle fraction but can release each micro-batch's saved activations when its backward pass finishes. GPipe has to save all $m$ sets of activations on the first stage. The first stage of 1F1B holds at most $\min(m,p)$ sets. These counts describe the saved activations; parameters and optimiser buffers take memory of their own. The simulation tests the timing and activation counts with a backward pass that takes twice as long as a forward pass.
 
@@ -257,15 +257,15 @@ When the network, not the accelerators, limits data-parallel training, the optio
 
 ### Gradient compression and error feedback
 
-A compressor $\mathcal{C}$ maps a gradient to a message that is cheaper to send: the $k$ largest-magnitude coordinates (top-$k$), their signs, a low-rank factorisation (PowerSGD; Vogels et al., 2019), or a lower-precision cast. Most useful compressors are biased, $\mathbb{E}\,\mathcal{C}(g)\ne g$, and in data-parallel training bias does more than add noise: it moves the fixed points. At the minimiser $w^\ast$ of the average loss the local gradients $g_i(w^\ast)$ are not zero when the workers' data differ; only their average is. With compression, the update at $w^\ast$ is $\frac1P\sum_i\mathcal{C}(g_i(w^\ast))$, which is in general not zero, so $w^\ast$ is not a fixed point of compressed gradient descent, and no choice of step size makes the method converge to it.
+A compressor $\mathcal{C}$ maps a gradient to a message that is cheaper to send: the $k$ largest-magnitude coordinates (top-$`k`$), their signs, a low-rank factorisation (PowerSGD; Vogels et al., 2019), or a lower-precision cast. Most useful compressors are biased, $\mathbb{E}\thinspace\mathcal{C}(g)\ne g$, and in data-parallel training bias does more than add noise: it moves the fixed points. At the minimiser $w^\ast$ of the average loss the local gradients $g_i(w^\ast)$ are not zero when the workers' data differ; only their average is. With compression, the update at $w^\ast$ is $\frac1P\sum_i\mathcal{C}(g_i(w^\ast))$, which is in general not zero, so $w^\ast$ is not a fixed point of compressed gradient descent, and no choice of step size makes the method converge to it.
 
 *Error feedback* (Seide et al., 2014; Stich, Cordonnier and Jaggi, 2018; Karimireddy et al., 2019) keeps on each worker a residual $e_i$ of what it did not send. Worker $i$ forms $p_i=\eta g_i(w_t)+e_i$, sends $c_i=\mathcal{C}(p_i)$, and keeps $e_i\leftarrow p_i-c_i$; the parameters move by $-\frac1P\sum_ic_i$. Define the *virtual iterate* $\tilde w_t=w_t-\bar e_t$ with $\bar e=\frac1P\sum_ie_i$. Then
 
-$$
+```math
 \tilde w_{t+1}=w_t-\bar c_t-(\bar p_t-\bar c_t)=w_t-\bar p_t=w_t-\bar e_t-\eta\bar g(w_t)=\tilde w_t-\eta\bar g(w_t),
-$$
+```
 
-so the virtual iterate performs exactly uncompressed gradient descent, with the gradient evaluated at the nearby point $w_t=\tilde w_t+\bar e_t$ instead of at $\tilde w_t$. Nothing is lost, only delayed. For a compressor that is a contraction, $\lVert\mathcal{C}(x)-x\rVert^2\le(1-\delta)\lVert x\rVert^2$ (top-$k$ satisfies this with $\delta=k/d$), the residuals stay bounded, of order $\eta G/\delta$ for gradients of size $G$, and the analysis of gradient descent carries over with a perturbation proportional to the step: with a constant step the iterates reach a neighbourhood of $w^\ast$ whose size shrinks in proportion to $\eta$, and with a decreasing step they converge. Without feedback the error does not shrink with $\eta$ at all. Top-$k$ communicates $k$ values and $k$ indices instead of $d$ values; it pays only when communication is exposed rather than overlapped with computation, since selecting the top $k$ costs time and sparse messages do not map onto bandwidth-optimal ring collectives.
+so the virtual iterate performs exactly uncompressed gradient descent, with the gradient evaluated at the nearby point $w_t=\tilde w_t+\bar e_t$ instead of at $\tilde w_t$. Nothing is lost, only delayed. For a compressor that is a contraction, $\lVert\mathcal{C}(x)-x\rVert^2\le(1-\delta)\lVert x\rVert^2$ (top-$`k`$ satisfies this with $\delta=k/d$), the residuals stay bounded, of order $\eta G/\delta$ for gradients of size $G$, and the analysis of gradient descent carries over with a perturbation proportional to the step: with a constant step the iterates reach a neighbourhood of $w^\ast$ whose size shrinks in proportion to $\eta$, and with a decreasing step they converge. Without feedback the error does not shrink with $\eta$ at all. Top-$`k`$ communicates $k$ values and $k$ indices instead of $d$ values; it pays only when communication is exposed rather than overlapped with computation, since selecting the top $k$ costs time and sparse messages do not map onto bandwidth-optimal ring collectives.
 
 The laboratory gives four workers different least-squares problems in 50 dimensions and sends the top 5 coordinates per worker per step. At $w^\ast$ the averaged compressed gradient has norm 2.20, so $w^\ast$ is not a fixed point. Averaged over the last 2,000 of 12,000 steps, the distance to $w^\ast$ is 4.01, 4.03 and 4.03 without feedback at steps 0.08, 0.04 and 0.02, but 0.87, 0.44 and 0.22 with feedback, proportional to the step as derived, and the virtual-iterate identity holds to $9\times10^{-16}$ at every step.
 
@@ -304,9 +304,9 @@ print("top-%d of %d per worker (traffic %.0f%% of dense with indices); averaged 
 
 *Local SGD* lets each worker take $H$ optimiser steps on its own data and then averages the parameters, so communication falls by a factor $H$. With identical data distributions the local trajectories differ only by sampling noise and averaging behaves much like large-batch training (Stich, 2019). With heterogeneous data each worker drifts toward its own optimum between averages, the effect called *client drift* in federated learning (Karimireddy et al., 2020, who correct it with control variates in SCAFFOLD). The bias can be computed exactly for quadratic losses $f_i(w)=\frac12(w-c_i)^\top A_i(w-c_i)$, whose average has minimiser $w^\ast=(\sum_iA_i)^{-1}\sum_iA_ic_i$. Each local gradient step maps $w-c_i$ to $(I-\eta A_i)(w-c_i)$, so after $H$ steps a worker returns $c_i+M_i(w-c_i)$ with $M_i=(I-\eta A_i)^H$, and the averaged round is $w\mapsto\bar M w+\frac1P\sum_i(I-M_i)c_i$ with $\bar M=\frac1P\sum_iM_i$. Its fixed point is
 
-$$
+```math
 w_H=(I-\bar M)^{-1}\frac1P\sum_i(I-M_i)c_i .
-$$
+```
 
 For $H=1$, $I-M_i=\eta A_i$ and $w_1=w^\ast$: one local step is ordinary gradient descent. As $H$ grows, $M_i\to0$ and $w_H$ tends to the plain average of the local optima $\frac1P\sum_ic_i$, which ignores the curvatures that weight $w^\ast$. Between the two, the method converges quickly to the wrong point, and the error grows with $H$ and with the heterogeneity. In the laboratory, with four workers in six dimensions, the simulated fixed point equals the formula for every $H$, and its distance from $w^\ast$ is 0, 0.268, 1.049 and 1.712 for $H=1$, 4, 16 and 64, approaching 1.798, the distance of the average of local optima.
 
@@ -347,11 +347,11 @@ print("local SGD fixed point = simulation; distance from the true minimiser for 
 ```
 ### Stale gradients and the stability of asynchronous training
 
-In asynchronous training (parameter servers, Hogwild-style shared memory; Niu et al., 2011) a worker computes its gradient on parameters that are $\tau$ updates old by the time the gradient is applied. On a quadratic with curvature $h$ along some direction, the error then obeys $x_{t+1}=x_t-\alpha x_{t-\tau}$ with $\alpha=\eta h$. Without delay the condition is $\alpha<2$. With delay, the characteristic equation is $z^{\tau+1}-z^\tau+\alpha=0$, and stability is lost when a root crosses the unit circle. Putting $z=e^{i\theta}$ gives $\alpha=e^{i\tau\theta}(1-e^{i\theta})$, and since $1-e^{i\theta}=2\sin(\theta/2)\,e^{i(\theta/2-\pi/2)}$, $\alpha$ is real and positive only when $(\tau+\frac12)\theta=\frac\pi2$, that is $\theta=\pi/(2\tau+1)$, which gives the threshold
+In asynchronous training (parameter servers, Hogwild-style shared memory; Niu et al., 2011) a worker computes its gradient on parameters that are $\tau$ updates old by the time the gradient is applied. On a quadratic with curvature $h$ along some direction, the error then obeys $x_{t+1}=x_t-\alpha x_{t-\tau}$ with $\alpha=\eta h$. Without delay the condition is $\alpha<2$. With delay, the characteristic equation is $z^{\tau+1}-z^\tau+\alpha=0$, and stability is lost when a root crosses the unit circle. Putting $z=e^{i\theta}$ gives $\alpha=e^{i\tau\theta}(1-e^{i\theta})$, and since $1-e^{i\theta}=2\sin(\theta/2)\thinspace e^{i(\theta/2-\pi/2)}$, $\alpha$ is real and positive only when $(\tau+\frac12)\theta=\frac\pi2$, that is $\theta=\pi/(2\tau+1)$, which gives the threshold
 
-$$
+```math
 \eta h<2\sin\frac{\pi}{2(2\tau+1)}\approx\frac{\pi}{2\tau+1}\quad\text{for large }\tau .
-$$
+```
 
 The admissible learning rate falls roughly in proportion to the staleness: a delay of one step halves it (the threshold is exactly 1), a delay of 4 cuts it to 0.347, a delay of 16 to 0.095. Since the staleness of an asynchronous system grows with the number of workers, adding workers at a fixed learning rate eventually makes training diverge along the high-curvature directions first; this is the mechanism behind the rule of scaling the learning rate down with staleness, and one reason synchronous training with large batches displaced asynchronous parameter servers. The laboratory finds the threshold by bisection on the spectral radius of the delayed recursion's companion matrix for delays from 0 to 16 and recovers the formula to nine digits; at $\tau=4$, 2,000 steps at 0.8 times the threshold shrink the error to $2\times10^{-31}$ and at 1.2 times grow it to $2\times10^{24}$.
 
@@ -441,7 +441,7 @@ print("Q-learning ok: V*(start)=%d, greedy path length Q-learning %d, SARSA %d" 
 
 ### Q-learning as stochastic approximation
 
-Q-learning is a stochastic version of value iteration: the update $Q(s,a)\leftarrow Q(s,a)+\alpha_n\big(r+\gamma\max_{a'}Q(s',a')-Q(s,a)\big)$ moves $Q(s,a)$ toward a noisy sample of $(\mathcal{T}Q)(s,a)$, where $\mathcal{T}$ is the Bellman optimality operator, a $\gamma$-contraction in the maximum norm (Chapter 27). The theory of stochastic approximation then gives the convergence conditions that interviewers ask for (Watkins and Dayan, 1992): every state–action pair must be updated infinitely often, and the step sizes of each pair must satisfy $\sum_n\alpha_n=\infty$ (enough total movement to reach the fixed point from anywhere) and $\sum_n\alpha_n^2<\infty$ (noise averages out). Steps $\alpha_n=1/n^\omega$ with $\frac12<\omega\le1$ satisfy both. The choice matters: with $\alpha_n=1/n$ the convergence time can grow exponentially in $1/(1-\gamma)$, whereas $\omega<1$ gives polynomial rates (Even-Dar and Mansour, 2003). With a constant step the conditions fail: the estimate keeps fluctuating around $Q^\ast$ with a variance proportional to $\alpha$, so its error is proportional to $\sqrt\alpha$; constant steps are still common in practice because they track non-stationary targets, which is exactly the situation with function approximation and exploration that changes over time. The laboratory runs Q-learning from a generative model on a random six-state MDP with noisy rewards. Over the last 50,000 of 300,000 updates the mean maximum error is 0.057 with $\alpha_n=1/n^{0.7}$, against 0.649 and 0.306 with constant steps 0.1 and 0.025, whose ratio of 2.12 is close to the predicted $\sqrt4=2$.
+Q-learning is a stochastic version of value iteration: the update $Q(s,a)\leftarrow Q(s,a)+\alpha_n\big(r+\gamma\max_{a'}Q(s',a')-Q(s,a)\big)$ moves $Q(s,a)$ toward a noisy sample of $(\mathcal{T}Q)(s,a)$, where $\mathcal{T}$ is the Bellman optimality operator, a $\gamma$-contraction in the maximum norm (Chapter 27). The theory of stochastic approximation then gives the convergence conditions that interviewers ask for (Watkins and Dayan, 1992): every state–action pair must be updated infinitely often, and the step sizes of each pair must satisfy $\sum_n\alpha_n=\infty$ (enough total movement to reach the fixed point from anywhere) and $\sum_n\alpha_n^2< \infty$ (noise averages out). Steps $\alpha_n=1/n^\omega$ with $\frac12< \omega\le1$ satisfy both. The choice matters: with $\alpha_n=1/n$ the convergence time can grow exponentially in $1/(1-\gamma)$, whereas $\omega<1$ gives polynomial rates (Even-Dar and Mansour, 2003). With a constant step the conditions fail: the estimate keeps fluctuating around $Q^\ast$ with a variance proportional to $\alpha$, so its error is proportional to $\sqrt\alpha$; constant steps are still common in practice because they track non-stationary targets, which is exactly the situation with function approximation and exploration that changes over time. The laboratory runs Q-learning from a generative model on a random six-state MDP with noisy rewards. Over the last 50,000 of 300,000 updates the mean maximum error is 0.057 with $\alpha_n=1/n^{0.7}$, against 0.649 and 0.306 with constant steps 0.1 and 0.025, whose ratio of 2.12 is close to the predicted $\sqrt4=2$.
 
 ```python
 # Q-learning as stochastic approximation: decaying versus constant step sizes.
@@ -471,9 +471,9 @@ print("Q-learning, mean max-error over the last 50,000 updates: " + ", ".join("s
 
 To differentiate the objective, use $\nabla_\theta p_\theta(\tau)=p_\theta(\tau)\nabla_\theta\log p_\theta(\tau)$. The log probability of a trajectory is a sum of the log probabilities of its action selections and environment transitions. The environment and the initial-state distribution are assumed fixed, so only action-selection terms have derivatives with respect to $\theta$. An action at time $t$ cannot change rewards already received. In expectation those earlier rewards multiply a score term with conditional mean zero, since $\sum_a\pi_\theta(a\mid s)\nabla_\theta\log\pi_\theta(a\mid s)=\nabla_\theta\sum_a\pi_\theta(a\mid s)=0$. This leaves the **return-to-go** $G_t$, the sum of rewards from time $t$ to the end of the episode:
 
-$$
+```math
 \nabla_\theta J=\mathbb E\left[\sum_t\nabla_\theta\log\pi_\theta(a_t\mid s_t)G_t\right].
-$$
+```
 
 The same zero-mean identity lets us subtract a baseline $b(s_t)$ before multiplying by the log-probability gradient. At a fixed state, $b(s_t)$ is the same for all sampled actions, so its expected contribution is $b(s_t)\cdot0$. A good baseline reduces the variability between sampled updates. A common choice is the expected return from the state. If the baseline has trainable parameters, treat its value as constant in the policy update and train it through its own objective. The laboratory uses a two-step task with an exactly computable gradient to check the estimator's mean and variance.
 
@@ -509,11 +509,11 @@ A denoising diffusion probabilistic model (**DDPM**) learns to reverse a sequenc
 
 Write $\bar\alpha_t=\prod_{s=1}^{t}\alpha_s$. The mean of $x_t$ conditional on $x_0$ is obtained by multiplying the previous mean by $\sqrt{\alpha_t}$, giving $\sqrt{\bar\alpha_t}x_0$. To see what happens to the variance, suppose the noise variance in $x_{t-1}$ is $1-\bar\alpha_{t-1}$ per coordinate. Scaling the old noise multiplies its variance by $\alpha_t$. The fresh noise adds $\beta_t$ because it is independent. The resulting variance is
 
-$$
+```math
 \alpha_t(1-\bar\alpha_{t-1})+\beta_t=1-\bar\alpha_t,
-$$
+```
 
-which holds at $t=1$ as well because the conditional variance at $t=0$ is zero. A sum of independent Gaussian vectors is Gaussian, so a training example at any chosen noise level can be drawn in one operation as $x_t=\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\,\varepsilon$ with one standard Gaussian draw $\varepsilon$.
+which holds at $t=1$ as well because the conditional variance at $t=0$ is zero. A sum of independent Gaussian vectors is Gaussian, so a training example at any chosen noise level can be drawn in one operation as $x_t=\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\thinspace\varepsilon$ with one standard Gaussian draw $\varepsilon$.
 
 The training target is that sampled $\varepsilon$. The network takes the noisy vector and the step index, and minimises the mean squared error $\mathbb E\lVert\varepsilon-\varepsilon_\theta(x_t,t)\rVert^2$. The loss reweights the variational bound for the diffusion model. It also learns a score, the gradient of a log density with respect to $x_t$. The conditional Gaussian score is $-(x_t-\sqrt{\bar\alpha_t}x_0)/(1-\bar\alpha_t)=-\varepsilon/\sqrt{1-\bar\alpha_t}$. Averaging that conditional score over the possible clean inputs given $x_t$ gives the noisy-data score that the network estimates up to the known scale and sign.
 
@@ -584,11 +584,11 @@ print("DDPM reverse variance: per-component spread (data 0.25): sigma^2 = beta %
 
 A conditional diffusion model learns $\epsilon_\theta(x_t,t,c)$; *classifier-free guidance* (Ho and Salimans, 2022) trains the same network to be unconditional as well, by replacing the condition with a null token on a random 10 to 20 percent of training examples, and at sampling combines the two predictions,
 
-$$
+```math
 \tilde\epsilon=\epsilon_\theta(x_t,t,\varnothing)+s\big(\epsilon_\theta(x_t,t,c)-\epsilon_\theta(x_t,t,\varnothing)\big),
-$$
+```
 
-where $s=1$ is the conditional model, $s=0$ the unconditional one, and $s>1$ extrapolates (Ho and Salimans write $s=1+w$). Since $\epsilon_\theta=-\sqrt{1-\bar\alpha_t}\,\nabla\log p_t$, the guided prediction corresponds to the score $\nabla\log p_t(x)+s\nabla\log p_t(c\mid x)$, the score at noise level $t$ of the tilted density $p_t(x)p_t(c\mid x)^s$: guidance raises the implicit classifier's probability to the power $s$. This is where the usual explanation stops and where the 2024 analyses begin. The tilted densities at different noise levels are not the noised versions of one tilted data distribution, because adding noise does not commute with raising to a power, so the sampler does not produce samples from $p_0(x)p_0(c\mid x)^s$. Chidambaram et al. (NeurIPS 2024) show in mixtures of Gaussians and of compactly supported distributions that guidance indeed does not sample the tilted distribution, that it pushes samples away from the other classes toward the extremes of their own class, and that with any error in the learned score, large guidance pushes samples off the support of the data. Bradley and Nakkiran (2024) show that, in the limit of small steps, DDPM with guidance is equivalent to a predictor–corrector method: a denoising step followed by Langevin corrector steps toward a sharpened distribution. Kynkäänniemi et al. (NeurIPS 2024) found that guidance is harmful at high noise levels and nearly useless at low ones, and that applying it only in a middle interval of noise levels improves results (on ImageNet-512 the FID of their model fell from 1.81 to 1.40).
+where $s=1$ is the conditional model, $s=0$ the unconditional one, and $s>1$ extrapolates (Ho and Salimans write $s=1+w$). Since $\epsilon_\theta=-\sqrt{1-\bar\alpha_t}\thinspace\nabla\log p_t$, the guided prediction corresponds to the score $\nabla\log p_t(x)+s\nabla\log p_t(c\mid x)$, the score at noise level $t$ of the tilted density $p_t(x)p_t(c\mid x)^s$: guidance raises the implicit classifier's probability to the power $s$. This is where the usual explanation stops and where the 2024 analyses begin. The tilted densities at different noise levels are not the noised versions of one tilted data distribution, because adding noise does not commute with raising to a power, so the sampler does not produce samples from $p_0(x)p_0(c\mid x)^s$. Chidambaram et al. (NeurIPS 2024) show in mixtures of Gaussians and of compactly supported distributions that guidance indeed does not sample the tilted distribution, that it pushes samples away from the other classes toward the extremes of their own class, and that with any error in the learned score, large guidance pushes samples off the support of the data. Bradley and Nakkiran (2024) show that, in the limit of small steps, DDPM with guidance is equivalent to a predictor–corrector method: a denoising step followed by Langevin corrector steps toward a sharpened distribution. Kynkäänniemi et al. (NeurIPS 2024) found that guidance is harmful at high noise levels and nearly useless at low ones, and that applying it only in a middle interval of noise levels improves results (on ImageNet-512 the FID of their model fell from 1.81 to 1.40).
 
 **Implementation.** Training needs only the label dropout and one extra input value for the null condition. Sampling needs two network evaluations per step, which are batched together, so guidance doubles the sampling cost unless it is distilled into the model. Guidance applies unchanged to flow-matching models, with velocities in place of noise predictions (Chapter 24).
 
@@ -636,9 +636,9 @@ print("guidance scale s: (fraction nearest to class 2's centre, spread, mean off
 
 A GAN alternates a discriminator update, which increases $\mathbb{E}\log D(x)+\mathbb{E}\log(1-D(G(z)))$, and a generator update, which with the *non-saturating* loss increases $\mathbb{E}\log D(G(z))$ so that its gradient does not vanish when the discriminator rejects fakes confidently (Chapter 23). It is a two-player game, and gradient methods for games do not inherit the convergence guarantees of minimisation. The simplest example that shows why is the *Dirac-GAN* of Mescheder, Geiger and Nowozin (2018). The data are a point mass at 0, the generator a point mass at $\theta$, the discriminator $D_\psi(x)=\sigma(\psi x)$, and the game value is $L(\theta,\psi)=f(\psi\theta)+f(0)$ with $f(t)=-\log(1+e^{-t})$, which the discriminator maximises over $\psi$ and the generator minimises over $\theta$. The unique equilibrium is $(\theta,\psi)=(0,0)$. The gradient vector field of simultaneous play is $(-\psi f'(\psi\theta),\ \theta f'(\psi\theta))$, whose Jacobian at the equilibrium is
 
-$$
+```math
 J=\begin{pmatrix}0&-f'(0)\\ f'(0)&0\end{pmatrix},\qquad f'(0)=\tfrac12,
-$$
+```
 
 with purely imaginary eigenvalues $\pm\frac i2$: the continuous dynamics circle the equilibrium without approaching it. *Simultaneous* gradient steps of size $h$ multiply the distance to the equilibrium by $\lvert1\pm\frac{ih}2\rvert=\sqrt{1+h^2/4}>1$ per step near it, so they spiral outwards. *Alternating* steps (update $\theta$, then $\psi$ with the new $\theta$) give a linear map with determinant one, which preserves area and, for small $h$, keeps the iterates on closed orbits: no divergence, but no convergence either. Adding the *R1 penalty* $\frac\gamma2\lVert\nabla_xD(x)\rVert^2$ on real data to the discriminator's loss adds $-\gamma\psi$ to its dynamics, which gives the Jacobian eigenvalues with negative real part $-\gamma/2$, and the iterates converge. This is the mechanism behind the practice of training GANs with alternating updates, gradient penalties on real data, and discriminator learning rates or step counts tuned separately from the generator's.
 
@@ -731,7 +731,7 @@ Three lines of work bear on the implementations of this chapter. Low-communicati
 
 **Q6. "The GAN's losses oscillate and never settle. Is that a bug?"** Not necessarily. In the Dirac-GAN the Jacobian of the game at its equilibrium has purely imaginary eigenvalues, so simultaneous gradient steps spiral away and alternating steps orbit. Convergence needs damping: a gradient penalty on real data (R1), which gives the eigenvalues a negative real part, or other regularisation of the discriminator. Evaluate the generator by sample metrics (precision, recall, FID), not by the losses, which do not decrease in a converging game.
 
-**Q7. "Tabular Q-learning with a learning rate of 0.1 stops improving at a noticeable error. Why?"** A constant step violates $\sum\alpha_n^2<\infty$: the estimates keep fluctuating around $Q^\ast$ with a variance proportional to $\alpha$, so the error floor scales as $\sqrt\alpha$ (halving it needs a quarter of the step). Use per-pair steps $1/n^\omega$ with $\frac12<\omega<1$, or decay the step, while keeping exploration that visits every pair.
+**Q7. "Tabular Q-learning with a learning rate of 0.1 stops improving at a noticeable error. Why?"** A constant step violates $\sum\alpha_n^2< \infty$: the estimates keep fluctuating around $Q^\ast$ with a variance proportional to $\alpha$, so the error floor scales as $\sqrt\alpha$ (halving it needs a quarter of the step). Use per-pair steps $1/n^\omega$ with $\frac12< \omega<1$, or decay the step, while keeping exploration that visits every pair.
 
 **Q8. "How would you cut the pipeline bubble from 20 percent without more micro-batches?"** With $p=8$ and $m=32$ the 1F1B bubble is $(p-1)/m=22$ percent of the ideal time. Interleaving $v=4$ chunks per device divides it by 4, at four times the activation transfers; zero-bubble scheduling fills the remaining slots with weight-gradient computations, at a small memory cost and with a post-hoc check instead of a barrier at the optimiser step; or reduce $p$ and use more tensor or data parallelism.
 
@@ -747,7 +747,7 @@ Three lines of work bear on the implementations of this chapter. Low-communicati
 
 **Exercise 150.3.** Show that a state-dependent baseline leaves the policy gradient unbiased.
 
-*Solution.* $\mathbb{E}_{a\sim\pi(\cdot\mid s)}[\nabla_\theta\log\pi_\theta(a\mid s)b(s)]=b(s)\sum_a\pi_\theta(a\mid s)\frac{\nabla_\theta\pi_\theta(a\mid s)}{\pi_\theta(a\mid s)}=b(s)\nabla_\theta\sum_a\pi_\theta(a\mid s)=b(s)\nabla_\theta1=0$. The baseline must not depend on the action.
+*Solution.* $`\mathbb{E}_{a\sim\pi(\cdot\mid s)}[\nabla_\theta\log\pi_\theta(a\mid s)b(s)]=b(s)\sum_a\pi_\theta(a\mid s)\frac{\nabla_\theta\pi_\theta(a\mid s)}{\pi_\theta(a\mid s)}=b(s)\nabla_\theta\sum_a\pi_\theta(a\mid s)=b(s)\nabla_\theta1=0`$. The baseline must not depend on the action.
 
 **Exercise 150.4.** Derive $x_t=\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\varepsilon$ from $x_t=\sqrt{\alpha_t}x_{t-1}+\sqrt{\beta_t}\varepsilon_t$.
 
@@ -767,7 +767,7 @@ Three lines of work bear on the implementations of this chapter. Low-communicati
 
 **Exercise 150.8.** Compute the eigenvalues of the linearised Dirac-GAN with R1 penalty $\gamma$, and the condition on the step $h$ for simultaneous gradient steps to converge.
 
-*Solution.* $J=\begin{pmatrix}0&-\frac12\\ \frac12&-\gamma\end{pmatrix}$ has eigenvalues $\lambda=-\frac\gamma2\pm\sqrt{\frac{\gamma^2}4-\frac14}$, with real part $-\gamma/2$ when $\gamma<1$ and both real and negative when $\gamma\ge1$. The step matrix $I+hJ$ has eigenvalues $1+h\lambda$, which lie inside the unit circle when $\lvert1+h\lambda\rvert<1$ for both, for example $h<\gamma/(\lvert\lambda\rvert^2)$ for complex $\lambda$, since $\lvert1+h\lambda\rvert^2=1-h\gamma+h^2\lvert\lambda\rvert^2$; with $\gamma<1$, $\lvert\lambda\rvert^2=\frac14$ and the condition is $h<4\gamma$.
+*Solution.* $`J=\begin{pmatrix}0&-\frac12\cr \frac12&-\gamma\end{pmatrix}`$ has eigenvalues $\lambda=-\frac\gamma2\pm\sqrt{\frac{\gamma^2}4-\frac14}$, with real part $-\gamma/2$ when $\gamma<1$ and both real and negative when $\gamma\ge1$. The step matrix $I+hJ$ has eigenvalues $1+h\lambda$, which lie inside the unit circle when $\lvert1+h\lambda\rvert<1$ for both, for example $h< \gamma/(\lvert\lambda\rvert^2)$ for complex $\lambda$, since $\lvert1+h\lambda\rvert^2=1-h\gamma+h^2\lvert\lambda\rvert^2$; with $\gamma<1$, $\lvert\lambda\rvert^2=\frac14$ and the condition is $h<4\gamma$.
 
 **Exercise 150.9.** With $p=8$ stages and $m=32$ micro-batches, compute the 1F1B bubble as a fraction of the total time and of the ideal time, and the same with interleaving $v=4$.
 

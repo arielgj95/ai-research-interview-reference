@@ -121,15 +121,15 @@ The quadratic cost of resending the history changes form with prefix caching and
 
 **Compaction as an economic order quantity.** Suppose every $K$ steps the history is replaced by an $m$-token summary. A compaction costs a fixed amount $F$: reading the context to summarize it, writing $m$ output tokens, and losing the prefix cache, so that the next step pays $c_u$ instead of $c_c$ for the summary:
 
-$$
+```math
 F\approx(b+m)\thinspace c_c+m\thinspace c_o+m(c_u-c_c).
-$$
+```
 
 Between compactions the history grows from $m$ to $m+Kk$, so the cached part of the input costs on average $c_c(b+m+Kk/2)$ per step. The average cost per step is therefore a constant plus $c_ckK/2+F/K$, which is minimized at
 
-$$
+```math
 K^\ast=\sqrt{\frac{2F}{c_c\thinspace k}},
-$$
+```
 
 the square-root rule of inventory theory (Harris's economic order quantity), with the growth of the history as the holding cost and the compaction as the ordering cost. Cheaper caching (smaller $c_c$) makes compaction less frequent; expensive summaries or large summaries make it less frequent; and the window imposes the constraint $b+m+K^\ast k\le W$. Two qualifications matter more than the formula. Compaction loses information, and the loss is not priced here: a fact dropped from the summary may cost a failed task, which is why summaries keep decisions, open questions and identifiers verbatim and why external notes files complement them. And subagents with isolated contexts change the problem: their work never enters the main history, only their result does.
 
@@ -291,9 +291,9 @@ Serving millions of users means managing a fleet of sandboxes and long sessions.
 
 A warm pool of $W$ prepared sandboxes serves sessions arriving at rate $\lambda$. Each session takes a warm sandbox, if one is available, and triggers the preparation of a replacement that takes $T_b$; a session that finds the pool empty starts cold, from scratch, and takes nothing from the pool. The number of replacements in progress is then exactly the number of busy servers in an **Erlang loss system**: $W$ servers, Poisson arrivals, service time $T_b$, and arrivals that find all servers busy lost (here, served cold). By the PASTA property, an arriving session sees the stationary distribution, so the probability of a cold start is the Erlang B formula
 
-$$
+```math
 B(W,a)=\frac{a^W/W!}{\sum_{j=0}^Wa^j/j!},\qquad a=\lambda T_b,
-$$
+```
 
 which depends on the preparation time only through its mean (the insensitivity of the loss system). It is computed stably by the recursion $B(0,a)=1$, $B(k,a)=aB(k-1,a)/(k+aB(k-1,a))$. For large $a$, setting $W=a+\beta\sqrt a$ gives a cold-start probability that depends approximately on $\beta$ alone, the square-root staffing rule of ML Chapter 44's Erlang C analysis transferred to the loss system: the pool needs the mean number of replacements in progress plus a margin proportional to its square root. The idle cost is about $W-a(1-B)$ prepared sandboxes waiting on average. Arrival rates vary over the day, so the pool is resized on a forecast with the same lead-time argument as an inference fleet's (Chapter 89), and pools are kept per image (repository and dependencies) when a sandbox is not interchangeable across tasks.
 
@@ -493,7 +493,7 @@ The reliability block shows how quickly per-step errors compound (at 98% per ste
 
 **Exercise 92.6.** Show that a label scheme in which derived values take the union of their inputs' reader sets is unsafe.
 
-*Solution.* Joining a document readable by $\{a\}$ with one readable by $\{b\}$ would produce a value readable by $\{a,b\}$, so $b$ could receive content of the first document by a send whose body is the join. Reader sets must intersect.
+*Solution.* Joining a document readable by $\lbrace a\rbrace$ with one readable by $\lbrace b\rbrace$ would produce a value readable by $\lbrace a,b\rbrace$, so $b$ could receive content of the first document by a send whose body is the join. Reader sets must intersect.
 
 **Exercise 92.7.** Compute Erlang B for $W=3$ and $a=2$.
 
@@ -628,13 +628,13 @@ The first-edition handbook's chapter "Agents, Tool Use, Long-Horizon Planning, a
 
 A high-level plan may still be useful, but individual actions should respond to observations.
 
-**Agent Reliability Must Include Recovery.** Suppose each action has 95% chance of being correct. But agent detects and repairs: 90% of errors. Effective unrecoverable error probability per step: $0.05\times0.1 = 0.005$. Effective success: 99.5%. Over 100 steps: $0.995^{100} \approx60.6\%$. Still imperfect, but far better. Recovery capability is first-class.
+**Agent Reliability Must Include Recovery.** Suppose each action has 95% chance of being correct. But agent detects and repairs: 90% of errors. Effective unrecoverable error probability per step: $0.05\times0.1 = 0.005$. Effective success: 99.5%. Over 100 steps: $`0.995^{100} \approx60.6\%`$. Still imperfect, but far better. Recovery capability is first-class.
 
 **Test-Driven Agents.** For repository-level coding:
 
-$$
+```math
 \mathrm{task} \rightarrow \mathrm{inspect}~\mathrm{tests} \rightarrow \mathrm{understand}~\mathrm{code} \rightarrow \mathrm{modify} \rightarrow \mathrm{run}~\mathrm{tests} \rightarrow \mathrm{repair}
-$$
+```
 
 Tests provide: $R(y)\in\lbrace \mathrm{pass},\mathrm{fail}\rbrace$ or richer error information. This makes coding an unusually attractive agent domain because environment feedback is objective.
 
@@ -642,9 +642,9 @@ Tests provide: $R(y)\in\lbrace \mathrm{pass},\mathrm{fail}\rbrace$ or richer err
 
 **ReAct-Style Loop.** A conceptual loop:
 
-$$
+```math
 \mathrm{Reason} \rightarrow \mathrm{Act} \rightarrow \mathrm{Observe}
-$$
+```
 
 The important property is interleaving thought and environment feedback. It is not necessary to expose internal reasoning text externally. Operationally, the system needs structured action selection and state updating.
 
@@ -672,15 +672,15 @@ The important property is interleaving thought and environment feedback. It is n
 
 **Autonomous Coding Agent — Full Interview Design.** Suppose prompt: “Design an autonomous coding agent that can solve repository-level tasks.” Start with requirements. Input: task description + repo snapshot. Output: patch that passes tests and preserves constraints. Nonfunctional:
 
-$$
+```math
 \mathrm{bounded}~\mathrm{cost}, \mathrm{sandboxed}~\mathrm{execution}, \mathrm{auditability}, \mathrm{reproducibility}
-$$
+```
 
 Then architecture:
 
-$$
+```math
 \mathrm{repo}~\mathrm{index} \rightarrow \mathrm{planner} \rightarrow \mathrm{file}/\mathrm{search} \mathrm{tools} \rightarrow \mathrm{patch} \mathrm{tool} \rightarrow \mathrm{test}/\mathrm{compiler} \mathrm{tools} \rightarrow \mathrm{verification}
-$$
+```
 
 Use version-control snapshots for rollback. Use hidden tests for final evaluation.
 
@@ -698,7 +698,7 @@ Use version-control snapshots for rollback. Use hidden tests for final evaluatio
 
 **Reward Tamper Resistance.** Evaluator should be isolated from agent. Hidden tests inaccessible. Metrics computed outside writable environment. Logs immutable. Policy should not control its own reward channel. This is basic RL security.
 
-**But Human Takeover Data Is Biased.** Humans see hardest cases. Thus: $P(s\mid \mathrm{human}~\mathrm{takeover})$ is not production distribution. Useful for failure learning but not representative training alone. Mix with normal trajectories. Same selective-label lesson again.
+**But Human Takeover Data Is Biased.** Humans see hardest cases. Thus: $`P(s\mid \mathrm{human}~\mathrm{takeover})`$ is not production distribution. Useful for failure learning but not representative training alone. Mix with normal trajectories. Same selective-label lesson again.
 
 **Agentic Evaluation Requires Temporal Credit.** Suppose agent eventually succeeds but wasted 20 minutes. A binary score: 1 does not distinguish efficiency. Use $R = \mathrm{success} - \lambda \cdot \mathrm{cost}$. Or report Pareto metrics separately. Avoid hiding everything in one scalar if economics matter.
 

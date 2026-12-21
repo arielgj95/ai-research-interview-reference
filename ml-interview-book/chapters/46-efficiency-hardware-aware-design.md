@@ -8,9 +8,9 @@ An architecture with fewer arithmetic operations can still run more slowly if it
 
 For a matrix product $C=AB$ with $A$ of shape $M\times K$ and $B$ of shape $K\times N$, the output has $M$ rows and $N$ columns. A GPU kernel can assign each thread block a rectangular region of that output. With tile sizes $T_M$ and $T_N$, it needs $\lceil M/T_M\rceil$ tiles vertically and $\lceil N/T_N\rceil$ horizontally. Every tile covers a subset of the output even though its dot products all reduce over the same inner dimension $K$.
 
-Suppose $N=4097$ and $T_N=128$. The first 32 tile columns cover 4096 useful columns. The final tile column covers one useful column and up to 127 inactive positions. If it takes the same work as a full tile, the scheduled width is $33\cdot128=4224$ and the useful fraction is $4097/4224\approx97.0\%$. This is a simple upper estimate of wasted arithmetic. A kernel may use masks, a specialized edge tile, or a different tile shape, so the exact runtime effect must be measured.
+Suppose $N=4097$ and $T_N=128$. The first 32 tile columns cover 4096 useful columns. The final tile column covers one useful column and up to 127 inactive positions. If it takes the same work as a full tile, the scheduled width is $33\cdot128=4224$ and the useful fraction is $`4097/4224\approx97.0\%`$. This is a simple upper estimate of wasted arithmetic. A kernel may use masks, a specialized edge tile, or a different tile shape, so the exact runtime effect must be measured.
 
-A separate effect comes from how many blocks the GPU can run at once. In an idealized device with $108$ execution units and capacity for one tile per unit at a time, $108$ equal-duration tiles occupy one full wave. A grid with $109$ tiles needs a second wave in which just one unit has work. If both waves take the same time, only $109/(2\cdot108)\approx50.5\%$ of tile slots are useful. A real device may have more than one block resident per unit and an edge tile may take a different time. Use this model to identify a shape worth benchmarking. Splitting the inner dimension across several blocks can fill more slots, but their partial products have to be combined afterward.
+A separate effect comes from how many blocks the GPU can run at once. In an idealized device with $108$ execution units and capacity for one tile per unit at a time, $108$ equal-duration tiles occupy one full wave. A grid with $109$ tiles needs a second wave in which just one unit has work. If both waves take the same time, only $`109/(2\cdot108)\approx50.5\%`$ of tile slots are useful. A real device may have more than one block resident per unit and an edge tile may take a different time. Use this model to identify a shape worth benchmarking. Splitting the inner dimension across several blocks can fill more slots, but their partial products have to be combined afterward.
 
 **Alignment.** A kernel library may offer a faster path when rows and reduction dimensions meet particular alignment rules. For FP16, 16 bytes corresponds to eight elements. Larger multiples can help on some kernels and devices, but round numbers alone do not tell you which kernel will run. For example, rounding a vocabulary of 50,257 up to 50,304 makes the row count a multiple of 128 and adds 47 storage rows. The historical benchmark later in the chapter times both shapes. For a shape-only experiment, keep those rows invalid in the normalization and sampling as well as in the training targets. [NVIDIA, Matrix Multiplication Performance Guide, §3–4](https://docs.nvidia.com/deeplearning/performance/dl-performance-matrix-multiplication/).
 
@@ -38,9 +38,9 @@ Many architectural choices are efficiency decisions that are presented as modell
 
 ### Hyperparameter transfer with µP
 
-A large training run is an expensive place to search for a learning rate. One approach is to run the search on narrower networks built with a parameterization designed to keep their feature updates comparable as width changes. This is the idea behind maximal update parameterization, written $\mu$P, and the tuning procedure called $\mu$Transfer. A *parameterization* here includes the distributions used to initialize each kind of weight, any explicit multipliers in the forward pass, and the optimizer settings for each kind of weight. Changing just one of these can move the training run to a different convention.
+A large training run is an expensive place to search for a learning rate. One approach is to run the search on narrower networks built with a parameterization designed to keep their feature updates comparable as width changes. This is the idea behind maximal update parameterization, written $\mu\text{P}$, and the tuning procedure called $\mu\text{Transfer}$. A *parameterization* here includes the distributions used to initialize each kind of weight, any explicit multipliers in the forward pass, and the optimizer settings for each kind of weight. Changing just one of these can move the training run to a different convention.
 
-It helps to see why initialization and updates scale differently. Consider one row in a hidden layer with $n$ inputs, $h_i=\sum_j W_{ij}x_j$. If the initialized weights are independent, centered and have variance $\sigma^2$, then for fixed $x$, $\operatorname{Var}(h_i\mid x)=\sigma^2\sum_j x_j^2$. If the features have typical magnitude one, the sum is of order $n$, so variance proportional to $1/n$ keeps the initial output scale bounded. Updates are made from the data. In a one-example, one-row toy problem, each gradient entry is the backpropagated scalar times $x_j$. An Adam step with negligible epsilon can make those coordinate updates have nearly the same magnitude and signs aligned with $x_j$ (up to a common sign). Their effect on the same row of activations then has magnitude roughly $\eta\sum_j|x_j|$, of order $\eta n$. An inverse-width learning rate keeps that example's update of order one. Real batches need not align this way. The argument motivates the hidden-matrix rule without claiming that every layer, batch or optimizer has the same scaling.
+It helps to see why initialization and updates scale differently. Consider one row in a hidden layer with $n$ inputs, $h_i=\sum_j W_{ij}x_j$. If the initialized weights are independent, centered and have variance $\sigma^2$, then for fixed $x$, $\mathop{\mathrm{Var}}\nolimits (h_i\mid x)=\sigma^2\sum_j x_j^2$. If the features have typical magnitude one, the sum is of order $n$, so variance proportional to $1/n$ keeps the initial output scale bounded. Updates are made from the data. In a one-example, one-row toy problem, each gradient entry is the backpropagated scalar times $x_j$. An Adam step with negligible epsilon can make those coordinate updates have nearly the same magnitude and signs aligned with $x_j$ (up to a common sign). Their effect on the same row of activations then has magnitude roughly $\eta\sum_j|x_j|$, of order $\eta n$. An inverse-width learning rate keeps that example's update of order one. Real batches need not align this way. The argument motivates the hidden-matrix rule without claiming that every layer, batch or optimizer has the same scaling.
 
 The laboratory uses a concrete *effective-weight* convention for Adam: a fixed learning rate for the input matrix with fixed fan-in, and a learning rate multiplied by $n_0/n$ for its hidden and readout matrices, where $n_0$ is the base width. The readout is initialized with standard deviation $1/n$. An implementation using an explicit forward readout multiplier can encode a related convention through different stored weights and learning rates. To compare the implementations, track the effective weights and their updates. Width-transfer claims also need their own evidence when depth, batch size or regularization changes. [Yang et al., Tensor Programs V, §3 and Appendix J](https://arxiv.org/abs/2203.03466).
 
@@ -54,7 +54,7 @@ Deduplication (exact and near-duplicate removal with MinHash), quality filtering
 
 ## Hardware-aware architecture search
 
-Neural architecture search (NAS) automates the choice of layer types, widths, depths, and kernel sizes. Early methods trained thousands of candidates with reinforcement learning or evolution and were very expensive. Weight-sharing supernets (ENAS, and DARTS with a continuous relaxation of the choice among operations, $\bar o(x)=\sum_k\mathrm{softmax}(\alpha)_ko_k(x)$, optimized by gradient descent) cut the cost but can be unstable and biased toward parameter-free operations. **Hardware-aware NAS** (MnasNet, ProxylessNAS, FBNet) adds measured or predicted latency on the target device to the objective, for example maximizing accuracy times $(\text{latency}/T)^w$, because FLOPs correlate poorly with latency across operation types and devices. **Once-for-all** networks train one supernet whose subnetworks of different width, depth, and resolution all work, then select a subnetwork per device without retraining. Slimmable networks and Matryoshka representations (nested prefixes of embeddings or widths) serve similar goals. For LLMs, search has been less important than scaling well-understood blocks, but hardware-aware choices of shapes, head counts, and expert counts are routine.
+Neural architecture search (NAS) automates the choice of layer types, widths, depths, and kernel sizes. Early methods trained thousands of candidates with reinforcement learning or evolution and were very expensive. Weight-sharing supernets (ENAS, and DARTS with a continuous relaxation of the choice among operations, $`\bar o(x)=\sum_k\mathrm{softmax}(\alpha)_ko_k(x)`$, optimized by gradient descent) cut the cost but can be unstable and biased toward parameter-free operations. **Hardware-aware NAS** (MnasNet, ProxylessNAS, FBNet) adds measured or predicted latency on the target device to the objective, for example maximizing accuracy times $(\text{latency}/T)^w$, because FLOPs correlate poorly with latency across operation types and devices. **Once-for-all** networks train one supernet whose subnetworks of different width, depth, and resolution all work, then select a subnetwork per device without retraining. Slimmable networks and Matryoshka representations (nested prefixes of embeddings or widths) serve similar goals. For LLMs, search has been less important than scaling well-understood blocks, but hardware-aware choices of shapes, head counts, and expert counts are routine.
 
 ## A cost model starts with units and a measured bottleneck
 
@@ -68,9 +68,9 @@ For a small decode batch with $M=B$ and large projection dimensions, weight read
 
 The roofline lower bound is
 
-$$
+```math
 t\ge\max\left(\frac{F}{P},\frac{Q}{W}\right),
-$$
+```
 
 where $F$ is required arithmetic, $Q$ is transferred bytes, $P$ is attainable arithmetic throughput for that operation and $W$ is attainable bandwidth at the same boundary. Using advertised peak values produces an optimistic lower bound. Reaching it requires suitable tile occupancy, overlap, alignment and scheduling; the formula does not promise those conditions. Launch costs, communication and dependencies can add further exposed time.
 
@@ -94,7 +94,7 @@ Padding a dimension can increase arithmetic while reducing time if it enables a 
 
 Consider a model with $V$ equally scored valid tokens. Its uniform next-token loss is $\log V$. Add $r$ equally scored rows to the output head without masking them. The loss becomes $\log(V+r)$, an increase of $\log(1+r/V)$, even if no added row is ever a target. The output probability of every original token has decreased.
 
-A shape-only optimization should preserve the declared vocabulary by excluding padded rows from normalization, output sampling and top-$k$/top-$p$ operations. The matrix multiplication may still compute padded rows for alignment, but the probability operator must treat them as invalid. If the extra rows are intentionally valid tokens, this is a model change and should be trained and evaluated as such. "They will learn small logits" is neither exact semantic equivalence nor a justification for ignoring them at initialization.
+A shape-only optimization should preserve the declared vocabulary by excluding padded rows from normalization, output sampling and top-$`k`$/top-$`p`$ operations. The matrix multiplication may still compute padded rows for alignment, but the probability operator must treat them as invalid. If the extra rows are intentionally valid tokens, this is a model change and should be trained and evaluated as such. "They will learn small logits" is neither exact semantic equivalence nor a justification for ignoring them at initialization.
 
 The same discipline applies to hidden-width padding. Adding channels can alter normalization denominators, attention head layout and parameterization. Zero-padding a vector before RMSNorm changes its mean square if the dimensional denominator changes. Prove equivalence of the entire computation, not just of one matrix product, or label the change as architectural.
 
@@ -134,18 +134,18 @@ To compare gradients, take a fixed Boolean mask $m$ and keep probability $p$. Fo
 
 Let the fitted loss model be $L=E+aN^{-\alpha}+bD^{-\beta}$, with parameter count $N$, training tokens $D$, positive coefficients and a fixed data/task family. Under training compute $C=6ND$, substitute $D=C/(6N)$ and differentiate with respect to $N$. The stationary condition is
 
-$$
+```math
 \alpha aN^{-\alpha}=\beta bD^{-\beta}.
-$$
+```
 
 Solving gives
 
-$$
+```math
 N_*^{\alpha+\beta}=\frac{\alpha a}{\beta b}\left(\frac C6\right)^\beta,
 \qquad
 N_*\propto C^{\beta/(\alpha+\beta)},\quad
 D_*\propto C^{\alpha/(\alpha+\beta)}.
-$$
+```
 
 An approximately fixed token-to-parameter ratio arises only under suitable fitted exponents and scales. A particular "tokens per parameter" rule is an empirical fit, not an architecture-independent mathematical constant. Data reuse, tokenizer, domain, optimizer, context length and the chosen loss family can alter the fitted relationship. Extrapolating far outside observed scales adds uncertainty that a precise power-law equation does not remove.
 
@@ -153,15 +153,15 @@ The optimum here minimizes loss under a *training-compute* budget and this simpl
 
 ### Why inference demand can favor a smaller model
 
-At a fixed quality target, let $g(N)$ be the minimum training cost needed to reach it for a model of size $N$, including the required amount of data. Add inference demand $Q$ with simplified cost $2NQ$. The total objective is $g(N)+2NQ$ over a fixed feasible set. Suppose $N_1$ and $N_2$ are global minimizers for demands $Q_1<Q_2$. Optimality gives
+At a fixed quality target, let $g(N)$ be the minimum training cost needed to reach it for a model of size $N$, including the required amount of data. Add inference demand $Q$ with simplified cost $2NQ$. The total objective is $g(N)+2NQ$ over a fixed feasible set. Suppose $N_1$ and $N_2$ are global minimizers for demands $Q_1< Q_2$. Optimality gives
 
-$$
+```math
 g(N_1)+2N_1Q_1\le g(N_2)+2N_2Q_1,
-$$
+```
 
-$$
+```math
 g(N_2)+2N_2Q_2\le g(N_1)+2N_1Q_2.
-$$
+```
 
 Adding cancels the training terms and implies $(Q_2-Q_1)(N_2-N_1)\le0$. Hence the optimal size cannot increase as inference demand increases in this model. The proof does not require differentiability or a convex training-cost curve, but does require the same feasible set, the linear per-token inference model and actual global optima.
 
@@ -295,21 +295,23 @@ The roofline above uses one memory boundary and one operator. Expert questions g
 
 ### The hierarchical roofline and the tile-size requirement
 
-A kernel moves data across several boundaries: DRAM or HBM to the last-level cache, the cache to on-chip shared memory or registers. For each boundary $\ell$ with sustained bandwidth $\mathrm{BW}_\ell$, the kernel has its own arithmetic intensity $I_\ell=F/Q_\ell$, where $Q_\ell$ is the number of bytes that actually cross that boundary. Reuse in faster memory makes $Q_\ell$ smaller for outer boundaries than for inner ones. The attainable throughput is bounded by every level at once,
+A kernel moves data across several boundaries: DRAM or HBM to the last-level cache, the cache to on-chip shared memory or registers. For each boundary $\ell$ with sustained bandwidth $`\mathrm{BW}_\ell`$, the kernel has its own arithmetic intensity $I_\ell=F/Q_\ell$, where $Q_\ell$ is the number of bytes that actually cross that boundary. Reuse in faster memory makes $Q_\ell$ smaller for outer boundaries than for inner ones. The attainable throughput is bounded by every level at once,
 
-$$
+```math
 \text{attainable FLOP/s}\le\min\Big(P,\ \min_\ell\mathrm{BW}_\ell\thinspace I_\ell\Big),
-$$
+```
 
 so a kernel can be compute-bound with respect to HBM and still bandwidth-bound with respect to the cache or shared memory.
 
-For a matrix product $C=AB$ with $A\in\mathbb R^{M\times K}$ and $B\in\mathbb R^{K\times N}$, consider computing $C$ in $T\times T$ output tiles held in a fast memory. Each tile needs a $T\times K$ panel of $A$ and a $K\times T$ panel of $B$, so the slow-memory traffic is about $\frac{MN}{T^2}\cdot2KT=2MNK/T$ elements, or $2MNKb/T$ bytes at $b$ bytes per element. With $2MNK$ FLOPs, the intensity at that boundary is
+For a matrix product $C=AB$ with shapes $(M,K)$ and $(K,N)$, consider a square output tile of side $T$. To form that tile, stream in one $T\times K$ panel of $A$ and one $K\times T$ panel of $B$. Each panel has $KT$ elements. Each of the $T^2$ outputs uses $K$ multiply-adds, so the tile costs $2T^2K$ operations. If each stored input and output element uses $b$ bytes, each input panel is read once, and the fresh output is written once, the traffic is $b(2KT+T^2)$. Dividing yields
 
-$$
-I=\frac{T}{b}\ \text{FLOP/byte},
-$$
+```math
+I=\frac{2TK}{b(2K+T)}.
+```
 
-independent of the matrix size once $M,N\gg T$. To reach the compute roof across a boundary with ridge point $P/\mathrm{BW}$, the tile must satisfy $T\ge b\thinspace P/\mathrm{BW}$, and the fast memory must hold the tile and its panels, about $3T^2b$ bytes when the reduction is also blocked by $T$. [Hong and Kung (1981), Corollary 6.2](https://www.eecs.harvard.edu/~htk/publication/1981-stoc-hong-kung.pdf), show that a square classical product of side $n$ with fast memory of $S$ words requires $\Omega(n^3/\sqrt S)$ word transfers, so square tiling is optimal up to a constant. For a nominal accelerator with 989 TFLOP/s and 3.35 TB/s (ridge 295 FLOP/byte) in bf16, $T\ge590$ and the working set is about 2.1 MB, more than one SM's shared memory: the HBM-level reuse must come from the large shared L2 cache and from many SMs reading the same panels, while each SM's own tile (limited by its shared memory) sets a smaller intensity at the L2 boundary. The arithmetic shows why GPU GEMM performance depends on L2 behaviour, tile shapes and the order in which thread blocks visit the output (swizzling), not only on HBM bandwidth.
+This tends to $T/b$ when $K$ greatly exceeds $T$. If the old output needs to be read as well, or on-chip capacity requires splitting and spilling the accumulators, the traffic increases.
+
+Consider a ridge point of 295 FLOP/byte and BF16 inputs and outputs, so $b=2$. In the large-$`K`$ limit the required tile side is at least about 590. For $K=4096$, keeping the output write in the formula gives $T\ge636$. If the inner dimension is also processed in tiles of side $T$, two BF16 input tiles and one FP32 accumulator tile occupy $2T^2+2T^2+4T^2=8T^2$ bytes, about 3.24 MB at $T=636$. The stored output's BF16 dtype does not determine the live accumulator's dtype. A single thread block need not hold a tile that large. Reuse across thread blocks and shared L2 can provide more effective HBM reuse than a single block's shared memory allows. [Hong and Kung, Corollary 6.2](https://www.eecs.harvard.edu/~htk/publication/1981-stoc-hong-kung.pdf).
 
 ### Laboratory: a measured roofline
 
@@ -424,9 +426,9 @@ Three crossovers recur. *Attention versus projections:* per token and layer, the
 
 The µP rules stated earlier can be derived from one requirement. For a linear map $h=Wx$ from fan-in $n_{\mathrm{in}}$ to fan-out $n_{\mathrm{out}}$, with input coordinates of order one, $\Vert x\Vert_2\approx\sqrt{n_{\mathrm{in}}}$, feature learning at every width requires the output and its change after an update to have coordinates of order one: $\Vert h\Vert_2\approx\sqrt{n_{\mathrm{out}}}$ and $\Vert\Delta W\thinspace x\Vert_2\approx\sqrt{n_{\mathrm{out}}}$. Yang, Simon and Bernstein (2023, abstract) show this is achieved by scaling the spectral norms of the weights and of their updates as
 
-$$
+```math
 \Vert W\Vert_2\approx\Vert\Delta W\Vert_2\approx\sqrt{\frac{n_{\mathrm{out}}}{n_{\mathrm{in}}}}.
-$$
+```
 
 The two halves are justified differently. A gradient update of one layer is a sum of outer products $\delta x^\top$ over the batch and is aligned with the inputs it will next see, so $\Vert\Delta Wx\Vert\approx\Vert\Delta W\Vert_2\Vert x\Vert$ (full alignment), which gives the condition on $\Delta W$. A random initial matrix with entries of variance $\sigma^2$ is not aligned with $x$, so $\Vert Wx\Vert\approx\sigma\sqrt{n_{\mathrm{out}}}\Vert x\Vert$, which gives the familiar $\sigma^2\propto1/n_{\mathrm{in}}$ for hidden layers. For Adam, early updates are close to sign matrices with entries $\pm\eta$; a rank-one sign matrix has spectral norm $\eta\sqrt{n_{\mathrm{in}}n_{\mathrm{out}}}$, so the condition requires $\eta\propto1/n_{\mathrm{in}}$. This gives µP's Adam rules: a width-independent learning rate for the input layer (fixed fan-in), $\eta\propto1/n$ for hidden layers, and $\eta\propto1/n$ for the readout, together with a readout initialization small enough that the output is not dominated by its random initial value. Under the standard parameterization with one learning rate, the hidden update's spectral norm grows linearly with width, so the change in hidden features grows with width and the optimal learning rate must shrink, the drift the earlier GPU sweep showed.
 
@@ -577,6 +579,36 @@ else:
 
 **Measured results.** These are historical results from one run on the RTX 3090 with PyTorch 2.8; on a machine without CUDA the GPU sections are skipped and only the packing figures are reproduced. The $8192\times N\times4096$ FP16 GEMM ran at 65.2 TFLOP/s for $N=4096$, but 51.9 and 49.8 TFLOP/s for $N=4095$ and $4097$, so a one-element misalignment costs 20% to 24%. The GPT-2-sized output layer took 13.5 ms with 50,257 vocabulary entries and 9.75 ms with 50,304, which is 28% less time for 0.1% more entries. In the wave-quantization sweep with long reduction dimension, going from 82 to 84 nominal tiles raised the time from 0.647 to 0.794 ms (+23%), and from 164 to 166 tiles from 1.313 to 1.486 ms (+13%), while 80 and 82 tiles took about the same time. That is consistent with waves of 82 SMs. cuBLAS chooses its own tile shapes, so the "tile" counts are nominal. For 200 tensors of $512\times512$, the for-loop, foreach, and fused Adam steps took 5.5, 5.2, and 4.5 ms (in a separate run of the same code). For 2,000 tensors of $64\times64$, they took 48.4, 9.2, and 3.4 ms. Per-tensor launch overhead dominates with many small tensors, and multi-tensor and fused implementations remove most of it. Even the fused step reached only about 325 GB/s on large tensors, against 808 GB/s for a plain copy on the same GPU. The difference between the optimizer and the 28-bytes-per-parameter bound is a measured fact here, but its cause was not investigated. Compiling the bias–GELU–scale–residual chain reduced its time from 1.58 to 0.54 ms, close to the three-fold reduction in memory traffic expected from fusing four elementwise kernels into one. For log-normal document lengths with a 2,048-token context, padding to the longest document gave 19.0% efficiency, and first-fit-decreasing packing gave 99.9%. In the learning-rate sweep, the best learning rate under the standard parameterization moved from $2^{-8}$ at width 64 to $2^{-10}$ at 256 and $2^{-11}$ at 1,024, an eight-fold shift over a 16-fold width increase. Under µP it moved from $2^{-7}$ to $2^{-7}$ and $2^{-8}$, a two-fold shift, and µP reached lower loss at every width. This is one small regression task with one seed per configuration, and 300 steps. It illustrates the transfer property but is not a test of it, and the residual drift at width 1,024 may reflect the short training or the grid resolution.
 
+### Check a fused epilogue with the same dropout mask
+
+A matrix multiplication's **epilogue** transforms its output before writing it out. Consider a bias addition, followed by GELU and dropout. For the input $u=xW+b$, exact GELU computes $u\Phi(u)$, where $\Phi$ is the standard normal cumulative distribution function. Its derivative is $\Phi(u)+u\phi(u)$, where $\phi$ is the corresponding density. With dropout keep indicator $m$ and keep probability $q$, the training output is $m\thinspace u\Phi(u)/q$. In backward, the gradient at $u$ equals the upstream gradient times $m/q$ times the GELU derivative. The derivatives for the input, weight and bias then follow from the matrix product and the broadcast addition.
+
+Compare two executions using the exact same mask. Drawing independent masks can make correct implementations disagree. If bias, GELU and dropout are three separate kernels, they can write a bias result and a GELU result that later kernels must read. Fusing these adjacent operations can avoid those two intermediate writes and two reads. The executable reference checks the output and all three gradients. It does not time a fused GPU implementation.
+
+```python
+import math
+import torch
+
+x = torch.tensor([[1., -2.], [3., 1.]], dtype=torch.float64, requires_grad=True)
+w = torch.tensor([[0.1, 0.3, -0.5], [0.2, 0.7, 0.6]], dtype=x.dtype, requires_grad=True)
+bias = torch.tensor([0.1, -0.2, 0.4], dtype=x.dtype, requires_grad=True)
+mask = torch.tensor([[True, False, True], [False, True, True]])
+keep = 0.75
+upstream = torch.tensor([[2., -1., 3.], [4., 1., -2.]], dtype=x.dtype)
+u = x @ w + bias
+reference = torch.nn.functional.gelu(u, approximate="none") * mask / keep
+reference_grads = torch.autograd.grad(reference, (x, w, bias), upstream)
+with torch.no_grad():
+    cdf = (1 + torch.erf(u / math.sqrt(2))) / 2
+    density = torch.exp(-u.square() / 2) / math.sqrt(2 * math.pi)
+    fused_formula = (mask / keep) * u * cdf
+    derivative = upstream * (mask / keep) * (cdf + u * density)
+    expected_grads = (derivative @ w.T, x.T @ derivative, derivative.sum(0))
+    torch.testing.assert_close(fused_formula, reference)
+    for actual, expected in zip(reference_grads, expected_grads):
+        torch.testing.assert_close(actual, expected)
+```
+
 ## Interview questions with model answers
 
 **"Why pad the vocabulary to a multiple of 64 or 128?"** The output projection is one of the largest GEMMs. Misaligned dimensions force slower kernels or partial tiles, so padding costs a few unused logits and buys measurable speed.
@@ -633,7 +665,7 @@ print(f"Q2 useful fraction: padding {pad_useful:.2f}, length bucketing {bucket_u
 
 **Exercise 46.1.** A GEMM uses $128\times256$ tiles on a GPU with 132 SMs and one tile per SM. How many waves are needed for $M=8192$ and $N=4352$, and what is the efficiency of the last wave?
 
-*Solution.* There are $64\times17=1088$ tiles. Since $1088/132=8.24$, 9 waves are needed. Eight full waves schedule $8\cdot132=1056$ tiles, so the last wave has 32 tiles and is about 24.2% full. Overall slot utilization is $1088/(9\cdot132)\approx91.6\%$.
+*Solution.* There are $64\times17=1088$ tiles. Since $1088/132=8.24$, 9 waves are needed. Eight full waves schedule $8\cdot132=1056$ tiles, so the last wave has 32 tiles and is about 24.2% full. Overall slot utilization is $`1088/(9\cdot132)\approx91.6\%`$.
 
 **Exercise 46.2.** Under µP with Adam and base width 256 with learning rate $\eta$, what learning rate do hidden layers get at width 4096?
 
@@ -650,7 +682,7 @@ print(f"Q2 useful fraction: padding {pad_useful:.2f}, length bucketing {bucket_u
 
 **Exercise 46.5.** A GEMM in bf16 runs on a device with a ridge of 295 FLOP/byte at its HBM boundary. How large must square output tiles be for the HBM traffic not to limit it, and how much fast memory do they need?
 
-*Solution.* The intensity of tiling with $T\times T$ tiles is $T/b$, so $T\ge2\cdot295=590$. The tile and its two panel blocks need about $3T^2b\approx2.1$ MB, more than one SM's shared memory, so the reuse at the HBM boundary must come from the shared L2 cache and from many thread blocks reading the same panels.
+*Solution.* In the large-$`K`$ limit the intensity tends to $T/b$, so $T\ge590$ when $b=2$. If $K=4096$ and the BF16 output write is included, use $2TK/[2(2K+T)]\ge295$. Multiplying by the positive denominator gives $(K-295)T\ge590K$. The smallest integer side is $\lceil590\cdot4096/(4096-295)\rceil=636$. Keeping two BF16 input tiles and one FP32 accumulation tile of this size takes $8\cdot636^2=3{,}235{,}968$ bytes in this square-tile model. That is a working-set calculation. A real GEMM can share data across tiles and need not stage those bytes in a single thread block.
 
 **Exercise 46.6.** Assume every coordinate of $u$ and $v$ is nonzero and $\eta>0$. Show that the matrix $\eta\thinspace\mathrm{sign}(u)\mathrm{sign}(v)^\top$ with $u\in\mathbb R^{n_{\mathrm{out}}}$ and $v\in\mathbb R^{n_{\mathrm{in}}}$ has spectral norm $\eta\sqrt{n_{\mathrm{in}}n_{\mathrm{out}}}$.
 
@@ -658,7 +690,7 @@ print(f"Q2 useful fraction: padding {pad_useful:.2f}, length bucketing {bucket_u
 
 **Exercise 46.7.** With 3.7 pJ per operation and 160 pJ per byte from DRAM, what fraction of the energy of a kernel with intensity 1 FLOP/byte goes to data movement?
 
-*Solution.* Per byte, $160/(160+3.7)\approx97.7\%$. The energy ridge is $160/3.7\approx43$ operations per byte; below it, data movement dominates the energy as it dominates the time below the time ridge.
+*Solution.* Per byte, $`160/(160+3.7)\approx97.7\%`$. The energy ridge is $160/3.7\approx43$ operations per byte; below it, data movement dominates the energy as it dominates the time below the time ridge.
 
 **Exercise 46.8.** An attention kernel processed many short documents side by side in padded rows. After switching to a single packed row per block, throughput rose from 84,000 to 120,000 executed token slots per second. The fraction of slots with supervised targets changed from 0.60 to 0.91. What is the change in supervised throughput? What do you check before comparing training speed?
 

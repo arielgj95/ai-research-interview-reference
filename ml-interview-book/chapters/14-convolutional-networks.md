@@ -18,9 +18,9 @@ With both, a layer mapping $C_{\text{in}}$ channels to $C_{\text{out}}$ channels
 
 For input $x\in\mathbb{R}^{C_{\text{in}}\times H\times W}$ and kernel $w\in\mathbb{R}^{C_{\text{out}}\times C_{\text{in}}\times k\times k}$, a convolution layer computes
 
-$$
+```math
 y_{o,i,j}=b_o+\sum_{c=1}^{C_{\text{in}}}\sum_{u=0}^{k-1}\sum_{v=0}^{k-1}w_{o,c,u,v}\thinspace x_{c,\thinspace is+u-p,\thinspace js+v-p},
-$$
+```
 
 with stride $s$, padding $p$, and zero values outside the input. Mathematically this is cross-correlation; true convolution flips the kernel, $x_{i-u}$ instead of $x_{i+u}$. Since kernels are learned, the distinction is immaterial for learning (a learned kernel can absorb the flip), but it matters when porting signal-processing code or interpreting filters. Each output channel sums over all input channels: a filter is a 3D block spanning the full channel depth.
 
@@ -28,11 +28,11 @@ with stride $s$, padding $p$, and zero values outside the input. Mathematically 
 
 For input size $n$ (height or width), kernel size $k$, padding $p$, stride $s$, and dilation $d$, the effective kernel extent is $d(k-1)+1$ and the output size is
 
-$$
+```math
 n_{\text{out}}=\Big\lfloor\frac{n+2p-d(k-1)-1}{s}\Big\rfloor+1.
-$$
+```
 
-To see why, the padded input has $n+2p$ positions; the kernel's first tap can start at positions $0,s,2s,\ldots$ as long as its last tap, $d(k-1)$ positions later, stays inside, so the starting position $t$ satisfies $t\le n+2p-1-d(k-1)$; counting multiples of $s$ in that range gives the formula. If $n+2p<d(k-1)+1$, there is no position where the full dilated kernel fits. With no padding and stride one, the output loses $d(k-1)$ positions when the kernel fits. For ordinary dilation $d=1$, this is $k-1$. To preserve size with stride one and symmetric padding, we need $2p=d(k-1)$. Such an integer $p$ exists when the effective kernel size $d(k-1)+1$ is odd. If it is even, preserving the size requires asymmetric padding. For a $224$ input with a $7\times7$ kernel, stride 2, padding 3 (the ResNet stem), $\lfloor(224+6-6-1)/2\rfloor+1=112$.
+To see why, the padded input has $n+2p$ positions; the kernel's first tap can start at positions $0,s,2s,\ldots$ as long as its last tap, $d(k-1)$ positions later, stays inside, so the starting position $t$ satisfies $t\le n+2p-1-d(k-1)$; counting multiples of $s$ in that range gives the formula. If $n+2p< d(k-1)+1$, there is no position where the full dilated kernel fits. With no padding and stride one, the output loses $d(k-1)$ positions when the kernel fits. For ordinary dilation $d=1$, this is $k-1$. To preserve size with stride one and symmetric padding, we need $2p=d(k-1)$. Such an integer $p$ exists when the effective kernel size $d(k-1)+1$ is odd. If it is even, preserving the size requires asymmetric padding. For a $224$ input with a $7\times7$ kernel, stride 2, padding 3 (the ResNet stem), $\lfloor(224+6-6-1)/2\rfloor+1=112$.
 
 Padding exists so that layers do not shrink the map, and so that border pixels contribute to as many outputs as interior ones; zero padding nevertheless gives networks a cue about absolute position near borders, a point that matters for equivariance below. Downsampling by stride or pooling reduces spatial resolution, increases the receptive field, and reduces computation, at the cost of discarding fine spatial information that tasks such as segmentation must recover.
 
@@ -40,11 +40,11 @@ Padding exists so that layers do not shrink the map, and so that border pixels c
 
 ### Translation equivariance
 
-Let $T_\delta$ shift an image by $\delta$ pixels, $(T_\delta x)_i=x_{i-\delta}$, and consider a stride-1 convolution on an infinite (or circular) domain. Then
+Let $T_\delta$ shift an image by $\delta$ pixels, $`(T_\delta x)_i=x_{i-\delta}`$, and consider a stride-1 convolution on an infinite (or circular) domain. Then
 
-$$
+```math
 (w\ast T_\delta x)_i=\sum_uw_u(T_\delta x)_{i+u}=\sum_uw_ux_{i+u-\delta}=(w\ast x)_{i-\delta}=(T_\delta(w\ast x))_i.
-$$
+```
 
 Convolution commutes with translation: shifting the input shifts the output by the same amount. Elementwise nonlinearities also commute with translation, so a stack of stride-1 convolutions and pointwise activations is translation-equivariant. Conversely, every linear, translation-equivariant map on signals is a convolution: equivariance plus linearity forces weight sharing.
 
@@ -58,9 +58,9 @@ Classification should be invariant: the label should not change when the object 
 
 The receptive field of a unit is the region of the input that can influence it. For a stack of layers with kernel sizes $k_l$ and strides $s_l$, the receptive field $r_l$ and the "jump" $j_l$ (the distance in input pixels between adjacent units of layer $l$) follow
 
-$$
+```math
 j_l=j_{l-1}s_l,\qquad r_l=r_{l-1}+(k_l-1)\thinspace j_{l-1},\qquad r_0=1,\ j_0=1.
-$$
+```
 
 Each new layer extends the field by $k_l-1$ steps of the previous layer's spacing. For $L$ stride-1 $3\times3$ layers, $r=1+2L$: two stacked $3\times3$ convolutions see $5\times5$, and three see $7\times7$. VGG's argument for small kernels follows: three $3\times3$ layers cover the same $7\times7$ field as one $7\times7$ layer with $3\cdot9C^2=27C^2$ weights instead of $49C^2$, and with three nonlinearities instead of one. Strides multiply the jump and make later layers grow the field quickly; dilation inserts $d-1$ gaps between kernel taps, multiplying a layer's contribution by $d$, so stacks with exponentially increasing dilation ($1,2,4,8,\ldots$) cover a field exponentially large in depth without downsampling, as in WaveNet and DeepLab.
 
@@ -72,9 +72,9 @@ The theoretical receptive field overstates what a unit actually uses. The effect
 
 A convolution with $C_{\text{in}}$ inputs, $C_{\text{out}}$ outputs, a $k\times k$ kernel, and an $H_{\text{out}}\times W_{\text{out}}$ output performs
 
-$$
+```math
 \text{FLOPs}\approx2\thinspace C_{\text{in}}C_{\text{out}}k^2H_{\text{out}}W_{\text{out}}
-$$
+```
 
 per image, the factor 2 counting a multiply and an add. A $3\times3$ convolution with 256 input and 256 output channels on a $56\times56$ map costs $2\cdot256\cdot256\cdot9\cdot3136\approx3.7$ GFLOPs. A $1\times1$ convolution is a dense layer applied at every pixel independently: exactly a token-wise MLP over spatial positions, the same structure as a Transformer's feed-forward sublayer. The ResNet bottleneck block exploits this: a $1\times1$ layer reduces 256 channels to 64, a $3\times3$ layer operates at 64 channels, and a $1\times1$ layer expands back to 256. Its weights number $256\cdot64+9\cdot64\cdot64+64\cdot256=69{,}632$, against $2\cdot9\cdot256^2\approx1.18$ million for two $3\times3$ layers at 256 channels.
 
@@ -82,11 +82,13 @@ per image, the factor 2 counting a multiply and an add. A $3\times3$ convolution
 
 A grouped convolution splits the channels into $g$ groups and convolves each group separately, dividing parameters and FLOPs by $g$; ResNeXt uses many groups as "cardinality". Groups prevent information exchange between groups within the layer, which can limit expressivity; ShuffleNet shuffles channels between groups across layers to restore mixing.
 
-A depthwise convolution is the extreme case $g=C$: one $k\times k$ filter per channel, mixing spatially but not across channels. A depthwise-separable convolution follows it with a $1\times1$ pointwise convolution that mixes channels. Its cost relative to a standard convolution is
+A depthwise convolution uses as many groups as there are input channels. Each group can produce several outputs from its one input channel. The number of filters per input channel is the **channel multiplier**. For 3 input channels and multiplier 2, the layer has 6 distinct filters, so a $3\times3$ depthwise layer has $6\cdot9=54$ weights before bias. Each of its 6 outputs still depends on only one input channel. A following pointwise layer with 4 outputs uses $6\cdot4=24$ weights and mixes all 6 features at each position. The resulting block has 78 weights, compared with $3\cdot4\cdot9=108$ for a dense $3\times3$ convolution. For larger channel counts the savings can be much larger, and the factorized layer restricts the filters it can represent.
 
-$$
+The standard depthwise-separable block uses multiplier 1. Its depthwise stage has one filter per input channel, and its $1\times1$ pointwise stage mixes those channels. Its cost relative to a standard convolution is
+
+```math
 \frac{Ck^2HW+C\thinspace C_{\text{out}}HW}{C\thinspace C_{\text{out}}k^2HW}=\frac{1}{C_{\text{out}}}+\frac{1}{k^2},
-$$
+```
 
 about $1/9$ for $3\times3$ kernels and many channels. MobileNets, Xception, and EfficientNet are built from such blocks. Fewer FLOPs do not translate proportionally into speed: depthwise convolutions have very low arithmetic intensity (each weight is used across few channels, each input element participates in few multiply-adds), so they are memory-bound on GPUs, and a network with 9 times fewer FLOPs may be only 2 to 3 times faster, or slower than a well-optimized dense convolution. Measured latency on target hardware, not FLOPs, should guide efficiency decisions (Chapter 46).
 
@@ -99,6 +101,14 @@ Decoders in segmentation and generative models must increase spatial resolution.
 ### Pooling versus strided convolution
 
 Max pooling takes the maximum over windows, providing local invariance and keeping the strongest response; average pooling smooths. Strided convolutions downsample with learned weights, and many modern architectures use them instead of pooling. Global average pooling at the end of the network remains standard.
+
+### Sample a displaced point between pixels
+
+A regular convolution always samples the same grid of offsets around each output position. A **deformable convolution** predicts a displacement for each sampling point from the features at that image location. The filter weights can stay shared across positions while the point locations adjust to a curved edge or a joint in an articulated object.
+
+A predicted point may lie between pixels. In one dimension, to sample a signal $x$ at position $i+a$ with integer $i$ and $0\le a\le1$, linearly interpolate as $(1-a)x_i+a x_{i+1}$. In two dimensions, let $a$ be the fractional row coordinate and $b$ the fractional column coordinate. Interpolate horizontally in the two neighbouring rows, then interpolate those intermediate results vertically. This yields weights $(1-a)(1-b)$, $(1-a)b$, $a(1-b)$ and $ab$ on the four corners, in row order.
+
+Take the patch with top row $(0,4)$ and bottom row $(8,12)$. Sample a quarter of the way down and halfway across. The horizontal samples are $(0+4)/2=2$ and $(8+12)/2=10$. The vertical interpolation gives $(3/4)2+(1/4)10=4$. A tap of weight 3 sends $3\cdot4=12$ to the sum. Within that pixel square, the sampled value also changes with the offset. The derivative in the row direction is $10-2=8$, so gradients can train the offset predictor. At image boundaries, the sampling rule still needs a defined padding convention. Setting every offset to zero recovers ordinary convolution if the two operators use the same padding and grid.
 
 ## Classic architectures
 
@@ -138,12 +148,20 @@ Blurring before subsampling fixes this example. Convolving with the low-pass ker
 
 For a one-dimensional stride-1 cross-correlation without padding, $y_i=\sum_{u=0}^{k-1}w_ux_{i+u}$ for $i=0,\ldots,n-k$. Given upstream gradients $g_i=\partial L/\partial y_i$:
 
-$$
+```math
 \frac{\partial L}{\partial w_u}=\sum_ig_ix_{i+u},\qquad
 \frac{\partial L}{\partial x_j}=\sum_{u}g_{j-u}w_u,
-$$
+```
 
 where terms with $j-u$ outside the output range are zero. The weight gradient is a cross-correlation of the input with the upstream gradient. The input gradient is a *full* convolution of the upstream gradient with the kernel, equivalently a cross-correlation of the zero-padded upstream gradient with the flipped kernel, which is why it is implemented as a transposed convolution. With stride $s$, the input gradient first places upstream gradients on a dilated grid (inserting $s-1$ zeros between them) before the same operation; with dilation $d$, the kernel taps are spaced by $d$ in both formulas. Writing these indices correctly is a common whiteboard task, and a finite-difference check on a tiny example, as in the executable section, catches off-by-one errors.
+
+### Add overlapping patches back to the input
+
+To make the backward calculation useful for more than one sample or channel, store each input patch as a row. Write $X_{\mathrm{patch}}$ for the matrix of flattened patches, in batch order and then output row and column order. Its columns enumerate input channel, kernel row, and kernel column. Write $W_{\mathrm{flat}}$ for the matrix with one flattened filter per **output channel**. The forward output, before restoring its spatial axes, is $X_{\mathrm{patch}}W_{\mathrm{flat}}^\top+b$. Let $G$ have the same shape as this intermediate output and hold its incoming derivatives.
+
+Changing a coefficient at feature $j$ in output filter $o$ affects row $i$ in proportion to $X_{\mathrm{patch},ij}$. Sum over $i$ and the filter derivatives are $G^\top X_{\mathrm{patch}}$. The bias affects every row for its channel, so sum the rows of $G$. Similarly, changing one patch value affects every output channel in proportion to that channel's corresponding coefficient. The patch derivatives are $G W_{\mathrm{flat}}$. To return to the input grid, add each patch derivative to the source pixel from which the patch was read. Stride changes the distance between patch origins. Dilation changes the distance between taps within a patch. Add into the padded grid first, then remove the padding because those zeros were constants.
+
+For the length-three input $(1,2,3)$ and two taps $(5,7)$, the stride-one patches are $(1,2)$ and $(2,3)$. If the incoming derivatives are $(10,20)$, the patch derivatives are $(50,70)$ and $(100,140)$. The centre pixel appeared in both patches, so its gradient is $70+100=170$. The input gradient is $(50,170,140)$, the filter gradient is $(10\cdot1+20\cdot2,10\cdot2+20\cdot3)=(50,80)$, and the bias gradient is $10+20=30$. Assigning instead of adding loses one contribution to the centre.
 
 ### Where checkerboard artefacts come from
 
@@ -153,10 +171,10 @@ A transposed convolution with stride $s$ and kernel size $k$ writes each input v
 
 At inference, BatchNorm with running mean $\mu_o$, variance $\sigma_o^2$, scale $\gamma_o$ and shift $\beta_o$ applies the affine map $\gamma_o(y_o-\mu_o)/\sqrt{\sigma_o^2+\epsilon}+\beta_o$ to each output channel $y_o=w_o\ast x+b_o$. Because convolution is linear, the composition is a single convolution with
 
-$$
+```math
 w'_o=\frac{\gamma_o}{\sqrt{\sigma_o^2+\epsilon}}\thinspace w_o,\qquad
 b'_o=\frac{\gamma_o(b_o-\mu_o)}{\sqrt{\sigma_o^2+\epsilon}}+\beta_o.
-$$
+```
 
 The folded network is exactly equivalent in real arithmetic and saves a memory pass per layer. Folding is valid only with frozen statistics; during training BatchNorm normalizes by batch statistics, which depend on the other examples in the batch. A frequent bug in deployment is folding with statistics from a model still in training mode, or exporting a model whose running statistics were estimated on differently preprocessed data; compare the folded output with the original model in evaluation mode on the same inputs to verify the fold. If both use the same stale statistics, that comparison can still pass. To check for stale statistics, compare channel means and variances from representative deployment inputs with the saved values, and measure accuracy with the deployment preprocessing. Quantization adds a further reason to fold: the folded weights are what will be quantized, and per-channel scales absorb the differing $\gamma_o/\sigma_o$.
 
@@ -164,9 +182,9 @@ The folded network is exactly equivalent in real arithmetic and saves a memory p
 
 Computing two outputs of a three-tap one-dimensional filter directly takes six multiplications. The Winograd algorithm $F(2,3)$ computes them with four, using transformed inputs and filters:
 
-$$
+```math
 m_1=(x_0-x_2)w_0,\quad m_2=(x_1+x_2)\frac{w_0+w_1+w_2}{2},\quad m_3=(x_2-x_1)\frac{w_0-w_1+w_2}{2},\quad m_4=(x_1-x_3)w_2,
-$$
+```
 
 with $y_0=m_1+m_2+m_3$ and $y_1=m_2-m_3-m_4$. The filter transforms are computed once per filter. Nesting the construction in two dimensions, $F(2\times2,3\times3)$ uses 16 multiplications instead of 36 for a $2\times2$ output tile, a 2.25-fold reduction. Larger tiles reduce multiplications further but amplify rounding error, because the transform matrices contain larger and less well conditioned entries; this limits Winograd's use in low precision. Libraries choose between direct, implicit-GEMM, FFT and Winograd algorithms per layer shape, which is why `cudnn.benchmark` autotuning can change speed noticeably.
 
@@ -236,23 +254,23 @@ The checks confirm the derivations on these instances; the effective-receptive-f
 
 ## Why linearity and translation equivariance force convolution
 
-The chapter stated that every linear, translation-equivariant map is a convolution. The proof is short and worth knowing, because the same argument generalises to other symmetry groups below. Work on a periodic signal $x\in\mathbb{R}^n$ (indices modulo $n$) and let $T$ be the cyclic shift, $(Tx)_i=x_{i-1}$. Suppose $L$ is linear and commutes with shifts, $LT=TL$. Write $e_j$ for the $j$-th basis vector, so that $e_j=T^je_0$, and let $w=Le_0$ be the response to an impulse at the origin. Then
+The chapter stated that every linear, translation-equivariant map is a convolution. The proof is short and worth knowing, because the same argument generalises to other symmetry groups below. Work on a periodic signal $x\in\mathbb{R}^n$ (indices modulo $n$) and let $T$ be the cyclic shift, $`(Tx)_i=x_{i-1}`$. Suppose $L$ is linear and commutes with shifts, $LT=TL$. Write $e_j$ for the $j$-th basis vector, so that $e_j=T^je_0$, and let $w=Le_0$ be the response to an impulse at the origin. Then
 
-$$
+```math
 Le_j=LT^je_0=T^jLe_0=T^jw,\qquad (Lx)_i=\sum_jx_j(T^jw)_i=\sum_jx_jw_{i-j},
-$$
+```
 
 a circular convolution with kernel $w$. Every column of $L$ is a shifted copy of the first: $L$ is a **circulant** matrix, and the space of such maps has dimension $n$, one parameter per kernel tap, instead of $n^2$. Equivariance alone forces the weight sharing; locality (a short kernel) is a separate assumption that further reduces the parameters to $k$.
 
 ### The Fourier view and aliasing
 
-The complex exponentials $f_k=(e^{2\pi ikj/n})_j$ satisfy $Tf_k=e^{-2\pi ik/n}f_k$, so they are eigenvectors of every shift, and hence of every circulant matrix: the discrete Fourier transform diagonalises all convolutions at once, with eigenvalues equal to the DFT of the kernel. This is the convolution theorem, $\widehat{w\ast x}=\hat w\odot\hat x$, and it explains both the FFT algorithm for large kernels and the frequency-domain reading of filters. It also makes aliasing exact. Subsampling by two, $y_m=x_{2m}$ for a signal of even length $n$, gives
+The complex exponentials $`f_k=(e^{2\pi ikj/n})_j`$ satisfy $Tf_k=e^{-2\pi ik/n}f_k$, so they are eigenvectors of every shift, and hence of every circulant matrix: the discrete Fourier transform diagonalises all convolutions at once, with eigenvalues equal to the DFT of the kernel. This is the convolution theorem, $\widehat{w\ast x}=\hat w\odot\hat x$, and it explains both the FFT algorithm for large kernels and the frequency-domain reading of filters. It also makes aliasing exact. Subsampling by two, $y_m=x_{2m}$ for a signal of even length $n$, gives
 
-$$
+```math
 \hat y_k=\tfrac12\big(\hat x_k+\hat x_{k+n/2}\big),\qquad k=0,\ldots,n/2-1,
-$$
+```
 
-using an unnormalized DFT. To see the factor $1/2$, first form a length-$n$ sequence $z_j=\tfrac12(1+(-1)^j)x_j$. This keeps the even samples and sets the odd ones to zero. Multiplying by $(-1)^j=e^{2\pi i(n/2)j/n}$ shifts the DFT by $n/2$, so $\hat z_k=(\hat x_k+\hat x_{k+n/2})/2$, with indices taken modulo $n$. The only terms left in the DFT sum for $\hat z_k$ have $j=2m$. Their exponent is $-2\pi ikm/(n/2)$, which is exactly the exponent in the length-$n/2$ transform of $y$. Frequencies $k$ and $k+n/2$ become indistinguishable after subsampling; a strided layer therefore folds high frequencies onto low ones unless they were removed first, which is the frequency-domain reason the one-pixel-shift counterexample earlier in this chapter works and why a low-pass blur before subsampling helps. The laboratory solves $LT=TL$ numerically on $\mathbb{Z}_8$ and finds an eight-dimensional solution space, checks that the DFT diagonalises a random circulant with eigenvalues equal to the kernel's DFT, and verifies the aliasing identity to machine precision.
+using an unnormalized DFT. To see the factor $1/2$, first form a length-$`n`$ sequence $z_j=\tfrac12(1+(-1)^j)x_j$. This keeps the even samples and sets the odd ones to zero. Multiplying by $(-1)^j=e^{2\pi i(n/2)j/n}$ shifts the DFT by $n/2$, so $\hat z_k=(\hat x_k+\hat x_{k+n/2})/2$, with indices taken modulo $n$. The only terms left in the DFT sum for $\hat z_k$ have $j=2m$. Their exponent is $-2\pi ikm/(n/2)$, which is exactly the exponent in the length-$`n/2`$ transform of $y$. Frequencies $k$ and $k+n/2$ become indistinguishable after subsampling; a strided layer therefore folds high frequencies onto low ones unless they were removed first, which is the frequency-domain reason the one-pixel-shift counterexample earlier in this chapter works and why a low-pass blur before subsampling helps. The laboratory solves $LT=TL$ numerically on $`\mathbb{Z}_8`$ and finds an eight-dimensional solution space, checks that the DFT diagonalises a random circulant with eigenvalues equal to the kernel's DFT, and verifies the aliasing identity to machine precision.
 
 ## Group-equivariant convolutions
 
@@ -262,15 +280,15 @@ Translation is one symmetry of images; rotations and reflections are others that
 
 Take the group $p4$ of translations combined with rotations by multiples of $90^\circ$; its elements $g=(t,r)$ act on pixel coordinates by rotating by $r\cdot90^\circ$ and then translating by $t$. A first, **lifting** layer correlates the input image $f$ with every rotated copy of each filter $\psi$,
 
-$$
+```math
 (f\star\psi)(t,r)=\sum_xf(x)\thinspace\psi\big(R_r^{-1}(x-t)\big),
-$$
+```
 
 producing a feature map indexed by position *and* rotation. Later layers are **group convolutions** on such maps, which sum over both input positions and input rotations with filters that are themselves transformed by the output's group element:
 
-$$
+```math
 (F\star\phi)(g)=\sum_{h\in p4}F(h)\thinspace\phi(g^{-1}h).
-$$
+```
 
 For $p4$ this means: to compute output rotation $r$, rotate each filter's spatial taps by $r$ and cyclically shift its rotation index by $r$, then correlate over space and sum over the input rotations. Equivariance follows from a change of variables. If the input is transformed by $u$, $F'(h)=F(u^{-1}h)$, then $(F'\star\phi)(g)=\sum_hF(u^{-1}h)\phi(g^{-1}h)=\sum_{h'}F(h')\phi((u^{-1}g)^{-1}h')=(F\star\phi)(u^{-1}g)$, so the output is transformed by the same $u$. Rotating the input image by $90^\circ$ therefore rotates every output map spatially and shifts the rotation axis by one step. Pooling over the rotation axis (and over space) at the end gives exact invariance. The laboratory implements a lifting layer, a ReLU and a $p4$ group convolution with periodic boundaries and confirms both statements to $10^{-14}$.
 
@@ -349,6 +367,66 @@ xg = torch.randn(1, 3, 8, 8, requires_grad=True); wg = torch.randn(5, 3, 3, 3)
 yg = F.conv2d(xg, wg, stride=2, padding=1); g = torch.randn_like(yg)
 yg.backward(g)
 print(torch.allclose(xg.grad, F.conv_transpose2d(g, wg, stride=2, padding=1, output_padding=1), atol=1e-5))
+```
+
+### Check asymmetric padding and dilation in the backward pass
+
+This fixture uses a rectangular filter, two input channels, multiple images and output channels, and padding that differs on all four sides. The reference forms patches and scatters their derivatives explicitly. Autograd through a library convolution supplies an independent answer.
+
+```python
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+rng = np.random.default_rng(1401)
+source = rng.normal(size=(2, 2, 5, 6))
+filters = rng.normal(size=(3, 2, 2, 3))
+bias = rng.normal(size=3)
+top, bottom, left, right = 1, 2, 1, 3
+stride_h, stride_w = 2, 1
+dilation_h, dilation_w = 2, 2
+padded = np.pad(source, ((0, 0), (0, 0), (top, bottom), (left, right)))
+batch, _, height, width = padded.shape
+outputs, _, kh, kw = filters.shape
+oh = 1 + (height - (1 + dilation_h * (kh - 1))) // stride_h
+ow = 1 + (width - (1 + dilation_w * (kw - 1))) // stride_w
+origins = [(n, y * stride_h, x * stride_w)
+           for n in range(batch) for y in range(oh) for x in range(ow)]
+
+def window(row, col):
+    return (slice(row, row + kh * dilation_h, dilation_h),
+            slice(col, col + kw * dilation_w, dilation_w))
+
+patches = []
+for n, row, col in origins:
+    rows, cols = window(row, col)
+    patches.append(padded[n, :, rows, cols].reshape(-1))
+patches = np.stack(patches)
+weights = filters.reshape(outputs, -1)
+forward = patches @ weights.T + bias
+
+incoming = rng.normal(size=forward.shape)
+dweight = (incoming.T @ patches).reshape(filters.shape)
+dbias = incoming.sum(axis=0)
+dpatch = incoming @ weights
+dinput_padded = np.zeros_like(padded)
+
+for patch_gradient, (n, row, col) in zip(dpatch, origins):
+    rows, cols = window(row, col)
+    dinput_padded[n, :, rows, cols] += patch_gradient.reshape(-1, kh, kw)
+dinput = dinput_padded[:, :, top:height-bottom, left:width-right]
+
+tx = torch.tensor(source, requires_grad=True)
+tw = torch.tensor(filters, requires_grad=True)
+tb = torch.tensor(bias, requires_grad=True)
+actual = F.conv2d(F.pad(tx, (left, right, top, bottom)), tw, tb,
+                  stride=(stride_h, stride_w), dilation=(dilation_h, dilation_w))
+actual_flat = actual.movedim(1, -1).reshape(-1, outputs)
+torch.testing.assert_close(actual_flat, torch.tensor(forward))
+actual_flat.backward(torch.tensor(incoming))
+for calculated, expected in ((dinput, tx.grad), (dweight, tw.grad), (dbias, tb.grad)):
+    torch.testing.assert_close(torch.tensor(calculated), expected)
+print("Asymmetric dilated convolution forward and all three backward arrays agree.")
 ```
 
 ### Laboratory: equivariance, aliasing, sample efficiency and re-parameterisation
@@ -500,7 +578,7 @@ These questions follow the conventions of Chapter 1's question section. Convolut
 
 **Q3 (depth). "Is a CNN exactly translation-equivariant? Can a CNN know where in the image something is?"** A convolution with circular padding and stride one commutes with circular shifts exactly. In practice three things break equivariance. Zero padding treats the border differently from the interior, and Islam et al. (2020) showed that CNNs use this to encode absolute position, which deeper layers can read off. Striding and pooling are equivariant only to shifts by multiples of the stride: shifting the input by one pixel can change the output of a strided network considerably, which is aliasing; Zhang (2019) showed that classification outputs of standard CNNs fluctuate under one-pixel shifts and proposed blurring before subsampling. Finally, a classifier ends with global pooling, which makes it approximately invariant, not equivariant. So the answer is "approximately, and less than commonly assumed," which matters for tasks such as detection where the position must be predicted.
 
-**Q4 (breadth). "What are $1\times1$ convolutions for?"** A $1\times1$ convolution is a linear map applied independently at each spatial position: an MLP layer over channels with weights shared across positions. It changes the number of channels cheaply, which makes bottleneck blocks possible: ResNet's $1\times1$–$3\times3$–$1\times1$ block reduces 256 channels to 64, applies the expensive $3\times3$ at 64 channels, and expands back, costing about $(256\cdot64+9\cdot64\cdot64+64\cdot256)=69{,}632$ multiply-adds per position against $9\cdot256\cdot256=589{,}824$ for a single $3\times3$ convolution at 256 channels, a factor of 8.5. It also mixes channels after a depthwise convolution in separable designs (MobileNet, ConvNeXt), and adds a nonlinear channel-mixing layer when followed by an activation (the "network in network" idea). In a Vision Transformer, the MLP sublayer is exactly a $1\times1$ convolution over patch tokens.
+**Q4 (breadth). "What are $1\times1$ convolutions for?"** A $1\times1$ convolution is a linear map applied independently at each spatial position: an MLP layer over channels with weights shared across positions. It changes the number of channels cheaply, which makes bottleneck blocks possible: ResNet's $1\times1$–$`3\times3`$–$`1\times1`$ block reduces 256 channels to 64, applies the expensive $3\times3$ at 64 channels, and expands back, costing about $(256\cdot64+9\cdot64\cdot64+64\cdot256)=69{,}632$ multiply-adds per position against $9\cdot256\cdot256=589{,}824$ for a single $3\times3$ convolution at 256 channels, a factor of 8.5. It also mixes channels after a depthwise convolution in separable designs (MobileNet, ConvNeXt), and adds a nonlinear channel-mixing layer when followed by an activation (the "network in network" idea). In a Vision Transformer, the MLP sublayer is exactly a $1\times1$ convolution over patch tokens.
 
 **Q5 (math). "Compute the receptive field of three stacked $3\times3$ convolutions, then with dilation 1, 2, 4. What is the effective receptive field?"** With stride one, each layer adds $k-1$ to the receptive field, so three $3\times3$ layers see $1+2+2+2=7$ pixels in each direction, the same as one $7\times7$ convolution, with $3\times9C^2=27C^2$ weights against $49C^2$ and two extra nonlinearities, the argument of the VGG paper. With dilations 1, 2, and 4 the added extents are $2$, $4$, and $8$, so the receptive field is $15$: dilation grows it exponentially with depth at constant cost, which is used in WaveNet and in segmentation networks. The theoretical receptive field overstates what is used: Luo et al. (2016) showed that the influence of input pixels on an output, measured by gradients, is roughly Gaussian and concentrated near the centre, with an effective size that grows like $\sqrt n$ in the number of layers rather than linearly. Downsampling and large kernels enlarge the effective receptive field more efficiently.
 
@@ -565,7 +643,7 @@ print("Q7 flatten head:", 7 * 7 * 2048 * 1000, " GAP head:", 2048 * 1000)
 
 ### Worked chains on convolution theory
 
-**Q11 (math). "Prove that a linear, shift-equivariant map on periodic signals is a convolution, and say what the Fourier transform does to it."** With $T$ the cyclic shift and $w=Le_0$, equivariance gives $Le_j=LT^je_0=T^jw$, so $(Lx)_i=\sum_jx_jw_{i-j}$: the matrix is circulant with $n$ free parameters. Complex exponentials are eigenvectors of $T$ and therefore of every circulant, so the DFT diagonalises all convolutions with eigenvalues $\hat w$ (the convolution theorem). The follow-up on striding: subsampling by two gives $\hat y_k=\frac12(\hat x_k+\hat x_{k+n/2})$, so frequencies above the new Nyquist limit fold onto low ones unless blurred away first.
+**Q11 (math). "Prove that a linear, shift-equivariant map on periodic signals is a convolution, and say what the Fourier transform does to it."** With $T$ the cyclic shift and $w=Le_0$, equivariance gives $Le_j=LT^je_0=T^jw$, so $`(Lx)_i=\sum_jx_jw_{i-j}`$: the matrix is circulant with $n$ free parameters. Complex exponentials are eigenvectors of $T$ and therefore of every circulant, so the DFT diagonalises all convolutions with eigenvalues $\hat w$ (the convolution theorem). The follow-up on striding: subsampling by two gives $\hat y_k=\frac12(\hat x_k+\hat x_{k+n/2})$, so frequencies above the new Nyquist limit fold onto low ones unless blurred away first.
 
 **Q12 (design). "Satellite images have no preferred orientation. How do you build rotation invariance into a CNN, and what does it cost?"** Use a group-equivariant network: a lifting layer correlates the image with rotated copies of each filter, group-convolution layers sum over positions and rotations with filters transformed by the output's group element, and the head pools over the rotation axis. For $p4$, rotating the input by $90^\circ$ rotates each output map and shifts the rotation axis by one step (verified exactly in the laboratory), so pooling gives exact invariance to those rotations. Costs: four times the activations for $p4$ (eight for $p4m$), the same parameters per map; continuous angles need steerable or E(2)-equivariant filters. Compare against a standard CNN with rotation augmentation at equal compute, and evaluate at arbitrary angles, not only multiples of $90^\circ$.
 
@@ -598,9 +676,9 @@ print("Q7 flatten head:", 7 * 7 * 2048 * 1000, " GAP head:", 2048 * 1000)
 *Solution.* With $k=1$, $y_{o,i,j}=b_o+\sum_cw_{o,c}x_{c,i,j}$, which is the same matrix applied to the channel vector at each $(i,j)$.
 
 
-**Exercise 14.6.** Show that the complex exponential $f_k=(e^{2\pi ikj/n})_j$ is an eigenvector of the cyclic shift and find its eigenvalue.
+**Exercise 14.6.** Show that the complex exponential $`f_k=(e^{2\pi ikj/n})_j`$ is an eigenvector of the cyclic shift and find its eigenvalue.
 
-*Solution.* $(Tf_k)_j=(f_k)_{j-1}=e^{2\pi ik(j-1)/n}=e^{-2\pi ik/n}(f_k)_j$, so the eigenvalue is $e^{-2\pi ik/n}$.
+*Solution.* $`(Tf_k)_j=(f_k)_{j-1}=e^{2\pi ik(j-1)/n}=e^{-2\pi ik/n}(f_k)_j`$, so the eigenvalue is $e^{-2\pi ik/n}$.
 
 **Exercise 14.7.** A signal of length 8 is $x_j=\cos(2\pi\cdot3j/8)$. After subsampling by two, which frequency does it appear at?
 

@@ -9,32 +9,44 @@ Suppose you want to predict delivery time from distance. A first model assigns a
 Let $N$ be the number of examples and $d$ the number of features. Store the feature values for example $i$ in the column vector $x_i$, its observed response in $y_i$, and its prediction in $\hat y_i=w^\top x_i+b$. Here $w$ contains the feature weights and $b$ is a constant offset. Adding a feature equal to one for every example lets us include the offset as one extra entry of $w$. With that convention, $X$ is the matrix whose row $i$ is $x_i^\top$. The prediction column is $Xw$ and the residual column is $r=y-Xw$.
 
 Least squares minimizes $L(w)=\frac12\lVert r\rVert_2^2$. The factor of one half simplifies the derivative and leaves the minimizers unchanged. To see the condition at a solution, perturb $w$ by a column $v$. The new residual is $r-Xv$, so
-$$
+
+```math
 L(w+v)-L(w)=-r^\top Xv+\tfrac12\lVert Xv\rVert_2^2.
-$$
+```
+
 The first term is linear in $v$, giving gradient $-X^\top r$. At a minimum this must be zero. Conversely, if it is zero, the only term left in the change is a nonnegative square, so $w$ is a global minimum. Written out, the condition is $X^\top Xw=X^\top y$. It also says the residual has zero dot product with every feature column.
 
 If the columns are independent, $X^\top X$ is invertible because its quadratic form at any nonzero vector $v$ is $\lVert Xv\rVert_2^2>0$. This gives the symbolic solution $w=(X^\top X)^{-1}X^\top y$. In computation, QR or the singular value decomposition usually gives a more reliable answer than forming the inverse. In particular, forming $X^\top X$ squares the positive singular values of $X$. It squares their ratio as well, exaggerating the difference between strongly and weakly determined directions.
 
-If two columns are identical, increasing one weight and decreasing the other by the same amount leaves every prediction unchanged. For example, with $X=\begin{bmatrix}1&1\\2&2\end{bmatrix}$ and $y=(3,6)^\top$, every pair with $w_1+w_2=3$ fits exactly. The minimum-length pair is $(1.5,1.5)^\top$: writing the pairs as $(1.5+t,1.5-t)$ gives squared length $4.5+2t^2$. More generally a singular value decomposition computes the minimum-norm solution by retaining only directions with nonzero singular values.
+If two columns are identical, increasing one weight and decreasing the other by the same amount leaves every prediction unchanged. For example, with $`X=\begin{bmatrix}1&1\cr 2&2\end{bmatrix}`$ and $y=(3,6)^\top$, every pair with $w_1+w_2=3$ fits exactly. The minimum-length pair is $(1.5,1.5)^\top$: writing the pairs as $(1.5+t,1.5-t)$ gives squared length $4.5+2t^2$. More generally a singular value decomposition computes the minimum-norm solution by retaining only directions with nonzero singular values.
 
 ### The probabilistic view
 
-If $y_i=w^\top x_i+\epsilon_i$ with independent $\epsilon_i\sim\mathcal{N}(0,\sigma^2)$, the negative log-likelihood is
+Treat the inputs as fixed. For row $i$, suppose the observed response is $y_i=w^\top x_i+\epsilon_i$, where the errors $\epsilon_i$ are independent Gaussians with mean zero and the same variance $\sigma^2>0$. The constant feature, if present, represents the intercept. The Gaussian density for row $i$ is $(2\pi\sigma^2)^{-1/2}\exp(-(y_i-w^\top x_i)^2/(2\sigma^2))$. Independence lets us multiply these densities to get the likelihood of all the responses. Taking the negative logarithm turns the product into a sum:
 
-$$
--\log p(y\mid X,w)=\frac{1}{2\sigma^2}\sum_i(y_i-w^\top x_i)^2+\frac N2\log(2\pi\sigma^2),
-$$
+```math
+-\log p(y\mid X,w,\sigma^2)=\frac{1}{2\sigma^2}\sum_{i=1}^{N}(y_i-w^\top x_i)^2+\frac N2\log(2\pi\sigma^2).
+```
 
-so for any positive noise variance, maximizing the likelihood over the weights is least squares. If the residual sum of squares is positive, maximizing also over the variance gives the mean squared residual. If the residuals are all zero, the likelihood grows without bound as the positive variance approaches zero. Chapter 4 showed the general correspondence between noise models and losses: Laplace noise gives absolute error and estimates the conditional median.
+For fixed variance, only the sum of squares depends on $w$. Thus least squares also maximizes the Gaussian likelihood. To fit the variance, write $v=\sigma^2$ and let $A=\sum_i(y_i-w^\top x_i)^2$. The derivative with respect to $v$ is $-A/(2v^2)+N/(2v)$, which vanishes at $v=A/N$. If $A=0$, the likelihood grows without bound as $v$ approaches zero from above. This is the maximum-likelihood variance calculation. For unbiased variance estimation in a correctly specified linear model, account for the degrees of freedom spent fitting the coefficients, as the sampling section below explains.
+
+The loss changes when the noise model changes. A Laplace error with positive scale $s$ has a density proportional to $\exp(-|\epsilon_i|/s)$, so the negative log-likelihood uses absolute deviations. Its best constant prediction is a median. If the prediction is above the median, lowering it shortens the distances to more than half of the responses. The analogous argument applies below the median.
+
+Sometimes the uncertainty varies with the input. For example, delivery-time errors may be larger on long routes. A Gaussian model can predict a mean $\mu(x)$ and a positive variance $v(x)$ for each input. A common parameterization predicts $a(x)=\log v(x)$ and sets $v(x)=e^{a(x)}$. The negative log-likelihood for one row, apart from a constant, is $\tfrac12[a(x)+e^{-a(x)}(y-\mu(x))^2]$. Making the variance bigger reduces the squared-error term and increases the log-variance term. For a fixed mean and one nonzero squared residual $r^2$, the derivative with respect to $a$ is $\tfrac12(1-r^2e^{-a})$, so the minimum is at $v=r^2$. If the model can exactly fit both the mean and variance of individual training rows, the zero-residual case can drive fitted variances toward zero. Share parameters across rows, constrain the variance, and check uncertainty on held-out data.
 
 ### Assumptions, and which ones matter for what
 
-For the fitted coefficients to be unbiased estimates of a true linear relationship, the model must be correctly specified (the conditional mean is linear in the features used) and the errors must have zero conditional mean given the features (exogeneity; no omitted confounders correlated with the included features). For the textbook standard errors, errors must also be uncorrelated with constant variance; heteroscedasticity leaves the coefficients unbiased but invalidates the usual variance formula, which robust standard errors fix (Chapter 4). Gaussian errors are needed only for exact small-sample $t$ and $F$ tests. For prediction, none of these is required: least squares gives the best linear predictor in mean squared error regardless. Interviewers often ask for "the assumptions of linear regression" without saying for what purpose; the strong answer separates prediction, unbiased estimation, and inference.
+Least squares can always minimize the training sum of squared residuals. The assumptions determine what the resulting fit means.
+
+- **Estimating a coefficient.** Assume the conditional mean really has the form $Xw^\ast$ and that the design has full column rank. Then the fitted vector is $w^\ast+(X^\top X)^{-1}X^\top\epsilon$. If $\mathbb E[\epsilon\mid X]=0$, averaging this expression over the errors leaves $w^\ast$. That is the sense in which least squares is unbiased.
+- **Quantifying uncertainty.** The textbook covariance calculation uses independent or uncorrelated errors with common variance. When variance depends on the input, the coefficient calculation is still unbiased under the preceding mean assumption. Its textbook covariance need not be correct. Use an uncertainty estimate appropriate for the variation and the dependence in the data. Gaussian errors supply the exact finite-sample distributions used by the textbook $t$ and $F$ tests.
+- **Predicting under squared loss.** Even when the true conditional mean is nonlinear, there can be a best approximation within the linear model class. Its coefficients describe an approximation under the population being predicted. Estimating it from a training sample and using it after deployment are separate questions about generalization and how the population was sampled.
+
+A regression coefficient is a description of a conditional relationship under the model. Interpreting it as the effect of changing a feature requires a causal design or additional assumptions.
 
 ### Closed form versus gradient descent
 
-Solving the normal equations by Cholesky costs $O(Nd^2+d^3)$: forming $X^\top X$ costs $Nd^2$, and factoring it $d^3/3$. QR costs $O(Nd^2)$ with better stability. Gradient descent costs $O(Nd)$ per iteration and needs about $\kappa\log(1/\epsilon)$ iterations, where $\kappa$ is the condition number of $X^\top X$ (Chapter 5); stochastic gradient descent processes data in a stream. For moderate $d$, direct methods win; for huge $N$ or $d$, sparse data, or online settings, iterative methods (conjugate gradient, LSQR, SGD) are preferred.
+Solving the normal equations by Cholesky costs $O(Nd^2+d^3)$: forming $X^\top X$ costs $Nd^2$, and factoring it $d^3/3$. QR costs $O(Nd^2)$ with better stability. Gradient descent costs $O(Nd)$ per iteration. To reach accuracy $\epsilon$ it needs about $\kappa\log(1/\epsilon)$ iterations, where the **condition number** $\kappa$ is the ratio of the largest to the smallest eigenvalue of $X^\top X$. A large $\kappa$ means the loss is a long, narrow valley, as the feature-scaling example below shows; stochastic gradient descent processes data in a stream. For moderate $d$, direct methods win; for huge $N$ or $d$, sparse data, or online settings, iterative methods (conjugate gradient, LSQR, SGD) are preferred.
 
 ### Feature scaling
 
@@ -48,100 +60,240 @@ Standardization subtracts each feature's training mean and divides by its traini
 
 ### Basis functions and polynomial regression
 
-A model linear in its parameters can be nonlinear in its inputs. Replacing $x$ by features $\phi(x)=(1,x,x^2,\ldots,x^k)$ gives polynomial regression, still solved by least squares. With $k$ approaching the number of data points, the polynomial interpolates the training data and oscillates wildly between them (Runge's phenomenon), a vivid case of overfitting; the Vandermonde design matrix is also severely ill-conditioned. Splines, radial basis functions, and random Fourier features are better-behaved bases, and kernel methods (Chapter 8) use infinitely many basis functions implicitly.
+A model linear in its parameters can be nonlinear in its inputs. Replacing $x$ by features $\phi(x)=(1,x,x^2,\ldots,x^k)$ gives polynomial regression, still solved by least squares. With $N$ distinct scalar inputs, a polynomial of degree at most $N-1$ can interpolate any $N$ targets. Increasing the degree can produce oscillations between observed points, particularly near the ends of the interval. This is the setting behind Runge's phenomenon. The raw powers can also become highly correlated or have very different magnitudes, making the coefficient calculation sensitive to rounding. Splines, radial basis functions, and random Fourier features are better-behaved bases, and kernel methods (Chapter 8) use infinitely many basis functions implicitly.
 
 ## Ridge regression
 
+### Why penalize the weights
+
+Least squares has two weaknesses that the previous section exposed. When two features carry nearly the same information, many weight vectors fit almost equally well, and the solution can swing to large positive and negative values that cancel each other. When there are more features than examples, $X^\top X$ is not invertible and least squares has infinitely many solutions. In both cases the data do not pin down the weights. **Regularization** adds a preference that breaks the tie: among weight vectors that fit similarly well, prefer small ones.
+
 ### Definition and closed form
 
-Ridge regression adds an $\ell_2$ penalty:
+**Ridge regression** adds the squared length of the weight vector to the least-squares loss. With penalty strength $\lambda\ge0$,
 
-$$
-L(w)=\tfrac12\Vert Xw-y\Vert^2+\tfrac\lambda2\Vert w\Vert^2,\qquad\nabla L=X^\top(Xw-y)+\lambda w=0\ \Longrightarrow\ w_\lambda=(X^\top X+\lambda I)^{-1}X^\top y.
-$$
+```math
+L(w)=\tfrac12\lVert Xw-y\rVert^2+\tfrac\lambda2\lVert w\rVert^2.
+```
 
-For $\lambda>0$, $X^\top X+\lambda I$ has eigenvalues at least $\lambda$, so it is always invertible, and the objective is strongly convex with a unique minimizer, even when $d>N$.
+The penalty $\lVert w\rVert^2=\sum_jw_j^2$ is called the $\ell_2$ penalty, because $\lVert w\rVert$ is the $\ell_2$ (Euclidean) length. To find the minimizer, take the gradient and set it to zero. The gradient of the first term is $X^\top(Xw-y)$, as in least squares, and the gradient of $\frac\lambda2\lVert w\rVert^2$ is $\lambda w$. So
 
-**MAP interpretation.** With Gaussian noise of variance $\sigma^2$ and a Gaussian prior $w\sim\mathcal{N}(0,\tau^2I)$, the negative log-posterior is $\frac{1}{2\sigma^2}\Vert Xw-y\Vert^2+\frac{1}{2\tau^2}\Vert w\Vert^2$ plus constants, so ridge is the MAP estimate with $\lambda=\sigma^2/\tau^2$. A strong prior (small $\tau$) or noisy data (large $\sigma$) mean more shrinkage. Because the posterior is Gaussian, the MAP estimate is also the posterior mean.
+```math
+X^\top(Xw-y)+\lambda w=0\quad\Longrightarrow\quad(X^\top X+\lambda I)\thinspace w=X^\top y\quad\Longrightarrow\quad w_\lambda=(X^\top X+\lambda I)^{-1}X^\top y.
+```
 
-**Spectral view.** Write $X=U\Sigma V^\top$ for the singular value decomposition. The vector $v_i$ is an input direction, $u_i$ its corresponding output direction, and $Xv_i=\sigma_i u_i$ for each positive singular value $\sigma_i$. In particular, $X^\top u_i=\sigma_i v_i$, and $X^\top Xv_i=\sigma_i^2v_i$. The ridge normal equation is $(X^\top X+\lambda I)w=X^\top y$. Taking its dot product with $v_i$ gives $(\sigma_i^2+\lambda)v_i^\top w=\sigma_i u_i^\top y$. If $\sigma_i=0$, the right side is zero because $Xv_i=0$, and $v_i^\top w=0$ for $\lambda>0$. Converting the other coordinates back to the original basis yields
-$$
-w_\lambda=\sum_{\sigma_i>0}\frac{\sigma_i}{\sigma_i^2+\lambda}(u_i^\top y)v_i,
+The matrix $X^\top X+\lambda I$ is always invertible when $\lambda>0$. For any nonzero vector $v$, its quadratic form is $v^\top(X^\top X+\lambda I)v=\lVert Xv\rVert^2+\lambda\lVert v\rVert^2\ge\lambda\lVert v\rVert^2>0$. The objective is then strictly convex and has exactly one minimizer, even when there are more features than examples.
+
+**A one-feature example.** Take inputs $x=(1,2,3)$, targets $y=(1,3,2)$ and no intercept. Then $X^\top X=\sum_ix_i^2=14$ and $X^\top y=\sum_ix_iy_i=13$. Least squares gives $w=13/14\approx0.929$. Ridge gives $w_\lambda=13/(14+\lambda)$: $0.867$ for $\lambda=1$, and $0.464$ for $\lambda=14$. With one feature, ridge simply divides by a larger number. When $\lambda$ equals $\sum_ix_i^2$, the estimate is halved.
+
+**Duplicate features.** The least-squares section used $`X=\begin{bmatrix}1&1\cr 2&2\end{bmatrix}`$ and $y=(3,6)^\top$. There, every pair with $w_1+w_2=3$ fits exactly. Ridge picks one answer. Here $`X^\top X=\begin{bmatrix}5&5\cr 5&5\end{bmatrix}`$ and $X^\top y=(15,15)^\top$. The system is symmetric in the two weights, so its unique solution has $w_1=w_2=a$ with $(10+\lambda)a=15$. With $\lambda=1$, each weight is $15/11\approx1.364$, and their sum is $2.727$, slightly less than 3. As $\lambda$ shrinks toward zero, the weights approach $(1.5,1.5)$, the minimum-length exact fit. Ridge shares weight equally between identical features.
+
+### Where the penalty comes from: a Gaussian prior
+
+The penalty can be derived instead of assumed. Keep the probabilistic model of least squares: $y_i=w^\top x_i+\epsilon_i$ with independent Gaussian errors of variance $\sigma^2$. Now also treat the weights as random, with a **prior distribution** that says, before seeing data, that each weight is probably near zero. Take each $w_j$ to be Gaussian with mean zero and variance $\tau^2$, independently. Bayes' rule gives the **posterior**, the distribution of $w$ after seeing the data:
+
+```math
+p(w\mid X,y)\propto p(y\mid X,w)\thinspace p(w).
+```
+
+The most probable weight vector under the posterior is the **maximum a posteriori** (MAP) estimate. Maximizing the posterior is the same as minimizing its negative logarithm. Up to constants that do not depend on $w$,
+
+```math
+-\log p(w\mid X,y)=\frac{1}{2\sigma^2}\lVert y-Xw\rVert^2+\frac{1}{2\tau^2}\lVert w\rVert^2.
+```
+
+Multiplying by $\sigma^2$ does not change the minimizer and gives the ridge objective with $\lambda=\sigma^2/\tau^2$. The penalty is strong when the noise is large compared with the prior spread. With $\sigma=1$ and $\tau=0.5$, for example, $\lambda=4$. Because both the likelihood and the prior are Gaussian, the posterior is Gaussian too, so its most probable point is also its mean.
+
+### What ridge does in each direction
+
+The singular value decomposition shows exactly how ridge changes the fit. Every matrix can be written as $X=U\Sigma V^\top$. The columns $v_i$ of $V$ are orthonormal input directions, the columns $u_i$ of $U$ are orthonormal output directions, and the nonnegative numbers $\sigma_i$ on the diagonal of $\Sigma$, the **singular values**, say how strongly $X$ stretches each input direction: $Xv_i=\sigma_iu_i$. It follows that $X^\top u_i=\sigma_iv_i$ and $X^\top Xv_i=\sigma_i^2v_i$. A small $\sigma_i$ means the data barely vary along $v_i$, so the weight in that direction is poorly determined.
+
+Take the dot product of the ridge equation $(X^\top X+\lambda I)w=X^\top y$ with $v_i$. On the left, $v_i^\top X^\top Xw=\sigma_i^2v_i^\top w$ and $v_i^\top\lambda w=\lambda v_i^\top w$. On the right, $v_i^\top X^\top y=\sigma_iu_i^\top y$. So $(\sigma_i^2+\lambda)\thinspace v_i^\top w=\sigma_iu_i^\top y$. If $\sigma_i=0$, the right side is zero, and $v_i^\top w=0$ when $\lambda>0$. Collecting the components,
+
+```math
+w_\lambda=\sum_{\sigma_i>0}\frac{\sigma_i}{\sigma_i^2+\lambda}(u_i^\top y)\thinspace v_i,
 \qquad
-Xw_\lambda=\sum_{\sigma_i>0}\frac{\sigma_i^2}{\sigma_i^2+\lambda}(u_i^\top y)u_i.
-$$
-The second formula includes an extra $\sigma_i$ from multiplying each weight direction by $X$. It shows exactly what happens to the fitted response: a direction with $\sigma_i^2\gg\lambda$ retains nearly all its least-squares fitted value, while one with $\sigma_i^2\ll\lambda$ is strongly attenuated. The map from observed to fitted responses has eigenvalues $\sigma_i^2/(\sigma_i^2+\lambda)$ in these output directions and zero on the orthogonal complement. Its trace, the sum of those values, is called the effective degrees of freedom. It tends to $\mathrm{rank}(X)$ as $\lambda$ decreases to zero and tends to zero as $\lambda$ grows, for the fits described here with every weight penalized.
+Xw_\lambda=\sum_{\sigma_i>0}\frac{\sigma_i^2}{\sigma_i^2+\lambda}(u_i^\top y)\thinspace u_i.
+```
+
+The second formula multiplies each weight direction by $X$, which contributes another factor $\sigma_i$. Compare it with least squares, which is the case $\lambda=0$: each fitted component $(u_i^\top y)u_i$ is now multiplied by the **shrinkage factor** $\sigma_i^2/(\sigma_i^2+\lambda)$. A well-determined direction, with $\sigma_i^2\gg\lambda$, keeps almost all of its least-squares fit. A poorly determined one, with $\sigma_i^2\ll\lambda$, is strongly damped. Ridge does not shrink all weights equally. It shrinks most where the data say least.
+
+The map from observed responses $y$ to fitted responses $Xw_\lambda$ is a matrix with eigenvalues $\sigma_i^2/(\sigma_i^2+\lambda)$ in the output directions $u_i$, and zero elsewhere. The sum of these eigenvalues is called the **effective degrees of freedom**. It equals the number of independent features, $\mathrm{rank}(X)$, when $\lambda=0$, and falls toward zero as $\lambda$ grows. It measures how many parameters the fit effectively uses.
 
 ### Bias and variance of ridge
 
-Fix the design matrix $X$. Assume $y=Xw^*+\epsilon$, with $\mathbb E[\epsilon\mid X]=0$ and $\operatorname{Cov}(\epsilon\mid X)=\sigma^2 I$. Let $v_i$ be a right singular vector of $X$ and write $s_i$ for its singular value. If $s_i>0$, set $u_i=Xv_i/s_i$, a unit vector in the response space. In this direction the ridge estimator is
+Fix the design matrix $X$. Assume $y=Xw^\ast+\epsilon$, where the noise has mean zero and covariance $\sigma^2I$ given $X$. To avoid a clash with the noise level $\sigma$, write $s_i$ for the singular values in this subsection. If $s_i>0$, set $u_i=Xv_i/s_i$. Projecting the ridge equation onto $v_i$ as before, and substituting $y=Xw^\ast+\epsilon$, gives the component of the estimate along $v_i$:
 
-$$
-v_i^\top\hat w_\lambda
- =\frac{s_i^2}{s_i^2+\lambda}v_i^\top w^*
-  +\frac{s_i}{s_i^2+\lambda}u_i^\top\epsilon.
-$$
+```math
+v_i^\top\hat w_\lambda=\frac{s_i^2}{s_i^2+\lambda}\thinspace v_i^\top w^\ast+\frac{s_i}{s_i^2+\lambda}\thinspace u_i^\top\epsilon.
+```
 
-This follows by projecting $(X^\top X+\lambda I)\hat w_\lambda=X^\top y$ onto $v_i$. The noise term has mean zero and variance $\sigma^2s_i^2/(s_i^2+\lambda)^2$. Subtracting $v_i^\top w^*$ from the mean shows that the bias in this direction is $-\lambda v_i^\top w^*/(s_i^2+\lambda)$. If $s_i=0$ and $\lambda>0$, the estimator sets that component to zero. There is no information about it in $y$, so the resulting bias is the negative of its true coefficient.
+The noise term has mean zero and variance $\sigma^2s_i^2/(s_i^2+\lambda)^2$. The mean of the estimate is the first term, so the **bias**, the mean minus the truth, is $-\lambda\thinspace v_i^\top w^\ast/(s_i^2+\lambda)$. Increasing $\lambda$ raises the bias and lowers the variance. If $s_i=0$ and $\lambda>0$, the estimator sets that component to zero. The data contain no information about it, so the bias is the negative of the true component.
 
-**Why small shrinkage can help.** Assume full column rank and $\sigma^2>0$. Put $w_i^*=v_i^\top w^*$. The mean squared parameter error in direction $i$ is
+**Why a little shrinkage always helps the parameter error.** Assume full column rank and $\sigma^2>0$, and put $w_i^\ast=v_i^\top w^\ast$. The mean squared error in direction $i$ is the squared bias plus the variance:
 
-$$
-\frac{\lambda^2(w_i^*)^2}{(s_i^2+\lambda)^2}
-+\frac{\sigma^2s_i^2}{(s_i^2+\lambda)^2}.
-$$
+```math
+\frac{\lambda^2(w_i^\ast)^2}{(s_i^2+\lambda)^2}+\frac{\sigma^2s_i^2}{(s_i^2+\lambda)^2}.
+```
 
-The first term has derivative zero at $\lambda=0$ because its numerator is quadratic in $\lambda$. The second has derivative $-2\sigma^2/s_i^4$ there. The sum over all directions therefore decreases for sufficiently small positive $\lambda$. This is a fixed-design result about expected squared parameter error. It establishes the existence of an improving penalty in this setting. Validation assesses the prediction problem and can favor a different value.
+At $\lambda=0$, the derivative of the first term is zero, because its numerator is proportional to $\lambda^2$. The derivative of the second term is $-2\sigma^2/s_i^4<0$. The total therefore decreases for small enough positive $\lambda$. Some amount of ridge penalty beats least squares in expected parameter error, whatever the true weights are. This is a statement about this fixed-design setting. The best $\lambda$ for prediction is chosen on validation data.
 
-**Why the bias is usually not penalized.** If the intercept is unpenalized, adding a fixed constant to all targets can be absorbed by adding that constant to the intercept. Every residual and the slope penalty stay the same. Penalizing the intercept breaks this equivalence and can also change the slopes when features are not centered. For a fixed slope vector $w$, differentiating the loss with respect to the unpenalized intercept gives the condition that the residuals sum to zero. Hence the optimal intercept is $\bar y-\bar x^\top w$. Substituting it leaves the centered targets and features. Fit the slopes on those centered values, then use the intercept formula to move back to the original coordinates.
+### Practical details
 
-**Early stopping.** Gradient descent from $w_0=0$ on least squares, stopped after $t$ steps, also shrinks each SVD component: the component along $v_i$ reaches $\big(1-(1-\eta\sigma_i^2)^t\big)$ times its least-squares value, close to 1 for large $\sigma_i$ and close to $t\eta\sigma_i^2$ for small $\sigma_i$. This filter behaves like ridge's $\sigma_i^2/(\sigma_i^2+\lambda)$ with $\lambda\approx1/(\eta t)$. Early stopping is an implicit $\ell_2$ regularizer, and the number of training steps acts as an inverse regularization strength.
+**The intercept is usually not penalized.** If the intercept is unpenalized, adding a constant to every target is absorbed by the intercept, and nothing else changes. Penalizing it breaks this equivalence. For fixed slopes $w$, setting the derivative with respect to the intercept to zero says the residuals sum to zero, so the optimal intercept is $\bar y-\bar x^\top w$, where $\bar y$ and $\bar x$ are the training means. Substituting it leaves centred targets and centred features. In practice, centre the data, fit the slopes, then recover the intercept from that formula.
+
+**Feature scale matters.** The penalty treats all weights alike, so a feature measured in millimetres, whose weight is a thousand times smaller than in metres, is penalized far less. Standardize features before fitting ridge, using means and scales computed on the training data only, unless a different penalty per feature is intended.
+
+**Early stopping acts like ridge.** Gradient descent on least squares, started from $w=0$ with step size $\eta$ and stopped after $t$ steps, recovers the fraction $1-(1-\eta\sigma_i^2)^t$ of the least-squares component along each $v_i$. This is close to 1 for large $\sigma_i$ and close to $t\eta\sigma_i^2$ for small $\sigma_i$. The pattern resembles the ridge factor $\sigma_i^2/(\sigma_i^2+\lambda)$ with $\lambda\approx1/(\eta t)$. Training for fewer steps is like a stronger penalty.
 
 ## Lasso and sparsity
 
 ### The objective
 
-The lasso uses an $\ell_1$ penalty,
+The **lasso** (Tibshirani, 1996) replaces the squared length by the sum of absolute values, the $\ell_1$ norm $\lVert w\rVert_1=\sum_j\lvert w_j\rvert$:
 
-$$
-L(w)=\tfrac12\Vert Xw-y\Vert^2+\lambda\Vert w\Vert_1,
-$$
+```math
+L(w)=\tfrac12\lVert Xw-y\rVert^2+\lambda\lVert w\rVert_1.
+```
 
-the MAP estimate under a Laplace prior. It produces exactly sparse solutions: for large enough $\lambda$, many coefficients are exactly zero, so the lasso performs feature selection and estimation together.
+The change looks small, but its effect is qualitative. For large enough $\lambda$, many lasso coefficients are *exactly* zero, so the lasso selects features and estimates their weights at the same time. Ridge coefficients become small but essentially never exactly zero. The rest of this section explains why.
 
-### Why $\ell_1$ produces exact zeros
+The lasso also has a Bayesian reading. Replace the Gaussian prior by a **Laplace prior**, $p(w_j)\propto\exp(-\lvert w_j\rvert/b)$, which has a sharp peak at zero. Its negative logarithm is $\lvert w_j\rvert/b$, and the MAP estimate is the lasso with $\lambda=\sigma^2/b$.
 
-**Geometric view.** The penalized problem is equivalent to minimizing the squared error subject to $\Vert w\Vert_1\le t$ for some $t$. The $\ell_1$ ball is a cross-polytope whose corners lie on the coordinate axes. The elliptical contours of the squared error, expanding from the least-squares solution, typically first touch this ball at a corner or a low-dimensional edge, where some coordinates are exactly zero. The $\ell_2$ ball is round, so the first contact is generically at a point with all coordinates nonzero.
+### Why the $\ell_1$ penalty produces exact zeros: one coordinate
 
-**Analytic view.** Consider one coordinate with an orthonormal design ($X^\top X=I$), where the problem decouples into $\min_w\frac12(w-z)^2+\lambda|w|$ with $z$ the least-squares coefficient. For $w>0$ the derivative $w-z+\lambda$ vanishes at $w=z-\lambda$, valid if $z>\lambda$; for $w<0$, at $w=z+\lambda$, valid if $z<-\lambda$. When $|z|\le\lambda$, neither is valid, and $w=0$ is optimal because the subdifferential of $\lambda|w|$ at zero is the interval $[-\lambda,\lambda]$, which contains $z$. The solution is soft thresholding,
+Start with the simplest case, where the problem separates into one coordinate at a time. If the feature columns are orthonormal, $X^\top X=I$, the loss becomes $\frac12\lVert w-z\rVert^2$ plus a constant, where $z=X^\top y$ is the least-squares solution. Each coordinate then solves its own problem,
 
-$$
-w=\mathrm{sign}(z)\max(|z|-\lambda,0).
-$$
+```math
+\min_w\ \tfrac12(w-z)^2+\lambda\lvert w\rvert.
+```
 
-Ridge in the same setting gives $w=z/(1+\lambda)$: proportional shrinkage that never reaches zero. The $\ell_1$ penalty's derivative has constant magnitude $\lambda$ however small $w$ is, so it can pull a coefficient all the way to zero and hold it there; the $\ell_2$ penalty's derivative $\lambda w$ vanishes as $w$ shrinks.
+The absolute value has a corner at $w=0$, where it has no derivative, so treat three cases.
 
-### Algorithms and properties
+*If* $`w>0`$, the objective is $\frac12(w-z)^2+\lambda w$, with derivative $w-z+\lambda$. It vanishes at $w=z-\lambda$, which is consistent with $w>0$ only if $z>\lambda$.
 
-The lasso has no closed form in general. Coordinate descent cycles through coordinates, setting each to the soft-thresholded value of its partial residual correlation, $w_j\leftarrow S_\lambda\big(x_j^\top r_{-j}\big)/\Vert x_j\Vert^2$, where $r_{-j}$ is the residual with feature $j$ removed. It is the method in glmnet and scikit-learn. Proximal gradient methods (ISTA and FISTA, Chapter 5) and the LARS homotopy, which traces the entire piecewise-linear solution path as $\lambda$ decreases, are alternatives. The largest useful penalty is $\lambda_{\max}=\Vert X^\top y\Vert_\infty$, above which all coefficients are zero.
+*If* $`w<0`$, the derivative is $w-z-\lambda$, which vanishes at $w=z+\lambda$, consistent only if $z<-\lambda$.
 
-The lasso has two weaknesses. Among a group of highly correlated features, it tends to select one somewhat arbitrarily and drop the others, and its choice can be unstable across bootstrap samples. When $d>N$, it can select at most $N$ features. Its coefficients are also biased toward zero; refitting least squares on the selected features (the relaxed lasso) reduces that bias. Exact recovery of the true support requires conditions on the design (such as the irrepresentable condition) that limit correlation between relevant and irrelevant features.
+*If* $`\lvert z\rvert\le\lambda`$, neither case gives a valid point, so the minimum is at the corner, $w=0$. To confirm this, compare $w=0$ with any $w\ne0$. The objective changes by $\frac12w^2-wz+\lambda\lvert w\rvert\ge\frac12w^2+\lvert w\rvert(\lambda-\lvert z\rvert)>0$, using $wz\le\lvert w\rvert\lvert z\rvert$.
+
+Together, these cases give the **soft-thresholding** operator:
+
+```math
+S(z,\lambda)=\mathrm{sign}(z)\max(\lvert z\rvert-\lambda,0).
+```
+
+It moves $z$ toward zero by $\lambda$ and stops at zero. With $\lambda=0.5$, the values $z=0.9$, $0.3$ and $-1.2$ become $0.4$, $0$ and $-0.7$. Ridge in the same setting gives $z/(1+\lambda)$, so the same values become $0.6$, $0.2$ and $-0.8$. Ridge shrinks every coefficient in proportion and never reaches zero.
+
+The reason is visible in the derivatives. Near zero, the ridge penalty $\frac\lambda2w^2$ has slope $\lambda w$, which vanishes as $w$ shrinks. Its push toward zero fades exactly when the coefficient gets small. The $\ell_1$ penalty has slope $\pm\lambda$ however small $w$ is. It keeps pushing with constant force, and if the data's pull, $\lvert z\rvert$, is weaker than $\lambda$, the coefficient is held at zero.
+
+### The general optimality condition: subgradients
+
+Without an orthonormal design, the coordinates interact, and we need a way to state optimality at points where $\lvert w_j\rvert$ has a corner. For a convex function $f$, a number $g$ is a **subgradient** of $f$ at $w$ if the line through $(w,f(w))$ with slope $g$ lies below the graph everywhere: $f(v)\ge f(w)+g(v-w)$ for all $v$. Where $f$ is differentiable, the only subgradient is the derivative. At the corner of $\lvert w\rvert$, every slope between $-1$ and $1$ works, so the set of subgradients, the **subdifferential**, is the interval $[-1,1]$. A convex function is minimized exactly where zero is one of its subgradients.
+
+Apply this to the lasso. The subgradient condition for coordinate $j$ reads $x_j^\top(y-Xw)=\lambda g_j$, where $g_j=\mathrm{sign}(w_j)$ if $w_j\ne0$ and $g_j\in[-1,1]$ if $w_j=0$. In words:
+
+```math
+x_j^\top(y-Xw)=\lambda\thinspace\mathrm{sign}(w_j)\ \text{ if }w_j\ne0,\qquad\left\lvert x_j^\top(y-Xw)\right\rvert\le\lambda\ \text{ if }w_j=0.
+```
+
+The quantity $x_j^\top(y-Xw)$ is the correlation between feature $j$ and the current residual. An active feature has correlation exactly $\pm\lambda$. An excluded feature has correlation no larger than $\lambda$ in absolute value, so it is not useful enough to pay the penalty.
+
+At $w=0$, the residual is $y$. So $w=0$ is optimal exactly when $\lvert x_j^\top y\rvert\le\lambda$ for every $j$. The smallest penalty that sets every coefficient to zero is therefore
+
+```math
+\lambda_{\max}=\max_j\lvert x_j^\top y\rvert,
+```
+
+and a regularization path is usually computed for a decreasing sequence of $\lambda$ values starting there.
+
+### The geometric picture
+
+The penalized problem is equivalent to a constrained one: minimize the squared error subject to $\lVert w\rVert_1\le t$, for a budget $t$ that corresponds to $\lambda$. In two dimensions the set $\lvert w_1\rvert+\lvert w_2\rvert\le t$ is a diamond with corners on the axes. The contours of the squared error are ellipses centred at the least-squares solution. As they grow, they typically first touch the diamond at a corner, where one coordinate is zero. The ridge constraint $w_1^2+w_2^2\le t^2$ is a disc with no corners, so the first contact is generically at a point where both coordinates are nonzero.
+
+A two-coordinate example makes this concrete. With an orthonormal design and least-squares solution $z=(2,0.5)$, the lasso with $\lambda=1$ gives $(S(2,1),S(0.5,1))=(1,0)$, a sparse answer. Ridge with $\lambda=1$ gives $(2,0.5)/2=(1,0.25)$.
+
+### Fitting the lasso: coordinate descent
+
+The lasso has no closed form in general, but each coordinate has one. Fix all weights except $w_j$, and let $r^{(j)}=y-\sum_{k\ne j}x_kw_k$ be the **partial residual**, what remains to be explained after the other features. The objective as a function of $w_j$ alone is
+
+```math
+\tfrac12\lVert r^{(j)}-x_jw_j\rVert^2+\lambda\lvert w_j\rvert+\text{const}=\tfrac12\lVert x_j\rVert^2w_j^2-w_j\thinspace x_j^\top r^{(j)}+\lambda\lvert w_j\rvert+\text{const}.
+```
+
+Divide by $\lVert x_j\rVert^2$ and complete the square. This is the one-coordinate problem with $z=x_j^\top r^{(j)}/\lVert x_j\rVert^2$ and threshold $\lambda/\lVert x_j\rVert^2$, so its solution is
+
+```math
+w_j\leftarrow\frac{S\left(x_j^\top r^{(j)},\thinspace\lambda\right)}{\lVert x_j\rVert^2}.
+```
+
+**Coordinate descent** cycles through the coordinates, applying this update, until nothing changes. Because the objective is convex and the nonsmooth part separates across coordinates, this converges to a minimizer. It is the algorithm used by glmnet and scikit-learn. Fitting a decreasing sequence of $\lambda$ values from $\lambda_{\max}$, starting each fit from the previous solution (a **warm start**), traces the whole regularization path cheaply. Alternatives are proximal gradient methods (ISTA and its accelerated version FISTA), which take a gradient step on the squared error and then soft-threshold, and LARS, which follows the piecewise-linear path of solutions exactly.
+
+### Properties and limitations
+
+The lasso's coefficients are biased toward zero, since every active coefficient is pulled in by $\lambda$. Refitting ordinary least squares on the selected features, the **relaxed lasso**, removes much of that bias.
+
+Correlated features cause instability. If two features are nearly identical, the lasso tends to pick one and drop the other, and a slightly different sample may make it pick the other one. With exact duplicates the solution is not unique: the penalty $\lvert w_1\rvert+\lvert w_2\rvert$ is the same for every split of a fixed sum with equal signs. Whether the lasso selects exactly the truly relevant features depends on the design. The **irrepresentable condition** (Zhao and Yu, 2006) makes this precise. Roughly, no irrelevant feature may be too well explained by a linear combination of the relevant ones. When an irrelevant feature is strongly correlated with the relevant set, it can enter the model in their place.
 
 ### Elastic net
 
-The elastic net combines both penalties, $\lambda\big(\alpha\Vert w\Vert_1+\frac{1-\alpha}{2}\Vert w\Vert_2^2\big)$. The $\ell_2$ part makes the objective strongly convex and encourages correlated features to share weight (the grouping effect), while the $\ell_1$ part keeps sparsity. It is the default choice when features are numerous and correlated, as in genomics or text with many related n-grams.
+The **elastic net** (Zou and Hastie, 2005) combines both penalties. With a mixing weight $\alpha\in[0,1]$,
 
-**Ridge, lasso, or elastic net?** Use ridge when many features each contribute a little and stability matters; lasso when a sparse, interpretable model is expected and features are not strongly correlated; elastic net when sparsity is wanted but features come in correlated groups. Choose $\lambda$ (and $\alpha$) by cross-validation.
+```math
+\lambda\left(\alpha\lVert w\rVert_1+\tfrac{1-\alpha}{2}\lVert w\rVert^2\right).
+```
 
-**The grouping effect, concretely.** Suppose two features are identical, $x_1=x_2$. The lasso's objective depends on $w_1+w_2$ through the fit and on $\lvert w_1\rvert+\lvert w_2\rvert$ through the penalty, which is the same for every split of a fixed sum with equal signs, so the lasso is indifferent and in practice picks one feature arbitrarily (and may switch between them across bootstrap samples, which makes the selected set unstable). Adding $\frac{1-\alpha}{2}(w_1^2+w_2^2)$, which for a fixed sum is minimised by $w_1=w_2$, breaks the tie in favour of sharing the weight equally. More generally, Zou and Hastie (2005) showed that for standardised features with correlation $\rho$, the elastic-net coefficients of two selected features satisfy $\lvert w_1-w_2\rvert\le\frac{\lVert y\rVert_1}{\lambda(1-\alpha)}\sqrt{2(1-\rho)}$ (in their scaling), so highly correlated features receive nearly equal coefficients.
+The $\ell_1$ part keeps sparsity. The $\ell_2$ part makes the objective strictly convex, so the solution is unique, and it makes correlated features share weight. For two identical features, the lasso penalty is the same for every split of their combined coefficient. The added term $\frac{\lambda(1-\alpha)}{2}(w_1^2+w_2^2)$ is smallest for an equal split, as the ridge example above showed, so the elastic net gives them equal weights. This is the **grouping effect**. More generally, Zou and Hastie showed that for standardized features with correlation $\rho$, the coefficients of two selected features differ by at most a quantity proportional to $\sqrt{2(1-\rho)}$, so highly correlated features receive nearly equal coefficients.
 
-**How it is fitted.** Coordinate descent updates one weight at a time with the others fixed. For standardised features (mean 0, $\frac1n\sum_ix_{ij}^2=1$) and the objective $\frac1{2n}\lVert y-Xw\rVert^2+\lambda(\alpha\lVert w\rVert_1+\frac{1-\alpha}2\lVert w\rVert_2^2)$, the minimiser over $w_j$ is
+The coordinate update changes in one place. For standardized features (mean 0 and $\frac1n\sum_ix_{ij}^2=1$) and the objective $\frac1{2n}\lVert y-Xw\rVert^2+\lambda\left(\alpha\lVert w\rVert_1+\frac{1-\alpha}2\lVert w\rVert^2\right)$, the same derivation gives
 
-$$
-w_j\leftarrow\frac{S\big(\tfrac1n x_j^\top r^{(j)},\ \lambda\alpha\big)}{1+\lambda(1-\alpha)},\qquad S(z,t)=\mathrm{sign}(z)\max(\lvert z\rvert-t,0),
-$$
+```math
+w_j\leftarrow\frac{S\left(\tfrac1nx_j^\top r^{(j)},\ \lambda\alpha\right)}{1+\lambda(1-\alpha)}.
+```
 
-where $r^{(j)}=y-\sum_{k\ne j}x_kw_k$ is the partial residual. The soft-thresholding operator $S$ produces exact zeros (the $\ell_1$ part) and the denominator shrinks the survivors (the $\ell_2$ part). Fitting a decreasing sequence of $\lambda$ values with warm starts traces the regularisation path cheaply, and cross-validation picks $\lambda$; this is how glmnet and scikit-learn fit lasso and elastic net, and Chapter 7's laboratory implements the lasso version.
+Soft-thresholding creates the zeros, and the denominator shrinks the survivors as ridge does.
+
+**Which to choose.** Use ridge when many features each contribute a little and stable predictions matter. Use the lasso when you expect only a few features to matter and they are not strongly correlated. Use the elastic net when you want sparsity but features come in correlated groups, as with genes or related n-grams in text. In every case choose $\lambda$, and $\alpha$ for the elastic net, by cross-validation.
+
+### Practice
+
+**Question (fundamentals).** Why does the lasso give exact zeros while ridge does not?
+
+*Answer.* Near zero, the ridge penalty's slope $\lambda w$ vanishes, so its pull toward zero fades. The $\ell_1$ penalty's slope stays $\pm\lambda$. If the data's correlation with the residual is below $\lambda$ in absolute value, the coefficient stays at zero. Geometrically, the $\ell_1$ ball has corners on the axes, and the loss contours tend to touch it there.
+
+**Question (calculation).** With an orthonormal design, the least-squares coefficients are $(3,-0.4,1.1)$. What are the lasso coefficients with $\lambda=1$, and the ridge coefficients with $\lambda=1$?
+
+*Answer.* Lasso: $(2,0,0.1)$. Ridge: $(1.5,-0.2,0.55)$.
+
+**Question (derivation).** Show that ridge regression is the MAP estimate under a Gaussian prior and find $\lambda$.
+
+*Answer.* The negative log posterior is $\frac{1}{2\sigma^2}\lVert y-Xw\rVert^2+\frac{1}{2\tau^2}\lVert w\rVert^2$ plus constants. Multiplying by $\sigma^2$ gives the ridge objective with $\lambda=\sigma^2/\tau^2$.
+
+**Question (debugging).** Your lasso keeps choosing a different one of two correlated features on each bootstrap sample. Is the model broken?
+
+*Answer.* No. That is expected lasso behaviour with correlated features, and predictions may still be stable. If stable selection matters, use the elastic net, or report the group of features together.
+
+```python
+# Checks for the ridge and lasso sections.
+import numpy as np
+x, y = np.array([1.0, 2.0, 3.0]), np.array([1.0, 3.0, 2.0])
+print("one-feature ridge for lambda = 0, 1, 14:", [round(x @ y / (x @ x + lam), 3) for lam in (0, 1, 14)])
+X2, y2 = np.array([[1.0, 1.0], [2.0, 2.0]]), np.array([3.0, 6.0])
+print("duplicate features, ridge lambda = 1:", np.linalg.solve(X2.T @ X2 + np.eye(2), X2.T @ y2).round(4))
+S = lambda z, t: np.sign(z) * np.maximum(np.abs(z) - t, 0)
+print("soft thresholding:", S(np.array([0.9, 0.3, -1.2]), 0.5), " practice:", S(np.array([3.0, -0.4, 1.1]), 1.0), np.array([3.0, -0.4, 1.1]) / 2)
+rng = np.random.default_rng(0)
+A = rng.normal(size=(30, 5)); b = A @ np.array([3.0, 0, 0, -2.0, 0]) + 0.5 * rng.normal(size=30); lam = 10.0
+w = np.zeros(5)
+for _ in range(500):                                                    # coordinate descent
+    for j in range(5):
+        r = b - A @ w + A[:, j] * w[j]; w[j] = S(A[:, j] @ r, lam) / (A[:, j] @ A[:, j])
+v, Lip = np.zeros(5), np.linalg.eigvalsh(A.T @ A).max()
+for _ in range(20000): v = S(v - A.T @ (A @ v - b) / Lip, lam / Lip)    # proximal gradient (ISTA), an independent solver
+g = A.T @ (b - A @ w)
+print("coordinate descent", w.round(4), "| ISTA", v.round(4))
+print("optimality: active correlations equal lambda * sign:", np.allclose(g[w != 0], lam * np.sign(w[w != 0])),
+      "| inactive within [-lambda, lambda]:", bool(np.all(np.abs(g[w == 0]) <= lam)), "| lambda_max", np.abs(A.T @ b).max().round(2))
+```
 
 ## Logistic regression
 
@@ -149,61 +301,98 @@ where $r^{(j)}=y-\sum_{k\ne j}x_kw_k$ is the partial residual. The soft-threshol
 
 For binary $y\in\lbrace0,1\rbrace$, model the log-odds as linear:
 
-$$
+```math
 \log\frac{p(y=1\mid x)}{1-p(y=1\mid x)}=w^\top x+b=z.
-$$
+```
 
 Solving for $p$: $\frac{p}{1-p}=e^z$, so $p=e^z(1-p)$, $p(1+e^z)=e^z$, and
 
-$$
+```math
 p(y=1\mid x)=\frac{e^z}{1+e^z}=\frac{1}{1+e^{-z}}=\sigma(z).
-$$
+```
 
-The decision boundary $p=\frac12$ is the hyperplane $w^\top x+b=0$; the classifier is linear, and the sigmoid only converts the signed distance into a probability. Increasing feature $x_j$ by one unit adds $w_j$ to the log-odds, multiplying the odds by $e^{w_j}$. It does not multiply the probability by a constant: near $p=0.5$ the probability changes by about $w_j/4$ (the slope of the sigmoid at zero is $\frac14$), and near $p=0$ or $1$ it barely changes.
+The decision boundary $p=\frac12$ is the hyperplane $w^\top x+b=0$; the classifier is linear, and the sigmoid converts the decision score $z$ into a probability. The geometric signed distance from the boundary is $z/\Vert w\Vert$ when $w\ne0$. Increasing feature $x_j$ by one unit adds $w_j$ to the log-odds, multiplying the odds by $e^{w_j}$. It does not multiply the probability by a constant: near $p=0.5$ the probability changes by about $w_j/4$ (the slope of the sigmoid at zero is $\frac14$), and near $p=0$ or $1$ it barely changes.
 
 ### Likelihood and gradient
 
-With $p_i=\sigma(w^\top x_i)$, the Bernoulli likelihood is $\prod_ip_i^{y_i}(1-p_i)^{1-y_i}$, and the negative log-likelihood is the binary cross-entropy
+Write $z_i=w^\top x_i+b$ for the decision score of row $i$ and $p_i=\sigma(z_i)$ for its predicted probability. Conditional on the inputs, assume the labels are independent Bernoulli draws. The probability of observing the label $y_i$ is $p_i$ when $y_i=1$ and $1-p_i$ when $y_i=0$. Using the exponent $y_i$ selects the correct term, so the likelihood is $\prod_i p_i^{y_i}(1-p_i)^{1-y_i}$. Its negative logarithm is the sum of the binary cross-entropies $\ell_i=-y_i\log p_i-(1-y_i)\log(1-p_i)$.
 
-$$
-L(w)=-\sum_i\big[y_i\log p_i+(1-y_i)\log(1-p_i)\big].
-$$
+Since $\log p_i=z_i-\log(1+e^{z_i})$ and $\log(1-p_i)=-\log(1+e^{z_i})$, the same loss can be written using only the score:
 
-Using $\partial L/\partial z_i=p_i-y_i$ (Chapter 2) and $\partial z_i/\partial w=x_i$,
+```math
+\ell_i=\log(1+e^{z_i})-y_iz_i .
+```
 
-$$
-\nabla L=\sum_i(p_i-y_i)\thinspace x_i=X^\top(p-y).
-$$
+Differentiating gives $e^{z_i}/(1+e^{z_i})-y_i=p_i-y_i$. Changing $w$ changes the score at rate $x_i$, and changing $b$ changes it at rate one. If $L$ is the **mean** of the row losses, then
 
-This has the same form as the least-squares gradient $X^\top(Xw-y)$, with predictions replaced by probabilities. There is no closed-form minimizer, because $p$ depends nonlinearly on $w$.
+```math
+\nabla_w L=\frac1N X^\top(p-y), \qquad
+\frac{\partial L}{\partial b}=\frac1N\sum_{i=1}^{N}(p_i-y_i).
+```
+
+Here $X$ contains only the input features. If the design instead includes a column of ones, its gradient entry gives the intercept derivative. The next section uses that augmented design and the **summed** loss, so its gradients and Hessian omit the factor $1/N$.
+
+**Compute the loss from the score.** A model can return a probability that rounds to exactly one. Taking the logarithm of its complement then fails even when the score and actual loss are finite. The equivalent expression $\max(z_i,0)-y_i z_i+\log(1+e^{-|z_i|})$ only exponentiates a nonpositive number. For $z_i=1000$ and $y_i=0$, the probability rounds to one but the loss is about 1000. For the same score and $y_i=1$, the loss is near zero.
 
 ### Convexity and Newton's method
 
 Differentiating the gradient again, $\partial p_i/\partial w=p_i(1-p_i)x_i$, so
 
-$$
+```math
 \nabla^2L=\sum_ip_i(1-p_i)\thinspace x_ix_i^\top=X^\top SX,\qquad S=\mathrm{diag}\big(p_i(1-p_i)\big).
-$$
+```
 
 For any vector $v$, $v^\top X^\top SXv=\sum_ip_i(1-p_i)(x_i^\top v)^2\ge0$, so the Hessian is positive semidefinite and the loss is convex: every local minimum is global. The weights $p_i(1-p_i)\le\frac14$ also bound the curvature, so the loss is $\frac14\Vert X\Vert_2^2$-smooth.
 
-Newton's method uses $w\leftarrow w-(X^\top SX)^{-1}X^\top(p-y)$. Rearranged, each step solves a weighted least-squares problem with weights $S$ and "working response" $z=Xw+S^{-1}(y-p)$, which is why it is called iteratively reweighted least squares (IRLS). It typically converges in 5 to 10 iterations for moderate $d$, against hundreds or thousands for gradient descent; for large $d$, L-BFGS or SGD is used instead.
+Newton's method fits a local quadratic to the objective. Let the current score vector be $z=Xw$ and let $S$ be the diagonal matrix of curvatures defined above. Solve the linear system $X^\top SX\Delta=X^\top(y-p)$, then set the new weight vector to $w+\Delta$. If the columns of $X$ are independent and every probability lies strictly between zero and one, the Hessian is positive definite. With dependent columns or nearly saturated probabilities, a direct solve can be unreliable. Damping reduces the step when the local quadratic is a poor fit to the objective.
+
+To connect the update with least squares, define $u=z+S^{-1}(y-p)$, a temporary response for the current step. The weighted squared loss $\frac12(Xw_{\mathrm{new}}-u)^\top S(Xw_{\mathrm{new}}-u)$ has normal equation $X^\top SXw_{\mathrm{new}}=X^\top Su$. Substitute the definition of $u$ on the right to get $X^\top SXw+X^\top(y-p)$. Subtracting $X^\top SXw$ from both sides recovers Newton's system for $\Delta$. Because $S$ and $u$ change at each iteration, this is called **iteratively reweighted least squares**. The temporary response is a derivation aid. An implementation can form the Newton system without dividing by the tiny entries of $S$.
 
 ### Why not squared error with a sigmoid?
 
-With $L=\frac12(\sigma(z)-y)^2$, the gradient $(\sigma-y)\sigma(1-\sigma)$ nearly vanishes when the model is confidently wrong ($\sigma\approx1$ while $y=0$), so learning stalls exactly where it is most needed. The squared error composed with the sigmoid is also not convex in $w$. Cross-entropy is the Bernoulli likelihood, its gradient $p-y$ does not saturate, and it is convex.
+With $L=\frac12(\sigma(z)-y)^2$, the gradient $(\sigma-y)\sigma(1-\sigma)$ nearly vanishes when the model is confidently wrong ($\sigma\approx1$ while $y=0$), so learning stalls exactly where it is most needed. The squared error composed with the sigmoid is also not convex in $w$. Cross-entropy is the negative log of the Bernoulli likelihood. Its score gradient $p-y$ stays close to one in magnitude when the prediction is confidently wrong, and the loss is convex in the weights.
 
 ### Perfect separation
 
-If the classes are linearly separable, scaling a separating $w$ by $c\to\infty$ drives every $p_i$ toward its label and the loss toward zero, but no finite $w$ attains zero: the maximum-likelihood estimate does not exist, and the coefficients diverge during training. Gradient descent converges in direction to the maximum-margin separator (Chapter 5), but probabilities become overconfident and coefficients meaningless. Regularization ($\ell_2$ penalty), early stopping, or Bayesian priors restore a finite solution. Quasi-separation (separation except for a few points) causes the same symptoms for some coefficients, visible as huge coefficients and standard errors.
+Suppose a weight vector and intercept give positive scores to every positive example and negative scores to every negative one. Multiply both by a positive constant $c$. The decision boundary stays fixed, and the predicted probabilities get closer to the observed labels as $c$ grows. The training loss approaches zero, but every finite score places some probability on the wrong label, so no finite weight vector attains that infimum. This is **complete separation**. In quasi-complete separation some observations lie on the separating boundary, while moving in a separating direction still improves the likelihood on others. Fitted coefficients or their reported uncertainty can become very large in either case.
+
+A positive quadratic penalty on all fitted coefficients makes the optimization prefer a finite vector. An unpenalized intercept can also be used when both labels occur and the other coefficients are penalized. Stopping early limits how far the current estimates move. It leaves the original likelihood problem unchanged. A later section describes when gradient descent points toward a maximum-margin separator as its norm grows.
 
 ### Softmax regression
 
-For $K$ classes, $p(y=k\mid x)=\frac{e^{w_k^\top x}}{\sum_je^{w_j^\top x}}$. The model is overparameterized: adding the same vector $c$ to every $w_k$ adds $c^\top x$ to every logit and leaves the probabilities unchanged, so one class's weights can be fixed at zero (with $K=2$ this recovers logistic regression, with $w=w_1-w_0$), or a penalty can pin down the solution. The gradient for class $k$ is $\sum_i(p_{ik}-\mathbf 1[y_i=k])\thinspace x_i$, by the softmax-cross-entropy result of Chapter 2. The loss is convex in the weights.
+With $K$ classes, give each class $k$ its own weight vector $w_k$ and score $z_k=w_k^\top x$, often called a **logit**. The **softmax** turns the scores into probabilities:
+
+```math
+p(y=k\mid x)=\frac{e^{z_k}}{\sum_{j=1}^Ke^{z_j}}.
+```
+
+The probabilities are positive and sum to one, and a larger score gives a larger probability. The loss for an example with true class $y$ is the negative log-probability of that class:
+
+```math
+-\log p(y\mid x)=-z_y+\log\sum_je^{z_j}.
+```
+
+Differentiate with respect to the score $z_k$. The first term contributes $-1$ if $k=y$ and $0$ otherwise. The second contributes $e^{z_k}/\sum_je^{z_j}=p_k$. So
+
+```math
+\frac{\partial}{\partial z_k}\left(-\log p(y\mid x)\right)=p_k-\mathbf 1[k=y],
+```
+
+once more the prediction minus the observation, with the observation written as a one-hot vector. With scores $(2,1,0)$ and true class 2 (the middle one), the probabilities are about $(0.665,0.245,0.090)$, and the gradient with respect to the scores is $(0.665,-0.755,0.090)$. Gradient descent raises the true class's score and lowers the others. Since $z_k=w_k^\top x$, the gradient for $w_k$ summed over examples is $\sum_i(p_{ik}-\mathbf 1[y_i=k])\thinspace x_i$. The loss is convex in the weights.
+
+The model has more parameters than it needs. Adding the same vector $c$ to every $w_k$ adds $c^\top x$ to every score, and the softmax is unchanged, because the common factor $e^{c^\top x}$ cancels. So one class's weights can be fixed at zero, or a penalty can select one solution. With $K=2$ and $w_0=0$, the softmax gives $p(y=1\mid x)=\sigma(w_1^\top x)$, which is logistic regression.
 
 ### Class imbalance
 
 With 1% positives, a classifier that always predicts negative is 99% accurate, and the cross-entropy is dominated by the majority class. Remedies are reweighting (multiplying the loss of class $k$ by $w_k$, often inversely proportional to frequency), resampling (oversampling the minority, undersampling the majority, or synthetic examples such as SMOTE), and choosing a decision threshold other than 0.5. These are not interchangeable. Reweighting by $w_k$ changes the estimated probabilities: a model trained with positives up-weighted by $r$ estimates odds inflated by $r$, so its probabilities must be corrected (divide the odds by $r$) before being used as probabilities. Often the better approach is to train on the natural distribution for calibrated probabilities and choose the threshold from the costs of errors, which Bayesian decision theory gives as follows: if a false positive costs $c_{FP}$ and a false negative $c_{FN}$, predict positive when $p>\frac{c_{FP}}{c_{FP}+c_{FN}}$. A deployment prevalence different from the training prevalence (label shift) also changes the posterior; Bayes' theorem gives the correction, multiplying the odds by the ratio of new to old prior odds (Chapter 11).
+
+### Choose a threshold from costs and review capacity
+
+Let $p$ be a calibrated probability that a transaction is fraudulent. In this example, missing a fraudulent transaction costs 1,000 dollars and a false alert costs 5 dollars. Assume a correct alert and a correct pass have zero incremental cost. The expected cost of flagging is $5(1-p)$ because only a negative flagged transaction incurs the cost. The expected cost of passing is $1000p$. Flag when $5(1-p)<1000p$, or $p>5/1005\approx0.005$. At equality the two decisions have equal expected cost under the stated assumptions.
+
+A second question asks which of two already-chosen operating points to deploy. On the same held-out transaction stream, suppose the first misses 100 positives and produces 20,000 false alerts. The second misses only 50 positives and produces 40,000 false alerts. The first costs $100(1000)+20{,}000(5)=200{,}000$ dollars. The second costs $50(1000)+40{,}000(5)=250{,}000$ dollars. The 50 additional positives found save 50,000 dollars and the additional false alerts cost 100,000 dollars. Choose the first operating point if the comparison's error counts and costs reflect deployment. Check capacity using **all** alerts, which include flagged positives as well as false alerts. The two false-alert counts alone cannot determine whether either choice fits a given staffing limit.
+
+If only a fixed number of reviews can be scheduled, rank by each decision's expected savings from review, here $1000p-5(1-p)$, and allocate the review slots to the largest positive savings. When costs vary by transaction, ranking by probability alone may change that allocation.
 
 ## The perceptron
 
@@ -217,27 +406,99 @@ The bound is independent of the dimension and the number of examples: what matte
 
 ## Generalized linear models
 
-Linear and logistic regression are instances of a generalized linear model (GLM): the response comes from an exponential-family distribution (Chapter 3), and a link function $g$ connects its mean to a linear predictor, $g(\mathbb{E}[y\mid x])=w^\top x$. The natural (canonical) link makes the linear predictor equal to the natural parameter, and with it the gradient of the negative log-likelihood always takes the form $X^\top(\mu-y)$, with $\mu$ the predicted mean, and the loss is convex.
+### Three choices that define a GLM
 
-The distribution should follow the target. Continuous targets with roughly constant noise suggest a Gaussian with identity link (least squares). Binary targets suggest a Bernoulli with logit link (logistic regression). Counts suggest a Poisson with log link: $\log\mathbb{E}[y\mid x]=w^\top x$, so $\mu=e^{w^\top x}$, and the negative log-likelihood is $\sum_i(\mu_i-y_i\log\mu_i)$, whose gradient is again $X^\top(\mu-y)$; overdispersed counts (variance larger than the mean) call for a negative binomial. Positive, right-skewed continuous targets suggest a gamma or log-normal model. Exposure (counts observed over different durations) enters a Poisson model as an offset $\log t_i$ added to the linear predictor.
+Linear regression and logistic regression look different, but they share a structure. Both compute a **linear predictor** $z=w^\top x+b$ from the input, and both turn $z$ into a prediction of the mean of the response. Linear regression predicts the mean directly, $\mu=z$. Logistic regression predicts a probability, which is the mean of a 0/1 response, through $\mu=\sigma(z)$. A **generalized linear model** (GLM; Nelder and Wedderburn, 1972) makes this structure explicit with three choices. The first is a distribution for the response given the input, such as Gaussian, Bernoulli or Poisson. The second is the linear predictor $z=w^\top x+b$. The third is a **link function** $g$ that connects the conditional mean $\mu=\mathbb E[Y\mid x]$ to the linear predictor, $g(\mu)=z$.
 
-**Robust and quantile regression.** The Huber loss is quadratic for residuals below a threshold $\delta$ and linear beyond it, combining least squares' efficiency for small errors with absolute error's robustness to outliers. Quantile regression minimizes the pinball loss and estimates conditional quantiles, which give prediction intervals and are standard in forecasting (Chapter 53).
+The link exists because the mean often has a restricted range. A probability lies between 0 and 1, and an expected count is positive, but $z$ can be any real number. The logit link $g(\mu)=\log\frac{\mu}{1-\mu}$ maps $(0,1)$ to the whole real line, and the log link $g(\mu)=\log\mu$ maps positive numbers to the real line.
+
+### Exponential families and the canonical link
+
+The Gaussian, Bernoulli and Poisson distributions all belong to the **exponential family**: their probability can be written as
+
+```math
+p(y\mid\theta)=h(y)\exp\left(\theta y-A(\theta)\right).
+```
+
+Here $\theta$ is called the **natural parameter**, $h(y)$ does not depend on $\theta$, and $A(\theta)$, the **log-normalizer**, is whatever makes the probabilities sum to one. (Distributions with an extra dispersion parameter, such as the Gaussian with unknown variance, have a slightly longer form. The structure below is the same.)
+
+For the Bernoulli distribution with $P(y=1)=p$, rewrite the probability as
+
+```math
+p^y(1-p)^{1-y}=\exp\left(y\log p+(1-y)\log(1-p)\right)=\exp\left(y\log\tfrac{p}{1-p}+\log(1-p)\right).
+```
+
+So $\theta=\log\frac{p}{1-p}$, the log-odds, and $A(\theta)=-\log(1-p)=\log(1+e^\theta)$. For the Poisson distribution with mean $\mu$, $e^{-\mu}\mu^y/y!=\frac{1}{y!}\exp\left(y\log\mu-\mu\right)$, so $\theta=\log\mu$ and $A(\theta)=e^\theta$.
+
+The log-normalizer has a useful property: its derivative is the mean. To see this, start from the fact that probabilities sum to one, $\sum_yh(y)\exp(\theta y-A(\theta))=1$ for every $\theta$. Differentiate both sides with respect to $\theta$:
+
+```math
+\sum_yh(y)\left(y-A'(\theta)\right)\exp\left(\theta y-A(\theta)\right)=0\quad\Longrightarrow\quad\mathbb E[Y]-A'(\theta)=0.
+```
+
+So $\mu=A'(\theta)$. Check the Bernoulli case: $A'(\theta)=e^\theta/(1+e^\theta)=\sigma(\theta)=p$. For the Poisson case, $A'(\theta)=e^\theta=\mu$.
+
+The **canonical link** is the choice that sets the natural parameter equal to the linear predictor, $\theta=z$. For the Bernoulli distribution this is the logit link, which gives logistic regression. For the Poisson distribution it is the log link. For the Gaussian with fixed variance it is the identity, which gives linear regression.
+
+With the canonical link, every GLM has the same gradient. The negative log-likelihood of one observation is $A(z)-yz-\log h(y)$. Its derivative with respect to $z$ is
+
+```math
+A'(z)-y=\mu-y,
+```
+
+the prediction minus the observation. By the chain rule, the gradient with respect to $w$ is $(\mu-y)x$, and with respect to $b$ it is $\mu-y$. This is why linear regression, logistic regression and Poisson regression all have gradients of the form $X^\top(\mu-y)$. Their second derivative is $A''(z)$, which equals the variance of $Y$ and is never negative, so the negative log-likelihood is convex in $w$ for every canonical GLM.
+
+### Poisson regression for counts
+
+Counts, such as the number of clicks on a page or of failures of a machine, are often modelled with a Poisson distribution and the log link, $\mu=e^{w^\top x+b}$. Take one feature with $w=0.5$, $b=0$ and an input $x=2$. Then $z=1$ and the predicted mean count is $\mu=e\approx2.718$. If the observed count is $y=4$, the negative log-likelihood is $\mu-y\log\mu+\log y!=2.718-4+\log24\approx1.896$, and the gradient with respect to $z$ is $\mu-y\approx-1.282$. The negative gradient points toward increasing $z$, which raises the predicted mean toward the observed 4.
+
+**Exposure and offsets.** Counts often come from observation periods of different lengths. Suppose events occur at rate $r=e^{w^\top x+b}$ per hour, and row $i$ was observed for $t_i>0$ hours. Its mean count is $t_ir$, and taking logarithms gives $\log\mu_i=\log t_i+w^\top x_i+b$. The known term $\log t_i$ enters the linear predictor with its coefficient fixed at one. It is called an **offset**. With a rate of 2 events per hour, a row observed for 3 hours has expected count 6.
+
+**Overdispersion.** A Poisson distribution has variance equal to its mean. Real counts often vary more, for example because users differ in ways the features do not capture. The **negative binomial** distribution adds a parameter for this extra variance. For a positive, right-skewed continuous response, such as an insurance claim amount, a gamma GLM or a log-normal model may fit better.
+
+### Robust and quantile regression
+
+The squared loss lets a single outlier dominate, because its penalty grows with the square of the residual. The **Huber loss** with threshold $\delta$ is quadratic for small residuals and linear for large ones:
+
+```math
+\ell_\delta(r)=\begin{cases}\tfrac12r^2,&\lvert r\rvert\le\delta,\\\delta\left(\lvert r\rvert-\tfrac12\delta\right),&\lvert r\rvert>\delta.\end{cases}
+```
+
+The two pieces meet with the same value and slope at $\lvert r\rvert=\delta$. With $\delta=1$, a residual of 0.5 costs $0.125$, as under squared loss, but a residual of 3 costs $2.5$ instead of $4.5$. Large errors still count, but less.
+
+Sometimes we want an interval or a pessimistic estimate rather than the mean. **Quantile regression** predicts the $\tau$-quantile of the response, the value below which a fraction $\tau$ of outcomes fall. It minimizes the **pinball loss**. With residual $r=y-q$ for a prediction $q$,
+
+```math
+\rho_\tau(r)=\begin{cases}\tau\thinspace r,&r\ge0,\\(\tau-1)\thinspace r,&r<0.\end{cases}
+```
+
+Under-predictions cost $\tau$ per unit and over-predictions cost $1-\tau$ per unit. With $\tau=0.9$ and an outcome of 10, predicting 8 costs $0.9\times2=1.8$, while predicting 12 costs $0.1\times2=0.2$. The loss pushes the prediction up, so that it rarely falls short. To see that the minimizer is the quantile, consider a constant prediction $q$ for a random outcome $Y$. Raising $q$ slightly lowers the loss by $\tau$ per unit for outcomes above $q$ and raises it by $1-\tau$ for outcomes below $q$. The expected change is $-\tau P(Y>q)+(1-\tau)P(Y< q)$. For a continuous distribution this is zero when $P(Y< q)=\tau$, which defines the $\tau$-quantile. Quantile regression is standard in forecasting, where it produces prediction intervals.
 
 ### Generative versus discriminative classifiers
 
-Logistic regression models $p(y\mid x)$ directly; it is discriminative. A generative classifier models $p(x\mid y)$ and $p(y)$ and applies Bayes' theorem. If the class-conditional densities are Gaussians with a shared covariance $\Sigma$ (linear discriminant analysis), the log-odds are
+Logistic regression models $p(y\mid x)$ directly. Such a model is called **discriminative**. A **generative** classifier models how the inputs are produced in each class, $p(x\mid y)$, together with the class frequencies $p(y)$, and then classifies with Bayes' rule, $p(y\mid x)\propto p(x\mid y)p(y)$.
 
-$$
-\log\frac{p(y=1\mid x)}{p(y=0\mid x)}=\log\frac{\pi_1}{\pi_0}-\tfrac12(x-\mu_1)^\top\Sigma^{-1}(x-\mu_1)+\tfrac12(x-\mu_0)^\top\Sigma^{-1}(x-\mu_0),
-$$
+**Linear discriminant analysis.** LDA assumes the inputs of each class are Gaussian with their own mean $\mu_k$ but a **shared** covariance matrix $\Sigma$. Write $\pi_k$ for the class frequencies. The Gaussian density of class $k$ is proportional to $\exp\left(-\frac12(x-\mu_k)^\top\Sigma^{-1}(x-\mu_k)\right)$, with a normalizing constant that is the same for both classes because they share $\Sigma$. The log-odds are therefore
 
-and the quadratic terms $x^\top\Sigma^{-1}x$ cancel, leaving a function linear in $x$: the posterior is exactly logistic, with $w=\Sigma^{-1}(\mu_1-\mu_0)$. The generative model therefore implies the logistic form, but not conversely. When its assumptions hold, LDA is more efficient and needs fewer samples (Ng and Jordan, 2001, showed it can approach its asymptotic error with $O(\log d)$ examples versus $O(d)$ for logistic regression); when they fail, logistic regression, which assumes less, is asymptotically better. With class-specific covariances the quadratic terms remain (quadratic discriminant analysis). Naive Bayes (Chapter 8) is the generative model with conditionally independent features.
+```math
+\log\frac{p(y=1\mid x)}{p(y=0\mid x)}=\log\frac{\pi_1}{\pi_0}-\tfrac12(x-\mu_1)^\top\Sigma^{-1}(x-\mu_1)+\tfrac12(x-\mu_0)^\top\Sigma^{-1}(x-\mu_0).
+```
+
+Expand each quadratic, $(x-\mu_k)^\top\Sigma^{-1}(x-\mu_k)=x^\top\Sigma^{-1}x-2\mu_k^\top\Sigma^{-1}x+\mu_k^\top\Sigma^{-1}\mu_k$. The term $x^\top\Sigma^{-1}x$ appears with opposite signs and cancels, leaving
+
+```math
+\log\frac{p(y=1\mid x)}{p(y=0\mid x)}=\underbrace{(\mu_1-\mu_0)^\top\Sigma^{-1}}_{w^\top}x+\underbrace{\log\frac{\pi_1}{\pi_0}-\tfrac12\mu_1^\top\Sigma^{-1}\mu_1+\tfrac12\mu_0^\top\Sigma^{-1}\mu_0}_{b}.
+```
+
+The log-odds are linear in $x$, so the posterior has exactly the logistic form, with $w=\Sigma^{-1}(\mu_1-\mu_0)$. In one dimension with $\mu_0=0$, $\mu_1=2$, variance 1 and equal class frequencies, the log-odds are $2x-2$. The boundary is at $x=1$, halfway between the means, and an input at $x=1.5$ has $P(y=1\mid x)=\sigma(1)\approx0.731$.
+
+**What each approach buys.** The generative model implies the logistic form, but the reverse is false: many input distributions give logistic posteriors. The two approaches therefore trade off. When the Gaussian assumptions hold, LDA uses them to estimate the parameters more efficiently and needs fewer samples. Ng and Jordan (2001) showed that a generative classifier can approach its asymptotic error with a number of examples logarithmic in the dimension, against roughly linear for logistic regression. When the assumptions fail, logistic regression, which assumes less, reaches a lower error with enough data. If each class has its own covariance, the quadratic terms no longer cancel and the boundary is quadratic. That is **quadratic discriminant analysis**. **Naive Bayes** is the generative model that assumes the features are independent given the class.
 
 ## Model selection
 
 ### Parameters, hyperparameters, and three splits
 
-Parameters are fitted by the training algorithm; hyperparameters (regularization strength, polynomial degree, learning rate, architecture) are chosen by the practitioner. Fitting parameters uses the training set; choosing hyperparameters, thresholds, and early-stopping points uses a validation set; the test set is used once, for the final estimate. Every decision informed by a dataset turns it into training data in a weak sense, so a test set consulted repeatedly yields optimistic estimates (Chapter 4).
+Parameters are fitted by the training algorithm; hyperparameters (regularization strength, polynomial degree, learning rate, architecture) are chosen by the practitioner. Fitting parameters uses the training set; choosing hyperparameters, thresholds, and early-stopping points uses a validation set; the test set is used once, for the final estimate. Once the test score influences a model choice, the test set is part of the selection process. Repeatedly choosing the option with the best test score can select for chance fluctuations in that set.
 
 ### Cross-validation
 
@@ -247,13 +508,13 @@ Choose splits that match the deployment decision. For rare classes, stratificati
 
 **One fit for ridge leave-one-out.** Hold the design and the ridge penalty fixed. For row $i$, let $x_i$ be its feature column and $y_i$ its target. With $A=X^\top X+\lambda I$, the all-data fit is $\hat w=A^{-1}X^\top y$. Let $\hat w_{-i}$ be the fit without that row. Its normal equation is $(A-x_ix_i^\top)\hat w_{-i}=X^\top y-x_i y_i$. Subtract it from the full equation to obtain
 
-$$
+```math
 A(\hat w-\hat w_{-i})=x_i(y_i-x_i^\top\hat w_{-i}).
-$$
+```
 
 Write $e_{-i}=y_i-x_i^\top\hat w_{-i}$ for the leave-one-out residual. Multiplying the equation by $x_i^\top A^{-1}$ gives $x_i^\top(\hat w-\hat w_{-i})=H_{ii}e_{-i}$, where $H_{ii}=x_i^\top A^{-1}x_i$ measures the influence of this row's target on its fitted response. The residual from the full fit is then $y_i-x_i^\top\hat w=(1-H_{ii})e_{-i}$. Thus $e_{-i}=(y_i-\hat y_i)/(1-H_{ii})$ when the deleted fit is well defined and $H_{ii}<1$. This shortcut does not account for a preprocessing transform refitted after deletion or for a penalty that changes with fold size.
 
-The following example uses the mean-loss convention $\|Xw-y\|^2/(2n)+\lambda\|w\|^2/2$. Multiplying its stationary equation by $n$ gives $X^\top X+n\lambda I$, so the closed-form solve must use $n\lambda$ where the earlier summed-loss convention used its penalty coefficient. This matters when comparing software that normalizes the training loss differently.
+The following example uses the mean-loss convention $\Vert Xw-y\Vert^2/(2n)+\lambda\Vert w\Vert^2/2$. Multiplying its stationary equation by $n$ gives $X^\top X+n\lambda I$, so the closed-form solve must use $n\lambda$ where the earlier summed-loss convention used its penalty coefficient. This matters when comparing software that normalizes the training loss differently.
 
 ```python
 import numpy as np
@@ -289,13 +550,27 @@ def verify_ridge_objective():
 verify_ridge_objective()
 ```
 
+### Start with a baseline that uses the same split
+
+For squared loss, the best constant for the training set is its mean. To see it, add and subtract that mean $\bar y$ in every residual $y_i-a$, where $a$ is the candidate constant. After squaring and summing, the cross term vanishes because $\sum_i(y_i-\bar y)=0$. This leaves the training sum of squares around $\bar y$ plus $N(a-\bar y)^2$, which is smallest at $a=\bar y$. Fit that constant on the training rows and compare both the baseline and the regression on the same held-out rows. For example, training targets of 1, 3 and 5 give a baseline of 3. If the held-out targets are 5 and 7, its mean squared error is $(2^2+4^2)/2=10$. Replacing 3 with the held-out mean of 6 would instead give an error of 1, but it would use the answers when predicting them.
+
 ### Underfitting, overfitting, and learning curves
 
 Underfitting shows as high training and validation error with a small gap; the model is too simple or too regularized, or the optimization is unfinished. Overfitting shows as low training error and much higher validation error; the model has fitted noise. A learning curve plots both errors against training-set size. If they converge at a high value, more data will not help, and capacity must increase. If a large gap persists, more data, stronger regularization, or data augmentation will help. A validation curve plots both errors against a hyperparameter such as $\lambda$, showing the bias-variance trade-off directly. Chapter 12 explains why very large models can generalize despite interpolating, which complicates the classical U-shaped picture.
 
 ### Information criteria
 
-For likelihood-based models, the Akaike information criterion $\mathrm{AIC}=2k-2\ell(\hat\theta)$ and the Bayesian information criterion $\mathrm{BIC}=k\log N-2\ell(\hat\theta)$ penalize the number of parameters $k$. AIC approximates expected out-of-sample log-likelihood and tends to select larger models; BIC approximates the log marginal likelihood and is consistent for the true model if it is among the candidates. They avoid refitting but assume a correctly specified likelihood and a meaningful parameter count, which fails for regularized models and neural networks.
+Cross-validation refits the model many times. For models fitted by maximum likelihood, **information criteria** estimate out-of-sample quality from a single fit by penalizing the number of parameters. Let $\ell(\hat\theta)$ be the maximized log-likelihood on the training data, $k$ the number of fitted parameters and $N$ the number of examples. The **Akaike information criterion** and the **Bayesian information criterion** are
+
+```math
+\mathrm{AIC}=2k-2\ell(\hat\theta),\qquad\mathrm{BIC}=k\log N-2\ell(\hat\theta).
+```
+
+Lower is better for both. The term $-2\ell(\hat\theta)$ rewards fit, and the other term charges for complexity. The training log-likelihood is optimistic, because the parameters were chosen to fit those very data. Akaike showed that, for a correctly specified model and large $N$, this optimism is about $k$ on the log-likelihood scale, which is where the penalty $2k$ comes from. The theory section derives this. BIC comes from a different question, approximating the log of the marginal likelihood $p(\text{data}\mid\text{model})$. Its penalty $k\log N$ exceeds $2k$ as soon as $N>e^2\approx7.4$, so it favours smaller models.
+
+The two can disagree. Suppose model A has $k=3$ parameters and log-likelihood $-120$, and model B has $k=5$ and log-likelihood $-117$, with $N=100$. Then $`\mathrm{AIC}_A=6+240=246`$ and $`\mathrm{AIC}_B=10+234=244`$, so AIC prefers B. But $`\mathrm{BIC}_A=3\log100+240\approx253.8`$ and $`\mathrm{BIC}_B=5\log100+234\approx257.0`$, so BIC prefers A. The disagreement reflects their aims. AIC targets predictive accuracy and tolerates extra parameters that might help. BIC is **consistent**: if the true model is among the candidates, it selects it with probability approaching one as $N$ grows.
+
+Both criteria assume a correctly specified likelihood and a meaningful parameter count. They do not apply directly to regularized models, where shrunken coefficients do not count as full parameters, or to neural networks. Use cross-validation there.
 
 ### Encoding features
 
@@ -329,11 +604,11 @@ Use domain constraints and training-only selection, compare against an appropria
 
 Oversampling, undersampling, class weights, and threshold changes solve different problems. Class-weighted binary log loss with positive weight $w_1$ and negative weight $w_0$ has unrestricted optimum
 
-$$
+```math
 q(x)=\frac{w_1p(x)}{w_1p(x)+w_0(1-p(x))}.
-$$
+```
 
-Differentiate the conditional weighted cross-entropy to obtain this expression. Its odds equal the true odds multiplied by $w_1/w_0$. Thus weighted training does not automatically return calibrated deployment probabilities. If weights are known and the ideal model assumptions hold, invert the odds transformation; with finite models, validate calibration on representative data. Threshold tuning cannot create discrimination absent from the score, but it may be the correct intervention when only the operating cost changed.
+At a fixed $x$, the expected loss is $-w_1p\log q-w_0(1-p)\log(1-q)$. Its derivative is $-w_1p/q+w_0(1-p)/(1-q)$. Setting the derivative to zero gives $w_1p(1-q)=w_0(1-p)q$. Collect the terms in $q$ to obtain the displayed optimum for positive weights and $0< p<1$. Its odds equal the true odds multiplied by $w_1/w_0$. Thus weighted training does not automatically return calibrated deployment probabilities. If weights are known and the ideal model assumptions hold, invert the odds transformation; with finite models, validate calibration on representative data. Threshold tuning cannot create discrimination absent from the score, but it may be the correct intervention when only the operating cost changed.
 
 SMOTE interpolates between minority examples. It is a training-data transformation that belongs inside each fold, and its geometric assumptions can fail for categorical features, disconnected class regions, or physically constrained inputs. Synthetic minority points are not independent new evidence about the population and should not be counted as extra evaluation observations. Compare against simpler weighting and threshold baselines using the same evaluation protocol.
 
@@ -392,15 +667,25 @@ With a 60-point design and unit noise, the least-squares slope has sampling vari
 
 ### Where Akaike's penalty comes from
 
-Model selection by training likelihood always prefers the larger model, because the training log-likelihood is an optimistic estimate of the log-likelihood on new data. Akaike's argument estimates the optimism. Expand the expected log-likelihood around the fitted parameters; to second order, the training log-likelihood exceeds the expected log-likelihood on fresh data by $\tfrac12$ of a quadratic form in $\hat\theta-\theta^\ast$ at the training point and by another $\tfrac12$ at the test point. Each quadratic form has expectation $\mathrm{tr}(A^{-1}B)$ in the notation of Chapter 4's misspecification section, which equals $k$ when the model is correct. The optimism is therefore $k$, and $\mathrm{AIC}=-2\ell(\hat\theta)+2k$ is an estimate of $-2$ times the expected out-of-sample log-likelihood, up to a constant (Akaike 1973). Under misspecification the penalty becomes $\mathrm{tr}(A^{-1}B)$ (Takeuchi's criterion).
+In a nested model family, adding a parameter cannot make the best training likelihood worse. A fitted parameter can also pick up random features of the training sample, so the training likelihood tends to overstate its performance on fresh data.
+
+Let $\theta^\ast$ be the parameter that maximizes the population log-likelihood. Let $s_i=\nabla_\theta\log p_{\theta^\ast}(y_i\mid x_i)$ be observation $i$'s score vector, and let $\bar s$ be its sample mean. Define $A$ as the negative expected Hessian of a single observation's log-likelihood and $B$ as the covariance of its score. Assume independent observations, a regular interior optimum, finite information and invertible $A$. For $n$ observations, the leading term of the fitted parameter error is $\Delta=\hat\theta-\theta^\ast\approx A^{-1}\bar s$: the first-order condition is approximately $0=\bar s-A\Delta$. In particular, $\mathrm{Cov}(\Delta)\approx A^{-1}BA^{-1}/n$.
+
+On the training data, substituting the approximate fit into the quadratic expansion gives a gain of $n(\bar s^\top\Delta-\Delta^\top A\Delta/2)\approx n\Delta^\top A\Delta/2$. For fresh observations whose sizes and law match the training sample, the expected first-order term is zero because their scores have zero mean and are independent of $\Delta$. Their expected log-likelihood therefore loses approximately $n\Delta^\top A\Delta/2$. The two half-terms add to $n\Delta^\top A\Delta$. Using the approximate covariance of $\Delta$, its expectation is
+
+```math
+n\mathrm{tr}\big(A\mathrm{Cov}(\Delta)\big)\approx \mathrm{tr}(A^{-1}B).
+```
+
+With a correctly specified, regular likelihood, the information identity gives $A=B$. The trace is then the number $k$ of fitted parameters. Akaike's information criterion adds $2k$ to $-2$ times the fitted training log-likelihood. Under misspecification, Takeuchi's criterion uses $2\mathrm{tr}(A^{-1}B)$ on the same scale.
 
 The derivation is asymptotic in $n$ with $k$ fixed. For Gaussian linear regression with $k$ coefficients and an estimated noise variance, the optimism under a fixed design can be computed exactly. With residual sum of squares $\mathrm{RSS}\sim\sigma^2\chi^2_{n-k}$ and $\hat\sigma^2=\mathrm{RSS}/n$, the difference between the training and test log-likelihoods is $\tfrac12(\Vert y'-X\hat\beta\Vert^2/\hat\sigma^2-n)$, where $y'$ is a fresh response at the same design. Its expectation is
 
-$$
+```math
 \frac12\Big(\frac{(n+k)n}{n-k-2}-n\Big)=\frac{n(k+1)}{n-k-2},
-$$
+```
 
-using $\mathbb E\Vert y'-X\hat\beta\Vert^2=\sigma^2(n+k)$ and $\mathbb E[1/\hat\sigma^2]=n/(\sigma^2(n-k-2))$. For $k\ll n$ this is $k+1$ (the $k$ coefficients plus the variance), recovering AIC; for $k$ a sizeable fraction of $n$ it is much larger, which is the corrected criterion AICc (Hurvich and Tsai 1989). Mallows' $C_p=\mathrm{RSS}+2\sigma^2\mathrm{df}$ is the same idea for squared error, with $\mathrm{df}=\mathrm{tr}(H)$ for a linear smoother $\hat y=Hy$, and the closed-form leave-one-out residual $e_i/(1-H_{ii})$ (derived from Sherman–Morrison in Chapter 1 and implemented in this chapter's laboratory) estimates the same quantity without $\sigma^2$. BIC replaces $2k$ by $k\log n$ because it approximates the log marginal likelihood (Laplace's approximation), a different target: BIC is consistent for selecting a true finite model, AIC is efficient for prediction when no model is true, and no criterion is both.
+provided $n>k+2$. The prediction error is the sum of the fresh noise and the error in the original fitted mean. Their expected squared lengths are $\sigma^2n$ and $\sigma^2k$, respectively, and their cross term averages to zero. This numerator is independent of the original residual sum of squares. Under Gaussian noise, the fitted mean uses the noise projected onto the design's column space and the residuals use the orthogonal projection. The fresh noise is independent of both. Finally, the inverse of a $\chi^2_m$ variable has mean $1/(m-2)$ for $m>2$, giving $\mathbb E[1/\hat\sigma^2]=n/(\sigma^2(n-k-2))$. For $k\ll n$ this is $k+1$ (the $k$ coefficients plus the variance), recovering AIC; for $k$ a sizeable fraction of $n$ it is much larger, which is the corrected criterion AICc (Hurvich and Tsai 1989). Mallows' $C_p=\mathrm{RSS}+2\sigma^2\mathrm{df}$ is the same idea for squared error, with $\mathrm{df}=\mathrm{tr}(H)$ for a linear smoother $\hat y=Hy$, and the closed-form leave-one-out residual $e_i/(1-H_{ii})$ (derived for ridge in the model-selection section above) estimates the same quantity without $\sigma^2$. BIC replaces $2k$ by $k\log n$ because it approximates the log marginal likelihood (Laplace's approximation), a different target: BIC is consistent for selecting a true finite model, AIC is efficient for prediction when no model is true, and no criterion is both.
 
 ```python
 # Akaike's bias: the training log-likelihood overstates the test log-likelihood by about k.
@@ -425,15 +710,22 @@ At $n=200$, the measured optimism over 8,000 replications is 2.92, 11.58 and 51.
 
 **Optimality conditions.** The lasso objective $\frac1{2n}\Vert y-Xw\Vert^2+\lambda\Vert w\Vert_1$ is convex but not differentiable, and $\hat w$ is a minimiser if and only if zero is in its subdifferential:
 
-$$
+```math
 \frac1nX^\top(y-X\hat w)=\lambda s,\qquad s_j=\mathrm{sign}(\hat w_j)\text{ if }\hat w_j\ne0,\quad s_j\in[-1,1]\text{ if }\hat w_j=0.
-$$
+```
 
 Every active feature has residual correlation exactly $\pm\lambda$, and every inactive feature has correlation at most $\lambda$ in absolute value. Three consequences follow. At $\lambda\ge\lambda_{\max}=\Vert X^\top y\Vert_\infty/n$ the solution is zero, which is how a regularisation path is started. As $\lambda$ decreases, the active set changes only when an inactive correlation reaches $\lambda$ or an active coefficient crosses zero, and between those events $\hat w$ is linear in $\lambda$; following those events exactly is the LARS–lasso homotopy (Efron, Hastie, Johnstone and Tibshirani 2004). And the conditions certify a solution computed by any algorithm, which is the practical test of a lasso implementation. The solution is unique when the columns of $X$ are in general position (Tibshirani 2013), which holds with probability one for continuous features but fails for duplicated or perfectly collinear ones, the case of the grouping-effect paragraph above. A further result is useful for model selection: the number of nonzero coefficients is an unbiased estimate of the lasso's degrees of freedom (Zou, Hastie and Tibshirani 2007), so $C_p$ and AIC apply along the path with $\mathrm{df}=|\mathrm{support}|$.
 
-**Prediction and estimation error.** Suppose $y=Xw^\ast+\varepsilon$ with $w^\ast$ supported on $s$ coordinates and Gaussian noise of variance $\sigma^2$, and take $\lambda=2\sigma\sqrt{2\log p/n}$ with standardised columns. *Basic inequality.* Optimality of $\hat w$ against $w^\ast$ gives $\frac1{2n}\Vert X(\hat w-w^\ast)\Vert^2\le\frac1n\varepsilon^\top X(\hat w-w^\ast)+\lambda(\Vert w^\ast\Vert_1-\Vert\hat w\Vert_1)$. The maximal inequality of Chapter 3 shows that $\Vert X^\top\varepsilon/n\Vert_\infty\le\lambda/2$ with high probability, so the noise term is at most $\frac\lambda2\Vert\hat w-w^\ast\Vert_1$. Splitting $\Delta=\hat w-w^\ast$ into its parts on and off the support $S$ then gives $\Vert\Delta_{S^c}\Vert_1\le3\Vert\Delta_S\Vert_1$: the error lies in a cone. If the design satisfies a **restricted eigenvalue** condition, $\Vert X\Delta\Vert^2/n\ge\kappa^2\Vert\Delta\Vert^2$ for all $\Delta$ in that cone, then $\Vert\hat w-w^\ast\Vert_2\le C\sqrt s\lambda/\kappa^2=O\big(\sigma\sqrt{s\log p/n}/\kappa^2\big)$ (Bickel, Ritov and Tsybakov 2009). $\square$ The rate is that of least squares on the true support, $\sigma\sqrt{s/n}$, times the unavoidable price $\sqrt{\log p}$ for not knowing the support. The restricted-eigenvalue condition is much weaker than invertibility of $X^\top X$, which fails whenever $p>n$; random Gaussian designs satisfy it once $n$ is of order $s\log p$.
+**Prediction and estimation error.** Suppose $y=Xw^\ast+\varepsilon$ with $w^\ast$ supported on $s$ coordinates and Gaussian noise of variance $\sigma^2$, with standardised columns, $\Vert x_j\Vert^2=n$. Fix a failure probability $\delta\in(0,1)$ and take $\lambda=2\sigma\sqrt{2\log(2p/\delta)/n}$. *Basic inequality.* Optimality of $\hat w$ against $w^\ast$ gives $\frac1{2n}\Vert X(\hat w-w^\ast)\Vert^2\le\frac1n\varepsilon^\top X(\hat w-w^\ast)+\lambda(\Vert w^\ast\Vert_1-\Vert\hat w\Vert_1)$. To control the noise term, note that each entry $x_j^\top\varepsilon/n$ is Gaussian with mean zero and variance $\sigma^2\Vert x_j\Vert^2/n^2=\sigma^2/n$. The Gaussian tail bound gives $P(\lvert x_j^\top\varepsilon/n\rvert>t)\le2e^{-nt^2/(2\sigma^2)}$, and a union bound over the $p$ columns gives $P(\Vert X^\top\varepsilon/n\Vert_\infty>t)\le2p\thinspace e^{-nt^2/(2\sigma^2)}$. With $t=\lambda/2=\sigma\sqrt{2\log(2p/\delta)/n}$ the exponent is $-\log(2p/\delta)$, so this probability is at most $\delta$. On the complementary event, which has probability at least $1-\delta$, Hölder's inequality $\lvert a^\top b\rvert\le\Vert a\Vert_\infty\Vert b\Vert_1$ shows that the noise term is at most $\frac\lambda2\Vert\hat w-w^\ast\Vert_1$. Let $S$ be the set of nonzero entries of $w^\ast$. On $S$, the triangle inequality gives $\Vert w^\ast_S\Vert_1-\Vert w^\ast_S+\Delta_S\Vert_1\le\Vert\Delta_S\Vert_1$. Outside $S$, the new penalty is exactly $\Vert\Delta_{S^c}\Vert_1$. Therefore
 
-**Support recovery** is harder than estimation. Exact recovery of the sign pattern requires, in addition to large enough nonzero coefficients, the **irrepresentable condition** $\Vert X_{S^c}^\top X_S(X_S^\top X_S)^{-1}\mathrm{sign}(w^\ast_S)\Vert_\infty<1$ (Zhao and Yu 2006): no inactive feature may be too well explained by the active ones. It is necessary as well as sufficient, so correlated designs defeat the lasso's selection even when its predictions are good, which is the reason for the adaptive lasso, stability selection and refitting. For Gaussian designs with independent columns, Wainwright (2009) showed a sharp threshold: recovery succeeds with high probability when $n>2s\log(p-s)$ times a constant slightly above one and fails below it.
+```math
+\frac{\|X\Delta\|^2}{2n}
+\le \frac{3\lambda}{2}\|\Delta_S\|_1-\frac{\lambda}{2}\|\Delta_{S^c}\|_1 .
+```
+
+The left side is nonnegative, so $\Vert\Delta_{S^c}\Vert_1\le3\Vert\Delta_S\Vert_1$. This restricts the possible errors to a cone. Suppose the design satisfies the **restricted eigenvalue** condition $\Vert X\Delta\Vert^2/n\ge\kappa^2\Vert\Delta\Vert^2$ for all vectors in this cone. Dropping the negative term and using Cauchy–Schwarz, $\Vert\Delta_S\Vert_1\le\sqrt s\thinspace\Vert\Delta\Vert_2$, gives $\kappa^2\Vert\Delta\Vert_2^2\le 3\lambda\sqrt s\thinspace\Vert\Delta\Vert_2$. When $\Delta\ne0$, divide by its norm. The resulting bound is $\Vert\hat w-w^\ast\Vert_2\le 3\lambda\sqrt s/\kappa^2=O(\sigma\sqrt{s\log(p/\delta)/n}/\kappa^2)$ with probability at least $1-\delta$ (Bickel, Ritov and Tsybakov 2009). Compared with least squares on a known, well-conditioned support, this bound carries a factor of $\sqrt{\log p}$ from controlling noise across all $p$ features. The restricted-eigenvalue condition is much weaker than invertibility of $X^\top X$, which fails whenever $p>n$; random Gaussian designs satisfy it once $n$ is of order $s\log p$.
+
+**Support recovery** is harder than estimation. Exact recovery of the sign pattern requires, in addition to large enough nonzero coefficients, the **irrepresentable condition** $\Vert X_{S^c}^\top X_S(X_S^\top X_S)^{-1}\mathrm{sign}(w^\ast_S)\Vert_\infty<1$ (Zhao and Yu 2006): no inactive feature may be too well explained by the active ones. Under suitable asymptotic conditions, a strict bound below one supports consistent sign recovery. A violation above one can prevent it. The exact boundary case needs separate analysis. Strong correlations can therefore make feature selection unreliable even when predictions are accurate. For Gaussian designs with independent columns, Wainwright (2009) showed a sharp threshold: recovery succeeds with high probability when $n>2s\log(p-s)$ times a constant slightly above one and fails below it.
 
 ```python
 # Lasso: KKT conditions at the solution, and exact support recovery as n crosses 2 s log(p - s).
@@ -467,7 +759,7 @@ On a 100-by-50 problem the computed lasso solution satisfies the optimality cond
 
 ### The implicit bias of gradient descent on separable data
 
-When the classes are linearly separable, the logistic loss has no finite minimiser (the separation paragraph above), and gradient descent drives $\Vert w_t\Vert$ to infinity. The direction is not arbitrary. **Theorem (Soudry, Hoffer, Nacson, Gunasekar and Srebro 2018).** For linearly separable data and a small enough constant step, gradient descent on the logistic loss (or any loss with an exponential tail) satisfies $w_t=\hat u\log t+\rho_t$ with $\rho_t$ bounded, where $\hat u$ is the hard-margin SVM solution through the origin. Consequently $w_t/\Vert w_t\Vert\to\hat u/\Vert\hat u\Vert$, and the angle between them decays only like $1/\log t$.
+When the classes are linearly separable, the logistic loss has no finite minimiser (the separation paragraph above), and gradient descent drives $\Vert w_t\Vert$ to infinity. The direction is not arbitrary. **Theorem (Soudry, Hoffer, Nacson, Gunasekar and Srebro 2018).** For data strictly separable by a plane through the origin and a sufficiently small constant step, gradient descent on the logistic loss satisfies $w_t=\hat u\log t+\rho_t$. Here $\hat u$ is the minimum-norm weight vector with signed margin at least one on every training example. The residual $\Vert\rho_t\Vert$ is $O(\log\log t)$ in general and bounded for almost every separable dataset. Dividing by $\log t$ makes the residual term tend to zero in either case. Normalizing the weight vector therefore gives $w_t/\Vert w_t\Vert\to\hat u/\Vert\hat u\Vert$. The angle to this direction can improve as slowly as $1/\log t$. The exact rate depends on the geometry of the support vectors. [Soudry et al., Theorems 3 and 5](https://www.jmlr.org/papers/volume19/18-188/18-188.pdf)
 
 *Intuition.* As $\Vert w\Vert$ grows, the gradient $\sum_i\sigma(-y_iw^\top x_i)y_ix_i$ is dominated by the examples with the smallest margins, because their weights $\sigma(-m_i)\approx e^{-m_i}$ are exponentially larger than the others'. The update therefore becomes a nonnegative combination of the support vectors, which is exactly the form of the SVM solution in the dual (Chapter 8), and the stationarity conditions of the hard-margin problem appear in the limit. The logarithmic rate is the important practical fact: the margin improves for millions of steps after the training loss is negligible, so training longer on separable data changes the classifier's direction and its calibration (logits grow like $\log t$) even though the training loss looks converged. The result extends to multiclass cross-entropy and, in modified forms, to homogeneous neural networks (Lyu and Li 2020), where gradient descent converges in direction to a KKT point of a margin-maximisation problem; it does not hold for the squared loss, whose implicit bias is the minimum-norm interpolant instead (Chapter 1). Chapter 12 places these results in the theory of implicit regularisation.
 
@@ -497,7 +789,7 @@ On 40 separable points in 10 dimensions, the hard-margin direction has normalise
 
 **Exercise 7.T1.** A colleague argues that ridge regression cannot be better than least squares because Gauss–Markov says least squares is best. What is the flaw? **Solution.** Gauss–Markov compares only linear *unbiased* estimators. Ridge is linear but biased, and its mean squared error, bias squared plus variance, is smaller than least squares' for a range of $\lambda$ whenever $\sigma^2>0$ (the derivative of its MSE at $\lambda=0$ is negative). The theorem says nothing about biased estimators.
 
-**Exercise 7.T2.** A model with 80 parameters is fitted by maximum likelihood to 300 examples and compared by AIC with a 20-parameter model. Is the comparison trustworthy? **Solution.** Not at face value. For Gaussian regression the exact optimism is $n(k+1)/(n-k-2)$, which for $k=80$, $n=300$ is about 111 rather than AIC's 81, so AIC under-penalises the larger model by about 30 log-likelihood units. Use AICc or cross-validation; under misspecification the penalty is $\mathrm{tr}(A^{-1}B)$ in any case.
+**Exercise 7.T2.** A Gaussian linear regression with 80 fitted coefficients and one estimated variance is trained on 300 examples. It is compared by AIC with a regression with 20 coefficients and one estimated variance. Is the comparison trustworthy? **Solution.** Not at face value. For Gaussian regression the exact optimism is $n(k+1)/(n-k-2)$, which for $k=80$, $n=300$ is about 111 rather than AIC's 81, so AIC under-penalises the larger model by about 30 log-likelihood units. Use AICc or cross-validation; under misspecification the penalty is $\mathrm{tr}(A^{-1}B)$ in any case.
 
 **Exercise 7.T3.** The lasso selects feature 7 but not feature 12, which is correlated 0.95 with it, and the team concludes that feature 12 is irrelevant. What do the optimality conditions say? **Solution.** They say only that feature 12's residual correlation is at most $\lambda$ after feature 7 is in the model. With correlated features the irrepresentable condition fails easily, so the lasso's choice between them is not evidence about which one matters; with exactly duplicated features the solution is not even unique. Check stability across bootstrap samples, use the elastic net, or test the feature directly.
 
@@ -574,7 +866,7 @@ print(mistakes, "<=", (R / gamma) ** 2)
 
 ## Practice fitting ridge regression two ways
 
-Use the objective $L(w,b)=\|Xw+b\mathbf1-y\|_2^2/(2n)+\lambda\|w\|_2^2/2$. Here $n$ counts the training rows, $w$ contains one coefficient per column, and $b$ is an unpenalized intercept. Setting the derivative for $b$ to zero gives $b=\bar y-\bar x^\top w$. Therefore the closed-form fit can center both $X$ and $y$, solve $(X_c^\top X_c+n\lambda I)w=X_c^\top y_c$, then recover $b$. The factor $n$ appears because the squared-error term is an average. With a summed squared loss, the same written value of $\lambda$ corresponds to a different regularization strength.
+Use the objective $L(w,b)=\Vert Xw+b\mathbf1-y\Vert_2^2/(2n)+\lambda\Vert w\Vert_2^2/2$. Here $n$ counts the training rows, $w$ contains one coefficient per column, and $b$ is an unpenalized intercept. Setting the derivative for $b$ to zero gives $b=\bar y-\bar x^\top w$. Therefore the closed-form fit can center both $X$ and $y$, solve $(X_c^\top X_c+n\lambda I)w=X_c^\top y_c$, then recover $b$. The factor $n$ appears because the squared-error term is an average. With a summed squared loss, the same written value of $\lambda$ corresponds to a different regularization strength.
 
 For a three-row training set with inputs 9, 10 and 11 and targets 1, 3 and 5, the centered inputs are $-1,0,1$ and the centered targets are $-2,0,2$. With $\lambda=2/3$, the numerator of the scalar normal equation is 4 and its denominator is $2+3(2/3)=4$, giving $w=1$ and $b=-7$. The checks below compare the closed form with a gradient-based fit and test predictions separately from parameters.
 
@@ -607,6 +899,47 @@ for _ in range(100):
 assert np.allclose(x_demo @ w_demo + b_demo, center_demo @ w_gd_demo + b_gd_demo)
 ```
 
+## Practice fitting binary logistic regression from logits
+
+Fit the mean binary loss with an unpenalized intercept. The stable score formula above gives the training loss. To calculate the sigmoid, set $e=\exp(-|z|)$. For nonnegative scores use $1/(1+e)$. For negative scores use $e/(1+e)$. Both branches only exponentiate nonpositive inputs. Fit and predict with the same feature scaling. A threshold of 0.5 corresponds to a score of zero, so prediction at that threshold can compare scores directly.
+
+Take four inputs whose feature is always zero. Three labels are one and one is zero. Start with $w=b=0$, so every probability is $1/2$. The intercept gradient is $(1/2+1/2+1/2+1/2-3)/4=-1/4$. The first step at learning rate one makes the intercept $1/4$. With no varying features, the fit is a constant probability. The gradient becomes zero when that probability equals $3/4$, so the optimal intercept is $\log(3)$.
+
+```python
+import numpy as np
+
+def sigmoid_stable(logits):
+    exp_term = np.exp(-np.abs(logits))
+    return np.where(logits >= 0, 1 / (1 + exp_term), exp_term / (1 + exp_term))
+
+def binary_losses(logits, y):
+    return np.maximum(logits, 0) - y * logits + np.log1p(np.exp(-np.abs(logits)))
+
+def logistic_fit(X, y, step_size, steps):
+    weight = np.zeros(X.shape[1])
+    intercept = 0.0
+    for _ in range(steps):
+        error = sigmoid_stable(X @ weight + intercept) - y
+        weight -= step_size * (X.T @ error) / len(y)
+        intercept -= step_size * error.mean()
+    return weight, intercept
+
+binary_X = np.zeros((4, 1))
+binary_y = np.array([1., 1., 1., 0.])
+first_weight, first_intercept = logistic_fit(binary_X, binary_y, 1.0, 1)
+assert first_weight[0] == 0 and first_intercept == 0.25
+binary_weight, binary_intercept = logistic_fit(binary_X, binary_y, 1.0, 200)
+binary_score = binary_X @ binary_weight + binary_intercept
+assert np.isclose(binary_intercept, np.log(3))
+assert np.allclose(sigmoid_stable(binary_score), 0.75)
+assert np.all(binary_score >= 0)
+with np.errstate(over="raise", divide="raise", invalid="raise"):
+    extreme_scores = np.array([-1000.0, 1000.0, 0.0])
+    assert np.allclose(sigmoid_stable(extreme_scores), [0., 1., 0.5])
+    assert np.allclose(binary_losses(extreme_scores, np.array([1., 0., 1.])),
+                       [1000., 1000., np.log(2)])
+```
+
 ## Interview questions with model answers
 
 **"Derive the normal equations, and say how you would actually solve least squares."** Set the gradient $X^\top(Xw-y)$ to zero; geometrically, the residual must be orthogonal to the column space. Solve with QR or `lstsq`, or Cholesky on $X^\top X+\lambda I$ if regularized, never with an explicit inverse, because forming $X^\top X$ squares the condition number.
@@ -625,15 +958,15 @@ assert np.allclose(x_demo @ w_demo + b_demo, center_demo @ w_gd_demo + b_gd_demo
 
 These questions follow the conventions of Chapter 1's question section. Linear models are the most common setting for "breadth" questions in applied-scientist loops, because they let an interviewer test regularization, probability, and evaluation in a few minutes. The difficulty is in the follow-ups, which these answers anticipate.
 
-**Q1 (math). "Derive the bias–variance decomposition of the expected squared error."** Let $y=f(x)+\varepsilon$ with $\mathbb{E}[\varepsilon]=0$ and $\mathrm{Var}(\varepsilon)=\sigma^2$, and let $\hat f$ be trained on a random dataset $D$ independent of the test noise. At a fixed $x$, write $\bar f(x)=\mathbb{E}_D[\hat f(x)]$. Then $y-\hat f=(f-\bar f)+(\bar f-\hat f)+\varepsilon$. Squaring and taking expectations over $D$ and $\varepsilon$, all cross terms vanish: $\mathbb{E}[\varepsilon]=0$ with $\varepsilon$ independent of $D$, and $\mathbb{E}_D[\bar f-\hat f]=0$ with $f-\bar f$ fixed. So $\mathbb{E}[(y-\hat f(x))^2]=(f(x)-\bar f(x))^2+\mathrm{Var}_D(\hat f(x))+\sigma^2$: squared bias, variance, and irreducible noise. For ridge regression with a growing penalty, the bias increases and the variance decreases. Two follow-ups are common. The decomposition is exact only for squared error; for 0–1 loss there is no clean additive version. And the classical U-shaped picture is not the whole story for overparameterized models, whose variance can fall again past the interpolation threshold (double descent, Chapter 12).
+**Q1 (math). "Derive the bias–variance decomposition of the expected squared error."** Let $y=f(x)+\varepsilon$ with $\mathbb{E}[\varepsilon]=0$ and $\mathrm{Var}(\varepsilon)=\sigma^2$, and let $\hat f$ be trained on a random dataset $D$ independent of the test noise. At a fixed $x$, write $`\bar f(x)=\mathbb{E}_D[\hat f(x)]`$. Then $y-\hat f=(f-\bar f)+(\bar f-\hat f)+\varepsilon$. Squaring and taking expectations over $D$ and $\varepsilon$, all cross terms vanish: $\mathbb{E}[\varepsilon]=0$ with $\varepsilon$ independent of $D$, and $`\mathbb{E}_D[\bar f-\hat f]=0`$ with $f-\bar f$ fixed. So $`\mathbb{E}[(y-\hat f(x))^2]=(f(x)-\bar f(x))^2+\mathrm{Var}_D(\hat f(x))+\sigma^2`$: squared bias, variance, and irreducible noise. For ridge regression with a growing penalty, the bias increases and the variance decreases. Two follow-ups are common. The decomposition is exact only for squared error; for 0–1 loss there is no clean additive version. And the classical U-shaped picture is not the whole story for overparameterized models, whose variance can fall again past the interpolation threshold (double descent, Chapter 12).
 
 **Q2 (math). "For an orthonormal design, derive the ridge and lasso solutions."** With $X^\top X=I$, the least-squares solution is $\hat\beta^{\text{OLS}}=X^\top y$, and the objective $\tfrac12\Vert y-X\beta\Vert^2$ equals $\tfrac12\Vert\beta-\hat\beta^{\text{OLS}}\Vert^2$ plus a constant, so the problem separates into one-dimensional problems. Ridge, $\tfrac12(\beta_j-b_j)^2+\tfrac\lambda2\beta_j^2$, gives $\beta_j=b_j/(1+\lambda)$: every coefficient is shrunk by the same factor and none becomes zero. Lasso, $\tfrac12(\beta_j-b_j)^2+\lambda\vert\beta_j\vert$, has subgradient optimality condition $0\in\beta_j-b_j+\lambda\thinspace\partial\vert\beta_j\vert$, whose solution is soft thresholding, $\beta_j=\mathrm{sign}(b_j)\max(\vert b_j\vert-\lambda,0)$: coefficients smaller than $\lambda$ in magnitude become exactly zero and the rest move towards zero by $\lambda$. Best-subset selection with an $\ell_0$ penalty gives hard thresholding instead. Soft thresholding is the proximal operator of the $\ell_1$ norm, which is why lasso is solved by coordinate descent or proximal gradient methods (ISTA, FISTA) rather than in closed form.
 
 **Q3 (depth). "You duplicate a feature column. What happens to OLS, ridge, and lasso?"** OLS: the design becomes rank-deficient, $X^\top X$ is singular, and the solution is not unique; any split of the original coefficient $\beta$ into $\beta_a+\beta_b=\beta$ fits equally well, and the minimum-norm solution splits it equally. Ridge: the penalty $\beta_a^2+\beta_b^2$ subject to $\beta_a+\beta_b$ fixed is minimized by the equal split, so ridge gives each copy half of the weight, and the effective penalty on the original feature is halved; the fitted values change slightly because of that. Lasso: the penalty $\vert\beta_a\vert+\vert\beta_b\vert$ is the same for every split with equal signs, so a nonzero optimal combined coefficient can be split among the copies in more than one way. If the combined coefficient is zero, the minimum-penalty split is zero on both copies. This is the motivation for the elastic net, whose quadratic term restores uniqueness and the grouping effect (correlated features get similar coefficients). The same reasoning applies to nearly duplicated features, which are common after one-hot encoding with a full set of dummies plus an intercept.
 
-**Q4 (stats). "You duplicate every row of the training set. What happens to the coefficients and to their reported standard errors?"** The OLS coefficients do not change, since $X^\top X$ and $X^\top y$ both double. The reported standard errors shrink by a factor of $\sqrt2$ (slightly more because the residual degrees of freedom also grow), because the formula $\hat\sigma^2(X^\top X)^{-1}$ assumes independent observations. They are wrong: no new information was added. The same error occurs in practice when the same user appears many times, when data are augmented and then treated as independent for inference, or when overlapping time windows are used as separate examples. The fix is to cluster standard errors by the true independent unit or to resample that unit in a bootstrap (Chapter 4, Q6). With regularization, duplicating rows is equivalent to halving the penalty strength, because the data term doubles and the penalty does not.
+**Q4 (stats). "You duplicate every row of the training set. What happens to the coefficients and to their reported standard errors?"** The OLS coefficients do not change, since $X^\top X$ and $X^\top y$ both double. The reported standard errors shrink by a factor of $\sqrt2$ (slightly more because the residual degrees of freedom also grow), because the formula $\hat\sigma^2(X^\top X)^{-1}$ assumes independent observations. They are wrong: no new information was added. The same error occurs in practice when the same user appears many times, when data are augmented and then treated as independent for inference, or when overlapping time windows are used as separate examples. The fix is to cluster standard errors by the true independent unit or to resample that unit in a bootstrap (Chapter 4, Q6). With a summed data loss, duplicating every row is equivalent to halving the penalty strength, since the data term doubles and the penalty stays fixed. With a mean data loss, the objective and penalty balance stay unchanged.
 
-**Q5 (depth). "You train logistic regression on a dataset undersampled to 50/50 positives and negatives, but the true positive rate is 1%. How do you fix the predicted probabilities?"** If negatives are kept with probability $r$ and all positives kept, Bayes' rule shows that the odds in the sampled data are the true odds divided by $r$: $\mathrm{odds}_{\text{sample}}(x)=\mathrm{odds}_{\text{true}}(x)/r$. For logistic regression this is a pure intercept shift: subtract $-\log r$, that is, add $\log r$ to the logit. Here, keeping 1% of negatives makes the training set roughly balanced, and the correction adds $\log0.01\approx-4.6$ to the logit. In the laboratory, with a true intercept of $-5$ and 2% of negatives kept, the fitted intercept is $-1.10$ and the corrected one $-5.01$, while the slope is estimated correctly without any correction. Alternatively, weight the negatives by $1/r$ in the loss. The slopes are consistent without correction if the model is well specified. The same argument applies to any probabilistic classifier: for a calibrated model, the posterior can be corrected for a known change of class prior by $p'\propto p\thinspace\pi'_k/\pi_k$, renormalized (Chapter 63's laboratory does this for a prevalence shift). Ranking metrics such as AUC are unaffected by the correction, but thresholds and expected-cost decisions are.
+**Q5 (depth). "You train logistic regression on a dataset undersampled to 50/50 positives and negatives, but the true positive rate is 1%. How do you fix the predicted probabilities?"** If negatives are kept with probability $r$ and all positives kept, Bayes' rule shows that the odds in the sampled data are the true odds divided by $r$: $`\mathrm{odds}_{\text{sample}}(x)=\mathrm{odds}_{\text{true}}(x)/r`$. For logistic regression this is a pure intercept shift: subtract $-\log r$, that is, add $\log r$ to the logit. Here, keeping 1% of negatives makes the training set roughly balanced, and the correction adds $\log0.01\approx-4.6$ to the logit. In the laboratory, with a true intercept of $-5$ and 2% of negatives kept, the fitted intercept is $-1.10$ and the corrected one $-5.01$, while the slope is estimated correctly without any correction. Alternatively, weight the negatives by $1/r$ in the loss. The slopes are consistent without correction if the model is well specified. The same argument applies to any probabilistic classifier: for a calibrated model, the posterior can be corrected for a known change of class prior by $`p'\propto p\thinspace\pi'_k/\pi_k`$, renormalized (Chapter 63's laboratory does this for a prevalence shift). Ranking metrics such as AUC are unaffected by the correction, but thresholds and expected-cost decisions are.
 
 **Q6 (stats). "Can $R^2$ be negative? Does adding a feature ever reduce it?"** On the training data with an intercept, OLS $R^2=1-\mathrm{RSS}/\mathrm{TSS}$ lies in $[0,1]$, and adding a feature can never decrease it, because the larger model can set the new coefficient to zero. This is why adjusted $R^2$, $1-(1-R^2)(n-1)/(n-d-1)$, or cross-validated error is used for model comparison. On held-out data, $R^2$ is negative whenever the model predicts worse than the constant equal to the test mean, which happens with overfitting, distribution shift, or a model fitted without an intercept. Without an intercept, even training $R^2$ as usually computed can be negative or misleading. Interviewers also ask what $R^2$ does not tell you: it says nothing about whether the relationship is causal, whether residuals are structured (plot them), or whether the error is acceptable in the units that matter.
 
@@ -641,7 +974,7 @@ These questions follow the conventions of Chapter 1's question section. Linear m
 
 **Q8 (breadth). "What is a generalized linear model, and why is Poisson regression fitted on the log scale?"** A GLM has three parts: a distribution from the exponential family for $y$ given $x$, a linear predictor $\eta=x^\top\beta$, and a link $g$ with $g(\mathbb{E}[y\mid x])=\eta$. Linear regression uses a Gaussian with identity link; logistic regression a Bernoulli with logit link; Poisson regression a Poisson with log link, so $\mathbb{E}[y\mid x]=e^{x^\top\beta}$, which is positive and makes effects multiplicative: a unit increase in $x_j$ multiplies the expected count by $e^{\beta_j}$. The canonical link of each family makes the log-likelihood concave in $\beta$ and the gradient equal to $X^\top(y-\mu)$, the same form as in logistic regression, and Newton's method becomes iteratively reweighted least squares. Exposure, such as the number of days observed, enters as an offset $\log t_i$ with coefficient fixed to one. If the variance exceeds the mean (overdispersion), the Poisson standard errors are too small, and a negative-binomial model or quasi-Poisson correction is needed.
 
-**Q9 (math). "Which loss do you minimize to predict the median? The 90th percentile?"** For a constant prediction $c$, $\mathbb{E}\vert y-c\vert$ has derivative $P(y<c)-P(y>c)$, which is zero when $c$ is a median, so absolute error targets the median while squared error targets the mean. The pinball (quantile) loss $\rho_\tau(u)=u(\tau-\mathbb{1}[u<0])$ with $u=y-c$ has derivative $-\tau P(y>c)+(1-\tau)P(y<c)$, zero when $P(y<c)=\tau$, so it targets the $\tau$-quantile; $\tau=0.9$ gives the 90th percentile. Quantile regression fits $x^\top\beta_\tau$ with this loss, as a linear program, and fitting several $\tau$ gives prediction intervals without assuming a noise distribution. Huber's loss, quadratic for small residuals and linear for large ones, is the compromise between mean efficiency and robustness to outliers. The interview trap is to claim that MAE is "more robust" without saying that it also estimates a different quantity when the noise is skewed.
+**Q9 (math). "Which loss do you minimize to predict the median? The 90th percentile?"** For a constant prediction $c$, $\mathbb{E}\vert y-c\vert$ has derivative $P(y< c)-P(y>c)$, which is zero when $c$ is a median, so absolute error targets the median while squared error targets the mean. The pinball (quantile) loss $\rho_\tau(u)=u(\tau-\mathbb{1}[u<0])$ with $u=y-c$ has derivative $-\tau P(y>c)+(1-\tau)P(y< c)$, zero when $P(y< c)=\tau$, so it targets the $\tau$-quantile; $\tau=0.9$ gives the 90th percentile. Quantile regression fits $x^\top\beta_\tau$ with this loss, as a linear program, and fitting several $\tau$ gives prediction intervals without assuming a noise distribution. Huber's loss, quadratic for small residuals and linear for large ones, is the compromise between mean efficiency and robustness to outliers. The interview trap is to claim that MAE is "more robust" without saying that it also estimates a different quantity when the noise is skewed.
 
 **Q10 (depth). "Does standardizing features change the fitted model?"** For OLS without regularization, standardizing is an invertible linear change of variables, so predictions are unchanged and coefficients rescale accordingly; only interpretability and numerical conditioning change. For ridge and lasso, the penalty treats all coefficients alike, so the scale of a feature determines how strongly it is penalized: measuring a feature in millimetres instead of metres multiplies its coefficient's natural size by $1/1000$ and makes it effectively unpenalized. Standardization is therefore part of the model, and the scaling statistics must be computed on the training fold only, then applied to validation data, or cross-validation is optimistically biased. Gradient-based optimization is affected even without regularization, because poorly scaled features create an ill-conditioned Hessian (Chapter 5, Q1). Tree models are invariant to monotone transformations of individual features and do not need scaling.
 

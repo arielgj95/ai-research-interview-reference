@@ -12,31 +12,31 @@ Labelled datasets name a fixed set of classes. Captions on the web describe imag
 
 CLIP (Radford et al., 2021) trains an image encoder $f_I$ (a ViT or ResNet) and a text encoder $f_T$ (a Transformer) with linear projections into a shared $d$-dimensional space. For a batch of $N$ image-text pairs, let $u_i=f_I(x_i)/\Vert f_I(x_i)\Vert$ and $w_j=f_T(t_j)/\Vert f_T(t_j)\Vert$, and form the similarity matrix
 
-$$
+```math
 S_{ij}=\frac{u_i^\top w_j}{\tau},
-$$
+```
 
 with a learned temperature $\tau$ (parameterized as $\exp(\cdot)$ of a learned scalar, initialized to 0.07, and clamped so that $1/\tau\le100$). The matched pairs lie on the diagonal. The loss averages two cross-entropies, one over each row (image to text) and one over each column (text to image):
 
-$$
+```math
 \mathcal{L}=\frac12\Big[\frac1N\sum_i-\log\frac{e^{S_{ii}}}{\sum_je^{S_{ij}}}+\frac1N\sum_j-\log\frac{e^{S_{jj}}}{\sum_ie^{S_{ij}}}\Big].
-$$
+```
 
 A row of $S$ asks which caption goes with a fixed image. A column asks which image goes with a fixed caption. Let $R_{ij}=\exp(S_{ij})/\sum_k\exp(S_{ik})$ be the row probability and $C_{ij}=\exp(S_{ij})/\sum_k\exp(S_{kj})$ be the column probability at the same entry. The matched pair at $(i,i)$ is the correct class for both questions.
 
 In the row term, entry $S_{ij}$ contributes to $\log \sum_k\exp(S_{ik})$ with derivative $R_{ij}$. It also appears with coefficient $-1$ in the target term when $i=j$. The corresponding column derivatives are $C_{ij}$ and $-1$ when $i=j$. Averaging both tasks over the batch gives
 
-$$
+```math
 \frac{\partial\mathcal L}{\partial S_{ij}}
 =\frac{R_{ij}+C_{ij}-2\mathbf1[i=j]}{2N}.
-$$
+```
 
 Now hold the text vectors fixed and differentiate $S_{ij}=u_i^\top w_j/\tau$ with respect to the normalized image vector $u_i$. Its gradient is $w_j/\tau$. Thus
 
-$$
+```math
 \nabla_{u_i}\mathcal L
 =\frac{1}{2N\tau}\left[\sum_j(R_{ij}+C_{ij})w_j-2w_i\right].
-$$
+```
 
 The row part compares the image to different captions. The column part also measures how often the image competes with the correct image for other captions. In code, the normalized vector sits inside the computation graph. Backpropagation continues through the division by its norm and into the image encoder.
 
@@ -110,16 +110,24 @@ A camera can be occluded, a microphone can be muted, and metadata can be missing
 
 **Worked example of reliability weighting.** Two sensors measure a fixed scalar distance $m$. Let their readings be $Y_1=m+E_1$ and $Y_2=m+E_2$, with independent, zero-mean errors and known variances $v_1,v_2>0$. An estimate $\hat m=wY_1+(1-w)Y_2$ is unbiased because the coefficients sum to one. Its variance is $w^2v_1+(1-w)^2v_2$. Independence makes the covariance term vanish. Differentiate with respect to $w$ to obtain $2wv_1-2(1-w)v_2$. Setting this to zero gives
 
-$$
+```math
 w=\frac{v_2}{v_1+v_2}
  =\frac{1/v_1}{1/v_1+1/v_2}.
-$$
+```
 
-The second derivative $2(v_1+v_2)>0$ confirms the minimum. The coefficient on each sensor is proportional to the inverse of its own error variance. Suppose the first sensor reads $10$ m with variance $1\,\mathrm{m}^2$, and the second reads $12$ m with variance $4\,\mathrm{m}^2$. The fused estimate is $0.8\cdot10+0.2\cdot12=10.4$ m and its variance is $0.8^2\cdot1+0.2^2\cdot4=0.8\,\mathrm{m}^2$. This argument works for minimum-variance linear unbiased fusion even if the errors are not Gaussian. With independent Gaussian errors it also gives the maximum-likelihood estimate. If the sensors share the same calibration error, their errors may be correlated. The variance then includes $2w(1-w)\operatorname{Cov}(E_1,E_2)$, so the weights above may no longer be optimal.
+The second derivative $2(v_1+v_2)>0$ confirms the minimum. The coefficient on each sensor is proportional to the inverse of its own error variance. Suppose the first sensor reads $10$ m with variance $1\thinspace\mathrm{m}^2$, and the second reads $12$ m with variance $4\thinspace\mathrm{m}^2$. The fused estimate is $0.8\cdot10+0.2\cdot12=10.4$ m and its variance is $0.8^2\cdot1+0.2^2\cdot4=0.8\thinspace\mathrm{m}^2$. This argument works for minimum-variance linear unbiased fusion even if the errors are not Gaussian. With independent Gaussian errors it also gives the maximum-likelihood estimate. If the sensors share the same calibration error, their errors may be correlated. The variance then includes $2w(1-w)\mathop{\mathrm{Cov}}\nolimits (E_1,E_2)$, so the weights above may no longer be optimal.
 
 ### Synchronization and calibration
 
 Streams arrive at different rates (cameras at 30 Hz, lidar at 10 Hz, inertial sensors at hundreds of Hz) with latencies and clock drift. Fusion requires aligning them in time, by interpolation, by nearest-timestamp matching with motion compensation, or by learned temporal attention over windows, and in space, through extrinsic calibration between sensors. Misalignment of tens of milliseconds at highway speed shifts objects by a metre. Calibration drift over time silently degrades early-fusion models, which is one argument for late or attention-based fusion that tolerates small misalignments.
+
+An interview about serving an image–text retriever also needs a budget for the online path. Suppose the query encoder takes 12 ms, approximate nearest-neighbor search takes 6 ms, and a cross-encoder that reranks the candidates takes 15 ms. Add these serial stages to get 33 ms before overhead. Shrinking the rerank set can reduce its time. Candidate recall answers whether a relevant item is present in that set at all, so check it before interpreting the final ranked score. Caching a predetermined set of text queries saves work for those queries. It has no effect on a new photograph that still requires the image encoder.
+
+### Match sensor times before fusing
+
+Suppose a camera produces one frame every 100 milliseconds and a joint sensor produces one measurement every 10 milliseconds. At decision time 119 ms, available camera timestamps are 0 and 100 ms. The newest joint sample is at 110 ms. Attaching both newest records without their times pairs measurements taken 10 ms apart. To obtain the joint reading at the exposure, find the joint timestamp 100 ms, or interpolate between two available readings that bracket the exposure. With samples only at 90 and 110 ms and joint angles 9 and 11 degrees, linear interpolation gives 10 degrees at 100 ms.
+
+For a stream without an exact match, binary-search the sorted timestamps to find the insertion point. In nearest-neighbor matching, the answer can only be the immediately preceding or following timestamp. In causal matching for a decision, exclude any measurement whose actual arrival time is after the decision. Set a maximum tolerated age. If the camera frame is 120 ms old and the budget is 80 ms, give the fusion layer a missing-camera flag and evaluate the fallback on held-out examples with the same kind of outage. A zero-valued camera feature is ambiguous unless the mask says the camera was absent.
 
 ### Evaluation
 
@@ -133,9 +141,9 @@ The contrastive and fusion recipes above contain several quantities that are eas
 
 Write the image-to-text loss for one row with cosine similarities $c_j=u_i^\top w_j$ and inverse temperature $\kappa=1/\tau$: $\ell=-\kappa c_i+\log\sum_je^{\kappa c_j}$. Its derivative with respect to $\kappa$ is
 
-$$
+```math
 \frac{\partial\ell}{\partial\kappa}=\mathbb E_{j\sim p}[c_j]-c_i,
-$$
+```
 
 the softmax-weighted average similarity minus the positive similarity. A negative derivative pushes $\kappa$ up and sharpens that row. A positive derivative pushes it down. For example, take a positive similarity of $0.4$ and negative similarities of $0.9$ and $-0.5$. At $\kappa=0$ the weights are uniform, so the derivative is $(0.4+0.9-0.5)/3-0.4\approx-0.133$. At $\kappa=10$ the incorrect candidate with score $0.9$ gets nearly all the weight, and the derivative is about $0.497$. A row can have some useful separation and still penalize further sharpening. When the positive strictly exceeds every negative, the row loss approaches zero as $\kappa$ grows, even with fixed embeddings. CLIP caps this scale. The full training derivative averages contributions from rows and columns, which can disagree about where that scale should settle.
 
@@ -143,9 +151,9 @@ the softmax-weighted average similarity minus the positive similarity. A negativ
 
 Suppose the binary pair loss weights all $N^2$ pairs equally and exactly the $N$ diagonal pairs are positive. In a constant-logit approximation at initialization, take $\kappa c_{ij}=0$ so every predicted probability is $\sigma(b)$. If $\pi$ is the positive fraction, the derivative of the average binary cross-entropy with respect to $b$ is $\sigma(b)-\pi$. Setting it to zero at $\pi=1/N$ gives
 
-$$
+```math
 b^\ast=\log\frac{1/N}{1-1/N}=-\log(N-1).
-$$
+```
 
 For $N=32{,}768$ this is about $-10.4$, consistent with the published initialization of $b=-10$ together with $\kappa=10$. Starting at $b=0$ instead makes the initial loss dominated by the $N^2-N$ negatives, each contributing about $\log2$, and the first updates spend their effort pushing all similarities down rather than learning which pairs match. This is the same prior-matching argument as initializing a classifier's output bias to the log-odds of a rare class (Chapter 11). The pair loss has no global softmax denominator, so its values can be added over blocks of pairs. Cross-device negatives still require exchanging representations or computing their pair scores where both representations are available. For example, if eight devices each use 32 pairs and only local negatives, the positive fraction in the compared pairs is $1/32$. With all cross-device pairs it is $1/256$. Their constant-logit initial biases are therefore $-\log31$ and $-\log255$, respectively.
 
@@ -161,18 +169,18 @@ Suppose each prompt template $t$ produces a class embedding $w_k+\varepsilon_{k,
 
 Two sensors $a$ and $b$ each provide a classifier, $p(y\mid a)$ and $p(y\mid b)$. If the observations are conditionally independent given the label, $p(a,b\mid y)=p(a\mid y)p(b\mid y)$, Bayes' rule gives
 
-$$
+```math
 p(y\mid a,b)\propto\frac{p(y\mid a)\thinspace p(y\mid b)}{p(y)}.
-$$
+```
 
 With a uniform prior over two classes and each sensor reporting probability $0.8$ for class 1, the fused probability is $0.64/(0.64+0.04)\approx0.94$: agreement between independent sensors is strong evidence. If the two sensors are in fact the same camera processed by two models, their errors are correlated, and the product counts the same evidence twice, producing overconfident fused predictions. The correct fusion of perfectly redundant sources is to use one of them, $0.8$. Real sensors lie between these extremes, which is why learned fusion with calibration on held-out data is safer than a fixed product rule, and why reported fused probabilities must be checked for calibration (Chapter 11).
 
 For continuous estimates with independent Gaussian errors, the same principle gives inverse-variance weighting. Two range estimates with variances $\sigma_1^2$ and $\sigma_2^2$ combine to
 
-$$
+```math
 \hat x=\frac{\hat x_1/\sigma_1^2+\hat x_2/\sigma_2^2}{1/\sigma_1^2+1/\sigma_2^2},\qquad
 \sigma^2=\Big(\frac1{\sigma_1^2}+\frac1{\sigma_2^2}\Big)^{-1}.
-$$
+```
 
 A lidar range with standard deviation 5 cm and a stereo-camera range with standard deviation 20 cm fuse to a standard deviation of about 4.9 cm: the camera adds little to a much more precise sensor, but it provides a fallback when the lidar fails. The Kalman filter's update step is this formula applied to a prediction and a measurement. A sensor whose variance is underestimated, for example a camera in rain whose model still reports daytime confidence, receives too much weight; estimating variance per condition, or learning it as an output, is part of the fusion design, not a detail.
 
@@ -230,13 +238,15 @@ The sections above describe the models and the recipes. Expert interviews for mu
 
 ### What a contrastive image–text model learns
 
-**The optimal logits.** Chapter 25 shows that InfoNCE's optimal critic is the pointwise mutual information $\mathrm{PMI}(x,y)=\log\frac{p(x,y)}{p(x)p(y)}$ up to a constant per anchor. For the image-to-text direction with many negatives drawn from $p(y)$, the population loss is the cross-entropy between $p(y\mid x)$ and $\mathrm{softmax}_y\big(\ell(x,y)+\log p(y)\big)$, minimised exactly when $\ell(x,y)=\mathrm{PMI}(x,y)+c(x)$; the symmetric CLIP loss also constrains the column constants, which leaves a single global offset. SigLIP's sigmoid loss treats every pair as a binary problem in which one positive competes with $N-1$ negatives drawn from $p(x)p(y)$. For one pair the expected loss is $p(x,y)\log(1+e^{-\ell})+(N-1)p(x)p(y)\log(1+e^{\ell})$, whose minimiser satisfies $\sigma(\ell)=\frac{p(x,y)}{p(x,y)+(N-1)p(x)p(y)}$, that is,
+**The optimal logits.** Pointwise mutual information, written $\mathrm{PMI}(x,y)=\log[p(x,y)/(p(x)p(y))]$, compares how often an image and text co-occur with how often they would meet if drawn independently. Consider many negatives sampled independently from $p(y)$. The image-to-text population objective asks the normalized model distribution $`\mathrm{softmax}_y(\ell(x,y)+\log p(y))`$ to match $p(y\mid x)$. The $\log p(y)$ term accounts for candidate frequencies. Choose $\ell(x,y)=\log[p(y\mid x)/p(y)]+c(x)$. Multiplying its exponential by $p(y)$ gives $e^{c(x)}p(y\mid x)$, and the denominator cancels $e^{c(x)}$. So any row constant $c(x)$ achieves the same one-way optimum. The text-to-image direction similarly permits a constant $d(y)$ in each column. When one shared, unrestricted score table optimizes both directions and the joint probabilities are strictly positive, every cell requires $c(x)=d(y)$. Only one global offset is free.
 
-$$
+In the sigmoid objective, give a positive pair weight $p(x,y)$ and a negative pair weight $(N-1)p(x)p(y)$, where $N-1$ is the number of independent negatives per positive. The optimal sigmoid probability is the positive weight divided by the sum of the two weights. Its odds are the positive weight divided by the negative weight. Taking the log of those odds gives
+
+```math
 \ell^\ast(x,y)=\mathrm{PMI}(x,y)-\log(N-1).
-$$
+```
 
-Both losses therefore estimate the same quantity, but the sigmoid loss fixes the offset at $-\log(N-1)$, which is why its learned bias depends on the batch size and why initialising it near $-\log N$ (the earlier section) is natural; the softmax loss leaves per-anchor constants free, so its scores are comparable only within a row. The laboratory confirms both statements on a $6\times6$ joint distribution: the sigmoid optimum matches $\mathrm{PMI}-\log(N-1)$ to $10^{-7}$ at batch sizes 16 and 1,024, and the softmax optimum equals PMI plus row constants to $5\times10^{-6}$.
+The offset is fixed for this population objective, which explains the batch-size term in the bias initialization. The lab tests the one-way row invariance and the sigmoid solution.
 
 ```python
 # Optimal logits of the sigmoid and softmax image-text losses on a discrete joint distribution.
@@ -268,11 +278,11 @@ optimal_logit_checks()
 
 **The linear case: contrastive learning is canonical correlation analysis.** Take linear encoders $f(x)=Wx$ and $g(y)=Vy$ with $k$ output dimensions and the spectral contrastive loss of HaoChen et al. (Chapter 25), $\mathcal L=-2\mathbb E[f(x)^\top g(y)]+\mathbb E_{x\perp y'}[(f(x)^\top g(y'))^2]$, where $x$ and $y'$ are drawn independently. With centred data, covariances $\Sigma_{xx},\Sigma_{yy}$ and cross-covariance $\Sigma_{xy}$, and the bilinear critic $M=W^\top V$,
 
-$$
+```math
 \mathcal L(M)=-2\thinspace\mathrm{tr}(M^\top\Sigma_{xy})+\mathrm{tr}(M\Sigma_{yy}M^\top\Sigma_{xx}).
-$$
+```
 
-Substituting $M=\Sigma_{xx}^{-1/2}\tilde M\Sigma_{yy}^{-1/2}$ turns this into $\Vert\tilde M\Vert_F^2-2\thinspace\mathrm{tr}(\tilde M^\top C)=\Vert\tilde M-C\Vert_F^2-\Vert C\Vert_F^2$ with $C=\Sigma_{xx}^{-1/2}\Sigma_{xy}\Sigma_{yy}^{-1/2}$, the whitened cross-covariance. Under the rank constraint $\mathrm{rank}\thinspace\tilde M\le k$, the Eckart–Young theorem gives $\tilde M$ as the truncated singular-value decomposition of $C$, whose singular values are the canonical correlations. The minimiser is rank-$k$ canonical correlation analysis: the encoders keep the directions in which the two modalities are most correlated, regardless of how much variance each modality has elsewhere. Nakada et al. (2023) give a related analysis of the CLIP loss with linear encoders as a singular-value decomposition of a contrastive cross-covariance; the softmax loss is not exactly the spectral loss, so this is the clean case, not a theorem about CLIP.
+Substituting $M=\Sigma_{xx}^{-1/2}\tilde M\Sigma_{yy}^{-1/2}$ turns this into $\Vert\tilde M\Vert_F^2-2\thinspace\mathrm{tr}(\tilde M^\top C)=\Vert\tilde M-C\Vert_F^2-\Vert C\Vert_F^2$ with $C=\Sigma_{xx}^{-1/2}\Sigma_{xy}\Sigma_{yy}^{-1/2}$, the whitened cross-covariance. Under the rank constraint $\mathrm{rank}\thinspace\tilde M\le k$, the Eckart–Young theorem gives $\tilde M$ as the truncated singular-value decomposition of $C$, whose singular values are the canonical correlations. The minimiser is rank-$`k`$ canonical correlation analysis: the encoders keep the directions in which the two modalities are most correlated, regardless of how much variance each modality has elsewhere. Nakada et al. (2023) give a related analysis of the CLIP loss with linear encoders as a singular-value decomposition of a contrastive cross-covariance; the softmax loss is not exactly the spectral loss, so this is the clean case, not a theorem about CLIP.
 
 The laboratory builds paired data with three shared factors and two private, high-variance factors per modality. The spectral loss trained by gradient descent recovers the CCA critic to a relative error of 0.019; a three-dimensional embedding from rank-3 CCA, from the spectral loss, or from symmetric InfoNCE trained on minibatches explains 98 percent of the shared factors' variance and essentially none of the private factors' (at most 0.4 percent), while the top three principal components of the image modality alone explain 36 percent of the shared and 96 percent of the private factors. This is the quantitative form of the earlier statement that alignment keeps what the modalities share and discards what is private.
 
@@ -350,13 +360,13 @@ A multimodal model should be at least as good as its best unimodal part, yet joi
 
 The mechanism is visible in the gradient of the logistic loss. For a late-fusion linear model $\ell=w_A^\top a+w_B^\top b$ and labels $y\in\lbrace\pm1\rbrace$,
 
-$$
+```math
 \nabla_{w_B}\mathcal L=-\frac1n\sum_i\sigma(-y_i\ell_i)\thinspace y_ib_i ,
-$$
+```
 
 and every example's weight $\sigma(-y_i\ell_i)$ decays exponentially in its margin. Once the faster modality $A$ separates the training data, all margins grow with $w_A$, and the total gradient that $w_B$ will ever receive is bounded: $B$'s weight stops growing at a size set by how quickly $A$'s margin grew, not by how informative $B$ is (gradient starvation). The model then relies almost entirely on $A$, which is harmless while $A$ is reliable and harmful when $A$ is missing or corrupted at test time. Modality dropout removes $A$ from a random half of the training examples, so those examples keep their gradient and $B$ is learned as if alone.
 
-The laboratory trains a linear late-fusion model on 400 examples in which modality $A$ is a single strong feature that separates the training data and modality $B$ carries a weak signal in 50 noisy dimensions. Trained alone, $B$ reaches test accuracy 0.747 with weight norm 1.77. Trained jointly, the model is perfect with both inputs, but $B$'s weight norm is 0.51, its accuracy alone falls to 0.736, and when $A$'s noise is raised from 0.5 to 4 at test time the model scores 0.786. With modality dropout ($p=0.5$) $B$'s weight norm is 1.75, its accuracy alone 0.747 and the corrupted-$A$ accuracy 0.803. In this linear model the competition shows up mainly in the size of $B$'s weight, not its direction, so the effects are a few points; in deep networks, where $B$'s encoder must learn its features, the starvation also stops feature learning, which is the case Huang et al. analyse and the reason the gaps reported on real data are larger.
+The laboratory trains a linear late-fusion model on 400 examples in which modality $A$ is a single strong feature that separates the training data and modality $B$ carries a weak signal in 50 noisy dimensions. Trained alone, $B$ reaches test accuracy 0.747 with weight norm 1.77. Trained jointly, the model is perfect with both inputs, but $B$'s weight norm is 0.51, its accuracy alone falls to 0.736, and when $A$'s noise is raised from 0.5 to 4 at test time the model scores 0.786. With modality dropout ($p=0.5$) $B$'s weight norm is 1.75, its accuracy alone 0.747 and the corrupted-$`A`$ accuracy 0.803. In this linear model the competition shows up mainly in the size of $B$'s weight, not its direction, so the effects are a few points; in deep networks, where $B$'s encoder must learn its features, the starvation also stops feature learning, which is the case Huang et al. analyse and the reason the gaps reported on real data are larger.
 
 ```python
 # Modality competition: when one modality separates the training data, joint training starves the other.
@@ -444,23 +454,23 @@ The earlier fusion rules assume independent errors. Two estimates $\hat x_1,\hat
 
 **Known correlation.** The best linear unbiased combination $\hat x=\hat x_1+K(\hat x_2-\hat x_1)$ has error $e_1+K(e_2-e_1)$, and minimising its covariance gives (Bar-Shalom and Campo, 1986)
 
-$$
+```math
 K=(P_1-P_{12})(P_1+P_2-P_{12}-P_{12}^\top)^{-1},\qquad P=P_1-K(P_1-P_{12})^\top,
-$$
+```
 
 which reduces to inverse-covariance weighting when $P_{12}=0$. Ignoring a positive correlation and fusing as if independent produces a claimed covariance that is too small: the fused estimate is overconfident and a downstream filter or planner trusts it too much.
 
 **Unknown correlation: covariance intersection.** When $P_{12}$ is unknown, covariance intersection (Julier and Uhlmann, 1997) fuses with
 
-$$
+```math
 P_{\mathrm{CI}}^{-1}=\omega P_1^{-1}+(1-\omega)P_2^{-1},\qquad\hat x=P_{\mathrm{CI}}\big(\omega P_1^{-1}\hat x_1+(1-\omega)P_2^{-1}\hat x_2\big),\qquad\omega\in[0,1],
-$$
+```
 
 choosing $\omega$ to minimise the trace or determinant of $P_{\mathrm{CI}}$. The result is consistent for every cross-covariance compatible with $P_1$ and $P_2$. Proof: the error is $P_{\mathrm{CI}}u$ with $u=\omega P_1^{-1}e_1+(1-\omega)P_2^{-1}e_2$, and, writing $M_i=P_i^{-1}$,
 
-$$
+```math
 \omega M_1+(1-\omega)M_2-\mathbb E[uu^\top]=\omega(1-\omega)\thinspace\mathbb E\big[(M_1e_1-M_2e_2)(M_1e_1-M_2e_2)^\top\big]\succeq0,
-$$
+```
 
 so $\mathbb E[uu^\top]\preceq P_{\mathrm{CI}}^{-1}$ and the error covariance $P_{\mathrm{CI}}\mathbb E[uu^\top]P_{\mathrm{CI}}\preceq P_{\mathrm{CI}}$. The price is conservatism: when the errors are in fact independent, covariance intersection claims a larger covariance than necessary.
 
@@ -493,7 +503,7 @@ correlated_fusion_checks()
 
 ### Vision-language architectures in numbers, and unified models
 
-**Visual tokens dominate the cost.** A ViT with $14\times14$ patches on a $336\times336$ image produces $24^2=576$ tokens; at 672 pixels it produces 2,304. The language model's prefill cost and KV cache grow linearly with the number of visual tokens, and attention grows quadratically, so token budgets drive the design. Common reductions merge neighbouring patches (a $2\times2$ merge with a small MLP divides the count by four, so 576 becomes 144), resample to a fixed number of learned queries (the Perceiver resampler of Flamingo and the Q-Former of BLIP-2, Chapter 21), or tile a high-resolution image into crops encoded separately plus a low-resolution overview, so that cost grows with the number of tiles. Native-resolution encoders process images at their own aspect ratio and size, with two-dimensional rotary positions, instead of resizing to a square; Qwen2.5-VL (Bai et al., 2025) uses such an encoder with window attention to keep the cost of large images manageable. Which encoder layer to read also matters: the Perception Encoder study (Bolya et al., 2025) reports that the best visual embeddings for many tasks are not at the output of a contrastively trained network but in intermediate layers, and introduces alignment methods to bring them to the output. SigLIP 2 (Tschannen et al., 2025) adds captioning-based and self-supervised objectives to the sigmoid loss to improve localisation and dense features, which the global contrastive objective neglects (the earlier section on what alignment misses).
+**Visual tokens dominate the cost.** A ViT with $14\times14$ patches on a $336\times336$ image produces $24^2=576$ tokens; at 672 pixels it produces 2,304. During prefill, projection and feed-forward work grow linearly with total token count, as does the persistent KV cache when every token is kept. Full causal attention still compares about half of all token pairs, so its work grows quadratically with the combined text and visual sequence length. Common reductions merge neighbouring patches (a $2\times2$ merge with a small MLP divides the count by four, so 576 becomes 144), resample to a fixed number of learned queries (the Perceiver resampler of Flamingo and the Q-Former of BLIP-2, Chapter 21), or tile a high-resolution image into crops encoded separately plus a low-resolution overview, so that cost grows with the number of tiles. Native-resolution encoders process images at their own aspect ratio and size, with two-dimensional rotary positions, instead of resizing to a square; Qwen2.5-VL (Bai et al., 2025) uses such an encoder with window attention to keep the cost of large images manageable. Which encoder layer to read also matters: the Perception Encoder study (Bolya et al., 2025) reports that the best visual embeddings for many tasks are not at the output of a contrastively trained network but in intermediate layers, and introduces alignment methods to bring them to the output. SigLIP 2 (Tschannen et al., 2025) adds captioning-based and self-supervised objectives to the sigmoid loss to improve localisation and dense features, which the global contrastive objective neglects (the earlier section on what alignment misses).
 
 **Unified understanding and generation.** Three designs combine a language model with image generation. *Early fusion with discrete tokens* (Chameleon, 2024) tokenises images with a VQ tokenizer (Chapter 22) and trains one Transformer on interleaved text and image tokens with the next-token loss; it is simple, but the quantiser limits image fidelity and the authors report needing architectural changes for training stability. *Mixed objectives in one model* (Transfusion; Zhou et al., 2024) keeps images as continuous latent patches, applies the next-token loss to text and a diffusion loss to image patches in the same Transformer, $\mathcal L=\mathcal L_{\mathrm{LM}}+\lambda\mathcal L_{\mathrm{diffusion}}$, and uses causal attention across the sequence with bidirectional attention within each image. *Decoupled visual pathways* (Janus; Wu et al., 2024) give understanding and generation different visual encoders, a semantic encoder for understanding and a VQ tokenizer for generation, because the two tasks want different representations, while sharing the Transformer. BAGEL (Deng et al., 2025) scales unified pretraining on interleaved data and reports emergent abilities such as free-form image manipulation. The open question these designs share is the one Chapter 22 raises for tokenizers: whether one visual representation can serve both understanding (semantic, invariant) and generation (complete, reconstructive), or whether the two must stay separate.
 
@@ -600,7 +610,7 @@ These questions follow the conventions of Chapter 1's question section. Multimod
 
 **Q7 (depth). "Explain lift-splat-shoot style camera-to-BEV fusion and its main error source."** Camera features are lifted into 3D by predicting, for each pixel, a categorical distribution over discrete depths; each pixel's feature is placed along its camera ray weighted by these depth probabilities, forming a frustum of features; the frustum points from all cameras are "splatted" into a bird's-eye-view grid by sum-pooling over vertical pillars. The BEV representation can then be fused with lidar BEV features, used for detection and segmentation, and fed to planning. The main error source is depth: monocular depth is ambiguous and errors grow with distance, so features are smeared along rays, which BEVDepth addressed with explicit depth supervision from lidar during training. Other issues are the fixed BEV grid resolution and range, and occlusion, which the splatting step does not model.
 
-**Q8 (stats). "How do you evaluate cross-modal retrieval, and what is hubness?"** Report recall@$K$ in both directions (image-to-text and text-to-image), typically for $K=1,5,10$, along with median rank, on held-out pairs; with several captions per image, define a hit as retrieving any of them. Hubness is a property of high-dimensional nearest-neighbour search: a few points, "hubs," appear among the nearest neighbours of very many queries, while many points are never retrieved, which lowers recall and makes retrieval dominated by generic items. It is partly a consequence of distance concentration (Chapter 8, Q7) and of the modality gap (Q3). Corrections include inverted softmax or cross-domain similarity local scaling, which normalize each candidate's similarities by its average similarity to other queries, and dual softmax over the similarity matrix. Evaluations should also check robustness to paraphrased queries and report performance per category, since aggregate recall hides failures on rare concepts.
+**Q8 (stats). "How do you evaluate cross-modal retrieval, and what is hubness?"** Report recall@$`K`$ in both directions (image-to-text and text-to-image), typically for $K=1,5,10$, along with median rank, on held-out pairs; with several captions per image, define a hit as retrieving any of them. Hubness is a property of high-dimensional nearest-neighbour search: a few points, "hubs," appear among the nearest neighbours of very many queries, while many points are never retrieved, which lowers recall and makes retrieval dominated by generic items. It is partly a consequence of distance concentration (Chapter 8, Q7) and of the modality gap (Q3). Corrections include inverted softmax or cross-domain similarity local scaling, which normalize each candidate's similarities by its average similarity to other queries, and dual softmax over the similarity matrix. Evaluations should also check robustness to paraphrased queries and report performance per category, since aggregate recall hides failures on rare concepts.
 
 ```python
 # Checks for the interview answers of this section.
@@ -630,7 +640,7 @@ print("Q6 lateral error at 50 m:", round(50 * np.tan(np.radians(0.5)), 3), "m;  
 
 **Q9 (math). "What does a CLIP model's similarity estimate, and how do the softmax and sigmoid losses differ in that respect?"** Both estimate the pointwise mutual information $\log\frac{p(x,y)}{p(x)p(y)}$ of the training distribution. The softmax loss identifies it only up to a constant per anchor (a row or column of the batch), because adding a constant to every logit in a row leaves its softmax unchanged; the sigmoid loss, which classifies each pair with one positive against $N-1$ negatives, pins the optimum at $\mathrm{PMI}-\log(N-1)$, so its bias depends on the batch size and its scores are comparable across anchors. Consequences: absolute CLIP similarities are not calibrated probabilities and should be compared within a query, not thresholded globally, while a sigmoid model's scores can be thresholded after correcting for the batch-size offset; and both learn the PMI of whatever distribution the data pipeline produces, which is why curation changes what is learned.
 
-**Q10 (math). "With linear encoders, what does contrastive learning on paired data compute?"** For the spectral contrastive loss, the bilinear critic $M=W^\top V$ minimises $-2\thinspace\mathrm{tr}(M^\top\Sigma_{xy})+\mathrm{tr}(M\Sigma_{yy}M^\top\Sigma_{xx})$; whitening both sides reduces this to $\Vert\tilde M-C\Vert_F^2$ with $C=\Sigma_{xx}^{-1/2}\Sigma_{xy}\Sigma_{yy}^{-1/2}$, and the rank-$k$ minimiser is the truncated SVD of $C$, that is, rank-$k$ CCA. The encoders keep the most correlated directions across modalities and ignore high-variance directions private to one modality, unlike PCA of either modality. In the laboratory a 3-dimensional contrastive embedding explains 98 percent of the shared factors' variance and under 1 percent of the private factors', against 36 and 96 percent for PCA. For the softmax CLIP loss the analysis is approximate (gradient steps act like an SVD of a contrastive cross-covariance, per Nakada et al.), but the qualitative conclusion holds.
+**Q10 (math). "With linear encoders, what does contrastive learning on paired data compute?"** For the spectral contrastive loss, the bilinear critic $M=W^\top V$ minimises $-2\thinspace\mathrm{tr}(M^\top\Sigma_{xy})+\mathrm{tr}(M\Sigma_{yy}M^\top\Sigma_{xx})$; whitening both sides reduces this to $\Vert\tilde M-C\Vert_F^2$ with $C=\Sigma_{xx}^{-1/2}\Sigma_{xy}\Sigma_{yy}^{-1/2}$, and the rank-$`k`$ minimiser is the truncated SVD of $C$, that is, rank-$`k`$ CCA. The encoders keep the most correlated directions across modalities and ignore high-variance directions private to one modality, unlike PCA of either modality. In the laboratory a 3-dimensional contrastive embedding explains 98 percent of the shared factors' variance and under 1 percent of the private factors', against 36 and 96 percent for PCA. For the softmax CLIP loss the analysis is approximate (gradient steps act like an SVD of a contrastive cross-covariance, per Nakada et al.), but the qualitative conclusion holds.
 
 **Q11 (depth). "Your audio–video classifier ignores audio. Explain the mechanism and give two fixes, with their trade-offs."** With the logistic loss every example's gradient weight $\sigma(-y\ell)$ decays exponentially in its margin. If video separates the training data quickly, all margins grow through the video weights and the gradient reaching the audio branch shrinks before audio has been learned: the total gradient audio ever receives is bounded (gradient starvation), and in deep networks the audio encoder may never learn its features (modality competition, Huang et al., 2022). Fixes: modality dropout, which keeps examples with video removed so that audio receives full gradient on them, at the cost of some training signal for the fused model; gradient modulation (OGM-GE) or gradient blending, which rescale each modality's gradient by its dominance or its overfitting behaviour, at the cost of extra hyperparameters; or unimodal pretraining or auxiliary unimodal heads. Evaluate with each modality removed and corrupted; the laboratory shows the joint model's weaker modality reaching only 29 percent of its standalone weight norm, and modality dropout restoring it.
 
@@ -669,7 +679,7 @@ print("Q9 sigmoid-loss bias at the optimum for batch sizes 256 and 32768:", [rou
 
 **Exercise 26.6.** Show that the minimiser of $\Vert\tilde M-C\Vert_F^2$ over matrices of rank at most $k$ is the truncated SVD of $C$, and conclude that the spectral contrastive loss with linear encoders is solved by CCA.
 
-*Solution.* This is the Eckart–Young–Mirsky theorem: for $C=\sum_i\sigma_iu_iv_i^\top$, the best rank-$k$ approximation in Frobenius norm is $\sum_{i\le k}\sigma_iu_iv_i^\top$, with error $\sum_{i>k}\sigma_i^2$. Since $C$ is the whitened cross-covariance, its singular vectors mapped back by $\Sigma_{xx}^{-1/2}$ and $\Sigma_{yy}^{-1/2}$ are the canonical directions and its singular values the canonical correlations.
+*Solution.* This is the Eckart–Young–Mirsky theorem: for $C=\sum_i\sigma_iu_iv_i^\top$, the best rank-$`k`$ approximation in Frobenius norm is $\sum_{i\le k}\sigma_iu_iv_i^\top$, with error $\sum_{i>k}\sigma_i^2$. Since $C$ is the whitened cross-covariance, its singular vectors mapped back by $\Sigma_{xx}^{-1/2}$ and $\Sigma_{yy}^{-1/2}$ are the canonical directions and its singular values the canonical correlations.
 
 **Exercise 26.7.** Compute the partial information decomposition (with $I_{\min}$) for $Y=X_1\wedge X_2$ (logical AND) with independent uniform bits, and say whether contrastive alignment of $X_1$ and $X_2$ would help predict $Y$.
 

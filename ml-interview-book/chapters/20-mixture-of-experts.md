@@ -10,13 +10,13 @@ Across a batch, there is another question. If many tokens choose the same pair, 
 
 Take a token with feature vector $x\in\mathbb R^D$. An ordinary feed-forward network (FFN) applies the same learned function to every token. A mixture-of-experts (MoE) layer has $E$ such functions, each with its own weights. A router scores them by multiplying $x$ by a learned matrix $W_r$ of shape $E\times D$. Call the score vector $s$. To turn the scores into probabilities, exponentiate each score and divide by the sum of all the exponentials. This is the softmax, and its denominator is common to all the scores, so ranking the probabilities also ranks the scores.
 
-$$
+```math
 s=W_rx\in\mathbb{R}^{E},\qquad p=\mathrm{softmax}(s),\qquad\mathcal{T}=\mathrm{TopK}(p,k),
-$$
+```
 
-$$
+```math
 y=\sum_{e\in\mathcal{T}}g_e\thinspace \mathrm{FFN}_e(x),\qquad g_e=\frac{p_e}{\sum_{e'\in\mathcal{T}}p_{e'}}\ \ \text{(renormalized) or}\ \ g_e=p_e.
-$$
+```
 
 Here $k$ is the number of experts to run, $\mathcal T$ is the selected set, and $g_e$ is the weight used when combining expert $e$'s output. A common rule divides each selected probability by their sum. For example, take probabilities $(0.50,0.30,0.15,0.05)$ and keep two experts. Their combined probability is $0.80$, so their weights after renormalization are $0.50/0.80=0.625$ and $0.30/0.80=0.375$. If their outputs for a scalar example are 4 and 12, the layer returns $0.625\cdot4+0.375\cdot12=7$. Keeping the original probabilities would return $0.50\cdot4+0.30\cdot12=5.6$. The selected experts are the same in both calculations. Their contribution to the output, and their gradients, depend on the weight rule.
 
@@ -34,21 +34,25 @@ Experts specialize, but often not along human-interpretable lines such as topic 
 
 ## Routing
 
-### Top-$k$ and its gradient
+### Top-$`k`$ and its gradient
 
 Consider a small change to the router scores. If there is a gap between the last selected score and the first rejected score, a sufficiently small change leaves the selected set $\mathcal T$ unchanged. We can differentiate the output using this fixed set. A tie at its boundary can make the output switch branches, so this derivative describes the portion of score space with the same selection.
 
-Write $v_e=\mathrm{FFN}_e(x)$ for expert $e$'s output and $u=\nabla_y L$ for the column of derivatives of the task loss $L(y)$ with respect to the combined output. In differentiating the router scores, hold the expert outputs fixed. Since $y=\sum_{e\in\mathcal T}g_ev_e$, changing one gate value changes the loss at rate $u^\top v_e$. The derivative with respect to a router score must also account for how it changes the other gate values.
+Write $`v_e=\mathrm{FFN}_e(x)`$ for expert $e$'s output and $u=\nabla_y L$ for the column of derivatives of the task loss $L(y)$ with respect to the combined output. In differentiating the router scores, hold the expert outputs fixed. Since $y=\sum_{e\in\mathcal T}g_ev_e$, changing one gate value changes the loss at rate $u^\top v_e$. The derivative with respect to a router score must also account for how it changes the other gate values.
 
 With renormalized gates, $g_e=e^{s_e}/\sum_{j\in\mathcal T}e^{s_j}$. The denominator of the original full softmax cancels, so rejected scores do not appear in this formula. For selected $e,j$, differentiating gives
-$$
+
+```math
 \frac{\partial g_e}{\partial s_j}=g_e\bigl(\mathbf{1}_{e=j}-g_j\bigr).
-$$
+```
+
 The indicator is one when the indices agree and zero otherwise. The score derivative is therefore
-$$
+
+```math
 \frac{\partial L}{\partial s_j}
 =g_j\left[u^\top v_j-\sum_{e\in\mathcal T}g_eu^\top v_e\right].
-$$
+```
+
 The common term comes from normalization: increasing one gate's weight reduces the weights available to the others. If exactly one expert is selected, the gate is always one, and this derivative is zero for the task loss with selection fixed. Auxiliary losses can still train the router. Switch Transformer instead uses the selected expert's original full-softmax probability. Its denominator contains every score, so even rejected scores may receive a task gradient. A rejected expert's own weights still receive none from this token.
 
 **Top-1 versus top-2.** At the same expert width, with every assignment executed and no padding, top-1 runs one expert per token and top-2 runs two. Top-1 then uses half the expert arithmetic and half the activation payload per assignment group if every assignment must travel. Actual network traffic depends on where the experts are placed and how tokens are dispatched. Top-2 lets each token combine two experts and gives the router a gradient signal comparing them. Larger $k$ with smaller experts (fine-grained experts, below) increases the number of combinations of experts a token can use.
@@ -59,9 +63,9 @@ Routing is self-reinforcing: an expert that receives more tokens trains faster, 
 
 The standard remedy is an auxiliary load-balancing loss. For a batch of $T$ tokens, let $f_e$ be the fraction of tokens whose top-1 choice is expert $e$, and $P_e$ the mean router probability for expert $e$. The Switch Transformer loss is
 
-$$
+```math
 \mathcal{L}_{\text{balance}}=\alpha\thinspace E\sum_{e=1}^Ef_e\thinspace P_e,
-$$
+```
 
 with $\alpha$ around $10^{-2}$. Uniform routing gives $\mathcal{L}=\alpha$. If one additionally assumes $f_e=P_e$, this is the minimum by the sum-of-squares inequality. Hard assignment fractions and mean probabilities need not be equal, so the actual surrogate can be below this value. The fractions $f_e$ are not differentiable, but $P_e$ is, so the loss pushes down the router probabilities of overloaded experts, weighted by how overloaded they are. Perfectly uniform routing is not the goal, since some imbalance reflects genuine differences in what tokens need, and too strong a balancing loss degrades quality; the coefficient trades statistical efficiency against balance.
 
@@ -71,15 +75,15 @@ Balance can be measured by the coefficient of variation of expert loads (standar
 
 ### Router stability
 
-Router logits can grow during training, making routing brittle and causing loss spikes, especially in low precision. The router z-loss (Zoph et al., 2022) penalizes the squared log-normalizer, $\mathcal{L}_z=\beta\frac1T\sum_i\big(\log\sum_ee^{s_{ie}}\big)^2$, controlling the common log-normalizer. It does not impose a bound on all logit differences. Computing the router in float32 even in bf16 models avoids rounding errors in near-tied probabilities, which can flip expert choices. Router temperature, noise added to logits during training (noisy top-$k$), and expert dropout also regularize routing. Ties in TopK and nondeterministic reductions can make routing differ across runs or hardware, so MoE models are harder to reproduce bitwise.
+Router logits can grow during training, making routing brittle and causing loss spikes, especially in low precision. The router z-loss (Zoph et al., 2022) penalizes the squared log-normalizer, $`\mathcal{L}_z=\beta\frac1T\sum_i\big(\log\sum_ee^{s_{ie}}\big)^2`$, controlling the common log-normalizer. It does not impose a bound on all logit differences. Computing the router in float32 even in bf16 models avoids rounding errors in near-tied probabilities, which can flip expert choices. Router temperature, noise added to logits during training (noisy top-$`k`$), and expert dropout also regularize routing. Ties in TopK and nondeterministic reductions can make routing differ across runs or hardware, so MoE models are harder to reproduce bitwise.
 
 ## Capacity and token dropping
 
-Hardware prefers fixed shapes. With $T$ tokens per batch, top-$k$ routing, and $E$ experts, the average load is $kT/E$ tokens per expert. A fixed-capacity implementation allocates each expert a buffer of
+Hardware prefers fixed shapes. With $T$ tokens per batch, top-$`k`$ routing, and $E$ experts, the average load is $kT/E$ tokens per expert. A fixed-capacity implementation allocates each expert a buffer of
 
-$$
+```math
 C=\mathrm{capacity\ factor}\times\frac{kT}{E}
-$$
+```
 
 slots, with capacity factor typically 1.0 to 1.25 in training. A real buffer needs an integer number of slots, so the implementation must specify how this value is rounded. If an assigned expert is full, the assignment can be dropped or rerouted. With several experts per token, other assignments for that token can still contribute. If every assignment is dropped and the expert branch returns zero, only the residual path carries the token forward. A capacity factor above 1 reduces dropping at the cost of padding (wasted compute and memory, plus larger all-to-all buffers); below 1 saves compute but drops more. Dropped tokens are a quality loss, larger with poor balance or small batches, where random fluctuations in routing are relatively larger. Dropless implementations (MegaBlocks; Gale et al., 2023) avoid fixed capacity by treating the expert computation as block-sparse matrix multiplication or grouped GEMMs over variable-sized groups, at the cost of variable-shaped communication.
 
@@ -89,7 +93,11 @@ slots, with capacity factor typically 1.0 to 1.25 in training. A real buffer nee
 
 ### Implementation sketch of dispatch and combine
 
-The computation for a batch of tokens proceeds in five stages: compute router scores and select experts; sort or permute tokens so that tokens for the same expert are contiguous; run each expert on its contiguous slice, ideally as one grouped GEMM (a single kernel launch processing all experts' differently sized matrix multiplications); unpermute the outputs; and combine them with the gate weights. With expert parallelism, experts live on different devices, and the permutation becomes an all-to-all exchange of tokens before the expert computation and another after it (Chapter 42). Many small experts underutilize hardware unless their work is batched together, which is why grouped GEMMs and token sorting matter.
+Start from an array of shape $(T,k)$ containing the selected expert index of every assignment and another array of the same shape containing the output weights. Each row represents a token. Each column represents one of that token's selected slots. Flatten the two arrays together and carry the token's original index with every assignment. An expert can receive several assignments from different tokens, and a token can appear in more than one assignment.
+
+To pack expert inputs, count the accepted assignments for each expert. The start of expert $e$'s slice is the number assigned to experts before $e$. For example, counts $(1,2,2,0)$ give slice starts $(0,1,3,5)$ and a total of 5 rows. This is an exclusive prefix sum. Place each assignment at its expert's start plus its position within that expert. The inputs for expert $e$ now form a contiguous matrix with one row per accepted assignment. A grouped matrix-multiplication kernel can execute several differently sized expert matrices in one launch.
+
+When experts live on a different device from the original token, send only its remote assignments in a variable-sized **all-to-all** exchange. Each participant can send a different amount of data to each other participant. After computing the expert outputs, send the remote results back. Return the original token index and gate weight with each row, then add all weighted rows that share a token index. Padding may make the kernel shape easier to manage. Its output carries a validity flag and must contribute nothing to combine, even if an expert has a bias. [Fedus, Zoph, and Shazeer, Switch Transformers](https://www.jmlr.org/beta/papers/v23/21-0998.html)
 
 ## Architectural variants
 
@@ -121,10 +129,10 @@ An MoE has two kinds of parameters: expert weights that compute candidate transf
 
 Consider one token, scalar expert outputs $v_e$ and router logits $s_e$. Let $p_e=\exp(s_e)/\sum_j\exp(s_j)$, and hold the selected set $T$ fixed while differentiating away from a ranking tie. With unnormalized selected probabilities,
 
-$$
+```math
 y=\sum_{e\in T}p_ev_e,\qquad
 \frac{\partial y}{\partial s_j}=p_j\big(\mathbf{1}\lbrace j\in T\rbrace v_j-y\big).
-$$
+```
 
 An unselected expert's weights receive no gradient because its output was not evaluated. However, its router logit has derivative $-p_jy$, which is generally nonzero. That path comes from the denominator of the full softmax. Saying "an unselected expert gets no gradient" must therefore specify expert weights versus router logits.
 
@@ -136,7 +144,7 @@ At a tie where membership changes, this piecewise derivative does not describe t
 
 Take logits $(2,0,-1)$, top-1 selection and selected output value 3. Under the full-softmax convention, the output is $3p_0$ and the derivative into logit 2 is $-3p_0p_2$, even though expert 2 was not run. Under selected-set renormalization, the output is exactly 3 and every local router derivative is zero. Both systems route the token to the same expert and have the same expert-weight gradient up to the gate scaling, but have very different router-learning signals.
 
-The distinction becomes operational when porting a checkpoint or reproducing a paper. A layer can have the expected top-$k$ indices, parameter count and output shape yet train differently because its gate normalization changed. The reference check later compares finite differences for both conventions while keeping the selected set away from a tie.
+The distinction becomes operational when porting a checkpoint or reproducing a paper. A layer can have the expected top-$`k`$ indices, parameter count and output shape yet train differently because its gate normalization changed. The reference check later compares finite differences for both conventions while keeping the selected set away from a tie.
 
 ## What load-balancing losses do and do not optimize
 
@@ -144,18 +152,18 @@ The distinction becomes operational when porting a checkpoint or reproducing a p
 
 For top-1 routing over $E$ experts and $T$ tokens, let $f_e$ be hard assignment fractions and $P_e=T^{-1}\sum_t p_{te}$. During the backward pass, $f_e$ is treated as fixed. The unweighted Switch-style objective is $E\sum_e f_eP_e$. For a particular token's logit $s_{tj}$,
 
-$$
+```math
 \frac{\partial L_{\text{bal}}}{\partial s_{tj}}
 =\frac ET p_{tj}\left(f_j-\sum_e f_ep_{te}\right).
-$$
+```
 
 An overloaded expert with $f_j$ above that token's probability-weighted average receives positive derivative, so a gradient-descent step tends to lower its logit. This is a local balancing pressure. It is not direct differentiation through the hard token counts, and it does not promise a unique globally balanced solution for the actual discontinuous routing process.
 
 If $f=P$, then $E\sum_eP_e^2\ge1$, with equality at a uniform distribution. But hard argmax counts need not equal soft mean probabilities. For two experts, use five tokens with first-expert probabilities $(0.51,0.51,0.51,0.01,0.01)$. Then $f=(0.6,0.4)$ and $P=(0.31,0.69)$, producing
 
-$$
+```math
 2 f^\top P=2(0.6\cdot0.31+0.4\cdot0.69)=0.924.
-$$
+```
 
 This is below the uniform reference value 1. It is a feasible router output, not an arbitrary independent choice of $f$ and $P$. The familiar sum-of-squares proof applies to an additional approximation, not to the hard-routing surrogate in full generality. The correction matters when interpreting auxiliary-loss curves: a lower scalar is not automatically evidence of more even realized load.
 
@@ -165,7 +173,9 @@ Equal global expert counts do not imply equal load in every sequence, microbatch
 
 The unit of balancing should match the systems constraint being controlled. A dispatch group with $T$ tokens and $E$ experts has a particular capacity distribution; balancing statistics from a much larger gradient-accumulation window do not remove a microbatch overflow that already occurred. With several experts per device, device load is the sum of its experts' work, and expert sizes can differ. Counting assignments without weighting their computational cost can miss the straggler.
 
-Track at least the distribution of assignments, accepted assignments, dropped assignments, per-expert tokens and per-device service time. Entropy or a coefficient of variation compresses a distribution into one number; neither identifies which token classes were dropped or whether a small minority language absorbed most of the quality loss.
+A route share needs a denominator. For $T$ tokens each proposing $k$ experts, there are $Tk$ proposed assignments. Count each expert's proposed assignments and divide by $Tk$ to get shares that sum to one. To describe where actual expert work landed, divide accepted counts by the total number accepted. Report dropped assignments divided by $Tk$ as a separate number. Also report how many tokens lost *all* their assignments, since the two drop metrics answer different questions.
+
+With four tokens and top-2 routing, one expert receiving three proposals has share $3/8$. Suppose it accepts two and the other experts accept all five of their proposals. It then accounts for $2/7$ of actual assignments, and the layer dropped $1/8$ of its proposals. Reporting only the accepted share would hide the overflow. The Switch auxiliary loss defined earlier uses **top-1** proposal frequencies over tokens and is a separate quantity. For serving, inspect per-device counts, expert costs and service time as well, since these determine waiting and can differ even at the same global load.
 
 ### The z-loss fixes a softmax gauge, not every stability issue
 
@@ -177,9 +187,9 @@ This does not make the penalty useless. Common-logit drift and the numerical pat
 
 ### Capacity is a scheduling policy with a statistical consequence
 
-With top-$k$ routing and equal-size experts, the mean assignment count is $kT/E$. An integer capacity convention might be $C=\lceil c kT/E\rceil$, but implementations differ in rounding, padding and which assignments count toward the limit. Specify whether capacity is per device, per dispatch group or per expert. A formula without this ownership definition cannot predict actual drops.
+With top-$`k`$ routing and equal-size experts, the mean assignment count is $kT/E$. An integer capacity convention might be $C=\lceil c kT/E\rceil$, but implementations differ in rounding, padding and which assignments count toward the limit. Specify whether capacity is per device, per dispatch group or per expert. A formula without this ownership definition cannot predict actual drops.
 
-For assignment counts $n_e$, the number of dropped assignments under independent fixed capacities is $\sum_e(n_e-C)_+$. Divide by $kT$ to get an assignment-drop fraction. The fraction of *tokens* affected can be different: a top-2 token might lose one expert or both. Renormalizing surviving gates, preserving their original weights, routing to a fallback expert and bypassing via a residual path define different forward functions.
+For assignment counts $n_e$, the number of dropped assignments under independent fixed capacities is $`\sum_e(n_e-C)_+`$. Divide by $kT$ to get an assignment-drop fraction. The fraction of *tokens* affected can be different: a top-2 token might lose one expert or both. Renormalizing surviving gates, preserving their original weights, routing to a fallback expert and bypassing via a residual path define different forward functions.
 
 As a concrete example, four tokens choose two of four experts each, for eight assignments. If expert counts are $(3,2,2,1)$ and capacity is two per expert, one assignment is dropped: one eighth of assignments. This does not mean one eighth of tokens disappear. Exactly one token may lose one of its two transformations, while all four retain residual-stream representations. Quality analysis must inspect the affected token's contribution rather than interpreting a scheduling counter as a whole-example deletion rate.
 
@@ -197,9 +207,71 @@ Once a routing choice is fixed, token permutation has simple algebra. Let $M$ be
 
 The transpose operation in backward is not generally an inverse permutation. Repeated tokens require accumulation of contributions from multiple experts. A common bug writes one expert's gradient over another instead of summing. For a token dispatched twice, the input gradient is the sum of two expert-path gradients, plus router paths when present. Sorting tokens changes storage order, not the mathematical sum.
 
-Padding slots must not contribute to combine or to the loss. If each expert buffer has capacity $C$ but only $n_e<C$ valid assignments, feeding zeros through a biased expert can produce nonzero padded outputs; they still must be removed by validity metadata. Treat dispatch indices, segment lengths and inverse mappings as part of the layer's correctness contract, rather than as an interchangeable optimization.
+Padding slots must not contribute to combine or to the loss. If each expert buffer has capacity $C$ but only $n_e< C$ valid assignments, feeding zeros through a biased expert can produce nonzero padded outputs; they still must be removed by validity metadata. Treat dispatch indices, segment lengths and inverse mappings as part of the layer's correctness contract, rather than as an interchangeable optimization.
 
 ![Expert dispatch repeats some tokens and the combine step must sum their contributions.](../diagrams/llm-expert-dispatch.pdf)
+
+### Follow tokens through two expert ranks
+
+**Interview prompt.** Two ranks own four experts. Rank 0 owns experts 0 and 3. Rank 1 owns experts 1 and 2. Assume the ranks already know the admission decisions, so count only the transfer of accepted token rows and their results. Rank 0 starts with tokens $x_0=2$ and $x_1=3$. Rank 1 starts with $x_2=5$. The router proposes the following pairs. Capacity is two per expert. Keep earlier assignments in the displayed order and leave the weights of surviving assignments unchanged. Each expert returns a scalar.
+
+| Token | First expert and weight | Second expert and weight |
+| --- | --- | --- |
+| 0 | 2 with $3/4$ | 0 with $1/4$ |
+| 1 | 2 with $1/2$ | 1 with $1/2$ |
+| 2 | 1 with $3/4$ | 2 with $1/4$ |
+
+Let the expert functions be $E_0(x)=2x+1$, $E_1(x)=3x+1$, $E_2(x)=4-x$, and $E_3(x)=x+7$. Find the packed expert inputs, the number of transfers in each direction and the final output.
+
+**Worked answer.** Expert 0 keeps token 0. Expert 1 keeps tokens 1 and 2. Expert 2 sees three proposals and keeps tokens 0 and 1, dropping token 2's second assignment. Expert 3 receives none. The packed inputs in expert order are $(x_0)$, $(x_1,x_2)$, $(x_0,x_1)$, and an empty slice. The offsets are $(0,1,3,5)$ from the accepted counts $(1,2,2,0)$. Rank 0 has three remote assignments, all going to rank 1, and rank 1 has no accepted remote assignments. The results travel in the opposite direction, with three rows returning to rank 0.
+
+For token 0, the weighted result is $(3/4)(4-2)+(1/4)(2\cdot2+1)=11/4$. For token 1 it is $(1/2)(4-3)+(1/2)(3\cdot3+1)=11/2$. For token 2 only expert 1 remains, giving $(3/4)(3\cdot5+1)=12$. A policy that renormalizes after dropping would return 16 for this last token, so the capacity contract must specify the combine rule. If the implementation evaluates two padded rows for expert 3, both return 7. Those outputs have no token index and must be masked. Expert 0 also produces nonzero output on its padded slot.
+
+```python
+from fractions import Fraction as Q
+from itertools import accumulate
+
+tokens = [(0, 2), (0, 3), (1, 5)]
+routes = [[(2, Q(3, 4)), (0, Q(1, 4))],
+          [(2, Q(1, 2)), (1, Q(1, 2))],
+          [(1, Q(3, 4)), (2, Q(1, 4))]]
+owner = [0, 1, 1, 0]
+capacity = 2
+queues = [[] for _ in owner]
+dropped_slots = []
+outbound = [[0, 0], [0, 0]]
+for token, ((source, value), assignments) in enumerate(zip(tokens, routes)):
+    for expert, weight in assignments:
+        if len(queues[expert]) == capacity:
+            dropped_slots.append((token, expert))
+            continue
+        queues[expert].append((token, value, weight))
+        if source != owner[expert]:
+            outbound[source][owner[expert]] += 1
+
+counts = [len(queue) for queue in queues]
+assert list(accumulate([0, *counts[:-1]])) == [0, 1, 3, 5]
+assert counts == [1, 2, 2, 0] and dropped_slots == [(2, 2)]
+assert outbound == [[0, 3], [0, 0]]
+
+weights = [(2, 1), (3, 1), (-1, 4), (1, 7)]
+combined = [Q(0) for _ in tokens]
+returned = [[0, 0], [0, 0]]
+for expert, (accepted, (slope, bias)) in enumerate(zip(queues, weights)):
+    padded = accepted + [(None, 0, Q(1))] * (capacity - len(accepted))
+    for token, value, gate in padded:
+        result = slope * value + bias
+        if token is None:
+            continue
+        source = tokens[token][0]
+        if source != owner[expert]:
+            returned[owner[expert]][source] += 1
+        combined[token] += gate * result
+assert returned == [[0, 0], [3, 0]]
+assert combined == [Q(11, 4), Q(11, 2), Q(12)]
+```
+
+**Follow-up for a training design round.** Four groups own disjoint sets of experts, and each group uses eight ranks to split its expert matrices. With one copy of the layer, you need $4\cdot8=32$ ranks. Route tokens to the group owning their expert. Within that group, the eight tensor-parallel ranks collaborate on the expert matrix products. For instance, if each rank computes a partial output from a distinct slice of the hidden dimension, sum those partial outputs before combining experts. The group-to-group token exchange and the within-group reduction have different traffic patterns. Place the eight-rank groups on the fastest links available, then measure whether the expert exchange becomes the bottleneck across those groups. Replicating a popular expert can reduce remote traffic in serving, while consuming additional memory that may otherwise hold more concurrent requests' cached state.
 
 ## Parameter savings, active compute and memory traffic
 
@@ -207,15 +279,15 @@ Padding slots must not contribute to combine or to the loss. If each expert buff
 
 An expert with a SwiGLU intermediate width $F$ has approximately $3DF$ weights. A routed layer has total expert weights $3DEF$ and active expert multiply-add work proportional to $kF$ per token. Splitting each expert into $m$ experts of width $F/m$ and increasing the selected count from $k$ to $mk$ preserves both $EF$ and $kF$. Increasing the number of experts while changing only one of these quantities does not preserve both budgets.
 
-For example, eight width-$F$ experts with top-2 routing and 64 width-$F/8$ experts with top-16 routing match both products. The number of possible subsets increases greatly, but that combinatorial count is not a proof of statistically independent functions, useful specialization or improved quality. Very small experts may have inefficient GEMMs, and the larger selected count can increase per-assignment routing and communication overhead even when arithmetic is matched.
+For example, eight width-$`F`$ experts with top-2 routing and 64 width-$`F/8`$ experts with top-16 routing match both products. The number of possible subsets increases greatly, but that combinatorial count is not a proof of statistically independent functions, useful specialization or improved quality. Very small experts may have inefficient GEMMs, and the larger selected count can increase per-assignment routing and communication overhead even when arithmetic is matched.
 
 ### The expected union of experts in a decode batch
 
-Assume each of $B$ tokens independently chooses a uniform size-$k$ subset from $E$ experts. An expert is untouched by one token with probability $1-k/E$, and untouched by all tokens with probability $(1-k/E)^B$. Linearity of expectation gives
+Assume each of $B$ tokens independently chooses a uniform size-$`k`$ subset from $E$ experts. An expert is untouched by one token with probability $1-k/E$, and untouched by all tokens with probability $(1-k/E)^B$. Linearity of expectation gives
 
-$$
+```math
 \mathbb E[U]=E\left[1-(1-k/E)^B\right].
-$$
+```
 
 This argument does not require independence between experts within one token's subset. It does require the stated token independence and uniform inclusion probabilities. Real routing can be skewed and correlated, so production traces should replace this model when available.
 
@@ -245,6 +317,28 @@ def routing_derivation_checks():
     unselected = (y(s+h*direction,False)-y(s-h*direction,False))/(2*h)
     assert np.isclose(unselected, -3*p[0]*p[2])
     assert (y(s+h*direction,True)-y(s-h*direction,True)) == 0
+    # Top-2, with a strictly separated selection boundary and unequal outputs.
+    expert_value = np.array([3., 1., -2.])
+    selected = np.array([0, 1])
+
+    def top_two_output(logits, normalize_selected):
+        if normalize_selected:
+            return softmax(logits[selected]) @ expert_value[selected]
+        return softmax(logits)[selected] @ expert_value[selected]
+
+    for normalize_selected in (False, True):
+        output = top_two_output(s, normalize_selected)
+        expected = np.zeros_like(s)
+        if normalize_selected:
+            expected[selected] = softmax(s[selected]) * (expert_value[selected] - output)
+        else:
+            expected = -p * output
+            expected[selected] += p[selected] * expert_value[selected]
+        for j, perturbation in enumerate(np.eye(len(s)) * h):
+            plus = top_two_output(s + perturbation, normalize_selected)
+            minus = top_two_output(s - perturbation, normalize_selected)
+            np.testing.assert_allclose((plus - minus) / (2 * h), expected[j], atol=1e-8)
+
     prob0 = np.array([.51,.51,.51,.01,.01])
     fractions = np.array([(prob0>.5).mean(), (prob0<.5).mean()])
     means = np.array([prob0.mean(),1-prob0.mean()])
@@ -277,21 +371,21 @@ A dense-model scaling law expresses the loss after training as a function of par
 
 Clark et al. (2022) fitted the first unified law for routed models, at a fixed 130 billion training tokens:
 
-$$
+```math
 \mathcal{L}(N,E)=\Big(\frac{10^{d/a}}{N}\Big)^{a}\Big(\frac{1}{E}\Big)^{b+c\log N}.
-$$
+```
 
 The interaction term $c\log N$ was positive in their fit, so the benefit of more experts shrank as the dense size grew, and they concluded that routing helps less at large scale. Krajewski et al. (2024) argued that the conclusion came from holding $D$ fixed, which undertrains large models, and fitted a law that varies $N$, $D$ and $G$ at a fixed expansion rate $E=64$:
 
-$$
+```math
 \mathcal{L}(N,D,G)=c+\Big(\frac{g}{G^{\gamma}}+a\Big)\frac{1}{N^{\alpha}}+\frac{b}{D^{\beta}},
-$$
+```
 
 with fitted values $a=18.1$, $\alpha=0.115$, $b=30.8$, $\beta=0.147$, $g=2.1$, $\gamma=0.58$ and $c=0.47$ (for dense models $a=16.3$, $\alpha=0.126$, $b=26.7$, $\beta=0.127$). Granularity enters only through the coefficient of the parameter term, and the constant $a$ keeps infinite granularity from reaching the irreducible loss. Finer experts are not free: routing costs grow with the number of experts, which the authors model by counting training FLOPs as
 
-$$
+```math
 F=\big(12d_{\mathrm{model}}^2c_f+d_{\mathrm{model}}EGc_r\big)\cdot D\cdot n_{\mathrm{layers}},\qquad c_f=6,\ c_r=14,
-$$
+```
 
 where $12d_{\mathrm{model}}^2$ is the active parameter count of a block and the second term counts the router projection plus dispatch and combine. Minimising $\mathcal{L}$ subject to $F$ fixed, with their architectural constraints $d_{\mathrm{model}}=64n_{\mathrm{layers}}$ and $N=d_{\mathrm{model}}^2(8E+4)n_{\mathrm{layers}}$, gives their compute-optimal table, in which the best granularity rises from 8 to 64 as the budget grows from about $3\times10^{18}$ to $5\times10^{25}$ FLOPs and the MoE beats the dense model at every budget, by a margin that widens with scale.
 
@@ -299,15 +393,15 @@ The laboratory reproduces this calculation. With $N$ taken as the total non-embe
 
 Later laws add the remaining constraints. Abnar et al. (2025) define sparsity as the fraction of inactive parameters and find that, under a fixed total-parameter or compute constraint, there is an optimal sparsity level that improves both training efficiency and downstream performance. Ludziejewski et al. (2025) fit joint laws for dense and MoE models in active parameters, data and number of experts, from over 280 runs with up to 2.7 billion active and 5 billion total parameters, and conclude that under a fixed memory budget as well as a compute budget an MoE can be *more* memory-efficient than a dense model, contrary to the common assumption. The Kimi K2 report (2025) fitted a sparsity law with 8 active experts and one shared expert while varying the total, defining sparsity as total over active experts; at a validation loss of 1.5, sparsity 48 needed 1.69, 1.39 and 1.15 times fewer FLOPs than sparsity 8, 16 and 32, and the team stopped at 48 (384 experts) because of infrastructure cost. The common lesson is that at fixed compute, more and smaller experts with higher sparsity lower the loss, with diminishing returns and with costs that a FLOP-based law does not see: memory capacity, all-to-all communication, small-matrix inefficiency and serving batch size.
 
-## Gating functions beyond softmax top-$k$
+## Gating functions beyond softmax top-$`k`$
 
 The router's score function and gate normalisation are design choices with measurable consequences (the gradient section above showed two conventions with different learning signals). Three alternatives are now common enough to be asked about.
 
-**Sigmoid affinities with normalised gates.** DeepSeek-V3 computes each token-to-expert affinity independently as $s_{i,t}=\sigma(u_t^\top e_i)$, where $e_i$ is a learned centroid for expert $i$, selects the top-$K$ experts by $s_{i,t}+b_i$ (the balancing bias, below), and normalises only the selected affinities to obtain gates, $g_{i,t}=s_{i,t}/\sum_{j\in\mathcal{T}_t}s_{j,t}$. With softmax over 256 experts, every probability is pushed toward $1/256$ and the scores of different experts compete through the shared denominator; independent sigmoids keep each affinity on a fixed scale regardless of the number of experts, and normalising over the selected set restores a convex combination. The selection bias is kept out of the gate, so the balancing mechanism changes *which* experts are used without changing the weights the language-modelling loss sees.
+**Sigmoid affinities with normalised gates.** DeepSeek-V3 computes each token-to-expert affinity independently as $s_{i,t}=\sigma(u_t^\top e_i)$, where $e_i$ is a learned centroid for expert $i$, selects the top-$`K`$ experts by $s_{i,t}+b_i$ (the balancing bias, below), and normalises only the selected affinities to obtain gates, $`g_{i,t}=s_{i,t}/\sum_{j\in\mathcal{T}_t}s_{j,t}`$. With softmax over 256 experts, every probability is pushed toward $1/256$ and the scores of different experts compete through the shared denominator; independent sigmoids keep each affinity on a fixed scale regardless of the number of experts, and normalising over the selected set restores a convex combination. The selection bias is kept out of the gate, so the balancing mechanism changes *which* experts are used without changing the weights the language-modelling loss sees.
 
-**ReLU routing.** ReMoE (Wang, Zhu and Chen, 2024) replaces top-$k$ with $g=\mathrm{ReLU}(W_rx)$. The gate of an expert reaches zero continuously, so the router is differentiable everywhere except at zero, there is no discontinuous change of the selected set, and the number of active experts varies by token and layer. Sparsity is controlled by an $L_1$ penalty on the gates whose coefficient is adapted during training to reach a target average number of active experts, with a load-balancing term folded into the regulariser. The authors report gains over top-$k$ routing across model sizes, expert counts and granularities, and better scaling in the number of experts; the price is that per-token compute is no longer fixed, which complicates capacity planning.
+**ReLU routing.** ReMoE (Wang, Zhu and Chen, 2024) replaces top-$`k`$ with $g=\mathrm{ReLU}(W_rx)$. The gate of an expert reaches zero continuously, so the router is differentiable everywhere except at zero, there is no discontinuous change of the selected set, and the number of active experts varies by token and layer. Sparsity is controlled by an $L_1$ penalty on the gates whose coefficient is adapted during training to reach a target average number of active experts, with a load-balancing term folded into the regulariser. The authors report gains over top-$`k`$ routing across model sizes, expert counts and granularities, and better scaling in the number of experts; the price is that per-token compute is no longer fixed, which complicates capacity planning.
 
-**Soft MoE.** Puigcerver et al. (2023) remove discrete assignment altogether. For $n$ tokens $X$ and $s$ expert slots with learned slot parameters $\Phi$, the dispatch weights are a softmax over *tokens* for each slot, $D=\mathrm{softmax}_{\mathrm{col}}(X\Phi)$, each slot receives the mixture $\tilde X=D^\top X$, each expert processes its slots, and the combine weights are a softmax over *slots* for each token, $C=\mathrm{softmax}_{\mathrm{row}}(X\Phi)$, giving $Y=C\thinspace\mathrm{Experts}(\tilde X)$. Nothing is dropped and everything is differentiable, which removed the balancing and stability problems in their vision experiments. Each slot, however, is a mixture over the whole sequence, so a slot's input depends on future tokens; Soft MoE does not apply directly to causal decoders, which is why it is used in encoders and vision models.
+**Soft MoE.** Puigcerver et al. (2023) remove discrete assignment altogether. For $n$ tokens $X$ and $s$ expert slots with learned slot parameters $\Phi$, the dispatch weights are a softmax over *tokens* for each slot, $`D=\mathrm{softmax}_{\mathrm{col}}(X\Phi)`$, each slot receives the mixture $\tilde X=D^\top X$, each expert processes its slots, and the combine weights are a softmax over *slots* for each token, $`C=\mathrm{softmax}_{\mathrm{row}}(X\Phi)`$, giving $Y=C\thinspace\mathrm{Experts}(\tilde X)$. Nothing is dropped and everything is differentiable, which removed the balancing and stability problems in their vision experiments. Each slot, however, is a mixture over the whole sequence, so a slot's input depends on future tokens; Soft MoE does not apply directly to causal decoders, which is why it is used in encoders and vision models.
 
 ## Balancing: its scope, and the bias as a feedback controller
 
@@ -323,7 +417,7 @@ DeepSeek-V3's balancing rule adds a bias $b_i$ to each expert's affinity for sel
 
 ## Routing during fine-tuning and reinforcement learning
 
-Policy-gradient fine-tuning of language models (Chapters 29 and 36) weights each token by an importance ratio $w_t=\pi_\theta(y_t\mid\cdot)/\pi_{\mathrm{old}}(y_t\mid\cdot)$ between the policy being updated and the one that generated the sample, and clips it. The method assumes that a small parameter change makes a small change in $\log\pi$. Top-$k$ routing breaks that assumption locally. For a token whose $k$-th and $(k+1)$-th router scores differ by a margin $\Gamma$, any perturbation of the scores larger than about $\Gamma$ swaps an expert, and the token's output jumps by a gate-weighted difference of two expert outputs, an $O(1)$ change, whereas tokens far from a tie change by $O(\varepsilon)$. Because margins near zero occur with positive density, the fraction of tokens that flip grows in proportion to the perturbation size, and across many MoE layers a token is likely to flip somewhere.
+Policy-gradient fine-tuning of language models (Chapters 29 and 36) weights each token by an importance ratio $w_t=\pi_\theta(y_t\mid\cdot)/\pi_{\mathrm{old}}(y_t\mid\cdot)$ between the policy being updated and the one that generated the sample, and clips it. The method assumes that a small parameter change makes a small change in $\log\pi$. Top-$`k`$ routing breaks that assumption locally. For a token whose $k$-th and $(k+1)$-th router scores differ by a margin $\Gamma$, any perturbation of the scores larger than about $\Gamma$ swaps an expert, and the token's output jumps by a gate-weighted difference of two expert outputs, an $O(1)$ change, whereas tokens far from a tie change by $O(\varepsilon)$. Because margins near zero occur with positive density, the fraction of tokens that flip grows in proportion to the perturbation size, and across many MoE layers a token is likely to flip somewhere.
 
 The laboratory makes this concrete with one layer of 64 experts and top-8 routing on 4,000 tokens. A perturbation of the router logits of standard deviation $10^{-3}$ changes the selected set for 0.8 percent of tokens, and their log-probability ratio moves by 0.075 on average against $2.6\times10^{-4}$ for the other tokens, about 290 times more; at $10^{-2}$, 7.6 percent of tokens flip. If 0.8 percent flip per layer independently, a 48-layer model flips at least one layer for $1-0.992^{48}\approx32$ percent of tokens. Re-running the perturbed router with the *original* expert sets ("routing replay") brings every token back to the small, continuous change.
 
@@ -331,7 +425,7 @@ Two sources produce such perturbations in practice. One is the update itself: th
 
 ## Communication: node-limited routing
 
-With experts spread over many nodes, a token's top-$k$ experts usually live on several nodes, and inter-node bandwidth is the scarce resource. DeepSeek-V3 places its 256 routed experts on 64 GPUs in 8 nodes and limits each token to at most $M=4$ nodes, chosen by the sum of the highest $K_r/M$ affinities on each node, before choosing the top-8 experts among those nodes. The constraint binds often. If a token's 8 experts were uniform among 256, a given node holding 32 of them would be missed with probability $\binom{224}{8}/\binom{256}{8}$, so the expected number of nodes touched is $8\big(1-\binom{224}{8}/\binom{256}{8}\big)\approx5.30$; the laboratory confirms 5.30 by simulation and finds that 83 percent of tokens would touch more than four nodes. The report's bandwidth arithmetic explains the choice: NVLink within a node offers about 160 GB/s against 50 GB/s for InfiniBand between nodes, so each token is sent once over InfiniBand to each target node and forwarded over NVLink to the GPUs holding its experts; with an average of 3.2 experts per node reachable at no extra cost, the authors note that the expert count per token could rise to 13 at the same communication cost. Routing constraints of this kind are part of the architecture: they change which expert combinations a token can use, and a checkpoint trained with them should be served with compatible routing.
+With experts spread over many nodes, a token's top-$`k`$ experts usually live on several nodes, and inter-node bandwidth is the scarce resource. DeepSeek-V3 places its 256 routed experts on 64 GPUs in 8 nodes and limits each token to at most $M=4$ nodes, chosen by the sum of the highest $K_r/M$ affinities on each node, before choosing the top-8 experts among those nodes. The constraint binds often. If a token's 8 experts were uniform among 256, a given node holding 32 of them would be missed with probability $\binom{224}{8}/\binom{256}{8}$, so the expected number of nodes touched is $8\big(1-\binom{224}{8}/\binom{256}{8}\big)\approx5.30$; the laboratory confirms 5.30 by simulation and finds that 83 percent of tokens would touch more than four nodes. The report's bandwidth arithmetic explains the choice: NVLink within a node offers about 160 GB/s against 50 GB/s for InfiniBand between nodes, so each token is sent once over InfiniBand to each target node and forwarded over NVLink to the GPUs holding its experts; with an average of 3.2 experts per node reachable at no extra cost, the authors note that the expert count per token could rise to 13 at the same communication cost. Routing constraints of this kind are part of the architecture: they change which expert combinations a token can use, and a checkpoint trained with them should be served with compatible routing.
 
 ## MoE configurations of 2024–2026
 
@@ -369,8 +463,10 @@ class MoE(nn.Module):
         with torch.autocast(device_type=x.device.type, enabled=False):
             logits = F.linear(x.float(), self.router.weight.float())
         probs = logits.softmax(-1)
-        gate, idx = probs.topk(self.k, -1)                  # (T, k)
-        gate = gate / gate.sum(-1, keepdim=True)            # renormalize over chosen experts
+        # Stable descending sort gives lower expert indices priority on ties.
+        # This small reference sorts all logits. A production kernel can use selection.
+        idx = torch.argsort(logits, dim=-1, descending=True, stable=True)[:, :self.k]
+        gate = logits.gather(-1, idx).softmax(-1)           # (T, k), selected-set convention
         capacity = int(self.cf * self.k * T / self.E)
         # Flatten (token, slot) assignments and sort by expert.
         flat_e = idx.reshape(-1)
@@ -402,6 +498,12 @@ x = torch.randn(T, D)
 y, aux, z, dropped, load = moe(x)
 print("output", y.shape, " aux", round(aux.item(), 3), " z-loss", round(z.item(), 3), " dropped", round(dropped.item(), 3))
 print("expert loads:", load.tolist())
+with torch.no_grad():
+    saved_router = moe.router.weight.clone()
+    moe.router.weight.zero_()
+    _, _, _, _, tied_load = moe(x[:3])
+    torch.testing.assert_close(tied_load, torch.tensor([3, 3, 0, 0, 0, 0, 0, 0]))
+    moe.router.weight.copy_(saved_router)
 
 # Total versus active parameters for this layer.
 per_expert = D * 2 * Fh + Fh * D
@@ -583,7 +685,7 @@ for p20_lab in (p20_lab_scaling_law, p20_lab_balance_scope, p20_lab_bias_control
 
 **"How does an MoE get more parameters without more compute?"** A router sends each token to $k$ of $E$ expert FFNs, so the layer stores $E$ experts' parameters but each token uses only $k$; compute per token scales with active parameters, memory with total parameters.
 
-**"How does the router learn if top-$k$ is not differentiable?"** Through the gate values that weight the selected experts' outputs: their gradients flow into the router logits, raising the probability of experts whose outputs help. Unselected experts get no gradient from that token. With top-1 and renormalization the gate would be constant, so the raw probability is used.
+**"How does the router learn if top-$`k`$ is not differentiable?"** Through the gate values that weight the selected experts' outputs: their gradients flow into the router logits, raising the probability of experts whose outputs help. Unselected experts get no gradient from that token. With top-1 and renormalization the gate would be constant, so the raw probability is used.
 
 **"What is router collapse and how is it prevented?"** Popular experts train faster and attract more tokens until a few dominate. Load-balancing auxiliary losses (like $E\sum_ef_eP_e$), bias-based balancing, capacity limits, noise, and z-loss keep routing spread out.
 
@@ -601,13 +703,13 @@ These questions follow the conventions of Chapter 1's question section. Most fro
 
 **Q2 (math). "Explain the Switch Transformer load-balancing loss. Why is it a product of two terms?"** With $N$ experts, let $f_i$ be the fraction of tokens in the batch dispatched to expert $i$ and $P_i$ the average router probability assigned to expert $i$. The auxiliary loss is $\alpha N\sum_if_iP_i$. The counts $f_i$ are not differentiable, since they come from an argmax, but $P_i$ is, so the gradient flows through $P_i$ with $f_i$ acting as a weight: experts that currently receive many tokens have their probabilities pushed down most. When routing is consistent with the probabilities, $f_i\approx P_i$, and $\sum_iP_i^2$ subject to $\sum_iP_i=1$ is minimized by the uniform distribution, where the loss equals $\alpha$ (the reason for the factor $N$, which makes the uniform reference value independent of the number of experts). The coefficient is small, around $10^{-2}$, because too strong a balancing pressure forces the router to ignore token content. The router z-loss of ST-MoE, $\frac1B\sum(\log\sum_je^{z_j})^2$, is a separate term controlling the log-normalizer; it does not by itself bound every logit difference.
 
-**Q3 (math). "What is the capacity factor, and what fraction of tokens is dropped if routing is imbalanced?"** In implementations with static shapes, each expert processes at most $C=c\cdot T/N$ tokens per batch, where $T$ is the number of tokens (times $k$ for top-$k$), $N$ the number of experts, and $c$ the capacity factor, typically 1.0 to 1.25. Tokens routed to a full expert are dropped: they skip the MLP and pass through the residual connection unchanged. If expert loads are $f_iT$, the dropped fraction is $\sum_i\max(0,f_i-c/N)$. With 8 experts, $c=1.25$, and one expert receiving 25% of tokens while the others share the rest equally, the overloaded expert keeps $15.6\%$ of all tokens and drops $9.4\%$, while the others are under capacity. Higher capacity drops fewer tokens but wastes compute and memory on padding. Dropless implementations (MegaBlocks, using block-sparse matrix multiplication) avoid dropping altogether, which matters for fine-tuning and inference, where dropping makes outputs depend on other sequences in the batch.
+**Q3 (math). "What is the capacity factor, and what fraction of tokens is dropped if routing is imbalanced?"** In implementations with static shapes, each expert processes at most $C=c\cdot T/N$ tokens per batch, where $T$ is the number of tokens (times $k$ for top-$`k`$), $N$ the number of experts, and $c$ the capacity factor, typically 1.0 to 1.25. Tokens routed to a full expert are dropped: they skip the MLP and pass through the residual connection unchanged. If expert loads are $f_iT$, the dropped fraction is $\sum_i\max(0,f_i-c/N)$. With 8 experts, $c=1.25$, and one expert receiving 25% of tokens while the others share the rest equally, the overloaded expert keeps $`15.6\%`$ of all tokens and drops $`9.4\%`$, while the others are under capacity. Higher capacity drops fewer tokens but wastes compute and memory on padding. Dropless implementations (MegaBlocks, using block-sparse matrix multiplication) avoid dropping altogether, which matters for fine-tuning and inference, where dropping makes outputs depend on other sequences in the batch.
 
 **Q4 (depth). "How does expert parallelism communicate, and how large are the messages?"** With experts placed on different devices, each MoE layer needs two all-to-all exchanges: dispatch, in which each device sends each token's hidden vector to the devices holding its selected experts, and combine, in which the expert outputs are sent back. Per layer and per token, the volume is about $2kD$ values, sent and received, so for top-2 with $D=4096$ in bfloat16, about 32 KB per token per layer, of which a fraction $(E-1)/E$ crosses devices when tokens are spread over $E$ devices. All-to-all is latency-sensitive and uses bisection bandwidth, so expert parallelism is usually confined within a node with fast interconnect, and implementations overlap communication with computation of shared parts (attention, shared experts). Load imbalance is doubly costly here: the most loaded device sets the step time for everyone. DeepSeek-V3 limits each token to experts on at most a few nodes ("node-limited routing") to bound cross-node traffic.
 
-**Q5 (breadth). "Compare token-choice and expert-choice routing."** In token choice, each token picks its top-$k$ experts; load is uneven and requires balancing losses and capacity limits. In expert choice (Zhou et al., 2022), each expert picks its top-$C$ tokens from the batch by router score; load is perfectly balanced by construction, and a token can be processed by a variable number of experts, possibly zero. The drawback is that a token's routing depends on the other tokens in the batch, including future tokens in the same sequence, which breaks causality for autoregressive decoding and makes inference outputs batch-dependent. It is therefore used mainly in encoders and in training settings where whole batches are available. Token choice with auxiliary or bias-based balancing remains the standard for decoder language models.
+**Q5 (breadth). "Compare token-choice and expert-choice routing."** In token choice, each token picks its top-$`k`$ experts; load is uneven and requires balancing losses and capacity limits. In expert choice (Zhou et al., 2022), each expert picks its top-$`C`$ tokens from the batch by router score; load is perfectly balanced by construction, and a token can be processed by a variable number of experts, possibly zero. The drawback is that a token's routing depends on the other tokens in the batch, including future tokens in the same sequence, which breaks causality for autoregressive decoding and makes inference outputs batch-dependent. It is therefore used mainly in encoders and in training settings where whole batches are available. Token choice with auxiliary or bias-based balancing remains the standard for decoder language models.
 
-**Q6 (depth). "What are fine-grained and shared experts, and what is auxiliary-loss-free balancing?"** DeepSeekMoE splits each expert into $m$ smaller ones with hidden size $F/m$ and routes to $mk$ of them, which keeps compute fixed while greatly increasing the number of possible expert combinations, encouraging more specialized experts. It also adds one or more shared experts that every token uses, which capture common knowledge so that the routed experts do not all need to learn it. DeepSeek-V3 (2024) replaced the auxiliary loss with a per-expert bias added to the router scores only for the top-$k$ selection, not for the gating weights: after each step, the bias of overloaded experts is decreased and that of underloaded experts increased by a fixed amount. This balances load without a gradient term that conflicts with the language-modelling objective; a very small sequence-level auxiliary loss is kept to prevent extreme imbalance within individual sequences. These designs show the trend from a few large experts (8 in Mixtral) to many small ones (256 routed plus 1 shared in DeepSeek-V3).
+**Q6 (depth). "What are fine-grained and shared experts, and what is auxiliary-loss-free balancing?"** DeepSeekMoE splits each expert into $m$ smaller ones with hidden size $F/m$ and routes to $mk$ of them, which keeps compute fixed while greatly increasing the number of possible expert combinations, encouraging more specialized experts. It also adds one or more shared experts that every token uses, which capture common knowledge so that the routed experts do not all need to learn it. DeepSeek-V3 (2024) replaced the auxiliary loss with a per-expert bias added to the router scores only for the top-$`k`$ selection, not for the gating weights: after each step, the bias of overloaded experts is decreased and that of underloaded experts increased by a fixed amount. This balances load without a gradient term that conflicts with the language-modelling objective; a very small sequence-level auxiliary loss is kept to prevent extreme imbalance within individual sequences. These designs show the trend from a few large experts (8 in Mixtral) to many small ones (256 routed plus 1 shared in DeepSeek-V3).
 
 **Q7 (depth). "Why is MoE inference with small batches inefficient?"** All experts must be resident in memory, but at batch size one each token activates only $k$ experts per layer, so memory bandwidth is spent reading the selected experts' weights while most of the model's memory is idle. For decoding, which is memory-bound (Chapter 18, Q8), the time per step is set by the bytes read: with batch size one, Mixtral reads about 13B parameters per token, like a 13B dense model, which is the good case. With a moderate batch, different tokens select different experts, so the union of experts read approaches all of them (with uniform top-2-of-8 routing, a batch of 4 tokens touches 5.4 experts per layer on average and a batch of 16 touches 7.9), and the step reads close to 47B parameters while computing only for 13B per token: the arithmetic intensity per expert is lower than for a dense model with the same batch. High throughput therefore requires large batches, so that each expert sees many tokens, and expert parallelism across devices. This is why MoE models are most attractive for large-scale serving with heavy traffic, and less so for single-user local inference.
 
@@ -660,9 +762,9 @@ for B in (1, 4, 16, 64):
 
 **Q12 (depth). "Explain DeepSeek-V3's auxiliary-loss-free balancing as a control system. How do you pick $\gamma$?"** The bias is added to scores for selection only and integrates the sign of each expert's load error, so it is an integral controller with a bang-bang actuator. Response time is about the preference margin divided by $\gamma$; the steady state is a limit cycle whose amplitude grows with $\gamma$. In the laboratory, $\gamma=10^{-3}$ takes 602 steps to bring the peak load below 1.15 times the mean but then holds it at 1.077, while $\gamma=10^{-1}$ takes 10 steps and holds 1.174. Pick $\gamma$ so that the expected drift of preferences per step is well below $\gamma$ (otherwise the controller lags) and the oscillation is below the capacity margin; freeze it at the end of training so routing is stationary during annealing, as DeepSeek-V3 did. Because the bias never enters the gate values, it does not distort the language-modelling gradient, unlike an auxiliary loss.
 
-**Q13 (debugging). "RL fine-tuning of an MoE model collapses after a few hundred steps, while the same recipe works on a dense model. What do you check?"** First, routing consistency: compute log-probabilities of the same rollouts in the inference and training engines and measure the fraction of tokens whose expert sets differ; Ma et al. (2025) found such differences even between repeated passes. Second, routing drift per update: the GSPO report measured about 10 percent of activated experts changing after each gradient step on a 48-layer MoE. Flipped tokens have importance ratios far from 1 (in the laboratory 290 times the change of unflipped tokens), so token-level clipping removes or amplifies exactly those tokens. Remedies are routing replay during ratio computation (cache the old policy's experts; R3 for inference-engine routing), sequence-level ratios (GSPO), higher-precision router computation, and deterministic top-$k$ tie-breaking. Report the training–inference KL before and after the fix; it is the direct measure.
+**Q13 (debugging). "RL fine-tuning of an MoE model collapses after a few hundred steps, while the same recipe works on a dense model. What do you check?"** First, routing consistency: compute log-probabilities of the same rollouts in the inference and training engines and measure the fraction of tokens whose expert sets differ; Ma et al. (2025) found such differences even between repeated passes. Second, routing drift per update: the GSPO report measured about 10 percent of activated experts changing after each gradient step on a 48-layer MoE. Flipped tokens have importance ratios far from 1 (in the laboratory 290 times the change of unflipped tokens), so token-level clipping removes or amplifies exactly those tokens. Remedies are routing replay during ratio computation (cache the old policy's experts; R3 for inference-engine routing), sequence-level ratios (GSPO), higher-precision router computation, and deterministic top-$`k`$ tie-breaking. Report the training–inference KL before and after the fix; it is the direct measure.
 
-**Q14 (design). "Why would you use sigmoid affinities instead of a softmax router with 256 experts?"** A softmax over 256 logits couples all experts through one denominator and pushes typical probabilities toward $1/256$, so gate values are small and change when unrelated experts' logits change. Independent sigmoids give each expert a score on a fixed scale; normalising over the selected experts then produces convex gates. Separating the selection score (with a balancing bias) from the gate value lets balancing act without changing the function that the loss differentiates. The trade-off is that sigmoid scores do not express mutual exclusivity among experts, so specialisation must come from the top-$k$ selection itself.
+**Q14 (design). "Why would you use sigmoid affinities instead of a softmax router with 256 experts?"** A softmax over 256 logits couples all experts through one denominator and pushes typical probabilities toward $1/256$, so gate values are small and change when unrelated experts' logits change. Independent sigmoids give each expert a score on a fixed scale; normalising over the selected experts then produces convex gates. Separating the selection score (with a balancing bias) from the gate value lets balancing act without changing the function that the loss differentiates. The trade-off is that sigmoid scores do not express mutual exclusivity among experts, so specialisation must come from the top-$`k`$ selection itself.
 
 **Q15 (math). "Each token picks 8 of 256 experts spread over 8 nodes. How many nodes does it touch, and what does limiting it to 4 cost?"** Under uniform routing, a node is missed with probability $\binom{224}{8}/\binom{256}{8}$, so the expected count is $8(1-\binom{224}{8}/\binom{256}{8})\approx5.3$ and most tokens (83 percent in simulation) touch more than four. Limiting to $M=4$ nodes caps inter-node traffic per token at four sends; the cost is a restriction on which expert combinations are reachable, which the router learns around during training, and a model trained that way should be served with the same restriction. DeepSeek-V3 chooses nodes by the sum of each node's top $K_r/M$ affinities and reports no token dropping in training or inference.
 
@@ -674,7 +776,7 @@ for B in (1, 4, 16, 64):
 
 **Exercise 20.2.** With 4,096 tokens per batch, top-2 routing, 64 experts, and capacity factor 1.25, what is the capacity per expert, and how many token-slots are allocated in total?
 
-*Solution.* Average load $2\cdot4096/64=128$; capacity $160$; total slots $64\cdot160=10{,}240$ against $8{,}192$ assignments, 25% padding if perfectly balanced.
+*Solution.* There are $2\cdot4096=8{,}192$ assignments, or an average of $8{,}192/64=128$ per expert. The capacity is $1.25\cdot128=160$, so the allocation has $64\cdot160=10{,}240$ slots. With exactly balanced assignment counts, 2,048 slots are empty. This is 25 percent extra allocation relative to useful assignments and 20 percent padding relative to allocated slots.
 
 **Exercise 20.3.** Show that the Switch load-balancing loss equals $\alpha$ at perfectly uniform routing and exceeds it when all tokens go to one expert whose probability is near 1.
 
@@ -695,7 +797,7 @@ for B in (1, 4, 16, 64):
 
 **Exercise 20.7.** A router's $k$-th and $(k+1)$-th scores have a gap whose density at zero is $\rho$ per unit score. Approximately what fraction of tokens changes expert set under independent Gaussian score noise of small standard deviation $\sigma$ applied to both scores?
 
-*Solution.* The difference of the two noises has standard deviation $\sigma\sqrt2$; a flip occurs when it exceeds the gap, so the fraction is about $\rho\thinspace\mathbb{E}|N(0,2\sigma^2)|=\rho\sigma\sqrt2\sqrt{2/\pi}=2\rho\sigma/\sqrt\pi$, linear in $\sigma$ (ignoring flips with more distant experts).
+*Solution.* Let $G\ge0$ be the original gap between the last selected expert and the first rejected one. A swap occurs only when the rejected score's noise exceeds the selected score's noise by more than $G$. Their difference $Z$ is centered Gaussian with variance $2\sigma^2$. If the noise is independent of the original gap and the gap has a continuous density $\rho$ near zero, then for small $\sigma$, $P(G< Z\mid Z)\approx \rho\max(Z,0)$. Integrate over $Z$. The density of $Z$ is $e^{-z^2/(4\sigma^2)}/(2\sigma\sqrt\pi)$. Integrate $z$ times this density from zero to infinity. With $u=z^2/(4\sigma^2)$, we have $z\thinspace dz=2\sigma^2\thinspace du$. This leaves $(\sigma/\sqrt\pi)\int_0^\infty e^{-u}\thinspace du=\sigma/\sqrt\pi$. Thus the leading pair-swap probability is $\rho\sigma/\sqrt\pi$. This counts only the nearest boundary pair, under an approximation where swaps involving farther experts are negligible. Exact ties with nonzero probability need separate handling.
 
 **Exercise 20.8.** DeepSeek-V3 activates 37B of 671B parameters. With all weights in FP8, how many bytes must be read per decode step for one token, and for a batch large enough to touch every expert in every layer?
 
@@ -717,7 +819,7 @@ for B in (1, 4, 16, 64):
 
 **Fundamentals.** Each expert processes $100/4=25$ tokens. This is the mean load even when the actual routing is uneven.
 
-**Follow-up.** The first expert drops $45-30=15$ tokens, and the other experts drop none. The drop fraction is $15/100=15\%$. Total capacity is 120, but a token assigned to the full expert cannot use another expert's spare slots under the stated rule.
+**Follow-up.** The first expert drops $45-30=15$ tokens, and the other experts drop none. The drop fraction is $`15/100=15\%`$. Total capacity is 120, but a token assigned to the full expert cannot use another expert's spare slots under the stated rule.
 
 ## Further reading
 

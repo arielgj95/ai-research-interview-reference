@@ -12,17 +12,17 @@ Flow matching also starts from noise, then moves samples along paths. It learns 
 
 Let $x_0\in\mathbb R^d$ be a clean example and let $T$ be the number of noising steps. At step $t$ we choose a noise variance $\beta_t\in(0,1)$, typically increasing with $t$. Write $I$ for the $d\times d$ identity matrix and $\mathcal N(x;\mu,\Sigma)$ for the Gaussian density at $x$ with mean $\mu$ and covariance $\Sigma$. The symbol $q$ denotes the forward process, whose parameters are fixed during training.
 
-$$
+```math
 q(x_t\mid x_{t-1})=\mathcal{N}\big(x_t;\sqrt{1-\beta_t}\thinspace x_{t-1},\ \beta_tI\big).
-$$
+```
 
 Scaling the previous state by $\sqrt{1-\beta_t}$ while adding noise of variance $\beta_t$ keeps the total variance bounded: if $x_{t-1}$ has unit variance, $x_t$ has variance $(1-\beta_t)+\beta_t=1$. Simply adding unscaled noise would make the variance grow without bound (the "variance exploding" alternative, below).
 
 **Closed-form marginals.** Let $\alpha_t=1-\beta_t$ and $\bar\alpha_t=\prod_{s=1}^t\alpha_s$. Then
 
-$$
+```math
 q(x_t\mid x_0)=\mathcal{N}\big(x_t;\sqrt{\bar\alpha_t}\thinspace x_0,\ (1-\bar\alpha_t)I\big),\qquad x_t=\sqrt{\bar\alpha_t}\thinspace x_0+\sqrt{1-\bar\alpha_t}\thinspace \epsilon,\quad\epsilon\sim\mathcal{N}(0,I).
-$$
+```
 
 *Derivation by induction.* If $x_{t-1}=\sqrt{\bar\alpha_{t-1}}x_0+\sqrt{1-\bar\alpha_{t-1}}\thinspace \epsilon'$, then $x_t=\sqrt{\alpha_t}x_{t-1}+\sqrt{1-\alpha_t}\thinspace \epsilon''=\sqrt{\bar\alpha_t}x_0+\sqrt{\alpha_t(1-\bar\alpha_{t-1})}\thinspace \epsilon'+\sqrt{1-\alpha_t}\thinspace \epsilon''$. The two independent Gaussian noise terms combine into one with variance $\alpha_t(1-\bar\alpha_{t-1})+1-\alpha_t=1-\alpha_t\bar\alpha_{t-1}=1-\bar\alpha_t$. $\square$
 
@@ -32,9 +32,9 @@ Any noise level can therefore be sampled in one step, which makes training effic
 
 Generation starts from $x_T\sim\mathcal N(0,I)$ and samples one step at a time from the learned reverse transition $p_\theta(x_{t-1}\mid x_t)$. The exact reverse conditional $q(x_{t-1}\mid x_t)$ depends on the unknown data distribution, so during training we use a conditional that also includes the clean example $x_0$.
 
-For $t\ge2$, put $u=x_{t-1}$, $a=\alpha_t$, $b=\beta_t$, and $c=\bar\alpha_{t-1}$. Given $x_0$, the prior on $u$ is Gaussian with mean $\sqrt c\,x_0$ and covariance $(1-c)I$. Given $u$, the likelihood for $x_t$ is Gaussian with mean $\sqrt a\,u$ and covariance $bI$. Bayes' rule multiplies the prior and the likelihood. Hence minus twice the log posterior, up to terms independent of $u$, is
+For $t\ge2$, put $u=x_{t-1}$, $a=\alpha_t$, $b=\beta_t$, and $c=\bar\alpha_{t-1}$. Given $x_0$, the prior on $u$ is Gaussian with mean $\sqrt c\thinspace x_0$ and covariance $(1-c)I$. Given $u$, the likelihood for $x_t$ is Gaussian with mean $\sqrt a\thinspace u$ and covariance $bI$. Bayes' rule multiplies the prior and the likelihood. Hence minus twice the log posterior, up to terms independent of $u$, is
 
-$$
+```math
 \begin{aligned}
 \frac{\|x_t-\sqrt a\,u\|^2}{b}
  +\frac{\|u-\sqrt c\,x_0\|^2}{1-c}
@@ -42,14 +42,14 @@ $$
 \lambda&=\frac{a}{b}+\frac{1}{1-c},\qquad
 h=\frac{\sqrt a}{b}x_t+\frac{\sqrt c}{1-c}x_0.
 \end{aligned}
-$$
+```
 
-The symbol $\lambda$ is the scalar precision, the inverse variance in each coordinate. Completing the square gives $\lambda\|u-h/\lambda\|^2$ plus another constant. Using $a+b=1$ and $ac=\bar\alpha_t$ gives the posterior covariance $\tilde\beta_t I$ and mean $\tilde\mu_t$,
+The symbol $\lambda$ is the scalar precision, the inverse variance in each coordinate. Completing the square gives $\lambda\Vert u-h/\lambda\Vert^2$ plus another constant. Using $a+b=1$ and $ac=\bar\alpha_t$ gives the posterior covariance $\tilde\beta_t I$ and mean $\tilde\mu_t$,
 
-$$
+```math
 \tilde\beta_t=\frac{b(1-c)}{1-ac},\qquad
 \tilde\mu_t=\frac{b\sqrt c}{1-ac}x_0+\frac{(1-c)\sqrt a}{1-ac}x_t.
-$$
+```
 
 At $t=1$, the posterior of $x_{t-1}$ given $x_0$ is a point mass at that known example. The training bound treats that last reverse step as the likelihood of $x_0$ under a learned decoder. For $t\ge2$, the model uses a Gaussian with a learned mean $\mu_\theta(x_t,t)$ and a variance $\sigma_t^2$.
 
@@ -59,13 +59,13 @@ Let $x_{1:T}$ stand for $(x_1,\ldots,x_T)$. The reverse model assigns joint dens
 
 To group that expectation by reverse steps, factor the forward-trajectory density in reverse order while holding $x_0$ fixed. The forward Markov property implies that once $x_t$ is given, later states carry no additional information about $x_{t-1}$. Therefore
 
-$$
+```math
 q(x_{1:T}\mid x_0)=q(x_T\mid x_0)\prod_{t=2}^T q(x_{t-1}\mid x_t,x_0).
-$$
+```
 
 Take the negative of the lower bound and group each log ratio with the same variables. Write $D_{\mathrm{KL}}(q\Vert p)=\mathbb E_q[\log(q/p)]$ for the Kullback–Leibler divergence. The result is
 
-$$
+```math
 \begin{aligned}
 -\log p_\theta(x_0) \le {}&
  D_{\mathrm{KL}}\big(q(x_T\mid x_0)\Vert p(x_T)\big)\\
@@ -73,29 +73,29 @@ $$
    D_{\mathrm{KL}}\big(q(x_{t-1}\mid x_t,x_0)\Vert p_\theta(x_{t-1}\mid x_t)\big)\\
  &-\mathbb E_{q(x_1\mid x_0)}\log p_\theta(x_0\mid x_1).
 \end{aligned}
-$$
+```
 
 The first term measures the difference between the terminal forward density and the sampling prior. The sum compares the learned Gaussian reverse transitions with the posteriors derived above. The last term measures reconstruction from $x_1$.
 
-For fixed positive variances, the terms of a Gaussian KL that depend on the predicted mean are $\|\tilde\mu_t-\mu_\theta\|^2/(2\sigma_t^2)$. To see this, expand $\|U-\mu_\theta\|^2$ around the posterior mean $\tilde\mu_t$. The cross term averages to zero because $\mathbb E[U-\tilde\mu_t]=0$. The remaining term $\mathbb E\|U-\tilde\mu_t\|^2$ depends only on the posterior variance. The KL equals the mean term exactly when the two variances coincide. Substituting $x_0=(x_t-\sqrt{1-\bar\alpha_t}\epsilon)/\sqrt{\bar\alpha_t}$ into $\tilde\mu_t$ gives
+For fixed positive variances, the terms of a Gaussian KL that depend on the predicted mean are $\Vert\tilde\mu_t-\mu_\theta\Vert^2/(2\sigma_t^2)$. To see this, expand $\Vert U-\mu_\theta\Vert^2$ around the posterior mean $\tilde\mu_t$. The cross term averages to zero because $\mathbb E[U-\tilde\mu_t]=0$. The remaining term $\mathbb E\Vert U-\tilde\mu_t\Vert^2$ depends only on the posterior variance. The KL equals the mean term exactly when the two variances coincide. Substituting $x_0=(x_t-\sqrt{1-\bar\alpha_t}\epsilon)/\sqrt{\bar\alpha_t}$ into $\tilde\mu_t$ gives
 
-$$
+```math
 \tilde\mu_t=\frac{1}{\sqrt{\alpha_t}}\Big(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon\Big),
-$$
+```
 
 which suggests parameterizing $\mu_\theta$ the same way with a network $\epsilon_\theta(x_t,t)$ that predicts the noise. Each KL term then becomes a weighted squared error in noise predictions, $\frac{\beta_t^2}{2\sigma_t^2\alpha_t(1-\bar\alpha_t)}\Vert\epsilon-\epsilon_\theta(x_t,t)\Vert^2$. Ho, Jain, and Abbeel (2020) found that dropping the weights works better for sample quality:
 
-$$
+```math
 \mathcal{L}_{\text{simple}}=\mathbb{E}_{x_0,\ t\sim\mathcal{U}\lbrace1,\ldots,T\rbrace,\ \epsilon\sim\mathcal{N}(0,I)}\Big[\big\Vert\epsilon-\epsilon_\theta\big(\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\epsilon,\ t\big)\big\Vert^2\Big].
-$$
+```
 
 **Training** is then remarkably simple: take a data point, pick a random timestep, add the corresponding noise in one step, and regress the network's output onto the added noise. One uniformly sampled timestep per example gives an unbiased Monte Carlo estimate of the mean over timesteps; multiply by the number of timesteps for the unnormalized sum. The network must receive $t$ (through sinusoidal or Fourier embeddings fed into every block, as with positional encodings), because the same noisy image means different things at different noise levels; without timestep conditioning the denoiser cannot know how much noise to remove. Architectures are U-Nets with residual blocks and attention at low resolutions, or Transformers on patches (DiT), with timestep and conditioning information injected by adaptive normalization (scale and shift predicted from the embeddings).
 
 **Sampling** (ancestral) iterates, for $t=T,\ldots,1$,
 
-$$
+```math
 x_{t-1}=\frac{1}{\sqrt{\alpha_t}}\Big(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon_\theta(x_t,t)\Big)+\sigma_tz,\qquad z\sim\mathcal{N}(0,I),
-$$
+```
 
 with variance $\sigma_t^2$ chosen for the learned reverse transition. The reference sampler below uses the fixed choice $\sigma_t^2=\beta_t$ for $t\ge2$. Another common fixed choice is $\tilde\beta_t$, the variance of the posterior that conditions on the clean example. For $t=1$ the reference sampler returns the predicted mean without drawing noise. This needs $T$ network evaluations, the main cost of diffusion models.
 
@@ -109,13 +109,13 @@ Predicting $\epsilon$, predicting $x_0$, and predicting the score are equivalent
 
 ### The score and score matching
 
-The score of a density is $\nabla_x\log p(x)$, a vector field pointing toward higher density. It does not depend on the normalizing constant: for $p=\tilde p/Z$, $\nabla_x\log p=\nabla_x\log\tilde p$. If we knew the score, Langevin dynamics, $x\leftarrow x+\frac\eta2\nabla_x\log p(x)+\sqrt\eta\thinspace z$, would sample from $p$ as $\eta\to0$ and the number of steps grows (Chapter 3). Learning the score directly is hard: the target $\nabla\log p_{\text{data}}$ is unknown. Hyvärinen's score matching begins with $\tfrac12\mathbb E_p\|s_\theta-\nabla\log p\|^2$. Expanding the square leaves a cross term $-\int s_\theta^\top\nabla p\,dx$. If the density and field are differentiable and their boundary flux vanishes, integration by parts changes this term to $\mathbb E_p[\operatorname{div}s_\theta]$. Here $\operatorname{div}s_\theta=\sum_j\partial s_{\theta,j}/\partial x_j$ is the Jacobian trace. The squared norm of the true score has no trainable parameters, so the remaining objective is $\mathbb E_p[\operatorname{div}s_\theta+\tfrac12\|s_\theta\|^2]$. Evaluating that trace can be costly.
+The score of a density is $\nabla_x\log p(x)$, a vector field pointing toward higher density. It does not depend on the normalizing constant: for $p=\tilde p/Z$, $\nabla_x\log p=\nabla_x\log\tilde p$. If we knew the score, Langevin dynamics, $x\leftarrow x+\frac\eta2\nabla_x\log p(x)+\sqrt\eta\thinspace z$, would sample from $p$ as $\eta\to0$ and the number of steps grows (Chapter 3). Learning the score directly is hard: the target $\nabla\log p_{\text{data}}$ is unknown. Hyvärinen's score matching begins with $\tfrac12\mathbb E_p\Vert s_\theta-\nabla\log p\Vert^2$. Expanding the square leaves a cross term $-\int s_\theta^\top\nabla p\thinspace dx$. If the density and field are differentiable and their boundary flux vanishes, integration by parts changes this term to $\mathbb E_p[\mathop{\mathrm{div}}\nolimits s_\theta]$. Here $\mathop{\mathrm{div}}\nolimits s_\theta=\sum_j\partial s_{\theta,j}/\partial x_j$ is the Jacobian trace. The squared norm of the true score has no trainable parameters, so the remaining objective is $\mathbb E_p[\mathop{\mathrm{div}}\nolimits s_\theta+\tfrac12\Vert s_\theta\Vert^2]$. Evaluating that trace can be costly.
 
 **Denoising score matching** (Vincent, 2011) sidesteps both problems. Perturb data with Gaussian noise, $\tilde x=x+\sigma\epsilon$; the conditional score is known in closed form, $\nabla_{\tilde x}\log q(\tilde x\mid x)=-(\tilde x-x)/\sigma^2=-\epsilon/\sigma$. Minimizing
 
-$$
+```math
 \mathbb{E}_{x,\epsilon}\big\Vert s_\theta(\tilde x)+\epsilon/\sigma\big\Vert^2
-$$
+```
 
 yields the score of the noisy marginal $q_\sigma(\tilde x)=\int q(\tilde x\mid x)p(x)dx$. The reason is the same as for any squared-error regression: the minimizer is the conditional expectation of the target, $\mathbb{E}[\nabla\log q(\tilde x\mid x)\mid\tilde x]$, and the expected conditional score equals the marginal score, because $\nabla q_\sigma(\tilde x)=\int\nabla_{\tilde x}q(\tilde x\mid x)p(x)dx=\int q(\tilde x\mid x)\nabla\log q(\tilde x\mid x)p(x)dx$, and dividing by $q_\sigma(\tilde x)$ turns the integral into an expectation over $x\mid\tilde x$. The DDPM noise-prediction network is therefore a scaled score model: $s_\theta(x_t,t)=-\epsilon_\theta(x_t,t)/\sqrt{1-\bar\alpha_t}$. Tweedie's formula expresses the same fact: $\mathbb{E}[x_0\mid x_t]=\big(x_t+(1-\bar\alpha_t)\nabla\log q_t(x_t)\big)/\sqrt{\bar\alpha_t}$, so the optimal denoiser and the score determine each other.
 
@@ -125,15 +125,15 @@ Noise is essential, not incidental. Data lie near low-dimensional manifolds wher
 
 Song et al. (2021) unified these models as discretizations of a forward SDE
 
-$$
+```math
 dx=f(x,t)\thinspace dt+g(t)\thinspace dW_t
-$$
+```
 
 that diffuses data into noise. The DDPM chain is a discretization of the variance-preserving (VP) SDE $dx=-\frac12\beta(t)x\thinspace dt+\sqrt{\beta(t)}\thinspace dW$; adding noise of growing variance without rescaling gives the variance-exploding (VE) SDE $dx=\sqrt{d\sigma^2(t)/dt}\thinspace dW$, the continuous version of noise-conditional score networks. Anderson (1982) showed that the time reversal of such a process is again an SDE,
 
-$$
+```math
 dx=\big[f(x,t)-g(t)^2\nabla_x\log p_t(x)\big]dt+g(t)\thinspace d\bar W_t,
-$$
+```
 
 run backward from $t=T$ to $0$, which requires only the score of the marginal $p_t$ at each time, exactly what denoising score matching estimates. Sampling integrates the reverse SDE with the learned score, by Euler-Maruyama or with predictor-corrector steps that interleave Langevin corrections.
 
@@ -141,19 +141,19 @@ run backward from $t=T$ to $0$, which requires only the score of the marginal $p
 
 The same marginal densities $p_t$ are produced by a deterministic ODE,
 
-$$
+```math
 \frac{dx}{dt}=f(x,t)-\frac12g(t)^2\nabla_x\log p_t(x).
-$$
+```
 
 Its marginals match the SDE's because both satisfy the same Fokker-Planck equation: the diffusion term $\frac12g^2\Delta p$ of the SDE can be rewritten as a drift $-\frac12g^2\nabla\log p$ in the continuity equation, since $\nabla\cdot(p\nabla\log p)=\nabla\cdot\nabla p=\Delta p$. Integrating the probability-flow ODE from noise to data gives a deterministic, invertible map, a continuous normalizing flow (Chapter 23), which enables exact likelihood computation (via the instantaneous change of variables), latent-space interpolation, and deterministic encoding of images into noise. It also lets sampling use high-order ODE solvers with large steps.
 
 ### Fast deterministic sampling: DDIM and solvers
 
-DDIM (Song, Meng, and Ermon, 2021) defines a family of non-Markovian forward processes with the same marginals $q(x_t\mid x_0)$, so a model trained with the DDPM objective can be sampled with any of them. The deterministic member uses the predicted clean image $\hat x_0=(x_t-\sqrt{1-\bar\alpha_t}\epsilon_\theta)/\sqrt{\bar\alpha_t}$ and jumps directly to an earlier time $s<t$:
+DDIM (Song, Meng, and Ermon, 2021) defines a family of non-Markovian forward processes with the same marginals $q(x_t\mid x_0)$, so a model trained with the DDPM objective can be sampled with any of them. The deterministic member uses the predicted clean image $\hat x_0=(x_t-\sqrt{1-\bar\alpha_t}\epsilon_\theta)/\sqrt{\bar\alpha_t}$ and jumps directly to an earlier time $s< t$:
 
-$$
+```math
 x_s=\sqrt{\bar\alpha_s}\thinspace \hat x_0+\sqrt{1-\bar\alpha_s}\thinspace \epsilon_\theta(x_t,t).
-$$
+```
 
 Because the update re-noises the current estimate of $x_0$ to the target noise level, steps can skip many timesteps: 50 or fewer steps give quality close to 1,000 ancestral steps. DDIM is a first-order discretization of the probability-flow ODE. Higher-order solvers designed for its semi-linear structure (DPM-Solver, DEIS, UniPC) reach good quality in 10 to 20 steps; Karras et al. (2022, EDM) analysed the design space of noise levels, preconditioning, and Heun's second-order method. Fewer steps cost quality because the ODE's trajectories are curved, and a few large solver steps accumulate discretization error. The fair measure of sampling cost is the number of function evaluations (NFE), since each network call dominates the cost; a second-order step costs two evaluations.
 
@@ -171,9 +171,9 @@ Which noise levels matter is controlled by the loss weighting. The unweighted $\
 
 **Classifier-free guidance** (Ho and Salimans, 2022) trains one network both conditionally and unconditionally, by dropping the condition (replacing it with a null token) for a random 10 to 20% of training examples. At sampling, it extrapolates from the unconditional toward the conditional prediction:
 
-$$
+```math
 \tilde\epsilon=\epsilon_\theta(x_t,\varnothing)+w\big(\epsilon_\theta(x_t,c)-\epsilon_\theta(x_t,\varnothing)\big).
-$$
+```
 
 At zero noise the guided score is that of $p(x)p(c\mid x)^w$, which sharpens the implicit classifier; this is the usual motivation, but the sampler does not actually produce that distribution, as the section on what guidance samples derives below. Guidance weights of 3 to 10 dramatically improve prompt adherence and perceived quality at the cost of diversity, saturated colours, and artifacts at high weights; it is the single most important sampling knob in text-to-image models. It doubles the cost per step unless both predictions are batched together or the guidance is distilled into the model. The fidelity-diversity trade-off of guidance mirrors truncation in GANs.
 
@@ -197,9 +197,9 @@ Diffusion in pixel space at high resolution is expensive, because every step pro
 
 Consider a time-dependent density $p_t(x)$ for $t\in[0,1]$ moving from a noise distribution $p_0$ to the data distribution $p_1$. If mass moves with velocity field $u_t(x)$, conservation of mass is expressed by the continuity equation
 
-$$
+```math
 \frac{\partial p_t}{\partial t}+\nabla\cdot\big(p_tu_t\big)=0.
-$$
+```
 
 In one dimension: the rate at which density increases at a point equals the net inflow of mass, $-\frac{\partial}{\partial x}(p_tu_t)$. A velocity field satisfying this equation for a given path generates it: integrating the ODE $\dot x=u_t(x)$ from $x_0\sim p_0$ produces $x_t\sim p_t$ at every time. If we could learn a field $v_\theta\approx u_t$, we could sample by solving the ODE. The difficulty is that the marginal velocity $u_t$ of an interesting path is intractable.
 
@@ -207,21 +207,21 @@ In one dimension: the rate at which density increases at a point equals the net 
 
 Flow matching (Lipman et al., 2023; Liu et al., 2023; Albergo and Vanden-Eijnden, 2023) builds the marginal path from simple conditional paths. Choose a coupling of noise $x_0$ and data $x_1$ and, for each pair, a path between them with known velocity. The simplest is the straight line
 
-$$
+```math
 x_t=(1-t)\thinspace x_0+t\thinspace x_1,\qquad\frac{dx_t}{dt}=x_1-x_0.
-$$
+```
 
 The marginal velocity field that generates the mixture of all these conditional paths is the conditional expectation of the conditional velocities,
 
-$$
+```math
 u_t(x)=\mathbb{E}\big[x_1-x_0\ \big|\ x_t=x\big].
-$$
+```
 
 This can be verified from the continuity equation: each conditional path satisfies it with its own velocity, and averaging the conditional equations weighted by the posterior over pairs gives the marginal equation with the averaged velocity. Since the minimizer of a squared error is the conditional expectation (Chapter 3), regressing on the conditional velocity recovers the marginal one:
 
-$$
+```math
 \mathcal{L}_{\text{CFM}}=\mathbb{E}_{t\sim\mathcal{U}[0,1],\ (x_0,x_1)}\big\Vert v_\theta\big((1-t)x_0+tx_1,\ t\big)-(x_1-x_0)\big\Vert^2.
-$$
+```
 
 The gradients of this conditional objective equal those of regressing on the intractable marginal velocity (the two losses differ by a constant independent of $\theta$). Training needs no ODE simulation, no score, and no divergence computation: sample noise, data, and a time, interpolate, and regress, exactly as simple as diffusion training. Sampling solves $\dot x=v_\theta(x,t)$ from $t=0$ to $1$ with any ODE solver.
 
@@ -247,10 +247,10 @@ Many evaluations per sample motivated distillation. Progressive distillation (Sa
 
 Write $z=x_{t-1}$, $a=\alpha_t$, $b=\bar\alpha_{t-1}$, and $\beta=1-a$. The conditional log density of $z$ given $x_t,x_0$ is, up to constants,
 
-$$
+```math
 -\frac{\Vert x_t-\sqrt a\thinspace z\Vert ^2}{2\beta}
 -\frac{\Vert z-\sqrt b\thinspace x_0\Vert ^2}{2(1-b)}.
-$$
+```
 
 Collect its quadratic and linear terms. The precision is $a/\beta+1/(1-b)=(1-ab)/(\beta(1-b))$, so the variance is $\beta(1-b)/(1-ab)$. Multiplying that variance by the linear coefficient $\sqrt a\thinspace x_t/\beta+\sqrt b\thinspace x_0/(1-b)$ gives the posterior mean printed earlier. At $t=1$, $b=1$ and conditioning on $x_0$ collapses the posterior to a point; the separate reconstruction term handles this boundary. A formula involving division by $1-b$ must not be applied literally there.
 
@@ -260,14 +260,14 @@ This posterior is conditioned on the clean example during training. At generatio
 
 For $Y=aX+\sigma\epsilon$ with independent standard Gaussian $\epsilon$, the noisy marginal is $p_Y(y)=\int p_X(x)\mathcal{N}(y;ax,\sigma^2I)\thinspace dx$. Under conditions permitting differentiation under the integral,
 
-$$
+```math
 \begin{aligned}
 \nabla_y\log p_Y(y)
 &=\frac{\int p_X(x)\mathcal{N}(y;ax,\sigma^2I)
 [-(y-ax)/\sigma^2]dx}{p_Y(y)}\\
 &=-\frac{y-a\mathbb{E}[X\mid Y=y]}{\sigma^2}.
 \end{aligned}
-$$
+```
 
 Hence $\mathbb{E}[X\mid Y=y]=(y+\sigma^2\nabla_y\log p_Y(y))/a$ for $a\ne0$. The optimal noise predictor is $\mathbb{E}[\epsilon\mid Y=y]=-\sigma\nabla_y\log p_Y(y)$. Squared-error regression targets a conditional expectation, not the exact latent noise of every training pair. At a high noise level in a variance-preserving process, $Y$ is mostly the added noise, making that noise easier to predict, while the clean data become harder to infer. At a low noise level, distinguishing tiny corruption from genuine detail is the challenge. These statements concern statistical targets; the neural-network objective can still be nonconvex and have many parameter minima.
 
@@ -281,11 +281,11 @@ Sampling timesteps nonuniformly is a separate choice. To estimate an objective $
 
 Choose a joint coupling of endpoints $(X_0,X_1)$ and a differentiable path $X_t$. A common straight path is $X_t=(1-t)X_0+tX_1$, with conditional velocity $U_t=X_1-X_0$. Squared-error regression at time $t$ gives $v^\ast(x,t)=\mathbb{E}[U_t\mid X_t=x]$. To show that this is a valid marginal transport field, take any smooth compactly supported test function $\varphi$:
 
-$$
+```math
 \frac{d}{dt}\mathbb{E}[\varphi(X_t)]
 =\mathbb{E}[\nabla\varphi(X_t)^\top U_t]
 =\int\nabla\varphi(x)^\top v^\ast(x,t)p_t(x)\thinspace dx.
-$$
+```
 
 Integration by parts gives $\partial_tp_t=-\nabla\cdot(p_tv^\ast)$ in the weak sense. This is the continuity equation, so under suitable existence and regularity conditions, integrating the learned field transports the intended marginals. Individual conditional paths can cross; the marginal field averages their velocities at a crossing and need not reconstruct every endpoint pairing. Straight conditional paths do not guarantee that every learned ODE trajectory is straight or that one Euler step is exact.
 
@@ -334,9 +334,9 @@ The probability-flow ODE (earlier in this chapter) defines deterministic traject
 
 For one-dimensional Gaussian data $x_0\sim\mathcal N(0,\sigma_d^2)$ with variance-exploding noise $x_t=x_0+t\thinspace z$, the marginal at time $t$ is $\mathcal N(0,\sigma_d^2+t^2)$ and its score is $-x/(\sigma_d^2+t^2)$. The probability-flow ODE $\frac{dx}{dt}=-t\nabla\log p_t(x)=\frac{tx}{\sigma_d^2+t^2}$ has solutions $x_t=c\sqrt{\sigma_d^2+t^2}$, so trajectories scale every point by the ratio of standard deviations, and the exact consistency function to $\varepsilon\approx0$ is
 
-$$
+```math
 f(x_t,t)=x_t\frac{\sigma_d}{\sqrt{\sigma_d^2+t^2}}.
-$$
+```
 
 The executable check integrates the ODE numerically and confirms this map. The example also shows why consistency models are parameterized as $f_\theta(x,t)=c_{\text{skip}}(t)x+c_{\text{out}}(t)F_\theta(x,t)$ with $c_{\text{skip}}(\varepsilon)=1$ and $c_{\text{out}}(\varepsilon)=0$: the boundary condition then holds by construction, and the network only learns the correction away from the identity, which for this Gaussian is a simple shrinkage.
 
@@ -387,9 +387,9 @@ The chapter so far corrupts continuous data with Gaussian noise and learns to re
 
 **The bound reduces to weighted masked language modelling.** Sahoo et al. (MDLM, 2024) and Shi et al. (2024) showed that in continuous time the negative ELBO is
 
-$$
+```math
 -\log p_\theta(x_0)\le\int_0^1\frac{-\alpha_t'}{1-\alpha_t}\thinspace\mathbb{E}_{x_t\sim q(\cdot\mid x_0)}\Big[\sum_{i:\thinspace x_t^i=\mathrm{mask}}-\log p_\theta\big(x_0^i\mid x_t\big)\Big]dt,
-$$
+```
 
 a time-weighted cross-entropy on the masked positions, as in BERT but with a masking rate that varies from 0 to 1 and a weight that makes the sum a likelihood bound. For the linear schedule $\alpha_t=1-t$ the weight is $1/t$. Two facts follow and are easy to test in an interview. First, the denoiser does not need the time as input, because the masking pattern already shows how much is masked. Second, with the exact conditionals $p(x^i\mid\text{unmasked})$, the bound equals the entropy of the data: the integral over $t$ averages, over random orders, the log-likelihood of an autoregressive factorization in that order, and every exact factorization gives the same likelihood. The laboratory computes the integral for a random distribution over three tokens and finds 2.882912 nats against an entropy of 2.882912. Masked diffusion is therefore an any-order autoregressive model trained on all orders at once, which is both its strength (no left-to-right bias, natural infilling) and its cost (it must model every conditional, many more than a left-to-right model needs).
 
@@ -403,17 +403,17 @@ a time-weighted cross-entropy on the masked positions, as in BERT but with a mas
 
 **Stochastic interpolants.** Flow matching (above) builds a path from noise to data. Albergo and Vanden-Eijnden generalize the construction to any two distributions $\rho_0$ and $\rho_1$: draw $(x_0,x_1)$ from a coupling of the two and $z\sim\mathcal{N}(0,I)$, and define
 
-$$
+```math
 x_t=\alpha(t)x_0+\beta(t)x_1+\gamma(t)z,\qquad \alpha(0)=\beta(1)=1,\ \alpha(1)=\beta(0)=\gamma(0)=\gamma(1)=0.
-$$
+```
 
 The velocity $b(t,x)=\mathbb{E}[\dot x_t\mid x_t=x]$ is learned by regression, exactly as in conditional flow matching, and transports $\rho_0$ to $\rho_1$; the noise term $\gamma$ smooths the intermediate densities and also yields a score, so the same model supports an ODE or an SDE sampler. Image-to-image translation, super-resolution and data-to-data problems fit without passing through pure noise.
 
 **Schrödinger bridges.** Among all stochastic processes that start at $\rho_0$ and end at $\rho_1$, the Schrödinger bridge is the one closest in KL divergence to a reference process, usually Brownian motion. Its static version is entropy-regularized optimal transport,
 
-$$
+```math
 \pi^\ast=\arg\min_{\pi\in\Pi(\rho_0,\rho_1)}\int c(x,y)\thinspace d\pi(x,y)-\varepsilon H(\pi),\qquad c(x,y)=\frac{\Vert x-y\Vert^2}{2},
-$$
+```
 
 where $\varepsilon$ is proportional to the reference diffusion's variance. For discrete marginals $a,b$ the solution has the form $\pi^\ast=\mathrm{diag}(u)\thinspace e^{-C/\varepsilon}\thinspace\mathrm{diag}(v)$, and the Sinkhorn algorithm finds $u,v$ by alternately rescaling rows and columns to match the marginals (iterative proportional fitting). As $\varepsilon\to0$ the coupling approaches the optimal transport plan; in one dimension with squared cost, that plan is the monotone matching of quantiles. The laboratory runs Sinkhorn on six points per side: the mass on the monotone matching is 0.28 at $\varepsilon=1$, 0.53 at $\varepsilon=0.1$, and 1.00 at $\varepsilon=0.002$. For small $\varepsilon$ the updates must be computed in the log domain, because $e^{-C/\varepsilon}$ underflows; the plain-domain version returns NaN at $\varepsilon=0.01$ on this example. The dynamic bridge is learned by alternating fits of forward and backward diffusions (diffusion Schrödinger bridge; De Bortoli et al., 2021) or by bridge matching. The connection to the rest of the chapter is that a diffusion model is a bridge between data and a Gaussian with a fixed noising process, and that straighter paths, from optimal or entropic couplings, need fewer sampling steps (rectified flow and minibatch OT couplings above).
 
@@ -431,9 +431,9 @@ Many scientific problems require sampling discrete compositional objects $x$ (mo
 
 **Trajectory balance.** For a complete trajectory $\tau=(s_0\to\cdots\to s_n=x)$, a backward policy $P_B$ that distributes probability over the parents of each state, and a learned scalar $\log Z$, the trajectory-balance loss (Malkin et al., 2022) is
 
-$$
+```math
 \mathcal{L}(\tau)=\Big(\log Z+\sum_{j}\log P_F(s_{j+1}\mid s_j)-\log R(x)-\sum_j\log P_B(s_j\mid s_{j+1})\Big)^2.
-$$
+```
 
 If it is zero on every trajectory, then summing $Z\prod P_F=R(x)\prod P_B$ over the trajectories that end in $x$ (using that $P_B$ is normalized over parents) gives $P_F^\top(x)=R(x)/Z$, the desired sampler, and $Z=\sum_xR(x)$. When the state graph is a tree, each object has one trajectory and $P_B=1$. The loss can be minimized on trajectories from any distribution with full support, so GFlowNets train off-policy, which is their main difference from policy-gradient methods with an entropy bonus; with a tree-structured graph the two coincide with maximum-entropy RL (Chapter 30). The laboratory trains a GFlowNet over the eight binary strings of length three, built by appending bits, on uniformly sampled trajectories: the learned sampling probabilities match $R/\sum R$ to three decimals and $\log Z$ matches $\log\sum R=3.178$.
 
@@ -516,25 +516,25 @@ The derivations above are the core of diffusion and flow models. Research interv
 
 ### The continuous-time ELBO and what a loss weighting chooses
 
-Use the variance-preserving notation $z_t=\alpha_tx+\sigma_t\epsilon$ with $\alpha_t^2+\sigma_t^2=1$, signal-to-noise ratio $\mathrm{SNR}(t)=\alpha_t^2/\sigma_t^2$ decreasing in $t$, and log-SNR $\lambda=\log\mathrm{SNR}$. Kingma et al. (2021) showed that the diffusion term of the ELBO, between two times $s<t$, is a scaled denoising error: if the model's reverse step has the form of the true posterior $q(z_s\mid z_t,x)$ with $x$ replaced by a prediction $\hat x(z_t)$, the KL divergence between the two Gaussians reduces to
+Use the variance-preserving notation $z_t=\alpha_tx+\sigma_t\epsilon$ with $\alpha_t^2+\sigma_t^2=1$, signal-to-noise ratio $\mathrm{SNR}(t)=\alpha_t^2/\sigma_t^2$ decreasing in $t$, and log-SNR $\lambda=\log\mathrm{SNR}$. Kingma et al. (2021) showed that the diffusion term of the ELBO, between two times $s< t$, is a scaled denoising error: if the model's reverse step has the form of the true posterior $q(z_s\mid z_t,x)$ with $x$ replaced by a prediction $\hat x(z_t)$, the KL divergence between the two Gaussians reduces to
 
-$$
+```math
 \mathrm{KL}\big(q(z_s\mid z_t,x)\Vert p(z_s\mid z_t)\big)=\tfrac12\big(\mathrm{SNR}(s)-\mathrm{SNR}(t)\big)\Vert x-\hat x(z_t;t)\Vert^2 .
-$$
+```
 
 Summing over $T$ equal steps and letting $T\to\infty$ turns the sum into an integral,
 
-$$
+```math
 \mathcal L_\infty=-\tfrac12\thinspace\mathbb E\int_0^1\mathrm{SNR}'(t)\thinspace\Vert x-\hat x(z_t;t)\Vert^2dt=\tfrac12\thinspace\mathbb E\int_{\mathrm{SNR}_{\min}}^{\mathrm{SNR}_{\max}}\Vert x-\hat x(z_v;v)\Vert^2dv,
-$$
+```
 
 after the change of variables $v=\mathrm{SNR}(t)$, where $z_v$ denotes the noisy sample at SNR $v$. Two consequences are worth an interview answer. First, **the continuous-time ELBO depends on the noise schedule only through its endpoints**: between them, the schedule is a change of variables. It still matters for training, because it is the sampling distribution of the Monte Carlo estimator, and so it controls the estimator's variance; Kingma et al. learn the schedule to minimise that variance. Second, **more steps give a tighter bound**: for a discrete grid the denoising error is evaluated at the noisier end of each interval, where it is larger, so $\mathcal L_T\ge\mathcal L_\infty$ and $\mathcal L_T$ decreases as the grid is refined.
 
-**Loss weightings are ELBO weightings.** Writing the integral in $\lambda$, using $dv=e^\lambda d\lambda$ and $\Vert x-\hat x\Vert^2=e^{-\lambda}\Vert\epsilon-\hat\epsilon\Vert^2$ (because $x-\hat x=-(\sigma/\alpha)(\epsilon-\hat\epsilon)$), gives
+**Loss weightings are ELBO weightings.** Writing the integral in $\lambda$, using $dv=e^\lambda d\lambda$ and $\Vert x-\hat x\Vert^2=e^{-\lambda}\Vert\epsilon-\hat\epsilon\Vert^2$ (because $`x-\hat x=-(\sigma/\alpha)(\epsilon-\hat\epsilon)`$), gives
 
-$$
+```math
 \mathcal L_\infty=\tfrac12\thinspace\mathbb E\int_{\lambda_{\min}}^{\lambda_{\max}}\Vert\epsilon-\hat\epsilon(z_\lambda;\lambda)\Vert^2d\lambda :
-$$
+```
 
 **the ELBO is the $\epsilon$-prediction loss with uniform weight in log-SNR.** Every practical loss is $\frac12\mathbb E\int w(\lambda)\Vert\epsilon-\hat\epsilon\Vert^2d\lambda$ for some implied weight $w$, which can be read off by converting the target and the time distribution. Three examples, derived here and verified numerically in the laboratory. The $\epsilon$-loss with $t$ uniform under the cosine schedule $\lambda=-2\log\tan(\pi t/2)$ has $w(\lambda)=\lvert dt/d\lambda\rvert=\frac{1}{2\pi\cosh(\lambda/2)}$, which peaks at $\lambda=0$ and falls like $e^{-\lvert\lambda\rvert/2}$ in both directions. The $v$-loss has $\Vert v-\hat v\Vert^2=\Vert\epsilon-\hat\epsilon\Vert^2/\alpha^2=(1+e^{-\lambda})\Vert\epsilon-\hat\epsilon\Vert^2$, so with the cosine schedule $w(\lambda)=\frac{1}{\pi}e^{-\lambda/2}$. Rectified-flow training with $x_t=(1-t)x+t\epsilon$, $t$ uniform, regresses the velocity $\epsilon-x$, whose error is $(\epsilon-\hat\epsilon)/(1-t)$, and $\lambda=2\log\frac{1-t}{t}$; multiplying the density of $\lambda$ by $(1-t)^{-2}$ gives $w(\lambda)=\frac12e^{-\lambda/2}$, the same shape as the cosine $v$-loss. Logit-normal sampling of $t$, used by Stable Diffusion 3, multiplies this by a bump around $\lambda=0$.
 
@@ -590,15 +590,15 @@ def diffusion_elbo_checks():
 diffusion_elbo_checks()
 ```
 
-With Gaussian data of variance 4 and the exact denoiser, the continuous-time diffusion loss between log-SNR $-10$ and $10$ is $\frac12\log\frac{1+4e^{10}}{1+4e^{-10}}=5.6931$ nats for a linear-in-$\lambda$, a cosine and a cubic schedule (the integrals agree to $5\times10^{-4}$), but the per-sample standard deviation of the one-sample estimator is 11.1, 177 and 12.2: the same objective, estimated with very different variance. On the linear grid, $\mathcal L_T$ is 16.59, 6.25 and 5.75 for $T=10$, 100 and 1,000, decreasing towards 5.69. The implied weights printed by the laboratory match the three closed forms to four digits.
+With Gaussian data of variance 4 and the exact denoiser, the continuous-time diffusion loss between log-SNR $-10$ and $10$ is $\frac12\log\frac{1+4e^{10}}{1+4e^{-10}}=5.6931$ nats for a linear-in-$`\lambda`$, a cosine and a cubic schedule (the integrals agree to $5\times10^{-4}$), but the per-sample standard deviation of the one-sample estimator is 11.1, 177 and 12.2: the same objective, estimated with very different variance. On the linear grid, $\mathcal L_T$ is 16.59, 6.25 and 5.75 for $T=10$, 100 and 1,000, decreasing towards 5.69. The implied weights printed by the laboratory match the three closed forms to four digits.
 
 ### When does a sampler land near the data? Convergence bounds
 
 Let the forward SDE be $dx=f\thinspace dt+g\thinspace dW$ with marginals $p_t$, and let the sampler integrate the reverse SDE with a learned score $s_\theta$ from an initial distribution $\pi\approx p_T$. Three things can go wrong: the initial distribution, the score and the discretisation. The continuous-time part of the analysis uses Girsanov's theorem: two diffusions with the same noise coefficient $g$ and drifts that differ by $g^2(s_\theta-\nabla\log p_t)$ have path measures whose KL divergence is
 
-$$
+```math
 \mathrm{KL}(\text{true reverse path}\Vert\text{model path})=\mathrm{KL}(p_T\Vert\pi)+\tfrac12\int_0^Tg(t)^2\thinspace\mathbb E_{p_t}\Vert s_\theta(x,t)-\nabla\log p_t(x)\Vert^2dt,
-$$
+```
 
 and the data-processing inequality bounds the KL divergence between the final marginals by the same quantity. The score-error term is exactly a weighted denoising score-matching loss, which links training loss and sample quality. Chen et al. (2022) turned this into a polynomial-time guarantee for the discretised sampler assuming only an $L^2$-accurate score and mild conditions on the data, and Benton et al. (2023) sharpened the discretisation analysis to show that at most $\tilde O\big(d\log^2(1/\delta)/\varepsilon^2\big)$ steps suffice to reach accuracy $\varepsilon^2$ in KL for any distribution with finite second moments, smoothed by Gaussian noise of variance $\delta$: linear in the dimension, up to logarithms. The early-stopping level $\delta$ is essential, because data on a manifold have no density and their score diverges as $t\to0$. For the deterministic probability-flow ODE the Girsanov argument does not apply (there is no noise to absorb a drift error, and the ODE need not contract errors); Chen et al. (2023) obtain polynomial guarantees for it only with an added stochastic corrector step.
 
@@ -639,17 +639,17 @@ sampler_error_checks()
 
 Use the EDM form of the probability-flow ODE (Karras et al., 2022), $x_\sigma=y+\sigma n$ with the denoiser $D(x;\sigma)=\mathbb E[y\mid x_\sigma=x]$:
 
-$$
+```math
 \frac{dx}{d\sigma}=\frac{x-D(x;\sigma)}{\sigma}.
-$$
+```
 
 **DDIM is the first-order exponential integrator.** Rewrite the ODE as $\frac{d}{d\sigma}\frac x\sigma=-\frac{D}{\sigma^2}$, integrate from $\sigma$ to $\sigma'$ holding $D$ at its value at the start, and obtain
 
-$$
+```math
 x_{\sigma'}=\frac{\sigma'}{\sigma}x_\sigma+\Big(1-\frac{\sigma'}{\sigma}\Big)D(x_\sigma;\sigma),
-$$
+```
 
-which is the deterministic DDIM update in this parameterisation (and coincides with Euler's method in $\sigma$, because the linear part is integrated exactly by the same formula). The step is exact whenever the denoiser's output is constant along the step, which holds at high noise, where $D$ is nearly the data mean, and is why DDIM tolerates large steps there. **DPM-Solver-2** (Lu et al., 2022) keeps the exact treatment of the linear part and evaluates $D$ at the midpoint in log-$\sigma$, $\sigma_m=\sqrt{\sigma\sigma'}$, after a first-order step to it, giving second-order accuracy per step for two network evaluations. **Heun's method** (EDM) averages the slope at the start and at an Euler prediction of the end: second order in $\sigma$, but without the exact linear part, so it can overshoot when steps are very large. **The time grid matters as much as the order.** EDM spaces noise levels as $\sigma_i=\big(\sigma_{\max}^{1/\rho}+\frac{i}{N-1}(\sigma_{\min}^{1/\rho}-\sigma_{\max}^{1/\rho})\big)^\rho$ with $\rho=7$, which concentrates steps at small $\sigma$ where the denoiser changes quickly.
+which is the deterministic DDIM update in this parameterisation (and coincides with Euler's method in $\sigma$, because the linear part is integrated exactly by the same formula). The step is exact whenever the denoiser's output is constant along the step, which holds at high noise, where $D$ is nearly the data mean, and is why DDIM tolerates large steps there. **DPM-Solver-2** (Lu et al., 2022) keeps the exact treatment of the linear part and evaluates $D$ at the midpoint in log-$`\sigma`$, $\sigma_m=\sqrt{\sigma\sigma'}$, after a first-order step to it, giving second-order accuracy per step for two network evaluations. **Heun's method** (EDM) averages the slope at the start and at an Euler prediction of the end: second order in $\sigma$, but without the exact linear part, so it can overshoot when steps are very large. **The time grid matters as much as the order.** EDM spaces noise levels as $\sigma_i=\big(\sigma_{\max}^{1/\rho}+\frac{i}{N-1}(\sigma_{\min}^{1/\rho}-\sigma_{\max}^{1/\rho})\big)^\rho$ with $\rho=7$, which concentrates steps at small $\sigma$ where the denoiser changes quickly.
 
 **Preconditioning, derived.** EDM writes $D=c_{\mathrm{skip}}x+c_{\mathrm{out}}F_\theta(c_{\mathrm{in}}x,c_{\mathrm{noise}})$ and chooses the coefficients so that the network's input and its regression target have unit variance at every $\sigma$. With data of standard deviation $\sigma_d$, $\mathrm{Var}(x)=\sigma^2+\sigma_d^2$, so $c_{\mathrm{in}}=1/\sqrt{\sigma^2+\sigma_d^2}$. The target is $F^\ast=(y-c_{\mathrm{skip}}x)/c_{\mathrm{out}}$, whose variance is $\big[(1-c_{\mathrm{skip}})^2\sigma_d^2+c_{\mathrm{skip}}^2\sigma^2\big]/c_{\mathrm{out}}^2$. Choosing $c_{\mathrm{skip}}$ to minimise the numerator (so that the network's errors are amplified as little as possible) gives $c_{\mathrm{skip}}=\sigma_d^2/(\sigma^2+\sigma_d^2)$, and unit variance then requires $c_{\mathrm{out}}=\sigma\sigma_d/\sqrt{\sigma^2+\sigma_d^2}$. At low noise the model mostly copies its input and predicts a small, rescaled noise correction; at high noise it predicts the clean data. The same logic explains a 2025 result: Li and He (2025) argue that when a network has limited capacity relative to the data dimension (large-patch Transformers on raw pixels), predicting the clean image, which lies near a low-dimensional manifold, is feasible where predicting the full-dimensional noise or velocity "fails catastrophically" (their phrase), and they report competitive ImageNet results from such "just image Transformers" with patch sizes 16 and 32.
 
@@ -767,9 +767,9 @@ guidance_checks()
 
 Train on $n$ examples $y_1,\dots,y_n$. The denoising objective's minimiser over all functions is the posterior mean under the empirical distribution $\hat p=\frac1n\sum_i\delta_{y_i}$, which is available in closed form:
 
-$$
+```math
 D^\ast(x;\sigma)=\sum_{i=1}^n\mathrm{softmax}_i\Big(-\frac{\Vert x-y_i\Vert^2}{2\sigma^2}\Big)y_i .
-$$
+```
 
 As $\sigma\to0$ the softmax becomes one-hot on the nearest training point, so the probability-flow ODE driven by $D^\ast$ ends exactly on a training example: **a model that minimises its training objective perfectly can only reproduce its training set.** Generalisation therefore requires that the trained network does *not* reach this minimiser, and three lines of work identify why. Kadkhodaie et al. (2023) train two networks on non-overlapping subsets of an image dataset and find that, once each subset is large enough, they learn nearly the same score and generate the same images from the same noise, distinct from both training sets; they describe the networks' inductive bias as shrinkage in a basis adapted to image geometry, with oscillating harmonic structure along contours. Kamb and Ganguli (2024) show that two biases of convolutional denoisers, locality and translation equivariance, prevent optimal score matching, and that "local score machines" built from these biases alone predict the outputs of trained convolutional diffusion models with median $r^2$ of about 0.95 on CIFAR-10, MNIST, FashionMNIST and CelebA, generating new images as mosaics of locally consistent training patches. Bonnaire et al. (2025) find two time scales in training: a time $\tau_{\mathrm{gen}}$ at which samples become good, independent of $n$, and a later time $\tau_{\mathrm{mem}}$ at which memorisation begins, growing linearly with $n$; for large enough $n$ relative to the model, memorisation does not appear even with unlimited training. Memorisation is nevertheless real at scale: Carlini et al. (2023) extracted near-copies of training images, mostly highly duplicated ones, from a deployed text-to-image model, which is why deduplication and the nearest-neighbour tests of Chapter 22 matter.
 
@@ -807,15 +807,15 @@ memorisation_checks()
 
 Few-step methods learn the solution operator of the probability-flow ODE instead of its velocity. With the convention $z_t=(1-t)x+t\epsilon$ ($t=0$ data, $t=1$ noise) and marginal velocity $v(z,t)$, the **flow map** $X_{r,t}$ sends $z_t$ to $z_r$ along the ODE trajectory, and the **average velocity** over $[r,t]$ is
 
-$$
+```math
 u(z_t,r,t)=\frac{1}{t-r}\int_r^tv(z_\tau,\tau)\thinspace d\tau,\qquad X_{r,t}(z_t)=z_t-(t-r)\thinspace u(z_t,r,t).
-$$
+```
 
 Differentiating $(t-r)u=\int_r^tv\thinspace d\tau$ with respect to $t$ along the trajectory gives the **MeanFlow identity** (Geng et al., 2025)
 
-$$
+```math
 u(z_t,r,t)=v(z_t,t)-(t-r)\frac{d}{dt}u(z_t,r,t),\qquad\frac{d}{dt}=v\cdot\nabla_z+\partial_t .
-$$
+```
 
 The right-hand side contains the instantaneous velocity, which conditional flow matching replaces by its unbiased conditional target $\epsilon-x$, and the total derivative of the network's own output, computed by a Jacobian–vector product. Training regresses $u_\theta$ onto the stop-gradient of that right-hand side, with no teacher; sampling in one step is $x=\epsilon-u_\theta(\epsilon,0,1)$. The authors report FID 3.43 with one network evaluation on ImageNet $256\times256$, trained from scratch. Other members of the family characterise the same object differently. Consistency models learn the map to the data end only, $X_{0,t}$, enforced by agreement at neighbouring times; continuous-time consistency models (sCM; Lu and Song, 2024) stabilise this objective and report two-step FID 1.88 on ImageNet $512\times512$. Shortcut models (Frans et al., 2024) condition on the step size and enforce self-consistency, one jump of size $2d$ equalling two jumps of size $d$. Boffi et al. (2024, 2025) give a unified framework in which flow maps are characterised by Eulerian, Lagrangian or semigroup (progressive) conditions, and any distillation scheme becomes a self-distillation method. Inductive moment matching (Zhou et al., 2025) trains few-step samplers with a distribution-level criterion and reports FID 1.99 on ImageNet $256\times256$ with 8 steps.
 
@@ -901,10 +901,25 @@ assert (abar[1:] < abar[:-1]).all()
 torch.testing.assert_close(abar[:1], alphas[:1], rtol=0, atol=0)
 assert 0 < abar[-1] < 1e-7
 
+def forward_noise(clean, indices, noise):
+    shape = (clean.shape[0],) + (1,) * (clean.ndim - 1)
+    retention = abar[indices].reshape(shape)
+    return retention.sqrt() * clean + (1 - retention).sqrt() * noise
+
+
+# Two images share shape, with a different timestep for each image.
+spatial = torch.arange(24, dtype=torch.float32).reshape(2, 1, 3, 4)
+steps = torch.tensor([0, T - 1])
+noise = torch.ones_like(spatial)
+batched = forward_noise(spatial, steps, noise)
+for i, index in enumerate(steps):
+    expected = abar[index].sqrt() * spatial[i] + (1 - abar[index]).sqrt() * noise[i]
+    torch.testing.assert_close(batched[i], expected)
+
 eps_net = Net(); opt = torch.optim.Adam(eps_net.parameters(), 1e-3)
 for step in range(4000):
     x0 = data(512); t = torch.randint(0, T, (512,)); eps = torch.randn_like(x0)
-    xt = abar[t].sqrt()[:, None] * x0 + (1 - abar[t]).sqrt()[:, None] * eps
+    xt = forward_noise(x0, t, eps)
     loss = F.mse_loss(eps_net(xt, t.float() / T), eps)
     opt.zero_grad(); loss.backward(); opt.step()
 print("DDPM training loss:", loss.item())
@@ -986,6 +1001,51 @@ print("learned score:", score_net(xs).squeeze().detach().numpy().round(2))
 print("exact score:  ", exact.squeeze().numpy().round(2))
 ```
 
+### Match the array index to the diffusion step
+
+| Theoretical state | Array index | Cumulative retention |
+| --- | ---: | --- |
+| Clean state $x_0$ | None | 1 |
+| First noised state $x_1$ | 0 | $\alpha_1$ |
+| Noised state $x_t$ | $t-1$ | $\prod_{j=1}^t\alpha_j$ |
+| Start of the reverse sampler, $x_T$ | $T-1$ | $\prod_{j=1}^T\alpha_j$ |
+
+During forward noising the batch can contain a separate index for each image. Gather one scalar per example and insert singleton feature dimensions before multiplying. For images shaped $(B,C,H,W)$ the resulting coefficients have shape $(B,1,1,1)$. In the reverse direction, index zero takes the final step from $x_1$ to the clean endpoint. The lab tests both the spatial broadcast and that the final reverse step leaves the noise generator untouched. [Ho, Jain and Abbeel, Denoising Diffusion Probabilistic Models](https://arxiv.org/abs/2006.11239)
+
+### Compare solvers with the same evaluation budget
+
+Suppose a flow uses the scalar velocity $v(t,x)=2tx$, from time 0 to 1, starting at $x(0)=1$. Since $(d/dt)\log x(t)=2t$, integrating gives $\log x(t)=t^2$, hence $x(1)=e$. Euler uses one velocity evaluation per step. Heun uses two: first take an Euler trial step, then average the starting slope and the slope at the trial endpoint. With a budget of 20 evaluations, compare 20 Euler steps with 10 Heun steps. Both run to time 1 and use the exact same velocity. The test isolates integration error. A learned model would also introduce velocity estimation error.
+
+```python
+from math import e
+
+def integrate_velocity(steps, use_heun):
+    step = 1 / steps
+    x = 1.0
+    evaluations = 0
+
+    def velocity(t, state):
+        nonlocal evaluations
+        evaluations += 1
+        return 2 * t * state
+
+    for j in range(steps):
+        t = j * step
+        first = velocity(t, x)
+        if use_heun:
+            trial = x + step * first
+            second = velocity(t + step, trial)
+            x += step * (first + second) / 2
+        else:
+            x += step * first
+    return x, evaluations
+
+euler_result, euler_evals = integrate_velocity(20, False)
+heun_result, heun_evals = integrate_velocity(10, True)
+assert euler_evals == heun_evals == 20
+assert abs(heun_result - e) < abs(euler_result - e)
+```
+
 ## Interview questions with model answers
 
 **"Why can we sample $x_t$ directly from $x_0$?"** Composing Gaussian steps gives a Gaussian: $x_t=\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\epsilon$, by induction with variances adding.
@@ -1010,7 +1070,7 @@ These questions follow the conventions of Chapter 1's question section. Diffusio
 
 **Q2 (math). "State Tweedie's formula and use it to explain why the optimal denoiser is the posterior mean."** For $x_t=\alpha_tx_0+\sigma_t\epsilon$, Tweedie's formula says $\mathbb{E}[x_0\mid x_t]=(x_t+\sigma_t^2\nabla\log q_t(x_t))/\alpha_t$. It follows from differentiating $q_t(x_t)=\int q(x_t\mid x_0)q(x_0)\thinspace dx_0$ under the integral and using the Gaussian conditional score. The denoising loss $\mathbb{E}\Vert\hat x_0(x_t)-x_0\Vert^2$ is minimized by the conditional mean, so the optimal denoiser is the posterior mean, and Tweedie's formula shows that learning this mean is equivalent to learning the score. Two consequences are worth stating. At high noise, the posterior mean is a blurry average of many possible images, so a one-step prediction of $x_0$ looks blurry even when the model is perfect; sampling recovers sharpness by taking many small steps. And for Gaussian data, $x_0\sim\mathcal{N}(\mu,s^2)$, the posterior mean is linear in $x_t$, which gives a closed-form check that the laboratory performs.
 
-**Q3 (math). "Derive classifier-free guidance and explain why it reduces diversity."** By Bayes' rule, $\nabla\log p(x_t\mid c)=\nabla\log p(x_t)+\nabla\log p(c\mid x_t)$. Classifier guidance scales the classifier term by $w$, sampling from a distribution proportional to $p(x_t)p(c\mid x_t)^w$. Classifier-free guidance obtains the classifier gradient implicitly as $\nabla\log p(c\mid x_t)=\nabla\log p(x_t\mid c)-\nabla\log p(x_t)$, using one network trained with the condition randomly dropped. In terms of noise predictions, $\tilde\epsilon=\epsilon(x_t,\varnothing)+s\thinspace(\epsilon(x_t,c)-\epsilon(x_t,\varnothing))$ with guidance scale $s=1+w$; $s=1$ is the plain conditional model. Raising $p(c\mid x)$ to a power $w>0$ sharpens the distribution towards inputs that the implicit classifier finds most typical of $c$, so samples become more prototypical and less diverse (in the laboratory's one-dimensional example, with classes $\mathcal{N}(\pm1,1)$, the class-$+1$ distribution has mean $1.0$ and standard deviation $1.0$ at $w=1$, while $w=3$ moves the mean to $1.44$ and shrinks the standard deviation to $0.80$), with better FID at moderate scales and worse at high ones, and saturated colours or artefacts at very high scales. The guided score is generally not the score of any diffusion process's marginals, so guided sampling is a heuristic, which explains the need for tuning.
+**Q3 (math). "Derive classifier-free guidance and explain why it reduces diversity."** By Bayes' rule, $\nabla\log p(x_t\mid c)=\nabla\log p(x_t)+\nabla\log p(c\mid x_t)$. Classifier guidance scales the classifier term by $w$, sampling from a distribution proportional to $p(x_t)p(c\mid x_t)^w$. Classifier-free guidance obtains the classifier gradient implicitly as $\nabla\log p(c\mid x_t)=\nabla\log p(x_t\mid c)-\nabla\log p(x_t)$, using one network trained with the condition randomly dropped. In terms of noise predictions, $\tilde\epsilon=\epsilon(x_t,\varnothing)+s\thinspace(\epsilon(x_t,c)-\epsilon(x_t,\varnothing))$ with guidance scale $s=1+w$; $s=1$ is the plain conditional model. Raising $p(c\mid x)$ to a power $w>0$ sharpens the distribution towards inputs that the implicit classifier finds most typical of $c$, so samples become more prototypical and less diverse (in the laboratory's one-dimensional example, with classes $\mathcal{N}(\pm1,1)$, the class-$`+1`$ distribution has mean $1.0$ and standard deviation $1.0$ at $w=1$, while $w=3$ moves the mean to $1.44$ and shrinks the standard deviation to $0.80$), with better FID at moderate scales and worse at high ones, and saturated colours or artefacts at very high scales. The guided score is generally not the score of any diffusion process's marginals, so guided sampling is a heuristic, which explains the need for tuning.
 
 **Q4 (depth). "Why does diffusion sampling need many steps, and how do DDIM, higher-order solvers, and distillation reduce them?"** The reverse process with Gaussian transitions is accurate only for small steps, because the true reverse transition is close to Gaussian only when the noise added per step is small. Equivalently, sampling numerically integrates an ODE or SDE whose trajectories are curved, and coarse steps accumulate discretization error. DDIM uses a deterministic update that corresponds to integrating the probability-flow ODE with a first-order method, allowing 20 to 50 steps instead of 1,000 with the same trained network. Higher-order ODE solvers designed for the diffusion ODE (DPM-Solver, DEIS, Heun's method in EDM) reach good quality in 10 to 20 steps. Progressive distillation trains a student to match two teacher steps in one, halving the steps repeatedly; consistency models train a network to map any point on a trajectory directly to its endpoint, enabling one- or two-step generation. Flow matching with straighter paths (Q7) reduces curvature itself.
 
@@ -1022,7 +1082,7 @@ These questions follow the conventions of Chapter 1's question section. Diffusio
 
 **Q8 (breadth). "Why are large image models latent diffusion models?"** Running diffusion on pixels means every denoising step processes a full-resolution image, for example $512\times512\times3=786{,}432$ values. Latent diffusion (Rombach et al., 2022) first trains an autoencoder that compresses images by a factor of 8 in each spatial dimension into a latent of $64\times64\times4=16{,}384$ values, 48 times fewer, removing imperceptible high-frequency detail that is costly to model; diffusion then runs in the latent space, and the decoder maps the final latent back to pixels. Compute per step falls by roughly the compression factor, which made high-resolution text-to-image generation affordable. The autoencoder's reconstruction quality bounds the final image quality (fine text and small faces are classic failure cases), and more latent channels (16 in newer models) trade compression for fidelity. Video models apply the same idea with spatio-temporal compression.
 
-**Q9 (math). "Write the DDPM training loss and say which weighting the simple loss corresponds to."** The variational bound decomposes into KL terms between Gaussian transitions, each of which reduces to a weighted squared error between the true and predicted noise: $L_{t-1}=\frac{\beta_t^2}{2\sigma_t^2\alpha_t(1-\bar\alpha_t)}\Vert\epsilon-\epsilon_\theta(x_t,t)\Vert^2$ up to constants, in DDPM notation, where $\beta_t$ is the noise added at step $t$, $\sigma_t^2$ the reverse-process variance, $\alpha_t=1-\beta_t$, and $\bar\alpha_t=\prod_{s\le t}\alpha_s$. Ho et al. (2020) dropped the weights and sampled $t$ uniformly, $L_{\text{simple}}=\mathbb{E}_{t,x_0,\epsilon}\Vert\epsilon-\epsilon_\theta(\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\epsilon,t)\Vert^2$, which down-weights the low-noise terms relative to the bound and gave better samples, though worse likelihood. Later work (Kingma et al., 2021; Karras et al., 2022) made the weighting over noise levels, expressed as a function of the signal-to-noise ratio, an explicit design choice: the ELBO corresponds to one weighting, and sample quality is best with weightings that emphasize intermediate noise levels.
+**Q9 (math). "Write the DDPM training loss and say which weighting the simple loss corresponds to."** The variational bound decomposes into KL terms between Gaussian transitions, each of which reduces to a weighted squared error between the true and predicted noise: $L_{t-1}=\frac{\beta_t^2}{2\sigma_t^2\alpha_t(1-\bar\alpha_t)}\Vert\epsilon-\epsilon_\theta(x_t,t)\Vert^2$ up to constants, in DDPM notation, where $\beta_t$ is the noise added at step $t$, $\sigma_t^2$ the reverse-process variance, $\alpha_t=1-\beta_t$, and $\bar\alpha_t=\prod_{s\le t}\alpha_s$. Ho et al. (2020) dropped the weights and sampled $t$ uniformly, $`L_{\text{simple}}=\mathbb{E}_{t,x_0,\epsilon}\Vert\epsilon-\epsilon_\theta(\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\epsilon,t)\Vert^2`$, which down-weights the low-noise terms relative to the bound and gave better samples, though worse likelihood. Later work (Kingma et al., 2021; Karras et al., 2022) made the weighting over noise levels, expressed as a function of the signal-to-noise ratio, an explicit design choice: the ELBO corresponds to one weighting, and sample quality is best with weightings that emphasize intermediate noise levels.
 
 ```python
 # Checks for the interview answers of this section.
@@ -1128,7 +1188,7 @@ print("Q16 one Euler step from five noise samples with data mean 0.45:", np.roun
 
 **Exercise 24.5.** Give the weight in the masked-diffusion bound for the schedule $\alpha_t=\cos(\pi t/2)$ and explain why the value of the bound does not depend on the schedule in continuous time.
 
-*Solution.* $-\alpha_t'/(1-\alpha_t)=\frac{\pi}{2}\sin(\pi t/2)/(1-\cos(\pi t/2))$. Substituting $s=1-\alpha_t$, the masking probability, turns the bound into $\int_0^1\frac1s\thinspace\mathbb{E}_s[\cdots]ds$, the linear-schedule form: in continuous time the schedule only reparameterizes time. It still matters for the variance of the Monte Carlo estimate of the integral and for which masking rates training emphasizes.
+*Solution.* $-\alpha_t'/(1-\alpha_t)=\frac{\pi}{2}\sin(\pi t/2)/(1-\cos(\pi t/2))$. Substituting $s=1-\alpha_t$, the masking probability, turns the bound into $`\int_0^1\frac1s\thinspace\mathbb{E}_s[\cdots]ds`$, the linear-schedule form: in continuous time the schedule only reparameterizes time. It still matters for the variance of the Monte Carlo estimate of the integral and for which masking rates training emphasizes.
 
 **Exercise 24.6.** A masked diffusion language model generates 256 tokens in 32 steps, unmasking 8 per step. Name the error this introduces, and two ways to reduce it without increasing the number of steps.
 

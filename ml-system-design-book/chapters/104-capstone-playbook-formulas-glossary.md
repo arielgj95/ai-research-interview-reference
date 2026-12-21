@@ -159,7 +159,7 @@ assert ceil(2_000 * 200 / safe_scores_per_replica) == 29
 
 **Classification decisions.** Choose the threshold that minimizes expected cost: act if $p\cdot c_{\text{FN}}>(1-p)\cdot c_{\text{FP}}$, that is $p>c_{\text{FP}}/(c_{\text{FP}}+c_{\text{FN}})$. Precision $=\text{TP}/(\text{TP}+\text{FP})$, recall $=\text{TP}/(\text{TP}+\text{FN})$. Prior-shift correction in Chapter 102.
 
-**Ranking.** $\text{DCG@}k=\sum_{i=1}^k (2^{\text{rel}_i}-1)/\log_2(i+1)$, $\text{NDCG}=\text{DCG}/\text{IDCG}$; recall at $k$; mean reciprocal rank $=\frac1{|Q|}\sum_q 1/\text{rank}_q$. For a fixed relevant item, cascade survival is the product of the probabilities at successive stages when each probability is conditional on reaching that stage. A product of marginal stage recalls measured on different inputs does not have that interpretation.
+**Ranking.** $`\text{DCG@}k=\sum_{i=1}^k (2^{\text{rel}_i}-1)/\log_2(i+1)`$, $\text{NDCG}=\text{DCG}/\text{IDCG}$; recall at $k$; mean reciprocal rank $`=\frac1{|Q|}\sum_q 1/\text{rank}_q`$. For a fixed relevant item, cascade survival is the product of the probabilities at successive stages when each probability is conditional on reaching that stage. A product of marginal stage recalls measured on different inputs does not have that interpretation.
 
 **Experiments.** Sample size per arm for a difference in means: $n\approx2(z_{1-\alpha/2}+z_{1-\beta})^2\sigma^2/\delta^2$, about $16\sigma^2/\delta^2$ for $\alpha=0.05$ and 80% power; for a proportion $p$ and an absolute effect $\delta$, $\sigma^2=p(1-p)$. Sample-ratio mismatch test: a chi-squared test on the counts.
 
@@ -167,7 +167,7 @@ assert ceil(2_000 * 200 / safe_scores_per_replica) == 29
 
 The entries above are the arithmetic of a first estimate. The entries below are the results derived in the rewritten system-design chapters; each holds under the stated conditions, and the chapter in parentheses gives the derivation.
 
-**Queues (Chapter 69, ML Chapter 44).** M/M/1 with utilization $\rho=\lambda/\mu<1$: mean wait in queue $W_q=\rho/(\mu-\lambda)$, and the time in system is exponential with rate $\mu-\lambda$, so its $q$-quantile is $-\ln(1-q)/(\mu-\lambda)$. M/G/1 (Pollaczek–Khinchine): $W_q=\lambda\mathbb E[S^2]/(2(1-\rho))$, so variability of service time doubles the wait from deterministic to exponential service. G/G/1 heavy traffic (Kingman): $W_q\approx\frac{c_a^2+c_s^2}2\cdot\frac\rho{1-\rho}\mathbb E[S]$ with $c_a,c_s$ the coefficients of variation of interarrival and service times. M/M/$c$ (Erlang C): the probability of waiting is $C(c,a)=\frac{a^c/(c!(1-\rho))}{\sum_{k<c}a^k/k!+a^c/(c!(1-\rho))}$ with $a=\lambda/\mu$, and $W_q=C/(c\mu-\lambda)$; pooling servers behind one queue beats separate queues at the same utilization.
+**Queues (Chapter 69, ML Chapter 44).** M/M/1 with utilization $\rho=\lambda/\mu<1$: mean wait in queue $W_q=\rho/(\mu-\lambda)$, and the time in system is exponential with rate $\mu-\lambda$, so its $q$-quantile is $-\ln(1-q)/(\mu-\lambda)$. M/G/1 (Pollaczek–Khinchine): $W_q=\lambda\mathbb E[S^2]/(2(1-\rho))$, so variability of service time doubles the wait from deterministic to exponential service. G/G/1 heavy traffic (Kingman): $W_q\approx\frac{c_a^2+c_s^2}2\cdot\frac\rho{1-\rho}\mathbb E[S]$ with $c_a,c_s$ the coefficients of variation of interarrival and service times. M/M/$`c`$ (Erlang C): the probability of waiting is $C(c,a)=\frac{a^c/(c!(1-\rho))}{\sum_{k< c}a^k/k!+a^c/(c!(1-\rho))}$ with $a=\lambda/\mu$, and $W_q=C/(c\mu-\lambda)$; pooling servers behind one queue beats separate queues at the same utilization.
 
 **Tail latency and load balancing (Chapter 69).** A request that waits for $n$ independent backends is slow with probability $1-(1-p)^n$; shared slowness (a common GC pause, a hot shard) correlates the backends and changes this. Hedging a request after the $q$-quantile of its latency cuts the tail roughly to the probability that both attempts are slow, at an extra load of about $1-q$. Routing each request to the less loaded of $d\ge2$ randomly sampled servers reduces the maximum load from about $\ln n/\ln\ln n$ to $\ln\ln n/\ln d+O(1)$ (the power of two choices).
 
@@ -471,11 +471,11 @@ The first-edition handbook's chapter "Final Completeness Audit and Interview Pla
 
 **Do one capacity calculation immediately.** This signals systems competence. Examples: Recommendation candidate operations:
 
-$$
+```math
 500K~\mathrm{req}/s\times4000 = 2B~\mathrm{candidate}~\mathrm{ops}/s
-$$
+```
 
-100B parameter BF16 weights: $100B\times2~\mathrm{bytes} = 200\mathrm{GB}$. Embedding table: $3B\times128\times2 = 768\mathrm{GB}$. KV cache: $M_{\mathrm{KV}} \approx 2L S n_{\mathrm{kv}} d_h b$. Training compute $\mathrm{FLOPs} \approx 6\mathrm{PT}$. Do not drown the interview in arithmetic. One or two calculations anchor the design.
+100B parameter BF16 weights: $`100B\times2~\mathrm{bytes} = 200\mathrm{GB}`$. Embedding table: $3B\times128\times2 = 768\mathrm{GB}$. KV cache: $M_{\mathrm{KV}} \approx 2L S n_{\mathrm{kv}} d_h b$. Training compute $\mathrm{FLOPs} \approx 6\mathrm{PT}$. Do not drown the interview in arithmetic. One or two calculations anchor the design.
 
 **State one key trade-off early.** Example: “I’ll favor recall in candidate generation and spend expensive modeling capacity only after reducing the candidate set.” Or: “I’ll place rapidly changing information in state rather than weights, because it gives faster adaptation with lower blast radius.” Or: “I’ll keep authorization outside the model so safety does not depend on probabilistic behavior.” A clear architectural thesis makes the rest coherent.
 

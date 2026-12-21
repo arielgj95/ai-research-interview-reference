@@ -26,9 +26,9 @@ A threat model names the assets, the adversaries, and the ways the adversaries c
 
 SISA training (Bourtoule et al., 2019) makes exact unlearning cheaper by construction: the data are split into $S$ disjoint shards, a separate model is trained on each and the models are aggregated at inference; within a shard, data are added in $R$ slices with a checkpoint saved after each, so that removing a record requires retraining only its shard and only from the checkpoint before the record's slice. If each slice costs the same to train (an approximation: in SISA later slices train on the accumulated data), a uniformly random deletion lands in slice $j$ with probability $1/R$ and forces $R-j+1$ slices of one shard to be retrained, so the expected cost of one deletion, as a fraction of training everything, is
 
-$$
+```math
 \frac1S\cdot\frac{R+1}{2R}.
-$$
+```
 
 Deletions arrive continuously and are processed in batches. A batch of $k$ deletions touches shard $s$ with $M_s\sim\mathrm{Binomial}(k,1/S)$ deletions, and the shard is retrained from its earliest affected slice, whose expected number of retrained slices is $\sum_{j=1}^R\big(1-(1-j/R)^{M_s}\big)$; summing over shards gives the batch cost. Batching amortizes cost because a shard retrained once removes all its pending deletions, at the price of the time each deletion waits, half the batch interval on average, which must stay within the legal deadline for erasure. Two costs are outside the formula: sharding lowers accuracy, because each constituent model sees $1/S$ of the data, and the aggregation must be accounted for in serving; and the scheme does not help with models already distilled or fine-tuned from the sharded ones, whose lineage must be tracked as well. Approximate unlearning methods that edit weights avoid retraining but do not provide the exactness guarantee, and their evaluation (for example by membership-inference tests on the removed data) can show residual influence but cannot certify its absence.
 
@@ -103,9 +103,9 @@ The example checks ordered replay of source records and the visible state. Asses
 
 Differential privacy is defined for neighbouring datasets, and the neighbouring relation is a design choice: datasets that differ in one record (event-level privacy) or in all the records of one person (user-level privacy). A user who contributes hundreds of events is protected only weakly by an event-level guarantee. User-level privacy requires **contribution bounding**: each user's contribution is capped at $C$ (events per user, or the norm of their summed gradient in DP-SGD with user-level sampling), so that adding or removing a user changes a count by at most $C$, and the Laplace mechanism adds noise of scale $C/\varepsilon$. The cap trades two errors: capping removes the excess of heavy users (a bias, negative for counts), and a larger cap needs more noise. The total error of a count,
 
-$$
+```math
 \mathrm{RMSE}(C)=\sqrt{\Big(\sum_u\big(\min(x_u,C)-x_u\big)\Big)^2+2C^2/\varepsilon^2},
-$$
+```
 
 has an interior minimum that moves to larger caps as $\varepsilon$ grows. The cap must be chosen from public knowledge or with a private estimate (a differentially private quantile of contributions), since choosing it from the data being released leaks information. Repeated releases compose: thirty daily releases at $\varepsilon=0.1$ each give user-level $\varepsilon=3$ under basic composition, and less under the tighter accounting of ML Chapter 57, which is why a system needs a privacy budget per user per period, tracked like any other quota, rather than a per-query setting.
 
@@ -217,13 +217,13 @@ The classifier misses 1,016 of 4,050 violations (recall 0.749). A uniform audit 
 
 ## Attackers who retry
 
-A safety evaluation that measures the success of one attempt underestimates an attacker who can try again (ML Chapter 37 derives the power law of best-of-$N$ jailbreaking). The system's counter is detection with consequences: if each attempt succeeds with probability $s$ and, failing that, is detected and the account banned with probability $d$, the probability of success before a ban is
+A safety evaluation that measures the success of one attempt underestimates an attacker who can try again (ML Chapter 37 derives the power law of best-of-$`N`$ jailbreaking). The system's counter is detection with consequences: if each attempt succeeds with probability $s$ and, failing that, is detected and the account banned with probability $d$, the probability of success before a ban is
 
-$$
+```math
 P=\frac{s}{s+(1-s)d},
-$$
+```
 
-by summing the geometric series over attempts. Detection that is far from perfect still changes the game: with $s=0.002$, detecting 1% of attempts limits an account to a success probability of 0.17, and detecting 5% to 0.04. The attacker's remaining lever is new accounts, so the cost of an account (verification, payment, rate limits on creation) multiplies the effect of detection, and correlated signals across accounts (shared infrastructure, prompt similarity) matter as much as per-request classifiers. When $s$ itself grows with the number of variations tried, as the best-of-$N$ law says, per-attempt detection must be measured on the attacker's variations, not on the benign distribution.
+by summing the geometric series over attempts. Detection that is far from perfect still changes the game: with $s=0.002$, detecting 1% of attempts limits an account to a success probability of 0.17, and detecting 5% to 0.04. The attacker's remaining lever is new accounts, so the cost of an account (verification, payment, rate limits on creation) multiplies the effect of detection, and correlated signals across accounts (shared infrastructure, prompt similarity) matter as much as per-request classifiers. When $s$ itself grows with the number of variations tried, as the best-of-$`N`$ law says, per-attempt detection must be measured on the attacker's variations, not on the benign distribution.
 
 ```python
 # Lab 97.D: an attacker who retries against a system that detects attempts and bans the account.
@@ -253,7 +253,7 @@ Governance turns these concerns into process. **Documentation**: model cards (in
 
 ## Research state, 2023–2026
 
-The research record is read at the level of abstracts. On unlearning, SISA (Bourtoule et al., 2019) remains the reference for exact deletion, and approximate methods are evaluated by membership-inference tests. On data security, the poisoning results of Carlini et al. (2023) and Souly et al. (2025) and the memorization study of Carlini et al. (2022) set the threat model for web-scale training. On safeguards, constitutional classifiers trained on synthetic data generated from written policies, and their 2026 production refinement (Cunningham et al., 2026), report robustness to universal jailbreaks at modest over-refusal cost; best-of-$N$ jailbreaking (Hughes et al., 2024) quantified the attacker's advantage from repetition. On governance, the EU AI Act entered into force in August 2024, with obligations for providers of general-purpose models applying from August 2025 and most high-risk obligations scheduled later, and frontier developers publish safety frameworks that tie capability thresholds to required safeguards (Chapter 95); dates and obligations should be checked against current texts, since implementation was still being adjusted in 2025–2026. Open problems include verifying unlearning, measuring the miss rate of safeguards against adaptive attackers, and auditing privacy guarantees of deployed systems end to end.
+The research record is read at the level of abstracts. On unlearning, SISA (Bourtoule et al., 2019) remains the reference for exact deletion, and approximate methods are evaluated by membership-inference tests. On data security, the poisoning results of Carlini et al. (2023) and Souly et al. (2025) and the memorization study of Carlini et al. (2022) set the threat model for web-scale training. On safeguards, constitutional classifiers trained on synthetic data generated from written policies, and their 2026 production refinement (Cunningham et al., 2026), report robustness to universal jailbreaks at modest over-refusal cost; best-of-$`N`$ jailbreaking (Hughes et al., 2024) quantified the attacker's advantage from repetition. On governance, the EU AI Act entered into force in August 2024, with obligations for providers of general-purpose models applying from August 2025 and most high-risk obligations scheduled later, and frontier developers publish safety frameworks that tie capability thresholds to required safeguards (Chapter 95); dates and obligations should be checked against current texts, since implementation was still being adjusted in 2025–2026. Open problems include verifying unlearning, measuring the miss rate of safeguards against adaptive attackers, and auditing privacy guarantees of deployed systems end to end.
 
 ## Worked design: a safeguards platform for a model API
 
@@ -401,7 +401,7 @@ The first-edition handbook's chapter "Privacy, Security, Safety, and Governance"
 
 **Secrets never belong in prompts.** Do not insert: API keys, database passwords, private tokens into model context. The model may reproduce them. Secrets belong in trusted tool/runtime layers. The model chooses: call(tool,args), and the tool service attaches credentials independently.
 
-**Envelope encryption.** Common structure: Data encrypted using: DEK data-encryption key. DEK encrypted by KEK managed by a key-management service. Then $C = \mathrm{Enc}_{\mathrm{DEK}}(\mathrm{Data})$ and $E_{\mathrm{DEK}} = \mathrm{Enc}_{\mathrm{KEK}}(\mathrm{DEK})$. This allows centralized key rotation and access control without re-encrypting all data immediately.
+**Envelope encryption.** Common structure: Data encrypted using: DEK data-encryption key. DEK encrypted by KEK managed by a key-management service. Then $`C = \mathrm{Enc}_{\mathrm{DEK}}(\mathrm{Data})`$ and $`E_{\mathrm{DEK}} = \mathrm{Enc}_{\mathrm{KEK}}(\mathrm{DEK})`$. This allows centralized key rotation and access control without re-encrypting all data immediately.
 
 **Zero-trust principle.** Being “inside the network” is not sufficient authorization. Every call should carry an authenticated identity and be independently authorized. The broad principle is:
 
@@ -417,9 +417,9 @@ The first-edition handbook's chapter "Privacy, Security, Safety, and Governance"
 
 **Model deletion is fundamentally harder.** Once a model has trained on a record, that information may be distributed across parameters. You cannot generally say:
 
-$$
+```math
 \mathrm{delete}~\mathrm{row} \rightarrow \mathrm{delete}~\mathrm{exact}~\mathrm{influence}~\mathrm{from}~\mathrm{weights}
-$$
+```
 
 Retraining from a clean dataset is the most robust solution when strict removal is necessary.
 
@@ -567,9 +567,9 @@ Training cluster does not fetch arbitrary web pages itself. This sharply reduces
 
 **Bank example: LLM asks transfer tool for wrong account.** Tool gateway checks:
 
-$$
+```math
 \mathrm{FromAccount}\in \mathrm{AuthorizedAccounts}(\mathrm{user})
-$$
+```
 
 If false: reject. Model error becomes harmless failed action rather than financial incident. This illustrates proper trust placement.
 
@@ -579,9 +579,9 @@ If false: reject. Model error becomes harmless failed action rather than financi
 
 **Separation between production and training logs.** Production log store may contain sensitive data. Training pipeline should not automatically ingest it. Create explicit reviewed export pipeline:
 
-$$
+```math
 \mathrm{ProdLogs} \rightarrow \mathrm{Minimize}/\mathrm{Redact} \rightarrow \mathrm{Approve} \rightarrow \mathrm{TrainingDataset}
-$$
+```
 
 This enforces purpose limitation.
 
@@ -625,33 +625,33 @@ This enforces purpose limitation.
 
 **Core privacy equation.** Differential privacy:
 
-$$
+```math
 P[M(D)\in S] \le e^\epsilon P[M(D')\in S] + \delta
-$$
+```
 
 for neighboring datasets D,D'. You should understand the guarantee conceptually even if the production system does not use DP.
 
 **Core authorization equation.** The model should only receive:
 
-$$
+```math
 \mathrm{Context}(u) = \lbrace d\in D: \mathrm{Authorized}(u,d)=\mathrm{true}\rbrace .
-$$
+```
 
 Authorization should be computed deterministically. This is the conceptual heart of secure RAG.
 
 **Core tool equation.** Model proposes: $a = \pi_\theta(s)$. Infrastructure executes only:
 
-$$
+```math
 a' = \begin{cases} a & \mathrm{Policy}(\mathrm{user},a,\mathrm{state})=\mathrm{ALLOW}\\ \varnothing & \mathrm{otherwise}. \end{cases}
-$$
+```
 
 This captures secure agent architecture.
 
 **Core data-lineage relation.** A model version should have explicit dependency chain:
 
-$$
+```math
 M_v \leftarrow C_v \leftarrow \mathrm{TrainingRun}_v \leftarrow \mathrm{DatasetManifest}_v \leftarrow \mathrm{Sources}.
-$$
+```
 
 This supports: reproducibility, deletion, poisoning response, governance.
 

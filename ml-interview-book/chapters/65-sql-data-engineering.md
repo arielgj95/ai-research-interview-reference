@@ -56,6 +56,42 @@ SQLite reproduces the Kleene tables (for example, TRUE `AND` UNKNOWN is UNKNOWN 
 
 A left table contains customer 7. A right table has a row for customer 7 with an unknown purchase amount. Join on matching customer ID and amount greater than zero. The amount comparison evaluates to UNKNOWN, so the two rows do not match. A left outer join still returns customer 7 with null values for the right-side columns. Now join on customer ID and move the amount comparison to WHERE. The join finds the row, but WHERE removes it because the comparison does not evaluate to TRUE. Customer 7 disappears from the result. Place the predicate in ON if the requirement is to retain customers without a qualifying purchase.
 
+### Filter retrieval candidates without multiplying rows
+
+A retrieval system starts with one row per item. It should mark an item eligible if at least one of its metadata rows says it is public. Item 1 has two public tags. Item 2 has one tag with unknown visibility. Item 3 has no tags. A join to public tags produces two copies of item 1, which could give it two slots in a top-$`k`$ query. The predicate `EXISTS` asks whether any qualifying row exists for the item and therefore never adds copies.
+
+If all candidates must be retained for diagnostics, compute that predicate as a column. Item 1 gets true. Items 2 and 3 get false because neither has a row for which the visibility predicate is true. Add a separate metadata-status column if a product needs to distinguish unknown visibility from absent metadata. Applying `NOT EXISTS` with ordinary equality to a nullable left-hand key retains that row because equality never finds a match for the null key. If unknown item keys are ineligible, require a non-null left key explicitly. [PostgreSQL subquery expressions](https://www.postgresql.org/docs/18/functions-subquery.html).
+
+```python
+import sqlite3
+
+with sqlite3.connect(":memory:") as metadata_db:
+    metadata_db.executescript("""
+        CREATE TABLE candidate(id INTEGER);
+        CREATE TABLE tag(item_id INTEGER, visibility TEXT);
+        INSERT INTO candidate VALUES (1), (2), (3), (NULL);
+        INSERT INTO tag VALUES (1, 'public'), (1, 'public'), (2, NULL), (NULL, 'public');
+    """)
+    direct_join = metadata_db.execute("""
+        SELECT c.id FROM candidate AS c JOIN tag AS t
+          ON t.item_id = c.id AND t.visibility = 'public'
+    """).fetchall()
+    eligibility = metadata_db.execute("""
+        SELECT c.id, EXISTS (
+            SELECT 1 FROM tag AS t WHERE t.item_id = c.id AND t.visibility = 'public'
+        ) FROM candidate AS c ORDER BY c.id
+    """).fetchall()
+    anti_join = metadata_db.execute("""
+        SELECT c.id FROM candidate AS c WHERE c.id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM tag AS t WHERE t.item_id = c.id AND t.visibility = 'public'
+        ) ORDER BY c.id
+    """).fetchall()
+metadata_db.close()
+assert direct_join == [(1,), (1,)]
+assert eligibility == [(None, 0), (1, 1), (2, 0), (3, 0)]
+assert anti_join == [(2,), (3,)]
+```
+
 ## Aggregation, windows and cohort denominators
 
 `GROUP BY` reduces rows; a window function annotates them. To select the most recent event per user, compute `ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY event_day DESC, event_id DESC)` inside a common table expression and filter `rn = 1` outside it. The second ordering key resolves ties deterministically; it does not establish causal ordering unless the source contract says it does. `RANK` preserves ties and can therefore return more than one row at rank one.
@@ -81,7 +117,7 @@ The use of `ingested_day` makes this an as-observed snapshot. A later restatemen
 
 ## Standard query patterns and their invariants
 
-Interview queries recur in a few shapes, and each has an invariant that makes it correct. **Top-$k$ per group**: number the rows within each group in the desired order with `ROW_NUMBER()` and filter the number; the invariant is a total order within the group, so add a tie-breaking key, or use `RANK()` deliberately if ties should all be returned. **Sessionization**: a session boundary is an event whose gap from the previous event of the same user exceeds a threshold; mark boundaries with `LAG`, then a running `SUM` of the boundary flags numbers the sessions. The invariant is that a running sum of indicators is constant exactly within a session. **Gaps and islands**: for consecutive integer days, `day - ROW_NUMBER()` within a user is constant exactly on a run of consecutive days, because both increase by one per row inside a run and the difference jumps at every gap; grouping by that difference gives the islands. **Medians and percentiles** without a built-in function: number the rows and count them per group, and average the row or rows at positions $\lfloor(n+1)/2\rfloor$ and $\lfloor(n+2)/2\rfloor$. **Funnels and retention**: start from the cohort (the denominator), left join each step with its time constraint, and aggregate to one row per user before counting, as in the retention example above. Each pattern should be tested against a direct computation on a small table, which is what the laboratory does.
+Interview queries recur in a few shapes, and each has an invariant that makes it correct. **Top-$`k`$ per group**: number the rows within each group in the desired order with `ROW_NUMBER()` and filter the number; the invariant is a total order within the group, so add a tie-breaking key, or use `RANK()` deliberately if ties should all be returned. **Sessionization**: a session boundary is an event whose gap from the previous event of the same user exceeds a threshold; mark boundaries with `LAG`, then a running `SUM` of the boundary flags numbers the sessions. The invariant is that a running sum of indicators is constant exactly within a session. **Gaps and islands**: for consecutive integer days, `day - ROW_NUMBER()` within a user is constant exactly on a run of consecutive days, because both increase by one per row inside a run and the difference jumps at every gap; grouping by that difference gives the islands. **Medians and percentiles** without a built-in function: number the rows and count them per group, and average the row or rows at positions $\lfloor(n+1)/2\rfloor$ and $\lfloor(n+2)/2\rfloor$. **Funnels and retention**: start from the cohort (the denominator), left join each step with its time constraint, and aggregate to one row per user before counting, as in the retention example above. Each pattern should be tested against a direct computation on a small table, which is what the laboratory does.
 
 ```python
 # Laboratory: standard query patterns, each checked against a direct Python computation.

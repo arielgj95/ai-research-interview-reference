@@ -14,11 +14,11 @@ Service-level indicators and objectives (Chapter 69) apply to all layers. Beyond
 
 Burn-rate rules are derived from one identity. Let the SLO allow a fraction $\epsilon$ of bad events over a window of $T$ hours (for 99.9% over 30 days, $\epsilon=0.001$ and $T=720$). The **burn rate** of a period is its bad-event fraction divided by $\epsilon$; burning at rate $b$ for $w$ hours consumes the fraction
 
-$$
+```math
 \frac{b\thinspace w}{T}
-$$
+```
 
-of the whole budget **if traffic is constant**. For a request-count SLO with variable traffic, let $N_w$ be requests in this period and $N_T$ requests in the full budget window. Then the fraction spent is $bN_w/N_T$. For example, an hour containing one tenth of the month’s requests consumes twice the budget at burn rate 20, even if an hour at average monthly traffic would consume only $20/720\approx2.8\%$. To forecast depletion when the full window has yet to elapse, state the traffic forecast as well as the current error rate. [Google SRE Workbook, Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/). A rule is designed by choosing what fraction of the budget should trigger a page and over what window: "page when 2% of the monthly budget has been spent in one hour" gives $b=0.02\times720/1=14.4$, and "page when 5% has been spent in six hours" gives $b=0.05\times720/6=6$. Three properties of such rules follow from the same arithmetic. **Detection time**: a sustained incident with burn rate $b$ starting from a full clean window at constant traffic crosses a threshold $b^\ast$ averaged over $w$ after about $w\thinspace b^\ast/b$, so severe incidents are detected fast and moderate ones slowly, in proportion to how fast they spend the budget. **Missed incidents**: an incident whose burn rate is below every threshold is never paged on, however long it lasts, which is why a slow-burn rule over a long window (or a ticket on a burn rate above 1 over days) accompanies the fast rule. **Reset time**: a single long window keeps firing after the incident is over, until the bad period leaves the window; requiring the rule to hold over a short window as well (5 minutes for the one-hour rule, 30 minutes for the six-hour rule) makes the alert stop soon after the problem does. Static error-rate thresholds have none of these guarantees: they page on brief blips that cost little budget and ignore slow regressions that cost a lot.
+of the whole budget **if traffic is constant**. For a request-count SLO with variable traffic, let $N_w$ be requests in this period and $N_T$ requests in the full budget window. Then the fraction spent is $bN_w/N_T$. For example, an hour containing one tenth of the month’s requests consumes twice the budget at burn rate 20, even if an hour at average monthly traffic would consume only $`20/720\approx2.8\%`$. To forecast depletion when the full window has yet to elapse, state the traffic forecast as well as the current error rate. [Google SRE Workbook, Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/). A rule is designed by choosing what fraction of the budget should trigger a page and over what window: "page when 2% of the monthly budget has been spent in one hour" gives $b=0.02\times720/1=14.4$, and "page when 5% has been spent in six hours" gives $b=0.05\times720/6=6$. Three properties of such rules follow from the same arithmetic. **Detection time**: a sustained incident with burn rate $b$ starting from a full clean window at constant traffic crosses a threshold $b^\ast$ averaged over $w$ after about $w\thinspace b^\ast/b$, so severe incidents are detected fast and moderate ones slowly, in proportion to how fast they spend the budget. **Missed incidents**: an incident whose burn rate is below every threshold is never paged on, however long it lasts, which is why a slow-burn rule over a long window (or a ticket on a burn rate above 1 over days) accompanies the fast rule. **Reset time**: a single long window keeps firing after the incident is over, until the bad period leaves the window; requiring the rule to hold over a short window as well (5 minutes for the one-hour rule, 30 minutes for the six-hour rule) makes the alert stop soon after the problem does. Static error-rate thresholds have none of these guarantees: they page on brief blips that cost little budget and ignore slow regressions that cost a lot.
 
 The laboratory simulates a service with 10,000 requests per minute, a baseline error rate of 0.02% and an error budget of 432,000 failed requests per 30 days. None of the three rules pages in 30 quiet days. A static rule (error rate above 1% over 5 minutes) pages on a three-minute 3% blip that costs 0.2% of the budget, detects 10% and 2% error rates within 1 and 3 minutes, but misses a 0.8% error rate for ten hours while it spends 11.1% of the budget. A single one-hour burn-rate rule ignores the blip, detects 10% errors after 9 minutes and 2% after 44 minutes (2.1% and 2.0% of the budget, as designed), also misses the 0.8% incident, and keeps firing for 51 minutes after a 30-minute outage ends. The multiwindow pair of rules behaves like the single rule on severe incidents, detects the 0.8% incident after 266 minutes at 5.0% of the budget (the slow rule's design point), and stops firing 28 minutes after the outage, when the slow rule's 30-minute window clears.
 
@@ -64,7 +64,7 @@ for name, rule in rules.items():
 
 ### Practice when both average and p99 hide a slow tail
 
-Exactly 99% of requests finish in 50 ms and the remaining 1% in 5 seconds. The mean is $0.99(50)+0.01(5000)=99.5$ ms. It may look acceptable for a service that promises most answers within 100 ms. With the population definition $q_{0.99}=\inf\{t:P(T\le t)\ge0.99\}$, even the p99 is only 50 ms. The slow group is visible in the rate above a threshold, such as $P(T>1000~\mathrm{ms})=0.01$, or by looking beyond p99. Sample percentile interpolation can give a different number near a boundary, so state the estimator when comparing dashboards.
+Exactly 99% of requests finish in 50 ms and the remaining 1% in 5 seconds. The mean is $0.99(50)+0.01(5000)=99.5$ ms. It may look acceptable for a service that promises most answers within 100 ms. With the population definition $q_{0.99}=\inf\lbrace t:P(T\le t)\ge0.99\rbrace$, even the p99 is only 50 ms. The slow group is visible in the rate above a threshold, such as $`P(T>1000~\mathrm{ms})=0.01`$, or by looking beyond p99. Sample percentile interpolation can give a different number near a boundary, so state the estimator when comparing dashboards.
 
 For availability, a time-based target of 99.9% over 30 days allows $30\cdot24\cdot60\cdot0.001=43.2$ minutes of unavailability. If your objective counts failed requests instead, a failure minute during peak traffic can use much more budget than the same minute overnight. The denominator for that objective is all eligible requests in the window, not the number of minutes.
 
@@ -126,9 +126,9 @@ Language-model products have the hardest monitoring problem: almost no interacti
 
 **Correcting a judge's rate.** An automated judge is a classifier with errors, and a rate it reports is biased unless its errors are corrected. If the judge flags a truly bad answer with probability $s$ (sensitivity) and a good answer with probability $1-c$ (one minus specificity), the flag rate is $a=s\pi+(1-c)(1-\pi)$ for a true bad-answer rate $\pi$, and the Rogan–Gladen estimator $\hat\pi=(\hat a+\hat c-1)/(\hat s+\hat c-1)$ removes the bias (Chapter 72). Its uncertainty has two sources, the production sample that estimates $a$ and the human-labelled gold set that estimates $s$ and $c$, and the delta method combines them:
 
-$$
+```math
 \mathrm{Var}(\hat\pi)\approx\frac{1}{(s+c-1)^2}\left[\frac{a(1-a)}{n}+\pi^2\frac{s(1-s)}{n_+}+(1-\pi)^2\frac{c(1-c)}{n_-}\right],
-$$
+```
 
 with $n$ production items judged and $n_+$, $n_-$ gold items that are truly bad and truly good. At a low base rate the false-positive term dominates the raw rate, so a judge with 95% specificity can double a 5% rate, and the gold set, not the production sample, often limits precision; the formula tells how to split the labelling budget between them. The gold set must also be refreshed when the judge or the production distribution changes, because $s$ and $c$ are properties of the pair. The laboratory uses a true rate of 6%, a judge with sensitivity 0.85 and specificity 0.95, a gold set of 400 items (half bad) and 3,000 judged production answers. Over 2,000 repetitions, the raw flag rate averages 0.0981, the corrected estimate 0.0599, and the 95% interval, with an average half-width of 0.0380, covers the true rate in 94.1% of repetitions.
 
@@ -158,13 +158,13 @@ Detecting a regression in a noisy, seasonal metric is a statistical problem. **S
 
 ### The statistics of change detection
 
-**CUSUM and its run lengths.** CUSUM is the log-likelihood-ratio test of Chapter 76 run continuously and restarted at zero whenever the evidence turns against a change. For standardized residuals that are $\mathcal N(0,1)$ before a change and $\mathcal N(\delta,1)$ after it, the log-likelihood ratio of one observation is $\delta(z_t-\delta/2)$, so the recursion with allowance $k=\delta/2$ accumulates exactly that evidence (scaled by $\delta$), and the threshold $h$ trades false alarms against delay. The two operating characteristics are **average run lengths**: $\mathrm{ARL}_0$, the mean time between false alarms when nothing changes, and $\mathrm{ARL}_1$, the mean delay to detect a change of size $\delta$. Lorden (1971) and Moustakides (1986) proved that CUSUM minimizes the worst-case detection delay among all procedures with the same false-alarm rate, which is why it is the default for a shift of known size. Siegmund's approximation gives both run lengths for Gaussian data:
+**CUSUM and its run lengths.** CUSUM is the log-likelihood-ratio test of Chapter 76 run continuously and restarted at zero whenever the evidence turns against a change. For standardized residuals that are $\mathcal N(0,1)$ before a change and $\mathcal N(\delta,1)$ after it, the log-likelihood ratio of one observation is $\delta(z_t-\delta/2)$, so the recursion with allowance $k=\delta/2$ accumulates exactly that evidence (scaled by $\delta$), and the threshold $h$ trades false alarms against delay. The two operating characteristics are **average run lengths**: $`\mathrm{ARL}_0`$, the mean time between false alarms when nothing changes, and $`\mathrm{ARL}_1`$, the mean delay to detect a change of size $\delta$. Lorden (1971) and Moustakides (1986) proved that CUSUM minimizes the worst-case detection delay among all procedures with the same false-alarm rate, which is why it is the default for a shift of known size. Siegmund's approximation gives both run lengths for Gaussian data:
 
-$$
+```math
 \mathrm{ARL}(\mu)\approx\frac{e^{-2\Delta b}+2\Delta b-1}{2\Delta^2},\qquad\Delta=\mu-k,\quad b=h+1.166,
-$$
+```
 
-with $\mu=0$ for $\mathrm{ARL}_0$ and $\mu=\delta$ for $\mathrm{ARL}_1$. $\mathrm{ARL}_0$ grows exponentially in $h$ while $\mathrm{ARL}_1$ grows only linearly, so a modest increase of the threshold buys many fewer false alarms at a small cost in delay. Applied to hourly data, an $\mathrm{ARL}_0$ of about 340 hours means a false alarm every two weeks per monitored series, which is the number to multiply by the number of series. The laboratory checks the approximation with $k=0.5$: for $h=3$, 4 and 5 the simulated $\mathrm{ARL}_0$ is 121, 337 and 916 (approximation 119, 338 and 938) and the delay after a one-standard-deviation shift is 6.48, 8.40 and 10.46 observations (6.36, 8.34 and 10.34).
+with $\mu=0$ for $`\mathrm{ARL}_0`$ and $\mu=\delta$ for $`\mathrm{ARL}_1`$. $`\mathrm{ARL}_0`$ grows exponentially in $h$ while $`\mathrm{ARL}_1`$ grows only linearly, so a modest increase of the threshold buys many fewer false alarms at a small cost in delay. Applied to hourly data, an $`\mathrm{ARL}_0`$ of about 340 hours means a false alarm every two weeks per monitored series, which is the number to multiply by the number of series. The laboratory checks the approximation with $k=0.5$: for $h=3$, 4 and 5 the simulated $`\mathrm{ARL}_0`$ is 121, 337 and 916 (approximation 119, 338 and 938) and the delay after a one-standard-deviation shift is 6.48, 8.40 and 10.46 observations (6.36, 8.34 and 10.34).
 
 ```python
 # CUSUM on standardized residuals z_t ~ N(mu, 1): S_t = max(0, S_{t-1} + z_t - k), alarm when S_t > h.
@@ -222,7 +222,7 @@ Aggregate metrics hide localized failures. A model can improve on average while 
 
 Yesterday, 80% of 10,000 requests came from desktop and 20% from mobile. Today the shares are reversed. Desktop meets the response deadline on 99% of requests on both days, and mobile meets it on 95% on both days. Did the service get slower?
 
-On the first day there are $8{,}000(0.99)+2{,}000(0.95)=9{,}820$ successes. On the second there are $2{,}000(0.99)+8{,}000(0.95)=9{,}580$. The total drops from 98.2% to 95.8%, even though both cohort rates stayed the same. The user-facing drop is real. To check for deterioration within the cohorts, recompute today's rates with yesterday's traffic weights. This gives $0.8(0.99)+0.2(0.95)=98.2\%$, which matches yesterday's number.
+On the first day there are $8{,}000(0.99)+2{,}000(0.95)=9{,}820$ successes. On the second there are $2{,}000(0.99)+8{,}000(0.95)=9{,}580$. The total drops from 98.2% to 95.8%, even though both cohort rates stayed the same. The user-facing drop is real. To check for deterioration within the cohorts, recompute today's rates with yesterday's traffic weights. This gives $`0.8(0.99)+0.2(0.95)=98.2\%`$, which matches yesterday's number.
 
 Check both views. The observed traffic mix is the one users experienced and should count toward the service objective. The fixed mix helps diagnose the change. It can miss a regression inside a cohort if the cohort is too broad. In this example, inspect what changed mobile traffic, check whether a client release changed request timing or its reporting, and look at queue and network time within the mobile cohort.
 
@@ -240,7 +240,7 @@ assert deadline_success(today_mix) == Fraction("0.958")
 
 ## Defences against silent failures
 
-Silent failures are worse than crashes, so systems include active probes that do not wait for users to notice. **Model canary datasets** are fixed sets of inputs with known expected outputs (or known outputs of the previous model) that are scored by the production system every hour; a change in their predictions without a model release indicates a change in preprocessing, features or runtime. **Synthetic and end-to-end canaries** send artificial requests through the full path, including feature fetch and post-processing, and check the results. **Canary features** inject known values into a pipeline and verify that they arrive unchanged at serving. **Shadow predictions** from the previous model on live traffic, compared with the current model's, show which requests changed; **ranking-overlap** metrics (the Jaccard similarity of top-$K$ sets, rank correlation of shared items) between consecutive days or versions flag sudden reorderings. **Prediction-diff tooling**, which lists the inputs whose predictions changed most between versions along with their features, makes changes inspectable; feature attributions of those differences are suggestive but not proof of cause.
+Silent failures are worse than crashes, so systems include active probes that do not wait for users to notice. **Model canary datasets** are fixed sets of inputs with known expected outputs (or known outputs of the previous model) that are scored by the production system every hour; a change in their predictions without a model release indicates a change in preprocessing, features or runtime. **Synthetic and end-to-end canaries** send artificial requests through the full path, including feature fetch and post-processing, and check the results. **Canary features** inject known values into a pipeline and verify that they arrive unchanged at serving. **Shadow predictions** from the previous model on live traffic, compared with the current model's, show which requests changed; **ranking-overlap** metrics (the Jaccard similarity of top-$`K`$ sets, rank correlation of shared items) between consecutive days or versions flag sudden reorderings. **Prediction-diff tooling**, which lists the inputs whose predictions changed most between versions along with their features, makes changes inspectable; feature attributions of those differences are suggestive but not proof of cause.
 
 **Lineage and provenance** (Chapter 72) make it possible to answer "what changed?" quickly: which data snapshot, code version and configuration produced the serving model, which upstream sources feed each feature, and which models consume a given source.
 
@@ -284,9 +284,9 @@ Automatic retraining on detected drift is tempting and dangerous. Drift may be h
 
 **Click-through rate rose but revenue fell after a ranking launch.** This is not contradictory, because CTR is a proxy. Revenue per impression decomposes as
 
-$$
+```math
 \text{RPI}=\text{CTR}\times\text{CVR}_{\text{post-click}}\times\text{AOV},
-$$
+```
 
 with post-click conversion rate CVR and average order value AOV. If CTR rose from 10% to 13% while post-click conversion fell from 10% to 5% and order value from €50 to €40, revenue per impression fell from €0.50 to €0.26. The first hypothesis is objective mismatch: the ranker optimized clicks and promoted clickable, cheap or misleading items. Then verify **experiment integrity**: a **sample ratio mismatch**, where the observed split of users between arms differs from the designed split by more than chance, indicates a broken assignment or logging bug and invalidates the comparison; it is tested with a chi-square test (the laboratory shows one). Then decompose by segment (new and returning users, categories, devices), check the candidate distribution (did a new retriever supply cheaper items?), account for delayed conversions (purchases lag clicks, so early revenue comparisons are biased against the arm that shifted clicks later), and consider long-term effects. The fix is to rank by an estimate of value: a multi-task model of click, purchase given click, and value, combined in the ranking score, with revenue and returns as guardrails.
 
@@ -454,23 +454,23 @@ System health answers: Is inference infrastructure functioning? Data health answ
 
 **Mean latency is dangerous.** Suppose 99% of requests take: 50ms but: 1% take: 5s. Mean: $0.99(50)+0.01(5000) \approx99.5\mathrm{ms}$. The average looks acceptable. But one in one hundred users experiences five seconds. This is why: p95,p99,p99.9 matter. Tail latency often determines perceived reliability.
 
-**Tail amplification through dependency fanout.** Suppose a request contacts: 20 services in parallel. Each dependency has 1% chance of being slow. Probability at least one is slow: $1-0.99^{20} \approx18.2\%$. A small per-service tail becomes a large end-to-end tail. This is why feature-service fanout and microservice proliferation can destroy latency.
+**Tail amplification through dependency fanout.** Suppose a request contacts: 20 services in parallel. Each dependency has 1% chance of being slow. Probability at least one is slow: $`1-0.99^{20} \approx18.2\%`$. A small per-service tail becomes a large end-to-end tail. This is why feature-service fanout and microservice proliferation can destroy latency.
 
 **Queueing is often the hidden bottleneck.** Observed latency:
 
-$$
+```math
 T_{\text{request}} = T_{\text{queue}} + T_{\text{compute}} + T_{\text{network}}
-$$
+```
 
 When utilization approaches saturation: $T_{\text{queue}}$ can explode even if compute time is unchanged. Therefore if p99 rises, first determine whether requests became slower to execute or simply waited longer before execution. These require different fixes.
 
 **OOV rate.** For categorical vocabulary:
 
-$$
+```math
 \mathrm{OOV} = \frac{ \text{no. } \mathrm{unknown}~\mathrm{category}~\mathrm{values} }{ \text{no. } \mathrm{observations} }
-$$
+```
 
-If OOV grows from $1\%\rightarrow20\%$, the model may degrade even while infrastructure remains healthy. New product categories, locales, or identifiers can cause this.
+If OOV grows from $`1\%\rightarrow20\%`$, the model may degrade even while infrastructure remains healthy. New product categories, locales, or identifiers can cause this.
 
 **Survival/censoring issue.** A user with no purchase after one hour is not necessarily negative if attribution window is seven days. Calling them negative creates bias. Production monitoring should compare cohorts with consistent label maturity.
 
@@ -486,15 +486,15 @@ If OOV grows from $1\%\rightarrow20\%$, the model may degrade even while infrast
 
 **CTR increased but revenue fell — first-principles diagnosis.** Suppose recommendation launch yields $\mathrm{CTR}\uparrow$ but: $\mathrm{Revenue}\downarrow$. This is not inherently contradictory. CTR is a proxy. Revenue depends on:
 
-$$
+```math
 P(\mathrm{click}) \times P(\mathrm{purchase}|\mathrm{click}) \times \mathrm{value}
-$$
+```
 
 For item i:
 
-$$
+```math
 E[\mathrm{Revenue}_i] = P(\mathrm{click}_i) P(\mathrm{purchase}_i|\mathrm{click}_i) E[\mathrm{value}_i|\mathrm{purchase}]
-$$
+```
 
 Model may have optimized clickable but low-value items.
 
@@ -514,17 +514,17 @@ Model may have optimized clickable but low-value items.
 
 **Correct diagnosis framework for LLM p99.** Classify tail into:
 
-$$
+```math
 \mathrm{queue}, \mathrm{prefill}, \mathrm{decode}, \mathrm{communication}, \mathrm{KV}/\mathrm{memory}, \mathrm{CPU}/\mathrm{network}
-$$
+```
 
 Then stratify by: request length, replica, hardware, model version. This is much stronger than “add more GPUs.”
 
 **Availability is conditional on dependency graph.** Suppose model service availability: 99.99%. Feature service: 99.9%. If every request requires both independently:
 
-$$
+```math
 A_{\text{end}} \approx 0.9999\times0.999 \approx99.89\text{ percent}
-$$
+```
 
 System availability is lower than strongest component. Fallbacks improve effective availability.
 
@@ -576,39 +576,39 @@ This simple decomposition is surprisingly powerful.
 
 **The key equations to remember.** End-to-end latency:
 
-$$
+```math
 T = T_{\text{queue}} + T_{\text{compute}} + T_{\text{network/dependencies}}
-$$
+```
 
 Little's Law:
 
-$$
+```math
 L=\lambda W
-$$
+```
 
 Feature age:
 
-$$
+```math
 A_f=t_{\text{request}}-t_{\text{feature}}
-$$
+```
 
 Covariate drift:
 
-$$
+```math
 P_{\text{train}}(X) \neq P_{\text{prod}}(X)
-$$
+```
 
 Concept drift:
 
-$$
+```math
 P_{\text{train}}(Y|X) \neq P_{\text{prod}}(Y|X)
-$$
+```
 
 Revenue decomposition:
 
-$$
+```math
 E[R/\mathrm{impression}] = P(\mathrm{click}) P(\mathrm{purchase}|\mathrm{click}) E[\mathrm{value}|\mathrm{purchase}]
-$$
+```
 
 These equations are simple, but they organize a large amount of production reasoning.
 

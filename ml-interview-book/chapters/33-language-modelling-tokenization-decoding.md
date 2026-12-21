@@ -8,9 +8,9 @@ How much should a language model expect “york” after “new”? A simple app
 
 **TF-IDF** reweights counts so that words frequent in a document but rare across the corpus count most:
 
-$$
+```math
 \mathrm{tfidf}(t,d)=\mathrm{tf}(t,d)\cdot\log\frac{N}{\mathrm{df}(t)},
-$$
+```
 
 with $N$ documents and $\mathrm{df}(t)$ the number containing term $t$. A word appearing in every document gets weight $\log1=0$; a word in one document gets the maximum $\log N$. Variants use log-scaled or normalized term frequencies, and documents are usually L2-normalized, so cosine similarity measures overlap in distinctive terms. BM25 refines TF-IDF with saturation and length normalization and is still the standard sparse retrieval function (Chapter 34).
 
@@ -26,15 +26,15 @@ An $n$-gram model uses only the last $n-1$ tokens of the prefix to predict the n
 
 Write $h$ for the truncated history. In the training corpus, let $c(h,w)$ count occurrences where the next token after $h$ is $w$. Let $c(h)=\sum_w c(h,w)$ count all such predictions. For $c(h)>0$, define observed proportions $q(w)=c(h,w)/c(h)$. The likelihood for any proposed probability vector $p(\cdot\mid h)$ is the product of its probabilities of the observed next tokens. Its negative log-likelihood per occurrence is
 
-$$
+```math
 -\sum_w q(w)\log p(w\mid h)
 =-\sum_w q(w)\log q(w)
  +\sum_{w:q(w)>0} q(w)\log\frac{q(w)}{p(w\mid h)}.
-$$
+```
 
 The first term depends only on the counts. The second is a KL divergence, which is nonnegative and vanishes when $p=q$. This gives the maximum-likelihood rule $\hat p(w\mid h)=c(h,w)/c(h)$. If $c(h)=0$, there is no evidence about the probabilities after that history and the formula is undefined. Smoothing can assign probabilities to those histories too.
 
-**Quick exercise.** In a vocabulary consisting of $\{\mathrm{york},\mathrm{ideas},\mathrm{plan}\}$, the bigram counts after “new” are $8,2,0$. What does the unsmoothed model predict? What changes if we add one to each count?
+**Quick exercise.** In a vocabulary consisting of $\lbrace\mathrm{york},\mathrm{ideas},\mathrm{plan}\rbrace$, the bigram counts after “new” are $8,2,0$. What does the unsmoothed model predict? What changes if we add one to each count?
 
 **Solution.** The original total is $10$, so the probabilities are $0.8,0.2,0$. Adding one gives counts $9,3,1$ and total $13$, so the probabilities are $9/13,3/13,1/13$. The pseudocount gives “plan” one positive count before all three counts are divided by the new total.
 
@@ -44,9 +44,9 @@ The number of possible $n$-grams grows as $V^n$, so most never appear in trainin
 
 **Additive (Laplace) smoothing** adds $\alpha$ to every count, $\hat p(w\mid h)=\frac{c(h,w)+\alpha}{c(h)+\alpha V}$ (Chapter 8); with large vocabularies it gives far too much mass to unseen events. **Interpolation** mixes orders, $\hat p(w\mid h_2)=\lambda_3p_3+\lambda_2p_2+\lambda_1p_1$, with weights tuned on held-out data. **Backoff** uses the highest order with nonzero counts and backs off to lower orders otherwise, with discounting so that probabilities still sum to one (Katz backoff). **Kneser-Ney smoothing**, the best classical method, subtracts a fixed discount $d$ (about 0.75) from each nonzero count and redistributes it to a lower-order distribution, and its key idea is that the lower-order distribution should reflect how many different contexts a word appears in, not its raw frequency. "Francisco" is frequent but appears almost only after "San", so as a backoff prediction in a new context it should be rare; its continuation probability
 
-$$
+```math
 p_{\text{cont}}(w)=\frac{|\lbrace w':c(w',w)>0\rbrace|}{|\lbrace(w',w''):c(w',w'')>0\rbrace|}
-$$
+```
 
 counts distinct preceding words. Modified Kneser-Ney with interpolation was the standard for decades.
 
@@ -54,11 +54,11 @@ $n$-gram models cannot generalize across similar contexts: "the cat sat" and "th
 
 ### Perplexity
 
-For a held-out sequence of $T$ tokens with average negative log-likelihood $\mathcal{L}=-\frac1T\sum_t\log p(w_t\mid w_{<t})$ (natural logarithms),
+For a held-out sequence of $T$ tokens with average negative log-likelihood $\mathcal{L}=-\frac1T\sum_t\log p(w_t\mid w_{< t})$ (natural logarithms),
 
-$$
+```math
 \mathrm{PPL}=e^{\mathcal{L}},
-$$
+```
 
 the effective branching factor (Chapter 3). Perplexity depends on the tokenization: models with different vocabularies predict different numbers of tokens per text, so their perplexities are not comparable. Bits per byte, $\frac{T\mathcal{L}}{B\ln2}$ for a text of $B$ bytes, normalizes by the raw text length and supports more meaningful cross-tokenizer comparisons when text bytes, normalization, conditioning and scoring protocols agree. Canonical-tokenization probability need not equal the marginal probability of every token sequence decoding to the same text. Perplexity also depends on the evaluation domain, whether documents are processed with full context or in short windows, and on handling of the first tokens of each window.
 
@@ -91,9 +91,9 @@ Tokenization is not neutral. Numbers split into irregular chunks ("2023" may be 
 
 The distributional hypothesis, summarized as "you shall know a word by the company it keeps" (Firth), motivates representing words by their contexts. Word2vec (Mikolov et al., 2013) learns embeddings by predicting context words from a centre word (skip-gram) or the reverse (CBOW). Skip-gram with negative sampling maximizes, for observed (word, context) pairs and $k$ sampled negative contexts,
 
-$$
+```math
 \log\sigma(v_c^\top u_w)+\sum_{i=1}^k\log\sigma(-v_{n_i}^\top u_w),
-$$
+```
 
 a binary classification of real versus random pairs; negatives are drawn from the unigram distribution raised to the $\frac34$ power, which upweights rare words. Levy and Goldberg (2014) showed that this objective implicitly factorizes a shifted pointwise mutual information matrix, $u_w^\top v_c\approx\mathrm{PMI}(w,c)-\log k$, connecting it to classical count-based methods; GloVe factorizes log co-occurrence counts directly. Embeddings capture similarity and some analogies through vector arithmetic, but they assign one vector per word type, conflating senses ("bank" of a river and of money), and encode biases present in the training text. Contextual embeddings from language models (ELMo, BERT, GPT) give each token occurrence a representation depending on its context, which resolved the sense problem and became the basis of modern NLP.
 
@@ -252,19 +252,19 @@ For 1,000 steps and $\eta_{\max}=0.01$, the slanted triangular schedule starts a
 
 ## Decoding
 
-A trained language model defines $p(y_t\mid y_{<t},x)$; generating text requires a decoding policy. The model is the same whatever the policy: a model is generative because it defines a distribution over sequences, regardless of whether it is decoded greedily.
+A trained language model defines $p(y_t\mid y_{< t},x)$; generating text requires a decoding policy. The model is the same whatever the policy: a model is generative because it defines a distribution over sequences, regardless of whether it is decoded greedily.
 
 **Greedy decoding** picks $\arg\max_yp(y\mid\cdot)$ at each step. It is deterministic and cheap but does not find the most probable sequence: a locally best token can lead to poor continuations. If $P(A)=0.51$ with best continuation probability 0.5, while $P(B)=0.49$ with best continuation 0.99, greedy yields $A$ with joint probability 0.255, while $B$ followed by its continuation has 0.485.
 
 **Beam search** keeps the $k$ highest-scoring partial sequences, extends each by every token, and retains the best $k$ by cumulative log-probability. It often finds higher-probability sequences than greedy, but pruning means there is no general guarantee of monotonic final score with beam width, and it was standard in machine translation, where outputs are constrained by the input. Because log-probabilities are negative and accumulate, raw scores favour short sequences, so beam search uses length normalization, dividing the score by $|y|^\alpha$ with $\alpha$ between 0.6 and 1. Larger beams can produce worse outputs (the "beam search curse"), because the highest-probability sequences under the model can be degenerate: short, generic, or repetitive. For open-ended generation, the most probable text is not the best text; human text lies in the typical set rather than at the mode (Chapter 22), and maximization produces repetition loops.
 
-**Sampling** draws $y_t\sim p(\cdot\mid y_{<t})$, producing diverse and human-like text but risking incoherent choices from the long tail of low-probability tokens, whose total mass over a 100,000-token vocabulary can be substantial.
+**Sampling** draws $y_t\sim p(\cdot\mid y_{< t})$, producing diverse and human-like text but risking incoherent choices from the long tail of low-probability tokens, whose total mass over a 100,000-token vocabulary can be substantial.
 
-**Temperature** rescales logits, $p_i\propto e^{z_i/T}$: $T<1$ sharpens toward the mode, $T>1$ flattens (Chapter 3). **Top-$k$ sampling** keeps only the $k$ most probable tokens and renormalizes. A fixed $k$ is too many when the distribution is peaked (admitting junk) and too few when it is flat (cutting plausible options). **Top-$p$ (nucleus) sampling** (Holtzman et al., 2020) keeps the smallest set of most probable tokens whose cumulative probability reaches $p$ (typically 0.9 to 0.95), so the candidate set adapts to the distribution's shape. **Min-$p$ sampling** keeps tokens whose probability is at least a fraction of the top token's. These methods change the decoding distribution; lowering temperature sharpens a fixed-logit distribution, but raising it increases entropy. Truncation controls support, and its quality effect is task dependent. **Repetition and frequency penalties** down-weight tokens that have already appeared, a heuristic remedy for loops.
+**Temperature** rescales logits, $p_i\propto e^{z_i/T}$: $T<1$ sharpens toward the mode, $T>1$ flattens (Chapter 3). **Top-$`k`$ sampling** keeps only the $k$ most probable tokens and renormalizes. A fixed $k$ is too many when the distribution is peaked (admitting junk) and too few when it is flat (cutting plausible options). **Top-$`p`$ (nucleus) sampling** (Holtzman et al., 2020) keeps the smallest set of most probable tokens whose cumulative probability reaches $p$ (typically 0.9 to 0.95), so the candidate set adapts to the distribution's shape. **Min-$`p`$ sampling** keeps tokens whose probability is at least a fraction of the top token's. These methods change the decoding distribution; lowering temperature sharpens a fixed-logit distribution, but raising it increases entropy. Truncation controls support, and its quality effect is task dependent. **Repetition and frequency penalties** down-weight tokens that have already appeared, a heuristic remedy for loops.
 
 **Constrained and structured decoding** masks tokens that would violate a constraint, such as a JSON schema, a grammar, or a list of allowed outputs, by setting their logits to $-\infty$ before sampling; with a correct tokenizer-aware grammar state, permitted EOS transitions and a complete terminating generation, accepted outputs satisfy the implemented grammar. Truncation, parser mismatches and semantic constraints require separate checks. Because constraints are applied to the model's own distribution, they can distort it if the constraint is strongly at odds with what the model would produce, which is why models are also trained to produce structured outputs.
 
-**Decoding and RL.** In RL fine-tuning, the sampling policy defines the action distribution: the log-probabilities used in policy-gradient ratios must correspond to the distribution actually sampled from, so sampling with temperature, top-$p$, or penalties during rollouts creates a mismatch with log-probabilities computed from the raw model unless handled consistently (Chapter 36). Speculative decoding accelerates sampling without changing the distribution (Chapter 44).
+**Decoding and RL.** In RL fine-tuning, the sampling policy defines the action distribution: the log-probabilities used in policy-gradient ratios must correspond to the distribution actually sampled from, so sampling with temperature, top-$`p`$, or penalties during rollouts creates a mismatch with log-probabilities computed from the raw model unless handled consistently (Chapter 36). Speculative decoding accelerates sampling without changing the distribution (Chapter 44).
 
 ## NLP data leakage and evaluation pitfalls
 
@@ -294,9 +294,9 @@ Packing adds another choice: if one document's last token predicts the next docu
 
 Let an encoder map a text string $s$ to a canonical token sequence $e(s)$ and a decoder map token sequences back to text. The model probability of $e(s)$ is one token-path probability. If several token sequences decode to the same text, the full text marginal is
 
-$$
+```math
 p_{\text{text}}(s)=\sum_{z:\thinspace \mathrm{decode}(z)=s}p_{\text{tokens}}(z).
-$$
+```
 
 Common language-model evaluations score the canonical path, not this potentially expensive sum. That is a defensible protocol, but the distinction matters when calling probabilities "the probability of this text" or comparing tokenizers. EOS conventions and invalid byte/token sequences also belong to the definition.
 
@@ -320,12 +320,12 @@ A matched-text comparison should use empirical token counts across relevant lang
 
 ## Smoothing as an explicit conservation-of-mass argument
 
-For a bigram history $h$, absolute discounting removes $d$ from each observed continuation count, floored at zero. If $0<d<1$ and counts are integers, the removed probability mass is $dN_1^+(h,\cdot)/c(h)$, where $N_1^+$ counts distinct observed continuations. Assign this mass to a normalized lower-order distribution $p_0$:
+For a bigram history $h$, absolute discounting removes $d$ from each observed continuation count, floored at zero. If $0< d<1$ and counts are integers, the removed probability mass is $dN_1^+(h,\cdot)/c(h)$, where $N_1^+$ counts distinct observed continuations. Assign this mass to a normalized lower-order distribution $p_0$:
 
-$$
+```math
 p(w\mid h)=\frac{\max(c(h,w)-d,0)}{c(h)}
 +\frac{dN_1^+(h,\cdot)}{c(h)}p_0(w).
-$$
+```
 
 Summing over $w$ proves normalization: the discounted first term sums to one minus the removed mass, and the second returns exactly that mass. If the history was never seen, $c(h)=0$ and a separate backoff rule is necessary; the displayed formula is not defined there. Kneser-Ney changes the lower-order distribution to a continuation distribution rather than using raw unigram frequency.
 
@@ -345,13 +345,13 @@ For a response scored by average log-probability, maximizing that average is a d
 
 For fixed logits $z_i$ and temperature $T>0$, write $p_i(T)=e^{z_i/T}/Z(T)$. The entropy is $H(T)=\log Z(T)-\mathbb E_T[z]/T$. Differentiation gives
 
-$$
+```math
 \frac{dH}{dT}=\frac{\mathrm{Var}_T(z)}{T^3}\ge0.
-$$
+```
 
 Thus increasing temperature cannot decrease the entropy of this fixed-logit categorical distribution. The equality case has identical logits on the effective support. This does not say that a complete generated text becomes more semantically diverse in a monotonic way: later logits depend on previously sampled tokens, and an answer's meaning groups many different token paths.
 
-Top-$p$ truncation then sorts probabilities and keeps the minimal prefix whose cumulative mass reaches the chosen threshold. Equality at a cumulative boundary matters. For probabilities $(0.5,0.3,0.2)$ and threshold $0.5$, retaining both the first and second token is not the minimal-prefix rule. Ties and numerical roundoff need a documented convention. Tests should include exact boundary probabilities, a threshold near one and a nearly deterministic distribution.
+Top-$`p`$ truncation then sorts probabilities and keeps the minimal prefix whose cumulative mass reaches the chosen threshold. Equality at a cumulative boundary matters. For probabilities $(0.5,0.3,0.2)$ and threshold $0.5$, retaining both the first and second token is not the minimal-prefix rule. Ties and numerical roundoff need a documented convention. Tests should include exact boundary probabilities, a threshold near one and a nearly deterministic distribution.
 
 ### Local grammar filtering is not global conditioning
 
@@ -361,11 +361,11 @@ For example, two currently legal tokens may lead to prefixes with very different
 
 ## Why speculative sampling can preserve a target distribution
 
-Let $q$ be the proposal distribution and $p$ the intended target distribution at a fixed prefix. Draw a candidate $x\sim q$ and accept it with probability $\min(1,p(x)/q(x))$ on proposal-supported tokens. The unconditional accepted mass at $x$ is $\min(p(x),q(x))$. If rejected, sample from the normalized residual proportional to $(p-q)_+$. The total rejected mass equals the sum of that residual because both distributions sum to one. Therefore the final mass is
+Let $q$ be the proposal distribution and $p$ the intended target distribution at a fixed prefix. Draw a candidate $x\sim q$ and accept it with probability $\min(1,p(x)/q(x))$ on proposal-supported tokens. The unconditional accepted mass at $x$ is $\min(p(x),q(x))$. If rejected, sample from the normalized residual proportional to $`(p-q)_+`$. The total rejected mass equals the sum of that residual because both distributions sum to one. Therefore the final mass is
 
-$$
+```math
 \min(p(x),q(x))+(p(x)-q(x))_+=p(x).
-$$
+```
 
 The proof handles proposal zeros because a zero-probability proposal token is never sampled; target-only mass is supplied by the residual. If $p=q$, rejection never occurs and the zero residual is never needed. Implementations must avoid attempting to normalize that unused zero vector.
 
@@ -433,21 +433,21 @@ The earlier sections treated cross-entropy as a loss and perplexity as its expon
 
 Let $X_{1:n}$ be text drawn from a source $P$ and let $Q$ be a model. The expected code length that a model-based code assigns, $\mathbb E_P[-\log_2Q(X_{1:n})]$, decomposes exactly as
 
-$$
+```math
 \mathbb E_P\big[-\log_2Q(X_{1:n})\big]=H(X_{1:n})+\mathrm{KL}\big(P_{1:n}\Vert Q_{1:n}\big),
-$$
+```
 
 where $H(X_{1:n})=\mathbb E_P[-\log_2P(X_{1:n})]$ is the entropy of the source. The proof is one line: add and subtract $\log_2P(X_{1:n})$ inside the expectation. Since the KL term is nonnegative and zero only when $Q=P$, the cross-entropy is minimised by the true distribution, which is the sense in which log loss is a *proper scoring rule*. The chain rule makes both terms sums of per-token conditional quantities, so the per-token training loss is the per-token share of this decomposition.
 
-For a stationary source the per-symbol entropy $\frac1nH(X_{1:n})$ converges to the **entropy rate** $\mathcal H=\lim_{n\to\infty}H(X_n\mid X_{<n})$, the irreducible uncertainty per symbol once the whole past is known. The Shannon–McMillan–Breiman theorem (Cover and Thomas, 2006) strengthens this for stationary ergodic sources: $-\frac1n\log_2P(X_{1:n})\to\mathcal H$ almost surely, so a single long text already reveals the entropy rate. A model's per-symbol cross-entropy on a long held-out text therefore estimates $\mathcal H$ plus the model's per-symbol KL excess. Two consequences follow. A scaling law of the form $L(N)=E+AN^{-\alpha}$ (Chapter 12) is naturally read with $E$ as an estimate of the entropy rate of the data in the model's units, and the reducible part as the KL excess. And no model can reach a loss below the entropy rate, so a reported loss that falls below a careful estimate of $\mathcal H$ signals leakage between training and evaluation text.
+For a stationary source the per-symbol entropy $\frac1nH(X_{1:n})$ converges to the **entropy rate** $\mathcal H=\lim_{n\to\infty}H(X_n\mid X_{< n})$, the irreducible uncertainty per symbol once the whole past is known. The Shannon–McMillan–Breiman theorem (Cover and Thomas, 2006) strengthens this for stationary ergodic sources: $-\frac1n\log_2P(X_{1:n})\to\mathcal H$ almost surely, so a single long text already reveals the entropy rate. A model's per-symbol cross-entropy on a long held-out text therefore estimates $\mathcal H$ plus the model's per-symbol KL excess. Two consequences follow. A scaling law of the form $L(N)=E+AN^{-\alpha}$ (Chapter 12) is naturally read with $E$ as an estimate of the entropy rate of the data in the model's units, and the reducible part as the KL excess. And no model can reach a loss below the entropy rate, so a reported loss that falls below a careful estimate of $\mathcal H$ signals leakage between training and evaluation text.
 
 ### Arithmetic coding turns a model into a compressor
 
-Arithmetic coding makes the code length concrete. Start with the interval $[0,1)$. To encode symbol $x_t$, split the current interval into subintervals proportional to $Q(\cdot\mid x_{<t})$ in a fixed symbol order and keep the subinterval of $x_t$. After $n$ symbols the interval has width exactly $w=Q(x_{1:n})$. Any number inside it identifies the text, given the model, because the decoder can replay the same splits. To make the code prefix-free, transmit the shortest binary fraction $m/2^k$ whose whole dyadic interval $[m/2^k,(m+1)/2^k)$ lies inside $[\mathrm{low},\mathrm{low}+w)$. Such an interval exists as soon as $2^{-k}\le w/2$, so
+Arithmetic coding makes the code length concrete. Start with the interval $[0,1)$. To encode symbol $x_t$, split the current interval into subintervals proportional to $Q(\cdot\mid x_{< t})$ in a fixed symbol order and keep the subinterval of $x_t$. After $n$ symbols the interval has width exactly $w=Q(x_{1:n})$. Any number inside it identifies the text, given the model, because the decoder can replay the same splits. To make the code prefix-free, transmit the shortest binary fraction $m/2^k$ whose whole dyadic interval $[m/2^k,(m+1)/2^k)$ lies inside $[\mathrm{low},\mathrm{low}+w)$. Such an interval exists as soon as $2^{-k}\le w/2$, so
 
-$$
+```math
 -\log_2Q(x_{1:n})\le k\le\lceil-\log_2Q(x_{1:n})\rceil+1<-\log_2Q(x_{1:n})+2.
-$$
+```
 
 The lower bound holds because a dyadic interval of width $2^{-k}$ cannot fit inside an interval of width $w$ unless $2^{-k}\le w$. Prediction and compression are therefore the same problem: a model with cross-entropy $L$ bits per token compresses a long text to $L$ bits per token plus a constant. The laboratory implements the coder with exact rational arithmetic and a character bigram model: a 47-character test sentence has model log-loss 71.75 bits and is coded in 73 bits, inside the two-bit window, and decodes back to the original. Production coders use finite-precision integer intervals with renormalisation, which adds a small per-symbol overhead but keeps the same bound in practice.
 
@@ -457,15 +457,15 @@ Delétang et al. (2023) used this equivalence to evaluate pretrained models as g
 
 Smoothing exists because a sample never contains every event. Good (1953), developing an idea of Turing's, gave the classical estimate of how much probability the unseen events carry. Draw $n$ tokens independently from a distribution $p$ over a large vocabulary, and let $N_1$ be the number of types seen exactly once. The **missing mass** $M_0=\sum_ip_i\mathbf 1[\text{type }i\text{ unseen}]$ is estimated by
 
-$$
+```math
 \widehat M_0=\frac{N_1}{n}.
-$$
+```
 
 *Derivation.* $\mathbb E[M_0]=\sum_ip_i(1-p_i)^n$ and $\mathbb E[N_1]=\sum_inp_i(1-p_i)^{n-1}$, so
 
-$$
+```math
 \mathbb E\Big[\frac{N_1}n\Big]-\mathbb E[M_0]=\sum_ip_i^2(1-p_i)^{n-1}\le\max_ip_i(1-p_i)^{n-1}\sum_ip_i\le\frac1n,
-$$
+```
 
 since $u(1-u)^{n-1}\le1/n$ on $[0,1]$. The estimator is biased upward by at most $1/n$, whatever the distribution. McAllester and Schapire (2000) showed that it also concentrates. The laboratory draws 20,000 tokens from a Zipf distribution over 20,000 types with exponent 1.1: averaged over 200 samples, the true missing mass is 0.1349 and $N_1/n$ is 0.1349, the exact bias formula gives $2.94\times10^{-6}$, and the standard deviation of the estimation error across samples is 0.0031.
 
@@ -473,16 +473,18 @@ The same quantity reappears twice later in the book. It tells a smoothing method
 
 ## When an autoregressive model is a distribution over finite strings
 
-At step $t$, an autoregressive model assigns some probability $h_t(x_{<t})$ to EOS, the token that ends the string. The mass still generating after $T$ steps is a sum over all length-$T$ prefixes with no EOS. To express that sum, define $q_t(a\mid x_{<t})$ as the model's next-token distribution conditioned on choosing a token other than EOS at that prefix. For each non-EOS token $a$, its original probability factors into $[1-h_t(x_{<t})]q_t(a\mid x_{<t})$. Multiplying along each prefix and summing gives
-$$
+At step $t$, an autoregressive model assigns some probability $h_t(x_{< t})$ to EOS, the token that ends the string. The mass still generating after $T$ steps is a sum over all length-$`T`$ prefixes with no EOS. To express that sum, define $q_t(a\mid x_{< t})$ as the model's next-token distribution conditioned on choosing a token other than EOS at that prefix. For each non-EOS token $a$, its original probability factors into $[1-h_t(x_{< t})]q_t(a\mid x_{< t})$. Multiplying along each prefix and summing gives
+
+```math
 \Pr(\text{no EOS in the first }T\text{ steps})
-=\mathbb E_q\!\left[\prod_{t=1}^T(1-h_t(X_{<t}))\right].
-$$
+=\mathbb E_q\!\left[\prod_{t=1}^T(1-h_t(X_{< t}))\right].
+```
+
 The expectation draws a prefix one token at a time from the conditional continuation probabilities $q_t$. At a prefix where EOS has probability one, define any continuation rule, because the factor $1-h_t$ already makes that path's weight zero. A model is called **tight** if the mass still generating tends to zero as $T$ grows.
 
 **Practice.** Suppose the first token is A with probability $0.6$ and B with probability $0.4$, and EOS is impossible on that first step. On the second step, its probability is $0.1$ after A and $0.9$ after B. The two survival factors on that step are $0.9$ and $0.1$. The mass still generating is $0.6\cdot0.9+0.4\cdot0.1=0.58$. Neither pathwise factor by itself answers the question.
 
-Take first the simplest case, a hazard that does not depend on the prefix, $h_t=h(t)$. Then the survival probability is $\prod_{s=1}^{T}(1-h(s))$, and since $\log(1-h)\le-h$, it tends to zero whenever $\sum_th(t)=\infty$. Conversely, if $\sum_th(t)<\infty$ and every $h(t)<1$, the product converges to a positive number and mass leaks to infinite strings. Du et al. (2022) prove the general version: if the EOS probability at step $t$ is bounded below by $f(t)$ for every prefix, and $\sum_tf(t)$ diverges, the model is tight. A softmax output layer over a finite vocabulary with bounded logits gives EOS a probability bounded below by a positive constant, so Transformer language models with bounded hidden states are tight; the authors show that recurrent models whose hidden-state norm can grow fast enough need not be.
+Take first the simplest case, a hazard that does not depend on the prefix, $h_t=h(t)$. Then the survival probability is $\prod_{s=1}^{T}(1-h(s))$, and since $\log(1-h)\le-h$, it tends to zero whenever $\sum_th(t)=\infty$. Conversely, if $\sum_th(t)< \infty$ and every $h(t)<1$, the product converges to a positive number and mass leaks to infinite strings. Du et al. (2022) prove the general version: if the EOS probability at step $t$ is bounded below by $f(t)$ for every prefix, and $\sum_tf(t)$ diverges, the model is tight. A softmax output layer over a finite vocabulary with bounded logits gives EOS a probability bounded below by a positive constant, so Transformer language models with bounded hidden states are tight; the authors show that recurrent models whose hidden-state norm can grow fast enough need not be.
 
 The laboratory computes three cases over $10^6$ steps. A constant hazard of 0.01 puts mass 1.000000 on finite strings. A hazard of $1/(t+1)^2$ has a convergent series and puts exactly one half there, because $\prod_{t\ge1}\big(1-\frac1{(t+1)^2}\big)=\frac12$; the other half is still generating at step $10^6$. The hazard $1/(t+1)$ is tight, but only barely: the survival probability after $T$ steps is $1/(T+1)$, so $10^{-6}$ of the mass is still running at the cap. A practical model is tight in this formal sense and yet can place noticeable mass on very long generations, which is why the generation cap, and how capped outputs are scored, belong to the definition of any evaluation of length or success.
 
@@ -492,13 +494,13 @@ The laboratory computes three cases over $10^6$ steps. A constant hazard of 0.01
 
 Kudo’s unigram tokenizer treats segmentation as a latent variable. A vocabulary $\mathcal V$ of pieces carries probabilities $\theta_v$. For an observed string $s$, score each segmentation $z$ by the product of its pieces’ probabilities and sum the scores of every segmentation that spells $s$. This is a score for the fixed observed string in the segmentation objective.
 
-$$
+```math
 p_\theta(s)=\sum_{z:\thinspace\mathrm{concat}(z)=s}\ \prod_{v\in z}\theta_v.
-$$
+```
 
-The piece weights normalize the posterior *over segmentations of a given string* after dividing by $p_\theta(s)$ as defined above. They do not specify when to stop generating strings. For each fixed number of pieces $m$, the products sum to one over every length-$m$ piece sequence. Adding over all piece counts without a length distribution or a stopping probability adds one for every $m$. To use the pieces as a generative model of arbitrary finite strings, specify that extra rule.
+The piece weights normalize the posterior *over segmentations of a given string* after dividing by $p_\theta(s)$ as defined above. They do not specify when to stop generating strings. For each fixed number of pieces $m$, the products sum to one over every length-$`m`$ piece sequence. Adding over all piece counts without a length distribution or a stopping probability adds one for every $m$. To use the pieces as a generative model of arbitrary finite strings, specify that extra rule.
 
-The sum is computed by a forward recursion over the segmentation lattice, $\alpha_j=\sum_{i<j:\thinspace s_{i:j}\in\mathcal V}\alpha_i\theta_{s_{i:j}}$ with $\alpha_0=1$ and $p_\theta(s)=\alpha_{|s|}$, the same dynamic programme as for an HMM. Training uses expectation–maximisation. In the E-step a backward recursion $\beta_i$ gives the posterior expected count of each piece occurrence, $\alpha_i\theta_{s_{i:j}}\beta_j/\alpha_{|s|}$. In the M-step the probabilities are set to normalised expected counts. With a fixed vocabulary and exact updates, EM does not decrease the corpus objective. Vocabulary selection also prunes pieces, which changes the model class: pieces whose removal reduces the likelihood least are dropped until the target size is reached, always keeping single characters so that every string remains representable. Encoding uses the **Viterbi** segmentation, the maximum-probability path through the lattice, and subword regularisation samples segmentations from the posterior instead.
+The sum is computed by a forward recursion over the segmentation lattice, $\alpha_j=\sum_{i< j:\thinspace s_{i:j}\in\mathcal V}\alpha_i\theta_{s_{i:j}}$ with $\alpha_0=1$ and $p_\theta(s)=\alpha_{|s|}$, the same dynamic programme as for an HMM. Training uses expectation–maximisation. In the E-step a backward recursion $\beta_i$ gives the posterior expected count of each piece occurrence, $\alpha_i\theta_{s_{i:j}}\beta_j/\alpha_{|s|}$. In the M-step the probabilities are set to normalised expected counts. With a fixed vocabulary and exact updates, EM does not decrease the corpus objective. Vocabulary selection also prunes pieces, which changes the model class: pieces whose removal reduces the likelihood least are dropped until the target size is reached, always keeping single characters so that every string remains representable. Encoding uses the **Viterbi** segmentation, the maximum-probability path through the lattice, and subword regularisation samples segmentations from the posterior instead.
 
 The laboratory runs this on the toy corpus of the BPE example, seeded with all substrings of up to four characters. The log-likelihood rises monotonically from $-123.39$ to $-61.26$ over six iterations with pruning to 28 pieces, and the Viterbi segmentations of the unseen words are `low|est` and `new|er`. BPE and unigram differ in kind: BPE is a deterministic greedy compressor defined by its merge list, while unigram defines a probability model whose segmentations can be scored, sampled and marginalised.
 
@@ -524,13 +526,13 @@ A tokenized model conditions on *tokens*, while a user's prompt ends at an arbit
 
 The correct character-level conditional is a marginal over token paths. If the prompt ends with a character string whose canonical encoding ends with token $u$, the text continuation after it can be produced either by tokens that follow $u$ or by tokens that *replace* $u$ with a longer token beginning with the same characters. In the simplest case (back up one token), with $c$ the token before $u$,
 
-$$
+```math
 P(\text{next char}=\texttt b\mid\ldots\texttt a)=\frac{\sum_{v\ \text{starts with}\ \texttt{ab}}Q(v\mid\ldots c)}{\sum_{v\ \text{starts with}\ \texttt a}Q(v\mid\ldots c)}.
-$$
+```
 
 Token healing implements this approximation: remove the last prompt token and constrain the next token to begin with its characters. Phan et al. (2024) give the general construction (a byte–token representation lemma) that converts a tokenized model into an exactly equivalent byte-level model, and report gains on fill-in-the-middle coding tasks, where prompts routinely end mid-token, and for ensembling models with different vocabularies.
 
-The laboratory makes the bias visible. Characters are drawn uniformly and independently from $\{\texttt a,\texttt b,\texttt c\}$, so the true probability that the next character is `b` is $1/3$. Text is tokenized greedily with vocabulary $\{\texttt a,\texttt b,\texttt c,\texttt{ab}\}$, and a token-bigram model is fitted to 400,000 characters. After a prompt ending in the token `a`, the model gives the next character `b` probability 0.0000; the healed estimate, which backs up over `a`, gives 0.3351 against the true 0.3333. The same mechanism produces subtler errors with real tokenizers, for example after a trailing space or a partial number.
+The laboratory makes the bias visible. Characters are drawn uniformly and independently from $\lbrace\texttt a,\texttt b,\texttt c\rbrace$, so the true probability that the next character is `b` is $1/3$. Text is tokenized greedily with vocabulary $\lbrace\texttt a,\texttt b,\texttt c,\texttt{ab}\rbrace$, and a token-bigram model is fitted to 400,000 characters. After a prompt ending in the token `a`, the model gives the next character `b` probability 0.0000; the healed estimate, which backs up over `a`, gives 0.3351 against the true 0.3333. The same mechanism produces subtler errors with real tokenizers, for example after a trailing space or a partial number.
 
 ## Decoding as a decision problem
 
@@ -538,9 +540,9 @@ The laboratory makes the bias visible. Characters are drawn uniformly and indepe
 
 Beam search approximates the mode of the sequence distribution, $\hat y=\arg\max_yp(y\mid x)$. That is the Bayes decision only for a 0–1 utility, under which every output other than the exact target is equally wrong. With a graded utility $u(y,y')$, such as BLEU, chrF, a semantic similarity or answer equivalence, the decision that maximises expected utility under the model is the **minimum Bayes risk** (MBR) output (Kumar and Byrne, 2004):
 
-$$
+```math
 \hat y_{\mathrm{MBR}}=\arg\max_{y\in\mathcal H}\ \mathbb E_{y'\sim p(\cdot\mid x)}\big[u(y,y')\big].
-$$
+```
 
 The mode and the MBR output differ when probability is spread over many similar outputs. A single isolated output can be the most probable, while a cluster of near-variants, none individually as probable, carries most of the mass; MBR picks the centre of the cluster, because it agrees in part with every member. The laboratory builds that situation with four-token outputs: an isolated output with probability 0.10, a centre with 0.06, and 20 single-token variants of the centre with 0.042 each. Under the utility "fraction of positions that agree", the mode has expected utility 0.100 and the centre 0.690. In practice the expectation and the hypothesis set are both estimated from $N$ samples, and each candidate is scored against the others as pseudo-references, at a cost of $O(N^2)$ utility evaluations. The sample-based rule picks the centre in 0.168 of trials with $N=4$, 0.63 with $N=16$ and 0.98 with $N=64$: small $N$ fails mainly because the centre is often not among the candidates.
 
@@ -550,23 +552,23 @@ Self-consistency (Chapter 36) is MBR with the utility "final answers are equal" 
 
 Why do truncation rules help at all, if they move samples away from the model's distribution? Hewitt, Manning and Liang (2022) give a clean model of the reason. A trained model must assign nonzero probability to every token, or its cross-entropy is infinite on rare events, so it behaves like a mixture $q=(1-\lambda)p+\lambda u$ of the true next-token distribution $p$ and a smoothing distribution $u$ spread over the vocabulary. Each junk token then has probability of order $\lambda/V$, tiny individually, but together they carry mass $\lambda$, and a long generation samples from them often: with $\lambda=0.1$, a 200-token sample is expected to contain about 20 junk tokens. Truncation is an attempt to estimate the support of $p$ and discard the rest, so a good rule should remove every token whose probability is at the smoothing level and keep every token above it, whatever the shape of $p$.
 
-The rules differ in how their threshold adapts. Top-$k$ keeps a fixed number of tokens and fails in both directions. Top-$p$ keeps the smallest set with cumulative mass $\ge\tau$; when the junk mass $\lambda$ exceeds $1-\tau$, it must include junk to reach $\tau$. Min-$p$ (Nguyen et al., 2024) keeps tokens with $q_i\ge r\max_jq_j$, a threshold relative to the top token. $\eta$-sampling keeps tokens with $q_i\ge\eta$, $\eta=\min\big(\epsilon,\sqrt\epsilon\thinspace e^{-H(q)}\big)$, an absolute threshold lowered when the distribution has high entropy. Locally typical sampling (Meister et al., 2022) keeps tokens whose surprisal $-\log q_i$ is closest to the entropy $H(q)$ until mass $\tau$ is reached, motivated by the observation that human text has per-token information close to its expected value.
+The rules differ in how their threshold adapts. Top-$`k`$ keeps a fixed number of tokens and fails in both directions. Top-$`p`$ keeps the smallest set with cumulative mass $\ge\tau$; when the junk mass $\lambda$ exceeds $1-\tau$, it must include junk to reach $\tau$. Min-$`p`$ (Nguyen et al., 2024) keeps tokens with $q_i\ge r\max_jq_j$, a threshold relative to the top token. $\eta$-sampling keeps tokens with $q_i\ge\eta$, $\eta=\min\big(\epsilon,\sqrt\epsilon\thinspace e^{-H(q)}\big)$, an absolute threshold lowered when the distribution has high entropy. Locally typical sampling (Meister et al., 2022) keeps tokens whose surprisal $-\log q_i$ is closest to the entropy $H(q)$ until mass $\tau$ is reached, motivated by the observation that human text has per-token information close to its expected value.
 
-The laboratory applies each rule to three contexts whose true supports have 3, 30 and 300 tokens out of 5,000 (peaked, medium and flat Zipf shapes), smoothed with $\lambda=0.1$, and records the junk mass in the truncated sampling distribution and the share of true mass kept. Without truncation the junk mass is 0.100, 0.099 and 0.094. Top-$p$ at 0.95 and typical sampling at 0.95 halve it (0.053, 0.052, 0.046) but cannot remove it, because the junk is 10 percent of the mass. Top-$k$ at 50 removes the junk but keeps only 0.384 of the true mass in the flat context. Min-$p$ at 0.05 removes the junk but keeps only 0.901 of the true mass in the medium context, cutting real tail tokens below 5 percent of the top one. $\eta$ at $3\times10^{-4}$ removes all junk and keeps all true mass in all three contexts. The example is constructed to match the desmoothing model, so it shows what each threshold *can* do under that model, not which rule produces the best text; the papers report human evaluations, and the right threshold depends on the model and the task.
+The laboratory applies each rule to three contexts whose true supports have 3, 30 and 300 tokens out of 5,000 (peaked, medium and flat Zipf shapes), smoothed with $\lambda=0.1$, and records the junk mass in the truncated sampling distribution and the share of true mass kept. Without truncation the junk mass is 0.100, 0.099 and 0.094. Top-$`p`$ at 0.95 and typical sampling at 0.95 halve it (0.053, 0.052, 0.046) but cannot remove it, because the junk is 10 percent of the mass. Top-$`k`$ at 50 removes the junk but keeps only 0.384 of the true mass in the flat context. Min-$`p`$ at 0.05 removes the junk but keeps only 0.901 of the true mass in the medium context, cutting real tail tokens below 5 percent of the top one. $\eta$ at $3\times10^{-4}$ removes all junk and keeps all true mass in all three contexts. The example is constructed to match the desmoothing model, so it shows what each threshold *can* do under that model, not which rule produces the best text; the papers report human evaluations, and the right threshold depends on the model and the task.
 
 ### Constrained decoding: the exact conditional
 
 The local-versus-global argument earlier in this chapter can now be made exact. Let $\mathcal L$ be the set of valid outputs. The conditional distribution we want is $p(y\mid y\in\mathcal L)=p(y)\mathbf 1[y\in\mathcal L]/p(\mathcal L)$. Write the **expected future grammaticality** of a prefix as the model mass of its valid completions,
 
-$$
-\mathrm{EFG}(y_{<t})=\sum_{y:\thinspace y\text{ extends }y_{<t},\ y\in\mathcal L}p(y\mid y_{<t}).
-$$
+```math
+\mathrm{EFG}(y_{< t})=\sum_{y:\thinspace y\text{ extends }y_{< t},\ y\in\mathcal L}p(y\mid y_{< t}).
+```
 
 Then the exact conditional factorises token by token as
 
-$$
-p(y_t\mid y_{<t},\ y\in\mathcal L)=\frac{p(y_t\mid y_{<t})\thinspace\mathrm{EFG}(y_{\le t})}{\mathrm{EFG}(y_{<t})},
-$$
+```math
+p(y_t\mid y_{< t},\ y\in\mathcal L)=\frac{p(y_t\mid y_{< t})\thinspace\mathrm{EFG}(y_{\le t})}{\mathrm{EFG}(y_{< t})},
+```
 
 which follows from Bayes' rule applied to the event "the completion will be valid". Grammar-constrained decoding replaces $\mathrm{EFG}(y_{\le t})$ by an indicator of whether *any* valid completion exists, so it treats a prefix with one unlikely valid completion the same as a prefix with many likely ones. Park et al. (2024) call the exact problem grammar-aligned decoding and propose ASAp, which starts from the indicator as an over-approximation of EFG and refines it with the probability mass of invalid continuations observed in earlier samples, converging to the exact conditional as samples accumulate.
 
@@ -578,9 +580,9 @@ The three Transformer families of this chapter differ in which factorisation of 
 
 Masked **diffusion** language models restore the likelihood view to masking. In the formulation used by LLaDA (Nie et al., 2025), a masking ratio $t$ is drawn uniformly from $(0,1]$, each token of $x_0$ is masked independently with probability $t$ to give $x_t$, and the network predicts every masked token from $x_t$. The training loss
 
-$$
+```math
 \mathcal L(\theta)=-\mathbb E_{t,x_0,x_t}\Big[\frac1t\sum_{i=1}^L\mathbf 1[x_t^i=\mathrm M]\log p_\theta(x_0^i\mid x_t)\Big]
-$$
+```
 
 has been proved to upper-bound the negative log-likelihood of the model distribution defined by the reverse unmasking process (the LLaDA paper cites Shi et al., Sahoo et al. and Ou et al. for the proof). It is therefore a masked-language-model loss with two changes: the masking ratio varies over the whole interval instead of being fixed, and the weight $1/t$ corrects for the expected number $tL$ of masked tokens. Removing the $1/t$ weight, as MaskGIT's heuristic objective does, loses the connection to the likelihood. Generation unmasks tokens in parallel over a number of steps, so the order of generation is no longer fixed left to right. LLaDA reports an 8-billion-parameter model trained this way that is competitive with autoregressive models of similar size on several benchmarks; whether masked diffusion matches autoregressive models at equal compute across tasks is still an open empirical question in 2026.
 
@@ -881,35 +883,56 @@ import math, re
 from collections import Counter, defaultdict
 import numpy as np
 
-# Byte-pair encoding learned from a toy corpus, then applied to an unseen word.
+# Learn byte merges from a toy corpus; unseen bytes remain representable.
 corpus = {"low": 5, "lower": 2, "newest": 6, "widest": 3}
-vocab = {tuple(w) + ("_",): f for w, f in corpus.items()}
-merges = []
-for _ in range(8):
-    pairs = Counter()
-    for sym, f in vocab.items():
-        for a, b in zip(sym, sym[1:]): pairs[(a, b)] += f
-    best = max(pairs, key=lambda p: (pairs[p], -list(pairs).index(p)))
-    merges.append(best)
-    new = {}
-    for sym, f in vocab.items():
-        out, i = [], 0
-        while i < len(sym):
-            if i + 1 < len(sym) and (sym[i], sym[i + 1]) == best: out.append(sym[i] + sym[i + 1]); i += 2
-            else: out.append(sym[i]); i += 1
-        new[tuple(out)] = f
-    vocab = new
-print("merges:", merges)
-def encode(word):
-    sym = list(word) + ["_"]
-    for a, b in merges:
-        i, out = 0, []
-        while i < len(sym):
-            if i + 1 < len(sym) and sym[i] == a and sym[i + 1] == b: out.append(a + b); i += 2
-            else: out.append(sym[i]); i += 1
-        sym = out
-    return sym
-print("lowest ->", encode("lowest"), "  newer ->", encode("newer"))
+
+def merge_pair(symbols, pair):
+    merged = []
+    i = 0
+    while i < len(symbols):
+        if i + 1 < len(symbols) and (symbols[i], symbols[i + 1]) == pair:
+            merged.append(symbols[i] + symbols[i + 1])
+            i += 2
+        else:
+            merged.append(symbols[i])
+            i += 1
+    return tuple(merged)
+
+def byte_symbols(word):
+    return tuple(bytes([b]) for b in word.encode("utf-8"))
+
+def learn_merges(words, limit):
+    training = Counter({byte_symbols(word): count for word, count in words.items()})
+    merges = []
+    for _ in range(limit):
+        pairs = Counter()
+        for symbols, count in training.items():
+            for pair in zip(symbols, symbols[1:]):
+                pairs[pair] += count
+        if not pairs:
+            break
+        # Break frequency ties by ascending byte-pair order.
+        best = min(pairs, key=lambda pair: (-pairs[pair], pair))
+        merges.append(best)
+        updated = Counter()
+        for symbols, count in training.items():
+            updated[merge_pair(symbols, best)] += count
+        training = updated
+    return merges
+
+def encode(word, merges):
+    symbols = byte_symbols(word)
+    for pair in merges:
+        symbols = merge_pair(symbols, pair)
+    return symbols
+
+merges = learn_merges(corpus, 8)
+assert merges == learn_merges(dict(reversed(list(corpus.items()))), 8)
+assert learn_merges({"b": 1, "a": 1}, 8) == []
+for word in ("lowest", "newer", "café", "\U0001F408", ""):
+    assert b"".join(encode(word, merges)).decode("utf-8") == word
+print("learned merges:", merges)
+print("lowest:", encode("lowest", merges), "café:", encode("café", merges))
 
 # A bigram model with add-k and absolute-discount interpolation; perplexity on held-out text.
 text = ("the cat sat on the mat . the dog sat on the log . the cat saw the dog . "
@@ -948,25 +971,42 @@ for name, probability in [("add-1", p_addk), ("Kneser-Ney", p_kn)]:
     nll = -np.mean([math.log(probability(token, previous)) for previous, token in zip(test, test[1:])])
     print(f"{name:10s} held-out perplexity {math.exp(nll):.2f}")
 
-# Greedy versus beam search on a tiny explicit model; length normalization.
-model = {(): {"A": 0.51, "B": 0.49}, ("A",): {"x": 0.5, "y": 0.5}, ("B",): {"z": 0.99, "w": 0.01},
-         ("A", "x"): {"<eos>": 1.0}, ("A", "y"): {"<eos>": 1.0}, ("B", "z"): {"<eos>": 1.0}, ("B", "w"): {"<eos>": 1.0}}
-def greedy():
-    seq, lp = (), 0.0
-    while not seq or seq[-1] != "<eos>":
-        tok, p = max(model[seq].items(), key=lambda kv: kv[1]); seq += (tok,); lp += math.log(p)
-        if tok == "<eos>": break
-    return seq, math.exp(lp)
-def beam(k=2):
+# Greedy versus beam search with an explicit end-of-sequence token.
+EOS = "<eos>"
+model = {(): {"A": 0.6, "B": 0.4},
+         ("A",): {"x": 0.3, "r": 0.25, "s": 0.24, "t": 0.21, "impossible": 0.0},
+         ("B",): {"z": 0.9, "w": 0.1}}
+for prefix in list(model)[1:]:
+    for token, probability in model[prefix].items():
+        if probability > 0:
+            model[prefix + (token,)] = {EOS: 1.0}
+
+def beam(table, width, max_steps):
     beams = [((), 0.0)]
-    for _ in range(3):
-        cand = []
-        for seq, lp in beams:
-            if seq and seq[-1] == "<eos>": cand.append((seq, lp)); continue
-            for tok, p in model[seq].items(): cand.append((seq + (tok,), lp + math.log(p)))
-        beams = sorted(cand, key=lambda c: c[1], reverse=True)[:k]
-    return beams[0][0], math.exp(beams[0][1])
-print("greedy:", greedy(), "  beam:", beam())
+    for _ in range(max_steps):
+        candidates = []
+        for sequence, logp in beams:
+            if sequence and sequence[-1] == EOS:
+                candidates.append((sequence, logp))
+                continue
+            for token, probability in table[sequence].items():
+                if probability > 0:
+                    candidates.append((sequence + (token,), logp + math.log(probability)))
+        beams = sorted(candidates, key=lambda item: (-item[1], item[0]))[:width]
+        if all(sequence[-1] == EOS for sequence, _ in beams):
+            break
+    return [(sequence, math.exp(logp), bool(sequence and sequence[-1] == EOS))
+            for sequence, logp in beams]
+
+greedy_seq, greedy_prob, greedy_finished = beam(model, 1, 3)[0]
+best_seq, best_prob, best_finished = beam(model, 2, 3)[0]
+assert greedy_finished and greedy_seq == ("A", "x", EOS)
+assert best_finished and best_seq == ("B", "z", EOS)
+assert math.isclose(greedy_prob, 0.18) and math.isclose(best_prob, 0.36)
+assert not beam(model, 2, 2)[0][2]
+early_stop = {(): {EOS: 0.4, "A": 0.6}, ("A",): {EOS: 0.5, "x": 0.5}}
+assert beam(early_stop, 2, 2)[0] == ((EOS,), 0.4, True)
+print("greedy:", greedy_seq, greedy_prob, "beam:", best_seq, best_prob)
 
 # Nucleus sampling keeps an adaptive number of tokens.
 def nucleus_size(probs, p=0.9):
@@ -987,6 +1027,12 @@ tfidf = [{w: c * math.log(len(docs) / df[w]) for w, c in Counter(d.split()).item
 print("tf-idf of doc 3:", {w: round(v, 3) for w, v in tfidf[2].items()})
 ```
 
+### Keep finished hypotheses in a beam
+
+Give the first tokens A and B probabilities 0.6 and 0.4. The most likely continuation of A has probability 0.3, while the best continuation of B has probability 0.9. Suppose both continuations then emit the end-of-sequence token, abbreviated EOS, with probability 1. Greedy takes A and returns a string with probability $0.6\cdot0.3=0.18$. A beam of width two keeps A and B after the first step, then ranks B's continuation first because $0.4\cdot0.9=0.36$. Use sums of log-probabilities in code to avoid underflow. Skip zero-probability candidates and never append to a completed sequence. If the time budget runs out before EOS, record that the hypothesis is unfinished. When using a length penalty, keep the modified ranking score distinct from the original probability.
+
+The byte-pair lab breaks ties by byte order and keeps every UTF-8 byte in the base vocabulary. That is why a word containing an unseen character can still round-trip. The bigram lab has a different vocabulary contract. It maps unseen words to an unknown token chosen during training. An outgoing-bigram count must only include tokens with a recorded successor. A final token at the end of training supplies no extra outgoing count.
+
 ## Interview questions with model answers
 
 **"How does BPE work?"** Start from characters (or bytes), repeatedly merge the most frequent adjacent pair into a new symbol until the vocabulary reaches its target size, and encode new text by applying the merges in order; rare words decompose into frequent pieces, and byte-level BPE can encode any string.
@@ -997,7 +1043,7 @@ print("tf-idf of doc 3:", {w: round(v, 3) for w, v in tfidf[2].items()})
 
 **"Why does greedy decoding not find the most probable sequence, and why is the most probable sequence not always wanted?"** A locally best token can lead to low-probability continuations; beam search approximates the mode better. For open-ended text the mode is often degenerate (repetitive, generic), so sampling with nucleus truncation produces better text.
 
-**"Top-$k$ versus top-$p$?"** Top-$k$ keeps a fixed number of tokens regardless of the distribution's shape; top-$p$ keeps the smallest set reaching a probability mass, adapting to peaked and flat distributions.
+**"Top-$`k`$ versus top-$`p`$?"** Top-$`k`$ keeps a fixed number of tokens regardless of the distribution's shape; top-$`p`$ keeps the smallest set reaching a probability mass, adapting to peaked and flat distributions.
 
 **"Encoder-only, decoder-only, or encoder-decoder?"** Encoders for understanding, classification, and retrieval; decoders for generation and general-purpose prompting; encoder-decoders for conditional generation with a distinct input. Decoder-only dominates general models because of the dense next-token objective and efficient generation.
 
@@ -1011,7 +1057,7 @@ These questions follow the conventions of Chapter 1's question section. Language
 
 **Q3 (depth). "How does tokenization affect arithmetic, spelling, and multilingual performance?"** Byte-pair encoding merges frequent character sequences, so numbers are split inconsistently: "1234" might be one token and "1235" two, which makes digit-level algorithms such as addition harder to learn, since the model must learn arithmetic over irregular chunks. Splitting numbers into single digits (LLaMA, PaLM) or into right-aligned groups of three improves arithmetic. The model never sees characters inside a token, so tasks such as counting letters in a word or reversing a string require it to have memorized each token's spelling. For languages underrepresented in the tokenizer's training data, the same content needs several times more tokens (Chapter 37's short questions discuss this), which raises cost, shortens the effective context, and correlates with lower quality. Byte-level BPE guarantees that any string can be encoded, without unknown tokens, but rare scripts fall back to multi-byte sequences.
 
-**Q4 (math). "What does temperature do to the entropy of the sampling distribution, and what are its limits?"** Sampling from $p_T(x)\propto\exp(z_x/T)$ interpolates between greedy decoding ($T\to0$, all mass on the argmax) and the uniform distribution ($T\to\infty$). The entropy is monotonically increasing in $T$ for non-constant logits, since $\frac{d}{dT}H(p_T)=\mathrm{Var}_{p_T}(z)/T^3>0$. Temperature changes all tokens' probabilities in the same way relative to their logits, so it cannot remove the long tail of individually unlikely but collectively substantial tokens: at $T=1$, a model may assign 10% total probability to thousands of poor continuations, and each sampled token from the tail can derail the text. Truncation methods address this: top-$k$ keeps a fixed number of tokens, top-$p$ (nucleus) keeps the smallest set whose probability exceeds $p$, and min-$p$ keeps tokens whose probability is at least a fraction of the top token's, adapting to the model's confidence. Truncation changes the distribution, so outputs are no longer samples from the model, which matters when the samples are used to estimate probabilities, as in RL.
+**Q4 (math). "What does temperature do to the entropy of the sampling distribution, and what are its limits?"** Sampling from $p_T(x)\propto\exp(z_x/T)$ interpolates between greedy decoding ($T\to0$, all mass on the argmax) and the uniform distribution ($T\to\infty$). The entropy is monotonically increasing in $T$ for non-constant logits, since $`\frac{d}{dT}H(p_T)=\mathrm{Var}_{p_T}(z)/T^3>0`$. Temperature changes all tokens' probabilities in the same way relative to their logits, so it cannot remove the long tail of individually unlikely but collectively substantial tokens: at $T=1$, a model may assign 10% total probability to thousands of poor continuations, and each sampled token from the tail can derail the text. Truncation methods address this: top-$`k`$ keeps a fixed number of tokens, top-$`p`$ (nucleus) keeps the smallest set whose probability exceeds $p$, and min-$`p`$ keeps tokens whose probability is at least a fraction of the top token's, adapting to the model's confidence. Truncation changes the distribution, so outputs are no longer samples from the model, which matters when the samples are used to estimate probabilities, as in RL.
 
 **Q5 (depth). "Why does beam search prefer short outputs, and how is that corrected?"** Beam search maximizes the log-probability of the whole sequence, a sum of negative per-token terms, so every additional token lowers the score, and hypotheses that end early (by emitting the end token) are favoured. In translation this produces outputs that are too short; for open-ended generation, beam search also produces repetitive, bland text, because high-probability sequences are often degenerate (the "likelihood trap"; Holtzman et al., 2020). Length normalization divides the score by the length, or by a function such as $((5+\vert y\vert)/6)^\alpha$ in Google's NMT system, and coverage penalties discourage ignoring parts of the source. A notable empirical result is that exact search for the most probable translation often finds the empty sequence (Stahlberg and Byrne, 2019), showing that the model's mode is not a good output and that beam search's errors partly compensate for model errors.
 
@@ -1076,7 +1122,7 @@ for name, c in (("disjoint chunks", disjoint_ctx), ("stride 512", stride_ctx(512
 
 **Q13 (depth). "Explain why beam search and MBR can return different answers, and when you would use MBR."** Beam search approximates the mode, the Bayes decision under 0–1 utility. MBR maximises expected utility under the model, so it prefers an output that agrees partially with most of the probability mass over an isolated output that is individually most likely. In the laboratory the mode has expected utility 0.100 and the MBR choice 0.690. Use MBR when outputs vary in surface form but a meaningful utility exists (translation with a quality metric, answers with an equivalence check), and when $O(N^2)$ utility evaluations over $N$ samples are affordable; beware that the decision inherits the utility's blind spots.
 
-**Q14 (depth). "Top-$p$ at 0.95 still produces occasional garbage tokens. Why, and what would you change?"** Under the desmoothing view, the model is the true distribution mixed with smoothing mass $\lambda$ spread over the vocabulary. If $\lambda$ exceeds $1-\tau$, top-$p$ must include junk to reach mass $\tau$: in the laboratory, with $\lambda=0.1$, top-$p$ 0.95 leaves junk mass of about 0.05 in every context. An absolute, entropy-adjusted threshold ($\eta$-sampling) or a relative one (min-$p$) removes tokens at the smoothing level; the laboratory shows that min-$p$ can also cut genuine tail tokens in flat contexts (it keeps 0.901 of the true mass there), so the threshold must be tuned on the task.
+**Q14 (depth). "Top-$`p`$ at 0.95 still produces occasional garbage tokens. Why, and what would you change?"** Under the desmoothing view, the model is the true distribution mixed with smoothing mass $\lambda$ spread over the vocabulary. If $\lambda$ exceeds $1-\tau$, top-$`p`$ must include junk to reach mass $\tau$: in the laboratory, with $\lambda=0.1$, top-$`p`$ 0.95 leaves junk mass of about 0.05 in every context. An absolute, entropy-adjusted threshold ($\eta$-sampling) or a relative one (min-$`p`$) removes tokens at the smoothing level; the laboratory shows that min-$`p`$ can also cut genuine tail tokens in flat contexts (it keeps 0.901 of the true mass there), so the threshold must be tuned on the task.
 
 **Q15 (design). "A team constrains a model to output a JSON schema and finds the content worse than unconstrained outputs that happened to be valid. Explain and propose a fix."** Masking renormalises over tokens that *can* lead to valid output, not over tokens weighted by how much valid probability lies ahead. The exact conditional multiplies each token's probability by its expected future grammaticality. In the laboratory, local masking has a KL of 2.078 nats from the exact conditional, and its favourite output has exact conditional probability 0.012. Fixes: let the model write free text and constrain only a final extraction step; order schema fields so that the model's natural continuation is valid; approximate the expected-future term (ASAp-style refinement from earlier samples, or a learned estimate); and measure semantic accuracy, not only validity.
 
@@ -1094,11 +1140,11 @@ for name, c in (("disjoint chunks", disjoint_ctx), ("stride 512", stride_ctx(512
 
 **Exercise 33.2.** With add-one smoothing, a bigram context seen 10 times and a vocabulary of 50,000 words: what probability does an unseen continuation get, and what is wrong?
 
-*Solution.* $1/(10+50000)\approx2\times10^{-5}$ per unseen word, totalling about $(50000-k)/50010\approx99.98\%$ of the mass for the unseen words: the observed continuations receive almost nothing. Add-one smoothing is far too aggressive with large vocabularies.
+*Solution.* $1/(10+50000)\approx2\times10^{-5}$ per unseen word, totalling about $`(50000-k)/50010\approx99.98\%`$ of the mass for the unseen words: the observed continuations receive almost nothing. Add-one smoothing is far too aggressive with large vocabularies.
 
 **Exercise 33.3.** Show that the skip-gram negative-sampling optimum satisfies $u_w^\top v_c=\mathrm{PMI}(w,c)-\log k$ (assuming unconstrained embeddings).
 
-*Solution.* For a pair with positive count $\#(w,c)$ and expected negative count $k\thinspace \#(w)\#(c)/|D|$, the objective in $x=u_w^\top v_c$ is $\#(w,c)\log\sigma(x)+k\frac{\#(w)\#(c)}{|D|}\log\sigma(-x)$. Setting the derivative to zero gives $e^x=\frac{\#(w,c)|D|}{k\thinspace \#(w)\#(c)}$, i.e. $x=\mathrm{PMI}-\log k$.
+*Solution.* For a pair with positive count $`\#(w,c)`$ and expected negative count $`k\thinspace \#(w)\#(c)/|D|`$, the objective in $x=u_w^\top v_c$ is $`\#(w,c)\log\sigma(x)+k\frac{\#(w)\#(c)}{|D|}\log\sigma(-x)`$. Setting the derivative to zero gives $`e^x=\frac{\#(w,c)|D|}{k\thinspace \#(w)\#(c)}`$, i.e. $x=\mathrm{PMI}-\log k$.
 
 **Exercise 33.4.** A beam search with beam 5 consistently produces shorter translations than greedy. Why, and how is it fixed?
 
@@ -1112,17 +1158,17 @@ for name, c in (("disjoint chunks", disjoint_ctx), ("stride 512", stride_ctx(512
 
 *Solution.* The difference is $\sum_ip_i^2(1-p_i)^{n-1}\ge0$. Since $u(1-u)^{n-1}$ is maximised at $u=1/n$, the difference is at most $\frac1n(1-\frac1n)^{n-1}\approx\frac1{en}$, a slightly sharper bound than $1/n$. The uniform distribution over $n$ types attains it exactly: $n\cdot\frac1{n^2}(1-\frac1n)^{n-1}=\frac1n(1-\frac1n)^{n-1}$.
 
-**Exercise 33.7.** A tokenizer has vocabulary $\{\texttt a,\texttt b,\texttt{ab}\}$ with greedy longest match, and a model of canonical token sequences is exact. A prompt ends with the token `b`. Is there a prompt-boundary bias for the next character?
+**Exercise 33.7.** A tokenizer has vocabulary $\lbrace\texttt a,\texttt b,\texttt{ab}\rbrace$ with greedy longest match, and a model of canonical token sequences is exact. A prompt ends with the token `b`. Is there a prompt-boundary bias for the next character?
 
 *Solution.* No for this vocabulary: no token begins with `b` and extends it, so the token `b` can never be absorbed into a longer token by later characters, and the next-token distribution after `b` is the correct next-character distribution. The bias arises only when the final token is a proper prefix of some other token.
 
 **Exercise 33.8.** Under the desmoothing model $q=(1-\lambda)p+\lambda/V$, for which thresholds $\eta$ does the rule $q_i\ge\eta$ keep every token of $p$'s support and no junk token?
 
-*Solution.* Junk tokens have $q_i=\lambda/V$; support tokens have $q_i=(1-\lambda)p_i+\lambda/V$. Any $\eta$ with $\lambda/V<\eta\le(1-\lambda)\min_{i\in\mathrm{supp}\thinspace p}p_i+\lambda/V$ works. Such an $\eta$ exists for every context, but its range depends on the smallest true probability, which is why fixed thresholds must trade the two errors and why $\eta$-sampling lowers the threshold for high-entropy contexts.
+*Solution.* Junk tokens have $q_i=\lambda/V$; support tokens have $q_i=(1-\lambda)p_i+\lambda/V$. Any $\eta$ with $\lambda/V< \eta\le(1-\lambda)\min_{i\in\mathrm{supp}\thinspace p}p_i+\lambda/V$ works. Such an $\eta$ exists for every context, but its range depends on the smallest true probability, which is why fixed thresholds must trade the two errors and why $\eta$-sampling lowers the threshold for high-entropy contexts.
 
-**Exercise 33.9.** Prove the factorisation $p(y_t\mid y_{<t},y\in\mathcal L)=p(y_t\mid y_{<t})\thinspace\mathrm{EFG}(y_{\le t})/\mathrm{EFG}(y_{<t})$.
+**Exercise 33.9.** Prove the factorisation $p(y_t\mid y_{< t},y\in\mathcal L)=p(y_t\mid y_{< t})\thinspace\mathrm{EFG}(y_{\le t})/\mathrm{EFG}(y_{< t})$.
 
-*Solution.* By Bayes' rule, $p(y_t\mid y_{<t},\mathcal L)=p(y_t\mid y_{<t})P(\mathcal L\mid y_{\le t})/P(\mathcal L\mid y_{<t})$, and $P(\mathcal L\mid y_{\le t})$ is the model mass of valid completions of $y_{\le t}$, which is $\mathrm{EFG}(y_{\le t})$. Multiplying the factors over $t$ telescopes to $p(y)\mathbf 1[y\in\mathcal L]/\mathrm{EFG}(\varnothing)$, the conditional distribution.
+*Solution.* By Bayes' rule, $p(y_t\mid y_{< t},\mathcal L)=p(y_t\mid y_{< t})P(\mathcal L\mid y_{\le t})/P(\mathcal L\mid y_{< t})$, and $P(\mathcal L\mid y_{\le t})$ is the model mass of valid completions of $y_{\le t}$, which is $\mathrm{EFG}(y_{\le t})$. Multiplying the factors over $t$ telescopes to $p(y)\mathbf 1[y\in\mathcal L]/\mathrm{EFG}(\varnothing)$, the conditional distribution.
 
 **Exercise 33.10.** A sentiment model trained on reviews of books reaches 0.91 accuracy in validation and 0.78 on kitchen appliances. Give three causes and how you would test each.
 

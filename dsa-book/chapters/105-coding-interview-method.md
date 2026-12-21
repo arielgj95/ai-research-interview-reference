@@ -62,7 +62,7 @@ When no row applies, other questions help: does sorting the input make the probl
 
 ### State the invariant and the complexity before coding
 
-An **invariant** is a property that holds at a specific point of every iteration and implies correctness at the end. For a sliding window: "after the shrinking loop, the window from `left` to `right` is valid, and it is the longest valid window ending at `right`." For binary search: "the answer, if it exists, lies in the current interval." For a top-$k$ heap: "the heap holds the $k$ largest elements seen so far." Stating the invariant aloud does more than impress the interviewer: it determines the code. The loop bounds, the update order and the termination condition follow from it, and when the code is wrong, checking the invariant at each step locates the bug.
+An **invariant** is a property that holds at a specific point of every iteration and implies correctness at the end. For a sliding window: "after the shrinking loop, the window from `left` to `right` is valid, and it is the longest valid window ending at `right`." For binary search: "the answer, if it exists, lies in the current interval." For a top-$`k`$ heap: "the heap holds the $k$ largest elements seen so far." Stating the invariant aloud does more than impress the interviewer: it determines the code. The loop bounds, the update order and the termination condition follow from it, and when the code is wrong, checking the invariant at each step locates the bug.
 
 State the time and space complexity of the planned algorithm, including every phase (sorting, building a structure, the main loop, producing the output), and distinguish auxiliary space from the space of the output. Then ask whether the interviewer is happy with the approach before writing code. This gives them a chance to redirect you before time is spent on an approach they consider insufficient, and interviewers usually do.
 
@@ -112,13 +112,13 @@ Thinking aloud is a skill that must be practised separately from problem solving
 
 **Check in at decision points.** Before coding, after a solution works, and when choosing between two approaches. Avoid asking for confirmation after every line.
 
-**Be honest about uncertainty.** "I believe `heapq` has `nlargest`; if not, I would maintain a size-$k$ heap" is better than bluffing.
+**Be honest about uncertainty.** "I believe `heapq` has `nlargest`; if not, I would maintain a size-$`k`$ heap" is better than bluffing.
 
 **Manage time aloud.** "We have 15 minutes left; I'll finish the main case and then handle the edge cases." Interviewers appreciate candidates who protect a complete solution.
 
 ### Change the tie rule and check the algorithm
 
-Start with two-sum and add this requirement: among all valid position pairs $(i,j)$ with $i<j$, return the smallest $i$, and for that $i$ the smallest $j$. For values $[2,4,6,8]$ and target 10, both $(1,2)$ and $(0,3)$ qualify. A forward scan that returns as soon as it sees a match finds $(1,2)$. The requested pair is $(0,3)$.
+Start with two-sum and add this requirement: among all valid position pairs $(i,j)$ with $i< j$, return the smallest $i$, and for that $i$ the smallest $j$. For values $[2,4,6,8]$ and target 10, both $(1,2)$ and $(0,3)$ qualify. A forward scan that returns as soon as it sees a match finds $(1,2)$. The requested pair is $(0,3)$.
 
 A simple reference checks the pairs in their required order. To avoid examining every pair, scan the array from right to left. At position $i$, keep a dictionary from each value already seen to its smallest index to the right of $i$. To check the current value $x$, look up $10-x$ for this example, or $\mathrm{target}-x$ in general. If it is present, the stored index is the smallest eligible $j$ for this $i$. Record the pair, then add $x$ at position $i$ to the dictionary. This ordering of the lookup and update ensures the two indices are different. As the scan moves left, every match has a smaller $i$ than the previous one, so keep the last pair found.
 
@@ -175,7 +175,7 @@ The following reconstruction shows the method applied to a problem of medium dif
 
 *Candidate.* "Let me take an example: `[1, 2, 3, -2, 2]` with $k=3$. The subarrays summing to 3 are `[1, 2]`, `[3]`, `[3, -2, 2]`, and `[-2, 2]`... no, that sums to 0. Let me redo it: `[1, 2]` = 3, `[3]` = 3, `[3, -2, 2]` = 3, and `[2, 3, -2]` = 3. So four."
 
-*Candidate.* "Brute force: for each start and end, sum the elements, $O(n^3)$, or $O(n^2)$ with a running sum per start. The repeated work is recomputing sums of ranges. With prefix sums $P_j=\sum_{t<j}a_t$, the sum of the subarray from $i$ to $j-1$ is $P_j-P_i$, so I need the number of pairs $i<j$ with $P_i=P_j-k$. For each $j$, that's a count of earlier prefix sums equal to $P_j-k$, which a hash map from prefix-sum value to count gives in constant time."
+*Candidate.* "Brute force: for each start and end, sum the elements, $O(n^3)$, or $O(n^2)$ with a running sum per start. The repeated work is recomputing sums of ranges. With prefix sums $P_j=\sum_{t< j}a_t$, the sum of the subarray from $i$ to $j-1$ is $P_j-P_i$, so I need the number of pairs $i< j$ with $P_i=P_j-k$. For each $j$, that's a count of earlier prefix sums equal to $P_j-k$, which a hash map from prefix-sum value to count gives in constant time."
 
 *Candidate.* "Invariant: before processing element $j$, the map contains the counts of $P_0,\dots,P_j$... let me be careful: before adding element $j$ to the running sum, the map holds the counts of the prefix sums of all strictly earlier prefixes, including the empty prefix $P_0=0$, which must be in the map from the start so that subarrays starting at index 0 are counted. Time $O(n)$ expected, space $O(n)$."
 
@@ -225,7 +225,7 @@ The method above is a procedure; this section supplies the three pieces of theor
 
 Most of the "find the bottleneck" table is a list of **reductions**: the new problem is transformed into one whose solution is known. Formally, a reduction from problem $A$ to problem $B$ is a pair of maps: $f$ transforms an instance $x$ of $A$ into an instance $f(x)$ of $B$, and $g$ transforms a solution of $f(x)$ back into a solution of $x$. The reduction is correct if, for every instance $x$, applying $g$ to a correct answer for $f(x)$ gives a correct answer for $x$. Its cost is the time to compute $f$ and $g$ plus the cost of solving $B$ on an instance of size $|f(x)|$, which may be larger than $|x|$. An interviewer who hears "this is just two-sum on prefix sums" is entitled to ask for both obligations: why the answers coincide, and what the transformation costs.
 
-*Example 1: counting subarrays with sum $k$.* The map sends the array $a_0,\dots,a_{n-1}$ to the prefix sums $P_0,\dots,P_n$. The correspondence sends the subarray $a_i,\dots,a_{j-1}$ (with $0\le i<j\le n$) to the pair $(i,j)$, and its sum is $P_j-P_i$. This correspondence is a bijection between non-empty subarrays and pairs $i<j$, so the number of subarrays with sum $k$ equals the number of pairs $i<j$ with $P_j-P_i=k$ exactly, with no double counting and no omission. The cost of the map is $O(n)$, and the pair-counting problem is solved by one pass with a hash map. Both obligations are discharged, and the proof also explains the initial entry $P_0=0$: without it, the pairs with $i=0$, which are the subarrays starting at index 0, would be missing.
+*Example 1: counting subarrays with sum* $`k`$. The map sends the array $a_0,\dots,a_{n-1}$ to the prefix sums $P_0,\dots,P_n$. The correspondence sends the subarray $a_i,\dots,a_{j-1}$ (with $0\le i< j\le n$) to the pair $(i,j)$, and its sum is $P_j-P_i$. This correspondence is a bijection between non-empty subarrays and pairs $i< j$, so the number of subarrays with sum $k$ equals the number of pairs $i< j$ with $P_j-P_i=k$ exactly, with no double counting and no omission. The cost of the map is $O(n)$, and the pair-counting problem is solved by one pass with a hash map. Both obligations are discharged, and the proof also explains the initial entry $P_0=0$: without it, the pairs with $i=0$, which are the subarrays starting at index 0, would be missing.
 
 *Example 2: the minimum number of meeting rooms.* The map sends the meetings to an interval graph (one vertex per meeting, an edge between overlapping meetings), and rooms are colours. The minimum number of colours of any graph is at least its largest clique, because the vertices of a clique need distinct colours. For intervals the converse holds: a set of pairwise overlapping intervals on a line has a common point (the largest start is at most the smallest end, by pairwise overlap of the intervals attaining them), so the largest clique equals the **depth**, the maximum number of intervals containing one point, which a sweep computes; and the greedy colouring of Chapter 121 uses exactly that many colours. The reduction therefore turns an NP-hard problem in general graphs (colouring) into a linear sweep, and the reason is a special property of the instances produced, not of colouring.
 
@@ -247,9 +247,9 @@ Most of the "find the bottleneck" table is a list of **reductions**: the new pro
 
 The laboratory below builds the harness that compares a fast solution with a brute force on random inputs. A simple probability model explains when it works. Suppose a bug makes the output wrong on a fraction $p$ of the inputs drawn by the generator. Independent tests miss the bug with probability $(1-p)$ each, so $t$ tests all miss it with probability
 
-$$
+```math
 (1-p)^t\le e^{-pt},
-$$
+```
 
 and to detect the bug with probability at least $1-\delta$ it suffices that $t\ge\ln(1/\delta)/p$. Everything therefore depends on $p$, and $p$ depends on the generator, not on the bug alone. A bug that appears only when every element of an array is negative has $p=q^n$ for arrays of length $n$ whose elements are independently negative with probability $q$: tiny for long arrays, large for short ones. Generators should therefore draw small lengths and small value ranges, where coincidences (duplicates, all-equal arrays, zeros, all-negative arrays) are likely. The empirical observation that most bugs have a small counterexample is called the **small-scope hypothesis** (Jackson, *Software Abstractions*, 2006); it is a claim about the bugs people write, supported by experience and by studies on specific programs, not a theorem, and bugs that need large inputs (integer overflow, recursion depth, quadratic slow paths) escape it and need targeted tests.
 
@@ -373,7 +373,7 @@ In the recorded run the correct implementation agrees with the brute force on al
 
 ## Interview questions with model answers
 
-**"How do you decide what complexity to aim for?"** From the input size: about $10^7$–$10^8$ simple operations per second in Python; $n\approx10^5$ requires $O(n\log n)$ or better; $n\le20$ allows exponential search. If the size is not given, ask.
+**"How do you decide what complexity to aim for?"** From the input size: about $10^7$–$`10^8`$ simple operations per second in Python; $n\approx10^5$ requires $O(n\log n)$ or better; $n\le20$ allows exponential search. If the size is not given, ask.
 
 **"Why state the brute force when you know the optimal solution?"** It shows understanding of the search space, provides a fallback, and identifies the repeated work whose removal leads to the optimal algorithm; it also gives a reference implementation for testing.
 
@@ -484,7 +484,7 @@ assert all(non_shrinking("".join(t)) == brute("".join(t)) for n in range(8) for 
 
 **Exercise 105.6.** For each constraint set, choose a target complexity and a technique: (a) $n\le 10^5$, "count pairs with sum at most $k$"; (b) $n\le 20$, "split into two groups with sums as close as possible"; (c) $n\le 500$, "minimum cost to cut a stick at given positions"; (d) $n\le 10^9$, "the $n$-th Fibonacci number modulo $10^9+7$".
 
-*Solution.* (a) $O(n\log n)$: sort and two pointers (for each left index, the largest right index with sum at most $k$ moves only left). (b) $O(2^n)$ or $O(2^{n/2}n)$: enumerate subset sums, or meet in the middle for $n$ up to 40. (c) $O(n^3)$: interval DP over cut positions. (d) $O(\log n)$: matrix exponentiation of $\begin{pmatrix}1&1\\1&0\end{pmatrix}$ or fast doubling.
+*Solution.* (a) $O(n\log n)$: sort and two pointers (for each left index, the largest right index with sum at most $k$ moves only left). (b) $O(2^n)$ or $O(2^{n/2}n)$: enumerate subset sums, or meet in the middle for $n$ up to 40. (c) $O(n^3)$: interval DP over cut positions. (d) $O(\log n)$: matrix exponentiation of $`\begin{pmatrix}1&1\cr 1&0\end{pmatrix}`$ or fast doubling.
 
 ```python
 def pairs_at_most(a, k):

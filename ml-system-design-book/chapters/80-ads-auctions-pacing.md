@@ -10,15 +10,15 @@ An ad system serves three parties. **Users** want relevant, non-intrusive ads an
 
 Advertisers buy on different terms. A **CPM** campaign pays per thousand impressions, a **CPC** campaign per click, a **CPA** campaign per conversion (a purchase, an install, a sign-up), and a **value-optimization** campaign aims to maximize conversion value within a budget or a return-on-ad-spend target. To compare them in one auction, each bid is converted to **expected value per impression**:
 
-$$
+```math
 \text{eCPM}=1000\times\begin{cases}b_{\text{CPM}}/1000 & \text{CPM bid}\\ b_{\text{CPC}}\cdot\hat p_{\text{click}} & \text{CPC bid}\\ b_{\text{CPA}}\cdot\hat p_{\text{click}}\cdot\hat p_{\text{conv}\mid\text{click}} & \text{CPA bid}\end{cases}
-$$
+```
 
 where $\hat p_{\text{conv}\mid\text{click}}$ must be the conversion probability conditional on a click if it is multiplied by the click probability; if a model predicts conversion per impression, it is used directly. Mixing up these definitions is a classic error. The ranking score usually adds a user-experience term,
 
-$$
+```math
 \text{score}=\text{eCPM}+\alpha\cdot\text{quality}-\beta\cdot\text{user cost},
-$$
+```
 
 where quality reflects predicted positive engagement (relevance, landing-page quality) and user cost reflects predicted negative feedback (hiding the ad, leaving the session). Ranking by bid alone shows irrelevant ads from high bidders, which earns little (they are not clicked) and harms users; ranking by click probability alone ignores advertisers' valuations. The expected-value product is the economically principled combination, and it requires calibrated probabilities, because the product of a bid and a probability is a price.
 
@@ -54,9 +54,9 @@ The auction decides which ads are shown and what advertisers pay. Its design sha
 
 **Generalized second price (GSP)** extends this to several slots with different click rates. Ads are ranked by $b_iq_i$; the advertiser in position $i$ pays per click the minimum bid needed to keep that position,
 
-$$
+```math
 p_i=\frac{b_{i+1}\thinspace q_{i+1}}{q_i}.
-$$
+```
 
 GSP was used for sponsored search for many years. It is not truthful: an advertiser can sometimes gain by bidding below value to take a lower, cheaper position with almost as many clicks (Edelman, Ostrovsky and Schwarz, 2007). **VCG** (Vickrey–Clarke–Groves) charges each winner the externality it imposes on others: the total value the others would have obtained without it minus what they obtain with it. VCG is truthful but harder to explain and yields different revenue. The laboratory compares GSP and VCG prices and shows the deviation incentive under GSP.
 
@@ -68,11 +68,11 @@ GSP was used for sponsored search for many years. It is not truthful: an adverti
 
 The informal argument for the second-price auction generalizes into a characterization of every truthful auction, and that characterization answers most follow-up questions about auctions. Consider a single-parameter setting: bidder $i$ has a private value $v_i$ per unit of allocation, the auction maps bids $b$ to an allocation $x_i(b)\in[0,1]$ (the probability of winning, or the click rate of the slot won) and a payment $p_i(b)$, and the bidder's utility is $v_ix_i-p_i$. **Myerson's lemma** states that the auction is truthful (bidding $b_i=v_i$ is a dominant strategy) if and only if each $x_i$ is non-decreasing in $b_i$ and the payment is
 
-$$
+```math
 p_i(b_i,b_{-i})=b_i\thinspace x_i(b_i,b_{-i})-\int_0^{b_i}x_i(z,b_{-i})\thinspace dz
-$$
+```
 
-(normalizing a zero bid to pay nothing). The proof takes two values $z<y$ and writes the two incentive constraints, that a bidder with value $z$ does not gain by bidding $y$ and vice versa: $z\big(x(y)-x(z)\big)\le p(y)-p(z)\le y\big(x(y)-x(z)\big)$. The outer inequality forces $x(y)\ge x(z)$, monotonicity; dividing by $y-z$ and letting $y\to z$ gives $p'(z)=z\thinspace x'(z)$, and integrating by parts gives the formula. For a single item awarded to the highest bid, $x_i$ jumps from 0 to 1 at the highest competing bid, and the formula says the winner pays exactly that threshold: the second-price auction is the special case, and the quality-weighted price $b_2q_2/q_1$ of this chapter is the threshold bid for a score $b\thinspace q$.
+(normalizing a zero bid to pay nothing). The proof takes two values $z< y$ and writes the two incentive constraints, that a bidder with value $z$ does not gain by bidding $y$ and vice versa: $z\big(x(y)-x(z)\big)\le p(y)-p(z)\le y\big(x(y)-x(z)\big)$. The outer inequality forces $x(y)\ge x(z)$, monotonicity; dividing by $y-z$ and letting $y\to z$ gives $p'(z)=z\thinspace x'(z)$, and integrating by parts gives the formula. For a single item awarded to the highest bid, $x_i$ jumps from 0 to 1 at the highest competing bid, and the formula says the winner pays exactly that threshold: the second-price auction is the special case, and the quality-weighted price $b_2q_2/q_1$ of this chapter is the threshold bid for a score $b\thinspace q$.
 
 Applied to expected allocations in a Bayes–Nash equilibrium, the same identity gives **revenue equivalence**: with independent values from a common distribution, any auction that gives the item to the highest value and charges nothing to a bidder of value zero raises the same expected revenue, because each bidder's expected payment is determined by the allocation rule alone. With values uniform on $[0,1]$ that revenue is the expected second-highest of $n$ values, $(n-1)/(n+1)$, whether it is collected by a second-price auction or by a first-price auction in which bidders shade to the equilibrium bid $b(v)=\frac{n-1}{n}v$ (the expected highest competing value given that it is below $v$). Revenue can differ only by changing the allocation, and Myerson (1981) showed how. Writing expected revenue as the expected **virtual value** of the winner, $\mathbb E\big[\sum_i\varphi(v_i)x_i\big]$ with $\varphi(v)=v-\frac{1-F(v)}{f(v)}$, revenue is maximized by awarding the item to the bidder with the highest non-negative virtual value. When $\varphi$ is increasing (the "regular" case), this is a second-price auction with reserve $r=\varphi^{-1}(0)$, which for uniform values is $r=1/2$, the formula quoted above.
 
@@ -104,9 +104,9 @@ for shade in [0.6, 0.7, 0.8, 0.9, 1.0]:
 
 With $K$ slots of click rates $\alpha_1>\alpha_2>\dots>\alpha_K$ (and $\alpha_{K+1}=0$) and advertisers sorted by per-click value $v_1>v_2>\dots$, the efficient allocation gives slot $i$ to advertiser $i$. **VCG** charges each winner the loss its presence imposes on the others: removing advertiser $i$ moves each advertiser below it up one slot, so
 
-$$
+```math
 P_i^{\mathrm{VCG}}=\sum_{j\ge i}\big(\alpha_j-\alpha_{j+1}\big)\thinspace v_{j+1}
-$$
+```
 
 per impression. **GSP** charges the advertiser in slot $i$ the next bid, $b_{i+1}$, per click, and is not truthful, but its equilibria can be described. Edelman, Ostrovsky and Schwarz (2007) and Varian (2007) study **locally envy-free** equilibria, in which no advertiser would rather have the slot just above at the price its current holder pays: $\alpha_i(v_i-b_{i+1})\ge\alpha_{i-1}(v_i-b_i)$. Taking each condition with equality gives the lowest such equilibrium, and solving the equalities from the bottom slot upward gives the recursion $\alpha_ib_{i+1}=(\alpha_i-\alpha_{i+1})v_{i+1}+\alpha_{i+1}b_{i+2}$, whose solution is exactly $\alpha_ib_{i+1}=P_i^{\mathrm{VCG}}$. In the lowest envy-free equilibrium of GSP every advertiser pays its VCG price, and in every other envy-free equilibrium it pays more. This is why GSP's lack of truthfulness did not cost search engines revenue: bidders who learn to bid in equilibrium end up at VCG prices or above, while the auction remains simple to explain.
 
@@ -145,9 +145,11 @@ print(f"GSP revenue if everyone bid truthfully: {truthful.sum():.4f} (not an equ
 A model can be calibrated on a broad sample of impressions and still overpredict click rates on the impressions its auction selects. Consider a simplified auction with equal bids and equal underlying click rates, and suppose every estimate has independent Gaussian noise with mean zero and standard deviation $s$. The selected impression has the largest of the noisy estimates. Its expected error is therefore $s\mathbb E[\max_i Z_i]$, where the $Z_i$ are independent standard-normal variables. With more than one candidate and $s>0$, this is positive. For example, the maximum of two real numbers is their average plus half their absolute difference. The average error has expectation zero, while the mean absolute difference is positive. With heterogeneous true rates or bids the size and direction of a conditional calibration gap must be checked under the actual selection rule.
 
 Let $\mathcal D$ be all information used by the auction to select a winner, including submitted bids if the rule uses them. If candidate $i$ has score $\widetilde p_i=\mathbb E[p_i\mid\mathcal D]$ and $J$ is the selected index determined by $\mathcal D$, then
-$$
+
+```math
 \mathbb E[p_J\mid\mathcal D]=\sum_i\mathbf1[J=i]\,\mathbb E[p_i\mid\mathcal D]=\widetilde p_J.
-$$
+```
+
 The selection indicators can leave the conditional expectation because they are known from $\mathcal D$. This result allows selection to depend on those scores and bids. A score based only on candidate $i$'s private features has the same guarantee if the other auction information adds nothing about $p_i$ after conditioning on those features. For example, independent priors with separate likelihoods can justify it in a toy model. Conditional independence of measurements given rates alone is insufficient if the rates themselves share an unknown market effect.
 
 For a simple shrinkage calculation, model $u=\log p$ by a normal prior with mean $\mu$ and variance $\tau^2$, and observe $y=u+s\varepsilon$ for standard-normal noise $\varepsilon$. The negative log posterior is proportional, up to additive constants, to $(u-\mu)^2/(2\tau^2)+(u-y)^2/(2s^2)$. Collecting the quadratic and linear terms gives posterior variance $v=(1/\tau^2+1/s^2)^{-1}$ and posterior mean $m=v(\mu/\tau^2+y/s^2)$. Write $w=\tau^2/(\tau^2+s^2)$. Then $m=\mu+w(y-\mu)$ and $v=ws^2$. The mean on the original scale is $\mathbb E[e^u\mid y]=\exp(m+v/2)$ from the normal exponential moment. A noisier estimate has a smaller weight $w$ in the log-scale mean. The log-normal model is a toy approximation for a small rate because it assigns some mass above one. A probability model on $[0,1]$ is appropriate when that upper bound matters.
@@ -181,15 +183,15 @@ print(f"predicted/true over all ads (no selection): {pred.mean() / ctr.mean():.3
 
 An autobidder maximizes an advertiser's value subject to constraints, not utility. Against a truthful auction, where winning auction $t$ costs the highest competing bid $c_t$ whatever one bids above it, the advertiser's problem with a budget $B$ and a target cost per acquisition $\tau$ (spend at most $\tau$ per expected conversion) is the linear program, after relaxing $x_t\in\lbrace0,1\rbrace$ to $[0,1]$,
 
-$$
+```math
 \max_x\sum_tv_tx_t\quad\text{subject to}\quad\sum_tc_tx_t\le B,\qquad\sum_tc_tx_t\le\tau\sum_tq_tx_t,
-$$
+```
 
 where $q_t$ is the predicted conversion probability and $v_t$ the value (for a conversion-maximizing advertiser, $v_t=q_t$). With multipliers $\lambda\ge0$ for the budget and $\mu\ge0$ for the target, the Lagrangian separates over auctions, and the optimal decision is to win auction $t$ exactly when $v_t+\mu\tau q_t\ge(\lambda+\mu)c_t$. In a truthful auction that decision is implemented by the bid
 
-$$
+```math
 b_t=\frac{v_t+\mu\tau q_t}{\lambda+\mu},
-$$
+```
 
 which for a conversion maximizer is a **uniform scaling** of the predicted value, $b_t=\kappa\thinspace q_t$ with a single $\kappa$. The whole autobidding policy reduces to estimating one or two dual variables, which is what the pacing controllers below do. This optimality of uniform bidding holds for truthful auctions (Aggarwal, Badanidiyuru and Mehta, 2019); in first-price auctions the bidder must also shade, and uniform scaling is no longer exactly optimal.
 
@@ -209,9 +211,9 @@ Advertisers set daily or lifetime budgets and expect them to be spent smoothly o
 
 The target spend curve follows expected traffic (more spend at peak hours), not a uniform rate. A controller compares actual cumulative spend with the target and adjusts $m$. A **PID controller** uses the error $e_t$ (target minus actual spend), its integral and its derivative:
 
-$$
+```math
 m_{t+1}=m_t\cdot\exp\negthinspace\big(k_pe_t+k_i\textstyle\sum_{\tau\le t}e_\tau+k_d(e_t-e_{t-1})\big),
-$$
+```
 
 with gains tuned for stability. The laboratory compares unpaced and paced delivery.
 
@@ -229,9 +231,9 @@ Assign each grant a durable identity and apply a repeated grant message only onc
 
 The Lagrangian view says what pacing should converge to; three algorithms differ in how they get there. **Throttling** bids the full value in a random fraction $\theta$ of auctions, chosen to spend the budget; since participation is random, it buys a random sample of the affordable auctions. **Bid modification** bids $v_t/\lambda$ in every auction; it wins precisely the auctions with value-to-cost ratio $v_t/c_t\ge\lambda$, which is the greedy solution of the fractional knapsack problem and therefore optimal for the relaxed problem once $\lambda$ is the right multiplier. **Online dual descent** learns $\lambda$ from observed spend: with target spend per auction $\rho=B/T$, it updates
 
-$$
+```math
 \lambda_{t+1}=\max\big(0,\thinspace\lambda_t-\eta\thinspace(\rho-c_tx_t)\big),
-$$
+```
 
 lowering the multiplier (bidding more) when spend falls behind the target and raising it when spend runs ahead. Balseiro, Lu and Mirrokni (2020) show that this family (dual mirror descent, of which the update above is the subgradient case) is asymptotically optimal when auctions are independent and identically distributed and keeps a fixed competitive ratio against adversarial input (abstract); for i.i.d. input the shortfall against the best fixed multiplier grows like $\sqrt T$, so the loss per auction vanishes. The PID controller earlier in this section is a heuristic relative of the same update, acting on cumulative rather than instantaneous error.
 
@@ -315,7 +317,7 @@ Two campaigns are evaluated on separate, comparable populations. For each campai
 | A | 90 | 85 | 5 |
 | B | 60 | 40 | 20 |
 
-Campaign A has the higher purchase rate in its eligible group, $90/1000=9\%$. It also has a high baseline purchase rate. Subtracting the holdout gives $(90-85)/1000=0.5$ percentage points of measured lift. The same calculation gives $(60-40)/1000=2$ points for B. At 40 cents per assigned eligible user, each campaign costs 400 dollars in this exercise. Dividing by the estimated extra purchasers gives 80 dollars for A and 20 dollars for B. These are sample estimates. Report the uncertainty in lift before using the cost ratio, especially if plausible lift values include zero.
+Campaign A has the higher purchase rate in its eligible group, $`90/1000=9\%`$. It also has a high baseline purchase rate. Subtracting the holdout gives $(90-85)/1000=0.5$ percentage points of measured lift. The same calculation gives $(60-40)/1000=2$ points for B. At 40 cents per assigned eligible user, each campaign costs 400 dollars in this exercise. Dividing by the estimated extra purchasers gives 80 dollars for A and 20 dollars for B. These are sample estimates. Report the uncertainty in lift before using the cost ratio, especially if plausible lift values include zero.
 
 The difference measures assignment to ad eligibility. If only some assigned users receive an impression, the exposed users may differ from the unexposed users. Keep the assigned denominator for the policy comparison. In a shared auction, leaving one group out can also change the prices or ads seen by other groups. Decide whether the experiment can ignore that interaction, or whether the randomization unit needs to be a market or a time block.
 
@@ -505,7 +507,7 @@ The auction block shows that under GSP the top two advertisers pay more per impr
 
 **Exercise 80.4.** A holdout of 10% of eligible users shows a conversion rate of 2.0% against 2.3% in the exposed group. What is the incremental lift, and what fraction of the exposed group's conversions are incremental?
 
-*Solution.* Lift is 0.3 percentage points, 15% relative; $0.3/2.3\approx13\%$ of the exposed group's conversions are incremental.
+*Solution.* Lift is 0.3 percentage points, 15% relative; $`0.3/2.3\approx13\%`$ of the exposed group's conversions are incremental.
 
 **Exercise 80.5.** Why does a treatment model that raises a campaign's win rate appear to raise revenue in a non-budget-split A/B test even if it would not at full rollout?
 
@@ -532,27 +534,27 @@ The first-edition handbook's chapter "Ads, CTR/CVR Prediction, Auctions, and Mar
 **Deep Funnel Modeling.** In commerce ads, you might model: P(click), P(add to cart), P(purchase), P(return).
 Then final expected value might include all of them. For example:
 
-$$
+```math
 U_i = p_{\mathrm{purchase},i} \cdot \mathrm{value}_i - \lambda p_{\mathrm{return},i} \cdot \mathrm{cost}_i
-$$
+```
 
 This is more aligned than optimizing CTR alone. But every deeper label becomes sparser and more delayed. This is the classic trade-off:
 
-$$
+```math
 \text{deeper business signal} \leftrightarrow \text{sparser, delayed supervision}.
-$$
+```
 
 **User-Ad Interaction Features.** CTR often depends on cross features. Examples: user category affinity × ad category or query similarity to ad text. Simple independent user and ad embeddings may not capture all of this. A ranking-stage MLP or cross network can model richer interactions once candidate count is small.
 
-**Auction Basics.** Suppose multiple advertisers compete for one slot. Advertiser i has value per click: $v_i$. They submit bid: $b_i$. Platform predicts $q_i=\mathrm{pCTR}_i$. A quality-adjusted rank score might be $r_i=b_iq_i$. The winner is $i^*=\arg\max_i r_i$. Pricing rule then determines how much the winner pays. The exact auction design varies by platform and objective.
+**Auction Basics.** Suppose multiple advertisers compete for one slot. Advertiser i has value per click: $v_i$. They submit bid: $b_i$. Platform predicts $`q_i=\mathrm{pCTR}_i`$. A quality-adjusted rank score might be $r_i=b_iq_i$. The winner is $`i^*=\arg\max_i r_i`$. Pricing rule then determines how much the winner pays. The exact auction design varies by platform and objective.
 
 **Why Calibration Affects Auction Fairness.** Suppose model overpredicts CTR for advertiser A by 2×. Then $b_A\hat p_A$ is inflated. A wins auctions it should not. Other advertisers lose traffic. User experience may degrade. Platform revenue may also decline if expected clicks do not materialize. Thus calibration errors create marketplace distortions.
 
 **Slate-Level Utility.** For ad slate S:
 
-$$
+```math
 U(S) = \sum_{i\in S}u_i - \lambda \mathrm{redundancy}(S) - \gamma \text{user-harm}(S)
-$$
+```
 
 Selecting top K independent scores may not maximize this. A reranker can optimize slate-level constraints after individual scoring. This mirrors recommendation diversification.
 
@@ -564,13 +566,13 @@ Selecting top K independent scores may not maximize this. A reranker can optimiz
 
 **Revenue per Mille.** Revenue per thousand impressions:
 
-$$
+```math
 \mathrm{RPM} = \frac{\mathrm{Revenue}}{\mathrm{Impressions}}\times1000
-$$
+```
 
 This is a useful aggregate monetization metric. But an RPM increase can hide user harm or advertiser degradation. No single monetization metric should define the whole system.
 
-**Mixing CPC and CPA Campaigns.** Suppose one advertiser bids per click, another per conversion. To compare them, transform each into expected value per impression. CPC campaign: $\mathrm{EV}_i = \mathrm{pCTR}_i b_i^{\mathrm{CPC}}$. CPA campaign: $\mathrm{EV}_j = \mathrm{pConv}_j b_j^{\mathrm{CPA}}$. Then rank by comparable expected utility after adjustments. This is an elegant example of ML probabilities enabling heterogeneous economic mechanisms.
+**Mixing CPC and CPA Campaigns.** Suppose one advertiser bids per click, another per conversion. To compare them, transform each into expected value per impression. CPC campaign: $`\mathrm{EV}_i = \mathrm{pCTR}_i b_i^{\mathrm{CPC}}`$. CPA campaign: $`\mathrm{EV}_j = \mathrm{pConv}_j b_j^{\mathrm{CPA}}`$. Then rank by comparable expected utility after adjustments. This is an elegant example of ML probabilities enabling heterogeneous economic mechanisms.
 
 **Uncertainty in Rare Campaigns.** A new campaign may have uncertain CTR. Point estimate $\hat p=0.03$ but confidence interval is wide. Should it be ranked exactly like a mature campaign with same point estimate? For pure exploitation, yes. For learning, maybe not. Bandit-style uncertainty can encourage exploration. This is where Bayesian or uncertainty-aware modeling enters.
 
@@ -582,23 +584,23 @@ This is a useful aggregate monetization metric. But an RPM increase can hide use
 
 **Auction and Learning Coupling.** The auction determines exposure. Exposure determines training data. Training data updates CTR/CVR estimates. Those estimates change future auction allocation. So the loop is:
 
-$$
+```math
 \text{model} \rightarrow \text{auction} \rightarrow \text{exposure} \rightarrow \text{click/conversion} \rightarrow \text{training} \rightarrow \text{model}
-$$
+```
 
 This is a self-referential system. The statistical and economic layers cannot be designed independently.
 
 **Uplift Modeling.** Uplift models estimate treatment effect heterogeneity. Some users are persuadable. Some will buy regardless. Some will never buy. Some may react negatively. Ads should ideally target users where $\tau(x)>0$. This can improve efficiency and reduce unnecessary ads. But training requires treatment/control data.
 
-**Why CVR Can Waste Spend.** Suppose user A has $P(\mathrm{purchase}\mid \mathrm{ad})=0.9$ but: $P(\mathrm{purchase}\mid \mathrm{no}~\mathrm{ad})=0.89$. Incremental effect: 0.01. User B: 0.20 with ad and 0.05 without. Lift: 0.15. A pure CVR model prefers A. An incrementality model prefers B. This is a profound difference between predictive and causal targeting.
+**Why CVR Can Waste Spend.** Suppose user A has $P(\mathrm{purchase}\mid \mathrm{ad})=0.9$ but: $`P(\mathrm{purchase}\mid \mathrm{no}~\mathrm{ad})=0.89`$. Incremental effect: 0.01. User B: 0.20 with ad and 0.05 without. Lift: 0.15. A pure CVR model prefers A. An incrementality model prefers B. This is a profound difference between predictive and causal targeting.
 
 **Offline Forecast Model Versus Online Ranker.** The online ranker optimizes per-impression decision. Offline forecasting estimates aggregate future delivery. These are related but not identical tasks. Using one model for both may be convenient but can be suboptimal. A strong architecture separates decision-time and planning-time models when objectives differ.
 
 **Reserve and Floor Optimization.** Platform may optimize reserve price. Higher reserve can increase price conditional on showing an ad but reduce fill rate. Expected revenue:
 
-$$
+```math
 \mathrm{Revenue}(r) = P(\text{auction clears}\mid r) \times E[\text{price}\mid \mathrm{clear},r]
-$$
+```
 
 There may be an interior optimum. This is a mechanism-design/control problem, not only ML prediction.
 
@@ -612,15 +614,15 @@ There may be an interior optimum. This is a mechanism-design/control problem, no
 
 **Auction-System Failure Scenario.** Suppose revenue drops 15%. Diagnostic decomposition:
 
-$$
+```math
 \mathrm{Revenue} = \mathrm{Impressions} \times \mathrm{FillRate} \times \mathrm{ExpectedRevenuePerFilledImpression}
-$$
+```
 
 Then decompose:
 
-$$
+```math
 \mathrm{ExpectedRevenue} \approx \mathrm{pCTR} \times \mathrm{CPC}
-$$
+```
 
 or deeper conversion value. Check whether traffic volume changed, fill rate changed, bids changed, pCTR calibration drifted, pacing suppressed campaigns, budget service failed, or auction pricing logic changed. Do not immediately blame model accuracy. This decomposition is a strong interview technique.
 
@@ -630,9 +632,9 @@ or deeper conversion value. Check whether traffic volume changed, fill rate chan
 
 **Budget Delivery Down.** Could be caused by lower predicted CTR, overly conservative pacing, candidate-retrieval failure, stricter policy, traffic decline, or higher competition. A good diagnostic framework traces:
 
-$$
+```math
 \mathrm{eligible}~\mathrm{opportunities} \rightarrow \mathrm{wins} \rightarrow \mathrm{clicks} \rightarrow \mathrm{spend}
-$$
+```
 
 Every funnel stage can fail.
 
@@ -656,45 +658,45 @@ Every funnel stage can fail.
 
 **The Core Ads Equations to Remember.** CTR:
 
-$$
+```math
 \mathrm{pCTR}=P(\mathrm{click}\mid \mathrm{impression})
-$$
+```
 
 CVR:
 
-$$
+```math
 \mathrm{pCVR}=P(\mathrm{conversion}\mid \mathrm{click})
-$$
+```
 
 Conversion per impression:
 
-$$
+```math
 P(\mathrm{conv}\mid \mathrm{imp}) = \mathrm{pCTR}\times \mathrm{pCVR}
-$$
+```
 
 Expected CPC revenue:
 
-$$
+```math
 \mathrm{EV}=b_{\mathrm{CPC}}\times \mathrm{pCTR}
-$$
+```
 
 Expected CPA value:
 
-$$
+```math
 \mathrm{EV}=b_{\mathrm{CPA}}\times P(\mathrm{conv}\mid \mathrm{imp})
-$$
+```
 
 Calibration:
 
-$$
+```math
 P(Y=1\mid \hat p=p)\approx p
-$$
+```
 
 Budget-constrained decision:
 
-$$
+```math
 \max \sum_t \mathrm{value}(a_t) \quad \text{s.t.} \quad \sum_t \mathrm{cost}(a_t)\leq B
-$$
+```
 
 These few equations capture a large fraction of ads-system reasoning.
 

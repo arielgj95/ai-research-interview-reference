@@ -6,17 +6,23 @@ The cases in this chapter let you practice making that distinction. Before readi
 
 ## Weak-to-strong learning: when can a student exceed its labels?
 
-Suppose the true binary label is $y=f(c)$, where $c$ is a causal feature. A weak supervisor emits $\tilde y=y\oplus e$, with an independent flip $e\sim\mathrm{Bernoulli}(\eta)$ and $\eta<1/2$. For a fixed input with true label $y=1$, the expected cross-entropy for a student's prediction $p$ is
+Suppose the true binary label is $y=f(c)$, where $c$ is the feature that determines the target in this example. The weak label $\tilde y$ equals $y$ with probability $1-\eta$ and is flipped with probability $\eta$, independently of the input. Take $0< \eta<1/2$. For a fixed input with true label $y=1$, the expected cross-entropy for a student's prediction $p$ is
 
-$$
+```math
 \ell(p)=-(1-\eta)\log p-\eta\log(1-p),
 \qquad
 \ell'(p)=-\frac{1-\eta}{p}+\frac{\eta}{1-p}.
-$$
+```
 
-Setting the derivative to zero gives $p^*=1-\eta$. The second derivative is positive on $(0,1)$, so this is the unique minimizer. For $y=0$, it is $p^*=\eta$. Thresholding at one half recovers the true class in the population limit. Thus weak-label accuracy $1-\eta$ is not a universal ceiling on the student's true accuracy. The student pools information over examples rather than copying each individual error. Its probability output is nevertheless miscalibrated for the deterministic true label: recovering the decision boundary is not recovering the full true conditional distribution.
+Setting the derivative to zero gives $`p^*=1-\eta`$. The second derivative is positive on $(0,1)$, so this is the unique minimizer. For $y=0$, it is $`p^*=\eta`$. Thresholding at one half recovers the true class in the population limit. Thus weak-label accuracy $1-\eta$ is not a universal ceiling on the student's true accuracy. The student pools information over examples rather than copying each individual error. Its probability output is nevertheless miscalibrated for the deterministic true label: recovering the decision boundary is not recovering the full true conditional distribution.
 
 This conclusion requires structure. Independent noise, enough data, an appropriate representation and successful optimization are doing the work. With instance-dependent flips, the weak supervisor may be consistently wrong on a whole region. If every label in that region is reversed, weak labels alone cannot tell the student which orientation is correct. A sufficiently flexible student can memorize weak errors. A pretrained representation or inductive bias can help, but merely being larger does not identify the truth.
+
+### Recover the ranking and still miss calibration
+
+Now allow some uncertainty in the true label. Let $p(x)=P(Y=1\mid X=x)$ and suppose a separate procedure independently flips the label with probability $\eta$. The weak label is positive in two disjoint ways: a true positive survives the flip with probability $(1-\eta)p(x)$, or a true negative is flipped with probability $\eta(1-p(x))$. Adding gives $\tilde p(x)=\eta+(1-2\eta)p(x)$. Since $1-2\eta>0$, ordering inputs by this score preserves the true order, and the threshold $1/2$ makes the same decisions.
+
+For $\eta=0.1$, two groups with true positive rates of 0.2 and 0.8 have weak-label positive rates of 0.26 and 0.74. The ranking holds and the two groups remain on opposite sides of the decision threshold. A gold audit can still detect the 0.06 probability error in each group. If $\eta$ is known and constant, solving the displayed equation recovers $p(x)=(\tilde p(x)-\eta)/(1-2\eta)$. If flip rates depend on the input, that one correction no longer applies. Keep gold labels for checking the probability estimates, even when the ranking already looks good.
 
 **Worked counterfactual.** Let a weak teacher be right on 75% of a balanced binary population and wrong on the remaining 25%. World A treats the latent class $c$ as truth; world B treats the teacher's deterministic output as truth. The observed weak-labelled training set can be identical in both worlds. An algorithm receiving only that set cannot certify that departing from the teacher improves truth in both. State what extra assumption or independently labelled evaluation distinguishes the worlds. This is why an observed weak-to-strong gain on some benchmarks is evidence about that setup, not a general solution to supervising an arbitrarily more capable model.
 
@@ -30,9 +36,9 @@ Charikar, Pabbaraju and Shiragur (2024, "Quantifying the gain in weak-to-strong 
 
 **Proposition.** If $\mathcal F$ is convex and contains $f^\ast$, then
 
-$$
+```math
 \Vert\hat f-f^\ast\Vert^2\le\Vert g-f^\ast\Vert^2-\Vert\hat f-g\Vert^2:
-$$
+```
 
 the strong model's error is below the weak model's error by at least the *misfit*, the strong model's error on the weak labels.
 
@@ -67,23 +73,23 @@ An oversight protocol uses limited trusted effort to evaluate or improve less tr
 
 **A concrete review policy.** Suppose 2% of submitted items contain a defect. A monitor flags 80% of defective items and 1% of clean items. Then
 
-$$
+```math
 P(\text{flag})=0.02(0.80)+0.98(0.01)=0.0258,
 \qquad
 P(\text{defect}\mid\text{flag})=\frac{0.016}{0.0258}\approx0.6202.
-$$
+```
 
 The 80% sensitivity is not the probability a flag is correct. If a trusted reviewer perfectly fixes every flagged defect, the unconditional residual-defect probability is $0.02(1-0.80)=0.004$. This calculation assumes the monitor rates apply to the deployment population, every flag is reviewed, review fixes all flagged defects, and review itself creates no new defect. Change any of those assumptions and the answer changes. If only unflagged items are released, their conditional defect rate is $0.004/0.9742$, a different denominator. Risk also depends on consequences; one severe defect and a minor formatting error should not share an undifferentiated count.
 
 Selecting only suspicious cases for annotation biases a naive prevalence estimate. Let item $i$ have unknown binary defect label $y_i$ and independently be audited with known probability $a_i>0$. With audit indicator $I_i$, the Horvitz–Thompson estimate is
 
-$$
+```math
 \hat\mu=\frac{1}{N}\sum_i\frac{I_i y_i}{a_i},
 \quad
 \mathbb{E}[\hat\mu]=\frac{1}{N}\sum_i y_i,
 \quad
 \mathrm{Var}(\hat\mu)=\frac{1}{N^2}\sum_i\frac{1-a_i}{a_i}y_i^2.
-$$
+```
 
 The variance expression here assumes independent Bernoulli inclusion, not fixed-size sampling. Fixed-size or clustered designs require their actual joint inclusion probabilities or an appropriate design-based variance. If any region has zero audit probability, defects there are unidentifiable from these data. Adding a random audit stream protects against a monitor that confidently overlooks a whole failure class. Review labels can themselves be wrong; agreement and adjudication procedures are part of the measurement design.
 
@@ -97,9 +103,9 @@ Greenblatt, Shlegeris, Sachan and Roger (2023, "AI control: improving safety des
 
 **Upfront auditing.** Audit the first $aN$ of $N$ tasks and accept the rest unaudited. If the attacker sabotages each task independently with probability $p$, it wins when no attack falls in the audited prefix and at least one falls after it: $P(\text{red wins})=(1-p)^{aN}(1-(1-p)^{(1-a)N})$. With $x=pN$ and $N$ large this is $e^{-ax}(1-e^{-(1-a)x})$, maximized where $e^{-(1-a)x}=a$, at $x=\ln(1/a)/(1-a)$, giving
 
-$$
+```math
 \text{safety}=1-(1-a)a^{a/(1-a)},
-$$
+```
 
 which is about 0.095 for a 2% budget. A rare attacker almost surely passes the audited prefix; the budget buys little because it is spent without information.
 
@@ -160,7 +166,7 @@ Give both policies the same task and the same call limit. Also record tokens and
 
 For A, an oracle that could identify every correct candidate would succeed on five of six tasks. The deployed selection rule succeeds on two. The three tasks with a correct candidate that A failed to deliver tell you where to inspect the scorer. For B, judge the result after the whole revision procedure, including timeouts and abandoned revisions. Its final answer succeeds on three of six tasks.
 
-The paired comparison uses each task once. B wins on tasks 2 and 6. A wins on task 5. The remaining three tasks agree. B therefore gains $(2-1)/6=1/6$, about 17 percentage points in this sample. Six tasks give too little evidence for a firm launch decision. On a larger sample, keep both policies' results together when estimating uncertainty. If a batch of tasks was derived from the same document template, account for that grouping rather than treating every row as independent. If the intended product lets users inspect all three candidates, define and measure that product outcome separately. [Anthropic's guide to agent evaluations](https://www.anthropic.com/research/demystifying-evals-for-ai-agents)
+The paired comparison uses each task once. B wins on tasks 2 and 6. A wins on task 5. The remaining three tasks agree. B therefore gains $(2-1)/6=1/6$, about 17 percentage points in this sample. Only three tasks distinguish the policies. Under an independent-task null with equal chances of either policy winning a discordance, the count of B wins is like three fair coin flips. The outcomes with at most one win or at least two cover the entire sample space, so the exact two-sided p-value is 1. Six tasks give too little evidence for a firm launch decision. On a larger sample, keep both policies' results together when estimating uncertainty. If a batch of tasks was derived from the same document template, account for that grouping rather than treating every row as independent. If the intended product lets users inspect all three candidates, define and measure that product outcome separately. [Anthropic's guide to agent evaluations](https://www.anthropic.com/research/demystifying-evals-for-ai-agents)
 
 ```python
 task_outcomes = [
@@ -362,4 +368,4 @@ print(f'gap recovery {recovery:.2f}; paired p {paired_p:.6f}; zero-failure bound
 - Greenblatt et al., [AI Control](https://arxiv.org/abs/2312.06942), evaluates bounded control protocols against intentional subversion. The synthetic audit population here is not a reproduction of that benchmark.
 - Irving et al., [AI Safety via Debate](https://arxiv.org/abs/1805.00899) and Christiano et al., [Supervising Strong Learners by Amplifying Weak Experts](https://arxiv.org/abs/1810.08575), motivate oversight hypotheses that need empirical tests rather than assumed success.
 - Turpin et al., [Language Models Don't Always Say What They Think](https://arxiv.org/abs/2305.04388), studies unfaithful explanations. Counterfactual interventions need the causal qualifications discussed above.
-- Chen et al., [Evaluating Large Language Models Trained on Code](https://arxiv.org/abs/2107.03374), develops the pass-at-$k$ estimator. Chapters 4, 37 and 62 develop paired inference, evaluation and research design.
+- Chen et al., [Evaluating Large Language Models Trained on Code](https://arxiv.org/abs/2107.03374), develops the pass-at-$`k`$ estimator. Chapters 4, 37 and 62 develop paired inference, evaluation and research design.

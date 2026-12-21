@@ -14,9 +14,9 @@ For the calculations below, assume finitely many states and actions and bounded 
 
 **Reward versus return.** The reward is the immediate scalar signal; the return is the discounted sum of future rewards,
 
-$$
+```math
 G_t=r_{t+1}+\gamma r_{t+2}+\gamma^2r_{t+3}+\cdots=\sum_{k=0}^\infty\gamma^kr_{t+k+1}.
-$$
+```
 
 It satisfies the recursion $G_t=r_{t+1}+\gamma G_{t+1}$, the origin of every Bellman equation. Discounting keeps the infinite sum finite (bounded by $R_{\max}/(1-\gamma)$ for bounded rewards), expresses a preference for sooner rewards or a constant probability $1-\gamma$ of termination, and sets an effective horizon of about $1/(1-\gamma)$ steps: 100 for $\gamma=0.99$. Episodic tasks end at terminal states, after which all rewards are zero.
 
@@ -24,15 +24,15 @@ It satisfies the recursion $G_t=r_{t+1}+\gamma G_{t+1}$, the origin of every Bel
 
 The state-value function of a policy is the expected return from a state,
 
-$$
+```math
 V^\pi(s)=\mathbb{E}_\pi[G_t\mid s_t=s],
-$$
+```
 
 and the action-value function starts by deliberately using action $a$ at state $s$, then follows $\pi$. This definition applies even if $\pi$ would never choose $a$ at $s$. We write the first-action experiment as
 
-$$
+```math
 Q^\pi(s,a)=\mathbb{E}[G_t\mid\text{start at }s,\ \text{take }a,\ \text{then follow }\pi].
-$$
+```
 
 They are related by $V^\pi(s)=\sum_a\pi(a\mid s)Q^\pi(s,a)$ and $Q^\pi(s,a)=R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V^\pi(s')$. The advantage $A^\pi(s,a)=Q^\pi(s,a)-V^\pi(s)$ measures how much better an action is than the policy's average; it has zero mean under the policy, $\sum_a\pi(a\mid s)A^\pi(s,a)=0$.
 
@@ -40,15 +40,15 @@ They are related by $V^\pi(s)=\sum_a\pi(a\mid s)Q^\pi(s,a)$ and $Q^\pi(s,a)=R(s,
 
 Taking expectations of $G_t=r_{t+1}+\gamma G_{t+1}$ given $s_t=s$:
 
-$$
+```math
 V^\pi(s)=\sum_a\pi(a\mid s)\Big[R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V^\pi(s')\Big].
-$$
+```
 
 The value of a state is the expected immediate reward plus the discounted value of where you land. In vector form, with $r_\pi(s)=\sum_a\pi(a\mid s)R(s,a)$ and $P_\pi(s,s')=\sum_a\pi(a\mid s)P(s'\mid s,a)$,
 
-$$
+```math
 v_\pi=r_\pi+\gamma P_\pi v_\pi\quad\Longrightarrow\quad v_\pi=(I-\gamma P_\pi)^{-1}r_\pi.
-$$
+```
 
 Here $I$ is the identity matrix and $P_\pi$ is the state transition matrix under the policy. Each row of $P_\pi$ sums to one and has nonnegative entries. Multiplying a vector by this matrix takes weighted averages, so it cannot make the largest absolute entry bigger.
 
@@ -58,20 +58,20 @@ That observation lets us justify the inverse. The product of stochastic matrices
 
 Define the policy backup $T^\pi$ by $(T^\pi v)(s)=r_\pi(s)+\gamma\sum_{s'}P_\pi(s,s')v(s')$. It takes a table of guesses $v$ and uses one-step reward and transition information to produce a new table. The value table $v_\pi$ is a fixed point, meaning that $T^\pi v_\pi=v_\pi$.
 
-The maximum norm $\|x\|_\infty=\max_s|x(s)|$ measures the largest absolute entry of a table. For two starting tables $u$ and $v$, the rewards cancel when the backups are subtracted. The difference at state $s$ satisfies
+The maximum norm $\Vert x\Vert_\infty=\max_s|x(s)|$ measures the largest absolute entry of a table. For two starting tables $u$ and $v$, the rewards cancel when the backups are subtracted. The difference at state $s$ satisfies
 
-$$
+```math
 \begin{aligned}
 |(T^\pi u)(s)-(T^\pi v)(s)|
 &=\gamma\left|\sum_{s'}P_\pi(s,s')\big(u(s')-v(s')\big)\right|\\
 &\le\gamma\sum_{s'}P_\pi(s,s')|u(s')-v(s')|\\
 &\le\gamma\|u-v\|_\infty.
 \end{aligned}
-$$
+```
 
-The last step uses the fact that the transition weights sum to one. Taking the maximum over $s$ gives the same bound on the two tables. If both were fixed points, this inequality would imply $\|u-v\|_\infty\le\gamma\|u-v\|_\infty$, which for $\gamma<1$ forces $u=v$. Starting from any $v_0$ and iterating $v_{k+1}=T^\pi v_k$, each step shrinks the error relative to the fixed point by a factor at most $\gamma$. After $k$ sweeps the error is at most $\gamma^k\|v_0-v_\pi\|_\infty$.
+The last step uses the fact that the transition weights sum to one. Taking the maximum over $s$ gives the same bound on the two tables. If both were fixed points, this inequality would imply $\Vert u-v\Vert_\infty\le\gamma\Vert u-v\Vert_\infty$, which for $\gamma<1$ forces $u=v$. Starting from any $v_0$ and iterating $v_{k+1}=T^\pi v_k$, each step shrinks the error relative to the fixed point by a factor at most $\gamma$. After $k$ sweeps the error is at most $\gamma^k\Vert v_0-v_\pi\Vert_\infty$.
 
-A practical stopping rule uses only tables already computed. If $\|v_{k+1}-v_k\|_\infty\le\epsilon$, then subsequent differences are at most $\gamma\epsilon,\gamma^2\epsilon,\ldots$. By the triangle inequality, the distance from $v_{k+1}$ to the limit is at most the sum of those differences, $\gamma\epsilon/(1-\gamma)$.
+A practical stopping rule uses only tables already computed. If $\Vert v_{k+1}-v_k\Vert_\infty\le\epsilon$, then subsequent differences are at most $\gamma\epsilon,\gamma^2\epsilon,\ldots$. By the triangle inequality, the distance from $v_{k+1}$ to the limit is at most the sum of those differences, $\gamma\epsilon/(1-\gamma)$.
 
 **Quick exercise.** One state has one action. It always stays in the same state and pays reward $2$. Use $\gamma=1/2$. Find the exact value and the first two updates from a zero guess.
 
@@ -83,13 +83,13 @@ Given $Q^\pi$, the greedy policy $\pi'(s)=\arg\max_aQ^\pi(s,a)$ is at least as g
 
 **Policy improvement theorem.** If $Q^\pi(s,\pi'(s))\ge V^\pi(s)$ for all $s$, then $V^{\pi'}(s)\ge V^\pi(s)$ for all $s$.
 
-*Proof.* Starting from $V^\pi(s)\le Q^\pi(s,\pi'(s))=\mathbb{E}[r_{t+1}+\gamma V^\pi(s_{t+1})\mid s_t=s,a_t=\pi'(s)]$, apply the hypothesis again to $V^\pi(s_{t+1})$, and repeat: $V^\pi(s)\le\mathbb{E}_{\pi'}[r_{t+1}+\gamma r_{t+2}+\gamma^2V^\pi(s_{t+2})\mid s_t=s]\le\cdots\le V^{\pi'}(s)$. $\square$
+*Proof.* Starting from $V^\pi(s)\le Q^\pi(s,\pi'(s))=\mathbb{E}[r_{t+1}+\gamma V^\pi(s_{t+1})\mid s_t=s,a_t=\pi'(s)]$, apply the hypothesis again to $V^\pi(s_{t+1})$, and repeat: $`V^\pi(s)\le\mathbb{E}_{\pi'}[r_{t+1}+\gamma r_{t+2}+\gamma^2V^\pi(s_{t+2})\mid s_t=s]\le\cdots\le V^{\pi'}(s)`$. $\square$
 
 Acting greedily for one step and then following $\pi$ is no worse than following $\pi$ throughout, and inductively following the greedy policy forever is no worse either. If the greedy policy does not change, $\pi$ satisfies the Bellman optimality equation and is optimal:
 
-$$
+```math
 V^\ast(s)=\max_a\Big[R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V^\ast(s')\Big],\qquad Q^\ast(s,a)=R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)\max_{a'}Q^\ast(s',a').
-$$
+```
 
 Every finite MDP has a deterministic optimal policy, greedy with respect to $Q^\ast$. The optimality operator $T^\ast$ (with the max) is also a $\gamma$-contraction in the max norm, using $|\max_af(a)-\max_ag(a)|\le\max_a|f(a)-g(a)|$, so it has a unique fixed point. Knowing $Q^\ast$ is enough to act optimally without a model, since $\arg\max_aQ^\ast(s,a)$ needs no transition probabilities, which is why Q-learning is model-free. Knowing only $V^\ast$ requires a one-step lookahead through the model.
 
@@ -111,9 +111,9 @@ All of these instantiate **generalized policy iteration**: an evaluation process
 
 Without a model, values must be estimated from sampled experience. Monte Carlo (MC) prediction estimates $V^\pi(s)$ by averaging the returns observed after visits to $s$, using complete episodes generated by $\pi$:
 
-$$
+```math
 V(s)\leftarrow V(s)+\alpha\big(G_t-V(s)\big).
-$$
+```
 
 The return $G_t$ is an unbiased sample of $V^\pi(s_t)$, so with appropriate step sizes MC converges to $V^\pi$ by the law of large numbers. It needs no model and no Markov assumption on the state representation, since it never bootstraps from the values of other states. First-visit MC uses only the first visit to $s$ in each episode; every-visit MC uses all visits, which gives biased but consistent estimates and is simpler with function approximation.
 
@@ -127,9 +127,9 @@ Returns are computed backward through an episode in $O(T)$: $G_T=0$ (after the t
 
 Temporal-difference learning replaces the full return with a one-step bootstrapped target:
 
-$$
+```math
 \delta_t=r_{t+1}+\gamma V(s_{t+1})-V(s_t),\qquad V(s_t)\leftarrow V(s_t)+\alpha\thinspace \delta_t.
-$$
+```
 
 The TD error $\delta_t$ compares the current estimate with a one-step lookahead that uses the current estimate of the next state. At a terminal transition the target is just $r_{t+1}$, since the value of a terminal state is zero. Truncation is different from termination: when an episode is cut off by a time limit, the next state is not terminal, and the target must still bootstrap from $V(s_{t+1})$; treating a time-limit cut as termination teaches the agent that the world ends at the time limit, biasing values downward (Pardo et al., 2018). Gymnasium separates `terminated` from `truncated` for this reason.
 
@@ -141,9 +141,9 @@ The TD error $\delta_t$ compares the current estimate with a one-step lookahead 
 
 The $n$-step return interpolates between TD(0) and MC:
 
-$$
+```math
 G_t^{(n)}=r_{t+1}+\gamma r_{t+2}+\cdots+\gamma^{n-1}r_{t+n}+\gamma^nV(s_{t+n}).
-$$
+```
 
 $n=1$ is TD(0); $n=\infty$ (to the end of the episode) is MC. Larger $n$ reduces bias and propagates rewards faster (a reward reaches states $n$ steps back in one update) at the cost of higher variance and of delaying updates by $n$ steps; the best $n$ is usually intermediate. Implementations keep a circular buffer of the last $n$ transitions and handle episode ends by truncating the sum at termination.
 
@@ -151,39 +151,43 @@ $n=1$ is TD(0); $n=\infty$ (to the end of the episode) is MC. Larger $n$ reduces
 
 The $\lambda$-return averages all $n$-step returns with geometrically decaying weights:
 
-$$
+```math
 G_t^\lambda=(1-\lambda)\sum_{n=1}^\infty\lambda^{n-1}G_t^{(n)},
-$$
+```
 
 with weights summing to one. In an episode ending at $T$, all returns with $n\ge T-t$ equal the MC return, which receives the remaining weight $\lambda^{T-t-1}$. $\lambda=0$ gives TD(0) and $\lambda=1$ gives MC. This forward view requires future rewards. The backward view implements it online with an eligibility trace $e(s)$ per state, which records how recently and frequently each state was visited:
 
-$$
+```math
 e_t(s)=\gamma\lambda\thinspace e_{t-1}(s)+\mathbf 1[s=s_t],\qquad V(s)\leftarrow V(s)+\alpha\thinspace \delta_t\thinspace e_t(s)\ \ \text{for all }s.
-$$
+```
 
 Each TD error is broadcast to recently visited states in proportion to their eligibility: when an unexpected reward arrives, credit flows back to the states that led to it, decaying with time. For offline updates over complete episodes, the backward and forward views are equivalent; true online TD($\lambda$) makes them equivalent online as well. With function approximation the trace becomes a vector over parameters, $e_t=\gamma\lambda e_{t-1}+\nabla_\theta V_\theta(s_t)$.
 
 ### Semi-gradient TD with function approximation
 
 With a parameterized value function $V_\theta$, TD updates $\theta\leftarrow\theta+\alpha\thinspace \delta_t\thinspace \nabla_\theta V_\theta(s_t)$, treating the target $r_{t+1}+\gamma V_\theta(s_{t+1})$ as a constant. This is a semi-gradient: it ignores the target's dependence on $\theta$. It is not the gradient of any fixed objective. For a fixed state $s$, write $U=r+\gamma V_\theta(s')$ for the random one-step target and $m_\theta(s)=\mathbb E[U\mid s]$ for its Bellman expectation. The squared Bellman error at $s$ is $(m_\theta(s)-V_\theta(s))^2$. Its gradient is twice
-$$
+
+```math
 (m_\theta(s)-V_\theta(s))(\nabla_\theta m_\theta(s)-\nabla_\theta V_\theta(s)).
-$$
-The two factors are expectations over the reward and next state. Multiplying two estimates from independent transitions out of the same state gives an unbiased estimate of their product. Using the same transition in both factors generally adds a covariance term. In particular, differentiating the sample loss $(U-V_\theta(s))^2$ estimates the gradient of an objective that adds $\operatorname{Var}(U\mid s)$ to the squared Bellman error. This is the double-sampling problem. Semi-gradient TD with linear function approximation converges on-policy to the TD fixed point, whose error is within a factor $\frac{1}{1-\gamma}$ of the best achievable in the representation (Tsitsiklis and Van Roy, 1997); off-policy, or with nonlinear approximators, it can diverge (the deadly triad, Chapter 28). Modern deep RL trains critics by regressing $V_\theta(s)$ onto stop-gradient targets such as $n$-step or $\lambda$-returns, which is semi-gradient TD in supervised form.
+```
+
+The two factors are expectations over the reward and next state. Multiplying two estimates from independent transitions out of the same state gives an unbiased estimate of their product. Using the same transition in both factors generally adds a covariance term. In particular, differentiating the sample loss $(U-V_\theta(s))^2$ estimates the gradient of an objective that adds $\mathop{\mathrm{Var}}\nolimits (U\mid s)$ to the squared Bellman error. This is the double-sampling problem. Semi-gradient TD with linear function approximation converges on-policy to the TD fixed point, whose error is within a factor $\frac{1}{1-\gamma}$ of the best achievable in the representation (Tsitsiklis and Van Roy, 1997); off-policy, or with nonlinear approximators, it can diverge (the deadly triad, Chapter 28). Modern deep RL trains critics by regressing $V_\theta(s)$ onto stop-gradient targets such as $n$-step or $\lambda$-returns, which is semi-gradient TD in supervised form.
 
 ### Generalized advantage estimation
 
 Policy-gradient methods need advantage estimates (Chapter 29). With TD errors $\delta_t=r_{t+1}+\gamma V(s_{t+1})-V(s_t)$, the $n$-step advantage estimate is $\hat A_t^{(n)}=\sum_{l=0}^{n-1}\gamma^l\delta_{t+l}$, because the intermediate value terms telescope: $\sum_{l=0}^{n-1}\gamma^l\delta_{t+l}=-V(s_t)+r_{t+1}+\cdots+\gamma^{n-1}r_{t+n}+\gamma^nV(s_{t+n})$. Generalized advantage estimation (GAE; Schulman et al., 2016) takes the $\lambda$-weighted average:
 
-$$
+```math
 \hat A_t^{\mathrm{GAE}(\gamma,\lambda)}=\sum_{l=0}^\infty(\gamma\lambda)^l\delta_{t+l},
-$$
+```
 
 For a stored rollout, define two flags for the transition out of $s_t$. Let $d_t=1$ if the task really terminates. Let $c_t=1$ if the next entry in the array continues the same episode. These answer different questions: whether the next state has future value and whether we should keep adding TD errors from later array entries. Use
-$$
+
+```math
 \delta_t=r_{t+1}+\gamma(1-d_t)V(s_{t+1})-V(s_t),\qquad
 \hat A_t=\delta_t+\gamma\lambda c_t\hat A_{t+1}.
-$$
+```
+
 At a true terminal state, both the bootstrap and the trace stop. If a time limit interrupts a continuing task, use the value of the last observation **before** the reset for the bootstrap, but stop the trace before the next episode. If the time limit is part of the task’s objective, treat it as termination and include the remaining time in the state when needed. [Farama’s explanation of termination and truncation](https://farama.org/Gymnasium-Terminated-Truncated-Step-API).
 
 **Practice.** Take $\gamma=0.9$, $\lambda=0.8$, integer rewards $(1,10)$, current values $(2,0)$ and next values $(4,100)$. The first transition ends a rollout by truncation, and the second belongs to a new episode that truly terminates. The first TD error is $1+0.9\cdot4-2=2.6$ and the second is 10. The advantages are $(2.6,10)$ because the trace cannot connect those episodes.
@@ -200,13 +204,13 @@ The Bellman equations above are the vocabulary of reinforcement learning. A few 
 
 ### A worked two-state evaluation
 
-Let a fixed policy induce transitions $P_\pi=\begin{pmatrix}0.9&0.1\\0.2&0.8\end{pmatrix}$, rewards $r_\pi=(1,0)$ and $\gamma=0.9$. Then
+Let a fixed policy induce transitions $`P_\pi=\begin{pmatrix}0.9&0.1\cr 0.2&0.8\end{pmatrix}`$, rewards $r_\pi=(1,0)$ and $\gamma=0.9$. Then
 
-$$
+```math
 I-\gamma P_\pi=\begin{pmatrix}0.19&-0.09\\-0.18&0.28\end{pmatrix},\qquad
 \det=0.0370,\qquad
 v_\pi=\frac{1}{0.037}\begin{pmatrix}0.28\\0.18\end{pmatrix}\approx\begin{pmatrix}7.57\\4.86\end{pmatrix}.
-$$
+```
 
 Two sanity checks are worth saying aloud. Both values lie between $0$ and $R_{\max}/(1-\gamma)=10$. State 2 earns nothing directly but reaches state 1 often enough to be worth about 4.86. Iterative evaluation from $v_0=0$ reduces the max-norm error by at least a factor $0.9$ per sweep, so reaching an error of $10^{-3}$ from an initial error of about $7.6$ needs at most $\lceil\log(7.6\times10^3)/\log(1/0.9)\rceil=85$ sweeps; the observed number is usually smaller, because the contraction factor is a worst-case bound.
 
@@ -214,9 +218,9 @@ Two sanity checks are worth saying aloud. Both values lie between $0$ and $R_{\m
 
 Define the normalized discounted state-occupancy of a policy started at $s_0$, $d^\pi(s)=(1-\gamma)\sum_t\gamma^tP(s_t=s\mid s_0,\pi)$. For any two policies,
 
-$$
+```math
 V^{\pi'}(s_0)-V^\pi(s_0)=\frac{1}{1-\gamma}\thinspace\mathbb E_{s\sim d^{\pi'}}\thinspace\mathbb E_{a\sim\pi'(\cdot\mid s)}\big[A^\pi(s,a)\big].
-$$
+```
 
 *Proof.* Along a trajectory generated by $\pi'$, write $V^{\pi'}(s_0)=\mathbb E_{\pi'}[\sum_t\gamma^tr_{t+1}]$ and add the telescoping sum $\sum_t\gamma^t(\gamma V^\pi(s_{t+1})-V^\pi(s_t))=-V^\pi(s_0)$, valid for bounded values. This gives $V^{\pi'}(s_0)-V^\pi(s_0)=\mathbb E_{\pi'}[\sum_t\gamma^t(r_{t+1}+\gamma V^\pi(s_{t+1})-V^\pi(s_t))]$. Conditioning on $(s_t,a_t)$, the bracket has expectation $A^\pi(s_t,a_t)$, and collecting the discounted visitation weights gives the occupancy form. $\square$
 
@@ -226,15 +230,15 @@ The lemma says that a new policy is better exactly when, *on the states it will 
 
 Model-based RL plans in an estimated model $\hat P$. Suppose rewards are known and $\Vert\hat P(\cdot\mid s,a)-P(\cdot\mid s,a)\Vert_1\le\epsilon$ for every state-action pair. Subtracting the two Bellman equations for a fixed policy gives $v-\hat v=\gamma P_\pi v-\gamma\hat P_\pi\hat v$, and rearranging,
 
-$$
+```math
 v-\hat v=\gamma(I-\gamma\hat P_\pi)^{-1}(P_\pi-\hat P_\pi)v.
-$$
+```
 
 The inverse has max-norm at most $1/(1-\gamma)$, each row of $(P_\pi-\hat P_\pi)v$ is bounded by $\epsilon\Vert v\Vert_\infty$ by Hölder's inequality, and $\Vert v\Vert_\infty\le R_{\max}/(1-\gamma)$. Therefore
 
-$$
+```math
 \Vert v-\hat v\Vert_\infty\le\frac{\gamma\epsilon R_{\max}}{(1-\gamma)^2}.
-$$
+```
 
 The two factors of $1/(1-\gamma)$ have distinct meanings: one is the size of the values being mispredicted, the other the number of steps over which one-step errors compound. With $\gamma=0.99$, a one-step transition error of 1 percent in total variation can permit value errors comparable to the entire value range. This is the quantitative reason that long-horizon planning in a learned model is fragile, that model-based methods use short rollouts or ensembles (Chapter 30), and that a planner can exploit model errors by steering toward states where the model is optimistic.
 
@@ -242,24 +246,24 @@ The two factors of $1/(1-\gamma)$ have distinct meanings: one is the size of the
 
 With features $\phi(s)\in\mathbb R^k$ stacked in a matrix $\Phi$, semi-gradient TD(0) under a state distribution $D=\mathrm{diag}(d)$ has expected update $\theta\leftarrow\theta+\alpha(b-A\theta)$, where
 
-$$
+```math
 A=\Phi^\top D(I-\gamma P_\pi)\Phi,\qquad b=\Phi^\top Dr_\pi.
-$$
+```
 
 Its fixed point $\theta_{\mathrm{TD}}=A^{-1}b$ is not the least-squares fit of $v_\pi$. It satisfies the *projected Bellman equation* $\Phi\theta=\Pi_D T^\pi\Phi\theta$, where $\Pi_D$ projects onto the span of the features in the $D$-weighted norm: apply the Bellman operator, which generally leaves the representable subspace, then project back.
 
 When $d$ is the stationary distribution of $P_\pi$, the transition matrix is a non-expansion in the $D$-norm. By Jensen's inequality and stationarity,
 
-$$
+```math
 \Vert P_\pi x\Vert_D^2=\sum_sd(s)\Big(\sum_{s'}P_\pi(s,s')x(s')\Big)^2\le\sum_sd(s)\sum_{s'}P_\pi(s,s')x(s')^2=\sum_{s'}d(s')x(s')^2.
-$$
+```
 
 Projection is also a non-expansion in that norm, so $\Pi_DT^\pi$ is a $\gamma$-contraction and the fixed point exists and is unique. The same inequality shows that $x^\top A x>0$ for nonzero $x=\Phi\theta$ when the features are linearly independent, which makes the expected update stable. The error bound follows from Pythagoras in the $D$-norm. Since $\Pi_Dv_\pi-\Phi\theta_{\mathrm{TD}}=\Pi_DT^\pi v_\pi-\Pi_DT^\pi\Phi\theta_{\mathrm{TD}}$ has norm at most $\gamma\Vert v_\pi-\Phi\theta_{\mathrm{TD}}\Vert_D$,
 
-$$
+```math
 \Vert v_\pi-\Phi\theta_{\mathrm{TD}}\Vert_D^2=\Vert v_\pi-\Pi_Dv_\pi\Vert_D^2+\Vert\Pi_Dv_\pi-\Phi\theta_{\mathrm{TD}}\Vert_D^2
 \le\Vert v_\pi-\Pi_Dv_\pi\Vert_D^2+\gamma^2\Vert v_\pi-\Phi\theta_{\mathrm{TD}}\Vert_D^2,
-$$
+```
 
 so $\Vert v_\pi-\Phi\theta_{\mathrm{TD}}\Vert_D\le(1-\gamma^2)^{-1/2}\Vert v_\pi-\Pi_Dv_\pi\Vert_D$. This is the constant of Tsitsiklis and Van Roy (1997), slightly sharper than $1/(1-\gamma)$. With $\gamma=0.99$, TD's error may still be about seven times the best representable error. TD trades this approximation penalty for lower variance than Monte Carlo regression.
 
@@ -267,9 +271,9 @@ so $\Vert v_\pi-\Phi\theta_{\mathrm{TD}}\Vert_D\le(1-\gamma^2)^{-1/2}\Vert v_\pi
 
 Take two states with scalar features $\phi_1=1$ and $\phi_2=2$, so $V_\theta=(\theta,2\theta)$. State 1 transitions to state 2 with reward zero, and state 2 transitions to itself with reward zero, so the true values are zero and $\theta=0$ is representable. If updates are made only on the transition from state 1, as happens when an off-policy behaviour distribution visits state 1 but the target policy's continuation from state 2 is never sampled, the expected update is
 
-$$
+```math
 \theta\leftarrow\theta+\alpha\big(0+\gamma\cdot2\theta-\theta\big)\cdot1=\big(1+\alpha(2\gamma-1)\big)\theta,
-$$
+```
 
 which grows without bound for every $\gamma>1/2$ and every positive step size. In matrix form $A=1-2\gamma<0$. Under the on-policy stationary distribution, all mass eventually sits on state 2 and $A=2(2-2\gamma)>0$. The representation, the bootstrapped target and the distribution mismatch are each harmless alone; together they diverge. This is the "deadly triad" of Chapter 28 in its smallest form. Gradient-TD methods (GTD2, TDC) and emphatic TD restore convergence by optimizing the projected Bellman error or reweighting the distribution.
 
@@ -283,9 +287,9 @@ Which answer is better depends on whether the Markov assumption holds. If the pr
 
 The optimal value function is the smallest $v$ satisfying $v(s)\ge R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)v(s')$ for all $s,a$, so it solves the linear program
 
-$$
+```math
 \min_v\sum_s\mu_0(s)v(s)\quad\text{subject to}\quad v\ge R_a+\gamma P_av\ \text{for all }a,
-$$
+```
 
 for any initial distribution $\mu_0$ with full support. The dual variables are discounted state-action occupancies $x(s,a)\ge0$ satisfying the flow constraints $\sum_ax(s',a)=\mu_0(s')+\gamma\sum_{s,a}P(s'\mid s,a)x(s,a)$, with objective $\sum_{s,a}x(s,a)R(s,a)$. Each feasible $x$ corresponds to a stationary policy $\pi(a\mid s)\propto x(s,a)$. The dual view makes constraints on behaviour linear: a limit on the expected discounted cost of a safety-relevant action becomes one more linear inequality on $x$, which is the basis of constrained MDPs. It also explains why stochastic policies can be optimal under such constraints even though unconstrained finite MDPs always have a deterministic optimum: the optimum of a linear program lies at a vertex, and an added constraint can create vertices that mix actions.
 
@@ -355,17 +359,21 @@ Two facts about the Bellman operators do most of the work. Both $T^\pi$ and $T^\
 *Proof.* Greediness means $T^{\pi^\ast}v^\ast=T^\ast v^\ast=v^\ast$, so $v^\ast$ is a fixed point of $T^{\pi^\ast}$, whose unique fixed point is $v_{\pi^\ast}$; hence $v_{\pi^\ast}=v^\ast$. For any stationary $\pi$, $T^\pi v^\ast\le T^\ast v^\ast=v^\ast$; applying the monotone $T^\pi$ repeatedly gives $(T^\pi)^kv^\ast\le v^\ast$ for all $k$, and the left side converges to $v_\pi$. $\square$
 
 The same $v^\ast$ bounds policies that use the entire past. At any time, condition on the history up through the current state $S_t$. For each possible action, the one-step reward plus $\gamma v^\ast(S_{t+1})$ has conditional expectation at most $v^\ast(S_t)$ by the maximizing Bellman equation. Averaging over the action preserves the inequality. Multiply the inequality at time $t$ by $\gamma^t$ and sum in expectation for $t=0,\ldots,T-1$. The adjacent value terms cancel, leaving
-$$
+
+```math
 \mathbb E\left[\sum_{t=0}^{T-1}\gamma^t R_{t+1}+\gamma^T v^\ast(S_T)\ \middle|\ S_0=s\right]\le v^\ast(s).
-$$
+```
+
 Because $v^\ast$ is bounded and $\gamma<1$, the final term vanishes as $T$ grows. The greedy stationary policy already achieves $v^\ast$, so neither extra history nor action randomization increases value in this fully observable, unconstrained discounted problem.
 
 **Theorem (greedy-policy loss).** If $\Vert v-v^\ast\Vert_\infty\le\varepsilon$ and $\pi$ is greedy with respect to $v$, then $\Vert v^\ast-v_\pi\Vert_\infty\le2\gamma\varepsilon/(1-\gamma)$.
 
 *Proof.* Greediness gives $T^\pi v=T^\ast v$. Then
-$$
+
+```math
 v^\ast-v_\pi=(T^\ast v^\ast-T^\ast v)+(T^\pi v-T^\pi v_\pi),
-$$
+```
+
 and the two contractions give $\Vert v^\ast-v_\pi\Vert_\infty\le\gamma\varepsilon+\gamma\Vert v-v_\pi\Vert_\infty\le\gamma\varepsilon+\gamma(\varepsilon+\Vert v^\ast-v_\pi\Vert_\infty)$. Solving for $\Vert v^\ast-v_\pi\Vert_\infty$ gives the bound. $\square$
 
 The bound is attained, so it cannot be improved in general. Let state 0 have two actions, "stay" (reward 0, remain in state 0) and "go" (reward 0, move to an absorbing state 1 that pays $b$ per step). Then $v^\ast=(\gamma b/(1-\gamma),\thinspace b/(1-\gamma))$. Perturb it to $v=v^\ast+(\varepsilon,-\varepsilon)$. The greedy comparison at state 0 is $\gamma v(0)$ against $\gamma v(1)$, and "stay" wins whenever $2\gamma\varepsilon>\gamma b$. With $b$ just below $2\varepsilon$, the greedy policy stays forever, earns zero, and loses $\gamma b/(1-\gamma)\approx2\gamma\varepsilon/(1-\gamma)$. The factor $1/(1-\gamma)$ is the price of a per-step mistake repeated over the effective horizon; the factor 2 comes from an error that inflates one action and deflates another.
@@ -373,9 +381,11 @@ The bound is attained, so it cannot be improved in general. Let state 0 have two
 ### Policy iteration is Newton's method
 
 Write the optimality equation as a root-finding problem, $F(v)=T^\ast v-v=0$. $F$ is piecewise linear: on the region of value functions for which a policy $\pi$ is greedy, $F(v)=r_\pi+(\gamma P_\pi-I)v$, with Jacobian $\gamma P_\pi-I$. A Newton step from $v_k$ with $\pi_{k+1}$ greedy for $v_k$ is therefore
-$$
+
+```math
 v_{k+1}=v_k-(\gamma P_{\pi_{k+1}}-I)^{-1}\big(r_{\pi_{k+1}}+\gamma P_{\pi_{k+1}}v_k-v_k\big)=(I-\gamma P_{\pi_{k+1}})^{-1}r_{\pi_{k+1}}=v_{\pi_{k+1}},
-$$
+```
+
 which is exactly one step of policy iteration: greedy improvement followed by exact evaluation (Puterman and Brumelle, 1979). The Newton view explains the observed behaviour. Value iteration is a fixed-point iteration that contracts the error by $\gamma$ per sweep; policy iteration converges superlinearly near the solution and, because $F$ has finitely many linear pieces, terminates exactly once the greedy policy stops changing. Each step costs a linear solve, $O(\vert S\vert^3)$ directly, against $O(\vert S\vert^2\vert A\vert)$ for a sweep of value iteration.
 
 **Complexity.** How many iterations does policy iteration need? Ye (2011) proved that for a fixed discount factor the simplex method with Dantzig's rule and Howard's policy iteration are *strongly polynomial*: the number of iterations is bounded by a polynomial in the numbers of states and actions, independent of the reward values. Hansen, Miltersen and Zwick (2013) and Scherrer (2016) sharpened the bound to order $m/(1-\gamma)$ times a logarithmic factor, where $m$ is the number of state–action pairs. The dependence on $1/(1-\gamma)$ matters: when the discount is allowed to approach 1 with the problem size, families of MDPs are known on which policy iteration takes exponentially many iterations (Hollanders, Delvenne and Jungers, 2012). Value iteration is not strongly polynomial even for fixed $\gamma$: the number of sweeps needed to identify an optimal policy can grow without bound with the rewards' values (Feinberg and Huang, 2014), because two actions whose values differ by a tiny amount are separated only when the error falls below that difference. These results are cited from the papers' statements, not re-derived here.
@@ -435,16 +445,20 @@ Discounting is one of three standard criteria, and interviews for operations, ro
 
 **Finite horizon.** With horizon $H$ and no discount, the value depends on the number of steps remaining, $V_h(s)=\max_a[R(s,a)+\sum_{s'}P(s'\mid s,a)V_{h+1}(s')]$ with $V_H=0$, computed by backward induction in $H$ sweeps. The optimal policy is generally *non-stationary*: near the end of the horizon it takes actions that pay immediately and ignores their long-run cost. Episodic RL for language models, where a response has a maximum length, is of this kind, although implementations usually use one stationary policy and let the state (the tokens so far) carry the position.
 
-**Average reward.** For continuing tasks without a natural discount, the criterion is the *gain* $g_\pi=\lim_{T\to\infty}\frac1T\mathbb E_\pi[\sum_{t<T}r_{t+1}]$. In a *unichain* MDP (every stationary policy induces a single recurrent class), the gain is the same from every state, $g_\pi=d_\pi^\top r_\pi$ with $d_\pi$ the stationary distribution, and the *bias* $h_\pi$, the expected total excess of reward over the gain, satisfies the Poisson equation
-$$
+**Average reward.** For continuing tasks without a natural discount, the criterion is the *gain* $g_\pi=\lim_{T\to\infty}\frac1T\mathbb E_\pi[\sum_{t< T}r_{t+1}]$. In a *unichain* MDP (every stationary policy induces a single recurrent class), the gain is the same from every state, $g_\pi=d_\pi^\top r_\pi$ with $d_\pi$ the stationary distribution, and the *bias* $h_\pi$, the expected total excess of reward over the gain, satisfies the Poisson equation
+
+```math
 g_\pi\mathbf 1+h_\pi=r_\pi+P_\pi h_\pi,\qquad d_\pi^\top h_\pi=0.
-$$
+```
+
 The optimality equation is $g^\ast+h(s)=\max_a[R(s,a)+\sum_{s'}P(s'\mid s,a)h(s')]$. It is not a contraction (there is no $\gamma$), but *relative value iteration*, $v\leftarrow T v-(Tv)(s_0)\mathbf 1$ with the undiscounted operator $T$, converges for aperiodic unichain MDPs, and the subtracted constant converges to $g^\ast$. The TD analogue, differential TD, uses $\delta_t=r_{t+1}-\bar g+V(s_{t+1})-V(s_t)$ and updates the gain estimate $\bar g$ with the same TD error (Wan, Naik and Sutton, 2021).
 
-**The Laurent expansion.** The two criteria are linked as $\gamma\to1$. Write $P^\ast_\pi=\lim_T\frac1T\sum_{t<T}P_\pi^t$ (for a unichain policy, every row equals $d_\pi^\top$) and split $\sum_t\gamma^tP_\pi^t=\sum_t\gamma^tP^\ast_\pi+\sum_t\gamma^t(P_\pi^t-P^\ast_\pi)$. The first sum is $P^\ast_\pi/(1-\gamma)$; the second converges as $\gamma\to1$ to the deviation matrix $H_\pi=(I-P_\pi+P^\ast_\pi)^{-1}-P^\ast_\pi$, with an error of order $1-\gamma$. Multiplying by $r_\pi$,
-$$
+**The Laurent expansion.** The two criteria are linked as $\gamma\to1$. Write $P^\ast_\pi=\lim_T\frac1T\sum_{t< T}P_\pi^t$ (for a unichain policy, every row equals $d_\pi^\top$) and split $\sum_t\gamma^tP_\pi^t=\sum_t\gamma^tP^\ast_\pi+\sum_t\gamma^t(P_\pi^t-P^\ast_\pi)$. The first sum is $P^\ast_\pi/(1-\gamma)$; the second converges as $\gamma\to1$ to the deviation matrix $H_\pi=(I-P_\pi+P^\ast_\pi)^{-1}-P^\ast_\pi$, with an error of order $1-\gamma$. Multiplying by $r_\pi$,
+
+```math
 v^\gamma_\pi=\frac{g_\pi}{1-\gamma}\mathbf 1+h_\pi+O(1-\gamma),\qquad h_\pi=H_\pi r_\pi .
-$$
+```
+
 (This is a proof sketch for the aperiodic unichain case; Puterman, 1994, §8.2 gives the general statement with Cesàro limits.)
 
 **Blackwell optimality.** Blackwell (1962) proved that there is a discount $\gamma_0<1$ and a deterministic stationary policy that is optimal for every $\gamma\in(\gamma_0,1)$. *Proof sketch.* Each $v^\gamma_\pi=(I-\gamma P_\pi)^{-1}r_\pi$ is, by Cramer's rule, a vector of rational functions of $\gamma$. Two distinct rational functions agree at only finitely many points, and there are finitely many deterministic policies, so beyond the last crossing point a single policy dominates. By the Laurent expansion, a Blackwell-optimal policy maximizes the gain, and among gain-optimal policies it maximizes the bias. The practical reading: for discounts close enough to 1, the discounted optimum is the long-run optimum; for smaller discounts it can be a myopic policy, and the threshold is problem-dependent.
@@ -499,28 +513,34 @@ assert (t27_switches[-1][1] == t27_best).all() and abs(t27_gstar - t27_grvi) < 1
 ### TD learning as stochastic approximation
 
 Robbins and Monro (1951) studied iterations of the form
-$$
+
+```math
 \theta_{t+1}=\theta_t+\alpha_t\big(h(\theta_t)+M_{t+1}\big),
-$$
-where $h$ is a deterministic mean field and $M_{t+1}$ is noise with zero conditional mean given the past (a martingale difference). The *ODE method* (Ljung, 1977; Borkar and Meyn, 2000) makes the convergence argument systematic. **Theorem (stated).** Suppose $h$ is Lipschitz, the steps satisfy $\sum_t\alpha_t=\infty$ and $\sum_t\alpha_t^2<\infty$, the noise has conditional variance bounded by $K(1+\Vert\theta_t\Vert^2)$, the iterates remain bounded (Borkar and Meyn give a scaling condition that implies it), and the ODE $\dot\theta=h(\theta)$ has a globally asymptotically stable equilibrium $\theta^\ast$. Then $\theta_t\to\theta^\ast$ with probability 1. The first step condition lets the iterates travel any distance; the second makes the accumulated noise $\sum_t\alpha_tM_{t+1}$ a convergent martingale, so for large $t$ the iterates follow the ODE's trajectories.
+```
+
+where $h$ is a deterministic mean field and $M_{t+1}$ is noise with zero conditional mean given the past (a martingale difference). The *ODE method* (Ljung, 1977; Borkar and Meyn, 2000) makes the convergence argument systematic. **Theorem (stated).** Suppose $h$ is Lipschitz, the steps satisfy $\sum_t\alpha_t=\infty$ and $\sum_t\alpha_t^2< \infty$, the noise has conditional variance bounded by $K(1+\Vert\theta_t\Vert^2)$, the iterates remain bounded (Borkar and Meyn give a scaling condition that implies it), and the ODE $\dot\theta=h(\theta)$ has a globally asymptotically stable equilibrium $\theta^\ast$. Then $\theta_t\to\theta^\ast$ with probability 1. The first step condition lets the iterates travel any distance; the second makes the accumulated noise $\sum_t\alpha_tM_{t+1}$ a convergent martingale, so for large $t$ the iterates follow the ODE's trajectories.
 
 Linear TD(0) fits this template with $h(\theta)=b-A\theta$, where $A=\Phi^\top D(I-\gamma P_\pi)\Phi$ and $b=\Phi^\top Dr_\pi$ as in the projected-fixed-point section, and $M_{t+1}$ the difference between the sampled and the expected update. The ODE $\dot\theta=b-A\theta$ is globally exponentially stable exactly when every eigenvalue of $A$ has positive real part. On-policy, the earlier section proved more, $x^\top Ax\ge(1-\gamma)\Vert\Phi x\Vert_D^2>0$, so TD converges to $\theta_{\mathrm{TD}}=A^{-1}b$; with Markovian rather than independent samples the argument needs a mixing condition on the chain (Tsitsiklis and Van Roy, 1997). Tabular TD is the case $\Phi=I$. Off-policy, $D$ is the behaviour distribution and $A$ can have an eigenvalue with negative real part, as in the two-state example ($A=1-2\gamma$) and Baird's example below; the ODE is then unstable and the iterates diverge. Convergence and divergence are thus statements about one matrix.
 
 **A finite-time bound.** Asymptotic convergence does not say how many samples are needed. Under independent sampling of $s\sim d_\pi$ and $s'\sim P_\pi(s,\cdot)$, a two-line argument gives a bound for a constant step $\alpha$. Let $e_t=\theta_t-\theta_{\mathrm{TD}}$ and $g_t$ the sampled update, with $\mathbb E[g_t\mid\theta_t]=-Ae_t$, and assume $\mathbb E[\Vert g_t\Vert^2\mid\theta_t]\le G^2$ along the path (projection onto a ball containing $\theta_{\mathrm{TD}}$, as in Bhandari, Russo and Singal, 2018, guarantees it). Let $\omega$ be the smallest eigenvalue of $\Phi^\top D\Phi$ and $\lambda=(1-\gamma)\omega$, so that $e^\top Ae\ge\lambda\Vert e\Vert^2$. Then
-$$
+
+```math
 \mathbb E\Vert e_{t+1}\Vert^2=\mathbb E\Vert e_t\Vert^2-2\alpha\thinspace\mathbb E[e_t^\top Ae_t]+\alpha^2\mathbb E\Vert g_t\Vert^2\le(1-2\alpha\lambda)\mathbb E\Vert e_t\Vert^2+\alpha^2G^2,
-$$
+```
+
 and unrolling,
-$$
+
+```math
 \mathbb E\Vert\theta_t-\theta_{\mathrm{TD}}\Vert^2\le(1-2\alpha\lambda)^t\Vert\theta_0-\theta_{\mathrm{TD}}\Vert^2+\frac{\alpha G^2}{2\lambda}.
-$$
+```
+
 The two terms are the standard trade-off: a larger step forgets the initial error faster, at rate $2\alpha\lambda$, but leaves a noise floor proportional to $\alpha$. Both scale badly as $\gamma\to1$ through $\lambda=(1-\gamma)\omega$. Decreasing steps $\alpha_t=c/(t+t_0)$ with $c$ large enough relative to $1/\lambda$, or a constant step with iterate averaging (Polyak–Ruppert), give $O(1/t)$ error; Bhandari, Russo and Singal (2018) and Srikant and Ying (2019) extend the bound to Markovian sampling at the cost of a mixing-time factor.
 
 ### How many samples do evaluation and planning need?
 
 With a *generative model*, which returns a sample $s'\sim P(\cdot\mid s,a)$ for any queried pair, the minimax number of samples needed to find an $\varepsilon$-optimal policy is of order $\vert S\vert\vert A\vert/((1-\gamma)^3\varepsilon^2)$ up to logarithmic factors: Azar, Munos and Kappen (2013) proved the lower bound, and Agarwal, Kakade and Yang (2020) showed that the plug-in approach, which estimates $\hat P$ from $N$ samples per pair and plans in it exactly, attains it (abstract read). For policy evaluation, TD is itself minimax optimal, $\vert S\vert/((1-\gamma)^3\varepsilon^2)$ samples for an entrywise $\varepsilon$ error, while Q-learning needs $\vert S\vert\vert A\vert/((1-\gamma)^4\varepsilon^2)$ and is therefore strictly suboptimal (Li, Cai, Chen et al., 2024; Chapter 28).
 
-*Where the powers of $1/(1-\gamma)$ come from (informal argument).* Values lie in $[0,1/(1-\gamma)]$, so a single sampled backup has variance up to $1/(1-\gamma)^2$, and $n$ samples give a one-step error of order $1/((1-\gamma)\sqrt n)$. The simulation lemma multiplies one-step errors by $1/(1-\gamma)$, which suggests $n\approx1/((1-\gamma)^4\varepsilon^2)$. The sharper rate uses a *total variance* identity: the variances of $V(s_{t+1})$ summed along a trajectory with weights $\gamma^{2t}$ equal the variance of the return, at most $1/(1-\gamma)^2$, rather than $1/(1-\gamma)^3$ as a per-step worst case would suggest. Bernstein-type concentration exploits this and saves one factor. Q-learning loses it again because its max over noisy estimates and its step sizes couple errors across iterations.
+*Where the powers of $`1/(1-\gamma)`$ come from (informal argument).* Values lie in $[0,1/(1-\gamma)]$, so a single sampled backup has variance up to $1/(1-\gamma)^2$, and $n$ samples give a one-step error of order $1/((1-\gamma)\sqrt n)$. The simulation lemma multiplies one-step errors by $1/(1-\gamma)$, which suggests $n\approx1/((1-\gamma)^4\varepsilon^2)$. The sharper rate uses a *total variance* identity: the variances of $V(s_{t+1})$ summed along a trajectory with weights $\gamma^{2t}$ equal the variance of the return, at most $1/(1-\gamma)^2$, rather than $1/(1-\gamma)^3$ as a per-step worst case would suggest. Bernstein-type concentration exploits this and saves one factor. Q-learning loses it again because its max over noisy estimates and its step sizes couple errors across iterations.
 
 The laboratory checks the finite-time bound and the plug-in rate. For linear TD with four features on a 20-state chain with $\gamma=0.9$ and reward noise of standard deviation $0.5$, the constant $\lambda=(1-\gamma)\omega$ is $0.0392$, while the smallest eigenvalue of the symmetric part of $A$ is $0.393$, ten times larger, so the bound is conservative. The stationary mean squared error is $0.0616$, $0.0284$, $0.0139$ and $0.0064$ for steps $0.04$, $0.02$, $0.01$ and $0.005$: its ratio to $\alpha$ stays between $1.28$ and $1.54$, the predicted proportional noise floor, and each value lies below its bound $\alpha G^2/(2\lambda)$ ($3.03$, $1.08$, $0.46$, $0.20$). For planning, a 20-state, 3-action MDP is estimated from $N$ samples per pair; the normalized error $(1-\gamma)\Vert\hat v^\ast-v^\ast\Vert_\infty$ at $\gamma=0.9$ falls from $0.0139$ at $N=10$ to $0.0018$ at $N=640$, a factor of 7.7 for 64 times the data, close to the $\sqrt{64}=8$ of a $1/\sqrt N$ rate. The loss of the estimated model's greedy policy, averaged over ten seeds, is already zero at $N=40$ (it is $0.0005$ at $N=160$, where at least one seed picks an action whose value is slightly below the best), so the policy is identified long before the values are accurate. Random dense MDPs mix in a few steps, so they are easy instances: the $(1-\gamma)^{-3}$ rate describes the worst case, and at $\gamma=0.99$ the normalized errors here are, if anything, smaller.
 
@@ -582,9 +602,11 @@ for (g, N), (e1, e2) in t27_gm.items(): print("gamma %.2f, N=%4d per pair: (1-g)
 ### LSTD: solving for the TD fixed point directly
 
 TD(0) approaches $\theta_{\mathrm{TD}}=A^{-1}b$ by small steps. Least-squares TD (Bradtke and Barto, 1996; Boyan, 2002) instead estimates $A$ and $b$ from the same $n$ transitions and solves:
-$$
+
+```math
 \hat A=\frac1n\sum_{i=1}^n\phi(s_i)\big(\phi(s_i)-\gamma\phi(s_i')\big)^\top,\qquad\hat b=\frac1n\sum_{i=1}^n\phi(s_i)r_i,\qquad\hat\theta=\hat A^{-1}\hat b .
-$$
+```
+
 It has no step size, uses every sample in every coordinate, and is consistent for the TD fixed point, not for the least-squares fit of $v_\pi$. Its costs are $O(k^2)$ memory and $O(k^2)$ per sample with a Sherman–Morrison update of $\hat A^{-1}$, against $O(k)$ for TD, so it suits a few thousand features, not the millions of a deep network. $\hat A$ is not symmetric and can be ill conditioned with few samples, so a small ridge term is added. LSTD has a model-based reading: its solution equals the exact value function of the least-squares linear model of the feature dynamics (Parr et al., 2008), so it is to TD what the certainty-equivalence estimate is to batch TD. LSPE and the LSTD-Q of least-squares policy iteration (Lagoudakis and Parr, 2003) use the same statistics for control.
 
 In the laboratory, on the 20-state problem above, with 20 seeds per sample size, LSTD's median squared distance to $\theta_{\mathrm{TD}}$ is $0.0643$, $0.0058$ and $0.0004$ after 100, 1,000 and 10,000 transitions. TD(0) with the best of three constant steps reaches $0.2264$, $0.0281$ and $0.0048$, and the best step changes with the sample size (0.03, 0.01 and 0.003 respectively), which is the practical cost of the step-size trade-off of the previous subsection.
@@ -620,18 +642,24 @@ for n, (el, et) in t27_lstd.items(): print("n=%5d: median ||theta - theta_TD||^2
 ### Gradient-TD: descending the projected Bellman error
 
 Semi-gradient TD diverges off-policy because it is not the gradient of anything. Gradient-TD methods (Sutton, Maei et al., 2009) choose an objective whose minimizer is the TD fixed point and descend it. The *mean squared projected Bellman error* is
-$$
+
+```math
 \mathrm{MSPBE}(\theta)=\Vert\Phi\theta-\Pi_DT^\pi\Phi\theta\Vert_D^2=(b-A\theta)^\top C^{-1}(b-A\theta),\qquad C=\Phi^\top D\Phi,
-$$
+```
+
 where the second form follows from $\Pi_D=\Phi C^{-1}\Phi^\top D$ and $\Phi^\top D(T^\pi\Phi\theta-\Phi\theta)=b-A\theta=\mathbb E[\delta\phi]$. It is zero exactly at the TD fixed point when that point exists. Its gradient,
-$$
+
+```math
 -\tfrac12\nabla\mathrm{MSPBE}=A^\top C^{-1}(b-A\theta)=\mathbb E\big[(\phi-\gamma\phi')\phi^\top\big]\thinspace C^{-1}\mathbb E[\delta\phi],
-$$
+```
+
 is a product of expectations, which a single sample cannot estimate without bias (the double-sampling problem of the residual-gradient method). The fix is a second weight vector $w$ that tracks $C^{-1}\mathbb E[\delta\phi]$, the least-squares regression of the TD error on the features, updated by $w\leftarrow w+\beta(\delta-\phi^\top w)\phi$. Then
-$$
+
+```math
 \text{GTD2:}\quad\theta\leftarrow\theta+\alpha(\phi-\gamma\phi')(\phi^\top w),\qquad
 \text{TDC:}\quad\theta\leftarrow\theta+\alpha\big(\delta\phi-\gamma\phi'(\phi^\top w)\big),
-$$
+```
+
 where TDC rewrites the same expected direction as the TD update plus a correction. Off-policy, each update is multiplied by the importance ratio $\rho_t=\pi(a_t\mid s_t)/\mu(a_t\mid s_t)$. Equivalently, the pair $(\theta,w)$ runs gradient descent–ascent on the linear saddle-point problem $\min_\theta\max_w\thinspace w^\top(b-A\theta)-\frac12w^\top Cw$, whose inner maximum is $\frac12\mathrm{MSPBE}$; this explains why both updates converge under a two-timescale step condition or, for GTD2, with a single timescale (Sutton et al., 2009; Qian and Zhang, 2025, revisit a related design). *Emphatic TD* (Sutton, Mahmood and White, 2016) takes a different route: it reweights each update by a follow-on trace so that the effective $A$ becomes positive definite, restoring the on-policy stability argument at the cost of high-variance weights.
 
 **Baird's counterexample.** Seven states, eight weights: states 1–6 have features $2e_i+e_8$, state 7 has $e_7+2e_8$; all rewards are zero, so the true values are zero and representable. The behaviour policy visits the states uniformly, the target policy always moves to state 7, and $\gamma=0.99$. The laboratory forms the expected updates exactly. The smallest real part of an eigenvalue of $A$ is $-0.2393$, so the ODE is unstable, and semi-gradient TD from Baird's initial weights drives the largest value to 677 within 1,000 expected updates at $\alpha=0.01$. GTD2 and TDC reduce the largest value from 12 to $1.94$ in 20,000 updates and then crawl: the smallest nonzero eigenvalue of $A^\top C^{-1}A$, which sets the slowest rate of the expected dynamics, is $2.37\times10^{-5}$, a time constant of about $1/(\alpha\cdot2.37\times10^{-5})\approx4\times10^6$ updates. Gradient-TD trades divergence for slowness on ill-conditioned problems, which is one reason it is rarely used in deep RL.
@@ -639,9 +667,11 @@ where TDC rewrites the same expected direction as the TD update plus a correctio
 ### Target networks, regularization and deep TD, 2023–2026
 
 A target network frozen for $K$ steps interpolates between semi-gradient TD ($K=1$) and fitted evaluation ($K\to\infty$), in which each period solves the regression onto the frozen targets exactly. For linear features with an $\ell_2$ penalty $\lambda$, the fitted map is
-$$
+
+```math
 \bar\theta\mapsto(C+\lambda I)^{-1}\Phi^\top D\big(r_\pi+\gamma P_\pi\Phi\bar\theta\big),
-$$
+```
+
 which converges if and only if the spectral radius of $\gamma(C+\lambda I)^{-1}\Phi^\top DP_\pi\Phi$ is below one. A target network alone therefore cannot repair every deadly-triad example: in the two-state example ($V=(\theta,2\theta)$, only state 1 updated) the map is $\bar\theta\mapsto2\gamma\bar\theta/(1+\lambda)$, divergent for $\gamma>1/2$ without a penalty. What the target network changes is the *question*: convergence becomes a property of a regression map, which conditioning and regularization can control, rather than of the non-symmetric matrix $A$. Fellows, Smith and Whiteson (2023) formalized this "partially fitted" view and concluded that target networks mitigate poor conditioning of the TD Jacobian and that, under regularity conditions and a well-tuned update period, convergence holds even off-policy with nonlinear function approximation (abstract read). Gallici et al. (2024) proved that regularization such as LayerNorm can make TD provably convergent without either a target network or a replay buffer, even off-policy, and built PQN, a Q-learning agent with vectorized environments and no target network, reporting performance competitive with Rainbow on Atari at up to fifty times the speed of DQN (abstract read). Lim and Lee (2025) show that off-policy $n$-step TD with linear features converges once $n$ is large enough (abstract read), consistent with the intuition that longer returns weaken the bootstrapped feedback. The implicit-under-parameterization result of Kumar et al. (2020), in which repeated regression onto bootstrapped targets lowers the rank of the learned features, and value learning by classification (Farebrother et al., 2024) are treated with deep Q-learning in Chapter 28. Temporal-difference flows (Farebrother et al., 2025) apply TD targets to a generative model of future states, learning a geometric-horizon model with flow matching instead of unrolling a one-step model (abstract read).
 
 The laboratory iterates the two-state example with $\gamma=0.9$ and a target held for $K$ steps of size $0.05$. Without a penalty the value grows by a factor of $1.040$, $1.321$ and $1.800$ per period for $K=1$, 10 and 1,000: a longer period only brings the growth closer to the fitted map's $2\gamma=1.8$. With $\lambda=0.5$ the factors are $1.015$, $1.108$ and $1.200$, still divergent since $2\gamma/(1+\lambda)=1.2$. With $\lambda=1$ they are $0.990$, $0.935$ and $0.900$: the iteration converges, faster with longer periods, toward the fixed point of the *regularized* problem, which in general is biased toward zero.
@@ -715,6 +745,8 @@ for s in range(nS):
         R[s, a] += 1.0 * P[s, a, goal]                                     # +1 for reaching the goal
 
 def evaluate_exact(pi):                        # v = (I - gamma P_pi)^{-1} r_pi
+    if pi.shape != (nS, nA) or not np.all(pi >= 0) or not np.allclose(pi.sum(1), 1):
+        raise ValueError("each state needs a normalized action distribution")
     P_pi = np.einsum("sa,sat->st", pi, P); r_pi = (pi * R).sum(1)
     return np.linalg.solve(np.eye(nS) - gamma * P_pi, r_pi)
 
@@ -806,6 +838,27 @@ truncated_example = gae(
 )
 np.testing.assert_allclose(truncated_example, [2.6, 10.0])
 print("GAE matches the discounted error sum and respects truncation boundaries")
+```
+
+### Trace a stochastic transition and an episode boundary
+
+Take two nonterminal states, A and B, and one terminal state. From A the only action yields 4 and terminates with probability $1/4$. Otherwise it moves to B with reward 0. From B, the only action yields 2 and terminates. The discount is $1/2$. Start from the value estimates $V(A)=V(B)=0$. A synchronous sweep uses the old $V(B)=0$ when updating A, so the first sweep gives $(1,2)$. On a second sweep A uses $V(B)=2$, giving $1+(3/4)(1/2)(2)=1.75$. An in-place sweep visiting B first reaches $(1.75,2)$ in one sweep. The immediate reward on the terminal branch still counts. Only its bootstrap is zero. For comparison, a shortest-path table can propagate known costs in dependency order. A continuing stochastic problem may revisit either state and generally requires iteration or solving simultaneous equations.
+
+**First visit versus every visit.** Let one episode visit states $(A,B,A)$ before terminating and receive rewards $(0,1,2)$, with the same discount $1/2$. Working backward gives returns 2, $1+2/2=2$, and $0+2/2=1$. The first visit to A is the earliest in time, so first-visit MC contributes just 1 for A in this episode. Every-visit MC contributes both 1 and 2. A backward loop that marks the first A it encounters would mistakenly use the last visit.
+
+```python
+import numpy as np
+
+def sweep(values, in_place):
+    updated = values.copy()
+    updated[1] = 2
+    source = updated if in_place else values
+    updated[0] = 0.25 * 4 + 0.75 * 0.5 * source[1]
+    return updated
+
+assert np.array_equal(sweep(np.zeros(2), False), [1, 2])
+assert np.array_equal(sweep(np.zeros(2), True), [1.75, 2])
+assert np.array_equal(sweep(sweep(np.zeros(2), False), False), [1.75, 2])
 ```
 
 ## Interview questions with model answers
@@ -934,9 +987,9 @@ print("Q9 gamma^3 =", round(0.9 ** 3, 3), " step-cost version:", -0.3 + 1)
 
 *Solution.* $0.99^k\le10^{-3}$ gives $k\ge\ln(10^{-3})/\ln0.99\approx688$.
 
-**Exercise 27.5.** Why does every-visit MC with function approximation still converge to the right answer in expectation under on-policy sampling?
+**Exercise 27.5.** An on-policy stream visits state A three quarters of the time and state B one quarter of the time. The expected return is 0 at A and 4 at B. Your regressor can predict only one constant $c$ for both states. What does every-visit Monte Carlo regression learn with enough representative data?
 
-*Solution.* Each visit's return is an unbiased sample of $V^\pi$ of the visited state; regressing on all visits weights states by their visitation frequency, which is the on-policy distribution, and the least-squares solution is the projection of $V^\pi$ under that weighting.
+*Solution.* Let $G$ denote the random return. At either state, $\mathbb E[(G-c)^2\mid s]=\mathrm{Var}(G\mid s)+(V^\pi(s)-c)^2$. The variance term does not depend on $c$. The part we can change is $(3/4)c^2+(1/4)(4-c)^2$. Differentiating gives $(3/2)c+(1/2)(c-4)=2c-2$. The minimum is at $c=1$. The regression finds the best fit within its function class under the visit weights. Its two predicted values can be exact only if its class can represent both state values.
 
 **Exercise 27.6.** Show that one step of policy iteration from $v_k$ equals a Newton step on $F(v)=T^\ast v-v$.
 

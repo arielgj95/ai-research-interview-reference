@@ -6,28 +6,30 @@ An experiment gives you a noisy measurement at one setting, and you want to deci
 
 Given data $\mathcal{D}$, a likelihood $p(\mathcal{D}\mid\theta)$, and a prior $p(\theta)$, Bayes' rule gives the posterior $p(\theta\mid\mathcal{D})\propto p(\mathcal{D}\mid\theta)p(\theta)$. Predictions average over it:
 
-$$
+```math
 p(y\mid x,\mathcal{D})=\int p(y\mid x,\theta)\thinspace p(\theta\mid\mathcal{D})\thinspace d\theta .
-$$
+```
 
 The posterior predictive integrates out parameter uncertainty rather than plugging in one estimate. Where the data constrain $\theta$ well, the posterior is concentrated and this differs little from the maximum a posteriori (MAP) prediction. Where the observations constrain the prediction less, plausible parameters can disagree. The size of that disagreement depends on the model and its prior assumptions. The marginal likelihood (evidence) $p(\mathcal{D})=\int p(\mathcal{D}\mid\theta)p(\theta)\thinspace d\theta$ scores models and hyperparameters, with an automatic Occam's razor: a model flexible enough to fit many datasets spreads its probability over them and assigns less to the observed one (MacKay, 1992).
 
 **Aleatoric and epistemic uncertainty.** Aleatoric uncertainty is irreducible noise in the data-generating process: label noise, sensor noise, or genuinely ambiguous inputs. More data of the same kind does not reduce it. Epistemic uncertainty describes what the model leaves uncertain about its predictions. Additional observations can reduce it when they constrain the part of the model that matters for that prediction. For classification with a posterior over parameters, the total predictive entropy decomposes as
 
-$$
+```math
 \underbrace{\mathcal{H}\big[\mathbb{E}_\theta p(y\mid x,\theta)\big]}_{\text{total}}=\underbrace{\mathbb{E}_\theta\mathcal{H}\big[p(y\mid x,\theta)\big]}_{\text{aleatoric (expected)}}+\underbrace{\mathcal{I}(y;\theta\mid x,\mathcal{D})}_{\text{epistemic}},
-$$
+```
 
-where the mutual information between the label and the parameters is large when individually confident models disagree (Chapter 3). Active learning with BALD queries points that maximize it. For regression with a Gaussian likelihood whose variance is predicted, $\mathrm{Var}(y)=\mathbb{E}_\theta[\sigma_\theta^2(x)]+\mathrm{Var}_\theta[\mu_\theta(x)]$, the law of total variance, where the first term is aleatoric and the second epistemic.
+where the mutual information between the label and the parameters is large when individually confident models disagree (Chapter 3). Active learning with BALD queries points that maximize it. For regression with a Gaussian likelihood whose variance is predicted, $`\mathrm{Var}(y)=\mathbb{E}_\theta[\sigma_\theta^2(x)]+\mathrm{Var}_\theta[\mu_\theta(x)]`$, the law of total variance, where the first term is aleatoric and the second epistemic.
 
 **Bayesian linear regression** is the exactly solvable case (Chapter 7). With prior $w\sim\mathcal{N}(0,\alpha^{-1}I)$ and noise precision $\beta$, the posterior is $\mathcal{N}(m_N,S_N)$ with $S_N=(\alpha I+\beta\Phi^\top\Phi)^{-1}$ and $m_N=\beta S_N\Phi^\top y$. The predictive variance at $x$ is $\beta^{-1}+\phi(x)^\top S_N\phi(x)$, aleatoric plus epistemic. The epistemic term grows as $\phi(x)$ moves into directions the data did not cover. For a fixed feature map, it can only grow in the directions that $\phi$ represents.
 
 ## Specify a model before choosing how to infer it
 
 In probabilistic programming, distinguish the random quantities you infer from the observations you hold fixed. For a factory inspecting units from one batch, let $p$ be its unknown defect probability. Put a $\mathrm{Beta}(2,2)$ prior on $p$. Given $p$, let $Y_i$ be independent Bernoulli observations, with $Y_i=1$ for a defect. The joint density, up to a constant independent of $p$, is
-$$
+
+```math
 p^{2-1}(1-p)^{2-1}\prod_i p^{y_i}(1-p)^{1-y_i}.
-$$
+```
+
 A generative program samples $p$, then samples the inspection outcomes conditional on it. For inference, the inspection outcomes are supplied as observations. The program adds their log likelihood to the log prior and applies an inference algorithm to the remaining random choice. Posterior predictive simulation then draws a new outcome with the inferred uncertainty in $p$.
 
 **Worked example.** Three of ten inspected units were defective. Multiply the prior by $p^3(1-p)^7$ to get the kernel of $\mathrm{Beta}(5,9)$. The probability that the next unit is defective is the posterior mean $5/14$. Sampling $p$ from its prior on every prediction would give $1/2$ and ignore the inspections. Using $3/10$ would plug in the empirical rate. For several future units, it would also miss their shared uncertainty about $p$. With two future outcomes $Y_1,Y_2$, their posterior predictive covariance is $\mathrm{Var}(p\mid\mathcal D)$, because they are independent only conditional on $p$.
@@ -38,42 +40,44 @@ Use exact conjugate examples like this as test cases for a probabilistic program
 
 ### Priors over functions
 
-A **Gaussian process** is a distribution over functions such that the values at any finite set of inputs are jointly Gaussian: $f\sim\mathcal{GP}(m,k)$ means $\big(f(x_1),\dots,f(x_n)\big)\sim\mathcal{N}(\mathbf{m},K)$ with $\mathbf{m}_i=m(x_i)$ and $K_{ij}=k(x_i,x_j)$. The covariance function $k$ must be positive semidefinite (a valid kernel, Chapter 8), and it encodes assumptions about smoothness, length scale, periodicity, and amplitude. The squared-exponential (RBF) kernel $k(x,x')=s^2\exp(-\Vert x-x'\Vert^2/(2\ell^2))$ gives infinitely differentiable functions that vary on length scale $\ell$. A Matérn process with smoothness parameter $\nu$ has mean-square derivatives of integer order strictly less than $\nu$ (Matérn-5/2 is a common default for physical processes). Periodic kernels, linear kernels, and sums and products of kernels compose structure. Bayesian linear regression with features $\phi$ is the GP with $k(x,x')=\alpha^{-1}\phi(x)^\top\phi(x')$, and an infinitely wide neural network at initialization is a GP with the NNGP kernel (Neal, 1996; Chapter 12).
+A **Gaussian process** is a distribution over functions such that the values at any finite set of inputs are jointly Gaussian: $f\sim\mathcal{GP}(m,k)$ means $\big(f(x_1),\dots,f(x_n)\big)\sim\mathcal{N}(\mathbf{m},K)$ with $`\mathbf{m}_i=m(x_i)`$ and $K_{ij}=k(x_i,x_j)$. The covariance function $k$ must be positive semidefinite (a valid kernel, Chapter 8), and it encodes assumptions about smoothness, length scale, periodicity, and amplitude. The squared-exponential (RBF) kernel $k(x,x')=s^2\exp(-\Vert x-x'\Vert^2/(2\ell^2))$ gives infinitely differentiable functions that vary on length scale $\ell$. A Matérn process with smoothness parameter $\nu$ has mean-square derivatives of integer order strictly less than $\nu$ (Matérn-5/2 is a common default for physical processes). Periodic kernels, linear kernels, and sums and products of kernels compose structure. Bayesian linear regression with features $\phi$ is the GP with $k(x,x')=\alpha^{-1}\phi(x)^\top\phi(x')$, and an infinitely wide neural network at initialization is a GP with the NNGP kernel (Neal, 1996; Chapter 12).
 
 ### Exact regression
 
-Let $X=(x_1,\ldots,x_n)$ be the training inputs. Observe $y_i=f(x_i)+\epsilon_i$, where the $\epsilon_i$ are independent mean-zero Gaussian noises of variance $\sigma_n^2>0$, independent of the function $f$. Assume a zero-mean Gaussian process prior for $f$. Write $K$ for the matrix $K_{ij}=k(x_i,x_j)$, $k_*$ for the column with entries $k(x_i,x_*)$, and $k_{**}=k(x_*,x_*)$ for the prior variance at the new input $x_*$. Noise changes the covariance of the observed vector $y$ to $K_y=K+\sigma_n^2 I$. It does not change $\operatorname{Cov}(y,f(x_*))=k_*$ because it is independent of the function.
+Let $X=(x_1,\ldots,x_n)$ be the training inputs. Observe $y_i=f(x_i)+\epsilon_i$, where the $\epsilon_i$ are independent mean-zero Gaussian noises of variance $\sigma_n^2>0$, independent of the function $f$. Assume a zero-mean Gaussian process prior for $f$. Write $K$ for the matrix $K_{ij}=k(x_i,x_j)$, $`k_*`$ for the column with entries $`k(x_i,x_*)`$, and $`k_{**}=k(x_*,x_*)`$ for the prior variance at the new input $`x_*`$. Noise changes the covariance of the observed vector $y$ to $K_y=K+\sigma_n^2 I$. It does not change $`\mathop{\mathrm{Cov}}\nolimits (y,f(x_*))=k_*`$ because it is independent of the function.
 
-To find the conditional distribution, let $f_*=f(x_*)$ and subtract the linear prediction $k_*^\top K_y^{-1}y$. The residual is $e=f_*-k_*^\top K_y^{-1}y$. Its covariance with $y$ is
+To find the conditional distribution, let $`f_*=f(x_*)`$ and subtract the linear prediction $`k_*^\top K_y^{-1}y`$. The residual is $`e=f_*-k_*^\top K_y^{-1}y`$. Its covariance with $y$ is
 
-$$
-\operatorname{Cov}(y,e)=k_*-K_yK_y^{-1}k_*=0.
-$$
+```math
+\mathop{\mathrm{Cov}}\nolimits (y,e)=k_*-K_yK_y^{-1}k_*=0.
+```
 
-The residual and observations are jointly Gaussian, since both come from a linear transformation of jointly Gaussian variables. Zero covariance then implies independence. Given $y$, the test value is the fixed shift $k_*^\top K_y^{-1}y$ plus the unchanged residual. Its conditional variance follows by expanding the variance of that residual:
+The residual and observations are jointly Gaussian, since both come from a linear transformation of jointly Gaussian variables. Zero covariance then implies independence. Given $y$, the test value is the fixed shift $`k_*^\top K_y^{-1}y`$ plus the unchanged residual. Its conditional variance follows by expanding the variance of that residual:
 
-$$
-\operatorname{Var}(e)=k_{**}-2k_*^\top K_y^{-1}k_*+
+```math
+\mathop{\mathrm{Var}}\nolimits (e)=k_{**}-2k_*^\top K_y^{-1}k_*+
  k_*^\top K_y^{-1}K_yK_y^{-1}k_*
  =k_{**}-k_*^\top K_y^{-1}k_*.
-$$
+```
 
-Thus the conditional mean of the latent function is $k_*^\top K_y^{-1}y$ and its conditional variance is $k_{**}-k_*^\top K_y^{-1}k_*$. If the goal is to predict a new noisy measurement, add the new noise variance to this conditional variance. With fixed kernel and noise parameters, the observed numerical values affect the mean but not the variance. A covariance that decays to zero with distance, such as the squared-exponential kernel, makes $k_*$ small far from all training points and takes the test variance back toward the prior. A periodic or linear kernel can couple distant inputs, so distance alone is insufficient to draw that conclusion.
+Thus the conditional mean of the latent function is $`k_*^\top K_y^{-1}y`$ and its conditional variance is $`k_{**}-k_*^\top K_y^{-1}k_*`$. If the goal is to predict a new noisy measurement, add the new noise variance to this conditional variance. With fixed kernel and noise parameters, the observed numerical values affect the mean but not the variance. A covariance that decays to zero with distance, such as the squared-exponential kernel, makes $`k_*`$ small far from all training points and takes the test variance back toward the prior. A periodic or linear kernel can couple distant inputs, so distance alone is insufficient to draw that conclusion.
 
-**Worked example.** Suppose there is one observation $y=3$ with prior latent variance 1 and observation noise variance $1/2$. At the same input, $k_*=k_{**}=1$ and $K_y=3/2$. The mean is $3/(3/2)=2$, and the latent variance is $1-1/(3/2)=1/3$. A new noisy reading at that input has variance $1/3+1/2=5/6$. The model still expects more spread in new observations than in the underlying function.
+**Worked example.** Suppose there is one observation $y=3$ with prior latent variance 1 and observation noise variance $1/2$. At the same input, $`k_*=k_{**}=1`$ and $K_y=3/2$. The mean is $3/(3/2)=2$, and the latent variance is $1-1/(3/2)=1/3$. A new noisy reading at that input has variance $1/3+1/2=5/6$. The model still expects more spread in new observations than in the underlying function.
 
-To compute these quantities, factor $K_y=LL^\top$ by Cholesky once, and solve the two triangular systems for $\alpha=K_y^{-1}y$. Each test mean is $k_*^\top\alpha$. For the variance, solve $Lv=k_*$ and subtract $v^\top v$ from $k_{**}$, since $k_*^\top K_y^{-1}k_*=\|L^{-1}k_*\|^2$. The dense factorization takes $O(n^3)$ arithmetic. Given the kernel evaluations and that factorization, each test mean takes $O(n)$ arithmetic and each test variance takes $O(n^2)$ for its triangular solve. If numerical problems lead you to add a small diagonal term, report it because it changes the model's covariance.
+To compute these quantities, factor $K_y=LL^\top$ by Cholesky once, and solve the two triangular systems for $\alpha=K_y^{-1}y$. Each test mean is $`k_*^\top\alpha`$. For the variance, solve $`Lv=k_*`$ and subtract $v^\top v$ from $`k_{**}`$, since $`k_*^\top K_y^{-1}k_*=\Vert L^{-1}k_*\Vert^2`$. The dense factorization takes $O(n^3)$ arithmetic. Given the kernel evaluations and that factorization, each test mean takes $O(n)$ arithmetic and each test variance takes $O(n^2)$ for its triangular solve. If numerical problems lead you to add a small diagonal term, report it because it changes the model's covariance.
 
 **Practice.** Two training rows have the same input $x$ and the prior has $k(x,x)=1$. What fails if the model treats both rows as noiseless? What changes if their measurement noise has variance $0.1$?
 
-**Solution.** The latent covariance is $\begin{bmatrix}1&1\\1&1\end{bmatrix}$. The difference of the two latent values is identically zero, so the vector $(1,-1)^\top$ has eigenvalue zero and a positive-definite Cholesky factorization is unavailable. Two identical noiseless readings contain one constraint. Two conflicting noiseless readings are impossible under the model. Adding observation noise gives covariance eigenvalues $2.1$ and $0.1$ and treats the rows as separate noisy readings. A numerical jitter term also changes the factored matrix. If it is introduced solely for stabilization, record its magnitude and check that conclusions are insensitive to the chosen value before interpreting the result as the intended noise model.
+**Solution.** The latent covariance is $`\begin{bmatrix}1&1\cr 1&1\end{bmatrix}`$. The difference of the two latent values is identically zero, so the vector $(1,-1)^\top$ has eigenvalue zero and a positive-definite Cholesky factorization is unavailable. Two identical noiseless readings contain one constraint. Two conflicting noiseless readings are impossible under the model. Adding observation noise gives covariance eigenvalues $2.1$ and $0.1$ and treats the rows as separate noisy readings. A numerical jitter term also changes the factored matrix. If it is introduced solely for stabilization, record its magnitude and check that conclusions are insensitive to the chosen value before interpreting the result as the intended noise model.
 
 ### Combine repeated measurements and different noise levels
 
-For known independent measurement variances $r_i$, use $C=K+\operatorname{diag}(r_1,\ldots,r_n)$. A repeat can be useful because it supplies another likelihood factor, even though its latent value is shared with the first reading. At a single input, let the prior for the common value be $f\sim\mathcal N(0,v_0)$ and let each reading be $y_i=f+\epsilon_i$, with $\epsilon_i\sim\mathcal N(0,r_i)$. The negative log posterior, up to a constant, is
-$$
+For known independent measurement variances $r_i$, use $C=K+\mathop{\mathrm{diag}}\nolimits (r_1,\ldots,r_n)$. A repeat can be useful because it supplies another likelihood factor, even though its latent value is shared with the first reading. At a single input, let the prior for the common value be $f\sim\mathcal N(0,v_0)$ and let each reading be $y_i=f+\epsilon_i$, with $\epsilon_i\sim\mathcal N(0,r_i)$. The negative log posterior, up to a constant, is
+
+```math
 \tfrac12 v_0^{-1}f^2+\tfrac12\sum_i r_i^{-1}(y_i-f)^2.
-$$
+```
+
 Collect the $f^2$ and $f$ terms. The posterior precision is $v_0^{-1}+\sum_i r_i^{-1}$ and the mean is $\sum_i y_i/r_i$ divided by that same precision. The data enter through an inverse-variance weighted sum.
 
 **Worked example.** With $v_0=1$, suppose one reading is 2 with noise variance $1/4$ and another is 4 with noise variance 1. The posterior precision is $1+4+1=6$ and the mean is $(4\cdot2+1\cdot4)/6=2$. The latent variance is $1/6$. For a fresh reading from the first instrument the variance is $1/6+1/4=5/12$; for the second it is $7/6$. If the two measurements share a calibration error, adding their precisions as if the errors were independent overstates the evidence. Use the full covariance of the observation errors when it is known. [Rasmussen and Williams, Algorithm 2.1](https://gaussianprocess.org/gpml/chapters/RW2.pdf).
@@ -81,27 +85,31 @@ Collect the $f^2$ and $f$ terms. The posterior precision is $v_0^{-1}+\sum_i r_i
 ### Work out what a new observation would teach
 
 Suppose current data give a posterior covariance function $k_D$, and a proposed measurement at $x$ will have independent noise variance $r(x)$. Before seeing its value, the covariance between this reading and the latent function at target $t$ is $k_D(t,x)$. The variance of the reading is $k_D(x,x)+r(x)$. Apply the scalar Gaussian conditioning calculation again. Provided this denominator is positive, the decrease in latent variance at $t$ is
-$$
+
+```math
 \frac{k_D(t,x)^2}{k_D(x,x)+r(x)}.
-$$
+```
+
 The decrease depends on how closely the measurement is related to the target, as well as how noisy it is. If $k_D(t,x)=0.4$, $k_D(x,x)=0.5$ and $r(x)=0.3$, the decrease is $0.16/0.8=0.2$. Another measurement can have greater marginal variance at its own location and still tell us less about $t$ if the covariance is small. This is the variance change for a fixed fitted GP. The value eventually read determines the mean shift, while a decision to refit kernel hyperparameters can also change the covariance.
 
 ### Learning hyperparameters
 
 Kernel hyperparameters $\psi$ (length scales, amplitude, and noise variance) are chosen by maximizing the log marginal likelihood,
 
-$$
+```math
 \log p(y\mid X,\psi)=-\tfrac12y^\top K_y^{-1}y-\tfrac12\log\det K_y-\tfrac n2\log2\pi,\qquad K_y=K_\psi+\sigma_n^2I .
-$$
+```
 
-The quadratic term measures the size of the observed vector after whitening by the model covariance. If $K_y=LL^\top$, it equals $\|L^{-1}y\|_2^2$. The log-determinant term is the Gaussian normalization. Because the determinant of triangular $L$ is the product of its positive diagonal entries, $\log\det K_y=2\sum_i\log L_{ii}$. A larger variance can make an observation less surprising in the quadratic term, while reducing the density near the center through the normalizer.
+The quadratic term measures the size of the observed vector after whitening by the model covariance. If $K_y=LL^\top$, it equals $\Vert L^{-1}y\Vert_2^2$. The log-determinant term is the Gaussian normalization. Because the determinant of triangular $L$ is the product of its positive diagonal entries, $\log\det K_y=2\sum_i\log L_{ii}$. A larger variance can make an observation less surprising in the quadratic term, while reducing the density near the center through the normalizer.
 
-To differentiate, write $K_y$ as $C$ in this calculation and let $dC$ be a small change from one hyperparameter. Differentiating $CC^{-1}=I$ gives $d(C^{-1})=-C^{-1}(dC)C^{-1}$. If $\alpha=C^{-1}y$, the change in the negative half-quadratic term is $\tfrac12\alpha^\top(dC)\alpha$. For the determinant, factor $C+dC=C(I+C^{-1}dC)$. The determinant of $I+E$ is $1+\operatorname{tr}E$ to first order, since the linear terms in the determinant expansion use one diagonal entry of $E$. Hence $d\log\det C=\operatorname{tr}(C^{-1}dC)$. Putting the two contributions together gives
-$$
+To differentiate, write $K_y$ as $C$ in this calculation and let $dC$ be a small change from one hyperparameter. Differentiating $CC^{-1}=I$ gives $d(C^{-1})=-C^{-1}(dC)C^{-1}$. If $\alpha=C^{-1}y$, the change in the negative half-quadratic term is $\tfrac12\alpha^\top(dC)\alpha$. For the determinant, factor $C+dC=C(I+C^{-1}dC)$. The determinant of $I+E$ is $1+\mathop{\mathrm{tr}}\nolimits E$ to first order, since the linear terms in the determinant expansion use one diagonal entry of $E$. Hence $d\log\det C=\mathop{\mathrm{tr}}\nolimits (C^{-1}dC)$. Putting the two contributions together gives
+
+```math
 \frac{\partial\log p}{\partial\psi_j}
-=\tfrac12\operatorname{tr}\left[(\alpha\alpha^\top-C^{-1})
+=\tfrac12\mathop{\mathrm{tr}}\nolimits \left[(\alpha\alpha^\top-C^{-1})
            \frac{\partial C}{\partial\psi_j}\right].
-$$
+```
+
 The formula is a derivative for a differentiable covariance on its positive-definite domain. Its dependence on scale and length parameters can be nonconvex. Different initial scales may lead to different fitted covariances, so evaluate several and compare their predictive calibration.
 
 **Practice.** With one centered observation $y=3$ and covariance $C=c>0$, the marginal log-likelihood up to a constant is $-9/(2c)-(\log c)/2$. Its derivative is $(9-c)/(2c^2)$ and changes sign from positive to negative at $c=9$. Both Gaussian terms are needed to select that optimum. If $c$ combines latent variance and noise variance, this one likelihood cannot identify their separate contributions.
@@ -118,11 +126,11 @@ Bayesian optimization (BO) minimizes an expensive black-box function $f$: a trai
 
 **Expected improvement.** First suppose that evaluations are noiseless, and let $f^\ast$ be the smallest observed value. With posterior $f(x)\sim\mathcal{N}(\mu,\sigma^2)$, the improvement is $I=\max(0,f^\ast-f(x))$, and
 
-$$
+```math
 \mathrm{EI}(x)=\mathbb{E}[I]=\int_{-\infty}^{f^\ast}(f^\ast-f)\thinspace \mathcal{N}(f;\mu,\sigma^2)\thinspace df=(f^\ast-\mu)\Phi(z)+\sigma\varphi(z),\qquad z=\frac{f^\ast-\mu}{\sigma}.
-$$
+```
 
-*Derivation.* Substitute $f=\mu+\sigma u$, so that the integral becomes $\int_{-\infty}^z(f^\ast-\mu-\sigma u)\varphi(u)\thinspace du=(f^\ast-\mu)\Phi(z)-\sigma\int_{-\infty}^zu\varphi(u)\thinspace du$. Since $u\varphi(u)=-\varphi'(u)$, the last integral equals $-\varphi(z)$, which gives the result. Both terms depend on $z$, so read their sum as the weighted gain from the part of the predictive distribution below the incumbent. For finite $f^*$ and $\mu$, EI is positive when $\sigma>0$ because the Gaussian assigns positive probability below $f^*$. At $\sigma=0$, the prediction is the constant $\mu$ and EI is $\max(0,f^*-\mu)$. For minimization one alternative is to choose the smallest lower confidence bound $\mu-\kappa\sigma$, which has regret guarantees for suitable $\kappa$ schedules (GP-UCB; Srinivas et al., 2010), probability of improvement (too exploitative), Thompson sampling (minimize a posterior sample), and entropy-search methods that maximize information about the location of the optimum. The acquisition is cheap to evaluate and is optimized with multi-start gradient methods.
+*Derivation.* Substitute $f=\mu+\sigma u$, so that the integral becomes $\int_{-\infty}^z(f^\ast-\mu-\sigma u)\varphi(u)\thinspace du=(f^\ast-\mu)\Phi(z)-\sigma\int_{-\infty}^zu\varphi(u)\thinspace du$. Since $u\varphi(u)=-\varphi'(u)$, the last integral equals $-\varphi(z)$, which gives the result. Both terms depend on $z$, so read their sum as the weighted gain from the part of the predictive distribution below the incumbent. For finite $`f^*`$ and $\mu$, EI is positive when $\sigma>0$ because the Gaussian assigns positive probability below $`f^*`$. At $\sigma=0$, the prediction is the constant $\mu$ and EI is $`\max(0,f^*-\mu)`$. For minimization one alternative is to choose the smallest lower confidence bound $\mu-\kappa\sigma$, which has regret guarantees for suitable $\kappa$ schedules (GP-UCB; Srinivas et al., 2010), probability of improvement (too exploitative), Thompson sampling (minimize a posterior sample), and entropy-search methods that maximize information about the location of the optimum. The acquisition is cheap to evaluate and is optimized with multi-start gradient methods.
 
 **In practice.** Surrogates are easier to fit when the dimension is modest relative to the evaluation budget and the objective has structure the kernel can represent. Input normalization and output standardization are useful when setting priors and optimizer step sizes. It can run in parallel with batch acquisitions (q-EI and "fantasized" observations), incorporate noisy evaluations, constraints, and multiple objectives, and exploit cheap low-fidelity evaluations (multi-fidelity BO, related to Hyperband's successive halving). For neural-network hyperparameter tuning, random search is a strong baseline in high dimensions because few hyperparameters matter (Bergstra and Bengio, 2012). Tree-structured Parzen estimators (Optuna's default) and BOHB combine model-based search with early stopping. The laboratory compares EI with random search on a 1D function.
 
@@ -132,7 +140,7 @@ Exact posteriors over millions of network weights are intractable. Each practica
 
 **Laplace approximation.** Expand the negative log posterior to second order around the MAP estimate $\hat\theta$, where the gradient vanishes: $-\log p(\theta\mid\mathcal{D})\approx\text{const}+\frac12(\theta-\hat\theta)^\top H(\theta-\hat\theta)$, with $H$ the Hessian at $\hat\theta$. Then $p(\theta\mid\mathcal{D})\approx\mathcal{N}(\hat\theta,H^{-1})$. For networks, $H$ is approximated by the generalized Gauss–Newton or Fisher matrix (positive semidefinite), with diagonal, Kronecker-factored (KFAC), or last-layer structure. Predictions use sampling or a linearization of the network around $\hat\theta$, which works markedly better than sampling the nonlinear network (Immer et al., 2021). The Laplace approximation is post hoc, cheap, and applicable to any trained model, and its marginal-likelihood estimate can select hyperparameters. It is local: it captures the curvature of one mode.
 
-**Variational inference** (Bayes by backprop; Blundell et al., 2015) fits $q_\phi(\theta)=\prod_i\mathcal{N}(\mu_i,\sigma_i^2)$ by maximizing the ELBO $\mathbb{E}_q[\log p(\mathcal{D}\mid\theta)]-\mathrm{KL}(q\Vert p)$ with the reparameterization trick (Chapters 3 and 22). It doubles the parameters, and mean-field families underestimate uncertainty and struggle to fit large networks well, often underfitting because of the KL term. The "cold posterior" observation, that tempering the posterior to sharpen it improves accuracy, points to misspecified priors or likelihoods, including the effect of data augmentation on the likelihood (Wenzel et al., 2020).
+**Variational inference** (Bayes by backprop; Blundell et al., 2015) fits $q_\phi(\theta)=\prod_i\mathcal{N}(\mu_i,\sigma_i^2)$ by maximizing the ELBO $`\mathbb{E}_q[\log p(\mathcal{D}\mid\theta)]-\mathrm{KL}(q\Vert p)`$ with the reparameterization trick (Chapters 3 and 22). It doubles the parameters, and mean-field families underestimate uncertainty and struggle to fit large networks well, often underfitting because of the KL term. The "cold posterior" observation, that tempering the posterior to sharpen it improves accuracy, points to misspecified priors or likelihoods, including the effect of data augmentation on the likelihood (Wenzel et al., 2020).
 
 **Monte Carlo dropout** (Gal and Ghahramani, 2016) keeps dropout active at test time and averages $T$ stochastic forward passes. It can be interpreted as variational inference with a particular Bernoulli family. It is cheap if the network already uses dropout, but its uncertainty is controlled by the dropout rate, a hyperparameter not learned from data, and it often underestimates epistemic uncertainty.
 
@@ -160,16 +168,16 @@ A posterior variance is a consequence of a model and a conditioning operation. I
 
 Let $(U,V)$ be jointly Gaussian with means $(\mu_U,\mu_V)$ and covariance blocks $A,C,C^\top,B$, where $B$ is invertible. Define the residual
 
-$$
+```math
 R=U-\mu_U-CB^{-1}(V-\mu_V).
-$$
+```
 
 Its covariance with $V$ is $C-CB^{-1}B=0$. Joint Gaussianity turns zero covariance into independence, so conditioning on $V=v$ leaves $R$ unchanged. Expanding its covariance gives $A-CB^{-1}C^\top$. Therefore
 
-$$
+```math
 U\mid V=v\sim\mathcal{N}\left(
 \mu_U+CB^{-1}(v-\mu_V),\ A-CB^{-1}C^\top\right).
-$$
+```
 
 The GP predictive equations are this identity with $U=f_\ast$ and $V=y$. The Schur complement subtracts a positive semidefinite matrix: conditioning cannot increase the covariance in this Gaussian model. For non-Gaussian distributions, conditional variance can be larger for a particular observation even though average conditional variance is no larger than unconditional variance. Do not extend the pointwise Gaussian statement to every probability model.
 
@@ -179,20 +187,35 @@ The predictive variance of the latent function is different from that of a new n
 
 For regression with model parameters $\Theta$, predicted mean $m_\Theta(x)$, and conditional noise variance $v_\Theta(x)$,
 
-$$
+```math
 \mathrm{Var}(Y\mid x,D)
 =\mathbb{E}_{\Theta\mid D}[v_\Theta(x)]
 +\mathrm{Var}_{\Theta\mid D}[m_\Theta(x)].
-$$
+```
 
 The first term is often called aleatoric and the second epistemic. The labels depend on what is included in $\Theta$ and in the observation model. Missing an important covariate can appear as noise even if a richer measurement process would explain it. An ensemble's disagreement estimates a between-model term for its ensemble distribution; it is not automatically a posterior variance.
 
+**Compute predictive variance for two possible models.** Suppose the posterior puts probability $1/2$ on each model. Their predictive means are 1 and 3, and their observation variances are 1 and 4. The overall mean is 2. First average the variances, $(1+4)/2=2.5$. Then average the squared distances of the two means from 2, $[(1-2)^2+(3-2)^2]/2=1$. The variance is $2.5+1=3.5$. To see why the two terms add, write each prediction error from the overall mean as $(Y-m_\Theta)+(m_\Theta-2)$. Conditional on the model, $Y-m_\Theta$ has mean zero, so the cross-term averages to zero. A check using second moments gives the same answer: the two conditional second moments are $1+1^2=2$ and $4+3^2=13$. Their average is 7.5. Subtract the squared overall mean, 4, to obtain 3.5.
+
+```python
+import numpy as np
+
+weights = np.array([0.5, 0.5])
+means = np.array([1.0, 3.0])
+noise_variances = np.array([1.0, 4.0])
+mixture_mean = weights @ means
+variance_by_decomposition = weights @ (noise_variances + (means - mixture_mean) ** 2)
+variance_by_second_moment = weights @ (noise_variances + means ** 2) - mixture_mean ** 2
+np.testing.assert_allclose([variance_by_decomposition, variance_by_second_moment],
+                           [3.5, 3.5])
+```
+
 For categorical classification, use the law of total entropy instead:
 
-$$
+```math
 H(Y\mid x,D)=\mathbb{E}_{\Theta\mid D}[H(Y\mid x,\Theta)]
 +I(Y;\Theta\mid x,D).
-$$
+```
 
 Two binary ensemble members predicting 0.01 and 0.99 have mixture probability 0.5, high predictive entropy, and strong disagreement. Two members both predicting 0.5 have the same predictive entropy but zero disagreement. Thus entropy of the averaged prediction cannot by itself distinguish uncertainty shared by all models from uncertainty caused by competing models. An ensemble can also agree confidently on the same shortcut and be wrong under shift.
 
@@ -202,10 +225,10 @@ Two binary ensemble members predicting 0.01 and 0.99 have mixture probability 0.
 
 Take a bivariate standard Gaussian posterior with correlation $\rho$. Its precision matrix is
 
-$$
+```math
 \Lambda=\frac1{1-\rho^2}
 \begin{pmatrix}1&-\rho\\-\rho&1\end{pmatrix}.
-$$
+```
 
 Fit a diagonal Gaussian $q$ by minimizing $\mathrm{KL}(q\Vert p)$. Ignoring mean terms that are minimized at zero, the objective contains $\frac12[\mathrm{tr}(\Lambda\mathrm{diag}(v_1,v_2))-\log(v_1v_2)]$. Differentiating in $v_i$ gives $\Lambda_{ii}-1/v_i=0$, so $v_i=1-\rho^2$. At $\rho=0.9$, each approximate marginal variance is 0.19 although each true marginal variance is 1. The independent approximation must avoid placing mass off the correlated ridge, which squeezes its coordinate variances. Minimizing the opposite divergence $\mathrm{KL}(p\Vert q)$ instead matches the marginal variances at 1 and ignores the covariance. Divergence direction matters.
 
@@ -220,9 +243,11 @@ Evaluate uncertainty with proper scoring rules, calibration curves, interval cov
 ### Bayesian optimization when observations are noisy
 
 A noisy run can appear best because it received an unusually favorable draw of the measurement error. Treat the incumbent as uncertain. For one baseline point $b$ and candidate $x$, let the joint posterior of $(f(b),f(x))$ have means $(\mu_b,\mu_x)$, variances $v_b,v_x$ and cross covariance $c$. The improvement in the latent objective is the positive part of $D=f(b)-f(x)$. Since $D$ is a linear combination of jointly Gaussian values,
-$$
+
+```math
 \mu_D=\mu_b-\mu_x,\qquad v_D=v_b+v_x-2c.
-$$
+```
+
 The cross term follows by expanding the variance of a difference. Compute $\mathbb E[D_+]$ by applying the same Gaussian integral as for expected improvement with threshold zero. Positive posterior correlation reduces the uncertainty in a comparison. It is not appropriate to draw the two values independently unless the posterior gives zero covariance.
 
 **Worked example.** Suppose $(\mu_b,\mu_x)=(1,1.2)$, $(v_b,v_x)=(0.25,0.36)$ and $c=0.24$. Then the candidate is worse in mean by 0.2, but the improvement is uncertain. Its variance is $0.25+0.36-0.48=0.13$, compared with $0.61$ if covariance were ignored. The resulting expected improvements are about 0.0654 and 0.2217, respectively. If the candidate is the same input as the only baseline point, their latent difference is exactly zero. A second measurement still reduces uncertainty and might change the final recommendation. An acquisition that values the information in measurements, such as knowledge gradient, can assign it value.
@@ -299,9 +324,9 @@ A Markov-chain method has at least three separate questions. Does its ideal tran
 
 For a target density $\pi(q)$ known up to a constant and a proposal density $r(q'\mid q)$, Metropolis–Hastings accepts with probability
 
-$$
+```math
 a(q,q')=\min\left(1,\frac{\pi(q')r(q\mid q')}{\pi(q)r(q'\mid q)}\right).
-$$
+```
 
 The off-diagonal stationary probability flow is symmetric: $\pi(q)r(q'\mid q)a(q,q')$ equals the minimum of forward and reverse unaccepted flows. This detailed-balance identity establishes invariance after including rejection as a self-transition. It also shows why the proposal ratio disappears only for a symmetric proposal. A clipped random-walk proposal near a boundary is generally not the same symmetric proposal as an unconstrained Gaussian step.
 
@@ -311,9 +336,9 @@ Work in log densities to compare $\log U$ with the log acceptance ratio. This av
 
 Introduce momentum $p\sim\mathcal N(0,M)$ and potential $U(q)=-\log\pi(q)$ up to a constant. The joint energy is $H(q,p)=U(q)+p^\top M^{-1}p/2$. The extended target proportional to $e^{-H}$ has the desired $q$ marginal. Exact Hamiltonian evolution obeys
 
-$$
+```math
 \frac{dq}{dt}=M^{-1}p,\qquad \frac{dp}{dt}=-\nabla U(q).
-$$
+```
 
 It conserves energy and phase-space volume. Numerical integration introduces error, so a practical method uses a reversible, volume-preserving proposal and an acceptance correction. Leapfrog performs a half momentum update, full position update and half momentum update, repeating the steps with the appropriate shared half updates. Momentum reversal completes the conventional reversible proposal. Accept with $\min(1,e^{-H_{\mathrm{new}}+H_{\mathrm{old}}})$ and otherwise retain the old position. Refreshing momentum permits new directions on later transitions.
 
@@ -331,10 +356,10 @@ For a simplex or covariance matrix, unconstraining transformations can be more c
 
 For a stationary scalar chain with finite variance and suitable summable autocorrelations $\rho_k$, the asymptotic variance of its sample mean is approximately
 
-$$
+```math
 \frac{\mathrm{Var}_\pi[g(Q)]}{N}
 \left(1+2\sum_{k\ge1}\rho_k\right).
-$$
+```
 
 The effective sample size for that function is $N/[1+2\sum_k\rho_k]$, when the asymptotic model and estimation are justified. Mean, tail probability and a nonlinear decision statistic can have different autocorrelation and therefore different effective information. Negative autocorrelation can give an effective sample size above the number of draws; this does not mean the chain created more raw observations, but that its mean estimator is more efficient than iid averaging for that function.
 
@@ -398,10 +423,10 @@ The finite seeded moment tolerances above are a numerical regression check again
 
 The previous HMC regression check compares finite seeded moments with a known Gaussian target. Add an uncertainty calculation for each scientific estimand. If $f(X_t)$ is stationary with sufficiently summable autocovariances and a suitable Markov-chain central limit theorem, its mean has asymptotic variance $v_f/N$, where
 
-$$
+```math
 v_f=\gamma_f(0)+2\sum_{k\ge1}\gamma_f(k),\qquad
 \gamma_f(k)=\mathrm{Cov}(f(X_0),f(X_k)).
-$$
+```
 
 An effective sample size for this mean is $N\gamma_f(0)/v_f$. It depends on $f$. Negative autocorrelation can make it exceed $N$; that is not permission to manufacture more independent posterior draws. A tail probability, a coordinate mean, a variance and a predictive decision can have different autocorrelations on the same chain. A quantile's error additionally depends on the density near that quantile, so an ESS for the mean is not a quantile error bar.
 
@@ -465,16 +490,16 @@ The previous sections give the working equations. An expert interview asks what 
 
 **The RKHS and the minimum-norm interpolant.** Every positive definite kernel defines a Hilbert space $\mathcal H$ of functions in which $k(\cdot,x)$ represents evaluation: $f(x)=\langle f,k(\cdot,x)\rangle_{\mathcal H}$ (the reproducing property). For a finite expansion $f=\sum_j\alpha_jk(\cdot,z_j)$, $\lVert f\rVert^2_{\mathcal H}=\alpha^\top K_{zz}\alpha$. The noise-free GP posterior mean, $\mu(x)=k_x^\top K^{-1}f(X)$, is the function of smallest RKHS norm that interpolates the data (representer theorem), and the posterior variance has a second meaning. Writing $c(x)=K^{-1}k_x$,
 
-$$
+```math
 f(x)-\mu(x)=\Big\langle f,\ k(\cdot,x)-\sum_ic_i(x)k(\cdot,x_i)\Big\rangle_{\mathcal H},\qquad
 \Big\lVert k(\cdot,x)-\sum_ic_i(x)k(\cdot,x_i)\Big\rVert^2_{\mathcal H}=k(x,x)-k_x^\top K^{-1}k_x=\sigma^2(x),
-$$
+```
 
 so by the Cauchy–Schwarz inequality
 
-$$
+```math
 \lvert f(x)-\mu(x)\rvert\le\lVert f\rVert_{\mathcal H}\thinspace\sigma(x)
-$$
+```
 
 for every $f$ in the RKHS. The posterior standard deviation is the worst-case interpolation error over the unit ball of $\mathcal H$ (in numerical analysis it is called the power function), and the bound is attained by the "residual" function $g=k(\cdot,x^\ast)-\sum_ic_i(x^\ast)k(\cdot,x_i)$, which vanishes at the data and has $g(x^\ast)=\lVert g\rVert\sigma(x^\ast)$. This gives a frequentist reading of GP uncertainty without any probability: if the truth has RKHS norm at most $B$, then $\mu\pm B\sigma$ contains it. With noisy observations the analogous bound inflates $B$ by a factor that grows with the information gain of the next section (Srinivas et al., 2010; Chowdhury and Gopalan, 2017). Two caveats are standard (Kanagawa et al., 2018). Samples from a GP are almost surely *not* in its own RKHS (for the squared-exponential kernel they are rougher than any RKHS function), so the Bayesian and RKHS pictures describe different function classes. And $B$ is unknown in practice, so the frequentist bound calibrates shape, not width.
 
@@ -517,15 +542,15 @@ for D in (100, 1000, 10000):
 
 **The Titsias bound.** Titsias (2009) instead keeps the exact model and approximates the posterior with $q(f,u)=p(f\mid u)\thinspace q(u)$. The evidence lower bound is
 
-$$
+```math
 \log p(y)\ge\mathbb E_{q(u)}\mathbb E_{p(f\mid u)}\big[\log\mathcal N(y\mid f,\sigma^2I)\big]-\mathrm{KL}\big(q(u)\Vert p(u)\big).
-$$
+```
 
 The inner expectation is $\log\mathcal N(y\mid K_{fu}K_{uu}^{-1}u,\sigma^2I)-\frac1{2\sigma^2}\mathrm{tr}(K_{ff}-Q_{ff})$, because $f\mid u$ has mean $K_{fu}K_{uu}^{-1}u$ and covariance $K_{ff}-Q_{ff}$. Maximising over $q(u)$ in closed form gives the collapsed bound
 
-$$
+```math
 \mathcal F=\log\mathcal N\big(y\mid0,\ Q_{ff}+\sigma^2I\big)-\frac1{2\sigma^2}\mathrm{tr}\big(K_{ff}-Q_{ff}\big),
-$$
+```
 
 computable in $O(nM^2)$. The gap $\log p(y)-\mathcal F$ is the KL divergence from $q$ to the exact posterior, so it is non-negative and vanishes only when the inducing variables carry all the information; the trace term penalises inducing locations that leave much conditional variance, which is what prevents the overfitting of DTC and FITC. Hensman, Fusi and Lawrence (2013) keep $q(u)=\mathcal N(m,S)$ explicit (SVGP), which makes the bound a sum over data points and allows minibatches at cost $O(bM^2+M^3)$ per step. Burt, Rasmussen and van der Wilk (2019) bound the KL gap and show that for the squared-exponential kernel with Gaussian inputs in $D$ dimensions, $M=O(\log^DN)$ inducing points suffice for it to vanish as $N$ grows, because the kernel matrix's eigenvalues decay that fast; for rough kernels or high input dimension, $M$ must grow much faster.
 
@@ -533,9 +558,9 @@ computable in $O(nM^2)$. The gap $\log p(y)-\mathcal F$ is the KL divergence fro
 
 **Pathwise conditioning.** Matheron's rule writes a posterior sample as a prior sample corrected by data:
 
-$$
+```math
 f_\ast\mid y\ \overset{d}{=}\ f_\ast+K_{\ast X}(K_{XX}+\sigma^2I)^{-1}(y-f_X-\varepsilon),\qquad(f_\ast,f_X)\sim\text{prior},\ \varepsilon\sim\mathcal N(0,\sigma^2I).
-$$
+```
 
 The right side is Gaussian with mean $K_{\ast X}K_y^{-1}y$ and covariance $K_{\ast\ast}-2AK_{X\ast}+AK_yA^\top=K_{\ast\ast}-K_{\ast X}K_y^{-1}K_{X\ast}$ for $A=K_{\ast X}K_y^{-1}$, which is the posterior. With the prior sample drawn from random Fourier features, a posterior sample becomes a function that can be evaluated anywhere at linear cost (Wilson et al., 2020), which is what Thompson sampling in Bayesian optimisation needs.
 
@@ -578,15 +603,15 @@ for noise in (1.0, 0.1, 0.01, 0.001):
 
 ### Bayesian-optimisation theory: information gain, regret and stable acquisitions
 
-**Information gain.** For observations $y_A$ at a set $A$ of $T$ points with noise variance $\sigma^2$, the mutual information between the observations and the function is $I(y_A;f)=\frac12\log\det(I+\sigma^{-2}K_A)$, and the **maximum information gain** is $\gamma_T=\max_{\lvert A\rvert=T}I(y_A;f)$. It measures how much a kernel can learn from $T$ observations: it grows slowly when the kernel's eigenvalues decay fast. For the squared-exponential kernel $\gamma_T=O((\log T)^{d+1})$; for Matérn-$\nu$ kernels the best known bounds are of order $T^{d/(2\nu+d)}$ up to logarithmic factors (Vakili et al., 2021), sublinear but polynomial.
+**Information gain.** For observations $y_A$ at a set $A$ of $T$ points with noise variance $\sigma^2$, the mutual information between the observations and the function is $I(y_A;f)=\frac12\log\det(I+\sigma^{-2}K_A)$, and the **maximum information gain** is $\gamma_T=\max_{\lvert A\rvert=T}I(y_A;f)$. It measures how much a kernel can learn from $T$ observations: it grows slowly when the kernel's eigenvalues decay fast. For the squared-exponential kernel $\gamma_T=O((\log T)^{d+1})$; for Matérn-$`\nu`$ kernels the best known bounds are of order $T^{d/(2\nu+d)}$ up to logarithmic factors (Vakili et al., 2021), sublinear but polynomial.
 
 **GP-UCB and its regret.** GP-UCB queries $x_t=\arg\max_x\mu_{t-1}(x)+\beta_t^{1/2}\sigma_{t-1}(x)$. Srinivas et al. (2010) prove that its cumulative regret $R_T=\sum_t(f(x^\ast)-f(x_t))$ is $O^\ast\big(\sqrt{T\beta_T\gamma_T}\big)$ with high probability, in two settings: when $f$ is a sample from the GP prior (Bayesian), and when $f$ has RKHS norm at most $B$ with sub-Gaussian noise (frequentist, with $\beta_t$ growing with $B^2$ and $\gamma_t$). The proof sums the confidence widths: the instantaneous regret is at most $2\beta_t^{1/2}\sigma_{t-1}(x_t)$ on the event that the confidence bands hold, and $\sum_t\sigma^2_{t-1}(x_t)\le C\gamma_T$ because each observation's variance reduction is its information gain. Average regret goes to zero whenever $\gamma_T=o(T/\beta_T)$. The theory explains why smoothness assumptions matter, and why the $\beta_t$ it prescribes is too conservative to use: practical UCB uses a small constant.
 
 **Max-value entropy search.** Information-based acquisitions choose the point whose observation is most informative about the optimum. Max-value entropy search (Wang and Jegelka, 2017) uses the maximum value $f^\ast$, a scalar, instead of its location: $\alpha(x)=H(y_x\mid D)-\mathbb E_{f^\ast}H(y_x\mid D,f^\ast)$. Ignoring observation noise, conditioning on $f^\ast$ truncates the Gaussian $f(x)\sim\mathcal N(\mu,\sigma^2)$ to $f(x)\le f^\ast$ (for maximisation). The entropy of a Gaussian truncated at the standardised point $\gamma=(f^\ast-\mu)/\sigma$ is $\log(\sqrt{2\pi e}\thinspace\sigma\Phi(\gamma))-\gamma\varphi(\gamma)/(2\Phi(\gamma))$, so
 
-$$
+```math
 \alpha_{\mathrm{MES}}(x)\approx\frac1{\lvert F\rvert}\sum_{f^\ast\in F}\Big[\frac{\gamma\varphi(\gamma)}{2\Phi(\gamma)}-\log\Phi(\gamma)\Big],
-$$
+```
 
 averaged over samples $F$ of the maximum, drawn for example from pathwise posterior samples. The knowledge gradient instead values a measurement by the expected increase in the maximum of the posterior mean, a one-step look-ahead that suits noisy problems in which the final recommendation is the best posterior mean rather than the best observed value.
 
@@ -637,9 +662,9 @@ for z in (-2.0, -10.0, -30.0, -40.0, -1e4):
 
 **The evidence and MacKay's fixed point.** The Laplace approximation also estimates the log evidence: $\log p(D)\approx\log p(D\mid\hat\theta)+\log p(\hat\theta)+\frac P2\log2\pi-\frac12\log\det(H)$ with $H$ the GGN plus prior precision. For Bayesian linear regression with features $\Phi$, noise precision $\beta$ and prior precision $\alpha$, this is exact, and setting its derivative in $\alpha$ to zero gives MacKay's (1992) fixed point. With $\lambda_i$ the eigenvalues of $\beta\Phi^\top\Phi$ and $m$ the posterior mean,
 
-$$
+```math
 \alpha=\frac{\gamma}{m^\top m},\qquad\gamma=\sum_i\frac{\lambda_i}{\lambda_i+\alpha}.
-$$
+```
 
 Each term of $\gamma$ is between 0 and 1: near 1 for directions the data determine ($\lambda_i\gg\alpha$) and near 0 for directions the prior determines. $\gamma$ is the **effective number of parameters**, and the fixed point sets the prior variance to the average squared weight over the well-determined directions. For networks, the same update applied with the GGN eigenvalues tunes weight decay without a validation set (Immer et al., 2021, Laplace Redux by Daxberger et al., 2021); in large language models, a Laplace approximation over LoRA parameters improved the calibration of fine-tuned models (Yang et al., 2024, abstract).
 
@@ -703,11 +728,11 @@ The picture changed in practice with **IVON** (Shen et al., 2024), a natural-gra
 
 Langevin dynamics $d\theta=-\nabla U(\theta)\thinspace dt+\sqrt2\thinspace dW_t$ has the stationary density $\propto e^{-U}$, by the Fokker–Planck equation. SGLD (Welling and Teh, 2011) discretises it with step $h$ and a minibatch gradient: $\theta'=\theta-h\widehat{\nabla U}(\theta)+\sqrt{2h}\thinspace\xi$. Neither approximation is corrected by a Metropolis step, because evaluating the acceptance ratio needs the full-data likelihood, so the chain is biased. The bias is explicit for a Gaussian target. With $U(x)=x^2/2$ and a gradient estimate $x+\eta$ where $\mathrm{Var}(\eta)=s^2$, the update is the autoregression $x'=(1-h)x-h\eta+\sqrt{2h}\thinspace\xi$, whose stationary variance $v$ satisfies $v=(1-h)^2v+h^2s^2+2h$, so
 
-$$
+```math
 v=\frac{1+hs^2/2}{1-h/2}.
-$$
+```
 
-The discretisation inflates the variance by $1/(1-h/2)$, and the minibatch noise adds $hs^2/2$, which is not negligible when $s^2$ is large; because minibatch-gradient noise scales with the dataset size, it can dominate the injected noise. Welling and Teh prescribe decreasing step sizes with $\sum h_t=\infty$ and $\sum h_t^2<\infty$, under which the bias vanishes asymptotically but mixing slows. SGHMC adds momentum and a friction term to compensate for gradient noise, and cyclical step-size schedules (Zhang et al., 2020) alternate exploration of new modes with sampling inside them. Izmailov et al. (2021) used full-batch HMC on modern architectures as a reference and report that SG-MCMC and deep ensembles give predictive distributions distinct from HMC's.
+The discretisation inflates the variance by $1/(1-h/2)$, and the minibatch noise adds $hs^2/2$, which is not negligible when $s^2$ is large; because minibatch-gradient noise scales with the dataset size, it can dominate the injected noise. Welling and Teh prescribe decreasing step sizes with $\sum h_t=\infty$ and $\sum h_t^2< \infty$, under which the bias vanishes asymptotically but mixing slows. SGHMC adds momentum and a friction term to compensate for gradient noise, and cyclical step-size schedules (Zhang et al., 2020) alternate exploration of new modes with sampling inside them. Izmailov et al. (2021) used full-batch HMC on modern architectures as a reference and report that SG-MCMC and deep ensembles give predictive distributions distinct from HMC's.
 
 In the laboratory, 40,000 chains of 1,500 steps on $\mathcal N(0,1)$ gave stationary variances of 1.017, 1.059 and 1.343 with exact gradients at $h=0.01$, 0.1 and 0.5 (predicted 1.005, 1.053 and 1.333), and 1.028, 1.259 and 2.666 with gradient-noise variance 4 (predicted 1.025, 1.263 and 2.667). The differences are within a few standard errors of the variance estimates (about 0.007 to 0.02).
 
@@ -728,7 +753,7 @@ for h in (0.01, 0.1, 0.5):
 
 ### Cold posteriors, priors and ensembles in function space
 
-Wenzel et al. (2020) found that tempered posteriors $p(\theta\mid D)^{1/T}$ with $T<1$ predicted better than the Bayes posterior ($T=1$) for standard networks and Gaussian priors, which would be impossible if the model were correct. Three explanations have been tested. **Data augmentation**: augmented copies of each image are not independent observations, so the likelihood of an augmented dataset counts each image several times in an unprincipled way; Izmailov et al. (2021), with full-batch HMC, found little evidence for a cold-posterior effect without augmentation and attributed it largely to augmentation. **Dataset curation**: benchmark labels were kept only when annotators agreed, which Aitchison (2021) models as a likelihood raised to a power, equivalent to a cold posterior. **Prior misspecification**: Fortuin et al. (2022) found that isotropic Gaussian priors misdescribe the weights of trained networks (which are heavy-tailed and correlated) and that better priors reduce the effect in some architectures. The lesson for interviews is that tempering is evidence about a misspecified likelihood or prior, not a free hyperparameter.
+Wenzel et al. (2020) found that tempered posteriors $p(\theta\mid D)^{1/T}$ with $T<1$ predicted better than the Bayes posterior ($T=1$) for standard networks and Gaussian priors, Their benchmark result concerns finite datasets and prediction metrics. Under the assumed data-generating model, the ordinary posterior predictive minimizes expected logarithmic loss. For true predictive density $p$ and a rival $q$, the excess expected loss is $\mathbb E_p[\log p(Y)-\log q(Y)]$, the nonnegative KL divergence. A rival can still score better on a particular test set or under another decision rule. Three explanations have been tested. **Data augmentation**: augmented copies of each image are not independent observations, so the likelihood of an augmented dataset counts each image several times in an unprincipled way; Izmailov et al. (2021), with full-batch HMC, found little evidence for a cold-posterior effect without augmentation and attributed it largely to augmentation. **Dataset curation**: benchmark labels were kept only when annotators agreed, which Aitchison (2021) models as a likelihood raised to a power, equivalent to a cold posterior. **Prior misspecification**: Fortuin et al. (2022) found that isotropic Gaussian priors misdescribe the weights of trained networks (which are heavy-tailed and correlated) and that better priors reduce the effect in some architectures. A repeatable advantage in held-out log score is reason to check how the likelihood represents the data collection process and what the prior puts mass on.
 
 **Ensembles as model averaging.** Deep ensembles approximate Bayesian model averaging by a sum over a few modes, each with a point mass (Wilson and Izmailov, 2020). They capture between-mode diversity, which local approximations cannot, and miss within-mode spread, which is why MultiSWAG combines the two. He, Lakshminarayanan and Teh (2020) showed that adding to each member a randomised, untrainable function drawn from the right distribution makes the infinite-width ensemble an exact posterior sample of the NTK-GP, so "ensemble or Bayesian" is a question of how members are initialised and regularised. Papamarkou et al. (2024) argue, in a position paper, that Bayesian deep learning is needed for large-scale AI and list its open problems, chief among them scalable inference with priors that mean something in function space.
 
@@ -736,9 +761,9 @@ Wenzel et al. (2020) found that tempered posteriors $p(\theta\mid D)^{1/T}$ with
 
 A **prior-fitted network** (PFN; Müller et al., 2022) is trained only on synthetic datasets drawn from a prior over data-generating processes. For each simulated dataset $D_n$ and held-out point $(x,y)$, the network receives $D_n$ and $x$ and outputs a predictive distribution $q(y\mid x,D_n)$, trained to minimise the expected log loss $\mathbb E_{\text{prior}}[-\log q(y\mid x,D_n)]$. Since
 
-$$
+```math
 \mathbb E\big[-\log q(y\mid x,D_n)\big]=\mathbb E\big[\mathrm{KL}\big(p(y\mid x,D_n)\Vert q(y\mid x,D_n)\big)\big]+\mathbb E\big[H(p(y\mid x,D_n))\big],
-$$
+```
 
 where $p(y\mid x,D_n)$ is the Bayesian posterior predictive under that prior, the minimiser over unrestricted $q$ is the posterior predictive itself. The network learns to perform Bayesian inference for the prior it was trained on, amortised over datasets, and a new dataset costs one forward pass. TabPFN (Hollmann et al., 2025) applies this to small tabular classification and regression problems with a prior built from random structural causal models; PFNs4BO (Müller et al., 2023) uses a PFN as the surrogate in Bayesian optimisation. Nagler (2023) analyses PFNs as pre-tuned predictors and shows that their variance vanishes when sensitivity to individual samples does, while their bias vanishes only if they localise around the test point, which the Transformer architecture does not ensure. The obvious limit is the prior: a PFN reports the posterior of its training prior even when the data come from elsewhere.
 
@@ -963,7 +988,7 @@ print(f"Q10 stationary variance {(h55q ** 2 * s55q + 2 * h55q) / (1 - (1 - h55q)
 
 **Exercise 55.7.** For a Gaussian truncated above at standardised point $\gamma$, verify that the entropy is $\log(\sqrt{2\pi e}\thinspace\sigma\Phi(\gamma))-\gamma\varphi(\gamma)/(2\Phi(\gamma))$, and use it to explain why MES prefers points where $\Phi(\gamma)$ is small.
 
-*Solution.* The truncated density is $\varphi(u)/\Phi(\gamma)$ on $u<\gamma$ (in standardised units), so the entropy is $\log(\sigma\Phi(\gamma))+\mathbb E[\frac12\log2\pi+\frac{u^2}2]$, and $\mathbb E[u^2]=1-\gamma\varphi(\gamma)/\Phi(\gamma)$ for this truncation. Subtracting from the untruncated entropy $\log(\sqrt{2\pi e}\sigma)$ gives the information $\gamma\varphi(\gamma)/(2\Phi(\gamma))-\log\Phi(\gamma)$, which is large when $\Phi(\gamma)$ is small, that is, when knowing the maximum value would rule out much of the predictive mass at $x$, which happens at points that might exceed the current maximum.
+*Solution.* The truncated density is $\varphi(u)/\Phi(\gamma)$ on $u< \gamma$ (in standardised units), so the entropy is $\log(\sigma\Phi(\gamma))+\mathbb E[\frac12\log2\pi+\frac{u^2}2]$, and $\mathbb E[u^2]=1-\gamma\varphi(\gamma)/\Phi(\gamma)$ for this truncation. Subtracting from the untruncated entropy $\log(\sqrt{2\pi e}\sigma)$ gives the information $\gamma\varphi(\gamma)/(2\Phi(\gamma))-\log\Phi(\gamma)$, which is large when $\Phi(\gamma)$ is small, that is, when knowing the maximum value would rule out much of the predictive mass at $x$, which happens at points that might exceed the current maximum.
 
 **Exercise 55.8.** A PFN is trained on datasets from prior $\pi_1$ and applied to data from $\pi_2$. What does it compute, and how would you detect the mismatch?
 

@@ -10,9 +10,9 @@ This chapter develops that habit of turning a question into a precise choice or 
 
 **Permutations and combinations.** The number of orderings of $n$ distinct objects is $n!$; of ordered selections of $k$ from $n$ is $n!/(n-k)!$; of unordered selections is the **binomial coefficient**
 
-$$
+```math
 \binom nk=\frac{n!}{k!\thinspace (n-k)!}.
-$$
+```
 
 **Pascal's rule** $\binom nk=\binom{n-1}{k-1}+\binom{n-1}{k}$ (the $n$-th object is either chosen or not) gives a dynamic-programming table that avoids large factorials; it is how binomial coefficients are computed when no modulus is involved and $n$ is moderate. Symmetry $\binom nk=\binom n{n-k}$ and the row sum $\sum_k\binom nk=2^n$ (the number of subsets) are frequently used. The **binomial theorem** $(x+y)^n=\sum_k\binom nk x^ky^{n-k}$ underlies many identities.
 
@@ -24,9 +24,9 @@ $$
 
 **Inclusion–exclusion.** $|A\cup B|=|A|+|B|-|A\cap B|$, and in general
 
-$$
+```math
 \Big|\bigcup_{i=1}^n A_i\Big|=\sum_{\emptyset\ne S\subseteq\lbrace 1,\dots,n\rbrace}(-1)^{|S|+1}\Big|\bigcap_{i\in S}A_i\Big|.
-$$
+```
 
 It counts, for example, integers up to $N$ divisible by at least one of a set of primes, or surjections. **Derangements** (permutations with no fixed point) number $D_n=n!\sum_{k=0}^n\frac{(-1)^k}{k!}$, approximately $n!/e$, with the recurrence $D_n=(n-1)(D_{n-1}+D_{n-2})$.
 
@@ -68,7 +68,7 @@ If $n+1$ objects are placed in $n$ boxes, some box contains at least two. Genera
 
 ## Divisibility, gcd and Euclid's algorithm
 
-$a$ divides $b$ ($a\mid b$) if $b=ka$ for an integer $k$. The **greatest common divisor** $\gcd(a,b)$ is the largest integer dividing both. **Euclid's algorithm** rests on $\gcd(a,b)=\gcd(b,a\bmod b)$: any common divisor of $a$ and $b$ divides $a-qb=a\bmod b$, and conversely. The second argument decreases strictly, so the algorithm terminates when it reaches 0, with $\gcd(a,0)=a$. It takes $O(\log\min(a,b))$ steps, because every two steps at least halve the larger number (if $b\le a/2$ then $a\bmod b<b\le a/2$; otherwise $a\bmod b=a-b<a/2$); the worst case is consecutive Fibonacci numbers (Lamé's theorem).
+$a$ divides $b$ ($a\mid b$) if $b=ka$ for an integer $k$. The **greatest common divisor** $\gcd(a,b)$ is the largest integer dividing both. **Euclid's algorithm** rests on $\gcd(a,b)=\gcd(b,a\bmod b)$: any common divisor of $a$ and $b$ divides $a-qb=a\bmod b$, and conversely. The second argument decreases strictly, so the algorithm terminates when it reaches 0, with $\gcd(a,0)=a$. It takes $O(\log\min(a,b))$ steps, because every two steps at least halve the larger number (if $b\le a/2$ then $a\bmod b< b\le a/2$; otherwise $a\bmod b=a-b< a/2$); the worst case is consecutive Fibonacci numbers (Lamé's theorem).
 
 The **least common multiple** is $\mathrm{lcm}(a,b)=ab/\gcd(a,b)$; compute `a // gcd(a, b) * b` to keep intermediates small (irrelevant for overflow in Python, but relevant for speed and in other languages).
 
@@ -80,9 +80,9 @@ Problems whose answers are huge ask for them **modulo** a prime, conventionally 
 
 **Division requires an inverse.** $a/b \bmod p$ means $a\cdot b^{-1}\bmod p$, where $b^{-1}$ satisfies $b\thinspace b^{-1}\equiv1\pmod p$. It exists when $\gcd(b,p)=1$. Two ways to compute it: the extended Euclidean algorithm, or for prime $p$, **Fermat's little theorem**: $b^{p-1}\equiv1\pmod p$ for $p\nmid b$, so $b^{-1}\equiv b^{p-2}$. Python's `pow(b, -1, p)` (Python 3.8+) computes inverses directly.
 
-**Fast exponentiation (binary exponentiation)** computes $a^e\bmod m$ in $O(\log e)$ multiplications: write $e$ in binary; $a^e=\prod_{\text{bit }i\text{ set}}a^{2^i}$; square repeatedly and multiply in the squares whose bits are set. Python's three-argument `pow(a, e, m)` implements it; interviewers may ask for the implementation, which is short and is given in the laboratory. The same idea works for any associative operation, which gives **matrix exponentiation**: the $n$-th Fibonacci number is the top-right entry of $\begin{pmatrix}1&1\\1&0\end{pmatrix}^n$, computable in $O(\log n)$ $2\times2$ matrix multiplications, and any linear recurrence of order $k$ in $O(k^3\log n)$.
+**Fast exponentiation (binary exponentiation)** computes $a^e\bmod m$ in $O(\log e)$ multiplications: write $e$ in binary; $a^e=\prod_{\text{bit }i\text{ set}}a^{2^i}$; square repeatedly and multiply in the squares whose bits are set. Python's three-argument `pow(a, e, m)` implements it; interviewers may ask for the implementation, which is short and is given in the laboratory. The same idea works for any associative operation, which gives **matrix exponentiation**: the $n$-th Fibonacci number is the top-right entry of $`\begin{pmatrix}1&1\cr 1&0\end{pmatrix}^n`$, computable in $O(\log n)$ $2\times2$ matrix multiplications, and any linear recurrence of order $k$ in $O(k^3\log n)$.
 
-**Binomial coefficients modulo a prime.** Precompute factorials and inverse factorials up to $N$ in $O(N)$: `fact[i] = fact[i-1] * i % p`, then `inv_fact[N] = pow(fact[N], p - 2, p)` and `inv_fact[i-1] = inv_fact[i] * i % p` going down. Then $\binom nk\equiv\text{fact}[n]\cdot\text{inv\_fact}[k]\cdot\text{inv\_fact}[n-k]$ in $O(1)$ per query. For $n\ge p$ (rare in interviews), Lucas's theorem reduces to digits in base $p$.
+**Binomial coefficients modulo a prime.** Precompute factorials and inverse factorials up to $N$ in $O(N)$: `fact[i] = fact[i-1] * i % p`, then `inv_fact[N] = pow(fact[N], p - 2, p)` and `inv_fact[i-1] = inv_fact[i] * i % p` going down. Then $`\binom nk\equiv\text{fact}[n]\cdot\text{inv\_fact}[k]\cdot\text{inv\_fact}[n-k]`$ in $O(1)$ per query. For $n\ge p$ (rare in interviews), Lucas's theorem reduces to digits in base $p$.
 
 ### Practice when two moduli share a factor
 
@@ -120,7 +120,7 @@ A number is 1 modulo 4 and 2 modulo 6. The first condition makes it odd and the 
 
 In an **impartial game**, both players have the same moves from each position, and the player who cannot move loses (normal play). Positions are **P-positions** (the previous player, who just moved, wins: the player to move loses with optimal play) or **N-positions** (the next player wins). A position is P if every move leads to an N-position, and N if some move leads to a P-position. This recursive definition is a dynamic program over positions, which solves small games directly (for example, "take 1, 3 or 4 stones": compute the win/loss table).
 
-**Nim**: several heaps; a move removes any positive number of objects from one heap. Bouton's theorem: a position is a P-position if and only if the bitwise XOR of the heap sizes is 0. Proof: from XOR 0, any move changes one heap and makes the XOR non-zero; from XOR $s\ne0$, let $b$ be the highest set bit of $s$; some heap $h$ has bit $b$ set, and $h\oplus s<h$, so reducing that heap to $h\oplus s$ makes the XOR 0.
+**Nim**: several heaps; a move removes any positive number of objects from one heap. Bouton's theorem: a position is a P-position if and only if the bitwise XOR of the heap sizes is 0. Proof: from XOR 0, any move changes one heap and makes the XOR non-zero; from XOR $s\ne0$, let $b$ be the highest set bit of $s$; some heap $h$ has bit $b$ set, and $h\oplus s< h$, so reducing that heap to $h\oplus s$ makes the XOR 0.
 
 **Sprague–Grundy theory** generalizes this: every position of an impartial game has a Grundy number, the minimum excluded value (mex) of the Grundy numbers of its options; a position is P if and only if its Grundy number is 0; and the Grundy number of a sum of independent games is the XOR of their Grundy numbers. Games like "split a heap into two unequal heaps" or "remove stones under constraints from several piles" reduce to computing Grundy numbers per pile and XOR-ing them.
 
@@ -130,7 +130,7 @@ The sections above state the tools that number-theory and counting problems need
 
 ### Euclid, Fermat, Euler and the Chinese remainder theorem
 
-**Lamé's theorem.** If Euclid's algorithm on $a>b>0$ takes $k$ division steps, then $a\ge F_{k+2}$ and $b\ge F_{k+1}$, where $F_1=F_2=1$ are the Fibonacci numbers. *Proof by induction on $k$.* For $k=1$, $b\ge1=F_2$ and $a>b$ gives $a\ge2=F_3$. For $k>1$, the first step replaces $(a,b)$ by $(b,a\bmod b)$, which takes $k-1$ steps, so by induction $b\ge F_{k+1}$ and $a\bmod b\ge F_k$. Since $a\ge b+(a\bmod b)$ (the quotient is at least 1), $a\ge F_{k+1}+F_k=F_{k+2}$. $\square$ Because $F_{k+1}\ge\varphi^{k-1}$ with $\varphi=(1+\sqrt5)/2$, the number of steps is at most $1+\log_\varphi b\approx1+1.44\log_2b$, and consecutive Fibonacci numbers attain the bound, which is why they are the worst case.
+**Lamé's theorem.** If Euclid's algorithm on $a>b>0$ takes $k$ division steps, then $a\ge F_{k+2}$ and $b\ge F_{k+1}$, where $F_1=F_2=1$ are the Fibonacci numbers. *Proof by induction on* $`k`$. For $k=1$, $b\ge1=F_2$ and $a>b$ gives $a\ge2=F_3$. For $k>1$, the first step replaces $(a,b)$ by $(b,a\bmod b)$, which takes $k-1$ steps, so by induction $b\ge F_{k+1}$ and $a\bmod b\ge F_k$. Since $a\ge b+(a\bmod b)$ (the quotient is at least 1), $a\ge F_{k+1}+F_k=F_{k+2}$. $\square$ Because $F_{k+1}\ge\varphi^{k-1}$ with $\varphi=(1+\sqrt5)/2$, the number of steps is at most $1+\log_\varphi b\approx1+1.44\log_2b$, and consecutive Fibonacci numbers attain the bound, which is why they are the worst case.
 
 **Fermat's little theorem and Euler's theorem.** Let $\gcd(a,m)=1$ and let $r_1,\dots,r_{\varphi(m)}$ be the residues in $[1,m]$ coprime to $m$. Multiplication by $a$ maps this set to itself (a product of numbers coprime to $m$ is coprime to $m$) and is injective ($ar_i\equiv ar_j$ implies $r_i\equiv r_j$ because $a$ has an inverse modulo $m$), so it permutes the set. Multiplying all the elements before and after the permutation gives $a^{\varphi(m)}\prod_ir_i\equiv\prod_ir_i\pmod m$, and the product is invertible, so $a^{\varphi(m)}\equiv1\pmod m$. For a prime $p$, $\varphi(p)=p-1$, which is Fermat's theorem. The argument is Lagrange's theorem for the group of units modulo $m$: the order of every element divides the group's size.
 
@@ -260,15 +260,15 @@ Brute force finds exactly the nine Carmichael numbers below 20,000 that Korselt'
 
 ### Lucas's theorem, the linear sieve and the reflection principle
 
-**Lucas's theorem.** For a prime $p$ and $n=\sum_in_ip^i$, $k=\sum_ik_ip^i$ in base $p$, $\binom nk\equiv\prod_i\binom{n_i}{k_i}\pmod p$. *Proof.* For $0<j<p$, $\binom pj=\frac{p!}{j!(p-j)!}$ is divisible by $p$ (the numerator has the factor $p$, the denominator does not), so $(1+x)^p\equiv1+x^p$ as polynomials modulo $p$, and by induction $(1+x)^{p^i}\equiv1+x^{p^i}$. Then $(1+x)^n=\prod_i\big((1+x)^{p^i}\big)^{n_i}\equiv\prod_i(1+x^{p^i})^{n_i}$. Expanding the right side, $x^k$ arises in exactly one way, by choosing $x^{k_ip^i}$ from the $i$-th factor (base-$p$ representations are unique and each $k_i\le p-1$), with coefficient $\prod_i\binom{n_i}{k_i}$. $\square$
+**Lucas's theorem.** For a prime $p$ and $n=\sum_in_ip^i$, $k=\sum_ik_ip^i$ in base $p$, $\binom nk\equiv\prod_i\binom{n_i}{k_i}\pmod p$. *Proof.* For $0< j< p$, $\binom pj=\frac{p!}{j!(p-j)!}$ is divisible by $p$ (the numerator has the factor $p$, the denominator does not), so $(1+x)^p\equiv1+x^p$ as polynomials modulo $p$, and by induction $(1+x)^{p^i}\equiv1+x^{p^i}$. Then $(1+x)^n=\prod_i\big((1+x)^{p^i}\big)^{n_i}\equiv\prod_i(1+x^{p^i})^{n_i}$. Expanding the right side, $x^k$ arises in exactly one way, by choosing $x^{k_ip^i}$ from the $i$-th factor (base-$`p`$ representations are unique and each $k_i\le p-1$), with coefficient $\prod_i\binom{n_i}{k_i}$. $\square$
 
 **The linear sieve.** The sieve of Eratosthenes marks some composites several times (30 is marked by 2, 3 and 5), which is where the $\log\log N$ factor comes from. The linear sieve marks each composite exactly once, by its smallest prime factor: for each $i$, it marks $i\cdot p$ for every prime $p$ up to the smallest prime factor of $i$. Every composite $c$ with smallest prime factor $q$ is marked when $i=c/q$ and $p=q$ (because $q$ is at most the smallest prime factor of $c/q$), and only then (any other marking $c=i'p'$ with $p'\ne q$ would have $p'>q$, but $q$ divides $i'$, so the loop for $i'$ stops at $q$). The total work is therefore $O(N)$, and the sieve produces the smallest-prime-factor table as a by-product.
 
 **The Catalan numbers by reflection.** Count the lattice paths of $n$ up-steps and $n$ down-steps that never rise above the starting level; they correspond to balanced parenthesis strings (down for "(", up for ")"). There are $\binom{2n}n$ paths in total. A bad path reaches level $+1$ for a first time; reflecting every step after that first visit (exchanging up and down steps) turns its final level $0$ into $2\cdot1-0=2$, so the result is a path with $n+1$ up-steps and $n-1$ down-steps. The reflection is a bijection between bad paths and all paths with $n+1$ up-steps: every such path ends at level 2, so it must visit level $+1$, and reflecting after its first visit recovers a unique bad path. Hence the good paths number
 
-$$
+```math
 \binom{2n}{n}-\binom{2n}{n+1}=\binom{2n}{n}\Big(1-\frac{n}{n+1}\Big)=\frac1{n+1}\binom{2n}{n}=C_n.
-$$
+```
 
 The same reflection counts paths that stay below any barrier, which is the structure of "ballot" problems at quantitative firms.
 
@@ -323,17 +323,17 @@ Lucas's theorem agrees with exact binomial coefficients for $p\in\lbrace2,3,5,7\
 
 **Burnside's lemma.** When a finite group $G$ of symmetries acts on a finite set $X$ (rotations acting on colourings of a necklace), the number of **orbits** (classes of objects equivalent under the symmetries) equals the average number of objects fixed by a symmetry:
 
-$$
+```math
 \vert X/G\vert=\frac1{\vert G\vert}\sum_{g\in G}\vert\mathrm{Fix}(g)\vert.
-$$
+```
 
 *Proof.* Count the pairs $(g,x)$ with $gx=x$ in two ways. Summing over $g$ gives $\sum_g\vert\mathrm{Fix}(g)\vert$. Summing over $x$ gives $\sum_x\vert\mathrm{Stab}(x)\vert$, and by the orbit–stabiliser theorem $\vert\mathrm{Stab}(x)\vert=\vert G\vert/\vert\mathrm{orbit}(x)\vert$; the elements of each orbit contribute $\vert G\vert$ in total, so the sum is $\vert G\vert$ times the number of orbits. $\square$ For necklaces of length $n$ with $k$ colours under rotation, the rotation by $j$ positions fixes exactly the colourings that are constant on the $\gcd(j,n)$ cycles of that rotation, $k^{\gcd(j,n)}$ of them, and grouping the $j$ by $d=n/\gcd(j,n)$ gives the formula $\frac1n\sum_{d\mid n}\varphi(d)k^{n/d}$. The interview version of the problem ("count distinct bracelets", "count distinct colourings of a cube's faces") is solved by listing the symmetries and their cycle structures.
 
 **Möbius inversion.** The Möbius function is $\mu(1)=1$, $\mu(n)=(-1)^r$ if $n$ is a product of $r$ distinct primes, and $\mu(n)=0$ if $n$ has a squared prime factor. Its defining property is $\sum_{d\mid n}\mu(d)=[n=1]$: for $n>1$ with $r\ge1$ distinct primes, the squarefree divisors contribute $\sum_j\binom rj(-1)^j=(1-1)^r=0$. This turns "coprime" into a sum: $[\gcd(a,b)=1]=\sum_{d\mid\gcd(a,b)}\mu(d)$. Summing over $a,b\le N$ and exchanging the sums,
 
-$$
+```math
 \big\vert\lbrace(a,b)\in[1,N]^2:\gcd(a,b)=1\rbrace\big\vert=\sum_{d=1}^{N}\mu(d)\Big\lfloor\frac Nd\Big\rfloor^2,
-$$
+```
 
 computable in $O(N)$ after a sieve for $\mu$, against $O(N^2\log N)$ by brute force. The fraction tends to $\prod_p(1-p^{-2})=6/\pi^2$. The general statement, **Möbius inversion**, says that if $g(n)=\sum_{d\mid n}f(d)$ for all $n$, then $f(n)=\sum_{d\mid n}\mu(d)g(n/d)$; it is inclusion–exclusion over the divisor lattice, as the subset Möbius transform of Chapter 120 is inclusion–exclusion over the subset lattice.
 
@@ -376,7 +376,7 @@ The earlier section states that the Grundy number of a position (the mex of its 
 
 *A position is a P-position if and only if its Grundy number is 0.* By induction on the game tree (finite by assumption): if $g(x)=0$, no option has Grundy number 0 (the mex excludes every option's value, and 0 is the mex), so by induction every option is an N-position, and $x$ is a P-position; if $g(x)>0$, the mex definition guarantees an option with Grundy number 0, which by induction is a P-position, so $x$ is an N-position.
 
-*The Grundy number of a sum is the XOR.* For a sum $G+H$ (a move is a move in exactly one component), let $v=g(G)\oplus g(H)$; by induction the options of $G+H$ have Grundy numbers $g(G')\oplus g(H)$ and $g(G)\oplus g(H')$. Two facts make $v$ their mex. First, no option has value $v$: a move in $G$ changes $g(G)$ to some $g(G')\ne g(G)$, which changes the XOR. Second, every $w<v$ is the value of some option: let $x=w\oplus v$, whose highest set bit $b$ is set in $v$ and not in $w$; then $b$ is set in exactly one of $g(G)$ and $g(H)$, say $g(G)$, and $g(G)\oplus x<g(G)$ (bit $b$ is cleared and higher bits are unchanged), so by the mex property $G$ has an option $G'$ with $g(G')=g(G)\oplus x$, and the option $G'+H$ has value $g(G)\oplus x\oplus g(H)=w$. $\square$ Bouton's theorem for Nim is the special case in which each heap's Grundy number is its size.
+*The Grundy number of a sum is the XOR.* For a sum $G+H$ (a move is a move in exactly one component), let $v=g(G)\oplus g(H)$; by induction the options of $G+H$ have Grundy numbers $g(G')\oplus g(H)$ and $g(G)\oplus g(H')$. Two facts make $v$ their mex. First, no option has value $v$: a move in $G$ changes $g(G)$ to some $g(G')\ne g(G)$, which changes the XOR. Second, every $w< v$ is the value of some option: let $x=w\oplus v$, whose highest set bit $b$ is set in $v$ and not in $w$; then $b$ is set in exactly one of $g(G)$ and $g(H)$, say $g(G)$, and $g(G)\oplus x< g(G)$ (bit $b$ is cleared and higher bits are unchanged), so by the mex property $G$ has an option $G'$ with $g(G')=g(G)\oplus x$, and the option $G'+H$ has value $g(G)\oplus x\oplus g(H)=w$. $\square$ Bouton's theorem for Nim is the special case in which each heap's Grundy number is its size.
 
 ```python
 t109_moves = (1, 3, 4)
@@ -614,7 +614,7 @@ In the recorded run every assertion passes: the extended Euclidean algorithm sat
 
 **Q1. "Count the integers in $[1,N]$ divisible by at least one of the primes in a list of $k\le15$ primes, with $N\le10^{18}$."** Inclusion–exclusion over the $2^k$ subsets: for each non-empty subset $S$, the count of multiples of $\prod_{p\in S}p$ is $\lfloor N/\prod p\rfloor$, added with sign $(-1)^{|S|+1}$. Skip subsets whose product exceeds $N$ (their term is 0), which also prunes the enumeration. Complexity $O(2^kk)$, about $5\times10^5$ operations.
 
-**Q2. "Compute the number of paths from the top-left to the bottom-right of a $10^5\times10^5$ grid moving right or down, modulo $10^9+7$."** $\binom{2n-2}{n-1}\bmod p$ with $n=10^5$, computed with factorial tables in $O(n)$; the dynamic program over the grid would need $10^{10}$ cells. With a few blocked cells, inclusion–exclusion over the blocked cells sorted by position (paths through each blocked cell computed by a DP over blocked cells only, $O(b^2)$) still avoids the grid.
+**Q2. "Compute the number of paths from the top-left to the bottom-right of a $10^5\times10^5$ grid moving right or down, modulo $10^9+7$."** $\binom{2n-2}{n-1}\bmod p$ with $n=10^5$, computed with factorial tables in $O(n)$; the dynamic program over the grid would need $10^{10}$ cells. With a few blocked cells, inclusion–exclusion over the blocked cells sorted by position (paths through each blocked cell computed by a DP over blocked cells only, $`O(b^2)`$) still avoids the grid.
 
 **Q3. "Prove that the expected number of comparisons to find the maximum by scanning, counting only the times the current maximum is replaced, is $H_n-1$."** The $i$-th element replaces the current maximum exactly when it is the largest of the first $i$ elements, which for a random permutation has probability $1/i$. By linearity, the expected number of replacements after the first element is $\sum_{i=2}^n1/i=H_n-1\approx\ln n$.
 

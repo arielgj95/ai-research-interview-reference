@@ -8,7 +8,7 @@ That kind of hidden dependency appears throughout this chapter. We will make the
 
 
 
-Run a DFS from the root and record the time `tin[v]` when $v$ is entered and `tout[v]` when it is left, incrementing a counter only on entry. Then the subtree of $v$ consists of exactly the vertices $u$ with $\text{tin}[v]\le\text{tin}[u]<\text{tout}[v]$, because DFS enters all descendants of $v$ after entering $v$ and before leaving it, and enters no other vertex in that time. Listing vertices by entry time **flattens** the tree into an array in which every subtree is a contiguous interval. Consequences:
+Run a DFS from the root and record the time `tin[v]` when $v$ is entered and `tout[v]` when it is left, incrementing a counter only on entry. Then the subtree of $v$ consists of exactly the vertices $u$ with $\text{tin}[v]\le\text{tin}[u]< \text{tout}[v]$, because DFS enters all descendants of $v$ after entering $v$ and before leaving it, and enters no other vertex in that time. Listing vertices by entry time **flattens** the tree into an array in which every subtree is a contiguous interval. Consequences:
 
 Three consequences follow. The **ancestor test** takes $O(1)$ time: $u$ is an ancestor of $v$ (or equal to it) if and only if $\text{tin}[u]\le\text{tin}[v]$ and $\text{tout}[v]\le\text{tout}[u]$. **Subtree sums with updates** become range queries: a Fenwick tree over the flattened array answers "sum of the values in the subtree of $v$" and "add to the value of $v$" in $O(\log n)$, and "add $x$ to every vertex of the subtree of $v$" is a range update. **Path-to-root sums** become prefix sums: adding $x$ at position `tin[v]` and $-x$ at position `tout[v]` makes the prefix sum up to `tin[u]` equal to the sum of the values of the ancestors of $u$ (including $u$), because exactly the ancestors' intervals contain `tin[u]`.
 
@@ -36,9 +36,9 @@ A **centroid** of a tree is a vertex whose removal leaves components of size at 
 
 Many structural properties of graphs follow from a single DFS that records discovery times. For an undirected graph, DFS classifies edges as **tree edges** and **back edges** (to an ancestor); there are no cross edges, because a vertex reachable from the current one is discovered before the DFS leaves it. Define
 
-$$
+```math
 \text{low}(v)=\min\Big(\text{tin}(v),\ \min_{\text{back edges }(w,x),\ w\text{ in subtree}(v)}\text{tin}(x)\Big),
-$$
+```
 
 the earliest discovery time reachable from $v$'s subtree using one back edge. It is computed in the same DFS: $\text{low}(v)$ is the minimum of $\text{tin}(v)$, the times of $v$'s back-edge neighbours, and the low values of its children.
 
@@ -54,7 +54,7 @@ Vertices 0 and 1 are connected by two roads with different identifiers. One more
 
 ## Strongly connected components
 
-In a directed graph, $u$ and $v$ are **strongly connected** if each is reachable from the other; the equivalence classes are the **strongly connected components** (SCCs). Contracting each SCC to a vertex gives the **condensation**, which is a DAG (a cycle among components would merge them). Many directed-graph problems become DAG problems on the condensation: the minimum number of edges to add to make a graph strongly connected (for a condensation with more than one vertex, $\max(\#\text{sources},\#\text{sinks})$), whether all vertices can be reached from one vertex (exactly one source component), and longest paths with cycles collapsed.
+In a directed graph, $u$ and $v$ are **strongly connected** if each is reachable from the other; the equivalence classes are the **strongly connected components** (SCCs). Contracting each SCC to a vertex gives the **condensation**, which is a DAG (a cycle among components would merge them). Many directed-graph problems become DAG problems on the condensation: the minimum number of edges to add to make a graph strongly connected (for a condensation with more than one vertex, $`\max(\#\text{sources},\#\text{sinks})`$), whether all vertices can be reached from one vertex (exactly one source component), and longest paths with cycles collapsed.
 
 **Kosaraju's algorithm.** First DFS on $G$, recording vertices in order of finishing time. Then DFS on the reversed graph $G^R$, taking start vertices in decreasing finishing time; each DFS tree of the second pass is one SCC. *Why.* For two components $C$ and $C'$ with an edge from $C$ to $C'$ in $G$, the latest finishing time in $C$ exceeds the latest in $C'$ (if the first pass enters $C$ first, it reaches all of $C'$ before finishing $C$; if it enters $C'$ first, it finishes $C'$ before ever reaching $C$, which is not reachable from $C'$). So the second pass starts in a component that is a source of the condensation of $G$, which is a sink in $G^R$, and its DFS in $G^R$ cannot leave the component. Removing it and repeating the argument proves the claim. $O(V+E)$.
 
@@ -70,9 +70,9 @@ A **flow network** is a directed graph with a capacity $c(u,v)\ge0$ on each edge
 
 ![Matching primal and cut certificates prove a flow optimum.](../diagrams/dsa-flow-cut.pdf)
 
-**Residual graph.** For a flow $f$, the residual capacity of $(u,v)$ is $c(u,v)-f(u,v)$ (room to push more) and of the reverse edge $(v,u)$ is $f(u,v)$ (room to cancel). An **augmenting path** is an $s$–$t$ path in the residual graph with positive capacities; pushing the bottleneck amount along it increases the flow value and keeps the flow feasible. Reverse edges are essential: they let a later path redirect flow that an earlier path sent the wrong way, which is why a greedy "find any path and saturate it" without reverse edges can get stuck below the maximum.
+**Residual graph.** For a flow $f$, the residual capacity of $(u,v)$ is $c(u,v)-f(u,v)$ (room to push more) and of the reverse edge $(v,u)$ is $f(u,v)$ (room to cancel). An **augmenting path** is an $s$–$`t`$ path in the residual graph with positive capacities; pushing the bottleneck amount along it increases the flow value and keeps the flow feasible. Reverse edges are essential: they let a later path redirect flow that an earlier path sent the wrong way, which is why a greedy "find any path and saturate it" without reverse edges can get stuck below the maximum.
 
-**Cuts and the max-flow min-cut theorem.** An $s$–$t$ **cut** $(S,T)$ partitions the vertices with $s\in S$, $t\in T$; its capacity is the sum of capacities of edges from $S$ to $T$. For any flow and any cut, the flow value equals the net flow across the cut, which is at most the cut's capacity (weak duality). **Theorem.** The following are equivalent: (1) $f$ is a maximum flow; (2) the residual graph has no augmenting path; (3) the value of $f$ equals the capacity of some cut. *Proof of (2)⇒(3).* Let $S$ be the set of vertices reachable from $s$ in the residual graph; $t\notin S$. Every edge from $S$ to $T$ is saturated (otherwise its head would be reachable) and every edge from $T$ to $S$ carries zero flow (otherwise the reverse residual edge would make its tail reachable). So the net flow across $(S,T)$ equals its capacity, and the flow value equals the cut capacity. (3)⇒(1) follows from weak duality, and (1)⇒(2) because an augmenting path would increase the flow. The proof also gives an algorithm for the **minimum cut**: after computing a maximum flow, the vertices reachable from $s$ in the residual graph form the source side.
+**Cuts and the max-flow min-cut theorem.** An $s$–$`t`$ **cut** $(S,T)$ partitions the vertices with $s\in S$, $t\in T$; its capacity is the sum of capacities of edges from $S$ to $T$. For any flow and any cut, the flow value equals the net flow across the cut, which is at most the cut's capacity (weak duality). **Theorem.** The following are equivalent: (1) $f$ is a maximum flow; (2) the residual graph has no augmenting path; (3) the value of $f$ equals the capacity of some cut. *Proof of (2)⇒(3).* Let $S$ be the set of vertices reachable from $s$ in the residual graph; $t\notin S$. Every edge from $S$ to $T$ is saturated (otherwise its head would be reachable) and every edge from $T$ to $S$ carries zero flow (otherwise the reverse residual edge would make its tail reachable). So the net flow across $(S,T)$ equals its capacity, and the flow value equals the cut capacity. (3)⇒(1) follows from weak duality, and (1)⇒(2) because an augmenting path would increase the flow. The proof also gives an algorithm for the **minimum cut**: after computing a maximum flow, the vertices reachable from $s$ in the residual graph form the source side.
 
 **Ford–Fulkerson** augments along any path; with integer capacities it terminates (each augmentation adds at least 1) with an **integral** maximum flow, which is the property that makes flow useful for combinatorial problems. Its running time depends on the flow value. **Edmonds–Karp** chooses shortest augmenting paths by BFS; the distance from $s$ to each vertex in the residual graph never decreases, and each edge can be the bottleneck $O(V)$ times, giving $O(VE)$ augmentations and $O(VE^2)$ time. **Dinic's algorithm** builds the BFS level graph and sends a **blocking flow** (augmenting along level-increasing paths with a DFS and per-vertex edge pointers, so that dead edges are not retried) per phase; there are at most $V$ phases, and $O(V^2E)$ time in general, $O(E\sqrt V)$ on unit-capacity bipartite graphs. Dinic's is the algorithm to implement when one is needed.
 
@@ -112,7 +112,7 @@ The search marks reviewers already considered in this attempt so it cannot cycle
 
 ## Minimum-cost flow and the assignment problem
 
-When edges also have **costs** per unit of flow, the **minimum-cost flow** problem asks for a flow of a given value (or a maximum flow) of minimum total cost. The **successive shortest paths** algorithm repeatedly augments along a cheapest $s$–$t$ path in the residual graph, where a reverse residual edge has the negated cost (cancelling flow refunds its cost). Optimality follows from the fact that a flow is minimum-cost for its value if and only if its residual graph has no negative-cost cycle, and augmenting along a shortest path preserves that property. Shortest paths with negative residual costs need Bellman–Ford, or Dijkstra with **potentials** (Johnson's reweighting): with $\pi(v)$ the previous distances, the reduced costs $c(u,v)+\pi(u)-\pi(v)$ are non-negative on residual edges.
+When edges also have **costs** per unit of flow, the **minimum-cost flow** problem asks for a flow of a given value (or a maximum flow) of minimum total cost. The **successive shortest paths** algorithm repeatedly augments along a cheapest $s$–$`t`$ path in the residual graph, where a reverse residual edge has the negated cost (cancelling flow refunds its cost). Optimality follows from the fact that a flow is minimum-cost for its value if and only if its residual graph has no negative-cost cycle, and augmenting along a shortest path preserves that property. Shortest paths with negative residual costs need Bellman–Ford, or Dijkstra with **potentials** (Johnson's reweighting): with $\pi(v)$ the previous distances, the reduced costs $c(u,v)+\pi(u)-\pi(v)$ are non-negative on residual edges.
 
 The **assignment problem** (match $n$ workers to $n$ jobs minimizing total cost) is the min-cost perfect matching in a complete bipartite graph. The **Hungarian algorithm** solves it in $O(n^3)$ by maintaining dual potentials $u_i$, $v_j$ with $u_i+v_j\le c_{ij}$ and growing a matching on the "tight" edges (where equality holds); when no augmenting path exists among tight edges, it adjusts the potentials by the minimum slack, creating a new tight edge. The duality is the LP duality of the assignment polytope, whose vertices are integral (permutation matrices). For interviews, the expected knowledge is: bitmask DP for $n\le20$ (Chapter 120), min-cost flow or the Hungarian algorithm for larger $n$, and `scipy.optimize.linear_sum_assignment` in practice. The ride-matching design of Chapter 100 uses exactly this.
 ## Theory of flows, matchings and cuts
@@ -127,7 +127,7 @@ Ford–Fulkerson with arbitrary augmenting paths may need as many augmentations 
 
 *Theorem.* Edmonds–Karp performs at most $VE/2$ augmentations, so it runs in $O(VE^2)$. *Proof.* Each augmentation saturates at least one **critical** edge $(u,v)$ of its path, with $d(v)=d(u)+1$ at that time. Before $(u,v)$ can be critical again, flow must be pushed back along $(v,u)$, which requires $(v,u)$ on a shortest path, so $d'(u)=d'(v)+1\ge d(v)+1=d(u)+2$ by the lemma. Each time an edge is critical, the distance of its tail has grown by at least 2, and distances are at most $V$, so each of the $E$ edges (counting a pair of opposite residual edges together) is critical at most $V/2$ times. $\square$
 
-**Dinic's algorithm** (1970) augments along *all* shortest paths at once: it builds the BFS level graph, finds a **blocking flow** in it (a flow that saturates some edge of every $s$–$t$ path in the level graph) by repeated depth-first searches that advance a per-vertex pointer, and repeats. After a blocking flow, every remaining shortest path in the old level graph is broken, so $d(t)$ strictly increases, and there are at most $V-1$ phases; a blocking flow costs $O(VE)$, giving $O(V^2E)$. On unit-capacity networks, two counting arguments (Even and Tarjan, 1975) bound the phases by $O(\sqrt E)$, and for bipartite matching by $O(\sqrt V)$: after $\sqrt V$ phases every augmenting path has length above $\sqrt V$, the remaining flow decomposes into vertex-disjoint augmenting paths, and at most $\sqrt V$ of them fit. This gives the $O(E\sqrt V)$ of Hopcroft–Karp.
+**Dinic's algorithm** (1970) augments along *all* shortest paths at once: it builds the BFS level graph, finds a **blocking flow** in it (a flow that saturates some edge of every $s$–$`t`$ path in the level graph) by repeated depth-first searches that advance a per-vertex pointer, and repeats. After a blocking flow, every remaining shortest path in the old level graph is broken, so $d(t)$ strictly increases, and there are at most $V-1$ phases; a blocking flow costs $O(VE)$, giving $O(V^2E)$. On unit-capacity networks, two counting arguments (Even and Tarjan, 1975) bound the phases by $O(\sqrt E)$, and for bipartite matching by $O(\sqrt V)$: after $\sqrt V$ phases every augmenting path has length above $\sqrt V$, the remaining flow decomposes into vertex-disjoint augmenting paths, and at most $\sqrt V$ of them fit. This gives the $O(E\sqrt V)$ of Hopcroft–Karp.
 
 ### Matching theorems from max-flow min-cut
 
@@ -135,7 +135,7 @@ Ford–Fulkerson with arbitrary augmenting paths may need as many augmentations 
 
 **Hall's theorem.** A bipartite graph has a matching that saturates $L$ if and only if $\vert N(A)\vert\ge\vert A\vert$ for every $A\subseteq L$. Necessity is clear. For sufficiency, a minimum vertex cover $C$ has size at least $\vert L\vert$: the vertices $A=L\setminus C$ have all their neighbours in $C\cap R$, so $\vert C\vert=\vert L\vert-\vert A\vert+\vert C\cap R\vert\ge\vert L\vert-\vert A\vert+\vert N(A)\vert\ge\vert L\vert$, and König gives a matching of that size.
 
-**Dilworth's theorem.** In a finite partial order, the minimum number of chains covering all elements equals the maximum size of an antichain. The cover side reduces to matching: split each element $x$ into $x_\text{out}$ and $x_\text{in}$ and join $x_\text{out}$ to $y_\text{in}$ when $x<y$. A matching of size $k$ links elements into chains (each matched edge from $x$ to $y$ places $y$ right after $x$ in a chain), so $n-k$ chains cover the order, and a maximum matching gives a minimum chain cover. The equality with the largest antichain follows from König's theorem applied to this graph. The theorem is the dual of Mirsky's (Chapter 119), and it solves "minimum number of paths covering a DAG" and scheduling problems with precedence.
+**Dilworth's theorem.** In a finite partial order, the minimum number of chains covering all elements equals the maximum size of an antichain. The cover side reduces to matching: split each element $x$ into $x_\text{out}$ and $x_\text{in}$ and join $x_\text{out}$ to $y_\text{in}$ when $x< y$. A matching of size $k$ links elements into chains (each matched edge from $x$ to $y$ places $y$ right after $x$ in a chain), so $n-k$ chains cover the order, and a maximum matching gives a minimum chain cover. The equality with the largest antichain follows from König's theorem applied to this graph. The theorem is the dual of Mirsky's (Chapter 119), and it solves "minimum number of paths covering a DAG" and scheduling problems with precedence.
 
 ```python
 import itertools, math, random
@@ -266,9 +266,9 @@ A **global minimum cut** of an undirected graph splits its vertices into two non
 
 *Theorem.* A run returns a particular minimum cut $C$ with probability at least $2/(n(n-1))$. *Proof.* Let $k=\vert C\vert$. Every vertex has degree at least $k$ (otherwise its edges would form a smaller cut), so a graph with $m$ vertices has at least $mk/2$ edges, and the probability that a random edge belongs to $C$ is at most $2/m$. The run returns $C$ if no edge of $C$ is contracted in the $n-2$ steps, which happens with probability at least
 
-$$
+```math
 \prod_{m=3}^{n}\Big(1-\frac2m\Big)=\prod_{m=3}^{n}\frac{m-2}{m}=\frac{2}{n(n-1)}.\qquad\square
-$$
+```
 
 Repeating $\binom n2\ln n$ times and keeping the smallest cut fails with probability at most $1/n$. The theorem also bounds the number of minimum cuts by $\binom n2$, since the events of returning different cuts are disjoint, and a cycle on $n$ vertices has exactly that many, so the bound is tight. Karger and Stein's recursive variant raises the success probability to $\Omega(1/\log n)$ per run, for $O(n^2\log^3n)$ total.
 
@@ -355,7 +355,7 @@ print(f'cycle on 8 vertices: one particular minimum cut found in {t125_hits / 20
       f'2/(n(n-1)) = {2 / 56:.4f}')
 ```
 
-On random graphs, one contraction run finds a minimum cut far more often than the guarantee (0.81, 0.43 and 0.47 of runs for 6, 10 and 14 vertices, against 0.067, 0.022 and 0.011), because such graphs have a vertex of minimum degree that is rarely touched. On a cycle of 8 vertices, where the bound is tight, a particular minimum cut is returned in 3.68% of 20,000 runs, against $2/(n(n-1))=3.57\%$. Hungarian assignments equal the brute-force optimum and the dual objective on every random matrix, with dual feasibility and complementary slackness asserted.
+On random graphs, one contraction run finds a minimum cut far more often than the guarantee (0.81, 0.43 and 0.47 of runs for 6, 10 and 14 vertices, against 0.067, 0.022 and 0.011), because such graphs have a vertex of minimum degree that is rarely touched. On a cycle of 8 vertices, where the bound is tight, a particular minimum cut is returned in 3.68% of 20,000 runs, against $`2/(n(n-1))=3.57\%`$. Hungarian assignments equal the brute-force optimum and the dual objective on every random matrix, with dual feasibility and complementary slackness asserted.
 
 ### 2-SAT, proved
 
@@ -811,7 +811,7 @@ All checks pass in the recorded run. The binary-lifting LCA agrees with `network
 
 **"Explain Kosaraju's algorithm and why the second pass is on the reversed graph."** The first pass orders vertices by finishing time; the vertex finishing last lies in a source component of the condensation. In the reversed graph, that component is a sink, so a DFS from it stays inside it and discovers exactly one SCC; repeating in decreasing finishing order peels components one at a time.
 
-**"State the max-flow min-cut theorem and explain how you get the cut."** The maximum flow value equals the minimum capacity of an $s$–$t$ cut. After computing a maximum flow, the set of vertices reachable from $s$ in the residual graph is the source side of a minimum cut: all edges leaving it are saturated and all entering it are empty.
+**"State the max-flow min-cut theorem and explain how you get the cut."** The maximum flow value equals the minimum capacity of an $s$–$`t`$ cut. After computing a maximum flow, the set of vertices reachable from $s$ in the residual graph is the source side of a minimum cut: all edges leaving it are saturated and all entering it are empty.
 
 **"Why do flow algorithms need reverse edges?"** An early augmenting path may route flow through an edge that blocks a better arrangement; the reverse residual edge allows a later path to cancel that flow. Without it, augmenting greedily can stop below the maximum.
 
@@ -972,7 +972,7 @@ assert dominoes(["..", ".."]) == 2 and dominoes(["...", ".#.", "..."]) == 4 and 
 
 **Exercise 125.7.** Prove the claim used in HLD that the subtree size at least halves across each light edge, and deduce the $O(\log^2n)$ path-query bound.
 
-*Solution.* If $c$ is a light child of $p$, the heavy child $h$ satisfies $\text{size}(h)\ge\text{size}(c)$, and $\text{size}(p)\ge1+\text{size}(h)+\text{size}(c)>2\thinspace\text{size}(c)$. A path from the root to $v$ crosses light edges at subtrees whose sizes at least halve each time, starting from at most $n$, so it crosses at most $\log_2n$ of them, hence it meets at most $\log_2n+1$ chains. A $u$–$v$ path is two such upward paths, so $O(\log n)$ chain intervals, each a segment-tree query of $O(\log n)$.
+*Solution.* If $c$ is a light child of $p$, the heavy child $h$ satisfies $\text{size}(h)\ge\text{size}(c)$, and $\text{size}(p)\ge1+\text{size}(h)+\text{size}(c)>2\thinspace\text{size}(c)$. A path from the root to $v$ crosses light edges at subtrees whose sizes at least halve each time, starting from at most $n$, so it crosses at most $\log_2n$ of them, hence it meets at most $\log_2n+1$ chains. A $u$–$`v`$ path is two such upward paths, so $O(\log n)$ chain intervals, each a segment-tree query of $O(\log n)$.
 
 **Exercise 125.8.** For a DAG condensation with $a$ source components and $b$ sink components ($a,b\ge1$, more than one component), argue that at least $\max(a,b)$ edges must be added to make the graph strongly connected.
 
@@ -1053,13 +1053,13 @@ Suffix arrays sort suffixes and LCP arrays encode adjacent shared-prefix lengths
 
 For integer planar points, orientation is the sign of
 
-$$
+```math
 (b_x-a_x)(c_y-a_y)-(b_y-a_y)(c_x-a_x).
-$$
+```
 
 It indicates which side of the directed line $a\to b$ contains $c$. Python integers make this predicate exact for integer inputs; fixed-width products can overflow. With floating coordinates, a fixed epsilon is not a universal robust predicate: rescaling can change the result. Either specify application tolerances or use adaptive/exact predicates where combinatorial correctness matters. Segment intersection must separately handle collinear overlap and endpoint inclusion.
 
-The monotone-chain convex hull sorts unique points lexicographically and builds lower and upper chains. When the last two chain points and a new point make a non-left turn, remove the middle point: it cannot be an extreme vertex of the lower envelope. Each point is pushed and popped at most once after sorting, so time is $O(n\log n)$. Popping on orientation at most zero removes collinear boundary points; popping only on negative turns preserves them and needs careful duplicate handling. State the required output convention for an all-collinear input. Closest pair uses divide-and-conquer with a strip argument: after separating pairs already covered within each half, only a constant number of next points in vertical order need checking inside the width-$2d$ strip. That packing argument, not merely recursion, gives the linear combine step.
+The monotone-chain convex hull sorts unique points lexicographically and builds lower and upper chains. When the last two chain points and a new point make a non-left turn, remove the middle point: it cannot be an extreme vertex of the lower envelope. Each point is pushed and popped at most once after sorting, so time is $O(n\log n)$. Popping on orientation at most zero removes collinear boundary points; popping only on negative turns preserves them and needs careful duplicate handling. State the required output convention for an all-collinear input. Closest pair uses divide-and-conquer with a strip argument: after separating pairs already covered within each half, only a constant number of next points in vertical order need checking inside the width-$`2d`$ strip. That packing argument, not merely recursion, gives the linear combine step.
 
 ### Randomized, streaming, and external-memory reasoning
 
@@ -1067,7 +1067,7 @@ Reservoir sampling keeps a uniformly random sample of $k$ items from a stream wi
 
 A Bloom filter uses $m$ bits and $h$ hashes. Under the usual independent-uniform approximation, after $n$ inserted keys a bit remains zero with probability approximately $e^{-hn/m}$, and the false-positive rate is approximately $(1-e^{-hn/m})^h$. Optimizing gives $h\approx(m/n)\ln2$. It has no false negatives under insert-only semantics and intact bits; deleting by clearing bits violates that guarantee. Count-Min Sketch estimates nonnegative frequencies by taking the minimum over hashed counters; collisions only increase estimates. Signed updates remove that one-sided reasoning. HyperLogLog estimates distinct counts through leading-zero statistics; its error, hash assumptions, merge compatibility and small-cardinality corrections must be specified. An approximate summary is a poor substitute for exact authorization or billing state.
 
-When data exceeds memory, count block transfers as well as CPU operations. External mergesort reads sorted runs and performs a buffered multiway merge; fan-in is limited by buffers and open-file constraints. Reading one random disk block per comparison can dominate an algorithm with excellent RAM complexity. Similarly, a heap-based top-$k$ method holds $O(k)$ items and processes $n$ values in $O(n\log k)$ time, while sorting all values may be simpler if they already fit in memory. Data scale changes the relevant cost model.
+When data exceeds memory, count block transfers as well as CPU operations. External mergesort reads sorted runs and performs a buffered multiway merge; fan-in is limited by buffers and open-file constraints. Reading one random disk block per comparison can dominate an algorithm with excellent RAM complexity. Similarly, a heap-based top-$`k`$ method holds $O(k)$ items and processes $n$ values in $O(n\log k)$ time, while sorting all values may be simpler if they already fit in memory. Data scale changes the relevant cost model.
 
 ### Optimized DP and limits of exact computation
 

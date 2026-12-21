@@ -16,9 +16,9 @@ The cases that follow include feeds, search, monitoring, storage and other syste
 
 **Theory: what a token bucket guarantees, and what a distributed limit costs.** A token bucket with rate $r$ and capacity $B$ admits, in any interval of length $\tau$, at most
 
-$$
+```math
 A(\tau)\le B+r\tau
-$$
+```
 
 requests: the bucket holds at most $B$ tokens at the start of the interval and gains $r\tau$ during it. In the language of network calculus (Le Boudec and Thiran, 2001), the admitted traffic has the **arrival curve** $B+r\tau$, the $(\sigma,\rho)$ envelope with $\sigma=B$ and $\rho=r$. The envelope is what makes rate limits useful for capacity planning. If a backend serves at rate at least $R$ after a latency of at most $T$ (a service curve $R(t-T)^+$) and the sum of the admitted envelopes satisfies $\sum_ir_i\le R$, then the backend's queue never exceeds $\sum_iB_i+T\sum_ir_i$ and no request waits longer than $T+\sum_iB_i/R$, whatever the clients do within their limits. Burst sizes, not only rates, therefore determine worst-case latency downstream. The **generic cell rate algorithm** can implement a bucket with one timestamp per client. Assume unit-cost requests, positive rate $r$ and integer capacity $B\ge1$. Let $I=1/r$ be the time to refill one token. Store a theoretical arrival time $\mathrm{TAT}$, initially the time of the first request. At time $t$, accept if $\mathrm{TAT}\le t+(B-1)I$, then set $\mathrm{TAT}=\max(\mathrm{TAT},t)+I$. On rejection keep the old timestamp. The time debt $\max(\mathrm{TAT}-t,0)$ corresponds to already consumed tokens that have yet to refill. Requiring at least one free token gives the $(B-1)I$ allowance. For $B=3$, a cold burst of three at time zero is accepted. Before the fourth request, $\mathrm{TAT}=3I$, which exceeds the allowance of $2I$, so the fourth is rejected. A shared implementation must update the timestamp atomically for each client. The original definition measures the same tolerance in time rather than cells. [ITU-T I.371, Traffic control and congestion control](https://www.itu.int/rec/T-REC-I.371-200403-I/en).
 
@@ -70,11 +70,11 @@ for m, delta in [(1, 0.1), (10, 0.01), (10, 0.1), (50, 0.1)]:
 
 **Machine-learning angle.** Event identifiers make at-least-once pipelines idempotent (Chapter 70), and request identifiers join a served prediction to its later outcome; both should be generated once, at the source, and propagated.
 
-**Theory: how many random identifiers before a collision?** Identifiers drawn uniformly from $2^b$ values collide by the birthday argument. The probability that $n$ draws are all distinct is $\prod_{i<n}(1-i/2^b)\approx\exp\big(-n(n-1)/2^{b+1}\big)$, so
+**Theory: how many random identifiers before a collision?** Identifiers drawn uniformly from $2^b$ values collide by the birthday argument. The probability that $n$ draws are all distinct is $\prod_{i< n}(1-i/2^b)\approx\exp\big(-n(n-1)/2^{b+1}\big)$, so
 
-$$
+```math
 P(\text{collision})\approx1-\exp\left(-\frac{n^2}{2^{b+1}}\right),
-$$
+```
 
 and collisions become likely near $n\approx2^{b/2}$. For 64-bit random identifiers this is $1-e^{-n^2/2^{65}}$: one billion identifiers collide with probability 0.0267 and ten billion with probability 0.933, so 64 random bits are not enough for event identifiers at web scale, which is one reason Snowflake-style layouts derive uniqueness from machine and sequence fields rather than from randomness. A version-4 UUID has 122 random bits, and $10^{12}$ of them collide with probability $9.4\times10^{-14}$. The laboratory checks the formula with 20,000 identifiers of 28 bits: predicted 0.525, simulated 0.532 over 3,000 trials (standard error about 0.009).
 
@@ -117,9 +117,9 @@ print(f"check with {n} ids of {b} bits: formula {id_collision(n, b):.3f}, simula
 
 **Theory: the freshness-optimal crawl schedule.** Model each page $i$ as changing at the times of a Poisson process with rate $\lambda_i$ and revisit it at a fixed frequency $f_i$ (every $1/f_i$ days). Between visits, the stored copy is fresh until the first change; averaging the probability $e^{-\lambda_it}$ over an interval of length $1/f_i$ gives the fraction of time the copy is fresh,
 
-$$
+```math
 F(\lambda_i,f_i)=\frac{f_i}{\lambda_i}\Big(1-e^{-\lambda_i/f_i}\Big).
-$$
+```
 
 The crawler maximizes $\sum_iF(\lambda_i,f_i)$ subject to a budget $\sum_if_i=C$. Because $F$ is concave in $f$, the Lagrange conditions are necessary and sufficient: at the optimum every revisited page has the same marginal freshness per visit, $\partial F/\partial f_i=\mu$, and a page is not revisited at all if even its first visits are worth less than $\mu$. The derivative falls from $1/\lambda_i$ at $f\to0$ to zero, so pages that change faster than $1/\mu$ get **no** visits: a page that changes many times a day is stale almost immediately after any visit, so visits spent on it buy little freshness. This is the result of Cho and Garcia-Molina (2003), and it contradicts the intuition of revisiting in proportion to the change rate, which spends the budget exactly where it buys least. Uniform revisiting is better than proportional and close to optimal for many change-rate distributions.
 
@@ -172,9 +172,9 @@ print(f"optimal policy: share of budget to the 10% fastest-changing pages {optim
 
 **Theory: where the hybrid threshold comes from.** It is tempting to say that push is expensive for accounts with many followers, but the cost per follower does not depend on the follower count. Let an author post $p$ times per day and have $f$ followers, of whom a fraction $\alpha$ are active and load their feeds $R$ times per day. Push costs $p\thinspace f\thinspace c_w$ per day (one inbox write per follower per post); pull costs $\alpha\thinspace f\thinspace R\thinspace c_r$ (each active follower's feed load reads the author's recent posts). Push is cheaper exactly when
 
-$$
-p\thinspace c_w<\alpha\thinspace R\thinspace c_r ,
-$$
+```math
+p\thinspace c_w< \alpha\thinspace R\thinspace c_r ,
+```
 
 a condition on posting and reading rates, not on $f$. Push wins for authors who post rarely relative to how often their followers read, and loses for prolific authors and for audiences that are mostly inactive. What $f$ controls is **latency and burstiness**: a pushed post reaches its last follower after $f/W$ seconds when the fan-out tier sustains $W$ inbox writes per second, and a single post by a very large account is a write burst that competes with every other author's delivery. The follower-count threshold of the hybrid design is therefore a delivery-time and peak-load bound, $f^\ast\approx W\thinspace t_{\max}$, while the per-author push-or-pull choice can additionally use the rate condition above.
 
@@ -234,7 +234,7 @@ for cutoff in [1e5, 1e6, 1e7]:
 
 **Design.** Exact counting of all items is too expensive when the item space is huge, but the heavy hitters can be tracked approximately. Each stream processor maintains a **Count-Min sketch** for counts and a min-heap of the current top candidates: for each item, update the sketch, estimate its count, and insert it into the heap if the estimate exceeds the heap's minimum. Sketches from different processors merge by addition, so a second stage combines partial results. Sliding windows are implemented as a ring of per-minute sketches, adding the newest and subtracting or discarding the oldest. "Trending" is not the same as "frequent": a trending score compares the current rate to a baseline, for example the ratio of the last hour's count to the expected count from the previous week at the same hour, with smoothing for small counts, so that perennially popular items do not dominate.
 
-**Theory: deterministic heavy-hitter summaries.** Count-Min gives a probabilistic overestimate bounded by $\epsilon N$ with $w=e/\epsilon$ counters per row (Chapter 70). Two deterministic summaries do better for top-$K$ with the same memory. **Misra–Gries** (1982) keeps at most $k$ counters: an arriving item increments its counter, takes a free counter if there is one, and otherwise decrements every counter by one (deleting zeros). Each decrement step removes $k+1$ units of count (the $k$ counters and the arriving item), and there can be at most $N/(k+1)$ such steps, so every item's count is underestimated by at most $N/(k+1)$, and every item with frequency above $N/(k+1)$ keeps a counter. **SpaceSaving** (Metwally, Agrawal and El Abbadi, 2005) instead replaces the smallest counter with the arriving item and increments it; the replaced value is an upper bound on the newcomer's earlier count, so estimates overcount by at most the minimum counter, which is at most $N/k$, and every item with frequency above $N/k$ is in the summary. Both summaries are mergeable (with a correction step), which is what a two-stage distributed top-$K$ needs. On a skewed stream SpaceSaving's error on the true heavy hitters is far below its bound, because heavy items enter early and are never evicted.
+**Theory: deterministic heavy-hitter summaries.** Count-Min gives a probabilistic overestimate bounded by $\epsilon N$ with $w=e/\epsilon$ counters per row (Chapter 70). Two deterministic summaries do better for top-$`K`$ with the same memory. **Misra–Gries** (1982) keeps at most $k$ counters: an arriving item increments its counter, takes a free counter if there is one, and otherwise decrements every counter by one (deleting zeros). Each decrement step removes $k+1$ units of count (the $k$ counters and the arriving item), and there can be at most $N/(k+1)$ such steps, so every item's count is underestimated by at most $N/(k+1)$, and every item with frequency above $N/(k+1)$ keeps a counter. **SpaceSaving** (Metwally, Agrawal and El Abbadi, 2005) instead replaces the smallest counter with the arriving item and increments it; the replaced value is an upper bound on the newcomer's earlier count, so estimates overcount by at most the minimum counter, which is at most $N/k$, and every item with frequency above $N/k$ is in the summary. Both summaries are mergeable (with a correction step), which is what a two-stage distributed top-$`K`$ needs. On a skewed stream SpaceSaving's error on the true heavy hitters is far below its bound, because heavy items enter early and are never evicted.
 
 The laboratory runs 200,000 Zipf-distributed items with 200 counters. On the 20 most frequent items Misra–Gries undercounts by at most 768 (bound 995), SpaceSaving overcounts by at most 18 (bound 1,000), and a Count-Min sketch with the same 200 counters (4 rows of 50) overcounts by up to 2,626. All 14 items above $N/k$ are kept by both deterministic summaries.
 
@@ -344,9 +344,9 @@ print("GPU/CPU/memory cluster:", tasks, "utilization", np.round(util, 3))
 
 **Theory: mergeable quantiles with a relative-error guarantee.** Percentiles cannot be merged, but histograms can, and a histogram with logarithmically spaced buckets gives a guarantee that latency monitoring needs: every reported quantile is within a fixed *relative* error of a true sample value, uniformly from microseconds to minutes. DDSketch (Masson, Rim and Lee, 2019) fixes a relative accuracy $\alpha$, sets $\gamma=(1+\alpha)/(1-\alpha)$, and counts a positive value $x$ in bucket $i=\lceil\log_\gamma x\rceil$, which holds the interval $(\gamma^{i-1},\gamma^i]$. Reporting the bucket as $\hat x=2\gamma^i/(\gamma+1)$ gives, for every $x$ in it,
 
-$$
+```math
 \frac{\lvert\hat x-x\rvert}{x}\le\frac{\gamma-1}{\gamma+1}=\alpha ,
-$$
+```
 
 with equality at the bucket's ends. A $q$-quantile query walks the buckets in order until the cumulative count passes rank $q(n-1)$, so the answer is within relative error $\alpha$ of the sample's true $q$-quantile. Merging two sketches adds bucket counts, exactly. The number of buckets grows only with the logarithm of the range, about $\ln(x_{\max}/x_{\min})/\ln\gamma$. Rank-error sketches such as KLL (Karnin, Lang and Liberty, 2016) and t-digest (Dunning, 2019) bound the error in rank instead, which is coarser in the tail where latency monitoring looks.
 
@@ -420,7 +420,7 @@ print(f"buckets used for 400,000 values: {len(merged.counts)}; mean of per-host 
 
 ## Implementation laboratory
 
-The laboratory implements the token bucket and the sliding-window counter, near-duplicate detection with SimHash and MinHash banding, streaming top-$K$ with a Count-Min sketch, and a geohash encoder.
+The laboratory implements the token bucket and the sliding-window counter, near-duplicate detection with SimHash and MinHash banding, streaming top-$`K`$ with a Count-Min sketch, and a geohash encoder.
 
 ```python
 import numpy as np, hashlib, heapq, re
@@ -537,7 +537,7 @@ print("Genoa", geohash(44.4056, 8.9463), "| nearby", geohash(44.4070, 8.9440), "
 assert geohash(57.64911, 10.40744, 11) == "u4pruydqqvj"      # standard test vector
 ```
 
-The token bucket admits bursts (up to 29 requests in one second: its capacity of 20 plus refill) and otherwise holds the long-run rate near 10 per second, while the sliding-window counter admits at most 14 in any one-second interval; it exceeds the nominal 10 because its estimate assumes the previous window's requests were spread uniformly, which a burst violates. The choice depends on whether bursts are acceptable and how exact the limit must be. MinHash estimates track the true Jaccard similarities (0.81 against 0.82), the near-duplicate, in which 3% of words changed and therefore about 18% of five-word shingles, has a SimHash Hamming distance of 7 while the unrelated document has 30, close to the 32 expected for independent fingerprints, and the banding probabilities show the S-curve: pairs at similarity 0.9 are almost always candidates and pairs at 0.5 almost never. The streaming top-$K$ recovers the exact heavy hitters, and the geohash encoder reproduces the standard test vector.
+The token bucket admits bursts (up to 29 requests in one second: its capacity of 20 plus refill) and otherwise holds the long-run rate near 10 per second, while the sliding-window counter admits at most 14 in any one-second interval; it exceeds the nominal 10 because its estimate assumes the previous window's requests were spread uniformly, which a burst violates. The choice depends on whether bursts are acceptable and how exact the limit must be. MinHash estimates track the true Jaccard similarities (0.81 against 0.82), the near-duplicate, in which 3% of words changed and therefore about 18% of five-word shingles, has a SimHash Hamming distance of 7 while the unrelated document has 30, close to the 32 expected for independent fingerprints, and the banding probabilities show the S-curve: pairs at similarity 0.9 are almost always candidates and pairs at 0.5 almost never. The streaming top-$`K`$ recovers the exact heavy hitters, and the geohash encoder reproduces the standard test vector.
 
 ## Interview questions with model answers
 

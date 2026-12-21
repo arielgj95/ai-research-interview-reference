@@ -36,9 +36,9 @@ These cases begin with the result the team wants and the resources it has. They 
 
 **The routing decision.** Suppose models $m=1,\dots,M$ with per-request costs $c_m$ and a quality function $q_m(x)$ (the probability that model $m$ answers request $x$ acceptably). Routing with a budget is
 
-$$
+```math
 \max_{r}\ \mathbb{E}_x\big[q_{r(x)}(x)\big]\quad\text{subject to}\quad\mathbb{E}_x\big[c_{r(x)}\big]\le C,
-$$
+```
 
 and its Lagrangian relaxation gives the rule: route $x$ to $\arg\max_m\ \hat q_m(x)-\lambda c_m$, with $\lambda$ set so that the budget is met. For two models (small and large) this reduces to a threshold on the predicted **quality gain** $\hat q_L(x)-\hat q_S(x)$: send to the large model only when the gain exceeds $\lambda(c_L-c_S)$. The router is a small, fast classifier (a fine-tuned small language model or an embedding plus a classifier) trained to predict the gain, with labels from offline comparisons: run both models on a sample of requests and grade both outputs (with a model grader validated against human judgements, Chapter 95). The laboratory builds the cost–quality frontier of such a router.
 
@@ -78,19 +78,19 @@ and its Lagrangian relaxation gives the rule: route $x$ to $\arg\max_m\ \hat q_m
 
 **Activation volume.** The naive plan, store all activations, fails immediately. One residual-stream vector per token per layer, for a sequence of $S=8{,}192$ tokens, hidden dimension $d=16{,}384$, $L=96$ layers, in bfloat16 (2 bytes), is
 
-$$
+```math
 S\cdot d\cdot L\cdot 2=8{,}192\times16{,}384\times96\times2\approx2.6\times10^{10}\ \text{bytes}\approx25.8\ \text{GB}
-$$
+```
 
 per sequence, and a million sequences would be 25.8 petabytes for this single tensor family; attention and MLP internals multiply it. The design must therefore **capture selectively**: every experiment declares a capture specification (layers, components, token selector, example selector, precision, and any aggregation), and the platform charges storage against a budget.
 
-**Capture strategies.** Most questions need much less than everything: statistics (means, covariances, frequencies of feature activation) can be accumulated online, storing $O(d)$ or $O(d^2)$ numbers instead of $O(Nd)$; a **reservoir sample** of token positions gives a bounded, uniform sample of activations for feature learning; **stratified sampling** over task types, languages and behaviours of interest ensures that rare but important behaviours (refusals, tool use, deception-related evaluations) are represented; staged layer sweeps (every eighth layer first, then a narrow region) reduce cost; and reduction on the accelerator (projection, top-$k$ sparsification) before copying to host memory avoids saturating the host link. A small, exact, full-precision reference corpus is kept alongside large compressed corpora, so that the effect of compression on conclusions can be measured.
+**Capture strategies.** Most questions need much less than everything: statistics (means, covariances, frequencies of feature activation) can be accumulated online, storing $O(d)$ or $O(d^2)$ numbers instead of $O(Nd)$; a **reservoir sample** of token positions gives a bounded, uniform sample of activations for feature learning; **stratified sampling** over task types, languages and behaviours of interest ensures that rare but important behaviours (refusals, tool use, deception-related evaluations) are represented; staged layer sweeps (every eighth layer first, then a narrow region) reduce cost; and reduction on the accelerator (projection, top-$`k`$ sparsification) before copying to host memory avoids saturating the host link. A small, exact, full-precision reference corpus is kept alongside large compressed corpora, so that the effect of compression on conclusions can be measured.
 
 **Runtime.** Interpretability hooks must not slow the production serving stack, so a **research runtime** loads the same checkpoints with an instrumentation interface: semantic hook points (residual stream before and after each block, attention output, MLP output, router logits for mixture-of-experts layers) implemented by per-architecture adapters, so that experiments do not break when internal tensor names change. Instrumentation is compiled into the graph as explicit tap operators that are no-ops when disabled, because Python hooks break graph capture and kernel fusion (Chapter 47). Captured tensors flow asynchronously: device buffer, pinned host memory, local disk, background upload in large sequential shards, with bounded buffers and priority classes (critical causal experiments first, bulk corpus collection dropped under backpressure) so that capture can never exhaust memory.
 
 **Sparse dictionary learning as a training workload.** A sparse autoencoder with dictionary size $8d$ for $d=16{,}384$ has an encoder of $16{,}384\times131{,}072\approx2.1$ billion parameters and a similar decoder, so it is itself a multi-billion-parameter training job, trained on billions of activation vectors (at $10^{10}$ vectors of $d$ bfloat16 values, the input is about 330 terabytes). It needs the data infrastructure of a pretraining run (Chapter 90): sharded, shuffled activation datasets on fast storage, distributed training, checkpointing.
 
-**Feature registry.** Each learned feature gets a stable identifier, linked to the dictionary version, layer and component, its decoder vector, activation frequency, top-activating examples (maintained by a distributed streaming top-$k$ computation, sharded by feature; one million features times 100 examples is $10^8$ entries), automatically generated and human-written descriptions with the evidence for them, and links to probes and interventions that use it. Labels are interpretations, not facts, so the registry stores evidence and confidence, and supports search by text, by decoder-vector similarity and by co-activation.
+**Feature registry.** Each learned feature gets a stable identifier, linked to the dictionary version, layer and component, its decoder vector, activation frequency, top-activating examples (maintained by a distributed streaming top-$`k`$ computation, sharded by feature; one million features times 100 examples is $10^8$ entries), automatically generated and human-written descriptions with the evidence for them, and links to probes and interventions that use it. Labels are interpretations, not facts, so the registry stores evidence and confidence, and supports search by text, by decoder-vector similarity and by co-activation.
 
 **Causal experiments.** An intervention API (ablate a feature, add a steering vector $h'=h+\alpha v$, patch activations from a source example into a target example at chosen layers and positions) runs batched forward passes and measures behavioural effects with the evaluation harness (Chapter 95). Patching experiments are combinatorial (layers times positions times components), so the platform supports cheap screening (attribution approximations based on gradients) followed by exact patching of the most promising locations.
 
@@ -168,7 +168,7 @@ Suppose a team is comparing cooling fins. An inexpensive simulator screens 1,000
 
 Use 50 runs on a uniform sample of provisional passes and 50 on a separate uniform sample of rejected shapes. The expensive simulator verifies 40 of the 50 provisional passes. It also finds 5 valid shapes among the 50 rejected. Treat the expensive result as the reference for this exercise. Estimate $150(40/50)=120$ valid shapes in the pass group and $850(5/50)=85$ valid shapes in the reject group. The raw sample count of 5 missed designs is less useful than its rate and the number of rejected designs it represents.
 
-The estimated fraction of valid designs the cheap simulator missed is $85/(120+85)\approx41\%$. This is a ratio of two estimated population counts, so it has sampling uncertainty. Report the two stratum denominators. If the sim team later concentrates training or tuning on the failures it found, reserve new independent cases for verification. A separate run chosen to maximize discovery can use targeted queries, but those queries do not estimate the population error unless the sampling design is accounted for.
+The estimated fraction of valid designs the cheap simulator missed is $`85/(120+85)\approx41\%`$. This is a ratio of two estimated population counts, so it has sampling uncertainty. Report the two stratum denominators. If the sim team later concentrates training or tuning on the failures it found, reserve new independent cases for verification. A separate run chosen to maximize discovery can use targeted queries, but those queries do not estimate the population error unless the sampling design is accounted for.
 
 ```python
 from fractions import Fraction
@@ -226,7 +226,7 @@ The grader's raw pass rate was 0.440 against a true 0.400, and the corrected est
 
 ## Implementation laboratory
 
-The laboratory builds the cost–quality frontier of a two-model router (Design 2), and implements the streaming top-$k$ computation for a feature registry (Design 4), verifying the activation-volume arithmetic.
+The laboratory builds the cost–quality frontier of a two-model router (Design 2), and implements the streaming top-$`k`$ computation for a feature registry (Design 4), verifying the activation-volume arithmetic.
 
 ```python
 import heapq
@@ -291,7 +291,7 @@ for f in [0, 17, 63]:
 print("streaming top-k matches the exact top-k for every checked feature")
 ```
 
-In the recorded run, the small model alone achieves a mean quality of about 0.50 and the large model about 0.72 at ten times the cost. Routing 30% of traffic (mean cost 3.7) with the imperfect learned router raised quality to 0.607, recovering 48% of the large model's advantage at 37% of its cost; random routing of the same fraction reached 0.566 (30% of the advantage), and the oracle router that knows the true gains reached 0.613. The learned router is thus close to the best that any router could do at this budget; in this synthetic setting the remaining gap to the large model comes from requests whose gain is moderate but spread over many requests, so recovering it requires sending much more traffic to the large model (at 50% of traffic the router reaches 0.665). The arithmetic confirms 25.8 GB of residual-stream activations per 8,192-token sequence for the stated model shape, 25.8 PB per million sequences, and 2.15 billion encoder parameters for a sparse autoencoder with eight-fold expansion; the streaming top-$k$ heaps reproduce the exact top-$k$ while keeping only $k$ entries per feature.
+In the recorded run, the small model alone achieves a mean quality of about 0.50 and the large model about 0.72 at ten times the cost. Routing 30% of traffic (mean cost 3.7) with the imperfect learned router raised quality to 0.607, recovering 48% of the large model's advantage at 37% of its cost; random routing of the same fraction reached 0.566 (30% of the advantage), and the oracle router that knows the true gains reached 0.613. The learned router is thus close to the best that any router could do at this budget; in this synthetic setting the remaining gap to the large model comes from requests whose gain is moderate but spread over many requests, so recovering it requires sending much more traffic to the large model (at 50% of traffic the router reaches 0.665). The arithmetic confirms 25.8 GB of residual-stream activations per 8,192-token sequence for the stated model shape, 25.8 PB per million sequences, and 2.15 billion encoder parameters for a sparse autoencoder with eight-fold expansion; the streaming top-$`k`$ heaps reproduce the exact top-$`k`$ while keeping only $k$ entries per feature.
 
 ## Interview questions with model answers
 
@@ -325,7 +325,7 @@ In the recorded run, the small model alone achieves a mean quality of about 0.50
 
 **Exercise 101.2.** In the routing rule "send to the large model if $\hat q_L-\hat q_S>\lambda(c_L-c_S)$", how would you set $\lambda$ to meet a budget of an average cost of 3 per request with $c_S=1$, $c_L=10$?
 
-*Solution.* Suppose each request runs exactly one model. Let $f$ be the fraction assigned to the large model. With costs 1 and 10, mean cost is $(1-f)\cdot1+f\cdot10=1+9f$. A budget of 3 therefore gives $f\le2/9\approx22.2\%$. If every request runs the small model first and escalation runs the large model in addition, mean cost is $1+10f$, so $f\le0.20$. If the gain estimate is comparable across requests and the extra cost is constant, assign the available large-model capacity to the largest predicted positive gains. In the first design a threshold near the 78th percentile uses the budget when enough gains are positive and scores are distinct. With ties, define how remaining capacity is shared. In a Lagrangian that subtracts a multiplier times extra cost, the gain threshold equals nine times the multiplier for exclusive routing, or ten times for sequential escalation.
+*Solution.* Suppose each request runs exactly one model. Let $f$ be the fraction assigned to the large model. With costs 1 and 10, mean cost is $(1-f)\cdot1+f\cdot10=1+9f$. A budget of 3 therefore gives $`f\le2/9\approx22.2\%`$. If every request runs the small model first and escalation runs the large model in addition, mean cost is $1+10f$, so $f\le0.20$. If the gain estimate is comparable across requests and the extra cost is constant, assign the available large-model capacity to the largest predicted positive gains. In the first design a threshold near the 78th percentile uses the budget when enough gains are positive and scores are distinct. With ties, define how remaining capacity is shared. In a Lagrangian that subtracts a multiplier times extra cost, the gain threshold equals nine times the multiplier for exclusive routing, or ten times for sequential escalation.
 
 **Exercise 101.3.** A sparse autoencoder with $d=4{,}096$ and expansion 16 is trained on $2\times10^9$ activation vectors stored in bfloat16. Compute the parameter count (encoder and decoder) and the dataset size.
 

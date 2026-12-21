@@ -6,38 +6,40 @@ For a model with several weights, write $\theta$ for their column vector. Let $\
 
 ## The local quadratic model
 
-Near a point $\theta$, a twice-differentiable loss satisfies
+Let $\delta$ be a small change to the weights $\theta$. Start with the one-variable function $h(t)=L(\theta+t\delta)$, which measures loss as you travel in the direction $\delta$. Its first derivative at zero is $g^\top\delta$. Differentiate once more, holding $\delta$ fixed, to get $h''(0)=\delta^\top H\delta$. The second-order Taylor approximation of $h(1)$ gives
 
-$$
-L(\theta+\delta)\approx L(\theta)+g^\top\delta+\tfrac12\delta^\top H\delta.
-$$
+```math
+L(\theta+\delta)\approx L(\theta)+g^\top\delta+\tfrac12\delta^\top H\delta .
+```
 
-At a stationary point $g=0$, and the eigenvalues of $H$ decide its type: all positive gives a strict local minimum, all negative a maximum, mixed signs a saddle, and a semidefinite Hessian with a zero eigenvalue requires further analysis in its flat directions. In high dimensions, saddle points are far more common than bad local minima, because a minimum requires all of millions of curvature directions to be nonnegative. Gradient descent rarely gets stuck at a saddle in practice, because a saddle is unstable along its negative-curvature directions and gradient noise or random initialization pushes the iterate off it; the time spent near a saddle can still be long when the negative curvature is small. Dauphin et al. (2014) gave empirical evidence that the troublesome critical points of neural-network losses are mostly saddles, and Lee et al. (2016) showed that gradient descent from a random initialization almost surely avoids strict saddles.
+At a **stationary point**, $g=0$. Take a unit eigenvector $v$ of the symmetric Hessian, so $Hv=\lambda v$. Along $\delta=t v$, the leading change is $\tfrac12 t^2 v^\top Hv=\tfrac12 t^2\lambda$. A positive $\lambda$ makes the loss rise in that direction, and a negative $\lambda$ makes it fall. If every eigenvalue is positive, the loss has a strict local minimum. If all are negative, it has a strict local maximum. If there are both signs, the point is a saddle because we can find both a rising and a falling direction nearby. A zero eigenvalue requires looking beyond the quadratic term in that direction. For instance, both $x^4$ and $-x^4$ have zero first and second derivatives at zero, yet one has a local minimum and the other a local maximum. These conclusions assume a twice continuously differentiable loss near the point. In large networks, small negative curvature also helps explain why an optimizer can move away from a saddle slowly even when that saddle is locally unstable.
 
 ### Gradient descent on a quadratic
 
 Take $L(\theta)=\frac12(\theta-\theta^\ast)^\top H(\theta-\theta^\ast)$ with $H\succ0$. The update $\theta_{t+1}=\theta_t-\eta H(\theta_t-\theta^\ast)$ gives the error recursion $e_{t+1}=(I-\eta H)e_t$. In the eigenbasis of $H$, each coordinate evolves independently:
 
-$$
+```math
 e_{t+1,i}=(1-\eta\lambda_i)\thinspace e_{t,i},\qquad e_{t,i}=(1-\eta\lambda_i)^te_{0,i}.
-$$
+```
 
-Three regimes follow. If $0<\eta\lambda_i<1$, the coordinate decays monotonically. If $1<\eta\lambda_i<2$, it decays while flipping sign each step, the familiar oscillation across a valley. If $\eta\lambda_i>2$, $|1-\eta\lambda_i|>1$ and it diverges. Contraction in every direction therefore requires
+Three regimes follow. If $0< \eta\lambda_i<1$, the coordinate decays monotonically. If $1< \eta\lambda_i<2$, it decays while flipping sign each step, the familiar oscillation across a valley. If $\eta\lambda_i>2$, $|1-\eta\lambda_i|>1$ and it diverges. Contraction in every direction therefore requires
 
-$$
-0<\eta<\frac{2}{\lambda_{\max}}.
-$$
+```math
+0< \eta< \frac{2}{\lambda_{\max}}.
+```
 
 A single sharp direction limits the step size for all directions.
 
 ### Conditioning determines the speed
 
 Let $m=\lambda_{\min}>0$ and $M=\lambda_{\max}$ be the smallest and largest eigenvalues of $H$. For a fixed $\eta$, the worst per-step contraction factor over unit starting errors is
-$\rho(\eta)=\max\{|1-\eta m|,|1-\eta M|\}$. The endpoints suffice because the absolute value of a linear function on $[m,M]$ reaches its maximum at an endpoint, and both endpoints are actual eigenvalues. For $0<\eta\le1/M$, both quantities inside the absolute values are nonnegative and their maximum is $1-\eta m$, which decreases with $\eta$. For $\eta\ge1/m$, both are nonpositive and their maximum magnitude is $\eta M-1$, which increases. In between, the maximum is the larger of the decreasing $1-\eta m$ and increasing $\eta M-1$. It is smallest where they meet. This gives
-$$
+$\rho(\eta)=\max\lbrace|1-\eta m|,|1-\eta M|\rbrace$. The endpoints suffice because the absolute value of a linear function on $[m,M]$ reaches its maximum at an endpoint, and both endpoints are actual eigenvalues. For $0< \eta\le1/M$, both quantities inside the absolute values are nonnegative and their maximum is $1-\eta m$, which decreases with $\eta$. For $\eta\ge1/m$, both are nonpositive and their maximum magnitude is $\eta M-1$, which increases. In between, the maximum is the larger of the decreasing $1-\eta m$ and increasing $\eta M-1$. It is smallest where they meet. This gives
+
+```math
 \eta^\ast=\frac{2}{M+m},\qquad
 \rho(\eta^\ast)=\frac{M-m}{M+m}=\frac{\kappa-1}{\kappa+1},\qquad \kappa=\frac Mm.
-$$
+```
+
 If $M=m$, the two bounds coincide and the resulting step reaches the minimizer in one update.
 
 For $M>m$, the error norm after $t$ steps is at most $\rho^t$ times its starting value, by applying the contraction at each step. For a reduction by a factor $\epsilon\in(0,1)$, solve $\rho^t\le\epsilon$ to get $t\ge\log(1/\epsilon)/\log(1/\rho)$. For $L(x,y)=x^2+100y^2$, the eigenvalues are 2 and 200, so $\rho=99/101$ and reducing the worst-case error by a factor of ten takes 116 steps when rounded up. This is the cost of using one step size for directions with very different curvature.
@@ -55,14 +57,18 @@ $\lVert\nabla L(y)-\nabla L(x)\rVert_2\le\beta\lVert y-x\rVert_2$.
 If the function is twice continuously differentiable on the whole space, this means the Hessian has operator norm at most $\beta$, or every Hessian eigenvalue lies between $-\beta$ and $\beta$. One direction follows by applying the gradient bound to an arbitrarily short step along a unit vector. The reverse follows by integrating the Hessian times the displacement along the line segment. The upper eigenvalue bound by itself is sufficient for a quadratic upper bound on the loss, but without convexity it does not bound how sharply the gradient can change in negative-curvature directions.
 
 Here is the upper bound directly from the gradient condition. Write $d=y-x$ and follow the segment $x+td$ for $0\le t\le1$. The derivative of the loss along this segment is $\nabla L(x+td)^\top d$. Integrate it and subtract the first-order prediction $\nabla L(x)^\top d$:
-$$
+
+```math
 L(y)-L(x)-\nabla L(x)^\top d
 =\int_0^1\bigl(\nabla L(x+td)-\nabla L(x)\bigr)^\top d\,dt.
-$$
+```
+
 The dot product is at most the product of the lengths. The length of the gradient difference is at most $\beta t\lVert d\rVert_2$. Integrating that bound times $\lVert d\rVert_2$ gives $\tfrac12\beta\lVert d\rVert_2^2$. Therefore
-$$
+
+```math
 L(y)\le L(x)+\nabla L(x)^\top(y-x)+\frac\beta2\lVert y-x\rVert_2^2.
-$$
+```
+
 This inequality is called the descent lemma.
 
 A function is **convex** when its value at any fraction $t$ of the way along a segment is at most the same weighted average of the endpoint values, for $0\le t\le1$. For a differentiable convex function, the graph stays above the tangent approximation at every point: $L(y)\ge L(x)+\nabla L(x)^\top(y-x)$. This follows by applying the segment inequality to $x+t(y-x)$, dividing by $t>0$, then letting $t$ decrease to zero. Conversely, if the tangent bound holds everywhere, apply it at the interior point to both endpoints and average with the two weights. The two linear terms cancel, giving the segment inequality. At a stationary point the tangent has zero slope, so the bound shows the point is a global minimizer.
@@ -71,15 +77,15 @@ A twice continuously differentiable function on the whole space is convex precis
 
 **One step of gradient descent decreases the loss.** Apply the descent lemma with $y=x-\eta\nabla L(x)$:
 
-$$
+```math
 L(x-\eta\nabla L)\le L(x)-\eta\Vert\nabla L\Vert^2+\frac{\beta\eta^2}{2}\Vert\nabla L\Vert^2=L(x)-\eta\Big(1-\frac{\beta\eta}{2}\Big)\Vert\nabla L\Vert^2.
-$$
+```
 
 With $\eta=1/\beta$ the decrease is at least $\frac{1}{2\beta}\Vert\nabla L\Vert^2$. Summing over $T$ steps for a function bounded below by $L^\ast$ gives
 
-$$
-\min_{t<T}\Vert\nabla L(x_t)\Vert^2\le\frac{2\beta\thinspace (L(x_0)-L^\ast)}{T},
-$$
+```math
+\min_{t< T}\Vert\nabla L(x_t)\Vert^2\le\frac{2\beta\thinspace (L(x_0)-L^\ast)}{T},
+```
 
 so the gradient norm reaches $\epsilon$ within $O(1/\epsilon^2)$ iterations. This holds without convexity. It is the basic guarantee for nonconvex smooth optimization, a guarantee of approximate stationarity, not of a minimum.
 
@@ -97,34 +103,34 @@ Classical optimization chooses step sizes adaptively. Backtracking line search s
 
 Full-batch gradient descent computes $\nabla L=\frac1N\sum_i\nabla\ell_i$ at each step, which is too expensive for large $N$. Stochastic gradient descent uses a minibatch $B_t$ of size $B$:
 
-$$
+```math
 g_t=\frac1B\sum_{i\in B_t}\nabla\ell_i(\theta_t),\qquad\theta_{t+1}=\theta_t-\eta g_t.
-$$
+```
 
 Fix the parameter value $\theta$ for the calculation. Write $a_i=\nabla\ell_i(\theta)$ for the gradient of example $i$, and $\bar a=N^{-1}\sum_i a_i$ for the full gradient. Define the population covariance using normalization by $N$,
 
-$$
+```math
 \Sigma=\frac1N\sum_{i=1}^N(a_i-\bar a)(a_i-\bar a)^\top.
-$$
+```
 
 If the minibatch draws are independent and uniform with replacement, each gradient has mean $\bar a$ and covariance $\Sigma$. In the mean of $B$ draws, covariances between different draws vanish, so the covariance of the batch mean is $B\Sigma/B^2=\Sigma/B$.
 
 For a uniform batch without replacement, individual draw positions are still marginally uniform. The batch mean is therefore still unbiased at this fixed $\theta$. The draws are dependent now. Put $z_i=a_i-\bar a$, so $\sum_i z_i=0$. For two distinct positions, their ordered example indices $(I,J)$ are uniform over $N(N-1)$ ordered pairs with $I\ne J$. Hence, for $N>1$,
 
-$$
+```math
 \mathbb E[z_Iz_J^\top]
 =\frac{\sum_{i\ne j}z_iz_j^\top}{N(N-1)}
 =\frac{-\sum_i z_i z_i^\top}{N(N-1)}
 =-\frac{\Sigma}{N-1}.
-$$
+```
 
 The middle step subtracts the diagonal terms from $(\sum_i z_i)(\sum_j z_j)^\top=0$. In the covariance of the batch mean, there are $B$ individual covariances and $B(B-1)$ ordered cross-covariances. This gives
 
-$$
-\operatorname{Cov}(g)=\frac1{B^2}
+```math
+\mathop{\mathrm{Cov}}\nolimits (g)=\frac1{B^2}
 \left(B\Sigma-B(B-1)\frac{\Sigma}{N-1}\right)
 =\frac{\Sigma}{B}\frac{N-B}{N-1}.
-$$
+```
 
 With $B=1$ the result is $\Sigma$. With $B=N$ the gradient is exactly the full gradient, so the covariance is zero. If $N=1$ the full gradient is deterministic and the separate formula is unnecessary. The fixed-parameter calculation describes a fresh uniform batch. When an epoch uses one random permutation, conditional on the earlier batches, the next batch represents the remaining examples. Since the parameters also depend on those earlier batches, the fixed-parameter proof does not establish conditional unbiasedness of every reshuffled update.
 
@@ -132,15 +138,21 @@ If $\xi_t=g_t-\nabla L(\theta_t)$, the actual update is $\theta_{t+1}=\theta_t-\
 
 ### Convergence with noise
 
-With a constant step size, SGD on a strongly convex problem converges linearly only to a neighbourhood of the optimum whose radius scales with $\eta\sigma^2/B$; it then fluctuates there. Under persistent, nonvanishing gradient noise, convergence to the exact minimizer requires a decreasing step size, a growing batch, iterate averaging, or variance reduction. The Robbins-Monro conditions $\sum_t\eta_t=\infty$ (steps large enough to reach the optimum from anywhere) and $\sum_t\eta_t^2<\infty$ (noise eventually averaged out), together with suitable unbiasedness, bounded-variance, and regularity assumptions, give convergence; $\eta_t\propto1/t$ satisfies them, and the rate is $O(1/T)$ for strongly convex problems, compared with linear for full-batch gradient descent. In the interpolation regime, where a single parameter vector fits every training example exactly, the gradient noise vanishes at the optimum, and SGD with a constant step converges linearly. Variance-reduced methods (SVRG, SAGA) recover linear rates for finite sums by correcting each stochastic gradient with a stored full-gradient snapshot; they are rarely used for deep networks, where generalization rather than optimization error usually limits performance.
+A constant step size can leave a noisy iterate fluctuating around the optimum. The scale of the fluctuation depends on what you measure. For example, take $L(w)=\lambda(w-w_\ast)^2/2$ with $\lambda>0$. Suppose each batch reports gradient $\lambda(w_t-w_\ast)+\xi_t$, with independent mean-zero noise $\xi_t$ of variance $\sigma^2/B$. The error $e_t=w_t-w_\ast$ then follows $e_{t+1}=(1-\eta\lambda)e_t-\eta\xi_t$. Squaring and taking expectations removes the cross term because the new noise is independent of the current error:
+
+```math
+\mathbb E[e_{t+1}^2]=(1-\eta\lambda)^2\mathbb E[e_t^2]+\eta^2\sigma^2/B.
+```
+
+If $0< \eta\lambda<2$, the coefficient of $\mathbb E[e_t^2]$ lies below one. Set the two expectations equal at the limiting value and solve. The limiting **mean squared** error is $\eta\sigma^2/[B\lambda(2-\eta\lambda)]$. For a small step, the root-mean-square error is therefore proportional to $\sqrt{\eta/B}$ at fixed curvature and noise variance. This calculation describes the long-run fluctuation of this quadratic example, and does not bound every individual iterate. Under persistent, nonvanishing gradient noise, convergence to the exact minimizer requires a decreasing step size, a growing batch, iterate averaging, or variance reduction. The Robbins-Monro conditions $\sum_t\eta_t=\infty$ (steps large enough to reach the optimum from anywhere) and $\sum_t\eta_t^2< \infty$ (noise eventually averaged out), together with suitable unbiasedness, bounded-variance, and regularity assumptions, give convergence; $\eta_t\propto1/t$ satisfies them, and the rate is $O(1/T)$ for strongly convex problems, compared with linear for full-batch gradient descent. In the interpolation regime, where a single parameter vector fits every training example exactly, the gradient noise vanishes at the optimum, and SGD with a constant step converges linearly. Variance-reduced methods (SVRG, SAGA) recover linear rates for finite sums by correcting each stochastic gradient with a stored full-gradient snapshot; they are rarely used for deep networks, where generalization rather than optimization error usually limits performance.
 
 ### Batch size, critical batch size, and scaling rules
 
 Small batches give noisy gradients and many updates per epoch; their noise can help escape sharp regions, and they need little memory. Large batches give accurate gradients, better hardware utilization, and fewer synchronizations, but fewer updates per epoch and diminishing returns. If doubling the batch halves the gradient variance, it helps only while noise dominates the update; once the update is limited by curvature, a more accurate gradient does not allow a larger step. The critical batch size is roughly where this transition occurs. McCandlish et al. (2018) estimate it with the gradient noise scale
 
-$$
+```math
 B_{\text{noise}}\approx\frac{\mathrm{tr}(\Sigma)}{\Vert\nabla L\Vert^2},
-$$
+```
 
 the ratio of total gradient variance to squared gradient norm. Below it, doubling the batch nearly halves the number of steps; far above it, steps barely decrease and compute is wasted. The noise scale grows during training as the gradient signal shrinks, so larger batches become useful later, which motivates batch-size warmup in large language-model training.
 
@@ -148,7 +160,17 @@ Two heuristics relate the learning rate to the batch size. The linear scaling ru
 
 ### Gradient accumulation
 
-Accumulating gradients over $K$ microbatches of size $b$ approximates a batch of $Kb$. It is equivalent when the loss is a mean over examples, the microbatch losses are scaled correctly (Chapter 2), and nothing in the model depends on batch composition. It differs with batch normalization (statistics are computed per microbatch), with dropout or data augmentation streams that depend on the microbatch structure, and with variable token counts if losses are averaged per microbatch rather than globally. Gradient clipping must be applied to the accumulated gradient, after the last microbatch, not to each microbatch's contribution.
+A **microbatch** is a piece of a larger batch processed separately to save memory. Keep the weights fixed while collecting all the microbatch gradients. For microbatch $k$, let $n_k$ be its number of contributing examples or tokens and let $g_k$ be the gradient of its **mean** loss. Its loss sum has gradient $n_k g_k$. Add these gradients and divide by the total count to recover the full-batch mean gradient:
+
+```math
+g=\frac{\sum_{k=1}^{K} n_k g_k}{\sum_{k=1}^{K}n_k}.
+```
+
+With equal counts this reduces to the average of the $g_k$. If one group contains 2 tokens and another contains 6, their mean gradients get weights $1/4$ and $3/4$, even if the two forward passes look the same size because of padding. Exact equivalence also requires the same per-item computation and draws of randomness. Batch normalization can change the computation when the batch is split, because it recomputes statistics on each group.
+
+**Clip after forming the batch gradient.** Global norm clipping shortens a nonzero vector $g$ to length $c$ when its Euclidean length exceeds the threshold $c$. The multiplier is $\min(1,c/\lVert g\rVert_2)$, with the zero vector unchanged. As a scalar example, two equally weighted microbatches produce $+4$ and $-2$. Their average is $+1$, which already meets the threshold $c=2$. Clipping each microbatch first gives $+2$ and $-2$, for an average of zero. That changes the update.
+
+The same definition settles clipping across parameter shards. A shard is a disjoint group of coordinates of the same gradient vector. If the two shard gradients are $(3)$ and $(4)$, the global squared norm is $3^2+4^2=25$. With $c=2$, both coordinates get the multiplier $2/5$, yielding $(1.2,1.6)$ of length 2. Clipping each shard independently would give $(2,2)$, which changes the direction and has length $2\sqrt2$. Sum squared norms across **disjoint** shards, take one square root, then apply one multiplier. If multiple workers hold the same coordinates, count each coordinate only once.
 
 ### Read a gradient history before changing the optimizer
 
@@ -162,9 +184,9 @@ If only the minibatch losses are noisy, check the same candidate steps against a
 
 Polyak's heavy-ball method keeps a velocity:
 
-$$
+```math
 v_{t}=\beta v_{t-1}+g_t,\qquad\theta_{t+1}=\theta_t-\eta v_t.
-$$
+```
 
 Some libraries use the variant $v_t=\beta v_{t-1}+(1-\beta)g_t$; the two differ by a factor $1/(1-\beta)$ in the effective learning rate, so hyperparameters do not transfer between conventions. PyTorch's `SGD(momentum=0.9)` uses the first form.
 
@@ -172,9 +194,9 @@ Some libraries use the variant $v_t=\beta v_{t-1}+(1-\beta)g_t$; the two differ 
 
 **Nesterov momentum** evaluates the gradient at a look-ahead point:
 
-$$
+```math
 v_t=\beta v_{t-1}+\nabla L(\theta_t-\eta\beta v_{t-1}),\qquad\theta_{t+1}=\theta_t-\eta v_t.
-$$
+```
 
 The look-ahead gradient corrects the velocity before overshooting, which yields the optimal accelerated rate for smooth convex functions. In deep learning the practical difference from heavy ball is usually small.
 
@@ -186,9 +208,9 @@ The look-ahead gradient corrects the velocity before overshooting, which yields 
 
 AdaGrad divides each coordinate's step by the root of its accumulated squared gradients, $\theta_{t+1,i}=\theta_{t,i}-\eta g_{t,i}/(\sqrt{\sum_{s\le t}g_{s,i}^2}+\epsilon)$. Rarely updated coordinates, such as embeddings of rare words, keep large steps, which suits sparse convex problems. The accumulator never forgets, so the step size shrinks monotonically and can stall training of nonconvex models. RMSProp replaces the sum with an exponential moving average,
 
-$$
+```math
 v_t=\beta_2v_{t-1}+(1-\beta_2)g_t^2,\qquad\theta_{t+1}=\theta_t-\eta\frac{g_t}{\sqrt{v_t}+\epsilon},
-$$
+```
 
 with all operations elementwise. A coordinate with consistently large gradients receives a smaller effective step; one with small gradients receives a larger one.
 
@@ -196,13 +218,13 @@ with all operations elementwise. A coordinate with consistently large gradients 
 
 Adam combines a momentum-like first moment with an RMSProp second moment:
 
-$$
+```math
 m_t=\beta_1m_{t-1}+(1-\beta_1)g_t,\qquad v_t=\beta_2v_{t-1}+(1-\beta_2)g_t^2,
-$$
+```
 
-$$
+```math
 \hat m_t=\frac{m_t}{1-\beta_1^t},\qquad\hat v_t=\frac{v_t}{1-\beta_2^t},\qquad\theta_{t+1}=\theta_t-\eta\frac{\hat m_t}{\sqrt{\hat v_t}+\epsilon}.
-$$
+```
 
 Defaults are $\beta_1=0.9$, $\beta_2=0.999$ (often $0.95$ for large Transformers), and $\epsilon=10^{-8}$.
 
@@ -222,19 +244,19 @@ Defaults are $\beta_1=0.9$, $\beta_2=0.999$ (often $0.95$ for large Transformers
 
 Adding $\frac\lambda2\Vert\theta\Vert^2$ to the loss adds $\lambda\theta$ to the gradient. With plain SGD,
 
-$$
+```math
 \theta_{t+1}=\theta_t-\eta(\nabla L+\lambda\theta_t)=(1-\eta\lambda)\theta_t-\eta\nabla L,
-$$
+```
 
 so the L2 penalty is exactly multiplicative weight decay. With Adam, the penalty gradient $\lambda\theta$ passes through the adaptive normalization: it is added to $g_t$, enters both $m_t$ and $v_t$, and is divided by $\sqrt{\hat v_t}$. The shrinkage applied to each coordinate then depends on its gradient history, rather than being the uniform proportional decay the regularizer was meant to provide. AdamW (Loshchilov and Hutter, 2019) decouples the decay from the gradient-based update:
 
-$$
+```math
 \theta_{t+1}=\theta_t-\eta\Big(\frac{\hat m_t}{\sqrt{\hat v_t}+\epsilon}+\lambda\theta_t\Big),
-$$
+```
 
 where $\hat m$ and $\hat v$ are computed from the loss gradient alone. Every weight then decays at the same relative rate $\eta\lambda$ per step. AdamW generalizes better than Adam with L2 in practice and is the default for Transformers, with $\lambda$ around 0.1 for pretraining. In PyTorch's `AdamW` the decay is multiplied by the current learning rate, so it follows the schedule.
 
-**What to decay.** Biases, normalization gains, and often embeddings are usually excluded. Decaying a LayerNorm gain toward zero shrinks the normalized activations and fights the purpose of the layer. For parameters followed by normalization, the loss is invariant to their scale ($L(c\theta)=L(\theta)$ for $c>0$); the gradient is then orthogonal to $\theta$ and inversely proportional to $\Vert\theta\Vert$. Weight decay shrinks $\Vert\theta\Vert$, which increases the effective learning rate $\eta/\Vert\theta\Vert^2$ of such layers: weight decay acts as a learning-rate controller rather than a capacity regularizer for these parameters (van Laarhoven, 2017; Li and Arora, 2020).
+**What to decay.** Biases, normalization gains, and often embeddings are usually excluded. Decaying a LayerNorm gain toward zero shrinks the normalized activations and fights the purpose of the layer. To see one effect of weight decay on normalized weights, suppose ideally that $L(c\theta)=L(\theta)$ for every $c>0$ and every $\theta\ne0$. Differentiate with respect to $c$ and set $c=1$. The right side is constant in $c$, so $\nabla L(\theta)^\top\theta=0$. The gradient points perpendicular to the weight vector. Next hold $c$ fixed and differentiate with respect to $\theta$. The chain rule gives $c\nabla L(c\theta)=\nabla L(\theta)$, so doubling the weight length halves the gradient at the same direction. If $\theta=r u$ with $r=\lVert\theta\rVert_2$ and $u$ unit length, an SGD step changes the direction by approximately $-\eta\nabla L(u)/r^2$ for a small step. One factor of $1/r$ comes from the smaller gradient, and the other divides the displacement by the original weight length. Under this model, decay can change how fast the direction learns even if rescaling the weights leaves the predictions fixed. A numerical constant inside a normalization denominator can break exact invariance, and adaptive optimizers need a separate update calculation (van Laarhoven, 2017; Li and Arora, 2020).
 
 ### Large-scale variants
 
@@ -246,19 +268,19 @@ LARS and LAMB rescale each layer's update by a trust ratio $\Vert\theta_l\Vert/\
 
 Minimizing the quadratic model $g^\top\delta+\frac12\delta^\top H\delta$ by setting its gradient $g+H\delta$ to zero gives the Newton step
 
-$$
+```math
 \delta=-H^{-1}g.
-$$
+```
 
 In one dimension, $x_{t+1}=x_t-f'(x_t)/f''(x_t)$. Newton's method rescales each eigendirection by its curvature, so on a quadratic it converges in one step whatever $\kappa$ is, and near a nondegenerate minimum it converges quadratically (the number of correct digits roughly doubles per step). Its problems for deep learning are cost and nonconvexity. A model with $P=10^9$ parameters has a Hessian with $10^{18}$ entries, impossible to store, let alone invert at $O(P^3)$ cost. Where $H$ has negative eigenvalues, $-H^{-1}g$ moves uphill along those directions, toward saddles and maxima; damped Newton ($H+\lambda I$), trust regions, and saddle-free Newton (using $|H|$) address this.
 
 ### Why Newton convergence is local and quadratic
 
-For one-dimensional minimization, apply Newton's method to the root of $g(x)=f'(x)$. Let $x_*$ satisfy $g(x_*)=0$, suppose $g'(x)=f''(x)\ge m>0$ in the neighborhood of interest, and bound $|g''(x)|=|f'''(x)|\le L$ there. Taylor expansion between $x$ and $x_*$ gives
+For one-dimensional minimization, apply Newton's method to the root of $g(x)=f'(x)$. Let $`x_*`$ satisfy $`g(x_*)=0`$, suppose $g'(x)=f''(x)\ge m>0$ in the neighborhood of interest, and bound $|g''(x)|=|f'''(x)|\le L$ there. Taylor expansion between $x$ and $`x_*`$ gives
 
-$$
+```math
 0=g(x)-g'(x)e+\frac12g''(\xi)e^2,\qquad e=x-x_*.
-$$
+```
 
 Substitution into $x_{\mathrm{next}}=x-g(x)/g'(x)$ yields $|e_{\mathrm{next}}|\le L|e|^2/(2m)$. The constant multiplies the *squared current error*. This explains rapid convergence once iterates stay in a suitable neighborhood; it is not a global guarantee from arbitrary initialization. A singular Hessian, indefinite curvature, a step leaving the neighborhood, noisy gradients or an inaccurate inner solve can invalidate this argument. Damping and trust-region rules address different parts of that problem.
 
@@ -287,10 +309,10 @@ print('Newton local quadratic bound and inverse-error squaring: pass')
 
 **Quasi-Newton methods** build a curvature model from gradient differences. Write $B_t$ for a Hessian approximation and $H_t$ for an inverse-Hessian approximation. Their secant conditions are different: $B_{t+1}s_t=y_t$ and $H_{t+1}y_t=s_t$, where $s_t=\theta_{t+1}-\theta_t$ and $y_t=g_{t+1}-g_t$. BFGS can update either representation. Its inverse update is
 
-$$
+```math
 H_{t+1}=(I-\rho_t s_ty_t^\top)H_t(I-\rho_t y_ts_t^\top)+\rho_t s_ts_t^\top,
 \qquad \rho_t=(y_t^\top s_t)^{-1}.
-$$
+```
 
 Multiplying the expression by $y_t$ verifies $H_{t+1}y_t=s_t$: the right factor of the first term annihilates $y_t$, and the last term becomes $s_t$. With $H_t$ positive definite and $y_t^\top s_t>0$, the update remains positive definite. A suitable Wolfe line search supplies this curvature condition for a descent direction; noisy gradients can violate it, requiring a skipped or damped update. The step direction is $-H_tg_t$, not $-B_tg_t$. L-BFGS applies the inverse model through a two-loop recursion using only the last $m$ pairs $(s,y)$, costing $O(mP)$ memory instead of storing a dense $P\times P$ matrix. It is useful for deterministic, smooth, moderately sized problems such as logistic regression or fitting a small physics-informed network. Minibatch noise corrupts the gradient differences, which is why L-BFGS is rarely used for stochastic deep-network training.
 
@@ -298,9 +320,9 @@ Multiplying the expression by $y_t$ verifies $H_{t+1}y_t=s_t$: the right factor 
 
 For a loss $\ell(f_\theta(x),y)$ composed with a network output $f$, the Hessian splits as
 
-$$
+```math
 \nabla^2_\theta\ell=J^\top\nabla_f^2\ell\thinspace J+\sum_k\frac{\partial\ell}{\partial f_k}\nabla^2_\theta f_k,
-$$
+```
 
 where $J=\partial f/\partial\theta$. The first term, the generalized Gauss-Newton (GGN) matrix, is positive semidefinite whenever the loss is convex in the outputs, and it ignores the network's own curvature. For squared error and cross-entropy with softmax, the GGN equals the Fisher information of the model's predictive distribution. Because it is PSD, it gives well-behaved preconditioners.
 
@@ -310,10 +332,10 @@ The Euclidean gradient depends on how the model is parameterized: rescaling a pa
 
 Let $g$ be the gradient of the loss and $\epsilon>0$ the allowed quadratic KL cost. When $F$ is positive definite and $g\ne0$, minimize the first-order loss change $g^\top\delta$ subject to $\tfrac12\delta^\top F\delta\le\epsilon$. The optimum is on the boundary because a small move along $-g$ improves any interior point. With positive multiplier $\lambda$, stationarity of $g^\top\delta+\lambda(\tfrac12\delta^\top F\delta-\epsilon)$ gives $g+\lambda F\delta=0$. Hence
 
-$$
+```math
 \delta=-\frac{F^{-1}g}{\lambda},\qquad
 \lambda=\sqrt{\frac{g^\top F^{-1}g}{2\epsilon}}.
-$$
+```
 
 The multiplier follows by substituting the step into the active constraint. A singular Fisher needs a separate treatment, for example restricting the calculation to identified directions or using damping.
 
@@ -323,9 +345,9 @@ The result is invariant to smooth reparameterizations, to first order. TRPO and,
 
 For a linear layer $s=Wa$ with input activations $a$ and output gradients $\bar s$, the per-example gradient is $\bar s\thinspace a^\top$. K-FAC (Martens and Grosse, 2015) approximates the layer's Fisher block as a Kronecker product of two small covariance matrices,
 
-$$
+```math
 F_W\approx\mathbb{E}[aa^\top]\otimes\mathbb{E}[\bar s\bar s^\top]=A\otimes G,
-$$
+```
 
 so the preconditioned update is $G^{-1}\nabla_WL\thinspace A^{-1}$, by the Kronecker identities of Chapter 1, requiring inverses of $d_{\text{in}}\times d_{\text{in}}$ and $d_{\text{out}}\times d_{\text{out}}$ matrices instead of a $d_{\text{in}}d_{\text{out}}$-square one. Shampoo (Gupta et al., 2018) maintains $L_t=\sum_sG_sG_s^\top$ and $R_t=\sum_sG_s^\top G_s$ from the gradient matrices $G_s$ and updates with $L_t^{-1/4}G_tR_t^{-1/4}$. These methods reduce the number of steps but cost more per step and need careful numerics for the matrix roots; distributed implementations of Shampoo have won optimizer benchmarks (AlgoPerf, 2024).
 
@@ -337,21 +359,21 @@ Many ML problems carry constraints: SVM margins, probability simplices, norm bal
 
 For $\min_xf(x)$ subject to $g_i(x)\le0$ and $h_j(x)=0$, the Lagrangian is
 
-$$
+```math
 \mathcal{L}(x,\lambda,\nu)=f(x)+\sum_i\lambda_ig_i(x)+\sum_j\nu_jh_j(x),\qquad\lambda_i\ge0.
-$$
+```
 
 The dual function $d(\lambda,\nu)=\min_x\mathcal{L}(x,\lambda,\nu)$ is concave, and $d(\lambda,\nu)\le f(x)$ for every feasible $x$ (weak duality), because on feasible points the penalty terms are nonpositive. For convex problems satisfying a constraint qualification such as Slater's condition (a strictly feasible point exists), strong duality holds: the dual maximum equals the primal minimum. At an optimum of such a problem the Karush-Kuhn-Tucker conditions hold:
 
-$$
+```math
 \nabla f(x^\ast)+\sum_i\lambda_i^\ast\nabla g_i(x^\ast)+\sum_j\nu_j^\ast\nabla h_j(x^\ast)=0,\quad g_i(x^\ast)\le0,\quad h_j(x^\ast)=0,\quad\lambda_i^\ast\ge0,\quad\lambda_i^\ast g_i(x^\ast)=0.
-$$
+```
 
 The last condition, complementary slackness, says that a multiplier is zero unless its constraint is active. In an SVM it identifies the support vectors: only training points on or inside the margin have nonzero multipliers (Chapter 8).
 
 **Example: maximum entropy.** Maximize $-\sum_ip_i\log p_i$ subject to $\sum_ip_i=1$ and $\sum_ip_if_i=c$. Setting the derivative of the Lagrangian with respect to $p_i$ to zero gives $-\log p_i-1+\nu+\mu f_i=0$, so $p_i\propto e^{\mu f_i}$: the maximum-entropy distribution under a moment constraint is a softmax (an exponential family), with the multiplier $\mu$ acting as an inverse temperature.
 
-**Example: entropy-regularized policy improvement.** Maximizing $\mathbb{E}_\pi[r]-\beta D_{\mathrm{KL}}(\pi\Vert\pi_{\text{ref}})$ over distributions $\pi$ gives $\pi^\ast\propto\pi_{\text{ref}}e^{r/\beta}$ by the same computation; this closed form underlies DPO (Chapter 36).
+**Example: entropy-regularized policy improvement.** Maximizing $`\mathbb{E}_\pi[r]-\beta D_{\mathrm{KL}}(\pi\Vert\pi_{\text{ref}})`$ over distributions $\pi$ gives $\pi^\ast\propto\pi_{\text{ref}}e^{r/\beta}$ by the same computation; this closed form underlies DPO (Chapter 36).
 
 ### Projected and proximal gradient methods
 
@@ -359,9 +381,9 @@ For a constraint $x\in C$ with an easy projection $\Pi_C$, projected gradient de
 
 For an objective $f(x)+h(x)$ with $f$ smooth and $h$ convex but nonsmooth, such as the lasso penalty $h=\lambda\Vert x\Vert_1$, the proximal gradient method iterates
 
-$$
+```math
 x\leftarrow\mathrm{prox}_{\eta h}\big(x-\eta\nabla f(x)\big),\qquad\mathrm{prox}_{\eta h}(z)=\arg\min_x\Big(h(x)+\frac{1}{2\eta}\Vert x-z\Vert^2\Big).
-$$
+```
 
 For $h=\lambda\Vert\cdot\Vert_1$, the proximal operator is soft thresholding, $\mathrm{sign}(z_i)\max(|z_i|-\eta\lambda,0)$, which sets small coordinates exactly to zero. This is ISTA, and with Nesterov acceleration FISTA; Chapter 7 derives soft thresholding for the lasso. Coordinate descent, which minimizes over one coordinate at a time exactly, is the method of choice for the lasso and elastic net in practice (glmnet).
 
@@ -393,7 +415,11 @@ The optimal learning rate generally changes with model width. Under standard par
 
 ## Precision and optimization
 
-In bf16, a number has 8 significant bits (7 stored plus an implicit one), so the spacing between representable numbers near a weight $w$ is about $2^{-7}|w|\approx0.0078|w|$. An update smaller than half that spacing, $|\Delta w|<2^{-8}|w|\approx0.004|w|$, rounds away entirely. With a learning rate of $10^{-4}$ and Adam's update magnitude of about $\eta$ per coordinate, every weight larger than about $0.026$ in magnitude would stop changing if updated directly in bf16. Mixed-precision training therefore keeps an fp32 master copy of the weights, applies updates there, and casts to bf16 for the forward and backward passes. Stochastic rounding, which rounds up or down with probabilities proportional to the distances, makes tiny updates correct in expectation and allows pure-bf16 training in some settings. This is a different problem from gradient underflow in fp16, which loss scaling solves (Chapter 2). FP8 training (Chapter 40) applies low precision to matrix multiplications with per-tensor or per-block scaling while keeping accumulations, master weights, and optimizer states in higher precision.
+Bfloat16 stores seven fraction bits and uses an implicit leading one for normal numbers. For positive weights between $2^k$ and $2^{k+1}$, the spacing between successive values is $2^{k-7}$. In the interior of that interval, an update with magnitude less than half that spacing rounds back to the old value when using round-to-nearest. At the endpoints the spacing can differ depending on the direction of the update.
+
+Take a stored weight $w=0.03125=2^{-5}$. The next larger bfloat16 value is one span of $2^{-12}$ away, about $0.000244$. An upward update of $0.0001$ is less than half that span and disappears. Just below this same endpoint the spacing is $2^{-13}$, so a downward update of the same magnitude can move the stored weight. A rule based only on approximate relative precision cannot predict both outcomes.
+
+Keeping a higher-precision copy of the weights allows small changes to accumulate there. A low-precision forward pass can then use a rounded copy that changes when the accumulated difference becomes large enough. This is separate from loss scaling, which moves the intermediate gradients away from widths where they would round to zero. Stochastic rounding offers another approach. For an exact result $x$ between two representable values $a\le x\le b$, choose $b$ with probability $(x-a)/(b-a)$ and choose $a$ otherwise. The expected rounded result is $a+(b-a)(x-a)/(b-a)=x$. Individual updates remain noisy even though their mean is preserved.
 
 ## Diagnosing unstable training
 
@@ -419,15 +445,15 @@ Interviews at labs that train large models increasingly ask about optimizers oth
 
 When only function values are available, a two-point estimator samples a direction $u\sim\mathcal N(0,I_d)$ and sets
 
-$$
+```math
 \hat g=\frac{f(x+\mu u)-f(x-\mu u)}{2\mu}\thinspace u.
-$$
+```
 
 For small $\mu$ its expectation is the gradient of the Gaussian-smoothed function $f_\mu(x)=\mathbb E[f(x+\mu u)]$, which approaches $\nabla f$. Its variance is the problem. For a linear function $f(x)=a^\top x$, the estimator is $(a^\top u)u$, whose mean is $a$ and whose second moment is
 
-$$
+```math
 \mathbb E\Vert\hat g\Vert^2=\mathbb E\big[(a^\top u)^2\Vert u\Vert^2\big]=(d+2)\Vert a\Vert^2.
-$$
+```
 
 The estimate is about $d$ times noisier than the true gradient, so zeroth-order methods need roughly $d$ times more iterations than gradient descent to reach the same accuracy (Nesterov and Spokoiny, 2017). For a model with a million parameters this is prohibitive, which is why backpropagation dominates. Zeroth-order methods remain the right tool when $d$ is small, when the objective is non-differentiable or noisy (a simulator, a hardware measurement, a game score), or when memory forbids storing activations. Averaging over many directions, using antithetic pairs as above, and restricting the search to a low-dimensional subspace all reduce variance.
 
@@ -437,9 +463,9 @@ Evolution strategies (Salimans et al., 2017) are the same Gaussian-smoothing est
 
 Lion (Chen et al., 2023) keeps one momentum buffer and updates
 
-$$
+```math
 \theta\leftarrow\theta-\eta\Big(\mathrm{sign}\big(\beta_1m+(1-\beta_1)g\big)+\lambda\theta\Big),\qquad m\leftarrow\beta_2m+(1-\beta_2)g.
-$$
+```
 
 Every coordinate moves by exactly $\pm\eta$ before weight decay, so the update has the largest possible norm for its $\ell_\infty$ size: sign descent is steepest descent with respect to the $\ell_\infty$ norm. Two practical consequences follow. Because the per-coordinate step does not shrink when gradients are small, Lion needs a learning rate several times smaller than AdamW and a correspondingly larger weight decay to keep the effective regularization similar. And it stores one state per parameter instead of Adam's two, which reduces the per-parameter training state from about 16 to 12 bytes with BF16 weights and gradients and FP32 master weights and moments. Sign-based updates also compress well for communication, since one bit per coordinate conveys the direction. Its gains over well-tuned AdamW are reported mainly at large batch sizes and depend on tuning; it is not uniformly better.
 
@@ -447,9 +473,9 @@ Every coordinate moves by exactly $\pm\eta$ before weight decay, so the update h
 
 For a weight matrix of shape $n\times m$, Adam stores an $n\times m$ matrix of second-moment estimates. Adafactor (Shazeer and Stern, 2018) stores only row sums $R\in\mathbb R^n$ and column sums $C\in\mathbb R^m$ of the squared-gradient average and reconstructs
 
-$$
+```math
 \hat V=\frac{RC^\top}{\mathbf 1^\top R},
-$$
+```
 
 which uses $n+m$ numbers instead of $nm$. The reconstruction is exact when the second-moment matrix has rank one, and it is the minimizer of a generalized KL divergence to $V$ among rank-one nonnegative matrices. For a $4096\times16384$ projection, the second-moment storage falls from 67 million to about 20 thousand numbers. Adafactor also removes or reduces first-moment momentum and uses update clipping and relative step sizes for stability; without momentum, its behaviour differs from Adam beyond the factorization. It was used to train T5 and PaLM, where optimizer memory was a binding constraint.
 
@@ -467,9 +493,9 @@ For a convex feasible set $K$, projected gradient descent takes a gradient step 
 
 Learning-rate decay improves the final iterate, but a decay schedule needs the training horizon $T$ in advance, and a run stopped early with a schedule planned for a later stop is worse than it needs to be. Iterate averaging achieves the same variance reduction without a schedule, but plain Polyak averaging is slow in practice. Schedule-free methods (Defazio et al., 2024) interpolate between the two. With a base sequence $z_t$, an average $x_t$ and a momentum-like parameter $\beta$,
 
-$$
+```math
 y_t=(1-\beta)z_t+\beta x_t,\qquad z_{t+1}=z_t-\gamma\nabla f(y_t;\xi_t),\qquad x_{t+1}=(1-c_{t+1})x_t+c_{t+1}z_{t+1},\quad c_{t+1}=\frac{1}{t+1}.
-$$
+```
 
 Gradients are evaluated at $y_t$, between the fast sequence and its average; $x_t$, the uniform average of the $z$ sequence, is the point reported and evaluated. $\beta=0$ gives Polyak averaging of SGD, and $\beta=1$ gives primal averaging, in which gradients are taken at the average itself. For convex Lipschitz problems the authors prove worst-case optimal convergence rates for the average at every $t$, with no horizon. With $\beta=0.9$ and Adam-style preconditioning, Schedule-Free AdamW was the core of the winning entry in the self-tuning track of the 2024 AlgoPerf algorithmic-efficiency competition. Two practical details matter: batch-normalization statistics must be recomputed at the averaged weights $x$ before evaluation, because training ran at $y$, and warmup is still used.
 
@@ -552,21 +578,21 @@ The convergence section states the rates of gradient descent and acceleration an
 
 Let $L$ be convex and $\beta$-smooth with minimiser $x^\ast$, and run $x_{t+1}=x_t-\frac1\beta\nabla L(x_t)$. The descent lemma gives $L(x_{t+1})\le L(x_t)-\frac1{2\beta}\Vert\nabla L(x_t)\Vert^2$. Convexity gives $L(x_t)-L^\ast\le\nabla L(x_t)^\top(x_t-x^\ast)$. Combining them and completing the square,
 
-$$
+```math
 L(x_{t+1})-L^\ast\le\nabla L(x_t)^\top(x_t-x^\ast)-\frac1{2\beta}\Vert\nabla L(x_t)\Vert^2=\frac\beta2\Big(\Vert x_t-x^\ast\Vert^2-\Vert x_{t+1}-x^\ast\Vert^2\Big),
-$$
+```
 
-because $x_{t+1}-x^\ast=x_t-x^\ast-\frac1\beta\nabla L(x_t)$. The right-hand side telescopes: summing over $t<T$ and using that $L(x_t)$ is non-increasing, $T(L(x_T)-L^\ast)\le\frac\beta2\Vert x_0-x^\ast\Vert^2$, which is the stated $O(1/T)$ rate. $\square$ For $\mu$-strong convexity the inequality $\Vert x_{t+1}-x^\ast\Vert^2\le(1-\mu/\beta)\Vert x_t-x^\ast\Vert^2$ follows from the same expansion with the strong-convexity lower bound in place of convexity. The proof uses one fact about the iterates, the distance to the optimum, and is the template for most first-order analyses: find a quantity that the step decreases, and telescope.
+because $x_{t+1}-x^\ast=x_t-x^\ast-\frac1\beta\nabla L(x_t)$. The right-hand side telescopes: summing over $t< T$ and using that $L(x_t)$ is non-increasing, $T(L(x_T)-L^\ast)\le\frac\beta2\Vert x_0-x^\ast\Vert^2$, which is the stated $O(1/T)$ rate. $\square$ For $\mu$-strong convexity the inequality $\Vert x_{t+1}-x^\ast\Vert^2\le(1-\mu/\beta)\Vert x_t-x^\ast\Vert^2$ follows from the same expansion with the strong-convexity lower bound in place of convexity. The proof uses one fact about the iterates, the distance to the optimum, and is the template for most first-order analyses: find a quantity that the step decreases, and telescope.
 
 ### Lower bounds for first-order methods
 
 Call a method first-order if each iterate lies in $x_0+\mathrm{span}\lbrace\nabla L(x_0),\ldots,\nabla L(x_{k-1})\rbrace$; gradient descent, heavy ball, Nesterov's method and conjugate gradients all qualify. **Theorem (Nesterov 2018, Theorem 2.1.7).** For every $k\le(n-1)/2$ there is a convex $\beta$-smooth quadratic on $\mathbb R^n$ on which every first-order method started at $x_0=0$ has
 
-$$
+```math
 L(x_k)-L^\ast\ge\frac{3\beta\Vert x_0-x^\ast\Vert^2}{32(k+1)^2}.
-$$
+```
 
-*Construction and mechanism.* Take $L(x)=\frac\beta4\big(\tfrac12x^\top A_px-x_1\big)$, where $A_p$ is the $p\times p$ tridiagonal matrix with 2 on the diagonal and $-1$ beside it, embedded in the first $p=2k+1$ coordinates. Its gradient at a vector supported on the first $j$ coordinates is supported on the first $j+1$, because $A_p$ couples only neighbours. By induction, $x_k$ is supported on the first $k$ coordinates whatever the method does with its gradients. The minimiser of $L$, however, has all $p$ coordinates nonzero (it is linear in the index, $x^\ast_i\propto1-i/(p+1)$), and the best value attainable on the first $k$ coordinates is the minimum of the same function restricted to that subspace, which is computed in closed form and compared with $\Vert x^\ast\Vert^2$ to give the bound. $\square$ The information-theoretic reading is that a gradient query reveals one new coordinate of a chain, so at least $k$ queries are needed to "see" $k$ steps along it. The analogous construction for $\mu$-strongly convex functions gives a lower bound of $\big((\sqrt\kappa-1)/(\sqrt\kappa+1)\big)^{2k}$ on the squared distance, matching Nesterov's method up to constants; acceleration is therefore optimal, and nothing that uses only gradients can beat $\sqrt\kappa$ dependence. Lower bounds of this kind hold for dimension-free worst cases; they do not prevent faster convergence on specific problems, such as quadratics with clustered spectra (Chapter 1's CG section).
+*Construction and mechanism.* Take $L(x)=\frac\beta4\big(\tfrac12x^\top A_px-x_1\big)$, where $A_p$ is the $p\times p$ tridiagonal matrix with 2 on the diagonal and $-1$ beside it, embedded in the first $p=2k+1$ coordinates. Its gradient at a vector supported on the first $j$ coordinates is supported on the first $j+1$, because $A_p$ couples only neighbours. By induction, $x_k$ is supported on the first $k$ coordinates whatever the method does with its gradients. The minimiser of $L$, however, has all $p$ coordinates nonzero (it is linear in the index, $`x^\ast_i\propto1-i/(p+1)`$), and the best value attainable on the first $k$ coordinates is the minimum of the same function restricted to that subspace, which is computed in closed form and compared with $\Vert x^\ast\Vert^2$ to give the bound. $\square$ The information-theoretic reading is that a gradient query reveals one new coordinate of a chain, so at least $k$ queries are needed to "see" $k$ steps along it. The analogous construction for $\mu$-strongly convex functions gives a lower bound of $\big((\sqrt\kappa-1)/(\sqrt\kappa+1)\big)^{2k}$ on the squared distance, matching Nesterov's method up to constants; acceleration is therefore optimal, and nothing that uses only gradients can beat $\sqrt\kappa$ dependence. Lower bounds of this kind hold for dimension-free worst cases; they do not prevent faster convergence on specific problems, such as quadratics with clustered spectra (Chapter 1's CG section).
 
 ```python
 import numpy as np, math
@@ -608,9 +634,9 @@ For each $k$ the hard function is built on $2k+1$ coordinates. After $k=5$, 10, 
 
 For $\mu$-strongly convex, $\beta$-smooth $L$ with $\kappa=\beta/\mu$, Nesterov's constant-momentum scheme is
 
-$$
+```math
 y_k=x_k+\frac{\sqrt\kappa-1}{\sqrt\kappa+1}(x_k-x_{k-1}),\qquad x_{k+1}=y_k-\frac1\beta\nabla L(y_k).
-$$
+```
 
 *Proof sketch (Lyapunov argument).* Define an auxiliary sequence $z_k$, a weighted extrapolation of $x_k$ and $x_{k-1}$, and the potential $\Phi_k=L(x_k)-L^\ast+\frac\mu2\Vert z_k-x^\ast\Vert^2$. One step of the method, the descent lemma at $y_k$ and the strong-convexity lower bound at $y_k$ combine, after an algebraic identity that the momentum coefficient is chosen to satisfy, into $\Phi_{k+1}\le(1-1/\sqrt\kappa)\Phi_k$ (Nesterov 2018, Section 2.2; Bansal and Gupta 2019 give a short potential-function presentation). $\square$ Iterating gives a contraction of $1-1/\sqrt\kappa$ per step, against $1-1/\kappa$ for gradient descent. The essential point is that the gradient is evaluated at the extrapolated point $y_k$, and the descent lemma is applied there.
 
@@ -640,23 +666,23 @@ From $x_0=3.3$, heavy ball with the quadratic-optimal parameters ends in the cyc
 
 **Nonconvex rate.** Let $L$ be $\beta$-smooth and bounded below, and let the stochastic gradient be unbiased with variance at most $\sigma^2$. Taking the expectation of the descent lemma at $x_{t+1}=x_t-\eta g_t$ gives
 
-$$
+```math
 \mathbb EL(x_{t+1})\le\mathbb EL(x_t)-\eta\Big(1-\frac{\beta\eta}2\Big)\mathbb E\Vert\nabla L(x_t)\Vert^2+\frac{\beta\eta^2\sigma^2}2.
-$$
+```
 
 With $\eta\le1/\beta$ the bracket is at least $\tfrac12$; summing over $T$ steps,
 
-$$
-\min_{t<T}\mathbb E\Vert\nabla L(x_t)\Vert^2\le\frac{2(L(x_0)-L^\ast)}{\eta T}+\beta\eta\sigma^2,
-$$
+```math
+\min_{t< T}\mathbb E\Vert\nabla L(x_t)\Vert^2\le\frac{2(L(x_0)-L^\ast)}{\eta T}+\beta\eta\sigma^2,
+```
 
 and choosing $\eta\propto1/\sqrt T$ balances the two terms to $O(1/\sqrt T)$ (Ghadimi and Lan 2013). The first term is the deterministic progress of the earlier section; the second is a floor that a constant step cannot get below. Arjevani et al. (2023) prove that $O(\epsilon^{-4})$ stochastic gradients to reach $\mathbb E\Vert\nabla L\Vert\le\epsilon$ is optimal for this class, so SGD is worst-case optimal for smooth nonconvex stochastic problems.
 
 **The noise floor, exactly.** For a scalar quadratic $L(x)=\tfrac\mu2x^2$ with gradient noise $\sigma\xi_t$, $\xi_t$ independent with mean 0 and variance 1, the iteration is $x_{t+1}=(1-\eta\mu)x_t-\eta\sigma\xi_t$, an AR(1) process. Its stationary variance $v$ satisfies $v=(1-\eta\mu)^2v+\eta^2\sigma^2$, so
 
-$$
+```math
 v=\frac{\eta\sigma^2}{\mu(2-\eta\mu)},
-$$
+```
 
 which is $\eta\sigma^2/(2\mu)$ for small steps and diverges as $\eta\to2/\mu$, the deterministic stability limit. In $d$ dimensions with Hessian $H$ and noise covariance $\Sigma$ the stationary covariance solves the discrete Lyapunov equation $C=(I-\eta H)C(I-\eta H)+\eta^2\Sigma$, and the expected excess loss is $\tfrac12\mathrm{tr}(HC)\approx\tfrac\eta4\mathrm{tr}(\Sigma)$ for small $\eta$. Three practical consequences follow. Halving the learning rate halves the excess loss at stationarity, which is the visible drop at each step decay of a learning-rate schedule. Doubling the batch halves $\Sigma$ and has the same effect on the floor, which is the noise-scale argument of the batch-size section. And averaging the iterates removes the floor without decaying the step: the average of an AR(1) process converges to its mean at rate $1/T$, which is the theoretical basis of Polyak–Ruppert averaging, weight EMA (Chapter 149) and schedule-free optimisation.
 
@@ -703,9 +729,9 @@ After 300,000 steps with $C=3$, Adam sits at $x=+1.000$, the worst feasible poin
 
 Gradient descent is the minimiser of a linear model plus a Euclidean proximity term, $x_{t+1}=\arg\min_x\lbrace\eta g_t^\top x+\tfrac12\Vert x-x_t\Vert^2\rbrace$. **Mirror descent** replaces the Euclidean term by the Bregman divergence $D_\psi(x,x_t)=\psi(x)-\psi(x_t)-\nabla\psi(x_t)^\top(x-x_t)$ of a strictly convex function $\psi$ adapted to the constraint set (Nemirovski and Yudin 1983; Beck and Teboulle 2003). On the probability simplex with the negative entropy $\psi(x)=\sum_ix_i\log x_i$, the Bregman divergence is the KL divergence and the update is multiplicative,
 
-$$
+```math
 x_{t+1,i}\propto x_{t,i}\thinspace e^{-\eta g_{t,i}},
-$$
+```
 
 the exponentiated-gradient or multiplicative-weights algorithm. The standard analysis bounds the regret of online convex optimisation by $D/\eta+\eta TG^2/2$, where $D$ is the Bregman radius of the set and $G$ bounds the gradients in the dual norm. For the simplex the entropic choice has $D=\log d$ and measures gradients in the $\ell_\infty$ norm, giving regret $G_\infty\sqrt{2T\log d}$; the Euclidean choice has $D=1$ (half the squared diameter $\sqrt2$) and measures gradients in $\ell_2$, giving $G_2\sqrt{2T}$, where $G_2$ can be $\sqrt d$ times $G_\infty$. For losses with coordinates in $[0,1]$ the entropic method is better by a factor of order $\sqrt{d/\log d}$, which is why multiplicative weights is the algorithm of choice for experts, boosting (AdaBoost's reweighting is a multiplicative update, Chapter 9), bandits (Chapter 31), and the KL-regularised policy updates of reinforcement learning (Chapter 36). Adaptive methods are a related idea: AdaGrad is mirror descent with a data-dependent quadratic $\psi$.
 
@@ -860,11 +886,11 @@ print("top Hessian eigenvalue ~", lam, "-> GD is stable for lr <", 2 / lam)
 
 These questions follow the conventions of Chapter 1's question section. They go beyond the short answers above by asking for the derivation behind a rule of thumb, or for a diagnosis of a training run.
 
-**Q1 (math). "For gradient descent on a quadratic, derive the largest stable learning rate and the convergence rate."** Take $f(w)=\tfrac12(w-w^\ast)^\top H(w-w^\ast)$ with $H$ symmetric positive definite, eigenvalues $\mu=\lambda_{\min}\le\dots\le\lambda_{\max}=L$. The update $w_{t+1}=w_t-\eta H(w_t-w^\ast)$ gives $e_{t+1}=(I-\eta H)e_t$ for the error $e_t=w_t-w^\ast$. In the eigenbasis each component is multiplied by $1-\eta\lambda_i$ per step, so the iteration converges if and only if $\vert1-\eta\lambda_i\vert<1$ for all $i$, that is $0<\eta<2/L$. The worst contraction factor is $\max(\vert1-\eta\mu\vert,\vert1-\eta L\vert)$, minimized when the two are equal, at $\eta=2/(L+\mu)$, which gives the rate $(L-\mu)/(L+\mu)=(\kappa-1)/(\kappa+1)$ with $\kappa=L/\mu$. With $\kappa=100$ the error shrinks by a factor $0.98$ per step, so reducing it by $e^{-1}$ takes about 50 steps, and in general about $\kappa/2$ steps. The practical conclusions are that the largest curvature limits the step size, that the smallest curvature then sets the speed, and that preconditioning, normalization, and good parametrization help by reducing $\kappa$.
+**Q1 (math). "For gradient descent on a quadratic, derive the largest stable learning rate and the convergence rate."** Take $f(w)=\tfrac12(w-w^\ast)^\top H(w-w^\ast)$ with $H$ symmetric positive definite, eigenvalues $\mu=\lambda_{\min}\le\dots\le\lambda_{\max}=L$. The update $w_{t+1}=w_t-\eta H(w_t-w^\ast)$ gives $e_{t+1}=(I-\eta H)e_t$ for the error $e_t=w_t-w^\ast$. In the eigenbasis each component is multiplied by $1-\eta\lambda_i$ per step, so the iteration converges if and only if $\vert1-\eta\lambda_i\vert<1$ for all $i$, that is $0< \eta<2/L$. The worst contraction factor is $\max(\vert1-\eta\mu\vert,\vert1-\eta L\vert)$, minimized when the two are equal, at $\eta=2/(L+\mu)$, which gives the rate $(L-\mu)/(L+\mu)=(\kappa-1)/(\kappa+1)$ with $\kappa=L/\mu$. With $\kappa=100$ the error shrinks by a factor $0.98$ per step, so reducing it by $e^{-1}$ takes about 50 steps, and in general about $\kappa/2$ steps. The practical conclusions are that the largest curvature limits the step size, that the smallest curvature then sets the speed, and that preconditioning, normalization, and good parametrization help by reducing $\kappa$.
 
 **Q2 (math). "What rate does momentum achieve on the same problem?"** Polyak's heavy-ball method, $w_{t+1}=w_t-\eta\nabla f(w_t)+\beta(w_t-w_{t-1})$, with $\eta=4/(\sqrt L+\sqrt\mu)^2$ and $\beta=((\sqrt\kappa-1)/(\sqrt\kappa+1))^2$, contracts the error at the rate $(\sqrt\kappa-1)/(\sqrt\kappa+1)$ per step on quadratics. For $\kappa=100$ this is $9/11\approx0.82$, so the number of steps per factor $e$ drops from about 50 to about 5: the dependence on $\kappa$ becomes $\sqrt\kappa$. The derivation analyses the $2\times2$ linear recurrence per eigen-direction and chooses $\eta,\beta$ so that all its eigenvalues have the same modulus $\sqrt\beta$. Nesterov's accelerated gradient obtains the $\sqrt\kappa$ dependence for all smooth strongly convex functions, not only quadratics; heavy-ball can fail to converge outside the quadratic case. In deep learning, momentum also averages gradient noise over about $1/(1-\beta)$ steps, which is the more important effect for small batches.
 
-**Q3 (math). "Why must the learning rate of SGD decrease for convergence to the minimum, and what happens at a constant rate?"** With unbiased gradient noise of variance $\sigma^2$, consider the one-dimensional quadratic $f(w)=\tfrac{\lambda}2w^2$ and the update $w_{t+1}=(1-\eta\lambda)w_t-\eta\xi_t$. The stationary variance $v$ satisfies $v=(1-\eta\lambda)^2v+\eta^2\sigma^2$, so $v=\eta\sigma^2/(\lambda(2-\eta\lambda))\approx\eta\sigma^2/(2\lambda)$. A constant learning rate therefore converges to a neighbourhood whose size is proportional to $\eta$, and the expected excess loss is about $\eta\sigma^2/4$. To reach the minimum exactly, the steps must satisfy the Robbins–Monro conditions $\sum_t\eta_t=\infty$ (enough total movement) and $\sum_t\eta_t^2<\infty$ (noise averages out), satisfied by $\eta_t\propto1/t$. This also explains why the loss falls sharply at the end of a cosine or warmup–stable–decay schedule: lowering $\eta$ shrinks the noise floor, which shows up as an immediate drop (the schedules discussion below), and why weight averaging, which averages iterates over the noise ball, achieves a similar effect.
+**Q3 (math). "Why must the learning rate of SGD decrease for convergence to the minimum, and what happens at a constant rate?"** With unbiased gradient noise of variance $\sigma^2$, consider the one-dimensional quadratic $f(w)=\tfrac{\lambda}2w^2$ and the update $w_{t+1}=(1-\eta\lambda)w_t-\eta\xi_t$. The stationary variance $v$ satisfies $v=(1-\eta\lambda)^2v+\eta^2\sigma^2$, so $v=\eta\sigma^2/(\lambda(2-\eta\lambda))\approx\eta\sigma^2/(2\lambda)$. A constant learning rate therefore converges to a neighbourhood whose size is proportional to $\eta$, and the expected excess loss is about $\eta\sigma^2/4$. To reach the minimum exactly, the steps must satisfy the Robbins–Monro conditions $\sum_t\eta_t=\infty$ (enough total movement) and $\sum_t\eta_t^2< \infty$ (noise averages out), satisfied by $\eta_t\propto1/t$. This also explains why the loss falls sharply at the end of a cosine or warmup–stable–decay schedule: lowering $\eta$ shrinks the noise floor, which shows up as an immediate drop (the schedules discussion below), and why weight averaging, which averages iterates over the noise ball, achieves a similar effect.
 
 **Q4 (depth). "If you multiply the loss by 1000, what happens to SGD and to Adam?"** For plain SGD at fixed parameters, the update is multiplied by 1000, which can cross the stability limit. Adam divides the first-moment estimate by the square root of the second-moment estimate. If the *entire gradient history* is multiplied by a positive constant $c$, the moments scale as $m\mapsto cm$ and $v\mapsto c^2v$, including their bias corrections. Thus the ratio is unchanged when $\epsilon=0$; with the usual denominator $\sqrt{\hat v}+\epsilon$, scaling the gradients replaces the effective $\epsilon$ by $\epsilon/c$. This is scale invariance under a specified history, not an absolute bound on the update. Adam's per-coordinate step can exceed the learning rate: with $\beta_1=0.9$, $\beta_2=0.999$ and a late isolated gradient after a long zero history, the ratio approaches $(1-\beta_1)/\sqrt{1-\beta_2}\approx3.162$. Exercise 5.3 checks a finite-history counterexample. Changing only today's loss scale also does not rescale the existing moments and can cause a transient jump. In mixed-precision training, unscale gradients before clipping and the optimizer update, and perform the finite-gradient checks described in Chapter 40; idealized Adam scale cancellation does not replace this protocol. When $\sqrt{\hat v}\ll\epsilon$, the update is approximately $-\eta\hat m/\epsilon$, a momentum-like update rather than normalized Adam. A very small $\epsilon$ can underflow if stored in float16; its value and the optimizer-state dtype must be chosen together.
 
@@ -878,7 +904,7 @@ These questions follow the conventions of Chapter 1's question section. They go 
 
 **Q9 (depth). “How does rescaling a normalized layer's weight affect its learning rate?”** Work first with an ideal scale-invariant loss, $L(cw)=L(w)$ for every $c>0$ and $w\ne0$. Normalizing an entire activation after a common positive rescaling can produce this property if there is no stability constant, fixed bias that changes the centering, or other term sensitive to the scale. To isolate the effect, use scalar-step SGD.
 
-Differentiate $L(cw)=L(w)$ with respect to the vector $w$ at fixed $c$. The left derivative is $c\nabla L(cw)$, so $\nabla L(cw)=\nabla L(w)/c$. Instead, differentiating with respect to $c$ at $c=1$ gives $w^\top\nabla L(w)=0$. Thus the gradient is tangent to the sphere of constant norm at $w$. Write $w=ru$ with $r=\|w\|$ and $\|u\|=1$. The update has tangent length $\eta\|\nabla L(u)\|/r$. Its small angle relative to the old vector is that tangent length divided by $r$, or about $\eta\|\nabla L(u)\|/r^2$. The directional step therefore has an effective factor $\eta/r^2$ for the same unit direction. Orthogonal SGD steps increase $r^2$ by $\eta^2\|\nabla L(w)\|^2$. Weight decay can shrink $r$ while those steps increase it. This helps explain why decay can change the learning dynamics even when rescaling a weight would leave the idealized forward prediction unchanged.
+Differentiate $L(cw)=L(w)$ with respect to the vector $w$ at fixed $c$. The left derivative is $c\nabla L(cw)$, so $\nabla L(cw)=\nabla L(w)/c$. Instead, differentiating with respect to $c$ at $c=1$ gives $w^\top\nabla L(w)=0$. Thus the gradient is tangent to the sphere of constant norm at $w$. Write $w=ru$ with $r=\Vert w\Vert$ and $\Vert u\Vert=1$. The update has tangent length $\eta\Vert\nabla L(u)\Vert/r$. Its small angle relative to the old vector is that tangent length divided by $r$, or about $\eta\Vert\nabla L(u)\Vert/r^2$. The directional step therefore has an effective factor $\eta/r^2$ for the same unit direction. Orthogonal SGD steps increase $r^2$ by $\eta^2\Vert\nabla L(w)\Vert^2$. Weight decay can shrink $r$ while those steps increase it. This helps explain why decay can change the learning dynamics even when rescaling a weight would leave the idealized forward prediction unchanged.
 
 **Q10 (math). "State the convergence rate of gradient descent for an $L$-smooth convex function and give the key step of the proof."** With step $1/L$, $f(w_k)-f^\ast\le L\Vert w_0-w^\ast\Vert^2/(2k)$. Smoothness gives the descent lemma $f(w-\tfrac1L\nabla f(w))\le f(w)-\tfrac1{2L}\Vert\nabla f(w)\Vert^2$. Convexity gives $f(w)-f^\ast\le\nabla f(w)^\top(w-w^\ast)$. Combining them with the identity $\Vert w_{k+1}-w^\ast\Vert^2=\Vert w_k-w^\ast\Vert^2-\tfrac2L\nabla f(w_k)^\top(w_k-w^\ast)+\tfrac1{L^2}\Vert\nabla f(w_k)\Vert^2$ yields $f(w_{k+1})-f^\ast\le\tfrac L2(\Vert w_k-w^\ast\Vert^2-\Vert w_{k+1}-w^\ast\Vert^2)$, which telescopes; since the function values decrease monotonically, the last one is at most the average. The rate is sublinear, $O(1/k)$, against the linear rate of Q1 under strong convexity, and acceleration improves it to $O(1/k^2)$, which is optimal for first-order methods on this class.
 
@@ -991,7 +1017,7 @@ for p5_spike_beta in [.999, .95]:
           'steps until v <= 2', p5_spike_steps)
 ```
 
-**Exercise 5.4.** Derive the soft-thresholding operator $\mathrm{prox}_{\eta\lambda|\cdot|}(z)$.
+**Exercise 5.4.** Derive the soft-thresholding operator $`\mathrm{prox}_{\eta\lambda|\cdot|}(z)`$.
 
 *Solution.* Minimize $\lambda|x|+\frac{1}{2\eta}(x-z)^2$. For $x>0$ the derivative is $\lambda+(x-z)/\eta=0$, so $x=z-\eta\lambda$, valid when $z>\eta\lambda$. Symmetrically $x=z+\eta\lambda$ when $z<-\eta\lambda$. Otherwise zero is optimal, since the subdifferential $[-\lambda,\lambda]$ at 0 contains $z/\eta$. Hence $x=\mathrm{sign}(z)\max(|z|-\eta\lambda,0)$.
 
@@ -1023,7 +1049,7 @@ for p5_spike_beta in [.999, .95]:
 
 **Fundamentals.** The derivative is $f'(w)=w$. Subtracting $\eta f'(4)$ gives $w=4-1=3$. The objective falls from 8 to $9/2$.
 
-**Follow-up.** The derivative is $aw$. Each step multiplies the current iterate by $1-\eta a$, where $\eta$ is the step size. Repeated multiplication tends to zero exactly when $|1-\eta a|<1$, or $0<\eta<2/a$. At $\eta=2/a$, a nonzero iterate alternates sign with constant magnitude.
+**Follow-up.** The derivative is $aw$. Each step multiplies the current iterate by $1-\eta a$, where $\eta$ is the step size. Repeated multiplication tends to zero exactly when $|1-\eta a|<1$, or $0< \eta<2/a$. At $\eta=2/a$, a nonzero iterate alternates sign with constant magnitude.
 
 ## Further reading
 

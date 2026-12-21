@@ -18,9 +18,9 @@ A complete tree is stored in an array without pointers: the root at index 0, the
 
 **Building a heap in linear time.** Inserting $n$ elements one by one costs $O(n\log n)$. **Heapify** instead sifts down every internal node from the last one to the root. A node at height $h$ sifts down at most $h$ levels, and there are at most $\lceil n/2^{h+1}\rceil$ nodes at height $h$, so the total work is
 
-$$
+```math
 \sum_{h=0}^{\lfloor\log_2 n\rfloor}\Big\lceil\frac{n}{2^{h+1}}\Big\rceil\thinspace O(h)=O\Big(n\sum_{h\ge0}\frac{h}{2^{h}}\Big)=O(n),
-$$
+```
 
 because $\sum_{h\ge0}h/2^h=2$. The intuition: most nodes are near the bottom and sift down only a little; the few nodes near the top that can sift far are few. Inserting one by one does the opposite (most insertions are at the bottom and may sift all the way up), which is why it is slower.
 
@@ -28,7 +28,7 @@ because $\sum_{h\ge0}h/2^h=2$. The intuition: most nodes are near the bottom and
 
 ## Python's `heapq`
 
-`heapq` operates on a plain list kept in heap order: `heappush(h, x)`, `heappop(h)`, `heapify(h)` (in place, linear time), `heappushpop(h, x)` (push then pop, faster than the two calls and returns `x` immediately if it is smaller than the root), `heapreplace(h, x)` (pop then push: the returned value may be smaller than `x`), `nsmallest(k, it)` and `nlargest(k, it)` (which use a bounded heap internally and are $O(n\log k)$), and `merge(*sorted_iterables)` (a lazy $k$-way merge).
+`heapq` operates on a plain list kept in heap order: `heappush(h, x)`, `heappop(h)`, `heapify(h)` (in place, linear time), `heappushpop(h, x)` (push then pop, faster than the two calls and returns `x` immediately if it is smaller than the root), `heapreplace(h, x)` (pop then push: the returned value may be smaller than `x`), `nsmallest(k, it)` and `nlargest(k, it)` (which use a bounded heap internally and are $`O(n\log k)`$), and `merge(*sorted_iterables)` (a lazy $k$-way merge).
 
 Pitfalls, each a common interview bug:
 
@@ -48,11 +48,11 @@ To find the $k$ largest elements of a collection of $n$, keep a **min-heap of si
 
 Cost: $O(n\log k)$ time and $O(k)$ memory, and it works on **streams** (the input need not be stored) and when $k\ll n$. Alternatives: sorting, $O(n\log n)$, simplest when $n$ is small or the whole order is needed; quickselect, expected $O(n)$, best for a single query on an array that fits in memory and can be modified (Chapter 113); `heapify` the whole array and pop $k$ times, $O(n+k\log n)$.
 
-**Kth largest element in a stream** keeps the size-$k$ min-heap and answers each query with the root: $O(\log k)$ per added element.
+**Kth largest element in a stream** keeps the size-$`k`$ min-heap and answers each query with the root: $O(\log k)$ per added element.
 
-**Top $k$ frequent elements**: count with a `Counter` in $O(n)$, then select the $k$ most frequent of the $u$ distinct values with a size-$k$ heap ($O(u\log k)$), or with **bucket sort** by frequency (frequencies are between 1 and $n$, so an array of $n+1$ buckets, read from the highest, gives $O(n)$). Ties need a stated rule.
+**Top $k$ frequent elements**: count with a `Counter` in $O(n)$, then select the $k$ most frequent of the $u$ distinct values with a size-$`k`$ heap ($`O(u\log k)`$), or with **bucket sort** by frequency (frequencies are between 1 and $n$, so an array of $n+1$ buckets, read from the highest, gives $`O(n)`$). Ties need a stated rule.
 
-**$K$ closest points to the origin**: compare squared distances (no square root, Chapter 106), keep a size-$k$ max-heap by squared distance (push negated distances), or use quickselect.
+**$K$ closest points to the origin**: compare squared distances (no square root, Chapter 106), keep a size-$`k`$ max-heap by squared distance (push negated distances), or use quickselect.
 
 **Find $k$ pairs with the smallest sums** from two sorted arrays: the pair $(i,j)$'s successors in sum order are $(i+1,j)$ and $(i,j+1)$, so a heap initialized with $(a_i+b_0,i,0)$ for the first $k$ values of $i$, expanding $(i,j)$ to $(i,j+1)$ when popped, generates pairs in increasing order of sum with $O(k\log k)$ work. This "frontier expansion" pattern also finds the $k$-th smallest element of a sorted matrix (Chapter 113 gave the binary-search alternative).
 
@@ -167,7 +167,7 @@ Simulations process events in time order; a heap of (time, sequence number, even
 
 ### Build a skyline when two buildings meet
 
-A building of height $h>0$ occupies $[l,r)$. At coordinate $x$, the skyline height is the greatest height among buildings with $l\le x<r$, or zero if none are active. Sort the distinct start and end coordinates. At each coordinate, insert all starting buildings into a heap ordered by height, then remove expired buildings from the top until the remaining top is active. Expired entries farther down can stay there because they do not influence the maximum. Emit a point only when the height changes. Processing all starts and expirations at the same coordinate before emitting avoids a fictitious vertical drop between adjacent buildings of equal height.
+A building of height $h>0$ occupies $[l,r)$. At coordinate $x$, the skyline height is the greatest height among buildings with $l\le x< r$, or zero if none are active. Sort the distinct start and end coordinates. At each coordinate, insert all starting buildings into a heap ordered by height, then remove expired buildings from the top until the remaining top is active. Expired entries farther down can stay there because they do not influence the maximum. Emit a point only when the height changes. Processing all starts and expirations at the same coordinate before emitting avoids a fictitious vertical drop between adjacent buildings of equal height.
 
 Every building enters and leaves the heap at most once. With $n$ buildings, sorting the event coordinates and maintaining the heap take $O(n\log n)$ time and $O(n)$ space. The final right edge emits the return to ground height.
 
@@ -204,7 +204,7 @@ assert skyline([]) == []
 
 ## Theory of priority queues
 
-The binary heap's bounds are proved above. An expert interviewer goes further: what the heap's arity buys, why no priority queue can make both insertion and deletion of the minimum constant time, what Fibonacci heaps achieve and why, how often a bounded top-$k$ heap actually changes, and why Huffman's algorithm is optimal and how close it comes to the entropy. This section answers each, with a laboratory per result.
+The binary heap's bounds are proved above. An expert interviewer goes further: what the heap's arity buys, why no priority queue can make both insertion and deletion of the minimum constant time, what Fibonacci heaps achieve and why, how often a bounded top-$`k`$ heap actually changes, and why Huffman's algorithm is optimal and how close it comes to the entropy. This section answers each, with a laboratory per result.
 
 ### The arity of a heap
 
@@ -377,13 +377,13 @@ for t115_V, t115_E in ((2000, 20000), (5000, 100000)):
 
 The Fibonacci-heap Dijkstra agrees with a `heapq` implementation on both random graphs. The maximum degree reached was 11 and 12, below the bound $\log_\varphi V$ (15.8 and 17.7). The work is dominated by links (18,874 and 52,371) with comparatively few cuts (2,525 and 7,649), and the number of links is bounded by the number of trees ever created, which the potential argument charges to insertions and cuts.
 
-### How often does a top-$k$ heap change?
+### How often does a top-$`k`$ heap change?
 
 The bounded heap of the earlier section costs $O(n\log k)$ in the worst case. On input in random order it is much cheaper, because late elements rarely enter. The $t$-th element ($t>k$) replaces the heap's minimum exactly when it is among the $k$ largest of the first $t$ elements, which for a uniformly random order has probability $k/t$. By linearity of expectation, the expected number of replacements is
 
-$$
+```math
 \sum_{t=k+1}^{n}\frac kt=k(H_n-H_k)\approx k\ln\frac nk,
-$$
+```
 
 so the expected running time is $O(n+k\log k\cdot\log(n/k))$: linear in $n$ for fixed $k$. On increasing input every element replaces the minimum and the worst case is reached; on decreasing input none does. The same calculation (with $k=1$) gives the expected number of times the running maximum changes, $H_n-1\approx\ln n$, the "records" of Chapter 109.
 
@@ -418,7 +418,7 @@ On 100,000 random values, the mean replacement counts (91, 704 and 4,641 for $k=
 
 Huffman's algorithm merges the two least frequent symbols and recurses on the reduced alphabet, so by induction on $n$ it is optimal. $\square$
 
-**Entropy bounds.** With probabilities $p_i=f_i/\sum_jf_j$ and entropy $H=-\sum_ip_i\log_2p_i$, every prefix code has average length $\bar L=\sum_ip_i\ell_i\ge H$, and Huffman's code has $\bar L<H+1$. The lower bound: the lengths of a prefix code satisfy Kraft's inequality $\sum_i2^{-\ell_i}\le1$ (Chapter 108), and Gibbs' inequality, $\sum_ip_i\log_2(p_i/q_i)\ge0$ for any sub-probability vector $q$, applied to $q_i=2^{-\ell_i}$, gives $\sum_ip_i\ell_i\ge-\sum_ip_i\log_2p_i$. The upper bound: the lengths $\ell_i=\lceil\log_2(1/p_i)\rceil$ satisfy Kraft's inequality (since $2^{-\ell_i}\le p_i$), so a prefix code with these lengths exists (the Shannon code), and its average length is less than $\sum_ip_i(\log_2(1/p_i)+1)=H+1$; Huffman's code is optimal, so it is no longer. The extra bit per symbol is unavoidable for single-symbol codes on skewed distributions (a two-symbol alphabet needs one bit per symbol however small $H$ is), which is why arithmetic coding and asymmetric numeral systems, which code sequences rather than symbols, approach $H$ arbitrarily closely.
+**Entropy bounds.** With probabilities $p_i=f_i/\sum_jf_j$ and entropy $H=-\sum_ip_i\log_2p_i$, every prefix code has average length $\bar L=\sum_ip_i\ell_i\ge H$, and Huffman's code has $\bar L< H+1$. The lower bound: the lengths of a prefix code satisfy Kraft's inequality $\sum_i2^{-\ell_i}\le1$ (Chapter 108), and Gibbs' inequality, $\sum_ip_i\log_2(p_i/q_i)\ge0$ for any sub-probability vector $q$, applied to $q_i=2^{-\ell_i}$, gives $\sum_ip_i\ell_i\ge-\sum_ip_i\log_2p_i$. The upper bound: the lengths $\ell_i=\lceil\log_2(1/p_i)\rceil$ satisfy Kraft's inequality (since $2^{-\ell_i}\le p_i$), so a prefix code with these lengths exists (the Shannon code), and its average length is less than $\sum_ip_i(\log_2(1/p_i)+1)=H+1$; Huffman's code is optimal, so it is no longer. The extra bit per symbol is unavoidable for single-symbol codes on skewed distributions (a two-symbol alphabet needs one bit per symbol however small $H$ is), which is why arithmetic coding and asymmetric numeral systems, which code sequences rather than symbols, approach $H$ arbitrarily closely.
 
 ```python
 def t115_huffman_lengths(freqs):
@@ -467,7 +467,7 @@ On 30 random alphabets of up to six symbols, the Huffman cost equals the minimum
 | repeated minimum with insertions | binary heap | push and pop $O(\log n)$, peek $O(1)$ |
 | minimum and maximum, arbitrary deletion, predecessor and successor | balanced BST or sorted list (Chapter 124) | $O(\log n)$ each |
 | $k$-th element once, array in memory | quickselect | expected $O(n)$ |
-| top $k$ of a stream | size-$k$ heap | $O(n\log k)$ time, $O(k)$ memory |
+| top $k$ of a stream | size-$`k`$ heap | $O(n\log k)$ time, $O(k)$ memory |
 | all elements in order, once | sorting | $O(n\log n)$ |
 | minimum of a sliding window | monotonic deque (Chapter 112) | $O(1)$ amortized |
 | priorities in a small integer range | bucket queue (array of lists) | $O(1)$ per operation plus scanning |
@@ -732,7 +732,7 @@ for _ in range(150):
 print("heap, top-k, merge, median, scheduling and Huffman checks pass")
 ```
 
-In the recorded run the hand-written heap agrees with `heapq` under random operation sequences and preserves the heap property after every operation. On descending input (the worst case for a min-heap), heapify performed about one swap per element at every size (0.99 to 1.00; for this input the count is close to the bound implied by $\sum_h h/2^{h+1}=1$), while inserting one element at a time performed a number of swaps per element that grows like $\log_2 n$ (about 8 at $n=1{,}000$ and 15 at $n=100{,}000$, as printed by the run), confirming the $O(n)$ versus $O(n\log n)$ analysis. All pattern implementations agree with brute force: bounded top-$k$, bucket-sorted top-$k$ frequent with a fixed tie rule, frontier expansion for the smallest pair sums, $k$-way merging, the smallest covering range (checked against all combinations of one element per list), the two-heap running median, the sliding-window median with lazy deletion, the task-scheduler formula against simulation, string reorganization including the impossibility condition, and Huffman's greedy merge cost against exhaustive search over merge orders.
+In the recorded run the hand-written heap agrees with `heapq` under random operation sequences and preserves the heap property after every operation. On descending input (the worst case for a min-heap), heapify performed about one swap per element at every size (0.99 to 1.00; for this input the count is close to the bound implied by $\sum_h h/2^{h+1}=1$), while inserting one element at a time performed a number of swaps per element that grows like $\log_2 n$ (about 8 at $n=1{,}000$ and 15 at $n=100{,}000$, as printed by the run), confirming the $O(n)$ versus $O(n\log n)$ analysis. All pattern implementations agree with brute force: bounded top-$`k`$, bucket-sorted top-$`k`$ frequent with a fixed tie rule, frontier expansion for the smallest pair sums, $k$-way merging, the smallest covering range (checked against all combinations of one element per list), the two-heap running median, the sliding-window median with lazy deletion, the task-scheduler formula against simulation, string reorganization including the impossibility condition, and Huffman's greedy merge cost against exhaustive search over merge orders.
 
 ## Interview questions with model answers
 
@@ -750,7 +750,7 @@ In the recorded run the hand-written heap agrees with `heapq` under random opera
 
 **Q1. "Design a data structure for the median of a stream where elements can also be removed by value."** Two heaps with lazy deletion (a dictionary of pending deletions, valid-size counters, pruning when a deleted element reaches a top, and rebalancing by valid sizes), $O(\log n)$ amortized per operation; or an order-statistic tree or `SortedList` with $O(\log n)$ insertion, deletion and rank access, which is simpler to get right.
 
-**Q2. "You receive $10^{10}$ numbers on a stream and must report the $10^6$ largest at the end, with memory for $2\times10^6$ numbers."** A size-$10^6$ min-heap: $O(N\log k)$ time with $N=10^{10}$ and $\log k\approx20$, about $2\times10^{11}$ elementary operations, which is too slow in Python but feasible in a compiled language, especially since most elements are rejected after a single comparison with the heap's minimum once the heap holds large values (for random input, the expected number of insertions is about $k\ln(N/k)$, far less than $N$). An alternative with better constants keeps an unsorted buffer of size $2k$ and, when it fills, runs quickselect to keep the top $k$: $O(N)$ amortized.
+**Q2. "You receive $10^{10}$ numbers on a stream and must report the $10^6$ largest at the end, with memory for $2\times10^6$ numbers."** A size-$`10^6`$ min-heap: $O(N\log k)$ time with $N=10^{10}$ and $\log k\approx20$, about $2\times10^{11}$ elementary operations, which is too slow in Python but feasible in a compiled language, especially since most elements are rejected after a single comparison with the heap's minimum once the heap holds large values (for random input, the expected number of insertions is about $k\ln(N/k)$, far less than $N$). An alternative with better constants keeps an unsorted buffer of size $2k$ and, when it fills, runs quickselect to keep the top $k$: $O(N)$ amortized.
 
 **Q3. "Merge $k$ sorted files that do not fit in memory into one sorted file. Analyse the input–output cost."** Read a block from each file into memory, merge with a heap of current heads, write output blocks; each element is read once and written once, so the cost is $O(N)$ input–output plus $O(N\log k)$ comparisons. If $k$ exceeds the number of input buffers that fit in memory, merge in several passes of fan-in $k'$ (about $\log_{k'}k$ passes), the standard external merge sort analysis (Chapter 127).
 
@@ -870,7 +870,7 @@ for _ in range(200):
         assert sm.median() == (float(s[n // 2]) if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2)
 ```
 
-**Exercise 115.8.** Find the $k$ points closest to the origin among $n$ points, and compare a size-$k$ max-heap with quickselect.
+**Exercise 115.8.** Find the $k$ points closest to the origin among $n$ points, and compare a size-$`k`$ max-heap with quickselect.
 
 *Solution.* A max-heap of size $k$ keyed by squared distance keeps the $k$ best seen so far: $O(n\log k)$ time and $O(k)$ memory, and it works on a stream. Quickselect partitions around random pivots and finds the $k$ closest in expected $O(n)$ time, but needs all points in memory and has a quadratic worst case without randomization. Squared distances avoid square roots and stay exact with integer coordinates.
 

@@ -16,9 +16,9 @@ The output of a fraud system is an action, not a score. For a payment, the actio
 
 Rarity changes what the familiar metrics mean. A detector with true-positive rate $\mathrm{TPR}$ and false-positive rate $\mathrm{FPR}$, applied where the prevalence of fraud is $\pi$, has precision
 
-$$
+```math
 \mathrm{precision}=\frac{\pi\thinspace\mathrm{TPR}}{\pi\thinspace\mathrm{TPR}+(1-\pi)\thinspace\mathrm{FPR}},
-$$
+```
 
 which depends on prevalence, while TPR and FPR (and so the ROC curve) do not. A detector that catches 90% of fraud at a 1% false-positive rate has precision 0.826 when 5% of traffic is fraudulent, 0.476 at 1%, 0.153 at 0.2% and 0.043 at 0.05%; cutting the false-positive rate to 0.1% raises these to 0.979, 0.901, 0.643 and 0.310. The ROC curve looks the same in all four cases, which is why it flatters detectors for rare events and why fraud teams report precision–recall curves and work at false-positive rates of a tenth of a percent or less. It also means that precision measured in one market, or before an attack wave changes the prevalence, does not transfer to another.
 
@@ -55,7 +55,7 @@ print(f"positives needed for +/-0.05 at recall 0.8: {need}; random audit size at
 
 A payment of \$10,000 has an estimated 8% chance of fraud. Suppose any fraud on an approved payment loses the full amount. Approval then carries \$800 in expected fraud loss. A challenge costs \$5 per transaction in expected operational and customer costs. If it prevents a fraction $r$ of the fraud that would otherwise succeed, the expected cost after challenge is $5+800(1-r)$ dollars. Challenge has smaller cost if $800r>5$, or $r>0.00625$. The 8% risk helps set the stakes, but it does not determine $r$.
 
-Now suppose abandonment by legitimate customers creates another \$30 of cost *conditional on a legitimate transaction*. Add $0.92\cdot30=\$27.60$ to the expected challenge cost. The break-even prevention fraction becomes $32.60/800\approx4.08\%$. In production, estimate prevention and abandonment from observations made under an appropriate comparison policy. The outcome of a transaction that was challenged does not tell you what would have happened if it had been approved immediately. A manual-review decision also has to fit the available review queue.
+Now suppose abandonment by legitimate customers creates another \$30 of cost *conditional on a legitimate transaction*. Add $`0.92\cdot30=\$27.60`$ to the expected challenge cost. The break-even prevention fraction becomes $`32.60/800\approx4.08\%`$. In production, estimate prevention and abandonment from observations made under an appropriate comparison policy. The outcome of a transaction that was challenged does not tell you what would have happened if it had been approved immediately. A manual-review decision also has to fit the available review queue.
 
 ## Labels: delayed, weak, and selectively observed
 
@@ -69,9 +69,9 @@ Now suppose abandonment by legitimate customers creates another \$30 of cost *co
 
 The positive-unlabeled structure can be stated precisely. Let $y$ be true fraud and $s$ the label actually observed, with $s=1$ only if $y=1$ (a chargeback, a confirmed report). The key assumption of Elkan and Noto (2008), **selected completely at random** (SCAR), is that the labelling probability does not depend on the features among frauds: $P(s=1\mid y=1,x)=c$ for a constant $c$. Then
 
-$$
+```math
 P(s=1\mid x)=P(s=1\mid y=1,x)\thinspace P(y=1\mid x)=c\thinspace P(y=1\mid x),
-$$
+```
 
 so a classifier $g(x)$ trained to separate labelled from unlabelled examples is the fraud probability scaled by $c$: it ranks exactly as well as a model trained on true labels, and dividing by $c$ calibrates it. Ranking needs nothing more; thresholds, expected-loss decisions and prevalence estimates need $c$. Elkan and Noto estimate $c$ as the average of $g$ over held-out labelled positives, which is valid only if labelled positives lie where $P(y=1\mid x)=1$, that is, where fraud is perfectly separable from legitimate traffic, which is rarely true in payments. The robust source of $c$ is an **audit**: investigate a random (or stratified, reweighted) sample fully and measure the fraction of confirmed frauds that carry a label.
 
@@ -123,9 +123,9 @@ Fraud features describe the transaction, the entities involved, and their recent
 
 The race on velocity counters can be quantified. Suppose the rule declines a card's transaction when at least $m$ earlier transactions were seen in the window, and each request reads the counter on arrival and writes its own increment $L$ seconds later (the time to score, decide and persist). A request then misses every predecessor that arrived within the last $L$ seconds. If an attacker fires transactions at rate $\lambda$, a request sees on average $\lambda L$ fewer predecessors than exist, so the rule keeps approving until the count it reads reaches $m$, that is, for about
 
-$$
+```math
 m+\lambda L
-$$
+```
 
 transactions instead of $m$. The laboratory fires bursts of 20 card-testing attempts against a limit of $m=3$ with $L=20$ ms: at 5 attempts per second 3.11 are approved, at 50 per second 4.02, at 200 per second 7.04 and at 1,000 per second 19.36, matching $m+\lambda L$ (3.1, 4, 7 and 23 capped at 20). With an atomic increment-and-read, exactly 3 are approved at every rate. Attackers who know this fire in parallel, which is why velocity counters use atomic operations on a single owner per key (an increment that returns the new value, or a per-card lock or sequencer) and why the latency $L$ that matters is the one from read to durable write, not the model's scoring time alone. The same formula sizes the damage of eventual consistency between regions: if replicas exchange counts with lag $L$, an attacker who spreads requests across regions gains about $\lambda L$ extra approvals, so per-key routing to one region is part of the design.
 
@@ -209,7 +209,7 @@ Manual review is the most expensive and most informative component. **Queue prio
 
 ### Practice with a fixed review budget
 
-A review team can inspect 100 cases per day. On fully matured samples of ten matched days, model A's top 100 cases per day included 155 confirmed fraud cases in total and model B's included 170. The corresponding precision at the review budget is $155/1000=15.5\%$ and $170/1000=17\%$. This comparison keeps workload fixed. To compare harm prevented, also check whether intervention was possible in time and estimate how much loss could be prevented. Review cost and benign customer delays belong in the same decision.
+A review team can inspect 100 cases per day. On fully matured samples of ten matched days, model A's top 100 cases per day included 155 confirmed fraud cases in total and model B's included 170. The corresponding precision at the review budget is $`155/1000=15.5\%`$ and $`170/1000=17\%`$. This comparison keeps workload fixed. To compare harm prevented, also check whether intervention was possible in time and estimate how much loss could be prevented. Review cost and benign customer delays belong in the same decision.
 
 Today there are only seven confirmed cases. A recent drop in confirmations could reflect fewer fraud attempts, more delayed labels, or a review backlog. Log when a case entered the queue, when it was reviewed, and when its final outcome became available. Estimate precision on cohorts with the same label follow-up. If only flagged cases receive labels, take a small random audit sample from the rest under the same privacy and review rules. Otherwise the historical labels cannot estimate how much fraud each model would miss.
 
@@ -251,9 +251,9 @@ Content moderation decides what users may post and see on a platform. Its decisi
 
 Stratified prevalence estimation has an optimal design. Split the population of views into strata $h$ by classifier score, with population shares $W_h$, violation rates $p_h$ and within-stratum standard deviations $S_h=\sqrt{p_h(1-p_h)}$, and review $n_h$ randomly chosen views in each. The stratified estimator $\hat\pi=\sum_hW_h\hat p_h$ is unbiased, with variance $\sum_hW_h^2S_h^2/n_h$ (ignoring the finite-population correction). Minimizing it subject to $\sum_hn_h=n$ with a Lagrange multiplier gives $n_h\propto W_hS_h$, **Neyman allocation**, and the minimum variance
 
-$$
+```math
 \mathrm{Var}_{\text{Neyman}}(\hat\pi)=\frac{\big(\sum_hW_hS_h\big)^2}{n},\qquad\text{against}\qquad\frac{\sum_hW_hS_h^2}{n}\ \text{(proportional)}\quad\text{and}\quad\frac{\pi(1-\pi)}{n}\ \text{(simple random)}.
-$$
+```
 
 By the Cauchy–Schwarz inequality, Neyman is never worse than proportional allocation, which is never worse than simple random sampling, and the gain is largest when violations concentrate in small, high-score strata, which is the usual case. For the strata of Exercise 81.3 (shares 0.9, 0.09, 0.009 and 0.001 with rates 0.0005, 0.01, 0.1 and 0.5, prevalence 0.00275), the variance per review is 0.00274 for simple random sampling, 0.00240 for proportional allocation and 0.00104 for Neyman allocation, so simple random sampling needs 2.6 times as many reviews for the same precision; Neyman puts 62% of the reviews in the bottom stratum and 1.5% in the top one, far more than its 0.1% share of views. The rates $p_h$ are unknown when the sample is designed, so the allocation uses pilot or historical estimates, and a wrong pilot loses efficiency but never introduces bias, since the estimator weights each stratum by its known share; the third laboratory block allocates exactly this way from an independent historical pilot and reports the variance ratio it achieves. Two cautions apply. Each stratum needs a minimum sample so that a stratum whose pilot rate was zero is still measured, and the strata must be defined by scores frozen before sampling, since strata defined after seeing labels bias the estimate.
 
@@ -343,10 +343,10 @@ Start with a calibrated tree-based model over transaction, account, merchant and
 
 If a negative sample is retained with probability $s_0$ and a positive with probability $s_1$, sampling changes class odds. Under class-dependent sampling that is otherwise independent of features,
 
-$$
+```math
 \frac{p_{\mathrm{sample}}(x)}{1-p_{\mathrm{sample}}(x)}
 =\frac{s_1}{s_0}\frac{p_{\mathrm{population}}(x)}{1-p_{\mathrm{population}}(x)}.
-$$
+```
 
 Thus population odds are sample odds times $s_0/s_1$. This correction does not cover arbitrary hard-negative sampling or a changing observation policy. Evaluate calibration on the intended population or use an estimator with the correct selection weights. A balanced training set does not imply a 50% deployment prevalence.
 
@@ -604,17 +604,17 @@ The first-edition handbook's chapter "Fraud, Abuse, Anomaly Detection, and Adver
 
 **Start With the Decision, Not the Classifier.** Suppose the interviewer says: “Design a payment fraud detection system.” Do not immediately choose XGBoost. First clarify what the system is allowed to do. For transaction x, possible actions may be:
 
-$$
+```math
 A= \lbrace \text{approve}, \text{challenge}, \text{manual review}, \text{decline} \rbrace
-$$
+```
 
-That is more realistic than binary: $\lbrace \text{fraud},\text{not fraud}\rbrace$. The model may output: $p_f=P(\mathrm{fraud}\mid x)$. But the product decision is $a^*(x) = \arg\min_a E[C(a,Y)\mid x]$. The probability model and the action policy should be conceptually separated.
+That is more realistic than binary: $\lbrace \text{fraud},\text{not fraud}\rbrace$. The model may output: $p_f=P(\mathrm{fraud}\mid x)$. But the product decision is $`a^*(x) = \arg\min_a E[C(a,Y)\mid x]`$. The probability model and the action policy should be conceptually separated.
 
-**Example Precision–Recall Trade-Off.** Suppose 1000 fraudulent transactions. Model catches: 900. So: $\mathrm{Recall}=90\%$. Suppose it also flags: 9000 legitimate transactions. Then:
+**Example Precision–Recall Trade-Off.** Suppose 1000 fraudulent transactions. Model catches: 900. So: $`\mathrm{Recall}=90\%`$. Suppose it also flags: 9000 legitimate transactions. Then:
 
-$$
+```math
 \mathrm{Precision} = \frac{900}{900+9000} \approx9.1\text{ percent}
-$$
+```
 
 So more than 90% of flagged cases are legitimate. That may be unacceptable for automatic decline. It may still be acceptable for a cheap secondary challenge. The appropriate operating point depends on the action.
 
@@ -628,17 +628,17 @@ So more than 90% of flagged cases are legitimate. That may be unacceptable for a
 
 **GNN Formulation.** A GNN learns node representations:
 
-$$
+```math
 h_v^{(l+1)} = \phi \left( h_v^{(l)}, \mathrm{AGG}\lbrace h_u^{(l)}: u\in\mathcal N(v) \rbrace \right)
-$$
+```
 
 After several layers, account representation contains information from nearby devices, cards, IPs, and related accounts. This can reveal coordinated patterns. But online serving becomes significantly harder.
 
 **GNN Serving Challenge.** Suppose scoring transaction requires a 3-hop neighborhood. Fetching it online can be slow and expensive. Options include precompute graph embeddings periodically, incrementally update local graph features, use a small online neighborhood, or combine stale graph embedding with fresh velocity features. A common practical architecture is:
 
-$$
+```math
 \text{slow graph representation} + \text{fast online transactional features}
-$$
+```
 
 **Why Anomaly Detection Has Low Precision.** Legitimate customers sometimes behave unusually. Examples include traveling, making a large purchase, changing device, or shopping at an unusual hour. These can all be anomalies. So anomaly detection often yields many false positives. It is useful as a secondary signal, feature, or investigation trigger rather than the sole automatic decline criterion.
 
@@ -646,9 +646,9 @@ $$
 
 **Ensemble Benefits.** GBDT can capture tabular rules. Sequence model captures temporal behavior. Graph model captures coordinated relationships. Anomaly detector catches novel behavior. Combining them can provide complementary signals. Final model:
 
-$$
+```math
 p=f( s_{\text{GBDT}}, s_{\text{seq}}, s_{\text{graph}}, s_{\text{anomaly}} )
-$$
+```
 
 But serving cost rises. Some specialist scores may therefore be precomputed asynchronously.
 
@@ -656,7 +656,7 @@ But serving cost rises. Some specialist scores may therefore be precomputed asyn
 
 **Severity Modeling.** Suppose fraud probability is low but potential loss enormous. It may still deserve challenge. Likewise high-probability USD 1 fraud may not justify costly manual review. Expected-loss modeling aligns risk prioritization with economics. However, regulatory/customer-security requirements can override simple monetary optimization.
 
-**Challenge Success as a Feature.** If user successfully passes strong authentication, posterior fraud risk should change. Conceptually: $P(\mathrm{fraud}\mid x,\mathrm{challenge}~\mathrm{result})$. The system can run a second risk evaluation after challenge. This makes fraud prevention a sequential decision process.
+**Challenge Success as a Feature.** If user successfully passes strong authentication, posterior fraud risk should change. Conceptually: $`P(\mathrm{fraud}\mid x,\mathrm{challenge}~\mathrm{result})`$. The system can run a second risk evaluation after challenge. This makes fraud prevention a sequential decision process.
 
 **Sequential Decision Formulation.** State: $s_t$. Possible actions: approve, challenge, review, decline. Challenge reveals observation: $o_{t+1}$. Then make next decision. This resembles a partially observable sequential decision problem. Full RL may be unnecessary, but the conceptual framework explains why multi-stage policies can outperform one-shot classification.
 
@@ -668,23 +668,23 @@ But serving cost rises. Some specialist scores may therefore be precomputed asyn
 
 **DDoS-Like Abuse.** Some abuse is not financial fraud but resource exhaustion. Bots may create accounts, scrape, spam, or abuse promotions. The same principles apply:
 
-$$
+```math
 \mathrm{velocity}, \mathrm{device}~\mathrm{graph}, \mathrm{IP}~\mathrm{reputation}, \mathrm{anomaly}, \mathrm{rules}, \mathrm{risk}~\mathrm{scoring}
-$$
+```
 
 But labels and actions differ. For bot mitigation, request-level latency may be extremely tight.
 
 **Adversarial Retraining Loop.** A practical loop:
 
-$$
+```math
 \text{attack detected} \rightarrow \text{temporary rule} \rightarrow \text{investigate cluster} \rightarrow \text{label data} \rightarrow \text{retrain} \rightarrow \text{validate on attack + clean traffic} \rightarrow \text{deploy} \rightarrow \text{retire rule if redundant}
-$$
+```
 
 This is a very strong operational answer in interviews. It balances response speed and long-term generalization.
 
 **Why Easy Negatives Are Wasteful.** Random legitimate transaction may be obviously safe. The model already scores it near zero. Millions more such examples add little gradient information. Sampling more boundary cases can improve efficiency. But natural prevalence should remain represented for calibration/evaluation.
 
-**False-Positive Mining.** Collect transactions the model strongly predicted as fraud but were later confirmed legitimate. These are $\mathrm{FP}_{\mathrm{high}~\mathrm{confidence}}$. They reveal blind spots. Add them into future training with sufficient weight. This is analogous to hard-negative mining in retrieval, but with authoritative delayed labels.
+**False-Positive Mining.** Collect transactions the model strongly predicted as fraud but were later confirmed legitimate. These are $`\mathrm{FP}_{\mathrm{high}~\mathrm{confidence}}`$. They reveal blind spots. Add them into future training with sufficient weight. This is analogous to hard-negative mining in retrieval, but with authoritative delayed labels.
 
 **False-Negative Mining.** Confirmed fraud that received low score is even more important. Cluster them. Ask whether they share a new attack pattern. A single false negative may be noise. Thousands sharing a device/merchant pattern suggest systematic vulnerability. Error analysis should be cluster-based, not only example-based.
 
@@ -702,9 +702,9 @@ This is a very strong operational answer in interviews. It balances response spe
 
 **Catastrophic Forgetting of Old Fraud.** Using only recent data can forget older attack patterns. Fraudsters may reuse them later. Training window should retain representative historical fraud. Possible mixture:
 
-$$
+```math
 D = \alpha D_{\text{recent}} + (1-\alpha)D_{\text{historical}}
-$$
+```
 
 Recent data gets higher weight. Historical attacks preserve long-term memory.
 
@@ -712,17 +712,17 @@ Recent data gets higher weight. Historical attacks preserve long-term memory.
 
 **Fraud Loss Decomposition.** A useful operational equation:
 
-$$
+```math
 \mathrm{FraudLoss} = \mathrm{TransactionVolume} \times \mathrm{FraudRate} \times \mathrm{AverageFraudValue} \times (1-\mathrm{DetectionRate})
-$$
+```
 
 approximately. If losses rise, determine which factor changed. Maybe traffic grew. Maybe fraud prevalence increased. Maybe fraud value increased. Maybe detection dropped. This is better than immediately blaming the model.
 
 **Customer Friction Decomposition.** Likewise:
 
-$$
+```math
 \mathrm{Friction} = \mathrm{ChallengeRate} + \mathrm{DeclineRate} + \mathrm{ReviewDelay} + \mathrm{RecoveryCost}
-$$
+```
 
 conceptually. If fraud drops but friction rises, quantify the trade-off. The decision system should optimize both.
 
@@ -754,9 +754,9 @@ conceptually. If fraud drops but friction rises, quantify the trade-off. The dec
 
 **The Single Most Important Fraud Insight.** A classifier score is not the fraud system. The real system is:
 
-$$
+```math
 P(\mathrm{fraud}\mid x) \rightarrow \text{economic/security decision} \rightarrow \text{intervention} \rightarrow \text{biased future labels}.
-$$
+```
 
 Once you understand that loop, most advanced fraud-system questions become much easier to reason about.
 
@@ -772,7 +772,7 @@ Once you understand that loop, most advanced fraud-system questions become much 
 
 ### Worked solutions
 
-**Fundamentals.** Precision is $40/200=20\%$. This measures correctness among reviewed alerts.
+**Fundamentals.** Precision is $`40/200=20\%`$. This measures correctness among reviewed alerts.
 
 **Follow-up.** Allocate review to alerts and a randomized sample of unflagged items, stratifying if useful and recording sampling probabilities. Use inverse sampling weights to estimate the number of violations in each group. Recall divides the estimated violations among alerts by the estimated total violations. Keep the adjudication rules the same in both groups.
 

@@ -78,9 +78,9 @@ For an offline-better, online-worse symptom (Mock 2) with five candidate causes 
 
 *Hypotheses.* **Training–serving skew**: features online differ from those used offline (Chapter 73); a single broken feature can destroy online quality while offline evaluation, which uses the logged or recomputed values, is unaffected. **Offline evaluation bias**: logged data reflects the old model's choices; the new model is better at ranking items the old model showed, but online it shows different items, on which its performance is unknown (counterfactual evaluation, Chapter 96). **Metric mismatch**: AUC measures pairwise ordering over all pairs, while the product depends on the top few positions and on calibration (if scores feed an auction or thresholds, a better-ranking but miscalibrated model can perform worse). **Leakage** in offline evaluation: a feature that encodes the label (computed after the event) inflates offline metrics. **Latency**: the new model is slower, so more requests time out and fall back to a worse default.
 
-*Discriminating measurements.* Compare logged online feature values with the values used in offline evaluation for the same requests (skew report per feature). Replay logged requests through the serving binary and compare scores with offline scores. Measure top-$k$ metrics and calibration offline. Check timeout and fallback rates in the treatment arm. Audit feature timestamps for leakage.
+*Discriminating measurements.* Compare logged online feature values with the values used in offline evaluation for the same requests (skew report per feature). Replay logged requests through the serving binary and compare scores with offline scores. Measure top-$`k`$ metrics and calibration offline. Check timeout and fallback rates in the treatment arm. Audit feature timestamps for leakage.
 
-*Fix and prevention.* Log served features and train on them; a pre-launch skew check that scores a sample of live traffic offline and online and requires agreement; evaluation metrics aligned with the product (top-$k$, calibration); latency budgets enforced in shadow tests.
+*Fix and prevention.* Log served features and train on them; a pre-launch skew check that scores a sample of live traffic offline and online and requires agreement; evaluation metrics aligned with the product (top-$`k`$, calibration); latency budgets enforced in shadow tests.
 
 ## Mock 3: serving cost is ten times too high
 
@@ -198,9 +198,9 @@ Give the interviewer's operations team a decision rule. If the new version excee
 
 ### A score rises when documents are counted by chunk
 
-A retrieval evaluation scores each source document. The test set contains 80 easy documents and 20 difficult ones. A model answers correctly on every easy document and none of the difficult ones. Its document-level accuracy is $80/100=80\%$. After a pipeline revision, the dashboard shows about 94%, but replaying requests returns the same answers.
+A retrieval evaluation scores each source document. The test set contains 80 easy documents and 20 difficult ones. A model answers correctly on every easy document and none of the difficult ones. Its document-level accuracy is $`80/100=80\%`$. After a pipeline revision, the dashboard shows about 94%, but replaying requests returns the same answers.
 
-Check what the denominator counts. The new pipeline has created four scoring records for each easy document and one for each difficult document. Each chunk inherited its document's grade. In all, it counts $4\cdot80+20=340$ records and reports $320/340\approx94.1\%$. The replay confirms identical model answers. The new aggregation gives each easy document four times the weight of each difficult one.
+Check what the denominator counts. The new pipeline has created four scoring records for each easy document and one for each difficult document. Each chunk inherited its document's grade. In all, it counts $4\cdot80+20=340$ records and reports $`320/340\approx94.1\%`$. The replay confirms identical model answers. The new aggregation gives each easy document four times the weight of each difficult one.
 
 Verify by grouping results by document ID and comparing the pre-release and post-release grades for identical documents. Preserve the chunk-level result if diagnosing where evidence was found, but define a document-level success rule before aggregating. If chunks can disagree, choose the rule the user actually needs, such as a complete answer backed by evidence across all necessary passages. Keep the two units separately in the metric names and store both counts with any score.
 
@@ -294,7 +294,7 @@ The scaling model shows the pattern of Mock 4. On 64 GPUs a step takes about 1.0
 
 **"An A/B test's lift decays over time. What are the explanations?"** Novelty effects, feedback loops through retraining on shared logs, short-term proxies that diverge from long-term value, interference through shared supply, and measurement problems such as time-varying sample-ratio mismatch; cohort analysis by first exposure discriminates novelty from the others.
 
-**"Offline AUC improved; online CTR fell. Where do you look first?"** Training–serving skew (compare served and offline feature values), then counterfactual bias of offline evaluation, metric mismatch (top-$k$ and calibration), latency-induced fallbacks, and leakage.
+**"Offline AUC improved; online CTR fell. Where do you look first?"** Training–serving skew (compare served and offline feature values), then counterfactual bias of offline evaluation, metric mismatch (top-$`k`$ and calibration), latency-induced fallbacks, and leakage.
 
 **"Why might 1,024 GPUs be only 2.5 times faster than 64?"** Exposed communication and stragglers that do not shrink with the number of GPUs while compute per GPU does (fixed global batch), poor parallelism layout across nodes, pipeline bubbles, input bottlenecks, network misconfiguration.
 

@@ -8,7 +8,7 @@ An image can contain two bicycles and a road. A classifier might only need to sa
 
 ## Classification training recipes
 
-Modern image classifiers, whether ResNets, ConvNeXts, or ViTs, depend heavily on their training recipe. Data augmentation includes random resized crops, horizontal flips, colour jitter, RandAugment or TrivialAugment (random sequences of photometric and geometric operations), **mixup** (training on convex combinations $\lambda x_i+(1-\lambda)x_j$ with labels mixed in the same proportion, $\lambda\sim\mathrm{Beta}(\alpha,\alpha)$), **CutMix** (pasting a rectangle from one image into another, with labels mixed by area), and random erasing. Regularization includes label smoothing (targets $1-\epsilon$ for the true class and $\epsilon/(K-1)$ elsewhere), stochastic depth, and weight decay. Optimization uses AdamW or SGD with momentum, cosine schedules with warm-up, and exponential moving averages of the weights. Test-time augmentation and evaluation at slightly higher resolution than training ("FixRes") add accuracy. Wightman et al. (2021) showed that a ResNet-50 trained with a modern recipe reaches 80.4% top-1 on ImageNet, against the original 76.1%, so architecture comparisons must control for the recipe.
+Modern image classifiers, whether ResNets, ConvNeXts, or ViTs, depend heavily on their training recipe. Data augmentation includes random resized crops, horizontal flips, colour jitter, RandAugment or TrivialAugment (random sequences of photometric and geometric operations), **mixup** (training on convex combinations $\lambda x_i+(1-\lambda)x_j$ with labels mixed in the same proportion, $`\lambda\sim\mathrm{Beta}(\alpha,\alpha)`$), **CutMix** (pasting a rectangle from one image into another, with labels mixed by area), and random erasing. Regularization includes label smoothing (targets $1-\epsilon$ for the true class and $\epsilon/(K-1)$ elsewhere), stochastic depth, and weight decay. Optimization uses AdamW or SGD with momentum, cosine schedules with warm-up, and exponential moving averages of the weights. Test-time augmentation and evaluation at slightly higher resolution than training ("FixRes") add accuracy. Wightman et al. (2021) showed that a ResNet-50 trained with a modern recipe reaches 80.4% top-1 on ImageNet, against the original 76.1%, so architecture comparisons must control for the recipe.
 
 ## Object detection
 
@@ -22,9 +22,9 @@ Let $B_p$ be a predicted box and $B_g$ the ground-truth box. The union area $U=|
 
 For two boxes that remain disjoint under small shifts, IoU stays zero. As a training loss, $1-\mathrm{IoU}$ then supplies no local gradient to bring them closer. **Generalized IoU** addresses this by using the smallest enclosing axis-aligned rectangle $C$. Its left and top bounds are the minima of the two boxes' bounds, and its right and bottom bounds are the maxima. The part of $C$ outside the union has area $|C|-U$. Generalized IoU is
 
-$$
+```math
 \mathrm{GIoU}=\mathrm{IoU}-\frac{|C|-U}{|C|}.
-$$
+```
 
 In the worked example, $C$ is filled by the union, so there is no penalty. Now move the predicted box to $(-3,0,-1,2)$ and keep the target fixed. Their union has area 8 and their enclosing rectangle has area $6\cdot2=12$. The IoU is zero and GIoU is $-4/12=-1/3$. Moving the two disjoint boxes further apart while keeping their sizes and vertical positions fixed increases the uncovered fraction. Other losses such as DIoU include an explicit term for center distance.
 
@@ -32,9 +32,9 @@ In the worked example, $C$ is filled by the union, so there is no penalty. Now m
 
 Detectors predict boxes relative to a reference (an anchor or a location) rather than in absolute pixels. With an anchor $(x_a,y_a,w_a,h_a)$, the targets are
 
-$$
+```math
 t_x=\frac{x-x_a}{w_a},\quad t_y=\frac{y-y_a}{h_a},\quad t_w=\log\frac{w}{w_a},\quad t_h=\log\frac{h}{h_a}.
-$$
+```
 
 Offsets are normalized by the anchor size so that errors are scale-relative. The logarithm makes width and height positive after decoding ($w=w_ae^{t_w}$) and makes the error symmetric in ratio: predicting $2w$ and $w/2$ are equally wrong. The derivative of the decoded width, $\partial w/\partial t_w=w$, means the gradient of a pixel-space loss grows with box size. Regressing in $t$-space with a smooth L1 (Huber) loss balances objects of different scales. Smooth L1 is quadratic for small errors and linear for large ones, so outlier boxes do not dominate.
 
@@ -46,9 +46,9 @@ Offsets are normalized by the anchor size so that errors are scale-relative. The
 
 RetinaNet's **focal loss** (Lin et al., 2017) down-weights easy examples. With $p_t$ the predicted probability of the true class,
 
-$$
+```math
 \mathrm{FL}(p_t)=-\alpha_t(1-p_t)^\gamma\log p_t .
-$$
+```
 
 With $\gamma=2$, an easy background example with $p_t=0.99$ gets weight $10^{-4}$ relative to cross-entropy, while a hard example with $p_t=0.5$ gets weight 0.25. The total loss is no longer dominated by the mass of easy negatives. $\alpha_t$ (0.25 for the positive class in the paper) further balances classes. The classifier's bias is initialized so that the initial foreground probability is about 0.01, which avoids a large, destabilizing loss at the start of training.
 
@@ -60,9 +60,9 @@ Dense detectors produce many overlapping detections of the same object. Greedy *
 
 DETR (Carion et al., 2020) uses a CNN or ViT backbone and a Transformer encoder–decoder in which $N$ learned object queries (for example $N=100$) each attend to the image features and output a class (including "no object") and a box. Training requires matching the $N$ predictions to the $M\le N$ ground-truth objects. The **Hungarian algorithm** finds the permutation $\hat\sigma$ minimizing the total matching cost,
 
-$$
+```math
 \hat\sigma=\arg\min_\sigma\sum_{i=1}^M\Big(-\hat p_{\sigma(i)}(c_i)+\lambda_{\text{L1}}\Vert b_i-\hat b_{\sigma(i)}\Vert_1+\lambda_{\text{giou}}\big(1-\mathrm{GIoU}(b_i,\hat b_{\sigma(i)})\big)\Big),
-$$
+```
 
 in $O(N^3)$ time. The loss is then computed on matched pairs, with unmatched queries trained to predict "no object". The one-to-one matching makes duplicates costly, so no NMS is needed. The loss is invariant to the order of the queries. Original DETR converged slowly (500 epochs). Deformable DETR (attention to a few sampled points around reference locations, across scales), DN-DETR and DINO (denoising of noised ground-truth boxes as extra queries), and better query initialization made it competitive and fast to train.
 
@@ -90,9 +90,9 @@ Dense detectors solve assignment differently: anchor overlap rules, center regio
 
 Suppose there are two ground-truth objects and detections sorted by score have outcomes true positive, false positive, true positive under a fixed IoU threshold and one-to-one matching. Recall values are $1/2,1/2,1$ and precision values are $1,1/2,2/3$. With an all-points interpolated precision envelope, AP is
 
-$$
+```math
 \frac12\times1+\frac12\times\frac23=\frac56.
-$$
+```
 
 On the 101-point COCO recall grid, 51 points between 0 and 0.50 inclusive receive precision 1, and the remaining 50 receive precision $2/3$. For these same matches at one class and one IoU threshold the result is $(51+50\cdot2/3)/101=253/303\approx0.8350$. If only the first two detections were returned, maximum recall would be $1/2$. The upper half of the grid would receive zero and the result would be $51/101$. Both the matching trace and interpolation rule are required to reproduce the score.
 
@@ -162,17 +162,17 @@ The recipe paragraph above lists the ingredients. Interviews ask what each one d
 
 **Long tails and logit adjustment.** Real label distributions are long-tailed, and the metric that matters is often the **balanced error**, the average of per-class error rates, which weights a rare class as much as a frequent one. Write the training distribution as $p(x,y)=\pi_yp(x\mid y)$ with class priors $\pi_y$. The balanced error is the error under equal priors, so its Bayes-optimal rule is
 
-$$
+```math
 \hat y(x)=\arg\max_yp(x\mid y)=\arg\max_y\frac{p(y\mid x)}{\pi_y}=\arg\max_y\big(f_y(x)-\log\pi_y\big),
-$$
+```
 
 where $f_y$ are logits of a calibrated model of $p(y\mid x)$, defined up to a shared constant. A classifier trained by cross-entropy on imbalanced data estimates $p(y\mid x)$ under the training priors, and its argmax is biased toward frequent classes; subtracting $\tau\log\pi_y$ from the logits with $\tau=1$ removes exactly that bias (Menon et al., 2020). The same correction can be built into training as a **logit-adjusted loss**, cross-entropy on $f_y(x)+\tau\log\pi_y$, which makes the raw logits estimate the balanced rule directly. Reweighting the loss by $1/\pi_y$ targets the same rule but inflates the variance of the gradient and interacts badly with overparameterised models that can fit the training set; Cui et al. (2019) proposed weighting by the inverse "effective number" $(1-\beta^{n_y})/(1-\beta)$ to temper it. The correction assumes the class-conditional distributions are the same at training and test time; it is a prior-shift correction, not a fix for representation quality on rare classes.
 
 **Label smoothing.** With smoothed targets $q_y=1-\epsilon+\epsilon/K$ for the true class and $\epsilon/K$ for the others, cross-entropy is minimised when the softmax equals $q$, so the optimal logit gap between the true class and any other is finite:
 
-$$
+```math
 z_y-z_k=\log\frac{1-\epsilon+\epsilon/K}{\epsilon/K}.
-$$
+```
 
 Plain cross-entropy pushes this gap to infinity, which grows the weights and makes the network overconfident; label smoothing bounds it. Müller, Kornblith and Hinton (2019) showed that it also pulls penultimate-layer representations of a class into tight, equidistant clusters, which improves calibration (and beam search) but erases information in the logits about resemblances between classes, so that distillation from a teacher trained with label smoothing is much less effective (from their abstract).
 
@@ -286,13 +286,13 @@ chapter50_assignment_lab()
 
 **The focal-loss gradient and prior initialisation.** For a positive anchor with probability $p=\sigma(z)$, differentiating $\mathrm{FL}=-(1-p)^\gamma\log p$ with $dp/dz=p(1-p)$ gives
 
-$$
+```math
 \frac{\partial\mathrm{FL}}{\partial z}=(1-p)^\gamma\big(\gamma p\log p-(1-p)\big),
-$$
+```
 
 against $-(1-p)$ for cross-entropy. For a positive example with unit class weight, the ratio of gradient magnitudes is $(1-p)^{\gamma}\big(1-\gamma p\log p/(1-p)\big)$, which for $\gamma=2$ is about 0.6 at $p=0.5$ and 0.03 at $p=0.9$: well-classified examples stop contributing gradient, not only loss. The prior initialisation follows from the class balance at the start: with about $10^5$ anchors and a handful of objects, a classifier initialised at $p=0.5$ starts with a summed loss near $10^5\log2$, almost all from negatives, and its first updates are dominated by pushing every anchor toward background. Setting the bias to $b=-\log\big((1-\pi)/\pi\big)$ makes every anchor start at $p=\pi$, a small training prior. In the example with ten positives out of 100,000, the empirical rate is $10^{-4}$. The usual 0.01 initialization is a design choice that lowers the starting negative loss.
 
-**Quality and distributional regression.** Ranking detections by classification confidence alone mixes "is this an object?" with "is this box accurate?". Generalized focal loss (Li et al., 2020) trains the classification score to predict the IoU of the predicted box (a soft target in place of 1) so that one score can reflect classification and localization quality, and replaces the single regressed coordinate of each box edge by a discrete distribution $S$ over bins $y_0<y_1<\dots$, decoded by its expectation. The **distribution focal loss** for a target $y\in[y_i,y_{i+1}]$ is $-\big[(y_{i+1}-y)\log S_i+(y-y_i)\log S_{i+1}\big]$ (with unit bin width). Its unconstrained minimiser puts mass $y_{i+1}-y$ on bin $i$ and $y-y_i$ on bin $i+1$, whose expectation is exactly $y$, so the loss is consistent for the decoded value while letting the network express ambiguity (an occluded edge yields a flat distribution). D-FINE's fine-grained distribution refinement iterates this across decoder layers, refining offset distributions instead of coordinates.
+**Quality and distributional regression.** Ranking detections by classification confidence alone mixes "is this an object?" with "is this box accurate?". Generalized focal loss (Li et al., 2020) trains the classification score to predict the IoU of the predicted box (a soft target in place of 1) so that one score can reflect classification and localization quality, and replaces the single regressed coordinate of each box edge by a discrete distribution $S$ over bins $y_0< y_1< \dots$, decoded by its expectation. The **distribution focal loss** for a target $y\in[y_i,y_{i+1}]$ is $-\big[(y_{i+1}-y)\log S_i+(y-y_i)\log S_{i+1}\big]$ (with unit bin width). Its unconstrained minimiser puts mass $y_{i+1}-y$ on bin $i$ and $y-y_i$ on bin $i+1$, whose expectation is exactly $y$, so the loss is consistent for the decoded value while letting the network express ambiguity (an occluded edge yields a flat distribution). D-FINE's fine-grained distribution refinement iterates this across decoder layers, refining offset distributions instead of coordinates.
 
 ### Laboratory: containment, the focal gradient and distributional targets
 
@@ -344,9 +344,9 @@ chapter50_regression_lab()
 
 **The Dice gradient.** For the soft Dice loss $1-2I/S$ with $I=\sum_ip_ig_i$ and $S=\sum_ip_i+\sum_ig_i$,
 
-$$
+```math
 \frac{\partial\mathcal L_{\mathrm{Dice}}}{\partial p_i}=-\frac{2(g_iS-I)}{S^2}.
-$$
+```
 
 True negatives ($g_i=0$, $p_i=0$) appear nowhere in $I$ or $S$, so adding any number of easy background pixels leaves the loss unchanged, and each predicted background pixel receives the same positive gradient $2I/S^2$ regardless of how many there are. That is the precise sense in which Dice is "insensitive to class imbalance", in contrast with mean cross-entropy, whose value is diluted by easy negatives. The gradient scales as $1/S$, so for small objects it is large and noisy, which is the practical reason Dice is combined with cross-entropy. The Lovász-softmax loss (Berman, Triki and Blaschko, 2017) optimises the Jaccard index more directly: the Jaccard loss as a function of the set of mispredicted pixels is submodular, and its **Lovász extension**, the tight convex extension of a submodular set function to the unit cube, is piecewise linear and computed by sorting the pixel errors; it gives a convex surrogate for the IoU of each class. Dice semimetric losses (Wang and Blaschko, 2023) extend the soft Dice loss to soft labels, which matters when targets are averaged annotations or distilled probabilities.
 
@@ -354,10 +354,12 @@ True negatives ($g_i=0$, $p_i=0$) appear nowhere in $I$ or $S$, so adding any nu
 
 Under equal pixel error costs, predicting foreground exactly when its probability exceeds $1/2$ minimizes expected pixelwise error. Dice evaluates the overlap of whole masks, so its decision rule depends on how many pixels you include.
 
-Assume $Y_i\in\{0,1\}$ are independent Bernoulli foreground indicators with probabilities $q_i$. For a prediction set $S$ of size $k>0$, Dice is $2\sum_{i\in S}Y_i/(k+\sum_jY_j)$. Suppose $S$ includes pixel $j$ but excludes pixel $i$, and $q_i>q_j$. Hold the other foreground indicators fixed, with $m$ true foreground pixels among them. Swapping $j$ for $i$ changes nothing when their labels agree. When exactly one is foreground, the denominator is $k+m+1$. Independence gives
-$$
+Assume $Y_i\in\lbrace0,1\rbrace$ are independent Bernoulli foreground indicators with probabilities $q_i$. For a prediction set $S$ of size $k>0$, Dice is $2\sum_{i\in S}Y_i/(k+\sum_jY_j)$. Suppose $S$ includes pixel $j$ but excludes pixel $i$, and $q_i>q_j$. Hold the other foreground indicators fixed, with $m$ true foreground pixels among them. Swapping $j$ for $i$ changes nothing when their labels agree. When exactly one is foreground, the denominator is $k+m+1$. Independence gives
+
+```math
 q_i(1-q_j)-(1-q_i)q_j=q_i-q_j
-$$
+```
+
 for the probability of gaining a true positive minus the probability of losing one. The conditional expected gain is therefore $2(q_i-q_j)/(k+m+1)>0$. For fixed $k$, include the top $k$ probabilities. Then compare expected Dice across sizes, including the empty mask with a stated convention.
 
 **Worked example.** Two pixels have foreground probabilities 0.45 and 0.40, independently. Thresholding at 0.5 selects neither. If an empty prediction against an empty target scores 1, its expected Dice is $0.55\cdot0.60=0.33$. Predicting the first pixel alone scores 1 when only that pixel is foreground, with probability 0.27, and $2/3$ when both are foreground, with probability $0.18$. Its expected Dice is 0.39. Predicting both scores $2/3$ when exactly one is foreground, with probability $0.27+0.22=0.49$, and 1 when both are foreground. The expected Dice is about 0.507, the best of the four masks.
@@ -368,7 +370,7 @@ For population F1 with calibrated scores, the optimal threshold equals half the 
 
 ### Laboratory: Dice gradients and expected-Dice decisions
 
-The soft Dice loss of a four-pixel example was 0.2105 before and after adding 10,000 background pixels predicted at zero, while the mean cross-entropy fell from 0.2362 to 0.000094; the analytic gradient matched finite differences. For a small, uncertain object (40 foreground pixels with posteriors drawn from Beta(2,3) among 2,000 background pixels), thresholding at 0.5 gave an expected Dice of 0.185 with 13 pixels, while the best top-$k$ mask, 56 pixels, gave 0.290 at an implied threshold of 0.14, close to half the optimal Dice, as Lipton et al.'s result predicts. For a large, confident object (400 pixels from Beta(8,2)), threshold 0.5 gave 0.819 and the best top-$k$ mask 0.818 at threshold 0.49: the choice did not matter.
+The soft Dice loss of a four-pixel example was 0.2105 before and after adding 10,000 background pixels predicted at zero, while the mean cross-entropy fell from 0.2362 to 0.000094; the analytic gradient matched finite differences. For a small, uncertain object (40 foreground pixels with posteriors drawn from Beta(2,3) among 2,000 background pixels), thresholding at 0.5 gave an expected Dice of 0.185 with 13 pixels, while the best top-$`k`$ mask, 56 pixels, gave 0.290 at an implied threshold of 0.14, close to half the optimal Dice, as Lipton et al.'s result predicts. For a large, confident object (400 pixels from Beta(8,2)), threshold 0.5 gave 0.819 and the best top-$`k`$ mask 0.818 at threshold 0.49: the choice did not matter.
 
 ```python
 def chapter50_dice_lab():
@@ -413,7 +415,7 @@ A closed-set detector's last layer is a matrix of class weights. **Open-vocabula
 
 Tracking by detection predicts each track forward (a Kalman filter on box state, Chapter 48), builds a cost between predicted tracks and new detections from IoU and appearance-embedding distance, **gates** implausible pairs (for example, a Mahalanobis distance above a chi-square quantile), and solves the assignment with the Hungarian algorithm. ByteTrack (Zhang et al., 2021) observed that discarding low-score detections throws away occluded objects and fragments trajectories, and associates them in a second stage with the tracks left unmatched by high-score detections, using their similarity to tracks to separate true objects from background (from the abstract). Chapter 154 develops tracking of people in depth, and Chapter 156 the real-time systems that run it.
 
-The metrics weight errors differently, and a model can win on one and lose on the other. **MOTA** (Bernardin and Stiefelhagen, 2008) is $1-(\mathrm{FN}+\mathrm{FP}+\mathrm{IDSW})/\mathrm{GT}$, summed over frames, where an identity switch counts once at the frame where it happens. Because detection errors accrue every frame and an identity error only once, MOTA is dominated by detection. IDF1 instead matches whole trajectories and scores identity consistency. **HOTA** (Luiten et al., 2020) balances the two: for a localisation threshold $\alpha$, detection accuracy is $\mathrm{DetA}=\vert\mathrm{TP}\vert/(\vert\mathrm{TP}\vert+\vert\mathrm{FN}\vert+\vert\mathrm{FP}\vert)$; for each true positive $c$ pairing ground-truth track $g$ with predicted identity $p$, the association score is $\mathcal A(c)=\vert\mathrm{TPA}\vert/(\vert\mathrm{TPA}\vert+\vert\mathrm{FNA}\vert+\vert\mathrm{FPA}\vert)$, counting matches between $g$ and $p$ over the whole sequence against detections of $g$ not matched to $p$ and detections labelled $p$ not matched to $g$; $\mathrm{AssA}$ averages $\mathcal A$ over true positives; and $\mathrm{HOTA}_\alpha=\sqrt{\mathrm{DetA}\cdot\mathrm{AssA}}$, averaged over $\alpha$. The geometric mean means neither component can be traded away.
+The metrics weight errors differently, and a model can win on one and lose on the other. **MOTA** (Bernardin and Stiefelhagen, 2008) is $1-(\mathrm{FN}+\mathrm{FP}+\mathrm{IDSW})/\mathrm{GT}$, summed over frames, where an identity switch counts once at the frame where it happens. Because detection errors accrue every frame and an identity error only once, MOTA is dominated by detection. IDF1 instead matches whole trajectories and scores identity consistency. **HOTA** (Luiten et al., 2020) balances the two: for a localisation threshold $\alpha$, detection accuracy is $\mathrm{DetA}=\vert\mathrm{TP}\vert/(\vert\mathrm{TP}\vert+\vert\mathrm{FN}\vert+\vert\mathrm{FP}\vert)$; for each true positive $c$ pairing ground-truth track $g$ with predicted identity $p$, the association score is $\mathcal A(c)=\vert\mathrm{TPA}\vert/(\vert\mathrm{TPA}\vert+\vert\mathrm{FNA}\vert+\vert\mathrm{FPA}\vert)$, counting matches between $g$ and $p$ over the whole sequence against detections of $g$ not matched to $p$ and detections labelled $p$ not matched to $g$; $\mathrm{AssA}$ averages $\mathcal A$ over true positives; and $`\mathrm{HOTA}_\alpha=\sqrt{\mathrm{DetA}\cdot\mathrm{AssA}}`$, averaged over $\alpha$. The geometric mean means neither component can be traded away.
 
 ### Laboratory: MOTA and HOTA disagree
 
@@ -517,11 +519,19 @@ print("Hungarian:", [int(x) for x in c], "brute force:", list(best), "| cost", c
 
 # Average precision (all-point interpolation) for one class.
 def average_precision(scores, is_tp, n_gt):
-    o = np.argsort(-scores); tp = np.cumsum(is_tp[o]); fp = np.cumsum(~is_tp[o])
+    if n_gt == 0:
+        return np.nan  # No recall denominator for this class.
+    order = np.argsort(-scores, kind="stable")
+    tp = np.cumsum(is_tp[order])
+    fp = np.cumsum(~is_tp[order])
     rec, prec = tp / n_gt, tp / (tp + fp)
     mrec = np.concatenate([[0], rec, [1]]); mpre = np.concatenate([[0], prec, [0]])
     for i in range(len(mpre) - 2, -1, -1): mpre[i] = max(mpre[i], mpre[i + 1])       # monotone envelope
     idx = np.where(mrec[1:] != mrec[:-1])[0]; return np.sum((mrec[idx + 1] - mrec[idx]) * mpre[idx + 1])
+scores_with_tie = np.array([.9, .8, .8])
+np.testing.assert_allclose(average_precision(scores_with_tie, np.array([True, False, True]), 2), 5/6)
+np.testing.assert_allclose(average_precision(scores_with_tie, np.array([True, True, False]), 2), 1)
+assert np.isnan(average_precision(np.array([.8]), np.array([False]), 0))
 sc = np.array([0.95, 0.9, 0.8, 0.7, 0.6, 0.5]); tpv = np.array([True, False, True, True, False, True])
 print("AP with 5 ground-truth objects:", round(average_precision(sc, tpv, 5), 4),
       "(hand computation: 1*0.2 + 0.75*0.2 + 0.75*0.2 + 0.667*0.2 = 0.6333)")
@@ -563,6 +573,33 @@ for use_dice in (False, True):
 
 **Measured results.** The IoU and GIoU implementations matched torchvision exactly. For two disjoint boxes, IoU was 0 for both, while GIoU was $-0.33$ for the nearer and $-0.71$ for the farther, which gives the gradient signal IoU lacks. Box encoding and decoding round-tripped to float32 rounding, and greedy NMS returned the same indices as `torchvision.ops.nms`. The focal-loss table reproduced the down-weighting factors $(1-p_t)^2$: $10^{-4}$ at $p_t=0.99$ and 0.25 at $0.5$. The Hungarian assignment matched brute-force search over all injective assignments. The AP routine returned 0.6333, equal to the hand computation. The patchify-plus-linear embedding matched the strided convolution to $10^{-6}$. In the CPU rerun, the U-Net reached a foreground IoU of 0.856 with cross-entropy and 0.854 with cross-entropy plus Dice on held-out images with about 2% foreground, after 300 steps. In this easy synthetic task, adding Dice made no difference, so the advantage described above for small structures is not demonstrated here. It typically appears with severe imbalance, many classes, or thin structures, and it depends on the training length.
 
+### Score duplicate detections and empty masks
+
+Suppose one image has two objects of the same class. The highest-scoring box matches the first object. Two remaining boxes tie: one is a duplicate for the first object, and the other matches the second object. Each ground-truth object can match only once. If the duplicate comes first, the ordered outcomes are hit, miss, hit, giving precisions $(1,1/2,2/3)$ and recalls $(1/2,1/2,1)$. The precision envelope has height 1 up to recall $1/2$ and $2/3$ thereafter. Its area is $1/2+(1/2)(2/3)=5/6$. If the tie is ordered the other way, both objects match before the duplicate, and the area is 1. Reproduce the benchmark's tie policy. The teaching lab uses stable input order at equal scores and all-point interpolation. COCO's reference uses stable sorting and its own fixed recall grid. A class with no ground-truth instances has no recall denominator. Report explicitly how the class is handled before macro-averaging. [COCO evaluation reference implementation](https://github.com/cocodataset/cocoapi/blob/master/PythonAPI/pycocotools/cocoeval.py)
+
+For foreground Dice, first remove ignored pixels from both the prediction and the reference. If the remaining reference has no foreground but the prediction does, the intersection is zero and Dice is zero. When both are empty, there is no foreground overlap to measure. A convention that scores this case as one rewards a correct empty prediction; a convention that skips it measures performance on nonempty unions. Keep that choice consistent, and report when every pixel was ignored instead of counting such an image as a correct prediction.
+
+```python
+import numpy as np
+
+def foreground_dice(prediction, reference, valid):
+    if not valid.any():
+        return np.nan
+    pred, target = prediction[valid], reference[valid]
+    total = pred.sum() + target.sum()
+    if total == 0:
+        return 1.0   # Explicit both-empty policy for this teaching fixture.
+    return 2 * np.count_nonzero(pred & target) / total
+
+mask_prediction = np.array([True, True, False])
+mask_reference = np.array([True, False, False])
+observed_pixels = np.array([True, False, True])
+assert foreground_dice(mask_prediction, mask_reference, observed_pixels) == 1
+assert foreground_dice(mask_prediction, np.zeros(3, dtype=bool), observed_pixels) == 0
+assert foreground_dice(np.zeros(3, dtype=bool), np.zeros(3, dtype=bool), observed_pixels) == 1
+assert np.isnan(foreground_dice(mask_prediction, mask_reference, ~np.ones(3, dtype=bool)))
+```
+
 ## Interview questions with model answers
 
 **"Why regress $\log(w/w_a)$ instead of $w$?"** It keeps widths positive after decoding, makes errors relative to the anchor's scale, and treats over- and under-estimation by the same factor symmetrically.
@@ -599,7 +636,7 @@ These questions follow the conventions of Chapter 1's question section. Vision i
 
 **Q9 (math). "Your GIoU loss stops improving predicted boxes that lie inside their targets. Why?"** When the prediction is contained in the target, the smallest enclosing box is the target, which equals the union, so the GIoU penalty is zero and GIoU equals IoU. IoU is then the ratio of the two areas, which does not change when the small box moves, so the gradient with respect to its position is zero; the laboratory measured exactly zero for both. DIoU's centre-distance term $\rho^2/c^2$ keeps a gradient toward the target centre (here $-0.03$ per pixel), and an additional $\ell_1$ loss on coordinates does the same. The width and height gradients of IoU do not vanish in containment, so the box still grows, but its position is unconstrained until it touches the target's boundary.
 
-**Q10 (stats). "Your segmentation network is well calibrated. How should you threshold it to maximise Dice?"** Not at 0.5, which minimises expected pixel error. With calibrated, independent pixel posteriors, the expected-Dice-optimal mask takes the most probable pixels, so it is a threshold, and for F1 (equal to Dice) Lipton et al. proved the optimal threshold is half the best achievable score. For a per-image score, the threshold that performs best depends on how the pixel labels vary together and how empty targets are scored. In the simulated example, searching over top-$k$ masks increased estimated expected Dice from 0.185 at threshold 0.5 to 0.290. For large, confident structures the choice hardly matters. In practice, tune the threshold per class on validation data, and check that calibration holds on the deployment distribution.
+**Q10 (stats). "Your segmentation network is well calibrated. How should you threshold it to maximise Dice?"** Not at 0.5, which minimises expected pixel error. With calibrated, independent pixel posteriors, the expected-Dice-optimal mask takes the most probable pixels, so it is a threshold, and for F1 (equal to Dice) Lipton et al. proved the optimal threshold is half the best achievable score. For a per-image score, the threshold that performs best depends on how the pixel labels vary together and how empty targets are scored. In the simulated example, searching over top-$`k`$ masks increased estimated expected Dice from 0.185 at threshold 0.5 to 0.290. For large, confident structures the choice hardly matters. In practice, tune the threshold per class on validation data, and check that calibration holds on the deployment distribution.
 
 **Q11 (debugging). "MOTA went up after a detector upgrade, but users report more identity swaps. How can both be true?"** MOTA counts misses and false positives every frame but an identity switch once, so a better detector raises MOTA even if association gets worse. HOTA's association accuracy averages, over every true positive, the fraction of its track's detections that carry the same predicted identity, so a swap halfway along a track costs half of that track's association score. In the laboratory, a tracker with perfect detection and one swap scored MOTA 0.950 and HOTA 0.577, while one with 30% misses and no swaps scored 0.650 and 0.658. Report DetA and AssA separately, and IDF1, and look at swaps near occlusions, where appearance embeddings and gating decide.
 

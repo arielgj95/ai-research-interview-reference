@@ -8,9 +8,9 @@ Suppose a model adds a small update to a weight, but the stored weight stays the
 
 A binary floating-point number stores a sign bit $s$, an exponent field $E$ of $e$ bits, and a fraction field $F$ of $f$ bits. For a normal number its value is
 
-$$
+```math
 x=(-1)^s\times\Big(1+\frac{F}{2^f}\Big)\times2^{E-\text{bias}},\qquad\text{bias}=2^{e-1}-1.
-$$
+```
 
 The leading 1 of the significand is implicit, so a format with $f$ stored fraction bits has $p=f+1$ bits of precision. The exponent sets the scale (dynamic range); the significand sets the relative precision within each scale. Within one binade, the interval $[2^k,2^{k+1})$, representable numbers are equally spaced with spacing $2^{k-f}$; the spacing doubles in each successive binade. Floating point therefore has roughly constant relative resolution and highly non-uniform absolute resolution: numbers are dense near zero and sparse at large magnitude.
 
@@ -63,42 +63,50 @@ print(torch.tensor(65520., dtype=torch.float16))   # inf: beyond 65504 rounds to
 
 IEEE 754 requires that the basic operations $+,-,\times,\div$, and $\sqrt{}$ be correctly rounded: the result is the exact result rounded to the format. With round-to-nearest-even (the default) and no overflow or underflow,
 
-$$
+```math
 \mathrm{fl}(x\circ y)=(x\circ y)(1+\delta),\qquad|\delta|\le u.
-$$
+```
 
 Transcendental functions such as `exp` and `log` are usually accurate to within one or two units in the last place but not necessarily correctly rounded, and GPU fast-math intrinsics (such as `__expf`) are less accurate still. Different libraries can therefore return different last bits for the same input.
 
-Round-to-nearest-even breaks ties toward the value with an even last bit, avoiding the systematic upward bias of always rounding halves up. Stochastic rounding chooses between neighbours $a\le x\le b$ with $a<b$. The probability of choosing $b$ is $(x-a)/(b-a)$ and the probability of choosing $a$ is what remains. The expected rounded result is $a+(b-a)(x-a)/(b-a)=x$; repeated tiny updates that round-to-nearest would discard entirely survive on average, which is why stochastic rounding enables low-precision weight updates (Chapter 5).
+Round-to-nearest-even breaks ties toward the value with an even last bit, avoiding the systematic upward bias of always rounding halves up. Stochastic rounding chooses between neighbours $a\le x\le b$ with $a< b$. The probability of choosing $b$ is $(x-a)/(b-a)$ and the probability of choosing $a$ is what remains. The expected rounded result is $a+(b-a)(x-a)/(b-a)=x$; repeated tiny updates that round-to-nearest would discard entirely survive on average, which is why stochastic rounding enables low-precision weight updates (Chapter 5).
 
 ### Forward error, backward error, and conditioning
 
-For a computed result $\hat y$ approximating $y=f(x)$, the forward error is $|\hat y-y|$, or its relative version. The backward error is the size of the smallest perturbation $\Delta x$ such that $\hat y=f(x+\Delta x)$ exactly. An algorithm is backward stable if its backward error is $O(u)$: it computes the exact answer to a nearby problem. The connection between the two is the condition number of the problem,
+For a computed result $\hat y$ approximating $y=f(x)$, the forward error is $|\hat y-y|$, or its relative version. The backward error is the size of the smallest perturbation $\Delta x$ such that $\hat y=f(x+\Delta x)$ exactly. An algorithm is backward stable if its backward error is $O(u)$: it computes the exact answer to a nearby problem. To connect the two, suppose $x$ and $f(x)$ are nonzero and $f$ is differentiable near $x$. To first order, changing the input by $\Delta x$ changes the output by $f'(x)\Delta x$. Divide by $|f(x)|$ to measure relative output error, then write $|\Delta x|=|x|\cdot|\Delta x/x|$ to expose the relative input error. The factor connecting them is the local **condition number**,
 
-$$
+```math
 \text{relative forward error}\lesssim\kappa_f(x)\times\text{relative backward error},\qquad\kappa_f(x)=\Big|\frac{xf'(x)}{f(x)}\Big|.
-$$
+```
 
-An ill-conditioned problem can amplify a small backward error into a large forward error. The condition number bounds the worst local amplification. A particular perturbation may be much less damaging. Chapter 1 gave the linear-system version, $\kappa(A)=\sigma_{\max}/\sigma_{\min}$. Householder QR and Cholesky are backward stable; forming the normal equations is not, because it effectively squares the condition number.
+An ill-conditioned problem can amplify a small backward error into a large forward error. The condition number bounds the worst local amplification. A particular perturbation may be much less damaging. Chapter 1 gave the linear-system version, $\kappa(A)=\sigma_{\max}/\sigma_{\min}$. For least squares, forming normal equations replaces $A$ by $A^\top A$. If a full-column-rank matrix $A$ has singular values $\sigma_i$, the eigenvalues of $A^\top A$ are $\sigma_i^2$, making its condition number $\kappa(A)^2$. Cholesky can solve the resulting positive-definite system stably with respect to that system. Stability there alone does not ensure a small perturbation of the original least-squares data. Householder QR avoids forming the more sensitive system.
 
 ### Catastrophic cancellation
 
 Subtracting two nearly equal computed numbers cancels their shared leading digits, leaving a result whose relative error can be enormous. For positive floating-point operands within a factor of two, subtraction itself is exact when the format supports the resulting value (Sterbenz's lemma); the damage comes from errors already present in the operands, which the subtraction exposes. If $a$ and $b$ each carry relative error $u$ and $a-b$ is a factor $10^k$ smaller than $a$, the result carries relative error of order $10^ku$.
 
-**Variance.** The formula $\operatorname{Var}(X)=\mathbb E[X^2]-\mathbb E[X]^2$ is exact on paper. In floating-point arithmetic the two terms can round independently. For observations close to $10^4$ with standard deviation about one, the terms are both close to $10^8$. In float32, adjacent values near $10^8$ are 8 apart, so a true difference near 1 can be hidden by rounding. Subtracting the two computed terms can even give a negative variance.
+**Variance.** The formula $\mathop{\mathrm{Var}}\nolimits (X)=\mathbb E[X^2]-\mathbb E[X]^2$ is exact on paper. In floating-point arithmetic the two terms can round independently. For observations close to $10^4$ with standard deviation about one, the terms are both close to $10^8$. In float32, adjacent values near $10^8$ are 8 apart, so a true difference near 1 can be hidden by rounding. Subtracting the two computed terms can even give a negative variance.
 
 A two-pass calculation first estimates the mean and then averages squared deviations from it. To compute the same quantities in one pass, keep the current number of observations $n$, mean $\mu_n$ and sum of squared deviations $M_n=\sum_{i=1}^n(x_i-\mu_n)^2$. Begin with $\mu_1=x_1$ and $M_1=0$. On receiving observation $x_n$ with $n\ge2$, write $\delta=x_n-\mu_{n-1}$. The new mean is $\mu_n=\mu_{n-1}+\delta/n$ because the sum of the first $n-1$ observations is $(n-1)\mu_{n-1}$.
 
 For the old observations, the change in mean shifts every deviation by $-(\mu_n-\mu_{n-1})$. When we square and sum the shifted deviations, the cross term vanishes because the old deviations sum to zero. The first $n-1$ points therefore contribute $M_{n-1}+(n-1)(\delta/n)^2$. The new point contributes $(x_n-\mu_n)^2=\delta^2(1-1/n)^2$. Adding and simplifying gives
 
-$$
+```math
 M_n=M_{n-1}+\delta^2(1-1/n)
 =M_{n-1}+(x_n-\mu_{n-1})(x_n-\mu_n).
-$$
+```
 
 This is Welford's update. The variance with divisor $n$ is $M_n/n$. To estimate the population variance from independent observations with a common distribution, the usual unbiased sample estimate uses $M_n/(n-1)$ for $n\ge2$.
 
-To merge two nonempty batches, let their counts be $n_a,n_b$, means $\mu_a,\mu_b$, and sums of squared deviations $M_a,M_b$. Their common mean is $\mu=(n_a\mu_a+n_b\mu_b)/(n_a+n_b)$. Shifting each batch's deviations to the common mean again cancels the cross terms, giving $M=M_a+M_b+n_a(\mu_a-\mu)^2+n_b(\mu_b-\mu)^2$. If $\Delta=\mu_b-\mu_a$ and $n=n_a+n_b$, substitution simplifies the last two terms to $\Delta^2 n_an_b/n$. The merge computes the same statistic in exact arithmetic. A tree of merges can differ in low bits from a serial update.
+To merge two nonempty batches, let their counts be $n_a,n_b$, means $\mu_a,\mu_b$, and sums of squared deviations $M_a,M_b$. Their common mean is $\mu=(n_a\mu_a+n_b\mu_b)/(n_a+n_b)$. Shifting each batch's deviations to the common mean again cancels the cross terms, giving $M=M_a+M_b+n_a(\mu_a-\mu)^2+n_b(\mu_b-\mu)^2$. Let $\Delta=\mu_b-\mu_a$ and $n=n_a+n_b$. The merged mean is $\mu_a+(n_b/n)\Delta$. It therefore differs from $\mu_a$ by $(n_b/n)\Delta$ and from $\mu_b$ by $-(n_a/n)\Delta$. Insert these differences into the correction:
+
+```math
+n_a(\mu_a-\mu)^2+n_b(\mu_b-\mu)^2
+=\Delta^2\frac{n_a n_b^2+n_b n_a^2}{n^2}
+=\Delta^2\frac{n_a n_b}{n}.
+```
+
+The merge computes the same statistic in exact arithmetic. A tree of merges can differ in low bits from a serial update. An empty batch contributes no counts or squared deviations and leaves a nonempty batch's summary unchanged.
 
 **Worked example.** Split $(2,4,8)$ into $(2,4)$ and $(8)$. The first batch has $\mu_a=3$ and $M_a=2$. The second has $\mu_b=8$ and $M_b=0$. The merged mean is $14/3$. The merged sum is $2+0+(8-3)^2\cdot2\cdot1/3=56/3$. Thus the mean squared deviation is $56/9$ and the sample variance with divisor two is $28/3$.
 
@@ -129,19 +137,28 @@ Its standard leading-order absolute error bound is $\bigl(2u+O(nu^2)\bigr)\sum_i
 
 ## Stable formulas for the functions ML uses
 
-**Log-sum-exp and softmax.** For a nonempty row of finite logits and $m=\max_iz_i$, $\log\sum_ie^{z_i}=m+\log\sum_ie^{z_i-m}$ and $\mathrm{softmax}(z)_i=e^{z_i-m}/\sum_je^{z_j-m}$. The shifted exponents are at most $e^0=1$, so nothing overflows, and the sum is at least 1, so the logarithm is safe. Derivation and the online (streaming) version used by FlashAttention are in Chapters 2 and 39.
+**Log-sum-exp and softmax.** Logits are the raw scores produced by a model before normalizing them to probabilities. The softmax probability at position $i$ is $e^{z_i}/\sum_j e^{z_j}$. Calculating the exponentials as written can overflow when the logits are large. Subtract the largest logit $m=\max_j z_j$ first. The subtraction multiplies all exponentials by the same factor $e^{-m}$, so it leaves the probability unchanged. The largest shifted exponential is 1, and all others lie between 0 and 1. Use an accumulator that can hold their sum, which is at most the number of unmasked logits.
 
-**Cross-entropy from logits.** Compute $\mathrm{logsumexp}(z)-z_y$, never $-\log(\mathrm{softmax}(z)_y)$: if the true class's probability underflows to zero, the latter returns $+\infty$ while the former returns the correct large finite loss.
+A mask excludes some positions from normalization. A common representation gives those positions logit $-\infty$. When any allowed logit is finite, excluded positions contribute $e^{-\infty}=0$. If all positions are excluded, log-sum-exp has the value $-\infty$ because the sum of exponentials is zero. There is no softmax distribution over an empty set. A general softmax can report an error. A masked attention implementation may instead return a vector of zero weights and a zero output if that is its stated contract. Check this case separately before subtracting the maximum, which would otherwise compute $-\infty-(-\infty)$.
+
+**Cross-entropy from logits.** Let $y$ be the index of the correct class. Its loss is the negative log of its softmax probability. Write the probability using the shifted scores and take the logarithm algebraically:
+
+```math
+-\log\frac{e^{z_y-m}}{\sum_j e^{z_j-m}}
+=\log\sum_j e^{z_j-m}-(z_y-m).
+```
+
+This avoids forming a tiny probability that could round to zero. It also avoids adding $m$ to the log normalizer and then subtracting $z_y$, which could cancel a small loss. The target must be an allowed class with a finite score for this calculation to return a finite loss under ordinary input ranges.
 
 **Binary cross-entropy from logits.** The naive $-y\log\sigma(z)-(1-y)\log(1-\sigma(z))$ fails for large $|z|$: $\sigma(40)$ rounds to exactly 1 in float32, so $\log(1-\sigma(z))=-\infty$. Using $\log\sigma(z)=-\log(1+e^{-z})$ and $\log(1-\sigma(z))=-z-\log(1+e^{-z})$, the loss simplifies to $(1-y)z+\log(1+e^{-z})$, which in turn should be evaluated as
 
-$$
+```math
 \ell(z,y)=\max(z,0)-zy+\log\big(1+e^{-|z|}\big),
-$$
+```
 
 where the exponent $-|z|$ is never positive. This is what `binary_cross_entropy_with_logits` computes, and it is why the framework's "with logits" losses should be preferred to applying a sigmoid and then a probability loss.
 
-**log1p, expm1, softplus.** For small $x$, $1+x$ loses the low digits of $x$ before the logarithm sees them; `log1p(x)` computes $\log(1+x)$ accurately, and `expm1(x)` computes $e^x-1$. The softplus $\log(1+e^z)$ is evaluated as $\max(z,0)+\mathrm{log1p}(e^{-|z|})$. Log-sigmoid is $-\mathrm{softplus}(-z)$. A sigmoid should be evaluated as $1/(1+e^{-z})$ for $z\ge0$ and $e^z/(1+e^z)$ for $z<0$, so that the exponential never overflows.
+**log1p, expm1, softplus.** For small $x$, $1+x$ loses the low digits of $x$ before the logarithm sees them; `log1p(x)` computes $\log(1+x)$ accurately, and `expm1(x)` computes $e^x-1$. The softplus $\log(1+e^z)$ is evaluated as $\max(z,0)+\mathrm{log1p}(e^{-|z|})$. Log-sigmoid is $-\mathrm{softplus}(-z)$. A sigmoid maps the logit $z$ to $1/(1+e^{-z})$. For $z\ge0$, its exponential already has a nonpositive argument. For $z<0$, multiply numerator and denominator by $e^z$ before computing either one. This produces $e^z/(1+e^z)$, again with a nonpositive argument. In array code, evaluate each branch only on the entries that use it. Passing two complete arrays into a selection function can evaluate a dangerous exponential before the selection applies its mask.
 
 **Norms.** $\sqrt{\sum_ix_i^2}$ overflows if any $|x_i|$ exceeds about $\sqrt{\text{max}}$, which is only 256 in float16, and underflows for tiny inputs. For finite inputs let $m=\max_i|x_i|$. If $m=0$, return zero. Otherwise compute $m\sqrt{\sum_i(x_i/m)^2}$ with an adequate accumulator. The squared terms are now at most one, though the final norm can still exceed the output format. Gradient-norm computations for clipping should accumulate in float32 regardless of the gradient dtype.
 
@@ -222,15 +239,15 @@ ML pipelines increasingly include linear solves, optimization layers, equilibriu
 
 Suppose $A(\theta)x(\theta)=b(\theta)$, where $A$ is square and nonsingular. Differentiate the equation rather than an explicit inverse:
 
-$$
+```math
 (dA)x+A\thinspace dx=db,\qquad dx=A^{-1}(db-(dA)x).
-$$
+```
 
 For a scalar loss $L(x)$ with upstream derivative $g=\nabla_xL$, solve $A^\top\lambda=g$. Then
 
-$$
+```math
 dL=g^\top dx=\lambda^\top db-\lambda^\top(dA)x.
-$$
+```
 
 The cotangent for $b$ is $\lambda$, and the cotangent for a free matrix $A$ is $-\lambda x^\top$. This requires one transpose solve after the forward solve, not a stored $d\times d$ inverse and not one solve per parameter. If $A$ is parameterized symmetrically or sparsely, propagate that free-matrix cotangent through the parameterization. A shared off-diagonal symmetric parameter affects two matrix entries, so using only one of their derivatives loses a term.
 
@@ -240,9 +257,9 @@ A residual check matters in both directions. If the forward solution has residua
 
 Let $x^\star(\theta)$ minimize a twice differentiable objective $F(x,\theta)$, and suppose it is an isolated local solution with nonsingular Hessian $H=\nabla_{xx}^2F$ at the point. The stationarity equation is $\nabla_xF(x^\star,\theta)=0$. Differentiating gives
 
-$$
+```math
 H\frac{dx^\star}{d\theta}+\nabla_{x\theta}^2F=0.
-$$
+```
 
 For a scalar outer loss, an adjoint linear solve computes the vector-Jacobian product without forming the full solution Jacobian. Hessian-vector products can support an iterative solve. Constraints require the appropriate KKT system and active-set/regularity assumptions. At a nonsmooth active-set transition or nonisolated optimum, the ordinary implicit-function argument may fail or need a generalized derivative. A nearly singular Hessian is both a numerical warning and a signal that the solution map can be highly sensitive.
 
@@ -308,19 +325,19 @@ The summation section quotes error bounds that grow like $nu$, $u\log_2n$ and $2
 
 ### The $\gamma_n$ lemma and the error of sums, dot products and matrix products
 
-**Lemma.** If $|\delta_i|\le u$, $\rho_i=\pm1$ and $nu<1$, then $\prod_{i=1}^n(1+\delta_i)^{\rho_i}=1+\theta_n$ with $|\theta_n|\le\gamma_n=nu/(1-nu)$. *Proof.* By induction: $(1+\theta_{n-1})(1+\delta_n)=1+\theta_n$ with $|\theta_n|\le\gamma_{n-1}+u+\gamma_{n-1}u\le\gamma_n$, and a factor $(1+\delta_n)^{-1}$ is handled by $|(1+\delta)^{-1}-1|\le u/(1-u)$. $\square$ (Higham 2002, Lemma 3.1.)
+**A bound for several rounding steps.** Suppose each operation introduces a relative factor $1+\delta_i$, with $|\delta_i|\le u$, and that multiplying or dividing introduces the factor itself or its reciprocal. Either kind of factor lies between $1-u$ and $(1-u)^{-1}$. This follows from $1+u\le(1-u)^{-1}$ and $1/(1+u)\ge 1-u$. For $n$ factors their product $P$ therefore satisfies $(1-u)^n\le P\le(1-u)^{-n}$. The inequality $(1-u)^n\ge1-nu$ follows by induction: multiply the previous bound by $1-u$ and keep the nonnegative cross term. If $nu<1$, taking reciprocals gives $1-nu\le P\le(1-nu)^{-1}$. On subtracting 1, the upward error is at most $nu/(1-nu)$, and the downward error has magnitude at most $nu$. Thus we can write $P=1+\theta_n$ with $|\theta_n|\le\gamma_n$, where $\gamma_n=nu/(1-nu)$. This argument works whether each particular operation multiplies or divides. (Higham 2002, Lemma 3.1.)
 
 Summing $x_1,\ldots,x_n$ left to right, every partial sum is rounded, so by the standard model
 
-$$
+```math
 \hat s=x_1\prod_{j=2}^n(1+\delta_j)+\sum_{i=2}^nx_i\prod_{j=i}^n(1+\delta_j),
-$$
+```
 
 and the lemma gives $|\hat s-s|\le\gamma_{n-1}\sum_i|x_i|$. The bound is a **backward** error statement: the computed sum is the exact sum of the inputs perturbed by relative amounts of at most $\gamma_{n-1}$. The relative **forward** error is therefore bounded by $\gamma_{n-1}$ times the condition number of the sum, $\sum_i|x_i|/|\sum_ix_i|$, which is 1 for positive data and arbitrarily large under cancellation. Two refinements follow from the same expansion. A term's error factor has one $(1+\delta_j)$ per addition it passes through, so pairwise summation, in which each term passes through $\lceil\log_2n\rceil$ additions, has bound $\gamma_{\lceil\log_2n\rceil}$; blocked summation with block size $b$, the scheme of BLAS kernels and GPU reductions, has bound $\gamma_{b+n/b-2}$, minimised near $b=\sqrt n$. A dot product of length $n$ adds one rounding per multiplication, giving $|\mathrm{fl}(x^\top y)-x^\top y|\le\gamma_n|x|^\top|y|$, and applying it to every entry of a matrix product gives the componentwise bound
 
-$$
+```math
 |\hat C-C|\le\gamma_n|A||B|,
-$$
+```
 
 with absolute values taken elementwise. The bound shows why matrix products are accurate when $|A||B|$ is comparable with $|AB|$ (positive data) and lose accuracy when large terms cancel, and why the inner dimension $n$, not the output size, governs the error.
 
@@ -360,9 +377,9 @@ For $n$ uniform values summed in float32 ($u=2^{-24}$), the relative errors of r
 
 The worst-case constant $nu$ is attained only if every rounding error has its maximal size and the same sign. Higham and Mary (2019, *SIAM J. Sci. Comput.* 41(5), [MIMS EPrint 2018.33](https://eprints.maths.manchester.ac.uk/2673/)) replace it under two assumptions: the $\delta_i$ are independent and have mean zero. Then for any $\lambda>0$, with probability at least $1-2\exp(-\lambda^2(1-u)^2/2)$,
 
-$$
+```math
 |\theta_n|\le\tilde\gamma_n(\lambda)=\exp\Big(\lambda\sqrt nu+\frac{nu^2}{1-u}\Big)-1=\lambda\sqrt nu+O(u^2).
-$$
+```
 
 *Proof idea.* Write $\log\prod(1+\delta_i)=\sum\log(1+\delta_i)$, a sum of independent bounded terms whose means are $O(u^2)$, and apply Hoeffding's inequality (Chapter 3) to the sum. $\square$ Every bound of the previous subsection inherits this: sums, dot products and matrix products have error constants of order $\lambda\sqrt n$ with high probability. With $\lambda=6$ the failure probability is about $3\times10^{-8}$, so a float32 dot product of length $10^6$ is expected to lose at most about $6\times10^3u\approx3.6\times10^{-4}$ in relative backward error, not $n u\approx6\times10^{-2}$.
 
@@ -370,7 +387,7 @@ The assumptions are not automatic. Round-to-nearest errors are deterministic fun
 
 ### Stochastic rounding
 
-Stochastic rounding maps $x$ between consecutive representable numbers $a<x<b$ to $b$ with probability $(x-a)/(b-a)$ and to $a$ otherwise. Its error $\delta=\mathrm{fl}(x)-x$ has $\mathbb E\delta=0$ exactly, and $\mathbb E\delta^2=(b-x)(x-a)\le(b-a)^2/4$, so its standard deviation is at most half a spacing, about $u|x|$; a single error can be as large as a full spacing, twice round-to-nearest's maximum, but there is no bias. Connolly, Higham and Mary (2021, *SIAM J. Sci. Comput.*) show that the rounding errors of a computation under stochastic rounding form a martingale-difference sequence, so the Azuma–Hoeffding inequality gives the $\lambda\sqrt nu$ bounds of the previous subsection **without** assuming independence: stochastic rounding makes the probabilistic analysis a theorem rather than a model. In particular it cannot stagnate in expectation. An update $w\leftarrow w+\Delta$ with $|\Delta|$ below half the spacing at $w$ is lost entirely by round-to-nearest, but under stochastic rounding it moves $w$ to the next representable value with probability $|\Delta|/\mathrm{spacing}$, so the expected change is exactly $\Delta$ and many small updates accumulate correctly on average. This is why stochastic rounding allows weights and optimiser states to be stored in bfloat16 or lower precision without an FP32 master copy (Gupta et al. 2015 for fixed point; current FP8 and FP4 training recipes use it for gradients, Chapter 45). The cost is a random-number draw per rounding and a variance that does not vanish, so stochastic rounding is applied to updates and gradients, not to forward activations.
+Stochastic rounding maps $x$ between consecutive representable numbers $a< x< b$ to $b$ with probability $(x-a)/(b-a)$ and to $a$ otherwise. Its error $\delta=\mathrm{fl}(x)-x$ has $\mathbb E\delta=0$ exactly, and $\mathbb E\delta^2=(b-x)(x-a)\le(b-a)^2/4$, so its standard deviation is at most half a spacing, about $u|x|$; a single error can be as large as a full spacing, twice round-to-nearest's maximum, but there is no bias. Connolly, Higham and Mary (2021, *SIAM J. Sci. Comput.*) show that the rounding errors of a computation under stochastic rounding form a martingale-difference sequence, so the Azuma–Hoeffding inequality gives the $\lambda\sqrt nu$ bounds of the previous subsection **without** assuming independence: stochastic rounding makes the probabilistic analysis a theorem rather than a model. In particular it cannot stagnate in expectation. An update $w\leftarrow w+\Delta$ with $|\Delta|$ below half the spacing at $w$ is lost entirely by round-to-nearest, but under stochastic rounding it moves $w$ to the next representable value with probability $|\Delta|/\mathrm{spacing}$, so the expected change is exactly $\Delta$ and many small updates accumulate correctly on average. This is why stochastic rounding allows weights and optimiser states to be stored in bfloat16 or lower precision without an FP32 master copy (Gupta et al. 2015 for fixed point; current FP8 and FP4 training recipes use it for gradients, Chapter 45). The cost is a random-number draw per rounding and a variance that does not vanish, so stochastic rounding is applied to updates and gradients, not to forward activations.
 
 ```python
 # Kahan summation, and stochastic rounding against stagnation, both simulated in float16.
@@ -466,6 +483,36 @@ naive_bce = -(y * torch.log(torch.sigmoid(z)) + (1 - y) * torch.log(1 - torch.si
 stable = torch.clamp(z, min=0) - z * y + torch.log1p(torch.exp(-z.abs()))
 print(naive_bce, stable, torch.nn.functional.binary_cross_entropy_with_logits(z, y, reduction="none"))
 
+# Evaluate each sigmoid branch only where its exponent is safe.
+def stable_sigmoid(values):
+    values = np.asarray(values, dtype=np.float64)
+    result = np.empty_like(values)
+    nonnegative = values >= 0
+    result[nonnegative] = 1 / (1 + np.exp(-values[nonnegative]))
+    negative_exp = np.exp(values[~nonnegative])
+    result[~nonnegative] = negative_exp / (1 + negative_exp)
+    return result
+
+with np.errstate(over="raise", invalid="raise", divide="raise", under="ignore"):
+    sigmoid_check = stable_sigmoid([-1000, -40, 0, 40, 1000])
+assert np.array_equal(sigmoid_check[[0, 2, 4]], [0.0, 0.5, 1.0])
+assert np.isclose(sigmoid_check[1], np.exp(-40), rtol=1e-14, atol=0)
+
+# Keep the masked-row policy explicit for attention-style output.
+def masked_weights(logits, allowed):
+    if not np.any(allowed):
+        return np.zeros_like(logits, dtype=np.float64)
+    result = np.zeros_like(logits, dtype=np.float64)
+    active = np.asarray(logits, dtype=np.float64)[allowed]
+    shifted = np.exp(active - active.max())
+    result[allowed] = shifted / shifted.sum()
+    return result
+
+assert np.array_equal(masked_weights([3, 5], np.array([False, False])), [0, 0])
+assert np.array_equal(masked_weights([3, 5], np.array([True, False])), [1, 0])
+assert np.allclose(masked_weights([1000, 999], np.array([True, True])),
+                   np.array([1.0, np.exp(-1)]) / (1 + np.exp(-1)))
+
 # Softmax overflow in float16 and the max-shift fix.
 logits = torch.tensor([10.0, 12.0, 20.0], dtype=torch.float16)
 print(torch.exp(logits))                        # exp(12) and exp(20) overflow float16 (max 65504)
@@ -493,9 +540,9 @@ These questions follow the conventions of Chapter 1's question section. Numerica
 
 **Q3 (math). "Write a numerically stable binary cross-entropy that takes a logit."** For label $y\in\lbrace0,1\rbrace$ and logit $z$, $L=-y\log\sigma(z)-(1-y)\log(1-\sigma(z))$. Using $\log\sigma(z)=-\log(1+e^{-z})$ and $\log(1-\sigma(z))=-z-\log(1+e^{-z})$, $L=(1-y)z+\log(1+e^{-z})$. For large negative $z$ the exponential overflows, so rewrite with $\log(1+e^{-z})=\max(-z,0)+\log(1+e^{-\vert z\vert})$, giving
 
-$$
+```math
 L=\max(z,0)-zy+\log\left(1+e^{-\vert z\vert}\right),
-$$
+```
 
 where the last term is computed with `log1p`. This form never overflows and keeps full precision for confident predictions. Computing $\sigma(z)$ first and then the logarithm fails twice: for $z=-100$, $\sigma(z)$ underflows in float32 and the loss becomes infinite, and for $z=40$, $1-\sigma(z)$ rounds to exactly $0$ in float32. This is why frameworks provide `binary_cross_entropy_with_logits` and why models should output logits, not probabilities.
 
@@ -618,7 +665,7 @@ for n in (10 ** 3, 10 ** 5, 10 ** 7):
 
 **Fundamentals.** Representable numbers are spaced two units apart around $10^{16}$. The exact sum is halfway between two representable values. Round-to-nearest, ties-to-even selects $10^{16}$ in this case, so the increment disappears.
 
-**Follow-up.** Let $m=\max(a,b)$. Factoring out $e^m$ on paper gives $m+\log(e^{a-m}+e^{b-m})$. In code the shifted exponentials are at most one, and one is exactly one. For the given inputs, compute $1000+\log(1+e^{-1})\approx1000.3133$. A stable implementation can use $m+\operatorname{log1p}(e^{-|a-b|})$ over this finite-input domain.
+**Follow-up.** Let $m=\max(a,b)$. Factoring out $e^m$ on paper gives $m+\log(e^{a-m}+e^{b-m})$. In code the shifted exponentials are at most one, and one is exactly one. For the given inputs, compute $1000+\log(1+e^{-1})\approx1000.3133$. A stable implementation can use $m+\mathop{\mathrm{log1p}}\nolimits (e^{-|a-b|})$ over this finite-input domain.
 
 ## Further reading
 

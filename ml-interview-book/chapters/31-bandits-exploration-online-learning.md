@@ -8,9 +8,9 @@ Suppose two versions of a headline are available. Each time a reader arrives, yo
 
 There are $K$ arms. Pulling arm $a$ at round $t$ yields a reward $r_t$ drawn independently from a distribution with mean $\mu_a$, unknown to the learner. Let $\mu^\ast=\max_a\mu_a$ and the gap $\Delta_a=\mu^\ast-\mu_a$. A policy chooses $a_t$ based on past observations. Its (pseudo-)regret after $T$ rounds is the expected shortfall relative to always playing the best arm:
 
-$$
+```math
 \mathcal{R}_T=T\mu^\ast-\mathbb{E}\Big[\sum_{t=1}^T\mu_{a_t}\Big]=\sum_a\Delta_a\thinspace \mathbb{E}[N_a(T)],
-$$
+```
 
 where $N_a(T)$ counts the pulls of arm $a$. The second form, the regret decomposition, says that regret is the sum over suboptimal arms of how often each is pulled, weighted by how bad it is. A good algorithm pulls each suboptimal arm only as often as needed to be confident it is suboptimal. Regret linear in $T$ means the learner never stops making mistakes; the goal is sublinear regret, so that the average regret per round tends to zero.
 
@@ -20,15 +20,15 @@ where $N_a(T)$ counts the pulls of arm $a$. The second form, the regret decompos
 
 **Explore-then-commit** pulls each arm $m$ times, then commits to the empirical best. With two arms of gap $\Delta$ and 1-sub-Gaussian rewards, the probability of committing to the wrong arm is at most $\exp(-m\Delta^2/4)$ by Hoeffding's inequality (Chapter 3), since the difference of two empirical means of $m$ samples each has variance proxy $2/m$. The regret is about $m\Delta+T\Delta\exp(-m\Delta^2/4)$, minimized at $m\approx\frac{4}{\Delta^2}\log\frac{T\Delta^2}{4}$, giving regret $O(\frac{1}{\Delta}\log(T\Delta^2))$. It requires knowing $\Delta$ and $T$ in advance; with $m$ chosen without knowing $\Delta$, the worst-case regret is $O(T^{2/3})$.
 
-**$\epsilon$-greedy** explores uniformly with probability $\epsilon$. With constant $\epsilon$, it pulls each suboptimal arm about $\epsilon T/K$ times, so regret is linear. With a decaying schedule $\epsilon_t=\min(1,cK/(d^2t))$ and $0<d\le\min_{a:\Delta_a>0}\Delta_a$, regret is logarithmic for a sufficiently large $c$ under the original bounded-reward assumptions (Auer, Cesa-Bianchi, and Fischer, 2002), but the schedule requires knowledge of the gaps, and exploration is undirected: a clearly bad arm is explored as often as a promising one.
+**$\epsilon$-greedy** explores uniformly with probability $\epsilon$. With constant $\epsilon$, it pulls each suboptimal arm about $\epsilon T/K$ times, so regret is linear. With a decaying schedule $\epsilon_t=\min(1,cK/(d^2t))$ and $0< d\le\min_{a:\Delta_a>0}\Delta_a$, regret is logarithmic for a sufficiently large $c$ under the original bounded-reward assumptions (Auer, Cesa-Bianchi, and Fischer, 2002), but the schedule requires knowledge of the gaps, and exploration is undirected: a clearly bad arm is explored as often as a promising one.
 
 ### Upper confidence bounds
 
 An empirical mean of $0.7$ from ten observations does not carry the same evidence as a mean of $0.7$ from ten thousand. An upper confidence bound adds a bonus that decreases as we collect more observations from the arm. UCB1 tries each of the $K$ arms once and then chooses the arm with the largest index
 
-$$
+```math
 U_a(t)=\hat\mu_{a,N_a(t-1)}+\sqrt{\frac{2\log t}{N_a(t-1)}}.
-$$
+```
 
 Here $N_a(t-1)$ counts the pulls through round $t-1$, and $\hat\mu_{a,n}$ is the average of the first $n$ rewards from arm $a$. The term under the square root uses the natural logarithm. It makes a lightly sampled arm worth trying even if its observed mean is somewhat lower.
 
@@ -36,19 +36,19 @@ Here $N_a(t-1)$ counts the pulls through round $t-1$, and $\hat\mu_{a,n}$ is the
 
 **Why the number of inferior pulls is logarithmic.** Assume independent rewards in $[0,1]$ from a fixed distribution for each arm. Conceptually, give each arm a sequence of draws in advance and reveal the next draw each time it is selected. Hoeffding's inequality for the average of the first $n$ draws of an arm gives
 
-$$
+```math
 P\big(\hat\mu_{a,n}-\mu_a\ge b\big)\le e^{-2nb^2},
 \qquad
 P\big(\mu_a-\hat\mu_{a,n}\ge b\big)\le e^{-2nb^2}.
-$$
+```
 
 With $b=\sqrt{2\log(t)/n}$, each probability is at most $t^{-4}$ for a fixed $n$. The count actually used is random and depends on past rewards. To control its error at round $t$, bound the probability that the inequality fails for *any* of the at most $t-1$ counts. The union bound makes each relevant one-sided error probability at most $t^{-3}$.
 
-Fix an optimal arm $a^*$ and a suboptimal arm $a$ with gap $\Delta_a=\mu^*-\mu_a>0$. If neither the optimal arm's lower-tail error nor $a$'s upper-tail error occurs, then $U_{a^*}(t)\ge\mu^*$ and $U_a(t)\le\mu_a+2\sqrt{2\log(t)/N_a(t-1)}$. If $N_a(t-1)>8\log(T)/\Delta_a^2$ for a horizon $T\ge t$, the latter index is strictly below $\mu^*$. Hence a pull of $a$ past that count requires one of the two error events. Summing their probabilities over rounds gives a constant, since $\sum_{t\ge2}2t^{-3}$ converges. Including initialization and rounding,
+Fix an optimal arm $`a^*`$ and a suboptimal arm $a$ with gap $`\Delta_a=\mu^*-\mu_a>0`$. If neither the optimal arm's lower-tail error nor $a$'s upper-tail error occurs, then $`U_{a^*}(t)\ge\mu^*`$ and $U_a(t)\le\mu_a+2\sqrt{2\log(t)/N_a(t-1)}$. If $N_a(t-1)>8\log(T)/\Delta_a^2$ for a horizon $T\ge t$, the latter index is strictly below $`\mu^*`$. Hence a pull of $a$ past that count requires one of the two error events. Summing their probabilities over rounds gives a constant, since $\sum_{t\ge2}2t^{-3}$ converges. Including initialization and rounding,
 
-$$
+```math
 \mathbb E[N_a(T)]\le \frac{8\log T}{\Delta_a^2}+O(1).
-$$
+```
 
 Each draw of $a$ then contributes $\Delta_a$ to expected regret, so the gap-dependent contribution is at most $8\log T/\Delta_a+O(\Delta_a)$. A bound without gaps follows by choosing a cutoff $h>0$. All arms of gap at most $h$ cost at most $Th$ in total, because we pull one arm per round. Each larger-gap arm costs at most $8\log T/h+O(1)$. Balancing $Th$ with $8K\log T/h$ gives $O(\sqrt{KT\log T})$ regret for $2\le K\le T$. If there are as many arms as rounds or more, the trivial bounded-reward estimate $\mathcal R_T\le T$ is sufficient.
 
@@ -56,15 +56,21 @@ Each draw of $a$ then contributes $\Delta_a$ to expected regret, so the gap-depe
 
 Lai and Robbins (1985) proved that no algorithm can do much better. For any consistent algorithm (one whose regret is $o(T^p)$ for every $p>0$ on every instance),
 
-$$
+```math
 \liminf_{T\to\infty}\frac{\mathbb{E}[N_a(T)]}{\log T}\ge\frac{1}{D_{\mathrm{KL}}(\nu_a\Vert\nu^\ast)}
-$$
+```
 
 for every suboptimal arm, where $D_{\mathrm{KL}}(\nu_a\Vert\nu^\ast)$ is the KL divergence between the arm's reward distribution and that of the optimal arm (more precisely, the infimum over distributions in the model class with mean above $\mu^\ast$). Since $D_{\mathrm{KL}}$ between Bernoullis with nearby means behaves like $\Delta^2/(2\mu(1-\mu))$, logarithmic regret with a $1/\Delta$ dependence is unavoidable. The intuition: to stop pulling arm $a$, the learner must rule out the possibility that $a$ is actually the best, and distinguishing the two hypotheses requires a number of samples inversely proportional to their KL divergence. KL-UCB, which builds confidence bounds from the KL divergence rather than from Hoeffding, attains this lower bound exactly for Bernoulli rewards. The worst-case minimax lower bound is $\Omega(\sqrt{KT})$.
 
 ### Thompson sampling
 
 Thompson sampling (Thompson, 1933) is Bayesian: maintain a posterior over each arm's mean, sample a mean from each posterior, and play the arm with the largest sample. For Bernoulli rewards with Beta priors, the posterior of arm $a$ after $S_a$ successes and $F_a$ failures is $\mathrm{Beta}(1+S_a,1+F_a)$ (Chapter 4), so each round requires $K$ Beta samples and one argmax. An arm is played with exactly the posterior probability that it is the best arm (probability matching). Uncertain arms produce widely spread samples and are occasionally chosen; arms confidently known to be bad almost never are. Thompson sampling achieves the Lai-Robbins lower bound for Bernoulli bandits (Agrawal and Goyal, 2012; Kaufmann et al., 2012), often performs better than UCB empirically, handles delayed and batched feedback gracefully (randomization diversifies a batch of decisions made before feedback arrives), and extends naturally to structured problems whenever a posterior can be sampled, approximately through ensembles or Laplace approximations for neural models.
+
+### Choose from the same observation history
+
+Arm A has seven successes in ten pulls. Arm B has one success in two pulls. A greedy rule chooses A because $7/10>1/2$. With probability $\epsilon$, an $\epsilon$-greedy rule instead samples uniformly between both arms. With $\epsilon=0.1$, its overall probability of choosing B is $0.1/2=0.05$.
+
+For UCB1 use the empirical mean plus $\sqrt{2\log t/n_a}$, where $n_a$ counts pulls of that arm and $t=12$ counts completed pulls. A scores about $0.7+0.705=1.405$ and B scores about $0.5+1.576=2.076$, so UCB chooses B. These are comparison scores. They can exceed one. For Thompson sampling, a uniform $\mathrm{Beta}(1,1)$ prior gives posteriors $\mathrm{Beta}(8,4)$ and $\mathrm{Beta}(2,2)$. Their means are $8/12$ and $2/4$, but Thompson sampling compares one draw from each. If this round draws 0.61 and 0.82, it chooses B. A later draw may choose A even with the same observations.
 
 ### Bandits versus A/B testing
 
@@ -80,9 +86,9 @@ At each round the learner observes a context $x_t$ (a user's features, a query),
 
 Assume the expected reward is linear in known features of the context-action pair, $\mathbb{E}[r\mid x,a]=\theta^\top\phi(x,a)$ (or, in the disjoint version, one parameter vector per arm, $\theta_a^\top x$). Estimate $\theta$ by ridge regression on the observed pairs: with $A_t=\lambda I+\sum_s\phi_s\phi_s^\top$ and $b_t=\sum_sr_s\phi_s$, $\hat\theta_t=A_t^{-1}b_t$. Under sub-Gaussian noise, $\theta$ lies with high probability in the confidence ellipsoid $\lbrace\theta:\Vert\theta-\hat\theta_t\Vert_{A_t}\le\beta_t\rbrace$, with $\beta_t$ growing like $\sqrt{d\log t}$ (Abbasi-Yadkori, Pál, and Szepesvári, 2011). The optimistic value of an action is the maximum of $\theta^\top\phi$ over the ellipsoid, which by Cauchy-Schwarz in the $A_t$ inner product is
 
-$$
+```math
 \mathrm{UCB}(x,a)=\hat\theta_t^\top\phi(x,a)+\beta_t\sqrt{\phi(x,a)^\top A_t^{-1}\phi(x,a)}.
-$$
+```
 
 The bonus is large for feature directions rarely seen, which is exploration directed by the geometry of the data. Regret is $\tilde O(d\sqrt T)$, independent of the number of actions. $A_t^{-1}$ is updated in $O(d^2)$ per round with the Sherman-Morrison formula (Chapter 1). Linear Thompson sampling samples $\tilde\theta\sim\mathcal{N}(\hat\theta_t,v^2A_t^{-1})$ and acts greedily on it. With neural features, the last layer can be treated linearly (neural-linear bandits), or ensembles can approximate posterior sampling.
 
@@ -90,11 +96,17 @@ The bonus is large for feature directions rarely seen, which is exploration dire
 
 Deployed systems log $(x,a,r,\mu(a\mid x))$ from a logging policy $\mu$. Evaluating a new policy $\pi$ offline uses inverse propensity scoring,
 
-$$
+```math
 \hat V_{\mathrm{IPS}}(\pi)=\frac1n\sum_i\frac{\pi(a_i\mid x_i)}{\mu(a_i\mid x_i)}r_i,
-$$
+```
 
 which is unbiased when $\mu$ covers $\pi$'s actions and the logged propensities are correct. Its variance is large when the policies differ, so clipped weights, self-normalized estimators, and doubly robust estimators combining IPS with a reward model are used (Chapter 4). Training a policy to maximize such an estimate is counterfactual risk minimization; the importance weights must be clipped or the variance penalized, or the learner chases high-variance estimates. Logging propensities is essential: without them, logged data cannot be debiased, and a deterministic logging policy provides no information about the actions it never takes.
+
+### Weight a logged slate and wait for its outcome
+
+A **slate** is the ordered list displayed together. If a logging policy puts A in the first position with probability $1/2$, then puts B second with probability $1/5$ given that choice, the probability of showing exactly $(A,B)$ is $(1/2)(1/5)=1/10$. For a target policy that always shows $(A,B)$ in that context, a matching row gets importance weight 10. Showing the same items in the opposite order gets weight zero. Item-position propensities can support narrower estimands such as a position-specific click effect under the corresponding exposure assumptions. The reward for a whole list can depend on interactions between its items.
+
+Define the reward before reading the logs. For a purchase within seven days, a row only two days old with no purchase is pending, while an eight-day-old row with no purchase is an observed zero. Either evaluate a mature cohort or explicitly model censoring. For self-normalized IPS, divide weighted rewards by the sum of the weights. If two mature matching rows have rewards $(1,0)$ and logged probabilities $(0.1,0.9)$, the result is $10/(10+10/9)=0.9$. If no row matches a deterministic target, the denominator is zero and this estimate is undefined. If the logging policy never shows some slate the target would display, collecting more data under the same logging policy cannot fill that gap.
 
 ## Adversarial bandits and online learning
 
@@ -102,23 +114,23 @@ which is unbiased when $\mu$ covers $\pi$'s actions and the logged propensities 
 
 Remove all stochastic assumptions: at each round, an adversary chooses a loss $\ell_t(i)\in[0,1]$ for each of $N$ experts, the learner picks a distribution $p_t$ over experts, suffers expected loss $p_t^\top\ell_t$, and then observes all losses (full information). Regret compares with the best single expert in hindsight:
 
-$$
+```math
 \mathcal{R}_T=\sum_{t=1}^Tp_t^\top\ell_t-\min_i\sum_{t=1}^T\ell_t(i).
-$$
+```
 
-The Hedge (multiplicative weights) algorithm keeps weights $w_t(i)=\exp\big(-\eta\sum_{s<t}\ell_s(i)\big)$ and plays $p_t\propto w_t$. With $\eta=\sqrt{8\log N/T}$, its regret is at most $\sqrt{(T/2)\log N}$.
+The Hedge (multiplicative weights) algorithm keeps weights $w_t(i)=\exp\big(-\eta\sum_{s< t}\ell_s(i)\big)$ and plays $p_t\propto w_t$. With $\eta=\sqrt{8\log N/T}$, its regret is at most $\sqrt{(T/2)\log N}$.
 
-*Proof sketch.* Track the potential $W_t=\sum_iw_t(i)$. On one hand, $\log(W_{T+1}/W_1)\ge-\eta L^\ast-\log N$, where $L^\ast$ is the best expert's total loss, since $W_{T+1}$ is at least that expert's weight. On the other hand, $\log(W_{t+1}/W_t)=\log\mathbb{E}_{i\sim p_t}[e^{-\eta\ell_t(i)}]\le-\eta p_t^\top\ell_t+\eta^2/8$ by Hoeffding's lemma. Summing and combining, $\eta\sum_tp_t^\top\ell_t-\eta L^\ast\le\log N+\eta^2T/8$; dividing by $\eta$ and optimizing $\eta$ gives the bound. $\square$
+*Proof sketch.* Track the potential $W_t=\sum_iw_t(i)$. On one hand, $\log(W_{T+1}/W_1)\ge-\eta L^\ast-\log N$, where $L^\ast$ is the best expert's total loss, since $W_{T+1}$ is at least that expert's weight. On the other hand, $`\log(W_{t+1}/W_t)=\log\mathbb{E}_{i\sim p_t}[e^{-\eta\ell_t(i)}]\le-\eta p_t^\top\ell_t+\eta^2/8`$ by Hoeffding's lemma. Summing and combining, $\eta\sum_tp_t^\top\ell_t-\eta L^\ast\le\log N+\eta^2T/8$; dividing by $\eta$ and optimizing $\eta$ gives the bound. $\square$
 
 Regret grows only logarithmically in the number of experts, so one can compete with an exponentially large class. Multiplicative weights underlies AdaBoost (Chapter 9, where examples are the "experts" and the booster reweights them), approximate solutions of linear programs and zero-sum games (two players running no-regret algorithms converge, in average play, to a Nash equilibrium, a lens on GAN training in Chapter 23), and online portfolio selection.
 
 ### Adversarial bandits: EXP3
 
-With bandit feedback in the adversarial setting, the learner sees only the loss of the arm it played. EXP3 (Auer et al., 2002) runs Hedge on importance-weighted loss estimates $\hat\ell_t(i)=\ell_t(i)\mathbf 1[a_t=i]/p_t(i)$, which are unbiased for the true losses. Their variance, of order $1/p_t(i)$, costs a factor $\sqrt K$: EXP3's regret is $O(\sqrt{TK\log K})$, against $O(\sqrt{T\log N})$ with full information. Adversarial algorithms are robust to nonstationarity and manipulation; stochastic algorithms are more efficient when their assumptions hold.
+With bandit feedback in the adversarial setting, the learner sees only the loss of the arm it played. EXP3 (Auer et al., 2002) runs Hedge on importance-weighted loss estimates $\hat\ell_t(i)=\ell_t(i)\mathbf 1[a_t=i]/p_t(i)$, which are unbiased for the true losses. For this claim the loss vector must be fixed before the learner draws the current action, conditional on the history. Given that vector, the estimate equals $\ell_t(i)/p_t(i)$ with probability $p_t(i)$ and zero otherwise. The mean is $\ell_t(i)$ and the second moment is $\ell_t(i)^2/p_t(i)$, giving variance $\ell_t(i)^2(1/p_t(i)-1)$. For unit loss at probability $0.01$, the estimate is usually zero and occasionally 100, with variance 99. [Auer et al., The Nonstochastic Multiarmed Bandit Problem](https://epubs.siam.org/doi/abs/10.1137/S0097539701398375) Their variance, of order $1/p_t(i)$, costs a factor $\sqrt K$: EXP3's regret is $O(\sqrt{TK\log K})$, against $O(\sqrt{T\log N})$ with full information. Adversarial algorithms are robust to nonstationarity and manipulation; stochastic algorithms are more efficient when their assumptions hold.
 
 ### Online convex optimization
 
-In online convex optimization, the learner picks $w_t$ in a convex set, an adversary reveals a convex loss $f_t$, and regret is measured against the best fixed $w$ in hindsight. Online gradient descent, $w_{t+1}=\Pi(w_t-\eta_t\nabla f_t(w_t))$, achieves regret $O(GD\sqrt T)$ for gradients bounded by $G$ and a set of diameter $D$ (Zinkevich, 2003), and $O(\frac{G^2}{\mu}\log T)$ for $\mu$-strongly convex losses. Follow-the-regularized-leader, $w_{t+1}=\arg\min_w\sum_{s\le t}f_s(w)+R(w)/\eta$, unifies Hedge (entropic regularizer on the simplex), online gradient descent (Euclidean regularizer), and AdaGrad (adaptive, data-dependent regularizer, Chapter 5), whose adaptive step sizes originated in this analysis. Online-to-batch conversion turns low regret into generalization: averaging the iterates of an online learner run on i.i.d. data gives a predictor whose expected risk exceeds the best in class by at most $\mathcal{R}_T/T$, which is how SGD's single-pass generalization guarantees are often proved.
+In online convex optimization, the learner picks $w_t$ in a convex set, an adversary reveals a convex loss $f_t$, and regret is measured against the best fixed $w$ in hindsight. Online gradient descent, $w_{t+1}=\Pi(w_t-\eta_t\nabla f_t(w_t))$, achieves regret $O(GD\sqrt T)$ for gradients bounded by $G$ and a set of diameter $D$ (Zinkevich, 2003), and $O(\frac{G^2}{\mu}\log T)$ for $\mu$-strongly convex losses. Follow-the-regularized-leader, $w_{t+1}=\arg\min_w\sum_{s\le t}f_s(w)+R(w)/\eta$, unifies Hedge (entropic regularizer on the simplex), online gradient descent (Euclidean regularizer), and AdaGrad (adaptive, data-dependent regularizer, Chapter 5), whose adaptive step sizes originated in this analysis. Online-to-batch conversion turns low regret into generalization: averaging the iterates of an online learner run on i.i.d. data gives a predictor whose expected risk exceeds the best in class by at most $`\mathcal{R}_T/T`$, which is how SGD's single-pass generalization guarantees are often proved.
 
 ## Exploration in deep reinforcement learning
 
@@ -134,11 +146,11 @@ Hoeffding's inequality concerns a fixed number $n$ of independent draws. In a ba
 
 The standard repair uses a *reward table*. Imagine that, before the game starts, nature writes an infinite independent sequence $X_{a,1},X_{a,2},\ldots$ for every arm, and the $j$-th pull of arm $a$ reveals $X_{a,j}$. The algorithm's choices decide only how far down each column it reads. The mean of the first $s$ entries, $\bar X_{a,s}$, is an average of a fixed number of independent draws, so Hoeffding applies to it for each fixed $s$. A union bound over $s=1,\ldots,t$ then gives
 
-$$
+```math
 P\Big(\exists s\le t:\ |\bar X_{a,s}-\mu_a|>\sqrt{\tfrac{\log(2t/\delta)}{2s}}\Big)\le\delta
-$$
+```
 
-for rewards in $[0,1]$. On the complementary event the bound holds in particular at the random index $s=N_a(t)$. The price is the extra $\log t$ inside the square root, which is why UCB's bonus contains $\log t$ rather than a constant. Time-uniform ("anytime") confidence sequences improve the $\log t$ to an iterated logarithm, but they also must account for the random stopping index; a fixed-$n$ interval evaluated at a data-dependent $n$ is not valid in general.
+for rewards in $[0,1]$. On the complementary event the bound holds in particular at the random index $s=N_a(t)$. The price is the extra $\log t$ inside the square root, which is why UCB's bonus contains $\log t$ rather than a constant. Time-uniform ("anytime") confidence sequences improve the $\log t$ to an iterated logarithm, but they also must account for the random stopping index; a fixed-$`n`$ interval evaluated at a data-dependent $n$ is not valid in general.
 
 ### The data in a bandit log are biased even when every reward is honest
 
@@ -157,21 +169,25 @@ The expected estimate is $(0.75+0+0.75+0.25)/4=0.4375$, below the true mean $0.5
 
 The key identity is the *divergence decomposition*. Let $\nu$ and $\nu'$ be two bandit instances that differ only in the distribution of arm $a$, and let $P_\nu$ and $P_{\nu'}$ be the laws of the full history of actions and rewards over $T$ rounds under a fixed algorithm. Writing the history's likelihood as a product of policy terms and reward terms, the policy terms are identical under both instances and cancel in the likelihood ratio, leaving one reward factor for each pull of arm $a$. Taking expectations under $\nu$,
 
-$$
+```math
 D_{\mathrm{KL}}(P_\nu\Vert P_{\nu'})=\mathbb E_\nu[N_a(T)]\thinspace D_{\mathrm{KL}}(\nu_a\Vert\nu'_a).
-$$
+```
 
-Choose $\nu'_a$ with mean strictly above $\mu^\ast$, so arm $a$ is uniquely optimal under $\nu'$. Assume the algorithm is uniformly efficient, meaning that on each fixed instance its expected regret is $o(T^b)$ for every $b>0$. On $\nu$, each pull of $a$ costs a fixed positive gap, so $\mathbb E_\nu N_a(T)=o(T^b)$. On $\nu'$, each pull of a different arm costs a fixed positive gap, so $\mathbb E_{\nu'}[T-N_a(T)]=o(T^b)$.
+Choose $`\nu'_a`$ with mean strictly above $\mu^\ast$, so arm $a$ is uniquely optimal under $\nu'$. Assume the algorithm is uniformly efficient, meaning that on each fixed instance its expected regret is $o(T^b)$ for every $b>0$. On $\nu$, each pull of $a$ costs a fixed positive gap, so $\mathbb E_\nu N_a(T)=o(T^b)$. On $\nu'$, each pull of a different arm costs a fixed positive gap, so $\mathbb E_{\nu'}[T-N_a(T)]=o(T^b)$.
 
-Let $E$ be the event $N_a(T)\le T/2$, and write $p=P_\nu(E)$ and $q=P_{\nu'}(E)$. For any fixed $0<b<1$, Markov's inequality gives $1-p=o(T^{b-1})$ and $q=o(T^{b-1})$. Replacing the whole history by the indicator of $E$ can only decrease KL divergence, so
-$$
+Let $E$ be the event $N_a(T)\le T/2$, and write $p=P_\nu(E)$ and $q=P_{\nu'}(E)$. For any fixed $0< b<1$, Markov's inequality gives $1-p=o(T^{b-1})$ and $q=o(T^{b-1})$. Replacing the whole history by the indicator of $E$ can only decrease KL divergence, so
+
+```math
 D_{\rm KL}(P_\nu\Vert P_{\nu'})\ge p\log\frac{p}{q}+(1-p)\log\frac{1-p}{1-q}\ge p\log\frac1q-\log2.
-$$
+```
+
 The second inequality uses that the entropy of a binary probability is at most $\log2$ and $-(1-p)\log(1-q)\ge0$. Since $p$ tends to one and $\log(1/q)\ge (1-b)\log T$ for sufficiently large $T$, the limiting lower bound on $D_{\rm KL}(P_\nu\Vert P_{\nu'})/\log T$ is at least $1-b$. Let $b$ decrease to zero and substitute the divergence decomposition. For each such alternative of finite positive KL divergence,
-$$
+
+```math
 \liminf_{T\to\infty}\frac{\mathbb E_\nu N_a(T)}{\log T}\ge
 \frac{1}{D_{\rm KL}(\nu_a\Vert\nu'_a)}.
-$$
+```
+
 The strongest bound takes the infimum of the divergence over alternatives that make arm $a$ optimal. For an interior Bernoulli problem with $\mu^\ast<1$, approach that boundary from above, giving $\mathrm{kl}(\mu_a,\mu^\ast)$ in the denominator. [Lai and Robbins, Asymptotically Efficient Adaptive Allocation Rules](https://doi.org/10.1016/0196-8858(85)90002-8).
 
 The minimax $\Omega(\sqrt{KT})$ bound uses the same identity with a different construction. In an instance where all arms have mean $1/2$, some arm $a$ satisfies $\mathbb E[N_a(T)]\le T/K$. Raise only that arm's mean by $\Delta$. The KL divergence between the two history laws is at most of order $(T/K)\Delta^2$, which stays bounded when $\Delta=\sqrt{K/T}$. The algorithm then cannot reliably tell the instances apart, so in one of them it plays a suboptimal arm a constant fraction of the time and loses about $T\Delta=\sqrt{KT}$. The argument explains the meaning of the bound: the hard instances have gaps just small enough to be invisible with the number of samples an algorithm can afford to spend on each arm.
@@ -180,9 +196,9 @@ The minimax $\Omega(\sqrt{KT})$ bound uses the same identity with a different co
 
 For two Bernoulli arms with posteriors $\mathrm{Beta}(3,1)$ and $\mathrm{Beta}(1,1)$ (arm 1 has two successes and no failures, arm 2 is untried), Thompson sampling plays arm 2 with probability $P(\theta_2>\theta_1)$. With $\theta_1\sim\mathrm{Beta}(3,1)$, whose CDF is $x^3$, and $\theta_2$ uniform,
 
-$$
+```math
 P(\theta_2>\theta_1)=\int_0^1 x^3\thinspace dx=\frac14.
-$$
+```
 
 The untried arm is still played a quarter of the time, and this probability falls automatically as arm 1's posterior concentrates. No exploration parameter was chosen; the amount of exploration is the posterior probability that exploring is right. The same feature is a weakness when the prior is wrong: a prior that confidently excludes good arms suppresses exploration, and an overconfident posterior from a misspecified likelihood (for example, ignoring that conversion rates drift over the week) explores too little. In nonstationary problems, discounting old observations or using a sliding window keeps the posterior from collapsing on stale evidence.
 
@@ -192,9 +208,9 @@ Randomization also makes Thompson sampling convenient with delayed or batched fe
 
 For one context, a logging policy $\mu$ and a target policy $\pi$, the IPS term $w r$ with $w=\pi(a)/\mu(a)$ has expectation
 
-$$
+```math
 \mathbb E_{a\sim\mu}[w\thinspace r(a)]=\sum_a\mu(a)\frac{\pi(a)}{\mu(a)}r(a)=\sum_a\pi(a)r(a),
-$$
+```
 
 provided $\mu(a)>0$ wherever $\pi(a)>0$. Its second moment is $\sum_a\pi(a)^2\mathbb E[r^2\mid a]/\mu(a)$, so actions that the target favours but the logger rarely takes dominate the variance.
 
@@ -202,9 +218,9 @@ A worked example: the logger chooses action 2 with probability $0.2$, the target
 
 The *doubly robust* estimator adds a reward model $\hat q$:
 
-$$
+```math
 \hat V_{\mathrm{DR}}=\frac1n\sum_i\Big[\sum_a\pi(a\mid x_i)\hat q(x_i,a)+w_i\big(r_i-\hat q(x_i,a_i)\big)\Big].
-$$
+```
 
 For a fixed reward model, or one fitted on data separate from the evaluation row, the correction term with correct propensities has conditional expectation $\sum_a\pi(a\mid x)(q(x,a)-\hat q(x,a))$, which exactly cancels the model's error, so the estimator is unbiased for any $\hat q$. If instead the propensities are wrong but $\hat q=q$, the correction has mean zero and the estimator is again unbiased; this is the "double" robustness. When $\hat q$ is accurate, the residuals $r-\hat q$ are small and the variance falls well below plain IPS. Neither property helps when the logger never takes an action the target needs: no reweighting recovers information about actions with zero logging probability, and the model's extrapolation is then untested.
 
@@ -269,9 +285,11 @@ The earlier sections prove UCB1's and Hedge's bounds and the lower bounds that f
 ### Closing the gaps: KL-UCB and MOSS
 
 UCB1 is optimal in order but not in constant. Its bonus comes from Hoeffding's inequality, which treats every Bernoulli arm as if it had variance $\frac14$; Pinsker's inequality, $\mathrm{kl}(p,q)\ge2(p-q)^2$, shows that this replaces the true divergence $\mathrm{kl}(\mu_a,\mu^\ast)$ in the Lai–Robbins bound by the smaller $2\Delta_a^2$, so UCB1 over-explores, most of all when means are near 0 or 1, where $\mathrm{kl}\gg2\Delta^2$. **KL-UCB** (Garivier and Cappé, 2011) uses the divergence itself:
-$$
+
+```math
 U_a(t)=\max\Big\lbrace q\in[\hat\mu_a,1]:\ N_a(t)\thinspace\mathrm{kl}(\hat\mu_a,q)\le\log t+c\log\log t\Big\rbrace ,
-$$
+```
+
 computed by bisection. A suboptimal arm keeps being played only while $U_a\ge\mu^\ast$, that is while $N_a\thinspace\mathrm{kl}(\hat\mu_a,\mu^\ast)\le\log t$ approximately, so it is pulled about $\log T/\mathrm{kl}(\mu_a,\mu^\ast)$ times, which is exactly the Lai–Robbins rate; Garivier and Cappé prove that the regret's leading constant matches the lower bound for Bernoulli rewards (cited from the paper). **MOSS** (Audibert and Bubeck, 2009) removes the extra $\sqrt{\log T}$ in UCB1's worst-case bound: with the bonus $\sqrt{\max(\log(T/(KN_a)),0)/N_a}$, which switches off for arms pulled more than $T/K$ times, its regret is $O(\sqrt{KT})$, matching the minimax lower bound up to a constant, at the price of knowing $T$.
 
 The laboratory uses five Bernoulli arms with small means (0.10, 0.07, 0.05, 0.05, 0.03), the regime where Hoeffding is loosest. Averaged over 20 runs of 20,000 rounds, UCB1's regret is $444.2$, MOSS's $150.6$ and KL-UCB's $87.2$. The Lai–Robbins expression $\sum_a\Delta_a\log T/\mathrm{kl}(\mu_a,\mu^\ast)$ is $132.0$; KL-UCB lies below it because the bound is asymptotic and the lower-order terms are negative at this horizon.
@@ -357,9 +375,11 @@ assert t31_gmax <= 1.0 and t31_breg < t31_bound
 ### The Bayes-optimal bandit and the Gittins index
 
 If the arms' parameters have a prior and future rewards are discounted by $\gamma$, maximizing the expected discounted reward is a well-defined MDP whose state is the vector of posteriors, one per arm (a *Bayes-adaptive* MDP; Chapter 32). Its state space grows combinatorially with the number of arms, so solving it directly is hopeless beyond two or three. **Gittins' theorem** (Gittins, 1979) says that it need not be solved jointly: each arm's posterior state $x$ has an index
-$$
-\nu(x)=\sup_{\tau\ge1}\frac{\mathbb E\big[\sum_{t<\tau}\gamma^tr_t\mid x\big]}{\mathbb E\big[\sum_{t<\tau}\gamma^t\mid x\big]},
-$$
+
+```math
+\nu(x)=\sup_{\tau\ge1}\frac{\mathbb E\big[\sum_{t< \tau}\gamma^tr_t\mid x\big]}{\mathbb E\big[\sum_{t< \tau}\gamma^t\mid x\big]},
+```
+
 the best achievable discounted reward rate from that arm alone, optimized over stopping times $\tau$, and the Bayes-optimal policy plays the arm with the largest index. Equivalently, $\nu(x)$ is the per-step retirement reward $\lambda$ at which one is indifferent between pulling the arm (with the option to retire later) and retiring forever for $\lambda/(1-\gamma)$; this *calibration* turns the index into a one-arm dynamic program solved for a range of $\lambda$. *Proof idea (Weber, 1992).* Charge each arm a "prevailing charge" equal to the lowest index it has reached so far; then the charges of each arm are a fair price (an arm's discounted net gain under its charges is zero in expectation), and playing the highest index collects the charges in the order that maximizes their discounted sum, because charges are non-increasing per arm and discounting favours collecting large charges first. The theorem needs independent arms whose states change only when played, geometric discounting and an infinite horizon; it fails for finite undiscounted horizons, for arms that evolve while resting (restless bandits, for which Whittle's index is a heuristic) and for correlated arms, which is one reason Thompson sampling and UCB, with their regret guarantees, are used instead. The index also quantifies the value of information: an untried arm's index exceeds its posterior mean.
 
 The laboratory computes Gittins indices for Beta posteriors with $\gamma=0.8$ by calibration on a grid of 2,001 retirement rewards. The uniform prior $\mathrm{Beta}(1,1)$ has index $0.6415$ although its mean is $0.5$; $\mathrm{Beta}(2,1)$ has $0.7600$ and $\mathrm{Beta}(1,2)$ $0.4430$. A two-armed Bayes-optimal dynamic program, solved jointly over both posteriors with truncation at 40 pulls, chooses the same arm as the index rule in all 478 posterior pairs with up to eight pulls whose indices differ by more than the grid resolution. Against a known arm of mean 0.6, the Bayes-discounted reward over 40 steps from the uniform prior is $3.0973$ for the index policy, against $2.9996$ for greedy play and $2.9857$ for Thompson sampling: greedy play never tries the unknown arm, whose mean 0.5 is below 0.6, and Thompson sampling explores without accounting for discounting.
@@ -426,9 +446,11 @@ assert t31_agree == t31_tot and t31_g11 > 0.5
 ### Best-arm identification
 
 When the goal is to identify the best arm with confidence $1-\delta$ using as few samples as possible (A/B tests with early stopping, model selection), the relevant lower bound is different from Lai–Robbins. **Theorem (Garivier and Kaufmann, 2016).** For any $\delta$-correct strategy, $\mathbb E_\mu[\tau]\ge T^\ast(\mu)\thinspace\mathrm{kl}(\delta,1-\delta)$, where
-$$
+
+```math
 T^\ast(\mu)^{-1}=\sup_{w\in\Delta_K}\ \inf_{\lambda\in\mathrm{Alt}(\mu)}\ \sum_aw_a\thinspace\mathrm{KL}(\mu_a,\lambda_a),
-$$
+```
+
 $\mathrm{Alt}(\mu)$ is the set of instances with a different best arm, and $\mathrm{kl}(\delta,1-\delta)\approx\log(1/\delta)$. The proof uses the same divergence decomposition as Lai–Robbins: any $\delta$-correct strategy must accumulate enough information, weighted by its sampling proportions $w$, to rule out the closest alternative. The optimal proportions $w^\ast$ solve the inner max–min, and **track-and-stop** samples so as to track the plug-in estimate of $w^\ast$ and stops when a generalized-likelihood-ratio statistic exceeds a threshold of order $\log(1/\delta)$; it is asymptotically optimal as $\delta\to0$. For two Gaussian arms with variance $\sigma^2$ and gap $\Delta$, $w^\ast=(\frac12,\frac12)$, the closest alternative puts both means at their average, and $T^\ast=8\sigma^2/\Delta^2$. Kaufmann, Cappé and Garivier (2016) showed that the fixed-confidence and fixed-budget versions can have different complexities (abstract read). Regret minimization and identification conflict: an algorithm with logarithmic regret samples bad arms only logarithmically often and cannot identify quickly, and vice versa.
 
 The laboratory samples two Gaussian arms with gap $0.5$ and $\sigma=1$ alternately and stops when the GLR statistic $n\hat\Delta^2/(4\sigma^2)$ exceeds $\log((1+\log 2n)/\delta)$, over 2,000 runs. The mean sample sizes are 117, 201 and 269 for $\delta=0.1$, $0.01$ and $0.001$, against lower bounds of 56, 144 and 221: the ratio falls from $2.08$ to $1.22$ as $\delta\to0$, as asymptotic optimality predicts. The observed error rates ($0.0045$, $0.0005$, $0$) are well below $\delta$, because the threshold is conservative.
@@ -463,19 +485,25 @@ for delta, tau, lb, err in t31_bai:
 ### Linear bandits: the proof behind $d\sqrt T$
 
 LinUCB's regret bound has two ingredients. The first is a confidence set that holds uniformly over time despite adaptively chosen actions. **Self-normalized bound (Abbasi-Yadkori, Pál and Szepesvári, 2011).** With $\sigma$-sub-Gaussian noise, $\Vert\theta\Vert\le S$, $V_t=\lambda I+\sum_{s\le t}x_sx_s^\top$ and the ridge estimate $\hat\theta_t$, with probability at least $1-\delta$, for all $t$,
-$$
+
+```math
 \Vert\hat\theta_t-\theta\Vert_{V_t}\le\beta_t=\sigma\sqrt{2\log(1/\delta)+\log\frac{\det V_t}{\det\lambda I}}+\sqrt\lambda S .
-$$
+```
+
 (The proof uses a martingale argument with the method of mixtures; it is cited, not derived.) The second ingredient is a deterministic inequality. **Elliptical potential lemma.** For any sequence of $\Vert x_t\Vert\le1$,
-$$
+
+```math
 \sum_{t=1}^T\min\big(1,\Vert x_t\Vert^2_{V_{t-1}^{-1}}\big)\le2\log\frac{\det V_T}{\det\lambda I}\le2d\log\Big(1+\frac T{d\lambda}\Big).
-$$
+```
+
 *Proof.* The matrix determinant lemma gives $\det V_t=\det V_{t-1}\big(1+\Vert x_t\Vert^2_{V_{t-1}^{-1}}\big)$, so $\log\det V_T-\log\det\lambda I=\sum_t\log(1+u_t)$ with $u_t=\Vert x_t\Vert^2_{V_{t-1}^{-1}}$, and $\min(1,u)\le2\log(1+u)$ for $u\ge0$. The second inequality is the AM–GM bound $\det V_T\le(\mathrm{tr}V_T/d)^d\le(\lambda+T/d)^d$. $\square$
 
 *Regret.* On the confidence event, optimism gives an instantaneous regret $r_t\le2\beta_{t-1}\Vert x_t\Vert_{V_{t-1}^{-1}}$, and also $r_t\le2$ for bounded rewards, so $r_t\le2\beta_T\min(1,\Vert x_t\Vert_{V_{t-1}^{-1}})$ when $\beta_T\ge1$. Cauchy–Schwarz and the lemma then give
-$$
+
+```math
 \mathcal R_T\le\sqrt{T\sum_tr_t^2}\le2\beta_T\sqrt{2dT\log(1+T/(d\lambda))}=O\big(d\sqrt T\log T\big),
-$$
+```
+
 independent of the number of actions. Dani, Hayes and Kakade (2008) proved a matching $\Omega(d\sqrt T)$ lower bound for some action sets (cited). The bound's $\log\det V_T$ term is the *information gain* of the design, the same quantity that governs Gaussian-process bandits (GP-UCB, Chapter 55).
 
 The laboratory runs LinUCB with this $\beta_t$ for 5,000 rounds in dimension 5 with 20 random unit actions per round. The determinant identity holds to $1.3\times10^{-14}$ at every step; the potential sum is $35.4$, below its bound $69.1$; and the regret is $2.2$ against the bound's $1908.6$. The bound is valid but loose by three orders of magnitude here, because it covers adversarially chosen action sets and the confidence width is conservative.
@@ -510,15 +538,19 @@ assert t31_de < 1e-9 and t31_pot <= t31_potb and t31_reg <= t31_regb
 ### Contextual bandits by reduction to regression, and online convex optimization
 
 For contextual bandits with a general class of policies or reward models, two families of algorithms exist. **EXP4** (Auer et al., 2002) runs exponential weights over $N$ policies with importance-weighted reward estimates and has regret $O(\sqrt{KT\log N})$, but it maintains a weight per policy, which is intractable for rich classes. **Oracle-efficient** methods call a supervised learner instead. The simplest, $\varepsilon$-greedy with an empirical-risk oracle and $\varepsilon_t\propto t^{-1/3}$, has regret of order $T^{2/3}$. **SquareCB** (Foster and Rakhlin, 2020) reaches the optimal $\sqrt T$ rate with an online regression oracle and *inverse gap weighting*: given predicted rewards $\hat y_a$ with best action $\hat b$, play
-$$
+
+```math
 p(a)=\frac1{K+\gamma(\hat y_{\hat b}-\hat y_a)}\quad(a\ne\hat b),\qquad p(\hat b)=1-\sum_{a\ne\hat b}p(a),
-$$
-so an action is explored in inverse proportion to how much worse the model thinks it is. With $\gamma\approx\sqrt{KT/\mathrm{Reg}_{\mathrm{sq}}(T)}$ the regret is $O(\sqrt{KT\cdot\mathrm{Reg}_{\mathrm{sq}}(T)})$, where $\mathrm{Reg}_{\mathrm{sq}}$ is the oracle's online square-loss regret; the guarantee needs only realizability and holds for adversarial contexts (abstract read; the rate is stated from the paper). This reduction is how large recommendation systems can use any neural regressor as the model while keeping principled exploration.
+```
+
+so an action is explored in inverse proportion to how much worse the model thinks it is. With $`\gamma\approx\sqrt{KT/\mathrm{Reg}_{\mathrm{sq}}(T)}`$ the regret is $`O(\sqrt{KT\cdot\mathrm{Reg}_{\mathrm{sq}}(T)})`$, where $`\mathrm{Reg}_{\mathrm{sq}}`$ is the oracle's online square-loss regret; the guarantee needs only realizability and holds for adversarial contexts (abstract read; the rate is stated from the paper). This reduction is how large recommendation systems can use any neural regressor as the model while keeping principled exploration.
 
 **Online gradient descent, with proof.** For convex losses $f_t$ on a convex set of diameter $D$ with gradients bounded by $G$, the projected update $w_{t+1}=\Pi(w_t-\eta g_t)$ satisfies, for any comparator $u$, $\Vert w_{t+1}-u\Vert^2\le\Vert w_t-u\Vert^2-2\eta g_t^\top(w_t-u)+\eta^2G^2$, since projection does not increase distance. Summing, using convexity $f_t(w_t)-f_t(u)\le g_t^\top(w_t-u)$ and telescoping,
-$$
+
+```math
 \sum_t\big(f_t(w_t)-f_t(u)\big)\le\frac{D^2}{2\eta}+\frac{\eta G^2T}2=DG\sqrt T\quad\text{for }\eta=\frac D{G\sqrt T}.
-$$
+```
+
 $\square$ **Follow the regularized leader** with a strongly convex regularizer $R$ has regret at most $\frac{R(u)-\min R}{\eta}+\eta\sum_t\Vert g_t\Vert_\ast^2$ for linearized losses (the FTRL lemma, by a "be the leader" argument; Orabona's text gives it in this form); the entropic regularizer on the simplex gives Hedge, the Euclidean one online gradient descent, and data-adaptive ones AdaGrad. A bandit version with the Tsallis entropy of power $\frac12$, **Tsallis-INF** (Zimmert and Seldin, 2021), attains the optimal order of regret in both the stochastic and the adversarial regimes without knowing which one it faces, a "best of both worlds" guarantee (abstract read).
 
 The laboratory compares inverse gap weighting with $\varepsilon$-greedy on a contextual bandit with 8 actions, logistic reward probabilities and a per-action linear ridge regression as the (misspecified) oracle. Over 20,000 rounds the mean regret of three runs is 907 with inverse gap weighting and 1,183 with $\varepsilon_t=(K/t)^{1/3}$. Online gradient descent on 5,000 quadratic losses in the unit ball has regret $60.5$ against the bound $DG\sqrt T=282.8$.
@@ -783,7 +815,7 @@ print("Q7 median log-wealth per bet at twice Kelly, simulated:", round(np.median
 
 **Q10 (math). "Sketch a regret bound for Thompson sampling."** In the Bayesian setting, define the information ratio $\Gamma_t=\Delta_t^2/I_t(A^\ast;(A_t,Y_t))$. If $\Gamma_t\le\Gamma$, then $\mathbb E\sum_t\Delta_t\le\sqrt{\Gamma T\sum_tI_t}\le\sqrt{\Gamma TH(A^\ast)}$ by Cauchy–Schwarz and the chain rule, since the total information gained about $A^\ast$ cannot exceed its entropy. Probability matching and Pinsker give $\Gamma\le K/2$, hence $\sqrt{\frac12KT\log K}$. The structure of the argument, "regret is paid only when information is gained", is what to remember; frequentist bounds (Agrawal and Goyal) show TS also attains Lai–Robbins for Bernoulli arms. In the laboratory the exact ratio never exceeds $0.492$ and the Bayesian regret is 16.9 against a bound of 63.4.
 
-**Q11 (depth). "What is the Gittins index and why is it not used everywhere?"** For a discounted Bayesian bandit with independent arms, the optimal policy plays the arm with the largest index $\nu(x)=\sup_\tau\mathbb E[\sum_{t<\tau}\gamma^tr_t]/\mathbb E[\sum_{t<\tau}\gamma^t]$, computed per arm by calibration against a retirement reward; the joint posterior MDP never has to be solved. The index includes the value of information (a uniform-prior arm has index 0.6415 at $\gamma=0.8$, above its mean 0.5). It is not used everywhere because the theorem needs geometric discounting, an infinite horizon, independent arms that change only when played, and a correct prior; finite horizons, contexts, correlated or restless arms break it, and Thompson sampling or UCB give regret guarantees without these assumptions.
+**Q11 (depth). "What is the Gittins index and why is it not used everywhere?"** For a discounted Bayesian bandit with independent arms, the optimal policy plays the arm with the largest index $\nu(x)=\sup_\tau\mathbb E[\sum_{t< \tau}\gamma^tr_t]/\mathbb E[\sum_{t< \tau}\gamma^t]$, computed per arm by calibration against a retirement reward; the joint posterior MDP never has to be solved. The index includes the value of information (a uniform-prior arm has index 0.6415 at $\gamma=0.8$, above its mean 0.5). It is not used everywhere because the theorem needs geometric discounting, an infinite horizon, independent arms that change only when played, and a correct prior; finite horizons, contexts, correlated or restless arms break it, and Thompson sampling or UCB give regret guarantees without these assumptions.
 
 **Q12 (math). "Prove the elliptical potential lemma and use it to bound LinUCB's regret."** By the matrix determinant lemma, $\det V_t=\det V_{t-1}(1+\Vert x_t\Vert^2_{V_{t-1}^{-1}})$, so $\sum_t\log(1+u_t)=\log(\det V_T/\det\lambda I)\le d\log(1+T/(d\lambda))$, and $\min(1,u)\le2\log(1+u)$. On the confidence event, optimism gives $r_t\le2\beta_T\min(1,\Vert x_t\Vert_{V_{t-1}^{-1}})$, and Cauchy–Schwarz gives $\mathcal R_T\le2\beta_T\sqrt{2dT\log(1+T/(d\lambda))}=O(d\sqrt T\log T)$. The number of actions never appears; the price is the dimension and the validity of the self-normalized confidence set under adaptive sampling.
 
@@ -801,7 +833,7 @@ print("Q7 median log-wealth per bet at twice Kelly, simulated:", round(np.median
 
 **Exercise 31.3.** Show that the EXP3 loss estimate $\hat\ell(i)=\ell(i)\mathbf 1[a=i]/p(i)$ is unbiased.
 
-*Solution.* $\mathbb{E}_{a\sim p}[\hat\ell(i)]=p(i)\cdot\ell(i)/p(i)=\ell(i)$.
+*Solution.* $`\mathbb{E}_{a\sim p}[\hat\ell(i)]=p(i)\cdot\ell(i)/p(i)=\ell(i)`$.
 
 **Exercise 31.4.** A logging policy recommends item A with probability 0.9 and B with 0.1. A new policy always recommends B. Using 1,000 logged events, about how many events inform the estimate, and what are the importance weights?
 

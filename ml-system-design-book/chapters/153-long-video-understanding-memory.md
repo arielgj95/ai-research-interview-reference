@@ -51,17 +51,17 @@ Three consequences shape the field. First, models cannot simply read all of a lo
 
 The memory figure is only one of three costs, and the other two behave differently. Let $P$ be the number of decoder parameters, $n$ the number of tokens in the prompt, $L$ the number of layers, and $h$ query heads of dimension $d_h$. **Prefill**, the forward pass over the prompt, performs one multiply–add per parameter per token in the weight matrices, $2Pn$ floating-point operations (FLOPs), plus attention. Under a causal mask, the products $QK^\top$ and $AV$ each cost about $n^2hd_h/2$ multiply–adds per layer, so attention costs $2Ln^2hd_h$ FLOPs. The ratio of attention to weight FLOPs is therefore
 
-$$
+```math
 \frac{2Ln^2hd_h}{2Pn}=\frac{Lhd_h}{P}n,
-$$
+```
 
 which for the 7-billion-parameter configuration above ($L=28$, $hd_h=3{,}584$, $P\approx7.6\times10^9$) equals 1 at $n\approx76{,}000$ tokens, ten minutes of video. Below that length, prefill cost is dominated by the weights and grows linearly; above it, by attention, and grows quadratically. Grouped-query attention reduces the key–value cache (4 key–value heads instead of 28) but not these FLOPs, because every query head still attends over every token. The laboratory evaluates the model: ten minutes cost $1.2\times10^{15}$ FLOPs in the weights and as much again in attention; an hour costs $7.0\times10^{15}$ in the weights and $4.3\times10^{16}$ in attention, 124 seconds of prefill at an assumed sustained 400 TFLOP/s (about 40 percent of the dense BF16 peak of an H100), before the vision encoder has been counted. The encoder is paid once per frame group: a 0.6-billion-parameter vision transformer over 1,024 patches for each of 1,800 two-frame groups adds roughly $2\times0.6\times10^9\times1{,}024\times1{,}800\approx2.2\times10^{15}$ FLOPs.
 
 **Decode**, the generation of each answer token, has the opposite character. Each step multiplies one new token's activations by every weight matrix and attends over the whole cache, so it reads all $2P$ bytes of BF16 weights and all of the sequence's key–value cache while using each two-byte weight for a single multiply–add (two FLOPs). Its arithmetic intensity, about 1 FLOP per byte at batch size 1, is two orders of magnitude below what a modern accelerator can sustain (an H100 delivers about 300 FLOPs per byte of HBM bandwidth), so decode is bound by memory bandwidth $\beta$:
 
-$$
+```math
 t_\text{token}\ge\frac{2P+M_\text{KV}}{\beta}.
-$$
+```
 
 For the hour of video, $(15.2+26.4)$ GB at $\beta=3.35$ TB/s gives 12.4 ms per token, most of it spent reading the cache, not the weights. In a batch of $b$ such requests the weights are read once per step but each request's cache is read separately, so the step time is $(2P+bM_\text{KV})/\beta$: the cache, not the model, sets both latency and the batch size a GPU can hold. On an 80 GB device, after the weights, two hour-long videos fit.
 
@@ -193,9 +193,9 @@ Labelled video is scarce, so encoders are pretrained without labels. **Masked vi
 
 **Feature prediction.** V-JEPA trains a context encoder $E_\theta$ on the visible tokens and a predictor $P_\phi$ that, given the encoder's output and learnable mask tokens at the masked positions, predicts the features that a *target encoder* $\bar E$ produces for the masked regions when it sees the whole video:
 
-$$
+```math
 \min_{\theta,\phi}\left\lVert P_\phi\left(E_\theta(x_\text{vis}),m\right)-\mathrm{sg}\left(\bar E(x)\right)_m\right\rVert_1,\qquad \bar E\leftarrow\tau\bar E+(1-\tau)E_\theta,
-$$
+```
 
 where $\mathrm{sg}$ stops gradients and the target's weights are an exponential moving average of the context encoder's. A constant representation would make the loss zero, so something must prevent this collapse; here it is the asymmetry of the predictor, the stop-gradient and the slowly moving target, the mechanism of BYOL and the JEPA family discussed in Chapter 25, whose theory explains why it works only in simplified settings. Predicting features rather than pixels lets the model ignore unpredictable detail (the exact texture of leaves), which a pixel loss must spend capacity on. V-JEPA 2 (Assran et al., 2025) scaled this to more than a million hours of video and images and post-trained an action-conditioned predictor on under 62 hours of robot video from the DROID dataset, which its authors used for planning by model-predictive control; these figures are the authors' and come from the paper's abstract.
 
@@ -265,19 +265,19 @@ Frame selection is a budgeted subset-selection problem: from $T$ candidate frame
 
 Three standard objectives trade relevance against redundancy. **Maximal marginal relevance** (Carbonell and Goldstein, 1998) builds the set greedily, adding at each step
 
-$$
+```math
 i^\ast=\arg\max_{i\notin S}\left[\lambda r_i-(1-\lambda)\max_{j\in S}\mathrm{sim}(i,j)\right],
-$$
+```
 
 so a frame is penalised by its similarity to the most similar frame already chosen. A **determinantal point process** scores a set by $\det(L_S)$ with kernel $L_{ij}=q_iS_{ij}q_j$, quality $q_i$ and similarity $S_{ij}$; the determinant is the squared volume spanned by the chosen frames' feature vectors scaled by their qualities, so it is large for relevant, mutually dissimilar frames and zero for duplicates, and its maximum is approximated greedily. **Coverage** objectives ask that every relevant frame be well represented by some chosen frame; the facility-location function
 
-$$
+```math
 f(S)=\sum_{i}w_i\max_{j\in S}\mathrm{sim}(i,j),
-$$
+```
 
-with relevance weights $w_i$ and non-negative similarities, is monotone and **submodular**: adding a frame to a smaller set increases $f$ at least as much as adding it to a larger one, because the frames it would newly cover are less likely to be covered already. For monotone submodular $f$, the greedy algorithm that adds the frame with the largest marginal gain achieves at least $(1-1/e)\approx0.632$ of the optimum (Nemhauser, Wolsey and Fisher, 1978). The proof is short. Let $S_t$ be the greedy set after $t$ steps and $O$ an optimal set of size $k$. By monotonicity and submodularity, $f(O)\le f(S_t\cup O)\le f(S_t)+\sum_{o\in O}[f(S_t\cup\{o\})-f(S_t)]\le f(S_t)+k\,g_{t+1}$, where $g_{t+1}$ is the largest marginal gain, which greedy takes. Hence $f(O)-f(S_{t+1})\le(1-1/k)(f(O)-f(S_t))$, and after $k$ steps $f(O)-f(S_k)\le(1-1/k)^kf(O)\le f(O)/e$.
+with relevance weights $w_i$ and non-negative similarities, is monotone and **submodular**: adding a frame to a smaller set increases $f$ at least as much as adding it to a larger one, because the frames it would newly cover are less likely to be covered already. For monotone submodular $f$, the greedy algorithm that adds the frame with the largest marginal gain achieves at least $(1-1/e)\approx0.632$ of the optimum (Nemhauser, Wolsey and Fisher, 1978). The proof is short. Let $S_t$ be the greedy set after $t$ steps and $O$ an optimal set of size $k$. By monotonicity and submodularity, $f(O)\le f(S_t\cup O)\le f(S_t)+\sum_{o\in O}[f(S_t\cup\lbrace o\rbrace)-f(S_t)]\le f(S_t)+k\thinspace g_{t+1}$, where $g_{t+1}$ is the largest marginal gain, which greedy takes. Hence $f(O)-f(S_{t+1})\le(1-1/k)(f(O)-f(S_t))$, and after $k$ steps $f(O)-f(S_k)\le(1-1/k)^kf(O)\le f(O)/e$.
 
-The laboratory tests both the guarantee and the selectors. On 200 small random instances, greedy facility location reaches at worst 0.938 of the exhaustive optimum: the bound is a worst case, and typical instances are far better. It then simulates a 30-minute video with two evidence events, one matching the query strongly and one weakly, and counts how often a selector sees both. With 8 frames, uniform sampling never does, top-$k$ relevance does 0.19 of the time, MMR 0.40 and relevance-weighted coverage 0.20; with 32 frames the figures are 0.02, 0.46, 0.87 and 0.84. Diversity is what matters for multi-evidence questions. Relevance-weighted coverage behaves like top-$k$ at small budgets because the heavily weighted frames of the strong event dominate its gains, which shows that the weights, not only the objective, determine behaviour.
+The laboratory tests both the guarantee and the selectors. On 200 small random instances, greedy facility location reaches at worst 0.938 of the exhaustive optimum: the bound is a worst case, and typical instances are far better. It then simulates a 30-minute video with two evidence events, one matching the query strongly and one weakly, and counts how often a selector sees both. With 8 frames, uniform sampling never does, top-$`k`$ relevance does 0.19 of the time, MMR 0.40 and relevance-weighted coverage 0.20; with 32 frames the figures are 0.02, 0.46, 0.87 and 0.84. Diversity is what matters for multi-evidence questions. Relevance-weighted coverage behaves like top-$`k`$ at small budgets because the heavily weighted frames of the strong event dominate its gains, which shows that the weights, not only the objective, determine behaviour.
 
 These selectors inherit the weaknesses of their relevance scores. A contrastive encoder matches a question's nouns, not its logic: "what happened *before* the alarm", "how many times", or "which item was *not* used" are poorly served by similarity to the question text, and need the question to be parsed into a retrieval plan (find the alarm, then take the window before it). Selection should therefore be evaluated on its own, by its recall of annotated evidence intervals at each budget, separately from the answer accuracy of the model that reads the frames.
 
@@ -366,9 +366,9 @@ Training-free methods are attractive because they apply to any pretrained model,
 
 Pruning by the attention that text tokens pay to visual tokens assumes that attention measures relevance. It also measures position. Write a query and a key as content plus a mean component, $q=c_q+\mu_q$ and $k_n=c_n+\mu_k$; trained models do have non-zero means in queries and keys, which is one source of attention sinks (Chapter 16). With rotary positions the score of a query at position $m$ for a key at $n$ is
 
-$$
+```math
 q^\top R(n-m)k_n=c_q^\top R(n-m)c_n+c_q^\top R(n-m)\mu_k+\mu_q^\top R(n-m)c_n+\mu_q^\top R(n-m)\mu_k .
-$$
+```
 
 The first term is the content match. The last term does not depend on content at all: for aligned means it equals $\sum_i\lVert\mu^{(i)}\rVert^2\cos(\theta_i(n-m))$, summed over the rotary planes $i$, which is largest at zero distance and, averaged over the many frequencies, decays with distance (the "long-term decay" noted in the RoFormer paper). Because the question follows the video in the prompt, the visual tokens nearest to it, those of the last frames, receive a systematic bonus, and a pruner that keeps the highest-scoring tokens keeps the end of the video. The laboratory builds this situation with random content, shared mean directions, one evidence token placed in a random frame, and a query that matches it. Keeping the top quarter of tokens by attention retains the evidence token 0.36 of the time overall, better than uniform pooling (0.21) or random selection (0.22), because the content term helps; but it retains it 0.74 of the time when the evidence is in the last eight of 32 frames and only 0.14 when it is in the first eight, while pooling (0.24 and 0.20) and random selection (0.25 and 0.20) are nearly flat. In real models, Zhang et al. (FasterVLM, 2024) reported this "attention shift" towards later visual tokens and proposed scoring tokens by the vision encoder's class-token attention instead, which is computed before any text is seen; Wen et al. (Findings of ACL 2025) found that several attention-based pruning methods underperform random or pooled selection, which keep spatial coverage, and that language guidance helps only when the task is strongly tied to the question text (both from the papers' abstracts and summaries).
 
@@ -427,9 +427,9 @@ The laboratory streams 6,000 random keys with a budget of 512 entries and asks, 
 
 A proactive assistant must decide, at every frame, whether to speak. VideoLLM-online (Chen et al., CVPR 2024) trains this decision directly: in its LIVE framework, the model is trained on video streams with frame-aligned narration, and a *streaming EOS* objective teaches it, at each frame, either to stay silent or to begin a response; its authors report more than 10 frames per second for a 7-billion-parameter model on an A100. The decision has a classical structure that clarifies what any such head must trade off. Suppose per-frame evidence $x_t$ has distribution $p_0$ before an event and $p_1$ after it. Page's **CUSUM** statistic accumulates the log-likelihood ratio and resets at zero,
 
-$$
+```math
 S_t=\max\left(0,S_{t-1}+\log\frac{p_1(x_t)}{p_0(x_t)}\right),
-$$
+```
 
 and responds when $S_t>h$. Lorden (1971) showed that among procedures whose mean time between false alarms is at least $\gamma$, CUSUM asymptotically minimises the worst-case detection delay, and that the delay grows as $\log\gamma/D(p_1\Vert p_0)$, where $D$ is the Kullback–Leibler divergence: the false-alarm interval grows exponentially in the threshold, the delay only linearly, and the slope is set by how distinguishable one frame of the event is from one frame of normality. The laboratory runs CUSUM on Gaussian evidence with $D=1/8$ per frame: at thresholds 2, 4, 6 and 8 the false alarms per 1,000 quiet frames fall from 13.04 to 1.44, 0.12 and 0.04, while the mean delay rises from 10.3 to 25.6, 39.4 and 55.4 frames, about 7.5 frames per unit of threshold against the asymptotic 8. The lesson for system design is that response latency in a streaming assistant is not only compute: it is a statistical trade-off between speaking too early and speaking too late, a learned response head implicitly chooses a threshold, and evaluation must report both premature responses and delay. OVO-Bench (Niu et al., CVPR 2025) builds this into its protocol, with backward-tracing, real-time perception and forward active-responding tasks over 644 videos.
 
@@ -505,9 +505,9 @@ Training at these lengths is a memory problem first. One stored activation tenso
 
 **Temporal grounding**, or moment retrieval, asks for the interval $[s,e]$ of a video in which a described event happens ("when does the person pour the milk?"). It is the localisation problem behind evidence citation, highlight extraction and much of episodic memory. Predictions are scored by **temporal intersection over union**,
 
-$$
+```math
 \mathrm{tIoU}(p,g)=\frac{\max(0,\min(e_p,e_g)-\max(s_p,s_g))}{\max(e_p,e_g)-\min(s_p,s_g)},
-$$
+```
 
 and benchmarks report recall at rank 1 at thresholds such as 0.5 and 0.7 ("R1@0.5"), mean average precision over thresholds when several moments are allowed, and, for highlight detection, whether the top-scored clip is a highlight (HIT@1).
 
@@ -581,9 +581,9 @@ grounding_lab()
 
 GRPO (Chapter 36) samples a group of $G$ responses $o_1,\dots,o_G$ to each prompt $x$ from the current policy, scores them with a reward $r_i$, and maximises a clipped importance-weighted objective with group-normalised advantages,
 
-$$
+```math
 J(\theta)=\mathbb{E}\left[\frac{1}{G}\sum_{i=1}^G\frac{1}{|o_i|}\sum_{t}\min\left(\rho_{i,t}A_i,\mathrm{clip}(\rho_{i,t},1-\epsilon,1+\epsilon)A_i\right)\right]-\beta D_\mathrm{KL}(\pi_\theta\Vert\pi_\mathrm{ref}),\qquad A_i=\frac{r_i-\mathrm{mean}(r)}{\mathrm{std}(r)},
-$$
+```
 
 with $\rho_{i,t}$ the ratio of new to old policy probabilities of token $t$. Chapter 36 derives why the group baseline works and discusses its variants; what is specific to video is the reward.
 
@@ -639,9 +639,9 @@ When questions arrive after the video has been recorded, as in life-logging, the
 
 Questions about long periods often require connecting entities and events: "who did I meet most often after the conference?" needs people, places, times and events linked across days. Graph memories store **entities** (people, objects, places), **events** or clips, **captions**, and **relations** (subject–predicate–object triples extracted from captions), with typed edges between them. Retrieval then becomes graph search. **Personalized PageRank** is a standard tool: starting from seed nodes matched to the query (entities named in it, clips similar to it), a random walk that restarts at the seeds with probability $\alpha$ at each step has a stationary distribution
 
-$$
+```math
 r=\alpha s+(1-\alpha)Pr,\qquad r=\alpha\left(I-(1-\alpha)P\right)^{-1}s,
-$$
+```
 
 where $P$ is the column-stochastic transition matrix of the graph and $s$ the normalised seed vector. Nodes with high $r$ are close to the seeds through many short paths, which favours multi-hop connections that similarity search misses. HippoRAG (Gutiérrez et al., 2024) used this idea for text retrieval; MAGIC-Video (Li et al., 2026) builds a multimodal memory graph of captions, clips, entities and triples with six edge types, adds narrative chains of topics and events distilled by a language model, and runs an agentic loop that applies cross-modal Personalized PageRank over a time-filtered graph and lets the reasoning model either search again or answer; its authors report gains of several points over prior agentic systems on egocentric life-log benchmarks. The laboratory computes Personalized PageRank by power iteration on a small graph, checks it against the closed-form solve, and shows that little probability reaches a chain of nodes far from the seeds.
 
@@ -766,7 +766,7 @@ print("AV offset, periodic events:  estimated %d (true 7), runner-up lag %d at %
 
 Egocentric (first-person) video from head-worn cameras differs from third-person video: the camera moves with the wearer's head, the wearer is rarely visible, hands and manipulated objects dominate, and the footage is continuous and long. Ego4D (Grauman et al., 2022) provided thousands of hours with benchmarks for episodic memory ("where did I last see my keys?"), hand–object interaction and forecasting; EgoSchema (Mangalam et al., 2023) posed long-form multiple-choice questions over three-minute clips designed so that short clips do not suffice; EgoLife and similar efforts record days of life-logging. **X-LeBench** (Zhou et al., 2025) addresses the scarcity of very long egocentric recordings by simulating life logs from 23 minutes to 16.4 hours: it composes Ego4D clips according to generated daily plans, and its tasks test memory retention and context aggregation, for example ordering shuffled summaries; its authors report that models handled short logs far better than long ones.
 
-**The Ego4D episodic-memory tasks** define the questions an egocentric memory must answer, and their metrics are worth knowing precisely. In **natural language queries** (NLQ), a question such as "where did I put the scissors?" must be answered with the temporal window of the clip that shows the answer; the metric is recall at $k\in\{1,5\}$ at tIoU thresholds 0.3 and 0.5, the fraction of queries for which one of the top $k$ windows overlaps the annotated one by at least the threshold, and the mean of the two R@1 values is the headline number. NLQ windows are short relative to the clips, so random or prior-based predictions score very low, and published R@1 values have remained modest, in the tens of percent. In **visual queries** (VQ2D), the query is an image crop of an object and the answer is the spatio-temporal track of its *last* occurrence, scored by temporal and spatio-temporal average precision at an overlap of 0.25 (written tAP@0.25 and stAP@0.25), with success and search-efficiency measures. In **moment queries** (MQ), every instance of an activity category ("cutting vegetables") must be localised, as in temporal action detection, scored by mean average precision averaged over tIoU thresholds from 0.1 to 0.5 and by recall at a number of predictions equal to the number of instances. Data for NLQ is expensive to annotate; NaQ (Ramakrishnan et al., CVPR 2023) showed that Ego4D's timestamped narrations can be converted into many additional training queries, a pattern of using cheap dense annotations as weak supervision that recurs throughout the field. **EgoSchema**'s construction introduced the notion of a *temporal certificate*, the minimum length of video a human needs to watch to verify an answer, and selected questions whose certificates are long, which is a better measure of "long-video" difficulty than clip duration, since many questions about long videos have certificates of a few seconds.
+**The Ego4D episodic-memory tasks** define the questions an egocentric memory must answer, and their metrics are worth knowing precisely. In **natural language queries** (NLQ), a question such as "where did I put the scissors?" must be answered with the temporal window of the clip that shows the answer; the metric is recall at $k\in\lbrace1,5\rbrace$ at tIoU thresholds 0.3 and 0.5, the fraction of queries for which one of the top $k$ windows overlaps the annotated one by at least the threshold, and the mean of the two R@1 values is the headline number. NLQ windows are short relative to the clips, so random or prior-based predictions score very low, and published R@1 values have remained modest, in the tens of percent. In **visual queries** (VQ2D), the query is an image crop of an object and the answer is the spatio-temporal track of its *last* occurrence, scored by temporal and spatio-temporal average precision at an overlap of 0.25 (written tAP@0.25 and stAP@0.25), with success and search-efficiency measures. In **moment queries** (MQ), every instance of an activity category ("cutting vegetables") must be localised, as in temporal action detection, scored by mean average precision averaged over tIoU thresholds from 0.1 to 0.5 and by recall at a number of predictions equal to the number of instances. Data for NLQ is expensive to annotate; NaQ (Ramakrishnan et al., CVPR 2023) showed that Ego4D's timestamped narrations can be converted into many additional training queries, a pattern of using cheap dense annotations as weak supervision that recurs throughout the field. **EgoSchema**'s construction introduced the notion of a *temporal certificate*, the minimum length of video a human needs to watch to verify an answer, and selected questions whose certificates are long, which is a better measure of "long-video" difficulty than clip duration, since many questions about long videos have certificates of a few seconds.
 
 **Spatial reasoning** asks where things are relative to each other and to the wearer. Language models trained on text and images are weak at metric and viewpoint-dependent spatial questions, and benchmarks such as VSI-Bench (Yang et al., 2025) quantify this on video of indoor scenes. Two ideas help. **Metric memory** reconstructs the scene in three dimensions (from monocular video with structure-from-motion or learned depth and pose; Chapter 51) and stores objects with metric positions anchored to stable structures. SpatialMem (Zheng et al., 2026) stores a tree whose first layer is structural anchors (walls, doors, windows) and whose higher layers are objects and descriptions, answers relation questions (distance, direction, visibility) by computation in an upright coordinate frame, and converts lateral relations to allocentric form where possible. **Frame of reference** must be explicit: "the lamp is left of the sofa" is true from one viewpoint and false from the opposite one, while "above" and the distance between them do not depend on the viewer's heading. The laboratory computes both from the same metric anchors: from the entrance the lamp is to the right of the sofa, from the door facing back it is to the left, and in both cases it is above it and 2.39 metres away.
 
@@ -788,9 +788,9 @@ print("lamp vs sofa from the entrance:", r1[:2], "| from the door, facing back:"
 
 **How spatial benchmarks are built, and gamed.** VSI-Bench constructs its questions from 3D-annotated indoor reconstructions (ScanNet, ScanNet++, ARKitScenes) with templates for object counts, absolute and relative distances, sizes, room size, relative direction, route planning and order of appearance, so that answers are computed from ground-truth geometry. Numeric answers are scored by **mean relative accuracy**,
 
-$$
+```math
 \mathrm{MRA}=\frac{1}{10}\sum_{\theta\in\lbrace0.50,0.55,\dots,0.95\rbrace}\mathbf{1}\left[\frac{|\hat y-y|}{y}<1-\theta\right],
-$$
+```
 
 which credits an answer at more thresholds the closer it is. Templated questions over a limited set of object categories leak answers through priors: a chair is about 0.9 m tall whatever the video shows. The laboratory scores a predictor that ignores the video and answers each object's category mean: its MRA is 0.65, better than a genuine measurement with 40 percent relative noise (0.45), though worse than one with 10 percent noise (0.89). Brown et al. (2025) made this systematic: they fine-tuned a language model on the text-only inputs of a benchmark's test set by cross-validation, used it to give each question a bias score, and removed the most biased questions iteratively. On VSI-Bench this removed 937 questions (30.7 percent) to form VSI-Bench-Debiased, on which a blind model's accuracy was much lower and the gap between vision-enabled and blind models wider (from the paper's abstract and summaries). The general procedure, training the strongest possible blind model on the benchmark itself to measure what it leaks, is the right adversarial test for any templated benchmark.
 

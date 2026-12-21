@@ -10,9 +10,9 @@ Before using a dataset, ask how each row came to exist. In a recommendation syst
 
 Writing the process down explicitly, as a chain of conditional probabilities, clarifies what a model trained on the data estimates. A click-through model trained on logged impressions estimates
 
-$$
+```math
 P(\text{click}\mid x,\ \text{shown at position } k \text{ by policy } \pi_{\text{old}}),
-$$
+```
 
 not the user's preference for the item in the abstract. A fraud model trained on approved transactions estimates fraud risk among transactions the old policy approved, which may differ sharply from risk among those it declined. Four questions catch most problems: how is each event generated, and what did the old system influence (collection); exactly what does the label mean, and when is it final (semantics); could any input contain information from after the prediction time (temporal correctness); and does the training population match the population the model will serve (representativeness)?
 
@@ -26,9 +26,9 @@ Several properties make logs usable. **Unique event identifiers**, assigned once
 
 A label is a function of events after the prediction time. If $t$ is the prediction time and $\Delta$ the outcome window,
 
-$$
-y_t = h\big(\lbrace e_\tau : t<\tau\le t+\Delta\rbrace\big),
-$$
+```math
+y_t = h\big(\lbrace e_\tau : t< \tau\le t+\Delta\rbrace\big),
+```
 
 for example "purchase within seven days of the impression". The window is a design choice with consequences: a short window gives fresh labels and misses slow conversions; a long window captures them and delays training.
 
@@ -44,10 +44,10 @@ If the outcome window is seven days, an impression from yesterday whose purchase
 
 **Modelling the delay.** Chapelle (2014) models conversion and delay jointly. Let $p(x)=P(C=1\mid x)$ be the probability of eventual conversion and let the delay $D$ given conversion follow an exponential distribution with rate $\lambda(x)$. An example observed $e$ time units after the impression has observed label $Y=1$ if it converted with delay $d\le e$ and $Y=0$ otherwise. The likelihood of the observations is
 
-$$
+```math
 P(Y=1, D=d\mid x) = p(x)\thinspace\lambda(x)e^{-\lambda(x)d},\qquad
 P(Y=0\mid x, e) = 1-p(x)+p(x)e^{-\lambda(x)e},
-$$
+```
 
 where the second term says that an unconverted example either will never convert or will convert after the elapsed time. Maximizing this likelihood over both models uses fresh examples without treating them as negatives. The laboratory shows that naively labelling immature examples as negative underestimates the conversion rate, while maximum likelihood under the delay model recovers it.
 
@@ -95,9 +95,9 @@ The example assumes the impression history is complete at each cutoff and uses t
 
 The size of the problem follows from one line. Let $p$ be an example's eventual conversion probability and $F$ the distribution function of the delay between the decision and the conversion. An example observed $e$ time units after its decision shows a positive label with probability
 
-$$
+```math
 \mathbb E[\hat y]=p\thinspace F(e),
-$$
+```
 
 so labelling it negative when nothing has arrived yet biases it by $-p\thinspace\big(1-F(e)\big)$. The bias is largest for the newest examples, exactly where a model wants fresh data. The two classical remedies trade bias of different kinds. A **maturity window** $w$ uses only examples at least $w$ old: the censoring bias shrinks to $-p\thinspace(1-F(w))$, but the data now describe the world $w$ days ago, a **staleness bias** that grows with the drift rate times $w$. The total error is U-shaped in $w$, and the best window balances the tail of the delay distribution against the drift. A **censoring correction** uses all recent examples and divides by the probability that a conversion would already have been seen: with the delay distribution known (or estimated from mature data), $\hat p=\sum_iy_i\big/\sum_iF(e_i)$ is a ratio estimator of the rate that removes most of the censoring bias at the cost of variance from the youngest examples, whose $F(e_i)$ is small. The Chapelle model above does the same inside a classifier, learning $p(x)$ and the delay distribution jointly; Horvitz–Thompson weighting of each observed positive by $1/F(e_i)$ is the unbiased but noisier alternative. The correction assumes that the delay is independent of the outcome's other determinants given the features, which fails if, for example, high-value purchases take longer to decide.
 
@@ -140,11 +140,11 @@ for k in ['naive', 'corrected']:
 
 ### What can be learned from selectively labelled data
 
-Selective labels are a missing-data problem, and missing-data theory says precisely what is identified. Let $D=1$ if the outcome $Y\in\{0,1\}$ is observed (the transaction was approved) and suppose we want $\mathbb E[Y]$, the fraud rate a more permissive policy would face. Decompose
+Selective labels are a missing-data problem, and missing-data theory says precisely what is identified. Let $D=1$ if the outcome $Y\in\lbrace0,1\rbrace$ is observed (the transaction was approved) and suppose we want $\mathbb E[Y]$, the fraud rate a more permissive policy would face. Decompose
 
-$$
+```math
 \mathbb E[Y]=\mathbb E[Y\mid D=1]\thinspace P(D=1)+\mathbb E[Y\mid D=0]\thinspace P(D=0).
-$$
+```
 
 Everything is observed except $\mathbb E[Y\mid D=0]$. **Without assumptions**, it can be anything in $[0,1]$, which gives the bounds of Manski (1989): $\mathbb E[Y]$ lies in an interval of width $P(D=0)$, the share of cases with no outcome. Three assumptions narrow the interval, and each corresponds to a design decision. **Missing at random given logged features**: if the decision depended only on features $x$ that are logged, then $Y$ is independent of $D$ given $x$ and $\mathbb E[Y\mid x]$ can be learned where $P(D=1\mid x)>0$. This **positivity** condition is the catch: a deterministic threshold policy never approves above its threshold, so the risk there can only be extrapolated from a functional form fitted elsewhere. **Exploration with known propensities**: if the policy approves each would-be decline with probability $\epsilon$ and logs it, positivity holds everywhere and the inverse-propensity estimate $\frac1n\sum_iD_iY_i/P(D_i=1\mid x_i)$ is unbiased, with variance growing like $1/\epsilon$ in the region that was formerly declined; the cost of exploration is the fraud let through, $\epsilon\thinspace P(D=0)$ of transactions. **Proxies or later outcomes**: declined customers' later behaviour, or outcomes from a different channel, can stand in for $Y$ with their own validity assumptions. Lakkaraju et al. (2017) studied the same problem for judicial decisions and proposed evaluating a new policy only on cases where it is stricter than the old one, which is identified without exploration.
 
@@ -200,9 +200,9 @@ print(f"model fitted on approved data, extrapolated to declined: predicted fraud
 
 **Propensities and exploration.** If the serving policy chooses action $a$ with probability $\mu(a\mid x)$ and logs it, an inverse-propensity-weighted estimate of the value of a new policy $\pi$,
 
-$$
+```math
 \hat V_{\text{IPS}}(\pi)=\frac1n\sum_{i=1}^n\frac{\pi(a_i\mid x_i)}{\mu(a_i\mid x_i)}\thinspace r_i,
-$$
+```
 
 is unbiased when $\mu(a\mid x)>0$ wherever $\pi(a\mid x)>0$ (Chapter 31). A deterministic policy logs propensities of 0 or 1 and supports no such estimate, which is why production systems reserve a small amount of randomized exploration and log its probabilities. Clipping or self-normalizing the weights reduces variance at the cost of bias (Chapter 96).
 
@@ -212,9 +212,9 @@ For retrieval and ranking, positives are interactions, and negatives must be cho
 
 **Random negatives** (uniform over the catalogue) are easy: most items are obviously irrelevant, so the model learns coarse distinctions and has trouble ordering plausible candidates. **Hard negatives** are items the current model scores highly but that are not positives, for "wireless gaming mouse", a wired gaming mouse rather than a kitchen chair. They teach fine distinctions, but some hard negatives are actually relevant items the user simply did not choose (false negatives), and training on them penalizes correct behaviour; mining hard negatives from a slightly older model, excluding the very top-scored items, or filtering with a stronger model reduces this. **In-batch negatives** use the other positives in a training batch as negatives for each example, which is computationally free and yields the contrastive loss
 
-$$
+```math
 \mathcal L_i=-\log\frac{\exp\big(s(u_i,v_i)/\tau\big)}{\sum_j\exp\big(s(u_i,v_j)/\tau\big)},
-$$
+```
 
 with temperature $\tau$. Because items appear in batches in proportion to their popularity, in-batch negatives over-penalize popular items, which the logQ correction removes by subtracting $\log Q(j)$, the item's sampling probability, from its logit (Chapter 54 derives this). A batch may also contain a duplicate of the positive, or another positive of the same user, which becomes a false negative unless masked. **Impression negatives** (shown but not engaged) are realistic for ranking, since the ranker operates on shown-like candidates, but carry position bias.
 
@@ -226,15 +226,15 @@ Many problems have rare positives: fraud at 0.1%, conversion at 0.5%, a policy v
 
 **Negative downsampling.** Keep each negative with probability $w$ and all positives. If $p$ is the true probability of a positive for some input, the model trained on the sampled data estimates
 
-$$
+```math
 q=\frac{p}{p+w(1-p)},
-$$
+```
 
 which exceeds $p$. Ranking by $q$ preserves the ordering of $p$, so ranking metrics are unaffected, but anything that consumes probabilities is not. Inverting gives the correction
 
-$$
+```math
 p=\frac{wq}{1-q+wq},
-$$
+```
 
 or, equivalently, add $\log w$ to the logit. With $w=0.01$, a model output of $q=0.5$ means $p\approx0.0099$. Chapter 7 derives the same correction from the logistic model. Downsampling also inflates the variance of the corrected estimate in the low-probability region, where few negatives were kept.
 
@@ -248,9 +248,9 @@ When behavioural signals do not define the label (policy violations, relevance j
 
 **Guidelines** define the task precisely, with examples of edge cases, and are versioned, because labels produced under different guidelines are different labels. **Agreement** between annotators measures whether the task is well defined. Raw agreement overstates it when one class dominates, so chance-corrected statistics are used. For two annotators, Cohen's kappa is
 
-$$
+```math
 \kappa=\frac{p_o-p_e}{1-p_e},
-$$
+```
 
 where $p_o$ is the observed agreement and $p_e$ the agreement expected by chance from each annotator's label frequencies. Low agreement means the labels are noisy or the task is ambiguous; it bounds the measurable accuracy of any model trained or evaluated on them, and it should trigger guideline revision rather than more labels. **Aggregation** combines multiple annotators by majority vote or by models that estimate each annotator's confusion matrix (Dawid and Skene, 1979). **Gold questions**, items with known answers mixed into the stream, monitor annotator quality. **Adjudication** by experts resolves disagreements on important items.
 
@@ -258,17 +258,17 @@ where $p_o$ is the observed agreement and $p_e$ the agreement expected by chance
 
 Majority vote treats every annotator as equally reliable. The **Dawid–Skene model** (1979) estimates each annotator's reliability from the data. Let item $i$ have an unobserved true class $z_i$ with prior $\rho_k=P(z_i=k)$, and let annotator $j$ report label $l$ with probability $\pi_j(k,l)$ when the truth is $k$ (a confusion matrix per annotator). If annotators err independently given the true class, the likelihood of the observed labels $L_{ij}$ is
 
-$$
+```math
 \prod_i\sum_k\rho_k\prod_j\pi_j(k,L_{ij}),
-$$
+```
 
 a mixture model that expectation–maximization fits. The E-step computes each item's posterior $q_{ik}\propto\rho_k\prod_j\pi_j(k,L_{ij})$; the M-step sets $\rho_k$ to the mean posterior and $\pi_j(k,l)$ to the posterior-weighted fraction of item labels from annotator $j$ that equal $l$. Reliable annotators then count for more, near-random ones for almost nothing, and systematically inverted ones are flipped. The model needs at least three annotators per item who are better than chance to be identified (otherwise the classes can be swapped), and its independence assumption fails when annotators share a misreading of the guidelines, in which case agreement overstates accuracy.
 
 Two corrections follow from the same confusion-matrix view. A prevalence measured by an annotator (or a classifier, or an LLM judge) with sensitivity $s$ and specificity $c$ is biased: the observed positive rate is $a=s\pi+(1-c)(1-\pi)$, which inverts to the **Rogan–Gladen estimator**
 
-$$
+```math
 \hat\pi=\frac{a+c-1}{s+c-1},
-$$
+```
 
 valid when $s+c>1$, with variance inflated by $1/(s+c-1)^2$, and with $s$ and $c$ estimated on a gold set. And a model evaluated against noisy labels has its accuracy distorted: if the labels are wrong with probability $\varepsilon$ independently of the model's errors, a binary model with true accuracy $\alpha$ agrees with them with probability $\alpha(1-\varepsilon)+(1-\alpha)\varepsilon$, so measured accuracy cannot exceed $1-\varepsilon$ and differences between models shrink by the factor $1-2\varepsilon$. Low inter-annotator agreement therefore caps every offline metric computed on those labels, which is why it should trigger guideline work before more labelling.
 
@@ -317,9 +317,9 @@ Leakage occurs when training data contains information that will not be availabl
 
 **Temporal leakage** uses future information in features: a product's conversion rate computed over all of history, including days after the impression; a user's "number of chargebacks", computed at training time, for a transaction that preceded them; a seller's current rating for an old order. The rule is that a feature for an example at time $t$ may only use events before $t$:
 
-$$
-x_t=g\big(\lbrace e_\tau:\tau<t\rbrace\big),
-$$
+```math
+x_t=g\big(\lbrace e_\tau:\tau< t\rbrace\big),
+```
 
 and, more strictly, only events that were *available* to the serving system at $t$, which excludes events that occurred before $t$ but arrived later. Chapter 65 calls these the two clocks of a point-in-time join: event time and availability time.
 
@@ -351,9 +351,9 @@ A model is reproducible only if its training data is. **Dataset versioning** rec
 
 **Recency weighting** emphasizes recent data when the distribution drifts. An exponential weight with half-life $h$,
 
-$$
+```math
 w(\Delta t)=e^{-\lambda\Delta t},\qquad\lambda=\frac{\ln2}{h},
-$$
+```
 
 halves an example's weight every $h$ days. The half-life trades responsiveness against the variance of training on less effective data, and is tuned on temporally held-out data.
 
@@ -379,15 +379,15 @@ A **data contract** is an agreement between a data producer and its consumers sp
 
 The conventional PSI thresholds (0.1 for a moderate shift, 0.2 for a significant one) are effect sizes, and whether they are informative depends on the sample sizes. With bin proportions $a_i$ and $e_i$ estimated from samples of sizes $n$ and $m$ drawn from the **same** distribution with true proportions $p_i$, write $a_i=p_i+\delta_i$ and $e_i=p_i+\varepsilon_i$. A first-order expansion of the logarithm gives
 
-$$
+```math
 \mathrm{PSI}=\sum_i(a_i-e_i)\ln\frac{a_i}{e_i}\approx\sum_i\frac{(\delta_i-\varepsilon_i)^2}{p_i},
-$$
+```
 
 which is the two-sample chi-square statistic divided by $nm/(n+m)$. Since $\mathrm{Var}(\delta_i-\varepsilon_i)=p_i(1-p_i)(1/n+1/m)$, the expected PSI under no change is
 
-$$
+```math
 \mathbb E[\mathrm{PSI}]\approx(B-1)\Big(\frac1n+\frac1m\Big),
-$$
+```
 
 for $B$ bins, and $\mathrm{PSI}\cdot nm/(n+m)$ is approximately chi-square with $B-1$ degrees of freedom. Two consequences matter for monitoring. On a small segment the noise alone exceeds the conventional thresholds: with ten bins and 100 samples on each side the expected PSI under no change is 0.18. On a large population, any detectable shift is far below them: with a million samples, a shift that is highly significant can have a PSI of 0.01. A threshold should therefore be set as the larger of an effect size that matters for the model (calibrated by how much predictions or calibration change) and a noise floor computed from the sample sizes, for example the 99th percentile of the chi-square approximation.
 
@@ -552,7 +552,7 @@ In the first block, training with 2% of negatives inflates the mean prediction a
 
 **Exercise 72.2.** Conversion delay is exponential with mean 2 days, and 10% of clicks eventually convert. What fraction of eventual conversions has been observed one day after the click? If yesterday's clicks are labelled now, what conversion rate is observed?
 
-*Solution.* $1-e^{-1/2}\approx0.39$ of conversions; the observed rate is $0.1\times0.39=3.9\%$, less than half the true rate.
+*Solution.* $1-e^{-1/2}\approx0.39$ of conversions; the observed rate is $`0.1\times0.39=3.9\%`$, less than half the true rate.
 
 **Exercise 72.3.** A position-1 item has CTR 8% and a position-4 item CTR 3%, with examination probabilities 1.0 and 0.25. Which is more relevant under the examination hypothesis?
 
@@ -588,27 +588,27 @@ The first-edition handbook's chapter "Data Architecture and Training-Data Constr
 
 **Cold Start in Data Terms.** Cold start is often presented as a model architecture issue. But fundamentally it is a data-availability issue. For a new user:
 
-$$
+```math
 \text{interaction history}=\emptyset
-$$
+```
 
 For a new item:
 
-$$
+```math
 \text{historical engagement}=\emptyset
-$$
+```
 
 Therefore collaborative signals are unavailable. You need side information. For users:
 
-$$
+```math
 \text{locale},\text{device},\text{session behavior},\text{declared preferences}
-$$
+```
 
 For items:
 
-$$
+```math
 \text{text},\text{image},\text{category},\text{price},\text{seller metadata}
-$$
+```
 
 Content-based features are therefore particularly valuable for cold start.
 
@@ -659,9 +659,9 @@ Each arrow is a potential failure point. That is why data pipelines should be ob
 
 **Hard Negatives Create Distribution Matching.** Why are retrieval-generated negatives useful for ranking? Because production ranker inputs are not random catalog items. They come from the retrieval system. Therefore training should approximate:
 
-$$
+```math
 P_{\text{rank-train}}(i\mid u) \approx P_{\text{retrieval-prod}}(i\mid u)
-$$
+```
 
 This is a form of train-serving distribution matching. The ranker should learn on the kinds of candidates it will actually encounter.
 
@@ -669,25 +669,25 @@ This is a form of train-serving distribution matching. The ranker should learn o
 
 **DeepMind Interview Angle.** For DeepMind, especially Research Engineer or frontier-model roles, the data architecture may be very different but the reasoning is identical. For an LLM:
 
-$$
+```math
 \text{raw web corpus} \rightarrow \text{language identification} \rightarrow \text{quality filtering} \rightarrow \text{safety filtering} \rightarrow \text{PII filtering} \rightarrow \text{deduplication} \rightarrow \text{tokenization} \rightarrow \text{mixture weighting} \rightarrow \text{sharding} \rightarrow \text{training}
-$$
+```
 
 For robotics:
 
-$$
+```math
 \text{sensor data} \rightarrow \text{synchronization} \rightarrow \text{trajectory segmentation} \rightarrow \text{quality filtering} \rightarrow \text{task annotation} \rightarrow \text{sampling} \rightarrow \text{training}
-$$
+```
 
 For RLHF:
 
-$$
+```math
 \text{prompt collection} \rightarrow \text{response generation} \rightarrow \text{human comparison} \rightarrow \text{quality control} \rightarrow \text{preference dataset}
-$$
+```
 
 The structure changes, but the questions remain: Where did the data come from? What biases does collection introduce? What is missing? What can leak? How is quality validated? How do you reproduce the dataset? How does the deployed model influence future data?
 
-**A Difficult Follow-Up: “Why Not Train on Purchases Only?”.** Suppose the interviewer asks: “Why don't we just use purchases as positives?” Purchases are strong signals. But they are much sparser than clicks. Suppose $P(\text{click})=5\%$ while: $P(\text{purchase})=0.5\%$. Purchases provide higher semantic quality but fewer examples. They also introduce greater label delay. Clicks provide dense but noisy signal. A sophisticated solution may use multi-task learning. For example predict P(click) and P(purchase|click) or directly multiple engagement signals. The system can exploit dense click supervision while still optimizing toward purchase-related outcomes. So neither label is globally “better.”
+**A Difficult Follow-Up: “Why Not Train on Purchases Only?”.** Suppose the interviewer asks: “Why don't we just use purchases as positives?” Purchases are strong signals. But they are much sparser than clicks. Suppose $`P(\text{click})=5\%`$ while: $`P(\text{purchase})=0.5\%`$. Purchases provide higher semantic quality but fewer examples. They also introduce greater label delay. Clicks provide dense but noisy signal. A sophisticated solution may use multi-task learning. For example predict P(click) and P(purchase|click) or directly multiple engagement signals. The system can exploit dense click supervision while still optimizing toward purchase-related outcomes. So neither label is globally “better.”
 
 **Another Follow-Up: “Should We Downsample Negatives?”.** Suppose 1B negative examples and 1M positives. Training on every negative is expensive and redundant. Downsampling negatives can reduce compute and improve gradient signal. But if negatives are downsampled, predicted probabilities may become miscalibrated. The ranking function may still work well. If calibrated probabilities matter, adjust the class prior or recalibrate afterward. This is the kind of trade-off response expected in strong interviews.
 
@@ -701,33 +701,33 @@ The structure changes, but the questions remain: Where did the data come from? W
 
 **The Most Important Equations From This Step.** For point-in-time correctness:
 
-$$
-x_t = g(\lbrace e_\tau:\tau<t\rbrace )
-$$
+```math
+x_t = g(\lbrace e_\tau:\tau< t\rbrace )
+```
 
 Features may only use information available before prediction time. For delayed outcomes:
 
-$$
-y_t = h(\lbrace e_\tau:t<\tau\leq t+\Delta\rbrace )
-$$
+```math
+y_t = h(\lbrace e_\tau:t< \tau\leq t+\Delta\rbrace )
+```
 
 The label may depend on future events after the prediction timestamp. For inverse propensity weighting:
 
-$$
+```math
 w_i=\frac{1}{P(\text{exposure}_i)}
-$$
+```
 
 subject to practical variance controls. For in-batch contrastive training:
 
-$$
+```math
 L_i = -\log \frac{\exp(s(u_i,v_i)/\tau)} {\sum_j\exp(s(u_i,v_j)/\tau)}
-$$
+```
 
 For recency weighting:
 
-$$
+```math
 w(\Delta t)=e^{-\lambda\Delta t}
-$$
+```
 
 and $\lambda=\frac{\ln2}{h}$. These equations are not the whole system, but they capture several core statistical mechanisms behind data construction.
 
@@ -735,13 +735,15 @@ and $\lambda=\frac{\ln2}{h}$. These equations are not the whole system, but they
 
 ### Practice restoring probabilities after negative downsampling
 
-A team has one million positive outcomes and a billion negatives. It keeps every positive and a uniform one percent sample of negatives. The original positive fraction is $1/(1+1000)\approx0.10\%$. In expectation the retained batch contains ten million negatives, so the positive fraction becomes $1/(1+10)\approx9.1\%$. The training objective now sees a very different base rate.
+A team has one million positive outcomes and a billion negatives. It keeps every positive and a uniform one percent sample of negatives. The original positive fraction is $`1/(1+1000)\approx0.10\%`$. In expectation the retained batch contains ten million negatives, so the positive fraction becomes $`1/(1+10)\approx9.1\%`$. The training objective now sees a very different base rate.
 
 Let $p$ be the original positive probability at a given input and $q$ its probability conditional on being retained. With retention rates $a_1$ and $a_0$ for the positive and negative classes, Bayes' rule gives
-$$
+
+```math
 q=\frac{a_1p}{a_1p+a_0(1-p)}.
-$$
-Taking odds gives $q/(1-q)=(a_1/a_0)\,p/(1-p)$. Suppose a calibrated model for the sampled population gives $q=0.2$. Use $a_1=1$ and $a_0=0.01$ to recover original odds $0.01(0.2/0.8)=0.0025$, or original probability $0.0025/(1+0.0025)\approx0.249\%$. Multiplying odds by the same positive constant preserves the ranking. A single global correction does not apply when the sampling rule depends on input attributes and changes across examples. Log that rule and evaluate on an unsampled set before making threshold decisions.
+```
+
+Taking odds gives $q/(1-q)=(a_1/a_0)\thinspace p/(1-p)$. Suppose a calibrated model for the sampled population gives $q=0.2$. Use $a_1=1$ and $a_0=0.01$ to recover original odds $0.01(0.2/0.8)=0.0025$, or original probability $`0.0025/(1+0.0025)\approx0.249\%`$. Multiplying odds by the same positive constant preserves the ranking. A single global correction does not apply when the sampling rule depends on input attributes and changes across examples. Log that rule and evaluate on an unsampled set before making threshold decisions.
 
 ## Fundamentals and follow-up
 

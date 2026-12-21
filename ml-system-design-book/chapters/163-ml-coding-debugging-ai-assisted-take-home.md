@@ -8,9 +8,9 @@ Start with a reference you trust, such as a direct calculation on three points o
 
 A nearest-neighbour classifier finds training points close to a new point and predicts from their labels. Let $a$ and $b$ be two vectors with $d$ coordinates. The squared Euclidean distance is the sum of the $d$ squared coordinate differences. Expanding one square gives $(a_i-b_i)^2=a_i^2+b_i^2-2a_i b_i$. Summing gives
 
-$$
+```math
 \lVert a-b\rVert^2=\lVert a\rVert^2+\lVert b\rVert^2-2a^\top b .
-$$
+```
 
 Put $n$ query vectors in the rows of a matrix $A$ and $m$ training vectors in the rows of $B$. The entry $(i,j)$ of $AB^\top$ is the dot product between query $i$ and training point $j$. Add the squared norm of query $i$ to its entire row, the squared norm of training point $j$ to its entire column, and subtract twice the dot-product matrix. The work is $O(nmd)$. A matrix-multiplication library can share that work efficiently across vector units. Blocking the query rows reduces the size of the temporary distance matrix. For a fixed row, selection can find the smallest $k$ entries without sorting all $m$.
 
@@ -18,14 +18,16 @@ These algebraically equal formulas behave differently in finite precision. For t
 
 ## Stable softmax, cross-entropy and KL divergence
 
-**Softmax and log-sum-exp.** $\mathrm{softmax}(z)_i=e^{z_i}/\sum_je^{z_j}$ overflows for large logits. Because softmax is invariant to adding a constant to all logits, subtract $m=\max_jz_j$ first: every exponent is then at most zero. The same shift gives $\log\sum_je^{z_j}=m+\log\sum_je^{z_j-m}$.
+**Softmax and log-sum-exp.** $`\mathrm{softmax}(z)_i=e^{z_i}/\sum_je^{z_j}`$ overflows for large logits. Because softmax is invariant to adding a constant to all logits, subtract $m=\max_jz_j$ first: every exponent is then at most zero. The same shift gives $\log\sum_je^{z_j}=m+\log\sum_je^{z_j-m}$.
 
 **Cross-entropy from logits.** Compute the loss in shifted coordinates. For logits $z$ and target index $y$, let $u=z-\max_j z_j$. Then the loss is $\log\sum_j e^{u_j}-u_y$. This form avoids taking the logarithm of an underflowed probability. It also avoids cancellation from restoring the common offset before subtracting the target logit. With two equal logits, the loss is $\log 2$ even when both logits are very large. Pass logits directly to a fused cross-entropy function. For binary outputs, compute $\log\sigma(x)=-\log(1+e^{-x})$ with `-logaddexp(0, -x)`.
 
-**KL divergence.** For discrete distributions, $\mathrm{KL}(p\Vert q)=\sum_ip_i\log(p_i/q_i)$ with the conventions $0\log0=0$ and $\mathrm{KL}=\infty$ when some $q_i=0<p_i$; an implementation must handle both, not produce NaN. For continuous distributions, the KL is an integral. When densities are known, there is a closed form for Gaussians,
-$$
+**KL divergence.** For discrete distributions, $\mathrm{KL}(p\Vert q)=\sum_ip_i\log(p_i/q_i)$ with the conventions $0\log0=0$ and $\mathrm{KL}=\infty$ when some $q_i=0< p_i$; an implementation must handle both, not produce NaN. For continuous distributions, the KL is an integral. When densities are known, there is a closed form for Gaussians,
+
+```math
 \mathrm{KL}\left(\mathcal N(\mu_1,\sigma_1^2)\Vert\mathcal N(\mu_2,\sigma_2^2)\right)=\log\frac{\sigma_2}{\sigma_1}+\frac{\sigma_1^2+(\mu_1-\mu_2)^2}{2\sigma_2^2}-\frac12 ,
-$$
+```
+
 and in general a Monte Carlo estimate $\frac1N\sum_i[\log p(x_i)-\log q(x_i)]$ with $x_i\sim p$, which is unbiased with standard error $\mathrm{sd}/\sqrt N$, or numerical quadrature in one or two dimensions. If only samples are available, KL must be estimated nonparametrically (for example with $k$-nearest-neighbour estimators), which is much harder and biased in high dimensions.
 
 ```python

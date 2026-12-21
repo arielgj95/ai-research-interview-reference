@@ -10,6 +10,12 @@ Write $z=(x,y)$ for one example, drawn from a distribution $\mathcal D$, and $S=
 
 Take $m$ independent observations drawn from the same distribution $\mathcal D$. For a fixed predictor $h$, $L_S(h)$ is the average loss on those observations and $L_{\mathcal D}(h)$ is its expected loss on a fresh draw. Every term in the average has the same expectation, so the average is unbiased. If the individual losses lie in $[0,1]$, Hoeffding’s inequality gives $\Pr(|L_S(h)-L_{\mathcal D}(h)|>t)\le 2e^{-2mt^2}$. At a fixed confidence level, the deviation threshold therefore scales as $1/\sqrt m$. For the hypothesis $\hat h$ selected by minimizing $L_S$, the training error is optimistically biased, because $\hat h$ was chosen precisely for fitting this sample's noise. The generalization gap $L_{\mathcal{D}}(\hat h)-L_S(\hat h)$ is what theory must control. All of this assumes the test data come from the same distribution as the training data; distribution shift (Chapters 57 and 58) breaks the premise.
 
+### Why repeated choices consume a test set
+
+A held-out test estimates the performance of a procedure chosen without looking at it. Suppose eight candidate classifiers have true accuracy $1/2$. For this example, assume their predictions are independent fair guesses, independently across both classifiers and examples. On four test examples, any one classifier receives a perfect score with probability $(1/2)^4=1/16$. The probability at least one of the eight appears perfect is $1-(15/16)^8\approx0.40$. Choosing that candidate after seeing the four labels can make the reported test score 100 percent, even though its performance on a fresh independent example is still 50 percent.
+
+Real models tend to make correlated errors, so this example does not predict the size of the bias for a real benchmark. The selection effect still motivates separate roles. Train on one split, use another to select models or thresholds, and reserve a fresh split for assessing the full procedure. Once a test has guided repeated changes, treat its scores as part of model selection.
+
 ### Approximation, estimation, and optimization error
 
 Use $L$ for population risk in this paragraph. Let $h^\ast$ minimize it over all candidate prediction rules under consideration, and let $h_{\mathcal H}$ minimize it within the model class $\mathcal H$. The best model you can express may still have excess risk $L(h_{\mathcal H})-L(h^\ast)$, called approximation error. A second question is how much worse a model selected from finite data can be than the best model in that class.
@@ -17,7 +23,8 @@ Use $L$ for population risk in this paragraph. Let $h^\ast$ minimize it over all
 Let $\tilde h\in\mathcal H$ be what training returns and let $\hat h$ minimize the training risk $L_S$ over $\mathcal H$. Define $\epsilon_{\mathrm{opt}}=L_S(\tilde h)-L_S(\hat h)\ge0$. This optimization error is measured on the objective the optimizer actually sees. It does not follow that $L(\tilde h)-L(\hat h)$ is nonnegative. Sometimes stopping early improves performance on new data.
 
 Suppose the difference between training and population risk is at most $\Delta(S)$ for every rule in $\mathcal H$. Add and subtract empirical risks to bound the population cost of the fitted rule:
-$$
+
+```math
 \begin{aligned}
 L(\tilde h)-L(h_{\mathcal H})
 ={}&[L(\tilde h)-L_S(\tilde h)]
@@ -26,18 +33,19 @@ L(\tilde h)-L(h_{\mathcal H})
  +[L_S(h_{\mathcal H})-L(h_{\mathcal H})]\\
 \le{}& 2\Delta(S)+\epsilon_{\mathrm{opt}}.
 \end{aligned}
-$$
+```
+
 The third term is nonpositive because $\hat h$ minimizes training risk. The first and fourth use the uniform bound. Adding the approximation error gives a bound on total excess risk. This separates three ways to improve a result: enrich the model class to reduce approximation error, collect enough representative data to control the sampling gap, or optimize the training objective more accurately. Each change can trade off against the others, so a lower training objective alone cannot tell you which will help deployment.
 
 ### The bias-variance decomposition
 
 For squared loss, $y=f(x)+\epsilon$, with fresh test noise independent of $S$ conditional on $x$, conditional mean $\mathbb{E}[\epsilon\mid x]=0$, and conditional variance $\mathrm{Var}(\epsilon\mid x)=\sigma^2(x)$, and a predictor $\hat f_S$ trained on a random sample $S$, the expected error at a point $x$ decomposes as
 
-$$
+```math
 \mathbb{E}_{S,\epsilon}\big[(y-\hat f_S(x))^2\big]=\underbrace{\big(f(x)-\mathbb{E}_S\hat f_S(x)\big)^2}_{\text{bias}^2}+\underbrace{\mathrm{Var}_S\big(\hat f_S(x)\big)}_{\text{variance}}+\underbrace{\sigma^2(x)}_{\text{noise}}.
-$$
+```
 
-*Derivation.* Write $y-\hat f=(f-\bar f)+(\bar f-\hat f)+\epsilon$ with $\bar f=\mathbb{E}_S\hat f_S(x)$. The three terms are pairwise uncorrelated: $\epsilon$ is independent of $S$ with mean zero, and $\bar f-\hat f$ has mean zero over $S$ while $f-\bar f$ is constant. The expectation of the square is the sum of the expected squares. $\square$
+*Derivation.* Write $y-\hat f=(f-\bar f)+(\bar f-\hat f)+\epsilon$ with $`\bar f=\mathbb{E}_S\hat f_S(x)`$. The three terms are pairwise uncorrelated: $\epsilon$ is independent of $S$ with mean zero, and $\bar f-\hat f$ has mean zero over $S$ while $f-\bar f$ is constant. The expectation of the square is the sum of the expected squares. $\square$
 
 Bias measures systematic error from an overly restricted model; variance measures sensitivity to the particular training sample; noise is irreducible. The classical U-shaped test-error curve, with bias falling and variance rising as complexity grows, is the picture this decomposition suggests. It is incomplete for heavily overparameterized models, as the double-descent section shows. For classification with 0-1 loss, no additive decomposition of this form exists, although analogous notions are defined.
 
@@ -49,9 +57,9 @@ Here we use binary classification with zero-one loss, so a rule's loss on an exa
 
 First assume that one rule in $\mathcal H$ has zero population error. A learner can then choose a **consistent** rule, meaning one with no training mistakes. For any fixed rule with population error greater than $\epsilon$, the probability of getting all $m$ independent labels right is at most $(1-\epsilon)^m$. The inequality $1-u\le e^{-u}$ gives a bound of $e^{-m\epsilon}$. There may be many bad rules, and we will choose the rule after seeing the sample. The probability that *any* bad rule is consistent is at most the sum of those probabilities, $|\mathcal H|e^{-m\epsilon}$. To make it at most $\delta$, take logarithms and rearrange,
 
-$$
+```math
 m\ge\frac{\log|\mathcal H|+\log(1/\delta)}{\epsilon}.
-$$
+```
 
 With this sample size, with probability at least $1-\delta$ over the training sample, every consistent rule has population error at most $\epsilon$.
 
@@ -59,11 +67,11 @@ With this sample size, with probability at least $1-\delta$ over the training sa
 
 Now allow the best rule in the class to make some mistakes. For each fixed rule, Hoeffding's inequality for the average of $m$ independent zero-one losses gives $P(|L_S(h)-L_{\mathcal D}(h)|>a)\le2e^{-2ma^2}$. The factor 2 counts both tails. Sum this bound over $\mathcal H$ and solve for the value of $a$ that makes the total at most $\delta$:
 
-$$
+```math
 a=\sqrt{\frac{\log|\mathcal H|+\log(2/\delta)}{2m}}.
-$$
+```
 
-On this event every training risk differs from its population risk by at most $a$. Let $\hat h$ minimize training risk and $h^*$ minimize population risk within the same class. Then $L_{\mathcal D}(\hat h)\le L_S(\hat h)+a\le L_S(h^*)+a\le L_{\mathcal D}(h^*)+2a$. The two uses of the bound cover underestimation for the selected rule and overestimation for the population-best rule. If the set of candidate rules was also selected using the data, the union bound requires a larger fixed class that covers every possible selection, or a fresh independent assessment.
+On this event every training risk differs from its population risk by at most $a$. Let $\hat h$ minimize training risk and $`h^*`$ minimize population risk within the same class. Then $`L_{\mathcal D}(\hat h)\le L_S(\hat h)+a\le L_S(h^*)+a\le L_{\mathcal D}(h^*)+2a`$. The two uses of the bound cover underestimation for the selected rule and overestimation for the population-best rule. If the set of candidate rules was also selected using the data, the union bound requires a larger fixed class that covers every possible selection, or a fresh independent assessment.
 
 A hypothesis represented by 1,000 32-bit numbers belongs to a class of at most $2^{32000}$ distinct encodings. Substituting that upper bound for the class size gives a sufficient sample size of about 4.4 million for a uniform training-to-population gap of $0.05$ at $\delta=0.05$. If you want the *excess population risk* of the empirical minimizer to be at most $0.05$, use $a=0.025$ in this argument. Those are different guarantees.
 
@@ -71,47 +79,51 @@ A hypothesis represented by 1,000 32-bit numbers belongs to a class of at most $
 
 For infinite classes, what matters is how many distinct labellings the class can produce on $m$ points, the growth function $\tau_{\mathcal{H}}(m)$. The VC dimension $d$ is the largest $m$ for which some set of $m$ points is shattered, $\tau_{\mathcal{H}}(m)=2^m$. The Sauer-Shelah lemma bounds $\tau_{\mathcal{H}}(m)\le\sum_{i=0}^d\binom mi\le(em/d)^d$ for $m>d$, so the growth is polynomial rather than exponential beyond the VC dimension, and $\ln|\mathcal{H}|$ in the finite-class bound is effectively replaced by $O(d\ln m)$. The fundamental theorem of PAC learning states that, for binary classification with 0-1 loss, a class is agnostically PAC learnable if and only if its VC dimension is finite, with sample complexity $\Theta\big((d+\ln(1/\delta))/\epsilon^2\big)$.
 
+**Example.** A threshold classifier on the real line returns 1 when $x>a$ and 0 otherwise. One point can receive either label by moving $a$ across it. Take two points $x_1< x_2$. With $a< x_1$ the labels are $(1,1)$. With $x_1\le a< x_2$ they are $(0,1)$, and with $a\ge x_2$ they are $(0,0)$. The label pair $(1,0)$ is impossible because the positive side always points right. The class therefore has VC dimension 1. If the model can also flip which side is positive, it can realize the fourth labeling on two points, but it still cannot assign alternating labels to three sorted points. An affine threshold in one dimension allows that flip.
+
 Half-spaces in $\mathbb{R}^p$ (linear classifiers with bias) have VC dimension $p+1$. Three points in general position in the plane can be shattered by lines (all 8 labellings), but no four points can: either one lies inside the triangle of the others, and labelling it differently from the vertices is impossible, or they form a convex quadrilateral, and the "diagonal" labelling (XOR pattern) is impossible. VC dimension is not simply the parameter count: the class $\lbrace\mathrm{sign}(\sin(\omega x))\rbrace$ has one parameter and infinite VC dimension. Neural networks with $W$ weights and piecewise-linear activations have VC dimension between order $W$ and $O(WL\log W)$ for depth $L$ (Bartlett et al., 2019), far larger than typical sample sizes for modern models.
 
 ### Rademacher complexity
 
 The empirical Rademacher complexity of a function class on a sample measures how well the class can correlate with random signs:
 
-$$
+```math
 \hat{\mathfrak{R}}_S(\mathcal{F})=\mathbb{E}_\sigma\sup_{f\in\mathcal{F}}\frac1m\sum_{i=1}^m\sigma_if(z_i),\qquad\sigma_i\in\lbrace\pm1\rbrace\text{ uniform}.
-$$
+```
 
 For losses in $[0,1]$, with probability at least $1-\delta$, for all $h$,
 
-$$
+```math
 L_{\mathcal{D}}(h)\le L_S(h)+2\mathfrak{R}_m(\ell\circ\mathcal{H})+\sqrt{\frac{\ln(1/\delta)}{2m}}.
-$$
+```
 
 Here $\mathcal{D}$ is the distribution of one example, $S=(Z_1,\ldots,Z_m)$ consists of independent draws from it, and $\ell\circ\mathcal H$ is the class of loss functions $z\mapsto\ell(h,z)$. The population complexity $\mathfrak R_m$ is the expectation of the empirical complexity over $S$. To prove the bound, first work with a class $\mathcal F$ of losses between zero and one and assume its suprema are measurable. Write $Pf=\mathbb E[f(Z)]$ and $P_Sf=m^{-1}\sum_i f(Z_i)$. The quantity we want to bound is $G(S)=\sup_{f\in\mathcal F}(Pf-P_Sf)$.
 
-Draw an independent sample $S'=(Z'_1,\ldots,Z'_m)$ of the same size. This auxiliary sample is sometimes called a ghost sample. For each fixed $f$, $\mathbb E_{S'} P_{S'}f=Pf$. Moving the supremum outside the expectation can only increase the result, giving
-$$
+Draw an independent sample $`S'=(Z'_1,\ldots,Z'_m)`$ of the same size. This auxiliary sample is sometimes called a ghost sample. For each fixed $f$, $\mathbb E_{S'} P_{S'}f=Pf$. Moving the supremum outside the expectation can only increase the result, giving
+
+```math
 \mathbb E_S G(S)\le \mathbb E_{S,S'}\sup_f \frac1m\sum_i(f(Z'_i)-f(Z_i)).
-$$
-Each pair $(Z_i,Z'_i)$ is unchanged in distribution by swapping its entries. Independent signs $\sigma_i$ therefore leave the right hand side unchanged when they multiply the pair differences. Split the signed difference into its two sums and bound the supremum of their sum by the sum of their suprema. The two samples have the same distribution and the signs have the same law as their negatives. Each supremum has expectation $\mathfrak R_m(\mathcal F)$. This proves $\mathbb E G(S)\le2\mathfrak R_m(\mathcal F)$.
+```
+
+Each pair $`(Z_i,Z'_i)`$ is unchanged in distribution by swapping its entries. Independent signs $\sigma_i$ therefore leave the right hand side unchanged when they multiply the pair differences. Split the signed difference into its two sums and bound the supremum of their sum by the sum of their suprema. The two samples have the same distribution and the signs have the same law as their negatives. Each supremum has expectation $\mathfrak R_m(\mathcal F)$. This proves $\mathbb E G(S)\le2\mathfrak R_m(\mathcal F)$.
 
 To turn this mean bound into a probability bound, notice that replacing one observation changes each $P_Sf$ by at most $1/m$. It changes the supremum $G(S)$ by at most $1/m$ as well. McDiarmid's inequality bounds the probability that a function of independent observations exceeds its mean by $t$ by $\exp(-2t^2/\sum_i c_i^2)$ when changing observation $i$ changes the function by at most $c_i$. With $c_i=1/m$ the denominator is $1/m$. Setting the probability bound to $\delta$ gives the square-root term above. The supremum over all $f$ is why the result applies simultaneously to every classifier, including the one chosen after seeing the sample. [Bartlett and Mendelson, Rademacher and Gaussian Complexities](https://www.jmlr.org/papers/v3/bartlett02a.html).
 
 **Norm-bounded linear functions.** Let $\mathcal{F}=\lbrace x\mapsto w^\top x:\Vert w\Vert_2\le B\rbrace$ with $\Vert x_i\Vert_2\le R$. By Cauchy-Schwarz, $\sup_w\frac1m\sum_i\sigma_iw^\top x_i=\frac Bm\Vert\sum_i\sigma_ix_i\Vert_2$. By Jensen's inequality and the independence of the signs, $\mathbb{E}\Vert\sum_i\sigma_ix_i\Vert_2\le\sqrt{\mathbb{E}\Vert\sum_i\sigma_ix_i\Vert_2^2}=\sqrt{\sum_i\Vert x_i\Vert^2}\le R\sqrt m$, since the cross terms $\mathbb{E}[\sigma_i\sigma_j]x_i^\top x_j$ vanish. Hence
 
-$$
+```math
 \hat{\mathfrak{R}}_S(\mathcal{F})\le\frac{BR}{\sqrt m},
-$$
+```
 
 with no dependence on the dimension. Generalization can be controlled by norms rather than parameter counts, which is one reason regularization, weight decay, and margins matter.
 
 ### Margin bounds
 
-For labels $y\in\{-1,1\}$, the signed margin is $u=yf(x)$. A nonpositive margin counts as an error under this bound. For a chosen margin $\gamma>0$, use a ramp loss equal to one for $u\le0$, to $1-u/\gamma$ for $0<u<\gamma$, and to zero for $u\ge\gamma$. It is above the classification error indicator and below the indicator of margin less than $\gamma$. Its Lipschitz constant is $1/\gamma$, the maximum change in loss per unit change in the margin. The contraction inequality says applying this Lipschitz function to the margin class increases its Rademacher complexity by at most that factor. On a fixed labeled sample, multiplying the random sign $\sigma_i$ by $y_i$ preserves the independent uniform sign law, so the margin class has the same sample complexity term as the score class. Applying the bounded-loss result to the ramp gives, with probability at least $1-\delta$,
+For labels $y\in\lbrace-1,1\rbrace$, the signed margin is $u=yf(x)$. A nonpositive margin counts as an error under this bound. For a chosen margin $\gamma>0$, use a ramp loss equal to one for $u\le0$, to $1-u/\gamma$ for $0< u< \gamma$, and to zero for $u\ge\gamma$. It is above the classification error indicator and below the indicator of margin less than $\gamma$. Its Lipschitz constant is $1/\gamma$, the maximum change in loss per unit change in the margin. The contraction inequality says applying this Lipschitz function to the margin class increases its Rademacher complexity by at most that factor. On a fixed labeled sample, multiplying the random sign $\sigma_i$ by $y_i$ preserves the independent uniform sign law, so the margin class has the same sample complexity term as the score class. Applying the bounded-loss result to the ramp gives, with probability at least $1-\delta$,
 
-$$
-P\big(yf(x)\le0\big)\le\frac1m\sum_i\mathbf 1[y_if(x_i)<\gamma]+\frac{2}{\gamma}\mathfrak{R}_m(\mathcal{F})+\sqrt{\frac{\ln(1/\delta)}{2m}}.
-$$
+```math
+P\big(yf(x)\le0\big)\le\frac1m\sum_i\mathbf 1[y_if(x_i)< \gamma]+\frac{2}{\gamma}\mathfrak{R}_m(\mathcal{F})+\sqrt{\frac{\ln(1/\delta)}{2m}}.
+```
 
 For norm-bounded linear classifiers this gives a complexity term of order $BR/(\gamma\sqrt m)$: large margins relative to the weight norm and data radius imply good generalization, independently of dimension. This formalizes the perceptron and SVM intuitions of Chapters 7 and 8 and explains why AdaBoost's test error can keep improving after zero training error (Chapter 9). Spectrally normalized margin bounds for neural networks (Bartlett, Foster, and Telgarsky, 2017) replace $B$ with products of layer spectral norms and correlate with generalization in some experiments, though they remain numerically loose.
 
@@ -123,23 +135,25 @@ Zhang et al. (2017) trained standard architectures to zero training error on CIF
 
 ### Algorithmic stability
 
-Let $S^{(i)}$ be $S$ with example $z_i$ replaced by an independent $z'$. Because $z'$ and $z_i$ are exchangeable, $\mathbb{E}\thinspace \ell(A(S),z')=\mathbb{E}\thinspace \ell(A(S^{(i)}),z_i)$, and averaging over $i$ gives
+Let $S^{(i)}$ be $S$ with example $z_i$ replaced by an independent $z'$. The training points are independent draws from the same distribution as $z'$. Exchanging $z'$ and $z_i$ thus leaves the joint distribution unchanged, so $\mathbb{E}\thinspace \ell(A(S),z')=\mathbb{E}\thinspace \ell(A(S^{(i)}),z_i)$, and averaging over $i$ gives
 
-$$
+```math
 \mathbb{E}_S\big[L_{\mathcal{D}}(A(S))-L_S(A(S))\big]=\mathbb{E}_{S,z',i}\big[\ell(A(S^{(i)}),z_i)-\ell(A(S),z_i)\big].
-$$
+```
 
-The expected generalization gap is exactly the expected change in the loss on an example when that example is replaced. If replacing one example changes the loss at any point by at most $\beta_m$ (uniform stability), the expected gap is at most $\beta_m$. Regularized empirical risk minimization with penalty $\lambda\Vert w\Vert^2$ and a convex $\rho$-Lipschitz loss has $\beta_m\le2\rho^2/(\lambda m)$ (Bousquet and Elisseeff, 2002). Hardt, Recht, and Singer (2016) showed that SGD on convex, $L$-Lipschitz, $\beta$-smooth losses with step sizes $\alpha_t\le2/\beta$ is uniformly stable with $\beta_m\le\frac{2L^2}{m}\sum_t\alpha_t$: generalization is tied to the total distance travelled by the optimizer rather than the size of the class, so training fast generalizes well. Their nonconvex result is weaker and requires decaying step sizes. Stability makes generalization a property of the algorithm, which is the right object for deep learning.
+The expected generalization gap is exactly the expected change in the loss on an example when that example is replaced. If replacing one example changes the loss at any point by at most $\beta_m$ (uniform stability), the expected gap is at most $\beta_m$. Regularized empirical risk minimization with penalty $\lambda\Vert w\Vert^2$ and a convex $\rho$-Lipschitz loss has $\beta_m\le2\rho^2/(\lambda m)$ (Bousquet and Elisseeff, 2002). Hardt, Recht, and Singer (2016) showed that SGD on convex, $L$-Lipschitz, $\beta$-smooth losses with step sizes $\alpha_t\le2/\beta$ is uniformly stable with $\beta_m\le\frac{2L^2}{m}\sum_t\alpha_t$: the bound grows with the sum of step sizes and says nothing on its own about how small the training loss becomes. Two runs that reach the same training loss can still have different stability bounds. Their nonconvex result is weaker and requires decaying step sizes. Stability makes generalization a property of the algorithm, which is the right object for deep learning.
 
 ### PAC-Bayes
 
 Fix a prior distribution $P$ over hypotheses before seeing the data. For $m>1$, losses in $[0,1]$, and any posterior $Q$ chosen after seeing $S$, with probability at least $1-\delta$, simultaneously for all $Q$,
 
-$$
+```math
 \mathbb{E}_{h\sim Q}L_{\mathcal{D}}(h)\le\mathbb{E}_{h\sim Q}L_S(h)+\sqrt{\frac{D_{\mathrm{KL}}(Q\Vert P)+\ln(m/\delta)}{2(m-1)}}
-$$
+```
 
 (McAllester, 1999). The bound concerns a randomized predictor drawn from $Q$, and its complexity term is a KL divergence, not a count of hypotheses: a posterior that is broad (robust to perturbations of the weights) and close to the prior is cheap. This formalizes the intuition that flat minima generalize, since a broad posterior around a flat minimum keeps low training loss. Dziugaite and Roy (2017) optimized such a bound for stochastic neural networks and obtained nonvacuous values on a binary MNIST task; later work obtained nonvacuous bounds for larger models using compression. This shows that the form can be informative in specific settings, not that PAC-Bayes explains generalization in general. PAC-Bayes is related to, but distinct from, Bayesian inference: it holds for any posterior $Q$, and the Gibbs posterior $Q\propto Pe^{-\lambda mL_S}$ minimizes a linearized version of it.
+
+**Why the prior must be fixed in advance.** Consider 1,000 equally likely inputs whose labels are all zero. From 100 training draws, form a rule that predicts zero exactly at the input values it saw and one at all other values. Its training error is zero. At most 100 distinct values were seen, so its population error is at least $900/1000=0.9$. Take $Q$ to be concentrated on this memorizing rule. If you also choose $P=Q$ after seeing the sample, then $D_{\mathrm{KL}}(Q\Vert P)=0$. Plugging that zero into the bound above with $\delta=0.05$ would claim a population error at most $\sqrt{\log(100/0.05)/198}\approx0.196$. The contradiction shows where the argument fails. The usual probability statement covers one fixed prior. It does not cover a prior chosen to match whichever rule the sample produced.
 
 ### Compression
 
@@ -149,7 +163,7 @@ If a trained network can be compressed to a description of $k$ bits while keepin
 
 When many parameter settings fit the training data, the optimizer's dynamics choose which one is returned.
 
-On underdetermined least squares, gradient descent $w_{t+1}=w_t-\eta X^\top(Xw_t-y)$ from $w_0=0$ keeps every iterate in the row space of $X$, because every update is $X^\top$ times a vector. If it converges to an interpolating solution (it does for $0<\eta<2/\lambda_{\max}(XX^\top)$), that solution is the unique interpolant in the row space, the minimum-norm solution $X^+y$ (Chapter 1). No penalty was imposed; the algorithm selected it.
+On underdetermined least squares, gradient descent $w_{t+1}=w_t-\eta X^\top(Xw_t-y)$ from $w_0=0$ keeps every iterate in the row space of $X$, because every update is $X^\top$ times a vector. If it converges to an interpolating solution (it does for $`0< \eta<2/\lambda_{\max}(XX^\top)`$), that solution is the unique interpolant in the row space, the minimum-norm solution $X^+y$ (Chapter 1). No penalty was imposed; the algorithm selected it.
 
 For logistic regression on linearly separable data, the iterates diverge in norm, but their direction converges to the $\ell_2$ maximum-margin separator, at rate $O(1/\log t)$ (Soudry et al., 2018). Exponentially tailed losses therefore give margin maximization for free. For deep linear networks and matrix factorization, gradient descent from small initialization is biased toward low-rank solutions; for homogeneous networks, gradient flow converges in direction to a KKT point of a margin-maximization problem (Lyu and Li, 2020). These biases depend on the parameterization, the initialization scale, and the optimizer: adaptive methods, large learning rates, and label noise select different solutions.
 
@@ -165,19 +179,29 @@ Weight decay is an $\ell_2$ prior on weights, though for parameters followed by 
 
 Classical theory predicts a U-shaped test-error curve. Belkin et al. (2019) documented a second descent across model families: test error peaks near the interpolation threshold, where the model has just enough capacity to fit the training data exactly, and then decreases again as capacity grows further. The simplest model in which this can be computed exactly is linear regression.
 
-**Setup.** Rows of $X\in\mathbb{R}^{n\times p}$ are i.i.d. $\mathcal{N}(0,I_p)$, $y=X\beta+\varepsilon$ with $\varepsilon\sim\mathcal{N}(0,\sigma^2I_n)$, and the estimator is $\hat\beta=X^+y$: ordinary least squares when $p<n$, the minimum-norm interpolator when $p>n$. For a fresh isotropic input $x$, the excess risk is $\mathbb{E}(x^\top(\hat\beta-\beta))^2=\mathbb{E}\Vert\hat\beta-\beta\Vert^2$.
+**Setup.** Rows of $X\in\mathbb{R}^{n\times p}$ are i.i.d. $\mathcal{N}(0,I_p)$, $y=X\beta+\varepsilon$ with $\varepsilon\sim\mathcal{N}(0,\sigma^2I_n)$, and the estimator is $\hat\beta=X^+y$: ordinary least squares when $p< n$, the minimum-norm interpolator when $p>n$. For a fresh isotropic input $x$, the excess risk is $\mathbb{E}(x^\top(\hat\beta-\beta))^2=\mathbb{E}\Vert\hat\beta-\beta\Vert^2$.
+
+**The inverse matrix moment used below.** Take a matrix $Z$ with $m$ rows and $d$ columns of independent standard normal entries. Let $u$ be its first column and let $P$ project onto the span of the other $d-1$ columns. A block solve of $(Z^\top Z)a=e_1$ eliminates the other components of $a$ and leaves
+
+```math
+a_1\,[u^\top u-u^\top Pu]=1.
+```
+
+The bracket is $\lVert (I-P)u\rVert^2$. Condition on the other columns. Their span has dimension $d-1$ with probability one when $m\ge d$, so the perpendicular space has $\nu=m-d+1$ dimensions. Gaussian rotation symmetry makes this squared length the sum of $\nu$ independent squared standard normals, a chi-square variable. The expected reciprocal of this variable is $1/(\nu-2)$ if $\nu>2$. To see why, its density is proportional to $x^{\nu/2-1}e^{-x/2}$. Multiplying by $1/x$ lowers the power by one. The ratio of the two normalization integrals is $\Gamma(\nu/2-1)/(2\Gamma(\nu/2))=1/(\nu-2)$. The reciprocal integral diverges at zero if $\nu\le2$. Every diagonal of the inverse has the same expectation by column symmetry. Applying this calculation to $Z=X$ gives the denominator $n-p-1$, while applying it to $Z=X^\top$ gives $p-n-1$.
 
 **Underparameterized, $p\le n-2$.** Here $\hat\beta-\beta=(X^\top X)^{-1}X^\top\varepsilon$, so $\mathbb{E}\Vert\hat\beta-\beta\Vert^2=\sigma^2\thinspace \mathbb{E}\thinspace \mathrm{tr}\big((X^\top X)^{-1}\big)=\sigma^2\frac{p}{n-p-1}$, using the mean of the inverse Wishart distribution, $\mathbb{E}(X^\top X)^{-1}=I_p/(n-p-1)$.
 
-**Overparameterized, $p\ge n+2$.** Here $\hat\beta=X^\top(XX^\top)^{-1}(X\beta+\varepsilon)=\Pi\beta+X^\top(XX^\top)^{-1}\varepsilon$, where $\Pi$ is the orthogonal projection onto the row space of $X$. The error is $-(I-\Pi)\beta+X^\top(XX^\top)^{-1}\varepsilon$, and the cross term has zero mean. By rotational invariance of the Gaussian design, $\Pi$ is a uniformly random rank-$n$ projection, so $\mathbb{E}\Vert(I-\Pi)\beta\Vert^2=\Vert\beta\Vert^2(1-n/p)$. The noise term is $\sigma^2\thinspace \mathbb{E}\thinspace \mathrm{tr}\big((XX^\top)^{-1}\big)=\sigma^2\frac{n}{p-n-1}$. Therefore
+**Overparameterized, $p\ge n+2$.** Here $\hat\beta=X^\top(XX^\top)^{-1}(X\beta+\varepsilon)=\Pi\beta+X^\top(XX^\top)^{-1}\varepsilon$, where $\Pi$ is the orthogonal projection onto the row space of $X$. The error is $-(I-\Pi)\beta+X^\top(XX^\top)^{-1}\varepsilon$, and the cross term has zero mean. By rotational invariance of the Gaussian design, $\Pi$ is a uniformly random rank-$`n`$ projection, so $\mathbb{E}\Vert(I-\Pi)\beta\Vert^2=\Vert\beta\Vert^2(1-n/p)$. The noise term is $\sigma^2\thinspace \mathbb{E}\thinspace \mathrm{tr}\big((XX^\top)^{-1}\big)=\sigma^2\frac{n}{p-n-1}$. Therefore
 
-$$
+```math
 \mathbb{E}\Vert\hat\beta-\beta\Vert^2=\begin{cases}\sigma^2\dfrac{p}{n-p-1},&p\le n-2,\\[2mm]\Vert\beta\Vert^2\Big(1-\dfrac np\Big)+\sigma^2\dfrac{n}{p-n-1},&p\ge n+2.\end{cases}
-$$
+```
 
 For positive noise, the expected noise contribution diverges at the interpolation threshold; the finite expressions exclude $p\in\lbrace n-1,n,n+1\rbrace$. The divergence arises because near $p=n$ the smallest singular value of $X$ approaches zero, and the minimum-norm interpolant must use huge coefficients to fit the noise. In the noiseless case, $\sigma=0$, this divergence is absent. As $n,p\to\infty$ with $p/n\to\gamma$ and $\Vert\beta\Vert^2=r^2$, the risk becomes $\sigma^2\gamma/(1-\gamma)$ for $\gamma<1$ and $r^2(1-1/\gamma)+\sigma^2/(\gamma-1)$ for $\gamma>1$, matching the isotropic case of Hastie et al. (2022).
 
-**What the toy result does and does not say.** For $r>\sigma>0$, the overparameterized risk falls from infinity, reaches a finite minimum at $\gamma^\ast=1/(1-\sigma/r)$ with risk $2r\sigma-\sigma^2<r^2$, and then rises toward the null risk $r^2$: an interpolating estimator beats the trivial predictor. For $0<r\le\sigma$, it decreases monotonically toward $r^2$, and no interior minimum exists. In this model the number of true features grows with $p$, so different $p$ are different problems, and small $\gamma$ remains best. The result is a precise statement about variance at the interpolation threshold and about implicit minimum-norm regularization, not a general claim that bigger models are always better. Optimally tuned ridge regularization removes the peak entirely (Nakkiran et al., 2021). Double descent also appears as a function of training epochs (epoch-wise double descent) and of sample size (more data can temporarily hurt near the threshold), and it is not universal: with good regularization or easy data, test error can be monotone.
+**What the toy result does and does not say.** For $r>\sigma>0$, the overparameterized risk falls from infinity, reaches a finite minimum at $\gamma^\ast=1/(1-\sigma/r)$ with risk $2r\sigma-\sigma^2< r^2$, and then rises toward the null risk $r^2$: an interpolating estimator beats the trivial predictor. For $0< r\le\sigma$, it decreases monotonically toward $r^2$, and no interior minimum exists. In this model the number of true features grows with $p$, so different $p$ are different problems, and small $\gamma$ remains best. The result is a precise statement about variance at the interpolation threshold and about implicit minimum-norm regularization, not a general claim that bigger models are always better. Optimally tuned ridge regularization removes the peak entirely (Nakkiran et al., 2021). Double descent also appears as a function of training epochs (epoch-wise double descent) and of sample size (more data can temporarily hurt near the threshold), and it is not universal: with good regularization or easy data, test error can be monotone.
+
+**Width and training time can trace different curves.** The calculation above varies the number of columns while fitting each model all the way to its stated optimum. In an **epoch-wise double descent** experiment, keep the architecture and data fixed and measure risk along one training run. For example, suppose validation error is 18 percent after 10 epochs, 22 percent when the model first reaches zero training error at epoch 25, and 17 percent after 70 epochs. Here the last number follows from training longer with the same width. An apparent second decline is evidence about this training trajectory. It does not establish that adding parameters would improve the result. To separate the effects, compare frozen checkpoints for time and separately trained, consistently tuned runs for width.
 
 ### Benign overfitting
 
@@ -189,9 +213,9 @@ Interpolating noisy labels is not always harmful. In high-dimensional linear reg
 
 Linearize a network around its initialization $\theta_0$: $f(x;\theta)\approx f(x;\theta_0)+\nabla_\theta f(x;\theta_0)^\top(\theta-\theta_0)$. Gradient descent on squared loss with this linear model is kernel regression with the neural tangent kernel
 
-$$
+```math
 K(x,x')=\nabla_\theta f(x;\theta_0)^\top\nabla_\theta f(x';\theta_0).
-$$
+```
 
 Jacot, Gabriel, and Hongler (2018) showed that under the NTK parameterization, as width tends to infinity, the kernel becomes deterministic at initialization and stays constant during training, so the linearization becomes exact. Training then provably converges to zero training loss (if the kernel matrix is positive definite), and the trained network is a kernel machine (Chapter 8). The function-space dynamics are $\dot f_t=-K(f_t-y)$ on the training points, so the residual along the kernel's eigenvector with eigenvalue $\lambda_i$ decays like $e^{-\lambda_it}$, which is the mechanism of spectral bias.
 
@@ -205,7 +229,7 @@ Pretraining changes the question. A fine-tuned model starts from features learne
 
 ## No free lunch
 
-The no-free-lunch theorem for learning states that, averaged uniformly over all possible labelling functions, every learning algorithm has the same expected off-training-set error. For any learner, there are distributions on which it fails while another learner succeeds. Generalization therefore always rests on assumptions, inductive biases matched to the data: smoothness, locality, compositionality, symmetry, sparsity, or simplicity. Architectures (convolution's translation equivariance, attention's permutation equivariance plus position, message passing's graph structure) are encodings of such assumptions.
+Let the input domain be finite and assign labels by drawing uniformly from all binary functions on that domain. This chooses a fair coin independently for each input's label. Even after observing the training labels, the label of an unseen input is still independent of everything observed. Whatever label an algorithm predicts there, its expected error is one half under this experiment. This is the sense in which there is no average advantage without restricting the task family or changing its weighting. Natural tasks typically give the learner a reason to expect one input to say something about another. For any learner, there are distributions on which it fails while another learner succeeds. Generalization therefore always rests on assumptions, inductive biases matched to the data: smoothness, locality, compositionality, symmetry, sparsity, or simplicity. Architectures (convolution's translation equivariance, attention's permutation equivariance plus position, message passing's graph structure) are encodings of such assumptions.
 
 ## Scaling laws
 
@@ -213,19 +237,23 @@ The no-free-lunch theorem for learning states that, averaged uniformly over all 
 
 For large language models, test loss falls smoothly and predictably as a power law in model size $N$ (non-embedding parameters), data $D$ (tokens), and compute $C$, over many orders of magnitude, when the other factors are not bottlenecks (Kaplan et al., 2020). Hoffmann et al. (2022) fitted the joint form
 
-$$
+```math
 L(N,D)=E+\frac{A}{N^\alpha}+\frac{B}{D^\beta},
-$$
+```
 
 with an irreducible term $E$ (the entropy of the data under the model family's limit) and exponents $\alpha$ and $\beta$ of roughly 0.3 in their fit. These are empirical regularities fitted within a range of scales, architectures, and data distributions, not laws of nature; extrapolation beyond the fitted range, to other data, or to downstream metrics carries risk.
+
+### Predict the change above a loss floor
+
+Suppose a fitted test-loss law is $L(N)=L_\infty+aN^{-0.08}$, where $N$ is parameter count and $L_\infty$ is the fitted floor. At $8N$, the excess loss is $a(8N)^{-0.08}=8^{-0.08}aN^{-0.08}$, so it is about 0.847 times the old excess. The reduction of about 15.3 percent applies to $L-L_\infty$. If earlier loss was 2.4 and the floor was 1.6, the new predicted loss is $1.6+0.847(2.4-1.6)\approx2.277$, a decrease of only about 5.1 percent of the original total. This uses the fitted relationship at fixed conditions and assumes the eightfold jump remains in its useful range.
 
 ### Compute-optimal allocation
 
 The training compute of a dense Transformer is approximately $C\approx6ND$ floating-point operations: 2 per parameter per token for the forward pass (a multiply and an add) and about 4 for the backward pass (gradients with respect to both activations and weights). Minimizing $L(N,D)$ subject to $6ND=C$ by a Lagrange multiplier gives
 
-$$
+```math
 N^\ast\propto C^{\beta/(\alpha+\beta)},\qquad D^\ast\propto C^{\alpha/(\alpha+\beta)}.
-$$
+```
 
 *Derivation.* Substitute $D=C/(6N)$: $L(N)=E+AN^{-\alpha}+B(6N/C)^\beta$. Setting $dL/dN=-\alpha AN^{-\alpha-1}+\beta B6^\beta C^{-\beta}N^{\beta-1}=0$ gives $N^{\alpha+\beta}=\frac{\alpha A}{\beta B6^\beta}C^\beta$, so $N^\ast\propto C^{\beta/(\alpha+\beta)}$, and $D^\ast=C/(6N^\ast)\propto C^{\alpha/(\alpha+\beta)}$. With $\alpha\approx\beta$, both exponents are near $\frac12$: parameters and tokens should grow together. The Chinchilla analysis found about 20 tokens per parameter compute-optimal, and showed that earlier large models such as Gopher (280B parameters, 300B tokens) were substantially undertrained; Chinchilla, with 70B parameters and 1.4T tokens at similar compute, performed better.
 
@@ -243,7 +271,7 @@ Downstream capabilities sometimes appear abruptly with scale ("emergent abilitie
 
 ### The many meanings of scale
 
-"Scaling" is overloaded, and interview questions often hinge on which meaning is intended. The scaling of model size, data, and compute is the subject above. Inference-time scaling spends more computation per query through sampling and selection (best-of-$n$), longer chains of thought, or search, with its own empirical trade-off curves (Chapter 36). Other uses are mechanical rules for keeping quantities in range. In attention, $q$ and $k$ are a query and key with $d_k$ coordinates. If the two vectors have independent, centered, unit-variance coordinates, each product $q_i k_i$ has variance one and the products are independent across coordinates. The raw dot product $q^\top k$ then has variance $d_k$. Dividing it by $\sqrt{d_k}$ gives a scaled logit with variance one under those assumptions. Residual-branch scaling at initialization keeps the variance of the residual stream bounded with depth (Chapter 13). Learning-rate scaling with batch size has its linear and square-root rules (Chapter 5). RoPE frequency scaling extends context length (Chapter 17). Quantization scales map tensors into low-precision ranges (Chapters 6 and 45). Each has a different justification, and conflating them is a common source of confusion.
+"Scaling" is overloaded, and interview questions often hinge on which meaning is intended. The scaling of model size, data, and compute is the subject above. Inference-time scaling spends more computation per query through sampling and selection (best-of-$`n`$), longer chains of thought, or search, with its own empirical trade-off curves (Chapter 36). Other uses are mechanical rules for keeping quantities in range. In attention, $q$ and $k$ are a query and key with $d_k$ coordinates. If the two vectors have independent, centered, unit-variance coordinates, each product $q_i k_i$ has variance one and the products are independent across coordinates. The raw dot product $q^\top k$ then has variance $d_k$. Dividing it by $\sqrt{d_k}$ gives a scaled logit with variance one under those assumptions. Residual-branch scaling at initialization keeps the variance of the residual stream bounded with depth (Chapter 13). Learning-rate scaling with batch size has its linear and square-root rules (Chapter 5). RoPE frequency scaling extends context length (Chapter 17). Quantization scales map tensors into low-precision ranges (Chapters 6 and 45). Each has a different justification, and conflating them is a common source of confusion.
 
 ## A framework for answering generalization questions
 
@@ -257,9 +285,9 @@ The chapter states the Sauer–Shelah lemma, the stability argument, McAllester'
 
 **Lemma (Sauer–Shelah).** If $\mathcal H$ has VC dimension $d$, its growth function satisfies $\tau_{\mathcal H}(m)\le\sum_{i=0}^d\binom mi$.
 
-*Proof (by induction on $m$, via shattered subsets).* A stronger statement is easier to prove: for any finite set $C$, the number of distinct labellings $\mathcal H$ induces on $C$ is at most the number of subsets of $C$ that $\mathcal H$ shatters. Since a shattered subset has at most $d$ elements, the lemma follows. For the stronger statement, remove one point $c$ from $C$ and split the labellings of $C$ into those whose restriction to $C\setminus\lbrace c\rbrace$ extends in only one way and those that extend in both ways. The first group has as many members as the labellings of $C\setminus\lbrace c\rbrace$, which by induction is at most the number of shattered subsets of $C\setminus\lbrace c\rbrace$. The second group, restricted to $C\setminus\lbrace c\rbrace$, is itself a class whose shattered sets $S$ are such that $S\cup\lbrace c\rbrace$ is shattered by $\mathcal H$; by induction its size is at most the number of such sets. The two counts are disjoint families of shattered subsets of $C$. $\square$
+*Proof (by induction on $`m`$, via shattered subsets).* A stronger statement is easier to prove: for any finite set $C$, the number of distinct labellings $\mathcal H$ induces on $C$ is at most the number of subsets of $C$ that $\mathcal H$ shatters. Since a shattered subset has at most $d$ elements, the lemma follows. For the stronger statement, remove one point $c$ from $C$ and split the labellings of $C$ into those whose restriction to $C\setminus\lbrace c\rbrace$ extends in only one way and those that extend in both ways. The first group has as many members as the labellings of $C\setminus\lbrace c\rbrace$, which by induction is at most the number of shattered subsets of $C\setminus\lbrace c\rbrace$. The second group, restricted to $C\setminus\lbrace c\rbrace$, is itself a class whose shattered sets $S$ are such that $S\cup\lbrace c\rbrace$ is shattered by $\mathcal H$; by induction its size is at most the number of such sets. The two counts are disjoint families of shattered subsets of $C$. $\square$
 
-The bound turns into a generalisation guarantee by **symmetrisation**. Draw a ghost sample $S'$ of the same size. If some $h$ has a large gap between its true and empirical error on $S$, then with probability at least $\tfrac12$ it also has a large gap between its errors on $S'$ and $S$; and that second event depends only on the labellings $\mathcal H$ induces on the $2m$ points, of which there are at most $\tau_{\mathcal H}(2m)$. A union bound over those labellings and Hoeffding's inequality for each give $P(\sup_h|L_{\mathcal D}(h)-L_S(h)|>\epsilon)\le4\tau_{\mathcal H}(2m)e^{-m\epsilon^2/8}$, so the gap is $O\big(\sqrt{(d\log(m/d)+\log(1/\delta))/m}\big)$ (Vapnik and Chervonenkis 1971; Shalev-Shwartz and Ben-David, Chapter 28). The dependence on $d$ cannot be removed. **Lower bound.** Let $x_1,\ldots,x_d$ be shattered and put the distribution uniformly on them, with labels given by a target chosen uniformly among the $2^d$ labellings. A learner that has seen $m<d/2$ examples has not seen at least half the points, and on each unseen point its prediction is correct with probability exactly $\tfrac12$ over the random target; so some target forces expected error at least $\tfrac14$. Refining the construction gives sample complexity $\Omega((d+\log(1/\delta))/\epsilon)$ in the realisable case and $\Omega((d+\log(1/\delta))/\epsilon^2)$ in the agnostic case, matching the upper bounds up to the logarithm. This pair of bounds is the **fundamental theorem of PAC learning**: a binary class is learnable if and only if its VC dimension is finite, and $d$ determines the sample complexity.
+The bound turns into a generalisation guarantee by **symmetrisation**. Draw a ghost sample $S'$ of the same size. If some $h$ has a large gap between its true and empirical error on $S$, then with probability at least $\tfrac12$ it also has a large gap between its errors on $S'$ and $S$; and that second event depends only on the labellings $\mathcal H$ induces on the $2m$ points, of which there are at most $\tau_{\mathcal H}(2m)$. A union bound over those labellings and Hoeffding's inequality for each give $P(\sup_h|L_{\mathcal D}(h)-L_S(h)|>\epsilon)\le4\tau_{\mathcal H}(2m)e^{-m\epsilon^2/8}$, so the gap is $O\big(\sqrt{(d\log(m/d)+\log(1/\delta))/m}\big)$ (Vapnik and Chervonenkis 1971; Shalev-Shwartz and Ben-David, Chapter 28). The dependence on $d$ cannot be removed. **Lower bound.** Let $x_1,\ldots,x_d$ be shattered and put the distribution uniformly on them, with labels given by a target chosen uniformly among the $2^d$ labellings. A learner that has seen $m< d/2$ examples has not seen at least half the points, and on each unseen point its prediction is correct with probability exactly $\tfrac12$ over the random target; so some target forces expected error at least $\tfrac14$. Refining the construction gives sample complexity $\Omega((d+\log(1/\delta))/\epsilon)$ in the realisable case and $\Omega((d+\log(1/\delta))/\epsilon^2)$ in the agnostic case, matching the upper bounds up to the logarithm. This pair of bounds is the **fundamental theorem of PAC learning**: a binary class is learnable if and only if its VC dimension is finite, and $d$ determines the sample complexity.
 
 For half-planes in $\mathbb R^2$ ($d=3$), the exact growth function on $m$ points in general position is known: Cover's function-counting theorem (1965) gives $C(m,p)=2\sum_{i=0}^{p-1}\binom{m-1}i$ linearly separable dichotomies in $p$ dimensions without bias, which with $p=3$ (two coordinates plus the bias) is $m^2-m+2$.
 
@@ -327,9 +355,9 @@ For logistic regression on 500 unit-norm examples ($\rho=1$, $L=\tfrac14$), repl
 
 *Proof of a PAC-Bayes bound.* Fix a prior $P$ before seeing $S$ and let $\Delta(h)=L_{\mathcal D}(h)-L_S(h)$. The Donsker–Varadhan representation of Chapter 3 gives, for every posterior $Q$ and $\lambda>0$, $\lambda\mathbb E_Q\Delta\le D_{\mathrm{KL}}(Q\Vert P)+\log\mathbb E_Pe^{\lambda\Delta}$. The last term does not depend on $Q$. For each fixed $h$, Hoeffding's lemma gives $\mathbb E_Se^{\lambda\Delta(h)}\le e^{\lambda^2/(8m)}$ for losses in $[0,1]$, so $\mathbb E_S\mathbb E_Pe^{\lambda\Delta}\le e^{\lambda^2/(8m)}$ (exchanging the order of expectations is allowed because $P$ does not depend on $S$), and by Markov's inequality $\mathbb E_Pe^{\lambda\Delta}\le e^{\lambda^2/(8m)}/\delta$ with probability at least $1-\delta$. Hence, simultaneously for all $Q$,
 
-$$
+```math
 \mathbb E_QL_{\mathcal D}\le\mathbb E_QL_S+\frac{D_{\mathrm{KL}}(Q\Vert P)+\log(1/\delta)}\lambda+\frac\lambda{8m}.
-$$
+```
 
 Optimising $\lambda$ for a fixed KL gives a square-root bound of McAllester's form; the uniformity over $Q$ is free because the only step with probability is about the prior. Choosing $\lambda$ from a finite grid with a union bound, or using the sharper $\mathrm{kl}$-inverse form of Seeger and Maurer, tightens it. $\square$
 
@@ -365,9 +393,9 @@ For a 20-dimensional logistic regression trained on 2,000 noisy examples, Gaussi
 
 Power-law learning curves follow from power-law structure in the data. Consider a linear model on features with variances $\lambda_i=i^{-a}$ and a target whose components satisfy $\lambda_iw_i^{\ast2}=i^{-(1+b)}$, so that the target's energy is spread over the spectrum with a power-law tail. A model that can use only the first $N$ features (model size $N$) and is trained on unlimited data has excess loss equal to the energy it cannot represent,
 
-$$
+```math
 \mathcal L(N)=\sum_{i>N}\lambda_iw_i^{\ast2}=\sum_{i>N}i^{-(1+b)}\approx\frac{N^{-b}}b.
-$$
+```
 
 With finite data, the omitted features act as noise of variance $\mathcal L(N)$ for the features that are fitted, and least squares on $N$ features from $n$ samples adds an estimation error of about $\mathcal L(N)\thinspace N/(n-N)$. If the model size grows in proportion to the data, $N=n/c$, both terms scale as $n^{-b}$, so the data-limited loss follows the same power law. The exponent is set by the tail of the target's spectrum, not by the learning algorithm. This is the mechanism in the theoretical models of neural scaling laws (Bahri et al. 2021; Maloney, Roberts and Sully 2022; Paquette et al. 2024), which distinguish a variance-limited regime (one resource is effectively infinite and the loss approaches its limit like $1/n$ or $1/N$) from a resolution-limited regime (the loss is set by how much of a power-law spectrum the model or data can resolve). Real language models are not linear, but their measured exponents of 0.07 to 0.34 are consistent with a heavy-tailed spectrum of structure in text.
 
@@ -438,7 +466,7 @@ with threadpool_limits(1):
 
 Fitting synthetic losses generated from Hoffmann et al.'s published coefficients ($\alpha=0.34$, $\beta=0.28$, $E=1.69$) with 1 percent multiplicative noise on a $6\times5$ grid, the Huber fit returns $\alpha=0.278$, $\beta=0.227$ and $E=1.423$, each about 20 percent off, yet the allocation exponent $\beta/(\alpha+\beta)$ is 0.450 against the true 0.452, and a bootstrap with restarts gives a 90 percent interval of $[0.447,0.455]$. That interval translates into a factor of only 1.06 in the recommended model size at $1000\times$ the compute; the individual exponents, by contrast, should not be quoted to two digits from such a fit.
 
-**Exercise 12.T1.** A class of classifiers can fit 1,000 random labellings of a fixed set of 1,000 inputs perfectly. What can a VC-type bound say about its generalisation on that input distribution, and what does it leave open? **Solution.** The class shatters (at least) a set of size 1,000 in practice, so any bound depending only on the class's capacity is vacuous for $m\lesssim1000$; the lower-bound construction shows that some distribution supported on shattered points defeats every learner at that sample size. It leaves open why the same class generalises on real labels, which requires data- or algorithm-dependent arguments: margins, stability of the training procedure, PAC-Bayes with a data-informed posterior, or compression.
+**Exercise 12.T1.** A class of classifiers can fit 1,000 random labellings of a fixed set of 1,000 inputs perfectly. What can a VC-type bound say about its generalisation on that input distribution, and what does it leave open? **Solution.** The fits show that the class realizes at least as many distinct labelings of those points as the experiment included. This alone does not establish shattering, which would require all $2^{1000}$ assignments. It does indicate that capacity to fit noisy labels is insufficient evidence of learning a useful pattern. If a separate argument proves shattering, then the worst-case lower-bound construction can use that set to show that some distributions are hard at that sample size. It leaves open why the same class generalises on real labels, which requires data- or algorithm-dependent arguments: margins, stability of the training procedure, PAC-Bayes with a data-informed posterior, or compression.
 
 **Exercise 12.T2.** Why does the SGD stability bound not explain generalisation of a large network trained for 100 epochs? **Solution.** The convex bound requires convexity; the nonconvex version grows with the number of steps and becomes vacuous for long training, because nonconvex gradient steps can expand distances between two runs. It explains why early stopping and small step sums help, not why long training of overparameterised networks generalises.
 
@@ -508,13 +536,13 @@ These questions follow the conventions of Chapter 1's question section. Learning
 
 **Q1 (math). "Derive a generalization bound for a finite hypothesis class."** For a fixed hypothesis $h$ with loss in $[0,1]$, Hoeffding's inequality gives $P(R(h)-\hat R(h)>\epsilon)\le e^{-2n\epsilon^2}$, where $R$ is the true risk and $\hat R$ the empirical risk on $n$ i.i.d. examples. The learned hypothesis depends on the data, so a bound for a fixed $h$ does not apply to it directly; the union bound over all $\vert\mathcal{H}\vert$ hypotheses gives $P(\exists h:R(h)-\hat R(h)>\epsilon)\le\vert\mathcal{H}\vert e^{-2n\epsilon^2}$. Setting this to $\delta$ and solving, with probability at least $1-\delta$, every $h\in\mathcal{H}$ satisfies
 
-$$
+```math
 R(h)\le\hat R(h)+\sqrt{\frac{\ln\vert\mathcal{H}\vert+\ln(1/\delta)}{2n}} .
-$$
+```
 
 For $\vert\mathcal{H}\vert=10^6$, $\delta=0.05$, and $n=10{,}000$, the gap is at most about $0.029$. The logarithm of the class size acts as a capacity measure: a model described by $b$ bits has $\ln\vert\mathcal{H}\vert=b\ln2$, which is the idea behind compression-based and minimum-description-length bounds. For infinite classes, $\ln\vert\mathcal{H}\vert$ is replaced by the VC dimension times a logarithm, or by Rademacher complexity (Q2).
 
-**Q2 (math). "What is the Rademacher complexity of norm-bounded linear predictors?"** For $\mathcal{F}=\lbrace x\mapsto w^\top x:\Vert w\Vert_2\le B\rbrace$ and data with $\Vert x_i\Vert_2\le R$, the empirical Rademacher complexity is $\hat{\mathfrak{R}}=\mathbb{E}_\sigma\sup_{\Vert w\Vert\le B}\frac1n\sum_i\sigma_iw^\top x_i=\frac Bn\mathbb{E}_\sigma\Vert\sum_i\sigma_ix_i\Vert$, by Cauchy–Schwarz with equality for the aligned $w$. Jensen's inequality and independence of the signs give $\mathbb{E}\Vert\sum_i\sigma_ix_i\Vert\le(\sum_i\Vert x_i\Vert^2)^{1/2}\le R\sqrt n$, so $\hat{\mathfrak{R}}\le BR/\sqrt n$. The bound does not depend on the dimension, only on the norms, which is why margin-based bounds for SVMs and norm-based bounds for networks can be meaningful in very high or infinite dimensions. With a $1/\gamma$-Lipschitz margin loss, the generalization gap scales like $BR/(\gamma\sqrt n)$: a larger margin relative to the weight norm means better generalization, the formal content of "maximize the margin."
+**Q2 (math). "What is the Rademacher complexity of norm-bounded linear predictors?"** For $\mathcal{F}=\lbrace x\mapsto w^\top x:\Vert w\Vert_2\le B\rbrace$ and data with $\Vert x_i\Vert_2\le R$, the empirical Rademacher complexity is $`\hat{\mathfrak{R}}=\mathbb{E}_\sigma\sup_{\Vert w\Vert\le B}\frac1n\sum_i\sigma_iw^\top x_i=\frac Bn\mathbb{E}_\sigma\Vert\sum_i\sigma_ix_i\Vert`$, by Cauchy–Schwarz with equality for the aligned $w$. Jensen's inequality and independence of the signs give $\mathbb{E}\Vert\sum_i\sigma_ix_i\Vert\le(\sum_i\Vert x_i\Vert^2)^{1/2}\le R\sqrt n$, so $\hat{\mathfrak{R}}\le BR/\sqrt n$. The bound does not depend on the dimension, only on the norms, which is why margin-based bounds for SVMs and norm-based bounds for networks can be meaningful in very high or infinite dimensions. With a $1/\gamma$-Lipschitz margin loss, the generalization gap scales like $BR/(\gamma\sqrt n)$: a larger margin relative to the weight norm means better generalization, the formal content of "maximize the margin."
 
 **Q3 (math). "Estimate the compute needed to train a 70-billion-parameter model compute-optimally. Where does $6ND$ come from?"** For a dense Transformer with $N$ parameters, the forward pass costs about $2N$ FLOPs per token (one multiply and one add per weight) and the backward pass about $4N$ (gradients with respect to both activations and weights, Chapter 2, Q3), so training costs $C\approx6ND$ FLOPs for $D$ tokens, ignoring the attention term, which is small unless the context is long. The Chinchilla analysis (Hoffmann et al., 2022) found that loss-optimal training scales $N$ and $D$ in roughly equal proportion with compute, with about 20 tokens per parameter. For $N=70\times10^9$ this gives $D\approx1.4\times10^{12}$ tokens and $C\approx6\times7\times10^{10}\times1.4\times10^{12}\approx5.9\times10^{23}$ FLOPs. On accelerators sustaining $4\times10^{14}$ FLOP/s each (about 40% utilization of a peak near $10^{15}$), this is about $1.5\times10^9$ accelerator-seconds, roughly $17{,}000$ accelerator-days, for instance 1,000 accelerators for 17 days. The follow-up is that "compute-optimal" minimizes training compute for a target loss and ignores inference: when a model will serve many tokens, it pays to train a smaller model on far more tokens than 20 per parameter (Q5).
 
@@ -522,7 +550,7 @@ For $\vert\mathcal{H}\vert=10^6$, $\delta=0.05$, and $n=10{,}000$, the gap is at
 
 **Q5 (depth). "Why are recent open models trained on far more than 20 tokens per parameter?"** The Chinchilla optimum minimizes training compute for a given loss. Total cost over a model's life is training compute $6ND$ plus inference compute of about $2N$ per generated or processed token. If the model will process $T_{\text{inf}}$ tokens in deployment, the best choice minimizes $6ND+2NT_{\text{inf}}$ subject to reaching the target loss, which shifts the optimum towards smaller $N$ and larger $D$ as $T_{\text{inf}}$ grows (Sardana and Frankle, 2023). A smaller model also has lower latency and memory requirements, which matter independently of FLOPs. Loss continues to decrease when training far beyond 20 tokens per parameter, just with diminishing returns per FLOP, which is why models with a few billion parameters are trained on trillions of tokens. The limit is data: when unique high-quality text runs out, repeated data is nearly as valuable as fresh data for up to about four epochs and then decays (Muennighoff et al., 2023).
 
-**Q6 (math). "In linear regression with $n$ examples and $d$ features, how does the test error of the minimum-norm least-squares solution behave as $d$ passes through $n$?"** For isotropic Gaussian features and noise variance $\sigma^2$, with $d<n-1$, the OLS estimator is unbiased and its excess risk is $\sigma^2d/(n-d-1)$, which diverges as $d\to n$: with as many features as examples, the solution interpolates noise using directions that are poorly determined (the smallest singular value of the design matrix approaches zero). For $d>n$ the minimum-norm interpolant has variance that decreases again as $d$ grows, because the noise is spread over more dimensions, while bias appears because the solution is confined to the $n$-dimensional row space. In the laboratory, with $n=40$ and $\sigma=0.5$, the simulated excess risk is $0.086$, $0.82$ and $9.6$ at $d=10$, $30$ and $38$, against the formula's $0.086$, $0.83$ and $9.5$; at $d=40$ the mean is in the thousands, and at $d=200$ it is back to $0.86$. The resulting curve has a peak at $d=n$, the "double descent" (Belkin et al.; Hastie et al., 2022). Optimal ridge regularization removes the peak entirely, which shows that the phenomenon is about an unregularized estimator at the interpolation threshold and not a mysterious property of large models. For neural networks, the analogous peak appears at the size at which the network can first fit the training set, and is most visible with label noise.
+**Q6 (math). "In linear regression with $n$ examples and $d$ features, how does the test error of the minimum-norm least-squares solution behave as $d$ passes through $n$?"** For isotropic Gaussian features and noise variance $\sigma^2$, with $d< n-1$, the OLS estimator is unbiased and its excess risk is $\sigma^2d/(n-d-1)$, which diverges as $d\to n$: with as many features as examples, the solution interpolates noise using directions that are poorly determined (the smallest singular value of the design matrix approaches zero). For $d>n$ the minimum-norm interpolant has variance that decreases again as $d$ grows, because the noise is spread over more dimensions, while bias appears because the solution is confined to the $n$-dimensional row space. In the laboratory, with $n=40$ and $\sigma=0.5$, the simulated excess risk is $0.086$, $0.82$ and $9.6$ at $d=10$, $30$ and $38$, against the formula's $0.086$, $0.83$ and $9.5$; at $d=40$ the mean is in the thousands, and at $d=200$ it is back to $0.86$. The resulting curve has a peak at $d=n$, the "double descent" (Belkin et al.; Hastie et al., 2022). Optimal ridge regularization removes the peak entirely, which shows that the phenomenon is about an unregularized estimator at the interpolation threshold and not a mysterious property of large models. For neural networks, the analogous peak appears at the size at which the network can first fit the training set, and is most visible with label noise.
 
 **Q7 (depth). "Gradient descent on logistic regression with linearly separable data: what happens to the weights?"** There is no finite minimizer, since scaling any separating $w$ by $c\to\infty$ drives the loss to zero. The weights' norm grows like $\log t$, but their direction converges to the maximum-margin (hard-margin SVM) separator (Soudry et al., 2018). The intuition is that as the norm grows, the loss is dominated by the examples with the smallest margins, since $\log(1+e^{-m})\approx e^{-m}$, and the gradient increasingly points in directions that increase the minimum margin. Convergence of the direction is slow, at rate $1/\log t$ (in the laboratory the angle to the max-margin direction falls only from $25^\circ$ to $18^\circ$ between steps 100 and 200,000), which explains why validation loss can keep improving long after training accuracy reaches 100%. This "implicit bias" of the optimizer is one reason overparameterized models trained without explicit regularization still generalize: among the many interpolating solutions, gradient methods select particular ones (minimum norm for least squares from zero initialization, maximum margin for exponential-tailed losses).
 
@@ -594,7 +622,7 @@ for c in (1.0, 10.0):
 
 **Exercise 12.2.** Show that the class of intervals $[a,b]$ on the real line (label 1 inside) has VC dimension 2.
 
-*Solution.* Two points can be labelled in all four ways. For three points $x_1<x_2<x_3$, the labelling $(1,0,1)$ is impossible, since any interval containing $x_1$ and $x_3$ contains $x_2$.
+*Solution.* Two points can be labelled in all four ways. For three points $x_1< x_2< x_3$, the labelling $(1,0,1)$ is impossible, since any interval containing $x_1$ and $x_3$ contains $x_2$.
 
 **Exercise 12.3.** In the ridgeless-regression formula with $\sigma=0.5$ and $r=1$, find the optimal overparameterization ratio $\gamma^\ast$ and its risk, and compare with the null risk.
 

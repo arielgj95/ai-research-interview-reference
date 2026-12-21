@@ -35,23 +35,23 @@ The ranking policy determines what users see, which determines what labels exist
 
 **Start from the product objective.** I would begin: “I would first clarify whether the objective is immediate engagement, session utility, retention, creator ecosystem health, or some weighted combination, because optimizing raw click or watch time directly can create pathological behavior.” A simplistic objective: $\max P(\mathrm{click})$ is almost certainly insufficient. A better conceptual objective is:
 
-$$
+```math
 \max E[ U_{\mathrm{user}} + \lambda_1 U_{\mathrm{creator}} + \lambda_2 U_{\mathrm{ecosystem}} ]
-$$
+```
 
 subject to: safety, latency, diversity, policy, integrity, business constraints. For a video product, predicted signals might include:
 
-$$
+```math
 p_{\text{watch30s}}, \quad E[\text{watch time}], \quad p_{\text{like}}, \quad p_{\text{share}}, \quad p_{\text{follow}}, \quad p_{\text{hide}}, \quad p_{\text{report}}
-$$
+```
 
 The ranking score is not necessarily one probability.
 
 **Multi-objective ranking.** Conceptually:
 
-$$
+```math
 \mathrm{Score}(i,u,c) = \sum_k w_k \hat y_k(u,i,c)
-$$
+```
 
 where:
 
@@ -59,9 +59,9 @@ u = user, i = item, c = context. Positive objectives:
 
 watch time, meaningful interaction, follow, save, share. Negative objectives: hide, skip, report, regret. But the final policy may use constraints rather than one scalar. For example:
 
-$$
-P(\text{integrity violation})<\tau
-$$
+```math
+P(\text{integrity violation})< \tau
+```
 
 Do not compensate a serious safety violation with high engagement.
 
@@ -128,9 +128,9 @@ A strong answer explicitly separates retrieval from ranking.
 
 **User representation freshness.** Suppose user just watched: 10 football clips in a row. A daily embedding update is too slow. Maintain short-term state: recent interactions, current session, current query/topic. Long-term state: months of preferences. Representation:
 
-$$
+```math
 u= f( u_{\text{long}}, u_{\text{session}}, \mathrm{context} )
-$$
+```
 
 This captures intent shift.
 
@@ -153,7 +153,7 @@ event ingestion
 
 Fresh signals need streaming path. Historical training needs durable path.
 
-**Event-time versus processing-time.** Mobile events may arrive late or out of order. Store: event time and: ingestion time. For features like $\text{watch-count}_{1h}$, event-time semantics matter. Use watermarking/late-event handling. Otherwise user state becomes inconsistent.
+**Event-time versus processing-time.** Mobile events may arrive late or out of order. Store: event time and: ingestion time. For features like $`\text{watch-count}_{1h}`$, event-time semantics matter. Use watermarking/late-event handling. Otherwise user state becomes inconsistent.
 
 **Feature system.** Online features: recent watches, recent skips, current session length, time since last interaction, creator fatigue, local time. Offline features: long-term topic affinity, historical creator interaction, user embeddings. Need:
 
@@ -167,9 +167,9 @@ to avoid training-serving skew.
 
 **Pre-ranker.** Thousands of candidates are still too many for expensive transformer/cross-feature model. Use cheap model: small DNN, GBDT, shallow interaction model. Goal: high recall of top heavy-ranker candidates. Metric is not final ranking NDCG only. Measure:
 
-$$
+```math
 \mathrm{Recall}@K_{\text{heavy-ranker winners}}
-$$
+```
 
 The pre-ranker should rarely remove truly strong candidates.
 
@@ -181,17 +181,17 @@ The pre-ranker should rarely remove truly strong candidates.
 
 **Multi-task model.** Shared backbone predicts:
 
-$$
+```math
 \hat p_{\mathrm{like}}, \hat p_{\mathrm{share}}, \hat p_{\mathrm{skip}}, \hat t_{\mathrm{watch}}, \ldots
-$$
+```
 
 Advantages: shared representations, more supervision. But task gradients can conflict. Monitor: per-task loss, gradient magnitudes, segment performance. Negative transfer is possible.
 
 **Watch-time objective.** Predicting expected watch time can overfavor long videos. Could normalize by: video length, completion rate, satisfaction signals. Example:
 
-$$
+```math
 \mathrm{WatchFraction}= \frac{\mathrm{WatchTime}}{\mathrm{Duration}}
-$$
+```
 
 But that also has biases. No single engagement metric is perfect. This is why product objective design matters.
 
@@ -199,9 +199,9 @@ But that also has biases. No single engagement metric is perfect. This is why pr
 
 **Long-term satisfaction.** Clicks/watch time may maximize short-term engagement but hurt retention. Potential label: return probability, session satisfaction survey, next-day engagement. But delayed labels make training harder. A mature system may use multi-horizon objective:
 
-$$
+```math
 U= w_1U_{\text{session}} + w_2U_{\text{day}} + w_3U_{\text{long}}
-$$
+```
 
 **Delayed labels.** Like/share immediate. Retention: days. Need training pipeline with maturation windows. Do not label recent users as non-retained before outcome window expires. For delayed signals: join later. Different tasks can have different label maturity.
 
@@ -211,9 +211,9 @@ $$
 
 **Position bias.** Top item receives more attention. Observed click:
 
-$$
+```math
 P(\mathrm{click}) = P(\mathrm{examine}|\mathrm{position}) P(\mathrm{click}|\mathrm{examine},\mathrm{item})
-$$
+```
 
 A lower-ranked item may have low CTR due to exposure. Training directly on click can reinforce top positions. Use: randomization, position features, propensity correction, causal modeling.
 
@@ -231,15 +231,15 @@ A lower-ranked item may have low CTR due to exposure. Training directly on click
 
 **Diversity.** A feed with 20 nearly identical football videos may have high predicted engagement but poor experience. Slate layer imposes diversity. Possible categories: creator, topic, format, social source. Objective:
 
-$$
+```math
 \max_{S} \sum_{i\in S}\mathrm{Score}_i - \lambda \mathrm{Redundancy}(S)
-$$
+```
 
 **Maximum marginal relevance.** Example:
 
-$$
+```math
 \mathrm{MMR}(i) = \lambda \mathrm{Rel}(i) - (1-\lambda) \max_{j\in S} \mathrm{Sim}(i,j)
-$$
+```
 
 Greedily build slate. This gives a practical explanation of diversity reranking.
 
@@ -259,9 +259,9 @@ Greedily build slate. This gives a practical explanation of diversity reranking.
 
 **ANN indexing.** Suppose 100M active item embeddings. Dimension: 256. FP16 storage:
 
-$$
+```math
 100M\times256\times2 \approx51.2\mathrm{GB}
-$$
+```
 
 Raw vectors alone are manageable across shards. But indexes add overhead. Sharding and replication required for QPS/HA.
 
@@ -269,9 +269,9 @@ Raw vectors alone are manageable across shards. But indexes add overhead. Shardi
 
 **Index freshness.** New video should become retrievable in seconds/minutes. Use: base index - delta/real-time index. Periodically compact. Query both:
 
-$$
+```math
 \mathrm{Candidates} = \mathrm{ANN}_{\mathrm{base}} \cup \mathrm{ANN}_{\mathrm{delta}}
-$$
+```
 
 This is a standard freshness pattern.
 
@@ -321,17 +321,17 @@ This is a standard freshness pattern.
 
 **Training data lag.** Let:
 
-$$
+```math
 t_{\mathrm{event}}\rightarrow t_{\mathrm{available}}\rightarrow t_{\mathrm{trained}}\rightarrow t_{\mathrm{served}}
-$$
+```
 
 Measure total FreshnessLag. If goal is adaptation to trends, this end-to-end lag matters more than just model training speed.
 
 **Popularity feedback loop.** Popular content gets more exposure. More exposure → more engagement. More engagement → higher popularity feature. Loop:
 
-$$
+```math
 \mathrm{Exposure} \rightarrow \mathrm{Engagement} \rightarrow \mathrm{Score} \rightarrow \mathrm{MoreExposure}
-$$
+```
 
 Can create winner-take-all. Exploration and propensity-aware learning help.
 
@@ -341,9 +341,9 @@ Can create winner-take-all. Exploration and propensity-aware learning help.
 
 **Bayesian smoothing.** For creator CTR: naïve: $\mathrm{CTR}=\frac{\mathrm{clicks}}{\mathrm{impressions}}$. With 1 click/1 impression: 100%. Use prior:
 
-$$
+```math
 \hat p = \frac{\mathrm{clicks}+\alpha} {\mathrm{impressions}+\alpha+\beta}
-$$
+```
 
 Reduces small-sample instability.
 
@@ -397,9 +397,9 @@ Reduces small-sample instability.
 
 **User embedding cache.** Long-term embedding cached. Session delta computed online. Final:
 
-$$
+```math
 q_u = \mathrm{Combine}(q_{\mathrm{long}},q_{\mathrm{session}})
-$$
+```
 
 Efficient and fresh. This decomposition is useful.
 
@@ -520,9 +520,9 @@ Finally: “I would optimize long-term user utility under integrity, diversity, 
 
 A feed retrieves candidates from a history source and a topic source. On one evaluation request, reviewers have marked 50 items as relevant and eligible. The history source retrieves 30 of them. The topic source retrieves 28, including 18 already retrieved by history.
 
-Count distinct relevant candidates. Together the sources retrieve $30+28-18=40$, so candidate recall is $40/50=80\%$. If the topic source fails, only the history source remains and recall falls to $30/50=60\%$. The failed source's unique contribution is $28-18=10$ items. Counting all 28 would attribute the shared candidates twice.
+Count distinct relevant candidates. Together the sources retrieve $30+28-18=40$, so candidate recall is $`40/50=80\%`$. If the topic source fails, only the history source remains and recall falls to $`30/50=60\%`$. The failed source's unique contribution is $28-18=10$ items. Counting all 28 would attribute the shared candidates twice.
 
-If a fallback retrieves six eligible relevant items and four already appear in history, it adds two new ones. Recall becomes $32/50=64\%$. Measure this by user cohort. Topic retrieval may contribute more unique items for users with little history. Keep serving latency and eligibility checks in the replay so a fallback that adds candidates only after the deadline gets no credit.
+If a fallback retrieves six eligible relevant items and four already appear in history, it adds two new ones. Recall becomes $`32/50=64\%`$. Measure this by user cohort. Topic retrieval may contribute more unique items for users with little history. Keep serving latency and eligibility checks in the replay so a fallback that adds candidates only after the deadline gets no credit.
 
 ```python
 from fractions import Fraction
@@ -547,9 +547,9 @@ The actual problem is:
 
 with a feedback loop:
 
-$$
+```math
 \mathrm{Policy}_t \rightarrow \mathrm{Exposure} \rightarrow \mathrm{Clicks}/\mathrm{Conversions}/\mathrm{Spend} \rightarrow \mathrm{TrainingData} \rightarrow \mathrm{Policy}_{t+1}.
-$$
+```
 
 The key conceptual distinction is:
 
@@ -559,23 +559,23 @@ The key conceptual distinction is:
 
 **Normalize to expected value per impression.** For a CPC campaign with bid: $b_{\text{click}}$, and predicted click probability: $\hat p_{\mathrm{CTR}}$, expected advertiser bid-value per impression is proportional to $b_{\text{click}} \hat p_{\mathrm{CTR}}$. Often represented on an eCPM-like scale:
 
-$$
+```math
 \mathrm{eCPM} \approx 1000\thinspace b_{\text{click}} \hat p_{\mathrm{CTR}}
-$$
+```
 
 For conversion optimization:
 
-$$
+```math
 \hat p_{\text{conv/imp}} \cdot b_{\text{conversion}}
-$$
+```
 
 This gives a common opportunity-value scale.
 
 **Be careful with pCVR definitions.** If $\mathrm{pCTR}=P(\mathrm{click}|\mathrm{impression})$ and $\mathrm{pCVR}=P(\mathrm{conversion}|\mathrm{click})$, then:
 
-$$
+```math
 P(\mathrm{conversion}|\mathrm{impression}) = \mathrm{pCTR}\times \mathrm{pCVR}
-$$
+```
 
 Do not multiply them if the conversion model already directly predicts $P(\mathrm{conversion}|\mathrm{impression})$. This is exactly the kind of detail an interviewer may probe.
 
@@ -589,9 +589,9 @@ and:
 
 **User value also matters.** A revenue-only system can destroy product experience. Suppose an ad is highly monetizable but users consistently: hide it, report it, leave the session. Then long-term platform value can fall. An illustrative final score might resemble:
 
-$$
+```math
 S_i = V^{\mathrm{advertiser}}_i + \lambda_u U^{\mathrm{user}}_i - \lambda_r \mathrm{Risk}_i
-$$
+```
 
 Or use hard constraints for some quality/integrity dimensions. The exact production formula is platform-specific; the system-design point is that auction value and user experience are distinct inputs.
 
@@ -665,9 +665,9 @@ This should coexist with the organic recommendation path rather than blocking it
 
 **Multi-task advantages.** Clicks are abundant. Purchases are sparse. A shared backbone can let sparse conversion prediction benefit from richer click supervision. Potential objective:
 
-$$
+```math
 L = \lambda_{\mathrm{CTR}}L_{\mathrm{CTR}} + \lambda_{\mathrm{CVR}}L_{\mathrm{CVR}} + \lambda_Q L_Q
-$$
+```
 
 But gradient conflicts can occur. Monitor per-task performance.
 
@@ -689,9 +689,9 @@ But gradient conflicts can occur. Monitor per-task performance.
 
 **Conversion value.** For commerce campaign: not every purchase equal. Could predict $E[\mathrm{value}|\mathrm{impression}]$. Then expected advertiser value:
 
-$$
+```math
 P(\mathrm{conv}|\mathrm{imp}) \times E[\mathrm{value}|\mathrm{conv},\mathrm{imp}]
-$$
+```
 
 This supports value optimization rather than raw conversion count.
 
@@ -701,17 +701,17 @@ This supports value optimization rather than raw conversion count.
 
 **Incrementality.** For advertiser value, ideally estimate:
 
-$$
+```math
 P(\mathrm{conv}|\mathrm{show}~\mathrm{ad}) - P(\mathrm{conv}|\mathrm{do}~\mathrm{not}~\mathrm{show}~\mathrm{ad})
-$$
+```
 
 This is causal lift. Hard to estimate per impression. Practical systems may use experiments or calibrated lift models for some objectives. Do not confuse pCVR with incremental conversion probability.
 
 **Illustrative auction score.** For eligible ad i, one generic interview-level formulation might be:
 
-$$
+```math
 \mathrm{Score}_i = \alpha_i \cdot b_i \cdot \hat p_i \cdot q_i + \lambda U_i
-$$
+```
 
 where:
 
@@ -721,15 +721,15 @@ This is illustrative, not a claim about an exact Meta auction formula.
 
 **Ranking versus pricing.** The score determines allocation order. Pricing determines what winner pays. These are related but distinct mechanisms. Do not assume $\mathrm{payment}=\mathrm{bid}$. Auction design may use second-price-like or other mechanisms. System design should keep pricing service separate from prediction.
 
-**Quality-adjusted second-price intuition.** For a simplified auction: $\mathrm{Score}_i=b_iq_i$. If winner w beats runner-up j, minimum bid needed to win is approximately $b_w^{\min } = \frac{b_jq_j}{q_w}$. This illustrates why better quality can lower required payment. Real production auctions can be considerably more complex.
+**Quality-adjusted second-price intuition.** For a simplified auction: $`\mathrm{Score}_i=b_iq_i`$. If winner w beats runner-up j, minimum bid needed to win is approximately $b_w^{\min } = \frac{b_jq_j}{q_w}$. This illustrates why better quality can lower required payment. Real production auctions can be considerably more complex.
 
 **Why pricing logic should not live inside the ML model.** Auction/payment semantics need: auditability, determinism, billing correctness. ML predicts outcomes. Pricing policy is explicit deterministic business logic. Do not ask a neural network to invent the price.
 
 **Budget constraints.** Campaign has total budget: B. Suppose campaign can win far more auctions than budget supports. If we spend aggressively in morning: budget exhausted at noon. Advertiser misses evening users. Therefore pacing is necessary.
 
-**Pacing target.** For time t, define desired cumulative spend: $S^*(t)$. Actual: S(t). Pacing controller observes error: $e(t)=S^*(t)-S(t)$. It adjusts: effective bid, candidate admission probability, auction participation to steer spend toward plan.
+**Pacing target.** For time t, define desired cumulative spend: $`S^*(t)`$. Actual: S(t). Pacing controller observes error: $`e(t)=S^*(t)-S(t)`$. It adjusts: effective bid, candidate admission probability, auction participation to steer spend toward plan.
 
-**Uniform pacing is not always optimal.** Traffic and conversion quality vary over time. Advertiser might prefer: high-value opportunities rather than exactly uniform spend. A sophisticated controller balances: budget completion and: opportunity quality. Conceptually: $\max \sum_t \mathrm{ExpectedValue}_t$ subject to $\sum_t \mathrm{Spend}_t\le B$. This is constrained allocation over time.
+**Uniform pacing is not always optimal.** Traffic and conversion quality vary over time. Advertiser might prefer: high-value opportunities rather than exactly uniform spend. A sophisticated controller balances: budget completion and: opportunity quality. Conceptually: $`\max \sum_t \mathrm{ExpectedValue}_t`$ subject to $`\sum_t \mathrm{Spend}_t\le B`$. This is constrained allocation over time.
 
 **Pacing multiplier.** Illustratively: $b_i^{\mathrm{eff}} = \alpha_i(t)b_i$. Underpacing: increase participation. Overpacing: reduce participation. Some systems may instead throttle eligibility rather than directly scaling bid. What matters is closed-loop budget control.
 
@@ -761,9 +761,9 @@ This is one reason ads systems are more than ranking systems.
 
 **User ad load.** Even if each ad individually relevant, too many ads hurt experience. Control:
 
-$$
+```math
 \mathrm{AdLoad} = \frac{\mathrm{ad}~\mathrm{impressions}}{\mathrm{total}~\mathrm{content}}
-$$
+```
 
 Constraints may depend on: surface, session state, user experience. This is final slate-level optimization.
 
@@ -793,17 +793,17 @@ Constraints may depend on: surface, session state, user experience. This is fina
 
 **Bayesian smoothing.** Suppose new ad gets: 1 click / 1 impression. Naïve CTR: 100%. Absurdly noisy. With beta prior:
 
-$$
+```math
 \hat p = \frac{\mathrm{clicks}+\alpha} {\mathrm{impressions}+\alpha+\beta}
-$$
+```
 
 This stabilizes early estimates.
 
 **Uncertainty-aware exploration.** Model: $\mu_i,\sigma_i$. Could use:
 
-$$
+```math
 \mathrm{Score}_i^{\mathrm{explore}} = \mu_i+\beta\sigma_i
-$$
+```
 
 Or Thompson-style sampling. But budget constraints and user experience make generic bandit algorithms insufficient on their own. Auction/pacing context matters.
 
@@ -830,9 +830,9 @@ Each arm spends independently. This reduces cross-arm pacing interference. But i
 
 **Two-sided marketplace objective.** Ads system serves: users, advertisers, platform. Conceptually:
 
-$$
+```math
 W = U_{\mathrm{user}} + \lambda_aU_{\mathrm{advertiser}} + \lambda_pRevenue
-$$
+```
 
 These interests are not always aligned. System design must preserve all three over time.
 
@@ -1053,17 +1053,17 @@ The feature registry ties both worlds together.
 
 **Feature definitions must be declarative.** A feature should not simply be a column called: user_watch_count. The registry should know its semantics. Conceptually:
 
-$$
+```math
 F= ( \mathrm{name}, \mathrm{entity}, \mathrm{source}, \mathrm{transform}, \mathrm{eventTimeWindow}, \mathrm{freshnessSLO}, \mathrm{dtype}, \mathrm{defaultPolicy}, \mathrm{version} )
-$$
+```
 
 For example: name: user_video_skips_10m entity: user source: engagement_events window: event-time 10 minutes freshness_slo: 5 seconds version: 17 That definition should drive both streaming and offline reconstruction as much as practical. The goal is to avoid: online implementation: $f_{\mathrm{online}}(x)$ and independently written training implementation: $f_{\mathrm{offline}}(x)$ that gradually diverge.
 
-**Training-serving skew is one of the biggest risks.** Suppose online service defines: $\text{watch-count}_{1h}$ as events occurring in: $[t-60m,t]$ using event time. But training pipeline accidentally uses ingestion time. Delayed mobile events then produce different values offline and online. The model is trained under one distribution and served under another. That can silently destroy ranking quality even when model code is perfect. Therefore a strong design should aim for:
+**Training-serving skew is one of the biggest risks.** Suppose online service defines: $`\text{watch-count}_{1h}`$ as events occurring in: $[t-60m,t]$ using event time. But training pipeline accidentally uses ingestion time. Delayed mobile events then produce different values offline and online. The model is trained under one distribution and served under another. That can silently destroy ranking quality even when model code is perfect. Therefore a strong design should aim for:
 
-$$
+```math
 \mathrm{FeatureDefinition}_{\mathrm{training}} \approx \mathrm{FeatureDefinition}_{\mathrm{serving}}
-$$
+```
 
 and automatically compare them.
 
@@ -1071,9 +1071,9 @@ and automatically compare them.
 
 **As-of joins.** Historical training generation therefore requires joins like:
 
-$$
+```math
 \mathrm{Feature}(\mathrm{entity},t) = \text{latest feature snapshot with timestamp}\le t
-$$
+```
 
 For slowly changing features this can use versioned snapshots. For aggregates, reconstruct from event logs or materialized historical state. The training platform should expose an explicit: get_feature(entity, as_of_time) semantic rather than ordinary latest-value lookup.
 
@@ -1081,35 +1081,35 @@ For slowly changing features this can use versioned snapshots. For aggregates, r
 
 **Streaming state.** For features such as: last 10 viewed videos, clicks in 5 minutes, time since last ad exposure, current session topic, you need stateful stream processing. Each event updates keyed state:
 
-$$
+```math
 \mathrm{State}_u(t+1)=g(\mathrm{State}_u(t),\mathrm{event}_t)
-$$
+```
 
 The processor maintains windows, counters, decayed aggregates, or short sequences. State must be partitioned by entity key such as user ID.
 
 **Windowed aggregates.** Examples:
 
-$$
+```math
 \mathrm{count}_{5m}, \quad \mathrm{count}_{1h}, \quad \mathrm{sum}_{24h}, \quad \mathrm{uniqueCreators}_{7d}
-$$
+```
 
 For exponentially decayed signal:
 
-$$
+```math
 s_t = e^{-\lambda\Delta t}s_{t-1}+x_t
-$$
+```
 
 Decay avoids maintaining arbitrary event history while giving recent events greater weight. These incremental representations are ideal for online state.
 
-**Exact unique counts can be expensive.** For $\text{unique-creators}_{30d}$, storing exact set for billions of users can be enormous. Use sketches where error is acceptable: HyperLogLog-like cardinality estimation, Bloom-like membership structures, count-min sketches for frequencies. A strong system design distinguishes where approximation is safe.
+**Exact unique counts can be expensive.** For $`\text{unique-creators}_{30d}`$, storing exact set for billions of users can be enormous. Use sketches where error is acceptable: HyperLogLog-like cardinality estimation, Bloom-like membership structures, count-min sketches for frequencies. A strong system design distinguishes where approximation is safe.
 
 **Feature freshness SLOs.** Not all features deserve second-level updates. Suppose: current session state: <1s. recent engagement: <5s. creator popularity: <5min. long-term preference: <6h. country: <1d. These SLOs determine cost. If you update everything every second, the platform becomes unnecessarily expensive. If you update everything daily, personalization is stale. Freshness should be a property of the feature contract.
 
 **Online representation should combine slow and fast state.** For user u:
 
-$$
+```math
 z_u = \mathrm{Combine}( z_u^{\mathrm{long}}, z_u^{\mathrm{session}}, c_t )
-$$
+```
 
 Here: $z_u^{\mathrm{long}}$ may be a periodically trained embedding. $z_u^{\mathrm{session}}$ updates from recent interactions.
 
@@ -1135,7 +1135,7 @@ Simply saying “use DDP” is incomplete.
 
 **Cache consistency.** For inference embeddings that update every few hours, stale replicas may be acceptable. For rapidly changing campaign budget state, they are not. Again, feature semantics determine consistency. Potential consistency classes: eventually consistent, bounded-staleness, strong/current. Do not claim everything needs strong consistency. That would be too expensive.
 
-**Online feature-store access pattern.** Avoid: get feature A get feature B get feature C... across remote network. Instead entity service should return packed record: $\mathrm{Blob}_u= [F_1,F_2,\dots,F_n]$. Similarly item service returns $\mathrm{Blob}_i$. Then ranker performs a small number of batched reads. RPC count is as important as payload bytes.
+**Online feature-store access pattern.** Avoid: get feature A get feature B get feature C... across remote network. Instead entity service should return packed record: $`\mathrm{Blob}_u= [F_1,F_2,\dots,F_n]`$. Similarly item service returns $`\mathrm{Blob}_i`$. Then ranker performs a small number of batched reads. RPC count is as important as payload bytes.
 
 **Candidate-side feature attachment.** Better still, candidate retrieval can attach frequently required metadata: creator ID, content age, language, static embedding, quality scores. Then downstream ranker avoids a second lookup. This is essentially pushing data toward where it will be consumed. At Meta-like scale, eliminating one remote lookup per candidate can be enormous.
 
@@ -1147,9 +1147,9 @@ Simply saying “use DDP” is incomplete.
 
 **Popularity smoothing.** Raw view velocity is noisy and can form positive feedback. Use normalized/decayed statistics rather than raw count. For example:
 
-$$
+```math
 \mathrm{popularity}_t = e^{-\lambda\Delta t}\mathrm{popularity}_{t-1} + \mathrm{newViews}_t
-$$
+```
 
 Potentially normalize by exposure. Otherwise the feature simply encodes prior policy.
 
@@ -1159,7 +1159,7 @@ Potentially normalize by exposure. Otherwise the feature simply encodes prior po
 
 **Feature materialization and backfills.** Suppose a new model needs the feature creator-watch-completion over 30 days. You need historical values for months of training data. Run a backfill from event lake. But then also build online streaming updater. The platform should make those two implementations semantically equivalent. A common workflow is: define feature, backfill historical snapshots, validate, start streaming updates, mark feature production-ready.
 
-**Avoid serving partially backfilled data.** Suppose 60% of entities have new feature. If model assumes complete coverage: severe distribution shift. Feature registry should track readiness: $\mathrm{coverage}=99.99\%$ before promotion. During migration, use: old version, dual read, or explicit missingness. Do not silently mix.
+**Avoid serving partially backfilled data.** Suppose 60% of entities have new feature. If model assumes complete coverage: severe distribution shift. Feature registry should track readiness: $`\mathrm{coverage}=99.99\%`$ before promotion. During migration, use: old version, dual read, or explicit missingness. Do not silently mix.
 
 **Backfill correctness.** Historical backfills can consume huge compute and accidentally use present-day lookup tables. For point-in-time training, all joins must respect historical versions. This includes: taxonomy changes, creator category, privacy state, country mapping. A backfill is not just recomputing latest features over old rows.
 
@@ -1171,7 +1171,7 @@ Potentially normalize by exposure. Otherwise the feature simply encodes prior po
 
 **Training-serving validation.** Before deployment, replay real requests. Compare online value: $F_{\mathrm{online}}$ with independently reconstructed offline value: $F_{\mathrm{offline}}$. Measure: exact-match rate, absolute difference, missingness difference, distribution drift. For deterministic features: should nearly match exactly. This catches skew before model launch.
 
-**Feature canaries.** Maintain known entities with expected values. Example synthetic user generates known sequence: view A, skip B, view C. Expected: $\text{watch-count}_{5m}=2$. Run through production streaming pipeline. If value differs: feature system incident. This tests the whole online path.
+**Feature canaries.** Maintain known entities with expected values. Example synthetic user generates known sequence: view A, skip B, view C. Expected: $`\text{watch-count}_{5m}=2`$. Run through production streaming pipeline. If value differs: feature system incident. This tests the whole online path.
 
 **Data quality monitors.** For each feature track: coverage, mean, variance, quantiles, missing rate, update latency, cardinality. A feature suddenly becoming all zero should trigger alert before ranking metrics degrade. ML systems need feature observability, not just service uptime.
 
@@ -1229,9 +1229,9 @@ Potentially normalize by exposure. Otherwise the feature simply encodes prior po
 
 **Feedback-loop risk in features.** Suppose popularity feature depends on impressions generated by current ranker. Then:
 
-$$
+```math
 \mathrm{Rank} \rightarrow \mathrm{Exposure} \rightarrow \mathrm{Popularity} \rightarrow \mathrm{Rank}
-$$
+```
 
 Feature platform should retain exposure-normalized signals where appropriate. Otherwise serving state embeds policy bias. Features are not neutral measurements.
 
@@ -1269,9 +1269,9 @@ Feature platform should retain exposure-normalized signals where appropriate. Ot
 
 **Failure: personalization reacts 20 minutes late.** Inspect end-to-end freshness: client event
 
-$$
+```math
 \rightarrow \mathrm{ingestion} \rightarrow \mathrm{stream} \mathrm{processing} \rightarrow \mathrm{state} \mathrm{store} \rightarrow \mathrm{cache}
-$$
+```
 
 Measure timestamps at each hop. Do not merely inspect streaming job CPU.
 
@@ -1331,9 +1331,9 @@ That is the answer structure to internalize.
 
 Assume the interviewer asks: “Design a graph-based recommendation system for people, creators, groups, communities, or content. The graph has billions of nodes and potentially trillions of edges. It must support online updates, multi-hop retrieval, learned graph representations, privacy/block constraints, high-degree nodes, and low-latency serving.” The core distinction is:
 
-$$
+```math
 \text{Graph as retrieval/index structure} \neq \text{Graph as learned representation}.
-$$
+```
 
 A strong answer uses both. The first answers: Which candidates are structurally reachable or relevant? The second answers: Given graph context and other features, how valuable is this candidate? The overall system is:
 
@@ -1394,9 +1394,9 @@ There are two data planes:
 
 **Graph storage.** At minimum need efficient access to: out-neighbors, in-neighbors, edge type, edge timestamps, possibly edge weights. A natural storage abstraction:
 
-$$
+```math
 \mathrm{Adj}[u,\mathrm{type}] \rightarrow \lbrace (v,t,w,\dots)\rbrace
-$$
+```
 
 For large graphs, adjacency lists are partitioned by source node. This makes one-hop retrieval efficient.
 
@@ -1430,9 +1430,9 @@ The durable log enables replay and downstream training.
 
 **Privacy and block edges are stronger than recommendation edges.** Suppose user A blocks B. Then B must not reappear because some stale ANN index says they are similar. This is a hard exclusion. At serving:
 
-$$
+```math
 \mathrm{CandidateSet} \leftarrow \mathrm{CandidateSet}\setminus \mathrm{Blocked}/\mathrm{Forbidden}
-$$
+```
 
 These constraints should be rechecked close to serving time. Do not rely only on embedding/index freshness.
 
@@ -1446,25 +1446,25 @@ These constraints should be rechecked close to serving time. Do not rely only on
 
 **Weighted mutual connections.** Not all mutuals equal. A close friend may carry more signal than weak acquaintance. Weight mutual path:
 
-$$
+```math
 \mathrm{score}(u,v) = \sum_{x\in N(u)\cap N(v)} w(u,x)w(x,v)
-$$
+```
 
 Weights can encode: interaction strength, recency, relationship type. This is still cheap enough for precomputation or bounded traversal.
 
 **Adamic-Adar intuition.** Popular intermediary is less informative. Weight: $\frac{1}{\log \mathrm{deg}(x)}$. Then:
 
-$$
+```math
 \mathrm{AA}(u,v) = \sum_{x\in N(u)\cap N(v)} \frac{1}{\log \mathrm{deg}(x)}
-$$
+```
 
 A shared connection with a celebrity-like node contributes less. This is a classic graph recommendation baseline worth remembering.
 
 **Jaccard similarity.**
 
-$$
+```math
 J(u,v) = \frac{|N(u)\cap N(v)|} {|N(u)\cup N(v)|}
-$$
+```
 
 This normalizes for degree. Useful baseline. But exact computation at large scale may still be expensive. Approximate/set-sketch methods can help.
 
@@ -1472,9 +1472,9 @@ This normalizes for degree. Useful baseline. But exact computation at large scal
 
 **Random-walk candidate generation.** Sample paths:
 
-$$
+```math
 u\rightarrow v_1\rightarrow v_2\rightarrow...
-$$
+```
 
 with restart. Nodes frequently visited become candidates. Advantages: captures multi-hop structure. Disadvantages: variance, hot-node bias, serving cost. Can be precomputed into neighborhood summaries.
 
@@ -1492,9 +1492,9 @@ with restart. Nodes frequently visited become candidates. Advantages: captures m
 
 **Graph representation training objective.** For linked/related nodes: positive pair: $(u,v^+)$. Negative: $v^-$. A contrastive objective:
 
-$$
+```math
 L = -\log \frac {\exp(z_u^\top z_{v^+}/\tau)} {\exp(z_u^\top z_{v^+}/\tau)+ \sum_j\exp(z_u^\top z_{v_j^-}/\tau)}
-$$
+```
 
 Negative sampling strategy matters greatly.
 
@@ -1504,9 +1504,9 @@ Negative sampling strategy matters greatly.
 
 **Graph neural networks.** Generic message passing:
 
-$$
+```math
 h_v^{(l+1)} = \phi \left( h_v^{(l)}, \mathrm{AGG}\lbrace h_u^{(l)}:u\in N(v)\rbrace \right)
-$$
+```
 
 This uses neighbor features directly. Powerful, but naïve full-neighborhood expansion explodes. Large-scale GNN training therefore depends on sampling.
 
@@ -1526,17 +1526,17 @@ This uses neighbor features directly. Powerful, but naïve full-neighborhood exp
 
 **Multi-task link prediction.** Possible outcomes: profile visit, follow, friend request, acceptance, message, hide/block. Predict multiple stages. Example:
 
-$$
+```math
 P(\mathrm{friendship}) = P(\mathrm{request}) \times P(\mathrm{accept}|\mathrm{request})
-$$
+```
 
 This separates sender interest from receiver acceptance. Important for people recommendations.
 
 **Two-sided utility.** People recommendation affects both parties. Sending many recommendations that user A wants but recipient B rejects creates bad experience. Objective should reflect: request probability and: accept probability. Potential score:
 
-$$
+```math
 P(\mathrm{request}|u,v) \times P(\mathrm{accept}|u,v)
-$$
+```
 
 Could also include block/report risk.
 
@@ -1546,9 +1546,9 @@ Could also include block/report risk.
 
 **Block graph.** Maintain dedicated negative-edge relation: B(u,v). Serving invariant:
 
-$$
+```math
 B(u,v)=1 \Rightarrow v\notin \mathrm{Recommendations}(u)
-$$
+```
 
 Potentially symmetric depending product policy. Strong consistency/freshness is more important here than for soft affinity signals.
 
@@ -1556,9 +1556,9 @@ Potentially symmetric depending product policy. Strong consistency/freshness is 
 
 **Temporal interaction strength.** Define decayed interaction:
 
-$$
+```math
 w_{\mathrm{uv}}(t) = \sum_{e\in \mathrm{interactions}(u,v)} e^{-\lambda(t-t_e)}
-$$
+```
 
 Recent interactions matter more. This can feed graph weighting. Streaming system can update approximately.
 
@@ -1622,7 +1622,7 @@ The temporal graph snapshot is key for reproducibility.
 
 **ANN serving for graph embeddings.** Store vectors: $z_v$. Query user's representation. Retrieve top: K. Then remove: existing connections, blocked candidates, privacy-ineligible candidates. Rank remaining. This is often more scalable than online multi-hop traversal for every request.
 
-**Index update frequency.** Graph embeddings may refresh hourly/daily. Recent edges need delta path. Same pattern again: $\mathrm{ANN}_{\mathrm{base}} + \mathrm{FreshGraphCandidates}$. This gives stability plus responsiveness.
+**Index update frequency.** Graph embeddings may refresh hourly/daily. Recent edges need delta path. Same pattern again: $`\mathrm{ANN}_{\mathrm{base}} + \mathrm{FreshGraphCandidates}`$. This gives stability plus responsiveness.
 
 **Existing-edge filtering.** For people-you-may-know: do not recommend current friends/follows. Checking each candidate against graph store individually could be expensive. Use: user adjacency cache/set for efficient membership filtering. For high-degree users, compressed set representations may help.
 
@@ -1650,9 +1650,9 @@ The temporal graph snapshot is key for reproducibility.
 
 **Feedback-loop bias.** Recommendations create new graph edges. Those edges then affect future recommendations. Loop:
 
-$$
+```math
 \mathrm{Recommendation} \rightarrow \mathrm{Connection} \rightarrow \mathrm{GraphStructure} \rightarrow \mathrm{Recommendation}
-$$
+```
 
 This can amplify homophily and popular communities. Controlled exploration and diversity are important.
 
@@ -1670,9 +1670,9 @@ This can amplify homophily and popular communities. Controlled exploration and d
 
 **Edge trust weights.** A new account with 1000 suspicious follows should not have same influence as established relationships. Define:
 
-$$
+```math
 w_e = f(\mathrm{accountTrust},\mathrm{interactionStrength},\mathrm{edgeAge},\dots)
-$$
+```
 
 Graph candidate generation/ranking can use trusted-weighted graph. This mitigates manipulation.
 
@@ -1796,23 +1796,23 @@ rather than:
 
 The central problem is that personalization operates on several timescales:
 
-$$
+```math
 \text{milliseconds/seconds} \rightarrow \text{minutes/hours} \rightarrow \text{days/weeks}
-$$
+```
 
 Trying to solve all three with one mechanism creates either stale personalization or unstable training.
 
 **Start with the timescale decomposition.** I would open with: “I would separate adaptation into online state updates, nearline representation/model updates, and slower full-model training. A user's latest interactions should influence the next request through session state within seconds; they do not require a full gradient update to the production ranker.” Conceptually:
 
-$$
+```math
 \text{Immediate adaptation} = \text{state update}
-$$
+```
 
 while:
 
-$$
+```math
 \text{population-level learning} = \text{parameter update}.
-$$
+```
 
 For example, a user's newly watched football Reel can modify their session representation in one second. A learned change saying “this interaction pattern predicts football interest across many users” can be incorporated during the next nearline/full training cycle. That distinction is fundamental.
 
@@ -1848,9 +1848,9 @@ The online path closes in seconds. The training path closes on a slower schedule
 
 **Immediate state update.** Suppose the user interaction sequence is $x_1,x_2,\ldots,x_t$. Maintain short-term representation: $s_t=f(s_{t-1},x_t)$. A trivial version is exponential averaging:
 
-$$
+```math
 s_t = \alpha s_{t-1} + (1-\alpha)e(x_t)
-$$
+```
 
 A more capable system can use a small recurrent/attention state updater. The important property is O(1) or bounded incremental update per event rather than recomputing a user's entire history.
 
@@ -1860,9 +1860,9 @@ A robust state updater consumes richer event semantics rather than mapping every
 
 **Session state is different from long-term identity.** Represent user as:
 
-$$
+```math
 z_u = g( z_u^{\mathrm{long}}, s_u^{\mathrm{session}}, \mathrm{context} )
-$$
+```
 
 Long-term state can capture: football, AI, music. Current session might indicate: Italian cooking. If the system stores only one rapidly mutable embedding, a short session can overwrite stable interests. If it stores only long-term state, it reacts too slowly. So the fast/slow decomposition also protects against catastrophic short-term preference overwriting.
 
@@ -1870,23 +1870,23 @@ Long-term state can capture: football, AI, music. Current session might indicate
 
 **Event-to-personalization latency.** Measure:
 
-$$
+```math
 L_{\mathrm{personalize}} = t_{\mathrm{feature}-\mathrm{visible}} - t_{\mathrm{interaction}}
-$$
+```
 
 Break down:
 
-$$
+```math
 L= L_{\mathrm{client}} + L_{\mathrm{ingest}} + L_{\mathrm{stream}} + L_{\mathrm{store}} + L_{\mathrm{cache}}
-$$
+```
 
 If personalization reacts in 30 seconds rather than 2 seconds, you need to know whether the delay came from mobile upload, stream processing, cache invalidation, or feature serving. “Streaming system is healthy” is not enough. The SLO is end-to-end.
 
 **Read-your-own-interaction problem.** The user watches Reel A and immediately requests the next Reel. The event may not yet have propagated through global streaming state. For very fast adaptation, the request can carry a session-local delta: $\Delta_{\mathrm{client}/\mathrm{session}}$. Ranking combines durable feature state with the just-observed interaction. Conceptually:
 
-$$
+```math
 \mathrm{State}_{\mathrm{effective}} = \mathrm{State}_{\mathrm{stream}} + \mathrm{Delta}_{\mathrm{session}}
-$$
+```
 
 This provides near read-your-write semantics without requiring global synchronous propagation.
 
@@ -1898,9 +1898,9 @@ This is an important interview point.
 
 **Fast query embedding update.** For ANN retrieval:
 
-$$
+```math
 q_u = \mathrm{Combine}(q_{\mathrm{long}},q_{\mathrm{session}})
-$$
+```
 
 No index rebuild required because item embeddings remain static. Only query vector changes. This is an extremely scalable way to obtain instant personalization.
 
@@ -1908,17 +1908,17 @@ No index rebuild required because item embeddings remain static. Only query vect
 
 **Session fatigue.** Real-time personalization includes negative state such as: how many videos of this topic were just shown? Define:
 
-$$
+```math
 F(\mathrm{topic},t) = \text{no. }\text{recent impressions of topic}
-$$
+```
 
 Even if user likes football, after 20 consecutive football videos the marginal value may drop. Ranking uses fatigue penalty. This protects against runaway short-term feedback.
 
 **Fast state must decay.** Suppose user watches football only because of one live match. Without decay, session state contaminates recommendations for days. Use:
 
-$$
+```math
 s(t+\Delta) = e^{-\lambda\Delta}s(t)
-$$
+```
 
 Or clear session state after inactivity. Fast state should have shorter half-life than long-term state. That is one way the architecture separates transient intent from persistent preference.
 
@@ -1928,25 +1928,25 @@ Or clear session state after inactivity. Fast state should have shorter half-lif
 
 **Fast versus slow parameters.** Write:
 
-$$
+```math
 \theta= (\theta_{\mathrm{fast}},\theta_{\mathrm{slow}})
-$$
+```
 
 $\theta_{\mathrm{fast}}$ may contain: entity embeddings, biases, calibration, small adapters.
 
 $\theta_{\mathrm{slow}}$ contains: deep sequence encoder, large interaction network, general representations. Then:
 
-$$
+```math
 \mathrm{UpdateFrequency}(\theta_{\mathrm{fast}}) \gg \mathrm{UpdateFrequency}(\theta_{\mathrm{slow}})
-$$
+```
 
 This can provide fresher learning without continuous full-model deployment.
 
 **Nearline training.** A nearline loop might continuously consume recent data and train selected model components. For example, every 30 min produce a candidate embedding/calibration update. But promotion should still pass checks. Never make:
 
-$$
+```math
 \mathrm{training}~\mathrm{checkpoint} \equiv \mathrm{production}~\mathrm{checkpoint}
-$$
+```
 
 automatically. Continuous training does not require continuous unvalidated deployment.
 
@@ -1977,9 +1977,9 @@ The gates can be lighter than a weekly full-model release while still catching c
 
 **Replay is critical in continual learning.** If training only on latest hour: the model forgets older but still important behavior. Maintain replay mixture:
 
-$$
+```math
 D_t = \alpha D_{\mathrm{recent}} + (1-\alpha)D_{\mathrm{historical}}
-$$
+```
 
 Recent data provides adaptation. Historical replay provides stability. The exact $\alpha$ is a trade-off.
 
@@ -1989,9 +1989,9 @@ Recent data provides adaptation. Historical replay provides stability. The exact
 
 **Curriculum by timescale.** A useful training mixture can explicitly include: very recent examples, weekly history, long-term anchors. This reduces the risk that model chases temporary distribution spikes. Think:
 
-$$
+```math
 D = w_rD_{\mathrm{recent}} + w_mD_{\mathrm{medium}} + w_lD_{\mathrm{long}}
-$$
+```
 
 Tune by online experiment.
 
@@ -2007,9 +2007,9 @@ Tune by online experiment.
 
 **Feedback-loop amplification.** Recommendation policy determines exposure. Exposure creates engagement. Engagement becomes training data. Then:
 
-$$
+```math
 \theta_t \rightarrow \mathrm{Exposure}_t \rightarrow D_t \rightarrow \theta_{t+1}
-$$
+```
 
 If every cycle is fast, errors can amplify much more quickly. Fast learning requires stronger damping and monitoring than slow batch training.
 
@@ -2027,11 +2027,11 @@ If every cycle is fast, errors can amplify much more quickly. Fast learning requ
 
 **Parameter-update clipping.** For nearline updates, constrain how far model may move:
 
-$$
+```math
 \|\theta_{\mathrm{new}}-\theta_{\mathrm{old}}\|\le\epsilon
-$$
+```
 
-Or constrain prediction divergence: $D_{\mathrm{KL}}(M_{\mathrm{new}}\|M_{\mathrm{old}})<\delta$ on anchor traffic. This limits catastrophic shifts from bad recent data.
+Or constrain prediction divergence: $D_{\mathrm{KL}}(M_{\mathrm{new}}\Vert M_{\mathrm{old}})< \delta$ on anchor traffic. This limits catastrophic shifts from bad recent data.
 
 **Prediction-change guardrails.** Even if training loss improves, compare candidate and production predictions on stable probe set. Track: rank correlation, score shift, candidate overlap. A sudden giant shift from a 30-minute update is suspicious. This is analogous to model-release change detection.
 
@@ -2059,9 +2059,9 @@ Or constrain prediction divergence: $D_{\mathrm{KL}}(M_{\mathrm{new}}\|M_{\mathr
 
 **Trust-weighted gradient contribution.** Conceptually: $L = \sum_i w_iL_i$ where:
 
-$$
+```math
 w_i=f(\mathrm{sourceTrust},\mathrm{labelReliability})
-$$
+```
 
 But ensure trust weights do not introduce hidden unfairness. Treat them as integrity controls with explicit semantics.
 
@@ -2111,9 +2111,9 @@ $e_2$ occurs after $e_1$ but arrives first. State update may be noncommutative. 
 
 **Incremental checkpoint chain.** You might have:
 
-$$
+```math
 M_{100} \rightarrow M_{101} \rightarrow M_{102}
-$$
+```
 
 But indefinite incremental chaining accumulates drift. Periodically retrain/rebase from larger clean dataset. This reduces compounding errors.
 
@@ -2137,9 +2137,9 @@ But indefinite incremental chaining accumulates drift. Periodically retrain/reba
 
 **Publication frequency optimization.** Let: $\mathrm{Benefit}(\Delta t)$ be value from fresher model. Let: $\mathrm{Cost}(\Delta t)$ be training, deployment, instability overhead. Optimal cadence is not necessarily fastest possible. Solve:
 
-$$
+```math
 \max_{\Delta t} \mathrm{Benefit}(\Delta t)-\mathrm{Cost}(\Delta t)
-$$
+```
 
 This is a good senior-level framing.
 
@@ -2165,7 +2165,7 @@ This is a good senior-level framing.
 
 **Model/index synchronization.** If item embeddings are updated nearline, ANN index must update accordingly. Do not publish new query encoder while querying incompatible old index. Bundle: (userEncoder,itemEncoder,indexVersion). Nearline freshness increases migration complexity.
 
-**Delta indexes.** Instead of rebuilding full index every 30 minutes: stable base plus: incremental delta index. Periodically compact. Query: $\mathrm{ANN}_{\mathrm{base}}\cup \mathrm{ANN}_{\mathrm{delta}}$. This is especially useful for new/updated items.
+**Delta indexes.** Instead of rebuilding full index every 30 minutes: stable base plus: incremental delta index. Periodically compact. Query: $`\mathrm{ANN}_{\mathrm{base}}\cup \mathrm{ANN}_{\mathrm{delta}}`$. This is especially useful for new/updated items.
 
 **Hot-item representation updates.** A viral item gets massive new data. Updating embedding too aggressively may cause instability. Could update scalar fast features immediately and embedding more conservatively. Again, use multiple timescales even within item representation.
 
@@ -2229,9 +2229,9 @@ This is a good senior-level framing.
 
 **Failure: continuous trainer falls behind event stream.** Training lag grows:
 
-$$
+```math
 \mathrm{Lag}=t_{\mathrm{now}}-t_{\mathrm{latestTrainingEvent}}
-$$
+```
 
 At some point “nearline” model isn't fresh. Scale training, reduce workload, or skip obsolete intermediate updates. Do not process hours-old incremental checkpoints sequentially if latest data matters.
 
@@ -2239,15 +2239,15 @@ At some point “nearline” model isn't fresh. Scale training, reduce workload,
 
 **Freshness SLO.** Define:
 
-$$
+```math
 \mathrm{ModelFreshness} = t_{\mathrm{now}}-t_{\mathrm{maxDataInModel}}
-$$
+```
 
 Similarly:
 
-$$
+```math
 \mathrm{FeatureFreshness} = t_{\mathrm{now}}-t_{\mathrm{latestEventReflected}}
-$$
+```
 
 Track separately. A fresh model with stale features is not real-time personalization.
 
@@ -2326,17 +2326,17 @@ But underneath this, we need special support for clusters, switchbacks, shared b
 
 **Experiment definition should be immutable.** Define experiment:
 
-$$
+```math
 E= ( \mathrm{population}, \mathrm{unit}, \mathrm{arms}, \mathrm{allocation}, \mathrm{start}, \mathrm{metrics}, \mathrm{guardrails}, \mathrm{analysisPlan}, \mathrm{versions} )
-$$
+```
 
 For example: unit: user_id population: eligible Reels users allocation: 50/50 primary_metric: 7d retained watch satisfaction guardrails: - report rate - p99 latency - creator exposure concentration Once experiment starts, arbitrary changes should create a new version. This preserves interpretability.
 
 **Deterministic assignment.** For user-level experiment:
 
-$$
+```math
 \mathrm{bucket} = \mathrm{Hash}(\mathrm{userID},\mathrm{experimentSalt})\bmod N
-$$
+```
 
 This gives stable assignment. Advantages: same user remains in same arm, no centralized lookup required, assignment scales horizontally. The salt prevents correlated assignments across experiments when desired.
 
@@ -2380,9 +2380,9 @@ A triggered analysis can increase precision for a more specific question. For ex
 
 **Regression adjustment.** More generally:
 
-$$
+```math
 Y_i = \alpha+\tau T_i+\beta^\top X_i+\epsilon_i
-$$
+```
 
 With randomized T, regression adjustment can improve precision. Use robust standard errors appropriate to randomization unit. The experimentation platform should support standardized covariate sets.
 
@@ -2432,9 +2432,9 @@ With randomized T, regression adjustment can improve precision. Use robust stand
 
 **Exposure models for interference.** Instead of binary treatment, define neighborhood exposure:
 
-$$
+```math
 Z_i = \frac{\text{no. }\text{treated neighbors}} {\text{no. }\text{neighbors}}
-$$
+```
 
 Then study: $Y_i(T_i,Z_i)$. This estimates spillover effects. Useful in social-network experiments.
 
@@ -2450,9 +2450,9 @@ Then study: $Y_i(T_i,Z_i)$. This estimates spillover effects. Useful in social-n
 
 **Ratio metrics.** Example: CTR:
 
-$$
+```math
 \mathrm{CTR} = \frac{\sum \mathrm{clicks}} {\sum \mathrm{impressions}}
-$$
+```
 
 Its variance is not same as simple average of independent Bernoullis if impressions/user vary. Use: delta method, bootstrap, user-level aggregation. Experiment platform should provide correct estimator implementations.
 
@@ -2546,7 +2546,7 @@ Its variance is not same as simple average of independent Bernoullis if impressi
 
 **Non-inferiority.** Sometimes goal is cost reduction at matched quality. Hypothesis: $\tau > -\delta$. If user metric remains within tolerance while compute drops 30%, treatment can be a win. This is common for ranking/inference efficiency experiments. Do not require every change to increase engagement.
 
-**Equivalence tests.** For infrastructure migration: want no meaningful product change. Test: $|\tau|<\delta$. Ordinary “not significant” does not prove equivalence. This distinction is important.
+**Equivalence tests.** For infrastructure migration: want no meaningful product change. Test: $|\tau|< \delta$. Ordinary “not significant” does not prove equivalence. This distinction is important.
 
 **Experiment with very large sample size.** With massive n, virtually any tiny difference becomes significant. Set practical decision thresholds: $|\tau|>\delta_{\mathrm{practical}}$. Otherwise teams optimize statistically detectable noise.
 

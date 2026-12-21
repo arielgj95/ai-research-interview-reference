@@ -14,9 +14,9 @@ The same reasoning applies when a new module raises accuracy by two points or a 
 
 **Information gain.** Write prior probabilities $P(H_i)$ over the hypotheses and, for an experiment with outcomes $o$, the likelihoods $P(o\mid H_i)$. After outcome $o$, multiply each hypothesis's prior by the probability of seeing that outcome under the hypothesis. Normalize these products by their sum, the overall probability $P(o)$, to obtain $P(H_i\mid o)$. For instance, take two equally likely explanations for a loss spike. If the observed recovery has probabilities 0.9 and 0.3 under the two explanations, its overall probability is $0.5\cdot0.9+0.5\cdot0.3=0.6$. The posterior probability of the first explanation becomes $0.45/0.6=0.75$. Let $H$ denote the random hypothesis. The entropy $\mathcal H$ of a discrete distribution with probabilities $p_i$ is $-\sum_i p_i\log p_i$, with terms at zero interpreted by continuity. It measures uncertainty before or after an observation. The *expected information gain* is the prior entropy minus the posterior entropy averaged over possible outcomes,
 
-$$
+```math
 \mathrm{EIG}=\mathcal{H}\big(P(H)\big)-\sum_oP(o)\thinspace \mathcal{H}\big(P(H\mid o)\big),\qquad P(o)=\sum_iP(o\mid H_i)P(H_i),
-$$
+```
 
 which is the mutual information between the hypothesis and the outcome by the entropy definition of mutual information. If the likelihood of each outcome is identical under all hypotheses, the common likelihood cancels in Bayes' rule for every outcome of positive probability. The posterior equals the prior after every observation, so information gain is zero; the laboratory shows that rerunning with a new seed tells nothing about the cause of the loss spike, while skipping the suspect data shard gives the most information for that prior. Nobody computes this in an interview, but the formula states the principle: an experiment is valuable when the hypotheses predict different outcomes for it, and its value per unit cost decides the order in which experiments are run.
 
@@ -131,19 +131,19 @@ A benchmark score is an estimate. Its uncertainty comes from two sources that se
 
 **Two variance components.** If the decoder samples, write $\mu_i$ for item $i$'s expected score and $v_i$ for its within-item variance. The law of total variance gives
 
-$$
+```math
 \mathrm{Var}(\bar s)=\frac1n\Big(\mathrm{Var}(\mu_i)+\frac{\mathbb E[v_i]}k\Big)
-$$
+```
 
 when each item's score is the mean of $k$ sampled answers. Resampling answers shrinks only the second term; the first, the spread of item difficulties, is reduced only by more items. The practical rule is that once $k$ makes the within-item term small compared with the between-item term, further samples per item buy nothing.
 
 **Clustered items.** Many benchmarks group several questions under one passage, image, repository or document. Items in a cluster share difficulty, so they are positively correlated. With clusters of size $m$ and intraclass correlation $\rho$ (the share of item-score variance that is common to a cluster), the variance of the mean is multiplied by the *design effect* $1+(m-1)\rho$, and the honest standard error is the cluster-robust one: average within each cluster and use the standard deviation of the cluster means divided by the square root of the number of clusters. Treating 1,500 questions on 300 passages as 1,500 independent items understates the uncertainty whenever $\rho>0$.
 
-**Paired comparisons.** Two models evaluated on the same items give per-item differences $d_i=s^B_i-s^A_i$ with $\mathrm{Var}(d)=\sigma_A^2+\sigma_B^2-2\mathrm{Cov}(s^A,s^B)$. Item difficulty is shared, so the covariance is positive and the paired standard error is smaller than the unpaired one. For binary scores, $\mathrm{Var}(d)=\pi_d-\delta^2$, where $\pi_d$ is the *discordance*, the share of items on which exactly one model is right, and $\delta$ the accuracy difference; the paired test is McNemar's (Chapter 4). The number of items needed to detect a difference $\delta$ at two-sided level 5% with 80% power is
+**Paired comparisons.** Two models evaluated on the same items give per-item differences $d_i=s^B_i-s^A_i$ with $\mathrm{Var}(d)=\sigma_A^2+\sigma_B^2-2\mathrm{Cov}(s^A,s^B)$. Shared item difficulty often makes the covariance positive. When it is positive, pairing reduces the variance relative to independent item samples of the same size. Pairing still defines the comparison on the same items when the covariance is small or negative. For binary scores, $\mathrm{Var}(d)=\pi_d-\delta^2$, where $\pi_d$ is the *discordance*, the share of items on which exactly one model is right, and $\delta$ the accuracy difference; the paired test is McNemar's (Chapter 4). The number of items needed to detect a difference $\delta$ at two-sided level 5% with 80% power is
 
-$$
+```math
 n\approx\frac{(z_{0.975}+z_{0.8})^2\thinspace\mathrm{Var}(d)}{\delta^2},
-$$
+```
 
 which for $\delta=2$ points and 15% discordance is about 2,900 items, against about 8,200 per model if the two evaluations were independent at 70% accuracy. Discordance, not accuracy, sets the size of a comparison: two models that disagree on many items need a large benchmark even when their accuracies are close. Report the mean, its standard error, the number of items and clusters, and the paired difference with its interval; a confidence interval for each model separately is the wrong object for deciding which is better.
 
@@ -189,6 +189,24 @@ for disc, delta in [(0.15, 0.02), (0.30, 0.02)]:
 
 In the simulation, 1,500 items on 300 passages with shared passage difficulty, the naive binomial standard error was 0.0120, the cluster-robust one 0.0151, and the actual sampling standard deviation over 2,000 simulated benchmarks 0.0153: the naive figure understates the uncertainty by a fifth. The estimated intraclass correlation was 0.146, a design effect of 1.58. For a difference between two models of similar skill, the unpaired formula gave 0.0166, the paired cluster-robust standard error 0.0138, and the true standard deviation 0.0149. Averaging 1, 4 and 16 sampled answers per item reduced the standard deviation of the accuracy only from 0.0155 to 0.0117 and 0.0109, because the remaining variance is between items. The sample sizes were 2,935 items for a paired comparison at 15% discordance, 5,879 at 30%, and 8,241 per model for an unpaired comparison.
 
+### Translate a headline lift back into paired counts
+
+A benchmark has 2,000 independently sampled items. Model A misses four, and model B misses two. Error falls from 0.2% to 0.1%, a relative reduction of $`(0.2-0.1)/0.2=50\%`$. The absolute improvement is 0.1 percentage points. To assess the evidence, compare the models' decisions item by item.
+
+If both of B's misses are also A's misses, there are two items both miss, 1,996 both get right, and two that only B gets right. Under equal chances of winning a discordant item, either model winning both has probability $2(1/2)^2=1/2$. This is the exact two-sided paired p-value. If the error sets are disjoint, B wins four discordant items and A wins two. The p-value is the probability of at most two or at least four wins for B among six fair coin flips. There are $1+6+15=22$ outcomes in either tail, giving $44/64=0.6875$. The marginal error rates alone cannot tell you which calculation applies.
+
+Choose a minimum improvement worth acting on before inspecting the results. Report the paired absolute difference and its uncertainty. If items share source documents or users, account for that sampling structure before using the independent-item calculation.
+
+```python
+from math import comb, isclose
+
+for wins_a, wins_b, expected in ((0, 2, 0.5), (2, 4, 0.6875)):
+    discordant = wins_a + wins_b
+    lower_tail = sum(comb(discordant, w) for w in range(wins_a + 1))
+    assert isclose(2 * lower_tail / 2 ** discordant, expected)
+    assert isclose((wins_b - wins_a) / 2000, 0.001)
+```
+
 ## Tuning budgets and the expected best result
 
 The laboratory below measures what the earlier section on tuning budgets asserted: a method given more configurations reports a higher best score. The theory makes the comparison fair rather than just warning about it.
@@ -197,11 +215,11 @@ The laboratory below measures what the earlier section on tuning budgets asserte
 
 **Estimating the budget curve.** Dodge et al. (2019, "Show your work", arXiv:1909.03004) propose reporting $E_n$ as a curve over $n$, estimated from the $N$ configurations actually run. Sorting the observed scores $v_{(1)}\le\dots\le v_{(N)}$, the average of the maximum over all $\binom Nn$ subsets of size $n$,
 
-$$
+```math
 \hat E_n=\sum_{i=n}^N\frac{\binom{i-1}{n-1}}{\binom Nn}v_{(i)},
-$$
+```
 
-is an unbiased estimator of $E_n$ for $n\le N$, because each subset is an independent sample of $n$ configurations; Dodge et al. use the closely related expectation under the empirical distribution with replacement, $\sum_iv_{(i)}[(i/N)^n-((i-1)/N)^n]$, which is slightly biased downward for $n$ close to $N$. Neither extrapolates beyond the budget actually spent.
+is an unbiased estimator of $E_n$ for $n\le N$, because each fixed subset of $n$ distinct runs has the same joint distribution as $n$ fresh runs when the original runs are independent and identically distributed. Taking the average over subsets preserves the expectation even when subsets overlap. Dodge et al. use the closely related expectation under the empirical distribution with replacement, $\sum_iv_{(i)}[(i/N)^n-((i-1)/N)^n]$, which is slightly biased downward for $n$ close to $N$. Neither extrapolates beyond the budget actually spent.
 
 **Selection bias of the winner.** The configuration chosen by validation score is the one whose validation noise was most favourable, so its validation score overstates its test score; the expected gap is the winner's curse of Problem 61.21 and Chapter 74. A comparison should report test performance of the configuration selected by validation, at matched budgets, and the budget curve.
 
@@ -241,9 +259,9 @@ A significant result is evidence, and its strength depends on how many tested id
 
 **The positive predictive value.** Suppose that before a study the odds that the tested hypothesis is true are $R$ (one true idea per ten false ones is $R=0.1$), the test has level $\alpha$ and power $1-\beta$ against the true effect. Among many such studies, true hypotheses yield significant results at rate $(1-\beta)R$ and false ones at rate $\alpha$, per unit of false hypotheses, so the probability that a significant result reflects a true hypothesis is
 
-$$
+```math
 \mathrm{PPV}=\frac{(1-\beta)R}{(1-\beta)R+\alpha}.
-$$
+```
 
 This is Bayes' rule with the prior odds $R$ and the likelihood ratio $(1-\beta)/\alpha$, and the argument that Ioannidis (2005, "Why most published research findings are false", *PLoS Medicine*) made for whole literatures. With $R=0.1$, $\alpha=0.05$ and power 0.8, $\mathrm{PPV}=0.62$; with power 0.5 it is 0.50.
 
@@ -291,9 +309,9 @@ The formula gives PPVs of 0.615, 0.500, 0.181 and 0.941 for the four settings pr
 
 **A rough priority score.** Expected value per cost is roughly
 
-$$
+```math
 \frac{P(\text{works})\times\text{impact}\times\text{information value}}{\text{cost}}.
-$$
+```
 
 It is not a formula to compute, but it explains why a cheap diagnostic with no direct benchmark gain can be the best next step, and why a portfolio should include some high-risk ideas with large upside.
 
@@ -453,7 +471,7 @@ The cases below are the original reference's drills, answered in the same patter
 
 **Case 60. Synthetic data helps at first and hurts at high fractions.** Synthetic data covers the generator's distribution, which is narrower and biased; at high fractions it displaces real data and can cause collapse toward the generator's modes. Sweep the fraction, measure diversity, and keep a real-data floor.
 
-**Shorter scenarios.** A new loss raising accuracy from 82.0% to 83.1%: ask about matched data, compute, tuning, and seeds, and the interval; then test better optimization, regularization, leakage, and a larger effective gradient scale with training curves, update norms, a matched learning-rate sweep, and a fresh dataset. Lower attention entropy in successful solutions: it may cause success, reflect easier retrieval, or be a consequence of confident representations; change attention temperature while keeping representations intact, and if reasoning does not improve, the correlation is not a mechanism. Longer chains of thought correlating with accuracy: harder questions induce longer traces, and reward models may favour length, so compare at matched token budgets and shorten successful traces to measure the causal effect of length. A bigger model being "more sample-efficient": plot learning curves against examples, tokens, and FLOPs, because sample efficiency is not compute efficiency. RL "discovering" a strategy: check whether the base model already produces it at large pass@$k$; amplification of a rare behaviour differs from learning a new one. Preference tuning making a model "safer": check benign refusals, since refusing everything also scores as safe, and plot harmfulness against helpfulness.
+**Shorter scenarios.** A new loss raising accuracy from 82.0% to 83.1%: ask about matched data, compute, tuning, and seeds, and the interval; then test better optimization, regularization, leakage, and a larger effective gradient scale with training curves, update norms, a matched learning-rate sweep, and a fresh dataset. Lower attention entropy in successful solutions: it may cause success, reflect easier retrieval, or be a consequence of confident representations; change attention temperature while keeping representations intact, and if reasoning does not improve, the correlation is not a mechanism. Longer chains of thought correlating with accuracy: harder questions induce longer traces, and reward models may favour length, so compare at matched token budgets and shorten successful traces to measure the causal effect of length. A bigger model being "more sample-efficient": plot learning curves against examples, tokens, and FLOPs, because sample efficiency is not compute efficiency. RL "discovering" a strategy: check whether the base model already produces it at large pass@$`k`$; amplification of a rare behaviour differs from learning a new one. Preference tuning making a model "safer": check benign refusals, since refusing everything also scores as safe, and plot harmfulness against helpfulness.
 
 ## Domain problems
 
@@ -505,7 +523,7 @@ The cases below are the original reference's drills, answered in the same patter
 
 Full causal attention costs $O(S^2D)$ FLOPs and, naively, $O(S^2)$ memory for the scores, impossible at $S=10^6$. What "use" means matters: arbitrary exact retrieval anywhere requires content-addressable memory, while mostly local interactions with occasional long-range lookups allow structure to be exploited. A three-tier design assumes the latter. Recent tokens receive exact attention over a window $W$, costing $O(SWD)$. Older tokens are compressed into block summaries $c_j=f_\phi(x_{jB:(j+1)B})$ for blocks of $B$ tokens. A lightweight retriever scores the summaries against the current query and selects $K\ll S/B$ blocks, which the decoder attends to at full resolution. Each query then attends to about $W+KB$ tokens; with $W=4096$, $B=1024$, and $K=8$ that is about 12k tokens instead of a million, and the total cost is about $O(SWD+S\thinspace C_{\mathrm{retrieve}}+SKBD)$, where $C_{\mathrm{retrieve}}$ is the cost of scoring block summaries.
 
-The difficult part is learning the retriever. Top-$K$ selection is not differentiable. Options include soft retrieval during training ($\alpha_j=\mathrm{softmax}(q^\top k_j/\tau)$ over compressed summaries, materializing only the highest-scoring blocks), straight-through estimators, contrastive supervision for the retriever, or a policy gradient for the discrete choice. The design can fail by losing rare critical details in compression, by missing dependencies spread over many blocks, through low retriever recall, through loss of temporal order, and when the relevant block becomes identifiable only after some reasoning. Iterative retrieval (retrieve, reason, retrieve again) addresses the last. The decisive early experiments are not language benchmarks but synthetic retrieval tasks that vary distance, distractors, and the number of relevant blocks independently, comparing full attention (at lengths where it is feasible), local-only attention, and the hierarchy. The hypothesis predicts accuracy $A(d,K_{\mathrm{relevant}})$ that is stable in distance $d$ as long as few blocks are relevant. An oracle that supplies the correct block separates retrieval failures from integration failures.
+The difficult part is learning the retriever. Top-$`K`$ selection is not differentiable. Options include soft retrieval during training ($\alpha_j=\mathrm{softmax}(q^\top k_j/\tau)$ over compressed summaries, materializing only the highest-scoring blocks), straight-through estimators, contrastive supervision for the retriever, or a policy gradient for the discrete choice. The design can fail by losing rare critical details in compression, by missing dependencies spread over many blocks, through low retriever recall, through loss of temporal order, and when the relevant block becomes identifiable only after some reasoning. Iterative retrieval (retrieve, reason, retrieve again) addresses the last. The decisive early experiments are not language benchmarks but synthetic retrieval tasks that vary distance, distractors, and the number of relevant blocks independently, comparing full attention (at lengths where it is feasible), local-only attention, and the hierarchy. The hypothesis predicts accuracy $A(d,K_{\mathrm{relevant}})$ that is stable in distance $d$ as long as few blocks are relevant. An oracle that supplies the correct block separates retrieval failures from integration failures.
 
 ### Drill 2: more sample-efficient RL for reasoning
 
@@ -523,7 +541,7 @@ Pure positive alignment, $\Vert z_I-z_T\Vert^2$ between image and text embedding
 
 **Drill 6: continual learning without forgetting.** Combine replay with a gradient-aware memory that keeps the examples whose gradients conflict most with new tasks, and evaluate properly: the accuracy matrix over tasks, backward and forward transfer, a joint-training upper bound, and class-incremental as well as task-incremental settings (Chapter 58).
 
-**Drill 7: communication-efficient distributed optimization.** Compress gradients (top-$k$ or low-rank, as in PowerSGD) with error feedback, or synchronize less often (local SGD), and test whether convergence per step degrades and whether wall-clock time improves at the bandwidths where communication actually dominates (Chapter 41).
+**Drill 7: communication-efficient distributed optimization.** Compress gradients (top-$`k`$ or low-rank, as in PowerSGD) with error feedback, or synchronize less often (local SGD), and test whether convergence per step degrades and whether wall-clock time improves at the bandwidths where communication actually dominates (Chapter 41).
 
 **Drill 8: deciding how much to think.** Treat reasoning length as optimal stopping: maximize $\mathbb{E}[R-\lambda T]$ for tokens $T$ and a per-token cost $\lambda$, continuing while the estimated marginal value of another step exceeds $\lambda$. Train the marginal-value estimator from verified trajectories truncated at different lengths. The hypothesis predicts that adaptive stopping dominates fixed budgets on the accuracy–compute frontier, with easy problems becoming shorter and hard ones keeping long chains; if all lengths shrink uniformly, the adaptive-compute hypothesis has failed. The main risk is premature stopping on hard problems from a biased value estimate.
 
@@ -655,7 +673,7 @@ eff_small = cells[(64, 100)] - cells[(8, 100)]; eff_large = cells[(64, 900)] - c
 print(f"effect of width 64 vs 8: with 100 examples {eff_small.mean():+.4f}, with 900 {eff_large.mean():+.4f}; interaction {inter.mean():+.4f} +- {inter.std(ddof=1) / math.sqrt(8):.4f} (paired by seed)")
 ```
 
-**Measured results.** *Leakage.* With 100 examples of 5,000 pure-noise features and random labels, selecting the 20 features most correlated with the labels on all the data and then cross-validating gave accuracy 0.870; doing the selection inside each fold gave 0.500. *Seeds and pairing.* Over ten seeds (each with its own data split and initialization), a one-hidden-layer MLP trained on 300 digits had test accuracy $93.45\pm1.09\%$ (standard deviation; range 90.97 to 94.98), and with dropout 0.2 it had $93.41\pm1.12\%$. The paired differences had standard deviation 0.45 points, because paired runs correlated at 0.92. Neither test found an effect ($p=0.94$ unpaired, $p=0.80$ paired), yet seed 0 alone, and likewise the best seed of each method, showed dropout ahead by 0.63 points. *Winner's curse.* Over six random searches of 30 learning-rate and weight-decay settings, the configuration with the best validation accuracy scored $2.27\pm1.38$ points lower on test than on validation, against 1.21 points for an average configuration in the first search, so selection added about one point of optimism. *Parameter matching.* A one-hidden-layer MLP of width 8 (610 parameters) reached $83.1\pm1.7\%$ (standard error); adding a second layer, with width 16 (1,482 parameters), raised it to $90.3\pm0.6\%$, which looks like a strong effect of the "new module"; a one-layer model of width 20 with the same parameter count (1,510) reached $92.2\pm0.4\%$, better than the "new module". *Scaling.* A pure power law fitted to losses from $10^6$ to $3.2\times10^7$ parameters predicted 1.590 at $10^9$ against a true 1.760, with curved residuals; a model with a floor predicted 1.755 with a 90% bootstrap interval of $[1.62,1.85]$. *Information gain.* For the loss-spike hypotheses with prior $(0.30,0.35,0.20,0.15)$, skipping the suspect shard had expected information gain 0.62 bits, running in FP32 0.44, halving the learning rate 0.42, rerunning on one node 0.29, and rerunning with a new seed exactly 0. *Conditioning.* Gradient descent took 63, 653, and 6,558 steps at $\kappa=10$, 100, and 1000; the diagonal preconditioner took one. *Interaction.* Width 64 instead of 8 added 16.4 points with 100 training examples and 10.7 with 900, an interaction of $-5.8\pm2.1$ points (paired by seed).
+**Measured results.** *Leakage.* With 100 examples of 5,000 pure-noise features and random labels, selecting the 20 features most correlated with the labels on all the data and then cross-validating gave accuracy 0.870; doing the selection inside each fold gave 0.500. *Seeds and pairing.* Over ten seeds (each with its own data split and initialization), a one-hidden-layer MLP trained on 300 digits had test accuracy $`93.45\pm1.09\%`$ (standard deviation; range 90.97 to 94.98), and with dropout 0.2 it had $`93.41\pm1.12\%`$. The paired differences had standard deviation 0.45 points, because paired runs correlated at 0.92. Neither test found an effect ($p=0.94$ unpaired, $p=0.80$ paired), yet seed 0 alone, and likewise the best seed of each method, showed dropout ahead by 0.63 points. *Winner's curse.* Over six random searches of 30 learning-rate and weight-decay settings, the configuration with the best validation accuracy scored $2.27\pm1.38$ points lower on test than on validation, against 1.21 points for an average configuration in the first search, so selection added about one point of optimism. *Parameter matching.* A one-hidden-layer MLP of width 8 (610 parameters) reached $`83.1\pm1.7\%`$ (standard error); adding a second layer, with width 16 (1,482 parameters), raised it to $`90.3\pm0.6\%`$, which looks like a strong effect of the "new module"; a one-layer model of width 20 with the same parameter count (1,510) reached $`92.2\pm0.4\%`$, better than the "new module". *Scaling.* A pure power law fitted to losses from $10^6$ to $3.2\times10^7$ parameters predicted 1.590 at $10^9$ against a true 1.760, with curved residuals; a model with a floor predicted 1.755 with a 90% bootstrap interval of $[1.62,1.85]$. *Information gain.* For the loss-spike hypotheses with prior $(0.30,0.35,0.20,0.15)$, skipping the suspect shard had expected information gain 0.62 bits, running in FP32 0.44, halving the learning rate 0.42, rerunning on one node 0.29, and rerunning with a new seed exactly 0. *Conditioning.* Gradient descent took 63, 653, and 6,558 steps at $\kappa=10$, 100, and 1000; the diagonal preconditioner took one. *Interaction.* Width 64 instead of 8 added 16.4 points with 100 training examples and 10.7 with 900, an interaction of $-5.8\pm2.1$ points (paired by seed).
 
 ## Exercises
 

@@ -44,7 +44,7 @@ Children can be stored in a dictionary per node (flexible, memory proportional t
 
 ### The binary trie and maximum XOR
 
-To find the maximum of $a_i\oplus a_j$ over pairs, insert all numbers into a trie over their bits from the most significant (for 32-bit numbers, depth 32). For each number $x$, walk the trie choosing at each level the child with the **opposite** bit of $x$ when it exists (to set that bit of the XOR), otherwise the same bit. Greedily maximizing the most significant bits first is correct because bit $b$ outweighs all lower bits together ($2^b>\sum_{i<b}2^i$). $O(nB)$ for $B$ bits. Variants: maximum XOR with an element from a set subject to a bound (offline, sorting queries by the bound and inserting numbers incrementally), and the maximum XOR of a subarray (insert prefix XORs, since the XOR of a subarray is the XOR of two prefix XORs).
+To find the maximum of $a_i\oplus a_j$ over pairs, insert all numbers into a trie over their bits from the most significant (for 32-bit numbers, depth 32). For each number $x$, walk the trie choosing at each level the child with the **opposite** bit of $x$ when it exists (to set that bit of the XOR), otherwise the same bit. Greedily maximizing the most significant bits first is correct because bit $b$ outweighs all lower bits together ($2^b>\sum_{i< b}2^i$). $O(nB)$ for $B$ bits. Variants: maximum XOR with an element from a set subject to a bound (offline, sorting queries by the bound and inserting numbers incrementally), and the maximum XOR of a subarray (insert prefix XORs, since the XOR of a subarray is the XOR of two prefix XORs).
 
 ### Sum the values of keys with a prefix
 
@@ -108,11 +108,11 @@ It is computed in $O(n)$ by reusing previous values: to compute $\pi[i]$, start 
 
 **KMP matching** applies the same loop to the text: maintain $k$, the length of the longest prefix of $p$ that is a suffix of the text read so far; on a mismatch, fall back through $p$'s prefix function; when $k=m$, an occurrence ends here, and $k$ falls back to $\pi[m-1]$ to continue. Equivalently, compute the prefix function of `p + "#" + t` (with a separator not occurring in either string) and report positions where $\pi=m$. $O(n+m)$ time.
 
-**Applications of the prefix function.** *Repeated substring pattern* (is $s$ a repetition of a shorter string?): with $\ell=n-\pi[n-1]$, $s$ is periodic with period $\ell$, and it is a repetition iff $\ell<n$ and $\ell$ divides $n$. *Shortest palindrome by adding characters in front*: the longest palindromic prefix of $s$ is the longest prefix of $s$ that is a suffix of its reverse, found as $\pi$ of `s + "#" + reverse(s)` at the last position; prepend the reverse of the rest. *Counting occurrences of each prefix*, *the number of distinct substrings* (incrementally, $O(n^2)$), and the *KMP automaton* used in the DP of Chapter 120.
+**Applications of the prefix function.** *Repeated substring pattern* (is $s$ a repetition of a shorter string?): with $\ell=n-\pi[n-1]$, $s$ is periodic with period $\ell$, and it is a repetition iff $\ell< n$ and $\ell$ divides $n$. *Shortest palindrome by adding characters in front*: the longest palindromic prefix of $s$ is the longest prefix of $s$ that is a suffix of its reverse, found as $\pi$ of `s + "#" + reverse(s)` at the last position; prepend the reverse of the rest. *Counting occurrences of each prefix*, *the number of distinct substrings* (incrementally, $`O(n^2)`$), and the *KMP automaton* used in the DP of Chapter 120.
 
 ### The Z-function
 
-The **Z-function** assigns to each position $i>0$ the length $z[i]$ of the longest common prefix of $s$ and the suffix starting at $i$. It is computed in $O(n)$ by maintaining the rightmost interval $[l,r)$ matching a prefix of $s$: for $i<r$, the value $z[i-l]$ gives a lower bound $\min(r-i,\ z[i-l])$ for $z[i]$, If $z[i-l]<r-i$, its known mismatch also lies inside the interval and no extension is possible. Otherwise the copied part reaches $r$, and each new successful comparison extends the known match. An implementation that attempts extension in both cases can do at most one failed comparison per index. The right boundary moves forward at most $n$ positions, so together these account for linear work. Pattern matching uses the Z-function of `p + "#" + t`: positions with $z=m$ are occurrences. The Z-function and the prefix function carry the same information and convert to each other in linear time; choose whichever is more natural for the problem.
+The **Z-function** assigns to each position $i>0$ the length $z[i]$ of the longest common prefix of $s$ and the suffix starting at $i$. It is computed in $O(n)$ by maintaining the rightmost interval $[l,r)$ matching a prefix of $s$: for $i< r$, the value $z[i-l]$ gives a lower bound $\min(r-i,\ z[i-l])$ for $z[i]$, If $z[i-l]< r-i$, its known mismatch also lies inside the interval and no extension is possible. Otherwise the copied part reaches $r$, and each new successful comparison extends the known match. An implementation that attempts extension in both cases can do at most one failed comparison per index. The right boundary moves forward at most $n$ positions, so together these account for linear work. Pattern matching uses the Z-function of `p + "#" + t`: positions with $z=m$ are occurrences. The Z-function and the prefix function carry the same information and convert to each other in linear time; choose whichever is more natural for the problem.
 
 ### Practice with overlapping matches
 
@@ -122,7 +122,7 @@ The empty pattern matches at every boundary, including the end of the text. If y
 
 ### Rolling hashes (Rabin–Karp)
 
-A **polynomial hash** maps a string $s_0\dots s_{L-1}$ to $h=\big(\sum_i s_i\,B^{L-1-i}\big)\bmod M$ for a base $B$ and a large modulus $M$. With prefix hashes $H_i$ (the hash of the first $i$ characters) and precomputed powers of $B$, the hash of any substring $s[l..r)$ is $(H_r-H_lB^{r-l})\bmod M$, so substrings can be compared in $O(1)$ after $O(n)$ preprocessing, **with a small probability of error**.
+A **polynomial hash** maps a string $s_0\dots s_{L-1}$ to $h=\big(\sum_i s_i\thinspace B^{L-1-i}\big)\bmod M$ for a base $B$ and a large modulus $M$. With prefix hashes $H_i$ (the hash of the first $i$ characters) and precomputed powers of $B$, the hash of any substring $s[l..r)$ is $(H_r-H_lB^{r-l})\bmod M$, so substrings can be compared in $O(1)$ after $O(n)$ preprocessing, **with a small probability of error**.
 
 **Collision analysis.** Two different strings of length $L$ have equal hashes when their difference polynomial, of degree less than $L$ with coefficients in $(-|\Sigma|,|\Sigma|)$, vanishes at $B$ modulo $M$. For prime $M$ and $B$ chosen uniformly at random, a non-zero polynomial of degree less than $L$ has at most $L-1$ roots, so the collision probability for one pair is at most $(L-1)/M$. Over $q$ comparisons, the union bound gives at most $q(L-1)/M$. With $M\approx10^9$, $L=10^5$ and $q=10^6$ this bound is about 100, useless; with $M\approx2^{61}$ (a Mersenne prime) it is about $4\times10^{-8}$. Hence: use a large modulus (or two independent moduli), choose the base at random at run time (fixed bases can be attacked by adversarial inputs, as happens on competitive programming judges), and, where correctness matters, verify matches by direct comparison (making the algorithm Las Vegas: always correct, expected fast).
 
@@ -203,7 +203,7 @@ The fallback chain equals the set of borders found by brute force on 2,000 rando
 
 ### The Z-function is linear
 
-The Z-algorithm keeps the segment $[l,r)$ with the largest $r$ that matches a prefix of $s$. For $i<r$, position $i$ lies inside a copy of $s[0..r-l)$, so $z(i)\ge\min(r-i,z(i-l))$, and if $z(i-l)<r-i$ this is exact: the mismatch that ended $z(i-l)$ appears at the same offset inside the copy. Only when the copy extends to $r$ does the algorithm compare characters beyond $r$. Each successful comparison beyond $r$ increases $r$, which never decreases and never exceeds $n$, so there are at most $n$ successful comparisons in total, plus at most one failing comparison per position: at most $2n$.
+The Z-algorithm keeps the segment $[l,r)$ with the largest $r$ that matches a prefix of $s$. For $i< r$, position $i$ lies inside a copy of $s[0..r-l)$, so $z(i)\ge\min(r-i,z(i-l))$, and if $z(i-l)< r-i$ this is exact: the mismatch that ended $z(i-l)$ appears at the same offset inside the copy. Only when the copy extends to $r$ does the algorithm compare characters beyond $r$. Each successful comparison beyond $r$ increases $r$, which never decreases and never exceeds $n$, so there are at most $n$ successful comparisons in total, plus at most one failing comparison per position: at most $2n$.
 
 ### Skipping text: Horspool and Boyer–Moore
 
@@ -666,7 +666,7 @@ assert prefix_deletion.search("apt") and prefix_deletion._walk("app") is None
 
 **Exercise 122.3.** Why does binary search on the length work for the longest duplicate substring?
 
-*Solution.* If a substring of length $L$ occurs twice, its prefixes of every length $L'<L$ also occur twice (at the same two starting positions), so the predicate "a duplicate of length $L$ exists" is monotone (true up to the answer, false after), and binary search finds the largest true $L$.
+*Solution.* If a substring of length $L$ occurs twice, its prefixes of every length $L'< L$ also occur twice (at the same two starting positions), so the predicate "a duplicate of length $L$ exists" is monotone (true up to the answer, false after), and binary search finds the largest true $L$.
 
 **Exercise 122.4.** Find the longest palindromic substring by expanding around centres, and count the palindromic substrings with the same scan.
 

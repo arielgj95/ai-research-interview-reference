@@ -12,9 +12,9 @@ A non-negative integer $x$ has a unique binary representation $x=\sum_{i\ge0}b_i
 
 **Fixed-width integers.** Hardware stores integers in $w$ bits ($w=8,16,32,64$). An **unsigned** $w$-bit integer represents values $0$ to $2^w-1$, and arithmetic wraps around modulo $2^w$: adding 1 to $2^w-1$ gives 0. A **signed** integer uses **two's complement**: the bit pattern $b_{w-1}\dots b_0$ represents
 
-$$
+```math
 x=-b_{w-1}2^{w-1}+\sum_{i=0}^{w-2}b_i2^i,
-$$
+```
 
 so the top bit has negative weight. The range is $-2^{w-1}$ to $2^{w-1}-1$; for 32 bits, $-2{,}147{,}483{,}648$ to $2{,}147{,}483{,}647$. The pattern of all ones represents $-1$ (since $-2^{w-1}+(2^{w-1}-1)=-1$), and the pattern `100...0` represents the most negative value, which has no positive counterpart: negating it overflows back to itself. Two's complement was chosen because addition, subtraction and multiplication are the same circuits for signed and unsigned numbers: both are arithmetic modulo $2^w$, and only the interpretation of the top bit differs.
 
@@ -51,13 +51,13 @@ Ranges of bits use masks built from powers of two. The $k$ lowest bits are `x & 
 
 Two identities are behind a large share of bit tricks.
 
-**`x & (x - 1)` clears the lowest set bit.** Write $x$ as a prefix $P$, then its lowest set bit, then $t$ zeros: $x=P\,1\,0^t$. Subtracting 1 borrows through the $t$ zeros, turning them into ones and the lowest 1 into a 0: $x-1=P\,0\,1^t$. The prefix is unchanged. AND-ing the two keeps $P$ and zeros everything from the lowest set bit down: $x\mathbin{\&}(x-1)=P\,0\,0^t$. For example, $x=12$ (`1100`) gives $x-1=11$ (`1011`) and $x\mathbin{\&}(x-1)=8$ (`1000`).
+**`x & (x - 1)` clears the lowest set bit.** Write $x$ as a prefix $P$, then its lowest set bit, then $t$ zeros: $x=P\thinspace1\thinspace0^t$. Subtracting 1 borrows through the $t$ zeros, turning them into ones and the lowest 1 into a 0: $x-1=P\thinspace0\thinspace1^t$. The prefix is unchanged. AND-ing the two keeps $P$ and zeros everything from the lowest set bit down: $`x\mathbin{\&}(x-1)=P\thinspace0\thinspace0^t`$. For example, $x=12$ (`1100`) gives $x-1=11$ (`1011`) and $`x\mathbin{\&}(x-1)=8`$ (`1000`).
 
-**`x & -x` isolates the lowest set bit.** With the same notation, $\lnot x=\bar P\,0\,1^t$ (the complement of the prefix, then a 0, then $t$ ones), and $-x=\lnot x+1=\bar P\,1\,0^t$: adding 1 carries through the $t$ ones and stops at the 0. The prefix of $-x$ is the complement of the prefix of $x$, so AND-ing gives zeros there, a 1 at the lowest set bit, and zeros below: $x\mathbin{\&}(-x)=2^t$. In Python this works for any non-zero integer, positive or negative, thanks to the infinite representation. The isolated bit is called the **lowbit**; Fenwick trees (Chapter 124) are built on it.
+**`x & -x` isolates the lowest set bit.** With the same notation, $\lnot x=\bar P\thinspace0\thinspace1^t$ (the complement of the prefix, then a 0, then $t$ ones), and $-x=\lnot x+1=\bar P\thinspace1\thinspace0^t$: adding 1 carries through the $t$ ones and stops at the 0. The prefix of $-x$ is the complement of the prefix of $x$, so AND-ing gives zeros there, a 1 at the lowest set bit, and zeros below: $`x\mathbin{\&}(-x)=2^t`$. In Python this works for any non-zero integer, positive or negative, thanks to the infinite representation. The isolated bit is called the **lowbit**; Fenwick trees (Chapter 124) are built on it.
 
-Consequences follow immediately. A positive $x$ is a **power of two** if and only if it has exactly one set bit, which means clearing the lowest set bit leaves zero: `x > 0 and x & (x - 1) == 0`. The condition $x>0$ is necessary because $0\mathbin{\&}(-1)=0$. A number is a **power of four** if it is a power of two whose single bit is at an even position: `x > 0 and x & (x - 1) == 0 and x & 0x55555555 != 0` for 32-bit inputs, or, without a width-dependent mask, a power of two with `(x.bit_length() - 1) % 2 == 0`; an arithmetic alternative is that powers of four are exactly the powers of two with $x\bmod 3=1$ (since $4^k\equiv1$ and $2\cdot4^k\equiv2\pmod 3$). The **index** of the lowest set bit is `(x & -x).bit_length() - 1`, and the index of the highest is `x.bit_length() - 1`. The **next power of two** at least $x$ (for $x\ge1$) is `1 << (x - 1).bit_length()`: if $x$ is already a power of two, $x-1$ has bit length $\log_2 x$; otherwise $x-1$ has the same bit length as $x$, and shifting gives the next power. **`x | (x - 1)`** sets all bits below the lowest set bit; **`x & (x + 1)`** clears the trailing ones; **`(x ^ (x + 1))`** is a block of ones ending at the lowest zero bit. These variants are derived in the same way from the borrow and carry patterns and are useful for exercises rather than memorization.
+Consequences follow immediately. A positive $x$ is a **power of two** if and only if it has exactly one set bit, which means clearing the lowest set bit leaves zero: `x > 0 and x & (x - 1) == 0`. The condition $x>0$ is necessary because $`0\mathbin{\&}(-1)=0`$. A number is a **power of four** if it is a power of two whose single bit is at an even position: `x > 0 and x & (x - 1) == 0 and x & 0x55555555 != 0` for 32-bit inputs, or, without a width-dependent mask, a power of two with `(x.bit_length() - 1) % 2 == 0`; an arithmetic alternative is that powers of four are exactly the powers of two with $x\bmod 3=1$ (since $4^k\equiv1$ and $2\cdot4^k\equiv2\pmod 3$). The **index** of the lowest set bit is `(x & -x).bit_length() - 1`, and the index of the highest is `x.bit_length() - 1`. The **next power of two** at least $x$ (for $x\ge1$) is `1 << (x - 1).bit_length()`: if $x$ is already a power of two, $x-1$ has bit length $\log_2 x$; otherwise $x-1$ has the same bit length as $x$, and shifting gives the next power. **`x | (x - 1)`** sets all bits below the lowest set bit; **`x & (x + 1)`** clears the trailing ones; **`(x ^ (x + 1))`** is a block of ones ending at the lowest zero bit. These variants are derived in the same way from the borrow and carry patterns and are useful for exercises rather than memorization.
 
-**Alternating bits.** A number has alternating bits (`10101` or `1010`) if and only if $y=x\oplus(x\gg1)$ has all its low bits set, that is, $y\mathbin{\&}(y+1)=0$. Shifting by one aligns each bit with its neighbour; XOR is 1 exactly where neighbours differ; alternating means they always differ, up to the top bit.
+**Alternating bits.** A number has alternating bits (`10101` or `1010`) if and only if $y=x\oplus(x\gg1)$ has all its low bits set, that is, $`y\mathbin{\&}(y+1)=0`$. Shifting by one aligns each bit with its neighbour; XOR is 1 exactly where neighbours differ; alternating means they always differ, up to the top bit.
 
 ### Practice with a fixed-width negative number
 
@@ -81,7 +81,7 @@ count = (x * 0x01010101 & 0xFFFFFFFF) >> 24      # sum of the four bytes
 
 The first line uses the fact that a two-bit number $2a+b$ has $a+b$ ones and $(2a+b)-a=a+b$. The multiplication by `0x01010101` adds the four byte counts into the top byte. This is $O(\log b)$ operations with no branches, and it is how popcount was done before processors had a dedicated instruction (`POPCNT` on x86 since 2008). In Python, `bin(x).count("1")` is fast because it runs in C, and Python 3.10 added `int.bit_count()`.
 
-**Counting bits for all numbers from 0 to $n$.** A dynamic program gives all counts in $O(n)$ time. Two recurrences work. Shifting right drops bit 0: $\text{pc}(i)=\text{pc}(i\gg1)+(i\mathbin{\&}1)$. Clearing the lowest set bit removes exactly one: $\text{pc}(i)=\text{pc}(i\mathbin{\&}(i-1))+1$. Both refer to a smaller index, so filling the table in increasing order is valid. A third view groups numbers by their highest bit: the numbers in $[2^k,2^{k+1})$ have counts equal to one plus the counts of $[0,2^k)$, which is how the table doubles.
+**Counting bits for all numbers from 0 to $n$.** A dynamic program gives all counts in $O(n)$ time. Two recurrences work. Shifting right drops bit 0: $`\text{pc}(i)=\text{pc}(i\gg1)+(i\mathbin{\&}1)`$. Clearing the lowest set bit removes exactly one: $`\text{pc}(i)=\text{pc}(i\mathbin{\&}(i-1))+1`$. Both refer to a smaller index, so filling the table in increasing order is valid. A third view groups numbers by their highest bit: the numbers in $[2^k,2^{k+1})$ have counts equal to one plus the counts of $[0,2^k)$, which is how the table doubles.
 
 **Hamming distance** between $a$ and $b$ is the popcount of $a\oplus b$: XOR marks the positions where they differ. **Total Hamming distance** over all pairs in an array of $n$ numbers is computed by **contribution**: for each bit position, if $c$ numbers have that bit set, that position contributes $c(n-c)$ differing pairs. Summing over the 32 positions gives $O(32n)$ instead of $O(n^2)$. The contribution technique (count, for each bit, how many pairs or subarrays it affects) recurs below.
 
@@ -93,7 +93,7 @@ XOR on $w$-bit numbers is addition in the vector space $\mathbb F_2^w$ (bit vect
 
 **Missing number.** An array contains $n$ distinct numbers from $0..n$; one is missing. XOR all indices $0..n$ and all elements: every present number appears twice and cancels, leaving the missing one. The arithmetic alternative $n(n+1)/2-\sum a_i$ is equally good in Python; in fixed-width languages it can overflow, though the wrap-around error cancels if the arithmetic is modular, which is a good point to make. **Find the difference** (string $t$ is $s$ with one letter added and shuffled) is the same: XOR the character codes of both strings.
 
-**Single number III.** Every element appears twice except two, $a$ and $b$; find both in $O(n)$ time and $O(1)$ space. XOR everything to get $s=a\oplus b\ne0$. Any set bit of $s$ is a position where $a$ and $b$ differ; take the lowbit $d=s\mathbin{\&}(-s)$. Partition all elements by whether they have bit $d$ set. Each pair of duplicates falls on the same side (equal numbers have equal bits), and $a$ and $b$ fall on different sides. XOR within one side gives one of them, say $a$; then $b=s\oplus a$.
+**Single number III.** Every element appears twice except two, $a$ and $b$; find both in $O(n)$ time and $O(1)$ space. XOR everything to get $s=a\oplus b\ne0$. Any set bit of $s$ is a position where $a$ and $b$ differ; take the lowbit $`d=s\mathbin{\&}(-s)`$. Partition all elements by whether they have bit $d$ set. Each pair of duplicates falls on the same side (equal numbers have equal bits), and $a$ and $b$ fall on different sides. XOR within one side gives one of them, say $a$; then $b=s\oplus a$.
 
 **Single number II.** Every element appears three times except one, which appears once. XOR does not cancel triples, so count bits instead: for each position $i$, the number of elements with bit $i$ set is $3k$ plus the bit of the single element; so the single element's bit $i$ is that count modulo 3. With 32 positions this is $O(32n)$ time, $O(1)$ space. For negative numbers in Python, count the 32-bit patterns (`x & 0xFFFFFFFF`) and convert the result to signed at the end. The method generalizes to "every element appears $k$ times except one that appears $r$ times with $r\not\equiv0\pmod k$": the counts modulo $k$ are either $0$ or $r$ in each position.
 
@@ -109,13 +109,13 @@ twos = (twos ^ x) & ~ones
 
 **XOR swap.** `a ^= b; b ^= a; a ^= b` swaps two integers without a temporary. *Proof.* After the first line $a=a_0\oplus b_0$; after the second, $b=b_0\oplus a_0\oplus b_0=a_0$; after the third, $a=a_0\oplus b_0\oplus a_0=b_0$. It fails when both names refer to the same storage location (swapping `arr[i]` with `arr[j]` when $i=j$ zeros the element), it is slower than a register swap on modern processors, and in Python `a, b = b, a` is the idiom. It is worth knowing only as an illustration of XOR's self-inverse property.
 
-**Prefix XOR.** As with sums, $P_i=a_0\oplus\dots\oplus a_{i-1}$ gives the XOR of any subarray as $P_r\oplus P_l$. Counting subarrays with XOR equal to $k$ uses a hash map of prefix values, exactly like subarray sums equal to $k$ (Chapter 111): for each $r$, add the number of earlier prefixes equal to $P_r\oplus k$. **Count triplets** $i<j\le k$ with $a_i\oplus\dots\oplus a_{j-1}=a_j\oplus\dots\oplus a_k$ reduces to pairs $i<k+1$ with $P_i=P_{k+1}$, each contributing $k-i$ choices of $j$.
+**Prefix XOR.** As with sums, $P_i=a_0\oplus\dots\oplus a_{i-1}$ gives the XOR of any subarray as $P_r\oplus P_l$. Counting subarrays with XOR equal to $k$ uses a hash map of prefix values, exactly like subarray sums equal to $k$ (Chapter 111): for each $r$, add the number of earlier prefixes equal to $P_r\oplus k$. **Count triplets** $i< j\le k$ with $a_i\oplus\dots\oplus a_{j-1}=a_j\oplus\dots\oplus a_k$ reduces to pairs $i< k+1$ with $P_i=P_{k+1}$, each contributing $k-i$ choices of $j$.
 
 ## Reversal, addition and representation puzzles
 
 **Reverse bits** of a 32-bit unsigned integer. Loop 32 times: shift the result left by one, add bit 0 of $x$, shift $x$ right. The result must be shifted *before* adding each new bit, so that the first bit read from $x$ (its least significant) ends up in position 31 after the remaining 31 shifts; shifting after adding would leave the result one position too high. A divide-and-conquer version swaps adjacent halves at every scale: swap the two 16-bit halves, then the bytes within each half (`(x & 0xFF00FF00) >> 8 | (x & 0x00FF00FF) << 8`), then nibbles, pairs, and single bits, five steps in all. When the function is called many times, a 256-entry lookup table of reversed bytes reverses four bytes and reassembles them.
 
-**Sum of two integers without `+`.** Binary addition at each position produces a sum bit $a\oplus b$ (without carry) and a carry $a\mathbin{\&}b$ into the next position. So $a+b=(a\oplus b)+((a\mathbin{\&}b)\ll1)$, and repeating with the new pair until the carry is 0 computes the sum. *Termination.* For non-negative numbers, each iteration moves the lowest set bit of the carry at least one position up (the new carry is the old carry AND something, shifted left), so after at most $w$ iterations in fixed width the carry is shifted out. In Python, with negative numbers, the carry can grow forever (the infinite ones of a negative number never shift out), so the loop must run on 32-bit masked values and convert the final result to signed:
+**Sum of two integers without `+`.** Binary addition at each position produces a sum bit $a\oplus b$ (without carry) and a carry $`a\mathbin{\&}b`$ into the next position. So $`a+b=(a\oplus b)+((a\mathbin{\&}b)\ll1)`$, and repeating with the new pair until the carry is 0 computes the sum. *Termination.* For non-negative numbers, each iteration moves the lowest set bit of the carry at least one position up (the new carry is the old carry AND something, shifted left), so after at most $w$ iterations in fixed width the carry is shifted out. In Python, with negative numbers, the carry can grow forever (the infinite ones of a negative number never shift out), so the loop must run on 32-bit masked values and convert the final result to signed:
 
 ```python
 # fragment
@@ -135,7 +135,7 @@ This is a frequent source of failure in Python interviews, and explaining why th
 
 ## Gray codes
 
-A **Gray code** orders all $2^n$ bit strings of length $n$ so that consecutive strings differ in exactly one bit. The standard **reflected** Gray code is $g(i)=i\oplus(i\gg1)$. *Proof.* Going from $i$ to $i+1$ flips the trailing ones of $i$ and the zero above them: a block of bits $0\,1^t$ becomes $1\,0^t$, so $i\oplus(i+1)=1^{t+1}$ (in the low $t+1$ positions). Then $g(i)\oplus g(i+1)=(i\oplus(i+1))\oplus((i\oplus(i+1))\gg1)=1^{t+1}\oplus1^t$, which has exactly one set bit, at position $t$. The sequence is a permutation because $g$ is invertible: $i$ is the prefix XOR of $g$'s bits from the top, $i=g\oplus(g\gg1)\oplus(g\gg2)\oplus\cdots$.
+A **Gray code** orders all $2^n$ bit strings of length $n$ so that consecutive strings differ in exactly one bit. The standard **reflected** Gray code is $g(i)=i\oplus(i\gg1)$. *Proof.* Going from $i$ to $i+1$ flips the trailing ones of $i$ and the zero above them: a block of bits $0\thinspace1^t$ becomes $1\thinspace0^t$, so $i\oplus(i+1)=1^{t+1}$ (in the low $t+1$ positions). Then $g(i)\oplus g(i+1)=(i\oplus(i+1))\oplus((i\oplus(i+1))\gg1)=1^{t+1}\oplus1^t$, which has exactly one set bit, at position $t$. The sequence is a permutation because $g$ is invertible: $i$ is the prefix XOR of $g$'s bits from the top, $i=g\oplus(g\gg1)\oplus(g\gg2)\oplus\cdots$.
 
 The name "reflected" comes from the recursive construction: the code for $n$ bits is the code for $n-1$ bits with a 0 prepended, followed by the same code *reversed* with a 1 prepended. The junction differs only in the new top bit, and the end of the list differs from the start only in the top bit too, so the reflected code is cyclic. Gray codes are used where intermediate states of a changing counter are read asynchronously (rotary encoders, clock-domain crossing of counters), because a single-bit change cannot produce a wildly wrong transitional value; in algorithms they order an enumeration of subsets so that each step adds or removes one element, which turns an $O(n)$ recomputation per subset into an $O(1)$ update.
 
@@ -159,7 +159,7 @@ while True:
     sub = (sub - 1) & m
 ```
 
-*Why it works.* The submasks of $m$ correspond to the integers $0..2^{|m|}-1$ written in the bit positions of $m$ (compressing $m$'s positions to consecutive ones). Decrementing $s$ in that compressed representation flips the lowest set bit of $s$ to 0 and all lower positions of $m$ to 1. Computing $s-1$ in the full representation does the same at the lowest set bit but also turns on bits *outside* $m$ below it; AND-ing with $m$ removes exactly those. So `(sub - 1) & m` is the next smaller submask, and the loop visits all $2^{|m|}$ of them in decreasing order, ending at 0 (which needs the explicit check because $(0-1)\mathbin{\&}m=m$ would restart the cycle).
+*Why it works.* The submasks of $m$ correspond to the integers $0..2^{|m|}-1$ written in the bit positions of $m$ (compressing $m$'s positions to consecutive ones). Decrementing $s$ in that compressed representation flips the lowest set bit of $s$ to 0 and all lower positions of $m$ to 1. Computing $s-1$ in the full representation does the same at the lowest set bit but also turns on bits *outside* $m$ below it; AND-ing with $m$ removes exactly those. So `(sub - 1) & m` is the next smaller submask, and the loop visits all $2^{|m|}$ of them in decreasing order, ending at 0 (which needs the explicit check because $`(0-1)\mathbin{\&}m=m`$ would restart the cycle).
 
 **Total cost over all masks is $3^n$.** Summing $2^{|m|}$ over all masks $m$ counts pairs (submask, mask); each element independently is in neither, in the mask only, or in both, giving three choices per element: $\sum_m2^{|m|}=3^n$. So a DP that, for every mask, iterates over its submasks costs $O(3^n)$: about $3.5\times10^9$ for $n=20$, too slow in Python, while $n\le 13$ or 14 is comfortable. When the transition is a sum over submasks, the sum-over-subsets transform of Chapter 120 reduces the cost to $O(n2^n)$.
 
@@ -215,7 +215,7 @@ A mask often summarizes the relevant part of an object so that pairwise comparis
 
 ## Bitsets as word-level parallelism
 
-A Python integer can serve as an array of bits on which shifts and logical operations act on 64 bits per machine instruction (more precisely, on the 30-bit digits CPython uses internally, still in C). **Subset sum** with target $T$: start with `bits = 1` (sum 0 reachable) and, for each element $x$, set `bits |= bits << x`; then sum $t$ is reachable if bit $t$ is set. Each update costs $O(T/w)$ word operations instead of $O(T)$ Python operations, so $n=200$ elements with $T=10^5$ takes milliseconds. Masking with `(1 << (T + 1)) - 1` after each step bounds the integer's size. The same idea speeds up reachability (rows of an adjacency matrix as bitsets, transitive closure in $O(n^3/w)$), and counting triangles (popcount of the AND of two neighbour bitsets). In C++ the `std::bitset` class makes the same technique explicit; mentioning the $1/w$ speed-up and its limits (the complexity class does not change) is a mark of fluency.
+A Python integer can serve as an array of bits on which shifts and logical operations act on 64 bits per machine instruction (more precisely, on the 30-bit digits CPython uses internally, still in C). **Subset sum** with target $T$: start with `bits = 1` (sum 0 reachable) and, for each element $x$, set `bits |= bits << x`; then sum $t$ is reachable if bit $t$ is set. Each update costs $O(T/w)$ word operations instead of $O(T)$ Python operations, so $n=200$ elements with $T=10^5$ takes milliseconds. Masking with `(1 << (T + 1)) - 1` after each step bounds the integer's size. The same idea speeds up reachability (rows of an adjacency matrix as bitsets, transitive closure in $`O(n^3/w)`$), and counting triangles (popcount of the AND of two neighbour bitsets). In C++ the `std::bitset` class makes the same technique explicit; mentioning the $1/w$ speed-up and its limits (the complexity class does not change) is a mark of fluency.
 
 ## Linear algebra over two elements: XOR bases
 
@@ -233,15 +233,15 @@ The **XOR convolution** of two functions on $n$-bit masks is $h(z)=\sum_{x\oplus
 
 The functions $\chi_s(x)=(-1)^{\mathrm{pc}(x\wedge s)}$ are the **characters** of the group of $n$-bit masks under XOR: $\chi_s(x\oplus y)=\chi_s(x)\chi_s(y)$, because the parity of the bits of $x\oplus y$ selected by $s$ is the sum modulo 2 of the parities for $x$ and $y$. Then
 
-$$
+```math
 \hat h(s)=\sum_z\chi_s(z)\sum_{x\oplus y=z}f(x)g(y)=\sum_{x,y}f(x)g(y)\chi_s(x)\chi_s(y)=\hat f(s)\thinspace\hat g(s),
-$$
+```
 
 the **convolution theorem**: XOR convolution becomes pointwise multiplication. The characters are orthogonal, $\sum_s\chi_s(x)\chi_s(y)=2^n[x=y]$ (for $x\ne y$, half of the masks $s$ give $+1$ and half $-1$, split by any bit where $x$ and $y$ differ), so applying the transform twice multiplies by $2^n$, and the inverse is the transform divided by $2^n$. The transform factorises over bits: processing one bit at a time with the butterfly $(a,b)\mapsto(a+b,a-b)$ computes it in $O(n2^n)$ operations, as the fast Fourier transform does for cyclic convolution, of which this is the analogue on $(\mathbb Z/2)^n$. AND and OR convolutions are diagonalised in the same way by the superset and subset zeta transforms of Chapter 120.
 
 ### Subset convolution
 
-The **subset convolution** $h(S)=\sum_{T\subseteq S}f(T)g(S\setminus T)$ combines a set's disjoint splits; it appears in DPs over partitions (covering a set by disjoint pieces, Steiner trees on few terminals). Enumerating submasks costs $3^n$, by the identity proved earlier in this chapter. The zeta transform alone computes $\sum_{T\cup U=S}f(T)g(U)$, which allows overlapping $T$ and $U$. **Ranked** transforms fix this (Björklund, Husfeldt, Kaski and Koivisto, 2007): split $f$ by the size of its argument, $f_i(S)=f(S)[\vert S\vert=i]$, likewise $g$; zeta-transform each rank; for each total rank $k$ multiply pointwise $\sum_i\hat f_i\hat g_{k-i}$; Möbius-transform back; and read $h(S)$ from rank $\vert S\vert$. *Why it is exact:* the rank-$k$ result at $S$ counts pairs $T,U$ with $T\cup U=S$ and $\vert T\vert+\vert U\vert=k$; at $k=\vert S\vert$, $\vert T\cup U\vert=\vert T\vert+\vert U\vert$ forces $T\cap U=\emptyset$. The cost is $O(n^22^n)$ instead of $3^n$, which for $n=20$ is $4\times10^8$ against $3.5\times10^9$.
+The **subset convolution** $h(S)=\sum_{T\subseteq S}f(T)g(S\setminus T)$ combines a set's disjoint splits; it appears in DPs over partitions (covering a set by disjoint pieces, Steiner trees on few terminals). Enumerating submasks costs $3^n$, by the identity proved earlier in this chapter. The zeta transform alone computes $\sum_{T\cup U=S}f(T)g(U)$, which allows overlapping $T$ and $U$. **Ranked** transforms fix this (Björklund, Husfeldt, Kaski and Koivisto, 2007): split $f$ by the size of its argument, $f_i(S)=f(S)[\vert S\vert=i]$, likewise $g$; zeta-transform each rank; for each total rank $k$ multiply pointwise $\sum_i\hat f_i\hat g_{k-i}$; Möbius-transform back; and read $h(S)$ from rank $\vert S\vert$. *Why it is exact:* the rank-$`k`$ result at $S$ counts pairs $T,U$ with $T\cup U=S$ and $\vert T\vert+\vert U\vert=k$; at $k=\vert S\vert$, $\vert T\cup U\vert=\vert T\vert+\vert U\vert$ forces $T\cap U=\emptyset$. The cost is $O(n^22^n)$ instead of $3^n$, which for $n=20$ is $4\times10^8$ against $3.5\times10^9$.
 
 ```python
 import random, time
@@ -778,7 +778,7 @@ All checks pass in the recorded run. Two results are worth noting because they a
 
 **"Why does `x & (x - 1)` remove the lowest set bit?"** Subtracting one borrows through the trailing zeros, turning the lowest 1 into 0 and the zeros below into ones while leaving the higher bits unchanged; the AND keeps the unchanged higher bits and clears everything from that position down.
 
-**"How do you count set bits, and which method do you prefer?"** A built-in (`bin(x).count('1')` or `int.bit_count()` in Python 3.10+, `__builtin_popcount` in C), Kernighan's loop for an explanation in $O(\text{popcount})$, or the divide-and-conquer method without branches. For all numbers up to $n$, the DP $\text{pc}(i)=\text{pc}(i\gg1)+(i\mathbin{\&}1)$.
+**"How do you count set bits, and which method do you prefer?"** A built-in (`bin(x).count('1')` or `int.bit_count()` in Python 3.10+, `__builtin_popcount` in C), Kernighan's loop for an explanation in $O(\text{popcount})$, or the divide-and-conquer method without branches. For all numbers up to $n$, the DP $`\text{pc}(i)=\text{pc}(i\gg1)+(i\mathbin{\&}1)`$.
 
 **"Why does XOR find the single number?"** XOR is associative and commutative with $x\oplus x=0$ and $x\oplus0=x$, so the XOR of the array is the XOR of the values that appear an odd number of times; with every other value appearing twice, that is the single one.
 
@@ -812,7 +812,7 @@ for v in [9, 8, 5]:
 assert B.max_xor() == 13 and B.rank() == 3
 ```
 
-**Q4. "Given $n\le 10^5$ numbers below $2^{20}$, count pairs $(i<j)$ with $a_i\mathbin{\&}a_j=0$."** For each number $x$, the valid partners are numbers whose masks are submasks of the complement $\bar x$ (within 20 bits). Compute $f[m]$ = number of elements equal to $m$, then the sum-over-subsets transform $F[m]=\sum_{s\subseteq m}f[s]$ in $O(20\cdot2^{20})$ (Chapter 120); the number of ordered pairs is $\sum_xF[\bar x]$, from which we subtract the pairs of an element with itself (only $x=0$ satisfies $x\mathbin{\&}x=0$) and halve. Enumerating submasks per element would cost up to $2^{20}$ each. This combines the representation (masks), the counting argument (complements), and the transform, and an interviewer can follow up by asking for the pairs with AND equal to a given value.
+**Q4. "Given $n\le 10^5$ numbers below $2^{20}$, count pairs $(i< j)$ with $`a_i\mathbin{\&}a_j=0`$."** For each number $x$, the valid partners are numbers whose masks are submasks of the complement $\bar x$ (within 20 bits). Compute $f[m]$ = number of elements equal to $m$, then the sum-over-subsets transform $F[m]=\sum_{s\subseteq m}f[s]$ in $O(20\cdot2^{20})$ (Chapter 120); the number of ordered pairs is $\sum_xF[\bar x]$, from which we subtract the pairs of an element with itself (only $x=0$ satisfies $`x\mathbin{\&}x=0`$) and halve. Enumerating submasks per element would cost up to $2^{20}$ each. This combines the representation (masks), the counting argument (complements), and the transform, and an interviewer can follow up by asking for the pairs with AND equal to a given value.
 
 ```python
 def count_and_zero_pairs(a, bits):
@@ -855,9 +855,9 @@ for _ in range(3000):
 
 *Solution.* $-1$ is `0xFFFFFFFF`; $-2$ is `0xFFFFFFFE` (flip `0x00000002` to `0xFFFFFFFD` and add 1); $-2^{31}$ is `0x80000000`. Negating `0x80000000` flips it to `0x7FFFFFFF` and adds 1, giving `0x80000000` again: the positive value $2^{31}$ is outside the range, so the result wraps to the same pattern.
 
-**Exercise 123.2.** Prove that for $x\ne0$, $x\mathbin{\&}(-x)$ is a power of two that divides $x$, and that $x/(x\mathbin{\&}-x)$ is odd.
+**Exercise 123.2.** Prove that for $x\ne0$, $`x\mathbin{\&}(-x)`$ is a power of two that divides $x$, and that $`x/(x\mathbin{\&}-x)`$ is odd.
 
-*Solution.* By the borrow argument, $x\mathbin{\&}(-x)=2^t$ where $t$ is the number of trailing zeros of $x$. Then $x=2^t\cdot q$ where $q$ is $x$ shifted right by $t$, whose bit 0 is the lowest set bit of $x$, so $q$ is odd. The laboratory checks both facts on random integers of both signs.
+*Solution.* By the borrow argument, $`x\mathbin{\&}(-x)=2^t`$ where $t$ is the number of trailing zeros of $x$. Then $x=2^t\cdot q$ where $q$ is $x$ shifted right by $t$, whose bit 0 is the lowest set bit of $x$, so $q$ is odd. The laboratory checks both facts on random integers of both signs.
 
 **Exercise 123.3.** Give an $O(1)$ expression that turns off the rightmost run of consecutive ones of a positive integer (for example, `10111000` becomes `10000000`).
 
@@ -896,7 +896,7 @@ assert all(ones_upto(n) == sum(popcount(i) for i in range(n + 1)) for n in range
 
 **Exercise 123.7.** Generate the sequence of subsets of $\lbrace 0,\dots,n-1\rbrace$ in Gray-code order and report, for each step, which element is added or removed. Why is this useful for computing, for every subset, a sum of pairwise interactions?
 
-*Solution.* At step $i\ge1$ the changed element is the index of the lowest set bit of $i$ (from the proof: the flipped position is the number of trailing ones of $i-1$, which equals the number of trailing zeros of $i$). Whether it is added or removed is read from the new code. With pairwise interactions $w_{jk}$, adding element $j$ changes the total by $\sum_{k\in S}w_{jk}$, which costs $O(n)$ per step (or $O(1)$ with maintained per-element sums updated in $O(n)$), instead of $O(n^2)$ to recompute; over all $2^n$ subsets that is $O(n2^n)$.
+*Solution.* At step $i\ge1$ the changed element is the index of the lowest set bit of $i$ (from the proof: the flipped position is the number of trailing ones of $i-1$, which equals the number of trailing zeros of $i$). Whether it is added or removed is read from the new code. With pairwise interactions $w_{jk}$, adding element $j$ changes the total by $\sum_{k\in S}w_{jk}$, which costs $O(n)$ per step (or $O(1)$ with maintained per-element sums updated in $`O(n)`$), instead of $O(n^2)$ to recompute; over all $2^n$ subsets that is $O(n2^n)$.
 
 ```python
 n = 6
@@ -906,7 +906,7 @@ for i in range(1, 1 << n):
     assert codes[i] ^ codes[i - 1] == 1 << j
 ```
 
-**Exercise 123.8.** Using the contribution technique, compute the sum over all pairs $i<j$ of $a_i\oplus a_j$ in $O(32n)$.
+**Exercise 123.8.** Using the contribution technique, compute the sum over all pairs $i< j$ of $a_i\oplus a_j$ in $O(32n)$.
 
 *Solution.* For bit $b$ with $c$ elements having it set, exactly $c(n-c)$ pairs have bit $b$ set in their XOR, contributing $c(n-c)2^b$. Sum over $b$.
 
@@ -919,9 +919,9 @@ for _ in range(200):
     assert pair_xor_sum(a) == sum(x ^ y for x, y in itertools.combinations(a, 2))
 ```
 
-**Exercise 123.9.** Show that the XOR of all pairwise ANDs $a_i\mathbin{\&}b_j$ (over all $i,j$ of two arrays) equals $(\bigoplus_ia_i)\mathbin{\&}(\bigoplus_jb_j)$.
+**Exercise 123.9.** Show that the XOR of all pairwise ANDs $`a_i\mathbin{\&}b_j`$ (over all $i,j$ of two arrays) equals $`(\bigoplus_ia_i)\mathbin{\&}(\bigoplus_jb_j)`$.
 
-*Solution.* Work bit by bit. At a fixed position, $a_i\mathbin{\&}b_j$ is the product of the bits, and XOR is addition modulo 2, so the XOR over all pairs is $\sum_i\sum_ja_ib_j=(\sum_ia_i)(\sum_jb_j)\pmod 2$ (distributivity in $\mathbb F_2$), which is the AND of the two XORs at that position.
+*Solution.* Work bit by bit. At a fixed position, $`a_i\mathbin{\&}b_j`$ is the product of the bits, and XOR is addition modulo 2, so the XOR over all pairs is $\sum_i\sum_ja_ib_j=(\sum_ia_i)(\sum_jb_j)\pmod 2$ (distributivity in $\mathbb F_2$), which is the AND of the two XORs at that position.
 
 ```python
 for _ in range(300):
@@ -940,11 +940,11 @@ for _ in range(300):
 
 **Exercise 123.11.** Prove that for a mask $m$ with $k$ set bits, the loop `sub = (sub - 1) & m` starting at $m$ produces each of the $2^k$ submasks exactly once before reaching 0.
 
-*Solution.* Define the compression map that reads the bits of a submask at $m$'s positions as a $k$-bit number; it is a bijection between submasks and $0..2^k-1$ and preserves order. The step `(sub - 1) & m` corresponds to subtracting 1 in the compressed number: the lowest set bit of `sub` (necessarily at a position of $m$) becomes 0, the positions of $m$ below it become 1 (they were 0 in `sub`, borrowed to 1 by the subtraction, and kept by the AND), the non-$m$ positions below it become 0 after the AND, and higher positions are unchanged. So the loop visits compressed values $2^k-1,2^k-2,\dots,0$, each once.
+*Solution.* Define the compression map that reads the bits of a submask at $m$'s positions as a $k$-bit number; it is a bijection between submasks and $0..2^k-1$ and preserves order. The step `(sub - 1) & m` corresponds to subtracting 1 in the compressed number: the lowest set bit of `sub` (necessarily at a position of $m$) becomes 0, the positions of $m$ below it become 1 (they were 0 in `sub`, borrowed to 1 by the subtraction, and kept by the AND), the non-$`m`$ positions below it become 0 after the AND, and higher positions are unchanged. So the loop visits compressed values $2^k-1,2^k-2,\dots,0$, each once.
 
 **Exercise 123.12.** Design a function that returns the next larger integer with the same number of set bits as $x$ and explain each step on $x=$ `0b0110_1100`.
 
-*Solution.* Gosper's hack: $c=x\mathbin{\&}-x=$ `0b100`; $r=x+c=$ `0b0111_0000` (the run `11` at bits 2–3 carried into bit 4); $r\oplus x=$ `0b0001_1100` (the run and the new bit); shifting right by 2 gives `0b111` and dividing by $c=4$ gives `0b1`; OR with $r$ gives `0b0111_0001`, which has four set bits and is the next such number.
+*Solution.* Gosper's hack: $`c=x\mathbin{\&}-x=`$ `0b100`; $r=x+c=$ `0b0111_0000` (the run `11` at bits 2–3 carried into bit 4); $r\oplus x=$ `0b0001_1100` (the run and the new bit); shifting right by 2 gives `0b111` and dividing by $c=4$ gives `0b1`; OR with $r$ gives `0b0111_0001`, which has four set bits and is the next such number.
 
 ```python
 x = 0b01101100
@@ -956,7 +956,7 @@ assert nxt == 0b01110001 == min(y for y in range(x + 1, 512) if popcount(y) == p
 
 ### Bit masks and powers of two
 
-**Fundamentals.** For the nonnegative integer $x=6$, clear its lowest set bit using $x\mathbin{\&}(x-1)$. What is the result?
+**Fundamentals.** For the nonnegative integer $x=6$, clear its lowest set bit using $`x\mathbin{\&}(x-1)`$. What is the result?
 
 **Follow-up.** Explain the binary identity and use it to test for a power of two among nonnegative integers.
 

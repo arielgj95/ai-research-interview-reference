@@ -14,9 +14,9 @@ Strings in Python are immutable arrays of characters (Chapter 106). Problems tha
 
 The **complement pattern** is the single most frequent idea in array problems: when the brute force, for each element, searches the rest of the array for a partner that satisfies a condition, store the elements seen so far in a hash map or set keyed by what a future partner will look for. The search becomes an $O(1)$ expected lookup and the algorithm becomes linear.
 
-**Two Sum.** Given `nums` and `target`, return indices $i<j$ with `nums[i] + nums[j] == target`. For each $j$, the partner must equal `target - nums[j]`; a dictionary from value to index over the elements before $j$ finds it. The invariant "the dictionary contains exactly the elements at indices less than $j$" requires checking before inserting (Chapter 105 traced this). $O(n)$ expected time, $O(n)$ space. If the array is sorted, two pointers give $O(1)$ space (below).
+**Two Sum.** Given `nums` and `target`, return indices $i< j$ with `nums[i] + nums[j] == target`. For each $j$, the partner must equal `target - nums[j]`; a dictionary from value to index over the elements before $j$ finds it. The invariant "the dictionary contains exactly the elements at indices less than $j$" requires checking before inserting (Chapter 105 traced this). $O(n)$ expected time, $O(n)$ space. If the array is sorted, two pointers give $O(1)$ space (below).
 
-**Contains duplicate** uses a set: return true as soon as an element is already in it. **Frequency maps** (`Counter`) answer counting questions: whether two strings are anagrams (equal counters, $O(n)$), the first unique character (count, then scan for count 1), whether a ransom note can be built from a magazine (counter subtraction).
+**Contains duplicate** uses a set: return true as soon as an element is already in it. **Frequency maps** (`Counter`) answer counting questions: whether two strings are anagrams (equal counters, $`O(n)`$), the first unique character (count, then scan for count 1), whether a ransom note can be built from a magazine (counter subtraction).
 
 **Group anagrams.** Words are anagrams if their sorted letters are equal, so group by the key `tuple(sorted(word))` ($O(L\log L)$ per word) or, for lowercase letters, by the tuple of 26 counts ($O(L)$ per word). The key choice is the problem: a key must be equal for exactly the words that belong together, and hashable.
 
@@ -90,9 +90,9 @@ Without the `max`, the last step would set `left = 1`, giving the window `"bba"`
 
 **Counting windows: "exactly $k$" as a difference of "at most".** The number of subarrays with exactly $k$ distinct values is not monotone in the window, but "at most $k$ distinct" is: for each `right`, all windows ending at `right` and starting at or after the smallest valid `left` qualify, which is `right - left + 1` windows. Hence
 
-$$
+```math
 N_{\text{exactly }k}=N_{\text{at most }k}-N_{\text{at most }k-1},
-$$
+```
 
 where $N$ denotes the number of subarrays with the stated number of distinct values. The same identity counts subarrays with exactly $k$ odd numbers, or binary subarrays with sum exactly $k$ (Exercise 105.3 used it for sums of non-negative integers).
 
@@ -122,19 +122,19 @@ After each update, the current window is the longest distinct suffix of the pref
 
 ## Prefix sums
 
-Define $P_0=0$ and $P_{i+1}=P_i+a_i$, so $P_j=\sum_{t<j}a_t$ is the sum of the first $j$ elements. Then the sum of the subarray $a_l,\dots,a_r$ is
+Define $P_0=0$ and $P_{i+1}=P_i+a_i$, so $P_j=\sum_{t< j}a_t$ is the sum of the first $j$ elements. Then the sum of the subarray $a_l,\dots,a_r$ is
 
-$$
+```math
 \sum_{t=l}^{r}a_t=P_{r+1}-P_l,
-$$
+```
 
-for every $0\le l\le r<n$, including $l=0$, which is why the extra leading zero is used: it makes the formula uniform with no special case for subarrays starting at the beginning. After $O(n)$ preprocessing, any range sum is $O(1)$. Python's `itertools.accumulate(a, initial=0)` builds the array.
+for every $0\le l\le r< n$, including $l=0$, which is why the extra leading zero is used: it makes the formula uniform with no special case for subarrays starting at the beginning. After $O(n)$ preprocessing, any range sum is $O(1)$. Python's `itertools.accumulate(a, initial=0)` builds the array.
 
 **Prefix sums plus hashing.** Questions about subarrays with a given sum become questions about pairs of prefix sums: a subarray from $l$ to $r$ has sum $k$ if and only if $P_{r+1}-P_l=k$, so counting such subarrays means counting, for each $j$, earlier prefix sums equal to $P_j-k$ (the worked interview of Chapter 105). Variants:
 
-*Longest subarray with sum $k$*: store the earliest index of each prefix sum; for each $j$, if $P_j-k$ was seen at index $i$, the subarray from $i$ to $j-1$ has sum $k$ and length $j-i$.
+*Longest subarray with sum* $`k`$: store the earliest index of each prefix sum; for each $j$, if $P_j-k$ was seen at index $i$, the subarray from $i$ to $j-1$ has sum $k$ and length $j-i$.
 
-*Subarray sum divisible by $k$* or *continuous subarray sum* (a subarray of length at least two whose sum is a multiple of $k$): two prefix sums with equal residues modulo $k$ bound a subarray whose sum is divisible by $k$; count residues, or store the earliest index of each residue and check the length. In Python, `%` returns non-negative residues for positive $k$ even for negative sums, which avoids a common bug in other languages.
+*Subarray sum divisible by* $`k`$ or *continuous subarray sum* (a subarray of length at least two whose sum is a multiple of $k$): two prefix sums with equal residues modulo $k$ bound a subarray whose sum is divisible by $k$; count residues, or store the earliest index of each residue and check the length. In Python, `%` returns non-negative residues for positive $k$ even for negative sums, which avoids a common bug in other languages.
 
 *Contiguous array* (longest subarray with equal numbers of 0s and 1s): map 0 to $-1$ and look for the longest subarray with sum 0.
 
@@ -142,9 +142,9 @@ for every $0\le l\le r<n$, including $l=0$, which is why the extra leading zero 
 
 **Two-dimensional prefix sums.** For a matrix, $S_{i,j}$ is the sum of the submatrix with rows below $i$ and columns below $j$:
 
-$$
+```math
 S_{i+1,j+1}=a_{i,j}+S_{i,j+1}+S_{i+1,j}-S_{i,j},
-$$
+```
 
 by inclusion–exclusion (the top-left block is counted twice and subtracted once). The sum of the submatrix with rows $r_1..r_2$ and columns $c_1..c_2$ is $S_{r_2+1,c_2+1}-S_{r_1,c_2+1}-S_{r_2+1,c_1}+S_{r_1,c_1}$. Counting submatrices with sum $k$ reduces to the one-dimensional problem by fixing a pair of rows and treating column sums between them as an array: $O(m^2n)$.
 
@@ -177,13 +177,13 @@ With $u$ updates and $n$ output positions, this takes $O(u+n)$ time and $O(n)$ s
 
 **Maximum subarray sum.** The best subarray ending at index $i$ either is $a_i$ alone or extends the best subarray ending at $i-1$:
 
-$$
+```math
 \text{cur}_i=\max(a_i,\ \text{cur}_{i-1}+a_i),\qquad\text{best}=\max_i\text{cur}_i.
-$$
+```
 
 This is a one-dimensional dynamic program (the state is "the best sum of a subarray ending exactly at $i$") compressed to one variable because only the previous state is needed; Chapter 108 proved it with a loop invariant, and Chapter 119 returns to it as the prototype of state compression. Returning the subarray itself requires tracking where the current run started. When all numbers are negative, the answer is the largest element, which the recurrence handles if `best` and `cur` are initialized with $a_0$ rather than 0 (initializing with 0 returns the empty subarray, which is correct only if the problem allows it).
 
-**Maximum product subarray.** Multiplying by a negative number turns the smallest product into the largest, so track both the maximum and the minimum product ending at $i$: $\text{hi}_i=\max(a_i,\ a_i\,\text{hi}_{i-1},\ a_i\,\text{lo}_{i-1})$ and symmetrically for $\text{lo}_i$, computed from the previous values simultaneously (a tuple assignment, to avoid using the updated `hi` when computing `lo`). Zeros reset both.
+**Maximum product subarray.** Multiplying by a negative number turns the smallest product into the largest, so track both the maximum and the minimum product ending at $i$: $`\text{hi}_i=\max(a_i,\ a_i\thinspace\text{hi}_{i-1},\ a_i\thinspace\text{lo}_{i-1})`$ and symmetrically for $`\text{lo}_i`$, computed from the previous values simultaneously (a tuple assignment, to avoid using the updated `hi` when computing `lo`). Zeros reset both.
 
 **Maximum circular subarray.** A circular subarray either does not wrap (ordinary Kadane) or wraps, in which case it is the total sum minus a minimum non-wrapping subarray. The answer is the larger of the two, except when all elements are negative, where the "wrapping" candidate would be the empty array and must be excluded.
 
@@ -211,7 +211,7 @@ The sections above justify each technique by an informal argument. An expert int
 
 ### Two pointers as elimination in a sorted matrix
 
-For a sorted array $a_0\le\dots\le a_{n-1}$ and a target $T$, picture the matrix $M_{ij}=a_i+a_j$ for $i<j$. Its entries increase along each row (as $j$ grows) and along each column (as $i$ grows). The two-pointer scan maintains the invariant that every pair outside the square $\lbrace\text{left},\dots,\text{right}\rbrace^2$ has been ruled out. If $a_\text{left}+a_\text{right}<T$, then every entry in row left with $j\le\text{right}$ is at most $a_\text{left}+a_\text{right}<T$, so the whole remaining row is ruled out and left increases; symmetrically, a sum above $T$ rules out column right. Each step removes a row or a column, so the scan ends within $n-1$ steps, and it cannot skip a solution because it only removes rows and columns that contain none. The same argument, called **saddleback search**, finds a value in a matrix sorted by rows and columns in $O(m+n)$ steps, and counts the pairs with sum at most $T$ in $O(n)$ (when $a_\text{left}+a_\text{right}\le T$, all $\text{right}-\text{left}$ pairs in row left qualify).
+For a sorted array $a_0\le\dots\le a_{n-1}$ and a target $T$, picture the matrix $M_{ij}=a_i+a_j$ for $i< j$. Its entries increase along each row (as $j$ grows) and along each column (as $i$ grows). The two-pointer scan maintains the invariant that every pair outside the square $\lbrace\text{left},\dots,\text{right}\rbrace^2$ has been ruled out. If $a_\text{left}+a_\text{right}< T$, then every entry in row left with $j\le\text{right}$ is at most $a_\text{left}+a_\text{right}< T$, so the whole remaining row is ruled out and left increases; symmetrically, a sum above $T$ rules out column right. Each step removes a row or a column, so the scan ends within $n-1$ steps, and it cannot skip a solution because it only removes rows and columns that contain none. The same argument, called **saddleback search**, finds a value in a matrix sorted by rows and columns in $O(m+n)$ steps, and counts the pairs with sum at most $T$ in $O(n)$ (when $a_\text{left}+a_\text{right}\le T$, all $\text{right}-\text{left}$ pairs in row left qualify).
 
 ### When a sliding window is correct
 
@@ -219,7 +219,7 @@ Fix a predicate "valid" on contiguous windows $[l,r]$. Call it **closed under su
 
 **Theorem.** Let validity be closed under sub-windows and let $L(r)$ be the smallest $l$ such that $[l,r]$ is valid (with $L(r)=r+1$ if none is). Then $L$ is non-decreasing in $r$, and the scan that, for each $r$, advances `left` while $[\text{left},r]$ is invalid ends with $\text{left}=L(r)$. Consequently it finds the longest valid window, and $r-L(r)+1$ is the number of valid windows ending at $r$, in $O(n)$ total steps when adding, removing and testing cost $O(1)$.
 
-*Proof.* If $[l,r+1]$ is valid then its sub-window $[l,r]$ is valid, so $L(r)\le L(r+1)$. By induction, before processing $r+1$, $\text{left}=L(r)\le L(r+1)$. Every window $[l,r+1]$ with $L(r)\le l<L(r+1)$ is invalid by the definition of $L(r+1)$, so the shrinking loop advances over them and stops at $L(r+1)$, the first valid start. All windows $[l,r]$ with $l\ge L(r)$ are sub-windows of $[L(r),r]$, hence valid, which gives the count. `left` only increases and never exceeds $n$, so the total work is linear. $\square$
+*Proof.* If $[l,r+1]$ is valid then its sub-window $[l,r]$ is valid, so $L(r)\le L(r+1)$. By induction, before processing $r+1$, $\text{left}=L(r)\le L(r+1)$. Every window $[l,r+1]$ with $L(r)\le l< L(r+1)$ is invalid by the definition of $L(r+1)$, so the shrinking loop advances over them and stops at $L(r+1)$, the first valid start. All windows $[l,r]$ with $l\ge L(r)$ are sub-windows of $[L(r),r]$, hence valid, which gives the count. `left` only increases and never exceeds $n$, so the total work is linear. $\square$
 
 The theorem also proves the "exactly $`k`$" identity of the earlier section: windows with at most $k-1$ distinct values form a subset of those with at most $k$, so the windows with exactly $k$ are the difference, counted ending-point by ending-point. For **shortest** windows the dual hypothesis applies: validity **closed under super-windows** ("sum at least $K$ with non-negative values", "contains every character of $`t`$"). Then the largest valid start for each end is non-decreasing, and shrinking while the window stays valid finds it.
 
@@ -278,7 +278,7 @@ for _ in range(500):
 print('exactly-k identity holds on 500 random arrays for k = 1, 2, 3')
 ```
 
-On 3,000 random arrays, the scan agrees with brute force for "at most 2 distinct" and for "sum at most 4" over non-negative values, and disagrees on 505 of the signed arrays, the case outside the theorem; the three-element counterexample gives 2 instead of 3. The exactly-$k$ identity holds on all 500 test arrays.
+On 3,000 random arrays, the scan agrees with brute force for "at most 2 distinct" and for "sum at most 4" over non-negative values, and disagrees on 505 of the signed arrays, the case outside the theorem; the three-element counterexample gives 2 instead of 3. The exactly-$`k`$ identity holds on all 500 test arrays.
 
 ### Prefix sums need inverses; difference arrays are their inverse
 
@@ -344,7 +344,7 @@ The pairing invariant holds after every step on 2,000 inputs with a planted majo
 
 ### Next permutation, in-place placement and two-dimensional Kadane
 
-**Next permutation.** Let $i$ be the largest index with $a_i<a_{i+1}$. The suffix after $i$ is non-increasing, so it is the lexicographically largest arrangement of its elements, and the next permutation must change position $i$. It must increase $a_i$ by as little as possible, so $a_i$ is replaced by the smallest element of the suffix that exceeds it, which, because the suffix is non-increasing, is the rightmost element greater than $a_i$. After the swap, the suffix is still non-increasing (the position of the swapped element receives $a_i$, which is below its left neighbour and at least its right neighbour, because that position was the rightmost holding a value larger than $a_i$), and the next permutation needs the smallest arrangement of the suffix, its increasing order, obtained by reversing it. With duplicates, the comparisons `>=` and `<=` in the scans are what keep the strictness right, and the algorithm enumerates distinct permutations of a multiset without repetition.
+**Next permutation.** Let $i$ be the largest index with $a_i< a_{i+1}$. The suffix after $i$ is non-increasing, so it is the lexicographically largest arrangement of its elements, and the next permutation must change position $i$. It must increase $a_i$ by as little as possible, so $a_i$ is replaced by the smallest element of the suffix that exceeds it, which, because the suffix is non-increasing, is the rightmost element greater than $a_i$. After the swap, the suffix is still non-increasing (the position of the swapped element receives $a_i$, which is below its left neighbour and at least its right neighbour, because that position was the rightmost holding a value larger than $a_i$), and the next permutation needs the smallest arrangement of the suffix, its increasing order, obtained by reversing it. With duplicates, the comparisons `>=` and `<=` in the scans are what keep the strictness right, and the algorithm enumerates distinct permutations of a multiset without repetition.
 
 **Cyclic placement.** In "first missing positive", each swap moves one value to its home index, where it stays forever (later swaps only move values that are not at home). So there are at most $n$ swaps in total, the $O(n)$ bound, and the loop guard that skips a value whose home already holds an equal value is what prevents an infinite loop on duplicates.
 
@@ -776,7 +776,7 @@ Every function in the chapter agrees with its brute-force definition on 1,500 ra
 
 ## Hard interview questions with worked answers
 
-**Q1. "Find the length of the longest subarray whose sum is at most $k$, where values can be negative, in $O(n\log n)$."** For each end $j$, we want the smallest $i<j$ with $P_i\ge P_j-k$. Only prefix sums that are larger than all earlier ones can be the best starting points ("prefix maxima"), and those form an increasing sequence by construction; binary-search it for the first value at least $P_j-k$. Building the prefix-maximum array once and searching for each $j$ gives $O(n\log n)$. (A two-pointer refinement over prefix-minimum suffixes gives $O(n)$.)
+**Q1. "Find the length of the longest subarray whose sum is at most $k$, where values can be negative, in $O(n\log n)$."** For each end $j$, we want the smallest $i< j$ with $P_i\ge P_j-k$. Only prefix sums that are larger than all earlier ones can be the best starting points ("prefix maxima"), and those form an increasing sequence by construction; binary-search it for the first value at least $P_j-k$. Building the prefix-maximum array once and searching for each $j$ gives $O(n\log n)$. (A two-pointer refinement over prefix-minimum suffixes gives $O(n)$.)
 
 **Q2. "Given a binary array, find the maximum number of consecutive 1s if you can flip at most one 0, for a stream where you cannot store the array."** A sliding window with at most one zero, where the window's left boundary moves to one past the previous zero when a second zero enters; storing only the index of the last zero suffices, so memory is $O(1)$ and the stream is processed once.
 
@@ -799,9 +799,9 @@ assert is_isomorphic("egg", "add") and not is_isomorphic("foo", "bar") and not i
 
 *Solution.* Naive: $O(nk)$. Best: a monotonic deque of indices with decreasing values gives $O(n)$ (Chapter 112, where it is implemented and proved).
 
-**Exercise 111.3.** Count the number of pairs $(i,j)$ with $i<j$ and $a_i+a_j$ divisible by $k$.
+**Exercise 111.3.** Count the number of pairs $(i,j)$ with $i< j$ and $a_i+a_j$ divisible by $k$.
 
-*Solution.* Count residues; pairs come from residues $r$ and $k-r$ for $r<k-r$ (product of counts), plus $\binom{c}{2}$ pairs within residue 0 and, if $k$ is even, within residue $k/2$. $O(n+k)$.
+*Solution.* Count residues; pairs come from residues $r$ and $k-r$ for $r< k-r$ (product of counts), plus $\binom{c}{2}$ pairs within residue 0 and, if $k$ is even, within residue $k/2$. $O(n+k)$.
 
 ```python
 def pairs_divisible(a, k):
@@ -944,9 +944,9 @@ The following worked problems retain the earlier ML reference's algorithm exampl
 
 #### Hashing and prefix sums
 
-**Two Sum.** Find indices $i<j$ with $a_i+a_j=t$. The brute force checks all pairs in $O(n^2)$. Scanning once while storing each value's first index in a dictionary finds, for each $j$, whether the complement $t-a_j$ appeared earlier, in $O(n)$ expected time and $O(n)$ space. Inserting after the lookup avoids pairing an element with itself. On a sorted array, two pointers solve it in $O(1)$ extra space (below).
+**Two Sum.** Find indices $i< j$ with $a_i+a_j=t$. The brute force checks all pairs in $O(n^2)$. Scanning once while storing each value's first index in a dictionary finds, for each $j$, whether the complement $t-a_j$ appeared earlier, in $O(n)$ expected time and $O(n)$ space. Inserting after the lookup avoids pairing an element with itself. On a sorted array, two pointers solve it in $O(1)$ extra space (below).
 
-**Group Anagrams.** Words are anagrams exactly when they have the same multiset of letters, so the multiset is the grouping key: the sorted word (cost $O(L\log L)$ per word of length $L$) or a 26-entry count tuple for lowercase letters ($O(L)$). The key must be hashable, which is why a tuple is used and a list is not: a mutable key could change after insertion and break the hash table's invariant.
+**Group Anagrams.** Words are anagrams exactly when they have the same multiset of letters, so the multiset is the grouping key: the sorted word (cost $O(L\log L)$ per word of length $L$) or a 26-entry count tuple for lowercase letters ($`O(L)`$). The key must be hashable, which is why a tuple is used and a list is not: a mutable key could change after insertion and break the hash table's invariant.
 
 **Subarray sum equals $k$.** Let $P_i=a_0+\cdots+a_{i-1}$ be prefix sums with $P_0=0$. The sum of $a_l..a_{r-1}$ is $P_r-P_l$, so the number of subarrays ending at $r$ with sum $k$ is the number of earlier prefixes equal to $P_r-k$. Counting prefixes in a dictionary while scanning gives $O(n)$. A sliding window cannot solve this problem when values can be negative, because extending a window can decrease its sum, so the window's validity is not monotone in its endpoints. The same idea with XOR, since $x\oplus x=0$, counts subarrays whose XOR is $k$ (the code counts earlier prefixes equal to $P_r\oplus k$). Prefix products are harder, because division by zero breaks the subtraction analogue.
 
@@ -956,9 +956,9 @@ The following worked problems retain the earlier ML reference's algorithm exampl
 
 #### Two pointers
 
-**Opposite-direction pointers.** On a sorted array, Two Sum moves $i$ right when the sum is too small and $j$ left when it is too large. The invariant is that no solution uses an index outside $[i,j]$: if $a_i+a_j<t$, then $a_i+a_{j'}\le a_i+a_j<t$ for every $j'\le j$, so $a_i$ belongs to no solution and can be discarded. The loop runs at most $n$ times.
+**Opposite-direction pointers.** On a sorted array, Two Sum moves $i$ right when the sum is too small and $j$ left when it is too large. The invariant is that no solution uses an index outside $[i,j]$: if $a_i+a_j< t$, then $a_i+a_{j'}\le a_i+a_j< t$ for every $j'\le j$, so $a_i$ belongs to no solution and can be discarded. The loop runs at most $n$ times.
 
-**Container with most water.** The area of lines $i<j$ is $(j-i)\min(h_i,h_j)$. Starting with the widest pair, move the pointer at the shorter line. The argument: if $h_i\le h_j$, every pair $(i,j')$ with $j'<j$ has smaller width and height at most $h_i$, so its area is at most the current one; line $i$ can therefore be discarded without losing the optimum. This gives $O(n)$ instead of $O(n^2)$.
+**Container with most water.** The area of lines $i< j$ is $(j-i)\min(h_i,h_j)$. Starting with the widest pair, move the pointer at the shorter line. The argument: if $h_i\le h_j$, every pair $(i,j')$ with $j'< j$ has smaller width and height at most $h_i$, so its area is at most the current one; line $i$ can therefore be discarded without losing the optimum. This gives $O(n)$ instead of $O(n^2)$.
 
 **Three Sum.** Sort, fix the smallest element $a_i$, and run two pointers on the rest for target $-a_i$, in $O(n^2)$ total. Duplicates are skipped in two places for different reasons: a repeated anchor $a_i=a_{i-1}$ would regenerate the same triples, and after a match, advancing past equal second elements avoids reporting the same triple again. Skipping second elements before a match, or skipping anchors by looking ahead instead of behind, loses valid triples such as $(-2,1,1)$.
 
@@ -990,7 +990,7 @@ A sliding window maintains a contiguous range $[l,r]$ and moves both ends only f
 
 **Median of two sorted arrays.** Partition $a$ at $i$ and $b$ at $j=\lceil(m+n)/2\rceil-i$, so that the left parts together contain half the elements. The partition is correct exactly when $a_{i-1}\le b_j$ and $b_{j-1}\le a_i$; the median is then the largest left element (odd total) or the average of the largest left and smallest right elements (even total). If $a_{i-1}>b_j$, $i$ is too large; otherwise it is too small, which is a monotone condition in $i$, so binary search over $i\in[0,m]$ in the shorter array costs $O(\log\min(m,n))$. Searching the shorter array guarantees $0\le j\le n$. Infinite sentinels handle empty parts.
 
-**Real-valued answers.** For a continuous monotone predicate, bisect for a fixed number of iterations rather than until $hi-lo<\epsilon$, which may never happen once the interval reaches floating-point resolution; a hundred iterations of halving exhaust the precision of a double.
+**Real-valued answers.** For a continuous monotone predicate, bisect for a fixed number of iterations rather than until $hi-lo< \epsilon$, which may never happen once the interval reaches floating-point resolution; a hundred iterations of halving exhaust the precision of a double.
 
 #### Kadane's algorithm and related scans
 

@@ -14,10 +14,10 @@ For the host, you need to know whether opening a door was mandatory and how the 
 
 **Updating odds with evidence.** Let $H_1$ and $H_0$ be two hypotheses, and let $E$ be the observation. The odds in favor of $H_1$ over $H_0$ are the ratio of their probabilities. Bayes' rule gives $P(H_i\mid E)=P(E\mid H_i)P(H_i)/P(E)$ for each hypothesis. Divide the formula for $H_1$ by the formula for $H_0$. The common $P(E)$ cancels, leaving
 
-$$
+```math
 \frac{P(H_1\mid E)}{P(H_0\mid E)}
 =\frac{P(H_1)}{P(H_0)}\times\frac{P(E\mid H_1)}{P(E\mid H_0)}.
-$$
+```
 
 This ratio form assumes the probabilities in the denominators are positive. The first factor is the odds before observing $E$. The second is the likelihood ratio, which says how many times more probable the observation is under $H_1$ than under $H_0$. For observations $E_1$ and $E_2$, multiply their individual likelihood ratios only when the observations are independent under each hypothesis. In other cases use the probability of observing both under each hypothesis. The double-alarm exercise works through a case where this distinction changes the answer.
 
@@ -29,7 +29,7 @@ This ratio form assumes the probabilities in the denominators are positive. The 
 
 **Recursion over a sufficient state.** Waiting-time problems become linear equations once the state contains exactly the information relevant to the future. With $E_s$ the expected remaining time from state $s$, $E_s=1+\sum_{s'}P(s'\mid s)E_{s'}$, the Bellman equation of a Markov reward process (Chapter 27). To wait for a coin pattern, the state is the longest suffix of the tosses so far that is also a prefix of the pattern.
 
-**Stopping times.** A stopping time $\tau$ is a random time decided by the observations up to that time. Replacing a fixed horizon by a data-dependent $\tau$ can change expectations. The optional stopping theorem says that a martingale's expectation is preserved at $\tau$ under conditions such as bounded $\tau$, or $\mathbb E[\tau]<\infty$ with bounded increments. A symmetric random walk started at 0 and stopped when it first reaches $+1$ ends at $+1$ with probability one, although every fixed-time expectation is 0; the conditions fail because $\mathbb E[\tau]=\infty$. State why the conditions hold, or solve a finite recursion directly; the theorem, its proof and its failure modes are in the next section.
+**Stopping times.** A stopping time $\tau$ is a random time decided by the observations up to that time. Replacing a fixed horizon by a data-dependent $\tau$ can change expectations. The optional stopping theorem says that a martingale's expectation is preserved at $\tau$ under conditions such as bounded $\tau$, or $\mathbb E[\tau]< \infty$ with bounded increments. A symmetric random walk started at 0 and stopped when it first reaches $+1$ ends at $+1$ with probability one, although every fixed-time expectation is 0; the conditions fail because $\mathbb E[\tau]=\infty$. State why the conditions hold, or solve a finite recursion directly; the theorem, its proof and its failure modes are in the next section.
 
 **Invariants and backward induction.** In games and puzzles, an invariant is a quantity no legal move changes, and a monovariant one that changes in one direction only. Finite games of perfect information are solved backward: a position is winning if some move leads to a losing position, and losing if every move leads to a winning one. With numerical payoffs this becomes minimax, $V(s)=\max_a\min_bV(T(s,a,b))$.
 
@@ -45,19 +45,19 @@ Most trick questions in probability exploit one of five gaps between the words o
 
 **The model.** Let $\omega$ be the hidden state, drawn from a prior $P$ on a finite or countable set $\Omega$ (which card was drawn, where the prize is, the sexes of two children). What reaches the solver is an observation $O$, produced by a *protocol*: a conditional distribution $K(o\mid\omega)=P(O=o\mid\omega)$ that says, for each hidden state, how likely each report is. A protocol can be deterministic ("the up face is shown"), randomized ("the host opens a goat door at random when two are available") or strategic ("the parent mentions a child of the sex they prefer"). The joint law of $(\omega,O)$ is $P(\omega)K(o\mid\omega)$, and the only correct posterior is
 
-$$
+```math
 P(\omega\mid O=o)=\frac{P(\omega)K(o\mid\omega)}{\sum_{\omega'}P(\omega')K(o\mid\omega')}.
-$$
+```
 
 **Equally likely atoms.** Counting arguments are this formula in disguise. They are valid when the solver enumerates the atoms of the *joint* experiment, the pairs of a hidden state and the protocol's internal randomness, and when those atoms are equally likely by construction. In the three-card problem (Problem 61.11), the atoms are the six (card, face up) pairs; each has probability $\frac13\times\frac12=\frac16$ because a card is chosen uniformly and then a face uniformly. The cards themselves are not the right atoms once a face is seen, because the observation "red is up" has probability 1 under the red–red card and $\frac12$ under the mixed card. Every counting solution in this chapter states which atoms it counts and why they are equiprobable.
 
-**Naive conditioning.** The tempting alternative is to treat the observation as the bare statement "$\omega\in A$", where $A_o=\lbrace\omega:K(o\mid\omega)>0\rbrace$ is the set of states consistent with what was said, and to compute $P(\omega\mid\omega\in A_o)=P(\omega)/P(A_o)$ on $A_o$. The two answers agree only under a condition on the protocol.
+**Naive conditioning.** The tempting alternative is to treat the observation as the bare statement $\omega\in A$, where $A_o=\lbrace\omega:K(o\mid\omega)>0\rbrace$ is the set of states consistent with what was said, and to compute $P(\omega\mid\omega\in A_o)=P(\omega)/P(A_o)$ on $A_o$. The two answers agree only under a condition on the protocol.
 
 **Proposition (coarsening at random).** Fix an observation $o$ with $P(O=o)>0$. Naive conditioning on $A_o$ gives the protocol posterior for every prior $P$ if and only if $K(o\mid\omega)$ is constant over $\omega\in A_o$.
 
 *Proof.* On $A_o$ the protocol posterior is proportional to $P(\omega)K(o\mid\omega)$ and the naive posterior to $P(\omega)$. If $K(o\mid\cdot)=c$ on $A_o$, the two are proportional, both sum to one, and hence they are equal. Conversely, if they are equal for every prior, take the uniform prior on any two states $\omega_1,\omega_2\in A_o$: the protocol posterior is $K(o\mid\omega_i)/(K(o\mid\omega_1)+K(o\mid\omega_2))$ and the naive one is $\frac12$, so $K(o\mid\omega_1)=K(o\mid\omega_2)$. $\square$
 
-The condition is called *coarsening at random* (CAR): the coarse report "$\omega\in A$" must be equally likely to be made whichever state in $A$ holds. Heitjan and Rubin (1991) introduced it for incomplete data, where it is the condition under which the mechanism that hides part of each record can be ignored. Grünwald and Halpern (2003, "Updating probabilities", *Journal of Artificial Intelligence Research* 19) analysed it as a condition for naive updating to be correct, with puzzles of the Monty Hall kind as examples, and found that once the possible reports overlap, CAR holds only in restricted situations. With a known protocol, the safe procedure is always the explicit formula above.
+The condition is called *coarsening at random* (CAR): the coarse report $\omega\in A$ must be equally likely to be made whichever state in $A$ holds. Heitjan and Rubin (1991) introduced it for incomplete data, where it is the condition under which the mechanism that hides part of each record can be ignored. Grünwald and Halpern (2003, "Updating probabilities", *Journal of Artificial Intelligence Research* 19) analysed it as a condition for naive updating to be correct, with puzzles of the Monty Hall kind as examples, and found that once the possible reports overlap, CAR holds only in restricted situations. With a known protocol, the safe procedure is always the explicit formula above.
 
 **Consequences for interview questions.** "At least one child is a boy" is a CAR report when a random two-child family is asked whether it has a boy and answers truthfully: the answer "yes" has probability 1 in each of $BB$, $BG$ and $GB$, so naive conditioning (answer $\frac13$) is right. "The child who opened the door is a boy" is not CAR for the event "at least one boy": its probability is 1 under $BB$ and $\frac12$ under $BG$ and $GB$, and the posterior of $BB$ becomes $\frac12$. "I see a red face" in the three-card problem fails CAR on the event "the card has a red face" for the same reason. A host who knows where the prize is and must avoid it fails CAR on "the prize is not behind door 3", because the report "door 3" is twice as likely when the prize is behind door 2 as when it is behind your door 1. Each of these is a case of the Proposition, not a separate paradox. The practical rule is to write the protocol, $K(o\mid\omega)$, for every hidden state before computing anything; where the problem statement does not determine it, the honest answer gives the posterior as a function of the unknown protocol parameter (Problems 61.89, 61.92 and 61.93 do this).
 
@@ -109,7 +109,7 @@ The laboratory reproduces $P(RR)=\frac23$ after seeing a red face and $\frac12$ 
 
 **Proposition (ignorable stopping and reporting).** Suppose the data are revealed sequentially, and the decision to stop, or to report one item rather than another, depends only on what has already been revealed, together with randomization independent of $\theta$. Then the likelihood of the observed record is the fixed-design likelihood times a factor that does not depend on $\theta$, and the posterior is unchanged by the rule.
 
-*Proof.* Write the record as $x_1,\dots,x_\tau$ with $\tau$ the stopping time. Its probability is the product of the data terms $P(x_t\mid x_{<t},\theta)$ for $t\le\tau$ and of the probabilities of the decisions to continue after each $t<\tau$ and to stop at $\tau$. The stopping factors depend on the observed $x$ and on independent randomization only, so they are constants in $\theta$. $\square$
+*Proof.* Write the record as $x_1,\dots,x_\tau$ with $\tau$ the stopping time. Its probability is the product of the data terms $P(x_t\mid x_{< t},\theta)$ for $t\le\tau$ and of the probabilities of the decisions to continue after each $t< \tau$ and to stop at $\tau$. The stopping factors depend on the observed $x$ and on independent randomization only, so they are constants in $\theta$. $\square$
 
 The contrast with the previous section is the point. A host's choice depends on the *hidden* prize location, a parent's report may depend on the *unobserved* sex of the other child, and a filter on a benchmark may depend on unobserved correctness; those protocols change the likelihood and cannot be ignored. A stopping rule that looks only at revealed data can be ignored by a Bayesian, but it still changes frequentist error rates (Problem 61.63) and the bias of fixed-sample estimators (Chapter 63, Q13, and the streak bias of Problem 61.132).
 
@@ -138,7 +138,7 @@ heads = np.argmax(tails_cum >= 3, axis=1) + 1 - 3            # tosses up to the 
 print(f"simulated P(at least 9 heads before the third tail | p = 1/2) = {np.mean(heads >= 9):.4f}")
 ```
 
-The likelihood ratio is the constant 4 over the whole grid, the posterior means agree (0.7143, the mean $10/14$ of $\mathrm{Beta}(10,4)$), and the p-values are 0.0730 and 0.0327; simulation of the stopping rule gives 0.0320 for the second.
+The likelihood ratio is the constant 4 over the whole grid, the posterior means agree (0.7143, the mean $10/14$ of the $\mathrm{Beta}(10,4)$ posterior), and the p-values are 0.0730 and 0.0327; simulation of the stopping rule gives 0.0320 for the second.
 
 ### Size-biased sampling and the renewal picture
 
@@ -146,17 +146,17 @@ The likelihood ratio is the constant 4 over the whole grid, the posterior means 
 
 **Properties.** For any function $g$, $\mathbb E[g(X^\ast)]=\mathbb E[Xg(X)]/\mathbb E[X]$. In particular
 
-$$
+```math
 \mathbb E[X^\ast]=\frac{\mathbb E[X^2]}{\mathbb E[X]}=\mathbb E[X]+\frac{\mathrm{Var}(X)}{\mathbb E[X]},
-$$
+```
 
 which exceeds $\mathbb E[X]$ unless $X$ is constant. More strongly, $X^\ast$ is stochastically larger than $X$: $P(X^\ast>t)=\mathbb E[X\mathbb 1[X>t]]/\mathbb E[X]\ge P(X>t)$, because $X$ and $\mathbb 1[X>t]$ are both nondecreasing functions of $X$ and therefore nonnegatively correlated. Size bias is not a small-sample effect and does not disappear with more data; it is a property of the selection rule.
 
-**The renewal picture.** Let buses, failures or requests arrive with independent gaps $T_1,T_2,\dots$ of common law $T$ with $\mathbb E[T]<\infty$ and $\mathbb E[T^2]<\infty$, and inspect the process at a uniform time far from the origin. Over a long horizon of $n$ gaps, the total time covered by gaps whose length lies in a set $B$ is $\sum_{i\le n}T_i\mathbb 1[T_i\in B]$, and by the law of large numbers its fraction of the total time tends to $\mathbb E[T\mathbb 1[T\in B]]/\mathbb E[T]$. So the gap containing the inspection time is distributed as $T^\ast$. Given that gap's length $\ell$, the inspection time is uniform inside it, so the residual waiting time is $R=UT^\ast$ with $U$ uniform on $[0,1]$ and independent, which gives
+**The renewal picture.** Let buses, failures or requests arrive with independent gaps $T_1,T_2,\dots$ of common law $T$ with $\mathbb E[T]< \infty$ and $\mathbb E[T^2]< \infty$, and inspect the process at a uniform time far from the origin. Over a long horizon of $n$ gaps, the total time covered by gaps whose length lies in a set $B$ is $\sum_{i\le n}T_i\mathbb 1[T_i\in B]$, and by the law of large numbers its fraction of the total time tends to $\mathbb E[T\mathbb 1[T\in B]]/\mathbb E[T]$. So the gap containing the inspection time is distributed as $T^\ast$. Given that gap's length $\ell$, the inspection time is uniform inside it, so the residual waiting time is $R=UT^\ast$ with $U$ uniform on $[0,1]$ and independent, which gives
 
-$$
+```math
 \mathbb E[R]=\frac{\mathbb E[T^2]}{2\mathbb E[T]},\qquad P(R>r)=\mathbb E\Big[\frac{(T^\ast-r)_+}{T^\ast}\Big]=\frac{\mathbb E[(T-r)_+]}{\mathbb E[T]},
-$$
+```
 
 so $R$ has density $P(T>r)/\mathbb E[T]$, the *equilibrium* distribution of renewal theory. The age, the time since the last arrival, has the same law by time reversal. For exponential gaps (a Poisson process) the formula gives $R\sim T$: the expected wait equals the mean gap, not half of it, and the gap you land in has mean $2\mathbb E[T]$, consistent with memorylessness. For constant gaps the wait is half the gap, which is the minimum possible: among gap laws with the same mean, variability can only lengthen the wait. Feller (1971, volume 2, chapter XI) is the standard reference.
 
@@ -183,39 +183,39 @@ All four gap laws have mean 10. The measured covering gaps were 20.06, 12.49, 10
 
 ### Martingales and optional stopping
 
-**Statement.** Let $M_0,M_1,\dots$ be a martingale with respect to the information $\mathcal F_t$ revealed up to time $t$ (Chapter 3), and let $\tau$ be a stopping time: whether $\tau=t$ can be decided from $\mathcal F_t$. Then $\mathbb E[M_\tau]=\mathbb E[M_0]$ under each of the following conditions: (i) $\tau\le n$ for a constant $n$; (ii) $\mathbb E[\tau]<\infty$ and the increments are bounded, $\vert M_{t+1}-M_t\vert\le c$; (iii) $\tau<\infty$ with probability one and the stopped process is bounded, $\vert M_{t\wedge\tau}\vert\le c$ for all $t$. (Uniform integrability of the stopped process is the general condition; see Williams, *Probability with Martingales*, 1991, chapter 10.)
+**Statement.** Let $M_0,M_1,\dots$ be a martingale with respect to the information $\mathcal F_t$ revealed up to time $t$ (Chapter 3), and let $\tau$ be a stopping time: whether $\tau=t$ can be decided from $\mathcal F_t$. Then $\mathbb E[M_\tau]=\mathbb E[M_0]$ under each of the following conditions: (i) $\tau\le n$ for a constant $n$; (ii) $\mathbb E[\tau]< \infty$ and the increments are bounded, $\vert M_{t+1}-M_t\vert\le c$; (iii) $\tau< \infty$ with probability one and the stopped process is bounded, $\vert M_{t\wedge\tau}\vert\le c$ for all $t$. (Uniform integrability of the stopped process is the general condition; see Williams, *Probability with Martingales*, 1991, chapter 10.)
 
 *Proof.* The stopped value telescopes:
 
-$$
+```math
 M_{\tau\wedge n}=M_0+\sum_{t=0}^{n-1}\mathbb 1[\tau>t]\thinspace(M_{t+1}-M_t).
-$$
+```
 
 The indicator $\mathbb 1[\tau>t]$ is known at time $t$, so $\mathbb E[\mathbb 1[\tau>t]\thinspace(M_{t+1}-M_t)]=\mathbb E[\mathbb 1[\tau>t]\thinspace\mathbb E[M_{t+1}-M_t\mid\mathcal F_t]]=0$, and $\mathbb E[M_{\tau\wedge n}]=\mathbb E[M_0]$ for every $n$. Under (i), take $n$ equal to the bound. Under (ii), $\vert M_{\tau\wedge n}\vert\le\vert M_0\vert+c\tau$, which is integrable, and $M_{\tau\wedge n}\to M_\tau$ because $\tau$ is finite, so dominated convergence gives the limit. Under (iii), the bound $c$ dominates directly. $\square$
 
 **Where it fails, and why that is the trick.** A fair walk started at 0 and stopped at the first visit to $+1$ ends at $+1$ with probability one, so $\mathbb E[M_\tau]=1\ne0$: here $\tau$ is finite but $\mathbb E[\tau]=\infty$ and the walk can go arbitrarily low before stopping, so (ii) and (iii) both fail. The doubling strategy, which doubles the stake after every loss, wins one unit with probability one if the bettor has unlimited credit; with any credit limit, $\tau$ becomes bounded, (i) applies, and the expected gain is exactly zero (Problem 61.117). Questions of the form "find a stopping rule that beats a fair game" are answered by checking which condition holds; questions of the form "compute a probability or an expected time" are often solved by choosing a martingale for which a condition holds.
 
-**Wald's identities.** If $S_t=\sum_{i\le t}X_i$ with independent, identically distributed increments of mean $\mu$ and variance $\sigma^2$, and $\tau$ is a stopping time with $\mathbb E[\tau]<\infty$, then $\mathbb E[S_\tau]=\mu\thinspace\mathbb E[\tau]$, and if $\mu=0$, $\mathbb E[S_\tau^2]=\sigma^2\mathbb E[\tau]$. The second gives the expected duration of the fair gambler's ruin started at $i$ and stopped at 0 or $N$. With $S_t$ the displacement from $i$, the walk ends at $N$ with probability $i/N$ (by the first identity), so $\mathbb E[S_\tau^2]=(N-i)^2\frac iN+i^2\frac{N-i}N=i(N-i)$, and therefore $\mathbb E[\tau]=i(N-i)$, as in Problem 61.37.
+**Wald's identities.** If $S_t=\sum_{i\le t}X_i$ with independent, identically distributed increments of mean $\mu$ and variance $\sigma^2$, and $\tau$ is a stopping time with $\mathbb E[\tau]< \infty$, then $\mathbb E[S_\tau]=\mu\thinspace\mathbb E[\tau]$, and if $\mu=0$, $\mathbb E[S_\tau^2]=\sigma^2\mathbb E[\tau]$. The second gives the expected duration of the fair gambler's ruin started at $i$ and stopped at 0 or $N$. With $S_t$ the displacement from $i$, the walk ends at $N$ with probability $i/N$ (by the first identity), so $\mathbb E[S_\tau^2]=(N-i)^2\frac iN+i^2\frac{N-i}N=i(N-i)$, and therefore $\mathbb E[\tau]=i(N-i)$, as in Problem 61.37.
 
 **Pattern martingales (Li 1980).** Let letters be drawn independently with probabilities $p_a$, and let $w=w_1\dots w_k$ be a pattern. Before each draw a new gambler arrives with one unit and bets it on the next letter being $w_1$ at fair odds (a winning bet of $x$ on letter $a$ returns $x/p_a$); if he wins he bets everything on $w_2$, and so on, leaving the game at his first loss or after completing $w$. Every bet is fair, so the casino's net gain, $t$ minus the total holdings of the gamblers still in play, is a martingale started at 0. At the first occurrence $\tau$ of $w$, the gamblers still in play are exactly those whose arrival time began a suffix of $w$ that is also a prefix of $w$; the one who arrived $j$ draws earlier holds $1/P(w_1\dots w_j)$. Define the *correlation*
 
-$$
+```math
 x\circ y=\sum_{j=1}^{\min(\vert x\vert,\vert y\vert)}\frac{\delta_j(x,y)}{P(y_1\dots y_j)},
-$$
+```
 
 where $\delta_j(x,y)=1$ if the last $j$ letters of $x$ equal the first $j$ letters of $y$ and 0 otherwise.
 
-At $\tau$ the gamblers hold $w\circ w$ in total, the increments of the martingale are bounded and $\mathbb E[\tau]<\infty$, so condition (ii) gives $\mathbb E[\tau]-w\circ w=0$:
+At $\tau$ the gamblers hold $w\circ w$ in total, the increments of the martingale are bounded and $\mathbb E[\tau]< \infty$, so condition (ii) gives $\mathbb E[\tau]-w\circ w=0$:
 
-$$
+```math
 \mathbb E[\tau_w]=w\circ w .
-$$
+```
 
 For a fair coin this is Conway's formula of Problem 61.35 (HTH: $2+8=10$). For two patterns $A$ and $B$, neither containing the other, stop at the first occurrence of either. Gamblers betting on $A$ then hold $A\circ A$ if $A$ occurred and $B\circ A$ if $B$ occurred, so $\mathbb E[\tau]=p_A(A\circ A)+p_B(B\circ A)$, where $p_A$ and $p_B$ are the probabilities that $A$ or $B$ comes first. Gamblers betting on $B$ give $\mathbb E[\tau]=p_A(A\circ B)+p_B(B\circ B)$. Subtracting,
 
-$$
+```math
 \frac{p_A}{p_B}=\frac{B\circ B-B\circ A}{A\circ A-A\circ B},
-$$
+```
 
 Conway's odds for Penney's game (Problems 61.112 and 61.113).
 
@@ -307,9 +307,9 @@ A symmetry argument claims $P(A)=P(B)$ because some bijection $\phi$ of the samp
 
 A probability can be defined operationally as the number that minimizes the expected loss of a proper scoring rule, such as the Brier loss $(\mathbb 1[E]-q)^2$ or the logarithmic loss $-\log q$ for an event $E$ that occurs, $-\log(1-q)$ otherwise; for a single forecast the minimizer is $q=P(E)$. Some questions make the number of forecasts depend on the hidden state. If state $s$ has probability $\pi_s$ and leads to $n_s$ identical forecasts, each scored, the expected total Brier loss is $\sum_s\pi_sn_s(\mathbb 1[s\in E]-q)^2$, which is minimized at
 
-$$
+```math
 q^\ast=\frac{\sum_{s\in E}\pi_sn_s}{\sum_s\pi_sn_s},
-$$
+```
 
 the probability of $E$ under the size-biased law with weights $n_s$; the logarithmic loss has the same minimizer. "The probability of heads" therefore has two defensible values in the Sleeping Beauty problem (Problem 61.129): $\frac12$ when each run of the experiment is scored once, and $\frac13$ when each awakening is scored. The dispute between halfers and thirders is in part a dispute about which question is being asked; the scoring rule makes the question explicit, which is what an interviewer can reasonably expect.
 
@@ -322,6 +322,28 @@ the probability of $E$ under the size-biased law with weights $n_s$; the logarit
 **Problem 61.2 (an ignorant host).** The host does not know where the prize is, opens door 2 or 3 at random, and happens to reveal a goat. What is the probability that switching wins?
 
 *Solution.* Given that door 3 was opened and shows a goat, $C=3$ is excluded, and under $C=1$ and $C=2$ the host opened door 3 with the same probability $\frac12$. The posterior is $\frac12$ for each, so switching wins with probability $\frac12$. The visible state is identical to Problem 61.1; only the protocol differs. The laboratory finds 0.668 and 0.501.
+
+### Put both host protocols in one table
+
+Condition on the same visible outcome in both games: door 3 opened and showed a goat. The prize starts behind each door with probability $1/3$. For each possible prize door, multiply its prior by the chance of this particular observation.
+
+| Prize door | Joint probability, informed host | Joint probability, random host |
+| --- | ---: | ---: |
+| 1 | $(1/3)(1/2)=1/6$ | $(1/3)(1/2)=1/6$ |
+| 2 | $(1/3)(1)=1/3$ | $(1/3)(1/2)=1/6$ |
+| 3 | $0$ | $0$ |
+| Total probability of the observation | $1/2$ | $1/3$ |
+
+You chose door 1 originally, so a switch now wins precisely when the prize is behind door 2. Divide the door-2 entry by the total in its column. This gives $(1/3)/(1/2)=2/3$ and $(1/6)/(1/3)=1/2$. The random host still opens door 3 half the time when the prize is there. That row contributes zero because those openings reveal the prize, so they are excluded by the observation.
+
+```python
+from fractions import Fraction
+
+for likelihoods, expected in (([Fraction(1, 2), 1, 0], Fraction(2, 3)),
+                              ([Fraction(1, 2), Fraction(1, 2), 0], Fraction(1, 2))):
+    joint = [Fraction(1, 3) * probability for probability in likelihoods]
+    assert joint[1] / sum(joint) == expected
+```
 
 **Problem 61.3 (two children).** A family has two children; sexes are independent and equally likely. (a) You are told that at least one is a boy. What is the probability that both are? (b) You meet one of the children, chosen at random, and it is a boy. What is the probability that the other is a boy? (c) You are told that the older child is a boy. Same question.
 
@@ -401,7 +423,7 @@ the probability of $E$ under the size-biased law with weights $n_s$; the logarit
 
 **Problem 61.22 (Simpson's paradox).** Can a treatment have the higher success rate within each of two groups and the lower rate overall?
 
-*Solution.* Yes. Suppose treatment A succeeds in 9 of 10 easy cases (90%) and 30 of 100 hard cases (30%), and treatment B in 80 of 100 easy cases (80%) and 2 of 10 hard cases (20%). A is better in each group, but overall A succeeds in $39/110=35.5\%$ and B in $82/110=74.5\%$, because A was given mostly hard cases. There is no contradiction: the overall rates weight the groups differently. Whether to report the stratified or the pooled comparison is a causal question. If the group is a confounder (severity affects both treatment choice and outcome), stratify; if it is a mediator or a collider, stratifying can introduce bias (Chapter 4).
+*Solution.* Yes. Suppose treatment A succeeds in 9 of 10 easy cases (90%) and 30 of 100 hard cases (30%), and treatment B in 80 of 100 easy cases (80%) and 2 of 10 hard cases (20%). A is better in each group, but overall A succeeds in $39/110$ (35.5%) and B in $82/110$ (74.5%), because A was given mostly hard cases. There is no contradiction: the overall rates weight the groups differently. Whether to report the stratified or the pooled comparison is a causal question. If the group is a confounder (severity affects both treatment choice and outcome), stratify; if it is a mediator or a collider, stratifying can introduce bias (Chapter 4).
 
 **Problem 61.23 (collider bias).** Ability $A$ and connections $C$ are independent in the population, and admission occurs when $A+C$ is large. Are they independent among the admitted?
 
@@ -431,7 +453,7 @@ the probability of $E$ under the size-biased law with weights $n_s$; the logarit
 
 **Problem 61.29 (balls into bins).** Throw $n$ balls uniformly into $m$ bins. Find the expected number of (a) empty bins, (b) occupied bins, (c) colliding pairs of balls.
 
-*Solution.* (a) A bin is empty with probability $(1-1/m)^n$, so the expectation is $m(1-1/m)^n$, about $m/e$ when $n=m$. (b) $m[1-(1-1/m)^n]\approx m(1-e^{-1})$ when $n=m$. (c) Each pair collides with probability $\frac1m$: $\binom n2/m$. The number of colliding pairs differs from the number of bins with more than one ball, so the counted object must be defined first. The same calculation answers "$n$ people choose among $n$ seats independently: how many seats are empty?": $n(1-1/n)^n\to n/e$.
+*Solution.* (a) A bin is empty with probability $(1-1/m)^n$, so the expectation is $m(1-1/m)^n$, about $m/e$ when $n=m$. (b) $m[1-(1-1/m)^n]\approx m(1-e^{-1})$ when $n=m$. (c) Each pair collides with probability $\frac1m$: $\binom n2/m$. The number of colliding pairs differs from the number of bins with more than one ball, so the counted object must be defined first. The same calculation answers the question of how many seats are empty when $n$ people choose among $n$ seats independently: $n(1-1/n)^n\to n/e$.
 
 **Problem 61.30 (random graphs).** In the Erdős–Rényi graph $G(n,p)$, find the expected number of triangles and of isolated vertices.
 
@@ -455,7 +477,7 @@ the probability of $E$ under the size-biased law with weights $n_s$; the logarit
 
 **Problem 61.35 (waiting for a pattern).** A fair coin is tossed until a pattern appears. Find the expected waiting time for HH, HT, HTH, and HHH.
 
-*Solution.* Use states given by the longest suffix that is a prefix of the pattern. For HH: $E_0=1+\frac12E_1+\frac12E_0$ and $E_1=1+\frac12\cdot0+\frac12E_0$, giving $E_0=6$. For HT: $E_0=1+\frac12E_1+\frac12E_0$ and $E_1=1+\frac12E_1+\frac12\cdot0$, since another H keeps the prefix H, giving $E_1=2$ and $E_0=4$. For HTH, with states 0, H, HT: $E_0=1+\frac12E_1+\frac12E_0$, $E_1=1+\frac12E_1+\frac12E_2$, $E_2=1+\frac12\cdot0+\frac12E_0$, giving $E_0=10$. For HHH the same method gives 14, and $k$ consecutive heads take $2^{k+1}-2$ tosses on average, not $2^k$. All four patterns of length two or three have probability $2^{-k}$ per block, but overlapping attempts share tosses. Conway's *correlation* formula gives the answer directly. For a pattern $w$ of length $k$, the expected waiting time with a fair coin is $\sum_{j=1}^k2^j\delta_j$, where $\delta_j=1$ if the length-$j$ prefix of $w$ equals its length-$j$ suffix and 0 otherwise. For HTH the prefixes and suffixes agree at $j=1$ and $j=3$, giving $2+8=10$; for HHT only at $j=3$, giving 8. The formula follows from a martingale argument in which a gambler arrives before each toss and bets on the pattern; the laboratory checks it against the linear system for seven patterns.
+*Solution.* Use states given by the longest suffix that is a prefix of the pattern. For HH: $E_0=1+\frac12E_1+\frac12E_0$ and $E_1=1+\frac12\cdot0+\frac12E_0$, giving $E_0=6$. For HT: $E_0=1+\frac12E_1+\frac12E_0$ and $E_1=1+\frac12E_1+\frac12\cdot0$, since another H keeps the prefix H, giving $E_1=2$ and $E_0=4$. For HTH, with states 0, H, HT: $E_0=1+\frac12E_1+\frac12E_0$, $E_1=1+\frac12E_1+\frac12E_2$, $E_2=1+\frac12\cdot0+\frac12E_0$, giving $E_0=10$. For HHH the same method gives 14, and $k$ consecutive heads take $2^{k+1}-2$ tosses on average, not $2^k$. All four patterns of length two or three have probability $2^{-k}$ per block, but overlapping attempts share tosses. Conway's *correlation* formula gives the answer directly. For a pattern $w$ of length $k$, the expected waiting time with a fair coin is $\sum_{j=1}^k2^j\delta_j$, where $\delta_j=1$ if the length $j$ prefix of $w$ equals its length $j$ suffix and 0 otherwise. For HTH the prefixes and suffixes agree at $j=1$ and $j=3$, giving $2+8=10$; for HHT only at $j=3$, giving 8. The formula follows from a martingale argument in which a gambler arrives before each toss and bets on the pattern; the laboratory checks it against the linear system for seven patterns.
 
 **Problem 61.36 (Penney's game).** A coin is tossed until HHT or THH appears. Which is more likely to appear first?
 
@@ -471,7 +493,7 @@ the probability of $E$ under the size-biased law with weights $n_s$; the logarit
 
 **Problem 61.39 (tail sums).** Find the expected maximum of two dice, the expected number of rolls of a die until some value repeats, and the expected absolute difference of two independent uniform numbers on $[0,1]$.
 
-*Solution.* For a nonnegative integer variable, $\mathbb E[M]=\sum_{k\ge1}P(M\ge k)$. For the maximum, $P(M<k)=((k-1)/6)^2$, so $\mathbb E[M]=\sum_{k=1}^6[1-(k-1)^2/36]=6-55/36=161/36\approx4.472$. For the first repeat, $P(T>k)$ is the probability that the first $k$ rolls are distinct, $6\cdot5\cdots(6-k+1)/6^k$, so $\mathbb E[T]=\sum_{k=0}^6P(T>k)=1+1+5/6+20/36+120/216+360/1296+720/7776=1223/324\approx3.775$. For the uniforms, $\mathbb E\vert X-Y\vert=2\int_0^1\int_0^x(x-y)dy\thinspace dx=2\int_0^1\frac{x^2}2dx=\frac13$.
+*Solution.* For a nonnegative integer variable, $\mathbb E[M]=\sum_{k\ge1}P(M\ge k)$. For the maximum, $P(M< k)=((k-1)/6)^2$, so $\mathbb E[M]=\sum_{k=1}^6[1-(k-1)^2/36]=6-55/36=161/36\approx4.472$. For the first repeat, $P(T>k)$ is the probability that the first $k$ rolls are distinct, $6\cdot5\cdots(6-k+1)/6^k$, so $\mathbb E[T]=\sum_{k=0}^6P(T>k)=1+1+5/6+20/36+120/216+360/1296+720/7776=1223/324\approx3.775$. For the uniforms, $\mathbb E\vert X-Y\vert=2\int_0^1\int_0^x(x-y)dy\thinspace dx=2\int_0^1\frac{x^2}2dx=\frac13$.
 
 **Problem 61.40 (retries).** A request succeeds independently with probability $p$ per attempt, and at most $K$ attempts are made. Find the success probability and the expected number of attempts.
 
@@ -483,9 +505,11 @@ the probability of $E$ under the size-biased law with weights $n_s$; the logarit
 
 ### Practice with a two-cycle in a random permutation
 
-Choose a permutation of $\{1,2,3,4\}$ uniformly. A pair $\{i,j\}$ is a two-cycle if $i$ maps to $j$ and $j$ maps to $i$. There are $4!=24$ permutations. Fixing those two assignments leaves $2!=2$ ways to map the remaining elements, so one particular pair is a two-cycle with probability $2/24=1/12$. Six unordered pairs are possible. Add the expected value of their indicator variables to get $6/12=1/2$ expected two-cycles. Independence of the indicators is unnecessary. In fact, two pairs sharing an element cannot both form two-cycles. The expected count can be $1/2$ even though a single permutation always has an integer number of cycles.
+Choose a permutation of $\lbrace1,2,3,4\rbrace$ uniformly. A pair $\lbrace i,j\rbrace$ is a two-cycle if $i$ maps to $j$ and $j$ maps to $i$. There are $4!=24$ permutations. Fixing those two assignments leaves $2!=2$ ways to map the remaining elements, so one particular pair is a two-cycle with probability $2/24=1/12$. Six unordered pairs are possible. Add the expected value of their indicator variables to get $6/12=1/2$ expected two-cycles. Independence of the indicators is unnecessary. In fact, two pairs sharing an element cannot both form two-cycles. The expected count can be $1/2$ even though a single permutation always has an integer number of cycles.
 
 ## Optimal stopping
+
+Before deriving a recurrence, take a game with one decision. Roll a fair six-sided die for a cash payout equal to the face value. After you see it, you can accept it or give it up for one new roll that you must keep. The expected second roll is $(1+2+3+4+5+6)/6=3.5$. Accept 4, 5 or 6 and reroll 1, 2 or 3. The expected payout from the start is $(3\cdot3.5+4+5+6)/6=4.25$. The chance of ending with a roll of at least 4 is $1/2+(1/2)(1/2)=3/4$. The first quantity measures money and the second measures an event. If the objective is a different event, derive its own rule from the payoff before comparing choices.
 
 **Problem 61.42 (one reroll).** You roll a die and may keep the result or reroll once and keep the second result. What policy maximizes the expected result, and what is its value? With two rerolls?
 
@@ -515,7 +539,7 @@ Choose a permutation of $\{1,2,3,4\}$ uniformly. A pair $\{i,j\}$ is a two-cycle
 
 **Problem 61.47 (Nim).** Several piles; a move removes any positive number from one pile; the last to move wins. Characterize the losing positions. Is $(3,4,5)$ winning?
 
-*Solution.* A position is losing exactly when the XOR of the pile sizes is zero. From XOR zero, changing one pile changes the XOR, so every move leaves a nonzero XOR. From a nonzero XOR $s$, take the highest set bit of $s$; some pile $a_i$ has that bit, and $a_i\oplus s<a_i$, so reducing that pile to $a_i\oplus s$ makes the XOR zero. These two properties define the losing set. $3\oplus4\oplus5=2\ne0$, so $(3,4,5)$ is winning: reduce the 3-pile to $3\oplus2=1$, since $1\oplus4\oplus5=0$.
+*Solution.* A position is losing exactly when the XOR of the pile sizes is zero. From XOR zero, changing one pile changes the XOR, so every move leaves a nonzero XOR. From a nonzero XOR $s$, take the highest set bit of $s$; some pile $a_i$ has that bit, and $a_i\oplus s< a_i$, so reducing that pile to $a_i\oplus s$ makes the XOR zero. These two properties define the losing set. $3\oplus4\oplus5=2\ne0$, so $(3,4,5)$ is winning: reduce the 3-pile to $3\oplus2=1$, since $1\oplus4\oplus5=0$.
 
 **The Sprague–Grundy theorem.** Nim is not a special case; it is the universal impartial game. In an *impartial* game both players have the same moves from every position, and under the *normal play* convention the player who cannot move loses. Define the Grundy value of a position recursively as $g(x)=\mathrm{mex}\lbrace g(y):y\text{ reachable from }x\text{ in one move}\rbrace$, where $\mathrm{mex}$ of a set of nonnegative integers is the smallest nonnegative integer not in it. A terminal position has value 0. *Theorem (Sprague 1935, Grundy 1939).* A position is a loss for the player to move if and only if $g(x)=0$, and the value of a sum of games (a move is a move in exactly one component) is the XOR of the components' values, $g(x_1+\dots+x_k)=g(x_1)\oplus\dots\oplus g(x_k)$. *Proof sketch.* The first statement is the definition of losing positions in Problem 61.46: from value 0 every move reaches a nonzero value (by the mex), and from a nonzero value some move reaches 0. For sums, a position $x$ with $g(x)=m$ behaves like a Nim pile of size $m$: it can move to any smaller value (by the mex), and any move to a larger value can be reversed by the opponent back to $m$. The Nim argument of Problem 61.47 then applies to the XOR of the values. $\square$ So a sum of different games, such as a subtraction game with moves $\lbrace1,3,4\rbrace$ played next to an ordinary Nim pile, is solved by computing each component's Grundy sequence and XORing. For the $\lbrace1,3,4\rbrace$ game the Grundy values repeat with period 7 as $0,1,0,1,2,3,2$, consistent with the losing positions $n\equiv0,2\pmod7$ found in Problem 61.46. Berlekamp, Conway and Guy (*Winning Ways*) and Conway (*On Numbers and Games*) develop the theory, including partizan games, where it fails.
 
@@ -707,7 +731,7 @@ The simulated median, 11.37, matches the product of the medians (11.36); the one
 
 *Solution.* (a) Report the distribution and the subgroup; the 10% may be a coherent, safety-critical slice. (b) No; it shows that C contributes in that configuration. Design interventions that distinguish the proposed mechanism from alternatives. (c) It depends on the effect size, variance, pairing, and acceptable error; with these numbers the standard error of the mean is about 0.17, so the interval includes zero. Compute an interval or a power target rather than citing a seed count. (d) The error falls by half, but it may concern a handful of examples within label noise; check the count and the interval. (e) Report the trade-off and the conditions; do not average contradictory effects without a justified weighting. (f) Correct solutions are in the model's support with low probability; search, reranking, or RL can concentrate them (Chapter 36). (g) Build matched pairs of equal content and different length, or regress the reward on length and quality. (h) The cheapest experiment whose outcomes split the hypotheses most sharply, the one with the highest expected information gain, not more of the aggregate measurement that all five already explain.
 
-**Problem 61.83 (framework behaviour).** (a) JAX recompiles for every sequence length. (b) A TensorFlow function increments a Python counter per batch, but under graph execution it misbehaves. (c) A rank-$r$ LoRA update cannot match a full fine-tune of one layer. Why? (d) A covariance matrix has an eigenvalue near zero. Meaning? (e) Why does whitening not guarantee useful features?
+**Problem 61.83 (framework behaviour).** (a) JAX recompiles for every sequence length. (b) A TensorFlow function increments a Python counter per batch, but under graph execution it misbehaves. (c) A rank $r$ LoRA update cannot match a full fine-tune of one layer. Why? (d) A covariance matrix has an eigenvalue near zero. Meaning? (e) Why does whitening not guarantee useful features?
 
 *Solution.* (a) Each static shape compiles a new executable; padding to a few length buckets bounds the number of compilations (Chapter 47). (b) Python side effects run at trace time, not at each graph execution; use TensorFlow state or return values. (c) $\Delta W=BA$ has rank at most $r$, so it cannot represent a general full-rank update in one layer, although low-rank updates across many layers can change the function substantially. (d) A direction of almost no variance, usually a near-linear dependence among features, along which inversion amplifies noise; regularize or reduce dimension. (e) Zero mean and identity covariance remove linear redundancy, but white noise is also white; usefulness requires information aligned with the downstream task.
 
@@ -721,9 +745,9 @@ Quantitative trading and research firms often run interview games in which the c
 
 **Adverse selection.** Suppose a quantity is worth 0 or 100 with equal probability, and a fraction $q$ of counterparties know the true value while the rest trade randomly, buying or selling with equal probability. An informed trader buys only when the value is 100. The probability of a buy is $q+(1-q)/2$ when the value is 100 and $(1-q)/2$ when it is 0, so by Bayes' rule
 
-$$
+```math
 \mathbb E[V\mid\text{buy}]=100\Big(q+\frac{1-q}2\Big)=50(1+q),
-$$
+```
 
 and symmetrically $\mathbb E[V\mid\text{sell}]=50(1-q)$. A market maker who must break even sets the ask at $50(1+q)$ and the bid at $50(1-q)$, a spread of $100q$ (the Glosten-Milgrom model). The spread exists to pay for trading against better-informed counterparties, not for risk alone. In an interview game this means updating after every trade: if the interviewer keeps buying, the value is probably higher than the current midpoint, and the quotes should move up.
 
@@ -1062,9 +1086,9 @@ Quantitative-research and trading interviews, and the puzzle rounds of some tech
 
 *Solution.* $P(\text{at least one boy with the detail}\mid BB)=1-(1-\varepsilon)^2=2\varepsilon-\varepsilon^2$, and for a mixed family it is $\varepsilon$. With priors $\frac14$ and $\frac12$,
 
-$$
+```math
 P(BB\mid\text{detail})=\frac{\frac14(2\varepsilon-\varepsilon^2)}{\frac14(2\varepsilon-\varepsilon^2)+\frac12\varepsilon}=\frac{2-\varepsilon}{4-\varepsilon}.
-$$
+```
 
 At $\varepsilon=1$ (every boy has it) this is $\frac13$; at $\varepsilon=\frac17$ it is $\frac{13}{27}$, the Tuesday-boy answer of Problem 61.4; as $\varepsilon\to0$ it tends to $\frac12$. A family with two boys has two chances to show a rare detail, so the report nearly identifies one child. As in Problem 61.4, the formula assumes the report is "at least one boy with the detail"; a randomly chosen child described in detail gives $\frac12$.
 
@@ -1249,7 +1273,7 @@ print(f"E[rolls | all even] exact {float(num / den):.4f}; simulated {(first6[~od
 
 *Tempting answer.* About $\frac1n$, and a probability that vanishes quickly.
 
-*Solution.* The $n$ arcs have the flat Dirichlet law, so the longest has mean $H_n/n$: 0.611 for $n=3$, 0.293 for $n=10$, about $\ln n/n$ for large $n$, a factor $\ln n$ above the mean. For the tail, inclusion–exclusion over which arcs exceed $x$ gives the classical formula $P(\max_iL_i>x)=\sum_{k\ge1}(-1)^{k+1}\binom nk(1-kx)_+^{n-1}$. At $x=\frac12$ only $k=1$ contributes, giving $n/2^{n-1}$. An arc longer than $\frac12$ exists exactly when all points lie in some semicircle, so this is also the answer to Problem 61.122, by a different route.
+*Solution.* The $n$ arcs have the flat Dirichlet law, so the longest has mean $H_n/n$: 0.611 for $n=3$, 0.293 for $n=10$, about $\ln n/n$ for large $n$, a factor $\ln n$ above the mean. For the tail, inclusion–exclusion over which arcs exceed $x$ gives the classical formula $`P(\max_iL_i>x)=\sum_{k\ge1}(-1)^{k+1}\binom nk(1-kx)_+^{n-1}`$. At $x=\frac12$ only $k=1$ contributes, giving $n/2^{n-1}$. An arc longer than $\frac12$ exists exactly when all points lie in some semicircle, so this is also the answer to Problem 61.122, by a different route.
 
 *Check.* Laboratory B: for $n=3,5,10$ the simulated means 0.6115, 0.4561, 0.2931 match $H_n/n$, and the tail probabilities 0.7511, 0.3107, 0.0192 match $n/2^{n-1}$.
 
@@ -1259,7 +1283,7 @@ print(f"E[rolls | all even] exact {float(num / den):.4f}; simulated {(first6[~od
 
 *Tempting answer.* 1,090 for both, and 10%.
 
-*Solution.* The mean document length is $0.9\times100+0.1\times10^4=1090$. A random token selects its document with probability proportional to length: $\mathbb E[L^2]/\mathbb E[L]=(0.9\times10^4+0.1\times10^8)/1090\approx9183$. Long documents supply $10^3/1090=91.7\%$ of the tokens. The same size bias governs which sequence lengths dominate attention cost, which examples dominate a token-averaged loss, and why "average context length" must say whether it averages over documents or tokens.
+*Solution.* The mean document length is $0.9\times100+0.1\times10^4=1090$. A random token selects its document with probability proportional to length: $\mathbb E[L^2]/\mathbb E[L]=(0.9\times10^4+0.1\times10^8)/1090\approx9183$. Long documents supply $10^3/1090\approx0.917$ of the tokens. The same size bias governs which sequence lengths dominate attention cost, which examples dominate a token-averaged loss, and why "average context length" must say whether it averages over documents or tokens.
 
 *Check.* Laboratory B: 1,090, 9,182.6 and 0.9174.
 
@@ -1375,7 +1399,7 @@ print(f"mean document length {np.sum(L * pL):.0f}; length of the document of a r
 
 *Tempting answer.* Something close to $\frac1{100}$, or to 1.
 
-*Solution.* Every random choice, whether by the first passenger or by a displaced one, is uniform over the free seats, and as long as both seat 1 (the first passenger's) and seat 100 are free, they are treated identically. The process of displacement ends the moment someone takes seat 1 (everyone else then finds their seat) or seat 100 (the last passenger is displaced). At each random choice these two outcomes are equally likely, so the answer is $\frac12$. For passenger $k\ge2$ among $n$, consider the set $S$ made of seat 1 and the seats of passengers $k,\dots,n$, which has $n-k+2$ seats. Before passenger $k$ boards, some random choice lands in $S$: a displaced passenger $j<k$ can avoid $S$ only by taking the seat of one of the passengers $j+1,\dots,k-1$, who is then displaced in turn, and this can happen at most $k-2$ times. The first such choice is uniform over $S$, since every seat of $S$ is still free, and passenger $k$ is displaced only if it is seat $k$; landing on seat 1 ends the displacement and landing on a later seat postpones it past $k$. So $P=\frac{n-k+1}{n-k+2}$.
+*Solution.* Every random choice, whether by the first passenger or by a displaced one, is uniform over the free seats, and as long as both seat 1 (the first passenger's) and seat 100 are free, they are treated identically. The process of displacement ends the moment someone takes seat 1 (everyone else then finds their seat) or seat 100 (the last passenger is displaced). At each random choice these two outcomes are equally likely, so the answer is $\frac12$. For passenger $k\ge2$ among $n$, consider the set $S$ made of seat 1 and the seats of passengers $k,\dots,n$, which has $n-k+2$ seats. Before passenger $k$ boards, some random choice lands in $S$: a displaced passenger $j< k$ can avoid $S$ only by taking the seat of one of the passengers $j+1,\dots,k-1$, who is then displaced in turn, and this can happen at most $k-2$ times. The first such choice is uniform over $S$, since every seat of $S$ is still free, and passenger $k$ is displaced only if it is seat $k$; landing on seat 1 ends the displacement and landing on a later seat postpones it past $k$. So $P=\frac{n-k+1}{n-k+2}$.
 
 *Check.* Laboratory C simulates 20,000 flights: last passenger 0.5003, passenger 99 0.6661 against $\frac23$, passenger 50 0.9795 against $\frac{51}{52}=0.9808$.
 
@@ -1551,7 +1575,7 @@ print(f"{n} couples at a round table: mean couples together {np.mean(together):.
 
 *Check.* Laboratory D enumerates all $\binom{12}6=924$ orders of a 6-and-6 deck for four strategies; every one wins with probability exactly $\frac12$.
 
-**Problem 61.119 (the ballot problem).** In an election, A receives $a$ votes and B receives $b<a$, counted in random order. What is the probability that A is strictly ahead throughout the count?
+**Problem 61.119 (the ballot problem).** In an election, A receives $a$ votes and B receives $b< a$, counted in random order. What is the probability that A is strictly ahead throughout the count?
 
 *Trap.* Expecting a complicated expression, or the answer $\frac a{a+b}$.
 
@@ -1700,7 +1724,7 @@ print(f"Polya urn: P(4th red | first 3 red) simulated {next_red[reds_first3].mea
 
 **Problem 61.122 (points in a semicircle).** Throw $n$ independent uniform points on a circle. What is the probability that they all lie in some semicircle? What is the probability that the triangle formed by three random points contains the centre?
 
-*Trap.* Fixing one semicircle in advance, or counting the events "all points in the semicircle starting at point $i$" as if they overlapped.
+*Trap.* Fixing one semicircle in advance, or counting the events that all points lie in the semicircle starting at point $i$ as if they overlapped.
 
 *Tempting answer.* $2^{-(n-1)}$, the probability for one fixed semicircle starting at a point.
 
@@ -1724,11 +1748,11 @@ print(f"Polya urn: P(4th red | first 3 red) simulated {next_red[reds_first3].mea
 
 *Tempting answer.* $\frac14$, by confusing the random point on the chord with the chord's midpoint.
 
-*Solution.* The chord is long when its distance from the centre is below $\frac12$. A point at distance $r$ with a direction at angle $\phi$ to the radius gives a chord at distance $r\vert\sin\phi\vert$. Points within $\frac12$ of the centre (probability $\frac14$) always give long chords; for $r>\frac12$ the chord is long when $\vert\sin\phi\vert<\frac1{2r}$, probability $\frac2\pi\arcsin\frac1{2r}$. The radius has density $2r$, so
+*Solution.* The chord is long when its distance from the centre is below $\frac12$. A point at distance $r$ with a direction at angle $\phi$ to the radius gives a chord at distance $r\vert\sin\phi\vert$. Points within $\frac12$ of the centre (probability $\frac14$) always give long chords; for $r>\frac12$ the chord is long when $\vert\sin\phi\vert< \frac1{2r}$, probability $\frac2\pi\arcsin\frac1{2r}$. The radius has density $2r$, so
 
-$$
+```math
 P=\frac14+\int_{1/2}^12r\frac2\pi\arcsin\frac1{2r}dr=\frac14+\frac2\pi\Big[r^2\arcsin\frac1{2r}+\frac14\sqrt{4r^2-1}\Big]_{1/2}^1=\frac13+\frac{\sqrt3}{2\pi}\approx0.609,
-$$
+```
 
 where the antiderivative comes from integrating by parts. A fourth "natural" protocol gives a fourth answer; the point of Bertrand's paradox is that "random chord" names no distribution.
 
@@ -2081,12 +2105,14 @@ Call a damaged seal $D$ and a double alarm $F$. We want the damaged share of pac
 | Damaged | 100 | $0.8\times0.8=0.64$ | 64 |
 | Intact | 900 | $0.2\times0.2=0.04$ | 36 |
 
-Among the $64+36=100$ double alarms, 64 come from damaged seals. Thus $P(D\mid F)=64/100=64\%$. Multiplying the two flag probabilities works because we do it separately within each seal condition. For instance, once we know a package is intact, hearing from the first sensor leaves the second sensor's flag probability at $0.2$ under the independence assumption.
+Among the $64+36=100$ double alarms, 64 come from damaged seals. Thus $P(D\mid F)=64/100=0.64$. Multiplying the two flag probabilities works because we do it separately within each seal condition. For instance, once we know a package is intact, hearing from the first sensor leaves the second sensor's flag probability at $0.2$ under the independence assumption.
 
 In the second setup, a first flag on an intact package guarantees a second flag. The double-alarm probability in that group is $0.2\times1=0.2$, so 180 intact packages contribute double alarms. The damaged group still contributes 64. Now
-$$
-P(D\mid F)=\frac{64}{64+180}=\frac{16}{61}\approx26.2\%.
-$$
+
+```math
+P(D\mid F)=\frac{64}{64+180}=\frac{16}{61}\approx0.262.
+```
+
 Each sensor has exactly the same individual performance in both setups. To distinguish the setups, test both sensors on the same packages with independently verified seal conditions. Count double alarms separately among known damaged and known intact packages.
 
 The Python check below lays out equally likely outcomes for each setup. A reading from 0 to 9 represents a sensor's random draw. On an intact package in the shared-seam case, both sensors use the first draw.

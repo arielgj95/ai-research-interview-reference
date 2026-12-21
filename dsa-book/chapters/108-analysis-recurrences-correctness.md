@@ -14,9 +14,9 @@ The model matters when it is violated. Python integers have arbitrary precision,
 
 For functions $f,g$ from the positive integers to the non-negative reals:
 
-$f(n)=O(g(n))$ means there are constants $c>0$ and $n_0$ such that $f(n)\le c\,g(n)$ for all $n\ge n_0$: $f$ grows **at most** as fast as $g$, up to a constant factor.
+$f(n)=O(g(n))$ means there are constants $c>0$ and $n_0$ such that $f(n)\le c\thinspace g(n)$ for all $n\ge n_0$: $f$ grows **at most** as fast as $g$, up to a constant factor.
 
-$f(n)=\Omega(g(n))$ means there are $c>0$ and $n_0$ with $f(n)\ge c\,g(n)$ for all $n\ge n_0$: **at least** as fast.
+$f(n)=\Omega(g(n))$ means there are $c>0$ and $n_0$ with $f(n)\ge c\thinspace g(n)$ for all $n\ge n_0$: **at least** as fast.
 
 $f(n)=\Theta(g(n))$ means both: the **same** growth rate up to constant factors.
 
@@ -26,7 +26,7 @@ These describe functions, not algorithms or cases. "Merge sort is $O(n\log n)$" 
 
 **Constants and lower-order terms are dropped** because they depend on the machine and the implementation, while the growth rate determines behaviour at scale: $3n^2+100n\log n+7=\Theta(n^2)$. But constants matter in practice when comparing algorithms with the same growth rate, and lower-order terms matter at small $n$ (an $O(n^2)$ insertion sort beats an $O(n\log n)$ merge sort for $n$ below a few dozen, which is why library sorts switch to insertion sort for small runs).
 
-**Several parameters.** When the input has several sizes (a graph with $V$ vertices and $E$ edges, a grid of $m\times n$, $n$ strings of length up to $L$, $q$ queries), keep them separate: breadth-first search is $O(V+E)$, not $O(n)$; looping over two independent lists is $O(n+m)$, not $O(n)$. Saying "$O(n)$" where $n$ is ambiguous is a common interview error.
+**Several parameters.** When the input has several sizes (a graph with $V$ vertices and $E$ edges, a grid of $m\times n$, $n$ strings of length up to $L$, $q$ queries), keep them separate: breadth-first search is $O(V+E)$, not $O(n)$; looping over two independent lists is $O(n+m)$, not $O(n)$. Saying "$`O(n)`$" where $n$ is ambiguous is a common interview error.
 
 **Output size.** Some problems require output of a given size: generating all subsets produces $2^n$ subsets of average size $n/2$, so any algorithm takes $\Omega(n2^n)$ time to write them. **Output-sensitive** bounds state the cost in terms of the output size $k$: "reporting all intersections takes $O((n+k)\log n)$".
 
@@ -50,9 +50,9 @@ Logarithms differ by constant factors between bases ($\log_2 n=\log_{10}n/\log_{
 
 The work of a program is the sum, over all executions of each statement, of its cost. For simple nested loops, write the sum and evaluate it:
 
-$$
+```math
 \sum_{i=0}^{n-1}\sum_{j=i+1}^{n-1}1=\sum_{i=0}^{n-1}(n-1-i)=\frac{n(n-1)}{2}=\Theta(n^2).
-$$
+```
 
 **Nested loops do not always multiply.** The most important counting argument in interview algorithms is that a variable which only moves forward bounds the total work of an inner loop. In a sliding window,
 
@@ -139,17 +139,17 @@ A **randomized algorithm** uses random choices; its running time on a fixed inpu
 
 **Linearity of expectation** is the main tool: the expectation of a sum is the sum of expectations, regardless of dependence. Express the cost as a sum of **indicator variables** (1 if an event happens, 0 otherwise) and add their probabilities.
 
-*Randomized quicksort's comparisons.* Let the sorted elements be $z_1<\dots<z_n$. Elements $z_i$ and $z_j$ ($i<j$) are compared if and only if the first pivot chosen among $z_i,\dots,z_j$ is $z_i$ or $z_j$ (if a pivot strictly between them is chosen first, they go to different sides and are never compared). With uniform pivots, this has probability $\frac2{j-i+1}$. Hence the expected number of comparisons is
+*Randomized quicksort's comparisons.* Let the sorted elements be $z_1< \dots< z_n$. Elements $z_i$ and $z_j$ ($i< j$) are compared if and only if the first pivot chosen among $z_i,\dots,z_j$ is $z_i$ or $z_j$ (if a pivot strictly between them is chosen first, they go to different sides and are never compared). With uniform pivots, this has probability $\frac2{j-i+1}$. Hence the expected number of comparisons is
 
-$$
-\sum_{i<j}\frac{2}{j-i+1}=\sum_{i=1}^{n-1}\sum_{d=1}^{n-i}\frac{2}{d+1}\le2n\sum_{d=2}^{n}\frac1d<2n\ln n,
-$$
+```math
+\sum_{i< j}\frac{2}{j-i+1}=\sum_{i=1}^{n-1}\sum_{d=1}^{n-i}\frac{2}{d+1}\le2n\sum_{d=2}^{n}\frac1d<2n\ln n,
+```
 
 so randomized quicksort performs about $2n\ln n\approx1.39n\log_2 n$ comparisons in expectation, on every input.
 
 *Quickselect* finds the $k$-th smallest by partitioning around a random pivot and recursing into one side. A pivot in the middle half (ranks between $n/4$ and $3n/4$) occurs with probability $1/2$ and leaves at most $3n/4$ elements; so after an expected two partitions the size drops by a factor $3/4$, and the expected total work is at most $2n\sum_i(3/4)^i=8n$ comparisons; a sharper analysis gives at most about $3.4n$ for the median and $2n$ for the extremes. The laboratory measures it.
 
-**Tail bounds.** Expectation alone does not say how often the time is much larger. Markov's inequality gives $P(X\ge a\,E[X])\le1/a$ for non-negative $X$; for randomized quicksort, concentration results show that the running time exceeds $c\,n\log n$ only with probability polynomially small in $n$. In interviews it is enough to say that bad pivots must be chosen repeatedly for the quadratic case, which is exponentially unlikely.
+**Tail bounds.** Expectation alone does not say how often the time is much larger. Markov's inequality gives $P(X\ge a\thinspace E[X])\le1/a$ for non-negative $X$; for randomized quicksort, concentration results show that the running time exceeds $c\thinspace n\log n$ only with probability polynomially small in $n$. In interviews it is enough to say that bad pivots must be chosen repeatedly for the quadratic case, which is exponentially unlikely.
 
 **Las Vegas and Monte Carlo.** A Las Vegas algorithm is always correct with random running time (randomized quicksort); a Monte Carlo algorithm has bounded running time and may be wrong with small probability (Miller–Rabin primality testing, Bloom filters, Chapter 127). Repetition reduces a Monte Carlo algorithm's error probability exponentially.
 
@@ -209,25 +209,25 @@ The sections above state the tools and use them. An interviewer at a theory-heav
 
 Let $T(n)=aT(n/b)+f(n)$ with $a\ge1$, $b>1$, $T(1)=\Theta(1)$, and assume first that $n$ is a power of $b$, $n=b^k$. Unrolling the recursion gives a tree in which level $j$ (for $j=0,\dots,k-1$) has $a^j$ nodes, each on an input of size $n/b^j$ and each doing $f(n/b^j)$ non-recursive work, and level $k$ has $a^k=a^{\log_bn}=n^{\log_ba}$ leaves. Writing $c=\log_ba$,
 
-$$
+```math
 T(n)=\Theta(n^c)+\sum_{j=0}^{k-1}a^jf(n/b^j).
-$$
+```
 
 The three cases are three behaviours of this sum.
 
-*Case 1:* $f(n)=O(n^{c-\varepsilon})$ for some $\varepsilon>0$. Then the $j$-th term is at most a constant times $a^j(n/b^j)^{c-\varepsilon}=n^{c-\varepsilon}(ab^{-c}b^{\varepsilon})^j=n^{c-\varepsilon}b^{\varepsilon j}$, because $ab^{-c}=1$. The sum is an increasing geometric series dominated by its last term: $n^{c-\varepsilon}\sum_{j<k}b^{\varepsilon j}<n^{c-\varepsilon}b^{\varepsilon k}/(b^\varepsilon-1)=O(n^c)$. The leaves dominate and $T(n)=\Theta(n^c)$.
+*Case 1:* $f(n)=O(n^{c-\varepsilon})$ for some $\varepsilon>0$. Then the $j$-th term is at most a constant times $a^j(n/b^j)^{c-\varepsilon}=n^{c-\varepsilon}(ab^{-c}b^{\varepsilon})^j=n^{c-\varepsilon}b^{\varepsilon j}$, because $ab^{-c}=1$. The sum is an increasing geometric series dominated by its last term: $n^{c-\varepsilon}\sum_{j< k}b^{\varepsilon j}< n^{c-\varepsilon}b^{\varepsilon k}/(b^\varepsilon-1)=O(n^c)$. The leaves dominate and $T(n)=\Theta(n^c)$.
 
-*Case 2:* $f(n)=\Theta(n^c\log^pn)$ with $p\ge0$. The $j$-th term is $\Theta\big(a^j(n/b^j)^c\log^p(n/b^j)\big)=\Theta\big(n^c(\log_bn-j)^p\big)$ (constants absorb the base of the logarithm), so every level does about the same work, and $\sum_{j<k}(k-j)^p=\sum_{i=1}^{k}i^p=\Theta(k^{p+1})$. Hence $T(n)=\Theta(n^c\log^{p+1}n)$; more precisely the sum is about $k^{p+1}/(p+1)$, which is why the laboratory finds $T(n)\approx\frac12n\log_2^2n$ for $f(n)=n\log_2n$.
+*Case 2:* $f(n)=\Theta(n^c\log^pn)$ with $p\ge0$. The $j$-th term is $\Theta\big(a^j(n/b^j)^c\log^p(n/b^j)\big)=\Theta\big(n^c(\log_bn-j)^p\big)$ (constants absorb the base of the logarithm), so every level does about the same work, and $\sum_{j< k}(k-j)^p=\sum_{i=1}^{k}i^p=\Theta(k^{p+1})$. Hence $T(n)=\Theta(n^c\log^{p+1}n)$; more precisely the sum is about $k^{p+1}/(p+1)$, which is why the laboratory finds $T(n)\approx\frac12n\log_2^2n$ for $f(n)=n\log_2n$.
 
 *Case 3:* $f(n)=\Omega(n^{c+\varepsilon})$ and the **regularity condition** $af(n/b)\le qf(n)$ holds for some $q<1$ and all large $n$. Applying regularity $j$ times gives $a^jf(n/b^j)\le q^jf(n)$, a decreasing geometric series, so the sum lies between $f(n)$ (its first term) and $f(n)/(1-q)$, and the root dominates: $T(n)=\Theta(f(n))$. The growth condition alone is not enough; regularity is what makes the levels shrink geometrically. For polynomial $f(n)=n^{c+\varepsilon}$ it holds automatically with $q=b^{-\varepsilon}$; it can fail for functions that oscillate, which is why the theorem states it.
 
 *Floors and ceilings.* When $n$ is not a power of $b$ and the recursion uses $\lceil n/b\rceil$, the argument at depth $j$ is at most $n/b^j+b/(b-1)$, an additive constant more than in the exact case; for $f$ that grows polynomially this changes each level's work by a constant factor and does not affect the $\Theta$ bound (CLRS, 3rd edition, Section 4.6.2, gives the details).
 
-*Uneven splits: the Akra–Bazzi theorem.* For $T(x)=\sum_{i=1}^{m}a_iT(b_ix)+g(x)$ with constants $a_i>0$, $0<b_i<1$ and $g$ of polynomial growth, let $p$ be the unique real number with $\sum_ia_ib_i^p=1$. Then
+*Uneven splits: the Akra–Bazzi theorem.* For $T(x)=\sum_{i=1}^{m}a_iT(b_ix)+g(x)$ with constants $a_i>0$, $0< b_i<1$ and $g$ of polynomial growth, let $p$ be the unique real number with $\sum_ia_ib_i^p=1$. Then
 
-$$
+```math
 T(x)=\Theta\Big(x^p\Big(1+\int_1^x\frac{g(u)}{u^{p+1}}\thinspace du\Big)\Big)
-$$
+```
 
 (Akra and Bazzi, 1998; the theorem tolerates floors and ceilings). For $T(n)=T(n/3)+T(2n/3)+n$, $p=1$ (because $\frac13+\frac23=1$) and the integral is $\int_1^nu^{-1}du=\ln n$, so $T(n)=\Theta(n\log n)$; the recursion-tree argument of the earlier section gives the same answer and the constant: every level does $n$ work until the shallow branches end, and the depth is governed by the entropy $H=\frac13\log_23+\frac23\log_2\frac32\approx0.918$ bits, so $T(n)\approx n\log_2n/H\approx1.09\thinspace n\log_2n$. For the median-of-medians recurrence $T(n)=T(n/5)+T(7n/10)+n$, $\frac15+\frac7{10}<1$ forces $p<1$ (about 0.84), the integral is $\Theta(n^{1-p})$, and $T(n)=\Theta(n)$, with constant $1/(1-\frac15-\frac7{10})=10$, the sum of the geometric series of level costs.
 
@@ -281,7 +281,7 @@ print('T(n)/(n log2 n) for the 1/3-2/3 split:',
 print('T(n)/n for median of medians:', [round(t108_mom(n) / n, 3) for n in (10 ** 3, 10 ** 5, 10 ** 7)])
 ```
 
-The exact solutions approach the predictions with the constants the proofs give: a factor 2 in cases 1 and 3 (the geometric series $\sum_j2^{-j}$), $1+1/\log_2n$ in the balanced case, $\frac12$ for $f(n)=n\log n$ (the factor $1/(p+1)$), 3 for Karatsuba ($1/(1-\frac23)$ from the ratio $\frac32$ of consecutive levels, seen from the leaves). The Akra–Bazzi exponent for $(\frac15,\frac7{10})$ is 0.8398, the uneven split approaches $1.09\thinspace n\log_2n$, and the median-of-medians ratio $T(n)/n$ climbs slowly towards 10 (6.0, 8.1 and 9.1 at $n=10^3,10^5,10^7$), because the geometric series converges at rate $0.9$ per level.
+The exact solutions approach the predictions with the constants the proofs give: a factor 2 in cases 1 and 3 (the geometric series $\sum_j2^{-j}$), $1+1/\log_2n$ in the balanced case, $\frac12$ for $f(n)=n\log n$ (the factor $`1/(p+1)`$), 3 for Karatsuba ($1/(1-\frac23)$ from the ratio $\frac32$ of consecutive levels, seen from the leaves). The Akra–Bazzi exponent for $(\frac15,\frac7{10})$ is 0.8398, the uneven split approaches $1.09\thinspace n\log_2n$, and the median-of-medians ratio $T(n)/n$ climbs slowly towards 10 (6.0, 8.1 and 9.1 at $n=10^3,10^5,10^7$), because the geometric series converges at rate $0.9$ per level.
 
 ### Amortised analysis of a table that grows and shrinks
 
@@ -289,11 +289,11 @@ A dynamic array that only grows has constant amortised cost per append (Chapter 
 
 The potential method makes this precise (CLRS, Section 16.4 in the fourth edition). Define
 
-$$
-\Phi=\begin{cases}2\cdot\text{num}-\text{size}&\text{if }\alpha\ge\frac12,\\\frac12\text{size}-\text{num}&\text{if }\alpha<\frac12.\end{cases}
-$$
+```math
+\Phi=\begin{cases}2\cdot\text{num}-\text{size}&\text{if }\alpha\ge\frac12,\\\frac12\text{size}-\text{num}&\text{if }\alpha< \frac12.\end{cases}
+```
 
-$\Phi$ is zero when the table is half full (as it is just after any resize) and grows as the load moves away from one half in either direction: it reaches num when the table is full and about num when it is a quarter full, exactly the cost of the resize that is about to happen. Checking the cases, each with actual cost $c$ (one unit per element written or moved) and amortised cost $\hat c=c+\Delta\Phi$: an insertion without resize at $\alpha\ge\frac12$ has $\hat c=1+2=3$; an insertion that doubles a full table of num elements costs $\text{num}+1$ and changes $\Phi$ from num to 2, so $\hat c=3$; an insertion at $\alpha<\frac12$ has $\hat c=1-1=0$; a deletion at $\alpha<\frac12$ without resize has $\hat c=1+1=2$; a deletion that halves the table when num falls to $\frac14\text{size}-1$ costs $\text{num}+1$ and changes $\Phi$ from about num to about 0, so $\hat c$ is at most a constant; a deletion at $\alpha\ge\frac12$ has $\hat c=1-2<0$. Every operation has $O(1)$ amortised cost, and since $\Phi\ge0$ and starts at 0, the total actual cost of any sequence is at most the sum of amortised costs.
+$\Phi$ is zero when the table is half full (as it is just after any resize) and grows as the load moves away from one half in either direction: it reaches num when the table is full and about num when it is a quarter full, exactly the cost of the resize that is about to happen. Checking the cases, each with actual cost $c$ (one unit per element written or moved) and amortised cost $\hat c=c+\Delta\Phi$: an insertion without resize at $\alpha\ge\frac12$ has $\hat c=1+2=3$; an insertion that doubles a full table of num elements costs $\text{num}+1$ and changes $\Phi$ from num to 2, so $\hat c=3$; an insertion at $\alpha< \frac12$ has $\hat c=1-1=0$; a deletion at $\alpha< \frac12$ without resize has $\hat c=1+1=2$; a deletion that halves the table when num falls to $\frac14\text{size}-1$ costs $\text{num}+1$ and changes $\Phi$ from about num to about 0, so $\hat c$ is at most a constant; a deletion at $\alpha\ge\frac12$ has $\hat c=1-2<0$. Every operation has $O(1)$ amortised cost, and since $\Phi\ge0$ and starts at 0, the total actual cost of any sequence is at most the sum of amortised costs.
 
 ```python
 def t108_table_moves(ops, shrink_below):
@@ -330,7 +330,7 @@ On a table of 4,097 elements, 8,000 boundary operations cost 16.4 million moves 
 
 **The second largest needs $n+\lceil\log_2n\rceil-2$ comparisons.** The tournament algorithm achieves this: a knockout tournament finds the maximum with $n-1$ comparisons, the second largest must have lost directly to the maximum (anything else lost to something that is not the maximum, hence is not second), and the maximum played at most $\lceil\log_2n\rceil$ games, so finding the largest of the elements it beat takes at most $\lceil\log_2n\rceil-1$ more. For the lower bound (Kislitsyn, 1964), consider the elements that lost to the maximum. Every element other than the maximum must lose at least once, and every element that lost to the maximum, except the second largest, must also lose to some other element (otherwise it could be the second largest). If the maximum is compared with $r$ distinct elements, at least $(n-1)+(r-1)$ losses, hence comparisons, are needed. An adversary forces $r\ge\lceil\log_2n\rceil$: it gives each element a weight, initially 1; when two elements that have never lost are compared, the heavier wins and takes the loser's weight; otherwise it answers consistently with earlier answers in a way that leaves the unbeaten element unbeaten. Each comparison won by the eventual maximum at most doubles its weight, and its final weight is $n$ (every other element has lost, and its weight has flowed to the winner), so the maximum must have won at least $\log_2n$ comparisons, all against distinct elements.
 
-**Merging needs $2n-1$ comparisons.** To merge two sorted lists $a_1<\dots<a_n$ and $b_1<\dots<b_n$, an adversary chooses the interleaving $a_1<b_1<a_2<b_2<\dots<a_n<b_n$. Every pair of elements adjacent in this order, one from each list, must be compared directly: if $a_i$ and $b_i$ (or $b_i$ and $a_{i+1}$) were never compared, swapping their values would be consistent with every answer the algorithm received and would change the correct output. There are $2n-1$ such adjacent pairs, so $2n-1$ comparisons are necessary, and the standard merge uses exactly that many on this input.
+**Merging needs $2n-1$ comparisons.** To merge two sorted lists $a_1< \dots< a_n$ and $b_1< \dots< b_n$, an adversary chooses the interleaving $a_1< b_1< a_2< b_2< \dots< a_n< b_n$. Every pair of elements adjacent in this order, one from each list, must be compared directly: if $a_i$ and $b_i$ (or $b_i$ and $a_{i+1}$) were never compared, swapping their values would be consistent with every answer the algorithm received and would change the correct output. There are $2n-1$ such adjacent pairs, so $2n-1$ comparisons are necessary, and the standard merge uses exactly that many on this input.
 
 **Yao's minimax principle.** For randomised algorithms, the relevant measure is the worst-case *expected* cost. Yao's principle (1977), which follows from von Neumann's minimax theorem for finite zero-sum games between an algorithm designer and an input adversary, says that for any distribution over inputs, the expected cost of the best *deterministic* algorithm against that distribution is a lower bound on the worst-case expected cost of every randomised algorithm. To prove a lower bound for randomised algorithms, it is therefore enough to choose a hard input distribution and bound deterministic algorithms on it. With uniformly random orders, the average-case bound above shows that every randomised comparison sort makes at least $\log_2n!$ comparisons in expectation on some input.
 
@@ -539,7 +539,7 @@ In the recorded run, the ratio of the exact recurrence to its predicted growth s
 
 **"What is the difference between amortized and average-case complexity?"** Amortized complexity bounds the average cost per operation over any sequence of operations, in the worst case; no probability is involved. Average-case complexity averages over a probability distribution of inputs. Expected complexity of a randomized algorithm averages over its own random choices, for the worst input.
 
-**"Why is heap construction $O(n)$ rather than $O(n\log n)$?"** Sift-down from the bottom: a node at height $h$ costs $O(h)$, and there are at most $n/2^{h+1}$ such nodes, so the total is $\sum_h h\,n/2^{h+1}=O(n)$ because $\sum h/2^h$ converges (Chapter 115).
+**"Why is heap construction $O(n)$ rather than $O(n\log n)$?"** Sift-down from the bottom: a node at height $h$ costs $O(h)$, and there are at most $n/2^{h+1}$ such nodes, so the total is $\sum_h h\thinspace n/2^{h+1}=O(n)$ because $\sum h/2^h$ converges (Chapter 115).
 
 **"Can you sort faster than $n\log n$?"** Not with comparisons alone: the decision-tree argument gives $\Omega(n\log n)$. With integer keys of bounded range or length, counting sort and radix sort are linear.
 
@@ -569,9 +569,9 @@ In the recorded run, the ratio of the exact recurrence to its predicted growth s
 
 *Solution.* Let $\Phi$ be the stack size, $\Phi\ge0$, $\Phi_0=0$. Push: actual cost 1, $\Delta\Phi=1$, amortized 2. Pop: actual 1, $\Delta\Phi=-1$, amortized 0. Multipop removing $k'=\min(k,s)$ elements: actual $k'$, $\Delta\Phi=-k'$, amortized 0. So $m$ operations cost at most $2m$.
 
-**Exercise 108.4.** A proposed greedy for coin change "always take the largest coin not exceeding the remaining amount" is optimal for coins $\{1,5,10,25\}$. Give a coin system and amount where it fails.
+**Exercise 108.4.** A proposed greedy for coin change "always take the largest coin not exceeding the remaining amount" is optimal for coins $\lbrace1,5,10,25\rbrace$. Give a coin system and amount where it fails.
 
-*Solution.* Coins $\{1,3,4\}$, amount 6: greedy takes $4+1+1$ (three coins), while $3+3$ uses two. Coin change in general requires dynamic programming (Chapter 119).
+*Solution.* Coins $\lbrace1,3,4\rbrace$, amount 6: greedy takes $4+1+1$ (three coins), while $3+3$ uses two. Coin change in general requires dynamic programming (Chapter 119).
 
 **Exercise 108.5.** A dynamic array grows by a factor $g>1$ when full. Show that the total cost of copying over $n$ appends is at most $\frac{g}{g-1}n$, and compare $g=2$ with $g=1.5$.
 
@@ -627,7 +627,7 @@ for n in range(1, 40):
 
 **Exercise 108.8.** Prove the correctness of lower-bound binary search with a loop invariant, and state precisely what it returns.
 
-*Solution.* For a sorted array and target $x$, the function returns the smallest index $i$ with $a_i\ge x$, or $n$ if none. Invariant: every index below `lo` has $a<x$, and every index at or above `hi` has $a\ge x$ (with `hi` $=n$ initially meaning "none known"). If $a_{\text{mid}}<x$, setting `lo = mid + 1` keeps the first part; otherwise `hi = mid` keeps the second. The interval shrinks each iteration, and when `lo == hi` the invariant says `lo` is exactly the first index with $a\ge x$.
+*Solution.* For a sorted array and target $x$, the function returns the smallest index $i$ with $a_i\ge x$, or $n$ if none. Invariant: every index below `lo` has $a< x$, and every index at or above `hi` has $a\ge x$ (with `hi` $=n$ initially meaning "none known"). If $a_{\text{mid}}< x$, setting `lo = mid + 1` keeps the first part; otherwise `hi = mid` keeps the second. The interval shrinks each iteration, and when `lo == hi` the invariant says `lo` is exactly the first index with $a\ge x$.
 
 ```python
 import bisect
@@ -653,7 +653,7 @@ for _ in range(500):
 
 **Fundamentals.** A loop visits every element of a list of length $n$ once, doing constant work each time. What is the asymptotic time?
 
-**Follow-up.** A nested loop visits indices $0\le j<i<n$. Count iterations exactly and give the asymptotic time for constant work per visit.
+**Follow-up.** A nested loop visits indices $0\le j< i< n$. Count iterations exactly and give the asymptotic time for constant work per visit.
 
 ### Worked solutions
 

@@ -6,21 +6,21 @@ A retailer wants to forecast tomorrow's demand before deciding how much stock to
 
 ### Stationarity and autocorrelation
 
-A process $\lbrace X_t\rbrace $ is **weakly stationary** if its mean $\mathbb{E}X_t=\mu$ is constant and its autocovariance $\gamma(h)=\mathrm{Cov}(X_t,X_{t+h})$ depends only on the lag $h$. The **autocorrelation function** is $\rho(h)=\gamma(h)/\gamma(0)$. The **partial autocorrelation** at lag $h$ is the correlation between $X_t$ and $X_{t+h}$ after regressing out the intermediate values. Stationarity is what makes the past informative about the future in a statistically stable way: statistics estimated on history apply going forward. Trends, seasonality, structural breaks, and changing variance violate it, and they are handled by transformation (logarithms for multiplicative growth, Box–Cox), differencing, seasonal adjustment, or explicit modelling.
+A process $`\lbrace X_t\rbrace`$ is **weakly stationary** if its mean $\mathbb{E}X_t=\mu$ is constant and its autocovariance $\gamma(h)=\mathrm{Cov}(X_t,X_{t+h})$ depends only on the lag $h$. The **autocorrelation function** is $\rho(h)=\gamma(h)/\gamma(0)$. The **partial autocorrelation** at lag $h$ is the correlation between $X_t$ and $X_{t+h}$ after regressing out the intermediate values. Stationarity is what makes the past informative about the future in a statistically stable way: statistics estimated on history apply going forward. Trends, seasonality, structural breaks, and changing variance violate it, and they are handled by transformation (logarithms for multiplicative growth, Box–Cox), differencing, seasonal adjustment, or explicit modelling.
 
 ### Autoregressive and moving-average models
 
 An autoregression of order $p$, written AR($p$), uses the previous $p$ values,
 
-$$
+```math
 X_t=c+\sum_{i=1}^p\phi_iX_{t-i}+\epsilon_t.
-$$
+```
 
 Here $c$ is an intercept, $\phi_i$ is the coefficient on the observation $i$ steps ago, and $\epsilon_t$ is an innovation. We assume each innovation has mean zero, variance $\sigma^2$, and zero covariance with past values. For conditional forecasts below, assume the innovations are independent of the past. The usual causal stationary solution of AR($p$) exists when all roots of $1-\phi_1 z-\cdots-\phi_p z^p$ are outside the unit circle. We can see how this requirement arises in the case $p=1$.
 
 Write $\phi=\phi_1$. With a constant mean $\mu$, taking expectations gives $\mu=c+\phi\mu$, so $\mu=c/(1-\phi)$ when $\phi\ne1$. Center the process by writing $Y_t=X_t-\mu$. The recursion becomes $Y_t=\phi Y_{t-1}+\epsilon_t$. Substituting it into itself $r$ times gives $Y_t=\phi^rY_{t-r}+\sum_{j=0}^{r-1}\phi^j\epsilon_{t-j}$. If $|\phi|<1$, the coefficient of the initial state tends to zero. The squared coefficients of the innovations sum to $\sum_{j\ge0}\phi^{2j}=1/(1-\phi^2)$, so the infinite linear combination converges in mean square and has variance $\sigma^2/(1-\phi^2)$.
 
-At a lag $h\ge0$, expand $Y_{t+h}=\phi^hY_t+\sum_{j=0}^{h-1}\phi^j\epsilon_{t+h-j}$. Each future innovation is uncorrelated with $Y_t$, so $\operatorname{Cov}(Y_t,Y_{t+h})=\phi^h\operatorname{Var}(Y_t)$. Dividing by the common stationary variance gives the autocorrelation $\rho(h)=\phi^{|h|}$, using symmetry for negative lags. For the forecast made at time $t$, this expansion gives conditional mean $\mu+\phi^h(X_t-\mu)$ and conditional variance $\sigma^2\sum_{j=0}^{h-1}\phi^{2j}$. Each new horizon adds a possible innovation that we cannot observe at the forecast date.
+At a lag $h\ge0$, expand $Y_{t+h}=\phi^hY_t+\sum_{j=0}^{h-1}\phi^j\epsilon_{t+h-j}$. Each future innovation is uncorrelated with $Y_t$, so $\mathop{\mathrm{Cov}}\nolimits (Y_t,Y_{t+h})=\phi^h\mathop{\mathrm{Var}}\nolimits (Y_t)$. Dividing by the common stationary variance gives the autocorrelation $\rho(h)=\phi^{|h|}$, using symmetry for negative lags. For the forecast made at time $t$, this expansion gives conditional mean $\mu+\phi^h(X_t-\mu)$ and conditional variance $\sigma^2\sum_{j=0}^{h-1}\phi^{2j}$. Each new horizon adds a possible innovation that we cannot observe at the forecast date.
 
 **Worked example.** Suppose $c=2$, $\phi=0.5$, and the innovation variance is $1$. The stationary mean is $4$. If $X_t=8$, the one-step conditional mean is $4+0.5(8-4)=6$. The two-step mean is $4+0.5^2(8-4)=5$. The two-step forecast error is $0.5\epsilon_{t+1}+\epsilon_{t+2}$, so its variance is $0.25+1=1.25$.
 
@@ -54,11 +54,11 @@ Decisions depend on uncertainty: how much stock covers the 95th percentile of de
 
 **The pinball (quantile) loss.** For quantile level $\tau\in(0,1)$,
 
-$$
-\rho_\tau(y,q)=\begin{cases}\tau(y-q)&y\ge q,\\(1-\tau)(q-y)&y<q.\end{cases}
-$$
+```math
+\rho_\tau(y,q)=\begin{cases}\tau(y-q)&y\ge q,\\(1-\tau)(q-y)&y< q.\end{cases}
+```
 
-For a fixed realized value $y$, increasing the forecast $q$ reduces loss at slope $-\tau$ while $q<y$ and increases loss at slope $1-\tau$ when $q>y$. At $q=y$ there is a kink. Take expectations of the slopes on each side. If $F(q)=\Pr(Y\le q)$ and $F(q^-)=\Pr(Y<q)$, the right and left derivatives are $F(q)-\tau$ and $F(q^-)-\tau$, respectively. The expected loss is convex, so any forecast with $F(q^-)\le\tau\le F(q)$ minimizes it. For a continuous distribution this reduces to $F(q)=\tau$. Separately fitted quantiles can cross. A joint model can enforce their order through its parameterization.
+For a fixed realized value $y$, increasing the forecast $q$ reduces loss at slope $-\tau$ while $q< y$ and increases loss at slope $1-\tau$ when $q>y$. At $q=y$ there is a kink. Take expectations of the slopes on each side. If $F(q)=\Pr(Y\le q)$ and $F(q^-)=\Pr(Y< q)$, the right and left derivatives are $F(q)-\tau$ and $F(q^-)-\tau$, respectively. The expected loss is convex, so any forecast with $F(q^-)\le\tau\le F(q)$ minimizes it. For a continuous distribution this reduces to $F(q)=\tau$. Separately fitted quantiles can cross. A joint model can enforce their order through its parameterization.
 
 **Practice.** Demand is 0 units with probability 0.6 and 10 units otherwise. What forecasts minimize pinball loss at levels 0.6 and 0.8?
 
@@ -69,16 +69,20 @@ For a fixed realized value $y$, increasing the forecast $q$ reduces loss at slop
 A scoring rule for which smaller is better is **proper** when reporting the true distribution minimizes expected loss under that distribution. It is **strictly proper** when the true distribution is the only minimizer. For example, a log score uses $-\log f(y)$ if the forecast has density or mass function $f$ for the type of observations collected. It assigns infinite loss when the forecast gives the observed outcome zero density or mass. [Gneiting and Raftery, 2007](https://sites.stat.washington.edu/raftery/Research/PDF/Gneiting2007jasa.pdf).
 
 The **continuous ranked probability score**, or CRPS, compares the forecast CDF $F(z)$ with the step function $\mathbf 1[y\le z]$ for the realized value $y$:
-$$
+
+```math
 \mathrm{CRPS}(F,y)=\int_{-\infty}^{\infty}
 \big(F(z)-\mathbf 1[y\le z]\big)^2\,dz.
-$$
+```
+
 This has the same units as $y$. For a point forecast the two CDFs are step functions, so the integral is the distance between their steps, the absolute forecast error.
 
 To evaluate CRPS from samples, take independent draws $X,X'$ from $F$. For a fixed $z$, let $A=\mathbf 1[X\le z]$, $A'=\mathbf 1[X'\le z]$ and $B=\mathbf 1[y\le z]$. The means of $A$ and $A'$ are $F(z)$. Since the indicators are binary, $\mathbb E|A-B|=F(z)+B-2F(z)B$ and $\mathbb E|A-A'|=2F(z)(1-F(z))$. Subtracting half the second expression from the first gives $(F(z)-B)^2$. Integrate over $z$: the distance between the steps of $A$ and $B$ is $|X-y|$, and between those of $A$ and $A'$ it is $|X-X'|$. Thus for forecasts with a finite first moment,
-$$
+
+```math
 \mathrm{CRPS}(F,y)=\mathbb E|X-y|-\tfrac12\mathbb E|X-X'|.
-$$
+```
+
 If the report itself is an empirical forecast with $M$ equally weighted members, the second expectation averages all $M^2$ ordered pairs, including the zero diagonal. If the members are independent Monte Carlo samples and the goal is to estimate the score of the underlying distribution, averaging only distinct sample indices in the second term instead gives an unbiased estimate of that expectation for $M\ge2$.
 
 **Worked example.** A forecast places weights $(1/4,1/2,1/4)$ on values $(0,2,6)$, and the observation is 2. The CDF discrepancy is $1/4$ on $[0,2)$ and $-1/4$ on $[2,6)$, so the score is $2/16+4/16=0.375$. In the distance form, the expected distance to 2 is 1.5 and the expected distance between draws is 2.25, giving the same score. For a Gaussian forecast with $z=(y-\mu)/\sigma$, the closed form is $\sigma\big(z(2\Phi(z)-1)+2\varphi(z)-1/\sqrt\pi\big)$, where $\Phi$ and $\varphi$ are the standard normal CDF and density.
@@ -87,17 +91,17 @@ If the report itself is an empirical forecast with $M$ equally weighted members,
 
 ### Conformal prediction for series
 
-Split conformal prediction (Chapter 11) wraps any point forecaster. On a calibration period, compute absolute residuals, take their $\lceil(n+1)(1-\alpha)\rceil$-th smallest value $\hat q$, and report $\hat y\pm\hat q$. If the requested order statistic is $n+1$, use an infinite threshold for the finite-sample guarantee. The exchangeability assumption can fail for dependent series and under drift, so the usual split-conformal coverage proof does not automatically apply. Adaptive conformal inference adjusts the miscoverage level online, $\alpha_{t+1}=\alpha_t+\gamma(\alpha-\mathrm{err}_t)$, which gives long-run coverage guarantees even under arbitrary distribution shift, at the cost of fluctuating interval widths (Gibbs and Candès, 2021). Rolling calibration windows are a simpler heuristic.
+Split conformal prediction (Chapter 11) wraps any point forecaster. On a calibration period, compute absolute residuals, take their $\lceil(n+1)(1-\alpha)\rceil$-th smallest value $\hat q$, and report $\hat y\pm\hat q$. If the requested order statistic is $n+1$, use an infinite threshold for the finite-sample guarantee. The exchangeability assumption can fail for dependent series and under drift, so the usual split-conformal coverage proof does not automatically apply. Adaptive conformal inference adjusts the miscoverage level online, $`\alpha_{t+1}=\alpha_t+\gamma(\alpha-\mathrm{err}_t)`$, which gives long-run coverage guarantees even under arbitrary distribution shift, at the cost of fluctuating interval widths (Gibbs and Candès, 2021). Rolling calibration windows are a simpler heuristic.
 
 ## Evaluation
 
 ### Point metrics
 
-The median minimizes expected absolute error, while the mean minimizes expected squared error when the second moment is finite. RMSE applies a monotone square root after averaging squared errors, so it orders forecasts the same way as MSE on a fixed evaluation set. **MAPE**, $\frac1n\sum|y-\hat y|/|y|$, is undefined at zero and explodes near zero, and it penalizes over-forecasts more than under-forecasts: an under-forecast's error is bounded by 100%, while an over-forecast's is not. A forecaster minimizing MAPE is therefore biased low. sMAPE has its own asymmetries. **MASE** scales the MAE by the in-sample MAE of the naive (or seasonal naive) forecast:
+The median minimizes expected absolute error, while the mean minimizes expected squared error when the second moment is finite. RMSE applies a monotone square root after averaging squared errors, so it orders forecasts the same way as MSE on a fixed evaluation set. **MAPE**, $\frac1n\sum|y-\hat y|/|y|$, is undefined at zero. At a fixed positive target, equal absolute errors have equal percentage error. Across targets, an error of one unit counts more when the target is small. This changes which forecast minimizes expected loss. For positive demand, the MAPE optimum is a median with each target weighted by $1/y$. **MASE** scales the MAE by the in-sample MAE of the naive (or seasonal naive) forecast:
 
-$$
+```math
 \mathrm{MASE}=\frac{\frac1h\sum_{j=1}^h|y_{T+j}-\hat y_{T+j}|}{\frac1{T-m}\sum_{t=m+1}^T|y_t-y_{t-m}|}.
-$$
+```
 
 It is scale-free when its denominator is positive and permits zero actual values. A constant training series, or one that repeats exactly with period $m$, gives a zero denominator. Report the scaled error as undefined for such a series, or state the convention used to aggregate it. A value below one means the evaluated forecast’s out-of-sample absolute error is below the in-sample scale. [Hyndman and Koehler, 2006](https://robjhyndman.com/papers/mase.pdf). To establish a head-to-head gain, compare both forecasts on the same held-out origins. For nonnegative outcomes, weighted absolute percentage error (WAPE) divides total absolute error by total actual demand. The score is undefined when aggregate actual demand is zero. Pooling this way gives high-volume series more influence than a macro average of scaled errors. Explicit revenue weights implement a different aggregation. Aggregating metrics across series with different scales requires scale-free metrics or explicit weights.
 
@@ -108,6 +112,34 @@ In **rolling-origin evaluation**, choose an issue time, fit using data available
 Sorting rows by timestamp is only the first step. A feature can have a historical observation date and still arrive after the issue time. Training labels can also have a delay. Use both constraints when deciding which rows enter a fit. Overlapping future label windows create additional leakage if a split trains on a label that extends across the evaluation boundary or was still unreported at that origin. Retain the issue times and score the same horizon across them. Tune on earlier origins and reserve later origins for the final estimate. Where adjacent errors share outcomes, account for that dependence in uncertainty estimates.
 
 **Baselines.** Always compare against the naive forecast, the seasonal naive forecast (same value one season ago), a simple moving average or exponential smoothing, and, for models trained across series, a global gradient-boosted model. A seasonal naive baseline can be hard to beat for regular seasonal demand. Compare the models at the horizons and for the decision that matter in deployment.
+
+### Forecast demand when sales are capped
+
+If a shop starts with 40 units and cannot restock during the day, its recorded sales are $S=\min(D,40)$, where $D$ is demand. Selling 39 units reveals $D=39$. Selling all 40 reveals $D\ge40$. Even with an accurate sales feed, a sellout hides how many more units customers wanted.
+
+Suppose demand under the model is 39, 40 or 100 with probability $1/3$ each. Seeing $S=40$ rules out 39. The probability of selling out is then $2/3$, so the conditional weight on each remaining demand is $(1/3)/(2/3)=1/2$. Mean demand on days with these conditions and a sellout is $(40+100)/2=70$. This calculation illustrates how censoring works under a specified model. An observed sales value of 40 does not identify that mean on its own. Data from well-stocked periods or a model of lost sales helps distinguish the possibilities.
+
+When scoring a demand forecast, decide which observations actually reveal the demand target. A forecast made Sunday night can use an inventory count recorded on Sunday only if the count was available when the forecast ran. Monday's sellout flag can inform the training likelihood once that day closes. It cannot be used to construct the features for that Sunday forecast. Store both the time the event occurred and the time it became available to the forecast system.
+
+Two equally likely positive target values, 1 and 9, illustrate the loss choice. For a prediction $a$ between them the expected percentage loss is $(a-1)/2+(9-a)/18$. Its slope is $1/2-1/18>0$, so the optimum in this interval is 1. Below 1 the loss falls as $a$ increases, and above 9 it rises, so 1 is also the global optimum. With absolute error, the loss on $[1,9]$ is $(a-1)/2+(9-a)/2=4$ and every point in that interval is optimal. Squared error is minimized at the mean, 5.
+
+```python
+import numpy as np
+
+demand = np.array([39, 40, 100])
+sales = np.minimum(demand, 40)
+prior = np.full(3, 1 / 3)
+likelihood = sales == 40
+posterior = prior * likelihood / prior[likelihood].sum()
+np.testing.assert_allclose(posterior, [0, 0.5, 0.5])
+np.testing.assert_allclose(posterior @ demand, 70)
+
+grid = np.arange(11)
+error = np.abs(grid[:, None] - np.array([1, 9]))
+assert grid[(error / [1, 9]).mean(axis=1).argmin()] == 1
+assert np.array_equal(grid[error.mean(axis=1) == 4], np.arange(1, 10))
+assert grid[(error ** 2).mean(axis=1).argmin()] == 5
+```
 
 ## Hierarchies, intermittency, and anomalies
 
@@ -127,10 +159,10 @@ A forecasting answer should distinguish a stochastic model, an estimation proced
 
 For the causal AR(1) model $X_t=\phi X_{t-1}+\epsilon_t$ with white innovations of variance $\sigma^2$ and $|\phi|<1$, repeatedly substitute the previous state:
 
-$$
+```math
 X_t=\sum_{j=0}^{m-1}\phi^j\epsilon_{t-j}+\phi^mX_{t-m}
 \longrightarrow\sum_{j=0}^\infty\phi^j\epsilon_{t-j}.
-$$
+```
 
 The geometric coefficients are square summable, yielding $\mathrm{Var}(X_t)=\sigma^2/(1-\phi^2)$ and $\gamma(h)=\phi^{|h|}\gamma(0)$. This is the stable causal solution driven by past innovations. The root condition given earlier is the condition for this causal stationary representation; if one allows dependence on future innovations, additional noncausal stationary representations exist. In forecasting, state which representation and information set are intended.
 
@@ -142,18 +174,18 @@ For ARMA models, also exclude canceling common factors in the AR and MA polynomi
 
 With parameters known and the AR(1) state observed, the h-step forecast is $\phi^hX_t$, and its error is $\sum_{j=0}^{h-1}\phi^j\epsilon_{t+h-j}$. Therefore
 
-$$
+```math
 v_h=\sigma^2\sum_{j=0}^{h-1}\phi^{2j}
 =\sigma^2\frac{1-\phi^{2h}}{1-\phi^2}.
-$$
+```
 
 Stable AR forecast variance approaches the unconditional variance; random-walk forecast variance is $h\sigma^2$ and grows without bound. This calculation omits parameter-estimation uncertainty, which matters with short histories or a coefficient close to one. Simulating innovations from one fitted coefficient is not the same as integrating over coefficient uncertainty.
 
 For a linear-Gaussian state-space model, the Kalman filter supplies one-step innovations $e_t=y_t-\hat y_{t\mid t-1}$ and their variances $S_t$. The log-likelihood is
 
-$$
+```math
 \ell=-\frac12\sum_t\left(\log(2\pi)+\log S_t+e_t^2/S_t\right).
-$$
+```
 
 For vector observations, replace $\log S_t$ by a log-determinant and $e_t^2/S_t$ by a quadratic form. This connects forecasting, exact Bayesian filtering, and maximum-likelihood fitting. Missing observations skip the measurement update while the state prediction continues; missingness that depends on the unseen outcome still requires a model of observation. Standardized innovations should have no predictable mean or autocorrelation under a correct model. A Ljung–Box statistic aggregates residual autocorrelations, but its reference degrees of freedom need fitting adjustments and its validity depends on the setting; a nonsignificant diagnostic is not evidence that every forecasting assumption is correct.
 
@@ -161,10 +193,10 @@ For vector observations, replace $\log S_t$ by a log-determinant and $e_t^2/S_t$
 
 The augmented Dickey–Fuller regression uses
 
-$$
+```math
 \Delta X_t=a+bt+\gamma X_{t-1}
 +\sum_{j=1}^k\psi_j\Delta X_{t-j}+u_t.
-$$
+```
 
 The unit-root null is $\gamma=0$, against a negative value under an appropriate stationary alternative. Under that null, the regressor $X_{t-1}$ is itself an accumulated stochastic process. The familiar stationary-regression t reference distribution does not apply. The null distribution and critical values depend on deterministic terms such as an intercept and trend; selecting those terms changes the test. Lagged differences absorb short-run dependence, and insufficient lag control can distort size. Failure to reject a unit root can also reflect low power against a near-unit-root stationary process. KPSS starts from a stationarity null, so it complements ADF rather than duplicating it.
 
@@ -180,7 +212,7 @@ A forecast origin is the time a prediction is issued. A record can carry two dat
 
 Training features for a historical issue should be reconstructed from their historical snapshots. The outcomes used to fit that row must also have become available by the date of the current fit. Suppose a training row was issued on day $s$, predicts the sum over days $s+1$ and $s+2$, and the second day's total is published one day later. That row's label is first available at $s+3$. A refit at the end of day 9 can include training rows through day 6. The day 7 row has a target window that ends on day 9 but still lacks its final label until day 10. For evaluation, use the eventual outcome version specified by the scoring protocol. Availability for scoring later does not make that outcome a valid training input today.
 
-**Worked decision.** Suppose stocking $q$ costs $c_u$ per unit of unmet demand and $c_o$ per unit left over. For realized demand $y$, cost is $c_u(y-q)_++c_o(q-y)_+$. Divide by $c_u+c_o$ to get exactly the pinball loss with $\tau=c_u/(c_u+c_o)$. For $c_u=9,c_o=1$ the forecast used for stocking is a 90th percentile. If censored sales stand in for latent demand during stockouts, that percentile can be too low no matter how carefully the forecasting model fits its training target.
+**Worked decision.** Suppose stocking $q$ costs $c_u$ per unit of unmet demand and $c_o$ per unit left over. For realized demand $y$, cost is $`c_u(y-q)_++c_o(q-y)_+`$. Divide by $c_u+c_o$ to get exactly the pinball loss with $\tau=c_u/(c_u+c_o)$. For $c_u=9,c_o=1$ the forecast used for stocking is a 90th percentile. If censored sales stand in for latent demand during stockouts, that percentile can be too low no matter how carefully the forecasting model fits its training target.
 
 ### Laboratory: forecast variance, historical snapshots and CRPS
 
@@ -237,11 +269,11 @@ forecasting_depth_checks()
 
 ## Spectral analysis and the sampling theory of autocorrelations
 
-**Wold and the spectrum.** Every weakly stationary, purely nondeterministic process has a **Wold representation** $X_t-\mu=\sum_{j\ge0}\psi_j\epsilon_{t-j}$ with $\psi_0=1$, $\sum\psi_j^2<\infty$ and white innovations $\epsilon_t$, the one-step prediction errors of the best linear predictor. ARMA models are parsimonious rational approximations of the $\psi_j$. The same second-order structure has a frequency-domain description: the **spectral density** $f(\omega)=\frac1{2\pi}\sum_h\gamma(h)e^{-ih\omega}$ for $\omega\in[-\pi,\pi]$, which distributes the variance over frequencies, $\gamma(0)=\int f$. For an ARMA process $\phi(B)X_t=\theta(B)\epsilon_t$,
+**Wold and the spectrum.** Every weakly stationary, purely nondeterministic process has a **Wold representation** $X_t-\mu=\sum_{j\ge0}\psi_j\epsilon_{t-j}$ with $\psi_0=1$, $\sum\psi_j^2< \infty$ and white innovations $\epsilon_t$, the one-step prediction errors of the best linear predictor. ARMA models are parsimonious rational approximations of the $\psi_j$. The same second-order structure has a frequency-domain description: the **spectral density** $f(\omega)=\frac1{2\pi}\sum_h\gamma(h)e^{-ih\omega}$ for $\omega\in[-\pi,\pi]$, which distributes the variance over frequencies, $\gamma(0)=\int f$. For an ARMA process $\phi(B)X_t=\theta(B)\epsilon_t$,
 
-$$
+```math
 f(\omega)=\frac{\sigma^2}{2\pi}\frac{\vert\theta(e^{-i\omega})\vert^2}{\vert\phi(e^{-i\omega})\vert^2},
-$$
+```
 
 so an AR(1) with $\phi>0$ concentrates its power at low frequencies and a seasonal process shows peaks at the seasonal frequency and its harmonics.
 
@@ -387,9 +419,9 @@ chapter53_var_lab()
 
 The ETS framework writes each smoothing method as a **single-source-of-error** state-space model, in which one innovation $\epsilon_t$ drives both the observation and the state updates. Holt's additive-trend method is ETS(A,A,N):
 
-$$
+```math
 y_t=\ell_{t-1}+b_{t-1}+\epsilon_t,\qquad\ell_t=\ell_{t-1}+b_{t-1}+\alpha\epsilon_t,\qquad b_t=b_{t-1}+\beta\epsilon_t,
-$$
+```
 
 with $\epsilon_t$ the one-step forecast error. Because the model is explicit, the likelihood is a product of innovation densities, parameters and initial states are estimated by maximum likelihood, information criteria choose among error, trend and seasonal forms, and prediction intervals follow from the state recursions (Hyndman et al., 2008). Multiplicative errors make the innovation proportional to the level and yield intervals that widen with it. A **damped trend** multiplies the trend by $\phi<1$ each step, so the $h$-step forecast is $\ell_t+(\phi+\phi^2+\dots+\phi^h)b_t$, which converges to $\ell_t+\phi b_t/(1-\phi)$ instead of growing without bound; damped trends were among the most reliable methods in the M-competitions because long linear extrapolation is rarely right. Holt–Winters adds a seasonal state updated with its own smoothing parameter. The **Theta method** (Assimakopoulos and Nikolopoulos, 2000), which did well in the M3 competition, combines a linear-trend extrapolation with simple exponential smoothing of a "theta line" that doubles the series' local curvature; Hyndman and Billah (2003) showed that its forecasts are those of simple exponential smoothing with a drift equal to half the slope of a linear trend fitted to the data, which explains its success as a well-regularised trend method. STL decomposes a series into trend, seasonal and remainder components with iterated local regressions (Cleveland et al., 1990), a robust preprocessing step for seasonal adjustment before forecasting the adjusted series.
 
@@ -397,9 +429,9 @@ with $\epsilon_t$ the one-step forecast error. Because the model is explicit, th
 
 **Recursive versus direct, derived.** Suppose the data come from a stationary process with autocorrelations $\rho(h)$, and a forecaster fits an AR(1), estimating $\phi=\rho(1)$. The recursive $h$-step forecast is $\phi^hx_t$, while the direct forecast regresses $x_{t+h}$ on $x_t$, whose population coefficient is $\rho(h)$, the best linear predictor of $x_{t+h}$ from $x_t$. Their normalised mean squared errors are
 
-$$
+```math
 \mathrm{MSE}_{\mathrm{rec}}(h)=1-2\rho(1)^h\rho(h)+\rho(1)^{2h},\qquad\mathrm{MSE}_{\mathrm{dir}}(h)=1-\rho(h)^2,
-$$
+```
 
 and the difference is $\big(\rho(h)-\rho(1)^h\big)^2\ge0$: when the one-step model is wrong, iterating it compounds the error, while the direct regression estimates the $h$-step relation it is evaluated on. If the model is correctly specified, $\rho(h)=\rho(1)^h$ and both agree in population; then the recursive forecast is more efficient because it estimates fewer parameters from more informative one-step data, and the direct forecasts' separate models add variance and can be inconsistent across horizons. This is the content of the classical comparison (Chevillon, 2007), and it is why the nonlinear example of the implementation laboratory favours the direct strategy: the gradient-boosted one-step model is not the true dynamics.
 
@@ -441,9 +473,9 @@ chapter53_multistep_mape_lab()
 
 **MinT.** Let the base forecasts of all series in a hierarchy be $\hat y$, with summing matrix $S$ mapping bottom-level series to all levels. A linear reconciliation computes bottom-level forecasts $G\hat y$ and aggregates them, $\tilde y=SG\hat y$, which is coherent by construction. If the base forecasts are unbiased, the reconciled forecasts are unbiased for every possible bottom-level mean exactly when $SGS=S$, equivalently $GS=I$. The reconciled errors then have covariance $SGWG^\top S^\top$, where $W$ is the covariance of the base-forecast errors. Wickramasuriya, Athanasopoulos and Hyndman (2019) minimised the trace of this covariance subject to $GS=I$ and obtained
 
-$$
+```math
 G=(S^\top W^{-1}S)^{-1}S^\top W^{-1},
-$$
+```
 
 the generalised least-squares projection onto the coherent subspace: reconciliation regresses the base forecasts on $S$ with error covariance $W$. With $W=I$ it is OLS reconciliation; with a diagonal $W$ of error variances it is weighted least squares; MinT uses the full covariance, in practice a sample covariance of in-sample one-step errors shrunk toward its diagonal because the full matrix is poorly estimated for large hierarchies. The derivation assumes unbiased base forecasts and a stable $W$; biased base forecasts stay biased after projection.
 
@@ -488,11 +520,11 @@ chapter53_hierarchy_intermittent_lab()
 
 **CUSUM from the likelihood ratio.** To detect a change in the mean of unit-variance Gaussian data from 0 to $\delta$, the log-likelihood ratio of one observation is $\delta x_t-\delta^2/2$, proportional to $x_t-\delta/2$. Page's CUSUM accumulates it with a reset at zero, $S_t=\max(0,S_{t-1}+x_t-\delta/2)$, and alarms when $S_t>h$: the statistic is the largest log-likelihood ratio of "a change happened at some time $\tau\le t$" against "no change", maximised over $\tau$. The threshold trades the in-control average run length (the mean time to a false alarm), which grows roughly exponentially in $h$, against the detection delay, which grows roughly linearly in $h$ and inversely with the Kullback–Leibler divergence $\delta^2/2$ between the two regimes; CUSUM is optimal in Lorden's minimax sense for this trade-off (Lorden, 1971; Moustakides, 1986). **Bayesian online change-point detection** (Adams and MacKay, 2007) maintains a posterior over the run length since the last change, updating it with a hazard function and the predictive probability of the new observation under each run length, which handles unknown post-change parameters with conjugate models. Thresholds must account for thousands of monitored series (Chapter 4), and published anomaly-detection benchmarks deserve suspicion: Wu and Keogh (2020) argued that most exemplars in popular benchmarks suffer from at least one of four flaws, making many published comparisons unreliable, and released the UCR anomaly archive (from the abstract).
 
-**Why adaptive conformal inference keeps its coverage.** ACI updates its target miscoverage by $\alpha_{t+1}=\alpha_t+\gamma(\alpha-\mathrm{err}_t)$. Summing over $t=1,\dots,T$ gives $\alpha_{T+1}-\alpha_1=\gamma\big(T\alpha-\sum_t\mathrm{err}_t\big)$. The sequence $\alpha_t$ cannot leave $[-\gamma,1+\gamma]$: when $\alpha_t<0$ the interval is the whole line, so $\mathrm{err}_t=0$ and $\alpha_t$ increases, and when $\alpha_t>1$ the interval is empty, so $\mathrm{err}_t=1$ and it decreases. Hence
+**Why adaptive conformal inference keeps its coverage.** ACI updates its target miscoverage by $`\alpha_{t+1}=\alpha_t+\gamma(\alpha-\mathrm{err}_t)`$. Summing over $t=1,\dots,T$ gives $`\alpha_{T+1}-\alpha_1=\gamma\big(T\alpha-\sum_t\mathrm{err}_t\big)`$. The sequence $\alpha_t$ cannot leave $[-\gamma,1+\gamma]$: when $\alpha_t<0$ the interval is the whole line, so $`\mathrm{err}_t=0`$ and $\alpha_t$ increases, and when $\alpha_t>1$ the interval is empty, so $`\mathrm{err}_t=1`$ and it decreases. Hence
 
-$$
+```math
 \Big\vert\frac1T\sum_{t=1}^T\mathrm{err}_t-\alpha\Big\vert\le\frac{\max(\alpha_1,1-\alpha_1)+\gamma}{\gamma T},
-$$
+```
 
 for any data sequence whatsoever (Gibbs and Candès, 2021). The guarantee is about the long-run average; it says nothing about coverage within a regime or conditional on features, and a large $\gamma$ buys faster adaptation at the price of jumpy interval widths. Conformal PID control (Angelopoulos, Candès and Tibshirani, 2023) adds integral and model-based ("scorecasting") terms to anticipate systematic errors from seasonality and trends, with guarantees that, per the authors' abstract, simplify and strengthen the earlier analyses.
 
@@ -601,7 +633,7 @@ mu, sd, yv = 1.0, 2.0, 2.5; zz = (yv - mu) / sd
 crps_closed = sd * (zz * (2 * stats.norm.cdf(zz) - 1) + 2 * stats.norm.pdf(zz) - 1 / math.sqrt(math.pi))
 Xa, Xb = rng.normal(mu, sd, 400_000), rng.normal(mu, sd, 400_000)
 print(f"Gaussian CRPS closed form {crps_closed:.4f}, sample estimate {np.mean(np.abs(Xa - yv)) - 0.5 * np.mean(np.abs(Xa - Xb)):.4f}")
-print("MAPE asymmetry for y=100: forecast 50 ->", abs(100 - 50) / 100, "; forecast 150 ->", abs(100 - 150) / 100, "; forecast 250 ->", abs(100 - 250) / 100)
+print("MAPE for y=100: forecast 50 ->", abs(100 - 50) / 100, "; forecast 150 ->", abs(100 - 150) / 100, "; forecast 250 ->", abs(100 - 250) / 100)
 
 # 5. Hierarchical reconciliation (OLS, W = I): total = A + B; incoherent base forecasts become coherent.
 S = np.array([[1, 1], [1, 0], [0, 1]]); yhat = np.array([105.0, 60.0, 50.0])         # total, A, B (60 + 50 != 105)
@@ -628,7 +660,7 @@ print(f"adaptive conformal: coverage before shift {np.mean(cover[:2500]):.3f}, a
 
 **"Why can't you use random K-fold cross-validation for forecasting?"** It trains on the future and tests on the past. With autocorrelation and lag or time features, the model interpolates between neighbouring training points, so the error estimate is optimistic and does not reflect forecasting. Use rolling-origin evaluation with features computed only from information available at each origin.
 
-**"What is wrong with MAPE?"** It is undefined at zero and explodes near zero. It is asymmetric: over-forecasts can incur unbounded percentage error, while under-forecasts are capped at 100%, so minimizing it biases forecasts low. Use MASE, WAPE, or a decision-based loss.
+**"What is wrong with MAPE?"** It is undefined at zero and can be very large for small targets. It gives the same score to equally large errors on either side of one fixed target. Across targets, it weights each absolute error by $1/|y|$, favoring accuracy on small positive targets. MASE, WAPE and an explicit inventory cost answer different evaluation questions.
 
 **"Recursive or direct multi-step?"** Recursive uses one model but compounds errors and suffers exposure bias. Direct avoids compounding at the cost of one model per horizon and possible inconsistency. Sequence-output models predict all horizons jointly.
 
@@ -662,7 +694,7 @@ These questions follow the conventions of Chapter 1's question section. Time-ser
 
 **Q10 (depth). "Your demand model is chosen by MAPE. What does that do to the forecasts?"** The MAPE-optimal point forecast is the median of the distribution reweighted by $1/y$, which lies below the median; for log-normal demand it is $e^{\mu-\sigma^2}$, a factor $e^{-\sigma^2}$ below the median (1.90 against 2.72 for $\sigma=0.6$ in the laboratory). Selecting models by MAPE therefore rewards systematic under-forecasting, which for inventory means stockouts. Choose the metric from the decision: a quantile loss at the newsvendor critical ratio for stocking, MASE or WAPE for accuracy reporting, and probabilistic scores when the distribution is used.
 
-**Q11 (depth). "How can an online interval method guarantee 90% coverage on data that shift arbitrarily, and what does the guarantee not say?"** Adaptive conformal inference adjusts its miscoverage target by $\gamma(\alpha-\mathrm{err}_t)$ after each step; the target stays in $[-\gamma,1+\gamma]$ because infinite intervals never miss and empty ones always do, so summing the updates bounds the average error rate's deviation from $\alpha$ by $(\max(\alpha_1,1-\alpha_1)+\gamma)/(\gamma T)$ for any sequence. It does not guarantee coverage within a regime, for a subgroup, or at a given time, and the intervals may be very wide or jumpy after shifts; the step size trades adaptation speed against stability. In the laboratory, with regime switches and Cauchy scores, the long-run miscoverage was 0.0999 against a bound of 0.0046 on the deviation.
+**Q11 (depth). "How can an online interval method guarantee 90% coverage on data that shift arbitrarily, and what does the guarantee not say?"** Adaptive conformal inference adjusts its miscoverage target by $`\gamma(\alpha-\mathrm{err}_t)`$ after each step; the target stays in $[-\gamma,1+\gamma]$ because infinite intervals never miss and empty ones always do, so summing the updates bounds the average error rate's deviation from $\alpha$ by $(\max(\alpha_1,1-\alpha_1)+\gamma)/(\gamma T)$ for any sequence. It does not guarantee coverage within a regime, for a subgroup, or at a given time, and the intervals may be very wide or jumpy after shifts; the step size trades adaptation speed against stability. In the laboratory, with regime switches and Cauchy scores, the long-run miscoverage was 0.0999 against a bound of 0.0046 on the deviation.
 
 ```python
 # Checks for the interview answers of this section.
@@ -716,7 +748,7 @@ print("Q5 SES level vs explicit weighted sum:", round(level, 10), round(ewma, 10
 
 **Exercise 53.3.** Derive the minimizer of the expected pinball loss.
 
-*Solution.* The expected loss is convex. At $q$ its left derivative is $\Pr(Y<q)-\tau$ and its right derivative is $\Pr(Y\le q)-\tau$. The minimum is attained when the left derivative is nonpositive and the right derivative is nonnegative. For continuous $F$ this reduces to $F(q)=\tau$.
+*Solution.* The expected loss is convex. At $q$ its left derivative is $\Pr(Y< q)-\tau$ and its right derivative is $\Pr(Y\le q)-\tau$. The minimum is attained when the left derivative is nonpositive and the right derivative is nonnegative. For continuous $F$ this reduces to $F(q)=\tau$.
 
 **Exercise 53.4.** A series has seasonal naive in-sample MAE 20, and your model's test MAE is 25. Interpret the MASE.
 

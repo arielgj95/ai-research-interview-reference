@@ -10,9 +10,9 @@ Start with a linear layer $Y=XW$. The input $X$ has one row for each of $n$ toke
 
 **Column parallel.** Partition $W=[W_1,\dots,W_t]$ by columns. Device $i$ holds $W_i\in\mathbb{R}^{h\times h'/t}$ and, given a copy of the full $X$, computes $Y_i=XW_i$. Each output column is already complete. The devices can leave the result split if the next layer accepts that layout.
 
-For backward, write $G_i$ for the matrix of loss gradients with respect to $Y_i$. Changing the input by $\delta X$ changes every slice by $\delta X W_i$. The contribution from slice $i$ to the first-order change in the loss is the sum of elementwise products $\sum_{a,j}(G_i)_{aj}(\delta X W_i)_{aj}$. Expanding $(\delta X W_i)_{aj}=\sum_k(\delta X)_{ak}(W_i)_{kj}$ gives the coefficient $\sum_j(G_i)_{aj}(W_i)_{kj}$ of $(\delta X)_{ak}$. This is entry $(a,k)$ of $G_i W_i^\top$. Every device has a contribution of the full input shape. Summing them by all-reduce gives $\nabla_X L=\sum_i G_i W_i^\top$ on every device.
+For backward, write $G_i$ for the matrix of loss gradients with respect to $Y_i$. Changing the input by $\delta X$ changes every slice by $\delta X W_i$. The contribution from slice $i$ to the first-order change in the loss is the sum of elementwise products $`\sum_{a,j}(G_i)_{aj}(\delta X W_i)_{aj}`$. Expanding $`(\delta X W_i)_{aj}=\sum_k(\delta X)_{ak}(W_i)_{kj}`$ gives the coefficient $`\sum_j(G_i)_{aj}(W_i)_{kj}`$ of $`(\delta X)_{ak}`$. This is entry $(a,k)$ of $G_i W_i^\top$. Every device has a contribution of the full input shape. Summing them by all-reduce gives $\nabla_X L=\sum_i G_i W_i^\top$ on every device.
 
-**Row parallel.** Partition $W$ by rows, $W=\begin{bmatrix}W_1\\\vdots\\W_t\end{bmatrix}$, and the input by columns, $X=[X_1,\dots,X_t]$. Then $Y=\sum_iX_iW_i$. Each device computes a partial product of full output shape, and an all-reduce sums them in the forward pass. In the backward pass, $\nabla X_i=\nabla Y\thinspace W_i^\top$ needs only the replicated $\nabla Y$, with no communication.
+**Row parallel.** Partition $W$ by rows, $`W=\begin{bmatrix}W_1\cr \vdots\cr W_t\end{bmatrix}`$, and the input by columns, $X=[X_1,\dots,X_t]$. Then $Y=\sum_iX_iW_i$. Each device computes a partial product of full output shape, and an all-reduce sums them in the forward pass. In the backward pass, $\nabla X_i=\nabla Y\thinspace W_i^\top$ needs only the replicated $\nabla Y$, with no communication.
 
 **The pairing trick.** Megatron-LM (Shoeybi et al., 2019) applies these to the MLP $Y=\phi(XA)B$. $A$ is column-parallel, so device $i$ computes $Z_i=\phi(XA_i)$. The nonlinearity is elementwise, so it applies to each column slice independently, and $Z_i$ is exactly the $i$-th column block of $\phi(XA)$. $B$ is row-parallel, so the row blocks $B_i$ consume the column blocks $Z_i$ without any communication in between. One all-reduce at the end produces $Y=\sum_iZ_iB_i$. The MLP thus costs one all-reduce in the forward pass and one in the backward pass. Splitting $A$ by rows instead would require an all-reduce before $\phi$, because $\phi(\sum_iX_iA_i)\ne\sum_i\phi(X_iA_i)$. For gated MLPs (SwiGLU), the gate and up projections must be partitioned identically so that matching columns land on the same device for the elementwise product.
 
@@ -26,9 +26,9 @@ Between the tensor-parallel blocks, layer norms, dropout, and residual additions
 
 Per layer and per microbatch, the forward pass has two all-reduces and the backward pass two more. Each has a BF16 buffer of $2sbh$ bytes, so the full-step ring traffic is about $16\frac{t-1}{t}sbh$ bytes per rank, while the projection compute for forward and backward is about $72sbh^2/t$ FLOPs. The ratio of communication time to compute time is
 
-$$
+```math
 \frac{16sbh\cdot\frac{t-1}{t}/\text{BW}}{72sbh^2/(tF)}\approx\frac{2(t-1)F}{9h\thinspace \text{BW}},
-$$
+```
 
 which grows with $t$ and with the ratio $F/\text{BW}$ and falls with the hidden size. With $F=300$ TFLOP/s, $h=8192$, and $t=8$, it is $0.13$ over a link sustaining 450 GB/s per direction and $1.14$ over a 50 GB/s network, using the same full-step convention for communication and compute. Tensor parallelism is therefore kept inside an NVLink domain (8 GPUs per node, or 72 in NVL72 racks), and $t$ rarely exceeds that domain. Tensor-parallel all-reduces sit on the critical path between dependent matrix multiplications. They can be overlapped only by splitting the GEMMs into chunks and pipelining communication with compute, or by fusing communication into the GEMMs. Smaller per-device GEMMs also lose efficiency, because their intensity drops, so increasing $t$ can reduce memory without improving speed.
 
@@ -40,7 +40,7 @@ A vocabulary of $V=128{,}000$ tokens with embedding width $h=8192$ needs over on
 
 The output loss is more subtle. For one prediction position, let $z_v$ be the logit for vocabulary index $v$, and $y$ the index of the target token. Device $i$ computes $z_v$ only for indices in its vocabulary slice $I_i$. With a dense vector of logits the negative log-probability of $y$ would be $\log\sum_v e^{z_v}-z_y$. To calculate it without gathering the vector, first reduce each device's local maximum with a max all-reduce. The result is the global maximum $m$. Now each device can compute two quantities,
 
-$$
+```math
 s_i=\sum_{v\in I_i}e^{z_v-m},
 \qquad
 u_i=
@@ -48,7 +48,7 @@ u_i=
 z_y-m,& y\in I_i,\\
 0,& y\notin I_i.
 \end{cases}
-$$
+```
 
 The first is that device's portion of the denominator. Only the device that owns the target contributes its shifted logit to the second sum. A sum all-reduce gives $s=\sum_i s_i$ and $u=\sum_i u_i$. The two sums can share one operation if their buffers are packed together. To see the loss, expand $e^{z_v}=e^m e^{z_v-m}$. The factor $e^m$ cancels between numerator and denominator, so the target probability is $e^u/s$. Taking its negative logarithm gives $\log s-u$. Keep both terms in shifted coordinates. For example, with two identical logits equal to $10^{20}$, adding $\log 2$ to the maximum and then subtracting the target can round away $\log 2$ entirely. The shifted calculation yields $\log 2$ directly. [Megatron Core reference implementation](https://github.com/NVIDIA/Megatron-LM/blob/main/megatron/core/tensor_parallel/cross_entropy.py).
 
@@ -68,11 +68,11 @@ For latency-bound decoding, tensor parallelism splits each layer's weight reads 
 
 Pipeline parallelism splits the $L$ layers into $p$ consecutive stages on $p$ devices. Stage $k$ receives activations from stage $k-1$, computes its layers, and sends its outputs to stage $k+1$. The backward pass flows in reverse. With one batch, only one stage works at a time. GPipe (Huang et al., 2019) splits the batch into $m$ microbatches. All $m$ forwards flow through the pipeline, then all $m$ backwards, and a synchronous optimizer step follows (a "flush"). Assume every stage takes the same forward time $t_f$ for one microbatch, and the same backward time $t_b$. Ignore communication and optimizer time. In the forward phase, filling the $p$ stages takes $p-1$ ticks before a new completed microbatch comes out at every tick. Finishing $m$ forwards takes $(m+p-1)t_f$. The backwards follow the reverse path and take $(m+p-1)t_b$. Each stage does $m(t_f+t_b)$ of useful work across the two phases. Dividing by total time gives useful fraction $m/(m+p-1)$, so the idle fraction (the bubble) is
 
-$$
+```math
 \frac{p-1}{m+p-1},\qquad\text{or relative to useful work,}\quad\frac{p-1}{m}.
-$$
+```
 
-With $p=8$ stages, $m=32$ microbatches gives a bubble of $7/39\approx18\%$. Reducing it needs $m\gg p$. The microbatches of one step form one optimizer batch, which is gradient accumulation by another name, so $m$ is limited by the global batch size divided by the data-parallel degree and the microbatch size. That is the central tension of pipeline parallelism.
+With $p=8$ stages, $m=32$ microbatches gives a bubble of $`7/39\approx18\%`$. Reducing it needs $m\gg p$. The microbatches of one step form one optimizer batch, which is gradient accumulation by another name, so $m$ is limited by the global batch size divided by the data-parallel degree and the microbatch size. That is the central tension of pipeline parallelism.
 
 **1F1B.** In GPipe, stage 0 holds the activations of all $m$ microbatches before any backward pass frees them, so its activation memory grows with $m$. The one-forward-one-backward schedule (PipeDream-Flush, used in Megatron) starts backward passes as soon as possible. After a warm-up of $p-k-1$ forwards at stage $k$, each stage alternates one forward and one backward. The bubble is the same, $(p-1)/m$ relative to useful work, but at most $p$ microbatches are in flight at stage 0, so activation memory is bounded by $p$ microbatches instead of $m$. The earliest stage holds the most.
 
@@ -110,7 +110,7 @@ Context parallelism divides activation memory and attention compute per device b
 
 ## Expert parallelism
 
-Mixture-of-experts layers (Chapter 20) replace the dense MLP with $E$ experts and a router that sends each token to its top-$k$ experts. Expert parallelism places $E/e$ experts on each of $e$ devices. In the forward pass, each device computes routing for its tokens, an **all-to-all dispatch** sends each token's hidden vector to the devices holding its chosen experts, the experts run as grouped GEMMs on the tokens they received, and an **all-to-all combine** returns the outputs, which are weighted by the router probabilities and summed. The backward pass repeats both all-to-alls in reverse. Each token's hidden vector crosses the network up to $k$ times in each direction (fewer when the chosen expert is local), so per-layer traffic is about $2k\cdot sbh$ elements forward and the same backward, which is substantial on inter-node links.
+Mixture-of-experts layers (Chapter 20) replace the dense MLP with $E$ experts and a router that sends each token to its top-$`k`$ experts. Expert parallelism places $E/e$ experts on each of $e$ devices. In the forward pass, each device computes routing for its tokens, an **all-to-all dispatch** sends each token's hidden vector to the devices holding its chosen experts, the experts run as grouped GEMMs on the tokens they received, and an **all-to-all combine** returns the outputs, which are weighted by the router probabilities and summed. The backward pass repeats both all-to-alls in reverse. Each token's hidden vector crosses the network up to $k$ times in each direction (fewer when the chosen expert is local), so per-layer traffic is about $2k\cdot sbh$ elements forward and the same backward, which is substantial on inter-node links.
 
 **Load and capacity.** All-to-all buffers and expert batches are sized by a capacity factor $C$: each expert accepts at most $C\cdot k\cdot T/E$ tokens per batch of $T$ tokens, and overflow tokens are dropped (passed through the residual) or rerouted. Imbalance hurts twice. Statistically, underused experts learn little. Computationally, the busiest device sets the pace. Auxiliary load-balancing losses, router z-loss, bias-based balancing without auxiliary losses (DeepSeek-V3), and dropless implementations with grouped GEMMs over variable-sized groups address it (Chapter 20). **Device-limited routing** restricts each token's experts to a few nodes, bounding inter-node traffic. Communication can be overlapped by processing two microbatches in alternation, one computing while the other communicates.
 
@@ -130,12 +130,12 @@ A useful layout is more than a tuple of degrees. It is a statement about which r
 
 For the MLP $Y=\phi(XA)B$, write $A=[A_1,\ldots,A_t]$ and stack the matching row blocks $B_i$. Rank $i$ computes $U_i=XA_i$, $Z_i=\phi(U_i)$, and $Y_i=Z_iB_i$. With upstream derivative $G=\partial L/\partial Y$, the local derivatives are
 
-$$
+```math
 \nabla B_i=Z_i^\top G,\qquad
 D_i=(GB_i^\top)\odot\phi'(U_i),\qquad
 \nabla A_i=X^\top D_i,\qquad
 \nabla X=\sum_iD_iA_i^\top.
-$$
+```
 
 The forward reduces the partial $Y_i$; the backward reduces the partial input gradients. Weight gradients already belong to the ranks that own the corresponding weights. The laboratory compares all three derivatives against the unpartitioned network, rather than checking only forward outputs. A correct forward can hide a missing reduction in backward.
 
@@ -147,18 +147,18 @@ Randomness is part of the same contract. A replicated residual stream must not a
 
 Take a standard dense Transformer block with a $4h$ MLP, ignore the sequence-quadratic attention products for this estimate, and let $n=sb$ be the microbatch's number of token rows. Its parameter-projection forward costs about $24nh^2$ FLOPs; including backward gives $72nh^2$. With tensor degree $t$, each rank performs approximately $72nh^2/t$ FLOPs. There are four all-reduces per training block, two in forward and two in backward. Each reduces a bf16 $n\times h$ tensor, so the ring traffic sent by one rank is
 
-$$
+```math
 4\times2\frac{t-1}{t}\times2nh
 =16\frac{t-1}{t}nh\ \text{bytes}.
-$$
+```
 
 At achieved arithmetic throughput $F$ and link bandwidth $\mathrm{BW}$, the full-step communication-to-compute ratio is therefore
 
-$$
+```math
 R_{\mathrm{TP}}\approx
 \frac{16(t-1)nh/(t\mathrm{BW})}{72nh^2/(tF)}
 =\frac{2(t-1)F}{9h\mathrm{BW}}.
-$$
+```
 
 For $h=8192$, $t=8$, and $F=300$ TFLOP/s, this gives 0.127 at 450 GB/s and 1.139 at 50 GB/s. A forward-only calculation has half the communication and one third of the compute, giving 1.5 times this ratio. Mixing total-step traffic with forward-only compute gives the wrong factor of three. A bandwidth ratio also omits collective startup latency, which dominates for small decode batches, and assumes GEMMs retain the same achieved $F$ after partitioning. This is why a memory-feasible tensor degree can still be slow. Measure the intended local matrix shapes and communication buffers before extrapolating.
 
@@ -166,32 +166,73 @@ For $h=8192$, $t=8$, and $F=300$ TFLOP/s, this gives 0.127 at 450 GB/s and 1.139
 
 For local vocabulary slices $V_r$, the stable loss uses a global maximum $m$, a global normalizer $Z=\sum_r\sum_{v\in V_r}\exp(z_v-m)$, and the target logit from its owner. Then $L=m+\log Z-z_y$. On each rank the gradient remains local:
 
-$$
+```math
 \frac{\partial L}{\partial z_v}
 =\frac{\exp(z_v-m)}{Z}-\mathbf1[v=y],\qquad v\in V_r.
-$$
+```
 
 The maximum is a numerical shift, not an additional learning signal; the shift dependence cancels because softmax probabilities sum to one. Implementations can detach the stabilizing maximum and supply the analytic backward. Check extreme logits, targets on every vocabulary shard, and ignored target positions. For uniform label smoothing $\epsilon$, the target becomes $(1-\epsilon)\mathbf1[v=y]+\epsilon/V$, and the loss additionally needs the sum of log probabilities across vocabulary shards. Applying a local $V_r$-way smoothed target on every rank changes the objective.
 
 This partition saves the full logits gather, but the output projection still has a backward reduction into its replicated or sequence-sharded hidden states. Saving communication at the loss does not remove the projection's gradient ownership requirements.
 
+### Keep padding outside a vocabulary reduction
+
+Take two vocabulary shards. Rank 0 owns tokens 0 and 1 and stores logits $\log 1,\log 2$. Rank 1 owns tokens 2 and 3 and stores $\log 3,\log 4$, followed by filler lanes for the kernel shape. For target token 2, the maximum among real tokens is $\log 4$. Subtract it before exponentiating; the sum is $(1+2+3+4)/4=2.5$. Only rank 1 contributes the target logit $\log 3$. The loss is $\log 4+\log 2.5-\log 3=\log(10/3)$. The local gradients are $(0.1,0.2)$ and $(-0.7,0.4)$. Do not include padded IDs in the maximum or the sum. Even a filler logit of zero would change the denominator, since its exponential is one. An ignored training row has no target owner, does not contribute to the supervised-token count and has zero gradient.
+
+```python
+import torch
+
+dense = torch.arange(1., 5., dtype=torch.float64).log().repeat(2, 1)
+left = dense[:, :2].clone().requires_grad_()
+right = torch.cat((dense[:, 2:], torch.full((2, 2), 80., dtype=dense.dtype)), dim=1)
+right.requires_grad_()
+targets = torch.tensor([2, -100])
+rows = targets != -100
+shards = [(0, left, 2), (2, right, 2)]  # global start, values, number of real columns
+active = [logits[rows, :width] for _, logits, width in shards]
+shift = torch.stack([x.amax(1) for x in active]).amax(0).detach()
+normalizer = sum((x - shift[:, None]).exp().sum(1) for x in active)
+target_logit = torch.zeros_like(shift)
+owners = torch.zeros_like(targets[rows])
+for (start, _, width), values in zip(shards, active):
+    local = targets[rows] - start
+    owns_target = (local >= 0) & (local < width)
+    owners += owns_target
+    picked = values.gather(1, local.clamp(0, width - 1)[:, None]).squeeze(1)
+    target_logit += torch.where(owns_target, picked, 0)
+assert (owners == 1).all()
+loss = (shift + normalizer.log() - target_logit).mean()
+reference = dense.clone().requires_grad_()
+expected = torch.nn.functional.cross_entropy(reference, targets)
+torch.testing.assert_close(loss, expected)
+left_grad, right_grad = torch.autograd.grad(loss, (left, right))
+expected_grad, = torch.autograd.grad(expected, reference)
+torch.testing.assert_close(torch.cat((left_grad, right_grad[:, :2]), dim=1), expected_grad)
+assert torch.count_nonzero(right_grad[:, 2:]) == 0
+assert torch.count_nonzero(expected_grad[1]) == 0
+```
+
 ### Pipeline scheduling is constrained by memory and statistics
 
 The balanced flush formula assumes identical stage times and no exposed transfers. In steady state the busiest stage determines the rate: if one stage costs 1.5 time units and the other three cost 1, useful aggregate work is 4.5 units per microbatch while available capacity over one steady-state interval is $4\times1.5=6$. Utilization cannot exceed 75% even with arbitrarily many microbatches. Increasing $m$ removes startup and drain effects, not this imbalance. Splitting layers equally is therefore insufficient when embeddings, output vocabulary projections, or different attention lengths concentrate work on one stage.
 
-For fixed global batch $B$ sequences, data degree $d$, and microbatch size $b$, the count is $m=B/(db)$. Larger $d$ reduces the pipeline's supply of microbatches. If $B=512$, $d=16$, $b=2$, and $p=8$, then $m=16$ and the ideal idle fraction is $7/23=30.4\%$. Reducing $b$ to 1 doubles $m$ and reduces the idle fraction to $7/39=17.9\%$, but can make GEMMs less efficient. Increasing the global batch would also shrink the bubble, but changes the optimization experiment. The decision needs both the measured microbatch kernel efficiency and the statistical batch-size constraint of Chapter 41.
+For fixed global batch $B$ sequences, data degree $d$, and microbatch size $b$, the count is $m=B/(db)$. Larger $d$ reduces the pipeline's supply of microbatches. If $B=512$, $d=16$, $b=2$, and $p=8$, then $m=16$ and the ideal idle fraction is $`7/23=30.4\%`$. Reducing $b$ to 1 doubles $m$ and reduces the idle fraction to $`7/39=17.9\%`$, but can make GEMMs less efficient. Increasing the global batch would also shrink the bubble, but changes the optimization experiment. The decision needs both the measured microbatch kernel efficiency and the statistical batch-size constraint of Chapter 41.
 
 A synchronous flush holds a single optimizer version through all microbatches. Asynchronous scheduling without that guarantee changes which parameters generated the activations and gradients; weight stashing makes the two passes consistent with each other but does not remove staleness relative to the latest optimizer state. An interview answer should state which schedule and version semantics its formula assumes.
+
+**Solve the ordered stage assignment.** For nonnegative per-layer costs, try a maximum allowed stage cost $C$. Scan in layer order and start a new stage when adding the next layer would exceed $C$. The greedy scan uses the fewest stages for that cap: its first stage ends as late as any feasible first stage. Repeating the argument on the remaining layers establishes the result. A larger cap cannot increase the number of stages needed, so binary search can find the smallest feasible cap for integer costs. With 32 unit-cost blocks, a cost of 0.3 for the embedding and 2.5 for the head, any cap below 5 leaves room for at most 4 blocks in the first stage, 2 in the last, and 4 in each of six middle stages. That accounts for at most 30 blocks. At cap 5, use counts $(4,4,4,4,4,5,5,2)$. They sum to 32 and each stage fits after adding the boundary costs. A stage report must distinguish Transformer blocks from the extra embedding and head items. The argument assumes additive costs. Profile the resulting split when transfers or activation limits depend on where cuts occur.
+
+**Count a pipeline boundary once in each direction.** Suppose a microbatch has two sequences of 2,048 tokens and hidden width 8,192. An unsharded BF16 activation sent from one stage to the next has $2\cdot2{,}048\cdot8{,}192\cdot2=67{,}108{,}864$ bytes, or 64 MiB. The upstream stage sends that activation in forward and receives the corresponding 64 MiB gradient in backward. The downstream stage does the reverse. Across one boundary, 32 microbatches send 2 GiB forward and 2 GiB backward. If each boundary tensor is evenly partitioned across eight matching rank pairs, one pair transfers one eighth of each amount. If each rank holds a replica, dividing by eight is wrong. State which tensor axes are sharded at the boundary before converting bytes into time.
 
 ### Distributed attention is an associative reduction
 
 The state of an attention computation for one query can be stored as a maximum $m$, an unnormalized mass $\ell$, and an unnormalized value vector $u$. For disjoint key blocks $A,B$, merge their states as
 
-$$
+```math
 m=\max(m_A,m_B),\qquad
 \ell=e^{m_A-m}\ell_A+e^{m_B-m}\ell_B,\qquad
 u=e^{m_A-m}u_A+e^{m_B-m}u_B.
-$$
+```
 
 The final attention output is $u/\ell$. In exact arithmetic this merge is associative because it represents the same sums of exponentials and exponential-weighted values regardless of grouping. A ring, tree, or local tiling can therefore use the same reduction algebra. Floating-point order changes rounding, so equality should be checked within tolerance, not bitwise.
 
@@ -205,12 +246,12 @@ The causal workload of a token at zero-based position $j$ is $j+1$ allowed keys.
 
 With $T$ tokens, $E$ experts, and one independently uniform destination per token, the load of a fixed expert is $X\sim\mathrm{Binomial}(T,1/E)$. At capacity $C$, expected overflow assignments across all experts are
 
-$$
+```math
 E\thinspace\mathbb E[(X-C)_+]
 =E\sum_{x=C+1}^T(x-C)\Pr(X=x).
-$$
+```
 
-For top-$k$ routing without replacement, a fixed expert instead has marginal inclusion probability $k/E$ under a uniform router, so its load is $\mathrm{Binomial}(T,k/E)$ even though loads of different experts are dependent. Real routers are not uniform, and capacity based on the mean does not guarantee that nothing is dropped. If overflow is rerouted, the new traffic and numerical objective differ from simply dropping an assignment; if a token retains only one of its two experts, whether its mixture weights are renormalized matters as well.
+For top-$`k`$ routing without replacement, a fixed expert instead has marginal inclusion probability $k/E$ under a uniform router, so its load is $\mathrm{Binomial}(T,k/E)$ even though loads of different experts are dependent. Real routers are not uniform, and capacity based on the mean does not guarantee that nothing is dropped. If overflow is rerouted, the new traffic and numerical objective differ from simply dropping an assignment; if a token retains only one of its two experts, whether its mixture weights are renormalized matters as well.
 
 For a forward dispatch and combine, an ideal uniform router sends roughly $2kT(1-1/e)hb_{\mathrm{elem}}$ remote bytes globally, for expert degree $e$. Divide by $e$ for mean sent bytes per rank when tokens are evenly assigned to source ranks. This counts payload, excludes routing indices and padding, and assumes both directions carry the same precision. A skewed router makes the busiest receiver slower even when total bytes are unchanged. Dropless execution avoids the dropped-assignment objective but needs memory and compute for the actual busiest expert; it does not make imbalance free.
 
@@ -312,9 +353,9 @@ Megatron's tensor parallelism splits the weights along one dimension and keeps t
 
 Tensor-parallel collectives sit between dependent matrix products, so they cannot simply run in the background. They can be decomposed. With sequence parallelism, the column-parallel GEMM of a block needs the all-gather of the sequence-sharded input $X=[X_0;\dots;X_{t-1}]$. Instead of gathering first, rank $i$ multiplies the chunk it already holds by its weight shard, $X_iW_i$, while sending that chunk to its neighbour in a ring and receiving the next one; after $t$ steps it has computed all $t$ row blocks of $XW_i$. The reduce-scatter after the row-parallel GEMM decomposes the same way in reverse. If the whole GEMM takes $T_{\mathrm{comp}}$ and the all-gather $T_{\mathrm{comm}}$, step $k$ can start when chunk $k$ has arrived, after $k$ ring hops, so the total time is
 
-$$
+```math
 \max\Big(T_{\mathrm{comp}},\ T_{\mathrm{comm}}+\frac{T_{\mathrm{comp}}}t\Big),
-$$
+```
 
 against $T_{\mathrm{comp}}+T_{\mathrm{comm}}$ unoverlapped. The laboratory's step simulation with $t=8$ reproduces it: at the NVLink ratio of 0.13 from the cost model above, and at 0.5, the decomposed version takes exactly the compute time; at the inter-node ratio of 1.14 it takes 1.265 instead of 2.14. The method is known as collective matmul in XLA and as asynchronous tensor parallelism in PyTorch; its costs are smaller GEMMs (each chunk is $1/t$ of the rows, so tensor-core efficiency can drop), SMs and memory bandwidth used by the copies, and code complexity. Domino (Wang et al., 2024) instead splits the batch and the weights into independent slices, so that the communication of one slice overlaps the computation of another without decomposing a single GEMM.
 
@@ -322,13 +363,13 @@ against $T_{\mathrm{comp}}+T_{\mathrm{comm}}$ unoverlapped. The laboratory's ste
 
 The backward pass of a linear layer consists of two products: the input gradient $B$, $\nabla X=\nabla Y\thinspace W^\top$, which the previous stage waits for, and the weight gradient $W$-pass, $\nabla W=X^\top\nabla Y$, which nothing waits for until the optimiser step. Let one microbatch's passes on one stage take $T_F$, $T_B$ and $T_W$. In 1F1B the backward runs $B$ and $W$ together, and the bubble per stage is $(p-1)(T_F+T_B+T_W)$. Qi et al.'s ZB-H1 schedule (2023) keeps 1F1B's order of $F$ and $B$ but lets stage $d$ (counted from 0) postpone its $W$ passes by $d$ microbatches. Each $B$ then reaches the previous stage earlier by the omitted $T_W$, the drain at the end is filled by the postponed $W$ passes, and the bubble falls to
 
-$$
+```math
 (p-1)(T_F+T_B-T_W),
-$$
+```
 
 a third of 1F1B's when the three times are equal. The memory does not grow. A microbatch whose $B$ is done but whose $W$ is pending keeps only the activations $W$ needs (the layer inputs and the output gradients, smaller than what $B$ needs), so stage $d$ holds $p-d$ microbatches at $B$'s cost and $d$ at $W$'s, never more than the $p$ full microbatches of 1F1B's first stage. ZB-H2 allows about $2p-1$ microbatches at $B$'s cost and removes the bubble almost entirely; a third ingredient bypasses the synchronisation of the optimiser step (global gradient-norm clipping and NaN checks) that would otherwise reintroduce a bubble at the end of every step. The paper also searches for schedules automatically under a memory limit, and its follow-up builds schedules from repeated building blocks whose lifespan sets peak memory, reaching half of 1F1B's activation memory at comparable throughput (Qi et al., 2024).
 
-The laboratory simulates both schedules with their dependencies. For $p=4$ and $m=16$ with equal pass times the bubble fractions are 0.158 for 1F1B and 0.059 for ZB-H1, and for $p=8$, $m=32$ they are 0.179 and 0.068, exactly the formulas; with $T_F=1$, $T_B=1.2$ and $T_W=0.8$ (the paper's observation that $T_W<T_F<T_B$ with $T_B+T_W=2T_F$) ZB-H1 gives 0.093, again equal to the formula. The count of microbatches alive from $F$ to $W$ is $p-d$ on stage $d$ for 1F1B and $p$ on every stage for ZB-H1, the extra ones holding only $W$'s smaller activations. A greedy scheduler that runs a $W$ whenever a stage would otherwise idle does not reach these bubbles: it spends the $W$ passes early and has none left to fill the drain, which is why the handcrafted order matters.
+The laboratory simulates both schedules with their dependencies. For $p=4$ and $m=16$ with equal pass times the bubble fractions are 0.158 for 1F1B and 0.059 for ZB-H1, and for $p=8$, $m=32$ they are 0.179 and 0.068, exactly the formulas; with $T_F=1$, $T_B=1.2$ and $T_W=0.8$ (the paper's observation that $T_W< T_F< T_B$ with $T_B+T_W=2T_F$) ZB-H1 gives 0.093, again equal to the formula. The count of microbatches alive from $F$ to $W$ is $p-d$ on stage $d$ for 1F1B and $p$ on every stage for ZB-H1, the extra ones holding only $W$'s smaller activations. A greedy scheduler that runs a $W$ whenever a stage would otherwise idle does not reach these bubbles: it spends the $W$ passes early and has none left to fill the drain, which is why the handcrafted order matters.
 
 DeepSeek-V3's DualPipe goes further for the communication-heavy case of cross-node expert parallelism. It splits each chunk into attention, all-to-all dispatch, MLP and all-to-all combine, and pairs a forward chunk of one microbatch with a backward chunk of another so that the computation of each hides the communication of the other; it feeds microbatches from both ends of the pipeline, which requires two copies of the parameters on some stages (affordable when expert parallelism has already divided the parameters). The report summarises its bubble and memory against 1F1B and ZB1P in a table, with fewer bubbles at a modest increase of peak activation memory.
 
@@ -336,18 +377,20 @@ DeepSeek-V3's DualPipe goes further for the communication-heavy case of cross-no
 
 The slowest stage sets the pipeline's rate, so stage boundaries are a partition problem: given per-layer costs $c_1,\dots,c_L$, split them into $p$ contiguous groups to minimise the largest group sum. With prefix sums $S_j$, the minimal bottleneck $B_k(j)$ for the first $j$ layers in $k$ stages satisfies
 
-$$
-B_k(j)=\min_{i<j}\max\big(B_{k-1}(i),\ S_j-S_i\big),
-$$
+```math
+B_k(j)=\min_{i< j}\max\big(B_{k-1}(i),\ S_j-S_i\big),
+```
 
 an $O(pL^2)$ dynamic program (binary search on the bottleneck with a greedy check is faster). For 32 identical layers of cost 1, an embedding of cost 0.3 and an output projection with its loss of cost 2.5 on 8 stages, equal layer counts give a largest stage of 6.5 and utilisation 0.669; the optimal partition (5, 4, 4, 4, 4, 5, 5 and 3 layers, with the loss's stage given fewer) gives 5.0 and 0.870 in the laboratory. Real costs must be measured per layer, include recomputation if a stage checkpoints, and include memory, since the first stage holds the most in-flight activations.
 
 ### Context parallelism: thresholds, volumes and balance
 
 *Ring attention’s overlap threshold.* Let $L=s/c$ be the number of local tokens when $c$ ranks split a sequence of length $s$. In one ring step, count about $4L^2h$ FLOPs to score and aggregate a block pair, where $h$ is the total query head width. The received block holds $2Lh_{\mathrm{kv}}$ key and value elements, with $h_{\mathrm{kv}}$ the total width of the key–value heads. If each transmitted element takes $b$ bytes, the transfer moves $2bLh_{\mathrm{kv}}$ bytes. At achieved compute rate $F$ FLOP/s and link bandwidth $\mathrm{BW}$ bytes/s, the compute time can cover the transfer in steady state only if
-$$
+
+```math
 \frac{4L^2h}{F}\ge\alpha+\frac{2bLh_{\mathrm{kv}}}{\mathrm{BW}},
-$$
+```
+
 where $\alpha$ is the transfer startup time. Dropping $\alpha$ and dividing by positive $L$ yields the bandwidth-only threshold $L\ge F b h_{\mathrm{kv}}/(2\mathrm{BW}h)$.
 
 For BF16, $b=2$. With eight query heads per key–value head, 400 TFLOP/s and a 50 GB/s link, that gives $L\ge1{,}000$ tokens per rank. If a step performs half the dense block’s useful work and sends the same data, the bandwidth-only threshold doubles. Check each rank’s schedule rather than using that factor blindly. This calculation covers transfer hiding in a steady-state forward step. The first transfer, the tail, causal imbalance, backward traffic and resource contention still matter for end-to-end time.
@@ -362,9 +405,9 @@ The busiest expert sets the time of an expert-parallel layer. With $Tk$ assignme
 
 Whether the all-to-all can be hidden follows from a ratio. Per token and per selected expert, dispatch moves $h$ elements (in FP8 in DeepSeek-V3, one byte each) and combine moves $h$ back (in BF16, two bytes), while the expert's SwiGLU MLP of width $f_e$ performs $6hf_e$ FLOPs. With a fraction $\rho$ of the assignments remote, the ratio of all-to-all time to expert compute is
 
-$$
+```math
 \frac{T_{\mathrm{a2a}}}{T_{\mathrm{expert}}}=\frac{3h\rho/\mathrm{BW}}{6hf_e/F}=\frac{\rho F}{2f_e\mathrm{BW}}.
-$$
+```
 
 With $F=400$ TFLOP/s, DeepSeek-V3's expert width $f_e=2048$ and 50 GB/s per GPU across nodes, the laboratory gives 1.71 for $\rho=7/8$, 0.78 for $\rho=0.4$, and 0.21 at NVLink-class 400 GB/s. Fine-grained experts make the ratio worse, because $f_e$ is small. This is the arithmetic behind DeepSeek-V3's statement that cross-node expert parallelism gave a computation-to-communication ratio of about 1:1, and behind its remedies: node-limited routing, which caps the number of nodes per token and forwards within a node over NVLink (reducing $\rho$ on the slow links; Chapter 20 derives the expected number of nodes), FP8 dispatch, warp-specialised communication kernels on 20 SMs, and DualPipe's pairing of one microbatch's computation with another's communication. Comet (Zhang et al., 2025) overlaps at a finer granularity, splitting the expert GEMMs so that each tile's communication overlaps another tile's computation.
 
@@ -374,7 +417,7 @@ Every layout above can be written as placement algebra on a device mesh, which i
 
 ### Choosing a layout with a cost model
 
-A layout search makes the rules of the composition section explicit. The laboratory enumerates tensor degree $t\in\{1,2,4,8\}$ (inside a node), pipeline degree $p\in\{1,\dots,16\}$, context degree $c\in\{1,2\}$, per-layer checkpointing on or off, and FSDP or ZeRO-1 over the data-parallel ranks, for a 70B dense model ($h=8192$, 80 layers, $h_{\mathrm{kv}}=1024$, $f=28{,}672$) on 1,024 GPUs with a global batch of 1,024 sequences of 8,192 tokens. Memory combines the model states of Chapter 40 divided by the sharding, and the modern-block activation formula of Chapter 40 divided by $t$ and $c$, times the layers per stage and the in-flight microbatches. Time combines the compute $6\Psi$ per token (plus a third with recomputation) at 400 TFLOP/s, the tensor-parallel ratio derived earlier, the pipeline bubble $(p-1)/(m+p-1)$, and data-parallel traffic over 50 GB/s exposed beyond the time available to hide it; context-parallel and pipeline transfers are assumed hidden, and attention FLOPs and the efficiency loss of smaller GEMMs are ignored. Of 160 candidates, 110 fit in 72 GB. The fastest are $t=4$ with FSDP over 256 ranks and no pipeline (9.30 s per step), $t=4$, $p=2$, $c=2$ with ZeRO-1 (9.88 s) and $t=8$ without a pipeline (10.13 s); small tensor degrees fail differently, for example $t=2$, $c=2$ with FSDP fits but exposes 8.3 s of data-parallel traffic per step. The ranking depends on every assumption, which is its point: the model shows which constraint binds for each candidate (memory, bubble, tensor-parallel communication or data-parallel traffic), and that is what an interviewer wants to hear before any measurement.
+A layout search makes the rules of the composition section explicit. The laboratory enumerates tensor degree $t\in\lbrace1,2,4,8\rbrace$ (inside a node), pipeline degree $p\in\lbrace1,\dots,16\rbrace$, context degree $c\in\lbrace1,2\rbrace$, per-layer checkpointing on or off, and FSDP or ZeRO-1 over the data-parallel ranks, for a 70B dense model ($h=8192$, 80 layers, $h_{\mathrm{kv}}=1024$, $f=28{,}672$) on 1,024 GPUs with a global batch of 1,024 sequences of 8,192 tokens. Memory combines the model states of Chapter 40 divided by the sharding, and the modern-block activation formula of Chapter 40 divided by $t$ and $c$, times the layers per stage and the in-flight microbatches. Time combines the compute $6\Psi$ per token (plus a third with recomputation) at 400 TFLOP/s, the tensor-parallel ratio derived earlier, the pipeline bubble $(p-1)/(m+p-1)$, and data-parallel traffic over 50 GB/s exposed beyond the time available to hide it; context-parallel and pipeline transfers are assumed hidden, and attention FLOPs and the efficiency loss of smaller GEMMs are ignored. Of 160 candidates, 110 fit in 72 GB. The fastest are $t=4$ with FSDP over 256 ranks and no pipeline (9.30 s per step), $t=4$, $p=2$, $c=2$ with ZeRO-1 (9.88 s) and $t=8$ without a pipeline (10.13 s); small tensor degrees fail differently, for example $t=2$, $c=2$ with FSDP fits but exposes 8.3 s of data-parallel traffic per step. The ranking depends on every assumption, which is its point: the model shows which constraint binds for each candidate (memory, bubble, tensor-parallel communication or data-parallel traffic), and that is what an interviewer wants to hear before any measurement.
 
 ### Research state, 2024–2026
 
@@ -481,13 +524,14 @@ p42_costs = np.array([0.3] + [1.0] * 32 + [2.5])               # embedding, 32 l
 p42_eq = [p42_costs[0] + 4.0] + [4.0] * 6 + [4.0 + p42_costs[-1]]
 p42_opt, p42_b = p42_partition(p42_costs, 8)
 print(f"4. 8 stages: equal layers -> max stage {max(p42_eq):.1f}, utilisation {p42_costs.sum() / (8 * max(p42_eq)):.3f}; "
-      f"optimal partition -> max stage {p42_opt:.1f}, utilisation {p42_costs.sum() / (8 * p42_opt):.3f}, layers per stage "
+      f"optimal partition -> max stage {p42_opt:.1f}, utilisation {p42_costs.sum() / (8 * p42_opt):.3f}, items per stage (including embedding and head) "
       f"{[b - a for a, b in p42_b]}")
 
 # 5. Context parallelism: overlap threshold of ring attention and communication volumes of ring, all-gather and Ulysses.
 p42_F, p42_BW, p42_hh, p42_hkv = 400e12, 50e9, 8192, 1024
-p42_thr = p42_F * p42_hkv / (p42_BW * p42_hh)
-print(f"5. ring attention hides KV transfer when s/c >= F h_kv / (BW h) = {p42_thr:.0f} tokens per rank (GQA 8:1, 400 TFLOP/s, 50 GB/s)")
+p42_b = 2  # bytes per BF16 key or value element
+p42_thr = p42_F * p42_b * p42_hkv / (2 * p42_BW * p42_hh)
+print(f"5. bandwidth-only threshold F b h_kv / (2 BW h) = {p42_thr:.0f} tokens per rank (GQA 8:1, 400 TFLOP/s, 50 GB/s)")
 for p42_s, p42_c in ((131072, 8), (131072, 32), (1048576, 32)):
     ring = (p42_c - 1) / p42_c * p42_s * 2 * p42_hkv * 2          # bytes of K and V received per rank (forward)
     allg = ring                                                  # all-gather of K and V: the same volume, not overlapped
@@ -756,7 +800,7 @@ These questions follow the conventions of Chapter 1's question section. Model-pa
 
 **Q2 (depth). "What does sequence parallelism add to tensor parallelism?"** In plain tensor parallelism, the LayerNorm, dropout, and residual operations between the parallel regions are replicated on all $t$ GPUs, each holding the full $B\times S\times h$ activations, which dominates activation memory at large $t$. Sequence parallelism (Korthikanti et al., 2022) splits these regions along the sequence dimension, so each GPU holds $S/t$ tokens' activations there. The all-reduce at the end of each tensor-parallel region is replaced by a reduce-scatter (which leaves each GPU with the summed result for its sequence slice) and the entry into the next tensor-parallel region by an all-gather. A reduce-scatter plus an all-gather moves the same data as one all-reduce, so communication is unchanged, while activation memory in those regions falls by a factor $t$. Combined with selective recomputation, this reduced activation memory enough to train large models without full checkpointing. Note that this "sequence parallelism" differs from context parallelism, which splits the sequence across attention as well (Q5).
 
-**Q3 (math). "Give the pipeline bubble fraction for GPipe and 1F1B, and the effect of interleaving."** With $p$ pipeline stages and $m$ micro-batches per step, each stage is idle while the pipeline fills and drains, for $p-1$ micro-batch slots in each of the forward and backward phases. The bubble fraction is $(p-1)/(m+p-1)$ for both GPipe and the one-forward-one-backward (1F1B) schedule. With $p=8$ and $m=32$, it is $7/39\approx18\%$; with $m=128$, $5.2\%$. The difference between the two schedules is memory: GPipe runs all forward passes first and holds activations for all $m$ micro-batches, while 1F1B starts backward passes as early as possible and holds at most $p$ micro-batches' activations. The interleaved schedule assigns each GPU $v$ non-contiguous chunks of layers, which divides the bubble by $v$, to $(p-1)/(v\thinspace m+p-1)$ approximately, at the cost of $v$ times more point-to-point communication. Zero-bubble schedules (Qi et al., 2024) split the backward pass into the input-gradient and weight-gradient parts and use the weight-gradient computations, which have no dependencies on the next stage, to fill the bubble.
+**Q3 (math). "Give the pipeline bubble fraction for GPipe and 1F1B, and the effect of interleaving."** With $p$ pipeline stages and $m$ micro-batches per step, each stage is idle while the pipeline fills and drains, for $p-1$ micro-batch slots in each of the forward and backward phases. The bubble fraction is $(p-1)/(m+p-1)$ for both GPipe and the one-forward-one-backward (1F1B) schedule. With $p=8$ and $m=32$, it is $`7/39\approx18\%`$; with $m=128$, $`5.2\%`$. The difference between the two schedules is memory: GPipe runs all forward passes first and holds activations for all $m$ micro-batches, while 1F1B starts backward passes as early as possible and holds at most $p$ micro-batches' activations. The interleaved schedule assigns each GPU $v$ non-contiguous chunks of layers, which divides the bubble by $v$, to $(p-1)/(v\thinspace m+p-1)$ approximately, at the cost of $v$ times more point-to-point communication. Zero-bubble schedules (Qi et al., 2024) split the backward pass into the input-gradient and weight-gradient parts and use the weight-gradient computations, which have no dependencies on the next stage, to fill the bubble.
 
 **Q4 (depth). "Ring attention or Ulysses for context parallelism?"** Ring attention keeps each GPU's queries fixed and passes key–value blocks around a ring of GPUs, combining partial results with the online-softmax merge of Chapter 39, Q1; communication of each KV block overlaps with computation on the previous one, so it scales to long sequences as long as the per-block compute exceeds the transfer time, and the number of GPUs is not limited by the model's structure. DeepSpeed-Ulysses instead uses an all-to-all to redistribute the activations from a sequence split to a head split before attention, computes full-sequence attention for a subset of heads on each GPU, and transposes back afterwards; its communication per GPU is constant as the number of GPUs grows with the sequence length, but the degree of parallelism is limited by the number of heads (and with grouped-query attention, by the number of KV heads, or it requires replication). Practical systems combine them, Ulysses within a node and rings across nodes, with load balancing for causal masks (zigzag partitioning, as the short questions above discuss).
 

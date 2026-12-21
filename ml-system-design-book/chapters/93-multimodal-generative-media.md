@@ -12,9 +12,9 @@ Generation products differ in latency expectations and volume. **Interactive ima
 
 Diffusion and flow-matching models generate by iteratively transforming noise into an image or video, each step a full forward pass of a large network (a U-Net or, increasingly, a diffusion transformer) over a latent representation. The cost of one image is approximately
 
-$$
+```math
 C_{\text{image}}\approx S\times g\times C_{\text{step}},
-$$
+```
 
 with $S$ denoising steps, a factor $g=2$ when **classifier-free guidance** runs the network on both the conditioned and the unconditioned input at each step (doubling cost to sharpen prompt adherence), and $C_{\text{step}}$ the cost of one forward pass. For a diffusion transformer with $P$ parameters over $N$ latent tokens, $C_{\text{step}}\approx2PN$ plus attention: a 2-billion-parameter model on a $1024\times1024$ image encoded by a variational autoencoder into a $128\times128$ latent with $2\times2$ patches has $N=4{,}096$ tokens, so about $1.6\times10^{13}$ floating-point operations per step, and with 30 steps and guidance about $10^{15}$ per image: about 2.5 seconds on an accelerator sustaining $4\times10^{14}$ FLOP/s. Attention cost grows quadratically with $N$, so resolution increases are expensive. **Video** multiplies tokens by the number of latent frames, reaching hundreds of thousands of tokens per clip, and makes attention the dominant cost, which is why video generation is slow and expensive and uses factorized or sparse attention.
 
@@ -26,9 +26,9 @@ Latency for interactive use is improved by **progressive previews** (decoding in
 
 The formula $C_{\text{step}}\approx2PN$ counts the matrix multiplications with the weights. A diffusion transformer also attends over all $N$ latent tokens in every layer, bidirectionally (every token attends to every other, unlike causal decoding), at a cost of $2N^2d$ for the scores and $2N^2d$ for the weighted values in each of $L$ layers of width $d$. Per forward pass,
 
-$$
+```math
 C_{\text{step}}\approx2PN+4LN^2d,\qquad\frac{4LN^2d}{2PN}=\frac{2LNd}{P}\approx\frac{N}{6d}\ \ \text{when}\ P\approx12Ld^2 .
-$$
+```
 
 Attention therefore equals the linear layers at $N\approx6d$ tokens and dominates beyond. The token count is set by the autoencoder and the patching: an image of $H\times W$ pixels with spatial compression $s$ and patch size $p$ gives $(H/sp)(W/sp)$ tokens, and a video of $F$ frames with temporal compression $t$ (keeping the first frame, as causal video autoencoders do) multiplies this by $1+(F-1)/t$. For a 2-billion-parameter image model of width 2,048, a $1024\times1024$ image ($s=8$, $p=2$) has 4,096 tokens and attention adds about a third to the linear cost; at $2048\times2048$ it has 16,384 tokens and attention costs more than the linear layers. A five-second 720p clip at 24 frames per second with $4\times8\times8$ compression and $2\times2$ patches has 111,600 tokens, and for a 13-billion-parameter model of width 4,608 attention is about four times the linear cost; doubling the duration doubles $N$ and roughly doubles the attention ratio, so cost grows nearly quadratically with duration. This is why video models use compressed latents, factorized (spatial then temporal) or windowed attention, sparse attention, and sequence parallelism across devices (xDiT and PipeFusion parallelize a single generation across GPUs), and why long videos are generated in segments.
 
@@ -140,11 +140,11 @@ A production text-to-image or text-to-video service is a pipeline around the mod
 
 ## Watermark detection as a hypothesis test
 
-An invisible watermark is useful only if its detector has a known false-positive rate, since the cost of falsely labelling a real photograph as generated is high. The standard construction makes this rate independent of the content. The embedder adds a secret pseudo-random pattern $k\in\{-1,+1\}^n$, scaled by a strength $\varepsilon$, to $n$ coefficients of a representation of the content (pixels, frequency coefficients, the initial noise of the diffusion sampler as in Tree-Ring watermarks, or token choices for text as in the green-list scheme of Kirchenbauer et al.). The detector computes the normalized correlation
+An invisible watermark is useful only if its detector has a known false-positive rate, since the cost of falsely labelling a real photograph as generated is high. The standard construction makes this rate independent of the content. The embedder adds a secret pseudo-random pattern $k\in\lbrace-1,+1\rbrace^n$, scaled by a strength $\varepsilon$, to $n$ coefficients of a representation of the content (pixels, frequency coefficients, the initial noise of the diffusion sampler as in Tree-Ring watermarks, or token choices for text as in the green-list scheme of Kirchenbauer et al.). The detector computes the normalized correlation
 
-$$
+```math
 z=\frac{\langle y,k\rangle}{\hat\sigma_y\sqrt n}.
-$$
+```
 
 If the content is unmarked, $y$ is independent of the key, so $\langle y,k\rangle$ is a sum of $n$ terms with random signs and $z$ is approximately standard normal whatever the content is: the false-positive rate at threshold $\tau$ is $1-\Phi(\tau)$, fixed by the threshold alone (for one key; testing $m$ keys multiplies it by up to $m$). If the content is marked, $z$ has mean $\varepsilon\sqrt n/\sigma_y$. An edit that replaces a fraction $\rho$ of the marked coefficients by unrelated content (cropping, inpainting, regeneration) and adds noise of variance $\sigma_e^2$ to the rest lowers the mean to about $\varepsilon(1-\rho)\sqrt n/\sqrt{\sigma_h^2+(1-\rho)\sigma_e^2+\varepsilon^2}$. Detection power therefore grows with $\sqrt n$ and falls linearly in the destroyed fraction: robustness is bought with more coefficients or more strength, and strength costs visual quality. This analysis assumes an edit that does not know the key. An adversary who can query the detector, or who knows the scheme, can estimate and remove the pattern or forge it; published attacks on specific schemes (for example on Tree-Ring watermarks) show that robustness to benign edits is not security against a determined remover. **Provenance metadata** (C2PA content credentials) is a different mechanism: a signed manifest stating how content was made, verifiable by a certificate chain, which proves origin when present but is removed by stripping the metadata, so its absence proves nothing. Production systems use both, and neither can establish that content without a mark is authentic.
 
@@ -187,9 +187,9 @@ Unmarked content gives scores with mean $-0.003$ and standard deviation 0.991, a
 
 Automated metrics are proxies. The **Fréchet Inception Distance** compares the distribution of generated images with real images through the means and covariances of features from a pretrained network,
 
-$$
+```math
 \text{FID}=\Vert\mu_r-\mu_g\Vert^2+\mathrm{Tr}\negthinspace\big(\Sigma_r+\Sigma_g-2(\Sigma_r\Sigma_g)^{1/2}\big),
-$$
+```
 
 and is biased upward for small samples (the laboratory shows FID between two samples of the same distribution falling as sample size grows), sensitive to the feature extractor, and blind to prompt adherence. **CLIP score** measures image–text similarity and correlates loosely with prompt adherence. **Question-answering-based** metrics generate questions from the prompt ("is there a red car? is it to the left of the tree?") and check the image with a vision-language model, which measures compositional adherence better. **Aesthetic predictors** estimate visual appeal. None replaces **human evaluation**: pairwise comparisons of outputs from two models for the same prompts, judged by raters for prompt adherence, visual quality and artifacts (malformed hands, garbled text), across prompt categories, with agreement measured. **Safety evaluation** uses red-team prompt sets for each policy area and measures both harmful generations and over-blocking. Production A/B tests measure user selections, downloads, regenerations and retention.
 
@@ -197,11 +197,11 @@ and is biased upward for small samples (the laboratory shows FID between two sam
 
 The laboratory below shows FID falling as the sample grows. The reason is a bias of order $1/n$, which can be derived for the mean term exactly. If $\hat\mu_r$ and $\hat\mu_g$ are means of $n$ independent feature vectors with covariances $\Sigma_r$ and $\Sigma_g$, then
 
-$$
+```math
 \mathbb E\Vert\hat\mu_r-\hat\mu_g\Vert^2=\Vert\mu_r-\mu_g\Vert^2+\frac{\mathrm{Tr}\thinspace\Sigma_r+\mathrm{Tr}\thinspace\Sigma_g}{n},
-$$
+```
 
-because the variance of each sample mean adds to the squared distance. The trace term, $\mathrm{Tr}(\Sigma_r+\Sigma_g-2(\Sigma_r^{1/2}\Sigma_g\Sigma_r^{1/2})^{1/2})$, is a nonlinear function of the sample covariances, and a second-order expansion around the true covariances gives a bias that is also proportional to $1/n$, with a coefficient that depends on both distributions. Hence $\mathbb E[\mathrm{FID}_n]\approx\mathrm{FID}_\infty+c/n$ with a model-dependent $c$, which has two consequences (Chong and Forsyth, 2019). FID values at different $n$ are not comparable; and even at equal $n$, two models with different $c$ can be ranked wrongly when their true distances are close. The remedy they propose is to compute FID at several sample sizes, regress on $1/n$, and report the intercept, $\mathrm{FID}_\infty$. A different remedy is to use a distance with an unbiased estimator: the squared maximum mean discrepancy with a characteristic kernel has a U-statistic estimator whose expectation is exactly the population value, which is one argument for CMMD (Jayasumana et al., 2023), which also replaces Inception features by CLIP embeddings. The choice of feature extractor matters as much as the estimator: Stein et al. (2023) found that Inception-based FID disagrees with human judgments for modern diffusion models and recommend features from self-supervised encoders such as DINOv2.
+because the variance of each sample mean adds to the squared distance. The trace term, $\mathrm{Tr}(\Sigma_r+\Sigma_g-2(\Sigma_r^{1/2}\Sigma_g\Sigma_r^{1/2})^{1/2})$, is a nonlinear function of the sample covariances, and a second-order expansion around the true covariances gives a bias that is also proportional to $1/n$, with a coefficient that depends on both distributions. Hence $`\mathbb E[\mathrm{FID}_n]\approx\mathrm{FID}_\infty+c/n`$ with a model-dependent $c$, which has two consequences (Chong and Forsyth, 2019). FID values at different $n$ are not comparable; and even at equal $n$, two models with different $c$ can be ranked wrongly when their true distances are close. The remedy they propose is to compute FID at several sample sizes, regress on $1/n$, and report the intercept, $`\mathrm{FID}_\infty`$. A different remedy is to use a distance with an unbiased estimator: the squared maximum mean discrepancy with a characteristic kernel has a U-statistic estimator whose expectation is exactly the population value, which is one argument for CMMD (Jayasumana et al., 2023), which also replaces Inception features by CLIP embeddings. The choice of feature extractor matters as much as the estimator: Stein et al. (2023) found that Inception-based FID disagrees with human judgments for modern diffusion models and recommend features from self-supervised encoders such as DINOv2.
 
 **Laboratory.** Two Gaussian feature distributions in 32 dimensions with a known exact Fréchet distance; sample FID at five sample sizes, extrapolation in $1/n$, and the unbiased MMD estimator on two samples from one distribution.
 
@@ -440,9 +440,9 @@ The first-edition handbook's chapter "Multimodal and Robotics ML Systems" contai
 
 **Shared latent space.** A common objective is to place related modalities near each other:
 
-$$
+```math
 z_{\text{text}} \approx z_{\text{image}}
-$$
+```
 
 for matching pairs. This allows cross-modal retrieval. For example text query → image retrieval. CLIP-style contrastive learning is the canonical example.
 
@@ -460,7 +460,7 @@ for matching pairs. This allows cross-modal retrieval. For example text query �
 
 **Scene graphs.** Nodes: objects. Edges: $\mathrm{on}, \mathrm{inside}, \text{left-of}, \mathrm{near}$. Useful for symbolic planning. Can be learned from vision. But maintaining accurate scene graph under occlusion is difficult. Could combine with VLM.
 
-**Forward dynamics objective.** Predict $\hat s_{t+1}=f(s_t,a_t)$. Loss: $\|\hat s_{t+1}-s_{t+1}\|$. For pixels, prediction in latent space may be better. This teaches physical dynamics. Can initialize world model or policy backbone.
+**Forward dynamics objective.** Predict $\hat s_{t+1}=f(s_t,a_t)$. Loss: $\Vert\hat s_{t+1}-s_{t+1}\Vert$. For pixels, prediction in latent space may be better. This teaches physical dynamics. Can initialize world model or policy backbone.
 
 **Predecoded Frames Versus Compressed Video.** Frames enable random access but huge storage. Compressed video saves storage but decoding costs CPU/GPU. Could store short clips with indexes. Need balance IO versus decode compute. Data layout matters.
 
@@ -480,63 +480,63 @@ for matching pairs. This allows cross-modal retrieval. For example text query �
 
 **The Core Multimodal Equations.** Contrastive similarity:
 
-$$
+```math
 s_{\mathrm{ij}} = \frac{z_i^\top z_j}{\tau}
-$$
+```
 
 Contrastive loss:
 
-$$
+```math
 L_i = -\log \frac{e^{s_{\mathrm{ii}}}} {\sum_j e^{s_{\mathrm{ij}}}}
-$$
+```
 
 Image-token count:
 
-$$
+```math
 N_{\text{patch}} = \frac{H}{P} \frac{W}{P}
-$$
+```
 
 Behavior cloning:
 
-$$
+```math
 L_{\mathrm{BC}} = -\sum_t\log\pi(a_t|o_{\leq t})
-$$
+```
 
 Continuous MSE baseline:
 
-$$
+```math
 L = \sum_t \|a_t-\hat a_t\|^2
-$$
+```
 
 World model:
 
-$$
+```math
 P(s_{t+1}|s_t,a_t)
-$$
+```
 
 Action chunking:
 
-$$
+```math
 a_{t:t+H} \sim \pi_\theta(\cdot|o_{\leq t},\mathrm{instruction})
-$$
+```
 
 These form the basic mathematical toolkit.
 
 **The Most Important Multimodal Distinctions.** You should now distinguish: semantic alignment ≠ generation.
 
-$$
+```math
 \text{late fusion} \neq \text{fine-grained cross-modal reasoning}
-$$
+```
 
 video ≠ many independent images. timestamp ≠ availability time. robot action prediction ≠ safe control. offline action loss ≠ closed-loop success. simulation success ≠ real-world success.
 
-$$
+```math
 \text{semantic knowledge} \neq \text{physical affordance knowledge}
-$$
+```
 
-$$
+```math
 \text{high-level planning} \neq \text{high-frequency motor control}
-$$
+```
 
 Those distinctions are the foundation of strong multimodal/robotics system design.
 

@@ -230,9 +230,9 @@ application --> client library (consistent hashing over cache nodes, local near-
 
 **Quantitative core: hit ratio against size, and stampedes.** How large should the cache be? Under the independent-reference model, key $i$ is requested at rate $\lambda_i$ independently of the past. For an LRU cache of $C$ keys, the **Che approximation** (Che, Tung and Wang, 2002; justified asymptotically by Fricker, Robert and Roberts, 2012) treats the time for which a key stays in the cache after its last request as a constant $T_C$, the *characteristic time*. A key is then present when requested if it was requested within the last $T_C$, with probability $1-e^{-\lambda_iT_C}$, and $T_C$ solves "the expected number of keys in the cache equals $C$":
 
-$$
+```math
 \sum_i\left(1-e^{-\lambda_iT_C}\right)=C,\qquad \text{hit ratio}=\frac{\sum_i\lambda_i\left(1-e^{-\lambda_iT_C}\right)}{\sum_i\lambda_i}.
-$$
+```
 
 The approximation turns cache sizing into a one-line computation from a fitted popularity distribution. It is accurate for large caches and moderate skew. For a Zipf law with exponent below 1 it predicts the diminishing returns seen in practice: each tenfold increase in size buys a smaller increase in hit ratio. The laboratory compares it with a simulated LRU cache for Zipf(0.8) popularity over 10,000 keys. At sizes 100, 1,000 and 3,000, the simulated hit ratios are 0.156, 0.436 and 0.658, and the approximation gives 0.157, 0.437 and 0.659. Real traffic is not independent: bursts and scans make LRU worse and frequency-aware policies better, which is why the measured miss-ratio curve (Chapter 145) remains the final arbiter.
 
@@ -480,7 +480,7 @@ ad servers / click redirect --> click log (partitioned by ad_id, retained 7 days
 **Fraud and corrections.** Invalid clicks (bots, click farms) are detected by rules and models (Chapter 80) with some delay; corrections are written as negative adjustments keyed by click identifier, so that totals can be recomputed and billing adjusted with an audit trail.
 
 
-**Quantitative core on lateness and reporting delay.** Let $M$ be the greatest event timestamp seen before the new event arrives and let $L$ be the configured lag. This example uses watermark $M-L$. An event with timestamp $t<M-L$ is behind that watermark. For tumbling one-minute windows, which divide time into non-overlapping intervals, its window ends at $60(\lfloor t/60\rfloor+1)$. The first result for the window has been emitted when that end is at or below $M-L$.
+**Quantitative core on lateness and reporting delay.** Let $M$ be the greatest event timestamp seen before the new event arrives and let $L$ be the configured lag. This example uses watermark $M-L$. An event with timestamp $t< M-L$ is behind that watermark. For tumbling one-minute windows, which divide time into non-overlapping intervals, its window ends at $60(\lfloor t/60\rfloor+1)$. The first result for the window has been emitted when that end is at or below $M-L$.
 
 For example, the greatest timestamp seen might be 70 seconds and the lag 20 seconds, giving a watermark of 50. An incoming event stamped 40 is behind the watermark, but its window is $[0,60)$ and remains open. If a later event advances the greatest timestamp to 81, the watermark becomes 61 and the window emits. A newly arriving event stamped 40 now belongs to a window already emitted.
 
@@ -538,7 +538,7 @@ query logs --> aggregation (counts per query per hour, decayed) --> trie builder
            filters: offensive/blocked terms, legal removals
 ```
 
-**Deep dive: the data structure.** A trie maps prefixes to nodes. Finding completions by traversing the subtree under the prefix is too slow for short prefixes with millions of descendants, so each node stores its precomputed top-$k$ completions; a lookup is then $O(\text{prefix length})$. The cost is memory (each node stores $k$ references) and rebuild time. Updating counts in place for every search would cause write contention, so tries are rebuilt from aggregated logs periodically (hourly or daily) and swapped atomically; a small real-time layer adds trending queries between rebuilds.
+**Deep dive: the data structure.** A trie maps prefixes to nodes. Finding completions by traversing the subtree under the prefix is too slow for short prefixes with millions of descendants, so each node stores its precomputed top-$`k`$ completions; a lookup is then $O(\text{prefix length})$. The cost is memory (each node stores $k$ references) and rebuild time. Updating counts in place for every search would cause write contention, so tries are rebuilt from aggregated logs periodically (hourly or daily) and swapped atomically; a small real-time layer adds trending queries between rebuilds.
 
 **Deep dive: ranking.** Popularity with time decay, $\text{score}=\sum_i w\cdot 2^{-(t-t_i)/h}$ with half-life $h$, keeps suggestions current. Personalisation blends global suggestions with the user's recent queries and context (location, language); a lightweight ranking model can reorder a candidate set of a few dozen completions. Filters remove offensive completions before they are served, which is a safety requirement, not an optimisation.
 
@@ -548,9 +548,9 @@ query logs --> aggregation (counts per query per hour, decayed) --> trie builder
 
 ## Design 12: a leaderboard and top-K service
 
-**Requirements.** Two variants appear in interviews. (a) A game leaderboard: players' scores update in real time and players ask for the top 100 and for their own rank among millions of players. (b) Trending items: the top-$K$ most frequent items (hashtags, songs, products) over the last hour or day, from a stream of billions of events.
+**Requirements.** Two variants appear in interviews. (a) A game leaderboard: players' scores update in real time and players ask for the top 100 and for their own rank among millions of players. (b) Trending items: the top-$`K`$ most frequent items (hashtags, songs, products) over the last hour or day, from a stream of billions of events.
 
-**Leaderboard design.** Keep scores in a sorted structure that supports update, top-$k$ and rank queries in $O(\log n)$: a balanced tree or skip list ordered by score (Redis sorted sets are skip lists with a hash map). For 10 million players, one sorted set fits in memory (about 1 GB). Rank of a player is the number of players with a higher score, computed in $O(\log n)$ with subtree sizes. For hundreds of millions of players, shard by score range so that the top shard holds the leaders; a player's rank is the sum of the sizes of the higher shards plus the rank within their shard.
+**Leaderboard design.** Keep scores in a sorted structure that supports update, top-$`k`$ and rank queries in $O(\log n)$: a balanced tree or skip list ordered by score (Redis sorted sets are skip lists with a hash map). For 10 million players, one sorted set fits in memory (about 1 GB). Rank of a player is the number of players with a higher score, computed in $O(\log n)$ with subtree sizes. For hundreds of millions of players, shard by score range so that the top shard holds the leaders; a player's rank is the sum of the sizes of the higher shards plus the rank within their shard.
 
 **Top-K over a stream.** Exact counting of every distinct item over a day may need too much memory. A **count-min sketch** estimates counts with bounded overestimation in fixed memory: with width $w=\lceil e/\varepsilon\rceil$ and depth $d=\lceil\ln(1/\delta)\rceil$, each estimate exceeds the true count by at most $\varepsilon N$ with probability at least $1-\delta$, where $N$ is the stream length. A min-heap of size $K$ keeps the current top items by estimated count. The **space-saving** algorithm is an alternative that tracks $K'$ counters directly and is often more accurate for heavy hitters.
 
@@ -566,7 +566,7 @@ events --> partitioned log --> per-partition counters per 1-minute window (sketc
 
 Sketches from different partitions can be added cell by cell, which makes them mergeable. A sliding hour is the sum of the last 60 one-minute summaries; older summaries drop out of the sum.
 
-**Follow-up questions.** *Can top-$K$ be computed exactly by merging local top-$K$ lists?* No: an item can be just below the cut in every partition and still be in the global top-$K$. Each partition must report more candidates ($K'>K$), and their counts must then be computed exactly or from the merged sketch. *What about spam and manipulation?* Count distinct users rather than events (with a HyperLogLog per item when needed) and filter accounts flagged as automated.
+**Follow-up questions.** *Can top-$`K`$ be computed exactly by merging local top-$`K`$ lists?* No: an item can be just below the cut in every partition and still be in the global top-$`K`$. Each partition must report more candidates ($K'>K$), and their counts must then be computed exactly or from the merged sketch. *What about spam and manipulation?* Count distinct users rather than events (with a HyperLogLog per item when needed) and filter accounts flagged as automated.
 
 ## Design 13: a distributed message queue
 
@@ -790,9 +790,9 @@ checkout --> payment service (idempotency key, payment state machine) --> proces
 
 **Quantitative core: how much to overbook.** If $M$ tickets are sold for $N$ seats and each holder shows up independently with probability $q$, the number of show-ups is binomial, $X\sim\mathrm{Bin}(M,q)$, and the expected number denied boarding is $\mathrm{E}[(X-N)^+]$. With price $c$ per ticket and cost $d$ per denied passenger, selling ticket $M+1$ adds $c$ in revenue and adds a denial exactly when the new holder shows up and at least $N$ of the first $M$ do, with probability $q\cdot P(X_M\ge N)$. Selling stops being profitable when
 
-$$
+```math
 q\cdot d\cdot P\left(X_M\ge N\right)\ge c,
-$$
+```
 
 a critical-fractile rule, as in the newsvendor problem. Show-ups are not independent in reality (groups travel together, weather affects everyone), which fattens the tail, so the independence assumption understates the risk. Real systems fit a no-show model per flight or hotel and cap overbooking accordingly.
 
@@ -994,9 +994,9 @@ clients (local copy, pending ops) <--WebSocket--> document session server (one p
 
 **Quantitative core: the property a transformation function must satisfy.** Let two sites generate operations $a$ and $b$ concurrently on the same document $S$. Each site applies its own operation and then the other's, transformed. Convergence requires the transformation property **TP1**:
 
-$$
+```math
 \mathrm{apply}(\mathrm{apply}(S,a),T(b,a))=\mathrm{apply}(\mathrm{apply}(S,b),T(a,b)).
-$$
+```
 
 For insertions and deletions in a string, the transformation shifts positions past concurrent edits. Its only subtle case is two insertions at the same position. Both sites must agree which goes first, so the function needs a deterministic tie-break, for example by site identifier. Without one, each site puts its own character first and the copies diverge.
 

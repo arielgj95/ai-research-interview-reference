@@ -23,9 +23,9 @@ Design a system that trains a dense 100-billion-parameter Transformer from raw w
 
 **Training compute.** For a first estimate, use six floating-point operations per parameter per training token. The resulting budget is
 
-$$
+```math
 F\approx6\times10^{11}\times2\times10^{12}=1.2\times10^{24}\thinspace\mathrm{FLOPs}.
-$$
+```
 
 **Cluster time.** Assume 400 TFLOP/s per GPU while the training step runs. This is a sizing input for useful model work during the step. With 4,096 GPUs the aggregate rate is about $1.64\times10^{18}$ FLOP/s, giving 8.5 days of active training. If the cluster delivers that rate for half of its reserved time, the wall-clock estimate is 17 days. Use the second factor for time lost outside the measured step, including checkpointing, evaluation and recovery. A throughput already averaged over the full job includes those losses.
 
@@ -65,9 +65,9 @@ This architecture also lets you recover from bad sources later.
 
 **Source provenance.** Every document should ideally carry metadata such as:
 
-$$
+```math
 \mathrm{source}, \mathrm{timestamp}, \mathrm{language}, \mathrm{license}/\mathrm{policy}, \mathrm{quality}~\mathrm{score}, \mathrm{content}~\mathrm{hash}
-$$
+```
 
 Why? Suppose after 30% of training you discover one source contained poisoned or legally unusable content. Without lineage, you cannot easily answer: which shards contained it? or which checkpoints were trained on it? Data lineage is therefore both a security and reproducibility requirement.
 
@@ -89,11 +89,11 @@ rather than classical epochs over one homogeneous dataset. Some high-quality sma
 
 **Sequence packing.** If sequence length: $S=4096$, we want almost every training sequence close to full. Naively padding short documents wastes compute. Instead pack documents into sequences with appropriate boundary masking. Efficiency:
 
-$$
+```math
 \eta_{\text{pack}} = \frac{ \text{real tokens} }{ \text{processed token slots} }
-$$
+```
 
-At this scale, moving from $90\%\rightarrow99\%$ packing efficiency is meaningful.
+At this scale, moving from $`90\%\rightarrow99\%`$ packing efficiency is meaningful.
 
 **Training memory budget.** Now move to the model. 100B parameters. BF16 model weights: $100B\times2B = 200\mathrm{GB}$. Already larger than one 80 GB GPU. But training needs much more. With Adam-like optimizer, persistent state may include: BF16 parameters, gradients, FP32 master weights depending implementation, FP32 first moment, FP32 second moment. A rough practical estimate is 16-18 bytes/parameter before activations and temporaries. At 100B:
 
@@ -115,21 +115,21 @@ persistent training state. Thus simple data parallelism cannot work.
 
 **Pipeline parallelism.** Split layers across stages. If Transformer has $L=80$ layers and $\mathrm{PP}=8$, approximately 10 layers/stage. Microbatches flow through pipeline. This reduces per-stage model memory. But introduces pipeline bubble.
 
-**Pipeline bubble.** If p pipeline stages and m microbatches, rough utilization: $\eta \approx \frac{m}{m+p-1}$. For $p=8,m=32$, $\eta = \frac{32}{39} \approx82\%$.
+**Pipeline bubble.** If p pipeline stages and m microbatches, rough utilization: $\eta \approx \frac{m}{m+p-1}$. For $p=8,m=32$, $`\eta = \frac{32}{39} \approx82\%`$.
 With $m=128$,
 
-$$
+```math
 \eta = \frac{128}{135} \approx94.8\text{ percent}
-$$
+```
 
 More microbatches reduce bubble but interact with memory and batch size.
 
 **Data parallelism.** Once TP and PP define one logical model replica, replicate that structure. Example $\mathrm{TP}=8$ $\mathrm{PP}=8$.
 One replica: 64 GPUs. With 4096 GPUs: $\mathrm{DP} = 4096/64 = 64$. So architecture:
 
-$$
+```math
 \mathrm{TP}=8,\quad \mathrm{PP}=8,\quad \mathrm{DP}=64.
-$$
+```
 
 This is a plausible starting point. Not necessarily optimal.
 
@@ -139,9 +139,9 @@ This is a plausible starting point. Not necessarily optimal.
 
 **Activation memory.** Even after sharding model state, activations can dominate. They scale roughly with:
 
-$$
+```math
 \mathrm{microbatch} \times \mathrm{sequence} \times \mathrm{hidden} \times \mathrm{layers}
-$$
+```
 
 Attention has additional sequence-dependent memory/compute. Thus microbatch size may be 1 per pipeline replica. Global batch comes from: DP × gradient accumulation.
 
@@ -155,9 +155,9 @@ Attention has additional sequence-dependent memory/compute. Thus microbatch size
 
 **Number of optimizer steps.** For 2T tokens:
 
-$$
+```math
 \frac{2\times10^{12}} {8.39\times10^6} \approx238,400
-$$
+```
 
 optimizer steps. This is useful for: learning-rate schedule, checkpoint interval, failure recovery.
 
@@ -167,15 +167,15 @@ optimizer steps. This is useful for: learning-rate schedule, checkpoint interval
 
 **Communication overlap.** During backward, gradients for later layers become ready before earlier layers finish. Start all-reduce/reduce-scatter for ready buckets while backward continues. Goal:
 
-$$
+```math
 T_{\text{step}} \approx \max( T_{\text{compute}}, T_{\text{communication hidden}} )
-$$
+```
 
 rather than:
 
-$$
+```math
 T_{\text{compute}} + T_{\text{communication}}
-$$
+```
 
 Overlap is critical for scaling efficiency.
 
@@ -193,9 +193,9 @@ Measure: collective bandwidth, wait time, per-rank stragglers.
 
 **MFU.** Model FLOPs utilization:
 
-$$
+```math
 \mathrm{MFU} = \frac{ \text{achieved model FLOPs/s} }{ \text{theoretical accelerator peak} }
-$$
+```
 
 If theoretical cluster peak is enormous but MFU: 25%, you have a major systems problem. Possible causes: communication, small GEMMs, data stalls, pipeline bubbles, stragglers. MFU is one of the core training metrics.
 
@@ -213,11 +213,11 @@ If theoretical cluster peak is enormous but MFU: 25%, you have a major systems p
 
 **Checkpoint interval economics.** Let: C be checkpoint time overhead, F expected lost work after failure. Checkpoint too frequently: overhead high. Too rarely: failure recovery expensive. Minimizing the checkpoint overhead plus the expected lost work gives the Young–Daly interval (derived in Chapter 75; Daly's refinement and failures as a renewal process are in ML Chapter 43):
 
-$$
+```math
 \tau^\ast \approx \sqrt{ 2\thinspace\delta\thinspace M }
-$$
+```
 
-where $\delta$ is the time one checkpoint stops training and $M$ the mean time between interruptions of the whole job. *(Corrected in this edition: the handbook gave $\sqrt{\delta M}$, without the factor 2; the expert check after this mock puts numbers on it.)*
+where $\delta$ is the time one checkpoint stops training and $M$ the mean time between interruptions of the whole job. *(Corrected in this edition: the handbook gave $`\sqrt{\delta M}`$, without the factor 2; the expert check after this mock puts numbers on it.)*
 
 **Cluster failure probability.** At 4096 GPUs, even highly reliable devices fail regularly as a system. If one GPU has small daily failure probability, aggregate cluster-level probability becomes significant. Therefore fault recovery is normal operation, not exceptional edge case. This is an important mindset.
 
@@ -233,9 +233,9 @@ where $\delta$ is the time one checkpoint stops training and $M$ the mean time b
 
 **Validation loss.** Track held-out loss by domain:
 
-$$
+```math
 L_{\text{web}}, L_{\text{code}}, L_{\text{math}}, L_{\text{multilingual}}
-$$
+```
 
 Aggregate loss can improve while one important domain regresses. Domain-conditioned metrics reveal mixture issues.
 
@@ -247,7 +247,7 @@ Aggregate loss can improve while one important domain regresses. Domain-conditio
 
 **NaN caused by optimizer.** Possible: learning rate too high, Adam moments corrupted, loss scaling issue with FP16, bad checkpoint state. BF16 generally reduces overflow risk relative to FP16 because exponent range is much larger. But BF16 does not eliminate all numerical instability.
 
-**Gradient clipping.** Compute global norm: $\|g\|$. If $\|g\|>c$, scale: $g \leftarrow g \frac{c}{\|g\|}$. In distributed training, computing global norm itself involves distributed reductions. Do not assume local norm is enough.
+**Gradient clipping.** Compute global norm: $\Vert g\Vert$. If $\Vert g\Vert>c$, scale: $g \leftarrow g \frac{c}{\Vert g\Vert}$. In distributed training, computing global norm itself involves distributed reductions. Do not assume local norm is enough.
 
 **Learning-rate schedule.** Typical pattern: warmup → peak LR → decay. Large batch and large model make warmup important. The interviewer may ask why. Early optimizer statistics and representations are unstable. A sudden high LR can destroy training before equilibrium develops.
 
@@ -289,9 +289,9 @@ Not simply FLOPs/s. Optimization and infrastructure interact.
 
 **Failure case: scaling poorly beyond 64 GPUs.** Interviewer says: “Training scales well to 64 GPUs but poorly to 512. Diagnose.” Do not say “network issue” immediately. Decompose step:
 
-$$
+```math
 T_{\text{step}} = T_{\text{compute}} + T_{\text{comm nonoverlap}} + T_{\text{pipeline bubble}} + T_{\text{data}} + T_{\text{straggler}}
-$$
+```
 
 Profile each.
 
@@ -315,9 +315,9 @@ Profile each.
 
 **Failure case: GPU utilization 40%, HBM nearly full.** This means:
 
-$$
+```math
 \mathrm{memory}~\mathrm{capacity}~\mathrm{bottleneck} \neq \mathrm{compute}~\mathrm{utilization}
-$$
+```
 
 Memory is occupied, but GPU compute engines are idle much of the time. Possible causes include: activation-heavy configuration, communication stalls, small kernels, pipeline bubbles, data starvation. HBM occupancy says little about compute efficiency.
 
@@ -335,9 +335,9 @@ Memory is occupied, but GPU compute engines are idle much of the time. Possible 
 
 **Checkpoint bandwidth calculation.** To write: 1.6TB in: 2min, required aggregate bandwidth:
 
-$$
+```math
 \frac{1.6\mathrm{TB}}{120s} \approx 13.3\mathrm{GB}/s
-$$
+```
 
 Across cluster, feasible if parallelized. One storage server may not handle it. Capacity arithmetic should guide architecture.
 
@@ -452,7 +452,7 @@ This separates concerns cleanly.
 
 **“How do you handle variable-length sequences?”.** Packing can produce fixed-length training sequences. For intentionally variable lengths, bucket by length to reduce padding. In large distributed synchronous training, fixed shapes improve kernel and pipeline predictability.
 
-**“Why pack documents?”.** Because compute cost follows padded sequence length, not number of real tokens. If average document is 1000 tokens and context is 4096, one-document-per-sequence wastes: $\sim75\%$ of slots. Packing dramatically increases useful-token throughput.
+**“Why pack documents?”.** Because compute cost follows padded sequence length, not number of real tokens. If average document is 1000 tokens and context is 4096, one-document-per-sequence wastes: $`\sim75\%`$ of slots. Packing dramatically increases useful-token throughput.
 
 **“What if packing causes cross-document attention?”.** Insert EOS and choose whether attention may cross boundaries. Many causal LM pipelines allow it and rely on EOS. If strict independence required, use attention masks. Strict block masks may reduce kernel efficiency. This is a quality/performance choice.
 
@@ -472,9 +472,9 @@ This separates concerns cleanly.
 
 **“How do you know 4096 GPUs is optimal?”.** You do not a priori. Benchmark scaling curve. Compute throughput(N) and:
 
-$$
+```math
 \mathrm{efficiency}(N) = \frac{ \mathrm{throughput}(N) }{ N\cdot \mathrm{throughput}(1) }
-$$
+```
 
 Choose cluster size balancing completion deadline and diminishing scaling returns. A larger cluster can be faster but less cost-efficient.
 
@@ -494,15 +494,15 @@ Choose cluster size balancing completion deadline and diminishing scaling return
 
 **A stronger 15-minute answer.** Add the actual batch arithmetic. For example:
 
-$$
+```math
 \mathrm{DP}=64,\quad b=1,\quad A=32,\quad S=4096
-$$
+```
 
 Then:
 
-$$
+```math
 B_{\text{seq}} = 64\times1\times32 = 2048
-$$
+```
 
 Tokens/update: 8.39M. For 2T tokens: 238K updates. This shows the design is numerically grounded rather than conceptual.
 
@@ -544,7 +544,7 @@ That last question is usually where seniority becomes visible.
 
 The mock's sizing is correct and complete: $1.2\times10^{24}$ FLOPs, 16 bytes of persistent state per parameter, 8.39 million tokens per step and about 238,000 steps. Where it stops is at the three estimates that an expert gives next without being asked. The laboratory at the end of the chapter recomputes each of them.
 
-**Communication, in numbers.** The answer declines to "recite one universal formula" for network sizing, but the estimate takes two lines (ML Chapter 41, the $\alpha$–$\beta$ model and ring all-reduce). With $\mathrm{TP}=8$ and $\mathrm{PP}=8$ each GPU holds 1/64 of the parameters, so its BF16 gradient shard is 3.1 GB. A ring reduce-scatter followed by an all-gather over $\mathrm{DP}=64$ sends $2(n-1)/n$ of that shard, 6.15 GB per GPU per step. The step itself takes 3.07 s of compute at 400 TFLOP/s per GPU. At 50 GB/s per GPU (400 Gb/s links) the data-parallel traffic therefore takes 0.12 s, 4% of the step, which overlap with the backward pass hides. Tensor parallelism is the heavy traffic. A 100B model with 80 layers has a hidden size near 10,200 (from $P\approx12Ld^2$). Each layer performs four all-reduces of a microbatch's 84 MB activation; with 10 layers per stage and 32 microbatches per step, that comes to about 187 GB per GPU per step. This is 0.42 s at 450 GB/s of NVLink, or 13.5% of the step if not overlapped, and thirty times the data-parallel volume. Over 50 GB/s links the same traffic would take 3.7 s, longer than the step. That number, not a rule of thumb, is why tensor parallelism stays inside the NVLink domain (ML Chapter 42, "Cost and placement").
+**Communication, in numbers.** The answer declines to "recite one universal formula" for network sizing, but the estimate takes two lines (ML Chapter 41, the $\alpha$–$`\beta`$ model and ring all-reduce). With $\mathrm{TP}=8$ and $\mathrm{PP}=8$ each GPU holds 1/64 of the parameters, so its BF16 gradient shard is 3.1 GB. A ring reduce-scatter followed by an all-gather over $\mathrm{DP}=64$ sends $2(n-1)/n$ of that shard, 6.15 GB per GPU per step. The step itself takes 3.07 s of compute at 400 TFLOP/s per GPU. At 50 GB/s per GPU (400 Gb/s links) the data-parallel traffic therefore takes 0.12 s, 4% of the step, which overlap with the backward pass hides. Tensor parallelism is the heavy traffic. A 100B model with 80 layers has a hidden size near 10,200 (from $P\approx12Ld^2$). Each layer performs four all-reduces of a microbatch's 84 MB activation; with 10 layers per stage and 32 microbatches per step, that comes to about 187 GB per GPU per step. This is 0.42 s at 450 GB/s of NVLink, or 13.5% of the step if not overlapped, and thirty times the data-parallel volume. Over 50 GB/s links the same traffic would take 3.7 s, longer than the step. That number, not a rule of thumb, is why tensor parallelism stays inside the NVLink domain (ML Chapter 42, "Cost and placement").
 
 **How often the job stops, and the checkpoint interval.** "Failure is normal" needs a rate. The Llama 3 report counts 419 unexpected interruptions in 54 days on 16,384 GPUs (ML Chapter 43, "Silent data corruption"). If the per-GPU rate carries over, 4,096 GPUs see about 1.9 interruptions a day, a mean time between interruptions $M$ of 12.4 h. The Young–Daly interval $\sqrt{2\delta M}$ is then 27 minutes for a 30-second asynchronous snapshot ($\delta=30$ s), 55 minutes for $\delta=2$ min and 2 hours for a 10-minute synchronous checkpoint. With 10-minute restarts, the first-order waste is 5.0%, 8.7% and 17.8% respectively, and a simulation with exponential failures gives 4.9%, 8.4% and 16.7%. Two lessons follow. The optimum is flat, so using $\sqrt{\delta M}$ instead changes the waste by less than one percentage point and the corrected factor of 2 matters less than $\delta$ does. Cutting $\delta$ from ten minutes to thirty seconds, which is what asynchronous sharded checkpoints buy, recovers about 12% of the run, roughly two days of a two-to-three-week job. At larger scale the restart term, linear in the interruption rate, becomes the binding one (Chapter 90, "Goodput as the cluster grows").
 
@@ -641,17 +641,17 @@ and
 
 **Authorization.** Suppose user asks: “Summarize the confidential board memo.” Whether the document can be retrieved is determined by Authorized(u,d). Not by model judgment. The safe context is:
 
-$$
+```math
 D_u = \lbrace d\in D: \mathrm{tenant}(d)=\mathrm{tenant}(u) \land \mathrm{Authorized}(u,d) \rbrace .
-$$
+```
 
 The model should only ever receive chunks from $D_u$. 
 
-**Tenant isolation starts during ingestion.** Suppose document belongs to $\mathrm{Tenant}_A$. During ingestion, attach immutable security metadata:
+**Tenant isolation starts during ingestion.** Suppose document belongs to $`\mathrm{Tenant}_A`$. During ingestion, attach immutable security metadata:
 
-$$
+```math
 \mathrm{tenant}=A, \mathrm{ACL}=\lbrace \ldots\rbrace , \mathrm{classification}=\mathrm{confidential}
-$$
+```
 
 Do not store an unscoped vector and hope that application code later remembers where it came from. Security metadata travels with the content from source to index.
 
@@ -662,21 +662,21 @@ Do not store an unscoped vector and hope that application code later remembers w
 **RAG query path.** A strong online RAG pipeline: query $\downarrow$
 authentication/authorization context $\downarrow$ query understanding $\downarrow$ hybrid retrieval $\downarrow$ ACL/security filter $\downarrow$ reranking $\downarrow$ deduplication/diversification $\downarrow$ context packing $\downarrow$ generation $\downarrow$ citation validation. This decomposition lets you assign latency and monitoring to every stage.
 
-**Why hybrid retrieval.** Enterprise corpora contain things like POL-48293, customer names, ticket IDs, product numbers, legal terms. Dense retrieval is excellent for semantics. BM25/sparse retrieval is often much better for: exact identifiers, rare names, codes. So I would combine: $R_{\mathrm{sparse}} \cup R_{\mathrm{dense}}$. Then fuse. A simple robust method is Reciprocal Rank Fusion: $\mathrm{RRF}(d) = \sum_r \frac1{k+\mathrm{rank}_r(d)}$. Then rerank the combined candidate set.
+**Why hybrid retrieval.** Enterprise corpora contain things like POL-48293, customer names, ticket IDs, product numbers, legal terms. Dense retrieval is excellent for semantics. BM25/sparse retrieval is often much better for: exact identifiers, rare names, codes. So I would combine: $R_{\mathrm{sparse}} \cup R_{\mathrm{dense}}$. Then fuse. A simple robust method is Reciprocal Rank Fusion: $`\mathrm{RRF}(d) = \sum_r \frac1{k+\mathrm{rank}_r(d)}`$. Then rerank the combined candidate set.
 
 **Retrieval candidate sizes.** For example: sparse retrieval: $K_s=100$. Dense retrieval: $K_d=100$. After union/dedup: 150-200 candidates. Cross-encoder reranker scores perhaps top100. Then context builder retains: 5-15 chunks. Exact numbers should be benchmarked against: quality, latency, context cost. The interview point is the cascade, not memorizing one K.
 
 **Why not feed all retrieved documents to the LLM?** Because:
 
-$$
+```math
 \mathrm{context}~\mathrm{length}\uparrow \Rightarrow \mathrm{prefill}~\mathrm{compute}\uparrow, \mathrm{TTFT}\uparrow, \mathrm{cost}\uparrow
-$$
+```
 
 Irrelevant chunks can also confuse generation. RAG is a compression mechanism:
 
-$$
+```math
 10M~\mathrm{documents} \rightarrow 200~\mathrm{candidates} \rightarrow 10~\mathrm{chunks}
-$$
+```
 
 The context builder should maximize information utility under a token budget.
 
@@ -688,9 +688,9 @@ The context builder should maximize information utility under a token budget.
 
 **Document freshness requirement.** The interviewer gave: <5min freshness. So nightly batch indexing fails. We need streaming/incremental ingestion. For sources such as document systems: change event
 
-$$
+```math
 \rightarrow \mathrm{parser} \rightarrow \mathrm{ACL} \rightarrow \mathrm{chunk} \rightarrow \mathrm{embed} \rightarrow \mathrm{delta} \mathrm{index}
-$$
+```
 
 Periodically compact delta into main index.
 
@@ -708,9 +708,9 @@ Periodically compact delta into main index.
 
 **Model routing.** Not every request needs the strongest model. Classify complexity: simple FAQ, document extraction, summarization, complex synthesis, agentic tool workflow. Possible architecture:
 
-$$
+```math
 \mathrm{router}(x)\rightarrow \lbrace M_{\mathrm{small}}, M_{\mathrm{large}} \rbrace
-$$
+```
 
 Small model reduces: cost, latency. Escalate when uncertainty/risk is high.
 
@@ -725,9 +725,9 @@ Each has: typed schema, authorization, timeouts, idempotency, audit logs.
 
 **Confirmation gates.** For: send email, delete record, approve purchase, change account. Flow:
 
-$$
+```math
 \mathrm{proposal} \rightarrow \mathrm{structured}~\mathrm{preview} \rightarrow \mathrm{confirmation} \rightarrow \mathrm{execution}
-$$
+```
 
 The confirmation is bound to the exact structured action. Not: “The user said yes somewhere in chat.”
 
@@ -741,9 +741,9 @@ Tool gateway independently authorizes every action. Even if the model is behavio
 
 **Conversation memory.** Need distinguish: short-term context, persistent enterprise/user memory. Current conversation can be stored externally and selectively reconstructed. Do not dump every prior turn forever into context. For long conversations:
 
-$$
+```math
 \mathrm{recent}~\mathrm{turns} + \mathrm{structured}~\mathrm{summary} + \mathrm{retrieved}~\mathrm{relevant}~\mathrm{history}
-$$
+```
 
 **Why raw conversation replay is expensive.** Suppose after 50 turns context becomes 50K tokens. Every new answer requires large prefill unless KV/session state retained. Costs and TTFT grow. Summarize or retrieve older content. Context window is not an excuse for unbounded state accumulation.
 
@@ -751,13 +751,13 @@ $$
 
 **Stateless alternative.** Store conversation text/summary externally. Any replica reconstructs prompt. Advantages: easy load balancing. Disadvantages: recompute prefill. Hybrid systems may maintain KV for active sessions and fall back to reconstruction after eviction.
 
-**p99 latency budget.** Suppose target: $\mathrm{TTFT}_{p99}<1.5s$. Possible illustrative budget: gateway/auth: 40ms. query preprocessing: 30ms. hybrid retrieval: 80ms. rerank: 120ms. context assembly: 20ms. queue + model prefill: 900ms. network/other: 100ms. Headroom: 210ms. The exact numbers are not important. The important point is:
+**p99 latency budget.** Suppose target: $`\mathrm{TTFT}_{p99}<1.5s`$. Possible illustrative budget: gateway/auth: 40ms. query preprocessing: 30ms. hybrid retrieval: 80ms. rerank: 120ms. context assembly: 20ms. queue + model prefill: 900ms. network/other: 100ms. Headroom: 210ms. The exact numbers are not important. The important point is:
 
 **latency budget must be allocated, not wished for.**
 
 **Retrieval fanout is dangerous for p99.** Suppose query searches: 10 independent shard services. End-to-end waits for slowest. Tail amplification appears again. Mitigations: good partitioning, timeouts, partial results, replication, hedged reads where appropriate. Search architecture and p99 are directly coupled.
 
-**ANN partitioning.** Tenant-based partitioning gives security/locality. But large tenants may require further sharding. Possible: $\mathrm{tenant}\rightarrow \mathrm{shard}~\mathrm{group}$. For huge tenant: document hash or semantic partition. Avoid scatter-to-entire-global-index for every query if possible.
+**ANN partitioning.** Tenant-based partitioning gives security/locality. But large tenants may require further sharding. Possible: $`\mathrm{tenant}\rightarrow \mathrm{shard}~\mathrm{group}`$. For huge tenant: document hash or semantic partition. Avoid scatter-to-entire-global-index for every query if possible.
 
 **Reranker placement.** Cross-encoder reranking can be: CPU or GPU depending model. If GPU-based, batching improves throughput but queueing can hurt p99. A small efficient reranker may produce most of quality gain at acceptable latency. Do not automatically use largest possible model.
 
@@ -765,7 +765,7 @@ $$
 
 **Model-serving capacity.** Peak: 50K requests/s. Average input: 2K tokens. Input token arrival: $50K\times2000 = 100M$ input tokens/s. Average output: 400. Output demand: $50K\times400 = 20M$ output tokens/s. Those are huge numbers. A single-model architecture is economically substantial.
 
-**Prefill and decode resources.** Prefill is large parallel matrix multiplication. Decode is sequential and heavily influenced by KV/cache bandwidth. Therefore resource demand should be considered separately: $R_{\mathrm{prefill}} = 100M~\mathrm{input}~\mathrm{tokens}/s$, $R_{\mathrm{decode}} = 20M~\mathrm{output}~\mathrm{tokens}/s$.
+**Prefill and decode resources.** Prefill is large parallel matrix multiplication. Decode is sequential and heavily influenced by KV/cache bandwidth. Therefore resource demand should be considered separately: $`R_{\mathrm{prefill}} = 100M~\mathrm{input}~\mathrm{tokens}/s`$, $`R_{\mathrm{decode}} = 20M~\mathrm{output}~\mathrm{tokens}/s`$.
 This may justify prefill/decode disaggregation.
 
 **Disaggregated serving.** One pool handles prompt prefill. Another handles decode. Potential benefits: different batching policies, independent scaling, less prefill interference with decode latency. Costs: KV transfer, orchestration complexity, network. Use only if scale and workload justify it. At 50K QPS, it plausibly does.
@@ -776,9 +776,9 @@ This may justify prefill/decode disaggregation.
 
 **KV cache capacity.** Conceptually:
 
-$$
+```math
 M_{\mathrm{KV}} \propto L \times S \times H_{\mathrm{KV}} \times d_h \times \mathrm{bytes} \times2
-$$
+```
 
 The final: 2 is keys + values. Thus memory scales linearly with sequence length and concurrent users. Long-context users consume disproportionate memory.
 
@@ -794,11 +794,11 @@ The final: 2 is keys + values. Thus memory scales linearly with sequence length 
 
 **Model replicas.** Suppose a serving replica sustains $R_o$ output tokens/s under acceptable latency. Decode replica count approximately:
 
-$$
+```math
 N_{\mathrm{decode}} = \frac{ 20M }{ R_o \times u }
-$$
+```
 
-where u is target utilization/headroom factor. If $R_o=10K~\mathrm{tokens}/s$ and $u=0.7$, then $N \approx 2857$ replicas. This illustrates the enormous serving fleet implied by 50K QPS. The numerical estimate immediately raises a design question: Should every request use the large model? Probably not.
+where u is target utilization/headroom factor. If $`R_o=10K~\mathrm{tokens}/s`$ and $u=0.7$, then $N \approx 2857$ replicas. This illustrates the enormous serving fleet implied by 50K QPS. The numerical estimate immediately raises a design question: Should every request use the large model? Probably not.
 
 **Model routing becomes economically essential.** Suppose 70% of requests can use a much smaller model. Then expensive large-model QPS becomes 15K rather than 50K. This dramatically changes fleet cost. At scale, routing is not an optimization detail. It is architecture.
 
@@ -806,9 +806,9 @@ where u is target utilization/headroom factor. If $R_o=10K~\mathrm{tokens}/s$ an
 
 **Cost per request.** Approximate:
 
-$$
+```math
 C = C_{\mathrm{retrieval}} + C_{\mathrm{rerank}} + C_{\mathrm{prefill}} + C_{\mathrm{decode}} + C_{\mathrm{tools}}
-$$
+```
 
 Output generation often dominates LLM variable cost. Therefore a post-training change that doubles verbosity can materially change platform economics. Monitor: tokens/request. 
 
@@ -882,13 +882,13 @@ Output generation often dominates LLM variable cost. Therefore a post-training c
 
 **Fine-tuned tenant models?** I would avoid one model per tenant unless there is strong need. Operational explosion: 100K adapters/models, versioning, serving memory, security. RAG plus configurable instructions may cover most enterprise customization. Adapters can be used for large tenants with clear value.
 
-**Adapter isolation.** If tenant-specific adapters exist: $\mathrm{Adapter}_A$ must never be applied to Tenant B. Adapter routing is security-sensitive. Artifacts should be tenant-scoped and signed/versioned. Caching must include adapter ID.
+**Adapter isolation.** If tenant-specific adapters exist: $`\mathrm{Adapter}_A`$ must never be applied to Tenant B. Adapter routing is security-sensitive. Artifacts should be tenant-scoped and signed/versioned. Caching must include adapter ID.
 
 **Shared base model with adapters.** Potentially:
 
-$$
+```math
 W_{\mathrm{effective}} = W_{\mathrm{base}} + \Delta W_{\mathrm{tenant}}
-$$
+```
 
 Efficient. But frequent adapter swapping can complicate batching. Requests using different adapters may not batch efficiently. Customization has serving cost.
 
@@ -906,9 +906,9 @@ Efficient. But frequent adapter swapping can complicate batching. Requests using
 
 **Admission control by estimated cost.** Estimate:
 
-$$
+```math
 C_{\mathrm{req}} \approx \alpha S_{\mathrm{in}} + \beta S_{\mathrm{out}}^{\mathrm{expected}}
-$$
+```
 
 Use it for routing/admission. A 100K-token request should consume more quota than 100-token FAQ. Request count alone is not meaningful.
 
@@ -970,7 +970,7 @@ Use it for routing/admission. A 100K-token request should consume more quota tha
 
 **“What if reranker adds too much latency?”.** Use smaller/distilled cross-encoder. Rerank fewer candidates. Run sparse/dense fusion more effectively. Cache results for safe repeated queries. Or skip reranker under degraded mode. Quality-latency frontier should be empirically measured.
 
-**“How do you keep documents fresh?”.** CDC/webhooks/connector polling. Incremental parse/embed. Delta index. Tombstones for delete. Freshness metric: $t_{\mathrm{searchable}}-t_{\mathrm{source}~\mathrm{change}}$. Alert on p95/p99 freshness by connector.
+**“How do you keep documents fresh?”.** CDC/webhooks/connector polling. Incremental parse/embed. Delta index. Tombstones for delete. Freshness metric: $`t_{\mathrm{searchable}}-t_{\mathrm{source}~\mathrm{change}}`$. Alert on p95/p99 freshness by connector.
 
 **“What happens when embedding model changes?”.** Build new vectors/index in parallel. Version: queryEncoder, docEncoder, index. Shadow and evaluate. Atomically switch. Do not mix incompatible spaces. Retain old index for rollback.
 
@@ -986,9 +986,9 @@ Use it for routing/admission. A 100K-token request should consume more quota tha
 
 **“How do you estimate serving capacity?”.** Start from token rates rather than request rate. Given: 50KQPS, 2K input, 400 output, we have 100M input tokens/s, 20M output tokens/s. Benchmark model hardware under realistic lengths and batching. Then:
 
-$$
+```math
 N = \frac{ \mathrm{Demand} }{ \mathrm{ThroughputPerReplica} \times \mathrm{TargetUtilization} }
-$$
+```
 
 Add N+1/headroom.
 
@@ -1150,16 +1150,16 @@ You cannot run the most expensive neural ranker across: 2B products for every qu
 
 **Query understanding comes first.** For query: “iphone 15 usb c 2m cable” we may identify: intent, brand, product family, attributes, exact identifiers, category. For: “laptop for video editing under €1500” the query has very different semantics: category: laptop use case: video editing constraint: $\mathrm{price} < \mathrm{EUR}1500$. The retriever should not force every constraint into one dense embedding. Structured constraints are often better represented explicitly.
 
-**Query-understanding components.** Potential functions include spelling correction, tokenization, entity/brand identification, category prediction, attribute extraction, synonym expansion, query classification, and locale/language detection. For example $q = \text{"nike trail shoe size 44"}$ could become $\mathrm{category}=\mathrm{running}~\mathrm{shoe}$, $\mathrm{brand}=\mathrm{Nike}$, $\mathrm{use}=\mathrm{trail}$, $\mathrm{size}=44$.
+**Query-understanding components.** Potential functions include spelling correction, tokenization, entity/brand identification, category prediction, attribute extraction, synonym expansion, query classification, and locale/language detection. For example $q = \text{"nike trail shoe size 44"}$ could become $`\mathrm{category}=\mathrm{running}~\mathrm{shoe}`$, $\mathrm{brand}=\mathrm{Nike}$, $\mathrm{use}=\mathrm{trail}$, $\mathrm{size}=44$.
 That enables structured filtering alongside semantic retrieval.
 
 **Exact identifiers must remain exact.** If user enters: SKU1234 or a precise model number, semantic retrieval is not what you want. Lexical lookup should dominate. This is one reason purely dense search is dangerous in commerce. Dense retrieval is excellent for: “comfortable shoes for wet mountain trails.” Lexical retrieval is excellent for: “WH-1000XM5.” A mature system needs both.
 
 **Sparse retrieval.** Maintain an inverted index. For term t:
 
-$$
+```math
 t\rightarrow \lbrace (\mathrm{docID},\mathrm{tf},\mathrm{positions},\ldots)\rbrace
-$$
+```
 
 BM25 or a learned sparse ranking model can generate candidates. BM25 remains extremely valuable because product queries often contain rare discriminative tokens. Field-aware scoring can assign different weights to: title, brand, category, description, attributes. A title match should often matter much more than a random description occurrence.
 
@@ -1167,9 +1167,9 @@ BM25 or a learned sparse ranking model can generate candidates. BM25 remains ext
 
 **Embedding-storage arithmetic.** Suppose 2B products. Embedding dimension: 256. FP16: 2 bytes/value. Raw vector storage:
 
-$$
+```math
 2\times10^9 \times256 \times2 = 1.024\times10^{12} ~\mathrm{bytes}
-$$
+```
 
 Approximately:
 
@@ -1194,9 +1194,9 @@ rather than perfect ranking.
 
 **Retrieval recall is an upper bound.** If the desired product never enters candidate set: ranker cannot recover it. Therefore debug search in order:
 
-$$
+```math
 \mathrm{query}~\mathrm{understanding} \rightarrow \mathrm{candidate}~\mathrm{retrieval} \rightarrow \mathrm{ranking}
-$$
+```
 
 A common weak answer proposes a more powerful ranker when the actual problem is low first-stage recall.
 
@@ -1211,31 +1211,31 @@ A common weak answer proposes a more powerful ranker when the actual problem is 
 **Ranking objective.** A naive search ranker predicts $P(\mathrm{click}|q,u,i)$. But clicks are not the business/customer objective. A more useful system may estimate $p_{\mathrm{click}}$, $p_{\mathrm{cart}}$, $p_{\mathrm{purchase}}$, $p_{\mathrm{return}}$.
 Potential expected-value term:
 
-$$
+```math
 U_i = p_{\mathrm{purchase}} \cdot V_i - \lambda p_{\mathrm{return}} \cdot C_{\mathrm{return}} +\ldots
-$$
+```
 
 where $V_i$ might represent customer/business value. But relevance and customer trust should not be sacrificed simply to maximize short-term margin.
 
 **Multi-task learning.** Shared representation predicts:
 
-$$
+```math
 \hat y_{\mathrm{click}}, \hat y_{\mathrm{cart}}, \hat y_{\mathrm{purchase}}, \hat y_{\mathrm{return}}
-$$
+```
 
 Loss:
 
-$$
+```math
 L = w_cL_{\mathrm{click}} + w_aL_{\mathrm{cart}} + w_pL_{\mathrm{purchase}} + w_rL_{\mathrm{return}}
-$$
+```
 
 Benefits: click labels are abundant, purchase labels stronger but sparse. Multi-task learning allows dense engagement signal to improve shared representation while preserving purchase objective. But negative transfer can occur. Task weights matter.
 
 **Purchase probability.** One decomposition is:
 
-$$
+```math
 P(\mathrm{purchase}|\mathrm{impression}) = P(\mathrm{click}|\mathrm{impression}) P(\mathrm{purchase}|\mathrm{click},\mathrm{impression})
-$$
+```
 
 This reflects funnel. But error multiplies. A direct entire-space purchase predictor can also be trained. Often it is useful to have both for diagnostics.
 
@@ -1245,9 +1245,9 @@ This reflects funnel. But error multiplies. A direct entire-space purchase predi
 
 **Position bias.** A simple examination model:
 
-$$
+```math
 P(\mathrm{click}) = P(\mathrm{examine}~\mathrm{position}) P(\mathrm{click}|\mathrm{examined},\mathrm{item})
-$$
+```
 
 Top positions receive more clicks even for equal relevance. Logged propensity/randomized swaps can estimate position effects. This matters for both ranking and ad prediction.
 
@@ -1255,9 +1255,9 @@ Top positions receive more clicks even for equal relevance. Logged propensity/ra
 
 **Personalization.** Possible user representation:
 
-$$
+```math
 u= f( \mathrm{long}\text{-}\mathrm{term}~\mathrm{history}, \mathrm{recent}~\mathrm{session}, \mathrm{context} )
-$$
+```
 
 Long-term history captures durable preferences. Session state captures immediate intent. For a user who usually buys photography gear but searches: “baby stroller” the query should override historical camera affinity. Personalization strength should depend on query ambiguity.
 
@@ -1280,11 +1280,11 @@ event bus
 
 Periodically compact: $\mathrm{Base}+\mathrm{Delta}\rightarrow \mathrm{NewBase}$. Queries search both current base and delta. This provides low update latency without rebuilding every index constantly.
 
-**Inventory and price should be decoupled.** Suppose product embedding remains valid for months. Inventory changes every minute. Price changes every hour or second. Do not encode those dynamic values into an embedding that requires re-indexing. At ranking time fetch: $\mathrm{price}_t, \mathrm{inventory}_t, \mathrm{delivery}_t$. Late eligibility check prevents stale search index from displaying out-of-stock item.
+**Inventory and price should be decoupled.** Suppose product embedding remains valid for months. Inventory changes every minute. Price changes every hour or second. Do not encode those dynamic values into an embedding that requires re-indexing. At ranking time fetch: $`\mathrm{price}_t, \mathrm{inventory}_t, \mathrm{delivery}_t`$. Late eligibility check prevents stale search index from displaying out-of-stock item.
 
 **Feature-store fanout.** Fetching 200 candidates individually from a remote database is disastrous. You need batched/multi-get feature access. Potentially store hot candidate features close to ranking service. Network fanout can dominate latency if feature architecture is poor.
 
-**Feature consistency.** Ranker was trained with $\mathrm{price}_{t}$ but online receives stale: $\mathrm{price}_{t-24h}$. This is train-serve skew. Feature definitions must be shared or governed consistently. Dynamic commerce features are particularly sensitive to freshness.
+**Feature consistency.** Ranker was trained with $`\mathrm{price}_{t}`$ but online receives stale: $`\mathrm{price}_{t-24h}`$. This is train-serve skew. Feature definitions must be shared or governed consistently. Dynamic commerce features are particularly sensitive to freshness.
 
 **Sponsored candidate generation is separate.** Sponsored products have additional constraints. A campaign may specify: keywords, categories, audiences, geography, budget, bid, time window. Sponsored retrieval therefore begins from:
 
@@ -1295,7 +1295,7 @@ rather than entire product catalog. A product should not become an ad candidate 
 **Sponsored eligibility.** Before auction/ranking, check: campaign active, budget available, product in stock, targeting match, policy approval, geography, frequency constraints. This should happen before expensive prediction where practical. Do not charge or rank an ineligible ad.
 
 **Ads prediction.** Potential models: $\mathrm{pCTR} = P(\mathrm{click}|q,u,\mathrm{ad},\mathrm{position})$, $\mathrm{pCVR} = P(\mathrm{conversion}|\mathrm{click},q,u,\mathrm{ad})$.
-Calibration matters because these probabilities enter economic calculations. For a CPC campaign with bid $b_i$, an illustrative ranking signal could include: $b_i\cdot \mathrm{pCTR}_i$. For conversion/value-based goals, scoring may incorporate conversion probability/value. Again, this is a simplified marketplace model, not a claim about any specific platform's proprietary auction.
+Calibration matters because these probabilities enter economic calculations. For a CPC campaign with bid $b_i$, an illustrative ranking signal could include: $`b_i\cdot \mathrm{pCTR}_i`$. For conversion/value-based goals, scoring may incorporate conversion probability/value. Again, this is a simplified marketplace model, not a claim about any specific platform's proprietary auction.
 
 **Why bid alone is bad.** Advertiser A: $\mathrm{bid}=\mathrm{EUR}5, \quad \mathrm{pCTR}=0.01$. Expected CPC revenue/impression approximately $\mathrm{EUR}0.05$. Advertiser B: $\mathrm{bid}=\mathrm{EUR}1, \quad \mathrm{pCTR}=0.20$. Expected: $\mathrm{EUR}0.20$. Ranking only by bid would choose A despite much lower expected monetization and probably lower user relevance.
 
@@ -1305,9 +1305,9 @@ Calibration matters because these probabilities enter economic calculations. For
 
 **Relevance constraints should come before money.** Suppose ad for: garden hose has massive bid on query: laptop. It should not appear merely because: $\mathrm{bid}\gg0$. Use minimum relevance/quality threshold. User trust and long-term marketplace value dominate short-term auction revenue. This is a very strong interview point.
 
-**Auction mechanics.** A simplified ranking quantity could be $\mathrm{AdRank}_i = b_i \cdot q_i$ where $q_i$ includes predicted engagement/relevance/quality. Pricing may use some second-price/GSP-like or other auction logic depending marketplace. In an interview, unless exact mechanism is specified, I would say: “I will treat the auction as an abstract pricing module and focus on the ML/system interfaces. Exact auction pricing is a marketplace design choice.” That prevents you from inventing proprietary specifics.
+**Auction mechanics.** A simplified ranking quantity could be $`\mathrm{AdRank}_i = b_i \cdot q_i`$ where $q_i$ includes predicted engagement/relevance/quality. Pricing may use some second-price/GSP-like or other auction logic depending marketplace. In an interview, unless exact mechanism is specified, I would say: “I will treat the auction as an abstract pricing module and focus on the ML/system interfaces. Exact auction pricing is a marketplace design choice.” That prevents you from inventing proprietary specifics.
 
-**Budget pacing.** Campaign budget: B. If advertiser spends aggressively at 8 AM, budget may be exhausted before evening. Use pacing multiplier: $\alpha_i(t)\in[0,1]$. Effective bid: $b'_i = \alpha_i(t)b_i$. Pacing controller adjusts based on: remaining budget, remaining time, expected opportunity volume. This is a feedback-control problem.
+**Budget pacing.** Campaign budget: B. If advertiser spends aggressively at 8 AM, budget may be exhausted before evening. Use pacing multiplier: $\alpha_i(t)\in[0,1]$. Effective bid: $`b'_i = \alpha_i(t)b_i`$. Pacing controller adjusts based on: remaining budget, remaining time, expected opportunity volume. This is a feedback-control problem.
 
 **Distributed budget accounting.** At 250K QPS, multiple auction servers may spend the same budget concurrently. Naively checking a central counter synchronously on every impression can become bottleneck. But fully eventual consistency can overspend. A scalable pattern: central budget service allocates spend tokens/credits to serving shards. Each shard spends locally within its allocation. Periodic reconciliation updates central state. Overspend is bounded by outstanding allocations. This is a distributed-systems design problem, not merely ML.
 
@@ -1319,9 +1319,9 @@ Calibration matters because these probabilities enter economic calculations. For
 
 **Sponsored and organic ranking should not be independent worlds.** A sponsored product occupies a slot that could have contained a strong organic result. Therefore ad value should consider opportunity cost. Suppose organic candidate has expected customer value: $U_o$. Ad candidate: $U_a$ plus monetization: $R_a$. A conceptual slate objective could be:
 
-$$
+```math
 \max \left[ \mathrm{CustomerUtility} + \lambda \mathrm{AdRevenue} \right]
-$$
+```
 
 subject to: relevance, ad-load, diversity, policy constraints. The exact mechanism can be simpler operationally, but opportunity cost is real.
 
@@ -1331,9 +1331,9 @@ subject to: relevance, ad-load, diversity, policy constraints. The exact mechani
 
 **Sponsored cannibalization.** Suppose an ad gets click on product user would have purchased organically anyway. Gross ad revenue rises. Incremental marketplace value may not. This is the difference between: $P(\mathrm{purchase}|\mathrm{ad})$ and:
 
-$$
+```math
 P(\mathrm{purchase}|\mathrm{do}(\mathrm{ad})) - P(\mathrm{purchase}|\mathrm{do}(\mathrm{no}~\mathrm{ad}))
-$$
+```
 
 Incrementality is causal. This is an advanced but important ads concept.
 
@@ -1351,15 +1351,15 @@ Incrementality is causal. This is an advanced but important ads concept.
 
 **Parallelism matters.** Do not do:
 
-$$
+```math
 \mathrm{lexical} \rightarrow \mathrm{dense} \rightarrow \mathrm{sponsored}
-$$
+```
 
 Run independent retrievals concurrently:
 
-$$
+```math
 T_{\mathrm{retrieval}} \approx \max( T_{\mathrm{lexical}}, T_{\mathrm{dense}}, T_{\mathrm{ads}} )
-$$
+```
 
 This is straightforward latency optimization.
 
@@ -1379,15 +1379,15 @@ This is straightforward latency optimization.
 
 **Dense-index architecture.** At 2B vectors, one giant HNSW graph may be operationally cumbersome. Partition by: market/language/category, or use IVF/coarse partitions. Then search relevant subsets. Compression such as PQ can reduce memory. Trade recall for: memory, latency, cost. ANN parameters are part of product-quality frontier.
 
-**Exact search versus ANN.** ANN intentionally sacrifices some recall for speed. Measure: $\mathrm{Recall}_{\mathrm{ANN}}@K$ against exact nearest-neighbor sample. Then measure end-to-end search quality. A 1% embedding-neighbor recall loss may have almost no product impact—or could be serious for rare queries. Evaluate downstream.
+**Exact search versus ANN.** ANN intentionally sacrifices some recall for speed. Measure: $`\mathrm{Recall}_{\mathrm{ANN}}@K`$ against exact nearest-neighbor sample. Then measure end-to-end search quality. A 1% embedding-neighbor recall loss may have almost no product impact—or could be serious for rare queries. Evaluate downstream.
 
 **Product search diversity.** Top 24 should not necessarily be 24 near-identical variants. Slate may diversify by: brand, price band, seller, style. For ambiguous query: “running shoes” diversity helps exploration. For exact model query: diversity is less important. Query intent should influence diversification strength.
 
 **MMR intuition.** Maximum Marginal Relevance:
 
-$$
+```math
 \mathrm{score}(i) = \lambda \mathrm{relevance}(i) - (1-\lambda) \max_{j\in \mathrm{selected}} \mathrm{similarity}(i,j)
-$$
+```
 
 This balances relevance and redundancy. Useful as a conceptual reranking mechanism. At scale, simpler category/brand constraints may be easier.
 
@@ -1407,7 +1407,7 @@ This balances relevance and redundancy. Useful as a conceptual reranking mechani
 
 **Human relevance evaluation.** Judges assess: query-product relevance. This isolates relevance from historical policy. But human judgments may not capture: personalization, delivery, purchase intent. So combine editorial relevance with behavioral/product metrics. No single offline metric is sufficient.
 
-**Search A/B experiment.** Suppose offline: $\mathrm{NDCG}@20:+5\%$. Randomize users or search sessions. Primary metric might be: successful purchase/search-session value, depending product objective. Secondary: CTR, add-to-cart, conversion, query reformulation, search abandonment. Guardrails: latency, returns, complaints, seller concentration, ad load. Offline NDCG only justifies testing.
+**Search A/B experiment.** Suppose offline: $`\mathrm{NDCG}@20:+5\%`$. Randomize users or search sessions. Primary metric might be: successful purchase/search-session value, depending product objective. Secondary: CTR, add-to-cart, conversion, query reformulation, search abandonment. Guardrails: latency, returns, complaints, seller concentration, ad load. Offline NDCG only justifies testing.
 
 **Search reformulation is useful.** If user searches: “wireless headset” then immediately: “wireless headset noise cancelling under 100” the first result set may not have satisfied intent. Query reformulation rate can be a useful quality signal. But sometimes reformulation is normal exploratory behavior. Treat as proxy.
 
@@ -1421,7 +1421,7 @@ This balances relevance and redundancy. Useful as a conceptual reranking mechani
 
 **Ads online metrics.** Advertiser: ROAS, conversions, spend efficiency. Platform: ad revenue, fill rate. User: relevance, CTR, search abandonment. Marketplace: organic conversion, seller diversity, total GMV. A sponsored system that maximizes ad revenue while damaging total marketplace value is poorly optimized.
 
-**Incrementality experiments.** To measure true advertising lift, randomize ad exposure where feasible. Estimate $\mathrm{Lift} = E[Y|\mathrm{do}(\mathrm{ad})] - E[Y|\mathrm{do}(\mathrm{no}~\mathrm{ad})]$. This answers: Would the purchase have happened anyway? This is different from ad CVR. Important for advertiser value.
+**Incrementality experiments.** To measure true advertising lift, randomize ad exposure where feasible. Estimate $`\mathrm{Lift} = E[Y|\mathrm{do}(\mathrm{ad})] - E[Y|\mathrm{do}(\mathrm{no}~\mathrm{ad})]`$. This answers: Would the purchase have happened anyway? This is different from ad CVR. Important for advertiser value.
 
 **Marketplace interference beyond ads.** Organic ranking can also affect inventory and seller behavior. At huge scale, treatment may deplete popular inventory differently. For ordinary short experiments, user randomization may still be useful. For systemic marketplace changes, consider: cluster, market, switchback experiments. You should recognize the no-interference assumption may fail.
 
@@ -1429,9 +1429,9 @@ This balances relevance and redundancy. Useful as a conceptual reranking mechani
 
 **Failure case: CTR rises, revenue falls.** Immediate decomposition:
 
-$$
+```math
 \mathrm{Revenue}/\mathrm{Impression} = \mathrm{CTR} \times P(\mathrm{Purchase}|\mathrm{Click}) \times \mathrm{AOV}
-$$
+```
 
 CTR may increase while: CVR falls, AOV falls. Perhaps model promotes cheap click-attractive products. Objective mismatch is likely. This should now be automatic reasoning.
 
@@ -1505,9 +1505,9 @@ CTR may increase while: CVR falls, AOV falls. Perhaps model promotes cheap click
 
 **“What if a seller changes inventory during request?”.** Final checkout still revalidates inventory transactionally. Search availability is advisory. Search should be fresh, but final purchase path is authoritative. This is an important systems distinction:
 
-$$
+```math
 \text{ranking state} \neq \text{transaction truth}.
-$$
+```
 
 **“How do you handle global regions?”.** Partition by marketplace/locale. Different: catalog, language, pricing, regulation, inventory. Keep regional indexes close to users. Global products can share offline embeddings, but regional eligibility/offers differ. Search request should not globally scatter across irrelevant markets.
 
@@ -1543,9 +1543,9 @@ both matter.
 
 **“How do you prevent advertiser bid from overwhelming relevance?”.** Minimum relevance threshold or quality multiplier. Potentially:
 
-$$
+```math
 \mathrm{effective}~\mathrm{rank} = \mathrm{bid}\times \mathrm{pCTR}\times \mathrm{quality}
-$$
+```
 
 A near-zero quality score suppresses irrelevant ads. Exact formula depends marketplace design, but relevance should be a hard or strong constraint.
 
@@ -1557,9 +1557,9 @@ A near-zero quality score suppresses irrelevant ads. Exact formula depends marke
 
 **“Would you retrain daily?”.** Depends on drift and data volume. Query/product semantics may evolve slowly. Behavior/purchase models may benefit from frequent updates. Embeddings and rankers can have different cadences. Online features capture very fresh state without requiring continuous weight updates. Again:
 
-$$
+```math
 \text{fresh features}\neq\text{online learning}.
-$$
+```
 
 **“Would you update model immediately from clicks?”.** No. Raw clicks are biased, noisy, and potentially manipulable. Aggregate. Deduplicate bots/fraud. Respect label windows. Run offline validation. Canary new model. Continuous feedback does not imply uncontrolled online weight updates.
 
@@ -1643,15 +1643,15 @@ and
 
 The first must reliably modify real repositories. The second must efficiently generate, score, store, and learn from enormous numbers of trajectories. A useful top-level decomposition is:
 
-$$
+```math
 \text{task} \rightarrow \text{understand repository} \rightarrow \text{plan} \rightarrow \text{act} \rightarrow \text{verify} \rightarrow \text{repair}
-$$
+```
 
 and, around that:
 
-$$
+```math
 \text{tasks} \rightarrow \text{sandboxed rollouts} \rightarrow \text{verifiers} \rightarrow \text{trajectory store} \rightarrow \text{learner} \rightarrow \text{new policy} \rightarrow \text{rollouts}
-$$
+```
 
 The core insight is that the agent is not primarily a text generator. It is a policy operating over a software environment.
 
@@ -1659,9 +1659,9 @@ The core insight is that the agent is not primarily a text generator. It is a po
 
 **Success should be environment-defined.** The model saying: “I fixed the bug.” means almost nothing. The environment should determine success. For a coding task:
 
-$$
+```math
 \mathrm{Success}(\tau) = \mathbb{1} [ \text{required tests pass} \land \text{forbidden constraints not violated} ]
-$$
+```
 
 Potential additional hard constraints include: no hidden-test modification, no unauthorized file access, no prohibited dependencies, no security policy violation. This is one of the major advantages of coding agents:
 
@@ -1679,9 +1679,9 @@ Potential additional hard constraints include: no hidden-test modification, no u
 
 **AST-aware indexing.** Parsing source into AST gives structure such as:
 
-$$
+```math
 \mathrm{module} \rightarrow \mathrm{class} \rightarrow \mathrm{method}
-$$
+```
 
 This enables function-level chunks rather than arbitrary 500-token chunks. For code, semantic units matter. A function boundary is usually much more useful than a random token boundary.
 
@@ -1729,9 +1729,9 @@ The crucial detail is:
 
 A weak agent does:
 
-$$
+```math
 \mathrm{inspect} \rightarrow \mathrm{large}~\mathrm{speculative}~\mathrm{rewrite} \rightarrow \mathrm{finish}
-$$
+```
 
 A strong agent keeps the environment in the loop.
 
@@ -1739,9 +1739,9 @@ A strong agent keeps the environment in the loop.
 
 **Test hierarchy.** Do not run a: 45-minute full suite after each line edit. Use cascade:
 
-$$
+```math
 \mathrm{lint}/\mathrm{typecheck} \rightarrow \mathrm{targeted} \mathrm{unit} \mathrm{test} \rightarrow \mathrm{module} \mathrm{tests} \rightarrow \mathrm{integration} \mathrm{tests} \rightarrow \mathrm{full} \mathrm{suite}
-$$
+```
 
 This minimizes cost while preserving final verification.
 
@@ -1811,9 +1811,9 @@ After task: discard sandbox. This prevents trajectories from contaminating one a
 
 **Reward design.** Simplest:
 
-$$
+```math
 R(\tau) = \mathbb{1}[\text{hidden tests pass}]
-$$
+```
 
 This is clean but sparse. We can add secondary efficiency signals, but should avoid letting them redefine correctness. A safer structure is $\max \text{success probability}$ subject to $\mathrm{cost}\le B$, policy constraints.
 Rather than a giant arbitrary weighted scalar.
@@ -1828,17 +1828,17 @@ Rather than a giant arbitrary weighted scalar.
 
 **Recovery trajectories.** Training only on perfect expert traces is insufficient. At deployment, model reaches imperfect states. So include: wrong patch
 
-$$
+```math
 \rightarrow \mathrm{test} \mathrm{fails} \rightarrow \mathrm{diagnose} \rightarrow \mathrm{revert} \rightarrow \mathrm{correct} \mathrm{patch}
-$$
+```
 
 This teaches recovery. This is one of the most important long-horizon training data types.
 
 **Stage 1: imitation learning.** Given expert traces: $D = \lbrace (s_t,a_t)\rbrace$. Train:
 
-$$
+```math
 L_{\mathrm{SFT}} = -\sum_t \log\pi_\theta(a_t|s_t)
-$$
+```
 
 This teaches: tool syntax, basic repository navigation, common debugging patterns. Do not ask RL to discover basic tool semantics from scratch.
 
@@ -1850,23 +1850,23 @@ $C_{\mathrm{after}}$ provides reference solution. This can create large training
 
 **Stage 2: rejection sampling.** Sample multiple trajectories: $\tau_1,\dots,\tau_K$. Run verifiers. Keep successful ones. Fine-tune on successes. This concentrates probability mass toward working strategies without full RL complexity. For verifiable coding tasks this can be very powerful.
 
-**Best-of-N.** If individual trajectory success: p. At N samples: $P(\ge1~\mathrm{success}) = 1-(1-p)^N$. Suppose $p=.2,N=8$. Then $1-.8^8 \approx83.2\%$. Search can dramatically amplify capability. But training should eventually distill this into cheaper pass@1 behavior.
+**Best-of-N.** If individual trajectory success: p. At N samples: $`P(\ge1~\mathrm{success}) = 1-(1-p)^N`$. Suppose $p=.2,N=8$. Then $`1-.8^8 \approx83.2\%`$. Search can dramatically amplify capability. But training should eventually distill this into cheaper pass@1 behavior.
 
 **Successful-trace distillation.** Among successful trajectories, prefer those with: fewer steps, smaller cost, cleaner patches, less unnecessary exploration. Train policy on efficient successes. Otherwise model can learn bloated behavior simply because those traces also passed tests.
 
 **Stage 3: RL.** Once policy can already solve meaningful fraction of tasks, RL can optimize trajectory-level success. Generic policy-gradient objective:
 
-$$
+```math
 \nabla_\theta J = E[ \nabla_\theta \log\pi_\theta(a_t|s_t) A_t ]
-$$
+```
 
 Where $A_t$ estimates whether action was better than expected. For language/tool actions, actions may correspond to token sequences or structured tool decisions.
 
 **KL regularization.** Do not let policy move arbitrarily far from stable reference. A common regularized objective includes:
 
-$$
+```math
 J = E[R] - \beta D_{\mathrm{KL}} ( \pi_\theta \| \pi_{\mathrm{ref}} )
-$$
+```
 
 This stabilizes learning and preserves general behavior. Very large policy shifts can destroy tool competence.
 
@@ -1874,9 +1874,9 @@ This stabilizes learning and preserves general behavior. Very large policy shift
 
 **Value model.** Train:
 
-$$
+```math
 V_\phi(s_t) \approx P( \text{eventual success}\mid s_t )
-$$
+```
 
 Training data comes from trajectory prefixes with final outcome. Use value model for: search, early termination, RL advantage estimation. But beware: a temporarily bad state can later recover. Final outcome labels alone produce noisy process value.
 
@@ -1955,7 +1955,7 @@ CPU sandbox execution, GPU generation, GPU training.
 
 **Environment workers are actors.** An “actor” need not own model weights. An actor is logically: environment state + rollout controller. Policy inference can be remote. This distinction is extremely important in large-model RL.
 
-**Policy serving capacity.** Suppose 20K concurrent sandboxes. Each needs model action on average every 5s. Policy request rate: $\lambda = 4000~\mathrm{requests}/s$. Average generation: 200 tokens. Output-token demand: 800K tokens/s. If one serving replica sustains 10K output tokens/s under acceptable latency: 80 replicas theoretical. At 70% target utilization: $\frac{80}{0.7} \approx115$ replicas. This is how I would size the rollout-serving layer.
+**Policy serving capacity.** Suppose 20K concurrent sandboxes. Each needs model action on average every 5s. Policy request rate: $`\lambda = 4000~\mathrm{requests}/s`$. Average generation: 200 tokens. Output-token demand: 800K tokens/s. If one serving replica sustains 10K output tokens/s under acceptable latency: 80 replicas theoretical. At 70% target utilization: $\frac{80}{0.7} \approx115$ replicas. This is how I would size the rollout-serving layer.
 
 **Input-token demand matters too.** Agent contexts may average: 8K tokens. At 4000QPS, prefill demand: 32M input tokens/s. Agent RL is often both prefill- and decode-heavy because each action may include substantial repository state. Prefix caching and context compression therefore matter enormously.
 
@@ -1989,15 +1989,15 @@ CPU sandbox execution, GPU generation, GPU training.
 
 **On-policy freshness.** If RL method requires near-on-policy trajectories, track lag:
 
-$$
+```math
 d = \mathrm{version}_{\mathrm{learner}} - \mathrm{version}_{\mathrm{actor}}
-$$
+```
 
 Discard or downweight trajectories beyond: $d_{\max}$. Otherwise gradients correspond to stale behavior distribution.
 
 **Policy log probabilities.** For importance corrections or PPO-like updates, store $\log\pi_{\mathrm{old}}(a_t|s_t)$. Recomputing old probabilities later is expensive or impossible if old policy artifact unavailable. Rollout schema must anticipate learner requirements.
 
-**Policy publication.** Learner produces $\mathrm{checkpoint}_k$. Validation first. Then rollout inference pool gradually loads k. Do not update all servers simultaneously if it causes rollout outage. Use rolling deployment. Every trajectory records exact policy version.
+**Policy publication.** Learner produces $`\mathrm{checkpoint}_k`$. Validation first. Then rollout inference pool gradually loads k. Do not update all servers simultaneously if it causes rollout outage. Use rolling deployment. Every trajectory records exact policy version.
 
 **Mixed-version rollouts.** During rollout update: some actors use k, others: k-1. That is acceptable if logged and learner knows. But if algorithm strictly requires one current policy, wait/drain accordingly. Systems architecture must match optimization algorithm.
 
@@ -2013,15 +2013,15 @@ Discard or downweight trajectories beyond: $d_{\max}$. Otherwise gradients corre
 
 **Replay ratio.** Define:
 
-$$
+```math
 \rho = \frac{ \text{samples consumed by learner} }{ \text{new samples generated} }
-$$
+```
 
 High $\rho$: better sample efficiency, more compute per data. Too high: overfits stale trajectories. Optimal ratio depends algorithm and task diversity.
 
 **Curriculum.** Start with: single-file bug, simple test repair. Then: multi-file bugs, API changes, repository-level architecture tasks. If current policy succeeds: 0% on hardest tasks, sparse reward provides little learning. Curriculum should keep meaningful fraction near frontier.
 
-**Adaptive task sampling.** For task class c, maintain success rate: $p_c$. Oversample where $0.1<p_c<0.8$ roughly. Very easy tasks contribute little. Impossible tasks also contribute little without demonstrations. Still keep some easy/hard examples for regression and frontier expansion.
+**Adaptive task sampling.** For task class c, maintain success rate: $p_c$. Oversample where $0.1< p_c<0.8$ roughly. Very easy tasks contribute little. Impossible tasks also contribute little without demonstrations. Still keep some easy/hard examples for regression and frontier expansion.
 
 **Failure replay.** Maintain dataset of historical failures: security bugs, dependency mistakes, test-deletion attempts, bad refactors. Replay regularly. Otherwise policy improvements on common tasks may forget rare but important failure modes. This is catastrophic-forgetting prevention at task level.
 
@@ -2039,9 +2039,9 @@ High $\rho$: better sample efficiency, more compute per data. Too high: overfits
 
 **Production coding-agent deployment.** A safe product flow:
 
-$$
+```math
 \mathrm{Task} \rightarrow \mathrm{isolated}~\mathrm{branch} \rightarrow \mathrm{agent}~\mathrm{patch} \rightarrow \mathrm{tests} \rightarrow \mathrm{CI} \rightarrow \mathrm{human}~\mathrm{review} \rightarrow \mathrm{merge}
-$$
+```
 
 Do not give first-generation agent direct production deploy permission. Autonomy can provide large value without owning irreversible final action.
 
@@ -2051,9 +2051,9 @@ Do not give first-generation agent direct production deploy permission. Autonomy
 
 **Success@budget.** Define:
 
-$$
+```math
 \mathrm{Success}@B = P( \mathrm{success} \mid \mathrm{compute}\le B )
-$$
+```
 
 For agent products, this is often more useful than unconstrained pass@k. Example: Agent A: 70% under USD 1. Agent B: 75% under USD 10. Which is better depends task value.
 
@@ -2179,9 +2179,9 @@ For agent products, this is often more useful than unconstrained pass@k. Example
 
 **“How would you train recovery specifically?”.** Inject controlled failures: wrong patch, tool timeout, compiler error, stale search result. Have strong policy/expert recover. Fine-tune on:
 
-$$
+```math
 \mathrm{failure}~\mathrm{state}\rightarrow \mathrm{corrective}~\mathrm{action}
-$$
+```
 
 This improves long-horizon robustness much more directly than only adding perfect success traces.
 
@@ -2191,67 +2191,67 @@ This improves long-horizon robustness much more directly than only adding perfec
 
 **“What is the biggest scaling bottleneck?”.** Could be: policy inference, sandbox CPU execution, full-test verification, learner training. You cannot know without measurements. I would build pipeline-level throughput accounting:
 
-$$
+```math
 R_{\mathrm{actor}}, R_{\mathrm{inference}}, R_{\mathrm{verifier}}, R_{\mathrm{learner}}
-$$
+```
 
 Maximum end-to-end throughput is constrained by slowest stage. Classic pipeline systems reasoning applies.
 
 **Core capacity equations.** Policy QPS:
 
-$$
+```math
 \mathrm{QPS}_{\mathrm{policy}} = N_{\mathrm{env}} \times \mathrm{actions}/\mathrm{sec}/\mathrm{env}
-$$
+```
 
 Output-token demand:
 
-$$
+```math
 R_{\mathrm{out}} = \mathrm{QPS}_{\mathrm{policy}} \times E[\mathrm{tokens}/\mathrm{action}]
-$$
+```
 
 Input-token demand:
 
-$$
+```math
 R_{\mathrm{in}} = \mathrm{QPS}_{\mathrm{policy}} \times E[\mathrm{context}~\mathrm{tokens}]
-$$
+```
 
 Replay ratio:
 
-$$
+```math
 \rho = \frac{ \mathrm{learner}~\mathrm{samples} }{ \mathrm{new}~\mathrm{rollout}~\mathrm{samples} }
-$$
+```
 
 These should be automatic when designing the actor–learner system.
 
 **Core agent equations.** Policy:
 
-$$
+```math
 a_t\sim\pi_\theta(a_t|s_t)
-$$
+```
 
 Return:
 
-$$
+```math
 G_t = \sum_{k=0}^{T-t}\gamma^kr_{t+k}
-$$
+```
 
 Value:
 
-$$
+```math
 V^\pi(s_t) = E[G_t|s_t]
-$$
+```
 
 Advantage:
 
-$$
+```math
 A_t = Q(s_t,a_t)-V(s_t)
-$$
+```
 
 Trajectory reward:
 
-$$
+```math
 R(\tau) = \mathrm{Verify}(\mathrm{final}~\mathrm{environment})
-$$
+```
 
 The mathematical model remains standard RL, but environment/tool design determines whether learning is feasible.
 
@@ -2318,13 +2318,13 @@ That is the integrated system.
 
 **Reconcile the two fleet sizes.** The mock sizes the rollout system twice, and the two figures differ by a factor of 86. 100,000 trajectories a day of 40 decisions and 200 tokens each is about 9,300 output tokens per second, within one serving replica. 20,000 concurrent sandboxes that act every 5 seconds make 4,000 requests per second, or 8.6 million trajectories a day. An expert fixes one of them, then derives the sandbox count, CPU, storage and learner size from it with Little's law (Chapter 69).
 
-**Best-of-$N$ under heterogeneous difficulty.** The formula $1-(1-p)^N$ assumes that every task has the same success probability and that attempts are independent. Real task sets mix easy and nearly impossible tasks. If $p$ varies across tasks with a Beta(0.4, 1.6) distribution (mean 0.2), pass@8 is 0.54, not 0.83. This is why coverage grows as a power law in the number of samples, with a floor set by the tasks the model cannot solve (ML Chapter 36, "The repeated-sampling law, derived"). Pass@$k$ is estimated without bias from $n>k$ samples per task, not from $1-(1-\hat p)^k$ (ML Chapter 36, Q5). Best-of-$N$ is also limited by the verifier: with an imperfect verifier, accuracy saturates at the verifier's precision (ML Chapter 36, "Best-of-$n$ with an imperfect verifier").
+**Best-of-$`N`$ under heterogeneous difficulty.** The formula $1-(1-p)^N$ assumes that every task has the same success probability and that attempts are independent. Real task sets mix easy and nearly impossible tasks. If $p$ varies across tasks with a Beta(0.4, 1.6) distribution (mean 0.2), pass@8 is 0.54, not 0.83. This is why coverage grows as a power law in the number of samples, with a floor set by the tasks the model cannot solve (ML Chapter 36, "The repeated-sampling law, derived"). Pass@$`k`$ is estimated without bias from $n>k$ samples per task, not from $1-(1-\hat p)^k$ (ML Chapter 36, Q5). Best-of-$`N`$ is also limited by the verifier: with an imperfect verifier, accuracy saturates at the verifier's precision (ML Chapter 36, "Best-of-$`n`$ with an imperfect verifier").
 
-**Which tasks teach.** The advice to oversample tasks with $0.1<p<0.8$ has a precise basis. A group of $G$ samples gives a nonzero group-relative advantage only if its rewards are not all equal, which happens with probability $1-p^G-(1-p)^G$. For $G=8$ this is 0.15 at $p=0.02$, 0.57 at $p=0.1$ or $p=0.9$, and 0.99 at $p=0.5$. Chapter 91 ("The cost of a useful gradient signal") turns this into the generation cost of filling a batch with informative prompts.
+**Which tasks teach.** The advice to oversample tasks with $0.1< p<0.8$ has a precise basis. A group of $G$ samples gives a nonzero group-relative advantage only if its rewards are not all equal, which happens with probability $1-p^G-(1-p)^G$. For $G=8$ this is 0.15 at $p=0.02$, 0.57 at $p=0.1$ or $p=0.9$, and 0.99 at $p=0.5$. Chapter 91 ("The cost of a useful gradient signal") turns this into the generation cost of filling a batch with informative prompts.
 
 **Stale and mismatched log-probabilities.** Storing $\log\pi_{\mathrm{old}}$ from the inference engine is not enough. Inference and training kernels compute slightly different probabilities, so the ratio differs from one even for on-policy data. The log of a sequence-level importance weight also has variance that grows with sequence length times policy lag, so the effective sample size $e^{-\mathrm{Var}(\log w)}$ of a batch of long trajectories collapses (Chapter 91, "Generation schedules" and Q6). An expert answer recomputes the old log-probabilities with the trainer, uses token-level clipped or truncated ratios, and caps the version lag.
 
-**Rubric: what fails the bar.** A candidate fails who lets the model certify its own completion, rewards "tests pass" while the tests are writable, counts infrastructure failures as policy failures, trains on full histories but deploys with compressed context (or the reverse), or calls an update on-policy while rollouts lag several versions. A candidate passes who keeps the verifier outside the sandbox, reconciles the fleet size, explains why best-of-$N$ overstates single-sample capability, and chooses the task mixture and staleness bound from the learning signal they produce.
+**Rubric: what fails the bar.** A candidate fails who lets the model certify its own completion, rewards "tests pass" while the tests are writable, counts infrastructure failures as policy failures, trains on full histories but deploys with compressed context (or the reverse), or calls an update on-policy while rollouts lag several versions. A candidate passes who keeps the verifier outside the sandbox, reconciles the fleet size, explains why best-of-$`N`$ overstates single-sample capability, and chooses the task mixture and staleness bound from the learning signal they produce.
 
 ### A follow-up about a partially promoted model
 

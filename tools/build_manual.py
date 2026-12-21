@@ -181,7 +181,8 @@ class Latex:
             if typ=='paragraph_open':pass
             elif typ=='paragraph_close':out.append('\n\n')
             elif typ=='inline':out.append(self.inline(t['children']))
-            elif typ in ('math_block','math_block_eqno'):
+            elif typ in ('math_block','math_block_eqno') or (typ=='fence' and (t.get('info') or '').strip()=='math'):
+                # A ```math fence is display math; GitHub leaves its TeX untouched, unlike $$ blocks.
                 tex=t['content'].strip()
                 out.append('\n'+r'\begin{equation*}\begin{adjustbox}{max width=\linewidth}$\displaystyle '+tex+r'$\end{adjustbox}\end{equation*}'+'\n')
             elif typ=='bullet_list_open':out.append('\n'+r'\begin{itemize}')

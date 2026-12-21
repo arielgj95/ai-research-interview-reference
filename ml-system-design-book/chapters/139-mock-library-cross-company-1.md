@@ -33,9 +33,9 @@ You first need to determine what kind of decision system you are building.
 3. What state changes after selection?
 4. Which constraints are hard?
 
-Suppose the interviewer says: “Think of a personalized content/product recommendation surface. Candidates arrive continuously, and we need to return the top 20.” Now we can proceed. Assume $N_{\mathrm{corpus}}=5\times10^9$ active or potentially eligible candidates. Peak traffic: $Q=1M~\mathrm{requests}/s$. Return $K=20$. Backend latency: p99 < 100ms. Candidates change continuously. User context changes continuously. The system must support personalization.
+Suppose the interviewer says: “Think of a personalized content/product recommendation surface. Candidates arrive continuously, and we need to return the top 20.” Now we can proceed. Assume $N_{\mathrm{corpus}}=5\times10^9$ active or potentially eligible candidates. Peak traffic: $`Q=1M~\mathrm{requests}/s`$. Return $K=20$. Backend latency: p99 < 100ms. Candidates change continuously. User context changes continuously. The system must support personalization.
 
-**State the impossibility result immediately.** You cannot score all: 5B candidates per request. At 1M requests/s: $5\times10^{15}$ candidate scores/s. Even if each score took only 1000 FLOPs, that is $5\times10^{18}~\mathrm{FLOP}/s$. And 1000 FLOPs is unrealistically cheap for a serious personalized model. Therefore:
+**State the impossibility result immediately.** You cannot score all: 5B candidates per request. At 1M requests/s: $5\times10^{15}$ candidate scores/s. Even if each score took only 1000 FLOPs, that is $`5\times10^{18}~\mathrm{FLOP}/s`$. And 1000 FLOPs is unrealistically cheap for a serious personalized model. Therefore:
 
 **the fundamental architecture must be multi-stage candidate reduction.**
 
@@ -43,9 +43,9 @@ This is the first derived design decision.
 
 **The canonical architecture.** A generic solution is:
 
-$$
+```math
 5B \rightarrow 10^4 \rightarrow 10^3 \rightarrow 10^2 \rightarrow 20
-$$
+```
 
 For example:
 
@@ -95,7 +95,7 @@ If retrieval never returns candidate i, no downstream model can recover it. Ther
 
 **Multi-source retrieval.** Using one retrieval mechanism is dangerous. I would generally combine sources such as: lexical/structured retrieval, dense ANN retrieval, graph-based retrieval, behavioral collaborative retrieval, fresh/trending source, exploration source. Why? Because every representation has blind spots. Dense ANN may miss exact identifiers. Lexical search may miss semantic similarity. Collaborative retrieval can suppress new items. Trending sources handle rapidly emerging content. The candidate portfolio provides robustness.
 
-**Two-tower dense retrieval.** For personalized semantic retrieval: $q=f_\theta(\mathrm{user},\mathrm{context})$ $v_i=g_\phi(\mathrm{candidate}_i)$.
+**Two-tower dense retrieval.** For personalized semantic retrieval: $q=f_\theta(\mathrm{user},\mathrm{context})$ $`v_i=g_\phi(\mathrm{candidate}_i)`$.
 Score: $s(q,i)=q^\top v_i$. Candidate embeddings are precomputed. At request time: compute q, query ANN. This converts billions of candidates into perhaps $10^3-10^4$ approximate nearest neighbors.
 
 **Why two towers are useful.** They factor the expensive cross-candidate computation. If instead score were: f(user,item) with arbitrary cross-attention, you would need to evaluate it on every candidate. Two-tower architecture gives $f(\mathrm{user})^\top g(\mathrm{item})$ which is indexable. The price is reduced interaction expressivity. That is why two-tower is usually retrieval, not final ranking.
@@ -112,9 +112,9 @@ Score: $s(q,i)=q^\top v_i$. Candidate embeddings are precomputed. At request tim
 
 **Index/model compatibility.** If item encoder changes from $g_{\phi_1}$ to $g_{\phi_2}$, then old index embeddings may no longer live in a compatible representation space. So release must couple: query encoder, candidate encoder, index version. A strong invariant is:
 
-$$
+```math
 \mathrm{EncoderVersion}_q \leftrightarrow \mathrm{EncoderVersion}_i \leftrightarrow \mathrm{IndexVersion}
-$$
+```
 
 Do not deploy them independently.
 
@@ -122,9 +122,9 @@ Do not deploy them independently.
 
 **Fresh user state.** User behavior can change much faster than candidate embeddings. Maintain: long-term representation plus: fast session state.
 
-$$
+```math
 q_u = \mathrm{Combine}(q_{\mathrm{long}},q_{\mathrm{session}},\mathrm{context})
-$$
+```
 
 A user watching several football videos can shift query embedding immediately without retraining global model. This is real-time personalization through state rather than model weights.
 
@@ -132,9 +132,9 @@ A user watching several football videos can shift query embedding immediately wi
 
 **Eligibility should happen as early as possible.** Some candidates should never consume expensive ranking capacity: blocked content, unavailable product, restricted region, invalid ad, privacy-ineligible account. So architecture is not: retrieve everything → expensive rank → filter. Rather:
 
-$$
+```math
 \mathrm{Candidate} \rightarrow \mathrm{CheapEligibility} \rightarrow \mathrm{Ranking}
-$$
+```
 
 But some state is too expensive/fresh to check on all billions. Hence multi-tier filtering.
 
@@ -146,13 +146,13 @@ But some state is too expensive/fresh to check on all billions. Hence multi-tier
 
 **Heavy ranker.** Now perhaps 1000 candidates. Use richer features: cross candidate-user interactions, sequence history, context, dynamic state. Could be: deep MLP, Transformer, mixture-of-experts, specialized ranker. The design question is not: “What is the fanciest model?” It is:
 
-$$
+```math
 \frac{\Delta \mathrm{Utility}} {\Delta \mathrm{Latency}+\Delta \mathrm{Compute}}
-$$
+```
 
-**Candidate-conditioned history attention.** A fixed user embedding compresses all preferences. Heavy ranker can instead ask: Which historical events matter for this candidate? For candidate i: $h_{u,i} = \mathrm{Attention}(i,\mathrm{History}_u)$. This improves relevance. But cost scales roughly $O(N_{\mathrm{candidates}}\times |\mathrm{History}|)$. Therefore reserve for late-stage ranking.
+**Candidate-conditioned history attention.** A fixed user embedding compresses all preferences. Heavy ranker can instead ask: Which historical events matter for this candidate? For candidate i: $`h_{u,i} = \mathrm{Attention}(i,\mathrm{History}_u)`$. This improves relevance. But cost scales roughly $O(N_{\mathrm{candidates}}\times |\mathrm{History}|)$. Therefore reserve for late-stage ranking.
 
-**Precompute candidate-side transformations.** Suppose $h_i=g(\mathrm{candidateFeatures}_i)$ does not depend on request. Precompute. Online score: $\mathrm{score}=f(h_i,h_u,\mathrm{context})$. This saves enormous repeated compute. At 1M QPS, even small per-candidate savings matter.
+**Precompute candidate-side transformations.** Suppose $`h_i=g(\mathrm{candidateFeatures}_i)`$ does not depend on request. Precompute. Online score: $\mathrm{score}=f(h_i,h_u,\mathrm{context})$. This saves enormous repeated compute. At 1M QPS, even small per-candidate savings matter.
 
 **Feature-bandwidth arithmetic.** Suppose heavy ranker scores: 1000 candidates. Each candidate requires: 1KB of features. Per request: 1MB. At 1M QPS: 1TB/s.
 That is already enormous. And this ignores replication/protocol overhead. So naïve remote feature hydration is likely the bottleneck. The candidate representation must be: compressed, packed, cached, colocated or precomputed.
@@ -179,15 +179,15 @@ This is a senior-level observation.
 
 **Slate objective.** Conceptually:
 
-$$
+```math
 \max_{S:|S|=20} \sum_{i\in S}U_i - \lambda \mathrm{Redundancy}(S)
-$$
+```
 
 subject to constraints. Could use greedy MMR-like selection:
 
-$$
+```math
 \mathrm{Score}(i|S) = U_i - \lambda\max_{j\in S}\mathrm{Sim}(i,j)
-$$
+```
 
 This is usually much cheaper than globally solving combinatorial optimization exactly.
 
@@ -201,9 +201,9 @@ This is usually much cheaper than globally solving combinatorial optimization ex
 
 **Position bias.** Observed response:
 
-$$
+```math
 P(\mathrm{click}) = P(\mathrm{examine}|\mathrm{position}) P(\mathrm{click}|\mathrm{examined},\mathrm{item})
-$$
+```
 
 Top positions receive more interactions. If model learns directly from raw clicks: historical position becomes self-reinforcing. Mitigation includes: randomized swaps, position features, propensity correction, counterfactual estimators.
 
@@ -211,21 +211,21 @@ Top positions receive more interactions. If model learns directly from raw click
 
 **Propensity logging.** If logging policy probability: $\mu(a|x)$ is known, offline policy evaluation can use:
 
-$$
+```math
 \mathrm{IPS} = \frac{1}{n} \sum_i \frac{\pi(a_i|x_i)} {\mu(a_i|x_i)} r_i
-$$
+```
 
 SNIPS normalizes weights. Doubly robust combines propensity and outcome model. But huge ranking/slate action spaces create high variance. Use OPE as screening, not guaranteed replacement for A/B tests.
 
 **Feedback loops.** The core loop:
 
-$$
+```math
 \mathrm{Policy}_t \rightarrow \mathrm{Exposure}_t \rightarrow \mathrm{Engagement}_t \rightarrow \mathrm{TrainingData}_t \rightarrow \mathrm{Policy}_{t+1}
-$$
+```
 
 This can amplify: popularity, bias, spam, narrow interests. Monitoring must include: candidate-source concentration, exposure distribution, diversity, new-item coverage. Not only CTR.
 
-**Real-time personalization.** A user action should often influence next request within seconds. But do not retrain the whole network. Maintain session state: $s_t=f(s_{t-1},\mathrm{event}_t)$. Then $q_t=\mathrm{Combine}(q_{\mathrm{long}},s_t)$. This affects retrieval and ranking. A key sentence: “Real-time personalization usually means updating user state in seconds, not retraining global model weights after every click.”
+**Real-time personalization.** A user action should often influence next request within seconds. But do not retrain the whole network. Maintain session state: $`s_t=f(s_{t-1},\mathrm{event}_t)`$. Then $q_t=\mathrm{Combine}(q_{\mathrm{long}},s_t)$. This affects retrieval and ranking. A key sentence: “Real-time personalization usually means updating user state in seconds, not retraining global model weights after every click.”
 
 **Model training cadence.** Use several timescales: session state: seconds. popularity/trend features: seconds/minutes. embeddings/calibration: minutes/hours. heavy backbone: hours/days. This matches update frequency to blast radius. Global model affects everyone and should be changed more conservatively than one user's state.
 
@@ -239,9 +239,9 @@ This can amplify: popularity, bias, spam, narrow interests. Monitoring must incl
 
 **Release bundle.** Conceptually:
 
-$$
+```math
 R= ( \mathrm{RetrieverModels}, \mathrm{Indexes}, \mathrm{PreRanker}, \mathrm{Ranker}, \mathrm{FeatureSchema}, \mathrm{SlatePolicy} )
-$$
+```
 
 Compatibility constraints matter. A new embedding model with old ANN index can destroy quality even though both components are individually healthy. Release/rollback should operate on compatible bundles.
 
@@ -261,17 +261,17 @@ Compatibility constraints matter. A new embedding model with old ANN index can d
 
 **How the answer changes for OpenAI model routing.** Candidates might be: models, reasoning budgets, tools. Corpus may be only dozens/hundreds, so retrieval scale vanishes. Dominant constraints become: latency, cost, capacity, expected success. Score:
 
-$$
+```math
 E[\mathrm{Utility}] - \lambda \mathrm{Cost} - \mu \mathrm{Latency}
-$$
+```
 
 Now the “billions of candidates” assumption itself would be challenged. A strong candidate notices that.
 
-**How the answer changes for Anthropic agent actions.** Candidates may be tool actions/plans. Hard authorization dominates. A learned ranker may propose: $a^*$. But execution must satisfy:
+**How the answer changes for Anthropic agent actions.** Candidates may be tool actions/plans. Hard authorization dominates. A learned ranker may propose: $`a^*`$. But execution must satisfy:
 
-$$
+```math
 \mathrm{Authorize}(\mathrm{principal},a,\mathrm{state})=\mathrm{ALLOW}
-$$
+```
 
 No utility score can bypass deterministic security. Again, same generic ranking pattern is insufficient without domain constraints.
 
@@ -284,9 +284,9 @@ FLOP/s. That is an enormous serving fleet. Maybe heavy-rank only: 200. Or use be
 
 **Resource-aware ranking.** During serving overload: reduce: ANN probes, candidate count, ranker complexity. Quality may degrade gracefully. This is preferable to indiscriminate timeout. A production system optimizes:
 
-$$
+```math
 \text{goodput} = \text{useful successful responses per unit time}
-$$
+```
 
 under latency SLO. Not maximum theoretical model quality.
 
@@ -421,7 +421,7 @@ Then compare yesterday versus today at each stage: latency, queue depth, through
 
 **The key relationship: high latency + low GPU utilization.** Suppose GPU inference itself is healthy: kernel duration unchanged, batch compute unchanged. Yet GPU utilization falls. That implies fewer ready batches reach the GPU. Possible causes: feature fetch is slower, CPU preprocessing slower, input queues starved, network degradation, retrieval slower, batch scheduler malfunction, traffic routed incorrectly. This is a classic starvation pattern.
 
-**Distinguish starvation from GPU slowdown.** Measure: GPU queue depth. If $\mathrm{QueueDepth}_{\mathrm{GPU}}\approx0$ while utilization low: GPU is starved. If queue depth high but GPU utilization low: possible GPU/runtime issue. Also inspect: kernel execution time, memory bandwidth, host-to-device transfer, CUDA errors, clock throttling. This immediately splits the investigation.
+**Distinguish starvation from GPU slowdown.** Measure: GPU queue depth. If $`\mathrm{QueueDepth}_{\mathrm{GPU}}\approx0`$ while utilization low: GPU is starved. If queue depth high but GPU utilization low: possible GPU/runtime issue. Also inspect: kernel execution time, memory bandwidth, host-to-device transfer, CUDA errors, clock throttling. This immediately splits the investigation.
 
 **Compare stage latency decomposition.** Suppose yesterday: retrieval: 20 ms. features: 15 ms. CPU preprocessing: 5 ms. GPU: 20 ms. postprocess: 5 ms. Today: retrieval: 20 ms. features: 70 ms. CPU: 7 ms. GPU: 20 ms. Then root cause is not GPU despite lower utilization. GPU waits for feature batches. This is exactly why end-to-end latency must be decomposed.
 
@@ -443,9 +443,9 @@ Then compare yesterday versus today at each stage: latency, queue depth, through
 
 **Feature age.** A feature can be present but stale. For example: user-session state last updated 30 minutes ago. Ranking quality drops. If reads become slower due to cache misses, latency also rises. Track:
 
-$$
+```math
 \mathrm{FeatureAge} = t_{\mathrm{request}}-t_{\mathrm{featureUpdate}}
-$$
+```
 
 Freshness is part of correctness.
 
@@ -467,9 +467,9 @@ Freshness is part of correctness.
 
 **Hot partition.** Maybe one key/shard became hot due viral item/user. Shard latency rises. Requests touching it wait. If significant traffic fraction hits that shard: p99 rises. Feature/retrieval starvation lowers GPU utilization. Quality can fall if partial candidate/fallback path triggers. Look for skew:
 
-$$
+```math
 \mathrm{QPS}_{\mathrm{maxShard}}\gg \mathrm{QPS}_{\mathrm{medianShard}}
-$$
+```
 
 **ANN hot shard.** If semantic partitioning sends a new popular query cluster to one shard: that ANN shard saturates. Others idle. Global CPU/GPU metrics may look moderate. Per-shard queue depth reveals issue. Possible fixes: replicate hot partition, split shard, adaptive routing.
 
@@ -515,9 +515,9 @@ $$
 
 **Workload-aware capacity.** For ranking:
 
-$$
+```math
 \mathrm{Load} \propto \mathrm{QPS}\times \mathrm{CandidatesPerRequest}
-$$
+```
 
 For search: $\mathrm{QPS}\times \mathrm{ShardFanout}$. For LLM: tokens/s. For graph: neighbors sampled/s. If autoscaler uses only request count, traffic-shape changes can overload the system without QPS increasing.
 
@@ -531,10 +531,10 @@ For search: $\mathrm{QPS}\times \mathrm{ShardFanout}$. For LLM: tokens/s. For gr
 
 **2×2 isolation experiments.** A powerful debugging pattern: old feature snapshot / new feature snapshot crossed with: old index / new index. For example:
 
-|  | $\mathrm{Index}_{\mathrm{old}}$ | $\mathrm{Index}_{\mathrm{new}}$ |
+|  | $`\mathrm{Index}_{\mathrm{old}}`$ | $`\mathrm{Index}_{\mathrm{new}}`$ |
 |---|---|---|
-| $\mathrm{Features}_{\mathrm{old}}$ | A | B |
-| $\mathrm{Features}_{\mathrm{new}}$ | C | D |
+| $`\mathrm{Features}_{\mathrm{old}}`$ | A | B |
+| $`\mathrm{Features}_{\mathrm{new}}`$ | C | D |
 
 Evaluate quality offline. This isolates which changed component causes regression. Same approach works for: model/runtime, router/model, policy/model.
 
@@ -546,9 +546,9 @@ Evaluate quality offline. This isolates which changed component causes regressio
 
 **Retry storms.** Suppose downstream service starts returning 1% timeouts. Clients retry aggressively. Load multiplies. Service gets slower. More retries. Positive feedback:
 
-$$
+```math
 \mathrm{Failures} \rightarrow \mathrm{Retries} \rightarrow \mathrm{Load} \rightarrow \mathrm{MoreFailures}
-$$
+```
 
 Latency explodes. GPU may starve waiting for dependencies. Use: bounded retries, exponential backoff, retry budgets, circuit breakers.
 
@@ -616,9 +616,9 @@ Latency explodes. GPU may starve waiting for dependencies. Use: bounded retries,
 
 **Correlate feature latency with fallback rate.** If feature p99 rises and fallback rate tracks it: quality degradation is likely secondary to dependency latency. This establishes causal chain candidate:
 
-$$
+```math
 \mathrm{FeatureLatency} \rightarrow \mathrm{Fallback} \rightarrow \mathrm{QualityDrop}
-$$
+```
 
 Then verify via controlled replay.
 
@@ -651,9 +651,9 @@ This ordering is not certainty, but it is efficient.
 
 **Verification after fix.** Don't stop when latency recovers. Verify all three original dimensions: $\mathrm{Quality}\rightarrow \mathrm{baseline}$ $p99\rightarrow \mathrm{baseline}$
 
-$$
+```math
 \mathrm{GPUUtilization}\rightarrow \mathrm{expected} \mathrm{range}
-$$
+```
 
 Also confirm: fallback rates, candidate counts, feature freshness. A partial recovery can hide residual damage.
 
@@ -717,21 +717,21 @@ to:
 
 **Express total cost explicitly.** For a ranking system:
 
-$$
+```math
 C_{\mathrm{request}} \approx C_{\mathrm{retrieval}} + N_{\mathrm{pre}}C_{\mathrm{pre}} + N_{\mathrm{heavy}}C_{\mathrm{heavy}} + C_{\mathrm{features}} + C_{\mathrm{slate}}
-$$
+```
 
 For an LLM-like service:
 
-$$
+```math
 C \approx C_{\mathrm{prefill}} + T_{\mathrm{output}}C_{\mathrm{decode}/\mathrm{token}}
-$$
+```
 
 For an agent:
 
-$$
+```math
 C \approx \sum_{t=1}^{H} ( C_{\mathrm{model},t} + C_{\mathrm{tool},t} + C_{\mathrm{environment},t} )
-$$
+```
 
 The first optimization step is understanding which term dominates.
 
@@ -743,19 +743,19 @@ The first optimization step is understanding which term dominates.
 
 **Decompose cost per successful outcome.** A useful business metric is:
 
-$$
+```math
 \frac{\text{Serving Cost}} {\text{Successful Outcome}}
-$$
+```
 
 such as: cost per purchase, cost per successful agent task, cost per satisfied recommendation session. A model that is 10× more expensive but improves success 2× is still approximately 5× worse economically. Cost should be tied to useful output, not just requests.
 
 **First major lever: reduce how often the expensive model runs.** Suppose baseline runs expensive model for every request. Instead build a cascade:
 
-Request | v Cheap Model | +—- high confidence —> return | +—- uncertain/high value —-> Expensive Model If only fraction p escalates: $E[C] = C_{\mathrm{cheap}} + \mathrm{pC}_{\mathrm{expensive}}$. If:
+Request | v Cheap Model | +—- high confidence —> return | +—- uncertain/high value —-> Expensive Model If only fraction p escalates: $`E[C] = C_{\mathrm{cheap}} + \mathrm{pC}_{\mathrm{expensive}}`$. If:
 
-$$
+```math
 C_{\mathrm{expensive}}=10, \quad C_{\mathrm{cheap}}=1, \quad p=0.1
-$$
+```
 
 then $E[C]=2$, rather than 10. That is already 5× cheaper.
 
@@ -768,23 +768,23 @@ Where $E[\Delta U|x]$ is expected utility improvement from extra computation. Th
 
 **Second major lever: reduce candidate count before heavy scoring.** Suppose expensive model ranks: 5000 candidates/request. If a stronger pre-ranker reduces to 500, heavy compute falls: $10\times$. If heavy model dominates cost, this alone may hit target. The question becomes: can we preserve heavy-ranker top-K recall?
 
-**Pre-ranker objective.** Do not optimize ordinary classification accuracy. Optimize: $\mathrm{Recall}@K$ of candidates that the expensive model would have selected or that produce downstream value. Example: heavy ranker's top 20 should almost always survive pre-ranking into top 500. If $\mathrm{Recall}_{\mathrm{heavyTop}20@500}=99.7\%$, then candidate pruning may have negligible product impact.
+**Pre-ranker objective.** Do not optimize ordinary classification accuracy. Optimize: $\mathrm{Recall}@K$ of candidates that the expensive model would have selected or that produce downstream value. Example: heavy ranker's top 20 should almost always survive pre-ranking into top 500. If $`\mathrm{Recall}_{\mathrm{heavyTop}20@500}=99.7\%`$, then candidate pruning may have negligible product impact.
 
 **Teacher-student distillation for pre-ranking.** Use the expensive model as teacher. Teacher: $s_T(x,i)$. Cheap student: $s_S(x,i)$. Train student to preserve: teacher ordering, score distribution, and true labels. Possible objective:
 
-$$
+```math
 L = \alpha L_{\mathrm{task}} + \beta L_{\mathrm{distill}}
-$$
+```
 
 Distillation is especially valuable because student learns subtle structure without reproducing teacher architecture.
 
 **Pairwise distillation.** Rather than matching exact scores: preserve ordering. If teacher says: i>j, student loss encourages: $s_S(i)>s_S(j)$. This can be more useful for ranking. A lightweight student may mimic teacher's top-K surprisingly well.
 
-**Distill representations too.** Teacher may generate expensive contextual embeddings. Train cheaper encoder to approximate them. For example $\|h_S-h_T\|^2$. Then retrieval/pre-ranking can reuse student embeddings. This may recover semantic quality with much smaller network.
+**Distill representations too.** Teacher may generate expensive contextual embeddings. Train cheaper encoder to approximate them. For example $\Vert h_S-h_T\Vert^2$. Then retrieval/pre-ranking can reuse student embeddings. This may recover semantic quality with much smaller network.
 
 **But don't train only against the teacher.** If teacher has bias/errors, pure distillation reproduces them. Use: ground-truth outcomes plus teacher supervision. The teacher is a rich inductive signal, not absolute truth.
 
-**Third lever: move computation offline.** Ask for every expensive transformation: Does it actually depend on the current request? If not: precompute it. Suppose model has $h_i=g(\mathrm{candidate}_i)$ and $\mathrm{score}=f(\mathrm{user},h_i)$. Compute $h_i$ offline. Do not recompute product/image/text tower on every request. At massive QPS, request-independent computation should almost always move out of the hot path.
+**Third lever: move computation offline.** Ask for every expensive transformation: Does it actually depend on the current request? If not: precompute it. Suppose model has $`h_i=g(\mathrm{candidate}_i)`$ and $\mathrm{score}=f(\mathrm{user},h_i)$. Compute $h_i$ offline. Do not recompute product/image/text tower on every request. At massive QPS, request-independent computation should almost always move out of the hot path.
 
 **Factor expensive cross-encoder where possible.** Suppose expensive model jointly encodes query and candidate. Cross-encoder: high quality, but: $O(N_{\mathrm{cand}})$ expensive forward passes. Approximate with: two-tower retrieval/pre-rank plus cross-encoder only for top: $K=50-100$. This is the classic retrieve-and-rerank decomposition.
 
@@ -792,9 +792,9 @@ Distillation is especially valuable because student learns subtle structure with
 
 **Fourth lever: feature cost reduction.** A heavy model may appear computationally expensive because it introduced: hundreds of remote features. For each feature ask: How much incremental quality per serving cost? Define:
 
-$$
+```math
 \mathrm{Value}(F_j) = \frac{\Delta Q_j}{\Delta C_j}
-$$
+```
 
 Remove low-value/high-cost features. This can yield huge savings without touching model architecture.
 
@@ -818,7 +818,7 @@ Remove low-value/high-cost features. This can yield huge savings without touchin
 
 **Layer dropping.** If deeper layers provide diminishing returns: early-exit or permanently remove some. Measure quality curve: Q(L) versus: layers L. Often final layers add little on easy examples. This motivates adaptive depth.
 
-**Early exit.** Intermediate classifier/ranker heads: $y_l$ at multiple layers. If confidence at layer l is high: stop. Expected cost: $E[C] = \sum_l P(\mathrm{reaches}~l)C_l$. Easy requests exit early. Hard ones use full depth. This is another adaptive-compute mechanism.
+**Early exit.** Intermediate classifier/ranker heads: $y_l$ at multiple layers. If confidence at layer l is high: stop. Expected cost: $`E[C] = \sum_l P(\mathrm{reaches}~l)C_l`$. Easy requests exit early. Hard ones use full depth. This is another adaptive-compute mechanism.
 
 **Mixture-of-experts.** MoE can increase parameter capacity while activating only subset of experts. But if replacing dense model: serving can become cheaper for same quality only if: routing, expert communication, batching are efficient. MoE is not automatically a cost reduction. At low batch/poor locality it can be worse.
 
@@ -830,9 +830,9 @@ Remove low-value/high-cost features. This can yield huge savings without touchin
 
 **Multi-source redundancy can allow cheaper individual sources.** If lexical, graph, and ANN sources overlap heavily: you may reduce ANN depth. Measure marginal candidate contribution. For source s:
 
-$$
+```math
 \mathrm{MarginalRecall}_s = \mathrm{Recall}(C_{\mathrm{all}}) - \mathrm{Recall}(C_{\mathrm{all}\setminus s})
-$$
+```
 
 A costly source with tiny marginal recall may be trimmed.
 
@@ -896,9 +896,9 @@ A costly source with tiny marginal recall may be trimmed.
 
 **Per-request regret.** Define:
 
-$$
+```math
 \Delta U(x) = U_{\mathrm{teacher}}(x)-U_{\mathrm{cheap}}(x)
-$$
+```
 
 Estimate distribution. If highly concentrated: adaptive routing works well. If uniform: harder to save cost without global model simplification. The shape of regret distribution guides architecture.
 
@@ -912,11 +912,11 @@ Estimate distribution. If highly concentrated: adaptive routing works well. If u
 
 **Cost-aware objective for router.** Choose model m:
 
-$$
+```math
 m^* = \arg\max_m \left[ E[U_m|x] - \lambda C_m - \mu L_m \right]
-$$
+```
 
-This is exactly constrained model routing. If capacity overloaded, add resource shadow price: $-\nu \mathrm{Demand}_m$. This links back to OpenAI routing mock.
+This is exactly constrained model routing. If capacity overloaded, add resource shadow price: $`-\nu \mathrm{Demand}_m`$. This links back to OpenAI routing mock.
 
 **Capacity-aware escalation.** Even if teacher would help: teacher pool may be saturated. Router may choose medium model. This gives graceful degradation. Prioritize expensive compute for requests with highest marginal utility. Compute becomes a scarce resource allocated by expected value.
 
@@ -940,9 +940,9 @@ This is exactly constrained model routing. If capacity overloaded, add resource 
 
 **TCO rather than accelerator-only cost.** Quantizing model may cut GPU count but increase CPU preprocessing. Or caching may increase RAM/storage. Evaluate total cost of ownership:
 
-$$
+```math
 C_{\mathrm{TCO}} = C_{\mathrm{GPU}} + C_{\mathrm{CPU}} + C_{\mathrm{Memory}} + C_{\mathrm{Network}} + C_{\mathrm{Storage}}
-$$
+```
 
 At scale, network/feature-store costs can be significant.
 
@@ -960,11 +960,11 @@ At scale, network/feature-store costs can be significant.
 
 **Non-inferiority experiment.** Hypothesis:
 
-$$
+```math
 H_0: Q_{\mathrm{cheap}}-Q_{\mathrm{teacher}}\le-\delta
-$$
+```
 
-Want evidence: $Q_{\mathrm{cheap}}-Q_{\mathrm{teacher}}>-\delta$. At same time measure: $\mathrm{CostReduction}\ge 90\%$. A successful infrastructure launch may intentionally accept tiny bounded quality loss.
+Want evidence: $Q_{\mathrm{cheap}}-Q_{\mathrm{teacher}}>-\delta$. At same time measure: $`\mathrm{CostReduction}\ge 90\%`$. A successful infrastructure launch may intentionally accept tiny bounded quality loss.
 
 **Long-term metric check.** Cheap model may preserve CTR but reduce: retention, purchase quality, safety. Run enough experiment duration for mature metrics. Cost optimization should not silently optimize away rare high-value behavior.
 
@@ -994,9 +994,9 @@ Want evidence: $Q_{\mathrm{cheap}}-Q_{\mathrm{teacher}}>-\delta$. At same time m
 
 **Goodput per dollar.** A key serving metric:
 
-$$
+```math
 \text{Goodput/USD} = \frac{\text{requests meeting SLO and quality}} {\text{cost}}
-$$
+```
 
 This is more useful than FLOPs. An optimization that doubles theoretical throughput but increases deadline misses can reduce goodput.
 
@@ -1079,7 +1079,7 @@ All static candidate representations are precomputed. Feature reads are bulk-pac
 
 ### Expert check: Mock 3 (10× serving-cost reduction)
 
-**The arithmetic, verified, and its quality condition.** The mock's redesign is right: 5,000 candidates at 4 MFLOPs each cost 20 GFLOPs per request, while a distilled pre-ranker on 5,000 candidates plus a quantized heavy model on 300 costs 1.15 GFLOPs, 17 times less. The escalation design costs 20.4 units against 100, 4.9 times less. These savings hold only if the pruned stages keep what the heavy model would have chosen. Whether 300 candidates suffice depends on the pre-ranker's agreement with the heavy ranker: at a correlation of 0.8 it keeps about 90% of the top 20, at 0.6 about 61% (expert check of Chapter 137's Mock 1). The quality–cost frontier is therefore traced by varying the cut and measuring top-$K$ retention, not by offline AUC.
+**The arithmetic, verified, and its quality condition.** The mock's redesign is right: 5,000 candidates at 4 MFLOPs each cost 20 GFLOPs per request, while a distilled pre-ranker on 5,000 candidates plus a quantized heavy model on 300 costs 1.15 GFLOPs, 17 times less. The escalation design costs 20.4 units against 100, 4.9 times less. These savings hold only if the pruned stages keep what the heavy model would have chosen. Whether 300 candidates suffice depends on the pre-ranker's agreement with the heavy ranker: at a correlation of 0.8 it keeps about 90% of the top 20, at 0.6 about 61% (expert check of Chapter 137's Mock 1). The quality–cost frontier is therefore traced by varying the cut and measuring top-$`K`$ retention, not by offline AUC.
 
 **Rubric: what fails the bar.** A candidate fails who cuts cost by shrinking the model without measuring retention of the heavy model's choices, quantizes without a non-inferiority test by slice, adds caching without invalidation, or reports cost per request without the latency and quality constraints. A candidate passes who decomposes cost by stage, distills and prunes with a measured retention target, routes hard requests to the expensive path, and states the frontier.
 
@@ -1136,7 +1136,7 @@ That shape is evidence. A rapid decay from day 1 strongly suggests novelty/fatig
 
 **Check model-version pinning.** Was the experiment truly: $M_C \quad\text{vs}\quad M_T$ for two weeks? Or did continual learning make it: $M_{C,1},M_{C,2},\ldots$ versus: $M_{T,1},M_{T,2},\ldots?$ If both arms train from shared interaction logs: treatment-generated behavior can leak into the control model. Then the experiment gradually stops measuring the original treatment. This is a common hidden failure.
 
-**Training-loop contamination.** Suppose treatment changes exposure: $\mathrm{Policy}_T \rightarrow \mathrm{Data}_T$. Tomorrow’s global retraining consumes: $D_C\cup D_T$. Then control model learns patterns induced by treatment. Control begins partially imitating treatment. Measured treatment lift shrinks. This does not mean the treatment stopped helping. It means the control was contaminated. For clean experiments, consider: model pinning or: arm-specific training pipelines.
+**Training-loop contamination.** Suppose treatment changes exposure: $`\mathrm{Policy}_T \rightarrow \mathrm{Data}_T`$. Tomorrow’s global retraining consumes: $D_C\cup D_T$. Then control model learns patterns induced by treatment. Control begins partially imitating treatment. Measured treatment lift shrinks. This does not mean the treatment stopped helping. It means the control was contaminated. For clean experiments, consider: model pinning or: arm-specific training pipelines.
 
 **Distinguish treatment decay from control catch-up.** This distinction is crucial. Measure absolute trajectories: $Y_T(t)$ and $Y_C(t)$. If treatment stays high while control rises: control contamination/catch-up. If treatment falls while control stable: treatment degradation. If both fall: external environment or seasonality. Do not infer mechanism from treatment difference alone.
 
@@ -1144,7 +1144,7 @@ That shape is evidence. A rapid decay from day 1 strongly suggests novelty/fatig
 
 **Primacy or learning effect.** Opposite possibility: users need time to adapt. Treatment initially weak, later improves. Here we have early positive → later negative, so novelty/fatigue is more plausible. Still, user adaptation should be explicitly considered.
 
-**Short-term proxy optimization.** Suppose model was trained to maximize: watch time, CTR, purchase probability, tool-completion rate. But true objective is: long-term satisfaction, retention, return-adjusted purchase, trust. Then early metrics can improve while delayed costs accumulate. Formally: $\mathrm{Proxy}_t\uparrow$ while: $U_{\mathrm{long}}\downarrow$. The model may be doing exactly what training asked. The objective is wrong or incomplete.
+**Short-term proxy optimization.** Suppose model was trained to maximize: watch time, CTR, purchase probability, tool-completion rate. But true objective is: long-term satisfaction, retention, return-adjusted purchase, trust. Then early metrics can improve while delayed costs accumulate. Formally: $`\mathrm{Proxy}_t\uparrow`$ while: $U_{\mathrm{long}}\downarrow$. The model may be doing exactly what training asked. The objective is wrong or incomplete.
 
 **Example: recommender over-optimizes watch time.** Treatment ranks more addictive/repetitive content. Days 1–2: watch time +3%. Over two weeks: topic diversity declines, negative feedback rises, retention falls. The issue is not inference quality. It is objective misalignment and feedback amplification.
 
@@ -1160,9 +1160,9 @@ That shape is evidence. A rapid decay from day 1 strongly suggests novelty/fatig
 
 **Popularity feedback loop.** Treatment boosts already-popular items. They receive more interactions. Future training sees even more positives. Model becomes increasingly concentrated. Loop:
 
-$$
+```math
 \mathrm{Exposure} \rightarrow \mathrm{Engagement} \rightarrow \mathrm{TrainingData} \rightarrow \mathrm{MoreExposure}
-$$
+```
 
 Initial quality gains can become long-term ecosystem degradation. Monitor: creator/item concentration, catalog coverage, new-item exposure.
 
@@ -1176,7 +1176,7 @@ Initial quality gains can become long-term ecosystem degradation. Monitor: creat
 
 **Compute-capacity example.** New model is more expensive. At 5% ramp: latency fine. At 50%: GPU pool saturates. p99 rises. Fallback model triggers. Online quality declines. Offline evaluation remains excellent. This is why ramp-level performance must be measured.
 
-**Treatment effect can be scale-dependent.** Define: $\tau(r)$ where r is rollout fraction. It may be $\tau(1\%)=+3\%$ $\tau(25\%)=+1\%$ $\tau(50\%)=0$ $\tau(100\%)<0$.
+**Treatment effect can be scale-dependent.** Define: $\tau(r)$ where r is rollout fraction. It may be $`\tau(1\%)=+3\%`$ $`\tau(25\%)=+1\%`$ $`\tau(50\%)=0`$ $`\tau(100\%)<0`$.
 For marketplace/network systems, assuming constant treatment effect across scale is dangerous.
 
 **Separate temporal decay from ramp-scale decay.** Maybe lift disappeared because time passed. Maybe because rollout increased. Plot effect by: calendar time and: ramp percentage. If degradation correlates with scale rather than duration: capacity/equilibrium interference is more likely than novelty. This is a very useful diagnostic.
@@ -1245,17 +1245,17 @@ Treatment doubles down. If engagement was driven by exposure rather than intrins
 
 **Long-term objective redesign.** Suppose current score is $U_{\mathrm{short}}$. Need augment with:
 
-$$
+```math
 U = U_{\mathrm{short}} + \lambda U_{\mathrm{long}} - \mu \mathrm{Harm}_{\mathrm{delayed}}
-$$
+```
 
 For recommendation: retention, negative feedback, diversity. For commerce: returns, cancellations. For ads: advertiser ROI. For agent systems: verified long-horizon task success.
 
 **Multi-task model for delayed outcomes.** Predict:
 
-$$
+```math
 p_{\mathrm{click}}, p_{\mathrm{purchase}}, p_{\mathrm{return}}, p_{\mathrm{retention}}, p_{\mathrm{report}}
-$$
+```
 
 Then decision policy combines them. Sparse delayed heads benefit from shared representation with abundant immediate labels. This is better than forcing one short-term target to stand in for all outcomes.
 
@@ -1263,9 +1263,9 @@ Then decision policy combines them. Sparse delayed heads benefit from shared rep
 
 **Add regularization against policy drift.** For continual updates, constrain new policy relative to prior:
 
-$$
+```math
 D_{\mathrm{KL}}(\pi_{\mathrm{new}}\|\pi_{\mathrm{old}})\le\delta
-$$
+```
 
 Or constrain top-K overlap / prediction drift. This slows self-reinforcing runaway. Use when fast adaptation is desired but unstable.
 
@@ -1277,9 +1277,9 @@ Or constrain top-K overlap / prediction drift. This slows self-reinforcing runaw
 
 **Replay mixture in continual training.** If nearline learner trains only on recent treatment-generated data: feedback bias amplifies. Use:
 
-$$
+```math
 D_t = \alpha D_{\mathrm{recent}} + (1-\alpha)D_{\mathrm{anchor}}
-$$
+```
 
 Anchor/historical replay stabilizes. But historical data still reflects old policy. Controlled exploration remains useful.
 
@@ -1311,7 +1311,7 @@ Anchor/historical replay stabilizes. But historical data still reflects old poli
 
 **Winner's curse in experimentation.** If hundreds of experiments run and you promote those showing early +3%: those selected effects are upward biased. Longer-run estimates shrink. This can look like “models decay” when it is statistical selection. Require: proper power, predeclared duration, confirmation.
 
-**Confidence interval trajectory.** Maybe day 2 estimate $+3\%\pm4\%$. Not strong evidence. Day 14: $-0.5\%\pm0.3\%$. Then there was never robust evidence of gain. Always look at uncertainty, not just point estimate.
+**Confidence interval trajectory.** Maybe day 2 estimate $`+3\%\pm4\%`$. Not strong evidence. Day 14: $`-0.5\%\pm0.3\%`$. Then there was never robust evidence of gain. Always look at uncertainty, not just point estimate.
 
 **Sequential testing.** If continuously monitoring, use: confidence sequences, alpha spending, group sequential methods. Otherwise early stopping on positive spikes creates false wins. This belongs in the diagnosis.
 
@@ -1323,9 +1323,9 @@ Anchor/historical replay stabilizes. But historical data still reflects old poli
 
 **If continual learning is part of treatment.** Then treatment should be:
 
-$$
+```math
 \mathrm{Policy}_T=\lbrace \text{initial model + update algorithm}\rbrace
-$$
+```
 
 Control has its own update algorithm. Do not compare one static model to a moving system without acknowledging it. The update rule is part of treatment.
 
@@ -1349,9 +1349,9 @@ Control has its own update algorithm. Do not compare one static model to a movin
 
 **Rate-limit adaptation.** Fast model/user-state updates can overreact. Use: bounded state deltas, decay, hysteresis. For example:
 
-$$
+```math
 z_{t+1} = (1-\alpha)z_t+\alpha \Delta_t
-$$
+```
 
 with small $\alpha$. This reduces oscillation.
 
@@ -1381,9 +1381,9 @@ with small $\alpha$. This reduces oscillation.
 
 **Example full diagnosis — OpenAI routing.** New router improves task success +3% and routes more traffic to large model. After two weeks: queueing rises, latency worsens, fallbacks increase, user task mix becomes harder. Observed success declines. The router ignored capacity externality. Redesign score:
 
-$$
+```math
 E[\mathrm{Success}] - \lambda \mathrm{Cost} - \mu \mathrm{Latency} - \nu \mathrm{ResourceDemand}
-$$
+```
 
 Use shadow prices/capacity-aware routing.
 
@@ -1409,7 +1409,7 @@ That is the conceptual core.
 
 ### Expert check: Mock 4 (lift that vanishes, then turns negative)
 
-**Extrapolate the decay, and remember that launches are selected.** The mock's daily effects fit a decaying novelty term plus a constant: $\tau(t)\approx6.65e^{-t/7.8}-2.34$ (percent). The constant, the long-run effect implied by the curve, is about $-2.3\%$. This is an extrapolation from two weeks and needs a long-term holdout to confirm, but it shows why a two-day read of +3% was misleading. A second bias acts on every launched experiment. If true effects are spread around zero with a standard deviation of 0.5% and each test has a standard error of 0.5%, the 8% of experiments that clear $z>1.96$ report an average effect of 1.30% whose true value is 0.65%: selection doubles the reported gain. The sum of launched effects therefore overstates the realized total, which is the mock's question in another form (Chapter 96, Q1 and Q7, "Long-term effects and surrogates").
+**Extrapolate the decay, and remember that launches are selected.** The mock's daily effects fit a decaying novelty term plus a constant: $\tau(t)\approx6.65e^{-t/7.8}-2.34$ (percent). The constant, the long-run effect implied by the curve, is about $`-2.3\%`$. This is an extrapolation from two weeks and needs a long-term holdout to confirm, but it shows why a two-day read of +3% was misleading. A second bias acts on every launched experiment. If true effects are spread around zero with a standard deviation of 0.5% and each test has a standard error of 0.5%, the 8% of experiments that clear $z>1.96$ report an average effect of 1.30% whose true value is 0.65%: selection doubles the reported gain. The sum of launched effects therefore overstates the realized total, which is the mock's question in another form (Chapter 96, Q1 and Q7, "Long-term effects and surrogates").
 
 **Rubric: what fails the bar.** A candidate fails who reads the day-2 effect as the launch effect, ignores retraining on mixed treatment and control data, compares launched estimates with realized growth without correcting for selection, or stops the test as soon as it is significant. A candidate passes who plots the effect over time, separates novelty from contamination and control catch-up, keeps long-term holdouts, and shrinks launched estimates before adding them up.
 
@@ -1423,21 +1423,21 @@ Assume the interviewer says: “We have a 200-billion-parameter Transformer. Tra
 
 **adding accelerators only helps if additional communication, synchronization, bubbles, I/O, and imbalance remain small relative to useful compute.**
 
-Going from $64\rightarrow1024$ is a: $16\times$ increase in GPU count. Observed throughput: $2.5\times$. Therefore parallel scaling efficiency is only $\eta = \frac{2.5}{16} \approx15.6\%$. That is catastrophically poor.
+Going from $64\rightarrow1024$ is a: $16\times$ increase in GPU count. Observed throughput: $2.5\times$. Therefore parallel scaling efficiency is only $`\eta = \frac{2.5}{16} \approx15.6\%`$. That is catastrophically poor.
 
 **First clarify strong versus weak scaling.** This is the first thing I would establish in the interview. Strong scaling: same total workload/global batch, more GPUs. Weak scaling: increase workload with GPU count, ideally keeping work/GPU approximately constant. If global batch is fixed: $B_{\mathrm{global}}=\mathrm{constant}$, then per-GPU microbatch eventually becomes tiny and communication dominates. If global batch scales with GPUs: $B_{\mathrm{global}}\propto N_{\mathrm{GPU}}$, throughput should scale much better, but optimization semantics change. So I would say: “Before diagnosing the 2.5× number, I need to know whether we are strong-scaling a fixed global batch or weak-scaling the workload. For a 16× cluster expansion, a fixed batch can naturally expose insufficient compute per rank, whereas poor weak scaling indicates a deeper systems problem.” Then continue under both possibilities.
 
 **Write the step-time decomposition.** Training step time is roughly:
 
-$$
+```math
 T_{\mathrm{step}} = T_{\mathrm{compute}} + T_{\mathrm{comm}, \mathrm{exposed}} + T_{\mathrm{pipelineBubble}} + T_{\mathrm{input}} + T_{\mathrm{sync}} + T_{\mathrm{checkpoint}/\mathrm{amortized}} + T_{\mathrm{straggler}}
-$$
+```
 
 Some communication overlaps compute. So more precisely:
 
-$$
+```math
 T_{\mathrm{step}} \approx T_{\mathrm{compute}} + T_{\mathrm{comm}}-T_{\mathrm{overlap}} + T_{\mathrm{bubble}} + T_{\mathrm{input}} + T_{\mathrm{straggler}}
-$$
+```
 
 The diagnosis is to determine which terms grew when going from 64 to 1,024 GPUs.
 
@@ -1447,11 +1447,11 @@ The diagnosis is to determine which terms grew when going from 64 to 1,024 GPUs.
 
 **Measure MFU, but don't stop there.** Model FLOP utilization:
 
-$$
+```math
 \mathrm{MFU} = \frac{\text{achieved model FLOPs/s}} {\text{peak accelerator FLOPs/s}}
-$$
+```
 
-Suppose: 64 GPUs: $\mathrm{MFU}=45\%$. Then 1,024 GPUs at 2.5 times the throughput give $\mathrm{MFU}=45\%\times2.5/16\approx7\%$. *(Corrected in this edition: the handbook wrote 8%, which does not follow from its own 2.5× speedup.)* That confirms scaling collapse. But MFU does not tell you why. Need phase breakdown.
+Suppose: 64 GPUs: $`\mathrm{MFU}=45\%`$. Then 1,024 GPUs at 2.5 times the throughput give $`\mathrm{MFU}=45\%\times2.5/16\approx7\%`$. *(Corrected in this edition: the handbook wrote 8%, which does not follow from its own 2.5× speedup.)* That confirms scaling collapse. But MFU does not tell you why. Need phase breakdown.
 
 **The four main scaling suspects.** For this problem, I would initially rank:
 
@@ -1474,17 +1474,17 @@ Then investigate parallelism-specific problems.
 
 **Why 16× more DP can fail.** If per-GPU work stays fixed, communication may be tolerable. But if you're strong-scaling fixed global batch: microbatch per rank falls. Compute $T_{\mathrm{compute}}\downarrow$ while communication volume per step remains substantial. Then:
 
-$$
+```math
 \frac{T_{\mathrm{comm}}}{T_{\mathrm{compute}}} \uparrow
-$$
+```
 
 Eventually network dominates. This is one of the most likely explanations.
 
 **Gradient accumulation can restore compute-to-communication ratio.** Instead of synchronizing every microbatch, accumulate: K microbatches locally. Only synchronize on final backward. Effective global batch:
 
-$$
+```math
 B_{\mathrm{global}} = B_{\mu} \times K \times \mathrm{DP}
-$$
+```
 
 For intermediate accumulation steps, use: no_sync()-like semantics. This reduces communication frequency. But global batch changes unless microbatch adjusted. Optimization implications must be considered.
 
@@ -1523,20 +1523,20 @@ This is communication-computation overlap.
 
 **Pipeline parallelism.** Split transformer layers among stages. For P stages and m microbatches, simple pipeline efficiency is approximately:
 
-$$
+```math
 \eta_{\mathrm{pipe}} \approx \frac{m}{m+P-1}
-$$
+```
 
-Example $P=16, m=16$ gives $\frac{16}{31} \approx51.6\%$. Almost half the pipeline capacity is lost to bubbles.
+Example $P=16, m=16$ gives $`\frac{16}{31} \approx51.6\%`$. Almost half the pipeline capacity is lost to bubbles.
 
-**Pipeline scaling mistake.** Suppose someone scaled: PP: 8 → 32 without increasing microbatches. Pipeline bubbles can explode. For $P=32, m=16:$ $\eta = \frac{16}{47} \approx34\%$.
+**Pipeline scaling mistake.** Suppose someone scaled: PP: 8 → 32 without increasing microbatches. Pipeline bubbles can explode. For $P=32, m=16:$ $`\eta = \frac{16}{47} \approx34\%`$.
 Terrible. So inspect: pipeline stage count, microbatch count, schedule.
 
 **Increase microbatches to reduce bubble.** If $P=16,m=128:$
 
-$$
+```math
 \eta = \frac{128}{143} \approx89.5\text{ percent}
-$$
+```
 
 Better. But more microbatches may affect: memory, kernel efficiency, optimizer semantics. Use schedules such as: 1F1B or interleaved pipeline to reduce idle time.
 
@@ -1576,7 +1576,7 @@ Hybrid sharding can be much better.
 
 **Data-loader imbalance.** One rank receives unusually expensive examples. All ranks synchronize at collective. Fast ranks wait for slow rank. Step time follows maximum: $T_{\mathrm{step}} \approx \max_i T_i$. At 1,024 ranks, probability of at least one straggler grows. Tail behavior matters.
 
-**Straggler amplification.** Suppose each rank independently has 0.1% chance of severe delay in a step. With 64 ranks: rough chance any straggler: $1-(0.999)^{64} \approx6.2\%$. With 1,024 $1-(0.999)^{1024} \approx64\%$. This illustrates why rare host problems become common at scale. Not a perfect independence model, but the principle is critical.
+**Straggler amplification.** Suppose each rank independently has 0.1% chance of severe delay in a step. With 64 ranks: rough chance any straggler: $`1-(0.999)^{64} \approx6.2\%`$. With 1,024 $`1-(0.999)^{1024} \approx64\%`$. This illustrates why rare host problems become common at scale. Not a perfect independence model, but the principle is critical.
 
 **Per-rank timing histogram.** Do not look only at average step time. Plot: compute time by rank, collective wait time, data wait. If a few ranks are systematically slow: hardware/locality issue. If all ranks spend similar time in collectives: global communication bottleneck. This distinction matters.
 
@@ -1608,9 +1608,9 @@ These are different failures.
 
 **Analytical communication model.** Useful interview approximation:
 
-$$
+```math
 T_{\mathrm{comm}} = \alpha \cdot n_{\mathrm{messages}} + \beta \cdot \mathrm{bytes}
-$$
+```
 
 Where:
 
@@ -1630,9 +1630,9 @@ At TP=64: only 256 wide slice. Kernel efficiency may deteriorate badly, and coll
 
 **Gradient accumulation and pipeline microbatches are related but distinct.** Pipeline microbatching: splits one optimizer batch to fill pipeline. Gradient accumulation: performs multiple forward/backwards before optimizer step. They often interact. Effective batch:
 
-$$
+```math
 B_{\mathrm{global}} = B_{\mathrm{micro}} \times N_{\mathrm{micro}/\mathrm{pipeline}} \times \mathrm{DP}
-$$
+```
 
 depending framework semantics. In interview, be explicit about definitions because terminology varies.
 
@@ -1656,9 +1656,9 @@ depending framework semantics. In interview, be explicit about definitions becau
 
 **Effective throughput includes recovery.** Useful metric:
 
-$$
+```math
 \mathrm{Throughput}_{\mathrm{effective}} = \frac{\text{training tokens completed}} {\text{wall-clock time including failures/restarts}}
-$$
+```
 
 Benchmarking only healthy 20-minute windows can mislead. For long frontier jobs, resilience is part of performance.
 
@@ -1672,9 +1672,9 @@ Benchmarking only healthy 20-minute windows can mislead. For long frontier jobs,
 
 **Measure tokens/GPU/s.** Compare:
 
-$$
+```math
 \mathrm{TPS}_{\mathrm{gpu}} = \frac{\mathrm{globalTokens}/s}{N_{\mathrm{gpu}}}
-$$
+```
 
 If 64-GPU job achieves: 1000 tokens/GPU/s and 1,024 achieves: 156 tokens/GPU/s, that directly expresses the 15.6% efficiency. Then decompose the lost: 844 tokens/GPU/s.
 
@@ -1714,7 +1714,7 @@ This is much better than random tuning.
 
 **Another scenario: too much DP.** Global batch fixed at: 2048 sequences. At: 64 GPUs: 32 sequences/GPU. At: 1024: 2 sequences/GPU. Local GEMMs less efficient. Communication dominates. Fix: increase gradient accumulation/global batch if optimization permits, or use more model/context parallelism rather than DP. This is an algorithm-system co-design issue.
 
-**Another scenario: pipeline bubble.** 64 GPUs: PP8, 64 microbatches. Efficiency: $64/(64+7) \approx90.1\%$. 1024 GPUs: PP32, 64 microbatches. Efficiency: $64/(64+31) \approx67.4\%$. Then add stage imbalance and activation communication: much worse. Increase microbatches or reduce PP.
+**Another scenario: pipeline bubble.** 64 GPUs: PP8, 64 microbatches. Efficiency: $`64/(64+7) \approx90.1\%`$. 1024 GPUs: PP32, 64 microbatches. Efficiency: $`64/(64+31) \approx67.4\%`$. Then add stage imbalance and activation communication: much worse. Increase microbatches or reduce PP.
 
 **Another scenario: network boundary.** 64 GPUs fit in one high-bandwidth pod. 1024 spans 16 pods. DP all-reduce crosses oversubscribed spine. Per-rank cross-pod bandwidth drops 5×. Fix: hierarchical collectives, topology-aware placement, reduce cross-pod DP traffic, possibly increase PP/TP within pods. This is common in real large clusters.
 
@@ -1835,7 +1835,7 @@ for name, args in (("64 GPUs: TP8 (NVLink), PP8, 1,024 microbatches", (64, 8, 8,
 print(f"Mock 5: MFU 45% at 64 GPUs and 2.5x on 16x the GPUs -> {45 * 2.5 / 16:.1f}%")
 ```
 
-**Measured output.** Five billion vectors need 2.56 TB at 512 bytes, 0.32 TB at 64 and 0.16 TB at 32; each of 100 shards may exceed its budget with probability 0.00010. With a 20 ms timeout, 1.0%, 4.0% and 12.4% of requests are ranked with default features at store medians of 5, 7 and 10 ms. The redesign costs 1.15 GFLOPs against 20 (17.4×), and the escalation design 20.4 units (4.9×). The fitted decay is $6.65e^{-t/7.8}-2.34$, a long-run effect of $-2.34\%$; 8.2% of experiments launch, with an average estimated effect of 1.30% against a true 0.65%. The step-time model gives 218.6 s on 64 GPUs; on 1,024 GPUs 48.7 s for the bad layout (compute 12.3, bubble 11.5, tensor-parallel 24.9; speedup 4.5×, efficiency 0.28) and 15.0 s for the good one (speedup 14.6×, efficiency 0.91). The corrected MFU is 7.0%.
+**Measured output.** Five billion vectors need 2.56 TB at 512 bytes, 0.32 TB at 64 and 0.16 TB at 32; each of 100 shards may exceed its budget with probability 0.00010. With a 20 ms timeout, 1.0%, 4.0% and 12.4% of requests are ranked with default features at store medians of 5, 7 and 10 ms. The redesign costs 1.15 GFLOPs against 20 (17.4×), and the escalation design 20.4 units (4.9×). The fitted decay is $6.65e^{-t/7.8}-2.34$, a long-run effect of $`-2.34\%`$; 8.2% of experiments launch, with an average estimated effect of 1.30% against a true 0.65%. The step-time model gives 218.6 s on 64 GPUs; on 1,024 GPUs 48.7 s for the bad layout (compute 12.3, bubble 11.5, tensor-parallel 24.9; speedup 4.5×, efficiency 0.28) and 15.0 s for the good one (speedup 14.6×, efficiency 0.91). The corrected MFU is 7.0%.
 
 ## Fundamentals and follow-up
 

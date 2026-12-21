@@ -21,9 +21,9 @@ This track emphasizes commerce search and recommendation, ads, fulfillment, frau
 
 Assume the interviewer asks: “Design a product-search system for a global e-commerce marketplace. It must support lexical and semantic retrieval, hundreds of millions to billions of products/offers, real-time price and availability changes, seller quality, personalization, sponsored products, and strict latency. The ranking objective should maximize customer value and purchases without returning unavailable, misleading, or low-quality results.” The central mistake is to treat this as generic document search. For e-commerce:
 
-$$
+```math
 \text{Relevance} \neq \text{Purchase Utility}
-$$
+```
 
 A textually perfect result can still be terrible if it is: out of stock, expensive relative to alternatives, slow to arrive, sold by an unreliable seller, the wrong variant, or unlikely to satisfy the user. The correct system is:
 
@@ -41,9 +41,9 @@ from:
 
 A product may represent a canonical item: “Apple iPhone 17 Pro 256 GB Black.” Several sellers may offer that same product. So:
 
-$$
+```math
 \mathrm{ProductID} \rightarrow \lbrace \mathrm{Offer}_1,\ldots,\mathrm{Offer}_n\rbrace
-$$
+```
 
 Offers can differ in: price, seller, shipping method, inventory, delivery promise, condition. This distinction affects almost every subsystem.
 
@@ -51,17 +51,17 @@ Offers can differ in: price, seller, shipping method, inventory, delivery promis
 
 **Define the search objective.** A simplistic objective: $\max P(\mathrm{click})$. Wrong. A stronger conceptual objective:
 
-$$
+```math
 \mathrm{Score} = f( \mathrm{Relevance}, \mathrm{PurchaseProbability}, \mathrm{ExpectedValue}, \mathrm{Price}, \mathrm{Delivery}, \mathrm{SellerQuality}, \mathrm{Returns}, \mathrm{CustomerSatisfaction} )
-$$
+```
 
 Could predict P(click), P(addToCart), P(purchase), P(return), P(cancel). Then optimize expected customer utility under business and policy constraints.
 
 **Purchase is not enough either.** Suppose result gets purchases but also: high return rate, bad reviews, late deliveries. Short-term conversion can be misleading. Potential quality-adjusted utility:
 
-$$
+```math
 U = P(\mathrm{purchase})V - \lambda_rP(\mathrm{return}) - \lambda_cP(\mathrm{cancel}) - \lambda_dP(\mathrm{deliveryFailure})
-$$
+```
 
 The exact production objective is company-specific. The important interview point is:
 
@@ -121,9 +121,9 @@ Every stage has different latency and freshness constraints.
 
 **Why lexical retrieval remains essential.** Dense semantic retrieval is useful. But exact product search contains many high-precision tokens: model numbers, sizes, brands, part numbers, SKUs. Query: “RTX 6090 32GB” should strongly respect exact terms. So retrieval should be hybrid:
 
-$$
+```math
 C = C_{\mathrm{lexical}} \cup C_{\mathrm{dense}} \cup C_{\mathrm{behavioral}}
-$$
+```
 
 Do not replace BM25-like lexical search with embeddings wholesale.
 
@@ -178,33 +178,33 @@ Could also predict: expected margin/revenue if business objective uses it. Then 
 
 **Conditional purchase probability.** Could model: $P(\mathrm{purchase}|\mathrm{impression})$ directly. Or:
 
-$$
+```math
 P(\mathrm{click}|\mathrm{imp}) \times P(\mathrm{purchase}|\mathrm{click})
-$$
+```
 
 Both have trade-offs. Direct impression-to-purchase avoids click-selection conditioning but has very sparse labels. The interviewer may ask which you'd choose. Answer: likely multi-task/shared representation and evaluate both formulations.
 
 **Purchase funnel modeling.** Conceptually:
 
-$$
+```math
 P(\mathrm{purchase}|\mathrm{imp}) = P(\mathrm{click}|\mathrm{imp}) P(\mathrm{cart}|\mathrm{click}) P(\mathrm{purchase}|\mathrm{cart})
-$$
+```
 
 This decomposes funnel. But errors multiply. Also users can buy through different paths. So decomposition is useful but not a law.
 
 **Returns matter.** If product has: high conversion and: high return rate, ranker may over-promote if only purchase optimized. Predict $p_{\mathrm{return}}$. Then utility:
 
-$$
+```math
 U = p_{\mathrm{purchase}}(1-\lambda p_{\mathrm{return}})
-$$
+```
 
 or a more principled expected value model. Long-term satisfaction should influence ranking.
 
 **Review quality.** Review stars are not simple truth. Need account for: review count, recency, verified purchases, potential fraud. Use Bayesian smoothing. For rating:
 
-$$
+```math
 \hat r = \frac{n}{n+m}r + \frac{m}{n+m}\mu
-$$
+```
 
 where $\mu$ is prior mean. Prevents one 5-star review dominating.
 
@@ -216,9 +216,9 @@ where $\mu$ is prior mean. Prevents one 5-star review dominating.
 
 **Position bias.** Observed click:
 
-$$
+```math
 P(\mathrm{click}) = P(\mathrm{examine}|\mathrm{position}) P(\mathrm{click}|\mathrm{examined},\mathrm{relevance})
-$$
+```
 
 Top positions get more exposure. Train raw click model naïvely and it reinforces historical ranking. Need: position feature, propensity correction, interleaving/randomization.
 
@@ -250,9 +250,9 @@ Top positions get more exposure. Train raw click model naïvely and it reinforce
 
 **Offer selection.** After product ranker chooses product, select best offer. Potential score:
 
-$$
+```math
 \mathrm{OfferUtility} = \mathrm{PriceUtility} + \mathrm{DeliveryUtility} + \mathrm{SellerQuality} + \mathrm{FulfillmentReliability}
-$$
+```
 
 If marketplace has a “featured offer” concept, this service determines it. Again, product relevance and offer quality are separate.
 
@@ -264,9 +264,9 @@ If marketplace has a “featured offer” concept, this service determines it. A
 
 **Sponsored ranking.** A simplified score:
 
-$$
+```math
 \mathrm{AdScore} = \mathrm{Bid} \times \mathrm{pCTR} \times \mathrm{Quality}
-$$
+```
 
 or objective-specific variant. But organic search ranker and ad auction are separate systems. Final page compositor decides placement. Do not simply mix ad bid into organic ranking score.
 
@@ -276,9 +276,9 @@ or objective-specific variant. But organic search ranker and ad auction are sepa
 
 **Diversity objective.** Could use:
 
-$$
+```math
 \mathrm{SlateScore} = \sum_iU_i - \lambda\sum_{i\neq j}\mathrm{Sim}(i,j)
-$$
+```
 
 Use greedy MMR-like construction. For exact item search, diversity less important. For exploratory query: “summer dresses” more valuable. Query intent can control diversity strength.
 
@@ -294,15 +294,15 @@ Use greedy MMR-like construction. For exact item search, diversity less importan
 
 **Feature fanout.** Suppose: 500K QPS and 500 candidates. Even one remote RPC/candidate gives 250M RPC/s. Impossible. Pack product and seller features. Use: candidate-service sidecars, bulk multi-get, caches, precomputed item-side transforms. This is the same systems principle as Meta ranking.
 
-**Item-side precomputation.** If heavy ranker computes $h_i=g(\mathrm{product},\mathrm{seller})$. Precompute slow part. Online compute $\mathrm{score}=f(q,u,h_i,\mathrm{dynamic}_i)$. Dynamic: price, inventory, delivery remain request-time. This reduces inference cost substantially.
+**Item-side precomputation.** If heavy ranker computes $h_i=g(\mathrm{product},\mathrm{seller})$. Precompute slow part. Online compute $`\mathrm{score}=f(q,u,h_i,\mathrm{dynamic}_i)`$. Dynamic: price, inventory, delivery remain request-time. This reduces inference cost substantially.
 
 **Latency budget.** Suppose total backend target: 150ms. Illustratively: query understanding: 15ms. lexical+dense retrieval: 35ms. eligibility/dynamic features: 25ms. pre-rank: 15ms. heavy rank: 35ms. offer/slate: 15ms. slack: 10ms. Run retrieval sources in parallel. The exact numbers matter less than having a stage budget.
 
 **Parallel lexical and dense retrieval.** Total retrieval latency closer to:
 
-$$
+```math
 \max(T_{\mathrm{lex}},T_{\mathrm{dense}},T_{\mathrm{behavioral}})
-$$
+```
 
 rather than sum. Use deadlines. If optional dense source misses deadline, lexical can still return. Search should degrade gracefully.
 
@@ -444,9 +444,9 @@ That is the Amazon product-search answer to internalize.
 
 Assume the interviewer asks: “Design the system that predicts when an order will arrive and decides what delivery date to promise the customer. It must account for inventory location, fulfillment-center selection, pick/pack queues, carrier networks, weather, traffic, peak demand, and uncertainty. The promise must be reliable enough to build customer trust while remaining competitive.” The first distinction to make is:
 
-$$
+```math
 \text{ETA prediction} \neq \text{delivery promise policy}
-$$
+```
 
 The predictive model asks: “What distribution of arrival times do I expect?” The promise system asks: “Given that uncertainty and the business/customer objective, what date should I commit to?” Those are different layers. A strong answer starts there.
 
@@ -507,9 +507,9 @@ There are really three systems here:
 
 A delivery is a sequence of stochastic stages. For order o:
 
-$$
+```math
 T_{\mathrm{total}} = T_{\mathrm{allocation}} + T_{\mathrm{pick}} + T_{\mathrm{pack}} + T_{\mathrm{handoff}} + T_{\mathrm{linehaul}} + T_{\mathrm{lastmile}}
-$$
+```
 
 Possibly add: customs, sortation, transfer. Each stage has uncertainty. A useful architecture models either: the stages individually or: the total jointly with stage features.
 
@@ -523,9 +523,9 @@ Possibly add: customs, sortation, transfer. Each stage has uncertainty. A useful
 
 **Available-to-promise is not physical inventory.** Physical inventory: $I_{\mathrm{physical}}$. But some units may be: reserved, damaged, allocated, inbound, not reachable by deadline. What matters is:
 
-$$
+```math
 \mathrm{ATP} = \text{inventory actually allocatable to this order}
-$$
+```
 
 The promise system must consume ATP-like state. A physical-stock count can be misleading.
 
@@ -533,9 +533,9 @@ The promise system must consume ATP-like state. A physical-stock count can be mi
 
 **Fulfillment-center choice.** For item i, candidate FC set: $F_i$. For FC f, route r: expected delivery utility:
 
-$$
+```math
 U(f,r) = C_{\mathrm{ship}} + \lambda E[T] + \mu \mathrm{Risk}(T) + \nu \mathrm{CapacityCost}
-$$
+```
 
 Then choose feasible plan. Exact objective depends business policy. The key is that ETA prediction is embedded inside a constrained planner.
 
@@ -549,9 +549,9 @@ Then choose feasible plan. Exact objective depends business policy. The key is t
 
 **Carrier network.** Different carriers/routes have: different distributions. Features: origin, destination, service class, weekday, package size, historical lane performance, current disruptions. Could maintain lane-level model:
 
-$$
+```math
 P(T_{\mathrm{carrier}}\mid \mathrm{origin},\mathrm{destination},\mathrm{carrier},\dots)
-$$
+```
 
 This can feed total ETA.
 
@@ -565,25 +565,25 @@ This can feed total ETA.
 
 **Quantile regression.** Train: $\hat q_\tau(x)$ with pinball loss:
 
-$$
+```math
 L_\tau(y,\hat q) = \max( \tau(y-\hat q), (\tau-1)(y-\hat q) )
-$$
+```
 
 For $\tau=0.9$, learn 90th percentile ETA directly. Useful because promise policy often cares about tail.
 
-**Quantile crossing.** If independently train: $q_{50},q_{90},q_{95}$, may get: $q_{90}<q_{50}$. Invalid. Use monotonic parameterization or post-processing. This is a nice technical detail to mention.
+**Quantile crossing.** If independently train: $q_{50},q_{90},q_{95}$, may get: $q_{90}< q_{50}$. Invalid. Use monotonic parameterization or post-processing. This is a nice technical detail to mention.
 
 **Distributional prediction.** Alternative model predicts parameters: $\theta(x)$ of arrival-time distribution. Then derive quantiles. Could use mixture distributions because shipping times are multimodal: same day versus: next day depending cutoff. Again, validate calibration.
 
-**Calibration is more important than point RMSE.** Suppose predicted: $q_{95}=2\text{ days}$. Across similar predictions, approximately 95% should arrive by that time. If only 80% do: promise is overconfident. If 99.9% do: promise may be too conservative. So monitor coverage: $\mathrm{Coverage}_\tau = P(T\le \hat q_\tau)$. Target: $\mathrm{Coverage}_\tau\approx\tau$. 
+**Calibration is more important than point RMSE.** Suppose predicted: $q_{95}=2\text{ days}$. Across similar predictions, approximately 95% should arrive by that time. If only 80% do: promise is overconfident. If 99.9% do: promise may be too conservative. So monitor coverage: $`\mathrm{Coverage}_\tau = P(T\le \hat q_\tau)`$. Target: $`\mathrm{Coverage}_\tau\approx\tau`$. 
 
 **Calibration by slice.** Global 95% coverage can hide: urban 99%, rural 85%. Slice by: region, carrier, FC, service level, product class, weather regime, day of week. Promise reliability should be segment-aware.
 
 **Customer promise policy.** Given distribution, promise date isn't automatically $q_{95}$. Policy may consider: customer expectation, service tier, competitiveness, cost of late promise, cost of overly conservative promise. Conceptually choose:
 
-$$
+```math
 d^* = \arg\min_d [ C_{\mathrm{late}}P(T>d) + C_{\mathrm{conservative}}(d) ]
-$$
+```
 
 This makes distinction between prediction and decision explicit.
 
@@ -595,27 +595,27 @@ This makes distinction between prediction and decision explicit.
 
 **Search ranking integration.** Search uses delivery feature. Potential utility:
 
-$$
+```math
 \mathrm{Score} = \mathrm{Relevance} + \lambda \mathrm{Conversion} + \mu \mathrm{DeliveryUtility}
-$$
+```
 
 A product arriving tomorrow may outrank slightly cheaper product arriving next week. But ranking should use the customer-specific promise estimate. This ties fulfillment to discovery.
 
 **Dangerous feedback loop.** If faster-delivery products get ranked higher: they receive more demand. More demand loads their FC. Queue grows. Their future delivery slows. Thus:
 
-$$
+```math
 \mathrm{FastPromise} \rightarrow \mathrm{MoreDemand} \rightarrow \mathrm{MoreCongestion} \rightarrow \mathrm{SlowerETA}
-$$
+```
 
 This is a closed-loop control problem. A static ETA model will be systematically wrong under ranking-policy changes.
 
-**Capacity-aware promise.** Fulfillment planner should consume: current and forecasted demand. Not only historical averages. Potential: $\mathrm{QueueForecast}_{f}(t+h)$ for each FC. Promise model should anticipate incoming load. Otherwise it always reacts late.
+**Capacity-aware promise.** Fulfillment planner should consume: current and forecasted demand. Not only historical averages. Potential: $`\mathrm{QueueForecast}_{f}(t+h)`$ for each FC. Promise model should anticipate incoming load. Otherwise it always reacts late.
 
 **Demand forecasting.** For each FC/product/region: forecast: orders, units, labor demand. This can be separate model. Fulfillment planner combines: current backlog plus: forecasted arrivals. Prediction architecture becomes:
 
-$$
+```math
 \mathrm{DemandForecast} \rightarrow \mathrm{CapacityState} \rightarrow \mathrm{ETA}
-$$
+```
 
 This is more robust than using only instantaneous queue.
 
@@ -631,9 +631,9 @@ This is more robust than using only instantaneous queue.
 
 **Multi-item order optimization.** Suppose A and B in FC1, C in FC2. Options: two shipments quickly or: transfer C to FC1 and ship together later. Objective:
 
-$$
+```math
 \mathrm{Cost} = \mathrm{shipping} + \mathrm{handling} + \mathrm{customer} \mathrm{delay} + \mathrm{split} \mathrm{penalty}
-$$
+```
 
 This is operations-research territory. The ML ETA model evaluates route consequences; optimizer chooses plan.
 
@@ -659,9 +659,9 @@ This is operations-research territory. The ML ETA model evaluates route conseque
 
 **Promise reliability metric.**
 
-$$
+```math
 \mathrm{OnTimeRate} = P(\mathrm{ActualDelivery}\le \mathrm{PromisedDate})
-$$
+```
 
 But also measure: how conservative promise was. For example $\mathrm{Slack} = \mathrm{PromisedTime}-\mathrm{ActualTime}$. Large positive slack means you could potentially promise more aggressively. Need both reliability and sharpness.
 
@@ -669,9 +669,9 @@ But also measure: how conservative promise was. For example $\mathrm{Slack} = \m
 
 **Search-time cache key.** Delivery estimate depends on: product/offer, destination region, service level, time bucket. Could cache:
 
-$$
+```math
 (\mathrm{product},\mathrm{region},\mathrm{timeBucket}) \rightarrow \mathrm{ETAFeatures}
-$$
+```
 
 Not exact per-user address for broad search. Top-K gets precise refinement. This gives scalable ranking feature.
 
@@ -699,9 +699,9 @@ Not exact per-user address for broad search. Top-K gets precise refinement. This
 
 **Calibration under distribution shift.** Holiday peak: historical calibration may fail. Need: online residual monitoring, fast recalibration. Could maintain per-slice correction:
 
-$$
+```math
 \hat q_\tau' = \hat q_\tau + \Delta_{\mathrm{slice}}
-$$
+```
 
 This is lower risk than retraining full ETA model every hour.
 
@@ -709,11 +709,11 @@ This is lower risk than retraining full ETA model every hour.
 
 **Quantile coverage monitor.** For q90 predictions:
 
-$$
+```math
 \mathrm{Coverage}_{90} = \frac{\text{no. }(T\le q_{90})}{N}
-$$
+```
 
-If $\mathrm{Coverage}_{90}=75\%$, serious undercoverage. If: 99%, possibly too conservative. Monitor continuously.
+If $`\mathrm{Coverage}_{90}=75\%`$, serious undercoverage. If: 99%, possibly too conservative. Monitor continuously.
 
 **Calibration lag.** Completed deliveries give delayed feedback. By the time you detect carrier issue, many promises already made. Supplement with leading operational signals: carrier scan delays, queue growth, weather. Use these for proactive adjustment.
 
@@ -729,9 +729,9 @@ If $\mathrm{Coverage}_{90}=75\%$, serious undercoverage. If: 99%, possibly too c
 
 **Capacity shadow price.** Represent scarce fulfillment capacity with cost: $\nu_f(t)$. Planner objective:
 
-$$
+```math
 \mathrm{ExpectedCost} + \nu_f(t)\cdot \mathrm{ResourceDemand}
-$$
+```
 
 As FC saturates: $\nu_f\uparrow$. This discourages sending marginal orders there. Elegant way to integrate queue pressure.
 
@@ -739,9 +739,9 @@ As FC saturates: $\nu_f\uparrow$. This discourages sending marginal orders there
 
 **Search versus checkout inconsistency metric.** Measure:
 
-$$
+```math
 P( \mathrm{Promise}_{\mathrm{checkout}} > \mathrm{Promise}_{\mathrm{search}} )
-$$
+```
 
 Large rate means search estimates are too stale/aggressive. This directly impacts customer trust. Track by query/region/product.
 
@@ -765,15 +765,15 @@ Large rate means search estimates are too stale/aggressive. This directly impact
 
 **Consolidation tradeoff.** Fewer packages: lower cost, simpler UX. But may delay order. Optimization can include:
 
-$$
+```math
 C= \mathrm{shippingCost} + \lambda \mathrm{numberOfPackages} + \mu \mathrm{customerDelay}
-$$
+```
 
 This is planner-level decision.
 
 **Training-serving consistency.** Historical feature: FC backlog at order time. Need reconstruct actual point-in-time queue, not today's queue. This can be hard. Store snapshots/event-sourced state. Otherwise offline ETA model leaks future operations.
 
-**Queue feature reconstruction.** Could event-source every queue transition. For historical order at t, reconstruct: $\mathrm{Queue}_f(t)$. Or periodically snapshot plus deltas. Same temporal-feature principles as recommendation.
+**Queue feature reconstruction.** Could event-source every queue transition. For historical order at t, reconstruct: $`\mathrm{Queue}_f(t)`$. Or periodically snapshot plus deltas. Same temporal-feature principles as recommendation.
 
 **Forecast feature leakage.** If training uses finalized weather observation for order-time forecast: leakage. Need use: weather forecast version available at order time. Store forecast vintages. This is a sophisticated but important point.
 
@@ -785,9 +785,9 @@ This is planner-level decision.
 
 **Business metric.** Could measure: conversion uplift at matched: late-delivery rate. Or: late rate reduction at matched promise speed. This produces a Pareto frontier:
 
-$$
+```math
 \mathrm{PromiseAggressiveness} \leftrightarrow \mathrm{Reliability}
-$$
+```
 
 A system improvement shifts the frontier.
 
@@ -851,7 +851,7 @@ A system improvement shifts the frontier.
 
 **Model release sequence.** Offline backtest. Tail calibration. Peak-season slices. Historical simulation. Shadow. Canary by region/FC. Progressive ramp. Monitor: conversion, on-time rate, slack, queue/capacity, search-checkout consistency. This is the right release path.
 
-**Strong 5-minute Amazon-style answer.** A strong answer would sound like: “I would separate ETA estimation from the customer promise policy. The prediction layer produces a calibrated distribution or quantiles for total arrival time based on inventory source, fulfillment-center queue, cutoff time, carrier lane, destination, weather and service level. The promise policy then selects a date that meets a reliability constraint such as $P(T\le d)\ge95\%$, trading competitiveness against late-delivery cost.” Then: “The system is multi-stage. Search cannot run full fulfillment optimization for hundreds of candidates, so it uses cached regional delivery features and a coarse ETA for broad ranking, refines only the top products, and performs authoritative inventory, route and capacity revalidation at checkout. Physical inventory is not enough—I would use available-to-promise state that accounts for reservations and actual serviceability.” Then: “Fulfillment-center selection is a constrained planning problem, not something I would delegate entirely to a neural network. ML estimates stage-time distributions and demand/queue forecasts; a planner chooses feasible routes under inventory, capacity, shipping cost and service-level constraints. As an order progresses, ETA is re-estimated, but the original checkout promise remains fixed for reliability measurement.” Then: “Calibration and tail behavior matter more than mean error. I would monitor quantile coverage, promise slack, late rate, search-to-checkout promise changes and slice them by FC, carrier, region and weather. Known disruptions can trigger audited temporary policy overrides rather than waiting for delayed labels to retrain the model.” Finally: “The hardest systems issue is feedback: faster promises improve ranking and demand, which can overload the same FC and invalidate those promises. I therefore feed queue forecasts and capacity prices into planning, damp policy reactions, simulate expected load before rollout, and use FC/region switchbacks or cluster experiments when shared fulfillment capacity makes user-level A/B testing invalid.”
+**Strong 5-minute Amazon-style answer.** A strong answer would sound like: “I would separate ETA estimation from the customer promise policy. The prediction layer produces a calibrated distribution or quantiles for total arrival time based on inventory source, fulfillment-center queue, cutoff time, carrier lane, destination, weather and service level. The promise policy then selects a date that meets a reliability constraint such as $`P(T\le d)\ge95\%`$, trading competitiveness against late-delivery cost.” Then: “The system is multi-stage. Search cannot run full fulfillment optimization for hundreds of candidates, so it uses cached regional delivery features and a coarse ETA for broad ranking, refines only the top products, and performs authoritative inventory, route and capacity revalidation at checkout. Physical inventory is not enough—I would use available-to-promise state that accounts for reservations and actual serviceability.” Then: “Fulfillment-center selection is a constrained planning problem, not something I would delegate entirely to a neural network. ML estimates stage-time distributions and demand/queue forecasts; a planner chooses feasible routes under inventory, capacity, shipping cost and service-level constraints. As an order progresses, ETA is re-estimated, but the original checkout promise remains fixed for reliability measurement.” Then: “Calibration and tail behavior matter more than mean error. I would monitor quantile coverage, promise slack, late rate, search-to-checkout promise changes and slice them by FC, carrier, region and weather. Known disruptions can trigger audited temporary policy overrides rather than waiting for delayed labels to retrain the model.” Finally: “The hardest systems issue is feedback: faster promises improve ranking and demand, which can overload the same FC and invalidate those promises. I therefore feed queue forecasts and capacity prices into planning, damp policy reactions, simulate expected load before rollout, and use FC/region switchbacks or cluster experiments when shared fulfillment capacity makes user-level A/B testing invalid.”
 
 That is the answer to internalize. 
 
@@ -867,7 +867,7 @@ That is the answer to internalize.
 
 A site promises that an order will arrive by the date it shows. Operations wants at least 90% of orders to meet that date. Suppose the date comes from a forecast of the 90th percentile of delivery time. The forecast aims to put at least 90% of realized deliveries on or before the date. Check that coverage on the population where the promise will be used.
 
-Review 1,000 completed orders. A warehouse route handled 900 and delivered 846 on time. A partner route handled 100 and delivered 64 on time. The combined result is $(846+64)/1000=91\%$, which clears the fleet target. The warehouse route achieves $846/900=94\%$. The partner route achieves $64/100=64\%$. If the promise is meant to hold on each route, the partner route fails by 26 percentage points even though it represents only one tenth of the orders.
+Review 1,000 completed orders. A warehouse route handled 900 and delivered 846 on time. A partner route handled 100 and delivered 64 on time. The combined result is $`(846+64)/1000=91\%`$, which clears the fleet target. The warehouse route achieves $`846/900=94\%`$. The partner route achieves $`64/100=64\%`$. If the promise is meant to hold on each route, the partner route fails by 26 percentage points even though it represents only one tenth of the orders.
 
 Check whether the forecast saw the same carrier, inventory and dispatch information available at checkout. Compare observed arrival times with the promised dates at a fixed order age, including still-open, cancelled and lost orders under a declared rule. More conservative dates may reduce late deliveries and also reduce purchases. Measure both before changing the promise policy.
 
@@ -887,9 +887,9 @@ assert Fraction("0.90") - Fraction(64, 100) == Fraction("0.26")
 
 Assume the interviewer asks: “Design a recommendation system for an e-commerce platform. It should support home-page personalization, ‘Customers also bought,’ ‘Frequently bought together,’ product-detail recommendations, and cart-aware recommendations. It must incorporate price, inventory, delivery, returns, and purchase intent, and work for both new customers and new products.” The key distinction from a social-feed recommender is:
 
-$$
+```math
 \text{engagement} \neq \text{commerce utility}
-$$
+```
 
 A recommendation can get clicked and still be bad if it is: unlikely to be purchased, redundant with an item already owned, out of stock, too expensive, slow to arrive, frequently returned, or simply a substitute when the customer needs a complement. The architecture should therefore optimize:
 
@@ -901,9 +901,9 @@ rather than raw CTR.
 
 **Intent differs dramatically by surface.** For a home-page request: P(intent) is broad and uncertain. For product page: current item gives strong context. For cart: the cart itself is a structured statement of intent. Thus representation can be:
 
-$$
+```math
 z= f( \mathrm{userHistory}, \mathrm{session}, \mathrm{surface}, \mathrm{anchorItem}, \mathrm{cart}, \mathrm{context} )
-$$
+```
 
 The same user should receive different recommendations depending on the surface.
 
@@ -954,9 +954,9 @@ Multiple candidate sources are important because “similar,” “complementary
 
 **Item-to-item collaborative filtering.** Classic e-commerce idea: customers who interacted with item i also interacted with item j. Define co-occurrence: $C_{\mathrm{ij}}$. Could normalize by popularity:
 
-$$
+```math
 \mathrm{sim}(i,j) = \frac{C_{\mathrm{ij}}} {\sqrt{C_iC_j}}
-$$
+```
 
 This prevents globally popular products from being recommended with everything.
 
@@ -972,9 +972,9 @@ This prevents globally popular products from being recommended with everything.
 
 **Cart representation.** Potential:
 
-$$
+```math
 z_C = \mathrm{Attention}( e_{i_1},\ldots,e_{i_k} )
-$$
+```
 
 Then retrieve complementary candidate: $j = \mathrm{ANN}(z_C)$. Or score candidate against each cart item and aggregate. Need avoid recommending: already-carted products, obvious redundant substitutes.
 
@@ -986,9 +986,9 @@ Then retrieve complementary candidate: $j = \mathrm{ANN}(z_C)$. Or score candida
 
 **User representation.** Long-term preferences: brands, categories, price bands. Current session: recent views, searches, cart. Represent:
 
-$$
+```math
 z_u = \mathrm{Combine}( z_{\mathrm{long}}, z_{\mathrm{session}}, z_{\mathrm{cart}} )
-$$
+```
 
 As in Meta, fast and slow state should be separate. But e-commerce session intent can dominate strongly.
 
@@ -998,9 +998,9 @@ As in Meta, fast and slow state should be separate. But e-commerce session inten
 
 **Event types matter.** Viewing and purchasing are not equivalent. Event embedding can include: item embedding plus: event-type embedding. For example:
 
-$$
+```math
 h_t=e(\mathrm{item}_t)+e(\mathrm{action}_t)+e(\mathrm{time}_t)
-$$
+```
 
 This lets model interpret purchase as stronger than click.
 
@@ -1023,9 +1023,9 @@ Retrieve: $q_u^\top v_i$. ANN provides scalable personalized candidate generatio
 
 **Price awareness.** User has price sensitivity. Candidate utility should consider: absolute price, price relative to category, price relative to current item/cart. For complement, recommendation costing 4× the anchor may be poor. Model interactions:
 
-$$
+```math
 \mathrm{PriceRatio} = \frac{\mathrm{price}_j}{\mathrm{price}_i}
-$$
+```
 
 Useful for accessories.
 
@@ -1038,9 +1038,9 @@ possibly: $p_{\mathrm{reorder}}$. Final score should reflect downstream utility.
 
 **Returns are especially important.** A recommendation system can become excellent at persuading users to buy products they later regret. That is not good. Use:
 
-$$
+```math
 \mathrm{ExpectedSatisfiedPurchase} = p_{\mathrm{purchase}}(1-p_{\mathrm{return}})
-$$
+```
 
 Or richer customer-value target. Return labels are delayed, so this head uses mature historical data.
 
@@ -1052,9 +1052,9 @@ Or richer customer-value target. Return labels are delayed, so this head uses ma
 
 **Compatibility constraints.** For accessories: phone case must match phone model. Printer cartridge must match printer. These can be hard structured constraints. Do not rely only on embeddings. If compatibility known:
 
-$$
+```math
 \mathrm{Compatible}(i,j)=0 \Rightarrow j\notin \mathrm{complementCandidates}
-$$
+```
 
 This prevents obvious bad recommendations.
 
@@ -1076,9 +1076,9 @@ This prevents obvious bad recommendations.
 
 **Incrementality.** Ideal question:
 
-$$
+```math
 P(\mathrm{purchase}~\mathrm{candidate}|\mathrm{shown}) - P(\mathrm{purchase}~\mathrm{candidate}|\mathrm{not}~\mathrm{shown})
-$$
+```
 
 But recommendation can also affect purchase of anchor item. Example: showing compatible accessory may increase confidence and boost laptop purchase. Need page-level/customer-level outcomes, not only candidate click.
 
@@ -1130,9 +1130,9 @@ But recommendation can also affect purchase of anchor item. Example: showing com
 
 **Same-order does not always mean complement.** Large grocery order contains many unrelated items. Weight by: order size, category relationship, repeat pattern. A pair appearing in small focused orders is more informative. Potential weight:
 
-$$
+```math
 w_{\mathrm{ij}} = \sum_{\mathrm{orders}~o\ni i,j} \frac{1}{|o|-1}
-$$
+```
 
 This reduces huge-order domination.
 
@@ -1178,7 +1178,7 @@ This reduces huge-order domination.
 
 **Online metrics.** CTR. cart-add. purchase. incremental GMV. return-adjusted GMV. repeat purchase. customer satisfaction. latency. Potential guardrails: cancellation, returns, seller concentration. Do not optimize one metric in isolation.
 
-**Incremental GMV.** Observed recommended purchase may have happened anyway. A/B module off/on estimates incrementality. This is more meaningful than attributed revenue. At scale: $\mathrm{IncrementalGMV} = \mathrm{GMV}_T-\mathrm{GMV}_C$ adjusted for experiment design.
+**Incremental GMV.** Observed recommended purchase may have happened anyway. A/B module off/on estimates incrementality. This is more meaningful than attributed revenue. At scale: $`\mathrm{IncrementalGMV} = \mathrm{GMV}_T-\mathrm{GMV}_C`$ adjusted for experiment design.
 
 **Cannibalization metric.** If recommendation increases candidate product sales by USD 10M but reduces anchor sales by USD 9M: net incremental GMV only USD 1M. Use total page/session customer value. Module-level attribution alone can overstate benefit.
 
@@ -1262,23 +1262,23 @@ This reduces huge-order domination.
 
 Assume the interviewer asks: “Design the sponsored-product advertising system for an e-commerce marketplace. Sellers and brands bid to show products in search and recommendation surfaces. The system must maximize useful customer outcomes and advertiser value while respecting relevance, inventory, seller quality, budgets, conversion objectives, and marketplace constraints.” The main difference from a generic ads system is that the advertised object is itself a marketplace product. Therefore advertising is tightly coupled to:
 
-$$
+```math
 \text{Catalog} \leftrightarrow \text{Search} \leftrightarrow \text{Inventory} \leftrightarrow \text{Offers} \leftrightarrow \text{Fulfillment} \leftrightarrow \text{Seller economics}
-$$
+```
 
 A winning ad that drives demand into an item that goes out of stock five minutes later is not merely an advertising issue. It changes search quality, fulfillment load, budget delivery, seller outcomes, and the future auction. The core distinction is:
 
-$$
+```math
 \text{Outcome prediction} \neq \text{auction allocation} \neq \text{pricing} \neq \text{budget pacing}
-$$
+```
 
 These should be modeled as separate subsystems.
 
 **Start with the advertising entities.** I would distinguish the commercial hierarchy early. A seller or advertiser can create a campaign with a budget and objective. A campaign contains one or more ad groups or targeting configurations, which reference advertised products or offers. Conceptually:
 
-$$
+```math
 \mathrm{Advertiser} \rightarrow \mathrm{Campaign} \rightarrow \mathrm{Targeting}/\mathrm{Bid} \rightarrow \mathrm{Product} \rightarrow \mathrm{Offer}
-$$
+```
 
 The canonical product may be relevant to the query while the currently available offer is poor or unavailable. That means ad eligibility cannot stop at “this product matches the query.” It also needs to ask:
 
@@ -1286,9 +1286,9 @@ The canonical product may be relevant to the query while the currently available
 
 **Define the optimization objective.** A weak answer is $\max \mathrm{CTR}$. A slightly better answer is $\max \mathrm{Revenue}$. Neither is sufficient. A commerce-ads system serves at least three constituencies: customer, advertiser/seller, platform. Conceptually:
 
-$$
+```math
 W = U_{\mathrm{customer}} + \lambda_a U_{\mathrm{advertiser}} + \lambda_p \mathrm{Revenue}
-$$
+```
 
 subject to hard relevance, policy, inventory, and marketplace constraints. Customer utility includes: relevance, price, delivery, quality, purchase satisfaction. Advertiser utility includes: incremental sales, ROAS, budget delivery. The platform cares about: revenue, marketplace health, long-term customer trust.
 
@@ -1342,9 +1342,9 @@ The important point is that sponsored retrieval is not the auction, and the auct
 
 **Eligibility before economics.** An advertiser should not be able to purchase their way past core constraints. Before auctioning, require that the candidate satisfies current product and marketplace rules. Examples include query relevance, campaign targeting, regional availability, seller/account health, policy compliance, inventory availability, appropriate offer condition, and potentially delivery or quality floors. Formally:
 
-$$
+```math
 a\notin \mathrm{Eligible}(x) \Rightarrow P(\mathrm{win})=0
-$$
+```
 
 No bid should override: $\mathrm{Eligible}=0$. This is a sound principle for any marketplace, because marketplace integrity matters more than auction value.
 
@@ -1352,28 +1352,28 @@ No bid should override: $\mathrm{Eligible}=0$. This is a sound principle for any
 
 **Hybrid sponsored-product retrieval.** Just as in organic search, I would use multiple retrieval mechanisms. Lexical/inverted retrieval handles exact brand, category, model, and keyword targeting. Dense retrieval captures semantic intent. Behavioral retrieval can leverage historical query-product conversion. Campaign-targeting indexes enforce advertiser constraints. The resulting set is something like:
 
-$$
+```math
 C = C_{\mathrm{keyword}} \cup C_{\mathrm{semantic}} \cup C_{\mathrm{behavioral}}
-$$
+```
 
 Eligibility then removes campaigns that are inactive, exhausted, unavailable, or otherwise unsuitable.
 
 **Why not score every campaign?** Suppose there are 10M active advertised products/campaign entities and 500K ad opportunities/s. Full scoring would require $5\times10^{12}$ pair evaluations/s. Impossible. The system therefore mirrors search/recommendation: retrieval, pre-ranking, heavy scoring, auction. For example:
 
-$$
+```math
 5000 \rightarrow 500 \rightarrow 50 \rightarrow \mathrm{auction}
-$$
+```
 
 The exact numbers are illustrative.
 
-**Outcome prediction.** For candidate product i, useful predictions include: $\mathrm{pCTR}_i=P(\mathrm{click}|\mathrm{impression})$, $\mathrm{pCVR}_i=P(\mathrm{purchase}|\mathrm{click})$,
-and possibly directly: $\mathrm{pPUR}_i=P(\mathrm{purchase}|\mathrm{impression})$. We may also predict: expected order value, return probability, cancellation probability, customer-quality signals. The ads system should not treat all clicks as equal. A product that attracts clicks but rarely converts may waste both customer attention and advertiser budget.
+**Outcome prediction.** For candidate product i, useful predictions include: $`\mathrm{pCTR}_i=P(\mathrm{click}|\mathrm{impression})`$, $`\mathrm{pCVR}_i=P(\mathrm{purchase}|\mathrm{click})`$,
+and possibly directly: $`\mathrm{pPUR}_i=P(\mathrm{purchase}|\mathrm{impression})`$. We may also predict: expected order value, return probability, cancellation probability, customer-quality signals. The ads system should not treat all clicks as equal. A product that attracts clicks but rarely converts may waste both customer attention and advertiser budget.
 
 **Be precise about conversion probabilities.** If $\mathrm{pCVR}=P(\mathrm{purchase}|\mathrm{click})$ then:
 
-$$
+```math
 P(\mathrm{purchase}|\mathrm{impression}) = \mathrm{pCTR}\cdot \mathrm{pCVR}
-$$
+```
 
 But if the model already predicts $P(\mathrm{purchase}|\mathrm{impression})$, do not multiply by pCTR again. This simple distinction often appears in ML interviews because candidates casually mix conditional and marginal probabilities.
 
@@ -1383,45 +1383,45 @@ But if the model already predicts $P(\mathrm{purchase}|\mathrm{impression})$, do
 
 **Conversion value.** If campaign objective is purchase value rather than click:
 
-$$
+```math
 \mathrm{ExpectedValue}_i = P(\mathrm{purchase}|\mathrm{imp},i) \times E[\mathrm{orderValue}|\mathrm{purchase},i]
-$$
+```
 
 If advertiser bids for a conversion:
 
-$$
+```math
 \mathrm{AdvertiserOpportunityValue} \approx \mathrm{Bid}_{\mathrm{conv}} \times P(\mathrm{conv}|\mathrm{imp})
-$$
+```
 
-For CPC: $\approx \mathrm{Bid}_{\mathrm{click}} \times \mathrm{pCTR}$. A serving layer converts heterogeneous campaign objectives into a comparable opportunity-value scale.
+For CPC: $`\approx \mathrm{Bid}_{\mathrm{click}} \times \mathrm{pCTR}`$. A serving layer converts heterogeneous campaign objectives into a comparable opportunity-value scale.
 
 **Illustrative auction score.** An interview-level abstraction might be:
 
-$$
+```math
 \mathrm{Score}_i = \alpha_i(t) \cdot \mathrm{Bid}_i \cdot \hat P(\mathrm{Action}_i|x) \cdot \mathrm{Quality}_i + \lambda U_{\mathrm{customer},i}
-$$
+```
 
 Here:
 
 $\alpha_i(t)$ is pacing or delivery adjustment,
 
-$\mathrm{Quality}_i$ can represent product/ad quality, and $U_{\mathrm{customer}}$ captures non-revenue customer value. This is intentionally generic. Do not claim an exact proprietary Amazon formula. The important structural idea is:
+$`\mathrm{Quality}_i`$ can represent product/ad quality, and $U_{\mathrm{customer}}$ captures non-revenue customer value. This is intentionally generic. Do not claim an exact proprietary Amazon formula. The important structural idea is:
 
-$$
+```math
 \text{economic bid} \times \text{predicted outcome} \times \text{quality/pacing adjustments}
-$$
+```
 
 **Ranking and pricing are separate.** Auction ranking answers: Which candidate wins this opportunity? Pricing answers: What does the winner pay? Those are separate mechanisms. Even if allocation uses a score like $b_iq_i$, payment does not have to equal $b_i$. A second-price-like intuition might charge according to the minimum bid necessary to beat the next candidate, adjusted for quality. Whatever the mechanism, pricing should be deterministic, auditable, and separate from the ML predictor. The ML system should not invent monetary charges.
 
-**Budget pacing.** Each campaign has $B_{\mathrm{daily}}$ or other budget horizon. If a high-performing campaign could win huge traffic in the morning, we should not necessarily spend the entire budget immediately. Define desired cumulative spend: $S^*(t)$. Actual spend: S(t). The controller observes: $e(t)=S^*(t)-S(t)$. It adjusts participation or effective economic weight. That is a feedback-control problem.
+**Budget pacing.** Each campaign has $B_{\mathrm{daily}}$ or other budget horizon. If a high-performing campaign could win huge traffic in the morning, we should not necessarily spend the entire budget immediately. Define desired cumulative spend: $`S^*(t)`$. Actual spend: S(t). The controller observes: $`e(t)=S^*(t)-S(t)`$. It adjusts participation or effective economic weight. That is a feedback-control problem.
 
 **Why simple uniform pacing can be suboptimal.** Traffic quality changes during the day. Suppose morning traffic converts poorly and evening traffic converts well. A perfectly uniform spend schedule may waste budget. The ideal objective is closer to:
 
-$$
+```math
 \max \sum_t \mathrm{ExpectedAdvertiserValue}_t
-$$
+```
 
-subject to $\sum_t \mathrm{Spend}_t\le B$. So the controller should balance: budget completion, opportunity quality, future traffic forecast. Pacing is temporal allocation, not merely a throttle.
+subject to $`\sum_t \mathrm{Spend}_t\le B`$. So the controller should balance: budget completion, opportunity quality, future traffic forecast. Pacing is temporal allocation, not merely a throttle.
 
 **Distributed budget control.** At hundreds of thousands or millions of auctions per second, one strongly consistent global budget counter per campaign becomes a bottleneck. Especially for a huge advertiser, that counter becomes a hot key. A scalable architecture allocates local budget reservations or tokens to serving shards. Suppose campaign remaining budget is $\mathrm{USD} 10000$. Regional/shard workers receive bounded spend reservations. They deduct locally and periodically refill. This turns every-auction centralized mutation into occasional coordination.
 
@@ -1439,17 +1439,17 @@ Billing events use durable unique IDs and reconciliation. If retries occur, the 
 
 **Advertising can itself exhaust inventory.** This creates a feedback loop:
 
-$$
+```math
 \mathrm{AdExposure} \rightarrow \mathrm{Demand} \rightarrow \mathrm{InventoryDepletion} \rightarrow \mathrm{LowerEligibility} \rightarrow \mathrm{CampaignUnderdelivery}
-$$
+```
 
 If the advertising system ignores this, it may over-deliver early and then abruptly stop. A better system can consider projected stockout risk.
 
 **Inventory-aware pacing.** Suppose: remaining inventory: $I=100$. Expected conversion rate: $p=0.1$. A campaign capable of generating 10,000 clicks would massively exceed sellable supply. You may want to reduce advertising intensity before stockout. Conceptually introduce an inventory scarcity factor: $\gamma(I,\hat D)$. Then:
 
-$$
+```math
 \mathrm{EffectiveParticipation} = \mathrm{Pacing} \times \gamma
-$$
+```
 
 This prevents spending advertiser budget promoting demand that cannot be fulfilled.
 
@@ -1471,9 +1471,9 @@ This prevents spending advertiser budget promoting demand that cannot be fulfill
 
 **Bayesian smoothing intuition.** If an ad has: 1 click from 1 impression, naïve CTR is: 100%. Use prior:
 
-$$
+```math
 \hat p = \frac{\mathrm{clicks}+\alpha} {\mathrm{impressions}+\alpha+\beta}
-$$
+```
 
 The same principle applies to: conversion, seller quality, campaign performance. Sparse campaigns require uncertainty-aware estimates.
 
@@ -1487,9 +1487,9 @@ The purchase occurring after an ad does not prove the ad caused it.
 
 **Incrementality.** The economically important quantity is closer to:
 
-$$
+```math
 P(\mathrm{purchase}|\mathrm{show}~\mathrm{ad}) - P(\mathrm{purchase}|\mathrm{do}~\mathrm{not}~\mathrm{show}~\mathrm{ad})
-$$
+```
 
 This is incremental lift. It may be much smaller than attributed conversion. For a branded query, the user might have purchased organically anyway. Ads can cannibalize organic conversions. This matters enormously in sponsored search.
 
@@ -1501,9 +1501,9 @@ This is incremental lift. It may be much smaller than attributed conversion. For
 
 **Returns and cancellations.** A conversion is not necessarily successful advertiser/customer value. If the advertised product gets high conversion but enormous returns: advertiser may see sales while customer utility is poor. A mature platform can evaluate: return-adjusted conversion, net order value, seller-caused cancellation. For some objectives:
 
-$$
+```math
 \mathrm{NetValue} = \mathrm{OrderValue} - \mathrm{ExpectedReturnCost} - \mathrm{ExpectedCancellationCost}
-$$
+```
 
 **Training data.** Every ad opportunity should preserve enough to reconstruct the decision: query/context, eligible candidates or sampled candidate details, retrieval sources, predicted CTR/CVR, bid, pacing multiplier, inventory/offer state, auction winner, price/payment, slot, organic context, release versions. Later join: click, purchase, return, billing. Auction ID becomes a key lineage identifier.
 
@@ -1511,17 +1511,17 @@ $$
 
 **Position bias.** A sponsored result at top of search gets more attention. Observed click:
 
-$$
+```math
 P(\mathrm{click}) = P(\mathrm{examine}|\mathrm{position}) P(\mathrm{click}|\mathrm{examined},\mathrm{relevance})
-$$
+```
 
 If model trains directly on raw clicks, it learns previous auction placement. Use position features, controlled randomization, or propensity corrections.
 
 **Policy feedback.** Current auction decides which campaigns receive impressions. Those campaigns generate more training data. So:
 
-$$
+```math
 \mathrm{Auction}_t \rightarrow \mathrm{Exposure}_t \rightarrow \mathrm{Labels}_t \rightarrow \mathrm{Model}_{t+1}
-$$
+```
 
 Incumbent campaigns can become entrenched. Exploration and exposure-aware learning reduce this.
 
@@ -1531,9 +1531,9 @@ Incumbent campaigns can become entrenched. Exploration and exposure-aware learni
 
 **Budget and inventory are coupled constraints.** A campaign may have: large remaining ad budget but: low remaining stock. Or: high stock but: almost exhausted budget. The serving policy must consider both. Conceptually:
 
-$$
+```math
 \mathrm{AdOpportunityFeasible} = \mathrm{BudgetFeasible} \land \mathrm{InventoryFeasible} \land \mathrm{PolicyFeasible}
-$$
+```
 
 The scarce resource can change over time.
 
@@ -1541,9 +1541,9 @@ The scarce resource can change over time.
 
 **Advertising demand should feed inventory forecasting.** Ads system is not exogenous. If campaign launches: expected demand increases. Inventory forecast should know planned ad intensity. Conversely, inventory scarcity should feed campaign pacing. This creates a two-way interface: $\mathrm{Ads}\rightarrow \mathrm{DemandForecast}$ and:
 
-$$
+```math
 \mathrm{Inventory}\rightarrow \mathrm{AdsEligibility}/\mathrm{Pacing}
-$$
+```
 
 A senior answer recognizes this loop.
 
@@ -1565,23 +1565,23 @@ A senior answer recognizes this loop.
 
 **Advertiser ROI.** For campaign:
 
-$$
+```math
 \mathrm{ROAS} = \frac{\mathrm{AttributedRevenue}}{\mathrm{AdSpend}}
-$$
+```
 
 Useful but attribution-dependent. Also track: cost per purchase, incremental ROAS where experiments available, budget utilization, inventory-aware delivery. If advertiser ROI collapses, future budgets decline. Short-term platform revenue may not be sustainable.
 
 **Budget delivery.** A good system should neither: overspend nor: unnecessarily underdeliver. Metric:
 
-$$
+```math
 \mathrm{BudgetUtilization} = \frac{\mathrm{Spend}}{\mathrm{Budget}}
-$$
+```
 
 But 100% spend on low-value opportunities is not good. Need quality-adjusted delivery. Pacing must jointly optimize: spend completion and: advertiser value.
 
 **Marketplace concentration.** If one seller/brand suddenly captures huge sponsored share, possible causes include: legitimately superior bids/product, miscalibrated model, pacing bug, retrieval collapse. Monitor: winner concentration, eligible bidder count, price distributions, category-level competition. These are marketplace health metrics.
 
-**Cold-start advertiser fairness versus customer quality.** New advertisers need exposure to learn performance. But customers should not subsidize arbitrary poor ads. Use uncertainty-aware exploration only inside a quality/relevance envelope. For example $\mathrm{Score}_{\mathrm{explore}} = \mu+\beta\sigma$ for uncertain but otherwise eligible candidates. The exact bandit method is secondary to the constrained exploration principle.
+**Cold-start advertiser fairness versus customer quality.** New advertisers need exposure to learn performance. But customers should not subsidize arbitrary poor ads. Use uncertainty-aware exploration only inside a quality/relevance envelope. For example $`\mathrm{Score}_{\mathrm{explore}} = \mu+\beta\sigma`$ for uncertain but otherwise eligible candidates. The exact bandit method is secondary to the constrained exploration principle.
 
 **Ads model architecture.** A shared model can consume: query, user/session, product, campaign, seller, context. Heads predict: click, purchase, order value, return. Sparse embeddings may include: campaign ID, product ID, query tokens/categories, seller IDs. As with Meta ads, embeddings can dominate model memory. Sparse/dense training architecture matters.
 
@@ -1609,9 +1609,9 @@ But 100% spend on low-value opportunities is not good. Need quality-adjusted del
 
 **Incremental ad lift experiments.** To measure true advertiser value, randomize ad eligibility for a controlled sample. Compare purchase behavior with/without exposure. Estimate:
 
-$$
+```math
 \mathrm{Lift} = P(\mathrm{purchase}|\mathrm{eligible}) - P(\mathrm{purchase}|\mathrm{holdout})
-$$
+```
 
 This can measure organic cannibalization. However marketplace interference and low base rates make such experiments expensive. Still, the causal distinction is worth mentioning.
 
@@ -1629,9 +1629,9 @@ This can measure organic cannibalization. However marketplace interference and l
 
 **Failure: campaign advertises product but checkout shows unavailable.** Inventory cache too stale or regional mismatch. Ad eligibility should be based on region-specific ATP. Still, checkout remains authoritative. Track:
 
-$$
+```math
 P(\mathrm{ad}~\mathrm{click}\rightarrow \mathrm{unavailable})
-$$
+```
 
 This is a strong customer-friction metric.
 
@@ -1685,9 +1685,9 @@ The model estimates something like $P(\mathrm{Fraud}|x)$. The policy decides whe
 
 **Define the entities.** Useful graph/entity universe:
 
-$$
+```math
 V= \lbrace \mathrm{buyer}, \mathrm{seller}, \mathrm{account}, \mathrm{device}, \mathrm{card}, \mathrm{bankAccount}, \mathrm{address}, \mathrm{phone}, \mathrm{email}, \mathrm{IP}, \mathrm{order}, \mathrm{product}, \mathrm{review} \rbrace
-$$
+```
 
 Relations include: buyer→device, account→card, order→address, seller→product, buyer→review, seller→bank account, account→IP. This is inherently a heterogeneous graph. Fraud often becomes visible through relationships rather than one transaction in isolation.
 
@@ -1743,23 +1743,23 @@ The low-latency decision path should be separate from slower forensic analysis.
 
 **Actions are richer than allow/decline.** A binary classifier produces crude interventions. A mature system may choose:
 
-$$
+```math
 A= \lbrace \mathrm{allow}, \mathrm{stepUpAuth}, \mathrm{hold}, \mathrm{delayPayout}, \mathrm{limitQuantity}, \mathrm{manualReview}, \mathrm{decline} \rbrace
-$$
+```
 
 Different risks justify different friction. This is crucial because false decline cost can be very high.
 
-**Expected-cost decision.** Suppose estimated fraud probability: p. Fraud loss if allowed: $L_f$. Legitimate-user cost if declined: $L_d$. Naive decision: decline if $\mathrm{pL}_f>(1-p)L_d$. Equivalent threshold: $p> \frac{L_d}{L_f+L_d}$. For a USD 5 order and USD 5000 order, optimal threshold may differ. The intervention policy should account for: transaction value, user friction, recoverability, investigation cost.
+**Expected-cost decision.** Suppose estimated fraud probability: p. Fraud loss if allowed: $L_f$. Legitimate-user cost if declined: $L_d$. Naive decision: decline if $`\mathrm{pL}_f>(1-p)L_d`$. Equivalent threshold: $p> \frac{L_d}{L_f+L_d}$. For a USD 5 order and USD 5000 order, optimal threshold may differ. The intervention policy should account for: transaction value, user friction, recoverability, investigation cost.
 
-**Cost-sensitive policy.** More generally: $a^* = \arg\min_a E[C(a,Y)|x]$. For each action: allow, challenge, hold, decline, estimate expected cost. This is a decision-theoretic system, not thresholded classification alone.
+**Cost-sensitive policy.** More generally: $`a^* = \arg\min_a E[C(a,Y)|x]`$. For each action: allow, challenge, hold, decline, estimate expected cost. This is a decision-theoretic system, not thresholded classification alone.
 
 **False positives can be extremely expensive.** Wrongly decline a legitimate purchase and you can lose: order revenue, customer trust, future lifetime value. Therefore: Accuracy is nearly useless. At low fraud prevalence, even 99.9% accuracy can still produce unacceptable false positives. Focus on: precision-recall, cost, calibration.
 
 **Useful metrics.** For rare fraud: PR-AUC is more useful than ROC-AUC. Also: fraud-dollar recall, false-decline rate, customer friction rate, chargeback dollars, manual-review yield, calibration. For transaction fraud:
 
-$$
+```math
 \mathrm{DollarRecall} = \frac{\text{fraud dollars caught}} {\text{total fraud dollars}}
-$$
+```
 
 One USD 50K fraud case can matter more than 100 USD 5 cases.
 
@@ -1781,9 +1781,9 @@ One USD 50K fraud case can matter more than 100 USD 5 cases.
 
 **Online graph summaries.** Maintain compact per-entity state such as FraudNeighborCount(u)
 
-$$
+```math
 \mathrm{RiskMass}(u) = \sum_{v\in N(u)} w_{\mathrm{uv}}r_v
-$$
+```
 
 This makes graph evidence available within milliseconds. Heavy graph computation happens asynchronously.
 
@@ -1795,9 +1795,9 @@ This makes graph evidence available within milliseconds. Heavy graph computation
 
 **Account takeover.** ATO differs from new-account fraud. The account may have years of good history. Important feature is deviation from personal baseline: new device, unusual location, password reset, different shipping address, high-value purchase, sudden gift-card purchase. So model needs:
 
-$$
+```math
 P(\mathrm{activity}|\mathrm{historicalUserBehavior})
-$$
+```
 
 Anomaly relative to self can be stronger than population anomaly.
 
@@ -1843,17 +1843,17 @@ Anomaly relative to self can be stronger than population anomaly.
 
 **Sequential decision system.** Conceptually:
 
-$$
+```math
 \mathrm{state}_0 \xrightarrow{\mathrm{challenge}} \mathrm{state}_1 \xrightarrow{\mathrm{policy}} \mathrm{allow}/\mathrm{decline}
-$$
+```
 
 Actions have: cost, information value, friction. This is similar to active diagnosis. A sophisticated system chooses verification only where its value exceeds friction.
 
 **Value of information.** If risk is: 0.001, challenge probably unnecessary. If risk is: 0.99, decline directly. Challenge is most useful near decision boundary. Formally:
 
-$$
+```math
 \mathrm{VOI} = E[\min_a C(a|\mathrm{newInfo})] - \min_a E[C(a|\mathrm{currentInfo})]
-$$
+```
 
 with sign conventions adjusted. The conceptual point is uncertainty can justify information gathering.
 
@@ -1861,9 +1861,9 @@ with sign conventions adjusted. The conceptual point is uncertainty can justify 
 
 **Investigation priority.** Example score:
 
-$$
+```math
 \mathrm{Priority} = P(\mathrm{fraud}) \times \mathrm{Exposure} \times \mathrm{Actionability} / \mathrm{ReviewCost}
-$$
+```
 
 This is a decision allocation problem. Manual review itself is a scarce resource.
 
@@ -1915,9 +1915,9 @@ This is a decision allocation problem. Manual review itself is a scarce resource
 
 **Neural models add value for sequences and embeddings.** Use deep models for: long behavioral sequences, text/listing embeddings, graph representations, device/product interactions. Potential ensemble:
 
-$$
+```math
 r = \mathrm{Calibrate}( w_1r_{\mathrm{GBDT}} + w_2r_{\mathrm{seq}} + w_3r_{\mathrm{graph}} )
-$$
+```
 
 But latency budget determines whether this runs synchronously or only for escalations.
 
@@ -1931,7 +1931,7 @@ But latency budget determines whether this runs synchronously or only for escala
 
 **Champion/challenger with bounded exposure.** For uncertain region: randomly assign a very small safe subset to challenger policy. Cap: transaction value, risk range, exposure dollars. This obtains causal evidence while bounding expected fraud loss. Experiment design must be risk-budgeted.
 
-**Fraud experiment budget.** You can define maximum expected exploration loss: $E[\mathrm{Loss}_{\mathrm{explore}}] \le B_{\mathrm{risk}}$. This is stronger than assigning arbitrary 1% traffic. Explore by expected risk exposure, not just request count. A senior answer should mention this.
+**Fraud experiment budget.** You can define maximum expected exploration loss: $`E[\mathrm{Loss}_{\mathrm{explore}}] \le B_{\mathrm{risk}}`$. This is stronger than assigning arbitrary 1% traffic. Explore by expected risk exposure, not just request count. A senior answer should mention this.
 
 **Policy experiment versus model experiment.** New model can be evaluated with same policy thresholds. New policy thresholds can be evaluated with same model. Change one dimension at a time when possible. Otherwise attribution becomes difficult. This mirrors model/runtime isolation elsewhere.
 
@@ -1939,9 +1939,9 @@ But latency budget determines whether this runs synchronously or only for escala
 
 **Challenge thresholds.** Example policy: $r<0.05\Rightarrow \mathrm{allow}$ $0.05\le r<0.3\Rightarrow \mathrm{stepUp}$
 
-$$
+```math
 0.3\le r<0.7\Rightarrow \mathrm{review}/\mathrm{hold}
-$$
+```
 
 $r\ge0.7\Rightarrow \mathrm{decline}$ Numbers purely illustrative. The important idea is multi-threshold action mapping.
 
@@ -1951,7 +1951,7 @@ $r\ge0.7\Rightarrow \mathrm{decline}$ Numbers purely illustrative. The important
 
 **Hold and re-score.** For risky physical order: accept checkout but hold fulfillment for 15 minutes. Collect more signals. Re-score before shipment. This can reduce false declines. Sequential intervention exploits operational slack.
 
-**Risk changes through lifecycle.** Order risk: at checkout. At shipment: additional evidence. At refund request: more evidence. Risk system should support repeated scoring: $r_t=P(\mathrm{fraud}|\mathrm{history}_{\le t})$. Different actions become possible at each stage. This is more powerful than one immutable checkout verdict.
+**Risk changes through lifecycle.** Order risk: at checkout. At shipment: additional evidence. At refund request: more evidence. Risk system should support repeated scoring: $`r_t=P(\mathrm{fraud}|\mathrm{history}_{\le t})`$. Different actions become possible at each stage. This is more powerful than one immutable checkout verdict.
 
 **Fraud as state machine.** Order/account can move: NORMAL → CHALLENGED → HELD → APPROVED or: → DECLINED. Seller: ACTIVE → RESTRICTED → PAYOUT_HOLD → SUSPENDED. Durable state transitions belong to policy runtime.
 
@@ -2133,9 +2133,9 @@ Every object receives: version, owner, lineage, permissions, status. This create
 
 **Dataset manifests.** A training job should not say: “Read everything from this S3 prefix.” It should reference: $\mathrm{DatasetVersion}=v$. The manifest defines: source tables/event ranges, filters, label semantics, feature versions, time cutoffs, sampling strategy. This is essential because training data is part of the model. Model provenance becomes:
 
-$$
+```math
 M = \mathrm{Train}( \mathrm{CodeVersion}, \mathrm{DatasetVersion}, \mathrm{FeatureVersions}, \mathrm{Hyperparameters} )
-$$
+```
 
 **Point-in-time correctness must be a platform guarantee.** Across all Amazon mocks we repeatedly needed: $\mathrm{Feature}(\mathrm{entity},t_{\mathrm{decision}})$. The platform should therefore provide temporal joins as a primitive. For historical training impression at t: price, seller quality, inventory, fraud state, delivery forecast must reflect information available at t. Not current values. A shared platform is particularly valuable here because otherwise every team independently reimplements—and eventually gets wrong—temporal joins.
 
@@ -2143,17 +2143,17 @@ $$
 
 **Feature registry.** Each feature should include metadata:
 
-$$
+```math
 F= (\mathrm{name}, \mathrm{entity}, \mathrm{type}, \mathrm{transform}, \mathrm{source}, \mathrm{freshness}, \mathrm{temporalSemantics}, \mathrm{defaultPolicy}, \mathrm{owner}, \mathrm{version})
-$$
+```
 
 Example: feature: seller_cancel_rate_30d entity: seller source: order_outcomes window: 30 days freshness_slo: 15 minutes historical_semantics: as-of decision time version: 8 That definition should feed both training and serving pipelines where practical.
 
 **Online and offline feature consistency.** A dangerous architecture has: Python feature logic in training and: Java feature logic in serving. They drift. Better approaches include shared declarative transformations, generated serving code, or continuous parity tests. Require:
 
-$$
+```math
 F_{\mathrm{offline}}(x,t) \approx F_{\mathrm{online}}(x,t)
-$$
+```
 
 For deterministic transformations, this should be nearly exact.
 
@@ -2181,9 +2181,9 @@ Important semantics: ordering, deduplication, late events, window state, checkpo
 
 **Backfills.** A new feature often needs months of historical values. Platform workflow: define feature, validate transform, launch backfill, measure coverage, start online materialization, compare online/offline parity, promote. Do not expose partially backfilled features as production-ready. A feature could carry state such as:
 
-$$
+```math
 \mathrm{DRAFT} \rightarrow \mathrm{BACKFILLING} \rightarrow \mathrm{VALIDATING} \rightarrow \mathrm{READY}
-$$
+```
 
 **Data validation.** Before training, validate: schema, range, null rate, cardinality, volume, distribution. If today's purchase event volume suddenly drops 60%: do not train silently. Data quality gates should stop downstream jobs. Because at large scale, bad data can corrupt multiple models before anyone sees a user-facing metric.
 
@@ -2193,9 +2193,9 @@ $$
 
 $M_1,M_4,M_9$ consume $F_{32}$, the platform should immediately identify that blast radius. Maintain DAG:
 
-$$
+```math
 \mathrm{DataSource} \rightarrow \mathrm{Feature} \rightarrow \mathrm{Dataset} \rightarrow \mathrm{Model} \rightarrow \mathrm{Deployment}
-$$
+```
 
 This is invaluable for incident response.
 
@@ -2217,9 +2217,9 @@ network topology, shard placement, hot rows. A platform unaware of sparse memory
 
 **Graph-training backend.** GNN workloads need: graph snapshot, neighbor sampler, node feature service, GPU trainer. Pipeline:
 
-$$
+```math
 \mathrm{Seeds} \rightarrow \mathrm{NeighborSampling} \rightarrow \mathrm{FeatureFetch} \rightarrow \mathrm{GPU}
-$$
+```
 
 Often the bottleneck is not GPU FLOPs. It's: sampling, network, feature lookup. The platform should schedule sampler and trainer together and expose sampler throughput.
 
@@ -2265,9 +2265,9 @@ Every stage should be: idempotent, retriable, versioned. A workflow failure shou
 
 **Release bundle rather than checkpoint.** Production behavior is often:
 
-$$
+```math
 R= ( \mathrm{Model}, \mathrm{Features}, \mathrm{Index}, \mathrm{Calibrator}, \mathrm{Policy}, \mathrm{Runtime} )
-$$
+```
 
 The deployment system should version the behavior-producing bundle. This prevents: model v2 accidentally using: index v1 or: feature v3. Compatibility checks happen before deployment.
 
@@ -2285,9 +2285,9 @@ The deployment system should version the behavior-producing bundle. This prevent
 
 **Feature hydration integration.** Many ranking services are feature-bound. Serving platform should integrate bulk feature retrieval, deadline propagation and caching. Model latency:
 
-$$
+```math
 T_{\mathrm{total}} = T_{\mathrm{features}} + T_{\mathrm{model}} + T_{\mathrm{postprocess}}
-$$
+```
 
 Optimizing only model compute is incomplete.
 
@@ -2317,9 +2317,9 @@ Optimizing only model compute is incomplete.
 
 **Fast and slow parameters.** For recommendation/ads: embeddings/calibration may refresh frequently. Backbone less often. Platform should support partial artifacts. For example:
 
-$$
+```math
 R_t=(\mathrm{Backbone}_{42},\mathrm{Embeddings}_{198},\mathrm{Calibrator}_{77})
-$$
+```
 
 Compatibility rules prevent arbitrary mixtures. This improves freshness without deploying entire model continuously.
 
@@ -2329,9 +2329,9 @@ Compatibility rules prevent arbitrary mixtures. This improves freshness without 
 
 **Cost per model release.** For a model, track: training cost, feature generation, index build, online serving, storage. Then teams can reason about:
 
-$$
+```math
 \frac{\Delta \mathrm{ProductValue}}{\Delta \mathrm{Cost}}
-$$
+```
 
 A 0.01% lift that requires 10× serving cost may be inferior to another improvement. At Amazon scale, efficiency is part of system design.
 
@@ -2403,9 +2403,9 @@ A 0.01% lift that requires 10× serving cost may be inferior to another improvem
 
 **The anti-pattern: one universal FeatureStore.get().** If every feature access goes through one generic remote API: high-QPS rankers suffer. Some features should be: attached during retrieval, compiled into local memory, served from dedicated embedding systems. The logical feature registry can be unified. Physical access paths should be optimized. This is a key platform-design distinction:
 
-$$
+```math
 \text{logical standardization} \neq \text{physical homogenization}.
-$$
+```
 
 **The anti-pattern: one universal model server.** A 2ms GBDT, a 100GB ranking network and an ANN index have radically different runtime needs. Standardize: deployment API, routing, health, telemetry. Not necessarily: process architecture. Specialized serving engines sit behind one control plane.
 
@@ -2453,17 +2453,17 @@ $$
 
 **Capacity planning.** For each service estimate:
 
-$$
+```math
 \mathrm{Capacity} = \mathrm{QPS} \times \mathrm{CostPerRequest} \times \mathrm{ReplicationFactor} / \mathrm{TargetUtilization}
-$$
+```
 
 But use workload-specific cost. Ranker: candidates/request × FLOPs/candidate. Embedding service: IDs/request × bytes/vector. ANN: queries × probes. Feature store: multi-get bytes. This avoids misleading “requests per second” abstraction.
 
 **Training capacity planning.** For job:
 
-$$
+```math
 \mathrm{Time} \approx \frac{\mathrm{TotalWork}} {N_{\mathrm{workers}}\times \mathrm{SustainedThroughput}}
-$$
+```
 
 But account for: data IO, communication, checkpoint overhead. Scaling efficiency falls. Benchmark at multiple cluster sizes. Scheduler could expose predicted time/cost curve. Then user chooses: faster expensive or: slower cheaper.
 

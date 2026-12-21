@@ -8,7 +8,7 @@ Suppose four GPUs train copies of the same model on four different parts of a ba
 
 Each worker process has an identifier called its *rank*. Let $R$ be the number of ranks, $\mathcal B$ the global batch of $B$ examples, and $\mathcal B_r$ the examples assigned to rank $r$. Each example has a loss $\ell_i(\theta)$, where $\theta$ is the parameter vector. To see which gradients to exchange, write the mean over the global batch as a sum over its disjoint pieces. If every piece contains $B/R$ examples, the gradient is
 
-$$
+```math
 \begin{aligned}
 \nabla\mathcal{L}(\theta)
 &=\frac1B\sum_{i\in\mathcal B}\nabla\ell_i(\theta)\\
@@ -16,7 +16,7 @@ $$
 &=\frac1R\sum_{r=1}^{R}
    \underbrace{\frac{1}{B/R}\sum_{i\in\mathcal B_r}\nabla\ell_i(\theta)}_{\text{mean gradient on rank }r}.
 \end{aligned}
-$$
+```
 
 The last line is what distributed data parallel (DDP) computes when each rank averages its own losses and the reducer averages the resulting gradients. Suppose all replicas start with the same parameters and optimizer state. Every replica then receives the same gradient and applies the same update rule. Its parameters and state agree with its peers at the end of the step, which gives the same starting point for the next one. This is why the usual step needs to exchange gradients only. Initial synchronization and broadcasts of registered buffers, such as running normalization statistics, are separate operations. [PyTorch DistributedDataParallel documentation](https://docs.pytorch.org/docs/stable/generated/torch.nn.parallel.DistributedDataParallel.html).
 
@@ -42,16 +42,16 @@ A *collective* is a communication operation called by every member of a process 
 
 The example shows the identity used to build a ring all-reduce and to distribute state in ZeRO.
 
-$$
+```math
 \text{all-reduce}=\text{reduce-scatter}\ \text{followed by}\ \text{all-gather},
-$$
+```
 
 
 GPU implementations often use NVIDIA's collective library, NCCL. The same operations can run on a CPU backend, as the chapter's lab shows.
 
-### The $\alpha$–$\beta$ cost model and ring all-reduce
+### The $\alpha$–$`\beta`$ cost model and ring all-reduce
 
-Let $N$ be the number of ranks and $n$ the gradient-buffer size in bytes on each rank. In the $\alpha$–$\beta$ cost model, a message of $m$ bytes takes $\alpha+m\beta$ seconds. The parameter $\alpha$ is the fixed time per message, in seconds, and $\beta$ is the time per byte at full link throughput.
+Let $N$ be the number of ranks and $n$ the gradient-buffer size in bytes on each rank. In the $\alpha$–$`\beta`$ cost model, a message of $m$ bytes takes $\alpha+m\beta$ seconds. The parameter $\alpha$ is the fixed time per message, in seconds, and $\beta$ is the time per byte at full link throughput.
 
 In a ring all-reduce, arrange the ranks in a cycle and split each buffer into $N$ equal chunks. This description ignores alignment and padding when $n$ is not divisible by $N$.
 
@@ -60,9 +60,9 @@ In a ring all-reduce, arrange the ranks in a cycle and split each buffer into $N
 
 Assume that simultaneous send and receive can proceed at the specified per-direction rate and that different ranks do not contend for a shared bottleneck. Each round then takes $\alpha+(n/N)\beta$ in the model. There are $2(N-1)$ rounds, giving
 
-$$
+```math
 T_{\mathrm{ring}}=2(N-1)\alpha+2\frac{N-1}{N}n\beta.
-$$
+```
 
 The second term counts bytes sent per rank times $\beta$. Each rank also receives the same volume. Counting total send plus receive bytes would double the traffic figure while leaving the wall time in this full-duplex model unchanged. The byte term approaches $2n\beta$ as $N$ grows. The round count still grows linearly, so the fixed time per message can dominate when the buffer is small. A tree can reduce the number of rounds for small messages. Its realized bandwidth depends on the algorithm and the network.
 
@@ -80,9 +80,9 @@ Gradients become available during the backward pass in reverse layer order: the 
 
 A timeline makes the overlap easier to estimate. Measure time from the start of backward. Suppose bucket $j$ is ready at time $r_j$, its transfer takes $c_j$, and the communication lane starts buckets in the listed order and runs only one at a time. If it completes at time $f_j$, then
 
-$$
+```math
 f_0=0,\qquad f_j=\max(r_j,f_{j-1})+c_j.
-$$
+```
 
 A bucket can start only after its gradients are ready and the previous transfer has finished. With $K$ buckets, backward duration $B$, and forward and optimizer durations $T_{\mathrm{fwd}}$ and $T_{\mathrm{opt}}$, the total in this idealization is $T_{\mathrm{fwd}}+\max(B,f_K)+T_{\mathrm{opt}}$. The exposed communication after backward is $\max(0,f_K-B)$. For example, with $B=12$ ms, a first bucket ready at $3$ ms taking $5$ ms and a second ready at $12$ ms taking $4$ ms, the first finishes at $8$ ms and the second at $16$ ms. Four milliseconds of communication extend the step. In a real run, communication and compute can compete for memory bandwidth or execution resources, so take timings from the same overlapped run when testing the model.
 
@@ -90,9 +90,9 @@ A bucket can start only after its gradients are ready and the previous transfer 
 
 Per optimizer step, each rank processes $T_{\text{loc}}$ tokens and does about $6PT_{\text{loc}}$ FLOPs for a dense model with $P$ parameters (Chapter 12). It all-reduces $P$ gradients in BF16, $2P$ bytes, costing about $2\cdot2P\beta$ seconds in a ring. With achieved throughput $F$ FLOP/s per GPU, the communication cannot fit within the full compute budget unless
 
-$$
+```math
 \frac{6PT_{\text{loc}}}{F}\ \ge\ \frac{4P}{\text{BW}}\quad\Longleftrightarrow\quad T_{\text{loc}}\ \ge\ \frac{2F}{3\thinspace \text{BW}} .
-$$
+```
 
 The parameter count cancels. The condition is a minimum number of tokens per GPU per step, set by the ratio of compute to bandwidth. With $F=150$ TFLOP/s achieved and 25 GB/s of inter-node bandwidth per GPU, $T_{\text{loc}}\ge4{,}000$ tokens; over NVLink at 300 GB/s, about 330. Faster GPUs with the same network raise the threshold, which is why networking has to improve with each GPU generation. The global batch is $NT_{\text{loc}}$, and it cannot grow without bound: beyond the critical batch size (Chapter 12), larger batches stop reducing the number of steps proportionally. This limits how many data-parallel ranks are useful, and it is one reason the other forms of parallelism (Chapter 42) exist.
 
@@ -102,7 +102,7 @@ The parameter count cancels. The condition is a minimum number of tokens per GPU
 
 With gradient accumulation, run both the forward pass and backward pass of each intermediate microbatch inside DDP's no-sync context. The first backward outside the context then synchronizes the accumulated gradients. Putting only backward inside the context can still trigger synchronization, because DDP configures its reducer during the forward call. Use the same synchronized step schedule on every rank. An empty rank in a nonempty global step must still join the collective with zero contribution. This technique reduces how often gradients are exchanged. It still needs the local parameter gradients to be stored. [PyTorch DistributedDataParallel documentation](https://docs.pytorch.org/docs/stable/generated/torch.nn.parallel.DistributedDataParallel.html).
 
-Gradient compression reduces communication volume. Options include communicating in BF16 or FP8, sparsification (top-$k$), quantization (1-bit Adam, 1-bit LAMB), and low-rank approximation (PowerSGD). Compression is biased in general, so error feedback (adding the compression residual to the next step's gradient) is needed for convergence guarantees. Compression helps when communication is exposed and hurts when it was already hidden, because it adds compute.
+Gradient compression reduces communication volume. Options include communicating in BF16 or FP8, sparsification (top-$`k`$), quantization (1-bit Adam, 1-bit LAMB), and low-rank approximation (PowerSGD). Compression is biased in general, so error feedback (adding the compression residual to the next step's gradient) is needed for convergence guarantees. Compression helps when communication is exposed and hurts when it was already hidden, because it adds compute.
 
 Local SGD and its modern variant DiLoCo let each rank (or each island of ranks) take $H$ optimizer steps independently and then average parameters or parameter deltas. DiLoCo uses an outer Nesterov optimizer on the averaged deltas. Communication falls by a factor of $H$, at the cost of changed optimization dynamics. This is attractive for poorly connected clusters.
 
@@ -177,11 +177,11 @@ This section derives the quantitative claims above and adds the ones interviewer
 
 ### Ring versus tree all-reduce
 
-Under the $\alpha$–$\beta$ model of the earlier section, a ring all-reduce over $N$ ranks of an $n$-byte buffer costs $2(N-1)\alpha+2\frac{N-1}{N}n\beta$. A pipelined double binary tree, idealized as reaching full bandwidth, costs about $2\log_2N\cdot\alpha+2n\beta$: logarithmic latency, slightly more bandwidth time because it does not achieve the factor $(N-1)/N$. Equating the two, the ring is faster only for messages larger than
+Under the $\alpha$–$`\beta`$ model of the earlier section, a ring all-reduce over $N$ ranks of an $n$-byte buffer costs $2(N-1)\alpha+2\frac{N-1}{N}n\beta$. A pipelined double binary tree, idealized as reaching full bandwidth, costs about $2\log_2N\cdot\alpha+2n\beta$: logarithmic latency, slightly more bandwidth time because it does not achieve the factor $(N-1)/N$. Equating the two, the ring is faster only for messages larger than
 
-$$
+```math
 n^\ast=\frac{N\alpha}{\beta}\big((N-1)-\log_2N\big),
-$$
+```
 
 which grows quadratically with $N$. With a latency $\alpha$ of 5 μs and 25 GB/s per GPU, the crossover is 4 MB at $N=8$, so the ring wins for typical gradient buckets, while at $N=1024$ it exceeds 100 GB and the tree wins for every realistic message: a 1 MB all-reduce takes 10.3 ms by ring and 0.18 ms by tree in this model. The model ignores contention, protocol overheads, and NCCL's use of several parallel channels, so it predicts the direction of the trade-off rather than the exact crossover; NCCL selects the algorithm and protocol from tuned tables of message size and topology, and its choice can be inspected with `NCCL_DEBUG=INFO` and overridden with `NCCL_ALGO` when benchmarking.
 
@@ -189,9 +189,9 @@ which grows quadratically with $N$. With a latency $\alpha$ of 5 μs and 25 GB/s
 
 Consider $M$ nodes of $G$ GPUs, intra-node bandwidth $1/\beta_{\text{in}}$ (NVLink) and one network interface per GPU with bandwidth $1/\beta_{\text{out}}$. A single ring through all $GM$ GPUs is paced by its slowest hops, the ones that cross nodes, so its time is about $2\frac{GM-1}{GM}n\beta_{\text{out}}$. A hierarchical all-reduce performs a reduce-scatter inside each node, so each GPU holds a reduced slice of $n/G$ bytes; then $G$ independent inter-node all-reduces run in parallel, one per GPU position, each on its own interface; then an all-gather inside each node:
 
-$$
+```math
 T_{\text{hier}}\approx2\frac{G-1}{G}n\beta_{\text{in}}+2\frac{M-1}{M}\frac nG\beta_{\text{out}}.
-$$
+```
 
 The inter-node volume per GPU falls by the factor $G$. For a 2 GB gradient (1 billion parameters in bf16) on 16 nodes of 8 GPUs with 300 GB/s NVLink and 25 GB/s per interface, the flat ring takes about 159 ms and the hierarchical scheme 30 ms. NCCL achieves much of this automatically with multiple rings arranged so that each interface carries a share of the traffic ("rail-optimized" topologies connect GPU $i$ of every node to the same switch). The derivation explains why the network's per-GPU bandwidth, not its total bandwidth, is the number to know, and why placing a job on fewer, fuller nodes can speed it up.
 
@@ -199,15 +199,15 @@ The inter-node volume per GPU falls by the factor $G$. For a 2 GB gradient (1 bi
 
 Data parallelism multiplies the batch size, and whether a larger batch reduces the number of optimizer steps proportionally depends on gradient noise. McCandlish et al. (2018) analyse one SGD step on a locally quadratic loss with Hessian $H$, true gradient $g$, and per-example gradient covariance $\Sigma$. A batch of $B$ examples gives a gradient estimate with mean $g$ and covariance $\Sigma/B$, and a step $-\epsilon\hat g$ changes the loss in expectation by
 
-$$
+```math
 \mathbb{E}[\Delta L]=-\epsilon\vert g\vert^2+\frac{\epsilon^2}{2}\Big(g^\top Hg+\frac{\mathrm{tr}(H\Sigma)}{B}\Big).
-$$
+```
 
 Minimizing over $\epsilon$ gives the optimal step and the best expected decrease,
 
-$$
+```math
 \epsilon^\ast(B)=\frac{\vert g\vert^2}{g^\top Hg\thinspace(1+B_{\text{noise}}/B)},\qquad\Delta L^\ast(B)=\frac{\Delta L_{\max}}{1+B_{\text{noise}}/B},\qquad B_{\text{noise}}=\frac{\mathrm{tr}(H\Sigma)}{g^\top Hg},
-$$
+```
 
 where $\Delta L_{\max}=\vert g\vert^4/(2g^\top Hg)$ is the decrease achieved with the exact gradient. Below $B_{\text{noise}}$, doubling the batch nearly doubles the progress per step, so data parallelism converts directly into fewer steps; far above it, the progress per step saturates at $\Delta L_{\max}$, and extra ranks only add cost. In the laboratory, for linear regression in 20 dimensions with $B_{\text{noise}}=30.5$, the measured mean decrease at the optimal step is 0.122, 0.539, and 0.945 for $B=4$, 32, and 256, against predictions of 0.123, 0.542, and 0.946. Summed over training, the same argument gives McCandlish et al.'s trade-off between the number of steps $S$ and the number of examples $E$, $(S/S_{\min}-1)(E/E_{\min}-1)=1$, and the critical batch size $E_{\min}/S_{\min}$ is approximately the noise scale averaged over training. The noise scale grows as the loss falls, because $\vert g\vert$ shrinks faster than $\Sigma$, which is why larger batches become useful later in training and why batch-size warmup is sometimes used.
 
@@ -225,9 +225,9 @@ A ring reduce-scatter adds the $N$ contributions to each chunk one after another
 
 For one FSDP unit with $\Psi_u$ parameters and $T$ tokens per GPU per step, the forward pass computes $2\Psi_uT$ FLOPs and needs an all-gather of $2\Psi_u$ bytes of bf16 parameters, whose ring cost is about $2\Psi_u\beta$; the backward computes $4\Psi_uT$ FLOPs and needs another all-gather and a reduce-scatter, about $4\Psi_u\beta$. With throughput $F$ and bandwidth $\mathrm{BW}=1/\beta$, a bandwidth-only necessary condition for fitting each phase's communication inside its compute window is
 
-$$
+```math
 T\ \ge\ \frac{F}{\mathrm{BW}},
-$$
+```
 
 compared with $T\ge2F/(3\thinspace\mathrm{BW})$ for DDP. With 150 TFLOP/s and 25 GB/s, FSDP needs about 6,000 tokens per GPU per step, DDP about 4,000. The 1.5 times larger requirement is the communication volume ratio, and it explains the usual advice: FSDP is efficient when the per-GPU batch is large, HSDP keeps the all-gathers on NVLink when it is not, and FSDP adds communication relative to DDP when the model fits, though memory savings may permit a larger microbatch and improve realized throughput. Here $T$ must count the tokens in the compute window between gathers, usually one microbatch; accumulating many small microbatches does not amortize gathers that repeat for every microbatch. Latency, prefetch order, and the final exposed collectives can prevent complete overlap even above this threshold.
 
@@ -235,9 +235,9 @@ compared with $T\ge2F/(3\thinspace\mathrm{BW})$ for DDP. With 150 TFLOP/s and 25
 
 Peak model-state memory under FSDP is the sharded states plus whatever is gathered at once. With prefetching, the rank holds about two gathered units of bf16 parameters and the unsharded gradients of the unit being processed in the backward pass, so
 
-$$
+```math
 M_{\text{peak}}\approx\frac{16\Psi}{N_d}+3\cdot2\Psi_u
-$$
+```
 
 bytes, with $\Psi_u$ the largest unit. For a 70B model with 80 blocks on 64 ranks, the sharded states are 17.5 GB, one gathered block is 1.75 GB, and the peak is about 22.8 GB, before activations, temporary buffers, and fragmentation. The largest unit dominates the second term: an untied embedding or output matrix with a large vocabulary can be bigger than a block, and wrapping the whole model as one unit makes $\Psi_u=\Psi$ and removes the benefit of sharding at the peak.
 
@@ -328,7 +328,30 @@ Model $N$ ranks, each with a buffer of $n$ bytes. A rank can send and receive on
 
 *Latency.* Information spreads by messages, and in one round a rank can learn about at most as many inputs as it and its partner knew before. After $t$ rounds a rank's result can depend on at most $2^t$ inputs, and the sum depends on all $N$, so every algorithm needs at least $\lceil\log_2N\rceil$ rounds and $\lceil\log_2N\rceil\alpha$ time.
 
-*Bandwidth.* Count the partial values in the system. Initially each of the $n$ byte positions has $N$ partial values, one per rank; a reduction must bring each position down to a single sum, removing $(N-1)n$ partial values in all. A received byte that the receiver adds into one of its own values removes at most one partial value, so the ranks together must receive at least $(N-1)n$ bytes during the reduction. If each position's final sum is formed at one rank, every other rank must then receive it: another $(N-1)n$ bytes. (Forming a sum at several ranks redundantly shifts bytes from the second count to the first without lowering the total; the cited proofs handle this case.) The total received is at least $2(N-1)n$, so some rank receives at least $2\frac{N-1}Nn$ bytes, and with one link per rank the time is at least $2\frac{N-1}Nn\beta$ (Patarasuk and Yuan, 2009; Chan et al., 2007). The ring attains the bandwidth bound with $2(N-1)$ rounds; the tree attains the latency bound up to a factor 2 but moves $2n$ per rank.
+*Bandwidth.* Count the partial values in the system. Initially each of the $n$ byte positions has $N$ partial values, one per rank; a reduction must bring each position down to a single sum, removing $(N-1)n$ partial values in all. A received byte that the receiver adds into one of its own values removes at most one partial value, so the ranks together must receive at least $(N-1)n$ bytes during the reduction. If each position's final sum is formed at one rank, every other rank must then receive it: another $(N-1)n$ bytes. (Forming a sum at several ranks redundantly shifts bytes from the second count to the first without lowering the total; the cited proofs handle this case.) The total received is at least $2(N-1)n$, so some rank receives at least $2\frac{N-1}Nn$ bytes, and with one link per rank the time is at least $2\frac{N-1}Nn\beta$ (Patarasuk and Yuan, 2009; Chan et al., 2007). The ring attains the bandwidth bound with $2(N-1)$ rounds; a balanced tree takes at most twice the minimum round count. Its traffic depends on whether a rank is a leaf or forwards data to children.
+
+### Follow the bytes across two nodes
+
+Eight ranks all-reduce a 160 MB gradient buffer. Put ranks 0–3 on one node and 4–7 on the other. In a flat ring ordered by rank, each direction across the node boundary carries $2(7/8)\cdot160=280$ MB. This counts bytes sent and uses one link crossing in each direction. The two directions carry 560 MB in total.
+
+A hierarchical schedule first reduce-scatters on each node. A **reduce-scatter** sums corresponding elements and leaves disjoint slices on the participating ranks. Each rank now holds a locally summed 40 MB slice. Each local rank exchanges its slice with the corresponding rank on the other node and adds the result. Across the node boundary there are four 40 MB sends per node, or 160 MB per direction. A local **all-gather** then distributes all four globally summed slices to every rank on that node. Each rank sends 120 MB in the local reduce-scatter and 120 MB in the local all-gather. The example saves inter-node bytes by doing more work within each node. Runtime still depends on contention, startup and on whether the links carry overlapping traffic.
+
+Now suppose the backward pass ends at 9 ms. Three gradient buckets become ready at 2, 6 and 9 ms and occupy one communication stream for 5, 4 and 3 ms. The first finishes at 7 ms. The second can start only at 7 ms and finishes at 11 ms. The third, though ready at 9 ms, waits until 11 ms and finishes at 14 ms. Only 5 ms end up after backward. An overlap estimate that starts every collective at its ready time misses the communication queue.
+
+```python
+from fractions import Fraction
+
+flat_per_direction = 2 * Fraction(7, 8) * 160
+hierarchical_per_direction = 4 * (160 // 4)
+assert (flat_per_direction, hierarchical_per_direction) == (280, 160)
+assert 2 * Fraction(3, 4) * 160 == 240
+free_at = 0
+finish = []
+for ready, duration in [(2, 5), (6, 4), (9, 3)]:
+    free_at = max(ready, free_at) + duration
+    finish.append(free_at)
+assert finish == [7, 11, 14] and finish[-1] - 9 == 5
+```
 
 ### Algorithms between the bounds
 
@@ -342,11 +365,11 @@ The bandwidth bound assumed that ranks do the additions. If the switch adds, eac
 
 ### Choosing the bucket size
 
-DDP launches a bucket's all-reduce when all of its gradients are ready. Model the backward pass as producing $G$ bytes of gradient uniformly over time $T$, and each bucket of $b$ bytes as costing $\alpha_{\mathrm{eff}}+bc$ on one communication channel, where $c=2\frac{N-1}N\beta$ and $\alpha_{\mathrm{eff}}=2(N-1)\alpha$ for a ring. Buckets are produced every $bT/G$ seconds. If the channel finishes a bucket before the next is ready, $\alpha_{\mathrm{eff}}+bc\le bT/G$, nothing queues and only the last bucket is exposed after the backward pass, for $\alpha_{\mathrm{eff}}+bc$. Otherwise a backlog builds up and the exposed time grows with the number of buckets. This requires $c<T/G$, that is, total communication shorter than the backward pass, and then the best bucket is the smallest one for which the channel keeps up,
+DDP launches a bucket's all-reduce when all of its gradients are ready. Model the backward pass as producing $G$ bytes of gradient uniformly over time $T$, and each bucket of $b$ bytes as costing $\alpha_{\mathrm{eff}}+bc$ on one communication channel, where $c=2\frac{N-1}N\beta$ and $\alpha_{\mathrm{eff}}=2(N-1)\alpha$ for a ring. Buckets are produced every $bT/G$ seconds. If the channel finishes a bucket before the next is ready, $\alpha_{\mathrm{eff}}+bc\le bT/G$, nothing queues and only the last bucket is exposed after the backward pass, for $\alpha_{\mathrm{eff}}+bc$. Otherwise a backlog builds up and the exposed time grows with the number of buckets. This requires $c< T/G$, that is, total communication shorter than the backward pass, and then the best bucket is the smallest one for which the channel keeps up,
 
-$$
+```math
 b^\ast=\frac{\alpha_{\mathrm{eff}}}{T/G-c},\qquad T_{\mathrm{exposed}}\approx\alpha_{\mathrm{eff}}+b^\ast c .
-$$
+```
 
 For 2 GB of gradients over a 200 ms backward pass on 64 ranks at 25 GB/s with $\alpha=5$ µs ($\alpha_{\mathrm{eff}}=0.63$ ms, total communication 158 ms), the formula gives 29.6 MB and 3.0 ms; the laboratory's simulation finds its optimum at 31 MB with 3.1 ms exposed, against 1,218 ms with 1 MB buckets (the latency backlog) and 79 ms with 1 GB buckets (the exposed tail). PyTorch's default of 25 MB is near this optimum for these numbers, but the optimum depends on $\alpha_{\mathrm{eff}}$, which grows with the ring length, and on the ratio of communication to backward time. Overlap is never complete in practice, because the collectives use SMs and memory bandwidth that the backward kernels also need.
 
@@ -489,9 +512,9 @@ How can you tell that two workers took the right step? Matching parameters tell 
 
 Let rank $r$ own $n_r$ valid tokens and a local **sum** of token losses $S_r(\theta)$. Padding and ignored labels contribute to neither $n_r$ nor $S_r$. The desired global objective is
 
-$$
+```math
 L(\theta)=\frac{\sum_r S_r(\theta)}{N},\qquad N=\sum_r n_r.
-$$
+```
 
 Suppose the wrapper averages parameter gradients across $R$ ranks. Backpropagating $S_r/N$ locally produces $\nabla L/R$, because the wrapper introduces one more division. The local backward scalar must instead be $R S_r/N$: averaging its derivatives gives exactly $\sum_r\nabla S_r/N$. Here counts are data-dependent constants, with no derivative through token selection. A different objective, such as averaging sequences equally regardless of length, needs a different denominator. Correct code for a token mean can be wrong for a sequence mean.
 
@@ -653,7 +676,7 @@ These questions follow the conventions of Chapter 1's question section. Data-par
 
 **Q1 (math). "How long does the gradient all-reduce of a 7B model take on 8 GPUs connected by NVLink, and on 64 nodes connected by InfiniBand?"** A ring all-reduce sends and receives $2(p-1)/p$ times the message size per GPU (a reduce-scatter followed by an all-gather). The bfloat16 gradients of 7 billion parameters are 14 GB. Within a node with about 450 GB/s of NVLink bandwidth per GPU per direction, the time is about $2\times\frac78\times14/450\approx54$ ms. Across 64 nodes with one 400 Gb/s (50 GB/s) InfiniBand link per GPU, a hierarchical all-reduce first reduces within each node over NVLink, then all-reduces across nodes, in which each GPU handles one eighth of the data: about $2\times\frac{63}{64}\times(14/8)/50\approx69$ ms, plus the intra-node steps and latency. If a training step takes one or two seconds, this can be largely overlapped with the backward pass (the short questions above), so data parallelism scales well for this model; it stops scaling when the per-GPU compute per step shrinks, through small per-GPU batches, until communication cannot be hidden.
 
-**Q2 (math). "Compare the latency and bandwidth terms of ring and tree all-reduce. When does each win?"** In the $\alpha$–$\beta$ model, where $\alpha$ is the per-message latency and $\beta$ the time per byte, a ring all-reduce of $n$ bytes over $p$ ranks costs $2(p-1)\alpha+2\frac{p-1}{p}n\beta$: bandwidth-optimal, but with a latency term linear in $p$. A tree-based (or recursive-doubling) all-reduce costs about $2\log_2p\cdot\alpha+2\log_2p\cdot n\beta$ in its simplest form, logarithmic latency but worse bandwidth, while double binary trees, which NCCL uses at scale, obtain logarithmic latency with near-optimal bandwidth by pipelining over two complementary trees. For large gradient buckets on many ranks the bandwidth term dominates and rings or double trees are efficient; for small messages, such as a scalar loss or a norm used in clipping, the latency term dominates and trees win. With $p=1024$ and $\alpha=5\mu s$, a ring's latency term alone is about 10 ms, against about 0.1 ms for a tree. NCCL chooses the algorithm by message size and topology.
+**Q2 (math). "Compare a ring, recursive doubling and a tree for all-reduce."** Suppose a message costs its startup time $\alpha$ plus $\beta$ times its bytes, and there are $p$ ranks and an $n$-byte buffer. A ring uses $p-1$ reduce-scatter rounds and $p-1$ all-gather rounds. In each, a rank sends one $n/p$-byte chunk, so the model gives $2(p-1)\alpha+2(p-1)n\beta/p$. Recursive doubling on a power-of-two group takes $\log_2p$ rounds. In each round a rank swaps its full $n$-byte partial result with a different partner, so the model gives $\log_2p(\alpha+n\beta)$. A basic tree first reduces to a root and then broadcasts from it, giving two traversals of depth $\log_2p$ in a balanced binary tree. Pipelined trees change which transfers are on the critical path. For 1,024 ranks with $\alpha=5\thinspace\mu\mathrm{s}$, the startup terms are about 10.23 ms for a ring, 0.05 ms for recursive doubling and 0.1 ms for two depth-10 tree passes. For large buffers, the extra full-buffer transfers of recursive doubling can outweigh the lower startup cost.
 
 **Q3 (math). "Why does ZeRO-3 communicate 1.5 times as much as DDP?"** With $\Psi$ parameters, DDP all-reduces the gradients once per step, which in a ring is equivalent to a reduce-scatter plus an all-gather, moving about $2\Psi$ elements per GPU. ZeRO-3 keeps only a shard of the parameters on each GPU, so it must all-gather each layer's parameters before the forward pass ($\Psi$), all-gather them again before the backward pass, because they were freed after the forward pass to save memory ($\Psi$), and reduce-scatter the gradients so each GPU receives the reduced shard it owns ($\Psi$): $3\Psi$ in total, 1.5 times DDP's. ZeRO-1 and ZeRO-2, which shard only optimizer states and gradients, communicate the same $2\Psi$ as DDP, because a reduce-scatter of gradients and an all-gather of updated parameters replace the all-reduce. Keeping parameters after the forward pass ("reshard after forward" disabled, ZeRO-2-like behaviour for parameters) saves one all-gather at the cost of memory.
 
@@ -661,7 +684,7 @@ These questions follow the conventions of Chapter 1's question section. Data-par
 
 **Q5 (depth). "How large should DDP's gradient buckets be?"** DDP groups gradients into buckets (25 MB by default in PyTorch) and launches an all-reduce for each bucket as soon as all its gradients are ready during the backward pass. Small buckets start communication earlier and overlap more of it with computation, but each collective has a fixed latency cost (Q2), so many tiny buckets waste time; large buckets amortize latency but delay the first collective and leave the last bucket's communication exposed after the backward pass ends. The optimum depends on the network's latency and bandwidth and on the model's layer sizes, and is found by profiling. Buckets are formed in reverse order of parameter registration, approximating the order in which gradients become ready; models whose execution order differs from registration order, or that have unused parameters (requiring `find_unused_parameters`, which adds a graph traversal), overlap less.
 
-**Q6 (math). "How does gradient compression with error feedback work, and why is the feedback necessary?"** To reduce communication, each worker sends a compressed gradient, for example only its top-$k$ entries or a low-rank approximation (PowerSGD). Compression is biased: top-$k$ always drops the small coordinates, so directions with consistently small gradients would never be updated. Error feedback keeps the residual $e_t=g_t+e_{t-1}-C(g_t+e_{t-1})$, the part not sent, and adds it to the next step's gradient before compressing. Dropped information is therefore delayed, not lost, and over time every coordinate's accumulated gradient is eventually transmitted (in the laboratory, with top-1 compression and gradient noise on three coordinates, a fourth coordinate with a small consistent gradient stays at $0.98$ of its starting value after 5,000 steps without feedback and reaches $0.007$ with it); theory shows convergence at rates close to uncompressed SGD under suitable conditions (Stich et al., 2018; Karimireddy et al., 2019). Compression is rarely used within modern data centres because high-bandwidth interconnects and overlap make it unnecessary and because it interacts with Adam and mixed precision, but it matters for training across slow links, such as across data centres or in federated learning.
+**Q6 (math). "How does gradient compression with error feedback work, and why is the feedback necessary?"** To reduce communication, each worker sends a compressed gradient, for example only its top-$`k`$ entries or a low-rank approximation (PowerSGD). Compression is biased: top-$`k`$ always drops the small coordinates, so directions with consistently small gradients would never be updated. Error feedback keeps the residual $e_t=g_t+e_{t-1}-C(g_t+e_{t-1})$, the part not sent, and adds it to the next step's gradient before compressing. Dropped information is therefore delayed, not lost, and over time every coordinate's accumulated gradient is eventually transmitted (in the laboratory, with top-1 compression and gradient noise on three coordinates, a fourth coordinate with a small consistent gradient stays at $0.98$ of its starting value after 5,000 steps without feedback and reaches $0.007$ with it); theory shows convergence at rates close to uncompressed SGD under suitable conditions (Stich et al., 2018; Karimireddy et al., 2019). Compression is rarely used within modern data centres because high-bandwidth interconnects and overlap make it unnecessary and because it interacts with Adam and mixed precision, but it matters for training across slow links, such as across data centres or in federated learning.
 
 **Q7 (debugging). "With FSDP, step time is twice what you expected, and the profiler shows long gaps between kernels. What do you check?"** Likely causes: all-gathers that are not prefetched, so each layer waits for its parameters (enable forward and backward prefetching, which issue the next layer's all-gather while the current one computes); a wrapping policy that is too coarse (one huge FSDP unit means one huge all-gather that cannot overlap) or too fine (many small collectives with latency overhead), typically fixed by wrapping each Transformer block; CPU-bound launch overhead from many small operations, which torch.compile or CUDA graphs reduce; rate limiting that throttles all-gathers to bound memory; and synchronization points such as `.item()` calls or logging that stall the stream (Chapter 30's short questions about large-scale training discuss these). Mixed-precision settings also matter: all-gathering parameters in float32 instead of bfloat16 doubles the traffic.
 

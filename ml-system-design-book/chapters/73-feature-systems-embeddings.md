@@ -14,9 +14,9 @@ Each class has its own computation path and its own failure modes. Staleness is 
 
 A freshness requirement can be derived rather than guessed. Suppose the quantity behind a feature (a user's current interest in a category, an item's current popularity) varies over time like a stationary first-order autoregressive process with unit variance and per-minute coefficient $\phi$, so that its correlation across $a$ minutes is $\phi^a$ and its correlation time is $-1/\ln\phi$ minutes. Serving a value that is $a$ minutes old instead of the current one adds a squared error of
 
-$$
+```math
 \mathbb E\big[(x_t-x_{t-a})^2\big]=2\big(1-\phi^{a}\big),
-$$
+```
 
 which is near zero for ages much shorter than the correlation time and approaches 2, twice the variance, for ages much longer. A stale value is therefore worse than no value at all (predicting the mean costs 1) once $\phi^a<1/2$; the best use of a stale value is to shrink it toward the mean by $\phi^a$, with error $1-\phi^{2a}$, which is what a model does implicitly when it is trained on features of the same age it sees in serving. The age itself is a design variable. A batch pipeline that runs every $T$ minutes with a processing lag of $L$ serves values whose age is $L$ plus a phase uniform on $[0,T)$, with mean $L+T/2$; a streaming pipeline serves ages near its lag. Averaging $2(1-\phi^{a})$ over the age distribution gives the expected cost of each design, to be compared with what the faster pipeline costs to build and run. The same computation says that a feature whose signal changes over days gains nothing from streaming, and one whose signal changes over minutes is useless from a daily batch.
 
@@ -51,9 +51,9 @@ Raw numerical values are often poor inputs. **Heavy-tailed** quantities (counts,
 
 **Exponentially decayed counters** summarize a history with a single number per entity, updated incrementally. With decay rate $\lambda$, the decayed count at time $t$ of events at times $t_i\le t$ is $c(t)=\sum_ie^{-\lambda(t-t_i)}$. Because $c(t)=e^{-\lambda(t-t')}c(t')$ for any $t'\le t$ with no events in between, the counter is maintained with two stored numbers, the value and the time of the last update:
 
-$$
+```math
 c\leftarrow c\thinspace e^{-\lambda(t-t_{\text{last}})}+1,\qquad t_{\text{last}}\leftarrow t,
-$$
+```
 
 and read at time $t$ as $c\thinspace e^{-\lambda(t-t_{\text{last}})}$. The half-life is $\ln2/\lambda$. Decayed counters avoid the storage of sliding windows and the cliff effects of fixed windows, where an event's contribution disappears abruptly when it leaves the window.
 
@@ -80,9 +80,9 @@ print(f"window max matches recomputation: {np.allclose(out_max[::997], ref_max)}
 
 **Ratios** such as click-through rate, conversion rate or return rate are among the strongest features and the noisiest. An item with 1 click in 2 impressions has an observed CTR of 50%, which says almost nothing; an item with 5,000 clicks in 100,000 impressions has a reliable 5%. **Bayesian smoothing** shrinks small-sample ratios toward a prior. If the rate of each item is drawn from a Beta distribution with parameters $\alpha$ and $\beta$, and the item has $k$ clicks in $n$ impressions, the posterior mean is
 
-$$
+```math
 \hat r=\frac{k+\alpha}{n+\alpha+\beta},
-$$
+```
 
 which equals the prior mean $\alpha/(\alpha+\beta)$ when $n=0$ and approaches $k/n$ as $n$ grows; $\alpha+\beta$ acts as a number of pseudo-impressions. The prior can be fitted by **empirical Bayes**, matching the mean and variance of observed rates across items (subtracting the binomial sampling variance) or by maximizing the beta-binomial likelihood. The prior can also be hierarchical: shrink an item's rate toward its category's rate rather than the global one. Supplying the smoothed rate together with the count $n$ lets the model learn how much to trust it. The laboratory shows that ranking by smoothed rates beats ranking by raw rates when many items have few impressions.
 
@@ -186,9 +186,9 @@ A subtle variant is **leakage through current snapshots**: building training fea
 
 The cost of skew can be predicted from the model. Let a logistic model have logit $z=w^\top x$ and let serving perturb one feature by $\delta$, so the logit moves by $w_j\delta$. Expanding the expected log loss to second order in the perturbation,
 
-$$
+```math
 \Delta\mathbb E[\ell]\approx w_j\thinspace\mathbb E\big[(p-y)\thinspace\delta\big]+\tfrac12w_j^2\thinspace\mathbb E\big[p(1-p)\thinspace\delta^2\big].
-$$
+```
 
 For a calibrated model $\mathbb E[p-y\mid x]=0$, so the first term vanishes whenever $\delta$ depends only on $x$, and the loss rises with the **second moment** of the perturbation: random noise and a constant shift of the same root-mean-square size cost about the same log loss. They differ in what else they break. Zero-mean noise blurs the ranking and lowers AUC while leaving the average prediction nearly unchanged. A constant shift moves every logit by the same amount, which leaves the ranking, and therefore AUC, exactly unchanged, but moves every probability in the same direction, so it is a **calibration** failure that matters wherever probabilities are consumed (Chapter 68). Large, rare perturbations, such as a unit change on a fraction of traffic, are outside the second-order regime and dominate the loss through confidently wrong predictions. A skew monitor should therefore track at least three things per feature: the mismatch rate and size from parity checks, the mean prediction (for systematic shifts), and the rank correlation of predictions with and without the logged value (for noise).
 
@@ -264,7 +264,7 @@ Embeddings are features with a special property: their meaning is defined only r
 
 The incompatibility is a property of the training objective, not of carelessness. A dot-product model scores $u^\top v$; for any invertible matrix $A$, the embeddings $uA$ and $vA^{-\top}$ give identical scores, so the objective determines the spaces only up to such a transformation, and with the usual regularization (or normalization) only up to a rotation. Two trainings, from different random seeds, data samples or architectures, therefore land in spaces related by an unknown, approximately orthogonal map, plus genuine differences in what they learned. Querying an index built by one version with query embeddings from another compares coordinates in unrelated bases, and retrieval collapses to chance without any error being raised.
 
-Suppose the two embedding versions differ mainly by a shared orthogonal map $R$. This map preserves dot products when applied to both queries and items, since $RR^\top=I$. Embed the same anchor items with both versions and stack their vectors as rows of $V_{\rm old}$ and $V_{\rm new}$. Fit $R$ by minimizing $\|V_{\rm old}R-V_{\rm new}\|_F^2$. Expanding the square leaves $-2\operatorname{tr}(R^\top V_{\rm old}^\top V_{\rm new})$ as the only term involving $R$, because right multiplication by an orthogonal matrix preserves each row’s length. Take a singular value decomposition $V_{\rm old}^\top V_{\rm new}=P\Sigma Q^\top$. By cyclicity of trace, the maximized term is $\operatorname{tr}((P^\top RQ)^\top\Sigma)$. Each diagonal entry of the orthogonal matrix $P^\top RQ$ is at most one, so the trace is at most the sum of the singular values. Choosing $R=PQ^\top$ attains that bound.
+Suppose the two embedding versions differ mainly by a shared orthogonal map $R$. This map preserves dot products when applied to both queries and items, since $RR^\top=I$. Embed the same anchor items with both versions and stack their vectors as rows of $V_{\rm old}$ and $V_{\rm new}$. Fit $R$ by minimizing $\Vert V_{\rm old}R-V_{\rm new}\Vert_F^2$. Expanding the square leaves $-2\mathop{\mathrm{tr}}\nolimits (R^\top V_{\rm old}^\top V_{\rm new})$ as the only term involving $R$, because right multiplication by an orthogonal matrix preserves each row’s length. Take a singular value decomposition $V_{\rm old}^\top V_{\rm new}=P\Sigma Q^\top$. By cyclicity of trace, the maximized term is $\mathop{\mathrm{tr}}\nolimits ((P^\top RQ)^\top\Sigma)$. Each diagonal entry of the orthogonal matrix $P^\top RQ$ is at most one, so the trace is at most the sum of the singular values. Choosing $R=PQ^\top$ attains that bound.
 
 **Practice.** In two dimensions, all calibration anchors are multiples of $(1,0)$ and the new embedding agrees with the old on those anchors. Both the identity and the reflection that flips the second coordinate fit perfectly. They give different scores for an item pointing in the second direction when paired with new queries. More anchors help only if they add information about the unobserved directions. Check the singular values of the anchor cross-product and evaluate retrieval on held-out anchors and real queries.
 
@@ -484,23 +484,23 @@ The first-edition handbook's chapter "Feature Systems and Representation Design"
 
 **Sparse Text Retrieval Versus Dense Embeddings.** Sparse lexical retrieval such as BM25 excels at exact token matching. Dense embeddings excel at semantic matching. Query: "GPU for deep learning" may semantically match: "NVIDIA graphics accelerator" even if exact words differ. Dense embeddings can capture that. But lexical methods may perform better for exact product identifiers such as: "RTX 5090 FE 32GB" or rare codes. Therefore many modern retrieval systems use hybrid search:
 
-$$
+```math
 \mathrm{score} = \alpha \mathrm{score}_{\text{sparse}} + \beta \mathrm{score}_{\text{dense}}
-$$
+```
 
 Neither sparse nor dense retrieval is universally better.
 
 **User-Feature Caching.** User features are harder because there may be hundreds of millions of users. A local cache cannot contain everything. But access usually follows a skewed distribution. Some users generate many requests. An LRU-style cache may capture hot users. The benefit depends on cache hit rate:
 
-$$
+```math
 H = \frac{\text{cache hits}} {\text{total lookups}}
-$$
+```
 
 Backend load becomes approximately:
 
-$$
+```math
 \mathrm{QPS}_{\text{backend}} = (1-H)\mathrm{QPS}_{\text{total}}
-$$
+```
 
 A 90% hit rate reduces backend demand by roughly 10×.
 
@@ -508,9 +508,9 @@ A 90% hit rate reduces backend demand by roughly 10×.
 
 **Foundation Models as Feature Extractors.** Suppose you have an image model that produces embedding:
 
-$$
+```math
 e_{\text{img}}\in\mathbb{R}^{1024}
-$$
+```
 
 Rather than training an image model from scratch, you can use this representation as a feature for recommendation. Likewise, a language model can encode product descriptions or support tickets. This can drastically reduce data requirements. However, foundation-model embeddings add computation and dependency on model versions. They also may not align perfectly with your downstream objective.
 
@@ -522,9 +522,9 @@ Rather than training an image model from scratch, you can use this representatio
 
 **Feature and Model Co-Design.** An important senior-level idea is that feature representation and model architecture should be designed together. A linear model benefits from explicit crosses and normalized features. A tree model benefits from raw structured inputs and can learn thresholds. A Transformer benefits from sequences and embeddings. A two-tower model requires independently computable user/query and item representations. A cross-encoder permits arbitrary pairwise interactions but loses retrieval scalability. Therefore:
 
-$$
+```math
 \text{representation constraints} \leftrightarrow \text{model constraints}.
-$$
+```
 
 Neither should be designed independently.
 
@@ -537,7 +537,7 @@ Neither should be designed independently.
 **A Strong Interview Response to “What Features Would You Use?”.** You should avoid listing dozens of arbitrary features. Instead organize them conceptually. For a recommender: user item context interaction sequence cross features.
 Then explain freshness and computation for each class. For fraud: transaction account history velocity device/network merchant graph context. This shows structured thinking rather than feature brainstorming.
 
-**“Which Is Better: Raw Sequence or Aggregates?”.** Raw sequence preserves detail and ordering. Aggregates are cheap and stable. A Transformer over raw history can learn complex patterns but may cost much more. Aggregates such as $\mathrm{count}_{1h}, \mathrm{mean}_{7d}, \max _{30d}$ provide powerful summaries. A hybrid is often strongest: recent raw sequence + long-term aggregates. This is usually a better answer than choosing one absolutely.
+**“Which Is Better: Raw Sequence or Aggregates?”.** Raw sequence preserves detail and ordering. Aggregates are cheap and stable. A Transformer over raw history can learn complex patterns but may cost much more. Aggregates such as $`\mathrm{count}_{1h}, \mathrm{mean}_{7d}, \max _{30d}`$ provide powerful summaries. A hybrid is often strongest: recent raw sequence + long-term aggregates. This is usually a better answer than choosing one absolutely.
 
 **“Which Is Better: Embedding or One-Hot?”.** For a feature with three categories, one-hot is perfectly reasonable. For 100M user IDs, embedding is far more practical. One-hot provides no learned similarity between categories. Embeddings do. But embeddings introduce parameters and require sufficient observations to learn meaningful vectors. Cardinality and semantic structure determine the choice.
 

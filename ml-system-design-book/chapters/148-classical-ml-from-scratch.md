@@ -11,12 +11,12 @@ rng = np.random.default_rng(148)
 
 ## Linear regression three ways
 
-Suppose you have $n$ examples, each with a measured outcome $y_i$ and a row of features $x_i^\top$. Stack the rows into a matrix $X$. To fit an intercept, append a column of ones so that the last entry of the weight vector $w$ is a constant added to every prediction. The vector of predictions is $Xw$. Write $r_i=(Xw)_i-y_i$ for the residual of example $i$. Least squares minimises the mean squared residual with a factor of $1/2$ that cancels when we differentiate:
+Suppose you have $n$ examples, each with a measured outcome $y_i$ and a row of features $x_i^\top$. Stack the rows into a matrix $X$. To fit an intercept, append a column of ones so that the last entry of the weight vector $w$ is a constant added to every prediction. The vector of predictions is $Xw$. Write $`r_i=(Xw)_i-y_i`$ for the residual of example $i$. Least squares minimises the mean squared residual with a factor of $1/2$ that cancels when we differentiate:
 
-$$
+```math
 L(w)=\frac{1}{2n}\sum_{i=1}^{n}r_i^2,\qquad
 \frac{\partial L}{\partial w_j}=\frac{1}{n}\sum_{i=1}^{n}r_i x_{ij}.
-$$
+```
 
 Stack the partial derivatives to get $\nabla L(w)=X^\top(Xw-y)/n$. Setting this vector to zero gives the normal equations $X^\top Xw=X^\top y$. They say that at a solution the residual is orthogonal to every feature column, including the column of ones if the model has an intercept.
 
@@ -60,19 +60,19 @@ assert np.allclose(np.r_[sk.coef_, sk.intercept_], ridge_closed(X, y, 0.3), atol
 print("linear regression ok")
 ```
 
-**Follow-ups.** *Why standardise before gradient descent?* Features on different scales make $X^\top X$ ill-conditioned, so a learning rate chosen to be stable along steep directions may give very slow progress along flatter ones. Standardising can narrow that difference when the feature units are the main cause. *What does the closed form cost when $d=10^5$?* $O(nd^2+d^3)$ time and $O(d^2)$ memory, 80 GB for the matrix alone in float64, so use iterative methods (conjugate gradient, SGD). *What assumptions make the OLS standard errors valid?* Independent errors with constant variance (and normality for exact small-sample inference); with heteroscedasticity use robust (sandwich) standard errors (Chapter 4).
+**Follow-ups.** *Why standardise before gradient descent?* Features on different scales make $X^\top X$ ill-conditioned, so a learning rate chosen to be stable along steep directions may give very slow progress along flatter ones. Standardising can narrow that difference when the feature units are the main cause. *What does the closed form cost when* $`d=10^5`$? $O(nd^2+d^3)$ time and $O(d^2)$ memory, 80 GB for the matrix alone in float64, so use iterative methods (conjugate gradient, SGD). *What assumptions make the OLS standard errors valid?* Independent errors with constant variance (and normality for exact small-sample inference); with heteroscedasticity use robust (sandwich) standard errors (Chapter 4).
 
 ### Gradient descent as a linear dynamical system
 
 The statements above about step sizes and conditioning follow from one line of algebra, which interviewers expect a candidate to produce when asked why a training run diverged after a small increase of the learning rate. Write $H=\frac1nX^\top X$ (the Hessian of $L$) and let $w^\ast$ be a least-squares solution, so that $X^\top Xw^\ast=X^\top y$. The gradient is then $\nabla L(w)=\frac1nX^\top(Xw-y)=H(w-w^\ast)$, and the error $e_t=w_t-w^\ast$ of gradient descent with step $\eta$ obeys
 
-$$
+```math
 e_{t+1}=e_t-\eta He_t=(I-\eta H)e_t,\qquad e_t=(I-\eta H)^te_0 .
-$$
+```
 
-If the columns of $X$ are independent, every eigenvalue of $H$ is positive. Write $\mu$ and $L$ for the smallest and largest. In the eigenbasis of $H$, each component of the error is multiplied by $1-\eta\lambda_i$ at every step. The iteration therefore converges for every starting point if and only if $\lvert1-\eta\lambda_i\rvert<1$ for all $i$, that is $0<\eta<2/L$, and its asymptotic contraction factor is $\rho(\eta)=\max(\lvert1-\eta L\rvert,\lvert1-\eta\mu\rvert)$. Two choices matter in practice. The safe step $\eta=1/L$ gives $\rho=1-1/\kappa$ with $\kappa=L/\mu$, so reducing the error by a factor $\epsilon$ takes about $\kappa\log(1/\epsilon)$ steps. The step that balances the two extreme eigenvalues, $1-\eta\mu=\eta L-1$, is $\eta^\ast=2/(L+\mu)$, with $\rho^\ast=(\kappa-1)/(\kappa+1)$, about twice as fast for large $\kappa$. Above $2/L$ the component along the top eigenvector grows geometrically, which is why the loss explodes abruptly rather than degrading gracefully. Two consequences are worth stating in an interview. Scaling features to similar ranges can reduce $\kappa$ when their units explain the imbalance. It cannot remove a linear dependence between columns. And the slow components are those along small eigenvalues, the directions of low variance in the data; stopping early leaves them near their initial value of zero, which is why early stopping behaves like ridge regression, whose closed form also shrinks precisely those directions (Chapter 7).
+If the columns of $X$ are independent, every eigenvalue of $H$ is positive. Write $\mu$ and $L$ for the smallest and largest. In the eigenbasis of $H$, each component of the error is multiplied by $1-\eta\lambda_i$ at every step. The iteration therefore converges for every starting point if and only if $\lvert1-\eta\lambda_i\rvert<1$ for all $i$, that is $0< \eta<2/L$, and its asymptotic contraction factor is $\rho(\eta)=\max(\lvert1-\eta L\rvert,\lvert1-\eta\mu\rvert)$. Two choices matter in practice. The safe step $\eta=1/L$ gives $\rho=1-1/\kappa$ with $\kappa=L/\mu$, so reducing the error by a factor $\epsilon$ takes about $\kappa\log(1/\epsilon)$ steps. The step that balances the two extreme eigenvalues, $1-\eta\mu=\eta L-1$, is $\eta^\ast=2/(L+\mu)$, with $\rho^\ast=(\kappa-1)/(\kappa+1)$, about twice as fast for large $\kappa$. Above $2/L$ the component along the top eigenvector grows geometrically, which is why the loss explodes abruptly rather than degrading gracefully. Two consequences are worth stating in an interview. Scaling features to similar ranges can reduce $\kappa$ when their units explain the imbalance. It cannot remove a linear dependence between columns. And the slow components are those along small eigenvalues, the directions of low variance in the data; stopping early leaves them near their initial value of zero, which is why early stopping behaves like ridge regression, whose closed form also shrinks precisely those directions (Chapter 7).
 
-With redundant columns, $H$ also has zero eigenvalues. Those directions do not change under gradient descent. For $0<\eta<2/L$, the other components converge, so the limit is a least-squares solution whose component in the null space is determined by the starting weights. From zero, this is the minimum-norm solution. These results assume full-batch gradients and exact arithmetic. With stochastic gradients the error no longer converges to zero at a constant step but to a noise floor proportional to $\eta$, which is why stochastic gradient descent needs decreasing steps or averaging (Chapter 5). The laboratory builds a problem with $\kappa=222.1$ and checks the predicted contraction factor against the one measured over the last hundred of 400 steps. For $\eta=1/L$ the prediction is 0.99550 and the measurement is 0.99550, leaving an error of 0.50 after 400 steps; for $\eta=2/(L+\mu)$ both are 0.99104 and the error is 0.0995; and for $\eta=2.05/L$ both are exactly 1.05, and the error has grown to $6\times10^8$.
+With redundant columns, $H$ also has zero eigenvalues. Those directions do not change under gradient descent. For $0< \eta<2/L$, the other components converge, so the limit is a least-squares solution whose component in the null space is determined by the starting weights. From zero, this is the minimum-norm solution. These results assume full-batch gradients and exact arithmetic. With stochastic gradients the error no longer converges to zero at a constant step but to a noise floor proportional to $\eta$, which is why stochastic gradient descent needs decreasing steps or averaging (Chapter 5). The laboratory builds a problem with $\kappa=222.1$ and checks the predicted contraction factor against the one measured over the last hundred of 400 steps. For $\eta=1/L$ the prediction is 0.99550 and the measurement is 0.99550, leaving an error of 0.50 after 400 steps; for $\eta=2/(L+\mu)$ both are 0.99104 and the error is 0.0995; and for $\eta=2.05/L$ both are exactly 1.05, and the error has grown to $6\times10^8$.
 
 ```python
 # Gradient descent on least squares as a linear dynamical system.
@@ -100,16 +100,18 @@ assert abs(max(abs(1 - 2 / (gd_L + gd_mu) * gd_L), 0) - (gd_kappa - 1) / (gd_kap
 
 ## Logistic regression with gradient descent and Newton's method
 
-**Derivation.** For labels $y_i\in\{0,1\}$ and $p_i=\sigma(x_i^\top w)$ with $\sigma(z)=1/(1+e^{-z})$, the negative log-likelihood is
+**Derivation.** For labels $y_i\in\lbrace0,1\rbrace$ and $p_i=\sigma(x_i^\top w)$ with $\sigma(z)=1/(1+e^{-z})$, the negative log-likelihood is
 
-$$
+```math
 L(w)=-\frac1n\sum_{i=1}^n\big[y_i\log p_i+(1-y_i)\log(1-p_i)\big].
-$$
+```
 
 Let $X$ have one row $x_i^\top$ per training example, with a final column of ones when there is an intercept. Write $z_i=x_i^\top w$. Since $p_i=\sigma(z_i)$ and $\sigma'(z_i)=p_i(1-p_i)$, differentiating one example's loss with respect to its logit gives
-$$
+
+```math
 -y_i(1-p_i)+(1-y_i)p_i=p_i-y_i.
-$$
+```
+
 The derivative of the logit with respect to $w$ is $x_i$. Taking the average over rows gives $\nabla L=X^\top(p-y)/n$. Differentiating again, each row contributes $p_i(1-p_i)x_i x_i^\top/n$. Hence the Hessian is $H=X^\top S X/n$, with diagonal $S_{ii}=p_i(1-p_i)$. For any direction $v$, the quadratic form is $v^\top H v=\sum_i S_{ii}(x_i^\top v)^2/n\ge0$. This proves convexity. It is positive for every nonzero $v$ when $X$ has full column rank and all probabilities lie strictly between zero and one.
 
 Newton's method uses the local quadratic approximation $L(w-\Delta)\approx L(w)-\nabla L(w)^\top\Delta+\Delta^\top H\Delta/2$. Minimise that quadratic by setting its derivative with respect to $\Delta$ to zero. This gives $H\Delta=\nabla L(w)$, a linear system you solve before subtracting $\Delta$ from $w$.
@@ -207,7 +209,7 @@ For one example with label $y$, drop the example index. The negative log probabi
 
 Subtract the largest logit in each row before exponentiating. If the shifted scores are $s_k=z_k-\max_j z_j$, the expression $\log \sum_j e^{s_j}-s_y$ gives the same loss. Every exponential is at most one, and at least one is exactly one. Even if the probability of the true class rounds to zero, its shifted score still enters the loss directly.
 
-The parameters are not identified. Adding the same vector $c\in\mathbb{R}^d$ to every column of $W$ adds $x_i^\top c$ to every logit of example $i$, which cancels in the softmax, so $W$ and $W+c\mathbf{1}^\top$ give identical probabilities and identical loss. The minimiser of the unpenalised loss, when it exists, is therefore a whole affine family, and the Hessian is singular along it: for one example the Hessian with respect to the logits is $\mathrm{diag}(p)-pp^\top$, whose rows sum to zero, so $\mathbf{1}$ is in its null space. This has three practical consequences. First, Newton's method cannot use the plain inverse of the Hessian; the usual fixes are to fix one class's weights at zero (the $K-1$ "reference class" parameterisation of multinomial logit models in statistics) or to add an $\ell_2$ penalty. Second, the gradient has zero row sums, $\nabla_WL\,\mathbf{1}=\frac1nX^\top(P-Y)\mathbf{1}=0$, because each row of $P-Y$ sums to zero; gradient descent started from $W=0$ therefore keeps $W\mathbf{1}=0$ for ever and selects one member of the family, which is also a useful assertion in tests. Third, with a penalty $\frac\lambda2\lVert W\rVert^2$ on all $K$ columns (the symmetric parameterisation used by scikit-learn), the optimum satisfies $W\mathbf{1}=0$: for any $W$, replacing it by $W-\frac1KW\mathbf{1}\mathbf{1}^\top$ leaves the loss unchanged and strictly reduces the penalty unless $W\mathbf{1}=0$ already. The penalised weights are then unique and comparable with a library's, while an unpenalised intercept is still identified only up to a common shift, so tests compare probabilities rather than intercepts.
+The parameters are not identified. Adding the same vector $c\in\mathbb{R}^d$ to every column of $W$ adds $x_i^\top c$ to every logit of example $i$, which cancels in the softmax, so $W$ and $W+c\mathbf{1}^\top$ give identical probabilities and identical loss. The minimiser of the unpenalised loss, when it exists, is therefore a whole affine family, and the Hessian is singular along it: for one example the Hessian with respect to the logits is $\mathrm{diag}(p)-pp^\top$, whose rows sum to zero, so $\mathbf{1}$ is in its null space. This has three practical consequences. First, Newton's method cannot use the plain inverse of the Hessian; the usual fixes are to fix one class's weights at zero (the $K-1$ "reference class" parameterisation of multinomial logit models in statistics) or to add an $\ell_2$ penalty. Second, the gradient has zero row sums, $\nabla_WL\thinspace\mathbf{1}=\frac1nX^\top(P-Y)\mathbf{1}=0$, because each row of $P-Y$ sums to zero; gradient descent started from $W=0$ therefore keeps $W\mathbf{1}=0$ for ever and selects one member of the family, which is also a useful assertion in tests. Third, with a penalty $\frac\lambda2\lVert W\rVert^2$ on all $K$ columns (the symmetric parameterisation used by scikit-learn), the optimum satisfies $W\mathbf{1}=0$: for any $W$, replacing it by $W-\frac1KW\mathbf{1}\mathbf{1}^\top$ leaves the loss unchanged and strictly reduces the penalty unless $W\mathbf{1}=0$ already. The penalised weights are then unique and comparable with a library's, while an unpenalised intercept is still identified only up to a common shift, so tests compare probabilities rather than intercepts.
 
 A safe step size follows from Böhning's bound on the Hessian, $\mathrm{diag}(p)-pp^\top\preceq\frac12(I-\frac1K\mathbf{1}\mathbf{1}^\top)$, which gives a curvature of at most $\frac12\lambda_{\max}(X^\top X/n)$ plus the penalty. One-versus-rest instead trains $K$ binary classifiers; it does not produce coherent probabilities and can leave regions where no classifier is confident. The laboratory trains softmax regression by gradient descent on three Gaussian classes with $\lambda=0.01$ and compares it with scikit-learn's multinomial logistic regression at the same penalty: the probabilities agree to $5.4\times10^{-8}$ and the penalised weights to $1.2\times10^{-7}$, the row sums of the learned $W$ are $3\times10^{-14}$, and the loss and the zero row sums of the gradient are unchanged when a random vector is added to every column.
 
@@ -282,7 +284,7 @@ for logits in ([1000.0, 0.0, -1000.0], [1500.0, 500.0, -500.0]):
 
 ## Linear support vector machine
 
-**Derivation.** The soft-margin SVM minimises $\frac{\lambda}{2}\lVert w\rVert^2+\frac1n\sum_i\max(0,1-y_i(w^\top x_i+b))$ with $y_i\in\{-1,+1\}$: the hinge loss is zero for points beyond the margin and grows linearly inside it. The objective is convex but not differentiable at the hinge; a subgradient of the hinge term is $-y_ix_i$ when $y_i(w^\top x_i+b)<1$ and 0 otherwise. **Pegasos** runs stochastic subgradient descent with step $\eta_t=1/(\lambda t)$, which converges at rate $O(1/(\lambda t))$ for this strongly convex objective. Only points on or inside the margin (the support vectors) affect the solution, which is why SVMs are robust to points far from the boundary.
+**Derivation.** The soft-margin SVM minimises $\frac{\lambda}{2}\lVert w\rVert^2+\frac1n\sum_i\max(0,1-y_i(w^\top x_i+b))$ with $y_i\in\lbrace-1,+1\rbrace$: the hinge loss is zero for points beyond the margin and grows linearly inside it. The objective is convex but not differentiable at the hinge; a subgradient of the hinge term is $-y_ix_i$ when $y_i(w^\top x_i+b)<1$ and 0 otherwise. **Pegasos** runs stochastic subgradient descent with step $\eta_t=1/(\lambda t)$, which converges at rate $O(1/(\lambda t))$ for this strongly convex objective. Only points on or inside the margin (the support vectors) affect the solution, which is why SVMs are robust to points far from the boundary.
 
 **Kernels.** The dual problem depends on the data only through inner products $x_i^\top x_j$; replacing them by a kernel $k(x_i,x_j)$ gives a non-linear classifier $f(x)=\sum_i\alpha_iy_ik(x_i,x)+b$ (Chapter 8). Kernel SVMs cost $O(n^2)$ memory for the kernel matrix and between $O(n^2)$ and $O(n^3)$ time, which limits them to tens of thousands of points without approximations (random features, Nyström).
 
@@ -315,29 +317,29 @@ assert acc > 0.9
 print("linear SVM ok: accuracy %.3f, objective %.4f vs reference %.4f" % (acc, svm_objective(w_svm, Xv, yv, 0.01), svm_objective(w_ref, Xv, yv, 0.01)))
 ```
 
-**Follow-ups.** *Logistic regression or SVM?* Both are linear classifiers with convex losses; logistic regression gives calibrated probabilities and uses every point, the SVM gives a maximum-margin boundary that depends only on support vectors and no probabilities without extra calibration. *What does $C$ (or $\lambda$) do?* Large $C$ (small $\lambda$) penalises margin violations heavily and fits the training data closely; small $C$ widens the margin and regularises.
+**Follow-ups.** *Logistic regression or SVM?* Both are linear classifiers with convex losses; logistic regression gives calibrated probabilities and uses every point, the SVM gives a maximum-margin boundary that depends only on support vectors and no probabilities without extra calibration. *What does $`C`$ (or $`\lambda`$) do?* Large $C$ (small $\lambda$) penalises margin violations heavily and fits the training data closely; small $C$ widens the margin and regularises.
 
 ## Kernel SVMs by sequential minimal optimisation
 
 Pegasos solves the primal problem and so only fits linear SVMs (or kernel SVMs through an explicit feature map). A kernel SVM is trained through its dual, and the question "implement an RBF SVM without libraries" is a question about solving that dual. Chapter 8 derives it; with $Q_{ij}=y_iy_jk(x_i,x_j)$ it is the quadratic programme
 
-$$
+```math
 \min_\alpha f(\alpha)=\frac12\alpha^\top Q\alpha-\mathbf{1}^\top\alpha\quad\text{subject to}\quad y^\top\alpha=0,\quad 0\le\alpha_i\le C,
-$$
+```
 
 and the classifier is $f(x)=\sum_iy_i\alpha_ik(x_i,x)-\rho$. $Q$ is positive semi-definite because the kernel is, so the problem is convex, but $Q$ has $n^2$ entries, and general-purpose quadratic-programming solvers need $O(n^3)$ time and $O(n^2)$ memory.
 
 **Why two variables at a time.** Coordinate descent would change one multiplier at a time, but the equality constraint $\sum_iy_i\alpha_i=0$ forbids it: changing $\alpha_i$ alone leaves the feasible set. The smallest working set is two multipliers, moved along the direction $d$ with $d_i=y_i$, $d_j=-y_j$ and zero elsewhere, which keeps $y_i\alpha_i+y_j\alpha_j$ constant. This is Platt's sequential minimal optimisation (SMO, 1998). Along this direction, with $G=\nabla f(\alpha)=Q\alpha-\mathbf{1}$,
 
-$$
+```math
 f(\alpha+td)=f(\alpha)-t\big((-y_iG_i)-(-y_jG_j)\big)+\frac{t^2}{2}\big(K_{ii}+K_{jj}-2K_{ij}\big),
-$$
+```
 
 using $d^\top Qd=Q_{ii}+Q_{jj}-2y_iy_jQ_{ij}=K_{ii}+K_{jj}-2K_{ij}$. The curvature $K_{ii}+K_{jj}-2K_{ij}=\lVert\phi(x_i)-\phi(x_j)\rVert^2$ is non-negative and is zero only if the two points coincide in feature space, which an implementation must guard against (here it is replaced by $10^{-12}$). The unconstrained minimiser is $t=\big((-y_iG_i)-(-y_jG_j)\big)/(K_{ii}+K_{jj}-2K_{ij})$, which is then clipped so that both multipliers stay in $[0,C]$: $\alpha_i+y_it\le C$ or $\ge0$ and $\alpha_j-y_jt\ge0$ or $\le C$, depending on the labels. After the step only two columns of $Q$ are needed to update the whole gradient, $G\leftarrow G+Q_{:,i}\Delta\alpha_i+Q_{:,j}\Delta\alpha_j$, so an iteration costs $O(n)$ arithmetic plus the computation of two kernel columns, $O(nd)$.
 
-**Which pair, and when to stop.** The first-order gain of the pair $(i,j)$ is $(-y_iG_i)-(-y_jG_j)$, and moving in the direction $d$ is feasible only if $\alpha_i$ can move by $+y_i$ and $\alpha_j$ by $-y_j$. Define $I_{\mathrm{up}}=\{t:\alpha_t<C,y_t=1\text{ or }\alpha_t>0,y_t=-1\}$ and $I_{\mathrm{low}}=\{t:\alpha_t<C,y_t=-1\text{ or }\alpha_t>0,y_t=1\}$, and $m(\alpha)=\max_{t\in I_{\mathrm{up}}}-y_tG_t$, $M(\alpha)=\min_{t\in I_{\mathrm{low}}}-y_tG_t$. Every feasible direction of this polytope is a non-negative combination of such two-coordinate directions, so a feasible $\alpha$ is optimal exactly when no feasible pair has positive gain, $m(\alpha)\le M(\alpha)$; this is the KKT condition of the dual in a form that can be checked in $O(n)$ (Keerthi et al., 2001). The *maximal violating pair* takes $i$ attaining $m$ and $j$ attaining $M$, and the algorithm stops when $m-M<\varepsilon$ (libsvm uses $\varepsilon=10^{-3}$ by default). With this choice SMO terminates in a finite number of iterations for any $\varepsilon>0$ (Keerthi and Gilbert, 2002). LIBSVM's default selects $j$ by second-order information instead, maximising the guaranteed decrease $\mathrm{gain}^2/\mathrm{curvature}$ over $I_{\mathrm{low}}$, which needs fewer iterations (Fan, Chen and Lin, 2005).
+**Which pair, and when to stop.** The first-order gain of the pair $(i,j)$ is $(-y_iG_i)-(-y_jG_j)$, and moving in the direction $d$ is feasible only if $\alpha_i$ can move by $+y_i$ and $\alpha_j$ by $-y_j$. Define $I_{\mathrm{up}}=\lbrace t:\alpha_t< C,y_t=1\text{ or }\alpha_t>0,y_t=-1\rbrace$ and $I_{\mathrm{low}}=\lbrace t:\alpha_t< C,y_t=-1\text{ or }\alpha_t>0,y_t=1\rbrace$, and $m(\alpha)=\max_{t\in I_{\mathrm{up}}}-y_tG_t$, $M(\alpha)=\min_{t\in I_{\mathrm{low}}}-y_tG_t$. Every feasible direction of this polytope is a non-negative combination of such two-coordinate directions, so a feasible $\alpha$ is optimal exactly when no feasible pair has positive gain, $m(\alpha)\le M(\alpha)$; this is the KKT condition of the dual in a form that can be checked in $O(n)$ (Keerthi et al., 2001). The *maximal violating pair* takes $i$ attaining $m$ and $j$ attaining $M$, and the algorithm stops when $m-M< \varepsilon$ (libsvm uses $\varepsilon=10^{-3}$ by default). With this choice SMO terminates in a finite number of iterations for any $\varepsilon>0$ (Keerthi and Gilbert, 2002). LIBSVM's default selects $j$ by second-order information instead, maximising the guaranteed decrease $\mathrm{gain}^2/\mathrm{curvature}$ over $I_{\mathrm{low}}$, which needs fewer iterations (Fan, Chen and Lin, 2005).
 
-**The bias.** If $0<\alpha_t<C$, the KKT conditions give $y_tf(x_t)=1$. Since $(Q\alpha)_t=y_t(f(x_t)+\rho)$, the gradient satisfies $G_t=y_t\rho$. Average $y_tG_t$ over the free multipliers. If none are free, $m$ and $M$ bound $-\rho$ because they were defined using $-y_tG_t$. Choose $\rho=-(m+M)/2$, as in the listing.
+**The bias.** If $0< \alpha_t< C$, the KKT conditions give $y_tf(x_t)=1$. Since $`(Q\alpha)_t=y_t(f(x_t)+\rho)`$, the gradient satisfies $G_t=y_t\rho$. Average $y_tG_t$ over the free multipliers. If none are free, $m$ and $M$ bound $-\rho$ because they were defined using $-y_tG_t$. Choose $\rho=-(m+M)/2$, as in the listing.
 
 **Cost and engineering.** The number of iterations grows between linearly and quadratically with $n$ in practice. Precomputing the kernel matrix needs $O(n^2)$ memory, 800 MB for $n=10^4$ in float64; libsvm instead keeps a least-recently-used cache of kernel columns, and "shrinking" temporarily removes multipliers that sit at a bound and are unlikely to move, which shortens each iteration. Prediction costs $O(n_{\mathrm{SV}}d)$ per point, which is why the number of support vectors matters in deployment. For large $n$ the practical alternatives are approximate feature maps (random Fourier features, Nyström) followed by a linear solver (Chapter 8).
 
@@ -405,10 +407,10 @@ A split should reduce impurity for an average row. If the parent has $n$ rows an
 
 A **random forest** trains each tree on a bootstrap sample, which draws $n$ rows with replacement from the original $n$. Each draw misses a given row with probability $1-1/n$, so a tree leaves that row out with probability $(1-1/n)^n\approx e^{-1}$. These *out-of-bag* rows give a check on predictions from trees that did not train on them. If $B$ tree errors at a point have common variance $\sigma^2$ and pairwise correlation $\rho$, then each of the $B(B-1)$ ordered off-diagonal terms contributes covariance $\rho\sigma^2$. The variance of the mean is
 
-$$
+```math
 \frac{B\sigma^2+B(B-1)\rho\sigma^2}{B^2}
 =\rho\sigma^2+\frac{1-\rho}{B}\sigma^2.
-$$
+```
 
 Averaging many trees reduces the second term. Considering a random subset of features at each node, often around $\sqrt d$ for classification, can reduce the correlation term because the trees are more likely to make different splits.
 
@@ -537,15 +539,15 @@ print("gradient boosting test MSE %.3f (scikit-learn %.3f, predicting the mean %
 
 ## Pruning a tree by cost complexity
 
-A fully grown tree has low bias and high variance; pre-pruning rules (maximum depth, minimum leaf size) are crude, because a split with little gain can enable valuable splits below it. CART instead grows a large tree and prunes it back by *minimal cost-complexity pruning* (Breiman, Friedman, Olshen and Stone, 1984, chapter 3). For a tree $T$ with leaf set $\tilde T$, let $R(T)=\sum_{t\in\tilde T}R(t)$ with $R(t)=p(t)\,i(t)$, the fraction of training samples in the leaf times its impurity (or misclassification rate), and define the penalised risk $R_\alpha(T)=R(T)+\alpha\lvert\tilde T\rvert$.
+A fully grown tree has low bias and high variance; pre-pruning rules (maximum depth, minimum leaf size) are crude, because a split with little gain can enable valuable splits below it. CART instead grows a large tree and prunes it back by *minimal cost-complexity pruning* (Breiman, Friedman, Olshen and Stone, 1984, chapter 3). For a tree $T$ with leaf set $\tilde T$, let $R(T)=\sum_{t\in\tilde T}R(t)$ with $R(t)=p(t)\thinspace i(t)$, the fraction of training samples in the leaf times its impurity (or misclassification rate), and define the penalised risk $R_\alpha(T)=R(T)+\alpha\lvert\tilde T\rvert$.
 
 **The weakest link.** Consider an internal node $t$ with the branch $T_t$ below it. Collapsing the branch into a leaf changes the penalised risk by $R(t)-R(T_t)-\alpha(\lvert\tilde T_t\rvert-1)$, so collapsing pays exactly when
 
-$$
+```math
 \alpha\ge g(t)=\frac{R(t)-R(T_t)}{\lvert\tilde T_t\rvert-1}.
-$$
+```
 
-Because impurity is concave, a split never increases the weighted impurity, so $R(t)\ge R(T_t)$ and $g(t)\ge0$. Starting at $\alpha=0$ with the full tree, the first branch to become worth collapsing is the one with the smallest $g$, the weakest link; collapsing it changes $g$ only for its ancestors, which are recomputed, and the process repeats until only the root is left. Breiman et al. proved that for every $\alpha\ge0$ there is a unique smallest subtree $T(\alpha)$ minimising $R_\alpha$, and that weakest-link pruning produces a nested sequence $T_0\supset T_1\supset\dots\supset\{\text{root}\}$ with thresholds $0=\alpha_0<\alpha_1<\dots$ such that $T(\alpha)=T_k$ for $\alpha_k\le\alpha<\alpha_{k+1}$. The whole family of optimal pruned trees is therefore a path of at most one more subtree than the tree has internal nodes, and $\alpha$ is chosen by cross-validation over this path (Breiman et al. evaluate each interval at the geometric mean $\sqrt{\alpha_k\alpha_{k+1}}$).
+Because impurity is concave, a split never increases the weighted impurity, so $R(t)\ge R(T_t)$ and $g(t)\ge0$. Starting at $\alpha=0$ with the full tree, the first branch to become worth collapsing is the one with the smallest $g$, the weakest link; collapsing it changes $g$ only for its ancestors, which are recomputed, and the process repeats until only the root is left. Breiman et al. proved that for every $\alpha\ge0$ there is a unique smallest subtree $T(\alpha)$ minimising $R_\alpha$, and that weakest-link pruning produces a nested sequence $T_0\supset T_1\supset\dots\supset\lbrace\text{root}\rbrace$ with thresholds $0=\alpha_0< \alpha_1< \dots$ such that $T(\alpha)=T_k$ for $\alpha_k\le\alpha< \alpha_{k+1}$. The whole family of optimal pruned trees is therefore a path of at most one more subtree than the tree has internal nodes, and $\alpha$ is chosen by cross-validation over this path (Breiman et al. evaluate each interval at the geometric mean $\sqrt{\alpha_k\alpha_{k+1}}$).
 
 **Implementation details.** When several nodes attain the minimum $g$ at once, the definition prunes all of them at the same $\alpha$; scikit-learn's `cost_complexity_pruning_path` prunes them one at a time and records the same $\alpha$ twice, which a test must account for. A naive implementation recomputes every $g$ after each prune, $O(m^2)$ for $m$ nodes, which is acceptable for trees of thousands of nodes; updating only the ancestors of the pruned node is the efficient version. The laboratory takes scikit-learn's own unpruned tree (55 leaves) on noisy data, prunes it with the weakest-link rule, and compares the path with scikit-learn's: there are 22 distinct values of $\alpha$, against 23 recorded by scikit-learn because one tie is counted twice, and the values and the risks of the subtrees agree to $4\times10^{-19}$. Both sequences are strictly increasing, as the theorem requires.
 
@@ -591,9 +593,9 @@ The boosting implementation above is the first-order algorithm for squared error
 
 **The second-order objective.** At round $m$, with current scores $F_i$, gradient $g_i=\partial\ell/\partial F_i$ and Hessian $h_i=\partial^2\ell/\partial F_i^2$, the loss of adding a tree $f$ is approximated by $\sum_i\big(g_if(x_i)+\frac12h_if(x_i)^2\big)$ plus the penalty $\gamma\lvert\tilde T\rvert+\frac\lambda2\sum_jw_j^2$ on the leaf values $w_j$. The objective separates over leaves; with $G_j=\sum_{i\in j}g_i$ and $H_j=\sum_{i\in j}h_i$, leaf $j$ contributes $G_jw_j+\frac12(H_j+\lambda)w_j^2$, minimised by $w_j^\ast=-G_j/(H_j+\lambda)$ with value $-\frac12G_j^2/(H_j+\lambda)$. A split of a node into left and right children therefore lowers the objective by
 
-$$
+```math
 \mathrm{Gain}=\frac12\Big[\frac{G_L^2}{H_L+\lambda}+\frac{G_R^2}{H_R+\lambda}-\frac{(G_L+G_R)^2}{H_L+H_R+\lambda}\Big]-\gamma .
-$$
+```
 
 For the log loss with $p_i=\sigma(F_i)$, $g_i=p_i-y_i$ and $h_i=p_i(1-p_i)$, and the initial score is the log-odds of the base rate. The Hessian is small for confidently classified points, so a leaf can contain many points and almost no curvature, and its Newton value $-G/(H+\lambda)$ can be enormous; this is what `min_child_weight` (a lower bound on $H$ in each child) and $\lambda$ prevent. A further guarantee is available if it is wanted: since $h_i\le\frac14$, replacing every $h_i$ by $\frac14$ makes the quadratic model an upper bound on the log loss (a majorisation), so each round provably decreases the training loss; with the true Hessians and a learning rate $\nu<1$ the decrease is not guaranteed but is what one observes.
 
@@ -685,15 +687,15 @@ print("histogram Newton boosting: subtraction error %.1e; root-to-tree objective
 
 Principal component analysis, or PCA, finds directions along which the data vary most. Start by subtracting each feature's sample mean from its column of the data matrix $X$. Choose a unit vector $u$ in feature space. The projections $Xu$ also have mean zero, so their variance is
 
-$$
+```math
 \frac{1}{n}\lVert Xu\rVert^2=u^\top\Sigma u,\qquad \Sigma=\frac{1}{n}X^\top X.
-$$
+```
 
 Here $\Sigma$ is the covariance matrix under the convention of dividing by $n$. PCA maximises this variance while keeping $\lVert u\rVert=1$. The constraint matters because doubling the length of $u$ would quadruple the variance without changing the direction.
 
 To see which direction wins, express $u$ in the orthonormal eigenvectors $v_1,\ldots,v_d$ of $\Sigma$. Write $u=\sum_j a_jv_j$ with $\sum_j a_j^2=1$. If $\lambda_j$ is the eigenvalue corresponding to $v_j$, then $u^\top\Sigma u=\sum_j a_j^2\lambda_j$. This is a weighted average of the eigenvalues, so it is at most the largest. Choosing $u=v_1$ for a largest eigenvalue attains the bound. Restricting the next direction to be perpendicular to the first excludes its coordinate and leaves the next largest eigenvalue as the best choice. Tied eigenvalues can give several equally good bases for a subspace.
 
-Using the singular-value decomposition $X=USV^\top$ gives $X^\top X=VS^\top SV^\top$, so the columns of $V$ are the principal directions and each squared singular value divided by $n$ gives its variance. Computing this factorisation directly avoids forming $X^\top X$. To reconstruct a row with $k$ directions, retain its first $k$ projection coefficients and set the rest to zero. Because the directions are orthonormal, the squared reconstruction error is the sum of the discarded squared coefficients. Averaged over rows, this is $\sum_{j>k}\lambda_j$. Choosing the top $k$ directions minimises this error among all linear $k$-dimensional subspaces, equivalently giving the best rank-$k$ matrix approximation in squared Frobenius norm. The lab converts the variance for comparison with a library that divides by $n-1$ and verifies the reconstruction formula directly.
+Using the singular-value decomposition $X=USV^\top$ gives $X^\top X=VS^\top SV^\top$, so the columns of $V$ are the principal directions and each squared singular value divided by $n$ gives its variance. Computing this factorisation directly avoids forming $X^\top X$. To reconstruct a row with $k$ directions, retain its first $k$ projection coefficients and set the rest to zero. Because the directions are orthonormal, the squared reconstruction error is the sum of the discarded squared coefficients. Averaged over rows, this is $\sum_{j>k}\lambda_j$. Choosing the top $k$ directions minimises this error among all linear $k$-dimensional subspaces, equivalently giving the best rank-$`k`$ matrix approximation in squared Frobenius norm. The lab converts the variance for comparison with a library that divides by $n-1$ and verifies the reconstruction formula directly.
 
 ```python
 def pca(X, k):
@@ -723,18 +725,18 @@ A Gaussian mixture describes a population made up of $K$ groups. Component $k$ h
 
 In the **E-step**, Bayes' rule gives the probability that point $i$ came from component $k$:
 
-$$
+```math
 r_{ik}=\frac{\pi_k\mathcal{N}(x_i\mid\mu_k,\Sigma_k)}{\sum_j\pi_j\mathcal{N}(x_i\mid\mu_j,\Sigma_j)}.
-$$
+```
 
 These probabilities are called *responsibilities*. The numerator is the joint density of the point and the component, and the denominator is the point's total density. Responsibilities sum to one across components for each point.
 
 In the **M-step**, hold the responsibilities fixed. Component $k$ receives a total weight $N_k=\sum_i r_{ik}$. Update $\pi_k=N_k/n$, its share of total weight. Refit the Gaussian using its weighted mean and covariance:
 
-$$
+```math
 \mu_k=\frac{\sum_i r_{ik}x_i}{N_k},\qquad
 \Sigma_k=\frac{\sum_i r_{ik}(x_i-\mu_k)(x_i-\mu_k)^\top}{N_k}.
-$$
+```
 
 For example, if two scalar observations $0$ and $4$ have responsibilities $3/4$ and $1/4$ for a component, its total weight is one. Its new mean is $(3/4)0+(1/4)4=1$. The variance about that new mean is $(3/4)(0-1)^2+(1/4)(4-1)^2=3$. The variance calculation uses the updated mean.
 
@@ -770,11 +772,11 @@ assert max(min(np.linalg.norm(m - t) for m in mu) for t in truth) < 0.2
 print("GMM ok: log-likelihood per point %.4f (scikit-learn %.4f)" % (hist[-1] / len(Xm), skg.score(Xm)))
 ```
 
-**Follow-ups.** *How do you choose $K$?* By held-out likelihood or by a penalised criterion (BIC), and by whether the components are useful. *Why does EM increase the likelihood?* Because the E-step makes the lower bound tight and the M-step maximises it; the gap is a KL divergence between the posterior and the responsibilities, which is zero after the E-step.
+**Follow-ups.** *How do you choose* $`K`$? By held-out likelihood or by a penalised criterion (BIC), and by whether the components are useful. *Why does EM increase the likelihood?* Because the E-step makes the lower bound tight and the M-step maximises it; the gap is a KL divergence between the posterior and the responsibilities, which is zero after the E-step.
 
 ### Numerics and cost of an EM implementation
 
-Two numerical rules make the difference between an EM implementation that works in two dimensions and one that works in two hundred. The first is to compute in the log domain. The Gaussian log-density is $\log\mathcal{N}(x\mid\mu,\Sigma)=-\frac d2\log(2\pi)-\frac12\log\lvert\Sigma\rvert-\frac12(x-\mu)^\top\Sigma^{-1}(x-\mu)$, and for a standard normal point in $d$ dimensions it is about $-\frac d2\log(2\pi e)\approx-1.42d$. Below about $-708$ the exponential of a float64 is subnormal and loses precision, and below about $-745$ it underflows to zero, so a typical standard-normal point around or beyond $d=525$ can have density that rounds to zero. If all component densities round to zero, the responsibilities $\pi_k\mathcal{N}_k/\sum_j\pi_j\mathcal{N}_j$ become $0/0$. The log-domain E-step computes $\log r_{ik}=\log\pi_k+\log\mathcal{N}_k(x_i)-\mathrm{LSE}_j(\log\pi_j+\log\mathcal{N}_j(x_i))$, and the log-likelihood is the sum of the log-sum-exp terms, which comes for free and is the quantity whose monotonicity the tests assert. The second rule is never to invert $\Sigma$. With the Cholesky factor $\Sigma=LL^\top$, $\log\lvert\Sigma\rvert=2\sum_i\log L_{ii}$ and the Mahalanobis term is $\lVert L^{-1}(x-\mu)\rVert^2$, computed by a triangular solve; both are stable, and the factorisation fails loudly when $\Sigma$ is not positive definite, which is itself a useful diagnostic. Adding $\epsilon I$ to each covariance (scikit-learn's `reg_covar`, $10^{-6}$ by default) keeps it positive definite when a component has fewer points than dimensions, and a component whose total responsibility $N_k$ falls to zero must be re-initialised rather than divided by.
+Two numerical rules make the difference between an EM implementation that works in two dimensions and one that works in two hundred. The first is to compute in the log domain. The Gaussian log-density is $\log\mathcal{N}(x\mid\mu,\Sigma)=-\frac d2\log(2\pi)-\frac12\log\lvert\Sigma\rvert-\frac12(x-\mu)^\top\Sigma^{-1}(x-\mu)$, and for a standard normal point in $d$ dimensions it is about $-\frac d2\log(2\pi e)\approx-1.42d$. Below about $-708$ the exponential of a float64 is subnormal and loses precision, and below about $-745$ it underflows to zero, so a typical standard-normal point around or beyond $d=525$ can have density that rounds to zero. If all component densities round to zero, the responsibilities $`\pi_k\mathcal{N}_k/\sum_j\pi_j\mathcal{N}_j`$ become $0/0$. The log-domain E-step computes $`\log r_{ik}=\log\pi_k+\log\mathcal{N}_k(x_i)-\mathrm{LSE}_j(\log\pi_j+\log\mathcal{N}_j(x_i))`$, and the log-likelihood is the sum of the log-sum-exp terms, which comes for free and is the quantity whose monotonicity the tests assert. The second rule is never to invert $\Sigma$. With the Cholesky factor $\Sigma=LL^\top$, $\log\lvert\Sigma\rvert=2\sum_i\log L_{ii}$ and the Mahalanobis term is $\lVert L^{-1}(x-\mu)\rVert^2$, computed by a triangular solve; both are stable, and the factorisation fails loudly when $\Sigma$ is not positive definite, which is itself a useful diagnostic. Adding $\epsilon I$ to each covariance (scikit-learn's `reg_covar`, $10^{-6}$ by default) keeps it positive definite when a component has fewer points than dimensions, and a component whose total responsibility $N_k$ falls to zero must be re-initialised rather than divided by.
 
 One iteration with full covariances costs $O(nKd^2)$ for the E-step's triangular solves and $O(Kd^3)$ for the factorisations, and stores $O(nK)$ responsibilities; diagonal covariances reduce the first term to $O(nKd)$. The laboratory evaluates two components in $d=800$: the log-densities are about $-1136$, the naive responsibilities are all `nan`, the log-domain responsibilities are valid probabilities, and the Cholesky log-determinant equals `slogdet`.
 
@@ -897,7 +899,7 @@ print("AUC ok; 5-fold CV AUC %.3f +/- %.3f" % (np.mean(cv_scores), np.std(cv_sco
 
 Comparing an implementation with a library on one dataset is a good test, but it has a blind spot: it exercises only the inputs that were tried, and a bug that has no effect on those inputs passes. The testing literature calls the difficulty of knowing the correct output the *oracle problem*, and one standard answer is *metamorphic testing* (Chen et al., 2018): find transformations of the input whose effect on the output is known, and check that relation instead of the output itself. For machine-learning algorithms the relations come from the mathematics of the objective, which is why deriving them is part of the implementation round.
 
-**Relations implied by an objective.** A weighted empirical-risk objective $\frac{1}{\sum_iw_i}\sum_iw_i\ell(f(x_i),y_i)+\Omega(f)$ is invariant under any permutation of the triples $(x_i,y_i,w_i)$, so the fitted model must not change when rows are shuffled, up to rounding. It is also unchanged when an example of integer weight $k$ is replaced by $k$ copies of weight one, since both contribute $k\,\ell$ to the numerator and $k$ to the denominator. This second relation catches a bug that a comparison with a library at unit weights cannot: normalising by the number of rows instead of the total weight. With unit weights the two are equal, so the buggy implementation agrees with scikit-learn exactly; with weights it silently changes the effective strength of the penalty. In the laboratory, the correct weighted Newton logistic regression gives the same weights on duplicated data and on weighted data to $10^{-16}$, while the version that divides by the row count differs by 0.10; both pass the permutation test to $10^{-16}$, which shows that the choice of relation matters.
+**Relations implied by an objective.** A weighted empirical-risk objective $\frac{1}{\sum_iw_i}\sum_iw_i\ell(f(x_i),y_i)+\Omega(f)$ is invariant under any permutation of the triples $(x_i,y_i,w_i)$, so the fitted model must not change when rows are shuffled, up to rounding. It is also unchanged when an example of integer weight $k$ is replaced by $k$ copies of weight one, since both contribute $k\thinspace\ell$ to the numerator and $k$ to the denominator. This second relation catches a bug that a comparison with a library at unit weights cannot: normalising by the number of rows instead of the total weight. With unit weights the two are equal, so the buggy implementation agrees with scikit-learn exactly; with weights it silently changes the effective strength of the penalty. In the laboratory, the correct weighted Newton logistic regression gives the same weights on duplicated data and on weighted data to $10^{-16}$, while the version that divides by the row count differs by 0.10; both pass the permutation test to $10^{-16}$, which shows that the choice of relation matters.
 
 **Relations for other algorithms.** A tree chooses splits by comparing values within one feature, so a strictly increasing transformation of a feature (a logarithm, an exponential, a cube) leaves the partition of the training points unchanged. The thresholds are not invariant, because they are placed midway between consecutive training values and the midpoint of transformed values is not the transformed midpoint, so a new query that falls between two consecutive training values can be routed differently. In the laboratory, after transforming two features by $e^{3x}$ and $x^3$, the predictions on the 300 training points were identical and those on 500 new points were identical for 99.6 percent of them, which is exactly what the theory predicts and a test should encode. PCA computes the covariance of centred data, so translating every point leaves the components unchanged; an implementation that forgets to centre passes a comparison on data that happen to have mean near zero, but fails this test badly (a difference of 0.50 in the components, against $3\times10^{-16}$ for the correct one). Other useful relations are equivariance of $k$-means, mixtures and PCA to a rotation of the data, invariance of $k$-nearest neighbours to a common orthogonal transformation, invariance of standardised linear models to rescaling a feature, and equivariance of every classifier to a renaming of the classes.
 
@@ -1041,7 +1043,7 @@ print("nearest neighbours: broadcast version needs %.0f MB for 500 queries (%.1f
 
 **Exercise 148.7.** Derive the unclipped SMO step for the pair $(i,j)$ and show that it keeps $y^\top\alpha$ unchanged.
 
-*Solution.* Along $d$ with $d_i=y_i$, $d_j=-y_j$, $y^\top d=y_i^2-y_j^2=0$, so the equality constraint is preserved. $f(\alpha+td)=f(\alpha)+t\,G^\top d+\frac{t^2}2d^\top Qd$ with $G^\top d=y_iG_i-y_jG_j$ and $d^\top Qd=K_{ii}+K_{jj}-2K_{ij}$. Setting the derivative to zero gives $t=(y_jG_j-y_iG_i)/(K_{ii}+K_{jj}-2K_{ij})=\big((-y_iG_i)-(-y_jG_j)\big)/(K_{ii}+K_{jj}-2K_{ij})$.
+*Solution.* Along $d$ with $d_i=y_i$, $d_j=-y_j$, $y^\top d=y_i^2-y_j^2=0$, so the equality constraint is preserved. $f(\alpha+td)=f(\alpha)+t\thinspace G^\top d+\frac{t^2}2d^\top Qd$ with $G^\top d=y_iG_i-y_jG_j$ and $d^\top Qd=K_{ii}+K_{jj}-2K_{ij}$. Setting the derivative to zero gives $t=(y_jG_j-y_iG_i)/(K_{ii}+K_{jj}-2K_{ij})=\big((-y_iG_i)-(-y_jG_j)\big)/(K_{ii}+K_{jj}-2K_{ij})$.
 
 **Exercise 148.8.** Show that the $\ell_2$-penalised softmax regression optimum satisfies $W\mathbf{1}=0$ when every column is penalised, and explain what changes if one column is fixed at zero instead.
 
@@ -1061,7 +1063,7 @@ print("nearest neighbours: broadcast version needs %.0f MB for 500 queries (%.1f
 
 **Fundamentals.** A logistic model predicts probability $p=0.8$ for a positive label $y=1$. The derivative of binary log loss with respect to the logit is $p-y$. Find that derivative.
 
-**Follow-up.** Derive $p-y$ from the stable symbolic loss $L(z)=\log(1+e^z)-yz$ for a real logit $z$ and label $y\in\{0,1\}$.
+**Follow-up.** Derive $p-y$ from the stable symbolic loss $L(z)=\log(1+e^z)-yz$ for a real logit $z$ and label $y\in\lbrace0,1\rbrace$.
 
 ### Worked solutions
 

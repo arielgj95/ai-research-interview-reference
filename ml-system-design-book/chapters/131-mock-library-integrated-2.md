@@ -24,9 +24,9 @@ Assume the interviewer asks: “Design a system that trains a general-purpose vi
 
 The central difficulty is that robotics is closed-loop:
 
-$$
+```math
 a_t \rightarrow s_{t+1} \rightarrow o_{t+1} \rightarrow a_{t+1}
-$$
+```
 
 Prediction errors change the future input distribution. An offline model with excellent action MSE can still be a terrible robot controller.
 
@@ -34,9 +34,9 @@ Prediction errors change the future input distribution. An offline model with ex
 
 **The control hierarchy.** A useful architecture is language + vision + robot state $\downarrow$ VLA policy $\downarrow$ $a_{t:t+H}$ $\downarrow$ trajectory / motion controller $\downarrow$ joint controller $\downarrow$ motors. The VLA may output:
 
-$$
+```math
 \Delta x,\Delta y,\Delta z, \Delta r_x,\Delta r_y,\Delta r_z, g
-$$
+```
 
 for end-effector displacement and gripper command. The low-level control stack translates that into valid torques. This gives the learned model semantic flexibility without asking it to solve millisecond-scale stability.
 
@@ -48,9 +48,9 @@ gives both computational efficiency and closed-loop correction.
 
 **Hard safety should remain outside the VLA.** Suppose the policy outputs action: $a_t$. A deterministic safety layer computes:
 
-$$
+```math
 a_t^{\mathrm{safe}} = \Pi_{\mathcal A_{\mathrm{safe}}(s_t)}(a_t)
-$$
+```
 
 where $\mathcal A_{\mathrm{safe}}(s_t)$ is the set of actions allowed from the current physical state. Constraints might include joint limits, maximum velocity, maximum acceleration, maximum force, collision avoidance, workspace boundaries, and forbidden zones around humans. If no valid action exists:
 
@@ -58,15 +58,15 @@ where $\mathcal A_{\mathrm{safe}}(s_t)$ is the set of actions allowed from the c
 
 The VLA should never be the final authority on whether a physical action is allowed. This mirrors the secure-agent architecture from the previous mock:
 
-$$
+```math
 \text{model proposes} \rightarrow \text{deterministic policy validates} \rightarrow \text{system executes}
-$$
+```
 
 **Define the observation precisely.** At time t, the model might consume:
 
-$$
+```math
 o_t= ( I_t^{\mathrm{head}}, I_t^{\mathrm{wrist}}, D_t, q_t, \dot q_t, f_t, g_t, l )
-$$
+```
 
 where I are camera frames, D depth, q joint angles, $\dot q$ velocities, f force/torque, g gripper state, and l language instruction. But these sensors are not sampled at the same rate. For example: camera: 30Hz, proprioception: 200Hz, force: 500Hz, VLA decision: 10Hz. You cannot naively concatenate “sample number 100” from every stream. They must be aligned temporally.
 
@@ -76,13 +76,13 @@ where I are camera frames, D depth, q joint angles, $\dot q$ velocities, f force
 
 This is robotics' version of point-in-time feature correctness.
 
-**A practical alignment rule.** For action timestamp $t_a$, select the latest camera frame satisfying: $t^{\mathrm{camera}}_{\mathrm{available}}\le t_a$. For high-rate proprioception, construct a short window: $q_{t_a-\Delta:t_a}$ and either downsample or encode it temporally. You do not need to duplicate the latest camera frame 20 times just because joint state arrives faster. Use modality-specific temporal encoders. For example $z_{\mathrm{prop}} = f_{\mathrm{prop}} (q_{t-200\mathrm{ms}:t})$. The model sees compact state history rather than every raw sample.
+**A practical alignment rule.** For action timestamp $t_a$, select the latest camera frame satisfying: $`t^{\mathrm{camera}}_{\mathrm{available}}\le t_a`$. For high-rate proprioception, construct a short window: $q_{t_a-\Delta:t_a}$ and either downsample or encode it temporally. You do not need to duplicate the latest camera frame 20 times just because joint state arrives faster. Use modality-specific temporal encoders. For example $z_{\mathrm{prop}} = f_{\mathrm{prop}} (q_{t-200\mathrm{ms}:t})$. The model sees compact state history rather than every raw sample.
 
 **Fleet data architecture.** At 10,000 robots, raw logging becomes a serious data-engineering problem. Suppose each robot generates compressed video at only 10Mbps. Aggregate: $10,000\times10\mathrm{Mbps} = 100\mathrm{Gbps}$. Per day:
 
-$$
+```math
 100\mathrm{Gbps} \times86,400s \approx1.08\mathrm{PB}/\mathrm{day}
-$$
+```
 
 And that excludes depth, proprioception, logs, and multiple cameras. So:
 
@@ -96,9 +96,9 @@ is not a serious architecture.
 
 You still retain a random sample of ordinary traffic to avoid selection bias. If you upload only failures, you no longer know the true operating distribution. So use two streams:
 
-$$
+```math
 \text{unbiased random sample} + \text{high-value event sample}
-$$
+```
 
 **Episode schema.** A robotics trajectory should not just be “video + action.” A robust episode record includes robot embodiment, hardware version, firmware version, camera calibration, sensor calibration, timestamps, task instruction, observations, actions, control mode, policy version, human interventions, safety events, reward/success labels, environment metadata, and provenance. Without these, you cannot answer: “Did grasp success fall because the policy changed or because camera calibration drifted?” Robotics telemetry must combine ML and hardware observability.
 
@@ -106,21 +106,21 @@ $$
 
 **Data mixture.** We probably have several sources:
 
-$$
+```math
 D = D_{\mathrm{teleop}} \cup D_{\mathrm{autonomous}} \cup D_{\mathrm{simulation}} \cup D_{\mathrm{internet}~\mathrm{vision}-\mathrm{language}}
-$$
+```
 
 They solve different problems. Internet multimodal data teaches broad semantics. Teleoperation teaches successful action grounding. Autonomous fleet data teaches states induced by the current policy. Simulation gives scale and unsafe/rare scenarios. Do not sample only proportional to volume. If simulation can generate: $10^{10}$ steps, it could overwhelm the much more valuable real-world data. Define explicit mixture weights:
 
-$$
+```math
 w_{\mathrm{real}}, w_{\mathrm{sim}}, w_{\mathrm{teleop}}, w_{\mathrm{general}}
-$$
+```
 
 **Model architecture.** A reasonable VLA architecture has modality-specific front ends. Vision: $z_v=f_v(I)$. Language: $z_l=f_l(\mathrm{text})$. Proprioception: $z_p=f_p(q,\dot q,f,g)$. These are projected into a shared hidden dimension and fused through a Transformer or cross-attention architecture. Then the action head predicts $a_{t:t+H}$. Conceptually:
 
-$$
+```math
 \pi_\theta( a_{t:t+H} \mid I_{\le t}, s_{\le t}, \mathrm{instruction} )
-$$
+```
 
 where $s_t$ denotes structured robot state.
 
@@ -128,33 +128,33 @@ where $s_t$ denotes structured robot state.
 
 **Multi-rate fusion.** A sensible design might encode recent video clips with a temporal vision encoder, proprioception through a small temporal Transformer/MLP, and instruction through language tokens. Then fuse:
 
-$$
+```math
 Z= [ Z_{\mathrm{language}}; Z_{\mathrm{vision}}; Z_{\mathrm{proprioception}} ]
-$$
+```
 
 Camera-ID embeddings distinguish: head camera from: wrist camera. Robot embodiment token identifies hardware. This gives one general policy across multiple platforms.
 
 **Embodiment conditioning.** Suppose robot A has 7 joints. Robot B has 6. Joint-space actions are not directly compatible. A shared canonical control representation is valuable. For example:
 
-$$
+```math
 a = ( \Delta x, \Delta y, \Delta z, \Delta R, \mathrm{gripper} )
-$$
+```
 
 in end-effector coordinates. Then robot-specific controller converts this to joint commands. Also provide embodiment descriptor: $e_r$ to policy: $\pi(a|o,l,e_r)$. This promotes cross-robot transfer without pretending hardware is identical.
 
 **Behavior cloning is the first baseline.** Given demonstration trajectories: $(o_t,a_t)$, train:
 
-$$
+```math
 L_{\mathrm{BC}} = -\sum_t \log\pi_\theta(a_t|o_{\le t},l)
-$$
+```
 
 For Gaussian continuous action model:
 
-$$
+```math
 L = -\log \mathcal N( a_t;\mu_\theta,\Sigma_\theta )
-$$
+```
 
-A deterministic MSE baseline: $L = \|a_t-\hat a_t\|^2$ is useful but can fail for multimodal action distributions.
+A deterministic MSE baseline: $L = \Vert a_t-\hat a_t\Vert^2$ is useful but can fail for multimodal action distributions.
 
 **Why MSE can be dangerous.** Imagine an obstacle can be passed on the left or right. Demonstrations contain: $a=-1$ and $a=+1$. MSE optimum may be $a=0$. That is exactly the invalid trajectory through the obstacle. So action distribution may need: mixture density, discrete action tokens, diffusion/flow policy, or another multimodal generative head.
 
@@ -166,9 +166,9 @@ A deterministic MSE baseline: $L = \|a_t-\hat a_t\|^2$ is useful but can fail fo
 
 **But intervention data is biased.** Humans intervene disproportionately in difficult states. Therefore it cannot represent overall deployment distribution. Use it as targeted failure data. Combine with unbiased successful trajectories. The general dataset should include:
 
-$$
+```math
 \mathrm{normal}~\mathrm{operation} + \mathrm{successes} + \mathrm{failures} + \mathrm{interventions} + \mathrm{recovery}
-$$
+```
 
 Training only on clean success trajectories teaches neither robustness nor recovery.
 
@@ -204,41 +204,41 @@ The environment type changed; the distributed RL pattern did not.
 
 **Domain randomization.** Randomize camera poses, lighting, textures, object dimensions, mass, friction, control latency, observation noise, and actuator parameters. But “randomize everything massively” is not automatically good. If simulated physics becomes unrealistically broad, learning becomes harder. Use real-world fleet telemetry to estimate realistic ranges. This creates a feedback loop:
 
-$$
+```math
 \mathrm{real}~\mathrm{data} \rightarrow \mathrm{estimate}~\mathrm{simulation}~\mathrm{distribution} \rightarrow \mathrm{train} \rightarrow \mathrm{real}~\mathrm{deployment}
-$$
+```
 
 **System identification.** Estimate real-world parameters from measured trajectories. For dynamics: $s_{t+1} = f_\phi(s_t,a_t)$. Find:
 
-$$
+```math
 \phi^* = \arg\min_\phi \sum_t \| f_\phi(s_t,a_t)-s_{t+1}^{\mathrm{real}} \|^2
-$$
+```
 
-Then center randomization around: $\phi^*$. This reduces arbitrary sim-to-real mismatch.
+Then center randomization around: $`\phi^*`$. This reduces arbitrary sim-to-real mismatch.
 
 **Offline RL.** Real interaction is expensive and risky. So use logged dataset: $D= \lbrace (s_t,a_t,r_t,s_{t+1})\rbrace$. Offline RL can optimize beyond imitation. But it faces out-of-distribution action problem. If the Q-function overestimates: a' never present in data, the policy may choose unsafe action based on extrapolation error. For physical systems, conservative objectives are particularly valuable.
 
 **Conservative policy improvement.** Constrain new policy near behavior policy:
 
-$$
+```math
 D_{\mathrm{KL}} ( \pi_{\mathrm{new}} \| \pi_{\mathrm{behavior}} ) \le\epsilon
-$$
+```
 
 Or penalize high-value estimates on unsupported actions. This sacrifices some theoretical improvement for safety. The farther you move outside dataset support, the less trustworthy offline estimates become.
 
 **Online RL.** Online physical RL should be the final step, not the first. A safe progression is:
 
-$$
+```math
 \text{BC} \rightarrow \text{offline improvement} \rightarrow \text{simulation RL} \rightarrow \text{shadow} \rightarrow \text{small real-world exploration}
-$$
+```
 
 Real-world exploration should occur only inside: $\mathcal A_{\mathrm{safe}}$. For uncertain/high-risk states, stop or request human intervention.
 
 **Reward design.** Possible task reward:
 
-$$
+```math
 R= \mathbb{1}[\text{task completed}]
-$$
+```
 
 Strong but sparse. Dense proxies: distance to target, grasp stability, object placement error. These accelerate learning but can be exploited. For example, minimizing distance to object is not equivalent to successfully grasping it. A good architecture keeps the final success verifier separate from dense shaping reward.
 
@@ -248,9 +248,9 @@ Strong but sparse. Dense proxies: distance to target, grasp stability, object pl
 
 **World model plus MPC.** At state $z_t$, sample candidate action chunks: $A^{(1)},\dots,A^{(K)}$. Predict outcomes with world model. Score each:
 
-$$
+```math
 J(A) = \sum_{h=0}^{H} \gamma^h r(\hat z_{t+h},a_{t+h})
-$$
+```
 
 Choose best first chunk. Execute only a small prefix. Observe reality. Replan. This turns world model into planning aid rather than source of unquestioned long-horizon truth.
 
@@ -321,17 +321,17 @@ is a slow real-world actor–learner loop. Unlike simulation, however, physical 
 
 **Policy versioning.** Every episode records: policyVersion. Otherwise, when success rate changes, you cannot attribute it. You also need hardware/firmware version. For robot r:
 
-$$
+```math
 \mathrm{Outcome} = f( \mathrm{policy}, \mathrm{hardware}, \mathrm{environment}, \mathrm{task} )
-$$
+```
 
 The ML model is only one factor.
 
 **Fleet rollout.** A safe release path:
 
-$$
+```math
 \mathrm{offline}~\mathrm{evaluation} \rightarrow \mathrm{simulation} \rightarrow \mathrm{hardware}\text{-}\mathrm{in}\text{-}\mathrm{loop} \rightarrow \mathrm{shadow} \rightarrow 1\text{ percent}~\mathrm{fleet} \rightarrow 5\text{ percent} \rightarrow 25\text{ percent} \rightarrow 100\text{ percent}
-$$
+```
 
 High-risk tasks may remain human-supervised longer. Policy must always be rollbackable.
 
@@ -349,7 +349,7 @@ even more strongly than many web workloads.
 
 **Cloud versus edge.** Low-level control must be local. A possible hybrid: edge VLA: fast immediate action policy. Cloud model: slow high-level planning, map updates, complex task decomposition. Cloud might issue subgoal: “move box A to loading station B.” Edge policy performs manipulation/navigation. Network loss should not destabilize robot. If cloud disconnects: local controller must stop safely or continue bounded local task.
 
-**Model compression.** Large teacher might be 30B. Edge device may support: 3B. Distill: teacher actions, intermediate representations, trajectory preferences. Then quantize. But evaluate: closed-loop success, not just: $\|a_{\mathrm{teacher}}-a_{\mathrm{student}}\|$. A small action discrepancy can be benign in one state and catastrophic in another.
+**Model compression.** Large teacher might be 30B. Edge device may support: 3B. Distill: teacher actions, intermediate representations, trajectory preferences. Then quantize. But evaluate: closed-loop success, not just: $\Vert a_{\mathrm{teacher}}-a_{\mathrm{student}}\Vert$. A small action discrepancy can be benign in one state and catastrophic in another.
 
 **Quantization.** INT8/FP8 weight/activation quantization can reduce latency and power. But for robotics, evaluate force/contact-sensitive tasks explicitly. Some model components may remain higher precision. For example, vision backbone could quantize more aggressively than final action head if action precision is sensitive. The decision is empirical.
 
@@ -357,11 +357,11 @@ even more strongly than many web workloads.
 
 **Observation freshness.** For each sensor:
 
-$$
+```math
 \mathrm{age}_i = t_{\mathrm{decision}} - t_{\mathrm{measurement}}
-$$
+```
 
-Set maximum acceptable age: $\mathrm{age}_i\le \tau_i$. If critical sensor exceeds threshold: reject policy action. This turns “freshness” into a hard real-time input contract.
+Set maximum acceptable age: $`\mathrm{age}_i\le \tau_i`$. If critical sensor exceeds threshold: reject policy action. This turns “freshness” into a hard real-time input contract.
 
 **OOD handling.** A model should not confidently act in wildly novel state. OOD signals could include embedding-distance metrics, ensemble disagreement, unusual sensor distributions, or explicit environmental classifiers. But uncertainty estimation is imperfect. Operationally, combine learned uncertainty with simple safety heuristics. If $\mathrm{risk}>\tau$, stop or request human takeover.
 
@@ -375,15 +375,15 @@ Set maximum acceptable age: $\mathrm{age}_i\le \tau_i$. If critical sensor excee
 
 **Intervention rate.** Define:
 
-$$
+```math
 \mathrm{IR} = \frac{ \text{episodes requiring human takeover} }{ \text{episodes} }
-$$
+```
 
-Very useful practical metric. Suppose model B improves task success: $92\%\rightarrow94\%$ but intervention rate rises: $1\%\rightarrow8\%$. That is likely a worse production model. Success must be interpreted together with safety/human cost.
+Very useful practical metric. Suppose model B improves task success: $`92\%\rightarrow94\%`$ but intervention rate rises: $`1\%\rightarrow8\%`$. That is likely a worse production model. Success must be interpreted together with safety/human cost.
 
 **Rare catastrophic events.** Suppose collision probability target: $<10^{-5}$ per episode. Randomly observing enough real episodes to estimate such rare events precisely is expensive. Use targeted stress testing. Generate difficult configurations in simulation: occlusion, humans entering workspace, slippery objects, sensor dropout, latency spikes. Use adversarial scenario search to find failures. Average-case evaluation is insufficient for safety.
 
-**Adversarial scenario generation.** Let simulator parameters: x. Define failure indicator: $F(\pi,x)$. Search: $x^* = \arg\max_x F(\pi,x)$ subject to x remaining physically plausible. This is red-teaming the robot policy. Discovered failures become: evaluation cases, training data, regression tests.
+**Adversarial scenario generation.** Let simulator parameters: x. Define failure indicator: $F(\pi,x)$. Search: $`x^* = \arg\max_x F(\pi,x)`$ subject to x remaining physically plausible. This is red-teaming the robot policy. Discovered failures become: evaluation cases, training data, regression tests.
 
 **Failure case: simulation performance 98%, real world 65%.** First suspect sim-to-real gap, not necessarily model capacity. Slice real failures by: lighting, object material, camera, robot serial number, latency, contact type. Compare simulator distributions to real telemetry. Maybe friction randomization was too narrow. Maybe real camera exposure differs. Maybe control delay wasn't modeled. Then update simulation/system identification and retrain.
 
@@ -401,9 +401,9 @@ Very useful practical metric. Suppose model B improves task success: $92\%\right
 
 **Failure case: camera drops frames.** Policy input should include timestamp/missingness. If one frame missing: use latest valid frame if age within bound. If prolonged: safe stop or fallback. Never silently replace missing image with zeros and expect model to infer semantics unless explicitly trained and validated.
 
-**Failure case: new policy causes more human interventions despite higher success.** The model may be more aggressive. It completes more tasks but approaches unsafe boundaries. This illustrates why safety metrics should be hard guardrails rather than hidden inside weighted success. A deployment gate might require $\mathrm{IR}_{\mathrm{new}} \le \mathrm{IR}_{\mathrm{baseline}}+\delta$. 
+**Failure case: new policy causes more human interventions despite higher success.** The model may be more aggressive. It completes more tasks but approaches unsafe boundaries. This illustrates why safety metrics should be hard guardrails rather than hidden inside weighted success. A deployment gate might require $`\mathrm{IR}_{\mathrm{new}} \le \mathrm{IR}_{\mathrm{baseline}}+\delta`$. 
 
-**Failure case: simulation actor fleet is waiting on policy GPU servers.** The bottleneck is inference. Measure: $\mathrm{QPS}_{\mathrm{policy}}, \mathrm{tokens}/s, \mathrm{queue}$. Solutions: more policy replicas, smaller rollout policy, quantization, batching, lower action-decision frequency, distillation. Do not add more simulators. They will only increase queueing.
+**Failure case: simulation actor fleet is waiting on policy GPU servers.** The bottleneck is inference. Measure: $`\mathrm{QPS}_{\mathrm{policy}}, \mathrm{tokens}/s, \mathrm{queue}`$. Solutions: more policy replicas, smaller rollout policy, quantization, batching, lower action-decision frequency, distillation. Do not add more simulators. They will only increase queueing.
 
 **Failure case: policy GPUs idle while simulation GPUs saturated.** Physics/rendering is bottleneck. Improve vectorization. Reduce visual fidelity where training objective allows. Precompute static scenes. Add simulator capacity. Again, actor–learner system must be balanced.
 
@@ -419,7 +419,7 @@ Very useful practical metric. Suppose model B improves task success: $92\%\right
 
 **“Why use language at all?”.** Language gives compositional task specification. Instead of training separate task ID: $\mathrm{task}=483$, the model can generalize from: “Put the green object next to the mug.” But language does not replace geometric state. Semantic intent must still ground into perception and actions.
 
-**“Why not convert proprioception to text?”.** Because numeric state contains high-precision continuous information. Represent directly through numeric encoder. Turning: $\mathrm{joint}_3=0.372814$ into textual tokens is usually inefficient and can lose useful precision. Multimodal means using the right representation for each modality, not forcing everything through language.
+**“Why not convert proprioception to text?”.** Because numeric state contains high-precision continuous information. Represent directly through numeric encoder. Turning: $`\mathrm{joint}_3=0.372814`$ into textual tokens is usually inefficient and can lose useful precision. Multimodal means using the right representation for each modality, not forcing everything through language.
 
 **“How do you support multiple embodiments?”.** Shared semantic/vision backbone. Embodiment conditioning. Canonical action space where feasible. Robot-specific low-level controllers or heads. Evaluate cross-embodiment generalization separately from within-robot performance. Do not pretend a 6-DOF arm and mobile manipulator have identical action space.
 
@@ -465,9 +465,9 @@ Very useful practical metric. Suppose model B improves task success: $92\%\right
 
 **Add distributed-systems depth.** If the interviewer pushes on training scale, add: “Simulation workers and real robots are actors, but they should not each host a giant policy. Simulation workers send observations asynchronously to continuously batched GPU inference servers, and completed trajectories enter a versioned replay store consumed by the distributed learner. I would monitor simulator steps per second, policy tokens per second, replay age, and learner throughput so no stage creates unbounded backpressure.” For real robots, the equivalent loop is slower:
 
-$$
+```math
 \mathrm{fleet} \rightarrow \mathrm{central}~\mathrm{data} \rightarrow \mathrm{learner} \rightarrow \mathrm{validated}~\mathrm{release} \rightarrow \mathrm{fleet}
-$$
+```
 
 Simulation can update rapidly. Physical policy deployment should not.
 
@@ -533,9 +533,9 @@ At BF16 precision, each of the $70\times10^9$ weights takes two bytes. The weigh
 
 The key-value (KV) cache stores a key vector and a value vector for every cached token at every attention layer. Let $n$ be the number of layers, $h_{\mathrm{KV}}$ the number of key-value heads per layer, $d$ the width of one head, and $b$ the bytes per cached element. Each layer stores $h_{\mathrm{KV}}d$ key elements and the same number of value elements per token. Summing across layers gives
 
-$$
+```math
 m_{\mathrm{token}}=2nh_{\mathrm{KV}}db\quad\text{bytes}.
-$$
+```
 
 With 80 layers, eight key-value heads, head width 128 and BF16 storage, that is $2\cdot80\cdot8\cdot128\cdot2=327{,}680$ bytes, or 320 KiB, per token. Across one model replica, an 8,192-token sequence needs $8{,}192\cdot327{,}680=2{,}684{,}354{,}560$ bytes, exactly 2.5 GiB. A 65,536-token sequence uses eight times as much, or 20 GiB. To budget the active batch, multiply the per-token size by the sum of all cached sequence lengths, then account for partial cache pages and any prefix sharing. Divide among devices only for cache heads or positions that are actually sharded.
 
@@ -603,7 +603,7 @@ Benefits: independent scaling, phase-specific batching, better TPOT isolation. C
 
 **Data parallelism for inference.** Data parallelism means multiple complete serving replicas. Advantages: throughput scales, fault isolation, no communication across replicas. Disadvantages: each replica needs full model to fit across its local TP/PP group. This is usually the primary fleet-scaling dimension.
 
-**Tensor parallelism.** Suppose 70B BF16 model: 140GB. A single 80 GB GPU cannot fit. Use $\mathrm{TP}=2$ or higher. Each GPU holds shard of weight matrices. For a linear layer: $Y=\mathrm{XW}$. Column-parallel: $W=[W_1,W_2,\dots,W_p]$. Each GPU computes $Y_i=\mathrm{XW}_i$. Row-parallel layers later require summing partial outputs. This creates collectives each Transformer layer.
+**Tensor parallelism.** Suppose 70B BF16 model: 140GB. A single 80 GB GPU cannot fit. Use $\mathrm{TP}=2$ or higher. Each GPU holds shard of weight matrices. For a linear layer: $Y=\mathrm{XW}$. Column-parallel: $W=[W_1,W_2,\dots,W_p]$. Each GPU computes $`Y_i=\mathrm{XW}_i`$. Row-parallel layers later require summing partial outputs. This creates collectives each Transformer layer.
 
 **Why TP should be as small as practical.** Increasing TP: reduces per-GPU weight memory, may increase aggregate memory bandwidth. But it also: increases communication, makes local GEMMs smaller, adds synchronization latency. For decode especially, collective latency can dominate. Therefore:
 
@@ -627,9 +627,9 @@ Not “maximum TP available.”
 
 **Token-aware admission.** Request cost roughly depends on: $S_{\mathrm{input}}$ and $S_{\mathrm{output}}$. A rough admission estimate:
 
-$$
+```math
 W = \alpha S_{\mathrm{input}} + \beta E[S_{\mathrm{output}}]
-$$
+```
 
 Use this for: quota, load balancing, admission. A 64K prompt should not count the same as a 200-token prompt.
 
@@ -730,9 +730,9 @@ Users routed to nearest healthy compliant region. Model weights replicated globa
 
 **Scheduler objective.** A naïve scheduler maximizes: tokens/s. But production objective is closer to:
 
-$$
+```math
 \text{goodput} = \text{tokens or requests completed within SLO}.
-$$
+```
 
 If batching maximizes throughput but makes all requests miss latency target, it is a bad scheduler. Goodput is a better serving metric.
 
@@ -742,17 +742,17 @@ If batching maximizes throughput but makes all requests miss latency target, it 
 
 **Admission before saturation.** Once KV memory reaches 99% and queue already huge, it is too late. Admission should maintain safety margin. For each replica:
 
-$$
+```math
 M_{\mathrm{free}} = M_{\mathrm{GPU}} - M_{\mathrm{weights}} - M_{\mathrm{runtime}} - M_{\mathrm{KV}}
-$$
+```
 
 Admit only if expected additional KV/work fits margin and SLO.
 
 **Maximum concurrency from memory.** Approximate:
 
-$$
+```math
 N_{\max } = \frac{ M_{\mathrm{KV},\mathrm{budget}} }{ E[M_{\mathrm{KV}/\mathrm{request}}] }
-$$
+```
 
 But request lengths vary strongly. So a better scheduler tracks actual active token counts rather than multiplying by average. For long-tail distributions, average-based capacity can be dangerously optimistic.
 
@@ -762,9 +762,9 @@ Use this estimate to check the scale of the serving problem. To size the KV cach
 
 **Context length during generation.** If prompt length: L and generate: O tokens, attention work across decode roughly scales with:
 
-$$
+```math
 \sum_{t=1}^{O}(L+t) = \mathrm{OL} + \frac{O(O+1)}2
-$$
+```
 
 Thus both long input and long output increase decode attention cost. For huge contexts, attention over KV can dominate decode.
 
@@ -820,25 +820,25 @@ Scale by measured goodput, not hardware count.
 
 **Failure scenario: region is completely lost.** Global traffic manager stops routing there. Healthy regions absorb according to failover policy. Conversation requests may need context reconstruction. If global capacity insufficient: degrade: large → smaller model, reduce max output, pause batch workloads. Preserve critical interactive SLO. This is controlled degradation.
 
-**Cost modeling.** GPU cost/hour: $C_g$. If fleet has N GPUs: $C_{\mathrm{hour}} = \mathrm{NC}_g$. More useful:
+**Cost modeling.** GPU cost/hour: $C_g$. If fleet has N GPUs: $`C_{\mathrm{hour}} = \mathrm{NC}_g`$. More useful:
 
-$$
+```math
 \mathrm{Cost}/1M~\mathrm{tokens} = \frac{ \mathrm{NC}_g }{ \mathrm{tokens}/\mathrm{hour} } \times10^6
-$$
+```
 
 But separate: input token cost and: output token cost, because phase economics differ.
 
 **Goodput per dollar.** A strong serving metric:
 
-$$
+```math
 \frac{ \text{tokens served within SLO} }{ \mathrm{USD} }
-$$
+```
 
 or:
 
-$$
+```math
 \frac{ \text{successful requests within SLO} }{ \mathrm{USD} }
-$$
+```
 
 A system with high raw throughput but terrible p99 may have low useful goodput. This aligns efficiency with user requirements.
 
@@ -850,9 +850,9 @@ A system with high raw throughput but terrible p99 may have low useful goodput. 
 
 **Capacity lower bounds.** You can derive several independent GPU lower bounds: $N_{\mathrm{memory}}$ to fit weights/KV. $N_{\mathrm{prefill}}$ for input-token rate. $N_{\mathrm{decode}}$ for output-token rate. $N_{\mathrm{SLO}}$ for latency. $N_{\mathrm{HA}}$ for failover/headroom. Actual fleet needs roughly:
 
-$$
+```math
 N \ge \max( N_{\mathrm{memory}}, N_{\mathrm{prefill}}, N_{\mathrm{decode}}, N_{\mathrm{SLO}}, N_{\mathrm{HA}} )
-$$
+```
 
 with architecture-specific coupling. This is an excellent capacity-planning framework.
 
@@ -894,9 +894,9 @@ with architecture-specific coupling. This is an excellent capacity-planning fram
 
 **“How do you know whether to disaggregate prefill/decode?”.** Measure interference. If large prefills cause unacceptable TPOT and independent phase scaling would help, estimate KV-transfer cost. Disaggregate when:
 
-$$
+```math
 \text{benefit from isolation/scaling} > \text{KV transfer + orchestration cost}
-$$
+```
 
 Do not adopt it just because it is fashionable.
 
@@ -982,9 +982,9 @@ The central challenge is that the three symptoms may have one common cause or mu
 
 **Establish the last known-good state.** Suppose $\mathrm{step}=20,000$ is where alert fired. That does not mean the incident began at 20,000. Find:
 
-$$
+```math
 s_{\mathrm{good}} = \max\lbrace s:\text{all relevant metrics normal}\rbrace
-$$
+```
 
 Maybe: loss drift starts at 19,963. Collective latency increases at 19,971. MFU drops at 19,975. First timeout appears: 20,004. That chronology radically changes the diagnosis. The first question is therefore:
 
@@ -994,21 +994,21 @@ Maybe: loss drift starts at 19,963. Collective latency increases at 19,971. MFU 
 
 **Decompose MFU collapse mathematically.** Recall:
 
-$$
+```math
 \mathrm{MFU} = \frac{\text{useful model FLOPs/s}} {\text{theoretical accelerator FLOPs/s}}
-$$
+```
 
 If model workload per step is unchanged:
 
-$$
+```math
 \mathrm{MFU}\propto\frac1{T_{\text{step}}}
-$$
+```
 
-A drop: $47\%\rightarrow28\%$ means step time increased by roughly $\frac{47}{28} \approx1.68$. So steps are roughly 68% slower, assuming equal useful FLOPs. That is substantial. Now decompose:
+A drop: $`47\%\rightarrow28\%`$ means step time increased by roughly $\frac{47}{28} \approx1.68$. So steps are roughly 68% slower, assuming equal useful FLOPs. That is substantial. Now decompose:
 
-$$
+```math
 T_{\text{step}} = T_{\text{compute}} + T_{\text{comm, exposed}} + T_{\text{pipeline wait}} + T_{\text{data wait}} + T_{\text{straggler}} + T_{\text{checkpoint/other}}
-$$
+```
 
 The debugging task is to determine which term changed.
 
@@ -1020,9 +1020,9 @@ The debugging task is to determine which term changed.
 
 **Compute a straggler score.** One useful diagnostic:
 
-$$
+```math
 S_r = \frac{ T_r-\mathrm{median}(T) }{ \mathrm{median}(T) }
-$$
+```
 
 If one node repeatedly has $S_r>0.5$, it is suspicious. Group by: GPU, node, rack, network switch, power domain. Correlated topology often reveals the fault.
 
@@ -1034,17 +1034,17 @@ If one node repeatedly has $S_r>0.5$, it is suspicious. Group by: GPU, node, rac
 
 **Separate communication wait from communication transfer.** For each collective, measure:
 
-$$
+```math
 T_{\text{collective}} = T_{\text{arrival skew}} + T_{\text{actual communication}}
-$$
+```
 
 A rank may “spend 500 ms in all-reduce” because it entered early and waited for a slow peer. That is different from all ranks entering together and the fabric itself moving data slowly. If possible, examine timestamps at collective entry and completion.
 
 **Arrival skew.** For collective c, define:
 
-$$
+```math
 \Delta_c = \max_r t^{\mathrm{enter}}_{r,c} - \min_r t^{\mathrm{enter}}_{r,c}
-$$
+```
 
 Large: $\Delta_c$ means rank progress is imbalanced before communication. Small entry skew but very long completion time points more directly toward communication/fabric. This is an excellent diagnostic distinction.
 
@@ -1064,9 +1064,9 @@ Inspect per-rank local losses before global reduction. If only a subset of ranks
 
 **Examine loss before and after reduction.** If local token counts differ because of packing/padding, ensure the global loss uses correct token weighting:
 
-$$
+```math
 L = \frac{ \sum_r \sum_{i\in r} \ell_i }{ \sum_r N^{\mathrm{valid}}_r }
-$$
+```
 
 A bug that averages per-rank means equally can change effective weighting when valid-token counts shift. A rare malformed batch can expose such a bug.
 
@@ -1076,33 +1076,33 @@ A bug that averages per-rank means equally can change effective weighting when v
 
 **But ordinary high-loss data should not normally create NCCL failure.** A difficult text batch may increase loss. But Transformer compute graph remains approximately same. So if communication timeouts appear, I would not accept: “The data was hard.” as a sufficient explanation. The data would need to trigger some pathological implementation condition: bad shape, OOM, NaN path, kernel bug, extreme imbalance. Always ask for the mechanism.
 
-**Check gradient norm.** Track: $\|g_t\|_2$. If loss spikes with $\|g_t\|\rightarrow10^3\times$ normal, optimization may be unstable. If loss spikes but gradient norms stay normal, maybe data-domain shift or logging issue. If gradients become NaN/Inf, locate first non-finite layer. Do not wait until optimizer state is corrupted.
+**Check gradient norm.** Track: $\Vert g_t\Vert_2$. If loss spikes with $\Vert g_t\Vert\rightarrow10^3\times$ normal, optimization may be unstable. If loss spikes but gradient norms stay normal, maybe data-domain shift or logging issue. If gradients become NaN/Inf, locate first non-finite layer. Do not wait until optimizer state is corrupted.
 
 **Global gradient clipping.** If clipping threshold: c, gradient becomes:
 
-$$
+```math
 g' = g \min\left( 1, \frac c{\|g\|} \right)
-$$
+```
 
 Monitor clipping frequency. If historically: 0.1% of steps clip and suddenly: 100%, that is a strong optimization signal. But clipping may mask root cause and allow corrupted training to continue. It is protection, not diagnosis.
 
-**Check update-to-weight ratio.** For parameter tensor W: $R_W = \frac{ \|\Delta W\| }{ \|W\| }$. A sudden jump identifies unusually large optimizer updates even if raw gradient norms look plausible. Adam's moments can transform gradients significantly. This helps identify optimizer-state corruption.
+**Check update-to-weight ratio.** For parameter tensor W: $R_W = \frac{ \Vert\Delta W\Vert }{ \Vert W\Vert }$. A sudden jump identifies unusually large optimizer updates even if raw gradient norms look plausible. Adam's moments can transform gradients significantly. This helps identify optimizer-state corruption.
 
 **Inspect optimizer moments.** For AdamW:
 
-$$
+```math
 m_t = \beta_1m_{t-1} + (1-\beta_1)g_t
-$$
+```
 
-$$
+```math
 v_t = \beta_2v_{t-1} + (1-\beta_2)g_t^2
-$$
+```
 
 Update roughly:
 
-$$
+```math
 \Delta\theta \propto \frac{m_t} {\sqrt{v_t}+\epsilon}
-$$
+```
 
 If $v_t$ is corrupted toward zero for some shard, update magnitude can explode. A checkpoint corruption or optimizer bug can create loss spike even with ordinary current gradients.
 
@@ -1130,31 +1130,31 @@ rather than the final loss where corruption becomes visible. Do not run extremel
 
 **Softmax numerical stability.** Attention softmax should use stabilized computation:
 
-$$
+```math
 \mathrm{softmax}(x_i) = \frac{ e^{x_i-m} }{ \sum_j e^{x_j-m} }
-$$
+```
 
 where $m=\max_jx_j$. Fused attention kernels handle this internally. If a custom attention kernel has edge-case bug for certain mask/shape, a rare sequence could trigger NaN. This is especially plausible if incident aligns with unusual sequence length.
 
 **Normalization stability.** For RMSNorm:
 
-$$
+```math
 \mathrm{RMS}(x) = \sqrt{ \frac1d\sum_i x_i^2+\epsilon }
-$$
+```
 
 If activations explode or epsilon handling is incorrect, normalization may become problematic. Monitor activation RMS per layer. A sudden divergence in one layer can identify origin.
 
-**Gradient norm by layer.** Instead of only global: $\|g\|$, track coarse layer buckets:
+**Gradient norm by layer.** Instead of only global: $\Vert g\Vert$, track coarse layer buckets:
 
-$$
+```math
 \|g^{(1:10)}\|, \quad \|g^{(11:20)}\|, \dots
-$$
+```
 
 This localizes instability without storing all tensors. If one block's norm spikes first, inspect it. The same applies to activation RMS.
 
 **Hardware corruption.** GPU hardware errors can cause computation failures. Modern accelerators detect many memory errors, but not every pathological condition appears as an obvious crash. Inspect device telemetry for ECC events, link errors, resets, thermal/power throttling, and driver/kernel errors. If anomalies map to same nodes as NCCL timeouts, hardware becomes strong hypothesis.
 
-**Thermal throttling.** Suppose one GPU temperature/power limit causes clock drop. Its kernels become slower. Other TP/DP ranks wait. MFU falls. Eventually watchdog/collective timeout may occur. Loss itself should normally remain numerically correct. Therefore thermal throttling can explain: $\mathrm{MFU}\downarrow + \mathrm{NCCL}~\mathrm{timeout}$, but not necessarily: $\mathrm{loss}\uparrow$. You may have two concurrent incidents, or the loss “spike” could be unrelated logging/data variation. This kind of causal skepticism is important.
+**Thermal throttling.** Suppose one GPU temperature/power limit causes clock drop. Its kernels become slower. Other TP/DP ranks wait. MFU falls. Eventually watchdog/collective timeout may occur. Loss itself should normally remain numerically correct. Therefore thermal throttling can explain: $`\mathrm{MFU}\downarrow + \mathrm{NCCL}~\mathrm{timeout}`$, but not necessarily: $\mathrm{loss}\uparrow$. You may have two concurrent incidents, or the loss “spike” could be unrelated logging/data variation. This kind of causal skepticism is important.
 
 **A single root cause is attractive—but don't force it.** Possible common causes: bad node → corrupted computation → bad gradients + straggler + timeout. pathological batch → numerical instability + slow kernel + timeout. sequence-length transition → loss distribution shift + memory/compute increase + communication timeout. But also plausible: network degradation caused MFU/timeouts while simultaneously a scheduled data-mixture shift caused loss jump. Incidents can overlap. Use evidence, not storytelling.
 
@@ -1162,9 +1162,9 @@ This localizes instability without storing all tensors. If one block's norm spik
 
 **Partial optimizer steps are dangerous.** If custom system lets some ranks update while others fail, replicas diverge. For rank i:
 
-$$
+```math
 \theta^{(i)}_{t+1} \neq \theta^{(j)}_{t+1}
-$$
+```
 
 Then subsequent collectives/computation become invalid. A well-designed synchronous trainer should ensure optimizer step is globally coordinated. After distributed failure, resume from a globally consistent checkpoint rather than guessing which ranks advanced.
 
@@ -1174,14 +1174,14 @@ Then subsequent collectives/computation become invalid. A well-designed synchron
 
 **Pipeline imbalance.** With PP stages:
 
-$$
+```math
 T_{\mathrm{step}} \approx \max_jT_{\mathrm{stage},j} + \mathrm{bubble}
-$$
+```
 
 If one stage slows due to data shape or hardware, all pipeline stages wait. Monitor stage-level forward/backward timings. A single slow PP stage can collapse MFU without obvious average GPU utilization pattern.
 
-**Bubble changes.** Pipeline efficiency roughly $\eta \approx \frac{m}{m+p-1}$. If a configuration transition reduces microbatch count m, bubble increases. Example: before: $m=64,p=8$ $\eta=\frac{64}{71}\approx90\%$.
-After memory pressure forces: $m=8$, $\eta=\frac8{15}\approx53\%$.
+**Bubble changes.** Pipeline efficiency roughly $\eta \approx \frac{m}{m+p-1}$. If a configuration transition reduces microbatch count m, bubble increases. Example: before: $m=64,p=8$ $`\eta=\frac{64}{71}\approx90\%`$.
+After memory pressure forces: $m=8$, $`\eta=\frac8{15}\approx53\%`$.
 That can produce a huge MFU drop. This could happen after sequence length increases.
 
 **Communication overlap can disappear.** Healthy configuration: gradient all-reduce overlaps backward. Exposed communication: $T_{\mathrm{comm},\mathrm{exposed}}\approx0.2s$. After bucket/order/config change: 1.0s. Same network, much lower MFU. Inspect timeline rather than only aggregate bytes. A change in compute duration can also expose communication previously hidden.
@@ -1259,7 +1259,7 @@ from:
 
 **Identify last durable clean checkpoint.** Suppose checkpoints: 18K, 19K, 20K. 20K is suspect. 19K verified good. Resume candidate: 19K. But before burning more cluster time, reproduce incident around the same data window if possible. Do not blindly restart full 4096-GPU run and hope.
 
-**Reproduction strategy.** Create controlled replay from $\mathrm{checkpoint}_{19K}$ using exact: RNG state, data order, scheduler state, learning rate. Ideally on original topology or representative smaller topology where possible. Questions: Does loss spike at same sample? Does slowdown recur? Do NCCL failures recur only on original nodes? These separate data/model from hardware.
+**Reproduction strategy.** Create controlled replay from $`\mathrm{checkpoint}_{19K}`$ using exact: RNG state, data order, scheduler state, learning rate. Ideally on original topology or representative smaller topology where possible. Questions: Does loss spike at same sample? Does slowdown recur? Do NCCL failures recur only on original nodes? These separate data/model from hardware.
 
 **Replay on different hardware.** Suppose exact same batch/model state on clean hardware reproduces loss spike but not NCCL timeout. Then likely: loss issue = data/optimization. timeout issue = hardware/network. You have two incidents. This is a very valuable outcome. Never force them into one cause.
 
@@ -1269,7 +1269,7 @@ from:
 
 **Isolate the exact sample.** Once a suspect global batch identified: run model forward on individual microbatches/samples. Find which document/sequence produces anomaly. Inspect: token IDs, attention mask, length, metadata. Maybe token IDs exceed vocab due corrupted tokenizer shard. Maybe loss mask has no valid tokens. Maybe a malformed document creates extreme repetition. This turns “training exploded” into concrete data bug.
 
-**Token IDs must satisfy vocabulary bounds.** If vocab: V, every token: $0\le \mathrm{token}_i<V$. Out-of-range should normally hard fail embedding lookup. Silent remapping would be worse. Input validation can cheaply catch many data corruptions before GPU training.
+**Token IDs must satisfy vocabulary bounds.** If vocab: V, every token: $`0\le \mathrm{token}_i< V`$. Out-of-range should normally hard fail embedding lookup. Silent remapping would be worse. Input validation can cheaply catch many data corruptions before GPU training.
 
 **Attention mask correctness.** A broken causal mask can allow future-token leakage or all-masked rows. All-masked softmax requires careful handling. If logits become $-\infty$ for every position, unstable implementation could generate NaNs. Validate masks at data/kernel boundaries.
 
@@ -1281,9 +1281,9 @@ from:
 
 **Hardware versus data via rank correlation.** If the same data sample fails regardless of rank/hardware: data/model. If different samples fail whenever they land on one physical GPU/node: hardware. This is one of the most powerful discriminators. You need enough metadata to connect:
 
-$$
+```math
 \mathrm{sample}\rightarrow \mathrm{rank}\rightarrow \mathrm{GPU}
-$$
+```
 
 **Optimizer-state corruption via checkpoint resume.** Maybe run was “healthy for 20K steps” since last restart? Clarify whether step 20K is absolute or after resume. If incident occurs shortly after resume: check optimizer shard mapping. A bad reshard can assign wrong moment tensors to parameters. Weights initially look fine. A few optimizer steps later: loss diverges. This is a subtle but realistic distributed-training failure.
 
@@ -1299,9 +1299,9 @@ $$
 
 A microbatches accumulated. Gradients should match within expected numerical tolerance:
 
-$$
+```math
 g_{\mathrm{large}} \approx \frac1A \sum_{i=1}^{A}g_i
-$$
+```
 
 This belongs in pre-production test suite.
 
@@ -1319,19 +1319,19 @@ This belongs in pre-production test suite.
 
 **Network fault domain isolation.** If one switch/rack is suspect: exclude whole failure domain if necessary. A single healthy-node replacement may not solve shared network issue. Topology-aware operations matter.
 
-**If root cause is bad data.** Fix ingestion. Remove offending shard. Invalidate downstream dataset manifest. Produce $\text{dataset-v}_{\mathrm{new}}$. Resume from last checkpoint before exposure. If only one bad batch and weights remained healthy due clipping, you could theoretically continue—but for a frontier run, evidence must be strong. Data lineage determines blast radius.
+**If root cause is bad data.** Fix ingestion. Remove offending shard. Invalidate downstream dataset manifest. Produce $`\text{dataset-v}_{\mathrm{new}}`$. Resume from last checkpoint before exposure. If only one bad batch and weights remained healthy due clipping, you could theoretically continue—but for a frontier run, evidence must be strong. Data lineage determines blast radius.
 
 **If root cause is optimizer instability.** Possible remediation: restore last clean checkpoint, fix LR/scheduler, adjust clipping, fix numerical kernel, possibly lower LR. But “lower LR” should follow evidence such as update-norm/gradient instability. It is not a generic first response.
 
 **If root cause is network contention.** Mitigations include isolate checkpoint traffic, change topology placement, drain bad fabric, use hierarchical collectives appropriately, or reduce concurrent external network load. Then rerun communication benchmark before restoring full job. Validate the fix outside the expensive training run.
 
-**If root cause is GPU straggler.** Drain suspect node. Replace the entire affected logical replica group if needed. Resume from clean checkpoint. Check scaling returns to baseline: $\mathrm{MFU}\approx47\%$. Do not accept “it seems faster now”; compare per-stage metrics.
+**If root cause is GPU straggler.** Drain suspect node. Replace the entire affected logical replica group if needed. Resume from clean checkpoint. Check scaling returns to baseline: $`\mathrm{MFU}\approx47\%`$. Do not accept “it seems faster now”; compare per-stage metrics.
 
 **If root cause is pipeline imbalance.** Retune: microbatch count, stage partitioning, activation checkpoint boundaries. Perhaps one stage has heavier layers or longer runtime. Ideal PP stage compute should be approximately balanced:
 
-$$
+```math
 T_{\mathrm{stage},1} \approx T_{\mathrm{stage},2} \approx\dots
-$$
+```
 
 The slowest stage determines throughput.
 
@@ -1341,9 +1341,9 @@ The slowest stage determines throughput.
 
 **Validation after fix.** Before full-scale restart: reproduce the prior failure condition on small/medium scale. Pass the suspect data batch. Run collective stress test. Run multiple steps. Check: loss, grad norm, update norm, MFU, communication. Then progressively scale:
 
-$$
+```math
 8\rightarrow64\rightarrow512\rightarrow \mathrm{full}
-$$
+```
 
 Do not jump from unit fix straight to thousands of GPUs.
 
@@ -1359,7 +1359,7 @@ Do not jump from unit fix straight to thousands of GPUs.
 
 **Don't log every tensor.** That would destroy performance/storage. Use tiers. Always-on lightweight: loss, grad norm, activation summaries, timings, hardware counters. On anomaly: increase sampling/detail. On deterministic replay: full tensor instrumentation. This is progressive observability.
 
-**Triggered diagnostics.** For example, if $\mathrm{loss}_t > \mu_{\mathrm{loss}}+k\sigma$, or gradient non-finite: capture: batch IDs, layer summaries, per-rank norms. If communication exceeds threshold: capture collective entry/exit timings. This gives detailed evidence only when needed.
+**Triggered diagnostics.** For example, if $`\mathrm{loss}_t > \mu_{\mathrm{loss}}+k\sigma`$, or gradient non-finite: capture: batch IDs, layer summaries, per-rank norms. If communication exceeds threshold: capture collective entry/exit timings. This gives detailed evidence only when needed.
 
 **Strong interview answer: first 60 seconds.** I would answer: “I would not assume the three symptoms have one cause. First I would stop any obviously corrupt optimizer progress, protect the last known-good checkpoint, and align loss, MFU, collective timings, per-rank step times, data IDs, and hardware telemetry around the first anomalous wall-clock timestamp. The first question is which signal changed first.” Then: “For the MFU/NCCL side, I would distinguish collective arrival skew from actual fabric transfer time. If most ranks enter the collective early and wait for one rank, NCCL is exposing a compute/data/hardware straggler. If all ranks enter together and completion time grows, I investigate fabric/topology directly.” Then: “For the loss spike, I inspect per-rank local losses, gradient norms, update-to-weight ratios, LR, optimizer state, and the exact training samples. I want to know whether the first anomaly is in forward activations, backward gradients, or optimizer update.” That is a very strong opening.
 
@@ -1387,7 +1387,7 @@ not maximizing speed of pressing “restart.” Five minutes of disciplined tria
 
 **“What if NCCL timeout only happens after NaN?”.** Maybe one rank takes an error path. For example: detects non-finite, skips backward/collective, others continue into collective. Now they hang. This is a software synchronization bug in NaN handling. All ranks must make globally consistent decision about skipping an optimizer step. This is a subtle but excellent distributed-training failure mode.
 
-**Coordinated overflow handling.** If one rank detects invalid gradient, reduce a global flag: $\mathrm{bad} = \mathrm{OR}_r(\mathrm{bad}_r)$. Then all ranks: skip step or: abort consistently. Never let each rank independently decide whether to participate in collectives/optimizer. Distributed error paths must themselves be synchronized.
+**Coordinated overflow handling.** If one rank detects invalid gradient, reduce a global flag: $`\mathrm{bad} = \mathrm{OR}_r(\mathrm{bad}_r)`$. Then all ranks: skip step or: abort consistently. Never let each rank independently decide whether to participate in collectives/optimizer. Distributed error paths must themselves be synchronized.
 
 **“What if one rank OOMs?”.** Other ranks may block in later collective. The OOM rank often logs the true first error. Therefore when many ranks report NCCL timeout, search all logs for earliest non-NCCL error. The first error is often more informative than the thousands of secondary timeout messages. This is a key practical rule.
 
@@ -1419,15 +1419,15 @@ not maximizing speed of pressing “restart.” Five minutes of disciplined tria
 
 **Cost of MFU regression.** Suppose 4096 GPUs. Training normally takes: 14 days at 47% MFU. If sustained useful throughput falls proportionally to 28%:
 
-$$
+```math
 T_{\mathrm{new}} \approx 14\frac{47}{28} \approx23.5~\mathrm{days}
-$$
+```
 
 Nearly: 9.5 extra days. Extra GPU-hours:
 
-$$
+```math
 4096\times9.5\times24 \approx934,000
-$$
+```
 
 A “performance incident” can have enormous economic impact even without correctness failure.
 
@@ -1435,9 +1435,9 @@ A “performance incident” can have enormous economic impact even without corr
 
 **Final incident-response algorithm.** When you see:
 
-$$
+```math
 \mathrm{loss}\uparrow, \mathrm{MFU}\downarrow, \mathrm{NCCL}~\mathrm{timeout}
-$$
+```
 
 follow:
 
@@ -1483,7 +1483,7 @@ These three questions solve a surprising fraction of distributed-training incide
 
 **Why a single bad batch rarely explains a lasting spike.** The mock correctly inspects Adam's moments. The rewritten ML Chapter 43 ("Adam's response to a gradient jump") supplies the bound that sharpens this. After a long run of gradients of size $s$, one batch with gradient $rs$ moves a coordinate by at most about 3.3 normal steps under the default $\beta_1=0.9$, $\beta_2=0.999$. The laboratory gives 1.81 at $r=10$, 3.29 at $r=100$ and 3.19 at $r=1000$, against a limit of 3.16 as $r\to\infty$. With $\beta_2=0.95$ the limit is 0.45. A spike that persists therefore needs many coordinates to move together, for example after a quiet period has shrunk the second moment, or a known instability such as attention-logit growth. This explains why large-scale recipes lower $\beta_2$ and monitor logit magnitudes. When rollback is needed, the PaLM procedure restarts from about 100 steps before the spike and skips roughly 200 to 500 batches (ML Chapter 43, Q5).
 
-**Alerting at a stated false-alarm rate.** A spike detector is a hypothesis test run at every step. With Gaussian noise, a $z>4$ rule fires by chance 0.63 times in 20,000 steps, while a $z>6$ rule fires essentially never. Training noise is heavy-tailed, however: with Student-$t$ noise of three degrees of freedom and the same variance, $z>6$ fired 12 times in 20,000 simulated steps. The threshold must therefore be set on a robust statistic, such as the median absolute deviation of the log gradient norm, calibrated on the run's own history (ML Chapter 43, "Detecting anomalies at a stated false-alarm rate").
+**Alerting at a stated false-alarm rate.** A spike detector is a hypothesis test run at every step. With Gaussian noise, a $z>4$ rule fires by chance 0.63 times in 20,000 steps, while a $z>6$ rule fires essentially never. Training noise is heavy-tailed, however: with Student-$`t`$ noise of three degrees of freedom and the same variance, $z>6$ fired 12 times in 20,000 simulated steps. The threshold must therefore be set on a robust statistic, such as the median absolute deviation of the log gradient norm, calibrated on the run's own history (ML Chapter 43, "Detecting anomalies at a stated false-alarm rate").
 
 **Silent data corruption is a hypothesis of its own.** "Several nodes", a loss anomaly and no hardware error are compatible with silent corruption: Llama 3 attributes 6 of its 419 unexpected interruptions to it. Without sharded optimizer state, all data-parallel replicas hold bitwise-identical parameters, so comparing a hash of each replica's shard every $k$ steps finds the odd replica and bounds the damage to $k$ steps (ML Chapter 43, "Silent data corruption"). The hypothesis table should carry this row.
 
@@ -1575,7 +1575,7 @@ print(f"Mock 7: with Student-t(3) noise, z > 6 fires {np.sum(t > 6)} times in 20
 print(f"Mock 7: MFU 47% -> 28% means steps take {47 / 28:.2f}x longer")
 ```
 
-**Measured output.** With $T=100$ decisions, the policy that cannot recover spends 4.87 off-distribution steps at $\epsilon=0.001$ (exact 4.89; $\epsilon T^2/2=5.00$) and 37.75 at $\epsilon=0.01$ (exact 37.24); the recovering policy spends 0.10 and 1.00 ($\epsilon T$). The canary sees 0.16 events a day and needs 57 days to detect a doubling and 7 days for a fivefold increase; interventions reveal a doubling within a day. Speculative decoding yields 6.13, 2.77 and 1.43 tokens per target pass (speedups 4.38, 2.31 and 1.19), and the simulation gives 6.12. The corrected concurrency is 1.25 million requests. The roofline gives step times of 12.1, 16.9, 23.3 and 36.1 ms at batches 16, 64, 128 and 256, that is 1,328 to 7,094 tokens/s per replica and 22,594 to 4,229 replicas for 30M tokens/s. Adam's update after a jump is 1.81, 3.29 and 3.19 for $r=10$, 100 and 1000 (limits 3.16 and 0.447). A $z>4$ rule gives 0.63 false alarms in 20,000 Gaussian steps and a $z>6$ rule $2\times10^{-5}$, while $z>6$ fires 12 times on Student-$t$ noise; the MFU drop corresponds to steps 1.68 times longer.
+**Measured output.** With $T=100$ decisions, the policy that cannot recover spends 4.87 off-distribution steps at $\epsilon=0.001$ (exact 4.89; $\epsilon T^2/2=5.00$) and 37.75 at $\epsilon=0.01$ (exact 37.24); the recovering policy spends 0.10 and 1.00 ($\epsilon T$). The canary sees 0.16 events a day and needs 57 days to detect a doubling and 7 days for a fivefold increase; interventions reveal a doubling within a day. Speculative decoding yields 6.13, 2.77 and 1.43 tokens per target pass (speedups 4.38, 2.31 and 1.19), and the simulation gives 6.12. The corrected concurrency is 1.25 million requests. The roofline gives step times of 12.1, 16.9, 23.3 and 36.1 ms at batches 16, 64, 128 and 256, that is 1,328 to 7,094 tokens/s per replica and 22,594 to 4,229 replicas for 30M tokens/s. Adam's update after a jump is 1.81, 3.29 and 3.19 for $r=10$, 100 and 1000 (limits 3.16 and 0.447). A $z>4$ rule gives 0.63 false alarms in 20,000 Gaussian steps and a $z>6$ rule $2\times10^{-5}$, while $z>6$ fires 12 times on Student-$`t`$ noise; the MFU drop corresponds to steps 1.68 times longer.
 
 ## Fundamentals and follow-up
 

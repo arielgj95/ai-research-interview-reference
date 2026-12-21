@@ -24,11 +24,11 @@ Suppose a workflow has $n$ required steps, each with success probability $p$. If
 
 Now suppose each step is followed by a check. Let $d$ be the chance of detecting a step error given that an error occurred, and $r$ the chance that the repair succeeds given that an error was detected. Assume the check and repair leave correct outputs intact. A step ends correctly in two disjoint ways: it was correct initially, with probability $p$, or it failed, the check caught it, and the repair worked, with probability $(1-p)dr$. Therefore
 
-$$
+```math
 p_{\mathrm{eff}}=p+(1-p)dr.
-$$
+```
 
-If the repaired outcomes are still independent across steps, the new workflow success is $p_{\mathrm{eff}}^n$. With $d=0.9$ and $r=0.8$, $72\%$ of initial errors are repaired. When $p=0.97$, $p_{\mathrm{eff}}=0.97+0.03\times0.9\times0.8=0.9916$, and $0.9916^{30}\approx0.776$. The same repair process takes the $p=0.99$ workflow to about $0.919$. In a real trace, count initial errors, detected errors and successful repairs separately. This tells you whether a missed error or an ineffective repair is losing more tasks. Removing steps that can be handled directly by code reduces the number of chances for a model error in the first place.
+If the repaired outcomes are still independent across steps, the new workflow success is $p_{\mathrm{eff}}^n$. With $d=0.9$ and $r=0.8$, $`72\%`$ of initial errors are repaired. When $p=0.97$, $p_{\mathrm{eff}}=0.97+0.03\times0.9\times0.8=0.9916$, and $0.9916^{30}\approx0.776$. The same repair process takes the $p=0.99$ workflow to about $0.919$. In a real trace, count initial errors, detected errors and successful repairs separately. This tells you whether a missed error or an ineffective repair is losing more tasks. Removing steps that can be handled directly by code reduces the number of chances for a model error in the first place.
 
 ```python
 def workflow_success(p, n, detect=0.0, repair=0.0):
@@ -49,9 +49,9 @@ When a model returns a result in the wrong format, a validator can tell it what 
 
 Consider a request population with two groups. Easy requests make up 95 percent and succeed on each attempt with probability $0.99$. Hard requests make up 5 percent and succeed with probability $0.30$. A randomly drawn request has a first-attempt success probability of $0.95(0.99)+0.05(0.30)=0.9555$. Inserting this average into the independence formula gives a three-attempt failure rate of $(1-0.9555)^3\approx0.000088$. But the same request stays easy or hard when it is retried. Even if the attempts are independent **within** each group, the correct failure rate weights each group's probability of three failures:
 
-$$
+```math
 0.95(1-0.99)^3+0.05(1-0.30)^3=0.01715095.
-$$
+```
 
 The success rate is about 98.28 percent, and the failure rate is about 195 times the estimate based on the average. More generally, if $\pi_g$ is the share of requests in group $g$ and $q_g$ its per-attempt success, the mixture gives $\sum_g\pi_g\big(1-(1-q_g)^k\big)$ for at least one success. The calculation still assumes independence within each group. Measure what actually happens after a failure, especially if each request carries a different persistent difficulty. A retry can recover a transient formatting problem; an unfamiliar document format may need a simpler extraction task, a fallback or a reviewer.
 
@@ -77,15 +77,15 @@ A Markov chain describes one way to move from the current stage of a task to the
 
 Place the states the chain can leave (the *transient* states) first in the transition matrix. Let $Q$ be the block of probabilities for moves between transient states, $R$ the block of probabilities for moving from a transient state to success or failure, and $I$ an identity matrix of the required size. The full matrix is
 
-$$
+```math
 \begin{pmatrix}Q&R\\0&I\end{pmatrix}.
-$$
+```
 
-Starting from transient state $i$, the entry $(Q^t)_{ij}$ is the probability of being in transient state $j$ after $t$ steps. The expected number of visits to $j$ is the sum of these probabilities over $t\ge0$, including the starting visit. If the task is eventually absorbed from every transient state, this sum is the matrix $N=I+Q+Q^2+\cdots=(I-Q)^{-1}$. Each visit to a transient state leads to one more decision, so the row sum of $N$ gives the expected number of steps. To find the chance of ending in success, multiply each expected visit count by the probability of going directly to success from that state, then sum. In matrix form, $NR$ gives the probabilities of eventual success and failure. For success within a budget of $B$ steps, take the $B$-th power of the full matrix and read its success entry for the starting state.
+Starting from transient state $i$, the entry $`(Q^t)_{ij}`$ is the probability of being in transient state $j$ after $t$ steps. The expected number of visits to $j$ is the sum of these probabilities over $t\ge0$, including the starting visit. If the task is eventually absorbed from every transient state, this sum is the matrix $N=I+Q+Q^2+\cdots=(I-Q)^{-1}$. Each visit to a transient state leads to one more decision, so the row sum of $N$ gives the expected number of steps. To find the chance of ending in success, multiply each expected visit count by the probability of going directly to success from that state, then sum. In matrix form, $NR$ gives the probabilities of eventual success and failure. For success within a budget of $B$ steps, take the $B$-th power of the full matrix and read its success entry for the starting state.
 
 With no repair and $\phi>0$, any error eventually becomes fatal. At a single milestone, waiting has no effect on which exit happens first. Conditional on leaving, the chance of advancing is $p/(p+e)$, so the chance of finishing all $n$ milestones is $(p/(p+e))^n$. With repair, waiting and repeated work cost steps, but some of those routes eventually succeed.
 
-In the laboratory, ten milestones with $p=0.6$, $e=0.08$, $\delta=0.5$ and $\phi=0.1$ give eventual success of $0.8027$, up from $0.2860$ with no repair. The expected time to exit either way is 16.77 steps. A budget of 20 steps yields only $0.5911$ success, losing about $(0.8027-0.5911)/0.8027=26\%$ of the eventual successes. A step budget is best chosen from the fraction of tasks that succeed by each deadline. Reversibility changes this trade-off, since a draft or staged operation gives the application a chance to correct an error before it becomes permanent.
+In the laboratory, ten milestones with $p=0.6$, $e=0.08$, $\delta=0.5$ and $\phi=0.1$ give eventual success of $0.8027$, up from $0.2860$ with no repair. The expected time to exit either way is 16.77 steps. A budget of 20 steps yields only $0.5911$ success, losing about $`(0.8027-0.5911)/0.8027=26\%`$ of the eventual successes. A step budget is best chosen from the fraction of tasks that succeed by each deadline. Reversibility changes this trade-off, since a draft or staged operation gives the application a chance to correct an error before it becomes permanent.
 
 ```python
 mk = np.random.default_rng(1511)
@@ -166,11 +166,11 @@ Keep tasks with explicit rules in code. Invoice arithmetic, duplicate lookup and
 
 Suppose a confidence score $c$ is calibrated: among cases with confidence close to $c$, a fraction close to $c$ are correct. Let a wrong automated decision cost $C_{\mathrm{err}}$ and a review cost $C_{\mathrm{rev}}$. Assume for now that a reviewer catches every error. Automation then has expected cost $(1-c)C_{\mathrm{err}}$ and review has cost $C_{\mathrm{rev}}$. If $C_{\mathrm{err}}>0$, automation is cheaper exactly when
 
-$$
-(1-c)C_{\mathrm{err}}<C_{\mathrm{rev}}
+```math
+(1-c)C_{\mathrm{err}}< C_{\mathrm{rev}}
 \quad\Longleftrightarrow\quad
 c>1-\frac{C_{\mathrm{rev}}}{C_{\mathrm{err}}}.
-$$
+```
 
 This is the form of Chow's reject rule used here. If the cost of a wrong decision is 60 and review costs 3, the threshold is $1-3/60=0.95$. At confidence $0.94$, automation costs $0.06\times60=3.60$ on average, above the cost of review. At $0.97$ it costs $0.03\times60=1.80$. If reviewers miss some errors, include the expected cost of those errors on the review side as well. If some decisions are subject to mandatory review, apply the cost rule only within the set that is eligible for automation.
 
@@ -199,11 +199,11 @@ The reject rule assumes calibrated confidences and known error rates. In practic
 
 The laboratory builds an overconfident model (confidence drawn from Beta(8, 1.2), true accuracy equal to confidence raised to the power 1.5) and requires $\alpha=0.03$ with $\delta=0.1$, using 3,000 labelled items, repeated 300 times. The plug-in rule automates 20.0 percent of items on average but violates the risk limit in 60.0 percent of the repetitions; the fixed-sequence test violates it in 1.7 percent and automates 6.6 percent, against 19.2 percent for an oracle that knows the true risk curve. The guarantee costs automation, and it costs more when calibration data are scarce at the strict end of the sequence, which is why the sequence starts at a threshold with enough support (0.98 here) and why the calibration set should be enlarged before the threshold is relaxed. Two conditions limit the guarantee: the calibration items must be exchangeable with production items, so it fails under distribution shift exactly as calibration does, and it holds for one pre-registered sequence of thresholds, not for a sequence chosen after looking at the data.
 
-**Sizing the review queue.** Everything not automated must be reviewed by people, and a review team is a queue. If escalations arrive at rate $\lambda$ per hour, each reviewer completes $\mu$ reviews per hour, and there are $c$ reviewers, the M/M/c model gives the probability that an escalation has to wait (the Erlang C formula, with offered load $a=\lambda/\mu<c$),
+**Sizing the review queue.** Everything not automated must be reviewed by people, and a review team is a queue. If escalations arrive at rate $\lambda$ per hour, each reviewer completes $\mu$ reviews per hour, and there are $c$ reviewers, the M/M/c model gives the probability that an escalation has to wait (the Erlang C formula, with offered load $a=\lambda/\mu< c$),
 
-$$
+```math
 P_{\mathrm{wait}}=\frac{\frac{a^c}{c!}\frac{c}{c-a}}{\sum_{j=0}^{c-1}\frac{a^j}{j!}+\frac{a^c}{c!}\frac{c}{c-a}},\qquad \Pr(W>w)=P_{\mathrm{wait}}\thinspace e^{-(c\mu-\lambda)w}.
-$$
+```
 
 With 50 escalations an hour and six minutes per review ($a=5$), five reviewers are unstable (the queue grows without bound), six give a 58.8 percent chance of waiting and a mean wait of 3.5 minutes, and seven reduce these to 32.4 percent and 1.0 minute. The utilisation $a/c$ near one is what makes queues explode, so a design that escalates 20 percent of traffic with a team sized for 15 percent fails abruptly rather than gradually, and reviewers under pressure start approving without reading, which silently converts review into automation.
 
@@ -333,11 +333,11 @@ Memory adds two risks that context alone does not have. It persists errors: a wr
 
 **Compaction as lossy compression, and when to compact.** Summarising history keeps the context bounded but discards information irreversibly: an identifier, a constraint stated once by the user, or the reason a path was abandoned. A summary should be tested like any lossy codec, by checking that the information later steps need survives (for example, by asking questions about the original history and answering them from the summary alone). On cost, there is an optimal interval. Suppose a session has a stable prefix of $P$ tokens, a history that grows by $g$ tokens per step, and a compaction every $m$ steps that reads the whole history and replaces it with a summary of $s$ tokens. Without caching, a cycle of $m$ steps processes $\sum_{j=0}^{m-1}(P+s+gj)$ input tokens plus $P+s+gm$ for the compaction call, so the cost per step is
 
-$$
+```math
 c(m)=(P+s)+g+\frac{g(m-1)}{2}+\frac{P+s}{m},\qquad m^*=\sqrt{\frac{2(P+s)}{g}},
-$$
+```
 
-a linear term from history growth balanced against a $1/m$ term from the overhead of each compaction. With $P=8{,}000$, $s=2{,}000$ and $g=1{,}500$ tokens, $m^*=3.65$, and the brute-force optimum over a 60-step session is 4 steps, at 16,250 input tokens per step against 54,250 for never compacting. Prefix caching changes the balance: history that was cached costs a tenth as much to re-read, while compaction invalidates the cache beyond the stable prefix and forces the summary to be written again at the higher write price. With the price ratios used earlier, the optimum lengthens to 7 steps and never compacting costs about twice the optimum (7,160 against 3,750 token-equivalents per step) rather than more than three times. In practice the interval is also bounded by the context window and by quality, since each compaction risks losing information; the calculation tells an engineer whether compaction is worth doing for cost at all, which under caching it often is not until the context approaches its limit.
+a linear term from history growth balanced against a $1/m$ term from the overhead of each compaction. With $P=8{,}000$, $s=2{,}000$ and $g=1{,}500$ tokens, $`m^*=3.65`$, and the brute-force optimum over a 60-step session is 4 steps, at 16,250 input tokens per step against 54,250 for never compacting. Prefix caching changes the balance: history that was cached costs a tenth as much to re-read, while compaction invalidates the cache beyond the stable prefix and forces the summary to be written again at the higher write price. With the price ratios used earlier, the optimum lengthens to 7 steps and never compacting costs about twice the optimum (7,160 against 3,750 token-equivalents per step) rather than more than three times. In practice the interval is also bounded by the context window and by quality, since each compaction risks losing information; the calculation tells an engineer whether compaction is worth doing for cost at all, which under caching it often is not until the context approaches its limit.
 
 ```python
 P_cm, s_cm, g_cm, steps_cm = 8000, 2000, 1500, 60
@@ -378,11 +378,11 @@ Agent architectures differ in three choices: what an action is, how the next act
 
 **Planning and verification.** How far can a language model plan on its own? Kambhampati et al. (ICML 2024 position paper) argue, from experiments on planning benchmarks, that autoregressive models neither plan reliably nor verify their own plans, and propose "LLM-Modulo" designs in which the model generates candidates and external model-based verifiers (a planner's validator, a simulator, a type checker, a test suite) accept or reject them in a loop. The arithmetic of such a loop explains its strengths and its limit. Let a proposal be correct with probability $p$, and let the verifier accept a correct proposal with probability $s$ (its true-positive rate) and a wrong one with probability $f$ (its false-positive rate). Generating until the first acceptance, with at most $n$ proposals, accepts something with probability $1-(1-ps-(1-p)f)^n$, and an accepted proposal is correct with probability
 
-$$
+```math
 \Pr(\text{correct}\mid\text{accepted})=\frac{ps}{ps+(1-p)f},
-$$
+```
 
-which does not depend on $n$. More attempts raise the chance of producing an answer, but the accuracy of the answers produced is capped by the verifier's precision. In the laboratory, with $p=0.3$, $s=0.9$ and $f=0.05$, the accepted answer is correct 88.5 percent of the time whether $n$ is 1, 4, 16 or 64, while overall accuracy rises from $0.273$ to $0.887$ only because answers become available. The design consequence is to spend effort on the verifier's false-positive rate, the quantity that bounds accuracy, rather than only on the generator; Chapter 36 analyses best-of-$n$ selection with an imperfect verifier, where the same precision limit appears.
+which does not depend on $n$. More attempts raise the chance of producing an answer, but the accuracy of the answers produced is capped by the verifier's precision. In the laboratory, with $p=0.3$, $s=0.9$ and $f=0.05$, the accepted answer is correct 88.5 percent of the time whether $n$ is 1, 4, 16 or 64, while overall accuracy rises from $0.273$ to $0.887$ only because answers become available. The design consequence is to spend effort on the verifier's false-positive rate, the quantity that bounds accuracy, rather than only on the generator; Chapter 36 analyses best-of-$`n`$ selection with an imperfect verifier, where the same precision limit appears.
 
 ```python
 vf = np.random.default_rng(1513)
@@ -411,9 +411,9 @@ Multi-agent designs split a task among agents with separate contexts, typically 
 
 The trade-off has a simple quantitative form. Suppose a task has a serial part taking time $T_s$ (planning, final synthesis) and a parallelisable part taking $T_p$ for one agent, and that each sub-agent adds a coordination cost $c$ (writing its brief, reading and reconciling its report). With $n$ sub-agents the elapsed time is
 
-$$
+```math
 T(n)=T_s+\frac{T_p}{n}+cn,\qquad n^*=\sqrt{T_p/c},
-$$
+```
 
 Amdahl's law with a coordination term: parallelism helps until the marginal coordination cost equals the marginal saving, and the minimum time is $T_s+2\sqrt{cT_p}$, so a task whose parallel part is twenty times the coordination cost per agent is best split about four or five ways. Token cost behaves differently from time: every sub-agent rebuilds context, so tokens grow roughly linearly in $n$ even when time falls, which is where the multiplier reported for research systems comes from. Correctness adds a third factor: if the integrated result needs all $n$ sub-results to be right and each is right with probability $q$, the integrated success is $q^n$ unless sub-results are validated, which is why validation (next subsection) is part of the design rather than an afterthought.
 
@@ -505,9 +505,9 @@ assert abs(np.percentile(max10, 50) - np.percentile(lat[:, 0], 100 * 0.5 ** 0.1)
 
 A hedged request sends a duplicate to another replica if the first has not answered after a delay $d$ and uses whichever answer arrives first. Its latency is $L=\min(T_1,d+T_2)$, so for $t>d$ and independent attempts
 
-$$
+```math
 \Pr(L>t)=\Pr(T_1>t)\Pr(T_2>t-d),
-$$
+```
 
 and the extra load is $\Pr(T_1>d)$, the fraction of requests that trigger a duplicate. Hedging at the 95th percentile therefore costs 5 percent more calls. What it buys depends on the shape of the tail. In the laboratory, 97 percent of calls follow a log-normal distribution with median 800 ms and 3 percent are stragglers (a slow replica, a queue) with median 6 s; the single call has a 99th percentile of 7,473 ms, and hedging at its 95th percentile (1,801 ms) cuts the 99th percentile to 2,763 ms for 5 percent extra load, while hedging at the 99th percentile changes nothing because the duplicate starts too late. The independence assumption is decisive: when slowness belongs to the request itself (a long prompt, a long generation), the duplicate is as slow as the original and the 99th percentile stays at 7,472 ms. Hedging suits idempotent, read-only calls whose slowness comes from the serving side; for model calls it also doubles token cost on the hedged fraction, and it must be combined with cancellation of the losing attempt.
 
@@ -591,7 +591,7 @@ assert np.std(boot) < se_unpaired
 
 ### Correcting a judged rate, and how many labels are needed
 
-A model-based judge is often used to estimate a rate (the share of conversations with a policy violation, the share of answers that are unfaithful) on far more items than people could label. If the judge flags a failing item with probability $s_e$ (sensitivity) and a passing item with probability $1-s_p$ (one minus specificity), the rate it reports is $q=s_ep+(1-s_p)(1-p)$, not the true rate $p$, so a judge-only estimate is biased however many items it reads. Two corrections use a small human-labelled sample. The **Rogan–Gladen** estimator inverts the formula, $\hat p=(\hat q+\hat s_p-1)/(\hat s_e+\hat s_p-1)$, with sensitivity and specificity estimated on the labelled items; it is consistent but noisy when $s_e+s_p-1$ is small. **Prediction-powered inference** (Angelopoulos et al., 2023) estimates the judge's mean on the large unlabelled set and corrects it by the mean of human-minus-judge differences on the labelled set, $\hat p=\bar J_{\mathrm{unl}}+\overline{(H-J)}_{\mathrm{lab}}$, which is unbiased for any judge, with variance $\mathrm{Var}(J)/N+\mathrm{Var}(H-J)/n$: the better the judge agrees with people, the smaller the second term and the more the unlabelled items help.
+A model-based judge is often used to estimate a rate (the share of conversations with a policy violation, the share of answers that are unfaithful) on far more items than people could label. If the judge flags a failing item with probability $s_e$ (sensitivity) and a passing item with probability $1-s_p$ (one minus specificity), the rate it reports is $q=s_ep+(1-s_p)(1-p)$, not the true rate $p$, so a judge-only estimate is biased however many items it reads. Two corrections use a small human-labelled sample. The **Rogan–Gladen** estimator inverts the formula, $\hat p=(\hat q+\hat s_p-1)/(\hat s_e+\hat s_p-1)$, with sensitivity and specificity estimated on the labelled items; it is consistent but noisy when $s_e+s_p-1$ is small. **Prediction-powered inference** (Angelopoulos et al., 2023) estimates the judge's mean on the large unlabelled set and corrects it by the mean of human-minus-judge differences on the labelled set, $`\hat p=\bar J_{\mathrm{unl}}+\overline{(H-J)}_{\mathrm{lab}}`$, which is unbiased for any judge, with variance $\mathrm{Var}(J)/N+\mathrm{Var}(H-J)/n$: the better the judge agrees with people, the smaller the second term and the more the unlabelled items help.
 
 In the laboratory the true failure rate is 12 percent, the judge has sensitivity 0.80 and specificity 0.95, and there are 10,000 judged items and 300 labelled ones, over 2,000 repetitions. The judge alone reports 14.0 percent (biased by two points). Human labels alone give an unbiased estimate with a 95 percent half-width of 3.7 points; the prediction-powered estimate is unbiased with a half-width of 3.0 points and coverage of 94.6 percent; Rogan–Gladen is nearly unbiased but has a standard deviation of 2.1 points, noisier than either. Planning the labelled sample uses the familiar formula $n=z^2p(1-p)/h^2$ for a half-width $h$: at $p=0.12$, a half-width of 5 points needs 163 labels, 2 points needs 1,015, and 1 point needs 4,057, which is the scale of labelling a team should budget before claiming a one-point change in a failure rate.
 
@@ -677,17 +677,17 @@ Breaking a large engineering task across several agents follows the orchestratio
 
 Engineering choices in this field are economic choices, and roles at startups expect engineers to reason about them without being asked. The basic quantity is **cost per successful outcome**, not cost per call:
 
-$$
+```math
 \text{cost per success}=\frac{\text{model and infrastructure cost}+\text{human review cost}+\text{expected cost of errors}}{\text{number of successfully completed tasks}}.
-$$
+```
 
 A cheaper model that halves the inference bill but increases escalations to people may raise the cost per success; a more expensive model may pay for itself by raising the automation rate. The value side is equally concrete: time saved per task multiplied by volume, revenue retained, errors avoided, response time improved. Stating both sides in the same units lets a team decide whether to invest in a better model, better retrieval, a better review interface, or nothing, and lets an engineer explain a technical decision to a non-technical founder or customer in terms they can weigh.
 
-**Cascades and routing.** A cheap model can answer what it is sure of and pass the rest to an expensive one. With per-call costs $c_1<c_2$, the cheap model's calibrated confidence $u$, an expensive model of accuracy $a_2$, and a cost $C$ for an error, escalating a case reduces the expected error cost by $C\left((1-u)-(1-a_2)\right)$ and adds $c_2$, so escalation pays when
+**Cascades and routing.** A cheap model can answer what it is sure of and pass the rest to an expensive one. With per-call costs $c_1< c_2$, the cheap model's calibrated confidence $u$, an expensive model of accuracy $a_2$, and a cost $C$ for an error, escalating a case reduces the expected error cost by $C\left((1-u)-(1-a_2)\right)$ and adds $c_2$, so escalation pays when
 
-$$
-u<a_2-\frac{c_2}{C},
-$$
+```math
+u< a_2-\frac{c_2}{C},
+```
 
 the same structure as the reject rule, with the expensive model in place of the person. With an error cost of 2.00, an expensive call of 0.05 and $a_2=0.95$, cases below a confidence of $0.925$ go to the expensive model. The rule inherits the reject rule's assumptions (calibration, and errors of the two models that are not concentrated on the same cases; if the expensive model fails on exactly the cases the cheap one does, escalation buys nothing), and the same finite-sample caution applies when the threshold is set from data. Routers trained to predict which model will succeed on a query generalise this to several models.
 
@@ -1185,7 +1185,7 @@ The run prints the span sequence `llm.call > tool.search > llm.call > llm.call >
 
 **Exercise 151.2.** Show that the expected-cost-minimising automation rule is $c>1-C_{\mathrm{rev}}/C_{\mathrm{err}}$, and say how it changes if review catches only a fraction $h$ of errors.
 
-*Solution.* Automating costs $(1-c)C_{\mathrm{err}}$; reviewing costs $C_{\mathrm{rev}}+(1-c)(1-h)C_{\mathrm{err}}$. Automate when $(1-c)C_{\mathrm{err}}<C_{\mathrm{rev}}+(1-c)(1-h)C_{\mathrm{err}}$, that is $(1-c)hC_{\mathrm{err}}<C_{\mathrm{rev}}$, or $c>1-C_{\mathrm{rev}}/(hC_{\mathrm{err}})$. Imperfect review lowers the threshold: review is worth less, so more items are automated.
+*Solution.* Automating costs $(1-c)C_{\mathrm{err}}$; reviewing costs $C_{\mathrm{rev}}+(1-c)(1-h)C_{\mathrm{err}}$. Automate when $(1-c)C_{\mathrm{err}}< C_{\mathrm{rev}}+(1-c)(1-h)C_{\mathrm{err}}$, that is $(1-c)hC_{\mathrm{err}}< C_{\mathrm{rev}}$, or $c>1-C_{\mathrm{rev}}/(hC_{\mathrm{err}})$. Imperfect review lowers the threshold: review is worth less, so more items are automated.
 
 **Exercise 151.3.** Derive the distribution of the maximum of $n$ independent latencies and show that its median is the single call's $0.5^{1/n}$ quantile. For $n=20$, which percentile is it?
 
@@ -1219,21 +1219,21 @@ The run prints the span sequence `llm.call > tool.search > llm.call > llm.call >
 
 *Solution.* With $\delta=0$, an error is never repaired, so from progress state $k$ the only transitions that matter are advance (probability $p$) and error (probability $e$); stalls return to the same state and only delay the outcome. The probability that the first non-stall transition is an advance is $p/(p+e)$, independently at each milestone, so success requires $n$ such events: $(p/(p+e))^n$. Stalling affects time (and therefore success within a budget), not the eventual outcome.
 
-**Exercise 151.11.** Derive the optimal uncached compaction interval $m^*=\sqrt{2(P+s)/g}$ and say how it changes if the summariser is a model half as expensive per token.
+**Exercise 151.11.** Derive the optimal uncached compaction interval $`m^*=\sqrt{2(P+s)/g}`$ and say how it changes if the summariser is a model half as expensive per token.
 
-*Solution.* Per step, $c(m)=(P+s)+g+g(m-1)/2+\kappa(P+s+gm)/m$ with $\kappa$ the relative price of the summarisation call; the $\kappa g$ term is constant, so $dc/dm=g/2-\kappa(P+s)/m^2=0$ gives $m^*=\sqrt{2\kappa(P+s)/g}$. With $\kappa=1/2$, $m^*$ falls by a factor $\sqrt2$: cheaper compaction is worth doing more often.
+*Solution.* Per step, $c(m)=(P+s)+g+g(m-1)/2+\kappa(P+s+gm)/m$ with $\kappa$ the relative price of the summarisation call; the $\kappa g$ term is constant, so $dc/dm=g/2-\kappa(P+s)/m^2=0$ gives $`m^*=\sqrt{2\kappa(P+s)/g}`$. With $\kappa=1/2$, $`m^*`$ falls by a factor $\sqrt2$: cheaper compaction is worth doing more often.
 
 **Exercise 151.12.** Show that fixed-sequence testing controls the probability that the selected threshold violates the risk limit, assuming risk decreases as the threshold becomes stricter.
 
-*Solution.* Let $j^*$ be the first threshold in the sequence whose true risk exceeds $\alpha$ (thresholds before it are safe, by monotonicity). The procedure selects an unsafe threshold only if it rejects the null hypothesis at $j^*$ (it must pass $j^*$ to reach any later threshold), and the null is true there, so this happens with probability at most $\delta$ by the validity of the binomial p-value. No correction for the number of thresholds is needed because only one true null can be the first to be rejected wrongly.
+*Solution.* Let $`j^*`$ be the first threshold in the sequence whose true risk exceeds $\alpha$ (thresholds before it are safe, by monotonicity). The procedure selects an unsafe threshold only if it rejects the null hypothesis at $`j^*`$ (it must pass $`j^*`$ to reach any later threshold), and the null is true there, so this happens with probability at most $\delta$ by the validity of the binomial p-value. No correction for the number of thresholds is needed because only one true null can be the first to be rejected wrongly.
 
 **Exercise 151.13.** Three layers each retry up to three times. Compute the bottom-layer load per request when the bottom fails with probability 0.9, and the end-to-end success probability.
 
 *Solution.* Bottom-adjacent layer: $q=0.1$, expected attempts $(1-0.9^3)/0.1=2.71$, success $1-0.9^3=0.271$. Middle: expected attempts $(1-0.729^3)/0.271=2.26$, success $1-0.729^3=0.613$. Top: expected attempts $(1-0.387^3)/0.613=1.53$, success $1-0.387^3=0.942$. Load $2.71\cdot2.26\cdot1.53\approx9.4$, matching the laboratory's $9.42$; the retries raise success to 94 percent by sending nine times the traffic to a service that is already failing.
 
-**Exercise 151.14.** Prove that the prediction-powered estimator $\bar J_{\mathrm{unl}}+\overline{(H-J)}_{\mathrm{lab}}$ is unbiased for the true rate when the labelled and unlabelled items are drawn from the same distribution, whatever the judge's error rates.
+**Exercise 151.14.** Prove that the prediction-powered estimator $`\bar J_{\mathrm{unl}}+\overline{(H-J)}_{\mathrm{lab}}`$ is unbiased for the true rate when the labelled and unlabelled items are drawn from the same distribution, whatever the judge's error rates.
 
-*Solution.* $\mathbb{E}[\bar J_{\mathrm{unl}}]=\mathbb{E}[J]$ and $\mathbb{E}[\overline{(H-J)}_{\mathrm{lab}}]=\mathbb{E}[H]-\mathbb{E}[J]$, so the sum has expectation $\mathbb{E}[H]$, the true rate. The judge's quality affects only the variance, through $\mathrm{Var}(H-J)$.
+*Solution.* $\mathbb{E}[\bar J_{\mathrm{unl}}]=\mathbb{E}[J]$ and $`\mathbb{E}[\overline{(H-J)}_{\mathrm{lab}}]=\mathbb{E}[H]-\mathbb{E}[J]`$, so the sum has expectation $\mathbb{E}[H]$, the true rate. The judge's quality affects only the variance, through $\mathrm{Var}(H-J)$.
 
 **Exercise 151.15.** A hedge is sent after delay $d$. Derive the extra load and the survival function of the latency, and explain why hedging at the 99th percentile cannot reduce the 99th percentile.
 

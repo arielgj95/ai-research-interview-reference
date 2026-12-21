@@ -37,9 +37,9 @@ The following table lists the decision structure of common prompts. It is worth 
 
 Suppose two recommendation systems are compared on click-through rate (CTR). System A has CTR 10%, system B has CTR 8%. If CTR were the objective, A would win. Suppose the real objective is purchases, and the purchase rate among clicks is 3% for A and 8% for B. The purchase probability per impression is the product of the two,
 
-$$
+```math
 P(\text{purchase}) = P(\text{click})\thinspace P(\text{purchase}\mid\text{click}),
-$$
+```
 
 which is $0.10\times0.03=0.003$ for A and $0.08\times0.08=0.0064$ for B. System B produces more than twice as many purchases per impression while losing on the proxy. A system ranking items by predicted CTR will tend to promote items that attract clicks but disappoint, which is a mild form of clickbait. The remedy is not to discard CTR, which remains a useful diagnostic and a dense training signal, but to rank by an estimate of the quantity that matters, for example $\hat p(\text{click})\thinspace\hat p(\text{purchase}\mid\text{click})\thinspace\text{value}$, and to monitor the proxy and the objective separately.
 
@@ -47,9 +47,9 @@ which is $0.10\times0.03=0.003$ for A and $0.08\times0.08=0.0064$ for B. System 
 
 A payment system must approve or decline each transaction. Let $p=P(\text{fraud}\mid x)$, let $L$ be the expected loss when a fraudulent transaction is approved (the amount plus chargeback fees), and let $c$ be the cost of declining a legitimate transaction (lost margin plus the probability that the customer leaves). Approving has expected cost $pL$; declining has expected cost $(1-p)c$. Declining is better exactly when
 
-$$
+```math
 pL > (1-p)c \quad\Longleftrightarrow\quad p > p^\star = \frac{c}{c+L}.
-$$
+```
 
 With $L=200$ USD and $c=10$ USD, $p^\star=10/210\approx0.048$: the system should decline a transaction whose fraud probability exceeds about 5%, even though such a transaction is 95% likely to be legitimate. The threshold depends on the amount, so a 5,000 USD transaction with the same $c$ has $p^\star\approx0.002$. Three consequences follow. First, the threshold is a property of the decision layer, not of the model; changing $c$ after a customer-experience review requires no retraining. Second, the rule is only correct if $p$ is a calibrated probability (Chapter 11): a model whose scores are twice the true probabilities would decline legitimate customers at true fraud probabilities above 2.4%. Ranking metrics such as AUC are blind to this error, which is why systems that feed probabilities into economic decisions must monitor calibration. Third, adding actions changes the structure. A "challenge" action (step-up authentication) with friction cost $f$ for legitimate users that stops a fraction $r$ of fraud has expected cost $p(1-r)L+(1-p)f$, and the policy becomes a partition of the probability axis into approve, challenge and decline regions. The laboratory at the end of the chapter computes these regions.
 
@@ -57,9 +57,9 @@ With $L=200$ USD and $c=10$ USD, $p^\star=10/210\approx0.048$: the system should
 
 How much does a miscalibrated score cost? Write the two expected costs at true fraud probability $p$ as $pL$ for approving and $(1-p)c$ for declining. Their difference is $pL-(1-p)c=(L+c)(p-p^\star)$, a straight line through zero at the correct threshold $p^\star$. Suppose the deployed rule effectively declines above some other probability $p'$, because the scores are miscalibrated or the threshold was set on the wrong population. Transactions with $p$ between $p'$ and $p^\star$ receive the wrong action, and each costs $(L+c)\lvert p-p^\star\rvert$ more than the right one. With $f$ the density of true probabilities over the traffic, the expected excess cost per transaction is
 
-$$
+```math
 R(p')=(L+c)\int_{\min(p',p^\star)}^{\max(p',p^\star)}\lvert p-p^\star\rvert\thinspace f(p)\thinspace dp\approx\tfrac12(L+c)\thinspace f(p^\star)\thinspace(p'-p^\star)^2 .
-$$
+```
 
 Two facts follow. The regret is **second order** in the threshold error: transactions near the threshold are nearly indifferent, so a small calibration error costs little. And it is weighted by $f(p^\star)$, the amount of traffic near the threshold, so the same calibration error is cheap for a model whose scores are bimodal and expensive for one that piles traffic around the decision point. A score twice too large moves the effective threshold from 4.8% to 2.4%, a first-order shift; on the synthetic population of the laboratory at the end of the chapter it raises the expected cost per transaction from 0.8821 to 0.9373, about 6%. The same integral applies to any decision with a linear utility in a probability, which is why calibration should be monitored most carefully in the region of the operating threshold (Chapters 11 and 77).
 
@@ -77,21 +77,21 @@ Goodhart's law can be made quantitative, and the quantitative version tells a de
 
 **Gaussian errors.** Let $V\sim\mathcal N(0,1)$ and $\varepsilon\sim\mathcal N(0,\sigma^2)$. Then $(V,U)$ is jointly Gaussian with correlation $\rho=1/\sqrt{1+\sigma^2}$, and the regression of $V$ on $U$ is linear:
 
-$$
+```math
 \mathbb E[V\mid U=u]=\frac{\mathrm{Cov}(V,U)}{\mathrm{Var}(U)}\thinspace u=\frac{u}{1+\sigma^2}=\rho^2u .
-$$
+```
 
 The winner has $U=U_{(n)}$, the largest of $n$ draws with standard deviation $\sqrt{1+\sigma^2}$, so $\mathbb E[U_{(n)}]=\sqrt{1+\sigma^2}\thinspace m_n$, where $m_n$ is the expected maximum of $n$ standard normals ($m_n\approx\sqrt{2\ln n}$ for large $n$). By the tower property the winner's true value is
 
-$$
+```math
 \mathbb E[V_{\text{selected}}]=\rho^2\thinspace\mathbb E[U_{(n)}]=\rho\thinspace m_n,
-$$
+```
 
 against $m_n$ for an oracle that sees $V$. Two lessons follow. The optimizer still gains as $n$ grows, at a fraction $\rho$ of the oracle's rate. And the proxy overstates the gain: the winner's measured score is $1/\rho^2=1+\sigma^2$ times its expected true value. This is the **optimizer's curse** (Smith and Winkler, 2006), the same phenomenon as the winner's curse in auctions and the optimism of the best of many offline evaluations (Chapter 74). The remedy in a design review is to shrink: report the expected improvement of a selected launch as $\rho^2$ times its measured improvement, with $\rho$ estimated from how well past proxy gains predicted realized ones.
 
 **Heavy-tailed errors.** If the proxy's error has a heavier tail than the true value, more optimization can make things worse. The posterior of $V$ given $U=u$ is proportional to $\varphi(v)\thinspace f_\varepsilon(u-v)$. When $f_\varepsilon$ decays polynomially, $f_\varepsilon(u-v)/f_\varepsilon(u)\to1$ for every fixed $v$ as $u\to\infty$, so the posterior tends to the prior and $\mathbb E[V\mid U=u]\to\mathbb E[V]$: an extreme proxy score is most likely an extreme error. Selecting the maximum of more and more candidates pushes the winner into that region, and its true value first rises and then falls back to the population mean. Kwa et al. (2024) prove a version of this for policies optimized against a learned reward under a KL penalty ("catastrophic Goodhart"), and Gao et al. (2022) measured the rise-then-fall of true reward as policies are optimized against reward models. For a recommender, the heavy-tailed errors are clickbait and logging artefacts; for a fraud model, adversarial inputs; for a language model, reward-model exploits.
 
-The laboratory selects the best of $n$ candidates by a proxy with Gaussian error ($\sigma=1$, so $\rho=0.71$) and by a proxy with Student-$t$ error on two degrees of freedom (scaled by $1/\sqrt2$, so its interquartile range of 1.15 is close to the Gaussian's 1.35, but its variance is infinite). With Gaussian error the selected candidate's true value is 1.103, 1.756, 2.305 and 2.745 for $n=10$, 100, 1,000 and 10,000, matching $\rho\thinspace m_n$ (1.092, 1.770, 2.290, 2.729) within Monte Carlo error, while the oracle reaches 1.554 to 3.853. With heavy-tailed error the selected value falls as optimization pressure grows: 0.857, 0.547, 0.142 and $-0.045$. In design terms: cap optimization pressure against a single proxy, combine several proxies whose errors are not shared, audit the top of the proxy's ranking (where errors concentrate), and validate with the primary objective in an experiment.
+The laboratory selects the best of $n$ candidates by a proxy with Gaussian error ($\sigma=1$, so $\rho=0.71$) and by a proxy with Student-$`t`$ error on two degrees of freedom (scaled by $1/\sqrt2$, so its interquartile range of 1.15 is close to the Gaussian's 1.35, but its variance is infinite). With Gaussian error the selected candidate's true value is 1.103, 1.756, 2.305 and 2.745 for $n=10$, 100, 1,000 and 10,000, matching $\rho\thinspace m_n$ (1.092, 1.770, 2.290, 2.729) within Monte Carlo error, while the oracle reaches 1.554 to 3.853. With heavy-tailed error the selected value falls as optimization pressure grows: 0.857, 0.547, 0.142 and $-0.045$. In design terms: cap optimization pressure against a single proxy, combine several proxies whose errors are not shared, audit the top of the proxy's ranking (where errors concentrate), and validate with the primary objective in an experiment.
 
 ```python
 import numpy as np, math
@@ -120,9 +120,9 @@ for n in [10, 100, 1000, 10000]:
 
 A guardrail is a constraint, and constraints have prices. Let a policy $\pi$ have primary value $R(\pi)$ and guardrail cost $G(\pi)$ (unsubscribes, latency, reports), and suppose the requirement is
 
-$$
+```math
 \max_\pi R(\pi)\quad\text{subject to}\quad G(\pi)\le g .
-$$
+```
 
 The Lagrangian $R(\pi)-\lambda\big(G(\pi)-g\big)$ turns this into an unconstrained problem for each $\lambda\ge0$: maximize the scalarized objective $R-\lambda G$. If the set of achievable pairs $(G,R)$ is convex, which holds when the system may randomize between policies, strong duality holds: some $\lambda^\star$ makes the scalarized optimum satisfy the constraint, with $\lambda^\star=0$ if the constraint is slack and $G=g$ otherwise (complementary slackness). Moreover $\lambda^\star=dR^\star/dg$, the rate at which the best achievable primary value rises as the guardrail is loosened. Three practical consequences follow. Tuning the weights of a value function in online experiments is a search for $\lambda^\star$, and reporting the implied multiplier ("we are paying 0.4% of revenue per 0.1 point of unsubscribe rate") makes the trade-off explicit to the people who own it. A guardrail whose multiplier is zero does not bind, and tightening it is free. And when the frontier is not convex, a weighted sum cannot reach some constrained optima, which is one reason to keep guardrails as explicit constraints in launch criteria rather than folding them into a single score. Because guardrails are measured with noise, a launch rule tests non-inferiority with a margin (Chapter 96), not the absence of a significant regression.
 
@@ -162,9 +162,9 @@ Nearly every production system divides into two worlds with different constraint
 
 The dashed arrow is the most important feature of the figure. A deployed policy decides which items users see, which transactions are approved, which ads win auctions. Only those exposures produce outcomes. The next model is trained on data whose distribution depends on the previous model:
 
-$$
+```math
 \pi_t \enspace\longrightarrow\enspace \text{exposures}_t \enspace\longrightarrow\enspace \mathcal D_t \enspace\longrightarrow\enspace \pi_{t+1}.
-$$
+```
 
 This loop creates biases that no amount of model capacity fixes. Items never shown have no labels, so their quality is unknown (exposure bias). Items shown in top positions receive more clicks regardless of relevance (position bias). Declined transactions never reveal whether they were fraudulent (selective labels). An agent trained on its own trajectories sees only the situations its current policy reaches. Recognizing the loop leads to concrete design elements: logging the propensity with which each action was chosen, reserving a small amount of randomized exploration, weighting training examples to correct for exposure, and evaluating new policies with causal experiments rather than only with historical data. Chapters 72, 78 and 96 develop these techniques.
 
@@ -174,7 +174,7 @@ The release interface needs equal care. A model is rarely deployable alone: it d
 
 Two simple models explain what the loop does and why exploration and propensity logging are the standard remedies.
 
-**Retraining against a moving target.** Let the data distribution depend on the deployed parameters, $z\sim\mathcal D(\theta)$, as when prices change demand, risk scores change who applies, or rankings change what is clicked. Retraining on the data produced by the current model is the iteration $\theta_{t+1}=\arg\min_\theta\mathbb E_{z\sim\mathcal D(\theta_t)}\ell(z;\theta)$, and its fixed points, models that are optimal for the data they themselves induce, are called **performatively stable** (Perdomo et al., 2020). Perdomo et al. prove that if the loss is $\gamma$-strongly convex in $\theta$ and $\beta$-smooth, and the distribution map is $\epsilon$-sensitive (moving $\theta$ by $\delta$ moves $\mathcal D(\theta)$ by at most $\epsilon\delta$ in Wasserstein distance), repeated retraining converges at a linear rate to a unique stable point when $\epsilon<\gamma/\beta$, and that it can diverge when $\epsilon\ge\gamma/\beta$. They also show that a stable point need not minimize the loss the model actually incurs once its own effect is taken into account. The smallest example is a squared loss with $z\sim\mathcal N(\mu_0+e\theta,1)$, for which retraining sets $\theta_{t+1}=\mu_0+e\theta_t$: it converges to $\mu_0/(1-e)$ when $\lvert e\rvert<1$ and diverges otherwise, and convergence slows as $e$ approaches 1. In a design review this is the question "does retraining settle down?", and the answer depends on how strongly the deployed model shifts its own data.
+**Retraining against a moving target.** Let the data distribution depend on the deployed parameters, $z\sim\mathcal D(\theta)$, as when prices change demand, risk scores change who applies, or rankings change what is clicked. Retraining on the data produced by the current model is the iteration $\theta_{t+1}=\arg\min_\theta\mathbb E_{z\sim\mathcal D(\theta_t)}\ell(z;\theta)$, and its fixed points, models that are optimal for the data they themselves induce, are called **performatively stable** (Perdomo et al., 2020). Perdomo et al. prove that if the loss is $\gamma$-strongly convex in $\theta$ and $\beta$-smooth, and the distribution map is $\epsilon$-sensitive (moving $\theta$ by $\delta$ moves $\mathcal D(\theta)$ by at most $\epsilon\delta$ in Wasserstein distance), repeated retraining converges at a linear rate to a unique stable point when $\epsilon< \gamma/\beta$, and that it can diverge when $\epsilon\ge\gamma/\beta$. They also show that a stable point need not minimize the loss the model actually incurs once its own effect is taken into account. The smallest example is a squared loss with $z\sim\mathcal N(\mu_0+e\theta,1)$, for which retraining sets $\theta_{t+1}=\mu_0+e\theta_t$: it converges to $\mu_0/(1-e)$ when $\lvert e\rvert<1$ and diverges otherwise, and convergence slows as $e$ approaches 1. In a design review this is the question "does retraining settle down?", and the answer depends on how strongly the deployed model shifts its own data.
 
 **Learning only from what is shown.** The second model is the selective-labels loop of a recommender. A policy shows one of $K$ items per request, observes a click or not, and updates the click-rate estimate of the shown item only. A **greedy** policy always shows the item with the highest estimate. The leader's estimate converges to its true rate, while every other item keeps the estimate it had when it was last shown. If the truly best item happened to start with an estimate below the leader's true rate, it is never shown again, and the error is permanent: no amount of further data corrects it, because the data are generated by the policy (Jiang et al., 2019, analyse such degenerate loops). Randomized exploration with logged propensities breaks the lock-in, and Thompson sampling, which shows each item with the posterior probability that it is the best, explores in proportion to remaining uncertainty.
 
@@ -218,11 +218,11 @@ for e in [0.5, 0.9, 1.1]:
 
 Different information changes at different speeds, and the speed determines where it should live. A user's age changes over years; their long-term taste over weeks; their current intent over seconds; the inventory of a product over minutes; a trending topic over hours. Putting all of these into model weights forces a choice between retraining constantly (expensive and risky) and responding slowly (inaccurate). A better division is
 
-$$
+```math
 \text{seconds}\enspace\to\enspace\text{online state},\qquad
 \text{minutes to hours}\enspace\to\enspace\text{selected parameters},\qquad
 \text{days}\enspace\to\enspace\text{global weights}.
-$$
+```
 
 Rapidly changing facts belong in **state** that the model reads at serving time: session features computed by a stream processor, counters in a key-value store, the current inventory, the documents retrieved for a language model. State can be updated in milliseconds, inspected and corrected directly, and its errors have a small blast radius. Parameters that need to adapt within hours (embeddings of new items, the bias terms of a fast-moving ranker, a calibration map) can be updated incrementally with validation. Global weights, which encode generalizable patterns, change on a slower, gated schedule. This principle answers many interview follow-ups. "How do you react to a breaking news event?" Through fresh state and retrieval, not by retraining the ranker. "How does a language model know today's prices?" Through tools and retrieval, not through weights. "Why not update the model every minute?" Because fast labels are noisy, delayed and policy-selected, and a bad update to global weights affects every request.
 
@@ -230,9 +230,9 @@ Rapidly changing facts belong in **state** that the model reads at serving time:
 
 When the action space is large, the cost of scoring every action with the best available model is prohibitive, and systems use a cascade. Let stage $k$ score $N_k$ candidates at a cost of $c_k$ operations per candidate and pass the best $N_{k+1}$ to the next stage. The cost of one request is
 
-$$
+```math
 C = \sum_k N_k\thinspace c_k,
-$$
+```
 
 and the cascade works because $c_k$ grows as $N_k$ shrinks. A catalogue of $N_0=5\times10^8$ items cannot be scored by a ranker costing $10^9$ floating-point operations per candidate: that would be $5\times10^{17}$ operations per request. Approximate nearest-neighbour retrieval (Chapter 82) reduces the catalogue to a few thousand candidates at a cost that is sublinear in $N_0$; a light pre-ranker reduces them to hundreds; the heavy ranker scores those; a re-ranker composes the final slate under diversity and policy constraints.
 
@@ -242,17 +242,17 @@ Each stage has a different objective. Retrieval optimizes **recall**: the probab
 
 How many candidates should each stage pass on? Let $V(N_1,\dots,N_K)$ be the expected value of the final decision when stage $k$ keeps $N_k$ candidates, and let ranking cost $c_k$ per candidate. Maximizing $V-\sum_kc_kN_k$, or maximizing $V$ under a compute budget $\sum_kc_kN_k\le C$ with multiplier $\lambda$, gives the first-order conditions
 
-$$
+```math
 \frac{\partial V}{\partial N_k}=\lambda\thinspace c_k\qquad\text{for every stage }k,
-$$
+```
 
 so at the optimum the marginal value per unit of compute is equal across stages. Spending more on a stage whose marginal value per unit cost is below the others' is waste; this is the quantitative form of "find the binding stage". The condition is useful because $V$ is typically concave in each $N_k$: recall rises quickly and then saturates.
 
 The saturation can be derived in a simple model. Let relevance be $r\sim\mathcal N(0,1)$ over $N_0$ items, let the retriever observe $s_1=r+\sigma_1Z$, and let it keep the $N_1$ items with the highest $s_1$. The most relevant item has relevance near $r^\ast\approx m_{N_0}$, the expected maximum of $N_0$ normals. It survives retrieval if its score exceeds the cut-off $t(N_1)$, the $1-N_1/N_0$ quantile of $s_1\sim\mathcal N(0,1+\sigma_1^2)$, so its recall is
 
-$$
+```math
 \mathrm{recall}(N_1)\approx1-\Phi\left(\frac{t(N_1)-r^\ast}{\sigma_1}\right),\qquad t(N_1)=\sqrt{1+\sigma_1^2}\thinspace\Phi^{-1}\left(1-\frac{N_1}{N_0}\right).
-$$
+```
 
 Because the Gaussian quantile changes only logarithmically with $N_1/N_0$, each tenfold increase of $N_1$ buys a roughly constant increment of recall while multiplying ranking cost by ten, which is why the marginal value per candidate falls by roughly an order of magnitude per decade of $N_1$.
 
@@ -304,7 +304,7 @@ for a, b in zip(cf_grid[:-1], cf_grid[1:]):
 
 ### Research on proxies, feedback and cascades
 
-The ideas of this section have current research behind them, which a research-engineering interviewer may probe. Performative prediction (Perdomo et al., 2020) and its successors give conditions under which retraining converges and methods that optimize the performative risk directly. Degenerate feedback loops in recommenders were analysed by Jiang et al. (2019), who model user-interest dynamics together with the recommender's behaviour, separate the echo-chamber effect from the filter-bubble effect, and propose ways to slow the degeneration. Reward-model over-optimization was measured by Gao et al. (2022), who used a fixed "gold" reward model in place of humans and found that the gold reward of a policy optimized against a proxy follows smooth functional forms, different for best-of-$n$ sampling and for reinforcement learning, that eventually decline with optimization; and Kwa et al. (2024) show that a KL penalty does not prevent the failure when the reward error is heavy-tailed, while reporting that the reward models they measured appear light-tailed. These results are stated here from the papers' abstracts. Cascade design has a long literature in search and ads; the present section's derivation is the elementary version of the stage-wise optimization those systems perform.
+The ideas of this section have current research behind them, which a research-engineering interviewer may probe. Performative prediction (Perdomo et al., 2020) and its successors give conditions under which retraining converges and methods that optimize the performative risk directly. Degenerate feedback loops in recommenders were analysed by Jiang et al. (2019), who model user-interest dynamics together with the recommender's behaviour, separate the echo-chamber effect from the filter-bubble effect, and propose ways to slow the degeneration. Reward-model over-optimization was measured by Gao et al. (2022), who used a fixed "gold" reward model in place of humans and found that the gold reward of a policy optimized against a proxy follows smooth functional forms, different for best-of-$`n`$ sampling and for reinforcement learning, that eventually decline with optimization; and Kwa et al. (2024) show that a KL penalty does not prevent the failure when the reward error is heavy-tailed, while reporting that the reward models they measured appear light-tailed. These results are stated here from the papers' abstracts. Cascade design has a long literature in search and ads; the present section's derivation is the elementary version of the stage-wise optimization those systems perform.
 
 ## Comparing alternatives
 
@@ -497,7 +497,7 @@ The first block shows that ranking by predicted CTR fills the slate entirely wit
 
 ## Hard interview questions with worked answers
 
-**Q1 (decision theory). "Derive the decision regions of a fraud system with approve, challenge and decline actions, and explain what happens if the model's probabilities are miscalibrated."** With fraud probability $p$, approved-fraud loss $L$, false-decline cost $c$, challenge friction $f$ and challenge stop rate $r$, the expected costs are $pL$ (approve), $p(1-r)L+(1-p)f$ (challenge) and $(1-p)c$ (decline). Each is linear in $p$, so the minimum is a piecewise-linear concave function and the optimal action changes at most twice as $p$ increases. Equating costs gives the boundaries $p_1=f/(rL+f)$ between approve and challenge and $p_2=(c-f)/((1-r)L+c-f)$ between challenge and decline, valid when $p_1<p_2$; otherwise challenge is never optimal and the rule reduces to the two-action threshold $c/(c+L)$. The boundaries are expressed in true probability. A miscalibrated model applies them to a distorted score $s=g(p)$, which is equivalent to applying boundaries $g^{-1}(p_i)$ to the true probability. If $g(p)=2p$, the effective boundaries halve, so the system challenges and declines more legitimate customers than intended. Ranking metrics are invariant to monotone $g$ and cannot detect this, so calibration must be monitored separately, by segment, because miscalibration often differs between regions or merchants.
+**Q1 (decision theory). "Derive the decision regions of a fraud system with approve, challenge and decline actions, and explain what happens if the model's probabilities are miscalibrated."** With fraud probability $p$, approved-fraud loss $L$, false-decline cost $c$, challenge friction $f$ and challenge stop rate $r$, the expected costs are $pL$ (approve), $p(1-r)L+(1-p)f$ (challenge) and $(1-p)c$ (decline). Each is linear in $p$, so the minimum is a piecewise-linear concave function and the optimal action changes at most twice as $p$ increases. Equating costs gives the boundaries $p_1=f/(rL+f)$ between approve and challenge and $p_2=(c-f)/((1-r)L+c-f)$ between challenge and decline, valid when $p_1< p_2$; otherwise challenge is never optimal and the rule reduces to the two-action threshold $c/(c+L)$. The boundaries are expressed in true probability. A miscalibrated model applies them to a distorted score $s=g(p)$, which is equivalent to applying boundaries $g^{-1}(p_i)$ to the true probability. If $g(p)=2p$, the effective boundaries halve, so the system challenges and declines more legitimate customers than intended. Ranking metrics are invariant to monotone $g$ and cannot detect this, so calibration must be monitored separately, by segment, because miscalibration often differs between regions or merchants.
 
 **Q2 (feedback loop). "Your recommendation model is retrained daily on the previous day's logs. Over months, the share of impressions going to the top 1% of items rises steadily, and new items rarely gain traction. Explain the mechanism and what you would change."** The model learns from outcomes of items it chose to show. Items it ranks highly receive impressions and therefore labels and features (counts, embeddings) that make them easier to rank highly again; items it ranks low receive few impressions, so their estimates stay uncertain and conservative. The training distribution narrows toward the model's own preferences, a positive feedback loop. Remedies operate on the loop: reserve a small randomized or uncertainty-driven exploration budget so that all items receive some exposure (Chapter 31); log propensities and weight training examples to correct for exposure; give new items content-based embeddings so they can be retrieved without interaction history; add a guardrail on item-coverage metrics; and measure the effect with a long-running holdout, because short experiments undercount loss of discovery.
 
@@ -610,9 +610,9 @@ Predefine success and guardrails, minimum exposure, analysis windows and stoppin
 
 Both arms randomized 10,000 users. In the new-policy arm, 8,000 got a response from the new ranker and 1,120 of them purchased. The remaining 2,000 got the old ranker through fallback, and 60 of them purchased. In control, 1,200 of 10,000 purchased. Count each user once and observe purchases for the same seven-day window after assignment in both arms. Assume outcome tracking is complete.
 
-The dashboard calculated $1{,}120/8{,}000=14\%$. This describes the users for whom the new path completed. The reason for falling back may also be related to purchasing. For example, a distant region may have slower feature lookups and a lower purchase rate. Filtering by completion can leave different populations in the two denominators.
+The dashboard calculated $`1{,}120/8{,}000=14\%`$. This describes the users for whom the new path completed. The reason for falling back may also be related to purchasing. For example, a distant region may have slower feature lookups and a lower purchase rate. Filtering by completion can leave different populations in the two denominators.
 
-To estimate the effect of assigning the **whole policy**, count fallback users in the group to which they were assigned. The new-policy rate is $(1{,}120+60)/10{,}000=11.8\%$. Compare it with $1{,}200/10{,}000=12\%$. The observed difference is $-0.2$ percentage points. Before attributing the difference to the policy or deciding what to ship, calculate uncertainty at the user level and verify the assignment, logging and observation window. The completion and fallback breakdown is useful for diagnosing the policy's behavior.
+To estimate the effect of assigning the **whole policy**, count fallback users in the group to which they were assigned. The new-policy rate is $`(1{,}120+60)/10{,}000=11.8\%`$. Compare it with $`1{,}200/10{,}000=12\%`$. The observed difference is $-0.2$ percentage points. Before attributing the difference to the policy or deciding what to ship, calculate uncertainty at the user level and verify the assignment, logging and observation window. The completion and fallback breakdown is useful for diagnosing the policy's behavior.
 
 **Follow-up.** The launch requires at least 95% of requests to receive an eligible response within the deadline. How should you count fallback? A valid fallback delivered before the deadline counts as a successful response under that contract. Measure full ranker coverage separately. Here it is 80% of assigned users at their measured decision. If the product also requires fresh personalized rankings on 95% of decisions, this pilot fails that requirement even if every fallback meets the latency deadline. Calculate each metric against its own declared denominator. [Google SRE's examples of service-level objectives](https://sre.google/workbook/slo-document/)
 
@@ -701,21 +701,21 @@ The first-edition handbook's chapter "The Universal ML System Design Method" con
 
 **Think About Labels Before Models.** Consider recommendation logs:
 
-$$
+```math
 (\text{user},\text{item},\text{shown},\text{clicked},\text{purchased})
-$$
+```
 
 It may seem obvious to train clicked items as positives and unclicked items as negatives. But there is a serious problem. Your dataset was produced by the previous recommendation policy. If an item was never shown, you do not know whether the user would have liked it. Thus the training dataset is not an unbiased sample from P(user preference). It is closer to
 
-$$
+```math
 P(\text{observed behavior}\mid\text{previous serving policy})
-$$
+```
 
 This produces exposure bias. And position matters too. An item appearing at position 1 may receive more clicks merely because it was visible. Therefore:
 
-$$
+```math
 P(\text{click}\mid\text{position}=1) \neq P(\text{click}\mid\text{position}=20)
-$$
+```
 
 even if underlying relevance is equal. An experienced interviewer may now ask: “How will you correct position bias?” Possible directions include randomized exploration, propensity weighting, counterfactual learning-to-rank methods or explicit exposure models. The key point for today is simpler: A strong ML system designer asks: “Where did the labels come from?” before asking: “Which neural network should I train?”
 
@@ -774,33 +774,33 @@ Interaction logs
 
 That final feedback arrow is extremely important. Machine-learning systems are usually loops.
 
-$$
+```math
 \text{model} \rightarrow \text{predictions} \rightarrow \text{user behavior} \rightarrow \text{data} \rightarrow \text{next model}
-$$
+```
 
 Therefore the deployed model influences its own future training distribution. That can create feedback loops.
 
 **Feature Freshness Changes the Architecture.** Consider two features: $x_1=\text{user age}$ and
 
-$$
+```math
 x_2=\text{products viewed in the previous 30 seconds}
-$$
+```
 
 The first changes extremely slowly. The second changes continuously. You should not necessarily compute and store them in the same way. A system may therefore contain offline features and online features. Offline: historical purchase count long-term user embedding product category 30-day conversion rate.
 Online: last query current session last several clicks current inventory.
 This creates one of the classic ML-production problems: training-serving skew. If training computes a feature one way and production computes it another way, then
 
-$$
+```math
 P_{\text{train}}(x) \neq P_{\text{serve}}(x)
-$$
+```
 
 Your offline AUC can look excellent while your production model performs poorly. We will later study feature stores, event-time semantics, point-in-time joins and how to prevent leakage.
 
 **Candidate Generation and Ranking Are Different Problems.** Suppose you have 500M products. A sophisticated ranking model cannot realistically score all of them for every request. So retrieval solves: $500M \rightarrow 1,000$. Ranking solves: $1,000 \rightarrow 100$. Re-ranking might solve: $100 \rightarrow 50$. The goals are different. Retrieval emphasizes recall. If the truly relevant item never enters the candidate set, the downstream ranker cannot recover it. Therefore retrieval may optimize something like Recall@K. Ranking emphasizes ordering quality. It may optimize NDCG, pairwise objectives, expected conversion, revenue or other target metrics. Re-ranking may incorporate constraints such as diversity, inventory, safety, policy constraints, deduplication or business rules. Thus:
 
-$$
+```math
 \text{retrieval} \neq \text{ranking} \neq \text{reranking}
-$$
+```
 
 even though all three participate in recommendation.
 
@@ -808,9 +808,9 @@ even though all three participate in recommendation.
 
 **DeepMind and Amazon Do Not Emphasize Exactly the Same Things.** There is substantial overlap, but preparing identically for both would be a mistake. Amazon Amazon system-design reasoning is particularly product- and constraint-driven. Amazon’s official SDE system-design material explicitly calls out practicality, accuracy, efficiency, reliability, optimization and scalability. Its Applied Scientist guide emphasizes practical problems, careful modeling assumptions, experimentation and scalable implementation. This means you should expect questions to connect model choices to measurable customer or business effects. A useful Amazon way of thinking is:
 
-$$
+```math
 \text{customer problem} \rightarrow \text{metric} \rightarrow \text{ML formulation} \rightarrow \text{system}
-$$
+```
 
 Starting with an exotic model before identifying the customer objective is usually a poor approach. Recent publicly reported Amazon questions reinforce the breadth. One July 2026 Applied Scientist II report gives the question: “Design an agentic recommendation system. How would you structure the system, what models or components would you use, and how would you evaluate its quality and safety?” That is candidate-reported rather than an official Amazon question bank, so it should be treated as evidence of the style, not a guarantee that you will receive that exact prompt. Another recent candidate-reported question asks about the differences among data, tensor and pipeline parallelism, indicating that scalable ML infrastructure can also surface in Applied Scientist interviews. There are also candidate reports of Amazon MLE questions involving designing a ranking structure whose sales-based ranking must support operations around $O(\log n)$, showing that ML-oriented roles can blend ML system reasoning with classical data-structure/system reasoning. So for Amazon we need to be strong in both ML and conventional production engineering.
 
@@ -824,9 +824,9 @@ And surrounding everything:
 
 This is not intended to become a rigid script. That is important. A DeepMind interviewer may give you a question where “features → training → serving” is not the right abstraction at all. For example: “Design a distributed environment-generation system for training a robotics policy.” Then the architecture might instead revolve around:
 
-$$
+```math
 \text{policy} \rightarrow \text{actors} \rightarrow \text{environments} \rightarrow \text{trajectories} \rightarrow \text{replay/data storage} \rightarrow \text{learner} \rightarrow \text{policy}
-$$
+```
 
 The framework tells you what kinds of questions to ask. It should not prevent you from adapting.
 

@@ -10,13 +10,13 @@ A simulator maps inputs $\lambda$ (material parameters, boundary conditions, or 
 
 Consider a PDE $\mathcal{N}[u]{}(x,t)=0$ on a domain with boundary and initial conditions $\mathcal{B}[u]=0$. A PINN (Raissi, Perdikaris, and Karniadakis, 2019) represents the solution by a network $u_\theta(x,t)$ and minimizes
 
-$$
+```math
 \mathcal{L}(\theta)=\lambda_r\frac1{N_r}\sum_{j}\big|\mathcal{N}[u_\theta]{}(x_j,t_j)\big|^2+\lambda_b\frac1{N_b}\sum_{j}\big|\mathcal{B}[u_\theta]{}(x^b_j,t^b_j)\big|^2+\lambda_d\frac1{N_d}\sum_j\big|u_\theta(x^d_j,t^d_j)-u_j\big|^2,
-$$
+```
 
 over residual (collocation) points, boundary and initial points, and optional measurements. Automatic differentiation computes derivatives of the network at the chosen points up to floating-point error. It does not estimate how well those derivatives approximate the solution throughout the domain. For the heat equation $\partial_tu=\alpha\partial_{xx}u$, the residual is $r_\theta=\partial_tu_\theta-\alpha\partial_{xx}u_\theta$. For this pointwise second-order residual, choose an architecture with meaningful second derivatives, such as a tanh network. A piecewise-linear ReLU network has zero second derivative away from its kinks, so a strong-form diffusion residual can be misleading. A weak formulation uses integrals and can work with different regularity assumptions.
 
-**Where PINNs help, and where they do not.** PINNs are mesh-free, handle irregular domains and high dimensions in principle, and combine sparse noisy data with physics naturally. They are attractive for **inverse problems**, where an unknown coefficient (such as $\alpha$) is a trainable parameter inferred from data and physics together. For **forward** problems that classical solvers handle (finite differences, finite elements, or spectral methods), PINNs are usually much slower and less accurate, and they come with no convergence guarantees. The comparison should always be made (the laboratory makes it, and McGreivy and Hakim, 2024, document weak baselines in the literature). Known failure modes are spectral bias against high-frequency solutions (Chapter 51), stiff and multiscale problems, imbalance between loss terms whose gradients differ by orders of magnitude (addressed by adaptive weighting, Wang et al., 2021), causality violations in time-dependent problems (the network fits later times before earlier ones are right, addressed by causal weighting or time marching), discontinuities and shocks, and ill-conditioned optimization landscapes (Krishnapriyan et al., 2021). Hard constraints, which build boundary conditions into the architecture, for example $u_\theta=g(x)+d(x)\thinspace \mathrm{NN}_\theta(x)$ with $d$ vanishing on the boundary, remove one loss term and its balancing problem.
+**Where PINNs help, and where they do not.** PINNs are mesh-free, handle irregular domains and high dimensions in principle, and combine sparse noisy data with physics naturally. They are attractive for **inverse problems**, where an unknown coefficient (such as $\alpha$) is a trainable parameter inferred from data and physics together. For **forward** problems that classical solvers handle (finite differences, finite elements, or spectral methods), PINNs are usually much slower and less accurate, and they come with no convergence guarantees. The comparison should always be made (the laboratory makes it, and McGreivy and Hakim, 2024, document weak baselines in the literature). Known failure modes are spectral bias against high-frequency solutions (Chapter 51), stiff and multiscale problems, imbalance between loss terms whose gradients differ by orders of magnitude (addressed by adaptive weighting, Wang et al., 2021), causality violations in time-dependent problems (the network fits later times before earlier ones are right, addressed by causal weighting or time marching), discontinuities and shocks, and ill-conditioned optimization landscapes (Krishnapriyan et al., 2021). Hard constraints, which build boundary conditions into the architecture, for example $`u_\theta=g(x)+d(x)\thinspace \mathrm{NN}_\theta(x)`$ with $d$ vanishing on the boundary, remove one loss term and its balancing problem.
 
 ## Neural operators
 
@@ -26,9 +26,9 @@ A network fitted to one initial condition ordinarily represents that solution on
 
 **The Fourier neural operator** (Li et al., 2021) lifts the input to a channel dimension and applies layers
 
-$$
+```math
 v_{l+1}(x)=\sigma\Big(Wv_l(x)+\mathcal{F}^{-1}\big(R_l\cdot\mathcal{F}[v_l]\big)(x)\Big),
-$$
+```
 
 where $\mathcal{F}$ is the FFT over space, $R_l$ is a learned complex-valued multiplier applied to the lowest $k_{\max}$ modes (truncating the rest), and $W$ is a pointwise linear map that also carries the high frequencies. A spectral multiplication is a global convolution, so every layer has a global receptive field at $O(n\log n)$ cost. If the physical domain, grid convention and Fourier normalization match, the same learned multipliers can be evaluated on another grid that supports the retained modes. That is a statement about parameter reuse. The discretization error and the solutions the model can represent still depend on the resolution, boundary treatment and sampled input. One can train on coarse grids and evaluate on finer ones, with the caveat that the truncated modes limit how much new fine-scale detail the model can produce. For linear, translation-invariant PDEs such as the heat equation, the true solution operator is exactly a Fourier multiplier, $\hat u_k(T)=\hat u_k(0)e^{-\alpha(2\pi k)^2T}$ on a unit periodic domain, which the laboratory uses to check that an FNO learns it and generalizes across resolution. FNOs have been applied to turbulent flow, weather forecasting (FourCastNet), and subsurface flow. Graph neural operators and Transformers on meshes handle irregular geometries, and data-driven weather models (GraphCast and GenCast) now compete with numerical weather prediction on many metrics.
 
@@ -36,9 +36,9 @@ where $\mathcal{F}$ is the FFT over space, $R_l$ is a learned complex-valued mul
 
 ## System identification
 
-Given trajectories $x(t)$ (and controls $u(t)$), system identification infers the dynamics $\dot x=f(x,u)$.
+Given trajectories $x(t)$ (and controls $`u(t)`$), system identification infers the dynamics $\dot x=f(x,u)$.
 
-**Neural ODEs** (Chen et al., 2018) parameterize $f_\theta$ with a network and integrate with a numerical ODE solver, training by differentiating the loss on predicted trajectories. Backpropagating through the solver's steps costs memory proportional to the number of steps. The **adjoint method** instead solves a second ODE backward in time for the adjoint state $a(t)=\partial L/\partial x(t)$, with $\dot a=-a^\top\partial f/\partial x$, and accumulates parameter gradients $\int a^\top\partial f/\partial\theta\thinspace dt$, at constant memory. Reconstructing $x(t)$ backward can be numerically unstable for stiff or chaotic systems, so checkpointed or "discretize-then-optimize" gradients are often more accurate. Neural ODEs extend to controlled systems, augmented states, and latent ODEs for irregularly sampled series. **Universal differential equations** keep known physics and learn only the missing terms, $\dot x=f_{\text{known}}(x)+\mathrm{NN}_\theta(x)$, which is far more data-efficient.
+**Neural ODEs** (Chen et al., 2018) parameterize $f_\theta$ with a network and integrate with a numerical ODE solver, training by differentiating the loss on predicted trajectories. Backpropagating through the solver's steps costs memory proportional to the number of steps. The **adjoint method** instead solves a second ODE backward in time for the adjoint state $a(t)=\partial L/\partial x(t)$, with $\dot a=-a^\top\partial f/\partial x$, and accumulates parameter gradients $\int a^\top\partial f/\partial\theta\thinspace dt$, at constant memory. Reconstructing $x(t)$ backward can be numerically unstable for stiff or chaotic systems, so checkpointed or "discretize-then-optimize" gradients are often more accurate. Neural ODEs extend to controlled systems, augmented states, and latent ODEs for irregularly sampled series. **Universal differential equations** keep known physics and learn only the missing terms, $`\dot x=f_{\text{known}}(x)+\mathrm{NN}_\theta(x)`$, which is far more data-efficient.
 
 **SINDy** (sparse identification of nonlinear dynamics; Brunton, Proctor, and Kutz, 2016) assumes that $f$ is a sparse combination of candidate functions $\Theta(x)=[1,x,y,x^2,xy,\dots,\sin x,\dots]$, and solves $\dot X\approx\Theta(X)\Xi$ for a sparse coefficient matrix by sequentially thresholded least squares or LASSO (Chapter 7). When the true dynamics have a simple symbolic form in the library, it recovers interpretable equations from little data. It needs derivative estimates, which noise corrupts (total-variation regularized differentiation or weak formulations help), and a library that contains the right terms.
 
@@ -74,32 +74,34 @@ Suppose a numerical method uses a grid spacing $h$ and the error measured in a f
 
 For a concrete stencil, approximate the second derivative of a smooth $u$ at $x$ by evaluating it at $x-h$, $x$, and $x+h$. Taylor expansion through degree five gives, for bounded sixth derivative near $x$,
 
-$$
+```math
 u(x\pm h)=u(x)\pm hu'(x)+\frac{h^2}2 u''(x)
  \pm\frac{h^3}6u^{(3)}(x)+\frac{h^4}{24}u^{(4)}(x)
  \pm\frac{h^5}{120}u^{(5)}(x)+O(h^6).
-$$
+```
 
 Add the expansions and subtract $2u(x)$. The odd powers cancel because the two sample locations are symmetric. Dividing by $h^2$ gives
 
-$$
+```math
 \frac{u(x+h)-2u(x)+u(x-h)}{h^2}
  =u''(x)+\frac{h^2}{12}u^{(4)}(x)+O(h^4).
-$$
+```
 
 The leading approximation error is proportional to $h^2$ when the fourth derivative is nonzero. Near a boundary the code may use a different stencil, and its error can determine the observed order of the full method. At very small $h$, the stencil subtracts nearly equal floating-point numbers and amplifies their roundoff by dividing by $h^2$, so error can stop decreasing even for a correct implementation.
 
 **Manufactured solution.** To exercise an entire heat solver, choose the exact temperature $u(x,t)=e^{-t}\sin(\pi x)$ on $0\le x\le1$, $t\ge0$. At the ends, $u$ is zero, and initially $u(x,0)=\sin(\pi x)$. Its derivatives are $u_t=-e^{-t}\sin(\pi x)$ and $u_{xx}=-\pi^2 e^{-t}\sin(\pi x)$. A solver for $u_t=\alpha u_{xx}+f$ must therefore use
 
-$$
+```math
 f(x,t)=u_t-\alpha u_{xx}=(\alpha\pi^2-1)e^{-t}\sin(\pi x).
-$$
+```
 
 Run with that forcing and the stated initial and boundary values. Compare the simulated temperatures with the exact ones at the same physical times. To measure spatial order, choose time steps small enough that time-discretization error is negligible compared with the spatial error, or derive how the two errors scale under simultaneous refinement. This verifies the solver on a problem with known answers. Comparison with real temperature data addresses a different question about how well the equations describe the rod.
 
 ### Verify a heat solver with a known solution
 
 On a periodic interval of length one, consider $u_t=a u_{xx}$ for diffusivity $a>0$. Choose $u(x,0)=\cos(2\pi x)$. Differentiating twice in space gives $u_{xx}=-(2\pi)^2u$, so $u(x,t)=e^{-a(2\pi)^2t}\cos(2\pi x)$ satisfies the equation and the initial condition. This is a known solution you can compare with a numerical implementation at every grid location.
+
+The zero function also gives $u_t-a u_{xx}=0$ at every point. It gives the wrong answer for these initial data, since at $x=0$ the specified starting temperature is 1. This is a useful diagnostic for a model trained with a differential-equation residual. Check the initial condition, boundary conditions and pointwise error against the known solution separately. Small residuals at sampled interior points alone would give the zero function full marks.
 
 For forward Euler with a centered second difference, let $\Delta x$ be the grid spacing, $\Delta t$ the time step and $r=a\Delta t/\Delta x^2$. The update is $u_i^{n+1}=u_i^n+r(u_{i-1}^n-2u_i^n+u_{i+1}^n)$ with indices wrapped around the grid. A Fourier component $e^{\mathrm i i\theta}$ is multiplied by $1-4r\sin^2(\theta/2)$. This follows by adding the multipliers $e^{\mathrm i\theta}$ and $e^{-\mathrm i\theta}$ from the two neighbors. Requiring the multiplier’s magnitude to be at most one for every mode gives $0\le r\le1/2$. Refine the grid with $\Delta t$ proportional to $\Delta x^2$ to keep that ratio fixed. If the smooth solution and final time are held fixed, the first-order time error and second-order spatial error then both scale like $\Delta x^2$.
 
@@ -108,25 +110,31 @@ Matching this solution checks the discretization in a controlled setting. It doe
 ### Conserve what crosses a cell face
 
 For a composite rod with constant heat capacity per unit volume, use $u_t=-\partial_x F$, with heat flux $F=-a(x)u_x$ and a positive, possibly discontinuous diffusivity $a$. A cell average $U_i$ represents the integral of $u$ over cell $i$ divided by its width $h$. Integrate the equation over the cell. The derivative of the integral is the flux entering the left face minus the flux leaving the right face. With an explicit time step $\Delta t$,
-$$
+
+```math
 U_i^{n+1}=U_i^n+\frac{\Delta t}{h}
   \left(F_{i-1/2}^n-F_{i+1/2}^n\right).
-$$
+```
+
 A single flux value at each shared face appears with opposite signs in the two neighbouring updates. Summing the equations yields
-$$
+
+```math
 h\sum_i(U_i^{n+1}-U_i^n)=\Delta t\left(F_{\mathrm{left}}^n-F_{\mathrm{right}}^n\right).
-$$
+```
+
 The total stays constant for insulated ends or periodic boundaries, up to rounding. When a boundary supplies heat, the total changes by the integrated boundary flux. A learned model can preserve this cancellation by predicting one flux per face and applying the balance equation. Estimating both sides of each interior flux independently leaves no reason for their contributions to cancel. [FiPy finite-volume discretization](https://pages.nist.gov/fipy/en/stable/numerical/discret.html).
 
 ### Handle a material interface
 
 Assume a sharp interface at the face between two equal-width cells with diffusivities $a_L$ and $a_R$. To approximate its flux, let temperature change linearly on each side between the cell-center temperature and an unknown interface temperature. In a steady local balance the flux is the same on both sides. A flux $F$ causes a drop of $F(h/2)/a_L$ across the left half and $F(h/2)/a_R$ across the right half. Therefore
-$$
+
+```math
 F=\frac{U_L-U_R}{(h/2)/a_L+(h/2)/a_R}
 =-a_{\mathrm{face}}\frac{U_R-U_L}{h},
 \qquad
 a_{\mathrm{face}}=\frac{2}{1/a_L+1/a_R}.
-$$
+```
+
 With $h=1$, $U_L=4$, $U_R=0$ and diffusivities 1 and 3, the flux is 6. The interface temperature is $4-6(1/2)=1$. An arithmetic average of the diffusivities gives an incorrect flux of 8 for this layered steady problem. For an interface not at the midpoint, use the actual half-cell distances in the two resistance terms.
 
 In the uniform-grid update with this flux, the coefficient on $U_i^n$ is $1-\Delta t(a_{i-1/2}+a_{i+1/2})/h^2$. The two neighbour coefficients are positive and the row sums to one. Requiring a nonnegative center coefficient makes every update a convex combination. Under that step-size condition and with insulated or periodic boundaries, a new value stays within the old range and a nonnegative initial state stays nonnegative. Conservation alone doesn't impose that step-size condition. Two solvers can both preserve total heat and differ in stability, interface flux accuracy or boundary behavior.
@@ -135,21 +143,49 @@ In the uniform-grid update with this flux, the coefficient on $U_i^n$ is $1-\Del
 
 An autoregressive surrogate predicts $x_{t+1}=F_\theta(x_t)$. Suppose each step adds an error of size $\varepsilon$ and the dynamics amplify existing errors by a factor $1+\lambda$ per step, as for a system with positive Lyapunov exponent or a slightly unstable learned map. The error after $T$ steps satisfies $e_{t+1}=(1+\lambda)e_t+\varepsilon$, so
 
-$$
+```math
 e_T=\varepsilon\frac{(1+\lambda)^T-1}{\lambda}.
-$$
+```
 
 With $\lambda=0.01$ and $T=500$, $e_T\approx14{,}400\varepsilon$; with $\lambda=0$ the growth is linear, $e_T=500\varepsilon$; with a contracting system, $\lambda<0$, errors saturate near $\varepsilon/|\lambda|$. A one-step error metric cannot distinguish these regimes. That is why surrogate evaluation must report rollout error as a function of horizon, and why training with multi-step unrolled losses, input noise that mimics the model's own errors, or stability-promoting constraints often improves long rollouts at the cost of one-step accuracy. For chaotic systems, pointwise agreement over long horizons is impossible in principle, and evaluation should compare statistics of the attractor (energy spectra, invariant distributions) rather than trajectories.
 
-### Why symplectic integrators do not drift in energy
+### When symplectic Euler keeps energy bounded
 
 For the harmonic oscillator $\dot q=p$, $\dot p=-q$, with energy $H=\frac12(q^2+p^2)$, explicit Euler with step $h$ maps $(q,p)$ to $(q+hp,\ p-hq)$. The new energy is exactly
 
-$$
+```math
 H'=\tfrac12\big((q+hp)^2+(p-hq)^2\big)=(1+h^2)H,
-$$
+```
 
-so the energy grows geometrically: after 1,000 steps with $h=0.1$ it has increased by a factor $1.01^{1000}\approx2.1\times10^4$. Symplectic (semi-implicit) Euler updates $p$ first and then uses the new $p$ to update $q$: $p'=p-hq$, $q'=q+hp'$. This map has determinant one, so it preserves phase-space area, and it exactly conserves a modified energy $\tilde H=\frac12(q^2+p^2)-\frac h2qp$ close to $H$. The true energy then oscillates within bounds instead of drifting. A learned vector field integrated with a generic scheme inherits the explicit-Euler behaviour unless its structure is constrained, which is the motivation for Hamiltonian networks combined with symplectic integrators: the learned $H$ fixes what is conserved, and the integrator conserves it approximately for very long times.
+so the energy grows geometrically. After 1,000 steps with $h=0.1$ it is about $1.01^{1000}\approx 2.1\times10^4$ times its starting value.
+
+Symplectic Euler uses $p'=p-hq$ and then $q'=q+hp'$. Substituting for $p'$ gives the update matrix
+
+```math
+M=\begin{pmatrix}1-h^2&h\\-h&1\end{pmatrix}.
+```
+
+Its determinant is $(1-h^2)+h^2=1$, so it preserves area in the plane of position and momentum. To find the energy it preserves, combine $q'^2+p'^2-hq'p'$ with $q'=q+hp'$:
+
+```math
+q'^2+p'^2-hq'p'=q^2+hqp'+p'^2
+=q^2+(p-hq)p=q^2+p^2-hqp.
+```
+
+Thus the modified energy $\tilde H=H-hqp/2$ stays constant exactly in exact arithmetic. Since $|qp|\le(q^2+p^2)/2$, we have $(1-|h|/2)H\le\tilde H\le(1+|h|/2)H$. With $|h|<2$, both factors are positive and these inequalities bound the true energy at every step. For $h=3$, starting at $(q,p)=(1,0)$ gives $(-8,-3)$ and increases the true energy from 0.5 to 36.5 in one step. The modified energy still equals 0.5, but it no longer bounds $H$ because its quadratic form can take negative values. A learned Hamiltonian gives the integrator a candidate conservation law. The step size and the accuracy of the learned law still matter.
+
+```python
+import numpy as np
+
+for h in (0.1, 3.0):
+    matrix = np.array([[1 - h * h, h], [-h, 1]])
+    modified_energy = np.array([[1, -h / 2], [-h / 2, 1]])
+    np.testing.assert_allclose(matrix.T @ modified_energy @ matrix, modified_energy)
+    np.testing.assert_allclose(np.linalg.det(matrix), 1)
+    if h == 3.0:
+        q, p = matrix @ [1, 0]
+        np.testing.assert_allclose((q ** 2 + p ** 2) / 2, 36.5)
+```
 
 ### What resolution invariance of a neural operator means
 
@@ -162,9 +198,11 @@ Backpropagating through $S$ solver steps stores $S$ states, so memory grows with
 ### Differentiate the update that actually ran
 
 For the scalar decay equation $\dot u=-a u$ and initial value $u_n$, a backward Euler step of size $h$ solves $u_{n+1}-u_n+ha u_{n+1}=0$. Hold $u_n$ fixed and differentiate the residual with respect to $a$:
-$$
+
+```math
 (1+ha)\frac{\partial u_{n+1}}{\partial a}+h u_{n+1}=0.
-$$
+```
+
 Since $u_{n+1}=u_n/(1+ha)$, the discrete sensitivity is $-h u_n/(1+ha)^2$. Differentiating the exact continuous flow instead gives $-h u_ne^{-ha}$. With $h=0.5$, $a=2$ and $u_n=1$, these are $-0.125$ and about $-0.184$. Both are correct for their respective maps. A finite difference around the backward Euler code should match the first value. When a parameter is learned through the simulator, check its gradient against a perturbation of the solver output at the same time-step or solver tolerance.
 
 ### Dimensionless groups reduce what must be learned
@@ -245,9 +283,9 @@ A finite-difference scheme replaces a PDE by a recurrence $U^{n+1}=\mathcal S_hU
 
 **Von Neumann analysis.** For a linear constant-coefficient scheme with periodic (or, for the sine modes, Dirichlet) boundaries, each Fourier mode $U_j^n=g^ne^{i\xi jh}$ evolves independently with an amplification factor $g(\xi)$. For the explicit FTCS scheme $U_j^{n+1}=U_j^n+r(U_{j+1}^n-2U_j^n+U_{j-1}^n)$ with $r=ak/h^2$,
 
-$$
+```math
 g(\xi)=1+r\big(e^{i\xi h}-2+e^{-i\xi h}\big)=1-4r\sin^2(\xi h/2),
-$$
+```
 
 whose minimum over modes is $1-4r$, reached by the grid-scale mode. Stability requires $\lvert g\rvert\le1$ for every mode, hence $r\le\frac12$, which is the restriction $k\le h^2/(2a)$ used in the main laboratory. It makes explicit diffusion solvers expensive on fine grids, since halving $h$ quarters the step, and is why implicit schemes (Crank–Nicolson, backward Euler, with $\lvert g\rvert\le1$ for all $r$) are used for stiff diffusion. For the advection equation $u_t+cu_x=0$ with first-order upwinding and Courant number $\nu=ck/h$, $g(\xi)=1-\nu(1-e^{-i\xi h})$, and $\lvert g\rvert\le1$ for all $\xi$ if and only if $0\le\nu\le1$: the **CFL condition**, which says that the numerical domain of dependence must contain the physical one. A learned time-stepper inherits the same constraint in a different guise: if its effective amplification of some mode exceeds one, its rollouts diverge however small its one-step error.
 
@@ -367,9 +405,9 @@ for w in (0.05, 0.02, 0.01):
 
 Training a one-step model on inputs perturbed by noise of covariance $s^2I$ minimises, for a linear model $A$,
 
-$$
+```math
 \mathbb E_\varepsilon\lVert y-A(x+\varepsilon)\rVert^2=\lVert y-Ax\rVert^2+s^2\lVert A\rVert_F^2,
-$$
+```
 
 because the cross term has zero mean. Over a dataset this is ridge regression with penalty $ns^2$, the linear case of Bishop's (1995) result that training with input noise is Tikhonov regularisation. For a learned dynamical map, the penalty shrinks the eigenvalues, which counteracts the tendency of least squares on short, noisy trajectories to overestimate the spectral radius of a slowly decaying system. The "pushforward trick" (Brandstetter, Worrall and Welling, 2022) and the noise injection of Sanchez-Gonzalez et al. (2020) are nonlinear versions with noise shaped like the model's own errors. Regularisation buys stability, not accuracy: a shrunk map converges to zero instead of diverging, and its long-horizon error saturates rather than vanishing. PDE-Refiner (Lippe et al., 2023) attributes much of the instability of neural PDE solvers to poorly modelled low-amplitude, high-frequency components and refines predictions with a diffusion-style denoising process to model them.
 
@@ -499,7 +537,7 @@ print(f"prediction for the curl error on the circular orbit: exp(eps t) = {np.ex
 
 **Simulation-based inference.** When a simulator can be run but its likelihood cannot be evaluated, approximate Bayesian computation accepts parameters whose simulated summaries are close to the observed ones, and neural methods learn the posterior $q(\theta\mid x)$ (neural posterior estimation), the likelihood or the likelihood ratio from simulated pairs $(\theta,x)$ (Cranmer, Brehmer and Louppe, 2020). Because these posteriors are learned, they must be checked.
 
-**Simulation-based calibration** (Talts et al., 2018) tests an inference procedure without knowing any posterior: draw $\theta\sim p(\theta)$, simulate $y\sim p(y\mid\theta)$, draw $L$ samples from the procedure's posterior given $y$, and record the rank of $\theta$ among them. If the procedure samples the true posterior, then $\theta$ and the $L$ draws are exchangeable given $y$, so the rank is uniform on $\lbrace0,\dots,L\rbrace$. Over-confident posteriors put the truth in the tails too often (a U-shaped histogram), under-confident ones too rarely (a hump), and biased ones skew it. The test checks calibration averaged over the prior, not correctness for a particular dataset.
+**Simulation-based calibration** (Talts et al., 2018) tests an inference procedure without knowing any posterior: draw $\theta\sim p(\theta)$, simulate $y\sim p(y\mid\theta)$, draw $L$ samples from the procedure's posterior given $y$, and record the rank of $\theta$ among them. If the procedure samples the true posterior, then $\theta$ and the $L$ draws are exchangeable given $y$, so the rank is uniform on $\lbrace0,\dots,L\rbrace$. Over-confident posteriors put the truth in the tails too often (a U-shaped histogram), under-confident ones too rarely (a hump), and biased ones skew it. Independent draws from the true posterior satisfy the exchangeability requirement. Consecutive correlated Markov-chain draws need separate care since the simulated parameter and the draws are then no longer interchangeable. With ties, count the $a$ posterior draws below the simulated parameter and the $b$ equal to it. Choose uniformly among the $b+1$ possible ranks $a$ through $a+b$. The test checks calibration averaged over data simulated from the prior. It does not certify inference on a particular dataset.
 
 In the laboratory, a normal model with five observations and the exact posterior gave rank counts near the uniform 200 (201, 198 and 203 at ranks 0, 10 and 19) and a chi-square statistic of 17.0 on 19 degrees of freedom; halving the posterior variance gave 444, 153 and 419 (chi-square 720.1), and shifting the posterior mean by 0.2 gave 463, 169 and 76 (916.4).
 

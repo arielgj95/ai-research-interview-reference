@@ -110,9 +110,9 @@ Video multiplies every cost by the number of frames: one hour at 30 frames per s
 
 Frame sampling is a detection problem with a closed form. Let an event of interest last $D$ seconds and begin at a uniformly random time relative to a sampling grid of interval $\Delta$, and let the classifier flag each sampled frame inside the event independently with probability $p$. The number $K$ of sampled frames inside the event is $\lfloor D/\Delta\rfloor$ or one more, the latter with probability equal to the fractional part $f$ of $D/\Delta$, so
 
-$$
+```math
 P(\text{detect})=1-\Big[(1-f)(1-p)^{\lfloor D/\Delta\rfloor}+f\thinspace(1-p)^{\lfloor D/\Delta\rfloor+1}\Big].
-$$
+```
 
 For a two-second event and a per-frame recall of 0.7, sampling at 2, 1, 0.5, 0.25 and 0.125 frames per second detects it with probability 0.992, 0.910, 0.700, 0.350 and 0.175, and the laboratory's simulation agrees to within 0.002. Below one sample per event duration, detection falls in proportion to the sampling rate; above it, extra frames buy little once $(1-p)^K$ is small. The formula assumes independent errors across frames, which overstates the benefit of dense sampling when the classifier fails for a reason that persists through the event (occlusion, an unusual style), so it is an upper bound on what more frames can achieve. It also tells where shot-aware sampling helps: placing samples where content changes raises $K$ for short events that begin at shot boundaries.
 

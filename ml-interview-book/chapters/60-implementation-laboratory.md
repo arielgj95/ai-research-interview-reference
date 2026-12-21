@@ -22,9 +22,9 @@ The examples here run in order. They start with numerical primitives, then use a
 
 The central difference approximates a derivative by $\hat f'(x)=\frac{f(x+h)-f(x-h)}{2h}$. Taylor expansion gives $f(x\pm h)=f(x)\pm hf'(x)+\frac{h^2}2f''(x)\pm\frac{h^3}6f'''(\xi_\pm)$, so the even terms cancel and the *truncation error* is about $\frac{h^2}6\vert f'''\vert$. The one-sided difference $\frac{f(x+h)-f(x)}h$ has error $\frac h2\vert f''\vert$, which is why the central form is used. Floating point adds a *round-off error*. Each evaluation of $f$ carries a relative error of about the machine epsilon $\varepsilon$ ($2.2\times10^{-16}$ in float64, $1.2\times10^{-7}$ in float32), so the numerator has an absolute error of about $\varepsilon\vert f\vert$, and dividing by $2h$ makes it $\varepsilon\vert f\vert/h$. The total error
 
-$$
+```math
 E(h)\approx\frac{h^2}6\vert f'''\vert+\frac{\varepsilon\vert f\vert}h
-$$
+```
 
 is minimized where its derivative vanishes, $\frac h3\vert f'''\vert=\varepsilon\vert f\vert/h^2$, that is at $h^\ast=(3\varepsilon\vert f\vert/\vert f'''\vert)^{1/3}\sim\varepsilon^{1/3}$, where the error is of order $\varepsilon^{2/3}$. In float64 this is $h^\ast\approx10^{-5}$ with an error near $10^{-11}$; in float32 it is $h^\ast\approx5\times10^{-3}$ with an error near $10^{-5}$. Two practical rules follow. Gradient checks are done in float64, since float32 cannot verify more than about four or five digits. And the step must not be made "as small as possible": in the laboratory below, the float64 error grows from $2\times10^{-11}$ at $h=10^{-6}$ to $2\times10^{-9}$ at $h=10^{-8}$, and the float32 error reaches 0.76 at $h=10^{-8}$.
 
@@ -117,34 +117,36 @@ With one entry of a 2,000-dimensional gradient wrong by 5% (relative size $6.9\t
 
 **Log-sum-exp.** For logits $z\in\mathbb{R}^V$, $\log\sum_je^{z_j}$ overflows when some $z_j\gtrsim710$ in float64 (89 in float32) and underflows to $\log0=-\infty$ when all are very negative. With $m=\max_jz_j$,
 
-$$
+```math
 \log\sum_je^{z_j}=m+\log\sum_je^{z_j-m},
-$$
+```
 
-an identity, since $e^{z_j}=e^me^{z_j-m}$. Now every exponent is at most 0, the largest term is exactly 1, and the sum lies in $[1,V]$, so neither overflow nor $\log0$ can occur. For log-softmax, subtract $m$ first and keep the result in that coordinate system: $\operatorname{logsoftmax}(z)_j=(z_j-m)-\log\sum_k e^{z_k-m}$. Forming the full log-sum-exp and then subtracting it from a very large $z_j$ can lose the small logarithm to rounding. Two equal logits of $10^{16}$ in float64 should each yield $-\log2$, even though $10^{16}+\log2$ rounds back to $10^{16}$. Computing the probability and then taking its logarithm also loses very small probabilities to underflow.
+an identity, since $e^{z_j}=e^me^{z_j-m}$. Now every exponent is at most 0, the largest term is exactly 1, and the sum lies in $[1,V]$, so neither overflow nor $\log0$ can occur. For log-softmax, subtract $m$ first and keep the result in that coordinate system: $`\mathop{\mathrm{logsoftmax}}\nolimits (z)_j=(z_j-m)-\log\sum_k e^{z_k-m}`$. Forming the full log-sum-exp and then subtracting it from a very large $z_j$ can lose the small logarithm to rounding. Two equal logits of $10^{16}$ in float64 should each yield $-\log2$, even though $10^{16}+\log2$ rounds back to $10^{16}$. Computing the probability and then taking its logarithm also loses very small probabilities to underflow.
 
 **Softmax cross-entropy and its gradient.** For one example with label $y$, $\ell=-z_y+\mathrm{LSE}(z)$. Since $\partial\thinspace \mathrm{LSE}/\partial z_j=e^{z_j}/\sum_ke^{z_k}=p_j$,
 
-$$
+```math
 \frac{\partial\ell}{\partial z_j}=p_j-\mathbb{1}[j=y],
-$$
+```
 
-the most important gradient in classification. It needs no Jacobian of the softmax, it is bounded in $[-1,1]$, and for a batch mean it is divided by the batch size. Gradients with respect to a temperature follow from the same rule: for $\ell(\tau)=\log p_y(z/\tau)=z_y/\tau-\mathrm{LSE}(z/\tau)$, $\frac{d\ell}{d\tau}=-\frac{z_y}{\tau^2}+\sum_jp_j\frac{z_j}{\tau^2}=-\frac{z_y-\mathbb{E}_p[z]}{\tau^2}$.
+the most important gradient in classification. It needs no Jacobian of the softmax, it is bounded in $[-1,1]$, and for a batch mean it is divided by the batch size. Gradients with respect to a temperature follow from the same rule: for $\ell(\tau)=\log p_y(z/\tau)=z_y/\tau-\mathrm{LSE}(z/\tau)$, $`\frac{d\ell}{d\tau}=-\frac{z_y}{\tau^2}+\sum_jp_j\frac{z_j}{\tau^2}=-\frac{z_y-\mathbb{E}_p[z]}{\tau^2}`$.
 
 **Binary cross-entropy from logits.** With $\sigma(z)=1/(1+e^{-z})$, the loss $-y\log\sigma(z)-(1-y)\log(1-\sigma(z))$ simplifies, using $\log\sigma(z)=-\log(1+e^{-z})$ and $\log(1-\sigma(z))=-z-\log(1+e^{-z})$, to $\ell=(1-y)z+\log(1+e^{-z})$. For negative $z$, $e^{-z}$ overflows, so the form is rewritten with $\log(1+e^{-z})=\max(-z,0)+\log(1+e^{-\vert z\vert})$, which gives
 
-$$
+```math
 \ell(z,y)=\max(z,0)-zy+\log\big(1+e^{-\vert z\vert}\big),
-$$
+```
 
 computed with `log1p`. This is the formula behind `binary_cross_entropy_with_logits`. The sigmoid itself is computed as $1/(1+e^{-z})$ for $z\ge0$ and $e^z/(1+e^z)$ for $z<0$, so that no exponential of a large positive number is formed.
 
 ### Normalize a vocabulary split across shards
 
 When vocabulary columns are split across devices, a softmax still normalizes across the whole row. Suppose shard $r$ holds the finite logits $z_{rj}$ for its available classes. First compute the maximum of the local maxima, $m=\max_r\max_j z_{rj}$. Then each shard contributes $d_r=\sum_j e^{z_{rj}-m}$ to the global denominator $d=\sum_r d_r$. The maximum reduction aligns the shifts used in the sums. If the target label lies on shard $r^\ast$, the loss is
-$$
+
+```math
 \ell=\log d-(z_{r^\ast y}-m).
-$$
+```
+
 A shard that has no allowed classes contributes zero to $d$. It does not need to subtract a local maximum of $-\infty$. The entire supervised row must contain an allowed target. If a row is ignored, omit it from the count and give it zero input gradient, even if it has no valid classes. If every row is ignored, the example below defines zero loss and zero gradient; training code still needs to decide whether to skip an optimizer step that might apply weight decay or momentum.
 
 The gradient on each shard for a supervised row is $e^{z_{rj}-m}/d$ on allowed classes, less one on the target column. Divide it by the number of supervised rows for a batch mean. For logits $(1000,999)$ on one shard and $(998)$ on another, target 998 gives loss $2+\log(1+e^{-1}+e^{-2})$. Averaging local softmax probabilities would give a different result. Their denominators refer to different parts of the vocabulary. If each device has positive local mass but storing all logits together is expensive, only the maximum, normalizer and target contribution need to be exchanged for this calculation.
@@ -267,15 +269,15 @@ Each layer stores what its backward pass needs during the forward pass and imple
 
 **LayerNorm.** For one row $x\in\mathbb{R}^D$, $\mu=\frac1D\sum_ix_i$, $\sigma^2=\frac1D\sum_i(x_i-\mu)^2$, $r=(\sigma^2+\epsilon)^{-1/2}$, $\hat x=(x-\mu)r$, and $y=\gamma\odot\hat x+\beta$. The parameter gradients are $\partial L/\partial\gamma=\sum g\odot\hat x$ and $\partial L/\partial\beta=\sum g$, summed over rows. For the input, let $u=\gamma\odot g$ be the gradient with respect to $\hat x$. Then $\hat x_j$ depends on $x_i$ directly and through $\mu$ and $r$:
 
-$$
+```math
 \frac{\partial\hat x_j}{\partial x_i}=r\Big(\delta_{ij}-\frac1D\Big)+(x_j-\mu)\frac{\partial r}{\partial x_i},\qquad\frac{\partial r}{\partial x_i}=-\frac{r^3}{D}(x_i-\mu)=-\frac{r^2}D\hat x_i,
-$$
+```
 
 where the second formula uses $\partial\sigma^2/\partial x_i=\frac2D(x_i-\mu)$ (the term through $\mu$ vanishes because deviations sum to zero). Contracting with $u$,
 
-$$
+```math
 \frac{\partial L}{\partial x_i}=\sum_ju_j\frac{\partial\hat x_j}{\partial x_i}=r\Big(u_i-\frac1D\sum_ju_j-\hat x_i\cdot\frac1D\sum_ju_j\hat x_j\Big).
-$$
+```
 
 The two subtracted terms are the "correction terms" that interviewers ask about. The first removes the component of $u$ along the all-ones direction, because a shift of all inputs leaves $\hat x$ unchanged. The second removes the component along $\hat x$, because a rescaling of the centred input leaves $\hat x$ unchanged. The input gradient is $r$ times the projection of $u$ onto the subspace orthogonal to both.
 
@@ -422,13 +424,13 @@ The symmetry tests show why random initialization is needed. With all weights in
 
 ## A Transformer block with a hand-written backward pass
 
-**Forward pass.** A pre-norm block computes $x\leftarrow x+\mathrm{Attn}(\mathrm{LN}_1(x))$ and then $x\leftarrow x+\mathrm{MLP}(\mathrm{LN}_2(x))$ (Chapter 16). Causal multi-head attention projects $H=\mathrm{LN}_1(x)\in\mathbb{R}^{B\times T\times D}$ to $Q,K,V$ with one $(D,3D)$ matrix, reshapes each to $(B,h,T,d_h)$, computes scores $S=QK^\top/\sqrt{d_h}+M$ with $M_{ts}=-\infty$ for $s>t$, probabilities $P=\mathrm{softmax}(S)$ by rows, and outputs $O=PV$, which is reshaped back to $(B,T,D)$ and projected by $W_o$. Masking with $-\infty$ before the softmax makes the masked probabilities exactly zero; masking after the softmax would leave the rows unnormalized.
+**Forward pass.** A pre-norm block computes $`x\leftarrow x+\mathrm{Attn}(\mathrm{LN}_1(x))`$ and then $`x\leftarrow x+\mathrm{MLP}(\mathrm{LN}_2(x))`$ (Chapter 16). Causal multi-head attention projects $`H=\mathrm{LN}_1(x)\in\mathbb{R}^{B\times T\times D}`$ to $Q,K,V$ with one $(D,3D)$ matrix, reshapes each to $(B,h,T,d_h)$, computes scores $S=QK^\top/\sqrt{d_h}+M$ with $M_{ts}=-\infty$ for $s>t$, probabilities $P=\mathrm{softmax}(S)$ by rows, and outputs $O=PV$, which is reshaped back to $(B,T,D)$ and projected by $W_o$. Masking with $-\infty$ before the softmax makes the masked probabilities exactly zero; masking after the softmax would leave the rows unnormalized.
 
 **Backward pass.** Given $\partial L/\partial O$ (written $dO$, per head), the product $O=PV$ gives $dV=P^\top dO$ and $dP=dO\thinspace V^\top$. For a softmax row $p=\mathrm{softmax}(s)$, the Jacobian is $\partial p_j/\partial s_i=p_j(\delta_{ij}-p_i)$, so
 
-$$
+```math
 dS_{i}=\sum_jdP_j\thinspace p_j(\delta_{ij}-p_i)=p_i\Big(dP_i-\sum_jdP_jp_j\Big),
-$$
+```
 
 that is, $dS=P\odot\big(dP-\mathrm{rowsum}(dP\odot P)\big)$, computed in $O(T^2)$ per row without forming the $T\times T$ Jacobian. Masked entries have $P=0$ and receive zero gradient. Finally $S=QK^\top/\sqrt{d_h}$ gives $dQ=dS\thinspace K/\sqrt{d_h}$ and $dK=dS^\top Q/\sqrt{d_h}$. The three gradients are reshaped to $(B,T,D)$, concatenated, and passed to the backward pass of the $QKV$ projection. FlashAttention computes the same quantities blockwise, recomputing $P$ from saved row statistics instead of storing it, and it uses the identity $\mathrm{rowsum}(dP\odot P)=\mathrm{rowsum}(dO\odot O)$, which follows from $dP=dO\thinspace V^\top$ and $O=PV$ (Chapter 39).
 
@@ -494,9 +496,9 @@ The block passed the finite-difference check with relative error $2\times10^{-9}
 
 **LSTM backpropagation through time.** With gates $i,f,o=\sigma(\cdot)$ and candidate $g=\tanh(\cdot)$ computed from $a_t=x_tW_x+h_{t-1}W_h+b$, the cell is $c_t=f_t\odot c_{t-1}+i_t\odot g_t$ and the output is $h_t=o_t\odot\tanh(c_t)$ (Chapter 15). Going backward, the gradient reaching $h_t$ is the external one plus $dh^{\mathrm{next}}$ from step $t+1$. Then
 
-$$
+```math
 dc_t=dc^{\mathrm{next}}+dh_t\odot o_t\odot(1-\tanh^2c_t),\qquad dc^{\mathrm{next}}\leftarrow dc_t\odot f_t,
-$$
+```
 
 and the gate pre-activation gradients are $dc_t\odot g_t\odot i_t(1-i_t)$ for $i$, $dc_t\odot c_{t-1}\odot f_t(1-f_t)$ for $f$, $dc_t\odot i_t\odot(1-g_t^2)$ for $g$, and $dh_t\odot\tanh c_t\odot o_t(1-o_t)$ for $o$. These give $dW_x\mathrel{+}=x_t^\top da_t$, $dW_h\mathrel{+}=h_{t-1}^\top da_t$, $dx_t=da_tW_x^\top$, and $dh^{\mathrm{next}}=da_tW_h^\top$. The cell path multiplies the gradient only by $f_t$ per step, with no squashing derivative, which is why the LSTM preserves gradients over long spans when the forget gate is near 1. PyTorch stores the gate weights in the order $i,f,g,o$ and keeps two bias vectors whose sum enters the pre-activation, and both details must be reproduced to compare against it.
 
@@ -579,9 +581,9 @@ The NumPy convolution with stride 2 and padding 1 passed the finite-difference c
 
 **k-means++.** Lloyd's algorithm alternates assignment to the nearest centre and recomputation of centres as means (Chapter 10). The k-means++ initialization picks each new centre with probability proportional to the squared distance from the nearest existing centre, which gives an expected cost within $O(\log k)$ of the optimum before any Lloyd iterations (Arthur and Vassilvitskii, 2007). A cluster can become empty; the implementation must handle it, here by moving its centre to the point farthest from its current centre.
 
-**Gaussian naive Bayes.** The class-conditional density is a product of univariate Gaussians, and the posterior is computed in log space, $\log p(c\mid x)=\log\pi_c+\sum_j\log\mathcal{N}(x_j;\mu_{cj},\sigma^2_{cj})-\mathrm{LSE}_c(\cdot)$, because a product of 64 densities underflows. A small variance floor (scikit-learn adds $10^{-9}$ times the largest feature variance) prevents division by zero for constant pixels.
+**Gaussian naive Bayes.** The class-conditional density is a product of univariate Gaussians, and the posterior is computed in log space, $`\log p(c\mid x)=\log\pi_c+\sum_j\log\mathcal{N}(x_j;\mu_{cj},\sigma^2_{cj})-\mathrm{LSE}_c(\cdot)`$, because a product of 64 densities underflows. A small variance floor (scikit-learn adds $10^{-9}$ times the largest feature variance) prevents division by zero for constant pixels.
 
-**k-nearest neighbours.** Pairwise squared distances are computed with the expansion $\Vert a-b\Vert^2=\Vert a\Vert^2-2a^\top b+\Vert b\Vert^2$, which turns the computation into one matrix product. The expansion subtracts large, nearly equal numbers, so rounding can produce small negative values, and the square root of a negative number is `nan`. Clamping at zero is required, and for exact small distances the direct difference is more accurate.
+**k-nearest neighbours.** Pairwise squared distances are computed with the expansion $\Vert a-b\Vert^2=\Vert a\Vert^2-2a^\top b+\Vert b\Vert^2$, which turns the computation into one matrix product. The expansion subtracts large, nearly equal numbers, so rounding can produce small negative values, and the square root of a negative number is `nan`. Clamping at zero before taking a square root prevents spurious negative distances. It cannot restore information already lost to rounding. When nearby points must be distinguished, use the direct difference or verify a centered or higher-precision calculation.
 
 ```python
 # G. Classical algorithms from scratch, checked against scikit-learn.
@@ -652,6 +654,29 @@ print(f"k-NN (k=5): accuracy {(knn_predict(Xd[trn], yd[trn], Xd[tst], 5) == yd[t
 
 The from-scratch CART tree of depth 6 reached test accuracy 0.715, against 0.713 for scikit-learn's tree of the same depth, with 98.5% of test predictions identical. The remaining differences come from ties between equally good splits, which scikit-learn breaks by a random feature order. The tree was fitted in about 0.1 s. The best k-means++ run over five seeds reached inertia 4552.7, against 4551.5 for scikit-learn with five initializations. Gaussian naive Bayes matched scikit-learn's log-probabilities to $5\times10^{-7}$, with accuracy 0.814. k-NN with $k=5$ matched scikit-learn's accuracy of 0.977. On a shifted, noisy float32 copy of the training data, the expansion gave squared distances of points to themselves, which are exactly zero, between $-7.3\times10^{-4}$ and $6.1\times10^{-4}$, with 34% of them negative, so an unclamped square root would have returned `nan` for a third of the points.
 
+### Recover a short distance between large coordinates
+
+Take one-dimensional points 4096 and 4097. Their squared distance is $(4097-4096)^2=1$. The expanded formula subtracts terms of order $10^7$. In float32, $4097^2=16{,}785{,}409$ rounds to $16{,}785{,}408$. The other two terms then cancel the rounded value exactly and the expanded result is zero. Clamping at zero leaves it zero, so a nearest-neighbor search could mistake these points for duplicates.
+
+For a block of rows $A$ and $B$, the expansion needs no array indexed by $(\text{row of A},\text{row of B},\text{coordinate})$. To retain that property, you can subtract a common origin from both sets of rows before the matrix multiply. Point differences are preserved in exact arithmetic. Choose an origin near these rows and check a reference using direct differences. Centering cannot recover coordinates that were rounded to the same stored number before the calculation.
+
+```python
+import numpy as np
+
+a = np.array([4096, 4096], dtype=np.float32)
+b = np.array([4096, 4097], dtype=np.float32)
+direct = (a[:, None] - b[None, :]) ** 2
+expanded = a[:, None] ** 2 - 2 * a[:, None] * b[None, :] + b[None, :] ** 2
+assert np.array_equal(direct, [[0, 1], [0, 1]])
+assert np.array_equal(expanded, [[0, 0], [0, 0]])
+
+origin = np.float32(4096)
+ac, bc = (a - origin)[:, None], (b - origin)[None, :]
+assert np.array_equal(ac ** 2 - 2 * ac * bc + bc ** 2, direct)
+a64, b64 = a[:, None].astype(np.float64), b[None, :].astype(np.float64)
+assert np.array_equal(a64 ** 2 - 2 * a64 * b64 + b64 ** 2, direct)
+```
+
 ## The loss toolkit of RL fine-tuning
 
 **Token log-probabilities and masks.** A policy's log-probability of a generated sequence is the sum, over response tokens, of the log-softmax at each position gathered at the token that was generated. The logits at position $t$ predict token $t+1$, so the logits and the tokens must be shifted by one before gathering, a common off-by-one bug. Prompt tokens and padding are excluded with a mask, and every mean must be a masked mean. Whether the mean is taken over all tokens of the batch (token-level) or first within each sequence and then over sequences (sequence-level) changes the weighting: token-level means give a long response more total weight, sequence-level means give each response equal weight, so its tokens get less weight each (Chapter 36). For a sequence-level average, leave out any response with zero valid tokens. The helper below returns zero for that row so it can also be used in a batch reduction, but it does not count the row as an observation. If a global batch is entirely empty, skip the optimizer update, including any momentum or weight-decay update. In distributed training, sum the numerator and valid count across devices before dividing, and have all ranks take the same action on an empty global batch.
@@ -666,7 +691,7 @@ Clipping does not bound the loss in every direction. For a negative advantage, a
 
 The estimator $k_3=e^d-1-d$ adds $r-1$ to $k_1$. The added term has mean zero because $\mathbb E_q[r]=\sum_xp(x)=1$, so $k_3$ estimates the same KL with no bias. It is nonnegative on each draw because $e^d\ge 1+d$. When $d$ is close to zero, expanding $e^d$ gives $k_3=d^2/2+O(d^3)$. This explains the second-order estimator $k_2=d^2/2$ and the small variance often seen with $k_3$ when the policies are close. For very different distributions, a rare large ratio can make the variance of $k_3$ larger than that of $k_1$. When sampling old-policy tokens for a PPO update, use $q=\pi_{\rm old}$ and $p=\pi_\theta$ for a diagnostic of $\mathrm{KL}(\pi_{\rm old}\Vert\pi_\theta)$. [Schulman, Approximating KL Divergence](https://joschu.net/blog/kl-approx.html).
 
-**Adaptive KL coefficient.** Ziegler et al. (2019) adjust the KL coefficient with a proportional controller, $\beta\leftarrow\beta(1+K\thinspace e)$, where $e=\mathrm{clip}(\mathrm{KL}/\mathrm{KL}_{\mathrm{target}}-1,-0.2,0.2)$ and $K$ is the number of samples in the update divided by a horizon. The clipping bounds how fast $\beta$ can move.
+**Adaptive KL coefficient.** Ziegler et al. (2019) adjust the KL coefficient with a proportional controller, $\beta\leftarrow\beta(1+K\thinspace e)$, where $`e=\mathrm{clip}(\mathrm{KL}/\mathrm{KL}_{\mathrm{target}}-1,-0.2,0.2)`$ and $K$ is the number of samples in the update divided by a horizon. The clipping bounds how fast $\beta$ can move.
 
 ```python
 # H. Losses and estimators of RL fine-tuning, with the tests that pin them down.
@@ -784,7 +809,7 @@ GAE with $\lambda=1$ reproduced the Monte Carlo return minus the value baseline 
 
 **"How do you get the input gradient of a convolution?"** Apply the transposed weight matrix to the output gradient in column form and scatter-add the columns back to pixels with col2im, the adjoint of im2col. Equivalently, it is a transposed convolution with the same kernel.
 
-**"Which KL estimator would you use in RLHF, and why?"** $k_3=(r-1)-\log r$: it is unbiased, nonnegative for every sample, and has lower variance than $-\log r$. $k_2$ has low variance but is biased when the policies drift apart.
+**"Which KL estimator would you use in RLHF, and why?"** $k_3=(r-1)-\log r$: it is unbiased, nonnegative for every sample, and often has lower variance than $-\log r$ for nearby policies. If rarely sampled tokens carry very large ratios, its variance can be higher. $k_2$ is a local approximation whose expectation need not equal the KL divergence.
 
 **"How would you test a GAE implementation?"** At $\lambda=0$ it must equal the TD residuals; at $\lambda=1$, with a zero terminal value, it must equal discounted returns minus values; and episode boundaries must reset the recursion, which a test with a terminal flag in the middle of the buffer checks.
 
@@ -794,13 +819,13 @@ These questions follow the conventions of Chapter 1's question section. They are
 
 **Q1. "Compute ROC AUC in $O(n\log n)$ without a library, handling ties."** Use the rank form of the Mann–Whitney statistic (Chapter 11, Q1): rank all scores together, assigning tied scores the average of their ranks, sum the ranks $R^+$ of the positives, and compute $\mathrm{AUC}=(R^+-n^+(n^++1)/2)/(n^+n^-)$. Sorting dominates the cost. The traps are ties (without average ranks, the result depends on the sort order, which matters for models that output many identical scores, such as trees or quantized models), degenerate inputs (all labels equal, where AUC is undefined and the function should raise an error rather than return a number), and integer overflow in other languages for large $n^+n^-$. A quadratic pairwise loop is acceptable only as a test oracle on small inputs.
 
-**Q2. "Implement top-$p$ (nucleus) sampling for a batch of logits."** Sort each row's logits in descending order, compute the softmax and its cumulative sum, and remove tokens whose cumulative probability before them already exceeds $p$; this keeps the smallest set whose total probability reaches $p$ and always keeps the top token. Scatter the mask back to the original token order, set removed logits to $-\infty$, renormalize, and sample. Apply temperature before the softmax, and decide explicitly whether top-$k$ is applied before top-$p$, since the order changes the result. Traps are using "cumulative sum including the current token" in the mask, which removes the token that crosses the threshold and can remove everything when the top token alone exceeds $p$, and sampling with a float16 softmax, whose rounding can make probabilities sum to slightly more or less than one.
+**Q2. "Implement top-$`p`$ (nucleus) sampling for a batch of logits."** Assume each row has at least one finite logit and no NaN or positive infinity. Sort each row's logits in descending order, compute the softmax and its cumulative sum, and remove tokens whose cumulative probability before them already reaches $p$; this keeps the smallest set whose total probability reaches $p$ and always keeps the top token. Scatter the mask back to the original token order, set removed logits to $-\infty$, renormalize, and sample. Apply temperature before the softmax, and decide explicitly whether top-$`k`$ is applied before top-$`p`$, since the order changes the result. Traps are using "cumulative sum including the current token" in the mask, which removes the token that crosses the threshold and can remove everything when the top token alone exceeds $p$, and sampling with a float16 softmax, whose rounding can make probabilities sum to slightly more or less than one.
 
 **Q3. "Implement beam search with a beam of width $B$ for a model that returns next-token log-probabilities."** Keep $B$ hypotheses with their cumulative log-probabilities. At each step, expand every hypothesis by all tokens, add the log-probabilities, flatten the $B\times V$ scores, and keep the top $B$; move hypotheses that emitted the end token to a finished list instead of expanding them. Stop when $B$ hypotheses have finished or a maximum length is reached, and rank finished hypotheses with length normalization (Chapter 33, Q5). Traps: at the first step all beams are identical, so without masking all but one, the beam fills with duplicates; finished hypotheses must not keep being extended; and comparing raw log-probabilities across lengths favours short outputs. The laboratory checks beam search against exhaustive search for a small model where the latter is feasible.
 
 **Q4. "Train byte-pair encoding merges from a word-frequency table."** Represent each word as a tuple of symbols with an end-of-word marker and keep its frequency. Repeatedly count all adjacent symbol pairs weighted by word frequency, choose the most frequent pair, and replace it by a merged symbol in every word; record the merge. Encoding new text applies the merges in the learned order. The efficiency trap is recounting all pairs after every merge, which is $O(\text{merges}\times\text{corpus})$; production implementations update pair counts incrementally for the affected words only, with a priority queue. The correctness traps are merging overlapping occurrences incorrectly (in "aaa" the pair "aa" occurs once after merging left to right, not twice) and applying merges in the wrong order at encoding time. The laboratory trains merges on a toy corpus and verifies that encoding reproduces the training segmentation.
 
-**Q5. "Merge the mean and variance computed on two shards of data without revisiting the data."** For shards with counts $n_a,n_b$, means $\bar x_a,\bar x_b$, and sums of squared deviations $M_a,M_b$, the combined statistics are $n=n_a+n_b$, $\delta=\bar x_b-\bar x_a$, $\bar x=\bar x_a+\delta n_b/n$, and $M=M_a+M_b+\delta^2n_an_b/n$, from which the variance is $M/n$ (or $M/(n-1)$). This parallel form of Welford's algorithm (Chan, Golub, and LeVeque, 1979) is numerically stable, unlike combining sums of squares (Chapter 6, Q5), and is associative, so it supports tree reductions across GPUs, which is how distributed batch normalization and metric aggregation compute statistics. The trap is averaging the shards' variances directly, which ignores the spread between shard means.
+**Q5. "Merge the mean and variance computed on two shards of data without revisiting the data."** For shards with counts $n_a,n_b$, means $\bar x_a,\bar x_b$, and sums of squared deviations $M_a,M_b$, the combined statistics are $n=n_a+n_b$, $\delta=\bar x_b-\bar x_a$, $\bar x=\bar x_a+\delta n_b/n$, and $M=M_a+M_b+\delta^2n_an_b/n$, from which the variance is $M/n$ (or $`M/(n-1)`$). This parallel form of Welford's algorithm (Chan, Golub, and LeVeque, 1979) is numerically stable, unlike combining sums of squares (Chapter 6, Q5), and is associative, so it supports tree reductions across GPUs, which is how distributed batch normalization and metric aggregation compute statistics. The trap is averaging the shards' variances directly, which ignores the spread between shard means.
 
 **Q6. "Implement logistic regression training with L2 regularization, vectorized, and test it."** Compute logits $z=Xw+b$, probabilities with a stable sigmoid, the loss as the mean of $\mathrm{softplus}(z)-yz$ (Chapter 6, Q3) plus $\tfrac\lambda2\Vert w\Vert^2$ (not penalizing the bias), and the gradient $X^\top(p-y)/n+\lambda w$ for the weights and the mean of $p-y$ for the bias. Use full-batch gradient descent with a step size below $4/(\lambda_{\max}(X^\top X)/n+4\lambda)$, since the logistic Hessian is at most $X^\top X/(4n)$, or L-BFGS. Tests: check the gradient by finite differences in float64, check that the loss decreases monotonically, and compare the solution with scikit-learn's at the same regularization, noting that scikit-learn's `C` is $1/(n\lambda)$ in this parametrization. The interviewer may then ask for the effect of feature scaling (Chapter 7, Q10) or of separable data (the short questions in Chapter 7).
 
@@ -822,10 +847,20 @@ print("Q1 rank AUC vs sklearn (with many ties):", round(auc(s, y), 10), round(ro
 
 # Q2: top-p sampling mask keeps the smallest set reaching p and always the top token.
 def top_p_filter(logits, p):
-    sl, idx = torch.sort(logits, descending=True, dim=-1); probs = torch.softmax(sl, -1)
-    before = torch.cumsum(probs, -1) - probs                 # mass strictly before each token
-    remove = before > p; sl = sl.masked_fill(remove, float('-inf'))
-    return torch.full_like(logits, float('-inf')).scatter(-1, idx, sl)
+    if not 0 < p <= 1:
+        raise ValueError("p must be in (0, 1]")
+    if p == 1:
+        return logits
+    sorted_logits, order = torch.sort(logits, descending=True, dim=-1, stable=True)
+    accumulated = torch.softmax(sorted_logits, dim=-1).cumsum(dim=-1)
+    before = torch.cat((torch.zeros_like(accumulated[..., :1]), accumulated[..., :-1]), dim=-1)
+    retained = sorted_logits.masked_fill(before >= p, float("-inf"))
+    return torch.full_like(logits, float("-inf")).scatter(-1, order, retained)
+
+exact_boundary = torch.tensor([[0.5, 0.25, 0.25]], dtype=torch.float64).log()
+assert torch.isfinite(top_p_filter(exact_boundary, 0.5)).tolist() == [[True, False, False]]
+assert torch.isfinite(top_p_filter(exact_boundary, 0.75)).tolist() == [[True, True, False]]
+assert torch.equal(top_p_filter(exact_boundary, 1.0), exact_boundary)
 lg = torch.tensor([[3.0, 1.0, 0.5, 0.0, -1.0], [10.0, 0.0, 0.0, 0.0, 0.0]])
 kept = torch.isfinite(top_p_filter(lg, 0.9)); print("Q2 kept tokens:", kept.int().tolist(), " probabilities:", torch.softmax(lg, -1).round(decimals=3).tolist())
 
@@ -897,7 +932,7 @@ print("Q6 max |w - sklearn|:", np.abs(w - sk.coef_[0]).max().round(5), " loss mo
 
 **Exercise 60.2.** A reference transcript has 100 words. The alignment with the hypothesis has 7 substitutions, 3 deletions, and 5 insertions. Compute the word error rate. Can WER exceed 100%?
 
-*Solution.* $\mathrm{WER}=(S+D+I)/N=(7+3+5)/100=15\%$. Yes: insertions are not bounded by $N$, so a hypothesis much longer than the reference can have WER above 100%. Systems are compared with a paired bootstrap over utterances, because word errors within an utterance are correlated (Chapter 52).
+*Solution.* $`\mathrm{WER}=(S+D+I)/N=(7+3+5)/100=15\%`$. Yes: insertions are not bounded by $N$, so a hypothesis much longer than the reference can have WER above 100%. Systems are compared with a paired bootstrap over utterances, because word errors within an utterance are correlated (Chapter 52).
 
 **Exercise 60.3.** For the AR(1) process $X_t=\phi X_{t-1}+\epsilon_t$ with $\mathrm{Var}(\epsilon_t)=\sigma^2_\epsilon$, derive the stationary variance and the variance of the $h$-step forecast error.
 
@@ -909,7 +944,7 @@ print("Q6 max |w - sklearn|:", np.abs(w - sk.coef_[0]).max().round(5), " loss mo
 
 **Exercise 60.5.** An off-policy evaluator uses the inverse-propensity estimate $\frac1n\sum_ir_i\thinspace \pi(a_i\mid x_i)/\mu(a_i\mid x_i)$. Why can it be unbiased but useless, and what are the remedies?
 
-*Solution.* It is unbiased when the logging propensities $\mu$ are known and positive wherever $\pi$ acts. Its variance contains $\mathbb{E}_\mu[(\pi/\mu)^2r^2]$, which is huge when $\mu$ is small for actions that $\pi$ favours. Clipping the weights at $M$ trades bias for variance; self-normalized weights divide by $\sum_i\pi/\mu$; doubly robust estimators add a reward model $\hat r$ and use $\hat r$ plus a weighted correction of its residual, remaining consistent if either the propensities or the reward model are correct (Chapters 31 and 54).
+*Solution.* It is unbiased when the logging propensities $\mu$ are known and positive wherever $\pi$ acts. Its variance contains $`\mathbb{E}_\mu[(\pi/\mu)^2r^2]`$, which is huge when $\mu$ is small for actions that $\pi$ favours. Clipping the weights at $M$ trades bias for variance; self-normalized weights divide by $\sum_i\pi/\mu$; doubly robust estimators add a reward model $\hat r$ and use $\hat r$ plus a weighted correction of its residual, remaining consistent if either the propensities or the reward model are correct (Chapters 31 and 54).
 
 **Exercise 60.6.** For Bayesian linear regression with prior $w\sim\mathcal{N}(0,\Sigma_0)$ and noise variance $\sigma^2$, write the posterior and the predictive distribution at $x_\ast$.
 

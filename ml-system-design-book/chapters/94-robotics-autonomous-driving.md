@@ -14,9 +14,9 @@ The **contract** between a learned policy and the rest of the system specifies i
 
 "The worst case matters more than the average" has a precise form for feedback control. A delay of $\tau$ seconds between measuring the state and applying the command multiplies the loop's frequency response by $e^{-i\omega\tau}$, which leaves the gain unchanged and subtracts $\omega\tau$ radians of phase at frequency $\omega$. A loop is stable (by the Nyquist criterion, for an open loop that is itself stable or marginally stable, like a double integrator) as long as the phase at the crossover frequency $\omega_c$, where the loop gain is one, stays above $-\pi$. The **phase margin** $\phi_m$ is the distance from $-\pi$ at crossover, so the largest delay the loop tolerates is the **delay margin**
 
-$$
+```math
 \tau^\ast=\frac{\phi_m}{\omega_c}.
-$$
+```
 
 A sampled controller that updates every $T$ seconds and holds its command adds about $T/2$ of effective delay (the zero-order hold). For a proportional–derivative controller $u=-k_px-k_dv$ on a double integrator $\ddot x=u$, the loop transfer function is $(k_p+k_ds)/s^2$, crossover solves $k_p^2+k_d^2\omega^2=\omega^4$, and $\phi_m=\arctan(k_d\omega_c/k_p)$. With $k_p=4$ and $k_d=3$ these give $\omega_c=3.244$ rad/s, a phase margin of 67.7° and a delay margin of 0.364 s. Three design consequences follow. Faster loops (higher $\omega_c$) tolerate less delay, so a stiff low-level controller cannot have a slow component inside it. A learned policy at 5 Hz with 200 ms of inference latency contributes about 0.3 s of effective delay, most of this loop's margin, which is why such a policy sets targets for a faster controller rather than closing the fast loop itself. And jitter matters through its tail: a loop must remain stable at the largest delay it will see, not the mean, which is what bounded execution times and pre-allocated memory on the onboard computer buy. Chapter 156 treats latency measurement and scheduling in real-time pipelines.
 
@@ -128,9 +128,9 @@ A fleet of robots or vehicles observes far more than it can upload: a single aut
 
 Triggers select what is uploaded, and that selection is deliberately biased toward interesting events. Data selected this way is the right training material and the wrong evidence for fleet-wide rates: the share of hard braking among uploaded clips says more about the trigger than about the fleet. If each segment $i$ of driving is uploaded with a probability $\pi_i$ that is known and logged at the moment of selection, the **Horvitz–Thompson** estimator of the fleet mean of an outcome $y$,
 
-$$
+```math
 \hat\mu_{\text{HT}}=\frac1N\sum_{i\in\text{uploaded}}\frac{y_i}{\pi_i},
-$$
+```
 
 is unbiased, because each segment's term has expectation $\pi_i\cdot y_i/\pi_i=y_i$. The ratio (Hájek) form divides by $\sum1/\pi_i$ over uploads instead of $N$, trading a small bias for lower variance. Unbiasedness requires **positivity**: every segment must have $\pi_i>0$. A trigger that never fires below a threshold makes the rate in that region invisible, and no reweighting recovers it; the remedy is a small random **floor** of uploads from all driving, which also serves as the unbiased evaluation sample for slices the triggers ignore. The same logic applies when triggered clips are used to evaluate a model: scenario-level metrics computed on mined data must be reweighted by selection probabilities before they are read as fleet-level performance, and the probability of selection must be logged with the clip, since it cannot be reconstructed later when the trigger has changed.
 
@@ -176,17 +176,17 @@ Safety is layered. The **learned policy** proposes actions. A **safety controlle
 
 ## Control barrier functions, derived
 
-A safety filter must modify a learned policy's command as little as possible while guaranteeing that the system never leaves a safe set. **Control barrier functions** (Ames et al., 2019) make this precise. Let the safe set be $\mathcal C=\{s:h(s)\ge0\}$ for a differentiable function $h$ of the state, and let the dynamics be control-affine, $\dot s=f(s)+g(s)u$. If the command keeps
+A safety filter must modify a learned policy's command as little as possible while guaranteeing that the system never leaves a safe set. **Control barrier functions** (Ames et al., 2019) make this precise. Let the safe set be $\mathcal C=\lbrace s:h(s)\ge0\rbrace$ for a differentiable function $h$ of the state, and let the dynamics be control-affine, $\dot s=f(s)+g(s)u$. If the command keeps
 
-$$
+```math
 \dot h(s,u)=\nabla h(s)^\top\big(f(s)+g(s)u\big)\ge-\alpha\big(h(s)\big)
-$$
+```
 
-for a class-$\mathcal K$ function $\alpha$ (increasing, $\alpha(0)=0$), then $h$ cannot cross zero from above: on the boundary $h=0$ the condition requires $\dot h\ge0$, and inside the set it allows $h$ to decrease no faster than $\alpha(h)$, so by a comparison argument $h(t)\ge0$ for all $t$ if $h(0)\ge0$ (forward invariance). The filter solves, at every control step,
+for a class-$`\mathcal K`$ function $\alpha$ (increasing, $\alpha(0)=0$), then $h$ cannot cross zero from above: on the boundary $h=0$ the condition requires $\dot h\ge0$, and inside the set it allows $h$ to decrease no faster than $\alpha(h)$, so by a comparison argument $h(t)\ge0$ for all $t$ if $h(0)\ge0$ (forward invariance). The filter solves, at every control step,
 
-$$
+```math
 u^\ast=\arg\min_u\Vert u-u_{\text{nom}}\Vert^2\quad\text{subject to}\quad\nabla h^\top(f+gu)\ge-\alpha(h),
-$$
+```
 
 a quadratic program with one affine constraint per barrier. With a single constraint $a^\top u\ge c$ the solution is closed form: $u^\ast=u_{\text{nom}}$ if $a^\top u_{\text{nom}}\ge c$, and otherwise $u_{\text{nom}}+a(c-a^\top u_{\text{nom}})/\Vert a\Vert^2$, the projection onto the half-space.
 
@@ -247,9 +247,9 @@ The rule of three covers the case of no failures. Release decisions also need in
 
 **Exact intervals.** If $k$ events occur in exposure $E$ (miles or hours) under a Poisson model, the exact (Garwood) two-sided interval for the rate at level $1-\gamma$ is
 
-$$
+```math
 \Big[\frac{\chi^2_{2k,\gamma/2}}{2E},\ \frac{\chi^2_{2k+2,1-\gamma/2}}{2E}\Big],
-$$
+```
 
 using the duality between the Poisson count and the gamma-distributed waiting time; with $k=0$ the one-sided upper bound $\chi^2_{2,0.95}/(2E)=-\ln0.05/E\approx3/E$ is the rule of three. Two events in three million miles give a 95% interval from 0.081 to 2.408 per million miles: a thirtyfold range, which is why few-event comparisons settle little.
 
@@ -257,7 +257,7 @@ using the duality between the Poisson count and the gamma-distributed waiting ti
 
 **How much exposure a claim needs.** Since $\mathrm{Var}(\log\hat\lambda)\approx1/k$ for $k$ events, showing that a rate is at most a fraction $r$ of a known benchmark with one-sided level $\gamma$ and power $1-\beta$ needs about $k=\big((z_{1-\gamma}+z_{1-\beta})/\ln(1/r)\big)^2$ events, and therefore $k/(r\lambda_0)$ of exposure. For a 20% improvement ($r=0.8$) at 5% and 80% power, $k\approx124$; at a fatality rate of about $1.1\times10^{-8}$ per mile this is $1.4\times10^{10}$ miles, the same order as Kalra and Paddock's (2016) figure of about eleven billion miles for this question. Published comparisons of driverless fleets with human benchmarks therefore concentrate on more frequent outcomes (injury crashes, police-reported crashes) where tens of millions of miles give tight intervals (Kusano et al., 2023, at 7.1 million and 2025 at 56.7 million rider-only miles).
 
-**Importance sampling in simulation.** Simulation can sample the conditions that make failures likely, provided the estimate is reweighted. To estimate $p=P(\text{failure})=\mathbb E_p[\mathbf 1\{\text{fail}\}]$, draw scenarios from a proposal $q$ and average $\mathbf 1\{\text{fail}\}\thinspace p(x)/q(x)$, which is unbiased whenever $q>0$ wherever failures occur. The variance is small when $q$ concentrates on the failure region in proportion to $p$; the zero-variance proposal is $p$ restricted to failures, which is unknown, so practical proposals are centred on the **design point** (the most likely failure, the point of the failure boundary closest to the mean in standardized coordinates) or adapted by the cross-entropy method, as in the accelerated evaluation of automated vehicles (Zhao et al., 2016). The relative error of naive Monte Carlo with $n$ samples is $\sqrt{(1-p)/(np)}$, so a probability of $10^{-6}$ needs about $10^8$ samples for 10% precision; a good proposal needs orders of magnitude fewer. The caveat is the model: importance sampling estimates the simulator's failure probability exactly, and the simulator's fidelity in the rare region is itself a claim needing evidence.
+**Importance sampling in simulation.** Simulation can sample the conditions that make failures likely, provided the estimate is reweighted. To estimate $p=P(\text{failure})=\mathbb E_p[\mathbf 1\lbrace\text{fail}\rbrace]$, draw scenarios from a proposal $q$ and average $\mathbf 1\lbrace\text{fail}\rbrace\thinspace p(x)/q(x)$, which is unbiased whenever $q>0$ wherever failures occur. The variance is small when $q$ concentrates on the failure region in proportion to $p$; the zero-variance proposal is $p$ restricted to failures, which is unknown, so practical proposals are centred on the **design point** (the most likely failure, the point of the failure boundary closest to the mean in standardized coordinates) or adapted by the cross-entropy method, as in the accelerated evaluation of automated vehicles (Zhao et al., 2016). The relative error of naive Monte Carlo with $n$ samples is $\sqrt{(1-p)/(np)}$, so a probability of $10^{-6}$ needs about $10^8$ samples for 10% precision; a good proposal needs orders of magnitude fewer. The caveat is the model: importance sampling estimates the simulator's failure probability exactly, and the simulator's fidelity in the rare region is itself a claim needing evidence.
 
 **Laboratory.** Exact intervals, a rate comparison, the exposure calculation, and a car-following encounter at 30 m/s in which the ego vehicle, with 0.5 s reaction time and 8 m/s² of braking, collides if the lead vehicle brakes harder than the gap allows; the gap is lognormal (median 45 m) and the lead's braking normal (mean 3, standard deviation 1.5 m/s²).
 
@@ -594,9 +594,9 @@ The first-edition handbook's chapter "Multimodal and Robotics ML Systems" contai
 
 **Foundation Robotics Model Scaling.** Possible scaling axes:
 
-$$
+```math
 \mathrm{parameters}, \mathrm{robot}~\mathrm{hours}, \mathrm{task}~\mathrm{diversity}, \mathrm{embodiment}~\mathrm{diversity}, \mathrm{visual}~\mathrm{diversity}
-$$
+```
 
 More parameters alone will not solve narrow data. Robotics may be much more data-limited than text LLMs. Physical experience is expensive. Data quality and diversity are central bottlenecks.
 

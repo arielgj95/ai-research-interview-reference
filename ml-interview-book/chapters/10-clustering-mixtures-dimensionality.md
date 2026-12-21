@@ -8,17 +8,19 @@ Suppose you plot delivery locations on a map and want three service zones. You c
 
 Given points $x_1,\ldots,x_N\in\mathbb{R}^d$ and a number of clusters $K$, k-means seeks assignments $z_i\in\lbrace1,\ldots,K\rbrace$ and centroids $\mu_1,\ldots,\mu_K$ minimizing the within-cluster sum of squares
 
-$$
+```math
 J(z,\mu)=\sum_{i=1}^N\Vert x_i-\mu_{z_i}\Vert^2.
-$$
+```
 
 Lloyd's algorithm alternates two steps, each minimizing $J$ over one set of variables with the other fixed. The assignment step sets $z_i=\arg\min_k\Vert x_i-\mu_k\Vert^2$, assigning each point to its nearest centroid. The update step sets each centroid to the mean of its assigned points.
 
 **Why the centroid is the mean.** Consider a nonempty cluster $S$ with $n_S$ points and mean $m=\frac1{n_S}\sum_{i\in S}x_i$. For a candidate representative $u$, write the error to each point as $x_i-u=(x_i-m)+(m-u)$. Squaring and summing gives
-$$
+
+```math
 \sum_{i\in S}\lVert x_i-u\rVert_2^2
 =\sum_{i\in S}\lVert x_i-m\rVert_2^2+n_S\lVert m-u\rVert_2^2.
-$$
+```
+
 The cross term vanishes because $\sum_{i\in S}(x_i-m)=0$. The second term is zero at $u=m$ and positive for every other choice, proving uniqueness. An empty cluster has no mean to update. An implementation needs a separate rule, such as leaving its center in place or reseeding it. If the objective is instead the sum of absolute coordinate differences, each coordinate can be optimized on its own by a median. If the representative must be one of the observed points, the resulting problem is k-medoids.
 
 **What convergence means.** For fixed centers, assigning each point to a nearest center cannot increase its squared distance. For fixed assignments, the equation above proves the mean update cannot increase the objective. Boundedness below shows that the objective values converge. For finite termination, more is needed. Use a rule that keeps a point in its current cluster whenever that cluster ties for nearest and retain the center of any empty cluster. After centers have been updated to the means of their nonempty clusters, any changed assignment then causes strict improvement. The next mean update lowers the objective further or leaves it equal. The objective after updating the centers depends only on the labeled partition, since an empty cluster contributes zero. There are finitely many labeled partitions, so only finitely many strict improvements are possible. The resulting assignments and centers are stable for these alternating steps. Stability gives no guarantee of a global optimum, and reseeding or resolving ties differently needs its own analysis.
@@ -35,25 +37,34 @@ The assignment rule partitions space into the Voronoi cells of the centroids: co
 
 ### Choosing $K$ and evaluating clusters
 
-The globally optimal value of $J$ is nonincreasing in $K$: a solution with fewer centers is still available after allowing an extra one. It reaches zero at $K=N$ because each point can receive its own center. A particular run of Lloyd’s algorithm can find different local solutions, so its reported value can rise when you rerun it with a different $K$. The elbow heuristic looks for a bend in $J$ versus $K$. The silhouette of a point is $s=(b-a)/\max(a,b)$, where $a$ is its mean distance to its own cluster and $b$ its mean distance to the nearest other cluster; values near 1 indicate tight, well-separated clusters, near 0 ambiguous boundaries, negative values likely misassignment. The average silhouette, the gap statistic (comparing $\log J$ against its value on uniformly distributed reference data), and likelihood-based criteria for mixture models (BIC) are common. With ground-truth labels, compare clusterings with the adjusted Rand index or normalized mutual information, which are invariant to permuting cluster labels; cluster indices themselves are arbitrary (label switching), so accuracy against labels requires matching clusters to classes first (the Hungarian algorithm). The most useful evaluation is usually downstream: do the clusters help the task they were made for?
+The smallest achievable squared error can only go down as the number of clusters grows. If you allow one more center, you can still reproduce the old partition by making the extra center unused or splitting one cluster and copying its center. With $N$ centers for $N$ data points, giving every point its own center makes the error zero. This argument concerns the best possible result. A particular run of Lloyd's algorithm can stop at a poor solution and report a higher error than a better run with fewer centers. An **elbow plot** looks for a value of $K$ beyond which several additional centers do little to reduce error.
+
+The **silhouette** measures how well a point fits into its assigned cluster. Let $a$ be its mean distance to the *other* points in its cluster. Compute its mean distance to each other cluster, then let $b$ be the smallest of those means. Its score is $s=(b-a)/\max(a,b)$. For the point 1 in $\lbrace0,1,2\rbrace$, with another cluster $\lbrace6,8\rbrace$, the first two distances are both 1, so $a=1$. The distances to the other cluster are 5 and 7, so $b=6$. The score is $5/6$. A negative score means the point is closer on average to a competing cluster. A singleton is conventionally assigned score zero, and this calculation needs at least two clusters. State the distance metric before comparing scores.
+
+Other checks ask different questions. A gap statistic compares the observed within-cluster error with estimates from data sampled from a chosen reference distribution. With known categories, the adjusted Rand index compares which pairs of points the two assignments group together, adjusting for chance agreement. Normalized mutual information compares the information one assignment gives about the other. Both are insensitive to the numerical names of clusters. If you instead compare predicted labels one by one, match cluster names to class names first. In a product, also check whether the resulting clusters improve the decision they were made for.
+
+### Change the center when the loss changes
+
+For observations $0,1,8$ in one cluster, squared distance gives the mean $(0+1+8)/3=3$. For the sum of absolute distances, a median is optimal. To see the difference, at 1 the absolute loss is $1+0+7=8$, while at 3 it is $3+2+5=10$. For several coordinates and a sum of coordinatewise absolute distances, this argument applies separately to each coordinate. Use one median per coordinate. If the loss uses ordinary Euclidean length rather than its square or a sum of absolute coordinate differences, the minimizing point is called a **geometric median** and is generally different. If the chosen center must be an observed example, as it would when selecting a real photo or customer as a representative, choose a **medoid**. Test the candidate examples under the chosen distance and take the one with the smallest total distance to the others.
 
 ## Gaussian mixture models and EM
 
 ### The model
 
-A Gaussian mixture model (GMM) assumes each point was generated by first drawing a latent component $z\sim\mathrm{Categorical}(\pi_1,\ldots,\pi_K)$ and then $x\mid z=k\sim\mathcal{N}(\mu_k,\Sigma_k)$. Marginalizing $z$,
+Suppose a dataset contains points from two overlapping groups. A **Gaussian mixture model** assumes that each point came from one of several Gaussian distributions, but the group identity is hidden. Let $K$ be the number of groups and $z$ the hidden group label of a single point $x$. To generate a point, first choose group $k$ with probability $\pi_k$, where $\pi_k\ge0$ and $\sum_k\pi_k=1$. Then draw $x$ from a Gaussian with mean $\mu_k$ and covariance $\Sigma_k$. The mean gives the center, while the covariance describes the spread and how the coordinates vary together. Write $\mathcal N(x\mid\mu_k,\Sigma_k)$ for that Gaussian's density at $x$. Sum over the possible group labels to get the density of an observed point:
 
-$$
-p(x)=\sum_{k=1}^K\pi_k\thinspace \mathcal{N}(x\mid\mu_k,\Sigma_k).
-$$
+```math
+p(x)=\sum_{k=1}^K\pi_k\mathcal N(x\mid\mu_k,\Sigma_k).
+```
 
-Unlike k-means, a GMM gives soft assignments, the posterior probabilities (responsibilities)
+For a particular observed point $x_i$, the numerator $\pi_k\mathcal N(x_i\mid\mu_k,\Sigma_k)$ is the contribution of group $k$ to that sum. Bayes' rule divides it by the total, giving the **responsibility**, or posterior probability that group $k$ generated the point:
 
-$$
-r_{ik}=p(z_i=k\mid x_i)=\frac{\pi_k\mathcal{N}(x_i\mid\mu_k,\Sigma_k)}{\sum_j\pi_j\mathcal{N}(x_i\mid\mu_j,\Sigma_j)},
-$$
+```math
+r_{ik}=p(z_i=k\mid x_i)=
+\frac{\pi_k\mathcal N(x_i\mid\mu_k,\Sigma_k)}{\sum_j\pi_j\mathcal N(x_i\mid\mu_j,\Sigma_j)} .
+```
 
-and it models elliptical clusters of different sizes, orientations, and weights through the $\Sigma_k$ and $\pi_k$.
+Suppose the two groups have weights $1/4$ and $3/4$ and densities at the point of $0.6$ and $0.2$. Their contributions are both $0.15$. The observed density is $0.30$ and each responsibility is $0.15/0.30=1/2$. The group's density alone would have favored the first group. The mixing weights account for how frequently each group occurs before seeing the point.
 
 ### Why fitting is harder than for one Gaussian
 
@@ -63,17 +74,17 @@ The log-likelihood is $\ell(\theta)=\sum_i\log\sum_k\pi_k\mathcal{N}(x_i\mid\mu_
 
 The **E-step** calculates each responsibility $r_{ik}$ using the current parameters. For fixed $i$, these numbers sum to one. In the **M-step** hold them fixed. If the component were known, observation $i$ would contribute its log density under that component and the log probability of selecting it. Weight each such contribution by $r_{ik}$ and sum. The objective to maximize is
 
-$$
+```math
 Q(\theta)=\sum_i\sum_k r_{ik}\left[
 \log\pi_k+\log\mathcal N(x_i\mid\mu_k,\Sigma_k)
 \right].
-$$
+```
 
 Write $N_k=\sum_i r_{ik}$. The mixing weights maximize $\sum_k N_k\log\pi_k$ subject to summing to one. For a component with $N_k>0$, the Lagrange multiplier condition is $N_k/\pi_k=c$. Summing $\pi_k=N_k/c$ gives $c=\sum_kN_k=N$. Hence $\pi_k=N_k/N$. Zero-count components can receive zero mass.
 
 For a fixed positive-definite covariance, the mean of component $k$ minimizes the weighted sum of squared deviations in the inverse covariance metric. The derivative of that sum is $2\Sigma_k^{-1}\sum_i r_{ik}(\mu_k-x_i)$. Since $\Sigma_k$ is invertible, setting the derivative to zero gives $\mu_k=\sum_i r_{ik}x_i/N_k$ when $N_k>0$. The Hessian is positive definite, so it is the minimizer for any fixed positive-definite covariance.
 
-To optimize the covariance, let $C_k=\sum_i r_{ik}(x_i-\mu_k)(x_i-\mu_k)^\top$. Up to terms constant in $\Sigma_k$, minus twice the weighted Gaussian log-likelihood is $N_k\log\det\Sigma_k+\operatorname{tr}(\Sigma_k^{-1}C_k)$. Express this in terms of the precision $P=\Sigma_k^{-1}$ to get $-N_k\log\det P+\operatorname{tr}(PC_k)$. The differential in a symmetric direction $E$ is $-N_k\operatorname{tr}(P^{-1}E)+\operatorname{tr}(C_kE)$. For the log determinant, expand $\det(P+tE)=\det P\,[1+t\operatorname{tr}(P^{-1}E)+O(t^2)]$ by taking one perturbed column at a time. This gives the trace term after taking a logarithm. The stationary condition is $P^{-1}=C_k/N_k$. This is a minimum when $C_k$ is positive definite, because the second directional derivative of $-\log\det P$ is $\operatorname{tr}(P^{-1}EP^{-1}E)=\|P^{-1/2}EP^{-1/2}\|_F^2>0$ for nonzero symmetric $E$. If the weighted data fail to span the space around the mean, $C_k$ can be singular. Then this update is outside the positive-definite parameter domain.
+To optimize the covariance, let $C_k=\sum_i r_{ik}(x_i-\mu_k)(x_i-\mu_k)^\top$. Up to terms constant in $\Sigma_k$, minus twice the weighted Gaussian log-likelihood is $N_k\log\det\Sigma_k+\mathop{\mathrm{tr}}\nolimits (\Sigma_k^{-1}C_k)$. Express this in terms of the precision $P=\Sigma_k^{-1}$ to get $-N_k\log\det P+\mathop{\mathrm{tr}}\nolimits (PC_k)$. The differential in a symmetric direction $E$ is $-N_k\mathop{\mathrm{tr}}\nolimits (P^{-1}E)+\mathop{\mathrm{tr}}\nolimits (C_kE)$. For the log determinant, expand $\det(P+tE)=\det P\thinspace[1+t\mathop{\mathrm{tr}}\nolimits (P^{-1}E)+O(t^2)]$ by taking one perturbed column at a time. This gives the trace term after taking a logarithm. The stationary condition is $P^{-1}=C_k/N_k$. This is a minimum when $C_k$ is positive definite, because the second directional derivative of $-\log\det P$ is $\mathop{\mathrm{tr}}\nolimits (P^{-1}EP^{-1}E)=\Vert P^{-1/2}EP^{-1/2}\Vert_F^2>0$ for nonzero symmetric $E$. If the weighted data fail to span the space around the mean, $C_k$ can be singular. Then this update is outside the positive-definite parameter domain.
 
 **Quick exercise.** In one dimension the two observations are 0 and 4. A component has responsibilities $3/4$ and $1/4$. Find its new mass, mean, and variance when the data set consists of just these two observations.
 
@@ -83,25 +94,25 @@ To optimize the covariance, let $C_k=\sum_i r_{ik}(x_i-\mu_k)(x_i-\mu_k)^\top$. 
 
 For each observation $x_i$, take any probability mass function $q_i(z)$ over the possible component labels. Assume the observation has positive marginal likelihood. On the labels with $q_i(z)>0$, write
 
-$$
+```math
 \log p(x_i,z\mid\theta)=\log p(x_i\mid\theta)+\log p(z\mid x_i,\theta).
-$$
+```
 
 Subtract $\log q_i(z)$ and average under $q_i$. The marginal term is constant in $z$ and the remaining terms form minus a KL divergence. Thus, with zero weights omitted from the sums,
 
-$$
+```math
 \sum_z q_i(z)\log\frac{p(x_i,z\mid\theta)}{q_i(z)}
 =\log p(x_i\mid\theta)-D_{\mathrm{KL}}\big(q_i\Vert p(\cdot\mid x_i,\theta)\big).
-$$
+```
 
 The KL is nonnegative, so the left side is a lower bound. If a positive weight lands where the posterior is zero, the KL is infinite and the lower bound is minus infinity. Posterior mass on a label omitted by $q_i$ does not invalidate the identity.
 
 Let $\mathcal F(q,\theta)$ be the sum of these lower bounds. The E-step sets each $q_i$ to the posterior under the old parameters, making every divergence zero there. The M-step keeps $q$ fixed and increases $\mathcal F$. This is the same as increasing $Q(\theta)$ because the terms involving $\log q_i(z)$ are fixed. The resulting inequalities are
 
-$$
+```math
 \ell(\theta^{\mathrm{new}})\ge\mathcal F(q,\theta^{\mathrm{new}})
 \ge\mathcal F(q,\theta^{\mathrm{old}})=\ell(\theta^{\mathrm{old}}).
-$$
+```
 
 The result establishes monotonicity for valid updates. It does not by itself ensure a finite maximizer, convergence of the parameters, or a particular rate. The next section shows how an unrestricted mixture can keep increasing the likelihood by shrinking one covariance toward a singular matrix.
 
@@ -111,7 +122,7 @@ The result establishes monotonicity for valid updates. It does not by itself ens
 
 **Label switching.** Permuting component labels leaves the likelihood unchanged, so a maximum with $K$ distinct components has $K!$ equivalent labelings. This matters for Bayesian inference by MCMC, where samples can jump between labelings, and for comparing fits across runs.
 
-**K-means as a limit.** With shared spherical covariances $\sigma^2I$, equal weights, and $\sigma\to0$, the responsibilities become hard assignments to the nearest mean and the M-step's mean update becomes the centroid update: k-means is the zero-variance limit of EM for a GMM.
+**K-means as a limit.** For a mixture with equal, fixed weights and a shared covariance $\sigma^2I$, a group's density at $x$ is proportional to $\exp(-\lVert x-\mu_k\rVert^2/(2\sigma^2))$. Divide all terms by the term for the nearest center. If that nearest center is unique, each other ratio tends to zero as $\sigma$ tends to zero because its squared distance is larger by a fixed positive amount. The nearest center gets responsibility one in the limit and the others get zero. The weighted mean update then averages the points assigned to that center, as in k-means. Equal nearest distances require a separate rule: with equal weights the probability is shared among the tied centers in this limit.
 
 ### EM beyond mixtures
 
@@ -121,13 +132,19 @@ EM applies whenever a latent-variable model has a tractable posterior over the l
 
 ### Four derivations of the same answer
 
-Let the data be centered, $\sum_ix_i=0$, collected as rows of $X\in\mathbb{R}^{N\times d}$, with sample covariance $S=\frac{1}{N}X^\top X$ (or $\frac{1}{N-1}$, which does not change the directions). PCA seeks orthonormal directions $u_1,\ldots,u_k$.
+**Principal component analysis (PCA)** describes a cloud of points using fewer coordinate directions. Subtract the training mean vector from each point first, so that the centered points $x_i$ have mean zero. Stack those $N$ points as rows of a matrix $X\in\mathbb R^{N\times d}$, where $d$ is the original number of coordinates. Use $S=X^\top X/N$ for their empirical covariance here. Each entry $S_{ab}$ is the average product of centered coordinates $a$ and $b$. Using $1/(N-1)$ instead rescales the variances by the same factor and leaves the directions unchanged.
 
-**Maximum variance.** The variance of the projections onto a unit vector $u$ is $\frac1N\sum_i(u^\top x_i)^2=u^\top Su$. Maximizing it subject to $u^\top u=1$, with Lagrangian $u^\top Su-\lambda(u^\top u-1)$, gives $Su=\lambda u$: $u$ must be an eigenvector, and the variance it attains is $u^\top Su=\lambda$, so the best is the top eigenvector (the Rayleigh quotient of Chapter 1). Subsequent components maximize variance subject to orthogonality to the previous ones, giving the next eigenvectors in order.
+**Maximum variance.** Choose a unit direction $u$, meaning $u^\top u=1$. The scalar $u^\top x_i$ is the coordinate of point $i$ along that direction. Its average is zero, so its variance is the mean square. Write its square as $u^\top x_ix_i^\top u$, sum over the points and divide by $N$ to get $u^\top Su$. To see which direction wins, express $u=\sum_j a_jv_j$ in an orthonormal eigenbasis $v_j$ of $S$. Writing $\lambda_j$ for the eigenvalue corresponding to $v_j$ gives
 
-**Minimum reconstruction error.** Projecting onto the span of $U_k=[u_1,\ldots,u_k]$ reconstructs $x$ as $U_kU_k^\top x$. By Pythagoras, $\Vert x\Vert^2=\Vert U_kU_k^\top x\Vert^2+\Vert x-U_kU_k^\top x\Vert^2$, and the left side does not depend on $U_k$, so minimizing the total reconstruction error is the same as maximizing the total projected variance $\mathrm{tr}(U_k^\top SU_k)$, which the top $k$ eigenvectors maximize (Ky Fan's theorem). The minimum error is the sum of the discarded eigenvalues.
+```math
+u^\top Su=\sum_j a_j^2\lambda_j,\qquad \sum_j a_j^2=1.
+```
 
-**Best low-rank approximation.** By Eckart-Young (Chapter 1), the best rank-$k$ approximation of $X$ in Frobenius norm is its truncated SVD $U_k^{(X)}\Sigma_kV_k^\top$. Since $X^\top X=V\Sigma^2V^\top$, the right singular vectors $V$ are the eigenvectors of $S$, the principal directions, with eigenvalues $\sigma_i^2/N$. The scores (coordinates of the data in the principal basis) are $XV_k=U_k^{(X)}\Sigma_k$.
+This is a weighted average of the eigenvalues with nonnegative weights. It is largest when all the weight is on an eigenvector with largest eigenvalue. For the next component, require $u$ to be perpendicular to the first, which sets its coefficient on the first vector to zero. The same argument chooses the largest remaining eigenvalue. If eigenvalues tie, the basis can rotate within the tied eigenspace.
+
+**Minimum reconstruction error.** Put $k$ perpendicular unit directions into the columns of $U_k$. Project a point into this basis to get coordinates $U_k^\top x$, then reconstruct with $U_kU_k^\top x$. The vector that was discarded is perpendicular to the reconstruction. So the squared length of the original point is the sum of the squared lengths of the retained and discarded vectors. Since the original points stay fixed, minimizing discarded energy is equivalent to maximizing the energy in the retained directions. The mean projected energy is the sum of $u^\top S u$ over the $k$ selected directions. To see why the top $k$ are optimal, gather the squared eigenbasis coefficients of the directions by index $j$. Their total is $k$ and each index has weight at most one, since a unit vector has squared projection at most one onto an orthonormal subspace. The greatest value comes from putting weight one on the $k$ largest eigenvalues. In that basis the average squared reconstruction loss is the sum of the discarded eigenvalues.
+
+**Best low-rank approximation.** Write $X=U\Sigma V^\top$, its singular value decomposition. Multiplying gives $X^\top X=V\Sigma^\top\Sigma V^\top$, since the relevant columns of $U$ are orthonormal. The columns of $V$ are therefore eigenvectors of the covariance and the eigenvalues are $\sigma_j^2/N$, where $\sigma_j$ is a singular value. The coordinates $XV_k=U_k^{(X)}\Sigma_k$ contain the top $k$ projections. Multiplying by $V_k^\top$ puts those coordinates back into the original space. The resulting product is the truncated SVD and, by the Eckart–Young theorem, minimizes the sum of squared entrywise errors over all matrices of rank at most $k$.
 
 **Probabilistic PCA.** Assume $x=Wz+\mu+\epsilon$ with $z\sim\mathcal{N}(0,I_k)$ and $\epsilon\sim\mathcal{N}(0,\sigma^2I)$. The marginal is $\mathcal{N}(\mu,WW^\top+\sigma^2I)$, and its maximum-likelihood solution (Tipping and Bishop, 1999) has $W$ spanning the top $k$ eigenvectors, with $\sigma^2$ equal to the average of the discarded eigenvalues. As $\sigma^2\to0$ it recovers PCA. The probabilistic version gives a likelihood for model selection, handles missing data by EM, and generalizes to factor analysis, which allows a different noise variance per feature, $\epsilon\sim\mathcal{N}(0,\Psi)$ with diagonal $\Psi$.
 
@@ -155,10 +172,10 @@ Let $\phi(x)$ be a feature vector associated with an input, and let $k(x,z)=\lan
 
 Use the covariance operator $C=N^{-1}\sum_i v_i\langle v_i,\cdot\rangle$. It maps every vector into the span of the $v_i$, so an eigenvector with positive eigenvalue $\lambda$ lies in that span. To find one, take a unit eigenvector $a$ of $\tilde K$ with eigenvalue $\kappa>0$ and define $u=\kappa^{-1/2}\sum_i a_i v_i$. Its squared norm is $a^\top\tilde K a/\kappa=1$. Applying $C$ gives
 
-$$
+```math
 Cu=\frac{1}{N\sqrt\kappa}\sum_i v_i(\tilde K a)_i
 =\frac{\kappa}{N}u.
-$$
+```
 
 Thus the feature-space eigenvalue is $\kappa/N$ under the divisor $N$. The component score of a new point is $\langle u,\phi(x)-m\rangle=\kappa^{-1/2}\sum_i a_i\langle v_i,\phi(x)-m\rangle$. Compute each inner product by expanding the two differences using the **training** mean. Re-centering around the test point or around a test batch changes the map. Null eigenvalues do not give unit feature-space directions under this construction. The price of avoiding explicit features is an $N\times N$ matrix and, for a dense decomposition, quadratic storage and cubic arithmetic. Mapping a feature-space reconstruction back to an original input is a separate problem.
 
@@ -170,27 +187,33 @@ ICA assumes the observations are a linear mixture of statistically independent s
 
 ### Hierarchical clustering
 
-Agglomerative clustering starts with every point as its own cluster and repeatedly merges the closest pair, producing a dendrogram that encodes clusterings at every scale; cutting it at a height gives a flat clustering. The linkage defines cluster distance. Single linkage (minimum pairwise distance) finds elongated, chain-like clusters but suffers from chaining through noise points; it is equivalent to building a minimum spanning tree and cutting its longest edges. Complete linkage (maximum distance) favours compact clusters; average linkage is intermediate; Ward's linkage merges the pair that least increases the within-cluster sum of squares, matching the k-means objective. Naive implementations cost $O(N^3)$; with priority queues $O(N^2\log N)$, and $O(N^2)$ for single linkage via spanning trees. Quadratic memory for pairwise distances limits them to tens of thousands of points.
+**Agglomerative clustering** starts with each point in its own cluster and repeatedly merges the closest pair of clusters. A **dendrogram** draws those merges as branches. Cutting the diagram at a chosen distance gives a flat grouping. The rule that assigns a distance to a pair of clusters is called their **linkage**.
+
+In single linkage, compare the closest two points from different clusters. In complete linkage, compare the farthest pair. In average linkage, average the distances over all cross-cluster pairs. For clusters $\lbrace0,2\rbrace$ and $\lbrace5,9\rbrace$ on a line, the four distances are 5, 9, 3 and 7. Single linkage uses 3, complete linkage uses 9, and average linkage uses $(5+9+3+7)/4=6$. Repeated short connections can make single linkage join otherwise separate groups through a chain of points. It gives the same hierarchy as connecting points by a minimum spanning tree and removing edges from longest to shortest, up to tie conventions.
+
+Ward's linkage instead measures how much the combined cluster increases the within-cluster sum of squared distances to the mean. The two separate clusters have means 1 and 7 and errors 2 and 8. The combined mean is 4, with error $16+4+1+25=46$, so Ward's merge increases the error by $46-2-8=36$. The raw linkage height shown by software can use a rescaled version of that increase. The naive method rescans all remaining pairs after each merge, costing $O(N^3)$ across $N$ merges. Maintaining candidate distances and a priority queue can reduce this cost for supported linkages. Quadratic storage for a dense distance matrix remains a limit.
 
 ### Density-based clustering: DBSCAN
 
-DBSCAN defines clusters as dense regions separated by sparse ones. A point is a core point if at least $m$ points (MinPts) lie within distance $\epsilon$ of it. Core points within $\epsilon$ of each other are connected, clusters are connected components of core points together with the border points within reach of them, and the remaining points are labelled noise. DBSCAN finds clusters of arbitrary shape, such as rings and moons, determines the number of clusters itself, and is robust to outliers. It struggles when clusters have very different densities (one $\epsilon$ cannot fit both) and in high dimensions, where distance concentration (Chapter 8) makes density estimates uninformative. HDBSCAN builds a hierarchy over $\epsilon$ and extracts stable clusters, removing the need to choose $\epsilon$.
+DBSCAN measures density within a radius. Choose a distance metric, a radius $\epsilon$, and a count $m$ called **MinPts**. In the convention used here, the neighborhood counts the point itself and includes points at distance exactly $\epsilon$. A **core point** has at least $m$ neighbors under that convention. Connect core points within $\epsilon$ of each other and use those connections to form cluster cores. A **border point** has too few close neighbors to be core but is within $\epsilon$ of a core point. A point that meets neither condition is **noise**. A border point can touch more than one cluster core. An implementation needs a tie convention, and such a point cannot join the two cores because it is not itself core.
+
+Take one-dimensional points $0,0.2,0.4,0.75,2$, radius $0.4$ and $m=3$, using absolute distance. The first three points are core because each sees all three within the inclusive radius. The point 0.75 sees itself and 0.4, so it is border. The point 2 sees only itself and is noise. A single radius can struggle with clusters of very different density, or with a metric whose distances become similar in high dimensions. HDBSCAN studies a range of density thresholds and selects groups that persist across that range.
 
 ### Spectral clustering
 
 Build a similarity graph with weights $W_{ij}$, for example $W_{ij}=\exp(-\Vert x_i-x_j\Vert^2/2\sigma^2)$ restricted to nearest neighbours, degrees $D_{ii}=\sum_jW_{ij}$, and the graph Laplacian $L=D-W$. For any vector $f$,
 
-$$
+```math
 f^\top Lf=\tfrac12\sum_{i,j}W_{ij}(f_i-f_j)^2,
-$$
+```
 
-which is small when $f$ is nearly constant on strongly connected points. $L$ is PSD, and the multiplicity of its zero eigenvalue equals the number of connected components, with indicator vectors of the components as eigenvectors. For two clusters, minimizing the normalized cut (the weight of edges between clusters relative to each cluster's total degree) over cluster indicators is NP-hard, but relaxing the indicators to real values turns it into the generalized eigenproblem $Lf=\lambda Df$, whose second-smallest eigenvector (the Fiedler vector) gives the split. In general, spectral clustering computes the bottom $K$ eigenvectors of a normalized Laplacian, uses their rows as new coordinates for the points, and runs k-means there. Points on the same ring are connected through chains of near neighbours, so they share embedding coordinates, and spectral clustering separates the rings that defeat k-means. Its cost is dominated by the eigendecomposition, manageable for sparse nearest-neighbour graphs. Chapter 49 develops graph Laplacians further.
+which is small when $f$ is nearly constant on strongly connected points. $L$ is PSD, and the multiplicity of its zero eigenvalue equals the number of connected components, with indicator vectors of the components as eigenvectors. For two clusters, a normalized cut scores the weight of edges between clusters relative to each side's total degree. Optimizing over discrete assignments is generally hard. Relaxing to real values gives the generalized eigenproblem $Lf=\lambda Df$ under the degree normalization described below. The second eigenvector gives a one-dimensional coordinate for each point on a connected graph with positive degrees. Choose a cut on those coordinates to obtain a discrete split. In general, spectral clustering computes the bottom $K$ eigenvectors of a normalized Laplacian, uses their rows as new coordinates for the points, and runs k-means there. Points on the same ring are connected through chains of near neighbours, so they share embedding coordinates, and spectral clustering separates the rings that defeat k-means. Its cost is dominated by the eigendecomposition, manageable for sparse nearest-neighbour graphs. Chapter 49 develops graph Laplacians further.
 
 ## Nonlinear embeddings and visualization
 
 **Manifold learning.** If data lie near a low-dimensional curved manifold, linear projections cannot unfold it: PCA of a "Swiss roll" collapses its layers. Isomap estimates geodesic distances along the manifold as shortest paths in a nearest-neighbour graph and embeds them with classical multidimensional scaling. Locally linear embedding reconstructs each point from its neighbours and finds low-dimensional coordinates preserving those reconstruction weights. Laplacian eigenmaps use the spectral embedding above.
 
-**t-SNE.** t-SNE (van der Maaten and Hinton, 2008) converts distances into neighbour probabilities and matches them. In the input space, $p_{j\mid i}\propto\exp(-\Vert x_i-x_j\Vert^2/2\sigma_i^2)$, with each $\sigma_i$ set by binary search so that the distribution's perplexity, $2^{H(p_{\cdot\mid i})}$, equals a user-chosen value (typically 5 to 50), an effective number of neighbours that adapts to local density; these are symmetrized to $p_{ij}$. In the embedding, $q_{ij}\propto(1+\Vert y_i-y_j\Vert^2)^{-1}$, a Student-$t$ kernel with one degree of freedom. The embedding minimizes $D_{\mathrm{KL}}(P\Vert Q)$ by gradient descent. The heavy-tailed kernel addresses the crowding problem: in two dimensions there is not enough room to place all moderately distant neighbours at the right distances, and a heavy tail lets moderately dissimilar points sit far apart in the embedding without large penalty, which produces well-separated clusters. Because the KL divergence is computed with $P$ first, missing a true neighbour (large $p_{ij}$, small $q_{ij}$) is heavily penalized while placing non-neighbours close is cheap, so t-SNE preserves local structure well and global structure poorly. Distances between clusters, cluster sizes, and densities in a t-SNE plot are not meaningful, and different perplexities or seeds give different pictures.
+**t-SNE.** t-SNE (van der Maaten and Hinton, 2008) converts distances into neighbour probabilities and matches them. In the input space, $p_{j\mid i}\propto\exp(-\Vert x_i-x_j\Vert^2/2\sigma_i^2)$, with each $\sigma_i$ set by binary search so that the distribution's perplexity, $2^{H(p_{\cdot\mid i})}$, equals a user-chosen value (typically 5 to 50), an effective number of neighbours that adapts to local density; these are symmetrized to $p_{ij}$. In the embedding, $q_{ij}\propto(1+\Vert y_i-y_j\Vert^2)^{-1}$, a Student-$`t`$ kernel with one degree of freedom. The embedding minimizes $D_{\mathrm{KL}}(P\Vert Q)$ by gradient descent. The heavy-tailed kernel addresses the crowding problem: in two dimensions there is not enough room to place all moderately distant neighbours at the right distances, and a heavy tail lets moderately dissimilar points sit far apart in the embedding without large penalty, which produces well-separated clusters. Because the KL divergence is computed with $P$ first, missing a true neighbour (large $p_{ij}$, small $q_{ij}$) is heavily penalized while placing non-neighbours close is cheap, so t-SNE preserves local structure well and global structure poorly. Distances between clusters, cluster sizes, and densities in a t-SNE plot are not meaningful, and different perplexities or seeds give different pictures.
 
 **UMAP** builds a fuzzy nearest-neighbour graph and optimizes a cross-entropy between graph memberships in input and embedding spaces with a different kernel. It is faster, scales better, often preserves more global structure than t-SNE, and supports embedding new points, but its pictures carry the same caveats. Both are tools for visualization and exploration, not for drawing quantitative conclusions about cluster relationships.
 
@@ -207,9 +230,11 @@ Low-rank factorization generalizes PCA. Nonnegative matrix factorization approxi
 A self-organizing map (SOM; Kohonen, 1982) is a vector quantiser whose prototypes are arranged on a fixed low-dimensional grid, usually two-dimensional, and trained so that units that are neighbours on the grid have similar prototypes. The result is a discrete, topology-preserving map from the data space to the grid, used for visualising high-dimensional data, for exploratory clustering, and historically in speech, process monitoring and document maps (WEBSOM). It appears on Amazon's list of unsupervised topics and is asked mainly as "what is it and how does it differ from k-means?".
 
 **The algorithm.** Let the map have units $j=1,\dots,M$ with fixed grid coordinates $r_j\in\mathbb R^2$ and prototypes $w_j\in\mathbb R^d$. For an input $x$, the **best-matching unit** is $c(x)=\arg\min_j\lVert x-w_j\rVert$. The online update moves the winner *and its grid neighbours* towards $x$:
-$$
+
+```math
 w_j\leftarrow w_j+\eta(t)\thinspace h_{c(x),j}(t)\thinspace(x-w_j),\qquad h_{cj}(t)=\exp\left(-\frac{\lVert r_c-r_j\rVert^2}{2\sigma(t)^2}\right),
-$$
+```
+
 with a learning rate $\eta(t)$ and a neighbourhood width $\sigma(t)$ that both decrease over training. The **batch SOM** replaces the stochastic update by a fixed-point iteration: assign every point to its best-matching unit, then set each prototype to the neighbourhood-weighted mean $w_j=\sum_ih_{c(x_i),j}x_i/\sum_ih_{c(x_i),j}$. It has no learning rate and converges faster.
 
 **Relation to k-means.** If $h_{cj}=\mathbb 1[c=j]$ (zero neighbourhood width), the online SOM is online k-means and the batch SOM is exactly Lloyd's algorithm. The neighbourhood is what produces the ordering: early in training, with a wide neighbourhood, all prototypes move together and the map unfolds into the data like an elastic net; as $\sigma$ shrinks, the units specialise and the quantisation error approaches that of k-means with the same number of prototypes. The map thus trades a little quantisation error for topological order.
@@ -285,10 +310,10 @@ Clustering asks which observations belong together; anomaly detection asks which
 
 An isolation tree repeatedly chooses a feature and a split uniformly between the minimum and maximum of that feature among the current observations. Isolated points tend to need fewer splits before reaching a singleton or a small terminal leaf. Averaging path lengths across trees reduces randomness. With subsample size $\psi$, a conventional score is
 
-$$
+```math
 s(x)=2^{-\mathbb{E}[h(x)]/c(\psi)},\qquad
 c(m)=2H_{m-1}-\frac{2(m-1)}m\quad(m>2),
-$$
+```
 
 with $c(2)=1$ and $c(1)=0$. The normalization comes from the expected unsuccessful-search path length in a random binary search tree. When a leaf still contains several observations because a depth limit was reached, add the corresponding expected remaining path length. Short paths give scores near one in this convention. Library APIs may reverse or shift the score, so do not confuse a ranking score with a binary prediction.
 
@@ -298,13 +323,13 @@ The method avoids fitting a full multivariate density and is practical on large 
 
 A global density threshold can flag every member of a sparse legitimate cluster while missing a point that is unusual relative to its dense neighborhood. Local outlier factor (LOF) compares densities locally. Let $k\text{-dist}(o)$ be the distance from $o$ to its k-th nearest neighbor and define
 
-$$
+```math
 \mathrm{reach}_k(x,o)=\max\lbrace k\text{-dist}(o),d(x,o)\rbrace ,\qquad
 \mathrm{lrd}_k(x)=\left(\frac1{|N_k(x)|}
 \sum_{o\in N_k(x)}\mathrm{reach}_k(x,o)\right)^{-1}.
-$$
+```
 
-Then $\mathrm{LOF}_k(x)$ is the average of $\mathrm{lrd}_k(o)/\mathrm{lrd}_k(x)$ over neighbors $o$. A value near one indicates density comparable to neighbors; a substantially larger value indicates lower local density. Reachability distance prevents tiny pairwise distances inside a cluster from producing arbitrarily large density estimates.
+Then $`\mathrm{LOF}_k(x)`$ is the average of $`\mathrm{lrd}_k(o)/\mathrm{lrd}_k(x)`$ over neighbors $o$. A value near one indicates density comparable to neighbors; a substantially larger value indicates lower local density. Reachability distance prevents tiny pairwise distances inside a cluster from producing arbitrarily large density estimates.
 
 The neighborhood size sets the scale of "local": too small is noisy; too large merges populations. Distances need meaningful feature scaling, and high-dimensional distance concentration can make all neighborhoods similar. Duplicates can create zero reachability distances that require implementation care. Some implementations distinguish scoring the training set from scoring new points; explicitly select novelty mode where required. The primary definition is Breunig et al., [LOF: Identifying Density-Based Local Outliers](https://sigmodrecord.org/2000/06/07/lof-identifying-density-based-local-outliers/) (SIGMOD 2000).
 
@@ -312,10 +337,10 @@ The neighborhood size sets the scale of "local": too small is noisy; too large m
 
 A one-class SVM learns a high-score region in feature space that contains most of the training distribution. One common primal is
 
-$$
+```math
 \min_{w,\rho,\xi}\frac12\Vert w\Vert ^2+\frac1{\nu n}\sum_i\xi_i-\rho,
 \qquad w^\top\phi(x_i)\ge\rho-\xi_i,\quad\xi_i\ge0.
-$$
+```
 
 Its decision score is $w^\top\phi(x)-\rho$. The dual has coefficients $0\le\alpha_i\le1/(\nu n)$ and $\sum_i\alpha_i=1$, so kernel evaluations replace explicit $\phi$. Under the usual nondegeneracy conditions, $\nu$ bounds the training outlier fraction from above and the support-vector fraction from below; it is not a guarantee about future anomaly prevalence. With an RBF kernel, a very short length scale can wrap small regions around individual observations, while a long length scale can erase local structure. Scaling, kernel bandwidth, and contamination of the normal training set are consequential. Kernel storage and optimization also limit sample size. See Schölkopf et al., *Estimating the Support of a High-Dimensional Distribution* (Neural Computation 2001), and their earlier [Support Vector Method for Novelty Detection](https://proceedings.neurips.cc/paper/1999/hash/8725fb777f25776ffa9076e44fcfd776-Abstract.html).
 
@@ -362,16 +387,16 @@ Three classical topics fill out the unsupervised and data-efficient toolkit and 
 
 Given samples $x_1,\ldots,x_n$ from an unknown density $f$, the kernel density estimate with kernel $K$ (a symmetric density, often Gaussian) and bandwidth $h$ is
 
-$$
+```math
 \hat f_h(x)=\frac1{nh}\sum_{i=1}^nK\Big(\frac{x-x_i}{h}\Big).
-$$
+```
 
 It places a small bump on every observation. The bandwidth controls a bias-variance trade-off that can be computed explicitly. A Taylor expansion of $f$ around $x$ gives
 
-$$
+```math
 \mathbb E[\hat f_h(x)]-f(x)\approx\frac{h^2}{2}\sigma_K^2f''(x),\qquad
 \mathrm{Var}[\hat f_h(x)]\approx\frac{f(x)}{nh}\int K(u)^2\thinspace du,
-$$
+```
 
 where $\sigma_K^2$ is the kernel's variance. Bias grows like $h^2$, because a wide kernel smooths away curvature; variance falls like $1/(nh)$, because a wide kernel averages more points. Minimizing the integrated mean-squared error balances $h^4$ against $1/(nh)$ and gives $h^\ast\propto n^{-1/5}$, with error decreasing like $n^{-4/5}$, slower than the $n^{-1}$ rate of a correctly specified parametric model. For a Gaussian reference density, the optimal bandwidth is Silverman's rule $h=1.06\thinspace\hat\sigma n^{-1/5}$. It works well for unimodal data and oversmooths multimodal data, where cross-validation of the held-out log-likelihood is safer.
 
@@ -381,9 +406,9 @@ In $d$ dimensions the same analysis gives error decreasing like $n^{-4/(4+d)}$. 
 
 Market-basket analysis looks for rules $A\Rightarrow B$ between sets of items in transactions. Three quantities summarize a rule. Support is the fraction of transactions containing both, $P(A\cap B)$. Confidence is $P(B\mid A)$. Lift is
 
-$$
+```math
 \mathrm{lift}(A\Rightarrow B)=\frac{P(B\mid A)}{P(B)}=\frac{P(A\cap B)}{P(A)P(B)}.
-$$
+```
 
 If 40 of 100 baskets contain bread, 25 contain butter and 20 contain both, the rule bread $\Rightarrow$ butter has support 0.2, confidence 0.5 and lift 2: buying bread doubles the probability of buying butter relative to the base rate. Confidence alone is misleading when the consequent is popular. If 90 percent of baskets contain milk, a rule with confidence 0.9 toward milk has lift 1 and carries no information. Lift, or a statistical test of independence, separates association from popularity, and neither establishes that one purchase causes the other.
 
@@ -440,7 +465,7 @@ The bandwidth comparison is a seeded simulation over a grid of bandwidths around
 
 ## Theory for unsupervised learning in high dimensions
 
-The sections above describe the algorithms: Lloyd's iteration and k-means++ seeding, PCA by four derivations, spectral clustering through the Laplacian, t-SNE's objective, ICA's model, random projections, and factorisations. An expert interview asks what can be proved about them. How good is k-means++ seeding guaranteed to be? Why does the second eigenvector of a graph Laplacian find a good cut, and how good? When does a sample principal component carry any information at all, and what does pure noise look like? How accurately do random sketches approximate a matrix? Why does t-SNE use a heavy-tailed kernel in the embedding? Why is ICA identifiable when PCA is not? And what changes when a matrix factorisation becomes a tensor factorisation? This section answers each with a statement, its assumptions, a proof or a labelled sketch, and a laboratory. Several of these results were written for Chapter 1, whose space ran out; they belong here, next to the methods that use them.
+A clustering method can work in a simple example and fail when the data has many coordinates. The next results ask how much of the failure follows from the algorithm and how much follows from the data. A seeding guarantee concerns the expected cost across random starts. A spectral guarantee needs a graph with specific properties. A sample principal component can follow noise when there are too few observations per feature.
 
 ### What k-means++ guarantees
 
@@ -493,9 +518,9 @@ On 25 well-separated Gaussian clusters in the plane, measured against Lloyd's al
 
 For a graph with weights $W_{ij}$, degrees $d_i$ and a vertex set $S$, the **conductance** is $\phi(S)=\mathrm{cut}(S,\bar S)/\min(\mathrm{vol}(S),\mathrm{vol}(\bar S))$, where $\mathrm{vol}(S)=\sum_{i\in S}d_i$; the graph's conductance $\phi_G$ is its minimum over $S$, a normalised version of the minimum cut that rewards balanced partitions. Minimising it is NP-hard. Spectral clustering relaxes it: for an indicator-like vector $f$, the ratio $f^\top Lf/f^\top Df$ (with $L=D-W$) equals the normalised cut when $f$ takes two suitably chosen values on $S$ and $\bar S$, and dropping the two-value constraint while keeping $f\perp D\mathbf 1$ turns the problem into the generalised eigenproblem $Lf=\lambda Df$, whose second-smallest eigenvalue $\lambda_2$ is the second eigenvalue of the normalised Laplacian $I-D^{-1/2}WD^{-1/2}$. **Cheeger's inequality** bounds how much the relaxation loses:
 
-$$
+```math
 \frac{\lambda_2}2\le\phi_G\le\sqrt{2\lambda_2}.
-$$
+```
 
 *Proof of the easy direction.* For the optimal set $S$, the vector $f=\mathbf 1_S/\mathrm{vol}(S)-\mathbf 1_{\bar S}/\mathrm{vol}(\bar S)$ is orthogonal to $D\mathbf 1$, and a direct computation gives $f^\top Lf/f^\top Df=\mathrm{cut}(S,\bar S)\big(1/\mathrm{vol}(S)+1/\mathrm{vol}(\bar S)\big)\le2\phi(S)$. Since $\lambda_2$ is the minimum of this ratio over all such $f$ (Courant–Fischer, Chapter 1), $\lambda_2\le2\phi_G$. $\square$ The hard direction is constructive: sorting the vertices by the eigenvector's entries and taking the best of the $n-1$ prefix sets ("sweep cut") yields a set with conductance at most $\sqrt{2\lambda_2}$ (Chung, *Spectral Graph Theory*). The inequality explains both the success and the failure modes of spectral clustering. A small $\lambda_2$ certifies that a sparse cut exists and the sweep finds one; the square root means the guarantee is weak when $\lambda_2$ is moderate; and the eigengap between $\lambda_k$ and $\lambda_{k+1}$ plays the role of the gap in the Davis–Kahan bound (Chapter 1), deciding whether the $k$-dimensional spectral embedding is stable. The same $\lambda_2$ is the spectral gap of the random walk on the graph, so a graph that is easy to cluster is one on which a random walk mixes slowly between the clusters (Chapter 3's MCMC section).
 
@@ -531,15 +556,15 @@ Many questions in ML practice are questions about noise. Is the largest eigenval
 
 **The Marčenko–Pastur law.** Let $X\in\mathbb{R}^{n\times p}$ have independent entries with mean 0 and variance 1, so that the population covariance is the identity, and let $S=X^\top X/n$ be the sample covariance. As $n,p\to\infty$ with $p/n\to\gamma\in(0,1]$, the empirical distribution of the eigenvalues of $S$ converges almost surely to the density
 
-$$
+```math
 f_\gamma(\lambda)=\frac{\sqrt{(\lambda_+-\lambda)(\lambda-\lambda_-)}}{2\pi\gamma\lambda},\qquad \lambda\in[\lambda_-,\lambda_+],\qquad \lambda_\pm=(1\pm\sqrt\gamma)^2
-$$
+```
 
-(Marčenko and Pastur 1967; for $\gamma>1$ there is in addition an atom of mass $1-1/\gamma$ at zero, because $S$ then has rank $n<p$). The full proof uses the Stieltjes transform and is not given here. Its first two moments can be derived directly, and they already carry the main message. The mean eigenvalue is $\tfrac1p\mathrm{tr}S=\tfrac1{np}\sum_{i,a}X_{ia}^2$, whose expectation is exactly 1. For the second moment,
+(Marčenko and Pastur 1967; for $\gamma>1$ there is in addition an atom of mass $1-1/\gamma$ at zero, because $S$ then has rank $n< p$). The full proof uses the Stieltjes transform and is not given here. Its first two moments can be derived directly, and they already carry the main message. The mean eigenvalue is $\tfrac1p\mathrm{tr}S=\tfrac1{np}\sum_{i,a}X_{ia}^2$, whose expectation is exactly 1. For the second moment,
 
-$$
+```math
 \frac1p\mathbb{E}\thinspace\mathrm{tr}(S^2)=\frac{1}{pn^2}\sum_{a,b=1}^p\mathbb{E}\Big(\sum_{i=1}^nX_{ia}X_{ib}\Big)^2.
-$$
+```
 
 For $a=b$ the inner expectation is $n\thinspace\mathbb{E}X^4+n(n-1)$, which is $n^2$ to leading order; these $p$ terms contribute $1$. For $a\neq b$ only the diagonal terms $i=i'$ survive the expectation, giving $n$; these $p(p-1)$ terms contribute $p(p-1)n/(pn^2)\to\gamma$. The second moment is therefore $1+\gamma$, and the variance of the eigenvalue distribution is $\gamma$. Although every population eigenvalue equals one, the sample eigenvalues spread over an interval of width $4\sqrt\gamma$. With $n=2000$ samples in $p=500$ dimensions ($\gamma=1/4$) they fill $[0.25,2.25]$: the largest sample variance overstates the true one by a factor of 2.25 and the smallest understates it by a factor of four, purely by chance. Rules such as "keep components whose eigenvalue exceeds one" are therefore meaningless at this aspect ratio, the sample covariance is not consistent in operator norm unless $p/n\to0$, and its inverse is badly biased. This is the motivation for shrinkage estimators of covariance (Ledoit and Wolf 2004), which pull the sample eigenvalues back toward their mean.
 
@@ -547,10 +572,10 @@ For $a=b$ the inner expectation is $n\thinspace\mathbb{E}X^4+n(n-1)$, which is $
 
 **The spiked model and the BBP transition.** Now let the population covariance be $\Sigma=I+(\ell-1)vv^\top$ with a unit vector $v$ and $\ell>1$: one real direction of excess variance, the simplest model of signal plus noise. Draw $n$ samples and compute the top eigenpair $(\hat\lambda,\hat v)$ of $S$. With $p/n\to\gamma$ (Baik, Ben Arous and Péché 2005 for complex data; Baik and Silverstein 2006 and Paul 2007 for real data):
 
-$$
+```math
 \hat\lambda\to\begin{cases}(1+\sqrt\gamma)^2,&\ell\le1+\sqrt\gamma,\\[2pt] \ell\Big(1+\dfrac{\gamma}{\ell-1}\Big),&\ell>1+\sqrt\gamma,\end{cases}\qquad
 \langle\hat v,v\rangle^2\to\begin{cases}0,&\ell\le1+\sqrt\gamma,\\[2pt] \dfrac{1-\gamma/(\ell-1)^2}{1+\gamma/(\ell-1)},&\ell>1+\sqrt\gamma.\end{cases}
-$$
+```
 
 The threshold $\ell_c=1+\sqrt\gamma$ is a genuine phase transition. Below it, the spike is invisible: the top sample eigenvalue sits at the noise edge and the top sample eigenvector is asymptotically orthogonal to the true direction, so no amount of cleverness applied to $\hat v$ recovers $v$. Above it, the eigenvalue separates from the bulk but is biased upward, and the eigenvector is only partially aligned. For $\gamma=1/4$ the threshold is $\ell_c=1.5$; a spike of $\ell=3$ produces a sample eigenvalue near $3(1+0.25/2)=3.375$ and a squared overlap of $(1-0.25/4)/(1+0.25/2)=0.833$. In words: a direction with three times the variance of the noise, estimated from four samples per dimension, is recovered at an angle of about $24^\circ$. This is the quantitative reason why principal components, embeddings' top directions and "effective rank" estimates computed from few samples per dimension must be interpreted against the noise edge, and it governs how the PCA section above should be read, and it reappears in Chapter 4 (high-dimensional logistic regression) and Chapter 12.
 
@@ -594,19 +619,19 @@ At $n=2000$, $p=500$ the observed noise edges are 0.2573 and 2.2184 against the 
 
 Random projections compress a matrix while provably preserving the geometry needed for a task. The three results below are the ones an expert should be able to prove or state precisely.
 
-**The Johnson–Lindenstrauss lemma.** For $n$ points in $\mathbb{R}^d$, $0<\epsilon<1$ and
+**The Johnson–Lindenstrauss lemma.** For $n$ points in $\mathbb{R}^d$, $0< \epsilon<1$ and
 
-$$
+```math
 k\ge\frac{4\ln n}{\epsilon^2/2-\epsilon^3/3},
-$$
+```
 
 there is a linear map $f:\mathbb{R}^d\to\mathbb{R}^k$ with $(1-\epsilon)\Vert u-v\Vert^2\le\Vert f(u)-f(v)\Vert^2\le(1+\epsilon)\Vert u-v\Vert^2$ for every pair of the points, and a Gaussian matrix with entries of variance $1/k$ is such a map with probability at least $1/n$.
 
 *Proof (after Dasgupta and Gupta 2003).* Fix a difference vector and scale it to unit length, $x$. With $f(x)=S^\top x$ and $S\in\mathbb{R}^{d\times k}$ having independent $\mathcal N(0,1/k)$ entries, each coordinate of $\sqrt kS^\top x$ is standard normal and the coordinates are independent, so $Q=k\Vert f(x)\Vert^2$ is $\chi^2_k$, with moment-generating function $(1-2t)^{-k/2}$ for $t<1/2$. The Chernoff method of Chapter 3 gives, for the upper tail,
 
-$$
-P\big(Q\ge(1+\epsilon)k\big)\le\min_{0<t<1/2}e^{-t(1+\epsilon)k}(1-2t)^{-k/2}=\big((1+\epsilon)e^{-\epsilon}\big)^{k/2}\le\exp\Big(-\frac k2\Big(\frac{\epsilon^2}{2}-\frac{\epsilon^3}{3}\Big)\Big),
-$$
+```math
+P\big(Q\ge(1+\epsilon)k\big)\le\min_{0< t<1/2}e^{-t(1+\epsilon)k}(1-2t)^{-k/2}=\big((1+\epsilon)e^{-\epsilon}\big)^{k/2}\le\exp\Big(-\frac k2\Big(\frac{\epsilon^2}{2}-\frac{\epsilon^3}{3}\Big)\Big),
+```
 
 where the minimiser is $t=\epsilon/(2(1+\epsilon))$ and the last step uses $\ln(1+\epsilon)\le\epsilon-\epsilon^2/2+\epsilon^3/3$. The lower tail is bounded the same way by $((1-\epsilon)e^{\epsilon})^{k/2}\le e^{-k\epsilon^2/4}$, which is smaller. A union bound over the $n(n-1)/2$ pairs puts the failure probability below $n(n-1)\exp(-\tfrac k2(\epsilon^2/2-\epsilon^3/3))$, which is at most $(n-1)/n$ when $k$ satisfies the stated bound. $\square$
 
@@ -614,19 +639,19 @@ The target dimension does not depend on $d$ at all, only logarithmically on the 
 
 **The randomised range finder and its guarantee.** The randomised SVD of Chapter 1 forms $Y=A\Omega$ with a Gaussian $\Omega\in\mathbb{R}^{n\times(r+q)}$ ($r$ the target rank, $q$ the oversampling), orthonormalises $Y=QR$ and works with $Q^\top A$. Halko, Martinsson and Tropp (2011, Theorem 10.5) prove that for $q\ge2$
 
-$$
+```math
 \mathbb{E}\Vert A-QQ^\top A\Vert_F\le\Big(1+\frac{r}{q-1}\Big)^{1/2}\Big(\sum_{j>r}\sigma_j^2\Big)^{1/2}.
-$$
+```
 
-The right-hand factor is the Eckart–Young optimum, so a handful of oversampled columns comes within a constant factor of the best rank-$r$ approximation in expectation, with exponentially small probability of doing much worse. The factor $r/(q-1)$ explains why oversampling by 5 to 10 columns is standard: with $q=1$ the bound is infinite, because a Gaussian matrix with exactly $r$ columns can be nearly singular on the dominant subspace. When the tail $\sum_{j>r}\sigma_j^2$ is large because the spectrum decays slowly, the power iterations $(AA^\top)^tA\Omega$ replace $\sigma_j$ by $\sigma_j^{2t+1}$ in the analysis and sharpen the separation.
+The right-hand factor is the Eckart–Young optimum, so a handful of oversampled columns comes within a constant factor of the best rank-$`r`$ approximation in expectation, with exponentially small probability of doing much worse. The factor $r/(q-1)$ explains why oversampling by 5 to 10 columns is standard: with $q=1$ the bound is infinite, because a Gaussian matrix with exactly $r$ columns can be nearly singular on the dominant subspace. When the tail $\sum_{j>r}\sigma_j^2$ is large because the spectrum decays slowly, the power iterations $(AA^\top)^tA\Omega$ replace $\sigma_j$ by $\sigma_j^{2t+1}$ in the analysis and sharpen the separation.
 
 **Sketching least squares.** The same idea accelerates regression. If $S\in\mathbb{R}^{m\times n}$ is a random matrix and $U\in\mathbb{R}^{n\times d}$ has orthonormal columns, then $SU$ is an $m\times d$ Gaussian matrix (for Gaussian $S$ with entries of variance $1/m$), whose singular values lie, by the Marčenko–Pastur edges just derived, in $[1-\sqrt{d/m},1+\sqrt{d/m}]$ asymptotically. Hence $S$ nearly preserves the norm of every vector in the column space of a design matrix $A=UR_A$. Two uses follow. Sketch-and-solve replaces $\min\Vert Ax-b\Vert$ by $\min\Vert S(Ax-b)\Vert$ and obtains a residual within a factor $1+\epsilon$ of optimal when $m$ is of order $d/\epsilon^2$; sketch-and-precondition computes $SA=QR$ and uses $R$ as a preconditioner, because $AR^{-1}$ then has condition number at most $(1+\sqrt{d/m})/(1-\sqrt{d/m})$, which is 3 for $m=4d$, regardless of how ill-conditioned $A$ is (the idea behind Blendenpik and LSRN). An iterative solver such as LSQR then converges in a number of iterations independent of $\kappa(A)$.
 
 **Trace estimation with matrix–vector products.** Curvature diagnostics need $\mathrm{tr}(H)$ or $\mathrm{tr}f(H)$ for a Hessian available only through Hessian–vector products (Chapter 2). For any random $z$ with $\mathbb{E}zz^\top=I$, $\mathbb{E}[z^\top Az]=\mathrm{tr}(A\thinspace\mathbb{E}zz^\top)=\mathrm{tr}A$ (Hutchinson 1989). The variance depends on the probe. For symmetric $A$,
 
-$$
+```math
 \mathrm{Var}(z^\top Az)=\sum_{ijkl}A_{ij}A_{kl}\big(\mathbb{E}[z_iz_jz_kz_l]-\delta_{ij}\delta_{kl}\big).
-$$
+```
 
 For Gaussian $z$ the fourth moment is $\delta_{ij}\delta_{kl}+\delta_{ik}\delta_{jl}+\delta_{il}\delta_{jk}$ (Isserlis), so the variance is $2\Vert A\Vert_F^2$. For Rademacher $z$ ($\pm1$ with equal probability) the same three pairings occur except that $\mathbb{E}z_i^4=1$ instead of 3, which removes $2\sum_iA_{ii}^2$: the variance is $2(\Vert A\Vert_F^2-\sum_iA_{ii}^2)$, never larger and zero for a diagonal matrix. With $s$ probes the standard error falls as $1/\sqrt s$, so relative accuracy $\epsilon$ costs $O(\epsilon^{-2})$ products; Hutch++ (Meyer, Musco, Musco and Woodruff 2021) first captures the top of the spectrum with a randomised range finder and applies Hutchinson only to the remainder, reducing the cost to $O(\epsilon^{-1})$ products for positive semidefinite matrices. Stochastic Lanczos quadrature combines Hutchinson probes with the Lanczos tridiagonalisation of Chapter 1 to estimate the whole spectral density $\tfrac1n\sum_i\delta(\lambda-\lambda_i)$, which is how Hessian spectra of networks with millions of parameters are measured (Ghorbani, Krishnan and Xiao 2019).
 
@@ -672,13 +697,15 @@ For 200 points in 10,000 dimensions and $\epsilon=0.25$, the bound asks for $k=8
 
 ### Why t-SNE has a heavy-tailed kernel
 
-t-SNE minimises $\mathrm{KL}(P\Vert Q)=\sum_{i\ne j}p_{ij}\log(p_{ij}/q_{ij})$ between symmetrised input affinities $p_{ij}$ and embedding affinities $q_{ij}=w_{ij}/\sum_{k\ne l}w_{kl}$ with $w_{ij}=(1+\Vert y_i-y_j\Vert^2)^{-1}$. Its gradient follows from the differential method. Writing $Z=\sum_{k\ne l}w_{kl}$, $\log q_{ij}=\log w_{ij}-\log Z$, and $\partial w_{ij}/\partial y_i=-2w_{ij}^2(y_i-y_j)$, the two terms combine, using $\sum p_{ij}=1$, into
+Let $p_{ij}$ be the fixed, symmetric input affinity of the ordered pair $(i,j)$, with $\sum_{i\ne j}p_{ij}=1$. Let $y_i$ be point $i$'s position in the plot. Define $w_{ij}=1/(1+\lVert y_i-y_j\rVert^2)$ and $Z=\sum_{k\ne l}w_{kl}$. The plot affinities are $q_{ij}=w_{ij}/Z$. The loss is the KL divergence $\sum_{i\ne j}p_{ij}\log(p_{ij}/q_{ij})$. When moving a point, $p_{ij}$ stays fixed. Replace $\log q_{ij}$ by $\log w_{ij}-\log Z$. Up to a constant, the loss becomes $-\sum_{i\ne j}p_{ij}\log w_{ij}+\log Z$.
 
-$$
-\frac{\partial\mathrm{KL}}{\partial y_i}=4\sum_j(p_{ij}-q_{ij})\thinspace w_{ij}\thinspace(y_i-y_j).
-$$
+Only pairs containing $i$ change when $y_i$ moves. For one of those, the derivative of the squared distance with respect to $y_i$ is $2(y_i-y_j)$. So the gradient of $w_{ij}$ is $-2w_{ij}^2(y_i-y_j)$ and that of $\log w_{ij}$ is $-2w_{ij}(y_i-y_j)$. Each pair appears twice in the ordered sum, as $(i,j)$ and $(j,i)$. The first term contributes $4\sum_{j\ne i} p_{ij}w_{ij}(y_i-y_j)$. The $\log Z$ term contributes $-4\sum_{j\ne i}(w_{ij}/Z)w_{ij}(y_i-y_j)$. Replacing $w_{ij}/Z$ by $q_{ij}$ and combining gives
 
-Each pair acts as a spring: attractive when the embedding underrepresents the pair's input affinity ($p_{ij}>q_{ij}$), repulsive otherwise, with a stiffness $w_{ij}$ that decays like the inverse squared distance. The Student-$t$ kernel addresses the **crowding problem** (van der Maaten and Hinton 2008). In $d$ dimensions the volume of a ball grows like $r^d$, so a point can have many equidistant moderate-distance neighbours, but in two dimensions there is room for far fewer. With a Gaussian kernel in the embedding, moderate input distances must be mapped to moderate embedding distances, and the points crush together. A heavy-tailed kernel lets moderately distant pairs be placed far apart at little cost, which opens gaps between clusters. The same analysis gives the method's well-known failure modes: distances between clusters and cluster sizes in a t-SNE plot are not meaningful, because the objective barely penalises them, and the perplexity parameter sets the neighbourhood size whose structure is preserved. Theoretical results now explain when t-SNE's early-exaggeration phase recovers well-separated clusters (Linderman and Steinerberger 2019; Arora, Hu and Kothari 2018), but no guarantee covers global geometry.
+```math
+\frac{\partial\mathrm{KL}}{\partial y_i}=4\sum_{j\ne i}(p_{ij}-q_{ij})w_{ij}(y_i-y_j).
+```
+
+Each pair acts as a spring: attractive when the embedding underrepresents the pair's input affinity ($p_{ij}>q_{ij}$), repulsive otherwise, with a stiffness $w_{ij}$ that decays like the inverse squared distance. The Student-$`t`$ kernel addresses the **crowding problem** (van der Maaten and Hinton 2008). In $d$ dimensions the volume of a ball grows like $r^d$, so a point can have many equidistant moderate-distance neighbours, but in two dimensions there is room for far fewer. With a Gaussian kernel in the embedding, moderate input distances must be mapped to moderate embedding distances, and the points crush together. A heavy-tailed kernel lets moderately distant pairs be placed far apart at little cost, which opens gaps between clusters. The same analysis gives the method's well-known failure modes: distances between clusters and cluster sizes in a t-SNE plot are not meaningful, because the objective barely penalises them, and the perplexity parameter sets the neighbourhood size whose structure is preserved. Theoretical results now explain when t-SNE's early-exaggeration phase recovers well-separated clusters (Linderman and Steinerberger 2019; Arora, Hu and Kothari 2018), but no guarantee covers global geometry.
 
 ```python
 # The t-SNE gradient, derived in the text, against finite differences.
@@ -704,9 +731,9 @@ At a random configuration of 30 points, the analytic gradient component, $-0.001
 
 PCA and whitening determine a linear transformation only up to rotation: if $z$ is white, so is $Rz$ for every orthogonal $R$ (Chapter 1). ICA removes the rotation by assuming the sources are independent and non-Gaussian. **Theorem (Comon 1994, from the Darmois–Skitovich theorem).** If $x=As$ with $A$ invertible and the components of $s$ independent with at most one Gaussian component, then any $W$ making the components of $Wx$ independent satisfies $WA=P\Lambda$, a permutation times a diagonal scaling. With two or more Gaussian sources the theorem fails, because a rotation of independent Gaussians with equal variance is again a set of independent Gaussians; no statistic of any order can distinguish the rotated from the original sources. The identifiability argument also explains the algorithm. After whitening, unmixing is a rotation, and by the central limit theorem (Chapter 3) mixtures of independent variables are closer to Gaussian than the sources, so the sources are the directions that maximise non-Gaussianity. FastICA (Hyvärinen and Oja 2000) maximises a contrast such as $\mathbb E[G(w^\top x)]$ with $G(u)=\log\cosh u$ by the fixed-point iteration
 
-$$
+```math
 w\leftarrow\mathbb E\big[x\thinspace g(w^\top x)\big]-\mathbb E\big[g'(w^\top x)\big]w,\qquad w\leftarrow w/\Vert w\Vert,
-$$
+```
 
 with $g=G'$, which is a Newton step on the constrained objective and converges cubically for the kurtosis contrast. The same identifiability question is central to nonlinear ICA and to disentangled representation learning, where it is known that without additional structure (auxiliary variables, temporal dependence) nonlinear ICA is not identifiable (Hyvärinen and Pajunen 1999; Khemakhem et al. 2020).
 
@@ -731,15 +758,15 @@ Mixing a uniform and a Laplace source with a fixed matrix, FastICA recovers the 
 
 ### Tensor decompositions
 
-A tensor with three or more axes has no SVD with all of the matrix case's properties, and the differences are what an expert is asked about. The **CP decomposition** writes $\mathcal T=\sum_{r=1}^Ra_r\otimes b_r\otimes c_r$, and the smallest such $R$ is the tensor rank. Unlike a matrix factorisation, which is unique only up to an invertible change of basis between the factors, CP is often essentially unique: Kruskal's theorem (1977) guarantees uniqueness up to permutation and scaling when $k_A+k_B+k_C\ge2R+2$, where $k_A$ is the largest $k$ such that every $k$ columns of the factor matrix $A$ are independent. This uniqueness is what makes tensor methods identify latent-variable models from third-order moments (Anandkumar et al. 2014), the moment-based alternative to the EM algorithm above. The price is that computing tensor rank is NP-hard (Håstad 1990; Hillar and Lim 2013) and that a best rank-$R$ approximation may not exist: the set of tensors of rank at most $R$ is not closed. The standard example is
+A tensor with three or more axes has no SVD with all of the matrix case's properties, and the differences are what an expert is asked about. The **CP decomposition** writes $\mathcal T=\sum_{r=1}^Ra_r\otimes b_r\otimes c_r$, and the smallest such $R$ is the tensor rank. Unlike a matrix factorisation, which is unique only up to an invertible change of basis between the factors, CP is often essentially unique: Kruskal's theorem (1977) guarantees uniqueness up to permutation and scaling when $k_A+k_B+k_C\ge2R+2$, where $k_A$ is the largest $k$ such that every $k$ columns of the factor matrix $A$ are independent. This uniqueness is what makes tensor methods identify latent-variable models from third-order moments (Anandkumar et al. 2014), the moment-based alternative to the EM algorithm above. The price is that computing tensor rank is NP-hard (Håstad 1990; Hillar and Lim 2013) and that a best rank-$`R`$ approximation may not exist: the set of tensors of rank at most $R$ is not closed. The standard example is
 
-$$
+```math
 \mathcal T=a\otimes a\otimes b+a\otimes b\otimes a+b\otimes a\otimes a=\lim_{\epsilon\to0}\frac1\epsilon\Big[(a+\epsilon b)^{\otimes3}-a^{\otimes3}\Big],
-$$
+```
 
 which for independent $a,b$ has rank 3 but is a limit of rank-2 tensors whose factors grow like $1/\epsilon$ (de Silva and Lim 2008). An alternating-least-squares CP fit to such a tensor shows "degenerate" components whose norms diverge while their sum converges; this is the tensor-specific failure mode to recognise.
 
-The **Tucker decomposition** writes $\mathcal T=\mathcal G\times_1U_1\times_2U_2\times_3U_3$ with a small core $\mathcal G$ and factor matrices with orthonormal columns. The higher-order SVD takes each $U_k$ from the left singular vectors of the mode-$k$ unfolding (the matrix whose columns are the mode-$k$ fibres) and is quasi-optimal: its error is within a factor $\sqrt N$ of the best multilinear rank approximation for an $N$-way tensor (De Lathauwer, De Moor and Vandewalle 2000). Tucker and the tensor-train format are used to compress convolution kernels and embedding tables (Chapter 45); the guarantee is on the tensor's reconstruction error, and, as with Eckart–Young for matrices, not on the network's output error on real activations.
+The **Tucker decomposition** writes $\mathcal T=\mathcal G\times_1U_1\times_2U_2\times_3U_3$ with a small core $\mathcal G$ and factor matrices with orthonormal columns. The higher-order SVD takes each $U_k$ from the left singular vectors of the mode-$`k`$ unfolding (the matrix whose columns are the mode-$`k`$ fibres) and is quasi-optimal: its error is within a factor $\sqrt N$ of the best multilinear rank approximation for an $N$-way tensor (De Lathauwer, De Moor and Vandewalle 2000). Tucker and the tensor-train format are used to compress convolution kernels and embedding tables (Chapter 45); the guarantee is on the tensor's reconstruction error, and, as with Eckart–Young for matrices, not on the network's output error on real activations.
 
 ```python
 # Border rank: rank-2 tensors converge to a rank-3 tensor while their factors diverge.
@@ -764,6 +791,14 @@ The relative error of the rank-2 approximation falls in proportion to $\epsilon$
 **Exercise 10.T1.** A team whitens a 64-channel EEG recording and reports the whitened channels as "independent brain sources". What is wrong, and what would identify sources? **Solution.** Whitening fixes the sources only up to an arbitrary rotation, so the reported channels are one of infinitely many uncorrelated mixtures. Independence beyond second order must be used: ICA identifies sources up to permutation and scale, provided at most one source is Gaussian and the linear, instantaneous mixing model holds.
 
 **Exercise 10.T2.** Spectral clustering of a similarity graph gives $\lambda_2=0.3$ for the normalised Laplacian. What does Cheeger's inequality say about whether a good two-way partition exists? **Solution.** The graph's conductance lies between $0.15$ and $\sqrt{0.6}\approx0.77$. The lower bound says every partition cuts at least 15 percent of the smaller side's edge volume, so there is no sparse cut; well-separated clusters would show a much smaller $\lambda_2$. The square-root upper bound is too weak to promise a good cut from the sweep.
+
+### Keep mixture covariances away from zero
+
+The laboratory constrains every covariance eigenvalue to be at least a fixed positive floor. An eigenvalue gives the variance along its eigenvector. The constraint prevents the fit from putting variance zero along a direction while claiming an ordinary Gaussian density.
+
+For a component, let $c_j$ be the eigenvalues of its weighted sample covariance. The constrained solution keeps the sample covariance's eigenvectors. To see the minimization, work with the precision matrix $P$, the inverse of the fitted covariance. In the sample eigenbasis, the trace term of the objective above depends only on the diagonal entries of $P$. The determinant of a positive definite matrix is at most the product of its diagonal entries. Removing off-diagonal entries therefore keeps the trace term and improves or preserves minus the log-determinant. The diagonal entries still satisfy the precision upper bound, since $P\preceq I/f$ under a covariance floor $f$. Restating the objective one direction at a time gives $\log v_j+c_j/v_j$, where $v_j\ge f$ is the fitted variance. Its derivative is $(v_j-c_j)/v_j^2$. The minimum is at $c_j$ if that point is feasible, and at $f$ if $c_j< f$. For example, with sample variances 0 and 4 and a floor of 0.1, the fitted variances are 0.1 and 4.
+
+This is an exact covariance update for the *constrained* objective. Adding a fixed constant to all eigenvalues is a different update, even for an eigenvalue far above the floor. If a component has negligible total responsibility, the lab reports an error instead of dividing by a tiny number and asserting that the result is reliable. Dropping or restarting that component changes the run and needs its own evaluation rule.
 
 ## Implementation laboratory
 
@@ -825,6 +860,12 @@ def kmeans(X, K, iters=100, init="++"):
     labels = assign(C, previous)
     return labels, C, ((X - C[labels]) ** 2).sum()
 
+original_centroid_fixture = np.array([[1.], [2.], [3.], [10.], [11.], [12.]])
+source_labels, source_centers, source_error = kmeans(original_centroid_fixture, 2)
+assert np.allclose(np.sort(source_centers.ravel()), [2.0, 11.0])
+assert np.isclose(source_error, 4.0)
+rng = np.random.default_rng(0)  # Keep later demonstrations on the same random stream.
+
 duplicate_points = np.ones((4, 2))
 labels, centers, objective = kmeans(duplicate_points, 3)
 assert centers.shape == (3, 2) and objective == 0
@@ -841,11 +882,17 @@ for _ in range(10):
     z = np.abs(X1 - C.T).argmin(1); C = np.array([X1[z == k].mean(0) for k in range(3)])
 print("stuck objective:", ((X1 - C[z]) ** 2).sum(), "centroids:", C.ravel())   # 104 at (0, 2, 16); optimum is 6
 
-# EM for a two-dimensional GMM; the log-likelihood must never decrease.
+# EM for a two-dimensional GMM with a fixed lower bound on covariance eigenvalues.
 def log_gauss(X, mu, S):
     d = X.shape[1]; L = np.linalg.cholesky(S)
     sol = np.linalg.solve(L, (X - mu).T)
     return -0.5 * (sol ** 2).sum(0) - np.log(np.diag(L)).sum() - 0.5 * d * np.log(2 * np.pi)
+
+def floor_covariance(covariance, floor):
+    values, axes = np.linalg.eigh(covariance)
+    return (axes * np.maximum(values, floor)) @ axes.T
+
+assert np.allclose(floor_covariance(np.diag([0., 4.]), 0.1), np.diag([0.1, 4.]))
 
 means = np.array([[0, 0], [4, 4], [0, 5]])
 X = np.vstack([rng.multivariate_normal(m, np.eye(2) * s, 200) for m, s in zip(means, [0.5, 1.0, 0.3])])
@@ -860,9 +907,17 @@ for it in range(500):
     if ll - prev < 1e-6: break
     prev = ll
     r = np.exp(logp - m); r /= r.sum(1, keepdims=True)        # E-step: responsibilities
-    Nk = r.sum(0); pi = Nk / N                                  # M-step
+    Nk = r.sum(0)                                             # M-step
+    if np.any(Nk <= 1e-12):
+        raise FloatingPointError("a component has negligible effective membership")
+    pi = Nk / N
     mu = (r.T @ X) / Nk[:, None]
-    Sig = np.array([((r[:, k, None] * (X - mu[k])).T @ (X - mu[k])) / Nk[k] + 1e-6 * np.eye(d) for k in range(K)])
+    updated_covariances = []
+    for k in range(K):
+        centered = X - mu[k]
+        weighted_covariance = (centered.T @ (r[:, k, None] * centered)) / Nk[k]
+        updated_covariances.append(floor_covariance(weighted_covariance, 1e-6))
+    Sig = np.array(updated_covariances)
 print("EM iterations:", it, " log-likelihood:", round(ll, 2), " means:\n", np.round(mu[np.argsort(mu[:, 0] + mu[:, 1])], 2))
 
 # PCA by SVD; reconstruction error equals the sum of discarded eigenvalues.
@@ -898,9 +953,9 @@ print("JL distance ratios: min", round(ratio.min(), 3), "max", round(ratio.max()
 
 ## Practice comparing two PCA implementations
 
-A centered training matrix $X_c$ has one row per sample. For $n\ge2$ the sample covariance is $C=X_c^\top X_c/(n-1)$. If $X_c=U\Sigma V^\top$, then orthonormality of the columns of $U$ gives $C=V\Sigma^\top\Sigma V^\top/(n-1)$. Thus the right singular vectors of $X_c$ give the principal directions and their squared singular values divided by $n-1$ give the variances. Either fit must store the training mean. To transform a new observation, subtract that stored mean before projecting.
+The archived examples compute the same directions in two ways. Both start by subtracting the mean of the training rows. Both can tell you what fraction of the full training variance each retained direction explains. If the total variance is 10 and the largest eigenvalue is 7, a one-component fit explains $7/10=70$ percent. Normalizing only the retained eigenvalues would report 100 percent for every one-component fit with nonzero variance. With constant training data the total variance is zero, so this lab returns zero ratios by convention.
 
-An eigenvector's sign can differ between implementations. When eigenvalues are tied, any orthonormal basis for their eigenspace is valid. Compare projection matrices for a complete tied subspace, or compare the best achievable reconstruction error if the requested dimension cuts through a tie. Comparing raw columns would reject equivalent fits. The fixtures include a rank-deficient feature and an isotropic two-dimensional example.
+A fit returns its training mean, the retained directions and the variance in each. For new input, subtract the **stored training mean** before multiplying by the directions. For reconstruction, multiply the coordinates by the transpose of the directions and add the same mean. When two implementations return opposite vectors, their coordinates have opposite signs but their reconstructions still agree. If eigenvalues tie, compare the projection matrices for a complete tied subspace. If the requested dimension cuts through a tie, several subspaces can be equally good. Compare the reconstruction errors in that case.
 
 ```python
 import numpy as np
@@ -913,25 +968,51 @@ def pca_small(X, k, method):
     centered = X - mean
     if method == "svd":
         _, singular, vectors = np.linalg.svd(centered, full_matrices=False)
-        return mean, vectors[:k].T, singular[:k] ** 2 / (n - 1)
-    if method == "covariance":
+        axes = vectors[:k].T
+        variances = singular[:k] ** 2 / (n - 1)
+    elif method == "covariance":
         values, vectors = np.linalg.eigh(centered.T @ centered / (n - 1))
         order = np.argsort(values)[::-1][:k]
-        return mean, vectors[:, order], np.maximum(values[order], 0)
-    raise ValueError("unknown PCA method")
+        axes = vectors[:, order]
+        variances = np.maximum(values[order], 0)
+    else:
+        raise ValueError("unknown PCA method")
+    total_variance = np.sum(centered ** 2) / (n - 1)
+    ratios = variances / total_variance if total_variance > 0 else np.zeros(k)
+    return mean, axes, variances, ratios
+
+
+def pca_coordinates(rows, mean, axes):
+    return (rows - mean) @ axes
+
+
+def pca_reconstruction(coordinates, mean, axes):
+    return coordinates @ axes.T + mean
+
 
 for sample, dimensions in (
     (np.array([[0., 0.], [1., 2.], [2., 4.]]), 1),
     (np.array([[1., 0.], [-1., 0.], [0., 1.], [0., -1.]]), 2),
     (np.ones((3, 2)), 2),
 ):
-    mean_a, axes_a, var_a = pca_small(sample, dimensions, "covariance")
-    mean_b, axes_b, var_b = pca_small(sample, dimensions, "svd")
+    mean_a, axes_a, var_a, ratios_a = pca_small(sample, dimensions, "covariance")
+    mean_b, axes_b, var_b, ratios_b = pca_small(sample, dimensions, "svd")
     assert np.allclose(mean_a, mean_b) and np.allclose(var_a, var_b)
     assert np.allclose(axes_a @ axes_a.T, axes_b @ axes_b.T)
+    assert np.allclose(ratios_a, ratios_b)
     new = np.array([[2.0, 3.0]])
-    assert np.allclose((new - mean_a) @ axes_a @ axes_a.T,
-                       (new - mean_b) @ axes_b @ axes_b.T)
+    rec_a = pca_reconstruction(pca_coordinates(new, mean_a, axes_a), mean_a, axes_a)
+    rec_b = pca_reconstruction(pca_coordinates(new, mean_b, axes_b), mean_b, axes_b)
+    assert np.allclose(rec_a, rec_b)
+
+shifted = np.array([[4., 7.], [2., 7.], [3., 8.], [3., 6.]])
+shifted[:, 0] = 3 + 2 * (shifted[:, 0] - 3)
+mean, axes, variances, ratios = pca_small(shifted, 1, "svd")
+assert np.allclose(mean, [3, 7])
+assert np.allclose(ratios, [0.8])
+new_point = np.array([[10., 20.]])
+assert np.allclose(pca_reconstruction(pca_coordinates(new_point, mean, axes), mean, axes), [[10., 7.]])
+assert np.array_equal(pca_small(np.ones((3, 2)), 2, "covariance")[3], [0., 0.])
 ```
 
 ## Interview questions with model answers
@@ -954,9 +1035,9 @@ These questions follow the conventions of Chapter 1's question section. Unsuperv
 
 **Q1 (math). "Derive the EM updates for a Gaussian mixture."** The model is $p(x)=\sum_k\pi_k\mathcal{N}(x;\mu_k,\Sigma_k)$. In the E-step, compute the responsibilities
 
-$$
+```math
 r_{ik}=\frac{\pi_k\mathcal{N}(x_i;\mu_k,\Sigma_k)}{\sum_j\pi_j\mathcal{N}(x_i;\mu_j,\Sigma_j)},
-$$
+```
 
 the posterior probability that point $i$ came from component $k$. In the M-step, maximize the expected complete-data log-likelihood $\sum_i\sum_kr_{ik}[\log\pi_k+\log\mathcal{N}(x_i;\mu_k,\Sigma_k)]$. With $N_k=\sum_ir_{ik}$, setting derivatives to zero (with a Lagrange multiplier for $\sum_k\pi_k=1$) gives $\pi_k=N_k/n$, $\mu_k=\sum_ir_{ik}x_i/N_k$, and $\Sigma_k=\sum_ir_{ik}(x_i-\mu_k)(x_i-\mu_k)^\top/N_k$: weighted versions of the usual estimates. Each iteration does not decrease the log-likelihood, because EM maximizes a lower bound that touches the likelihood at the current parameters (Chapter 10's derivation). Practical details that interviewers probe are computing responsibilities in log space with log-sum-exp, adding a small multiple of the identity to each covariance to prevent collapse (Q3), and running from several initializations, since EM finds only a local maximum.
 
@@ -970,7 +1051,7 @@ the posterior probability that point $i$ came from component $k$. In the M-step,
 
 **Q6 (math). "How many eigenvalues of a sample covariance matrix would you expect to be large if the data were pure noise?"** For $n$ samples of $d$ independent unit-variance features with $d/n=\gamma$ fixed as both grow, the eigenvalues of the sample covariance do not concentrate at $1$; they spread over the Marchenko–Pastur interval $[(1-\sqrt\gamma)^2,(1+\sqrt\gamma)^2]$. With $n=1000$ and $d=500$, $\gamma=0.5$ and pure noise produces eigenvalues up to about $(1+\sqrt{0.5})^2\approx2.91$. A principal component whose eigenvalue is below this edge is indistinguishable from noise, so the "explained variance" of the top components of high-dimensional data must be compared with this baseline, not with $1$. In the spiked covariance model, a true signal eigenvalue $\ell$ is detectable only if $\ell>1+\sqrt\gamma$ (the BBP phase transition), and the corresponding sample eigenvector is only partially aligned with the true direction. These results matter for interpreting PCA on genomics data, on financial returns (where covariance cleaning by clipping the bulk is standard), and on neural-network weight matrices.
 
-**Q7 (depth). "A linear autoencoder with a $k$-dimensional bottleneck is trained with squared error. What does it learn?"** At the global optimum, the composition of encoder and decoder is the orthogonal projection onto the top-$k$ principal subspace of the centred data, by the Eckart–Young theorem: the best rank-$k$ approximation in Frobenius norm is the truncated SVD. The encoder and decoder individually are determined only up to an invertible $k\times k$ transformation, $W_{\text{dec}}A^{-1}$ and $AW_{\text{enc}}$, so the learned features span the principal subspace but are generally not the principal directions themselves, and they are not orthogonal unless further constrained (weight decay favours a balanced, near-orthogonal factorization). Baldi and Hornik showed that this optimization problem has no spurious local minima, only saddles. Nonlinear autoencoders can represent curved manifolds, but with linear activations and squared loss the extra depth adds nothing.
+**Q7 (depth). "A linear autoencoder with a $k$-dimensional bottleneck is trained with squared error. What does it learn?"** At the global optimum, the composition of encoder and decoder is the orthogonal projection onto the top-$`k`$ principal subspace of the centred data, by the Eckart–Young theorem: the best rank-$`k`$ approximation in Frobenius norm is the truncated SVD. The encoder and decoder individually are determined only up to an invertible $k\times k$ transformation, $W_{\text{dec}}A^{-1}$ and $AW_{\text{enc}}$, so the learned features span the principal subspace but are generally not the principal directions themselves, and they are not orthogonal unless further constrained (weight decay favours a balanced, near-orthogonal factorization). Baldi and Hornik showed that this optimization problem has no spurious local minima, only saddles. Nonlinear autoencoders can represent curved manifolds, but with linear activations and squared loss the extra depth adds nothing.
 
 **Q8 (breadth). "What can and cannot be read from a t-SNE or UMAP plot?"** Both methods preserve local neighbourhoods. t-SNE matches neighbour probabilities defined by Gaussian kernels in the input space, with bandwidths set by the perplexity, to Student-t neighbour probabilities in two dimensions, whose heavy tails let dissimilar points move far apart. As a result, which points are near each other is meaningful, but the sizes of clusters and the distances between clusters are not: t-SNE expands dense clusters and contracts sparse ones, and moderately separated groups can appear arbitrarily far apart. Results depend on perplexity, initialization, and random seed, so several runs should be compared. Random noise can show apparent structure at small perplexity. UMAP preserves somewhat more global structure and is faster, but the same caveats apply. Neither should be used to choose the number of clusters or as input features without validation. PCA is the honest first look, because its axes and distances have a definite meaning.
 

@@ -6,7 +6,7 @@ A recording contains thousands of samples for each spoken word. To transcribe it
 
 ### Sampling and aliasing
 
-Let $x(t)$ be the signal value at time $t$ seconds. At sampling rate $f_s$ samples per second, we record $x[n]=x(n/f_s)$ at integer indices $n$. Frequencies that are distinguishable in continuous time can give the same discrete sequence. For example, take a cosine of frequency $f$ hertz. At the $n$th sample its value is $\cos(2\pi f n/f_s)$. If we instead use frequency $f+k f_s$ for any integer $k$, the argument changes by $2\pi k n$, an integer number of turns. The samples are identical. For a cosine, changing $f$ to $-f$ also gives the same values. This accounts for both the repetition and the folding of real sinusoid frequencies after sampling.
+Let $x(t)$ be the signal value at time $t$ seconds. At sampling rate $f_s$ samples per second, we record $x[n]=x(n/f_s)$ at integer indices $n$. Frequencies that are distinguishable in continuous time can give the same discrete sequence. For example, take a cosine of frequency $f$ hertz. At the $n$-th sample its value is $\cos(2\pi f n/f_s)$. If we instead use frequency $f+k f_s$ for any integer $k$, the argument changes by $2\pi k n$, an integer number of turns. The samples are identical. For a cosine, changing $f$ to $-f$ also gives the same values. This accounts for both the repetition and the folding of real sinusoid frequencies after sampling.
 
 **Worked example.** Sample a 5 kHz cosine at 8 kHz. Subtract the sampling rate to get $-3$ kHz. Cosine is even, so the resulting samples also match a 3 kHz cosine. A later algorithm that sees only those samples cannot determine which of the two continuous signals was present. A low-pass filter applied before sampling can attenuate the 5 kHz tone before it folds into the signal range. The same issue arises when downsampling a digital recording. Apply an appropriate low-pass filter before taking every second or fourth sample.
 
@@ -16,9 +16,9 @@ The Nyquist–Shannon sampling theorem gives the complementary result in its ide
 
 Speech is non-stationary over seconds but approximately stationary over 20 to 30 ms. The STFT multiplies the signal by a window $w$ of length $N$ (for example a Hann window of 25 ms, 400 samples at 16 kHz) shifted by a hop $H$ (10 ms, 160 samples) and takes the discrete Fourier transform of each frame:
 
-$$
+```math
 X[m,k]=\sum_{n=0}^{N-1}x[n+mH]\thinspace w[n]\thinspace e^{-2\pi ikn/N_{\text{FFT}}}.
-$$
+```
 
 Here $m$ indexes frames, $k$ indexes frequency bins, and $N_{\mathrm{FFT}}\ge N$ is the transform length. One frame contains $N$ measured samples. If the transform is longer, the remaining entries are zeros. The frequency grid is spaced by $f_s/N_{\mathrm{FFT}}$. The window's duration and shape determine how nearby tones blur together. At 16 kHz, a 400-sample window spans 25 ms and gives a characteristic frequency scale of $1/0.025=40$ Hz. A 512-point transform samples that same windowed spectrum every $16000/512=31.25$ Hz. Padding to 1024 points samples it every 15.625 Hz without collecting any more audio.
 
@@ -26,12 +26,18 @@ The hop sets the time between frames. With 160 samples per hop at 16 kHz, starts
 
 A spectrogram can refer to the magnitude $|X[m,k]|$ or to power $|X[m,k]|^2$. Multiplying by the window spreads a tone across frequency bins. A tapered window reduces leakage far from the tone, while making the main lobe wider. The complex transform retains phase. Magnitude features alone leave phase ambiguous. To reconstruct a waveform, a synthesis method must supply phase information or directly predict waveform samples.
 
+### Count frames before interpreting latency
+
+For a 10-second clip at 16 kHz, there are 160,000 samples numbered 0 through 159,999. A 400-sample frame starting at index $160m$ ends at $160m+399$. The requirement $160m+399\le159999$ gives $m\le997.5$. The legal indices are 0 through 997, so there are 998 frames. A continuous stream still starts one frame every 10 ms after the first. If you extract left-aligned frames, the first needs 25 ms of samples. A frame time stamped at its center needs roughly half a window of future audio relative to that timestamp. Encoder lookahead, inference time and the policy that decides when the speaker has finished all affect time to the final transcript. Measure first partial text and final text separately. An early endpoint can lower latency while cutting off the last word.
+
 ### Mel features
 
 The mel scale is a convention that devotes more of the frequency axis to low frequencies, where changes in pitch are easier to distinguish. One common version maps frequency $f$ in hertz to $m=2595\log_{10}(1+f/700)$. To make $M$ triangular filters, place $M+2$ points evenly on the mel axis between the chosen frequency limits. Convert the points back to hertz with $f=700(10^{m/2595}-1)$. Each triple of consecutive points sets the left edge, peak and right edge of one filter. Evaluate the triangles at the actual FFT frequencies. Let $F_{mk}$ be the weight that filter $m$ gives to bin $k$, and let $X_{kt}$ be the complex STFT at bin $k$ and frame $t$. A log-mel feature is
-$$
+
+```math
 L_{mt}=\log\!\left(\epsilon+\sum_kF_{mk}|X_{kt}|^2\right).
-$$
+```
+
 Use a positive floor or offset so a silent frame has finite features. For example, take one triangle with weights $(0,1/2,1,1/2,0)$ and bin powers $(0,4,9,16,0)$. Its power is $0+2+9+8+0=19$. Taking $\log(19+\epsilon)$ gives the band feature. Taking logs of individual bins before the sum yields a different feature. Keep the sample rate, framing and padding, power convention, triangle normalization, floor and log base the same in training and serving. If the hop is 160 samples at 16 kHz, consecutive frame starts are one centisecond apart, giving 100 hops per second. Center padding and the length of the clip determine the exact number of returned frames. MFCCs then apply a discrete cosine transform across mel bands. Keeping its low-order coefficients summarizes broad spectral shape. A model trained directly on log-mel features can choose how to mix the bands.
 
 ## Speech recognition as sequence transduction
@@ -42,20 +48,20 @@ Automatic speech recognition maps $T$ acoustic frames (after a convolutional sub
 
 CTC (Graves et al., 2006) has the encoder output, at each frame $t$, a distribution $y_t(k)$ over the vocabulary augmented with a **blank** symbol $\varnothing$. An **alignment** $\pi\in(\mathcal{V}\cup\lbrace \varnothing\rbrace )^T$ assigns one symbol per frame. The collapse map $\mathcal{B}$ first merges consecutive repeated symbols and then removes blanks, so that $\mathcal{B}(\texttt{aa}\varnothing\texttt{ab}\varnothing)=\texttt{aab}$ and $\mathcal{B}(\texttt{aaab})=\texttt{ab}$. A blank between two identical characters is needed to output a doubled letter. CTC assumes the frame outputs are conditionally independent given the input, so
 
-$$
+```math
 p(y\mid x)=\sum_{\pi\in\mathcal{B}^{-1}(y)}\prod_{t=1}^Ty_t(\pi_t).
-$$
+```
 
 **The forward recursion.** Insert a blank before, between, and after the $U$ target tokens. Call the resulting sequence $z$, with positions $s=0,\ldots,2U$. For example, target “aa” gives $(\mathrm{blank},a,\mathrm{blank},a,\mathrm{blank})$. The two copies of $a$ are distinct states even though they emit the same symbol.
 
 Let $\alpha_t(s)$ be the sum of probabilities of partial alignments at state $s$ after consuming $t$ frames. Before consuming any frames, set $\alpha_0(0)=1$ and all other entries to zero. At frame $t\ge1$, a path can stay in state $s$ or advance one state from $s-1$. It can also arrive from $s-2$ when the destination is a nonblank label that differs from the earlier label there. In that case the two labels differ, so no blank frame is needed between them. A repeated label needs a blank to prevent the collapse rule from merging the two. Add the probabilities of the valid predecessor paths and multiply by the probability of emitting $z_s$ at frame $t$:
 
-$$
+```math
 \alpha_t(s)=y_t(z_s)\left[
 \alpha_{t-1}(s)+\alpha_{t-1}(s-1)
 +\mathbf1\!\left[s\ge2,\ z_s\ne\mathrm{blank},\ z_s\ne z_{s-2}\right]\alpha_{t-1}(s-2)
 \right].
-$$
+```
 
 Out-of-range predecessors contribute zero. Test the skip condition only when $s\ge2$. Every complete path ends on the last label or the trailing blank, so sum $\alpha_T(2U-1)$ and $\alpha_T(2U)$ for a nonempty target. For $U=0$, only the blank state exists and the likelihood is the product of the blank probabilities. The calculation uses $O(T(U+1))$ operations, and only the previous row of the dynamic program is needed to evaluate the likelihood. Long sequences call for log probabilities and log-sum-exp to avoid underflow.
 
@@ -67,11 +73,11 @@ Out-of-range predecessors contribute zero. Test the skip condition only when $s\
 
 ### The RNN transducer
 
-The RNN-T (Graves, 2012) removes CTC's independence assumption. An encoder produces $h_t$ for each frame. A prediction network, an autoregressive model over previously emitted labels, produces $g_u$ after $u$ labels. A joint network computes a distribution over $\mathcal{V}\cup\lbrace \varnothing\rbrace $ for every pair: $p(k\mid t,u)=\mathrm{softmax}\big(J(h_t,g_u)\big)_k$. An alignment starts at $(1,0)$ and must consume all $T$ input frames and emit all $U$ target labels. The last active encoder frame is $T$ and the accepting state is $(T+1,U)$. Emitting a blank at $(t,u)$ moves to $(t+1,u)$, consuming a frame. Emitting the label $y_{u+1}$ moves to $(t,u+1)$, without consuming a frame, so several labels can be emitted per frame. The forward variable
+The RNN-T (Graves, 2012) removes CTC's independence assumption. An encoder produces $h_t$ for each frame. A prediction network, an autoregressive model over previously emitted labels, produces $g_u$ after $u$ labels. A joint network computes a distribution over $`\mathcal{V}\cup\lbrace \varnothing\rbrace`$ for every pair: $`p(k\mid t,u)=\mathrm{softmax}\big(J(h_t,g_u)\big)_k`$. An alignment starts at $(1,0)$ and must consume all $T$ input frames and emit all $U$ target labels. The last active encoder frame is $T$ and the accepting state is $(T+1,U)$. Emitting a blank at $(t,u)$ moves to $(t+1,u)$, consuming a frame. Emitting the label $y_{u+1}$ moves to $(t,u+1)$, without consuming a frame, so several labels can be emitted per frame. The forward variable
 
-$$
+```math
 \alpha(t,u)=\alpha(t-1,u)\thinspace p(\varnothing\mid t-1,u)+\alpha(t,u-1)\thinspace p(y_u\mid t,u-1)
-$$
+```
 
 sums the ways to reach active state $(t,u)$. Set $\alpha(1,0)=1$. Omit the term from $(t-1,u)$ when $t=1$ and the term from $(t,u-1)$ when $u=0$. Reaching the final active state still leaves frame $T$ to consume. A last blank accepts with probability $p(y\mid x)=\alpha(T,U)p(\varnothing\mid T,U)$. [Graves, Sequence Transduction with Recurrent Neural Networks](https://arxiv.org/abs/1211.3711). Because the prediction network conditions on previous labels, the transducer contains an internal language model. Because the encoder can be causal or limited-lookahead, it supports **streaming**: it emits text as audio arrives, which is why transducers dominate on-device and real-time recognition. The joint network's output tensor of shape $B\times T\times(U+1)\times(|\mathcal V|+1)$ is large, counting the blank separately. Function merging, pruned RNN-T (computing the full joint only in a band around a cheap alignment), and fused loss kernels manage the memory. Token-and-duration transducers and stateless prediction networks are recent simplifications.
 
@@ -93,9 +99,9 @@ Text-to-speech converts text to normalized words (expanding numbers, abbreviatio
 
 **Word error rate** is the minimum edit distance between hypothesis and reference word sequences, normalized by the reference length:
 
-$$
+```math
 \mathrm{WER}=\frac{S+D+I}{N},
-$$
+```
 
 with substitutions $S$, deletions $D$, and insertions $I$, computed by dynamic programming (Levenshtein distance; Chapter 119). It can exceed 100% because of insertions. WER depends on text normalization (case, punctuation, numbers, and spelling variants), so comparisons require identical normalizers. Whisper's normalizer is a common choice. Character error rate is used for languages without word segmentation. WER should be reported with confidence intervals by bootstrapping over utterances or speakers, because errors are correlated within speakers (Chapter 4), and broken down by accent, noise condition, and domain, where averages hide large disparities. Synthesis is evaluated by mean opinion scores from listeners (with confidence intervals and anchors), by WER of a recognizer on the synthesized speech for intelligibility, and by speaker-similarity embeddings.
 
@@ -113,18 +119,18 @@ Given encoder outputs, the CTC path probability factorizes over frames. This is 
 
 Insert blanks before, between, and after the target labels, forming the expanded target
 
-$$
+```math
 z=(\mathrm{blank},y_1,\mathrm{blank},\dots,y_U,\mathrm{blank}).
-$$
+```
 
 Let $\alpha_t(s)$ be the probability of partial paths that end at expanded state $s$ after frame $t$. Each path may stay at $s$, advance from $s-1$, or skip from $s-2$ when the destination is nonblank and differs from $z_{s-2}$:
 
-$$
+```math
 \alpha_t(s)=p_t(z_s)\left[
 \alpha_{t-1}(s)+\alpha_{t-1}(s-1)
 +\mathbb{1}[z_s\ne\mathrm{blank},\ z_s\ne z_{s-2}]\alpha_{t-1}(s-2)
 \right].
-$$
+```
 
 Out-of-range terms are zero. Start before the first frame with probability one in the leading blank state. For a nonempty target, sum the last label and final blank states after the last frame. An empty target accepts only a path consisting of blanks. The skip condition enforces the blank separation needed for repeated labels. Complexity is $O(T(U+1))$ and memory can be $O(U+1)$ for the likelihood alone; training may store additional states or recompute them. In practical long sequences, use log probabilities and log-sum-exp. Impossible alignments have zero likelihood; masking their infinite losses without measuring their frequency can hide a stride or labeling bug.
 
@@ -134,10 +140,10 @@ Forward and backward recurrences produce posterior occupancies of each expanded 
 
 At each of two frames, let blank, $a$, and $b$ have probabilities $0.4,0.35,0.25$. Greedy path decoding chooses two blanks and returns the empty transcript with probability $0.16$. But transcript $a$ has probability
 
-$$
+```math
 P(a,a)+P(a,\mathrm{blank})+P(\mathrm{blank},a)
 =0.35^2+2(0.35)(0.4)=0.4025.
-$$
+```
 
 It is more likely after summing alignments. Greedy decoding maximizes a path and then collapses; transcript decoding maximizes a sum over paths. Prefix beam search must retain separate blank-ending and nonblank-ending probabilities so that repeated-symbol extensions are counted correctly. An external language model can improve transcript selection, but its weight and insertion terms change the decision objective and need validation. A strong language model can also hallucinate plausible text over weak or absent acoustic evidence.
 
@@ -145,7 +151,7 @@ It is more likely after summing alignments. Greedy decoding maximizes a path and
 
 End-to-end latency includes acoustic windowing, encoder right context, chunk buffering, decoding, and the policy for committing partial output. A causal encoder does not guarantee instant stable transcripts if the decoder waits for future evidence. More right context may improve WER while delaying commits. Evaluate first-token delay, finalization delay, and revisions as well as real-time factor; processing audio faster than its duration does not by itself establish low interactive latency.
 
-For WER, aggregate edit counts and reference-word counts according to the stated protocol. One edit on a two-word clip and nine edits on a 98-word clip give corpus WER $(1+9)/(2+98)=10\%$. Averaging the two per-clip rates gives about 29.6\%. For an empty reference, count insertions in the corpus numerator if that matches the scoring protocol. A stand-alone rate with zero reference words is undefined. Averaging per-utterance WER gives each utterance equal weight and differs from corpus WER, which weights by reference length. Split speakers and recording sessions according to the desired generalization setting, and report slices for noise, accent, language, and utterance length. A short-utterance improvement can coexist with worse corpus WER on long recordings.
+For WER, aggregate edit counts and reference-word counts according to the stated protocol. One edit on a two-word clip and nine edits on a 98-word clip give corpus WER $`(1+9)/(2+98)=10\%`$. Averaging the two per-clip rates gives about 29.6\%. For an empty reference, count insertions in the corpus numerator if that matches the scoring protocol. A stand-alone rate with zero reference words is undefined. Averaging per-utterance WER gives each utterance equal weight and differs from corpus WER, which weights by reference length. Split speakers and recording sessions according to the desired generalization setting, and report slices for noise, accent, language, and utterance length. A short-utterance improvement can coexist with worse corpus WER on long recordings.
 
 ### Laboratory: enumerate the alignment distribution
 
@@ -224,10 +230,12 @@ speech_depth_checks()
 
 ### Why overlap-add divides by the window weights
 
-With the original phases, inverse-transform an individual frame. Its inverse FFT gives the windowed samples $x[mH+j]w[j]$, for $0\le j<N$. Apply the same window a second time and place the samples back at indices $mH+j$. At a global sample index $n$, every overlapping frame contributes $x[n]w[n-mH]^2$. The numerator of reconstruction is therefore
-$$
+With the original phases, inverse-transform an individual frame. Its inverse FFT gives the windowed samples $x[mH+j]w[j]$, for $0\le j< N$. Apply the same window a second time and place the samples back at indices $mH+j$. At a global sample index $n$, every overlapping frame contributes $x[n]w[n-mH]^2$. The numerator of reconstruction is therefore
+
+```math
 x[n]\sum_m w[n-mH]^2.
-$$
+```
+
 Divide by the same sum of squared window weights. Exact reconstruction requires a nonzero denominator at every sample you retain. A constant denominator is convenient but is unnecessary when you divide explicitly. For a periodic Hann window and 50% overlap, the two squared weights vary across the hop. The square-root Hann gives a constant sum at that hop because the squared window is then the Hann itself. At 75% overlap the periodic Hann's squared weights also sum to a constant in the fully covered interior.
 
 The clip boundaries deserve a separate check. An unpadded first frame with a Hann window starts with a zero coefficient, so it can lose the very first sample even when all interior samples have coverage. Boundary padding or a different window can fix that. In streaming, retain the overlapping samples between chunks and specify the context and delay needed to finish a frame.
@@ -276,7 +284,7 @@ chapter52_signal_lab()
 
 The **source–filter model** describes a speech frame as an excitation passed through a slowly varying linear filter. For voiced sounds the source is a train of glottal pulses at the fundamental frequency $f_0$ (about 85–180 Hz for adult male voices and 165–255 Hz for female voices); for unvoiced sounds it is turbulent noise. The vocal tract acts as an acoustic tube whose resonances, the **formants**, shape the spectral envelope and identify vowels; for an adult male /a/ they lie near 700, 1,200 and 2,600 Hz. In the $z$-domain the tract is well approximated by an all-pole filter $1/A(z)$, each formant a conjugate pole pair at angle $2\pi F/f_s$ and radius $r=e^{-\pi B/f_s}$ for bandwidth $B$.
 
-**Linear prediction.** If $x[n]$ is the output of an all-pole filter driven by white noise or sparse pulses, it is predictable from its past: $x[n]\approx-\sum_{k=1}^pa_kx[n-k]$. Minimising the mean squared prediction error over a windowed frame gives normal equations $\sum_ka_kr(\vert i-k\vert)=-r(i)$, $i=1,\dots,p$, in the autocorrelations $r$: a Toeplitz system identical to the Yule–Walker equations of an AR($p$) process (Chapter 53). The **Levinson–Durbin** recursion solves it in $O(p^2)$ instead of $O(p^3)$ by growing the order one at a time: at order $i$ the reflection coefficient is $k_i=-\big(r(i)+\sum_{j<i}a^{(i-1)}_jr(i-j)\big)/E_{i-1}$, the coefficients update as $a^{(i)}_j=a^{(i-1)}_j+k_ia^{(i-1)}_{i-j}$, and the prediction error shrinks as $E_i=(1-k_i^2)E_{i-1}$. Because $E_i>0$, every $\vert k_i\vert<1$ for a positive-definite autocorrelation, which is equivalent to all roots of $A(z)$ lying inside the unit circle: the autocorrelation method always yields a stable synthesis filter. The reflection coefficients are the reflection coefficients of a lossless tube model with $p$ sections, and they quantise better than the $a_k$, which is why speech codecs transmit them or the related line spectral frequencies. A rule of thumb sets $p\approx f_s/1000+2$, one pole pair per kilohertz plus two for the glottal and radiation spectrum. Formants are read from the angles of the roots of $A(z)$, with bandwidths $B=-(f_s/\pi)\ln r$ separating true resonances from broad poles that only shape the tilt.
+**Linear prediction.** If $x[n]$ is the output of an all-pole filter driven by white noise or sparse pulses, it is predictable from its past: $x[n]\approx-\sum_{k=1}^pa_kx[n-k]$. Minimising the mean squared prediction error over a windowed frame gives normal equations $\sum_ka_kr(\vert i-k\vert)=-r(i)$, $i=1,\dots,p$, in the autocorrelations $r$: a Toeplitz system identical to the Yule–Walker equations of an AR($p$) process (Chapter 53). The **Levinson–Durbin** recursion solves it in $O(p^2)$ instead of $O(p^3)$ by growing the order one at a time: at order $i$ the reflection coefficient is $`k_i=-\big(r(i)+\sum_{j< i}a^{(i-1)}_jr(i-j)\big)/E_{i-1}`$, the coefficients update as $`a^{(i)}_j=a^{(i-1)}_j+k_ia^{(i-1)}_{i-j}`$, and the prediction error shrinks as $E_i=(1-k_i^2)E_{i-1}$. Because $E_i>0$, every $\vert k_i\vert<1$ for a positive-definite autocorrelation, which is equivalent to all roots of $A(z)$ lying inside the unit circle: the autocorrelation method always yields a stable synthesis filter. The reflection coefficients are the reflection coefficients of a lossless tube model with $p$ sections, and they quantise better than the $a_k$, which is why speech codecs transmit them or the related line spectral frequencies. A rule of thumb sets $p\approx f_s/1000+2$, one pole pair per kilohertz plus two for the glottal and radiation spectrum. Formants are read from the angles of the roots of $A(z)$, with bandwidths $B=-(f_s/\pi)\ln r$ separating true resonances from broad poles that only shape the tilt.
 
 **Pitch.** The autocorrelation of a voiced frame peaks at multiples of the pitch period. YIN (de Cheveigné and Kawahara, 2002) uses the difference function $d(\tau)=\sum_n(x_n-x_{n+\tau})^2$, normalised by its running mean, $d'(\tau)=d(\tau)\big/\big(\frac1\tau\sum_{j\le\tau}d(j)\big)$, and picks the first lag where $d'$ falls below a threshold; the normalisation removes the trivial minimum at $\tau=0$ and reduces the octave errors of raw autocorrelation. **The cepstrum**, the inverse Fourier transform of the log magnitude spectrum, separates source and filter: the log spectrum is the sum of the log envelope (slowly varying in frequency, so it maps to low quefrencies) and the log harmonic comb (periodic in frequency with period $f_0$, so it maps to a peak at quefrency $1/f_0$). MFCCs keep only the first dozen cepstral coefficients on a mel-warped spectrum, which is why they describe the vocal-tract envelope, the phonetic content, and discard pitch. The log also explains cepstral mean normalisation: a fixed channel multiplies the spectrum, adds a constant to the log spectrum and the cepstrum, and subtracting the utterance mean removes it.
 
@@ -339,9 +347,9 @@ chapter52_source_filter_lab()
 
 **Language models with end-to-end recognisers.** An end-to-end model trained on paired data estimates $p_s(y\mid x)\propto p(x\mid y)p_s(y)$, where $p_s$ is the distribution of transcripts in its training data: it contains an **internal language model**. Deployed in a domain whose text prior is $p_t$, Bayes' rule gives
 
-$$
+```math
 p_t(y\mid x)\propto p(x\mid y)\thinspace p_t(y)=p_s(y\mid x)\frac{p_t(y)}{p_s(y)} .
-$$
+```
 
 **Shallow fusion** adds $\lambda\log p_{\mathrm{LM}}(y)$ to the end-to-end score, which applies the target prior but leaves the source prior in place, counting a prior twice. The **density-ratio** method and **internal-LM estimation** subtract an estimate of $\log p_s(y)$ as well (Meng et al., 2020, estimate it by removing the acoustic encoder's contribution); the hybrid autoregressive transducer (Variani et al., 2020) factorises blank and label probabilities so that the internal LM can be computed exactly. In practice both weights are tuned on development data, with a length bonus. **Minimum Bayes-risk decoding** chooses, from an n-best list or lattice, the hypothesis with the lowest expected word errors against the others, which targets WER rather than sentence probability.
 
@@ -394,9 +402,11 @@ chapter52_fusion_lab()
 Write $a_t(k)$ for the input logit for symbol $k$ at frame $t$, and $p_t(k)$ for its softmax probability. Let $Z$ be the sum of probabilities of the paths whose collapse is the target transcript. Assume $Z>0$. The forward state $\alpha_t(s)$ includes the emission at frame $t$. Use a backward state $\beta_t(s)$ that sums the probability of finishing the transcript from expanded state $s$ using frames $t+1$ onward. A terminal state at the last frame has backward probability one, and other states have zero. The two pieces describe disjoint sets of emissions, so $\alpha_t(s)\beta_t(s)/Z$ is the probability of occupying state $s$ given the full transcript. Sum over states emitting $k$ to get the frame's posterior symbol probability $\gamma_t(k)$.
 
 For an individual path $\pi$, differentiating its log probability with respect to $a_t(k)$ gives $\mathbf 1[\pi_t=k]-p_t(k)$, from differentiating log softmax. When differentiating $\log Z$, each path's derivative is weighted by its own probability divided by $Z$. Averaging the indicator gives $\gamma_t(k)$, while the same $p_t(k)$ appears in every path. The negative log-likelihood has derivative
-$$
+
+```math
 \frac{\partial(-\log Z)}{\partial a_t(k)}=p_t(k)-\gamma_t(k).
-$$
+```
+
 A backward variable defined to include frame $t$ would count its emission twice in the product and would need to divide it out. [Graves et al., 2006](https://www.cs.toronto.edu/~graves/icml_2006.pdf).
 
 **Worked example.** For the two-frame example above, a transcript of $a$ has probability 0.4025. At frame one, paths starting with $a$ contribute $0.35^2+0.35\cdot0.4=0.2625$. The remaining mass, 0.14, starts with blank. Thus with symbols ordered as $(\mathrm{blank},a,b)$ the posterior at frame one is $(8/23,15/23,0)$. Subtract that from $(0.4,0.35,0.25)$ to get the gradient. Even though a valid alignment can start with blank, training on this transcript pushes the first frame's $a$ logit up relative to the others. If $Z=0$, the conditional posterior is undefined. Check minimum frame counts and the input length after subsampling before choosing to mask the loss.
@@ -459,6 +469,14 @@ def chapter52_ctc_lab():
                         add(pfx + (c,), 0.0, (pb + pnb) * P[t, c])
             beams = dict(sorted(nxt.items(), key=lambda kv: -sum(kv[1]))[:beam])
         return {k: sum(v) for k, v in beams.items()}
+    full_beam = prefix_beam(P, 1000)
+    assert {k for k, v in full_beam.items() if v > 0} == set(exact)
+    for transcript, probability in exact.items():
+        np.testing.assert_allclose(full_beam[transcript], probability, rtol=1e-12)
+
+    repeated = np.array([[0.25, 0.75], [0.60, 0.40], [0.30, 0.70]])
+    np.testing.assert_allclose(prefix_beam(repeated, 16)[(1, 1)], 0.315)
+    assert prefix_beam(repeated[:2], 16).get((1, 1), 0.0) == 0
     best = max(exact, key=exact.get)
     greedy = collapse(P.argmax(1))
     for beam in (1, 3, 1000):
@@ -529,9 +547,9 @@ chapter52_tdt_lab()
 
 **Speaker verification** embeds an utterance (x-vectors: a time-delay network with statistics pooling; ECAPA-TDNN adds channel attention and multi-layer aggregation) and compares embeddings by cosine similarity. Training uses angular-margin softmax losses: with normalised embeddings and class weights, the target logit $s\cos\theta_y$ is replaced by $s\cos(\theta_y+m)$ (additive angular margin, as in ArcFace; Deng et al., 2018), which forces each class into a cone narrower by $m$ than the decision boundary, so that verification on unseen speakers by thresholding cosine similarity works. The operating metrics come from the score distributions. If target and non-target scores are Gaussian with equal variance and their means differ by $d'$ standard deviations, symmetry puts the equal-error threshold halfway, and
 
-$$
+```math
 \mathrm{EER}=\Phi(-d'/2).
-$$
+```
 
 The detection cost $C=C_{\mathrm{miss}}P_{\mathrm{tar}}P_{\mathrm{miss}}+C_{\mathrm{fa}}(1-P_{\mathrm{tar}})P_{\mathrm{fa}}$ (normalised by the cost of the better trivial system) is minimised at a threshold that moves upward as the target prior $P_{\mathrm{tar}}$ falls, so a system tuned at its EER is badly calibrated for rare-target applications.
 
@@ -539,9 +557,9 @@ The detection cost $C=C_{\mathrm{miss}}P_{\mathrm{tar}}P_{\mathrm{miss}}+C_{\mat
 
 **Beamforming.** With $M$ microphones, a narrowband source from direction $\theta$ arrives with steering vector $d(\theta)$ (phase delays across the array). The **MVDR** beamformer minimises output power $w^HRw$, with $R$ the interference-plus-noise covariance, subject to an undistorted target response $w^Hd=1$; a Lagrange multiplier gives
 
-$$
+```math
 w_{\mathrm{MVDR}}=\frac{R^{-1}d}{d^HR^{-1}d}.
-$$
+```
 
 Delay-and-sum, $w=d/M$, is the special case for spatially white noise; MVDR places nulls on directional interferers. Neural front ends for far-field recognition estimate $R$ and the target's spatial covariance from time–frequency masks predicted by a network, then apply MVDR per frequency.
 
@@ -753,7 +771,7 @@ print("WER, one substitution and two insertions:",
       corpus_wer([("the cat sat on the mat", "a cat sat on the the mat today")]))
 ```
 
-**Measured results.** Cosines at 7 kHz and 3 kHz sampled at 10 kHz gave identical samples. STFT followed by inverse STFT with a periodic Hann window at 75% overlap reconstructed white noise to $1.3\times10^{-15}$. The mel filterbank matched librosa's HTK-formula filterbank to $3\times10^{-8}$. For $T=7$ frames and the label $(1,2,2)$, the log-space CTC forward algorithm, PyTorch's `ctc_loss`, and enumeration of all $4^7$ alignments gave the same negative log-likelihood, 5.2589810517. The gradients agreed with PyTorch's to $9\times10^{-16}$. A first version that initialized the log-space table with $-\infty$ produced NaN gradients, because `logsumexp` over all-$-\infty$ entries has an undefined derivative. The reference marks unreachable states explicitly and only calls log-sum-exp on reachable predecessors. Its stated input contract uses finite frame log probabilities. The transducer lattice recursion matched enumeration over all 10 monotone paths for $T=4$ and $U=2$. Word error rates were 1/6 for one deletion, 0.5 for one substitution plus two insertions, and 3.0 (300%) for a one-word reference with three hypothesis words.
+**Measured results.** Cosines at 7 kHz and 3 kHz sampled at 10 kHz gave identical samples. STFT followed by inverse STFT with a periodic Hann window at 75% overlap reconstructed white noise to $1.3\times10^{-15}$. The mel filterbank matched librosa's HTK-formula filterbank to $3\times10^{-8}$. For $T=7$ frames and the label $(1,2,2)$, the log-space CTC forward algorithm, PyTorch's `ctc_loss`, and enumeration of all $4^7$ alignments gave the same negative log-likelihood, 5.2589810517. The gradients agreed with PyTorch's to $9\times10^{-16}$. A first version that initialized the log-space table with $-\infty$ produced NaN gradients, because `logsumexp` over all-$`-\infty`$ entries has an undefined derivative. The reference marks unreachable states explicitly and only calls log-sum-exp on reachable predecessors. Its stated input contract uses finite frame log probabilities. The transducer lattice recursion matched enumeration over all 10 monotone paths for $T=4$ and $U=2$. Word error rates were 1/6 for one deletion, 0.5 for one substitution plus two insertions, and 3.0 (300%) for a one-word reference with three hypothesis words.
 
 ## Interview questions with model answers
 
@@ -773,9 +791,9 @@ print("WER, one substitution and two insertions:",
 
 These questions follow the conventions of Chapter 1's question section. Speech interviews ask for signal-processing arithmetic, for the alignment-free losses used in recognition, and for how audio is turned into tokens for language models.
 
-**Q1 (math). "At 16 kHz with a 25 ms window, a 10 ms hop, and an FFT of size 512, how many frames per second and frequency bins do you get, and what resolution is that?"** The window is $0.025\times16{,}000=400$ samples and the hop $160$ samples, so there are $16{,}000/160=100$ frames per second. A real FFT of size 512 (the window zero-padded from 400) gives $512/2+1=257$ frequency bins, spaced $16{,}000/512=31.25$ Hz apart, up to the Nyquist frequency of 8 kHz; the true frequency resolution is set by the 25 ms window, about 40 Hz, not by the zero-padding. A mel filterbank then pools the bins into, typically, 80 bands spaced linearly at low frequencies and logarithmically above about 1 kHz, matching human pitch perception, and the logarithm compresses the dynamic range. A 10-second utterance becomes a $1000\times80$ matrix, which an encoder typically downsamples by 4 to 8 in time before attention, since 100 hops per second is far more than the phoneme rate of about 10 to 15 per second.
+**Q1 (math). "At 16 kHz with a 25 ms window, a 10 ms hop, and an FFT of size 512, how many frames per second and frequency bins do you get, and what resolution is that?"** The window is $0.025\times16{,}000=400$ samples and the hop $160$ samples, so there are $16{,}000/160=100$ frames per second. A real FFT of size 512 (the window zero-padded from 400) gives $512/2+1=257$ frequency bins, spaced $16{,}000/512=31.25$ Hz apart, up to the Nyquist frequency of 8 kHz; the true frequency resolution is set by the 25 ms window, about 40 Hz, not by the zero-padding. A mel filterbank then pools the bins into, typically, 80 bands spaced linearly at low frequencies and logarithmically above about 1 kHz, matching human pitch perception, and the logarithm compresses the dynamic range. With no padding at the clip edges and 400 measured samples per window, a 10-second utterance yields 998 frames. The frame count follows from the window and hop, then 80 mel bands give a $998\times80$ matrix. Encoder subsampling reduces that time axis further according to its own stride and padding.
 
-**Q2 (math). "How is word error rate computed, and can it exceed 100%?"** WER is the minimum number of substitutions $S$, deletions $D$, and insertions $I$ needed to turn the hypothesis into the reference, divided by the number of reference words $N$: $(S+D+I)/N$, computed by the Levenshtein dynamic program in $O(NM)$ time. Because insertions are counted and $N$ is the reference length, WER can exceed 100%: a two-word reference with a five-word hypothesis that shares no words has $S=2$, $I=3$, and WER $250\%$. Text normalization before scoring (case, punctuation, numerals, contractions) can change WER by several points and must be identical between systems being compared; Whisper's evaluation, for example, uses an explicit normalizer. WER weights all words equally, so it can underrate errors on names or numbers that matter most; entity-level error rates complement it.
+**Q2 (math). "How is word error rate computed, and can it exceed 100%?"** WER is the minimum number of substitutions $S$, deletions $D$, and insertions $I$ needed to turn the reference into the hypothesis, divided by the number of reference words $N$: $(S+D+I)/N$, computed by the Levenshtein dynamic program in $O(NM)$ time. Because insertions are counted and $N$ is the reference length, WER can exceed 100%: a two-word reference with a five-word hypothesis that shares no words has $S=2$, $I=3$, and WER $`250\%`$. Text normalization before scoring (case, punctuation, numerals, contractions) can change WER by several points and must be identical between systems being compared; Whisper's evaluation, for example, uses an explicit normalizer. WER weights all words equally, so it can underrate errors on names or numbers that matter most; entity-level error rates complement it.
 
 **Q3 (depth). "Explain greedy CTC decoding and why CTC models benefit from an external language model."** CTC outputs, at each frame, a distribution over labels plus a blank symbol. Greedy decoding takes the most likely symbol per frame, merges consecutive repeats, and removes blanks: the frame sequence "h h - e - l l - l o" becomes "hello," where the blank between the two l-runs is what allows the double letter. CTC assumes that outputs at different frames are conditionally independent given the input, so the model itself contains no language model beyond what the encoder learns; spelling and word-sequence knowledge are therefore weak, especially for rare words. Shallow fusion adds a weighted external language-model score during beam search, $\log p_{\text{CTC}}(y\mid x)+\lambda\log p_{\text{LM}}(y)+\beta\vert y\vert$, with a length bonus $\beta$ to offset the LM's preference for short outputs; it typically reduces WER noticeably for CTC models. Transducer and attention-based models condition on previous outputs and need external LMs less.
 
@@ -835,7 +853,7 @@ for stage in range(4):
 
 **Exercise 52.3.** Compute the WER of hypothesis "a b d e" against reference "a b c d".
 
-*Solution.* One way is to delete c and insert e, which costs 2. Substituting c→d, d→e also costs 2. The minimum edit distance is 2, so WER is $2/4=50\%$.
+*Solution.* One way is to delete c and insert e, which costs 2. Substituting c→d, d→e also costs 2. The minimum edit distance is 2, so WER is $`2/4=50\%`$.
 
 **Exercise 52.4.** Why can an attention-based ASR model hallucinate text during silence, while CTC tends not to?
 

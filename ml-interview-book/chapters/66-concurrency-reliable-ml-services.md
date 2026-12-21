@@ -16,7 +16,7 @@ Deadlock requires more than slowness: tasks can wait on one another in a cycle. 
 
 ### Deadlock: conditions, ordering and detection
 
-Coffman, Elphick and Shoshani (1971) identified four conditions that must all hold for a deadlock among lock holders: mutual exclusion (a resource is held by one task at a time), hold and wait (a task holds one resource while waiting for another), no preemption (resources are released only voluntarily), and circular wait (a cycle of tasks each waiting for a resource held by the next). Prevention removes one condition; the usual one is circular wait. *Claim:* if every task acquires locks in increasing order of a fixed global ranking, no deadlock among those locks is possible. *Proof.* In a cycle $T_1\to T_2\to\dots\to T_k\to T_1$ of the wait-for graph, $T_i$ holds a lock $\ell_i$ and waits for $\ell_{i+1}$, held by $T_{i+1}$. Because $T_i$ already holds $\ell_i$ and acquires in increasing order, $\mathrm{rank}(\ell_i)<\mathrm{rank}(\ell_{i+1})$; going round the cycle gives $\mathrm{rank}(\ell_1)<\mathrm{rank}(\ell_1)$, a contradiction. $\square$ Detection instead lets cycles form and finds them: build the wait-for graph (an edge from each waiting task to the holder of the lock it wants) and search for a cycle, then abort a victim; databases do this, with the aborted transaction retried. Avoidance (the banker's algorithm) grants a request only if a safe completion order still exists, which needs advance knowledge of maximum demands and is rare outside textbooks. Timeouts are a crude detector: they also fire on slow, non-deadlocked work.
+Coffman, Elphick and Shoshani (1971) identified four conditions that must all hold for a deadlock among lock holders: mutual exclusion (a resource is held by one task at a time), hold and wait (a task holds one resource while waiting for another), no preemption (resources are released only voluntarily), and circular wait (a cycle of tasks each waiting for a resource held by the next). Prevention removes one condition; the usual one is circular wait. *Claim:* if every task acquires locks in increasing order of a fixed global ranking, no deadlock among those locks is possible. *Proof.* In a cycle $T_1\to T_2\to\dots\to T_k\to T_1$ of the wait-for graph, $T_i$ holds a lock $\ell_i$ and waits for $\ell_{i+1}$, held by $T_{i+1}$. Because $T_i$ already holds $\ell_i$ and acquires in increasing order, $\mathrm{rank}(\ell_i)< \mathrm{rank}(\ell_{i+1})$; going round the cycle gives $\mathrm{rank}(\ell_1)< \mathrm{rank}(\ell_1)$, a contradiction. $\square$ Detection instead lets cycles form and finds them: build the wait-for graph (an edge from each waiting task to the holder of the lock it wants) and search for a cycle, then abort a victim; databases do this, with the aborted transaction retried. Avoidance (the banker's algorithm) grants a request only if a safe completion order still exists, which needs advance knowledge of maximum demands and is rare outside textbooks. Timeouts are a crude detector: they also fire on slow, non-deadlocked work.
 
 ```python
 # Laboratory: deadlock with random lock order versus a global order, detected on the wait-for graph.
@@ -166,7 +166,7 @@ async def bounded_map(function, items, workers=3, buffer=4):
         await asyncio.gather(*tasks, return_exceptions=True)
 ```
 
-Structured task groups in recent Python versions offer stronger built-in task-lifetime management; consult the runtime's cancellation rules rather than copying version-specific assumptions. The explicit cleanup above also runs on the older interpreter used by this book's laboratory. Test caller cancellation, a worker exception while the producer is blocked, empty input, order preservation and exhaustion of the input. A throughput-only test misses resource leaks and hung producer tasks.
+Structured task groups in recent Python versions offer stronger built-in task-lifetime management; check the cancellation and cleanup behavior of the Python version you deploy. [Python asyncio task groups](https://docs.python.org/3/library/asyncio-task.html#task-groups). The explicit cleanup above also runs on the older interpreter used by this book's laboratory. Test caller cancellation, a worker exception while the producer is blocked, empty input, order preservation and exhaustion of the input. A throughput-only test misses resource leaks and hung producer tasks.
 
 Backpressure means a slow consumer slows admission upstream. It is useful only if the upstream boundary can also wait, reject, spill or shed load; moving an unbounded queue to the HTTP server is not a solution. Define overload behavior explicitly: reject before expensive work, limit per-tenant outstanding work, preserve a small deadline budget for cleanup, and avoid accepting jobs whose estimated completion exceeds their deadline. For interactive inference, dropping an expired queued request can be better than spending GPU time on a response no client will use.
 
@@ -230,9 +230,11 @@ Little's law is $L=\lambda W$ for a stable system with the relevant averages and
 A relative timeout restarted at each hop can violate an end-to-end budget. Instead propagate an absolute monotonic deadline within one process and compute remaining time before each wait. Across machines, define clock and transport semantics; a local monotonic timestamp is not meaningful on another host. Suppose the client budget is 500 ms and preprocessing consumes 80 ms. The remaining stages share 420 ms, including network, queue, generation and cleanup. Giving each of three stages a fresh 500 ms admits up to 1.5 seconds before considering overhead. Distinguish queue timeout, connection timeout, first-token deadline and total-generation deadline.
 
 **Count the work a retry policy creates.** Suppose each attempt fails independently with probability $p$ and we allow at most $k$ attempts, including the first. Let $A$ be the number actually made. The first is always made, the second is made if the first fails, and the third is made if the first two fail. Write $A$ as the sum of one indicator for reaching each attempt. Averaging gives
-$$
+
+```math
 \mathbb E[A]=1+p+\cdots+p^{k-1}=\frac{1-p^k}{1-p}\qquad (0\le p<1).
-$$
+```
+
 If $p=1$, every request reaches all $k$ attempts. The probability of failure after all attempts is $p^k$ because all $k$ trials must fail. At $p=0.2$ and $k=3$, this gives $1+0.2+0.04=1.24$ attempts on average and a final failure rate of $0.2^3=0.008$.
 
 Now suppose the dependency is down for the entire retry window on one in five requests, and otherwise the first attempt succeeds. The first attempt still fails with probability $0.2$. But on the requests affected by an outage, both retries also fail. We make an average of $0.8(1)+0.2(3)=1.4$ attempts and still fail on 20% of requests. The comparison depends on how long failures persist relative to the retry delay. Look at outcomes by original request and attempt number before using the independent model.
@@ -315,6 +317,27 @@ for policy in ("immediate retry", "exponential", "exponential + full jitter"):
 ```
 
 With 50 clients starting together, immediate retries used 1,275 attempts ($50\cdot51/2$: each slot's losers all try again) and finished in 50 slots; exponential backoff without jitter used the same 1,275 attempts, because colliding clients stay synchronized, and stretched the schedule to about 42,000 slots; full jitter needed 268 attempts and 142 slots. Backoff without jitter reduces the rate of attempts per unit time but not their number; jitter reduces both.
+
+### Align collective calls before starting the workers
+
+A collective is an operation that involves every process in a group. An all-reduce combines one value from each rank and gives the result to all ranks. A broadcast starts from one rank and sends its value to the group. Write down the sequence of calls for every rank. Suppose rank 0 calls all-reduce and then broadcast, while rank 1 calls broadcast and then all-reduce. At the first position the ranks are waiting for different operations. One may report an error or stall, depending on the runtime. Waiting longer does not bring their call sequences into agreement.
+
+The same issue appears when one rank has no valid records and skips an all-reduce that the other ranks still enter. When the contract calls for a sum, every rank can participate with a zero numerator and zero count for its empty shard. Divide only after summing the counts and numerators, then take the same empty-global-batch branch on every rank. With counts 0 and 2, and sums 0 and 8, the answer is $(0+8)/(0+2)=4$. The check below compares operation names and payload sizes in a small trace. A real trace should also identify the group, data type and any root rank.
+
+```python
+from itertools import zip_longest
+
+same_order = [("all-reduce", 2), ("broadcast", 1)]
+different_order = [("broadcast", 1), ("all-reduce", 2)]
+assert next(i for i, pair in enumerate(zip_longest(same_order, different_order))
+            if pair[0] != pair[1]) == 0
+assert all(left == right for left, right in zip_longest(same_order, same_order))
+assert next(i for i, pair in enumerate(zip_longest(same_order, same_order[:1]))
+            if pair[0] != pair[1]) == 1
+rank_totals = [(0, 0), (8, 2)]
+total_sum, total_count = map(sum, zip(*rank_totals))
+assert total_sum / total_count == 4
+```
 
 ## Distributed consistency, delivery and caches
 

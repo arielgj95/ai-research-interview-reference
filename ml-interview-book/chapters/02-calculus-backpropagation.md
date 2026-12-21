@@ -8,21 +8,21 @@ A network may have many weights and several intermediate calculations between a 
 
 ## Derivatives and gradients
 
-> **Before using the gradient.** The negative gradient is the steepest direction under a Euclidean unit-step constraint; a different norm changes that optimization problem. Contributions along multiple computational paths add. In the MLP loss, `error.numel()` counts every averaged output element, not only examples. The sigmoid derivative is $s(1-s)$ with maximum $1/4$, so repeatedly multiplying those local factors can attenuate gradients. Each point is derived below with the intermediate steps requested by the handwritten notes.
+The one-weight example is a function of one number. With several weights, you can ask for the slope along one coordinate or along a direction that changes several coordinates at once. The gradient collects enough information to answer both questions when the loss has a linear approximation near the current weights.
 
 ### The derivative
 
 For $f:\mathbb{R}\to\mathbb{R}$, the derivative at $x$ is
 
-$$
+```math
 f'(x)=\lim_{h\to0}\frac{f(x+h)-f(x)}{h},
-$$
+```
 
 the slope of the tangent line, or equivalently the best linear approximation: $f(x+h)=f(x)+f'(x)h+o(h)$, where $o(h)$ denotes a term that vanishes faster than $h$. For $f(x)=x^2$,
 
-$$
+```math
 \frac{f(x+h)-f(x)}{h}=\frac{(x+h)^2-x^2}{h}=\frac{x^2+2xh+h^2-x^2}{h}=\frac{2xh+h^2}{h}=2x+h,
-$$
+```
 
 and letting $h\to0$ gives $f'(x)=2x$. The sign of the derivative says in which direction $f$ increases locally; its magnitude says how fast. A small step against the derivative, $x\leftarrow x-\eta f'(x)$ with small $\eta>0$, decreases $f$ whenever $f'(x)\neq0$, because $f(x-\eta f'(x))=f(x)-\eta f'(x)^2+o(\eta)$.
 
@@ -30,9 +30,9 @@ and letting $h\to0$ gives $f'(x)=2x$. The sign of the derivative says in which d
 
 For $f:\mathbb{R}^n\to\mathbb{R}$, the partial derivative $\partial f/\partial x_i$ differentiates with respect to $x_i$ with the other coordinates held fixed. The gradient collects them in a vector with the same shape as $x$:
 
-$$
+```math
 \nabla f(x)=\begin{bmatrix}\partial f/\partial x_1\\ \vdots\\ \partial f/\partial x_n\end{bmatrix}.
-$$
+```
 
 For $f(x_1,x_2)=x_1^2+4x_2^2$, $\nabla f=(2x_1,\thinspace 8x_2)^\top$. At the point $(1,1)$, $\nabla f=(2,8)^\top$: the function rises four times faster along $x_2$ than along $x_1$. This anisotropy is the simplest picture of why optimization can be hard: one coordinate wants a small step, the other a large one.
 
@@ -40,23 +40,27 @@ For $f(x_1,x_2)=x_1^2+4x_2^2$, $\nabla f=(2x_1,\thinspace 8x_2)^\top$. At the po
 
 The rate of change of $f$ along a unit vector $u$ is the directional derivative
 
-$$
+```math
 D_uf(x)=\lim_{\epsilon\to0}\frac{f(x+\epsilon u)-f(x)}{\epsilon}=\nabla f(x)^\top u,
-$$
+```
 
 provided $f$ is differentiable at $x$. Differentiability means that for a small vector change $v$, the change in $f$ is $\nabla f(x)^\top v$ plus an error whose ratio to the length of $v$ tends to zero. Set $v=\epsilon u$, where $\epsilon$ is the signed step length and $u$ has Euclidean length one. Dividing by $\epsilon$ gives $\nabla f(x)^\top u$ plus an error that tends to zero. The existence of the individual partial derivatives alone does not give this linear approximation.
 
 Write $g=\nabla f(x)$. If $g\ne0$, let $q=g/\lVert g\rVert_2$ be the unit vector in its direction. Because both $q$ and $u$ have length one,
 
-$$
+```math
 0\le \lVert u-q\rVert_2^2=2-2q^\top u.
-$$
+```
 
 So $q^\top u\le1$, with equality only if $u=q$. Multiplying by $\lVert g\rVert_2$ shows that $g^\top u$ is largest in the direction $q$. Applying the same argument to $-g$ gives the steepest direction of decrease. If $g=0$, all directions have zero first-order change and this calculation selects no direction.
 
 **Worked example.** Let $\nabla f=(3,4)^\top$. Along $u=(1,0)^\top$, $D_uf=3$. Along the normalized gradient, $u=\tfrac15(3,4)^\top$, because $\Vert(3,4)\Vert_2=\sqrt{3^2+4^2}=\sqrt{9+16}=\sqrt{25}=5$, and then $D_uf=\tfrac15(3\cdot3+4\cdot4)=\tfrac{25}{5}=5$. No unit direction gives more than $5=\Vert\nabla f\Vert_2$.
 
-**The steepest direction depends on how distance is measured.** The statement "the negative gradient is the steepest-descent direction" holds for the Euclidean norm. Steepest descent is defined as the direction minimizing $\nabla f^\top u$ over $\Vert u\Vert\le1$ in some chosen norm, and the answer changes with the norm. Under the $\ell_\infty$ norm, the minimizer is $u=-\mathrm{sign}(\nabla f)$, the direction used by sign-based methods and by the fast gradient sign attack of Chapter 57. Under the $\ell_1$ norm, it is a single coordinate direction, that of the largest $|\partial f/\partial x_i|$, which is coordinate descent. Under a quadratic norm $\Vert u\Vert_M=\sqrt{u^\top Mu}$ with $M\succ0$, it is $u\propto-M^{-1}\nabla f$, a preconditioned gradient. Newton's method takes $M$ to be the Hessian, and natural gradient takes $M$ to be the Fisher information; Chapter 5 develops both. Adaptive optimizers can be read as choosing a diagonal $M$ from gradient statistics.
+**The steepest direction depends on the step budget.** An alternative to Euclidean length is to limit every coordinate to $|u_i|\le1$. This constraint is written $\lVert u\rVert_\infty\le1$. Each term $g_i u_i$ can be minimized independently. Take $u_i=-1$ if $g_i>0$, $u_i=1$ if $g_i<0$, and any allowed value if $g_i=0$. The best first-order decrease is then $-\sum_i|g_i|$.
+
+Another budget limits the sum $\sum_i|u_i|$ to one. This is $\lVert u\rVert_1\le1$. Every product satisfies $g_i u_i\ge-|g_i||u_i|$, so the total is at least $-(\max_i|g_i|)\sum_i|u_i|\ge-\max_i|g_i|$. Choose an index with largest $|g_i|$ and put the whole unit of movement there, with the opposite sign. That attains the bound. For $g=(3,4)^\top$, the three budgets give the minimizing steps $(-3/5,-4/5)$, $(-1,-1)$, and $(0,-1)$, with first-order changes $-5$, $-7$, and $-4$, respectively. The budgets describe different sets of permissible steps, so those numbers answer different questions.
+
+You can also use a positive-definite matrix $M$ to assign a quadratic cost $u^\top Mu$ to a step. In this case substitute $v=M^{1/2}u$, where $M^{1/2}$ is the symmetric matrix square root. The constraint becomes $\lVert v\rVert_2\le1$ and the objective becomes $(M^{-1/2}g)^\top v$. The Euclidean argument applies to $v$. Transforming back gives a direction proportional to $-M^{-1}g$. A positive-definite Hessian gives the Newton direction this way. Using the Fisher matrix instead, when it is positive definite, gives the natural-gradient direction. Both use a matrix to set the relative cost of moving in different directions.
 
 ## Jacobians and the chain rule
 
@@ -64,23 +68,23 @@ So $q^\top u\le1$, with equality only if $u=q$. Multiplying by $\lVert g\rVert_2
 
 A layer usually maps vectors to vectors. For $f:\mathbb{R}^n\to\mathbb{R}^m$, the derivative is the Jacobian matrix
 
-$$
+```math
 J_f(x)=\begin{bmatrix}\partial f_1/\partial x_1&\cdots&\partial f_1/\partial x_n\\ \vdots&\ddots&\vdots\\ \partial f_m/\partial x_1&\cdots&\partial f_m/\partial x_n\end{bmatrix}\in\mathbb{R}^{m\times n},
-$$
+```
 
 with one row per output and one column per input. It gives the best linear approximation $f(x+\delta)\approx f(x)+J_f(x)\delta$. For $f(x,y)=(x^2+y,\ xy)^\top$,
 
-$$
+```math
 J_f=\begin{bmatrix}2x&1\\ y&x\end{bmatrix}.
-$$
+```
 
 Entry $(i,j)$ says how output $i$ responds to input $j$.
 
-**Gradient versus Jacobian.** For a scalar function $f:\mathbb{R}^n\to\mathbb{R}$ the Jacobian is a $1\times n$ row, and the gradient is its transpose, an $n\times1$ column with the shape of $x$. Neural-network layers have Jacobians; the loss has a gradient. Backpropagation never forms a layer Jacobian explicitly. It multiplies the incoming gradient by the Jacobian's transpose, an operation that is usually far cheaper than building the matrix.
+**Gradient versus Jacobian.** A scalar output has one Jacobian row. Its transpose is the gradient column. A layer with $m$ outputs and $n$ inputs has an $m$ by $n$ Jacobian, but backpropagation usually needs only the result of multiplying its transpose by a vector. The next calculation shows why the vector appears and why it has one entry for each layer output.
 
 ### The multivariate chain rule
 
-Suppose a vector of inputs $x$ has $n$ entries, an intermediate vector $y=g(x)$ has $m$ entries, and the final vector $z=f(y)$ has $p$ entries. Write $J_g$ for the $m$-by-$n$ Jacobian of $g$ at $x$, and $J_f$ for the $p$-by-$m$ Jacobian of $f$ at $y$. Assume both functions are differentiable at those points. For a small perturbation $v$ to $x$, the first-order change in $y$ is $J_gv$. The first-order change in $z$ is therefore $J_f(J_gv)$. To justify the substitution, differentiability gives an error in the first step that is small relative to $\lVert v\rVert_2$. Multiplying that error by the fixed matrix $J_f$ preserves that property. The error in the second step is small relative to the change in $y$, whose length is bounded by a constant times $\lVert v\rVert_2$ for sufficiently small $v$. Both errors disappear from the first-order derivative.
+Suppose a vector of inputs $x$ has $n$ entries, an intermediate vector $y=g(x)$ has $m$ entries, and the final vector $z=f(y)$ has $p$ entries. Write $J_g$ for the $m$-by-$`n`$ Jacobian of $g$ at $x$, and $J_f$ for the $p$-by-$`m`$ Jacobian of $f$ at $y$. Assume both functions are differentiable at those points. For a small perturbation $v$ to $x$, the first-order change in $y$ is $J_gv$. The first-order change in $z$ is therefore $J_f(J_gv)$. To justify the substitution, differentiability gives an error in the first step that is small relative to $\lVert v\rVert_2$. Multiplying that error by the fixed matrix $J_f$ preserves that property. The error in the second step is small relative to the change in $y$, whose length is bounded by a constant times $\lVert v\rVert_2$ for sufficiently small $v$. Both errors disappear from the first-order derivative.
 
 Entry $(i,j)$ of $J_fJ_g$ is $\sum_{k=1}^m (\partial z_i/\partial y_k)(\partial y_k/\partial x_j)$. Each term follows the effect of input $j$ through intermediate coordinate $k$ to output $i$. The sum collects all those contributions.
 
@@ -98,31 +102,37 @@ You can check both derivatives from $z=x^2(y+1)^2$. Differentiating with $y$ hel
 
 ## Computational graphs and the two modes of automatic differentiation
 
-A computational graph is a directed acyclic graph whose nodes are intermediate values and whose edges record which values each operation consumed. Automatic differentiation (autodiff) applies the chain rule on this graph using exact local derivative rules for each primitive operation. It is neither symbolic differentiation (which manipulates expressions and can blow up in size) nor numerical differentiation (which uses finite differences and suffers truncation and rounding error).
+A computational graph records which values each operation reads. For $z=(x+y)^2$, one operation computes $a=x+y$ and a second operation reads $a$ to compute $z$. The graph has an arrow from every input of an operation to its output. For a finite forward computation those arrows run in evaluation order. Automatic differentiation applies the derivative rules for those operations to the graph. The resulting derivatives are evaluated at the forward inputs and have the usual floating-point rounding error.
 
 ### Forward mode
 
-Forward mode propagates a tangent vector alongside the values. Seed the input with a direction $v$, and each operation maps its input tangent $\dot x$ to its output tangent $\dot y=J\dot x$. At the end, one obtains the Jacobian-vector product (JVP) $J_fv$. One forward pass yields one column of the Jacobian (or one directional derivative). Obtaining the full gradient of a scalar function of $n$ inputs requires $n$ passes. Forward mode is efficient when there are few inputs and many outputs, and it needs no stored intermediate values, because tangents are computed alongside the values.
+Choose a direction $v$ for changing the inputs $x$. To see what the algorithm carries, imagine evaluating the graph at $x+tv$. For a quantity $a$ inside the graph, write $\dot a$ for its rate of change with respect to the scalar $t$, at $t=0$. The input has $\dot x=v$. If an operation calculates $b=h(a)$, the chain rule gives $\dot b=J_h(a)\dot a$. The program calculates each forward value and its directional derivative in the same visit.
+
+For example, set $(x,y)=(3,2)$ and choose $v=(1,-1)^\top$ for $z=x^2+xy$. The $x^2$ branch contributes $2x(1)=6$. The product contributes $y(1)+x(-1)=2-3=-1$. Adding the directional changes gives $\dot z=5$. The full gradient is $(2x+y,x)^\top=(8,3)^\top$, and its dot product with $v$ is $8-3=5$.
+
+For a vector output $f$, the result is the **Jacobian–vector product**, $J_fv$. To get column $j$ of $J_f$, choose $v=e_j$, the vector with a one in position $j$ and zeros elsewhere. A general $v$ combines columns according to its entries. A function of $n$ inputs therefore needs $n$ such sweeps to recover the full Jacobian this way. Forward mode needs its intermediate values while their consumers are running. It has no separate backward sweep that needs those values later.
 
 ### Reverse mode
 
-Reverse mode runs the forward pass, records the graph, and then propagates an adjoint (cotangent) backward from the output. Seed the output with $\bar L=\partial L/\partial L=1$, and each operation maps its output adjoint $\bar y$ to input adjoints $\bar x=J^\top\bar y$, adding contributions when a value is used more than once. One backward pass yields the vector-Jacobian product $v^\top J_f$, a full row of the Jacobian. For a scalar loss that row is the entire gradient with respect to every input.
+For a scalar loss $L$, write $\bar a=\nabla_aL$ for the column of derivatives with respect to a value $a$ in the graph. The algorithm starts at the loss with $\bar L=1$. If $b=h(a)$, a perturbation $da$ in $a$ contributes $\bar b^\top J_h\thinspace da$ to the first-order change in the loss. Bringing $da$ to the right of a gradient column gives the contribution $J_h^\top\bar b$ to $\bar a$. When several operations read $a$, add the contributions from all of them. The program can propagate the complete $\bar a$ back through the operation that produced $a$ once all those contributions have arrived.
 
-**Cost.** For a scalar loss of $P$ parameters, reverse mode computes all $P$ partial derivatives at a cost that is a small constant multiple (typically 2 to 4) of the forward cost, independent of $P$. This result, sometimes called the cheap-gradient principle, is why backpropagation scales to billions of parameters. Forward mode would need $P$ passes. The price of reverse mode is memory: the backward pass needs values computed during the forward pass, so they must be stored or recomputed.
+For the example $z=x^2+xy$, set $\bar z=1$. Both summands receive one because the derivative of their sum with respect to either summand is one. The square sends $2x=6$ to $x$. The product sends $y=2$ to $x$ and $x=3$ to $y$. Summing gives $\bar x=8$ and $\bar y=3$. The sweep recovers both derivatives in the same pass.
 
-**Mixed uses.** JVPs and VJPs compose. A Hessian-vector product $Hv$ for a scalar loss can be computed as a JVP of the gradient function (forward-over-reverse) or as the gradient of $\nabla L^\top v$ (reverse-over-reverse) without ever forming $H$; both cost a small multiple of a gradient evaluation. `torch.func.jvp`, `torch.func.vjp`, `jax.jvp`, and `jax.vjp` expose the primitives.
+With a vector output $f(x)$ we can start with output weights $u$ and differentiate the scalar $u^\top f(x)$, holding $u$ constant. Written as a row, the result is the **vector–Jacobian product** $u^\top J_f$. To recover row $i$, use the coordinate vector $u=e_i$. For a scalar loss there is only one output row, so one reverse sweep gives the whole input gradient. For elementary operations with bounded input counts and inexpensive derivative rules, the reverse sweep takes a constant multiple of the forward operation count. The backward pass needs the relevant forward values, which must be kept or reconstructed.
+
+**Products with second derivatives.** Let $g(\theta)=\nabla_\theta L$ for a twice continuously differentiable loss. The Jacobian of $g$ is the Hessian $H$, the matrix of second partial derivatives. A forward-mode sweep through $g$ with direction $v$ gives $Hv$. Alternatively, $\nabla_\theta\big(\sum_i g_i v_i\big)$ has entry $\sum_i H_{ij}v_i$ in coordinate $j$. This is $H^\top v$, which equals $Hv$ because continuous second partial derivatives make $H$ symmetric. In either case you can get the product without forming the matrix.
 
 ## Backward rules for the layers used in practice
 
-To find a backward rule, write the first-order change $dL=\bar y^\top dy$ for the upstream gradient $\bar y=\partial L/\partial y$, express $dy$ in terms of the differentials of the inputs, and read off each input's gradient.
+A layer receives the derivatives of the loss with respect to its outputs. To find what it sends to an input coordinate, find the rate at which that coordinate changes each output, multiply by that output's loss derivative, and add. We will first write those sums using individual coordinates. Then we can recognize the matrix operations that compute all coordinates together.
 
 ### A single neuron
 
 Let $x$ be the input column and $w$ a weight column of the same length. The neuron computes the dot product plus a scalar bias, $z=w^\top x+b$, then applies the logistic sigmoid $a=\sigma(z)=1/(1+e^{-z})$. Let $L(a)$ be a scalar loss. Changing $w_i$ changes $z$ at rate $x_i$, changing $x_i$ changes $z$ at rate $w_i$, and changing $b$ changes $z$ at rate one. Each of those rates is multiplied by $\sigma'(z)$ to obtain the change in $a$, then by $\partial L/\partial a$ to obtain the change in the loss. Collecting the derivatives into columns gives
 
-$$
+```math
 \frac{\partial L}{\partial w}=\frac{\partial L}{\partial a}\thinspace \sigma'(z)\thinspace x,\qquad \frac{\partial L}{\partial b}=\frac{\partial L}{\partial a}\thinspace \sigma'(z),\qquad \frac{\partial L}{\partial x}=\frac{\partial L}{\partial a}\thinspace \sigma'(z)\thinspace w.
-$$
+```
 
 The quantity $\delta=\frac{\partial L}{\partial a}\sigma'(z)=\partial L/\partial z$ is the "error" at the pre-activation. The weight gradient is $\delta$ times the input, and the input gradient is $\delta$ times the weight. That symmetry is all of backpropagation in one neuron.
 
@@ -130,9 +140,9 @@ The quantity $\delta=\frac{\partial L}{\partial a}\sigma'(z)=\partial L/\partial
 
 For predictions $\hat y_i=wx_i+b$ and mean squared error $L=\frac1N\sum_{i=1}^N(\hat y_i-y_i)^2$, let $e_i=\hat y_i-y_i$. Then
 
-$$
+```math
 \frac{\partial L}{\partial w}=\frac1N\sum_i2e_i\frac{\partial\hat y_i}{\partial w}=\frac2N\sum_ie_ix_i,\qquad \frac{\partial L}{\partial b}=\frac2N\sum_ie_i.
-$$
+```
 
 The update moves $w$ by the average of prediction error times input: an example with a large error and a large input pulls hardest.
 
@@ -162,47 +172,51 @@ print(w.item(), b.item())                   # close to 3 and 2
 
 ### The linear layer
 
-For a batch $X\in\mathbb{R}^{B\times D}$, weights $W\in\mathbb{R}^{D\times H}$, bias $b\in\mathbb{R}^{H}$, and output $Y=XW+\mathbf1b^\top\in\mathbb{R}^{B\times H}$, let $G=\partial L/\partial Y\in\mathbb{R}^{B\times H}$. Then $dL=\mathrm{tr}(G^\top dY)$ and $dY=dX\thinspace W+X\thinspace dW+\mathbf1\thinspace db^\top$, so
+Keep one example per row of the input matrix $X$. There are $B$ examples, $D$ input features and $H$ output features. The weight $W_{kj}$ connects input feature $k$ to output feature $j$, and $b_j$ is a bias shared across the examples. The output entry for example $i$ and feature $j$ is
 
-$$
-\frac{\partial L}{\partial X}=GW^\top,\qquad \frac{\partial L}{\partial W}=X^\top G,\qquad \frac{\partial L}{\partial b}=G^\top\mathbf1=\sum_{i}G_{i,:}.
-$$
+```math
+Y_{ij}=\sum_{k=1}^D X_{ik}W_{kj}+b_j.
+```
 
-The derivation of the first term: $\mathrm{tr}(G^\top dX\thinspace W)=\mathrm{tr}(WG^\top dX)=\mathrm{tr}\big((GW^\top)^\top dX\big)$ by cyclicity of the trace. The second: $\mathrm{tr}(G^\top X\thinspace dW)=\mathrm{tr}\big((X^\top G)^\top dW\big)$. The third: $\mathrm{tr}(G^\top\mathbf1\thinspace db^\top)=\mathbf1^\top G\thinspace db$.
+Let $G_{ij}=\partial L/\partial Y_{ij}$ be the loss derivative arriving at this output. Weight $W_{kj}$ is used once for each example, and its coefficient in output $Y_{ij}$ is $X_{ik}$. The gradient therefore sums $G_{ij}X_{ik}$ over examples. Input $X_{ik}$ is used for all outputs of example $i$, and its coefficient in output $Y_{ij}$ is $W_{kj}$. Sum $G_{ij}W_{kj}$ over output features. The bias $b_j$ has coefficient one for every $Y_{ij}$. These three sums are
 
-Check the shapes, which is the fastest way to catch a mistake: $GW^\top$ is $(B,H)(H,D)=(B,D)$, the shape of $X$; $X^\top G$ is $(D,B)(B,H)=(D,H)$, the shape of $W$; the bias gradient sums $G$ over the batch axis, giving shape $(H)$. The weight gradient $X^\top G=\sum_ix_ig_i^\top$ is a sum of per-example outer products of the input and the output error. The bias gradient sums over the batch because the same bias was broadcast to every row: broadcasting in the forward pass becomes summation in the backward pass.
+```math
+\frac{\partial L}{\partial W_{kj}}=\sum_i X_{ik}G_{ij},
+\qquad
+\frac{\partial L}{\partial X_{ik}}=\sum_j G_{ij}W_{kj},
+\qquad
+\frac{\partial L}{\partial b_j}=\sum_iG_{ij}.
+```
 
-**Why the transpose appears.** For a single example $y=Wx$, a perturbation gives $dy=W\thinspace dx$, so $dL=\bar y^\top dy=\bar y^\top W\thinspace dx=(W^\top\bar y)^\top dx$, and therefore $\bar x=W^\top\bar y$. The transpose is the adjoint of the forward map: it routes each output's error back to the inputs in proportion to the weights that connected them.
+In array notation they are $X^\top G$, $GW^\top$, and the sum of the rows of $G$. For the weight gradient the matrix product has shape $(D,B)(B,H)=(D,H)$, which matches $W$. The input gradient has shape $(B,H)(H,D)=(B,D)$, which matches $X$. The bias has one entry per output feature. The sum over examples comes from reusing that same bias in each row.
 
-### The two rules to memorize
+**A calculation with one example.** Suppose $X=(2,-1)$ and $`W=\begin{bmatrix}3&1\cr 0&4\end{bmatrix}`$, with zero bias. The two outputs are 6 and $-2$. Let the upstream row be $G=(1,3)$. Increasing the first input feature changes those outputs at rates 3 and 1, so that input's loss derivative is $1(3)+3(1)=6$. Increasing the second changes the outputs at rates 0 and 4 and gives $1(0)+3(4)=12$. The weight gradient is $`\begin{bmatrix}2\cr-1\end{bmatrix}(1,3)=\begin{bmatrix}2&6\cr-1&-3\end{bmatrix}`$ and the bias gradient is the row $(1,3)$.
 
-For a layer $z=Wa_{\text{prev}}+b$ followed by $a=\phi(z)$, with $\delta=\partial L/\partial z$, the whole of backpropagation through a multilayer perceptron consists of two rules:
+### Backward through a linear layer and an activation
 
-$$
-\nabla_WL=\delta\thinspace a_{\text{prev}}^\top,\qquad \delta_{\text{prev}}=\big(W^\top\delta\big)\odot\phi'(z_{\text{prev}}).
-$$
+For a single example, it is also common to store the features as a column. Write $a_{\mathrm{prev}}$ for the input activation column, $z=Wa_{\mathrm{prev}}+b$ for the preactivation column, and $a=\phi(z)$ for the output column after applying a scalar function $\phi$ to each entry. Here $W$ has one row per output and one column per input. The row-batch convention used above stores the transpose of this single-example weight matrix.
 
-The first gives the weight gradient as an outer product of the error and the layer's input. The second carries the error one layer back: multiply by the transposed weights, then multiply elementwise by the derivative of the previous activation. Applying the second rule repeatedly from the output layer to the first is backpropagation.
+If $g_j=\partial L/\partial a_j$ arrives from the next layer, changing $z_j$ changes $a_j$ at rate $\phi'(z_j)$. Define $\delta_j=g_j\phi'(z_j)$, the loss derivative with respect to $z_j$. Each $\delta_j$ contributes $\delta_j a_{\mathrm{prev},k}$ to the derivative for $W_{jk}$, and $\delta_j W_{jk}$ to the derivative for the input entry $a_{\mathrm{prev},k}$. In columns and matrices these are $\nabla_WL=\delta a_{\mathrm{prev}}^\top$ and $\nabla_{a_{\mathrm{prev}}}L=W^\top\delta$. If the previous activation was itself computed by applying $\phi$ coordinate by coordinate to a vector $z_{\mathrm{prev}}$, multiply its incoming gradient by $\phi'(z_{\mathrm{prev}})$ element by element. That yields the loss gradient at the previous preactivation. Repeating those two steps moves from the loss back to the earliest layer.
 
 ### A two-layer network by hand
 
 Consider
 
-$$
+```math
 Z_1=XW_1+b_1,\qquad H=\mathrm{ReLU}(Z_1),\qquad \hat Y=HW_2+b_2,\qquad L=\frac{1}{N}\Vert\hat Y-Y\Vert_F^2,
-$$
+```
 
 where $N$ is the number of entries of $\hat Y$ (with one output, $N=B$). Working backward:
 
-$$
+```math
 G_{\hat Y}=\frac{\partial L}{\partial\hat Y}=\frac2N(\hat Y-Y),\qquad \nabla_{W_2}L=H^\top G_{\hat Y},\qquad \nabla_{b_2}L=\sum_iG_{\hat Y,i},\qquad G_H=G_{\hat Y}W_2^\top.
-$$
+```
 
 The derivative of $\mathrm{ReLU}(z)=\max(0,z)$ is $1$ for $z>0$ and $0$ for $z<0$; at $z=0$ it is undefined, and frameworks use $0$. Hence
 
-$$
+```math
 G_{Z_1}=G_H\odot\mathbf 1[Z_1>0],\qquad \nabla_{W_1}L=X^\top G_{Z_1},\qquad \nabla_{b_1}L=\sum_iG_{Z_1,i},\qquad G_X=G_{Z_1}W_1^\top.
-$$
+```
 
 ```python
 import torch
@@ -245,29 +259,29 @@ torch.testing.assert_close(X_ref.grad, G_Z1 @ W1.T, atol=1e-6, rtol=1e-5)
 
 **Sigmoid.** $\sigma(x)=1/(1+e^{-x})$. Write $\sigma=(1+e^{-x})^{-1}$ and apply the chain rule, using $\frac{d}{dx}(1+e^{-x})=-e^{-x}$:
 
-$$
+```math
 \sigma'(x)=-(1+e^{-x})^{-2}\cdot(-e^{-x})=\frac{e^{-x}}{(1+e^{-x})^2}=\frac{1}{1+e^{-x}}\cdot\frac{e^{-x}}{1+e^{-x}}.
-$$
+```
 
 The second factor is $1-\sigma(x)$, because $1-\frac{1}{1+e^{-x}}=\frac{1+e^{-x}-1}{1+e^{-x}}=\frac{e^{-x}}{1+e^{-x}}$. Therefore
 
-$$
+```math
 \sigma'(x)=\sigma(x)\big(1-\sigma(x)\big).
-$$
+```
 
-Since $0<\sigma(x)<1$, the product $s(1-s)$ of a number $s\in(0,1)$ and its complement is maximized at $s=\tfrac12$ (it is a downward parabola in $s$ with vertex at $\tfrac12$), which occurs at $x=0$. The maximum is $\tfrac12\cdot\tfrac12=\tfrac14$, so
+Since $0< \sigma(x)<1$, the product $s(1-s)$ of a number $s\in(0,1)$ and its complement is maximized at $s=\tfrac12$ (it is a downward parabola in $s$ with vertex at $\tfrac12$), which occurs at $x=0$. The maximum is $\tfrac12\cdot\tfrac12=\tfrac14$, so
 
-$$
-0<\sigma'(x)\le\tfrac14.
-$$
+```math
+0< \sigma'(x)\le\tfrac14.
+```
 
 When sigmoid is applied independently to each coordinate of a vector, its backward pass multiplies each coordinate of the incoming gradient by a number between zero and $1/4$. For a chain of 20 such activation steps, the activation factors alone contribute at most $(1/4)^{20}=2^{-40}\approx9.1\times10^{-13}$ to the bound on the gradient norm. The linear maps between activations contribute their own factors, so the activation bound is only part of the full calculation. At $x=10$ the sigmoid derivative is already about $4.5\times10^{-5}$. A sigmoid is useful when the output needs to be a probability or a gate, but in deep hidden layers this small derivative can make learning slow.
 
 **Tanh.** The hyperbolic tangent maps the real line to $(-1,1)$. Write $s=\sigma(2x)$. Then $\tanh x=2s-1$, which you can verify by putting $2/(1+e^{-2x})-1$ over one denominator. Differentiating gives $2\cdot2s(1-s)=4s(1-s)$. Expanding $1-(2s-1)^2$ gives the same expression. Therefore $d\tanh(x)/dx=1-\tanh^2(x)$. The derivative is one at zero. It tends to zero when $x$ is very positive or very negative, because the output tends to one of the endpoints.
 
-**ReLU.** The function $\operatorname{ReLU}(x)=\max(0,x)$ is constant on the negative half-line and is the identity on the positive half-line. The derivative is therefore zero for $x<0$ and one for $x>0$. At zero the two slopes disagree. Backpropagation implementations choose a convention for that point, commonly zero. A unit that stays negative receives no direct gradient through that activation on those examples. It can start responding again if updates elsewhere change its inputs. Leaky ReLU keeps a gradient on the negative side by returning $\alpha x$ there, for a small $\alpha>0$.
+**ReLU.** The function $\mathrm{ReLU}(x)=\max(0,x)$ is constant on the negative half-line and is the identity on the positive half-line. The derivative is therefore zero for $x<0$ and one for $x>0$. At zero the two slopes disagree. Backpropagation implementations choose a convention for that point, commonly zero. A unit that stays negative receives no direct gradient through that activation on those examples. It can start responding again if updates elsewhere change its inputs. Leaky ReLU keeps a gradient on the negative side by returning $\alpha x$ there, for a small $\alpha>0$.
 
-**GELU and SiLU.** Let $\Phi(x)=\int_{-\infty}^x\varphi(t)\,dt$ be the standard normal cumulative distribution function, where $\varphi(t)=e^{-t^2/2}/\sqrt{2\pi}$ is the density. A GELU output is $x\Phi(x)$ and a SiLU output is $x\sigma(x)$. Both multiply the input by a smooth weight between zero and one. For GELU, the product rule and $\Phi'(x)=\varphi(x)$ give $\Phi(x)+x\varphi(x)$. For SiLU, the same product rule with the sigmoid derivative gives $\sigma(x)+x\sigma(x)(1-\sigma(x))$. At $x=0$ both derivatives are $1/2$ because $\Phi(0)=\sigma(0)=1/2$ and the remaining term contains $x$.
+**GELU and SiLU.** Let $\Phi(x)=\int_{-\infty}^x\varphi(t)\thinspace dt$ be the standard normal cumulative distribution function, where $\varphi(t)=e^{-t^2/2}/\sqrt{2\pi}$ is the density. A GELU output is $x\Phi(x)$ and a SiLU output is $x\sigma(x)$. Both multiply the input by a smooth weight between zero and one. For GELU, the product rule and $\Phi'(x)=\varphi(x)$ give $\Phi(x)+x\varphi(x)$. For SiLU, the same product rule with the sigmoid derivative gives $\sigma(x)+x\sigma(x)(1-\sigma(x))$. At $x=0$ both derivatives are $1/2$ because $\Phi(0)=\sigma(0)=1/2$ and the remaining term contains $x$.
 
 **Quick exercise.** A layer applies ReLU separately to the three entries of $z=(-2,0,3)$. The incoming gradient with respect to the output is $(7,5,-4)$. Using the zero derivative convention at the origin, find the gradient with respect to $z$.
 
@@ -277,20 +291,20 @@ When sigmoid is applied independently to each coordinate of a vector, its backwa
 
 A common approximation to GELU replaces the Gaussian CDF by a function involving $\tanh$. Define $a=\sqrt{2/\pi}$, $b=0.044715$, and $w(x)=a(x+bx^3)$. The approximation is $g(x)=x(1+\tanh w(x))/2$. Differentiating the first factor gives $(1+\tanh w)/2$. For the second factor, the derivative of $w$ is $a(1+3bx^2)$ and the derivative of $\tanh w$ with respect to $w$ is $1-\tanh^2 w$. Combining both paths,
 
-$$
+```math
 g'(x)=\frac{1+\tanh w(x)}2
        +\frac{x}{2}\bigl(1-\tanh^2 w(x)\bigr)a(1+3bx^2).
-$$
+```
 
 A test should compare this derivative against the approximate forward function. The exact Gaussian-CDF derivative belongs to the exact GELU forward function.
 
-SwiGLU uses two equal-shaped arrays of preactivations, a gate $G$ and a value array $A$. It computes $H=A\odot\mathrm{SiLU}(G)$, using element-by-element multiplication. Usually two linear projections of the same input produce $A$ and $G$. In one coordinate, changing $A$ with $G$ fixed changes $H$ at rate $\mathrm{SiLU}(G)$. Changing $G$ with $A$ fixed changes $H$ at rate $A\,\mathrm{SiLU}'(G)$. If $D=\nabla_H L$ is the incoming gradient of a scalar loss $L$, the two array gradients are
+SwiGLU uses two equal-shaped arrays of preactivations, a gate $G$ and a value array $A$. It computes $H=A\odot\mathrm{SiLU}(G)$, using element-by-element multiplication. Usually two linear projections of the same input produce $A$ and $G$. In one coordinate, changing $A$ with $G$ fixed changes $H$ at rate $\mathrm{SiLU}(G)$. Changing $G$ with $A$ fixed changes $H$ at rate $A\thinspace\mathrm{SiLU}'(G)$. If $D=\nabla_H L$ is the incoming gradient of a scalar loss $L$, the two array gradients are
 
-$$
+```math
 \nabla_A L=D\odot\mathrm{SiLU}(G),
 \qquad
 \nabla_G L=D\odot A\odot\mathrm{SiLU}'(G).
-$$
+```
 
 Suppose both projections take the same row-major input $X$, with $A=XW_A$ and $G=XW_G$. The backward pass through a right matrix multiplication sends an incoming gradient $D_A$ back as $D_AW_A^\top$, and likewise for $G$. The chain rule adds those contributions because both paths start at $X$. Even if the value branch is zero at one coordinate, its gradient can be nonzero. Its branch derivative depends on the gate value, while the gate derivative depends on the value branch.
 
@@ -300,50 +314,46 @@ Suppose both projections take the same row-major input $X$, with $A=XW_A$ and $G
 
 ### Softmax and its Jacobian
 
-For logits $z\in\mathbb{R}^K$, $p_i=e^{z_i}/\sum_je^{z_j}$. Differentiate the quotient. For $i=j$,
+A classifier often produces $K$ scores $z_1,\ldots,z_K$, one per class. These scores are called **logits**. Softmax converts them to probabilities by dividing each exponential by their total. Write $S=\sum_{k=1}^K e^{z_k}$ and $p_i=e^{z_i}/S$.
 
-$$
-\frac{\partial p_i}{\partial z_i}=\frac{e^{z_i}\sum_k e^{z_k}-e^{z_i}e^{z_i}}{(\sum_ke^{z_k})^2}=p_i-p_i^2=p_i(1-p_i);
-$$
+Increasing $z_i$ changes both the numerator of $p_i$ and its denominator. The quotient rule gives
 
-for $i\neq j$, only the denominator depends on $z_j$:
+```math
+\frac{\partial p_i}{\partial z_i}
+=\frac{e^{z_i}S-e^{z_i}e^{z_i}}{S^2}
+=p_i(1-p_i).
+```
 
-$$
-\frac{\partial p_i}{\partial z_j}=-\frac{e^{z_i}e^{z_j}}{(\sum_ke^{z_k})^2}=-p_ip_j.
-$$
+For $j\ne i$, the numerator stays fixed and the denominator changes at rate $e^{z_j}$. Thus $\partial p_i/\partial z_j=-e^{z_i}e^{z_j}/S^2=-p_ip_j$. This explains why one score can change probabilities for every class, including classes whose own scores did not change. Written as a matrix, the diagonal rule and the off-diagonal rule together give
 
-Together, $\partial p_i/\partial z_j=p_i(\delta_{ij}-p_j)$, or in matrix form
+```math
+J_{\mathrm{softmax}}=\mathrm{diag}(p)-pp^\top,
+```
 
-$$
-J_{\mathrm{softmax}}=\mathrm{diag}(p)-pp^\top.
-$$
+where $\mathrm{diag}(p)$ places the entries of $p$ on the main diagonal and zeros elsewhere. Multiplying this matrix by the column $\mathbf 1$ of ones gives $p-p(p^\top\mathbf1)=0$, since the probabilities sum to one. Adding the same amount to all logits leaves their probabilities unchanged. The zero product is the differential version of that fact.
 
-The Jacobian is symmetric, and $J\mathbf1=p-p(p^\top\mathbf1)=p-p=0$: adding a constant to all logits does not change the output. The VJP never needs the $K\times K$ matrix:
-
-$$
-\bar z=J^\top\bar p=p\odot\bar p-p\thinspace (p^\top\bar p)=p\odot\big(\bar p-(p^\top\bar p)\mathbf1\big),
-$$
-
-which costs $O(K)$. This formula is what the backward pass of attention uses for each row of scores (Chapter 39).
+Let $\bar p$ be the column of loss derivatives arriving at these probabilities. The matrix is symmetric, so the loss gradient for the logits is $J_{\mathrm{softmax}}\bar p$. Compute $a=p^\top\bar p$ first, the probability-weighted average of the incoming entries. The derivative for logit $i$ is then $p_i(\bar p_i-a)$. For $p=(1/2,1/4,1/4)^\top$ and $\bar p=(3,1,-1)^\top$, the average is $3/2$, and the derivatives are $(3/4,-1/8,-5/8)^\top$. They sum to zero. One dot product and one elementwise computation suffice, so both the work and array size are proportional to $K$.
 
 ### Softmax with cross-entropy
 
-For a target distribution $y$ (one-hot or soft, with $\sum_iy_i=1$) and $L=-\sum_iy_i\log p_i$, substitute $\log p_i=z_i-\log\sum_je^{z_j}$:
+For a labeled example, the **target distribution** $y$ specifies how much weight to give each class. A one-hot target puts weight one on the observed class and zero on every other class. A soft target spreads weight across classes, for example when several annotators disagree. Here $y_i\ge0$ and $\sum_i y_i=1$. The cross-entropy loss $L=-\sum_i y_i\log p_i$ averages the negative log-probabilities of the model's predictions under those target weights. For a one-hot target it is simply the negative log-probability assigned to the observed class. Use $\log p_i=z_i-\log\sum_j e^{z_j}$ to write the loss directly in terms of logits.
 
-$$
+```math
 L=-\sum_iy_iz_i+\Big(\sum_iy_i\Big)\log\sum_je^{z_j}=-\sum_iy_iz_i+\log\sum_je^{z_j}.
-$$
+```
 
 Differentiating with respect to $z_k$, the first term gives $-y_k$ and the second gives $e^{z_k}/\sum_je^{z_j}=p_k$. Therefore
 
-$$
+```math
 \nabla_zL=p-y.
-$$
+```
 
-The gradient is the predicted distribution minus the target, bounded in $[-1,1]$ per entry, and it does not saturate the way sigmoid followed by squared error does. With a batch of size $B$ and a mean-reduced loss, each row's gradient is divided by $B$. For a binary target $y\in\{0,1\}$ we can instead use one logit $z$ and the sigmoid $p=1/(1+e^{-z})$. The probability assigned to the observed label is $p$ when $y=1$ and $1-p$ when $y=0$. Its negative log is $L=-y\log p-(1-y)\log(1-p)$. Differentiation first gives $dL/dp=-y/p+(1-y)/(1-p)$. The sigmoid derivative $dp/dz=p(1-p)$ cancels the denominators:
-$$
+The gradient is the predicted distribution minus the target, bounded in $[-1,1]$ per entry, and it does not saturate the way sigmoid followed by squared error does. With a batch of size $B$ and a mean-reduced loss, each row's gradient is divided by $B$. For a binary target $y\in\lbrace0,1\rbrace$ we can instead use one logit $z$ and the sigmoid $p=1/(1+e^{-z})$. The probability assigned to the observed label is $p$ when $y=1$ and $1-p$ when $y=0$. Its negative log is $L=-y\log p-(1-y)\log(1-p)$. Differentiation first gives $dL/dp=-y/p+(1-y)/(1-p)$. The sigmoid derivative $dp/dz=p(1-p)$ cancels the denominators:
+
+```math
 \frac{dL}{dz}=-y(1-p)+(1-y)p=p-y.
-$$
+```
+
 This cancellation explains why a confident wrong prediction retains a substantial gradient: if $y=1$ and $p$ approaches zero, the derivative approaches $-1$. In code, use a loss defined on logits so that the probability can be extremely small without taking the logarithm of a rounded zero.
 
 **Practice.** Two examples go through the same binary classifier. They have logit zero and labels 1 and 0, respectively. What is the gradient of the mean logistic loss with respect to the two logits? What is the gradient with respect to a bias that adds the same number to both logits? Repeat if the batch contains one positive and three negatives, all with logit zero.
@@ -354,19 +364,24 @@ A useful check is to duplicate the full batch. A mean loss and its bias gradient
 
 ### Numerically stable softmax and log-sum-exp
 
-$e^{z}$ overflows float32 for $z>88.7$ and float16 for $z>11.1$. Since softmax is unchanged by subtracting a constant $c$ from every logit,
+One row of logits might be $(1000,1001)$. Their exponentials are too large to represent in float32 even though the normalized probabilities are ordinary numbers. Take out a common factor $e^m$, with $m$ the largest logit. This rewrites the probability calculation as
 
-$$
-\frac{e^{z_i-c}}{\sum_je^{z_j-c}}=\frac{e^{-c}e^{z_i}}{e^{-c}\sum_je^{z_j}}=\frac{e^{z_i}}{\sum_je^{z_j}},
-$$
+```math
+p_i=\frac{e^{z_i}}{\sum_j e^{z_j}}
+   =\frac{e^m e^{z_i-m}}{e^m\sum_j e^{z_j-m}}
+   =\frac{e^{z_i-m}}{\sum_j e^{z_j-m}}.
+```
 
-choose $c=m=\max_jz_j$. The largest exponential becomes $e^0=1$, nothing overflows, and the denominator is at least 1. The same idea gives the log-sum-exp trick:
+Cancel $e^m$ on paper, before evaluating any exponentials. With finite logits every shifted logit is nonpositive, and at least one is zero. Its exponential is one, so the denominator cannot vanish through underflow. In the example the shifted scores are $(-1,0)$. Their probabilities are approximately $(0.269,0.731)$.
 
-$$
-\log\sum_ie^{x_i}=m+\log\sum_ie^{x_i-m}.
-$$
+The **log-sum-exp** is the logarithm of the sum of exponentials. The same factorization gives
 
-Compute cross-entropy from logits as $\mathrm{logsumexp}(z)-z_{\text{target}}$, never as `log(softmax(z))`, which turns an underflowed probability into $\log0=-\infty$. `torch.nn.functional.cross_entropy` takes logits for this reason. Log-sum-exp appears in likelihoods, HMM forward recursions, CRFs, energy-based models, and the online softmax of FlashAttention.
+```math
+\log\sum_i e^{z_i} = \log\left(e^m\sum_i e^{z_i-m}\right)
+                 = m+\log\sum_i e^{z_i-m}.
+```
+
+With target class $k$, the negative log-probability is $\log\sum_i e^{z_i}-z_k$. In code, form $s_i=z_i-m$ and evaluate $\log\sum_i e^{s_i}-s_k$. The $m$ terms cancel algebraically, and evaluating the shifted version avoids rounding away the remaining loss when both $m$ and $z_k$ are large. It also avoids computing a tiny $p_k$ that might round to zero before the logarithm. This assumes a row with at least one finite score. If masking leaves every entry at $-\infty$, the probability distribution needs a convention from the application.
 
 ### Check the loss and its gradient on a batched example
 
@@ -395,21 +410,21 @@ assert torch.allclose(scores.grad, manual_gradient)
 
 Layer normalization of a vector $x\in\mathbb{R}^D$ computes
 
-$$
+```math
 \mu=\frac1D\sum_ix_i,\qquad \sigma^2=\frac1D\sum_i(x_i-\mu)^2,\qquad \hat x_i=\frac{x_i-\mu}{\sqrt{\sigma^2+\epsilon}},\qquad y_i=\gamma_i\hat x_i+\beta_i.
-$$
+```
 
 Let $g=\partial L/\partial y$ and $r=1/\sqrt{\sigma^2+\epsilon}$. The parameter gradients are $\partial L/\partial\gamma_i=g_i\hat x_i$ and $\partial L/\partial\beta_i=g_i$, summed over every token in the batch because $\gamma$ and $\beta$ are shared. For the input gradient, let $\bar{\hat x}=g\odot\gamma$. Differentiating $\hat x_i=(x_i-\mu)r$ requires $\partial\mu/\partial x_j=1/D$ and
 
-$$
+```math
 \frac{\partial r}{\partial x_j}=-\tfrac12(\sigma^2+\epsilon)^{-3/2}\frac{\partial\sigma^2}{\partial x_j}=-\tfrac12r^3\cdot\frac{2}{D}(x_j-\mu)=-\frac{r^3}{D}(x_j-\mu),
-$$
+```
 
 where $\partial\sigma^2/\partial x_j=\frac2D(x_j-\mu)$ because the term $-\frac2D\sum_i(x_i-\mu)\partial\mu/\partial x_j$ vanishes ($\sum_i(x_i-\mu)=0$). Then $\partial\hat x_i/\partial x_j=r(\delta_{ij}-\tfrac1D)-\tfrac1Dr\thinspace \hat x_i\hat x_j$, and contracting with $\bar{\hat x}$ gives
 
-$$
+```math
 \frac{\partial L}{\partial x_j}=\frac{r}{D}\Big(D\thinspace \bar{\hat x}_j-\sum_i\bar{\hat x}_i-\hat x_j\sum_i\bar{\hat x}_i\hat x_i\Big).
-$$
+```
 
 Write $u_i=x_i-\mu$ for the centered inputs and $v=\frac1D\sum_i u_i^2$ for their variance. Adding a common constant to $x$ adds that constant to $\mu$, so $u$, $v$, and the normalization Jacobian stay the same. In the backward formula this appears as a zero sum of the input derivatives: the first two terms cancel when summed over $j$, and the last sum is zero because $\sum_j\hat x_j=0$.
 
@@ -437,19 +452,19 @@ torch.testing.assert_close(beta.grad, g)
 
 Take one input row $x\in\mathbb R^d$, with $d$ features, and a learned scale vector $\gamma\in\mathbb R^d$. RMS normalization divides by the root mean square with a positive stabilizer $\epsilon$, then scales each coordinate. Let
 
-$$
+```math
 r=\sqrt{\frac1d\sum_{j=1}^d x_j^2+\epsilon},
 \qquad y_i=\gamma_i x_i/r.
-$$
+```
 
 Unlike the centered normalization just derived, there is no subtraction of a row mean. To differentiate, write $v_i=\partial L/\partial y_i$ and $u_i=v_i\gamma_i$. The derivative of $r$ with respect to $x_j$ is $x_j/(dr)$ by the square-root rule. Thus $\partial(x_i/r)/\partial x_j=\mathbf1[i=j]/r-x_i x_j/(dr^3)$. Multiply by $u_i$ and sum over affected outputs $i$ to obtain
 
-$$
+```math
 \frac{\partial L}{\partial x_j}
  =\frac{u_j}{r}-\frac{x_j}{dr^3}\sum_i u_i x_i,
 \qquad
 \frac{\partial L}{\partial\gamma_i}=v_i x_i/r.
-$$
+```
 
 The first term in the input gradient comes from the numerator of the corresponding output. The second comes from the common denominator, which couples every feature in the row. When all rows share the same $\gamma$, sum its gradient over rows.
 
@@ -525,15 +540,17 @@ verify_gates_and_norm()
 
 ### Residual connections
 
-For $y=x+F(x)$, the Jacobian is $I+J_F$, so $\bar x=\bar y+J_F^\top\bar y$. The identity path delivers the upstream gradient unchanged, whatever happens inside $F$. Across $L$ residual blocks,
+Let a residual block produce $y=x+F(x)$, where $F$ maps its input to a vector with the same shape. A change $v$ in $x$ reaches the output through two paths. The direct addition contributes $v$. The branch through $F$ contributes $J_F(x)v$. The total is $(I+J_F)v$, with $I$ the identity matrix. An incoming gradient $\bar y$ therefore sends $\bar y+J_F^\top\bar y$ back to $x$.
 
-$$
-\frac{\partial x_L}{\partial x_0}=\prod_{l=1}^{L}\big(I+J_{F_l}\big)=I+\sum_lJ_{F_l}+\sum_{l<m}J_{F_m}J_{F_l}+\cdots,
-$$
+For two blocks, write $J_1=J_{F_1}(x_0)$ and $J_2=J_{F_2}(x_1)$, where $x_1$ is the output of the first block. The forward derivative with respect to the input is
 
-an expansion that always contains the identity term. Without skips, the product $\prod_lJ_{F_l}$ can shrink or grow exponentially in $L$. "Residual connections help gradient flow" is only a slogan; the displayed expansion is the argument behind it.
+```math
+(I+J_2)(I+J_1)=I+J_1+J_2+J_2J_1.
+```
 
-**Pre-norm versus post-norm.** A post-norm block computes $x_{l+1}=\mathrm{LN}(x_l+F(x_l))$, with Jacobian $J_{\mathrm{LN}}(I+J_F)$, so even the identity path passes through every normalization's Jacobian. A pre-norm block computes $x_{l+1}=x_l+F(\mathrm{LN}(x_l))$, with Jacobian $I+J_FJ_{\mathrm{LN}}$, keeping an explicit identity. This is why pre-norm Transformers tolerate depth and higher learning rates more easily, and why post-norm models typically need learning-rate warmup. Post-norm is not wrong: with careful initialization and warmup it trains well and can give better final quality. Chapter 18 returns to this choice.
+The four terms correspond to taking the direct path at both blocks, taking just the first branch, taking just the second branch, and taking both. The order $J_2J_1$ follows the forward computation. In the backward calculation the order is reversed and the factors are transposed. More blocks add more terms. Every expansion includes the direct path, though its contribution may cancel against branch contributions. In a scalar block with $F(x)=-x$, for example, the total derivative is $1-1=0$.
+
+**Where normalization sits.** If normalization is applied to the sum, $y=\mathrm{LN}(x+F(x))$, every path passes through its derivative and the local Jacobian is $J_{\mathrm{LN}}(I+J_F)$. If normalization is applied only inside the branch, $y=x+F(\mathrm{LN}(x))$, the branch derivative is $J_FJ_{\mathrm{LN}}$ and the total is $I+J_FJ_{\mathrm{LN}}$. These are post-norm and pre-norm blocks, respectively. If the branch is locally flat, a pre-norm block sends the incoming gradient straight back. A post-norm block still transforms it through the normalization. This explains the different paths through deep stacks. The size of an actual training update also depends on the branch derivatives, initialization, and optimizer.
 
 ### Fit one feature without automatic differentiation
 
@@ -561,23 +578,19 @@ assert torch.allclose(torch.stack((fit_w, fit_b)), reference_fit, atol=1e-9, rto
 
 ## Vanishing and exploding gradients
 
-For a deep feed-forward network $h_l=\phi(W_lh_{l-1})$, the gradient with respect to an early activation is
+A deep layer calculation repeats a linear transformation and an activation. Write $z_l=W_l h_{l-1}$ for the preactivation of layer $l$ and $h_l=\phi(z_l)$ for its output. Here $\phi$ acts independently on each coordinate. Let $D_l$ be the diagonal matrix of those coordinate derivatives. If $g_l$ is the loss gradient at $h_l$, first multiply each coordinate by its activation derivative, giving $D_lg_l$. The linear layer then sends $W_l^\top D_lg_l$ to the previous output. This gives one complete backward step.
 
-$$
-\frac{\partial L}{\partial h_1}=W_2^\top D_2W_3^\top D_3\cdots W_L^\top D_L\thinspace \frac{\partial L}{\partial h_L},
-$$
+Let $\lVert A\rVert_2$ denote the largest Euclidean length to which a matrix $A$ can map any unit vector. Since $\lVert Av\rVert_2\le\lVert A\rVert_2\lVert v\rVert_2$, repeatedly applying this inequality bounds the accumulated gradient. For example, through three layers with local backward matrices $A_l=W_l^\top D_l$, the gradient at the start has length at most $\lVert A_1\rVert_2\lVert A_2\rVert_2\lVert A_3\rVert_2\lVert g_3\rVert_2$. If every factor is at most $1/2$, then after 20 layers the bound is $2^{-20}$ times the final gradient norm. This is a sufficient condition for the gradient to vanish with depth. A factor larger than one supplies room for amplification. To conclude that a particular gradient grows, we need to know how the factors act on the directions actually propagated.
 
-where $D_l=\mathrm{diag}(\phi'(z_l))$ holds the activation derivatives. The norm of a product of $L$ matrices behaves roughly like the product of typical gains. If each factor shrinks vectors by about $\gamma<1$, the gradient decays like $\gamma^L$; if each amplifies by $\gamma>1$, it grows like $\gamma^L$. Sigmoids give $\Vert D_l\Vert\le\tfrac14$, which strongly favours vanishing. Weight matrices with spectral norms above 1 favour explosion. Recurrent networks are the extreme case because the same $W$ is applied at every time step (Chapter 15).
-
-The remedies attack each factor. Initialization schemes (Xavier, He; Chapter 13) choose weight scales so that the variance of activations and gradients is preserved layer to layer. ReLU-family activations avoid the $\tfrac14$ ceiling. Normalization layers keep pre-activations in a well-scaled range. Residual connections add the identity path. Gated recurrent units add an additive memory path. Gradient clipping limits the damage when explosion happens anyway.
+For sigmoid, every diagonal entry of $D_l$ is at most $1/4$. For ReLU, active coordinates have derivative one and inactive coordinates have derivative zero. Weight scales, activation regimes, normalization and residual paths all affect the product. Initialization aims to keep signals at comparable scale as they pass through layers. Clipping serves a different purpose. It caps the update's gradient when a large norm has already occurred.
 
 ### Gradient clipping
 
 Global-norm clipping computes the norm of the entire gradient vector, $\Vert g\Vert=(\sum_{\text{all params}}g_i^2)^{1/2}$, and rescales:
 
-$$
+```math
 g\leftarrow g\cdot\min\Big(1,\ \frac{c}{\Vert g\Vert}\Big).
-$$
+```
 
 If $\Vert g\Vert\le c$ nothing changes; otherwise the gradient is scaled so its norm is exactly $c$. The direction is preserved, so the update is still a descent direction for small enough steps. Elementwise clipping, $g_i\leftarrow\max(-c,\min(c,g_i))$, changes the direction. It is a different algorithm with different behaviour, not a variant of the same safeguard. In distributed training, the global norm must be computed over all shards (an all-reduce of the squared norms) before clipping, or each worker clips with a different scale. A clip threshold of 1.0 is common for Transformer pretraining. Frequent clipping is a symptom of instability (Chapter 43) worth logging, not a fix.
 
@@ -585,19 +598,21 @@ If $\Vert g\Vert\le c$ nothing changes; otherwise the gradient is scaled so its 
 
 For a function with continuous second derivatives near $x$, the second-order Taylor expansion of $f:\mathbb{R}^n\to\mathbb{R}$ around $x$ is
 
-$$
+```math
 f(x+\delta)=f(x)+\nabla f(x)^\top\delta+\tfrac12\delta^\top H(x)\delta+o(\Vert\delta\Vert^2),\qquad H_{ij}=\frac{\partial^2f}{\partial x_i\partial x_j}.
-$$
+```
 
 To see where the quadratic term comes from, set $g(t)=f(x+t\delta)$ for $0\le t\le1$. Then $g'(0)=\nabla f(x)^\top\delta$ by the chain rule, and $g''(t)=\delta^\top H(x+t\delta)\delta$. Integrating $g''$ twice gives
-$$
-g(1)=g(0)+g'(0)+\int_0^1(1-t)g''(t)\,dt.
-$$
-Replace $H(x+t\delta)$ by $H(x)$ inside the integral. The factor $\int_0^1(1-t)\,dt=1/2$ gives the quadratic term. Continuity of the Hessian means the difference between the two matrices tends to zero uniformly on this short line segment as $\delta\to0$. Multiplying that difference on each side by $\delta$ leaves an error whose ratio to $\|\delta\|^2$ tends to zero. This is the meaning of the remainder $o(\|\delta\|^2)$. The Hessian is symmetric when the second partial derivatives are continuous. At a stationary point, $\nabla f=0$, the Hessian classifies the point. If $H\succ0$ (all eigenvalues positive), it is a strict local minimum. If $H\prec0$, a strict local maximum. If $H$ has eigenvalues of both signs, it is a saddle point. If the Hessian is positive or negative semidefinite and has a zero eigenvalue, higher-order terms along the zero-curvature directions can decide the outcome. A singular Hessian with eigenvalues of both signs still certifies a saddle.
+
+```math
+g(1)=g(0)+g'(0)+\int_0^1(1-t)g''(t)\thinspace dt.
+```
+
+Replace $H(x+t\delta)$ by $H(x)$ inside the integral. The factor $\int_0^1(1-t)\thinspace dt=1/2$ gives the quadratic term. Continuity of the Hessian means the difference between the two matrices tends to zero uniformly on this short line segment as $\delta\to0$. Multiplying that difference on each side by $\delta$ leaves an error whose ratio to $\Vert\delta\Vert^2$ tends to zero. This is the meaning of the remainder $o(\Vert\delta\Vert^2)$. The Hessian is symmetric when the second partial derivatives are continuous. At a stationary point, $\nabla f=0$, the Hessian classifies the point. If $H\succ0$ (all eigenvalues positive), it is a strict local minimum. If $H\prec0$, a strict local maximum. If $H$ has eigenvalues of both signs, it is a saddle point. If the Hessian is positive or negative semidefinite and has a zero eigenvalue, higher-order terms along the zero-curvature directions can decide the outcome. A singular Hessian with eigenvalues of both signs still certifies a saddle.
 
 **A saddle.** $f(x,y)=x^2-y^2$ has $\nabla f=(2x,-2y)^\top$, zero at the origin, and Hessian $\mathrm{diag}(2,-2)$. Along the $x$-axis the origin is a minimum ($f(x,0)=x^2\ge0$); along the $y$-axis it is a maximum ($f(0,y)=-y^2\le0$). A zero gradient does not imply a minimum. The example shows why testing the gradient alone cannot certify a minimum. A negative Hessian eigenvalue identifies a direction of decrease to second order.
 
-To obtain a step-size bound, consider a quadratic loss near a strict minimum $x_\ast$. Write $e=x-x_\ast$ for the current error and assume the quadratic has positive definite Hessian $H$, so its gradient is $He$. A gradient step of size $\eta$ changes the error to $e-\eta He$. If $u$ is a unit eigenvector with $Hu=\lambda u$, the coefficient of $e$ along $u$ is multiplied by $1-\eta\lambda$. For that coefficient to contract in magnitude, $-1<1-\eta\lambda<1$, or $0<\eta<2/\lambda$. The step must work for every direction, so the upper bound uses the largest eigenvalue. For a smooth nonquadratic loss near a stationary point, the same calculation describes the linearized update. It gives a local test when all the eigenvalues are positive. Negative curvature makes $1-\eta\lambda>1$ for any positive step, and zero curvature requires an analysis beyond the linear term.
+To obtain a step-size bound, consider a quadratic loss near a strict minimum $x_\ast$. Write $e=x-x_\ast$ for the current error and assume the quadratic has positive definite Hessian $H$, so its gradient is $He$. A gradient step of size $\eta$ changes the error to $e-\eta He$. If $u$ is a unit eigenvector with $Hu=\lambda u$, the coefficient of $e$ along $u$ is multiplied by $1-\eta\lambda$. For that coefficient to contract in magnitude, $-1<1-\eta\lambda<1$, or $0< \eta<2/\lambda$. The step must work for every direction, so the upper bound uses the largest eigenvalue. For a smooth nonquadratic loss near a stationary point, the same calculation describes the linearized update. It gives a local test when all the eigenvalues are positive. Negative curvature makes $1-\eta\lambda>1$ for any positive step, and zero curvature requires an analysis beyond the linear term.
 
 ### Practice when the Hessian is zero
 
@@ -607,17 +622,17 @@ The functions $x^4$, $-x^4$ and $x^3$ all have first and second derivatives zero
 
 When implementing a custom backward pass, compare it with finite differences. The central difference
 
-$$
+```math
 \frac{\partial L}{\partial\theta_i}\approx\frac{L(\theta+\epsilon e_i)-L(\theta-\epsilon e_i)}{2\epsilon}
-$$
+```
 
 has truncation error $O(\epsilon^2)$. To see this, expand both evaluations: $L(\theta\pm\epsilon e_i)=L\pm\epsilon\partial_iL+\tfrac12\epsilon^2\partial_i^2L\pm\tfrac16\epsilon^3\partial_i^3L+O(\epsilon^4)$; in the difference the even-order terms cancel, leaving $2\epsilon\partial_iL+\tfrac13\epsilon^3\partial_i^3L$, and dividing by $2\epsilon$ leaves an error of order $\epsilon^2$. The one-sided difference $(L(\theta+\epsilon e_i)-L(\theta))/\epsilon$ has error $O(\epsilon)$.
 
 Do not make $\epsilon$ arbitrarily small. Each evaluation of $L$ carries a rounding error of about $u|L|$, where $u$ is the unit roundoff, so the difference quotient has a rounding error of order $u|L|/\epsilon$. Total error is roughly $c_1\epsilon^2+c_2u/\epsilon$, minimized near $\epsilon\sim u^{1/3}$: about $5\times10^{-6}$ in float64 ($u\approx1.1\times10^{-16}$), and about $5\times10^{-3}$ in float32, where gradient checks are unreliable. Always gradient-check in float64. Compare with a relative error,
 
-$$
+```math
 \frac{|g_{\text{analytic}}-g_{\text{numeric}}|}{\max(|g_{\text{analytic}}|,|g_{\text{numeric}}|,\tau)},
-$$
+```
 
 with a small floor $\tau$ to avoid dividing by zero. Values around $10^{-7}$ or smaller indicate agreement in float64. Check away from kinks: at a ReLU's zero, or for a max that changes its argmax within $\pm\epsilon$, finite differences straddle the nondifferentiable point and disagree for legitimate reasons. Random inputs avoid such points with high probability. `torch.autograd.gradcheck` automates this.
 
@@ -683,11 +698,15 @@ for k in range(K):
 optimizer.step()
 ```
 
-The accumulated gradient is $\frac1K\sum_kg_k$, which equals the full-batch mean gradient when microbatches have equal size and the per-microbatch loss is a mean. With unequal sizes (for example, a variable number of non-padding tokens per microbatch in language modelling), divide the summed loss by the total token count across all microbatches, or the effective weighting of examples changes. Forgetting the division multiplies the gradient by $K$. That scales an unmodified SGD step by $K$; it is not a general learning-rate equivalence for Adam/AdamW, clipping or mixed-precision state. Memory does not grow with $K$: there is one gradient buffer per parameter, to which each microbatch adds, and each microbatch's activations are freed after its backward. Batch normalization statistics, however, are computed per microbatch, so accumulation is not exactly equivalent for models that use it.
+If each forward pass produces the same per-example loss it would have produced in the full batch, the mean gradient is $\frac1K\sum_k g_k$, where $g_k$ is the gradient of microbatch $k$'s mean loss. With unequal numbers of contributing examples or tokens, a microbatch containing $n_k$ terms contributes weight $n_k/\sum_j n_j$. One implementation backpropagates each microbatch's summed loss divided by the total contributing count. Step the optimizer once after all gradients are in the buffers. With equal sizes, omitting division by $K$ multiplies the gradient by $K$. A plain gradient-only SGD update scales by the same factor. Clipping, adaptive optimizer state and scaling checks can respond differently. Each backward can release its microbatch's activations, so the activation memory need not grow with $K$.
 
-### Stopping gradients: `detach`, `no_grad`, `inference_mode`
+**Check whether the model mixes examples.** Batch normalization subtracts the mean of the examples in the current forward pass and divides by their standard deviation, with a small constant added to the variance. In a one-feature batch $(0,2)$ the mean is 1, so the centered values are $(-1,1)$. Two singleton microbatches have means equal to their own inputs, so both centered values are zero. Adding their gradients cannot recover the forward computation with the full-batch mean. The same issue arises for a contrastive loss whose candidates come from the current batch. If a stochastic layer samples a different mask for each forward, exact comparison also needs the same per-example draws in both routes.
 
-`y = x.detach()` returns a tensor sharing storage with `x` but cut from the graph; gradients will not flow through `y` into `x`. It is the stop-gradient operator used for target networks in Q-learning, the targets of BYOL and DINO, straight-through estimators, and EMA teachers. Detaching by accident silently stops a branch from learning, so test that every parameter you expect to train receives a nonzero gradient. Inside `with torch.no_grad():` no graph is recorded, which is right for evaluation and for manual parameter updates. `torch.inference_mode()` additionally skips autograd's version-counter bookkeeping and is faster still; tensors created under it cannot later be used in autograd.
+### Stopping gradients with `detach`, `no_grad`, and `inference_mode`
+
+Use `y = x.detach()` when one consumer should treat `x` as a fixed value. The detached tensor shares the underlying storage, so changing one tensor in place can also change the other. The new path carries no gradient back to `x`. For the scalar expressions $a=x^2$ and $L=a+x\thinspace\mathrm{detach}(x)$, the ordinary square contributes $2x$ to the derivative. The second term contributes only $x$, because its detached factor is held fixed during differentiation. At $x=2$, the recorded derivative is $6$. If the detach is accidental, check which gradients are absent. An ordinary derivative can also be zero at a valid point.
+
+A `torch.no_grad()` context applies to the operations run within it. Those operations normally create no reverse-mode graph, and you can use their resulting values later in a recorded calculation. It is useful for updating parameters outside the gradient graph or evaluating a model without saving backward state. `torch.inference_mode()` skips additional tracking for workloads that will not need autograd. Its tensors have stricter restrictions on reuse in recorded operations. Separately, `model.eval()` changes the behavior of modules such as dropout and batch normalization. A typical prediction call uses evaluation mode for module behavior and no-grad or inference mode for gradient tracking. [PyTorch autograd mechanics](https://docs.pytorch.org/docs/stable/notes/autograd)
 
 ### In-place operations
 
@@ -699,9 +718,13 @@ Autograd stores, for each operation, only what that operation's backward formula
 
 ### Activation checkpointing
 
-Checkpointing stores only selected activations (checkpoints) during the forward pass and recomputes the others from the nearest checkpoint during the backward pass. For a chain of $n$ equal layers, storing every $k$-th activation needs about $n/k$ stored activations plus the $k$ recomputed within the segment being processed, a total of about $n/k+k$, minimized at $k=\sqrt n$ with memory $O(\sqrt n)$ and one extra forward pass of compute (Chen et al., 2016). In Transformers one typically checkpoints at block boundaries, trading roughly 30% more compute (one extra forward of each block, against a forward-plus-backward cost of about three forwards) for most of the activation memory. Selective checkpointing recomputes only cheap but memory-heavy operations such as attention softmax and elementwise activations.
+A saved activation is useful because a backward formula needs a forward value. An **activation checkpoint** keeps selected values and recreates the others later. Suppose four consecutive layers produce $x_1,\ldots,x_4$ from input $x_0$. During the original forward pass, keep $x_0$ and $x_2$ as checkpoints. After the loss produces a gradient at $x_4$, start from the saved $x_2$ and rerun layers 3 and 4, keeping the values their backward rules need. Then work backward through those layers and free their temporary values. Apply the same procedure to layers 1 and 2, starting from $x_0$. During recomputation only the values for one segment need to be held at once.
 
-Checkpointing and gradient accumulation solve different problems. Accumulation addresses "my desired batch does not fit", by processing it sequentially. Checkpointing addresses "the activations of even one microbatch do not fit", by recomputing them. They are often combined. Recomputation must reproduce the original forward exactly, including dropout masks, which is why checkpoint implementations save and restore the random-number generator state.
+For $n$ equal-cost layers with equal activation sizes, let $k$ be the number of layers in one segment. There are roughly $n/k$ boundaries to save, plus roughly $k$ temporary saved values for the active segment. The total is approximately $n/k+k$. This sum is at least $2\sqrt n$ because $(k-\sqrt n)^2/k\ge0$, with equality at $k=\sqrt n$. Choose a nearby integer for a real network. For 100 layers, segments of length 10 give roughly 10 checkpoints and 10 temporary activation units. Saving the full chain instead uses roughly 100 units. Real layers also need parameters, gradients, work buffers, and activations of unequal sizes. Count those separately when estimating whether a run fits.
+
+Recomputing each layer once adds one extra forward pass. If the original step cost one forward plus a backward costing two forwards, the cost grows from three to four forward-equivalents. That is one third more work in this simplified model. For dropout and other random operations, the recomputation must replay the choices from the original forward to compute the same gradient. Replaying a different mask can give you the backward pass of a different computation.
+
+Gradient accumulation changes how many examples are processed before their gradients are combined. For example, four microbatches of eight examples can emulate a batch of 32 for a loss that separates across examples. Because each microbatch finishes its backward pass before the next, its saved activations can be freed. If even one eight-example forward pass saves too much, checkpointing lets you recompute some of its values. Both methods can be used in the same step. [Chen et al., *Training Deep Nets with Sublinear Memory Cost*](https://arxiv.org/abs/1604.06174)
 
 ### `retain_graph` and `create_graph`
 
@@ -747,7 +770,9 @@ A NaN is a symptom whose cause usually occurred earlier. The common sequences ar
 
 ## A scalar autograd engine from scratch
 
-The following engine implements reverse mode on scalars. Every value records its parents and a closure computing its local backward rule. `backward()` sorts the graph topologically and applies the closures in reverse order.
+The following engine implements reverse mode on scalars. Every result records its input nodes and a local rule for passing derivatives back to them. To compute the derivative of an output, first list its inputs before the nodes that consume them. This is a *topological order*. The backward pass processes the list from output to inputs, adding derivatives that arrive along different paths.
+
+Here each call computes a fresh derivative on the graph reachable from its output. It clears gradients on that graph before seeding the output derivative. This makes a second backward call through the same intermediate produce the same result. PyTorch accumulates gradients in its leaf buffers across separate calls. To implement that behavior in this small engine, first compute a fresh derivative sweep and then add its leaf results to separate persistent buffers.
 
 ```python
 import math
@@ -815,6 +840,8 @@ class Value:
                     build(child)
                 topo.append(v)          # appended after all of its inputs
         build(self)
+        for node in topo:
+            node.grad = 0.0
         self.grad = 1.0                 # dL/dL = 1 seeds reverse mode
         for node in reversed(topo):
             node._backward()
@@ -825,6 +852,15 @@ y = z.tanh()
 y.backward()
 print(x.grad, w.grad, b.grad)
 # dy/dz = 1 - tanh(-5)^2 ~ 1.8158e-4; dy/dx = w * dy/dz, dy/dw = x * dy/dz, dy/db = dy/dz
+
+# A shared intermediate must receive both contributions on every fresh call.
+shared_x = Value(2.0)
+square = shared_x * shared_x
+fourth_power = square * square
+fourth_power.backward()
+assert square.grad == 8.0 and shared_x.grad == 32.0
+fourth_power.backward()
+assert square.grad == 8.0 and shared_x.grad == 32.0
 ```
 
 Three design points matter. The seed is 1 because $\partial L/\partial L=1$. The traversal must be reverse topological: a node that feeds two later branches must receive both contributions before it propagates further back, which is guaranteed because `build` appends a node only after all of its inputs, so in the reversed order every consumer precedes its inputs. And every local rule uses `+=`, implementing "paths add". A tensor library replaces each scalar rule with the matrix rules derived above; PyTorch's engine additionally schedules independent branches on different devices and frees saved tensors as soon as their backward has run.
@@ -832,16 +868,26 @@ Three design points matter. The seed is 1 because $\partial L/\partial L=1$. The
 ## From one graph to many devices
 
 Suppose several workers each hold a copy of the same model. Each worker evaluates it on its own shard of the current batch. Let $n_r$ be the number of contributing examples on worker $r$, and let $G_r$ be the sum of their individual loss gradients. The loss over the whole batch is the sum of the individual losses divided by $n=\sum_r n_r$. Since differentiation is linear, its gradient is
-$$
+
+```math
 g=\frac{\sum_r G_r}{\sum_r n_r}.
-$$
+```
+
 If the local gradients are means $g_r=G_r/n_r$, this is a weighted average $\sum_r(n_r/n)g_r$. Averaging the local means with equal weights is correct only when the shard sizes are equal. With sequence padding, replace the example counts by the numbers of real tokens if the intended loss averages over tokens.
 
 **Example.** One worker processes one example with gradient 6. Another processes three with gradients 0, 0, and 2. The local means are 6 and $2/3$, whose unweighted mean is $10/3$. The full batch mean is $(6+0+0+2)/4=2$. An all-reduce is a communication operation that combines worker values and returns the result to all workers. Here we can use it to sum gradients and counts separately, then divide. Gradient accumulation follows the same calculation when shards are processed in sequence on one worker. This equivalence presumes that the loss and its evaluation decompose across shards. A layer that computes statistics from its own shard can make the local forward calculation differ from a full-batch calculation.
 
 ### Gradient scaling and optimizer scaling are different operations
 
-For plain SGD without other terms, replacing $g_t$ by a fixed $c g_t$ multiplies its data-gradient step by $c$. Adam and AdamW normalize first and second moments. When the *entire history* is scaled consistently by a positive constant, $m_t$ becomes $c m_t$ and $v_t$ becomes $c^2v_t$. Ignoring epsilon, their normalized ratio is unchanged. With epsilon outside the square root, scaling is equivalent to changing epsilon to $\epsilon/c$, not to multiplying the learning rate by $c$. Changing scale midway without rescaling stored moments does not satisfy this argument.
+For plain SGD without other terms, replacing $g_t$ by a fixed $c g_t$ multiplies its data-gradient step by $c$. Adam and AdamW behave differently because they normalize the gradient. They keep two running averages for each parameter. The first moment is $m_t=\beta_1m_{t-1}+(1-\beta_1)g_t$, an average of recent gradients. The second moment is $v_t=\beta_2v_{t-1}+(1-\beta_2)g_t^2$, an average of recent squared gradients. The step is proportional to $m_t/(\sqrt{v_t}+\epsilon)$, where the small constant $\epsilon$ is added *outside* the square root to avoid division by zero. The bias corrections of the first steps divide $m_t$ and $v_t$ by fixed constants and do not affect the argument.
+
+Now suppose every gradient in the *entire history* is multiplied by the same positive constant $c$. Then $m_t$ becomes $cm_t$ and $v_t$ becomes $c^2v_t$, so the step becomes
+
+```math
+\frac{cm_t}{\sqrt{c^2v_t}+\epsilon}=\frac{cm_t}{c\sqrt{v_t}+\epsilon}=\frac{m_t}{\sqrt{v_t}+\epsilon/c}.
+```
+
+The scale cancels except through $\epsilon$. Scaling the gradients by $c$ is equivalent to changing $\epsilon$ to $\epsilon/c$, not to multiplying the learning rate by $c$. For example, with $m_t=0.2$, $v_t=0.09$ and $\epsilon=10^{-8}$, the ratio is $0.2/0.3\approx0.6667$ for $c=1$ and for $c=3$ alike, because $\epsilon$ is negligible. Changing scale midway without rescaling stored moments does not satisfy this argument.
 
 Clipping changes the history differently on different steps. A fixed threshold applied after scaling is crossed at original norm $\tau/c$, so small and large batches need not receive the same relative factors. Coupled L2 regularization adds an unscaled parameter term to the gradient, while decoupled AdamW decay is a separate shrinkage. Mixed-precision loss scaling is intended to be undone before clipping and stepping; leaving it in place changes those operations. Chapter 5 derives the optimizer recurrences and Chapter 47 traces the full update state.
 
@@ -891,9 +937,9 @@ The sections above derive the backward rules and the semantics of PyTorch's auto
 
 A function $f:\mathbb R^n\to\mathbb R^m$ is (Fréchet) differentiable at $x$ if there is a linear map $J$ with
 
-$$
+```math
 \lim_{h\to0}\frac{\Vert f(x+h)-f(x)-Jh\Vert}{\Vert h\Vert}=0,
-$$
+```
 
 the limit taken over all $h\to0$, not only along lines. It is Gateaux differentiable if every directional derivative $\lim_{t\to0}(f(x+tu)-f(x))/t$ exists and is linear in $u$. The two notions differ. For $f(x,y)=x^3y/(x^6+y^2)$ with $f(0,0)=0$, every directional derivative at the origin is zero (along $y=ax$ the ratio behaves like $t^2$), so the Gateaux derivative is the zero map; but along the curve $y=x^3$ the function equals $\tfrac12$, so $f$ is not even continuous at the origin. The chain rule, and hence backpropagation, is a theorem about Fréchet derivatives: if $g$ is differentiable at $x$ and $f$ at $g(x)$, then $f\circ g$ is differentiable at $x$ with Jacobian $J_f(g(x))J_g(x)$. With only directional derivatives the composition rule can fail. A sufficient condition that is easy to check is that all partial derivatives exist and are continuous near $x$; every smooth layer satisfies it, and the interesting failures are the points where a layer is not differentiable at all, treated below.
 
@@ -901,7 +947,7 @@ the limit taken over all $h\to0$, not only along lines. It is Gateaux differenti
 
 **Theorem (cheap gradient principle; Baur and Strassen 1983, Griewank and Walther 2008).** Let $f:\mathbb R^n\to\mathbb R$ be evaluated by a straight-line program of elementary operations, each with at most two arguments and each with known local partial derivatives. Then reverse mode computes all $n$ partial derivatives with a number of operations at most a constant $\omega$ times that of evaluating $f$, where $\omega$ does not depend on $n$; it needs memory proportional to the number of operations recorded.
 
-*Proof sketch.* Index the program's values $v_1,\ldots,v_N$, with $v_{n+k}=\phi_k(v_{i_k},v_{j_k})$. The adjoint $\bar v_i=\partial f/\partial v_i$ satisfies $\bar v_i=\sum_{k:\thinspace i\in\{i_k,j_k\}}\bar v_{n+k}\thinspace\partial\phi_k/\partial v_i$, the paths-add rule. Process $k=N-n,\ldots,1$ in reverse order. At step $k$ the adjoint $\bar v_{n+k}$ is final, because every use of $v_{n+k}$ comes later in the program and has already been processed, so step $k$ adds at most two products into $\bar v_{i_k}$ and $\bar v_{j_k}$. If evaluating the local partials of $\phi_k$ costs at most $c$ times evaluating $\phi_k$ itself, which holds with a small $c$ for $+$, $\times$, $\sin$, $\exp$, $\tanh$ and the other elementary functions (often the partial reuses the forward value, as for $\exp$ and $\tanh$), then the reverse sweep costs at most $(c+4)$ times the forward cost per operation, and the bound follows by summing. Every intermediate value read in a local partial must be available during the reverse sweep, which is the memory requirement. $\square$
+*Proof sketch.* Index the program's values $v_1,\ldots,v_N$, with $v_{n+k}=\phi_k(v_{i_k},v_{j_k})$. The adjoint $\bar v_i=\partial f/\partial v_i$ satisfies $\bar v_i=\sum_{k:\thinspace i\in\lbrace i_k,j_k\rbrace}\bar v_{n+k}\thinspace\partial\phi_k/\partial v_i$, the paths-add rule. Process $k=N-n,\ldots,1$ in reverse order. At step $k$ the adjoint $\bar v_{n+k}$ is final, because every use of $v_{n+k}$ comes later in the program and has already been processed, so step $k$ adds at most two products into $\bar v_{i_k}$ and $\bar v_{j_k}$. If evaluating the local partials of $\phi_k$ costs at most $c$ times evaluating $\phi_k$ itself, which holds with a small $c$ for $+$, $\times$, $\sin$, $\exp$, $\tanh$ and the other elementary functions (often the partial reuses the forward value, as for $\exp$ and $\tanh$), then the reverse sweep costs at most $(c+4)$ times the forward cost per operation, and the bound follows by summing. Every intermediate value read in a local partial must be available during the reverse sweep, which is the memory requirement. $\square$
 
 The constant depends on the cost model; Baur and Strassen proved a factor of 3 for the non-scalar multiplications of arithmetic circuits, and Griewank and Walther's temporal-complexity model, which counts memory traffic, gives a factor between 3 and 4. The statement is about operation counts, not wall-clock time: on accelerators the backward pass of a matrix multiplication performs two matrix multiplications of the same size (Chapter 1's $\bar W=\bar y x^\top$ and $\bar x=W^\top\bar y$), which is where the familiar "backward is about twice the forward" comes from. Forward mode, by contrast, computes one directional derivative per sweep, so a full gradient costs $n$ sweeps, and a full Jacobian of $f:\mathbb R^n\to\mathbb R^m$ costs $\min(n,m)$ sweeps in the cheaper mode. Two consequences are worth stating in an interview. A Hessian–vector product is a directional derivative of the gradient and costs a constant times a gradient, but the full Hessian costs $n$ such products, and there is no analogous cheap-Hessian principle for a general program. And the memory cost is the real limitation of reverse mode; checkpointing trades it back for recomputation.
 
@@ -948,13 +994,37 @@ On a random program of 2,000 operations on 50 inputs the reverse sweep performs 
 
 The $\sqrt n$ scheme of the activation-checkpointing section stores every $k$-th state. It is not optimal, and the optimal schedule has a closed form. Model a chain $x_0\to x_1\to\cdots\to x_L$ in which the adjoint of step $i$ needs the state $x_{i-1}$, there are $s$ memory slots for states (one of them holding $x_0$ initially), and the cost is the number of forward steps executed before their adjoints.
 
+Two operations are allowed. To **advance** is to evaluate one forward step from one state to the next without yet computing its adjoint. Advances are what the cost counts, including those of the first forward sweep. Besides the $s$ slots, the computation always holds one working state, the one currently being advanced. To **reverse** step $i$ is to run its forward computation and its adjoint together, which needs $x_{i-1}$ in a slot. The forward evaluation inside a reverse is not counted, because every schedule must perform it exactly once. Reversal must go from the last step to the first, because each step's adjoint needs the adjoint flowing back from the step after it.
+
+**A four-step example.** Take $L=4$. If memory is unlimited, the first forward sweep advances through $x_1,x_2,x_3$ and stores every state. That is 3 advances. Steps 4, 3, 2 and 1 are then reversed using the stored $x_3,x_2,x_1,x_0$. The cost is 3, the minimum for any schedule.
+
+With a single slot, holding $x_0$, every reversal has to start again from $x_0$. Reversing step 4 needs the third state, which takes 3 advances. Step 3 needs the second, which takes 2 more, and step 2 needs the first, which takes 1. Step 1 uses the stored initial state directly. The cost is $3+2+1=6$, and in general $L(L-1)/2$ with one slot.
+
+With two slots, the best schedule costs 4. The table lists its operations in order.
+
+| Operation | States in the slots | Advances so far |
+| --- | --- | ---: |
+| Advance to $x_2$ and store it in the second slot | $x_0,x_2$ | 2 |
+| Advance to $x_3$, held only while step 4 is reversed | $x_0,x_2$ | 3 |
+| Reverse steps 4 and 3 using $x_3$ and the stored $x_2$; free the second slot | $x_0$ | 3 |
+| Advance to $x_1$ and store it | $x_0,x_1$ | 4 |
+| Reverse steps 2 and 1 using the stored $x_1,x_0$ | $x_0$ | 4 |
+
+The schedule has a recursive shape. It first chooses a split point $m$ (here 2), advances to state $m$ and stores it. It then reverses the *tail*, the steps after the split, with one slot fewer, because the stored state occupies a slot. Finally it reverses the *head*, the steps up to the split, with all slots free again. So the minimal cost $T(L,s)$ satisfies
+
+```math
+T(L,s)=\min_{1\le m< L}\left[m+T(L-m,s-1)+T(m,s)\right],\qquad T(1,s)=0,\quad T(L,1)=\tfrac{L(L-1)}{2}.
+```
+
+For $L=4$ and $s=2$, the three split points give $1+T(3,1)+T(1,2)=1+3+0=4$, $2+T(2,1)+T(2,2)=2+1+1=4$ and $3+T(1,1)+T(3,2)=3+0+2=5$. The minimum is 4, as in the table. With three or more slots, the cost is 3, the same as unlimited memory. The theorem below solves this recursion in closed form.
+
 **Theorem (Griewank 1992; verified by the laboratory below).** With $s$ slots and the constraint that no step is advanced more than $r$ times, the longest chain that can be reversed has length $\binom{s+r}{s}$. The minimal number of forward steps to reverse a chain of length $L$ with $s$ slots is
 
-$$
-T(L,s)=rL-\binom{s+r}{s+1},\qquad\text{where }\binom{s+r-1}{s}<L\le\binom{s+r}{s}.
-$$
+```math
+T(L,s)=rL-\binom{s+r}{s+1},\qquad\text{where }\binom{s+r-1}{s}< L\le\binom{s+r}{s}.
+```
 
-*Derivation of the length bound.* Let $\ell(s,r)$ be the longest reversible chain. An optimal schedule first advances from $x_0$ to some $x_m$ and stores it. The tail $x_m\to x_L$ has not yet been advanced and must be reversed with the $s-1$ remaining slots, so its length is at most $\ell(s-1,r)$. Afterwards the head $x_0\to x_m$ is reversed with all $s$ slots again free, but each of its steps has already been advanced once, so its length is at most $\ell(s,r-1)$. Hence $\ell(s,r)=\ell(s-1,r)+\ell(s,r-1)$, with $\ell(1,r)=r+1$ (with only the base slot, step 1 of a chain of length $L$ is advanced $L-1$ times) and $\ell(s,0)=1$. Pascal's rule shows that $\binom{s+r}{s}$ satisfies the same recursion and boundary conditions. The cost formula follows from the same recursion applied to the cost, which is how the laboratory checks it. $\square$
+*Derivation of the length bound.* Let $\ell(s,r)$ be the longest reversible chain. An optimal schedule first advances from $x_0$ to some $x_m$ and stores it. The tail $x_m\to x_L$ has not yet been advanced and must be reversed with the $s-1$ remaining slots, so its length is at most $\ell(s-1,r)$. Afterwards the head $x_0\to x_m$ is reversed with all $s$ slots again free, but each of its steps has already been advanced once, so its length is at most $\ell(s,r-1)$. Hence $\ell(s,r)=\ell(s-1,r)+\ell(s,r-1)$, with $\ell(1,r)=r+1$ (with only the base slot, step 1 of a chain of length $L$ is advanced $L-1$ times) and $\ell(s,0)=1$. Pascal's rule shows that $\binom{s+r}{s}$ satisfies the same recursion and boundary conditions. The cost formula solves the cost recursion $T(L,s)=\min_m[m+T(L-m,s-1)+T(m,s)]$ given in the four-step example. The laboratory checks this by computing the recursion directly. For $L=4$ and $s=2$: the smallest $r$ with $\binom{2+r}{2}\ge4$ is $r=2$, and $T=2\cdot4-\binom{4}{3}=4$, matching the table. $\square$
 
 The binomial grows so fast that memory and recomputation can both be logarithmic: with $s=r$, $\binom{2r}{r}\approx4^r/\sqrt{\pi r}$, so a chain of a million steps is reversed with 12 slots, each step advanced at most 12 times ($\binom{24}{12}=2{,}704{,}156$). For the sizes of real networks the useful regime is a few recomputations: a 1,000-step chain with 16 slots needs only 2.86 forward steps per step, against the $\sqrt n$ scheme's $2\sqrt{1000}\approx63$ slots for one recomputation. Practical schedulers for networks (Chen et al. 2016; the `revolve` algorithm of Griewank and Walther 2000; Chapter 40 for Transformer practice) adapt this to layers of unequal cost and memory, which turns the closed form into a dynamic programme.
 
@@ -974,6 +1044,7 @@ def ad_binomial_cost(L, s):
     return r * L - comb(s + r, s + 1)
 mismatch = sum(ad_reverse_cost(L, s) != ad_binomial_cost(L, s) for s in range(1, 6) for L in range(1, 81))
 print('binomial checkpointing: DP and closed form disagree on', mismatch, 'of 400 (L, s) pairs')
+print('four-step chain, minimal advances for s = 1, 2, 3, 4:', [ad_reverse_cost(4, s) for s in (1, 2, 3, 4)])
 for s in (2, 4, 8, 16):
     r = 0
     while comb(s + r, s) < 1000: r += 1
@@ -981,15 +1052,15 @@ for s in (2, 4, 8, 16):
           f'({ad_binomial_cost(1000, s)/1000:.2f} per step, repetition number {r})')
 ```
 
-The dynamic programme over all split points agrees with the closed form on all 400 pairs with $L\le80$ and $s\le5$. For $L=1000$, two slots cost 28,820 forward steps (28.82 per step, each step advanced up to 44 times), four slots 7,998 (8.00 per step), eight slots 4,285 (4.29) and sixteen slots 2,860 (2.86).
+The dynamic programme over all split points agrees with the closed form on all 400 pairs with $L\le80$ and $s\le5$, and it reproduces the four-step example: 6, 4, 3 and 3 advances for one to four slots. For $L=1000$, two slots cost 28,820 forward steps (28.82 per step, each step advanced up to 44 times), four slots 7,998 (8.00 per step), eight slots 4,285 (4.29) and sixteen slots 2,860 (2.86).
 
 ### Non-differentiable points: what backpropagation actually computes
 
-ReLU, max-pooling, absolute values, top-$k$ routing, sorting and clipping are not differentiable everywhere, and autograd returns some number at their kinks: PyTorch uses $\mathrm{ReLU}'(0)=0$. The question is what that number means. For a locally Lipschitz $f$, Rademacher's theorem says $f$ is differentiable almost everywhere, and the **Clarke subdifferential** at $x$ is the convex hull of the limits of gradients taken at nearby points of differentiability,
+ReLU, max-pooling, absolute values, top-$`k`$ routing, sorting and clipping are not differentiable everywhere, and autograd returns some number at their kinks: PyTorch uses $\mathrm{ReLU}'(0)=0$. The question is what that number means. For a locally Lipschitz $f$, Rademacher's theorem says $f$ is differentiable almost everywhere, and the **Clarke subdifferential** at $x$ is the convex hull of the limits of gradients taken at nearby points of differentiability,
 
-$$
+```math
 \partial^Cf(x)=\mathrm{conv}\big\lbrace\lim_k\nabla f(x_k):x_k\to x,\ f\text{ differentiable at }x_k\big\rbrace.
-$$
+```
 
 For $\mathrm{ReLU}$ at 0 it is $[0,1]$, so the choice 0 is a Clarke subgradient. Backpropagation, however, is not a Clarke-subgradient oracle for compositions, because the chain rule does not hold for Clarke subdifferentials. The function $f(x)=\mathrm{ReLU}(x)-\mathrm{ReLU}(-x)$ is the identity, so $\partial^Cf(0)=\lbrace1\rbrace$, yet backpropagation with $\mathrm{ReLU}'(0)=0$ returns $f'(0)=0$. Any choice $d\in[0,1]$ at the kink returns $2d$, which equals 1 only for $d=\tfrac12$, and a different program for the same function could need a different $d$.
 
@@ -1039,21 +1110,23 @@ The identity written as $\mathrm{ReLU}(x)-\mathrm{ReLU}(-x)$ receives derivative
 
 ### Implicit differentiation of fixed points and solutions
 
-Many layers are defined by what they solve rather than by an explicit formula: a deep equilibrium layer returns a fixed point $z^\ast=F(z^\ast,\theta)$ (Bai, Kolter and Koltun 2019), an optimisation layer returns an argmin, a physics model returns the solution of an equation. Backpropagating through the solver's iterations works but costs memory proportional to their number and differentiates the approximation rather than the solution. The implicit function theorem differentiates the solution directly.
+A solver-based layer returns a value satisfying an equation. A **fixed point** is a value $z^\ast$ for which applying a map $F$ changes nothing, so $z^\ast=F(z^\ast,\theta)$ with parameters $\theta$. You may find that value by trying $z_1=F(z_0,\theta)$, $z_2=F(z_1,\theta)$, and so on. Differentiating those recorded iterations gives the derivative of the finite calculation that the solver performed. Implicit differentiation asks how the exact solution changes when the parameters change. [Bai, Kolter and Koltun, *Deep Equilibrium Models*](https://proceedings.neurips.cc/paper/2019/hash/01386bd6d8e091c2ab4c7c7de644d37b-Abstract.html)
 
-**Theorem (implicit function theorem).** Let $G:\mathbb R^n\times\mathbb R^p\to\mathbb R^n$ be continuously differentiable, $G(z^\ast,\theta_0)=0$, and $\partial_zG(z^\ast,\theta_0)$ invertible. Then there is a neighbourhood of $\theta_0$ on which a unique continuously differentiable $z^\ast(\theta)$ near $z^\ast$ solves $G(z^\ast(\theta),\theta)=0$, and
+**The local existence condition.** Write $G(z,\theta)=0$ for the equation to solve, with $z\in\mathbb R^n$ and $\theta\in\mathbb R^p$. Suppose $G$ is continuously differentiable near a solution at $\theta_0$, and its $n$ by $n$ Jacobian with respect to $z$, denoted by $G_z$, is invertible there. The implicit function theorem then gives a unique differentiable branch $z^\ast(\theta)$ near that solution. The branch is local, so other solutions may exist farther away.
 
-$$
-\frac{\partial z^\ast}{\partial\theta}=-\big(\partial_zG\big)^{-1}\partial_\theta G.
-$$
+Change the parameters by a small vector $d\theta$, and let $dz^\ast$ be the first-order change in the solution. Since $G$ stays zero along this branch, its first-order change satisfies
 
-The formula follows by differentiating the identity $G(z^\ast(\theta),\theta)=0$; the theorem's content is existence and differentiability, proved by a contraction argument. For a fixed point, $G(z,\theta)=z-F(z,\theta)$, so $\partial_zG=I-J$ with $J=\partial_zF$, and the condition is that 1 is not an eigenvalue of $J$. For a scalar loss $\mathcal L(z^\ast)$, the backward pass never forms the inverse: solve the adjoint equation
+```math
+0=G_z\thinspace dz^\ast+G_\theta\thinspace d\theta.
+```
 
-$$
-(I-J)^\top u=\nabla_z\mathcal L,\qquad\text{then}\qquad\nabla_\theta\mathcal L=(\partial_\theta F)^\top u.
-$$
+Thus $dz^\ast=-G_z^{-1}G_\theta\thinspace d\theta$. For a fixed point take $G(z,\theta)=z-F(z,\theta)$. If $J$ is the Jacobian of $F$ with respect to $z$, and $B$ is its Jacobian with respect to $\theta$, the equation becomes $(I-J)dz^\ast=B\thinspace d\theta$. Its invertibility condition is that $J$ has no eigenvalue equal to one.
 
-When the forward iteration contracts, the adjoint can be solved by the analogous iteration $u\leftarrow J^\top u+\nabla_z\mathcal L$, which converges at the same rate. Unrolled backpropagation through $K$ forward iterations computes a truncation of the Neumann series $\sum_{k<K}(J^\top)^k\nabla_z\mathcal L$ (exactly so when the iterates have converged), so its error decays like $\rho(J)^K$, where $\rho$ is the spectral radius. Three failure modes matter. Near a bifurcation $I-J$ is nearly singular and the gradient is large and unreliable, whatever method computes it. If the forward solve is inaccurate, the implicit gradient is the gradient of a solution the solver did not reach. And for non-unique solutions (an argmin with a flat direction) the theorem's invertibility condition fails. Chapter 6 applies the same adjoint idea to linear solves and optimisers, and Chapters 19 and 56 to ODE solutions, whose continuous-time adjoint is the limit of this construction.
+For a scalar loss $\mathcal L$ depending only on the solution, let $g=\nabla_z\mathcal L$. Its first-order change is $g^\top dz^\ast=g^\top(I-J)^{-1} B\thinspace d\theta$. Solve $(I-J)^\top u=g$ for the column $u$. This gives $u^\top=g^\top(I-J)^{-1}$ and hence $\nabla_\theta\mathcal L=B^\top u$. The backward pass needs only this linear solve and the product by $B^\top$. If the loss also depends directly on $\theta$, add its partial gradient with respect to $\theta$ with $z^\ast$ held fixed.
+
+**A one-dimensional calculation.** If $F(z,\theta)=z/2+\theta$, moving the $z/2$ term to the left gives $z^\ast=2\theta$, so $dz^\ast/d\theta=2$. Take $\mathcal L=(z^\ast)^2/2$ at $\theta=3$. The solution is 6, the incoming derivative is $g=6$, and the adjoint solves $(1-1/2)u=6$, giving $u=12$. Since $B=1$, the parameter derivative is 12. Differentiating the explicit loss $2\theta^2$ gives the same answer.
+
+In this example, starting the forward iteration from zero gives $dz_K/d\theta=\sum_{j=0}^{K-1}(1/2)^j$. Each step adds one contribution and multiplies the preceding contributions by $1/2$. For a nonlinear iteration, the analogous recurrence uses the Jacobian at each visited point, so those factors can differ between steps. Replacing them by the fixed-point Jacobian gives a local model. If $\lVert J\rVert_2<1$, the adjoint iteration $u_{k+1}=g+J^\top u_k$ converges because its error satisfies $u_{k+1}-u=J^\top(u_k-u)$. Invertibility alone does not ensure this particular iteration converges. Finally, a small forward residual and a small backward residual both matter. If $I-J$ is nearly singular, a small residual can still correspond to a substantial error in the solution or its gradient.
 
 ```python
 # Implicit differentiation of a fixed point z = tanh(W z + U x), against finite differences and unrolling.
@@ -1091,13 +1164,50 @@ The implicit gradient of one entry, 0.1353699390, agrees with a central differen
 
 ### Differentiating an eigendecomposition
 
-PCA layers, whitening, spectral normalisation, orthogonality constraints and losses on graph Laplacians differentiate through `eigh` or `svd`. Let $A=Q\Lambda Q^\top$ be symmetric with eigenvalues $\lambda_i$ and orthonormal eigenvectors $q_i$, and perturb it by a symmetric $dA$. Differentiating $Aq_i=\lambda_iq_i$ gives $dA\thinspace q_i+A\thinspace dq_i=d\lambda_i\thinspace q_i+\lambda_i\thinspace dq_i$. Taking the inner product with $q_i$ and using $q_i^\top A=\lambda_iq_i^\top$ and $q_i^\top dq_i=0$ (from $\Vert q_i\Vert=1$) gives the eigenvalue derivative; taking it with $q_j$, $j\ne i$, gives the coefficient of $dq_i$ along $q_j$:
+PCA layers, whitening, spectral normalisation, orthogonality constraints and losses on graph Laplacians differentiate through `eigh` or `svd`. Let $A=Q\Lambda Q^\top$ be symmetric with eigenvalues $\lambda_i$ and orthonormal eigenvectors $q_i$, and perturb it by a small symmetric matrix $dA$. Assume for now that the eigenvalues are distinct. Each eigenpair then changes smoothly, and differentiating $Aq_i=\lambda_iq_i$ with the product rule gives
 
-$$
+```math
+dA\thinspace q_i+A\thinspace dq_i=d\lambda_i\thinspace q_i+\lambda_i\thinspace dq_i.
+```
+
+Two facts about the eigenvectors simplify this. First, because $A$ is symmetric, $q_j^\top A=(Aq_j)^\top=\lambda_jq_j^\top$ for every $j$. Second, the eigenvectors keep unit length, so differentiating $q_i^\top q_i=1$ gives $2q_i^\top dq_i=0$. A unit vector can only rotate, so its change is perpendicular to it.
+
+*The eigenvalue.* Multiply the differentiated equation on the left by $q_i^\top$. The terms are $q_i^\top dA\thinspace q_i$, then $q_i^\top A\thinspace dq_i=\lambda_iq_i^\top dq_i=0$, then $d\lambda_i\thinspace q_i^\top q_i=d\lambda_i$, then $\lambda_iq_i^\top dq_i=0$. What remains is $d\lambda_i=q_i^\top dA\thinspace q_i$.
+
+*The eigenvector.* Multiply instead by $q_j^\top$ with $j\ne i$. The terms are $q_j^\top dA\thinspace q_i$, then $q_j^\top A\thinspace dq_i=\lambda_jq_j^\top dq_i$, then $d\lambda_i\thinspace q_j^\top q_i=0$ by orthogonality, then $\lambda_iq_j^\top dq_i$. So $q_j^\top dA\thinspace q_i+\lambda_jq_j^\top dq_i=\lambda_iq_j^\top dq_i$, that is,
+
+```math
+q_j^\top dq_i=\frac{q_j^\top dA\thinspace q_i}{\lambda_i-\lambda_j}.
+```
+
+This is the component of $dq_i$ along $q_j$. Its component along $q_i$ is zero, and the $q_j$ form a basis, so summing the components gives $dq_i$:
+
+```math
 d\lambda_i=q_i^\top dA\thinspace q_i,\qquad dq_i=\sum_{j\ne i}\frac{q_j^\top dA\thinspace q_i}{\lambda_i-\lambda_j}q_j.
-$$
+```
 
-The eigenvalue derivative is always bounded by $\Vert dA\Vert_2$, in line with Weyl's inequality (Chapter 1). The eigenvector derivative has the gap $\lambda_i-\lambda_j$ in its denominator, so a loss that depends on an individual eigenvector has a gradient of order $1/\mathrm{gap}$, infinite at a repeated eigenvalue, where the eigenvector is not even defined. This is the differential form of the Davis–Kahan bound. The reverse-mode rule built from it is $\bar A=Q\big(\mathrm{diag}(\bar\lambda)+F\circ(Q^\top\bar Q)\big)Q^\top$, symmetrised, with $F_{ij}=1/(\lambda_j-\lambda_i)$ for $i\ne j$ and $F_{ii}=0$; frameworks implement exactly this and therefore return huge or non-finite gradients near degeneracy. A loss that depends only on the invariant subspace of a cluster of eigenvalues, for instance through the projector $P=\sum_{i\in\mathcal C}q_iq_i^\top$, has the internal gaps cancel: its derivative involves only gaps between the cluster and the rest of the spectrum. The remedies used in practice follow: formulate the loss on projectors or subspaces when eigenvectors inside a cluster are not identifiable; regularise the gaps (Ionescu, Vantzos and Sminchisescu 2015 and later work truncate or Taylor-expand $F$); or avoid explicit eigendecomposition, as Newton–Schulz orthogonalisation does (Chapter 1).
+**A $2\times2$ example.** Take $A=\mathrm{diag}(1+g,1)$, with eigenvalues $1+g$ and $1$, eigenvectors $e_1,e_2$ and gap $g>0$. Perturb it by $`dA=\varepsilon\begin{bmatrix}0&1\cr 1&0\end{bmatrix}`$. The formulas give $d\lambda_1=e_1^\top dA\thinspace e_1=0$ and $dq_1=\frac{e_2^\top dA\thinspace e_1}{(1+g)-1}e_2=\frac{\varepsilon}{g}e_2$. To first order, the top eigenvector rotates toward $e_2$ by the angle $\varepsilon/g$. The exact answer can be computed for comparison. The perturbed matrix $`\begin{bmatrix}1+g&\varepsilon\cr \varepsilon&1\end{bmatrix}`$ has eigenvectors rotated by the angle $\theta$ with $\tan2\theta=2\varepsilon/g$, and its eigenvalues are $1+\frac g2\pm\sqrt{(g/2)^2+\varepsilon^2}$. With a perturbation size of 0.01:
+
+| Gap | Exact rotation | First-order prediction |
+| ---: | ---: | ---: |
+| 1 | 0.0100 | 0.0100 |
+| 0.1 | 0.0987 | 0.1000 |
+| 0.01 | 0.5536 | 1.0000 |
+
+The table shows where the gap enters. A perturbation of fixed size rotates the eigenvector by an amount proportional to $1/g$. When the gap is large, the rotation is tiny and the derivative is an excellent guide. When the gap is no larger than the perturbation, the eigenvectors are nearly interchangeable. The exact rotation approaches $45^\circ$, about $0.785$ radians, and the first-order prediction overshoots it. At $g=0$ the two eigenvalues are equal, every unit vector in the plane is an eigenvector, and $q_1$ is not defined at all. The eigenvalues behave much better. Their first-order change is zero here, and the exact change, $\sqrt{(g/2)^2+\varepsilon^2}-g/2$, never exceeds $\varepsilon$ however small the gap.
+
+```python
+# The 2x2 example: exact rotation of the top eigenvector against the first-order prediction eps / gap.
+import numpy as np
+eps = 0.01
+for gap in (1.0, 0.1, 0.01):
+    w, V = np.linalg.eigh(np.array([[1 + gap, eps], [eps, 1.0]]))
+    top = V[:, -1] * np.sign(V[0, -1])
+    print(f"gap {gap:5}: exact rotation {np.arctan2(top[1], top[0]):.4f}, first order {eps / gap:.4f}, "
+          f"top-eigenvalue change {w[-1] - (1 + gap):.2e}")
+```
+
+The eigenvalue derivative is always bounded by $\Vert dA\Vert_2$, in line with Weyl's inequality, which states $\lvert\lambda_i(A+E)-\lambda_i(A)\rvert\le\Vert E\Vert_2$ for symmetric matrices. The eigenvector derivative has the gap $\lambda_i-\lambda_j$ in its denominator, so a loss that depends on an individual eigenvector has a gradient of order $1/\mathrm{gap}$, infinite at a repeated eigenvalue, where the eigenvector is not even defined. This is the differential form of the Davis–Kahan bound. The reverse-mode rule built from it is $\bar A=Q\big(\mathrm{diag}(\bar\lambda)+F\circ(Q^\top\bar Q)\big)Q^\top$, symmetrised, with $F_{ij}=1/(\lambda_j-\lambda_i)$ for $i\ne j$ and $F_{ii}=0$; frameworks implement exactly this and therefore return huge or non-finite gradients near degeneracy. A loss that depends only on the invariant subspace of a cluster of eigenvalues, for instance through the projector $P=\sum_{i\in\mathcal C}q_iq_i^\top$, has the internal gaps cancel: its derivative involves only gaps between the cluster and the rest of the spectrum. The remedies used in practice follow: formulate the loss on projectors or subspaces when eigenvectors inside a cluster are not identifiable; regularise the gaps (Ionescu, Vantzos and Sminchisescu 2015 and later work truncate or Taylor-expand $F$); or avoid explicit eigendecomposition, as Newton–Schulz orthogonalisation does (Chapter 1).
 
 ```python
 # Derivatives of a symmetric eigendecomposition, and the 1/gap failure.
@@ -1157,7 +1267,7 @@ These questions follow the conventions explained at the start of Chapter 1's que
 
 **Q10 (depth). "How much memory does backpropagation need, and what does gradient checkpointing buy?"** Reverse mode needs the forward intermediates that each backward rule uses: the input of each linear layer, the mask or input of each nonlinearity, normalization statistics, and so on. For a network of $L$ similar layers this memory is proportional to $L$ times the activation size per layer, and for Transformers at long sequence length it usually exceeds the memory for parameters and optimizer state (Chapter 40). Checkpointing stores only the inputs of some segments and recomputes the inside of each segment during the backward pass. With segments of length $\sqrt{L}$, memory falls to $O(\sqrt{L})$ segment inputs plus one segment's internals, also $O(\sqrt{L})$, at the cost of one extra forward pass, about a third more compute in total since backward costs roughly twice forward. Selective checkpointing recomputes only cheap but memory-heavy operations, such as attention softmax outputs or activation functions, and keeps the matmul outputs, which recovers most of the memory for a few percent of compute.
 
-**Q11 (depth). "Your model samples a discrete token, or takes an argmax, in the middle of the forward pass. How do you get gradients through it?"** There is no derivative: the output is piecewise constant in the logits. Three standard approaches exist. The score-function (REINFORCE) estimator uses $\nabla_\theta\mathbb{E}_{x\sim p_\theta}[f(x)]=\mathbb{E}[f(x)\nabla_\theta\log p_\theta(x)]$, which is unbiased for any $f$ but has high variance and needs a baseline (Chapter 29). Continuous relaxation replaces the sample by a Gumbel-softmax, $\mathrm{softmax}((z+g)/\tau)$ with Gumbel noise $g$, which is differentiable and becomes one-hot as $\tau\to0^+$, trading bias for variance. The straight-through estimator uses the hard sample in the forward pass and the gradient of a soft surrogate (or the identity) in the backward pass, implemented as `y_hard + y_soft - y_soft.detach()`. It is biased but works well in practice, for example in vector-quantized autoencoders (Chapter 22) and quantization-aware training (Chapter 45). For continuous distributions the reparameterization trick, $x=\mu+\sigma\epsilon$, is the low-variance option.
+**Q11 (depth). "Your model samples a discrete token, or takes an argmax, in the middle of the forward pass. How do you get gradients through it?"** There is no derivative: the output is piecewise constant in the logits. Three standard approaches exist. The score-function (REINFORCE) estimator uses $`\nabla_\theta\mathbb{E}_{x\sim p_\theta}[f(x)]=\mathbb{E}[f(x)\nabla_\theta\log p_\theta(x)]`$, which is unbiased for any $f$ but has high variance and needs a baseline (Chapter 29). Continuous relaxation replaces the sample by a Gumbel-softmax, $\mathrm{softmax}((z+g)/\tau)$ with Gumbel noise $g$, which is differentiable and becomes one-hot as $\tau\to0^+$, trading bias for variance. The straight-through estimator uses the hard sample in the forward pass and the gradient of a soft surrogate (or the identity) in the backward pass, implemented as `y_hard + y_soft - y_soft.detach()`. It is biased but works well in practice, for example in vector-quantized autoencoders (Chapter 22) and quantization-aware training (Chapter 45). For continuous distributions the reparameterization trick, $x=\mu+\sigma\epsilon$, is the low-variance option.
 
 **Q12 (debugging). "In PyTorch you call `loss.backward()` in a loop without `optimizer.zero_grad()`, and separately you get the error 'one of the variables needed for gradient computation has been modified by an inplace operation'. Explain both."** Gradients accumulate: `.backward()` adds into `.grad`, so without zeroing, each step uses the sum of all past gradients, and the effective learning rate grows over time. Accumulation is deliberate when one wants a larger effective batch, in which case the loss of each micro-batch is divided by the number of micro-batches before calling backward. The in-place error comes from autograd's version counters: an operation saved a tensor for its backward rule (for example `sigmoid` saves its output), and a later in-place operation such as `x.mul_(2)` or `relu_` changed that tensor, so the saved value no longer matches the forward computation. The fix is to use the out-of-place operation or to clone before modifying. Calling backward twice on the same graph fails for a different reason, because saved tensors are freed after the first backward pass unless `retain_graph=True`.
 
@@ -1289,6 +1399,56 @@ print(n, flat_c.norm().item(), torch.nn.functional.cosine_similarity(flat, flat_
 ```
 
 Every component is multiplied by the same scalar, so the direction is unchanged.
+
+**Exercise 2.9 (a timed coding round, about 40 minutes).** A token classifier computes, for each token position $i$ (all sequences in the batch together), a hidden vector $h=\tanh(xW_1)$, logits $z=hW_2$ and a softmax over the classes. Sequences are padded to a common length, and a mask $m_i$ is 1 for real tokens and 0 for padding. The loss is the mean cross-entropy over real tokens, $L=\sum_im_i\ell_i/M$, where $M=\sum_im_i$. (a) Derive and implement the backward pass for both weight matrices with NumPy. (b) A colleague's implementation fails a gradient check with relative error 0.33. Every analytic gradient entry is exactly $2/3$ of the numerical one. What is the bug? (c) The team proposes averaging the loss over sequences instead: average the real-token losses within each sequence, then average those sequence means. How does that change the gradient?
+
+*Solution.* (a) Work backwards one step at a time. For one token, the derivative of the cross-entropy with respect to its logits is the predicted probabilities minus the one-hot label. The loss weights token $i$ by $m_i/M$, so $\partial L/\partial z_i=m_i(p_i-e_y)/M$, where $y$ is that token's label. Padded tokens get zero gradient. Since $z=hW_2$, the gradient for $W_2$ sums $h_i^\top\thinspace\partial L/\partial z_i$ over all positions, and the gradient flowing to $h$ is $(\partial L/\partial z)W_2^\top$. The derivative of $\tanh$ is $1-h^2$, so the gradient at the pre-activation is that quantity times $1-h^2$, elementwise. The gradient for $W_1$ sums $x_i^\top$ times it. The code implements these four lines and checks them against central differences in float64.
+
+(b) A constant ratio across *every* parameter points to a global scale error, not a local mistake in one layer. A wrong local derivative would make the ratio vary from entry to entry. The test batch has 2 sequences of length 3, so 6 positions, of which 4 are real tokens. $4/6=2/3$. The colleague divided by the number of positions instead of the number of real tokens. The forward pass used the correct denominator, so the gradient check caught the mismatch. A related bug, forgetting the mask in the numerator, would instead make the ratio vary, because the padded positions contribute arbitrary terms.
+
+(c) Token averaging gives every real token the weight $1/M=1/4$. Sequence averaging gives each of the 2 sequences total weight 1/2, shared among its tokens. The first sequence has 3 real tokens, each weighted $1/6$. The second has 1, weighted $1/2$. The backward pass is identical except that a token's weight $1/M$ becomes $1/(B\thinspace n_b)$, where $n_b$ is the number of real tokens in its sequence. Neither choice is wrong, but they optimize different objectives. Sequence averaging up-weights tokens from short sequences. The choice must be stated, and kept consistent when comparing runs or accumulating gradients over micro-batches.
+
+```python
+import numpy as np
+rng = np.random.default_rng(29)
+B, T, D, H, V = 2, 3, 4, 5, 3                       # sequences, positions, input, hidden, classes
+X = rng.normal(size=(B, T, D)); y = rng.integers(0, V, size=(B, T))
+mask = np.array([[1, 1, 1], [1, 0, 0]], dtype=float)  # the second sequence has two padding positions
+W1 = rng.normal(size=(D, H)) * 0.5; W2 = rng.normal(size=(H, V)) * 0.5
+
+def forward(W1, W2):
+    h = np.tanh(X @ W1); z = h @ W2
+    z = z - z.max(-1, keepdims=True); p = np.exp(z) / np.exp(z).sum(-1, keepdims=True)
+    nll = -np.log(np.take_along_axis(p, y[..., None], -1))[..., 0]
+    return (mask * nll).sum() / mask.sum(), (h, p)
+
+def backward(W1, W2, denominator):
+    _, (h, p) = forward(W1, W2)
+    dz = p.copy(); np.put_along_axis(dz, y[..., None], np.take_along_axis(p, y[..., None], -1) - 1, -1)
+    dz *= mask[..., None] / denominator              # d loss / d logits
+    dW2 = np.einsum('bth,btv->hv', h, dz)
+    dh = dz @ W2.T; da = dh * (1 - h ** 2)
+    dW1 = np.einsum('btd,bth->dh', X, da)
+    return dW1, dW2
+
+def numeric(W1, W2, eps=1e-6):
+    g1, g2 = np.zeros_like(W1), np.zeros_like(W2)
+    for W, g, which in ((W1, g1, 0), (W2, g2, 1)):
+        for idx in np.ndindex(W.shape):
+            Wp, Wm = W.copy(), W.copy(); Wp[idx] += eps; Wm[idx] -= eps
+            args_p = (Wp, W2) if which == 0 else (W1, Wp); args_m = (Wm, W2) if which == 0 else (W1, Wm)
+            g[idx] = (forward(*args_p)[0] - forward(*args_m)[0]) / (2 * eps)
+    return g1, g2
+
+n1, n2 = numeric(W1, W2)
+for name, den in (("buggy: divide by all B*T positions", B * T), ("fixed: divide by the number of real tokens", mask.sum())):
+    a1, a2 = backward(W1, W2, den)
+    rel = max(np.abs(a1 - n1).max() / np.abs(n1).max(), np.abs(a2 - n2).max() / np.abs(n2).max())
+    ratio = np.concatenate([(a1 / n1).ravel(), (a2 / n2).ravel()])
+    print(f"{name}: max relative error {rel:.2e}; analytic / numeric ratio in [{ratio.min():.4f}, {ratio.max():.4f}]")
+# Token mean versus sequence mean: how much weight does the lone real token of sequence 2 get?
+print("weight of each real token: token mean", 1 / mask.sum(), "| sequence mean, seq 1:", 1 / (2 * 3), "seq 2:", 1 / (2 * 1))
+```
 
 ## Fundamentals and follow-up
 

@@ -26,16 +26,16 @@ Start with a fixed training procedure and one fixed test case. **Leave-one-out r
 
 Let $\ell_i(\theta)$ be the training loss for item $i$, and let $R(\theta)=n^{-1}\sum_{j=1}^n\ell_j(\theta)+J(\theta)$ be the original regularised objective. At a stationary point, $\nabla R(\hat\theta)=0$. Add weight $\epsilon$ to item $i$ and call the new local solution $\hat\theta+\Delta$. To first order, the new optimality condition is
 
-$$
+```math
 0\approx H\Delta+\epsilon\nabla\ell_i(\hat\theta),
-$$
+```
 
 where $H=\nabla^2R(\hat\theta)$ is the matrix of second derivatives. If $H$ is invertible, solving this equation gives $\Delta\approx-\epsilon H^{-1}\nabla\ell_i(\hat\theta)$. Keeping the original denominator $n$, dropping item $i$ means $\epsilon=-1/n$. The predicted change in test loss is its gradient at $\hat\theta$ dotted with $\Delta$:
 
-$$
+```math
 \Delta\ell_{\text{test}}\approx
 \frac1n\nabla\ell_{\text{test}}(\hat\theta)^\top H^{-1}\nabla\ell_i(\hat\theta).
-$$
+```
 
 If the refit averages the remaining items over $n-1$, scale its whole objective by $(n-1)/n$, which leaves its minimiser unchanged. Relative to $R$, the scaled objective removes $(\ell_i+J)/n$. Its first-order correction therefore uses $\nabla\ell_i+\nabla J$. That is the convention in the logistic regression laboratory below. The experiment finds approximately the same ranking of examples as leave-one-out refitting. A deep or poorly converged model can give a very different result, particularly if the removal changes which local solution training finds. [Koh and Liang, 2017](https://proceedings.mlr.press/v70/koh17a.html)
 
@@ -101,7 +101,7 @@ trak_lab()
 
 Mechanistic interpretability seeks the variables a network computes and the circuits that compute them. A difficulty is that neurons are often **polysemantic**: one neuron responds to several unrelated concepts. The **superposition hypothesis** (Elhage et al., 2022) explains this: a layer of width $d$ can represent many more than $d$ sparse features as nearly orthogonal directions, accepting a little interference because features are rarely active together. Principal components cannot recover such features, because there are more features than dimensions and they are not orthogonal: in the laboratory, 64 sparse features stored in 16 dimensions produce no principal direction matching any feature with cosine above 0.9.
 
-**The toy model of superposition, analysed.** Elhage et al. (2022) study the smallest setting in which superposition can be computed. $n$ features $x\in[0,1]^n$, each zero with probability $S$ (the sparsity) and uniform otherwise, with importances $I_i$, are compressed to $m<n$ dimensions and reconstructed by $\hat x=\mathrm{ReLU}(W^\top Wx+b)$, trained to minimise $\sum_iI_i(x_i-\hat x_i)^2$. The reconstruction of feature $i$ is $\lVert W_i\rVert^2x_i+\sum_{j\ne i}(W_i\cdot W_j)x_j+b_i$: storing more features than dimensions makes the directions overlap, and the overlap terms are *interference*. When features are dense, interference occurs on almost every input and costs more than the feature is worth, so the model represents the $m$ most important features orthogonally and ignores the rest, exactly as principal component analysis would. When features are sparse, two features are rarely active together; interference then costs little, the ReLU and a negative bias remove the small positive interference that remains, and it pays to store more features than dimensions. The transition between the regimes is sharp, a phase change, and the geometry of the sparse solution is predictable: in two dimensions, two features are stored as an antipodal pair (interference $-1$, removed by the ReLU when only one is active), and five as a regular pentagon. The laboratory trains the model with five features of geometrically decreasing importance in two dimensions. At sparsity 0 it stores 2 features with no interference; at 0.7 and 0.9, four features as two antipodal pairs (largest interference magnitude 1.00); at 0.97, all five, with largest interference magnitude 0.82, close to the pentagon's $\lvert\cos 144°\rvert=0.81$. The predictions that carry over to real networks are that the number of stored features grows with sparsity, that stored features are not orthogonal, and that neurons, which are axis-aligned, will mix features, which is polysemanticity.
+**The toy model of superposition, analysed.** Elhage et al. (2022) study the smallest setting in which superposition can be computed. $n$ features $x\in[0,1]^n$, each zero with probability $S$ (the sparsity) and uniform otherwise, with importances $I_i$, are compressed to $m< n$ dimensions and reconstructed by $\hat x=\mathrm{ReLU}(W^\top Wx+b)$, trained to minimise $\sum_iI_i(x_i-\hat x_i)^2$. The reconstruction of feature $i$ is $\lVert W_i\rVert^2x_i+\sum_{j\ne i}(W_i\cdot W_j)x_j+b_i$: storing more features than dimensions makes the directions overlap, and the overlap terms are *interference*. When features are dense, interference occurs on almost every input and costs more than the feature is worth, so the model represents the $m$ most important features orthogonally and ignores the rest, exactly as principal component analysis would. When features are sparse, two features are rarely active together; interference then costs little, the ReLU and a negative bias remove the small positive interference that remains, and it pays to store more features than dimensions. The transition between the regimes is sharp, a phase change, and the geometry of the sparse solution is predictable: in two dimensions, two features are stored as an antipodal pair (interference $-1$, removed by the ReLU when only one is active), and five as a regular pentagon. The laboratory trains the model with five features of geometrically decreasing importance in two dimensions. At sparsity 0 it stores 2 features with no interference; at 0.7 and 0.9, four features as two antipodal pairs (largest interference magnitude 1.00); at 0.97, all five, with largest interference magnitude 0.82, close to the pentagon's $\lvert\cos 144°\rvert=0.81$. The predictions that carry over to real networks are that the number of stored features grows with sparsity, that stored features are not orthogonal, and that neurons, which are axis-aligned, will mix features, which is polysemanticity.
 
 ```python
 def superposition_lab():
@@ -312,7 +312,7 @@ probe_lab()
 
 Interventions also change behaviour. **Steering vectors** added to the residual stream shift outputs along a concept direction (Chapter 59); **model editing** methods such as ROME and MEMIT (Meng et al., 2022) locate factual associations in mid-layer MLPs and update them with rank-one or low-rank edits. Edits often generalise less well than hoped (paraphrases and related facts are not updated consistently) and can have side effects, so they are evaluated on efficacy, generalisation to paraphrases, specificity (unrelated facts unchanged) and fluency.
 
-The mechanism behind ROME illustrates how interpretability findings become interventions. Causal tracing (activation patching over layers and token positions) showed that factual recall of the form "subject → attribute" depends strongly on MLP layers in the middle of the network at the last subject token. Treating such an MLP's output projection $W$ as a linear associative memory that maps a key $k$ (the subject's representation) to a value $v$, ROME computes the rank-one update $\hat W=W+\Lambda(C^{-1}k_*)^\top$ that makes $W$ map the subject key $k_*$ to a new value $v_*$ chosen to produce the new attribute, while minimally disturbing other keys, using the covariance $C$ of keys estimated from text. MEMIT spreads many such edits over several layers. Evaluations later found that edits can succeed on the edited prompt and fail on multi-hop questions that depend on the edited fact, and that causal tracing localisation does not always predict where editing works best, which is a useful caution: localisation and intervention are related but separate claims, each needing its own evidence. Continual-learning methods (Chapter 58) address the broader problem of updating models without forgetting.
+The mechanism behind ROME illustrates how interpretability findings become interventions. Causal tracing (activation patching over layers and token positions) showed that factual recall of the form "subject → attribute" depends strongly on MLP layers in the middle of the network at the last subject token. Treating such an MLP's output projection $W$ as a linear associative memory that maps a key $k$ (the subject's representation) to a value $v$, ROME computes the rank-one update $`\hat W=W+\Lambda(C^{-1}k_*)^\top`$ that makes $W$ map the subject key $`k_*`$ to a new value $`v_*`$ chosen to produce the new attribute, while minimally disturbing other keys, using the covariance $C$ of keys estimated from text. MEMIT spreads many such edits over several layers. Evaluations later found that edits can succeed on the edited prompt and fail on multi-hop questions that depend on the edited fact, and that causal tracing localisation does not always predict where editing works best, which is a useful caution: localisation and intervention are related but separate claims, each needing its own evidence. Continual-learning methods (Chapter 58) address the broader problem of updating models without forgetting.
 
 ## Explanations of reasoning and their faithfulness
 
@@ -426,9 +426,9 @@ assert 0.007 < wilson(0, 500)[1] < 0.008
 
 A separate problem is how stable a classifier is when its numerical input changes slightly. Define a **smoothed classifier** by adding Gaussian noise to an input $x$ and selecting the class that the base classifier predicts most often. Each coordinate of the noise is independent with standard deviation $\sigma$. If class A has probability at least $p_A>1/2$ under this noise distribution, the smoothed classifier predicts A throughout an open ball of radius
 
-$$
+```math
 R=\sigma\Phi^{-1}(p_A),
-$$
+```
 
 where $\Phi$ is the standard normal cumulative distribution function and the distance is Euclidean. In the bound with more than two classes, an upper bound $p_B$ on the probability of the strongest other class gives $R=\frac{\sigma}{2}(\Phi^{-1}(p_A)-\Phi^{-1}(p_B))$. Exercise 160.8 explains the binary case using the Gaussian half-space that yields the smallest shifted probability among sets of the same original probability.
 
@@ -465,9 +465,9 @@ for prev in (0.5, 0.05, 0.01):
 
 **Watermark detection power.** A detector can reduce a verified token label to a count: $G$ is the number of marked-category tokens among $T$ observed tokens. In a simple calibration model with independent labels and a probability $\gamma$ of category membership for unmarked text, $G$ has mean $\gamma T$ and variance $T\gamma(1-\gamma)$. The standardized count is
 
-$$
+```math
 z=\frac{G-\gamma T}{\sqrt{T\gamma(1-\gamma)}}.
-$$
+```
 
 If a marked sample instead has per-token category probability $q$, then its expected score is $(q-\gamma)\sqrt{T}/\sqrt{\gamma(1-\gamma)}$. A shorter text carries less evidence at the same per-token separation. Real natural language may have correlated tokens and unbalanced vocabulary use. The normal approximation to the null distribution is provisional. For example, with $T=25$, $\gamma=0.25$ and $z>4$, the exact binomial criterion is at least 15 marked-category tokens. The upper tail at that count is about $2.1\times10^{-4}$, several times the standard normal tail. Calibration with representative unmarked text is necessary before interpreting a flag.
 
@@ -576,7 +576,7 @@ assert p_value < 0.00001
 
 **Exercise 160.1.** Derive the influence-function approximation of the parameter change when example $i$ is removed from an L2-regularised empirical risk.
 
-*Solution.* Upweighting example $i$ by $\epsilon$ changes the optimality condition to $\nabla R(\theta)+\epsilon\nabla\ell_i(\theta)=0$. Differentiating at $\epsilon=0$ gives $H\,d\theta/d\epsilon=-\nabla\ell_i$, so $d\theta/d\epsilon=-H^{-1}\nabla\ell_i$. Removing the example corresponds to $\epsilon=-1/n$, giving $\Delta\theta\approx\frac1nH^{-1}\nabla\ell_i$.
+*Solution.* Upweighting example $i$ by $\epsilon$ changes the optimality condition to $\nabla R(\theta)+\epsilon\nabla\ell_i(\theta)=0$. Differentiating at $\epsilon=0$ gives $H\thinspace d\theta/d\epsilon=-\nabla\ell_i$, so $d\theta/d\epsilon=-H^{-1}\nabla\ell_i$. Removing the example corresponds to $\epsilon=-1/n$, giving $\Delta\theta\approx\frac1nH^{-1}\nabla\ell_i$.
 
 **Exercise 160.2.** Why can a TopK SAE avoid the shrinkage bias of an L1 penalty?
 
@@ -596,7 +596,7 @@ assert p_value < 0.00001
 
 **Exercise 160.6.** In the toy model with two features stored antipodally in one dimension ($W_1=1$, $W_2=-1$) and bias $b=0$, what does the model output when only feature 1 is active, and when both are?
 
-*Solution.* $\hat x=\mathrm{ReLU}(W^\top Wx)$ with $W^\top W=\begin{bmatrix}1&-1\\-1&1\end{bmatrix}$. With $x=(x_1,0)$: $\hat x=\mathrm{ReLU}(x_1,-x_1)=(x_1,0)$, exact. With $x=(x_1,x_2)$: $\hat x=\mathrm{ReLU}(x_1-x_2,x_2-x_1)$, which loses the smaller feature and reduces the larger: interference is harmless only when features are rarely active together, which is why superposition requires sparsity.
+*Solution.* $\hat x=\mathrm{ReLU}(W^\top Wx)$ with $`W^\top W=\begin{bmatrix}1&-1\cr-1&1\end{bmatrix}`$. With $x=(x_1,0)$: $\hat x=\mathrm{ReLU}(x_1,-x_1)=(x_1,0)$, exact. With $x=(x_1,x_2)$: $\hat x=\mathrm{ReLU}(x_1-x_2,x_2-x_1)$, which loses the smaller feature and reduces the larger: interference is harmless only when features are rarely active together, which is why superposition requires sparsity.
 
 **Exercise 160.7.** Show that the L1-penalised code of a single feature with a unit decoder direction $w$ is soft-thresholded, and quantify the shrinkage.
 
@@ -604,7 +604,7 @@ assert p_value < 0.00001
 
 **Exercise 160.8.** Derive the certified radius of randomised smoothing in the binary case.
 
-*Solution.* Let $g(x)=\arg\max_cP(f(x+\eta)=c)$ with $\eta\sim\mathcal N(0,\sigma^2I)$ and $P(f(x+\eta)=A)\ge p>\frac12$. By the Neyman–Pearson lemma the worst-case base classifier consistent with this is a half-space, for which shifting the input by $\delta$ changes the probability to $\Phi(\Phi^{-1}(p)-\lVert\delta\rVert/\sigma)$; this stays above $\frac12$ while $\lVert\delta\rVert<\sigma\Phi^{-1}(p)$, the certified radius.
+*Solution.* Let $g(x)=\arg\max_cP(f(x+\eta)=c)$ with $\eta\sim\mathcal N(0,\sigma^2I)$ and $P(f(x+\eta)=A)\ge p>\frac12$. By the Neyman–Pearson lemma the worst-case base classifier consistent with this is a half-space, for which shifting the input by $\delta$ changes the probability to $\Phi(\Phi^{-1}(p)-\lVert\delta\rVert/\sigma)$; this stays above $\frac12$ while $\lVert\delta\rVert< \sigma\Phi^{-1}(p)$, the certified radius.
 
 **Exercise 160.9.** Show that K-FAC's approximation of a linear layer's Fisher block can be inverted at the cost of inverting its two factors, and state the assumption it makes.
 
@@ -616,7 +616,7 @@ assert p_value < 0.00001
 
 **Exercise 160.11.** Prove that RotatE can represent a symmetric relation and the inverse of any relation.
 
-*Solution.* Symmetry requires $t=h\circ r$ and $h=t\circ r$, so $h=h\circ r\circ r$ and $r_i^2=1$, which $r_i=\pm1$ (rotation by 0 or $\pi$) satisfies with distinct $h$ and $t$ when some $r_i=-1$. For the inverse $r'$ of $r$, $h=t\circ r'$ with $t=h\circ r$ requires $r_i r'_i=1$, so $r'=\bar r$, which is again of unit modulus.
+*Solution.* Symmetry requires $t=h\circ r$ and $h=t\circ r$, so $h=h\circ r\circ r$ and $r_i^2=1$, which $r_i=\pm1$ (rotation by 0 or $\pi$) satisfies with distinct $h$ and $t$ when some $r_i=-1$. For the inverse $r'$ of $r$, $h=t\circ r'$ with $t=h\circ r$ requires $`r_i r'_i=1`$, so $r'=\bar r$, which is again of unit modulus.
 
 ## Fundamentals and follow-up
 

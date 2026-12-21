@@ -14,7 +14,7 @@ The structure represents each set as a rooted tree whose root is the set's repre
 
 **Path compression.** During `find(x)`, make every node on the path from $x$ to the root point directly to the root. Subsequent finds on those nodes take one step. Variants: full compression (a second pass, or recursion), and **path halving** (make every node on the path point to its grandparent, in one pass), which has the same asymptotic guarantee and is simpler iteratively.
 
-**Combined bound.** With both union by size (or rank) and path compression, any sequence of $m$ operations on $n$ elements costs $O(m\,\alpha(n))$, where $\alpha$ is the inverse Ackermann function, which grows so slowly that $\alpha(n)\le4$ for every $n$ that could occur in practice (Tarjan, 1975). The operations are therefore effectively constant time amortized. The proof is beyond interview scope; the statement, and the simpler $O(\log n)$ bound for union by size alone, are what interviewers expect.
+**Combined bound.** With both union by size (or rank) and path compression, any sequence of $m$ operations on $n$ elements costs $O(m\thinspace\alpha(n))$, where $\alpha$ is the inverse Ackermann function, which grows so slowly that $\alpha(n)\le4$ for every $n$ that could occur in practice (Tarjan, 1975). The operations are therefore effectively constant time amortized. The proof is beyond interview scope; the statement, and the simpler $O(\log n)$ bound for union by size alone, are what interviewers expect.
 
 ```python
 # fragment
@@ -54,7 +54,7 @@ Returning whether a union merged two sets is useful: a `False` return on an edge
 
 **Graph valid tree**: $n-1$ edges and no union returning `False`.
 
-**Number of islands II** (land cells are added one at a time; report the number of islands after each addition): each new land cell is a new set; union it with each adjacent land cell; the component count after each step is the answer. $O(k\,\alpha(mn))$ for $k$ additions, where a BFS per addition would be quadratic.
+**Number of islands II** (land cells are added one at a time; report the number of islands after each addition): each new land cell is a new set; union it with each adjacent land cell; the component count after each step is the answer. $O(k\thinspace\alpha(mn))$ for $k$ additions, where a BFS per addition would be quadratic.
 
 **Accounts merge** (accounts with names and emails; accounts sharing an email belong to the same person): union all emails of each account with the account's first email; then group emails by root, sort, and attach the name. The elements are emails, mapped to indices.
 
@@ -68,7 +68,7 @@ Returning whether a union merged two sets is useful: a `False` return on an edge
 
 ### Weighted union–find
 
-Some problems attach a **relative value** to each element with respect to its set's root: the ratio of a variable to its root's value in "evaluate division" ($a/b=2$, $b/c=3$, query $a/c$), the parity of an element relative to its root (for 2-colouring incrementally: is the graph still bipartite after each edge?), or the offset of a position relative to its root. Store `weight[x]` = value of $x$ relative to `parent[x]`; `find` with path compression multiplies (or adds, or XORs) weights along the path so that afterwards `weight[x]` is relative to the root. `union(a, b, w)` meaning "$a$ relative to $b$ is $w$" attaches root $r_a$ under root $r_b$ with the weight that makes the relation hold: if $a=w_a\cdot r_a$, $b=w_b\cdot r_b$ and $a=w\cdot b$, then $r_a=\frac{w\,w_b}{w_a}r_b$. A query between $x$ and $y$ in the same set is the ratio of their weights relative to the common root. Contradictory relations are detected when both are already in one set and the stored ratio disagrees.
+Some problems attach a **relative value** to each element with respect to its set's root: the ratio of a variable to its root's value in "evaluate division" ($a/b=2$, $b/c=3$, query $a/c$), the parity of an element relative to its root (for 2-colouring incrementally: is the graph still bipartite after each edge?), or the offset of a position relative to its root. Store `weight[x]` = value of $x$ relative to `parent[x]`; `find` with path compression multiplies (or adds, or XORs) weights along the path so that afterwards `weight[x]` is relative to the root. `union(a, b, w)` meaning "$`a`$ relative to $b$ is $w$" attaches root $r_a$ under root $r_b$ with the weight that makes the relation hold: if $a=w_a\cdot r_a$, $b=w_b\cdot r_b$ and $a=w\cdot b$, then $r_a=\frac{w\thinspace w_b}{w_a}r_b$. A query between $x$ and $y$ in the same set is the ratio of their weights relative to the common root. Contradictory relations are detected when both are already in one set and the stored ratio disagrees.
 
 ### Union–find with rollback
 
@@ -84,7 +84,7 @@ Suppose a cable can be removed and reinstalled between any two computers. Inside
 
 ### Keep edges at the threshold out of a strict query
 
-Three vertices have edges $0$–$1$ of weight 2, $1$–$2$ of weight 5 and $0$–$2$ of weight 8. Ask whether vertices 0 and 2 can be joined using only edges whose weight is strictly below a limit $t$. At $t=5$, only the weight-2 edge qualifies, so 2 is separate. At $t=6$, the weight-5 edge qualifies as well, so the path through 1 connects them. If the rule were “at most $t$,” the same path would qualify at $t=5$.
+Three vertices have edges $0$–$`1`$ of weight 2, $1$–$`2`$ of weight 5 and $0$–$`2`$ of weight 8. Ask whether vertices 0 and 2 can be joined using only edges whose weight is strictly below a limit $t$. At $t=5$, only the weight-2 edge qualifies, so 2 is separate. At $t=6$, the weight-5 edge qualifies as well, so the path through 1 connects them. If the rule were “at most $t$,” the same path would qualify at $t=5$.
 
 For many queries, sort them by increasing limit. Maintain a union–find of the eligible edges as you go. Before answering the current query, add every remaining edge with weight below its limit. Since the next limit can only be larger, all previous edges remain eligible. The first unprocessed edge has weight at least the current limit. Equal limits leave the same set of edges available, so repeated queries agree. Keep the original query positions so answers can be returned in input order.
 
@@ -172,9 +172,9 @@ The earlier sections prove the logarithmic height bound for union by size and th
 
 ### Path compression with union by rank: an $O(\log^\ast n)$ amortised bound
 
-Use **union by rank**: each root has a rank, initially 0; linking makes the root of smaller rank a child of the other, and equal ranks increase the new root's rank by one. Ranks are not changed by path compression, so they are upper bounds on heights rather than heights. Three facts follow directly. (a) Along any path to a root, ranks strictly increase: a node becomes a child only of a root of larger rank (or of equal rank that is then incremented), and compression only makes a node point to an ancestor, of even larger rank. (b) A root of rank $r$ has at least $2^r$ nodes in its tree, by induction (rank $r$ is created only by linking two trees of rank $r-1$), and when it stops being a root its subtree no longer changes. (c) Hence at most $n/2^r$ nodes ever have rank $r$ (their rank-$r$ subtrees are disjoint), and every rank is at most $\log_2n$.
+Use **union by rank**: each root has a rank, initially 0; linking makes the root of smaller rank a child of the other, and equal ranks increase the new root's rank by one. Ranks are not changed by path compression, so they are upper bounds on heights rather than heights. Three facts follow directly. (a) Along any path to a root, ranks strictly increase: a node becomes a child only of a root of larger rank (or of equal rank that is then incremented), and compression only makes a node point to an ancestor, of even larger rank. (b) A root of rank $r$ has at least $2^r$ nodes in its tree, by induction (rank $r$ is created only by linking two trees of rank $r-1$), and when it stops being a root its subtree no longer changes. (c) Hence at most $n/2^r$ nodes ever have rank $r$ (their rank-$`r`$ subtrees are disjoint), and every rank is at most $\log_2n$.
 
-Let $\log^\ast n$ be the number of times $\log_2$ must be applied to $n$ to reach at most 1; it is at most 5 for every $n\le2^{65536}$. Group the ranks by the tower function $t_0=0$, $t_{g}=2^{t_{g-1}}$: rank $r$ is in group $g$ if $t_{g-1}<r\le t_g$. There are at most $\log^\ast n+1$ groups.
+Let $\log^\ast n$ be the number of times $\log_2$ must be applied to $n$ to reach at most 1; it is at most 5 for every $n\le2^{65536}$. Group the ranks by the tower function $t_0=0$, $t_{g}=2^{t_{g-1}}$: rank $r$ is in group $g$ if $t_{g-1}< r\le t_g$. There are at most $\log^\ast n+1$ groups.
 
 Consider one `find` and charge each step of the path, a node $x$ whose parent pointer is followed, as follows. If $x$ is the root or a child of the root, or if the parent of $x$ has rank in a higher group than $x$, charge the step to the `find` itself; by fact (a), ranks increase along the path, so group changes happen at most $\log^\ast n+1$ times and each `find` pays $O(\log^\ast n)$. Otherwise charge the step to $x$. Compression then gives $x$ a new parent, the root, whose rank is strictly larger than that of its old parent. A node $x$ in group $g$ can therefore be charged at most $t_g-t_{g-1}\le t_g$ times before the rank of its parent leaves group $g$, after which $x$ is never charged again. By fact (c), group $g$ contains at most $\sum_{r>t_{g-1}}n/2^r\le n/2^{t_{g-1}}=n/t_g$ nodes, so the total charge to nodes in group $g$ is at most $n$, and over all groups at most $n(\log^\ast n+1)$. A sequence of $m$ operations therefore costs $O((m+n)\log^\ast n)$. $\square$
 
@@ -243,9 +243,9 @@ On a chain of unions that builds a path when neither heuristic is used, on 4,096
 
 **Borůvka needs at most $\lceil\log_2V\rceil$ rounds.** In each round every component that has an outgoing edge selects its cheapest one, and the selected edges are added (with the tie-breaking of the earlier section). Each such component merges with at least one other, so the number of components that can still grow at least halves per round, and after $\lceil\log_2V\rceil$ rounds every connected component of the graph is a single tree. Each round costs $O(E\thinspace\alpha(V))$ with union–find, so the algorithm runs in $O(E\log V)$; its rounds are independent across components, which is why Borůvka's algorithm is the basis of parallel and distributed MST algorithms and of the randomised linear-time algorithm below.
 
-**The minimax property.** In a minimum spanning tree $T$, the largest edge on the tree path between $u$ and $v$ is no larger than the largest edge on any $u$–$v$ path in the graph. *Proof.* Let $e$ be a largest edge on the tree path. Removing $e$ splits $T$ into two parts, with $u$ and $v$ on different sides. Any $u$–$v$ path $P$ in the graph crosses this cut by some edge $f$. If $w(f)<w(e)$, then $T-e+f$ would be a spanning tree lighter than $T$; so $w(f)\ge w(e)$, and the largest edge on $P$ is at least $w(e)$. $\square$ So the MST answers every bottleneck query of the offline-threshold pattern, and one tree serves all $\binom V2$ pairs.
+**The minimax property.** In a minimum spanning tree $T$, the largest edge on the tree path between $u$ and $v$ is no larger than the largest edge on any $u$–$`v`$ path in the graph. *Proof.* Let $e$ be a largest edge on the tree path. Removing $e$ splits $T$ into two parts, with $u$ and $v$ on different sides. Any $u$–$`v`$ path $P$ in the graph crosses this cut by some edge $f$. If $w(f)< w(e)$, then $T-e+f$ would be a spanning tree lighter than $T$; so $w(f)\ge w(e)$, and the largest edge on $P$ is at least $w(e)$. $\square$ So the MST answers every bottleneck query of the offline-threshold pattern, and one tree serves all $\binom V2$ pairs.
 
-**Minimum arborescence.** For a directed graph with a root $r$, an **arborescence** is a set of edges in which every vertex other than $r$ has exactly one incoming edge and is reachable from $r$. Greedy rules for undirected trees fail, because the cut property does not hold for directed cuts. The **Chu–Liu/Edmonds algorithm** (1965, 1967) works as follows. Every non-root vertex selects its cheapest incoming edge. If the selected edges form no cycle, they are an optimal arborescence: every arborescence must contain one incoming edge per vertex, and these are the cheapest. Otherwise contract a cycle $C$ into one vertex, and give every edge $(u,v)$ entering the cycle at $v$ the new weight $w(u,v)-w(\text{selected edge into }v)$. An arborescence of the contracted graph corresponds to one of the original graph that uses all cycle edges except the one into $v$, and its cost is the contracted cost plus the weight of the whole cycle; this correspondence preserves the order of costs, and some optimal arborescence has this form (an optimal arborescence enters $C$ at least once, and replacing its other edges into $C$ by cycle edges cannot increase its cost, because cycle edges are the cheapest entering their heads). Recursing and expanding gives the optimum in $O(VE)$ time; Gabow, Galil, Spencer and Tarjan (1986) reduced this to $O(E+V\log V)$. The adjustment of entering weights is the same "pay the difference" reweighting that potentials perform in Johnson's algorithm.
+**Minimum arborescence.** For a directed graph with a root $r$, an **arborescence** is a set of edges in which every vertex other than $r$ has exactly one incoming edge and is reachable from $r$. Greedy rules for undirected trees fail, because the cut property does not hold for directed cuts. The **Chu–Liu/Edmonds algorithm** (1965, 1967) works as follows. Every non-root vertex selects its cheapest incoming edge. If the selected edges form no cycle, they are an optimal arborescence: every arborescence must contain one incoming edge per vertex, and these are the cheapest. Otherwise contract a cycle $C$ into one vertex, and give every edge $(u,v)$ entering the cycle at $v$ the new weight $`w(u,v)-w(\text{selected edge into }v)`$. An arborescence of the contracted graph corresponds to one of the original graph that uses all cycle edges except the one into $v$, and its cost is the contracted cost plus the weight of the whole cycle; this correspondence preserves the order of costs, and some optimal arborescence has this form (an optimal arborescence enters $C$ at least once, and replacing its other edges into $C$ by cycle edges cannot increase its cost, because cycle edges are the cheapest entering their heads). Recursing and expanding gives the optimum in $O(VE)$ time; Gabow, Galil, Spencer and Tarjan (1986) reduced this to $O(E+V\log V)$. The adjustment of entering weights is the same "pay the difference" reweighting that potentials perform in Johnson's algorithm.
 
 ```python
 def t117_boruvka_rounds(n, edges):
@@ -735,7 +735,7 @@ print('Equal-weight Boruvka rounds: acyclic minimum forests and connectivity pas
 
 **"Why does union by size bound the height by $\log n$?"** An element's depth increases only when its tree is attached under a tree at least as large, which at least doubles the size of the tree containing it; this can happen at most $\log_2 n$ times.
 
-**"Kruskal or Prim?"** Kruskal ($O(E\log E)$) for sparse graphs given as edge lists; Prim with a heap ($O(E\log V)$) for adjacency lists; Prim's $O(V^2)$ array version for dense or complete graphs.
+**"Kruskal or Prim?"** Kruskal ($`O(E\log E)`$) for sparse graphs given as edge lists; Prim with a heap ($`O(E\log V)`$) for adjacency lists; Prim's $O(V^2)$ array version for dense or complete graphs.
 
 **"State and prove the cut property."** A minimum edge across any cut is in some MST: in an MST without it, adding it creates a cycle that crosses the cut again through an edge at least as heavy; swapping gives a spanning tree no heavier.
 
@@ -777,7 +777,7 @@ def islands_ii(m, n, positions):
 assert islands_ii(3, 3, [(0, 0), (0, 1), (1, 2), (2, 1), (1, 1)]) == [1, 1, 2, 3, 1]
 ```
 
-$O(mn+k\,\alpha(mn))$ for $k$ positions, including the initialization of the structure.
+$O(mn+k\thinspace\alpha(mn))$ for $k$ positions, including the initialization of the structure.
 
 **Exercise 117.4.** Merge accounts: each account is a name and a list of emails; two accounts belong to the same person if they share an email. Return the merged accounts with sorted emails.
 
@@ -912,7 +912,7 @@ assert [depth_after_binomial_unions(k) for k in range(1, 9)] == list(range(1, 9)
 
 ### Disjoint sets and spanning trees
 
-**Fundamentals.** Initially the sets are $\{1\},\{2\},\{3\}$. After joining 1 with 2, and then 2 with 3, how many components remain?
+**Fundamentals.** Initially the sets are $\lbrace1\rbrace,\lbrace2\rbrace,\lbrace3\rbrace$. After joining 1 with 2, and then 2 with 3, how many components remain?
 
 **Follow-up.** In a triangle, edges AB, BC and AC have weights 1, 2 and 4. Run Kruskal's algorithm and justify skipping the last edge.
 

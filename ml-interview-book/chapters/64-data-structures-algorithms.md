@@ -17,7 +17,7 @@ Keep up to $k$ items for each query in a min-heap. Its root is the worst retaine
 
 For one query, the $N$ dot products take $O(Nd)$ time. Heap maintenance takes $O(N\log(k+1))$ for $k\ge1$, and sorting at most $k$ retained entries takes $O(k\log(k+1))$. The heap uses $O(k)$ additional space. Requesting $k=0$ returns an empty list. A batch of $B$ queries can compute scores for $c$ items at a time, keeping $O(Bc)$ scratch space for the current scores in addition to the heaps. It still scores every eligible query–item pair.
 
-The score choice can change which items enter the heap. For a fixed nonzero query $q$ and nonzero item $x$, cosine similarity is $q^\top x/(\|q\|_2\|x\|_2)$. Squared Euclidean distance is $\|q\|_2^2+\|x\|_2^2-2q^\top x$. When all indexed items have the same positive norm, both of these rank items in the same order as the inner product if distance is sorted ascending. For example, with $q=(1,0)$ and items $(2,2)$ and $(1,0)$, inner product ranks $(2,2)$ first, but cosine and distance rank $(1,0)$ first. Their item norms differ. Declare how you handle zero vectors before using cosine.
+The score choice can change which items enter the heap. For a fixed nonzero query $q$ and nonzero item $x$, cosine similarity is $q^\top x/(\Vert q\Vert_2\Vert x\Vert_2)$. Squared Euclidean distance is $\Vert q\Vert_2^2+\Vert x\Vert_2^2-2q^\top x$. When all indexed items have the same positive norm, both of these rank items in the same order as the inner product if distance is sorted ascending. For example, with $q=(1,0)$ and items $(2,2)$ and $(1,0)$, inner product ranks $(2,2)$ first, but cosine and distance rank $(1,0)$ first. Their item norms differ. Declare how you handle zero vectors before using cosine.
 
 ### Merging shards proves a useful systems rule
 
@@ -29,7 +29,7 @@ For approximate shard search, this proof describes only the exact merge. It does
 
 ## Sampling from a stream: identify the probability law
 
-Uniform reservoir sampling of $k$ rows from a stream needs $O(k)$ storage. Fill the reservoir with the first $k$ rows. At one-based position $t>k$, draw an integer uniformly from $0$ through $t-1$; replace that reservoir slot if it is below $k$. The new row enters with probability $k/t$. A previous row was retained with probability $k/(t-1)$ and survives this step with probability $1-1/t$, giving $k/t$. This proves equal marginal inclusion probabilities. For uniformity over whole subsets, suppose every size-$k$ subset of the first $t-1$ rows has probability $1/\binom{t-1}{k}$. Fix a size-$k$ subset $S$ of the first $t$ rows. If $S$ omits the new row, the previous reservoir had to be $S$ and reject the new row. The probability is $(1-k/t)/\binom{t-1}{k}=1/\binom{t}{k}$. If $S$ contains the new row, the previous reservoir must have had the other $k-1$ members of $S$ plus one of the $t-k$ rows outside $S$. For each of those previous reservoirs the probability of replacing that extra member is $1/t$. Thus the total probability is $(t-k)/(t\binom{t-1}{k})$, the same result. At $t=k$ the reservoir is the only possible subset. If the stream ends before $k$ rows, return every row.
+Uniform reservoir sampling of $k$ rows from a stream needs $O(k)$ storage. Fill the reservoir with the first $k$ rows. At one-based position $t>k$, draw an integer uniformly from $0$ through $t-1$; replace that reservoir slot if it is below $k$. The new row enters with probability $k/t$. A previous row was retained with probability $k/(t-1)$ and survives this step with probability $1-1/t$, giving $k/t$. This proves equal marginal inclusion probabilities. For uniformity over whole subsets, suppose every size-$`k`$ subset of the first $t-1$ rows has probability $1/\binom{t-1}{k}$. Fix a size-$`k`$ subset $S$ of the first $t$ rows. If $S$ omits the new row, the previous reservoir had to be $S$ and reject the new row. The probability is $(1-k/t)/\binom{t-1}{k}=1/\binom{t}{k}$. If $S$ contains the new row, the previous reservoir must have had the other $k-1$ members of $S$ plus one of the $t-k$ rows outside $S$. For each of those previous reservoirs the probability of replacing that extra member is $1/t$. Thus the total probability is $(t-k)/(t\binom{t-1}{k})$, the same result. At $t=k$ the reservoir is the only possible subset. If the stream ends before $k$ rows, return every row.
 
 Take $k=2$ and a stream of three distinct events A, B and C. After A and B fill the reservoir, the draw for C can be 0, 1 or 2. Draw 0 gives the subset B and C. Draw 1 gives A and C. Draw 2 keeps A and B. Each subset has probability $1/3$, and each event appears in two of the three subsets, so its inclusion probability is $2/3$. The reservoir positions themselves are not a uniformly random ordering. For instance, if C replaces A, the stored order is C then B. Shuffle the final reservoir separately if the caller needs random output order.
 
@@ -43,16 +43,37 @@ The inclusion probability is generally **not** $kw_i/\sum_jw_j$. With weights $(
 
 Keys also make sampling mergeable. The global smallest $k$ lie among the smallest $k$ on each shard, by the same order argument used for retrieval. Each row must receive one stable independent key; independently redrawing a key on every retry changes the sample. Exclude zero-weight rows explicitly, reject negative weights, and define how duplicate event identities are handled. Finite pseudorandom precision means this is a numerical implementation of a continuous idealization; use a deterministic secondary identifier for the rare tie.
 
+### Count inclusion after two weighted draws
+
+Take three rows A, B and C with weights 2, 1 and 1. A arrives first with probability $2/4=1/2$. To find its chance of arriving second, consider B first, then A, or C first, then A. Each path has probability $(1/4)(2/3)=1/6$. Adding the disjoint possibilities gives A an inclusion probability of $1/2+1/6+1/6=5/6$. B and C have equal inclusion probabilities. Exactly two items are selected, so the three probabilities sum to 2, and each of B and C has probability $(2-5/6)/2=7/12$.
+
+The race calculation follows from the clocks' survival probabilities. At time $t\ge0$, row $i$ has density $w_i e^{-w_i t}$ for its arrival. For it to arrive first, every other row $j$ must survive past $t$, each with probability $e^{-w_j t}$. Multiply the density and survival probabilities, then integrate over $t$. The result is $\int_0^\infty w_i e^{-(\sum_j w_j)t}\thinspace dt=w_i/\sum_j w_j$. After removing the winner, the remaining waiting times have the same exponential laws measured from the first arrival. This gives the second draw probabilities used above.
+
+```python
+from fractions import Fraction
+from itertools import permutations
+
+weights = [2, 1, 1]
+inclusion = [Fraction(0) for _ in weights]
+for first, second in permutations(range(len(weights)), 2):
+    draw_probability = Fraction(weights[first], sum(weights))
+    draw_probability *= Fraction(weights[second], sum(weights) - weights[first])
+    inclusion[first] += draw_probability
+    inclusion[second] += draw_probability
+assert inclusion == [Fraction(5, 6), Fraction(7, 12), Fraction(7, 12)]
+assert sum(inclusion) == 2
+```
+
 ## Sequence batching as a dynamic program
 
 Padding efficiency is a design problem with a mathematical cost. Suppose sequence lengths are sorted, batches must contain consecutive entries in that order, and each batch contains at most $b$ examples. Under dense padded attention, approximate the cost of a batch containing indices $j$ through $i-1$ by $(i-j)\ell_{i-1}^2$, since its maximum length is $\ell_{i-1}$. Ignore feature width and layer count when comparing choices because they are common positive factors.
 
 Let $D[i]$ be the minimum cost for the first $i$ lengths. Then
 
-$$
+```math
 D[0]=0,\qquad
-D[i]=\min_{\max(0,i-b)\le j<i}\left\lbrace D[j]+(i-j)\ell_{i-1}^{2}\right\rbrace.
-$$
+D[i]=\min_{\max(0,i-b)\le j< i}\left\lbrace D[j]+(i-j)\ell_{i-1}^{2}\right\rbrace.
+```
 
 The last batch starts at some legal $j$. Its preceding batches must achieve $D[j]$ in an optimum; otherwise replace that prefix by a cheaper one and improve the whole solution. This establishes optimal substructure. Store the minimizing $j$ to reconstruct boundaries. There are at most $b$ candidates per state, so time is $O(nb)$ after sorting and storage is $O(n)$.
 
@@ -68,23 +89,25 @@ The sorted sequence lengths are $(1,2,4)$, the batch capacity is two, and each b
 
 Many distributed ML problems become simpler when the retained state has a merge operation. For a partition of observations, store count $n$, mean $m$ and centered sum of squares $M_2=\sum_i(x_i-m)^2$. Given two nonempty states $(n_a,m_a,M_a)$ and $(n_b,m_b,M_b)$, let $\delta=m_b-m_a$ and $n=n_a+n_b$. The combined state is
 
-$$
+```math
 m=m_a+\delta\frac{n_b}{n},\qquad
 M_2=M_a+M_b+\delta^2\frac{n_an_b}{n}.
-$$
+```
 
 For $x$ in partition A, write $x-m=(x-m_a)+(m_a-m)$. The square has a term $(x-m_a)^2$, a cross term $2(x-m_a)(m_a-m)$, and a term $(m_a-m)^2$. When we sum over A, the first terms give $M_a$ and the cross terms sum to zero because $\sum_{x\in A}(x-m_a)=0$. This leaves $M_a+n_a(m_a-m)^2$. The same calculation for B gives $M_b+n_b(m_b-m)^2$. From the formula for $m$ we have $m_a-m=-\delta n_b/n$ and $m_b-m=\delta n_a/n$. Adding the two shift contributions gives
-$$
+
+```math
 n_a\delta^2\frac{n_b^2}{n^2}
 +n_b\delta^2\frac{n_a^2}{n^2}
 =\delta^2\frac{n_an_b(n_a+n_b)}{n^2}
 =\delta^2\frac{n_an_b}{n}.
-$$
+```
+
 With shard A containing $1,3$ and shard B containing $6$, the local means are 2 and 6. The three observations have combined mean $10/3$. Their combined centered sum of squares is $2+0+(6-2)^2(2/3)=38/3$. The empirical variance of those three values is $38/9$. If the observations are independent draws from a common population and we want the unbiased estimate of its variance, divide by $n-1=2$ instead, giving $19/3$. An empty shard contributes no observations and can be skipped.
 
 In exact arithmetic the merge is associative and commutative because it represents the same multiset statistics. Floating-point implementations need not agree bit for bit across reduction trees. Centered updates avoid the catastrophic cancellation of $\sum x_i^2-(\sum x_i)^2/n$ when the mean is huge relative to the spread, but cannot recover variation already lost when input numbers were rounded. Weighted versions need a specified weight interpretation; frequency weights, normalized importance weights and reliability weights do not share one universal unbiased-variance denominator.
 
-This pattern connects Chapter 6's numerics, Chapter 42's distributed softmax and Chapter 127's mergeable sketches. Ask which state is sufficient for the desired output before distributing an arbitrary Python object. A mean alone cannot merge correctly across unequal counts. A top-$k$ list can merge for exact order statistics under the earlier contract. Exact medians of arbitrary shards cannot in general be reconstructed from their local medians and counts.
+This pattern connects Chapter 6's numerics, Chapter 42's distributed softmax and Chapter 127's mergeable sketches. Ask which state is sufficient for the desired output before distributing an arbitrary Python object. A mean alone cannot merge correctly across unequal counts. A top-$`k`$ list can merge for exact order statistics under the earlier contract. Exact medians of arbitrary shards cannot in general be reconstructed from their local medians and counts.
 
 **How large the rounding errors are.** Chan, Golub and LeVeque (1983, "Algorithms for computing the sample variance: analysis and recommendations", *The American Statistician*) analysed these algorithms with the condition number $\kappa=\sqrt{1+n\bar x^2/M_2}$, roughly $\vert\text{mean}\vert/\text{sd}$ when the mean dominates. With unit roundoff $\varepsilon$, the textbook formula $\sum x_i^2-(\sum x_i)^2/n$ has relative error of order $n\varepsilon\kappa^2$ (a few orders smaller in practice, because rounding errors partly cancel), so it loses all accuracy once $\kappa^2$ approaches $1/\varepsilon$; Welford's centred update has error of order $n\varepsilon\kappa$; and combining partial states pairwise with the merge above replaces the factor $n$ by $\log_2n$. The same pairwise structure governs plain summation: accumulating $n$ numbers in sequence has error bound of order $n\varepsilon$, a pairwise tree of order $\varepsilon\log_2n$ (Chapter 6 derives both bounds). This is one reason why the reduction tree of a distributed all-reduce, or NumPy's blocked pairwise summation, gives more accurate results than a single running accumulator, in addition to being parallel.
 
@@ -125,7 +148,7 @@ for n in (10 ** 4, 10 ** 6):
 
 For 20,000 values with unit standard deviation, the textbook formula's relative error was $1.0\times10^{-8}$ at mean $10^3$, $4.0\times10^{-3}$ at mean $10^6$, and 24 (a meaningless result) at mean $10^8$; Welford's update gave $6.1\times10^{-15}$, $4.6\times10^{-11}$ and $5.8\times10^{-9}$, and the pairwise merge $3.4\times10^{-16}$, $1.1\times10^{-15}$ and $9.6\times10^{-11}$, all against the exact rational variance. In float32, summing a million uniforms sequentially had relative error $6.7\times10^{-6}$ against $9.2\times10^{-8}$ for pairwise summation.
 
-**Where the depth is.** This chapter keeps to the algorithms ML systems use directly. The data-structure and algorithm theory behind them is developed in the DSA book: correctness and recurrences in Chapter 108, heaps and streaming top-$k$ in Chapter 115, dynamic programming in Chapters 119–120, and randomized, streaming and mergeable-sketch algorithms in Chapter 127.
+**Where the depth is.** This chapter keeps to the algorithms ML systems use directly. The data-structure and algorithm theory behind them is developed in the DSA book: correctness and recurrences in Chapter 108, heaps and streaming top-$`k`$ in Chapter 115, dynamic programming in Chapters 119–120, and randomized, streaming and mergeable-sketch algorithms in Chapter 127.
 
 ## Implementation laboratory
 
@@ -276,7 +299,7 @@ assert math.isclose(left_tree[2], 38 / 3)
 
 **Prompt, minutes 0–5.** Compute exact top-20 recommendations for 10,000 queries against 100 million embeddings, each of width 128. The corpus is immutable during the run. Scores are inner products; ties prefer smaller item IDs. The interviewer asks for a design before code.
 
-**Model answer.** Clarify storage precision, device memory, throughput target and whether exhaustive scoring is truly required. The full score matrix contains $10^{12}$ values, or 4 TB in float32, before selection scratch. The embeddings alone contain $12.8\times10^9$ values, or 51.2 GB in float32. Block both queries and items. Run matrix multiplication per block and merge local top-20 into each query's running result. Exactness follows from the local top-$k$ invariant. State that arithmetic remains proportional to $BNd$ and estimate whether this is acceptable using measured effective throughput rather than peak alone.
+**Model answer.** Clarify storage precision, device memory, throughput target and whether exhaustive scoring is truly required. The full score matrix contains $10^{12}$ values, or 4 TB in float32, before selection scratch. The embeddings alone contain $12.8\times10^9$ values, or 51.2 GB in float32. Block both queries and items. Run matrix multiplication per block and merge local top-20 into each query's running result. Exactness follows from the local top-$`k`$ invariant. State that arithmetic remains proportional to $BNd$ and estimate whether this is acceptable using measured effective throughput rather than peak alone.
 
 **Follow-up, minutes 5–15.** Queries have per-user access restrictions. Does global top-20 followed by filtering work? No: the globally best eligible item can be ranked 21st overall, or much lower. Filter before selection or increase retrieval under a strategy whose eligibility recall is measured. If restrictions are highly selective, an eligible partition or a different retrieval plan may be necessary. Recheck authoritative access at delivery because an index snapshot may be stale.
 
@@ -302,7 +325,7 @@ assert math.isclose(left_tree[2], 38 / 3)
 
 **Exercise 64.7 (stability versus precision).** Why can stable variance merging still report zero spread for distinct real inputs? **Solution.** They may already round to the same representable floating-point number on ingestion. Stable arithmetic reduces subsequent error but cannot reconstruct information absent from the stored inputs. Inspect input dtype, scale and conversion before blaming the reduction tree.
 
-**Exercise 64.8 (diversity breaks a proof).** Each shard returns only its top item. The final list must contain two different categories. Can the merge always find the best feasible pair? **Solution.** No. Both shard winners can have category A, while a lower-scoring category B item was discarded. The summary must preserve enough candidates for the constrained objective, such as category-conditioned candidates under specified category bounds. An unconstrained top-$k$ proof does not transfer automatically.
+**Exercise 64.8 (diversity breaks a proof).** Each shard returns only its top item. The final list must contain two different categories. Can the merge always find the best feasible pair? **Solution.** No. Both shard winners can have category A, while a lower-scoring category B item was discarded. The summary must preserve enough candidates for the constrained objective, such as category-conditioned candidates under specified category bounds. An unconstrained top-$`k`$ proof does not transfer automatically.
 
 ## Fundamentals and follow-up
 

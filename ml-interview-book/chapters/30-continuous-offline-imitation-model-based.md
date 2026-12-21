@@ -10,33 +10,33 @@ Let $\mu_\theta(s)$ be the action prescribed by a deterministic actor with param
 
 The actor's value is $V^\mu(s)=Q^\mu(s,\mu_\theta(s))$. If we change $\theta$, the prescribed first action changes. The value also changes because all the later actions are now chosen by a different actor. We can keep the two effects separate. The first-action term is the ordinary chain rule,
 
-$$
+```math
 g(s)=D_\theta\mu_\theta(s)^\top\nabla_a Q^\mu(s,a)\big|_{a=\mu_\theta(s)}.
-$$
+```
 
 Here $D_\theta\mu_\theta(s)$ has one row per action coordinate and one column per actor parameter. For the future-action term, hold the first action fixed and use $Q^\mu(s,a)=R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V^\mu(s')$, where $R$ is the mean reward and $P$ is the transition law. Only the continuation value depends on $\theta$ in this partial derivative. Writing $P_\mu(s,s')=P(s'\mid s,\mu_\theta(s))$, the two effects give
 
-$$
+```math
 \nabla_\theta V^\mu(s)=g(s)+\gamma\sum_{s'}P_\mu(s,s')\nabla_\theta V^\mu(s').
-$$
+```
 
 Iterating the recursion substitutes one more future step each time. The remaining term goes to zero because $\gamma^k\to0$ and the value gradients are bounded over the finite state set at the current parameters. For $J(\theta)=\mathbb E_{s_0\sim\rho_0}[V^\mu(s_0)]$, with initial distribution $\rho_0$ fixed, this gives
 
-$$
+```math
 \nabla_\theta J=\sum_{t\ge0}\gamma^t\mathbb E_\mu[g(s_t)].
-$$
+```
 
-Equivalently, if $d_\mu$ is the probability distribution that weights the time-$t$ state law by $(1-\gamma)\gamma^t$, then $\nabla_\theta J=\mathbb E_{s\sim d_\mu}[g(s)]/(1-\gamma)$. This is the discounted deterministic policy gradient (Silver et al., 2014). In an implementation, a learned critic $Q_\phi$ supplies the action derivative. The actor can use states drawn from a replay buffer because it evaluates its current action itself at each sampled state. The buffer's state distribution can differ from $d_\mu$, so the replay-weighted actor update is generally an approximation to the displayed gradient. Coverage near the actor's actions and accuracy of the critic's slopes both matter.
+Equivalently, if $d_\mu$ is the probability distribution that weights the time-$`t`$ state law by $(1-\gamma)\gamma^t$, then $\nabla_\theta J=\mathbb E_{s\sim d_\mu}[g(s)]/(1-\gamma)$. This is the discounted deterministic policy gradient (Silver et al., 2014). In an implementation, a learned critic $Q_\phi$ supplies the action derivative. The actor can use states drawn from a replay buffer because it evaluates its current action itself at each sampled state. The buffer's state distribution can differ from $d_\mu$, so the replay-weighted actor update is generally an approximation to the displayed gradient. Coverage near the actor's actions and accuracy of the critic's slopes both matter.
 
 ### DDPG
 
 DDPG (Lillicrap et al., 2016) combines the deterministic actor with DQN's machinery. The critic regresses onto targets computed with target networks for both actor and critic. The replay transition contains reward $r$ and successor $s'$, and $d$ is one when it truly ends the return and zero otherwise.
 
-$$
+```math
 y=r+\gamma(1-d)\thinspace Q_{\phi^-}\big(s',\mu_{\theta^-}(s')\big),\qquad\mathcal{L}(\phi)=\mathbb{E}\big[(Q_\phi(s,a)-y)^2\big],
-$$
+```
 
-and the actor maximizes $\mathbb{E}_s[Q_\phi(s,\mu_\theta(s))]$, with the critic's parameters held fixed during the actor's step (the gradient flows through the critic into the action, but only the actor is updated). Exploration adds noise to the actor's output (Gaussian or Ornstein-Uhlenbeck), and targets are updated by Polyak averaging. Actions are bounded by a tanh on the actor's output, scaled to the action range; hard clipping would zero the gradient for actions at the bounds.
+and the actor maximizes $`\mathbb{E}_s[Q_\phi(s,\mu_\theta(s))]`$, with the critic's parameters held fixed during the actor's step (the gradient flows through the critic into the action, but only the actor is updated). Exploration adds noise to the actor's output (Gaussian or Ornstein-Uhlenbeck), and targets are updated by Polyak averaging. Actions are bounded by a tanh on the actor's output, scaled to the action range; hard clipping would zero the gradient for actions at the bounds.
 
 DDPG is brittle. The actor exploits errors in the critic: wherever the critic overestimates, the actor moves there, and since the critic is trained only on visited actions, its errors in unvisited regions are never corrected. Overestimation from the maximization (now done by gradient ascent) compounds through bootstrapping, as in Q-learning.
 
@@ -44,9 +44,9 @@ DDPG is brittle. The actor exploits errors in the critic: wherever the critic ov
 
 TD3 (Fujimoto, van Hoof, and Meger, 2018) adds three fixes. **Clipped double Q-learning**: train two critics and use the minimum of the two target critics in the target,
 
-$$
+```math
 y=r+\gamma(1-d)\min_{i=1,2}Q_{\phi_i^-}(s',\tilde a'),
-$$
+```
 
 which counteracts overestimation with deliberate pessimism (it tends to underestimate, which is less harmful because the actor does not exploit underestimated regions). **Target policy smoothing**: compute $\tilde a'=\mathrm{clip}\big(\mu_{\theta^-}(s')+\mathrm{clip}(\epsilon,-c,c),\thinspace a_{\min},a_{\max}\big)$ with small Gaussian noise $\epsilon$, so the target averages the critic over a neighbourhood of the target action and sharp spurious peaks in the critic cannot be exploited; this noise is a regularizer, distinct from the exploration noise used when acting. **Delayed policy updates**: update the actor (and the target networks) once every two critic updates, letting the critic settle before the actor follows its gradient.
 
@@ -54,49 +54,82 @@ which counteracts overestimation with deliberate pessimism (it tends to underest
 
 SAC (Haarnoja et al., 2018) optimizes a maximum-entropy objective,
 
-$$
+```math
 J(\pi)=\mathbb{E}\Big[\sum_t\gamma^t\big(r_{t+1}+\alpha\thinspace \mathcal{H}(\pi(\cdot\mid s_t))\big)\Big],
-$$
+```
 
 rewarding the policy for acting as randomly as possible while still achieving high return, with temperature $\alpha$ setting the trade-off. Entropy encourages exploration, prevents premature collapse to a deterministic policy, captures multiple good behaviours, and makes the optimization smoother.
 
 **Soft Bellman equations.** The soft action value satisfies the equations below, where $r(s,a)$ is the conditional mean immediate reward and the successor expectation is under $P(\cdot\mid s,a)$.
 
-$$
+```math
 Q(s,a)=r(s,a)+\gamma\thinspace \mathbb{E}_{s'}\big[V(s')\big],\qquad V(s)=\mathbb{E}_{a\sim\pi}\big[Q(s,a)-\alpha\log\pi(a\mid s)\big].
-$$
+```
 
-**Soft policy improvement.** Fix the state $s$ and view $Q(s,a)$ as a function of the action. Take $\alpha>0$ and use a specified measure to define action densities. For continuous actions this is usually Lebesgue measure on the allowed set. If $Z=\int e^{Q(s,a)/\alpha}\,da$ is finite and positive, the policy maximizing $\mathbb{E}_{a\sim\pi}[Q(s,a)-\alpha\log\pi(a\mid s)]$ is the Boltzmann distribution
+**Soft policy improvement.** Fix the state $s$ and view $Q(s,a)$ as a function of the action. Take $\alpha>0$ and use a specified measure to define action densities. For continuous actions this is usually Lebesgue measure on the allowed set. If $Z=\int e^{Q(s,a)/\alpha}\thinspace da$ is finite and positive, the policy maximizing $`\mathbb{E}_{a\sim\pi}[Q(s,a)-\alpha\log\pi(a\mid s)]`$ is the Boltzmann distribution
 
-$$
+```math
 \pi^\ast(a\mid s)=\frac{\exp\big(Q(s,a)/\alpha\big)}{\int\exp\big(Q(s,a')/\alpha\big)da'},\qquad V(s)=\alpha\log\int\exp\big(Q(s,a)/\alpha\big)da.
-$$
+```
 
-*Derivation.* $\mathbb{E}_\pi[Q-\alpha\log\pi]=-\alpha\thinspace \mathbb{E}_\pi[\log\pi-Q/\alpha]=-\alpha D_{\mathrm{KL}}(\pi\Vert\pi^\ast)+\alpha\log Z$, with $Z$ the normalizer of $\exp(Q/\alpha)$; maximizing over $\pi$ makes the KL zero. $\square$ On a finite action set, the soft value lies between the largest $Q$ and that value plus $\alpha\log|\mathcal A|$, so it approaches the largest $Q$ as $\alpha$ tends to zero. A continuous action set needs its own integrability and regularity conditions. For example, on $[-1,1]$ with $Q=0$, the partition function is two and the optimum is the uniform density $1/2$. With the same flat $Q$ on the whole real line, $Z$ is infinite, so there is no Boltzmann density. Uniform policies on $[-A,A]$ give objective $\alpha\log(2A)$, which can increase without bound. The same closed form, with a reference policy in place of the uniform measure, gives the optimal KL-regularized policy used in RLHF and DPO (Chapter 36).
+*Derivation.* $`\mathbb{E}_\pi[Q-\alpha\log\pi]=-\alpha\thinspace \mathbb{E}_\pi[\log\pi-Q/\alpha]=-\alpha D_{\mathrm{KL}}(\pi\Vert\pi^\ast)+\alpha\log Z`$, with $Z$ the normalizer of $\exp(Q/\alpha)$; maximizing over $\pi$ makes the KL zero. $\square$ On a finite action set, the soft value lies between the largest $Q$ and that value plus $\alpha\log|\mathcal A|$, so it approaches the largest $Q$ as $\alpha$ tends to zero. A continuous action set needs its own integrability and regularity conditions. For example, on $[-1,1]$ with $Q=0$, the partition function is two and the optimum is the uniform density $1/2$. With the same flat $Q$ on the whole real line, $Z$ is infinite, so there is no Boltzmann density. Uniform policies on $[-A,A]$ give objective $\alpha\log(2A)$, which can increase without bound. The same closed form, with a reference policy in place of the uniform measure, gives the optimal KL-regularized policy used in RLHF and DPO (Chapter 36).
 
 **The algorithm.** SAC learns two critics with clipped double-Q targets that include the entropy term,
 
-$$
+```math
 y=r+\gamma(1-d)\Big(\min_iQ_{\phi_i^-}(s',a')-\alpha\log\pi_\theta(a'\mid s')\Big),\qquad a'\sim\pi_\theta(\cdot\mid s'),
-$$
+```
 
 using the current policy to sample $a'$ (no target actor is needed, because the stochastic policy and the entropy term already smooth the target). The actor minimizes the KL divergence to the Boltzmann policy of the current critic, which reduces to
 
-$$
+```math
 \mathcal{L}(\theta)=\mathbb{E}_{s\sim\mathcal{D},\ \epsilon\sim\mathcal{N}}\Big[\alpha\log\pi_\theta(a_\theta(s,\epsilon)\mid s)-\min_iQ_{\phi_i}\big(s,a_\theta(s,\epsilon)\big)\Big],
-$$
+```
 
 with actions reparameterized as $a_\theta(s,\epsilon)=\tanh(\mu_\theta(s)+\sigma_\theta(s)\odot\epsilon)$ so that gradients flow from $Q$ into the policy parameters through the sampled action (`rsample()` in PyTorch, not `sample()`, which would block the gradient). The tanh squashing requires the log-density correction $-\sum_j\log(1-\tanh^2u_j)$, plus a constant for scaling to the action range; it is needed even when actions are far from the bounds. A squashed Gaussian can put much probability close to the bounds for some parameters, but its density at the endpoint need not be large. For fixed finite variance in one dimension, the Gaussian density decays as $e^{-u^2/(2\sigma^2)+O(|u|)}$ as $|u|$ grows. The reciprocal tanh derivative grows only as a constant times $e^{2|u|}$, so their product tends to zero as the executed action approaches either endpoint. Log standard deviations are clamped (for example to $[-20,2]$) to avoid numerical extremes. The actor uses the current critics and states sampled from replay; the critics' targets use the target critics.
 
 **Automatic temperature tuning.** Choosing $\alpha$ by hand is difficult because the right value depends on the reward scale. SAC instead adjusts $\alpha$ to keep the policy's entropy near a target $\bar{\mathcal{H}}$, commonly $-|\mathcal{A}|$ (the negative of the action dimension), by minimizing
 
-$$
+```math
 \mathcal{L}(\alpha)=\mathbb{E}_{a\sim\pi}\big[-\alpha\big(\log\pi(a\mid s)+\bar{\mathcal{H}}\big)\big],
-$$
+```
 
 optimizing $\log\alpha$ for positivity: when entropy falls below the target, $\alpha$ rises, and vice versa. A common bug is to backpropagate this loss into the policy or to use the wrong sign. The target entropy is negative because differential entropy of a continuous distribution can be negative: a Gaussian with standard deviation 0.1 has entropy about $-0.88$ nats per dimension.
 
 **Practicalities.** Training starts with a period of uniformly random actions to fill the buffer. Observations and actions should be normalized; reward scale interacts with $\alpha$ (doubling rewards is equivalent to halving $\alpha$). Polyak conventions differ (some write $\tau$ for the weight on the online network, others for the weight on the target), a frequent source of bugs. Exploding critic losses usually indicate overestimation, too-high learning rates, or reward scale problems. TD3 sometimes outperforms SAC on deterministic tasks where entropy is unhelpful. Both are subject to the deadly triad, mitigated by clipped double Q, target networks, and more critics: ensembles of 5 to 10 critics with a minimum over a random subset (REDQ) allow much higher update-to-data ratios. Goal-conditioned critics $Q(s,a,g)$ with hindsight relabelling (replaying failed episodes as successes for the goals actually reached) make sparse-reward manipulation learnable.
+
+### Check the density in the units of the action
+
+Let $u$ be the Gaussian sample before squashing and let the executed action be $a=b+c\tanh u$ with center $b$ and positive half-range $c$. The derivative is $da/du=c(1-\tanh^2u)$. A short interval in $u$ and its image in $a$ contain the same probability. Dividing by the new interval's width gives
+
+```math
+\log p_A(a)=\log p_U(u)-\log c-\log(1-\tanh^2u).
+```
+
+For independent coordinates add the terms over the action dimensions. Take $b=3$, $c=2$ and $u=0$ under a standard normal. Then $a=3$, $da/du=2$, and the density there is half the standard normal density at zero. The fixed $\log c$ term contributes no actor gradient at fixed temperature. It does shift differential entropy, so a temperature controller needs a target expressed in the same action units. [Soft Actor-Critic documentation](https://spinningup.openai.com/en/latest/algorithms/sac.html)
+
+```python
+import math
+import torch
+from torch.nn import functional as F
+
+u = torch.tensor([[0.0, 0.4]], dtype=torch.float64, requires_grad=True)
+scale = torch.tensor([2., 0.5], dtype=u.dtype)
+center = torch.tensor([3., 1.], dtype=u.dtype)
+normal = torch.distributions.Normal(torch.zeros_like(u), torch.ones_like(u))
+action = center + scale * u.tanh()
+log_tanh_jacobian = 2 * (math.log(2) - u - F.softplus(-2 * u))
+log_density = (normal.log_prob(u) - scale.log() - log_tanh_jacobian).sum(-1)
+manual = (normal.log_prob(u) - (scale * (1 - u.tanh().square())).log()).sum(-1)
+torch.testing.assert_close(log_density, manual)
+temperature = torch.tensor(0.1, dtype=u.dtype, requires_grad=True)
+actor_loss = (temperature.detach() * log_density - action.sum(-1)).mean()
+actor_grad, actor_temp_grad = torch.autograd.grad(actor_loss, (u, temperature), allow_unused=True)
+assert actor_grad.abs().sum() > 0 and actor_temp_grad is None
+temp_loss = -(temperature * (log_density.detach() - 2)).mean()
+temp_actor_grad, temp_grad = torch.autograd.grad(temp_loss, (u, temperature), allow_unused=True)
+assert temp_actor_grad is None and torch.isfinite(temp_grad)
+```
 
 ## Offline reinforcement learning
 
@@ -116,27 +149,29 @@ Online RL interacts with the environment, so a mistaken value estimate leads to 
 
 **Pessimistic values.** Conservative Q-learning (CQL; Kumar et al., 2020) adds a penalty that pushes down Q-values of actions sampled from the learned policy (or a log-sum-exp over all actions) and pushes up Q-values of dataset actions:
 
-$$
+```math
 \mathcal{L}=\alpha\thinspace \mathbb{E}_s\Big[\log\sum_a\exp Q(s,a)-\mathbb{E}_{a\sim\mathcal{D}}[Q(s,a)]\Big]+\mathcal{L}_{\text{TD}}.
-$$
+```
 
 The learned Q-function lower-bounds the true value of the learned policy in expectation, so the policy is not lured by optimistic extrapolation. Too much pessimism (large $\alpha$) reduces the method to behaviour cloning and prevents improvement on suboptimal data.
 
 **Avoiding out-of-distribution queries entirely.** Implicit Q-learning (IQL; Kostrikov et al., 2022) never evaluates actions outside the dataset. It learns a value function as an upper expectile of $Q$ over dataset actions, approximating the max over in-support actions,
 
-$$
+```math
 \mathcal{L}_V=\mathbb{E}_{(s,a)\sim\mathcal{D}}\big[L_2^\tau\big(Q(s,a)-V(s)\big)\big],\qquad L_2^\tau(u)=|\tau-\mathbf 1[u<0]|\thinspace u^2,
-$$
+```
 
-with $\tau$ near 1 (0.7 to 0.9), and trains $Q$ toward $r+\gamma V(s')$, which uses only $V$ at next states. The policy is then extracted by advantage-weighted regression, maximizing $\mathbb{E}_{\mathcal{D}}\big[\exp(\beta(Q(s,a)-V(s)))\log\pi(a\mid s)\big]$: behaviour cloning weighted toward better-than-average dataset actions. Advantage-weighted regression is the closed-form solution of a KL-constrained policy improvement step (Peng et al., 2019), the same form as the soft policy above with the behaviour policy as reference.
+with $\tau$ near 1 (0.7 to 0.9), and trains $Q$ toward $r+\gamma V(s')$, which uses only $V$ at next states. The policy is then extracted by advantage-weighted regression, maximizing $`\mathbb{E}_{\mathcal{D}}\big[\exp(\beta(Q(s,a)-V(s)))\log\pi(a\mid s)\big]`$: behaviour cloning weighted toward better-than-average dataset actions. Advantage-weighted regression is the closed-form solution of a KL-constrained policy improvement step (Peng et al., 2019), the same form as the soft policy above with the behaviour policy as reference.
 
 **Sequence modelling.** Decision Transformer (Chen et al., 2021) trains a Transformer to predict actions conditioned on the desired return-to-go, states, and past actions, and at test time conditions on a high target return. Conditioning on outcome can improve on average behaviour by selecting the actions that historically led to high returns, but it cannot stitch together parts of different trajectories into a better one as dynamic programming can, and in stochastic environments high observed returns may reflect luck rather than good actions, so return conditioning can mislead.
 
 ### Offline policy evaluation
 
-Before deploying an offline policy, one wants to estimate its value from the same logs: off-policy evaluation. Importance-sampling estimators (Chapter 28) are unbiased but have variance exponential in the horizon. Fitted Q evaluation regresses a Q-function for the target policy by repeated Bellman backups on the dataset, inheriting extrapolation error. Doubly robust estimators combine the two (Chapter 4). All require overlap. Offline evaluation is hard enough that offline RL in practice relies on conservative methods, small policy changes, and careful online testing.
+Before deploying an offline policy, one wants to estimate its value from the same logs: off-policy evaluation. Trajectory importance sampling is unbiased with known behavior probabilities and coverage of the target trajectories. Its variance can grow exponentially with the horizon. Fitted Q evaluation repeatedly regresses a critic for the target policy. Without coverage it relies on extrapolation. Doubly robust estimators combine a model prediction with propensity-weighted corrections on observed actions. Data alone generally cannot identify unsupported action values. Offline evaluation is hard enough that offline RL in practice relies on conservative methods, small policy changes, and careful online testing.
 
 Offline RL connects to LLM post-training: learning from logged human preferences or demonstrations without generating new samples is offline, and methods such as DPO (Chapter 36) are offline KL-regularized policy optimization on preference data.
+
+For a concrete support check, imagine logs of one starting situation in which the old policy always chose action A and got reward 1. The proposed policy always chooses B. A world in which B gives 0 and a world in which B gives 10 produce exactly the same logs. No calculation on those logs can decide between them. A shadow policy can show how often the new system *would* choose B and whether it meets latency limits. It observes no reward for B until a setup actually takes B, or a separately validated model supplies evidence about it.
 
 ## Imitation learning
 
@@ -170,9 +205,9 @@ A model $\hat P(s'\mid s,a)$ and $\hat R(s,a)$ can generate unlimited synthetic 
 
 **Planning with model-predictive control.** At each step, optimize a sequence of future actions over a horizon $H$ under the model,
 
-$$
+```math
 \max_{a_{t:t+H-1}}\ \mathbb{E}\Big[\sum_{k=0}^{H-1}\gamma^k\hat R(s_{t+k},a_{t+k})+\gamma^HV(s_{t+H})\Big],
-$$
+```
 
 execute only the first action, observe the real next state, and replan. Replanning corrects for model errors and disturbances, which is why MPC usually beats executing a long open-loop plan; a terminal value function $V$ accounts for rewards beyond the horizon. Shooting methods sample candidate action sequences. The cross-entropy method (CEM) fits a Gaussian over action sequences, samples candidates, keeps the best fraction, refits, and iterates; it is simple, parallel, and robust for moderate dimensions. Gradient-based trajectory optimization backpropagates through a differentiable model, faster in high dimensions but prone to local optima and to exploiting model errors. For linear dynamics and quadratic costs, the linear-quadratic regulator solves the problem analytically through a backward Riccati recursion, and iterative LQR applies this to linearizations of nonlinear models.
 
@@ -195,9 +230,9 @@ With a perfect or learned model and discrete actions, tree search can outperform
 
 **PUCT and AlphaZero.** AlphaZero replaces rollouts by a network $f_\theta(s)=(p,v)$ that outputs a prior policy $p$ and a value $v$, and selects with
 
-$$
+```math
 a^*=\arg\max_a\Big[Q(s,a)+c_{\text{puct}}\thinspace P(s,a)\frac{\sqrt{N(s)}}{1+N(s,a)}\Big],
-$$
+```
 
 so exploration is directed toward moves the policy network considers plausible, which matters when the branching factor is in the hundreds (Go has about 250 legal moves). Training alternates self-play and learning: each self-play move is chosen from the root visit distribution $\pi(a)\propto N(s,a)^{1/\tau}$ (with temperature $\tau$ and Dirichlet noise at the root for exploration), the game's outcome $z\in\lbrace-1,0,1\rbrace$ labels every position, and the network minimises $(z-v)^2-\pi^\top\log p+c\lVert\theta\rVert^2$. The visit distribution is a better policy than the raw prior because search has corrected it; training the network toward it is policy improvement, and training $v$ toward game outcomes is policy evaluation, a form of approximate policy iteration. AlphaGo (2016) had combined supervised learning on human games, policy-gradient self-play, a value network and rollouts; AlphaGo Zero and AlphaZero (2017) removed the human data and the rollouts and generalised to chess and shogi.
 
@@ -265,17 +300,23 @@ assert minimax("." * 9, "X") == 0                              # perfect play dr
 print("MCTS matches minimax-optimal moves in", len(positions), "test positions")
 ```
 
+### Measure rollout error after fitting one-step motion
+
+Suppose a learned motion model predicts the change $\Delta s=s_{t+1}-s_t$. Add that change to the current state before the next rollout step. For true dynamics that add 1 per step, take a model that predicts a change of 1.1. From state 2 its one-step prediction is 3.1 instead of 3, an error of 0.1. Starting with that predicted state, the next prediction is 4.2 instead of 4. After five steps the prediction is 7.5 and the true state is 7. Evaluating every step from the true starting state would keep reporting an error of 0.1 and miss the accumulated drift.
+
+Compare absolute next-state and residual models on the same held-out trajectories and actions. Report error as a function of rollout horizon. In a planning loop, also measure whether replanning from the fresh observed state reduces the control error. One-step loss alone cannot answer that. When an imitation dataset contains two good paths around an obstacle, a deterministic squared-error action regressor can average them into an invalid action. Check the actual executed path or use a policy that can represent multiple action sequences when the observation cannot disambiguate them.
+
 ## Temporal abstraction, goals and successor features
 
 Three ideas let RL agents reuse what they learn across time scales and across tasks: options, which are skills that run for many steps; goal-conditioned policies trained with hindsight relabelling; and successor features, which separate what a policy does from what it is rewarded for. Each is a standard research-interview topic and each has a short exact result worth knowing.
 
 ### Options and the semi-Markov decision process
 
-An *option* $o=(\mathcal{I}_o,\pi_o,\beta_o)$ is a policy $\pi_o$ that can start in states $\mathcal{I}_o$ and terminates in state $s$ with probability $\beta_o(s)$ (Sutton, Precup and Singh, 1999). An agent that chooses among options faces a semi-Markov decision process: each choice lasts a random number of steps $k$. Its Bellman equation is
+An *option* $`o=(\mathcal{I}_o,\pi_o,\beta_o)`$ is a policy $\pi_o$ that can start in states $`\mathcal{I}_o`$ and terminates in state $s$ with probability $\beta_o(s)$ (Sutton, Precup and Singh, 1999). An agent that chooses among options faces a semi-Markov decision process: each choice lasts a random number of steps $k$. Its Bellman equation is
 
-$$
+```math
 Q(s,o)=\mathbb{E}\Big[\sum_{j=0}^{k-1}\gamma^jr_{t+j}+\gamma^k\max_{o'}Q(s_{t+k},o')\Bigm\vert s_t=s,\ o\Big],
-$$
+```
 
 with the discount $\gamma^k$ inside the expectation because the duration is random. The *option model* consists of the expected discounted reward $R(s,o)$ and the discounted transition kernel $P(s'\mid s,o)=\sum_k\gamma^k\Pr(k,s'\mid s,o)$, after which planning with options is value iteration with these models.
 
@@ -295,27 +336,27 @@ A goal-conditioned agent learns $Q(s,a,g)$ for a family of goals $g$, for exampl
 
 For a fixed policy with transition matrix $P_\pi$, the successor representation (Dayan, 1993) is the expected discounted number of future visits to each state,
 
-$$
+```math
 M=\sum_{t\ge0}\gamma^tP_\pi^t=(I-\gamma P_\pi)^{-1},\qquad V_\pi=Mr,
-$$
+```
 
 where the second identity holds because $V_\pi=r+\gamma P_\pi V_\pi$. The value of the policy under *any* reward vector is one matrix-vector product, so a change of reward needs no new learning of the dynamics. $M$ satisfies its own Bellman equation, $M(s,\cdot)=e_s+\gamma\thinspace\mathbb{E}[M(s',\cdot)]$, and can be learned by temporal differences; in the laboratory a single trajectory of 300,000 steps learns $M$ for a six-state chain to within 0.06 in every entry.
 
 **Successor features** (Barreto et al., 2017) generalize this to large spaces. Suppose rewards are linear in features, $r(s,a)=\phi(s,a)^\top w$. Define $\psi^\pi(s,a)=\mathbb{E}^\pi\big[\sum_t\gamma^t\phi(s_t,a_t)\mid s_0=s,a_0=a\big]$. Then
 
-$$
+```math
 Q^\pi_w(s,a)=\psi^\pi(s,a)^\top w
-$$
+```
 
 for every $w$, by linearity of expectation.
 
 **Generalized policy improvement.** Given policies $\pi_1,\ldots,\pi_n$ (for example, optimal for earlier tasks $w_1,\ldots,w_n$) and a new task $w$, act by
 
-$$
+```math
 \pi(s)=\arg\max_a\max_i\thinspace\psi^{\pi_i}(s,a)^\top w.
-$$
+```
 
-*Theorem.* $Q^\pi_w(s,a)\ge\max_iQ^{\pi_i}_w(s,a)$ for all $s,a$. *Proof sketch.* Let $\bar Q=\max_iQ^{\pi_i}_w$. For each $i$, $Q^{\pi_i}_w=r+\gamma P\thinspace Q^{\pi_i}_w(\cdot,\pi_i)\le r+\gamma P\max_a\bar Q=T^\pi\bar Q$, where $T^\pi$ is the Bellman operator of the greedy policy $\pi$, so $\bar Q\le T^\pi\bar Q$. Applying the monotone operator $T^\pi$ repeatedly gives $\bar Q\le(T^\pi)^k\bar Q\to Q^\pi_w$. $\square$ The new task is solved at least as well as by any old policy, without learning, and the guarantee degrades gracefully with errors in $\psi$. In the laboratory, with two policies optimal for the unit reward vectors on a random eight-state MDP and a new reward $w=(0.6,0.4)$, the GPI policy's mean value is 6.52 against 4.81 for the best old policy (it happens to equal the optimal value on this example; in general it lies between).
+*Theorem.* $`Q^\pi_w(s,a)\ge\max_iQ^{\pi_i}_w(s,a)`$ for all $s,a$. *Proof sketch.* Let $`\bar Q=\max_iQ^{\pi_i}_w`$. For each $i$, $`Q^{\pi_i}_w=r+\gamma P\thinspace Q^{\pi_i}_w(\cdot,\pi_i)\le r+\gamma P\max_a\bar Q=T^\pi\bar Q`$, where $T^\pi$ is the Bellman operator of the greedy policy $\pi$, so $\bar Q\le T^\pi\bar Q$. Applying the monotone operator $T^\pi$ repeatedly gives $\bar Q\le(T^\pi)^k\bar Q\to Q^\pi_w$. $\square$ The new task is solved at least as well as by any old policy, without learning, and the guarantee degrades gracefully with errors in $\psi$. In the laboratory, with two policies optimal for the unit reward vectors on a random eight-state MDP and a new reward $w=(0.6,0.4)$, the GPI policy's mean value is 6.52 against 4.81 for the best old policy (it happens to equal the optimal value on this example; in general it lies between).
 
 **Uses and limits.** Successor features underlie transfer across reward functions, zero-shot RL methods that learn representations from which a policy for any reward can be read off (forward-backward representations; Touati and Ollivier, 2021), and option discovery (the eigenvectors of $M$ are the eigenoptions above). In neuroscience, the successor representation has been proposed as a model of hippocampal place-cell activity (Stachenfeld, Botvinick and Gershman, 2017). The limits are the linearity of the reward in $\phi$, which pushes the difficulty into choosing features, and the dependence of $\psi$ on the policy, which is why GPI combines several.
 
@@ -418,12 +459,12 @@ PPO suits on-policy settings with cheap simulation, discrete or continuous actio
 
 Let a behavior policy $\mu$ generate trajectories and let $\pi$ be the target policy in the same environment. If every target-supported action has positive behavior probability at the relevant histories, the trajectory density ratio is
 
-$$
+```math
 W(\tau)=\frac{p_\pi(\tau)}{p_\mu(\tau)}
 =\prod_{t=0}^{H-1}\frac{\pi(a_t\mid s_t)}{\mu(a_t\mid s_t)}.
-$$
+```
 
-The environment transition probabilities cancel. Therefore $\mathbb{E}_\mu[W R]=\mathbb{E}_\pi[R]$, assuming integrability. The cancellation does not remove the support requirement. If a behavior policy never takes a target action in a state that matters, no reweighting of those logs can nonparametrically reveal that action's outcome. A learned dynamics or reward model may extrapolate, but its answer then relies on model assumptions.
+The environment transition probabilities cancel. Therefore $`\mathbb{E}_\mu[W R]=\mathbb{E}_\pi[R]`$, assuming integrability. The cancellation does not remove the support requirement. If a behavior policy never takes a target action in a state that matters, no reweighting of those logs can nonparametrically reveal that action's outcome. A learned dynamics or reward model may extrapolate, but its answer then relies on model assumptions.
 
 Even with support, products can have enormous variance. In a simple independent-step construction where each ratio has mean one and second moment $c>1$, the second moment of the product is $c^H$. Unbiasedness does not imply a usable estimate at feasible sample sizes. Per-decision importance sampling applies only the prefix ratio to each reward and removes irrelevant future factors. Self-normalization divides by the weight sum and can stabilize the estimate, but introduces finite-sample bias. Weight clipping also trades variance for bias. Report weight concentration, effective sample size, and sensitivity to clipping, rather than only the final mean.
 
@@ -431,11 +472,11 @@ Even with support, products can have enormous variance. In a simple independent-
 
 In a contextual bandit, let $q(x,a)$ estimate mean reward and $v_q(x)=\sum_a\pi(a\mid x)q(x,a)$. The doubly robust estimate is
 
-$$
+```math
 \hat V_{\mathrm{DR}}=\frac1n\sum_i\left[
 v_q(x_i)+\frac{\pi(a_i\mid x_i)}{\hat\mu(a_i\mid x_i)}
 (r_i-q(x_i,a_i))\right].
-$$
+```
 
 If $\hat\mu=\mu$, the expected correction equals the target-weighted reward-model error, canceling it. If $q$ is the true conditional reward mean, the residual has conditional mean zero even if the estimated propensity is wrong, provided the ratio is well defined. With flexible nuisance models learned from the same observations, sample splitting or cross-fitting controls the dependence that a naive plug-in proof ignores. Both cases still need consistency of the recorded context/action/reward process and suitable support. Sequential doubly robust methods add value and Q terms over time; the single-step formula cannot simply be applied independently to dependent trajectory rows and called a full policy evaluator.
 
@@ -443,7 +484,7 @@ If $\hat\mu=\mu$, the expected correction equals the target-weighted reward-mode
 
 An ordinary Bellman target maximizes over actions: $r+\gamma\max_aQ(s',a)$. In offline data, some actions have little or no supervision. A positive approximation error on such an action can win the maximum, enter the target for a well-observed action, and propagate backward. The dataset need not contain any trajectory achieving the invented value. Restricting the policy near the behavior distribution, penalizing unsupported Q values, or avoiding explicit maximization over unseen actions addresses different parts of this mechanism.
 
-CQL includes a penalty resembling $\log\sum_a e^{Q(s,a)}-\mathbb{E}_{a\sim\mathcal D}[Q(s,a)]$, discouraging high values broadly while retaining support for data actions. Its useful guarantees require specific assumptions and objective details; "conservative" does not mean every learned prediction is a valid lower confidence bound. IQL fits an expectile value from dataset action values and extracts a policy by advantage-weighted behavior cloning, avoiding an explicit maximization over arbitrary actions during its value fit. It can still fail when the data lack the required behavior or when its function approximator is wrong.
+CQL includes a penalty resembling $`\log\sum_a e^{Q(s,a)}-\mathbb{E}_{a\sim\mathcal D}[Q(s,a)]`$, discouraging high values broadly while retaining support for data actions. Its useful guarantees require specific assumptions and objective details; "conservative" does not mean every learned prediction is a valid lower confidence bound. IQL fits an expectile value from dataset action values and extracts a policy by advantage-weighted behavior cloning, avoiding an explicit maximization over arbitrary actions during its value fit. It can still fail when the data lack the required behavior or when its function approximator is wrong.
 
 ### Behavior cloning: error compounding and multimodality
 
@@ -483,9 +524,11 @@ The sections above describe the algorithms and their failure modes. This section
 ### The deterministic policy gradient and soft policy iteration
 
 **Theorem (Silver et al., 2014).** For a deterministic policy $a=\mu_\theta(s)$ in an MDP whose transition density and reward are differentiable in the action,
-$$
+
+```math
 \nabla_\theta J=\frac1{1-\gamma}\thinspace\mathbb E_{s\sim d^\mu}\Big[\nabla_\theta\mu_\theta(s)\thinspace\nabla_aQ^\mu(s,a)\big\vert_{a=\mu_\theta(s)}\Big].
-$$
+```
+
 *Proof.* $V^\mu(s)=Q^\mu(s,\mu_\theta(s))$ and $Q^\mu(s,a)=r(s,a)+\gamma\int P(s'\mid s,a)V^\mu(s')ds'$. Differentiating, $\nabla_\theta V^\mu(s)=\nabla_\theta\mu_\theta(s)\nabla_aQ^\mu(s,a)\vert_{a=\mu(s)}+\gamma\int P(s'\mid s,\mu(s))\nabla_\theta V^\mu(s')ds'$, where the first term collects every dependence on $\theta$ through the current action (in the reward and in the transition density) and the second the dependence through the next state's value. As in the stochastic theorem (Chapter 29), this is a Bellman equation for $\nabla V$, and unrolling it gives the occupancy-weighted sum. $\square$ Silver et al. also showed that the stochastic policy gradient of $\pi=\mathcal N(\mu_\theta(s),\sigma^2)$ converges to this expression as $\sigma\to0$, which is the formal link between the two families; the variance argument of Chapter 29's Q6 is why the deterministic form is preferred when $\nabla_aQ$ is available.
 
 **Soft policy iteration** (Haarnoja et al., 2018). For the entropy-regularized objective, the soft Bellman operator $T^\pi Q=r+\gamma P\thinspace\mathbb E_{a'\sim\pi}[Q(s',a')-\alpha\log\pi(a'\mid s')]$ is a $\gamma$-contraction, so policy evaluation converges. *Soft policy improvement:* if $\pi_{\mathrm{new}}(\cdot\mid s)\propto\exp(Q^{\pi_{\mathrm{old}}}(s,\cdot)/\alpha)$, then $Q^{\pi_{\mathrm{new}}}\ge Q^{\pi_{\mathrm{old}}}$. *Proof.* By the Gibbs variational principle derived earlier, $\pi_{\mathrm{new}}$ maximizes $\mathbb E_\pi[Q^{\mathrm{old}}-\alpha\log\pi]$, so $\mathbb E_{\pi_{\mathrm{new}}}[Q^{\mathrm{old}}-\alpha\log\pi_{\mathrm{new}}]\ge\mathbb E_{\pi_{\mathrm{old}}}[Q^{\mathrm{old}}-\alpha\log\pi_{\mathrm{old}}]=V^{\mathrm{old}}$. Substituting this inequality into the soft Bellman equation of $Q^{\mathrm{old}}$ repeatedly, as in the policy improvement theorem, gives $Q^{\mathrm{old}}\le Q^{\mathrm{new}}$. $\square$ Iterating evaluation and improvement converges to the soft-optimal policy in the tabular case. SAC is the approximate, sampled version: one gradient step on the critic and one on the actor's KL objective instead of exact evaluation and exact improvement.
@@ -534,12 +577,14 @@ assert t30_dpg_err < 1e-6 and t30_mono and t30_soft_err < 1e-10
 
 ### Offline RL: coverage, pessimism and lower bounds
 
-Offline guarantees are stated in terms of how well the data distribution $\mu$ covers the state–action distributions of policies. The classical assumption is *all-policy concentrability*, $C=\max_\pi\Vert d^\pi/\mu\Vert_\infty<\infty$: the data cover everything any policy might do. It is what fitted Q iteration needs (Chapter 28) and it is rarely true of logged data. Pessimism needs much less. *Single-policy concentrability*, $C^\ast=\Vert d^{\pi^\ast}/\mu\Vert_\infty$, asks only that the data cover what one good policy does.
+Offline guarantees are stated in terms of how well the data distribution $\mu$ covers the state–action distributions of policies. The classical assumption is *all-policy concentrability*, $C=\max_\pi\Vert d^\pi/\mu\Vert_\infty< \infty$: the data cover everything any policy might do. It is what fitted Q iteration needs (Chapter 28) and it is rarely true of logged data. Pessimism needs much less. *Single-policy concentrability*, $C^\ast=\Vert d^{\pi^\ast}/\mu\Vert_\infty$, asks only that the data cover what one good policy does.
 
 **Pessimism in a bandit, with proof.** Let arm $a$ have $n_a$ logged pulls, empirical mean $\hat\mu_a$ and confidence width $b_a=\sqrt{\log(2K/\delta)/(2n_a)}$ for rewards in $[0,1]$. The lower-confidence-bound rule picks $\hat a=\arg\max_a(\hat\mu_a-b_a)$. On the event that every interval holds, which has probability at least $1-\delta$ by Hoeffding and a union bound,
-$$
+
+```math
 \mu_{a^\ast}-\mu_{\hat a}\le\mu_{a^\ast}-(\hat\mu_{\hat a}-b_{\hat a})\le\mu_{a^\ast}-(\hat\mu_{a^\ast}-b_{a^\ast})\le2b_{a^\ast}.
-$$
+```
+
 The bound depends only on the number of pulls of the *optimal* arm: if the logging policy took the best action often, the learner is safe whatever happened to the others. The greedy rule $\arg\max\hat\mu_a$ has no such guarantee, because a rarely sampled arm can have a high empirical mean by luck; and the optimistic rule $\arg\max(\hat\mu_a+b_a)$, right for online exploration, is wrong offline, because it prefers exactly the poorly covered arms and cannot then collect data to correct itself. Rashidinejad et al. (2021) showed that LCB is near minimax optimal across data compositions, with a faster $1/N$ rate for nearly expert data instead of the usual $1/\sqrt N$, and so interpolates between imitation and offline RL (abstract read).
 
 **In MDPs.** Pessimistic value iteration (PEVI; Jin, Yang and Wang, 2021) subtracts an uncertainty quantifier $\Gamma_h(s,a)$ from each Bellman backup, the mirror image of an exploration bonus, and proves a data-dependent suboptimality bound of the form $2\sum_h\mathbb E_{\pi^\ast}[\Gamma_h(s_h,a_h)]$, which depends only on how uncertain the data leave the optimal policy's own trajectories; for linear MDPs it matches the lower bound up to dimension and horizon factors (abstract read; the bound's form is stated from the paper). Xie et al. (2021) implement pessimism over the set of functions consistent with the Bellman equations rather than pointwise, which needs only Bellman completeness. The limits are sharp. Wang, Foster and Kakade (2020) proved that even when the value function of every policy is linear in known features and the data cover all feature directions under a strong spectral condition, evaluating any policy requires a number of samples exponential in the horizon; sample-efficient offline evaluation needs either low distribution shift or much stronger representation assumptions (abstract read). Offline RL's difficulty is therefore not only an algorithmic one.
@@ -577,14 +622,18 @@ for (m, N), (sub, viol) in t30_offline_bandit_checks().items():
 ### What CQL's penalty does, exactly
 
 In the tabular case, minimizing CQL's objective for policy evaluation, $\alpha\big(\mathbb E_{s\sim\mathcal D,a\sim\pi}Q-\mathbb E_{s\sim\mathcal D,a\sim\pi_\beta}Q\big)+\frac12\mathbb E_{(s,a)\sim\mathcal D}\big[(Q-T^\pi Q_k)^2\big]$, over each entry $Q(s,a)$ gives the update (Kumar et al., 2020)
-$$
+
+```math
 Q_{k+1}(s,a)=(T^\pi Q_k)(s,a)-\alpha\Big(\frac{\pi(a\mid s)}{\pi_\beta(a\mid s)}-1\Big),
-$$
+```
+
 obtained by setting the derivative $\alpha d(s)(\pi-\pi_\beta)+d(s)\pi_\beta(Q-T^\pi Q_k)$ to zero. Taking the expectation over $a\sim\pi$, the penalty becomes $\alpha\big(\sum_a\pi^2/\pi_\beta-1\big)=\alpha\thinspace\chi^2(\pi\Vert\pi_\beta)(s)$, so the fixed point's values are
-$$
+
+```math
 \hat V=V^\pi-\alpha\thinspace(I-\gamma P_\pi)^{-1}\chi^2(\pi\Vert\pi_\beta).
-$$
-The learned value underestimates the true value of $\pi$ by an amount that is zero when $\pi=\pi_\beta$ and grows with the chi-squared divergence from the behaviour policy, compounded over the horizon. This is the precise sense of "conservative": the penalty is a divergence regularizer on the policy expressed through values, so policy improvement against $\hat Q$ trades return against distance from the data. It is not a pointwise lower bound: for actions with $\pi(a\mid s)<\pi_\beta(a\mid s)$ the local term $-\alpha(\pi/\pi_\beta-1)$ is positive, and only the propagated underestimate of the next state's value keeps $\hat Q(s,a)$ below $Q^\pi(s,a)$ (Kumar et al. give a variant with a pointwise bound). With function approximation and sampling, the paper's guarantees add conditions on $\alpha$ relative to the estimation error.
+```
+
+The learned value underestimates the true value of $\pi$ by an amount that is zero when $\pi=\pi_\beta$ and grows with the chi-squared divergence from the behaviour policy, compounded over the horizon. This is the precise sense of "conservative": the penalty is a divergence regularizer on the policy expressed through values, so policy improvement against $\hat Q$ trades return against distance from the data. It is not a pointwise lower bound: for actions with $\pi(a\mid s)< \pi_\beta(a\mid s)$ the local term $-\alpha(\pi/\pi_\beta-1)$ is positive, and only the propagated underestimate of the next state's value keeps $\hat Q(s,a)$ below $Q^\pi(s,a)$ (Kumar et al. give a variant with a pointwise bound). With function approximation and sampling, the paper's guarantees add conditions on $\alpha$ relative to the estimation error.
 
 The laboratory iterates the update on a 6-state, 3-action MDP with $\alpha=0.1$. The fixed point matches the formula to $1.4\times10^{-15}$. For a target equal to the behaviour policy the underestimate is zero; for an even mixture of behaviour and a nearly greedy policy (mean $\chi^2$ of $1.36$) it lies between $1.652$ and $2.209$ across states; for 90 percent greedy (mean $\chi^2$ $5.55$) between $5.296$ and $6.883$. In this example no state–action pair is over-estimated, because the propagated underestimate exceeds the local bonus, which is at most $\alpha=0.1$.
 
@@ -621,14 +670,16 @@ for mix, err, lo, hi, chi, over in t30_cql_checks():
 
 **DAgger (Ross, Gordon and Bagnell, 2011).** Training on states visited by the learner itself turns imitation into online learning: at iteration $i$ the loss is the disagreement with the expert under the current policy's state distribution. A no-regret online learner achieves an average loss $\varepsilon_N$ that converges to the best loss in the class, and the resulting policy's extra cost is of order $uH\varepsilon_N$, where $u$ bounds how much one deviation costs when the expert takes over afterwards (a *recoverability* constant). The improvement from $H^2$ to $H$ is bought with interactive expert queries and recoverability.
 
-**What is known now.** Rajaraman et al. (2020) showed for tabular episodic MDPs that the policy that copies the expert where it has data has suboptimality of order $\vert S\vert H^2\log N/N$ from $N$ expert trajectories, and that $\vert S\vert H^2/N$ is a lower bound even for deterministic experts and even if the learner may query the expert at visited states; knowing the transitions improves the rate by at least a factor $\sqrt H$ (abstract read). Foster, Block and Misra (2024) revisited behaviour cloning with the *logarithmic loss* and general policy classes: the sample complexity can be horizon-independent when the range of cumulative payoffs and a supervised-learning complexity of the class are controlled, linear dependence on the horizon is achievable offline under dense rewards for deterministic stationary policies, and online interaction cannot improve on log-loss behaviour cloning without further assumptions, even in benign MDPs (abstract read). The practical reading is that the "$H^2$ of behaviour cloning" is a worst-case statement about a 0-1 imitation loss; with log-loss training of an expressive, well-specified policy class, the gap between offline cloning and interactive imitation is smaller than the classical bound suggests, which is consistent with the strength of large-scale cloning in robotics and with next-token prediction in language models.
+**What is known now.** Rajaraman et al. (2020) showed for tabular episodic MDPs that the policy that copies the expert where it has data has suboptimality of order $\vert S\vert H^2\log N/N$ from $N$ expert trajectories, and that $\vert S\vert H^2/N$ is a lower bound even for deterministic experts and even if the learner may query the expert at visited states; knowing the transitions improves the rate by at least a factor $\sqrt H$ (abstract read). Foster, Block and Misra (2024) revisited behaviour cloning with the *logarithmic loss* and general policy classes: the sample complexity can be horizon-independent when the range of cumulative payoffs and a supervised-learning complexity of the class are controlled, linear dependence on the horizon is achievable offline under dense rewards for deterministic stationary policies, and online interaction cannot improve on log-loss behaviour cloning without further assumptions, even in benign MDPs (abstract read). The practical reading is that the "$`H^2`$ of behaviour cloning" is a worst-case statement about a 0-1 imitation loss; with log-loss training of an expressive, well-specified policy class, the gap between offline cloning and interactive imitation is smaller than the classical bound suggests, which is consistent with the strength of large-scale cloning in robotics and with next-token prediction in language models.
 
 ### Maximum-entropy IRL is feature matching
 
 With deterministic dynamics and a reward linear in features, $R_w(\tau)=w^\top f(\tau)$ with $f(\tau)=\sum_t\phi(s_t)$, maximum-entropy IRL (Ziebart et al., 2008) models the expert as $p_w(\tau)=\exp(w^\top f(\tau))/Z(w)$ over feasible trajectories. The log-likelihood of demonstrations $\tau_1,\ldots,\tau_N$ is
-$$
+
+```math
 \ell(w)=w^\top\bar f_{\mathrm{data}}-\log Z(w),\qquad\nabla\ell(w)=\bar f_{\mathrm{data}}-\mathbb E_{p_w}[f(\tau)],
-$$
+```
+
 because $\nabla\log Z=\mathbb E_{p_w}[f]$. The log-partition function is convex, so $\ell$ is concave, and its maximizer matches the expected features of the model to those of the data. Conversely, among all distributions over trajectories whose expected features equal the data's, the one with maximal entropy is of this exponential form (the maximum-entropy principle of Chapter 5, with $w$ as Lagrange multipliers). Matching feature expectations guarantees equal value for every reward linear in the features, which is the guarantee of Abbeel and Ng (2004), and the maximum-entropy choice resolves the remaining ambiguity. With stochastic dynamics the trajectory distribution must include the transition probabilities, which leads to the soft Bellman recursion (maximum causal entropy; Ziebart et al., 2010). GAIL (Ho and Ermon, 2016) generalizes the same structure: running RL on the reward recovered by IRL with a convex regularizer $\psi$ on rewards is equivalent to $\min_\pi-H(\pi)+\psi^\ast(\rho_\pi-\rho_E)$, a regularized matching of occupancy measures, and a particular $\psi$ gives the Jensen–Shannon divergence optimized by a discriminator. The reward itself remains non-identifiable: only its equivalence class under potential shaping and similar transformations is determined by optimal behaviour, a point developed formally by Cao, Cohen and Szpruch (2021) and Skalse et al. (2023).
 
 The laboratory enumerates all 256 four-step trajectories on a 3×3 grid, draws 2,000 demonstrations from a maximum-entropy model with reward weights $(1.5,0.5,-1.0)$ on three state features, and fits $w$ by gradient ascent. The fitted model matches the data's feature expectations to $1.1\times10^{-15}$, the recovered weights are $(1.56,0.60,-1.00)$, and their log-likelihood exceeds that of the true weights by $0.0027$ per trajectory, as expected of a maximum-likelihood estimate on a finite sample.
@@ -661,14 +712,18 @@ assert t30_fm < 1e-6 and t30_ll >= 0
 
 ### Linear-quadratic control and the Riccati recursion
 
-For linear dynamics $x_{t+1}=Ax_t+Bu_t+w_t$ with zero-mean noise of covariance $W$, and cost $\sum_{t<H}(x_t^\top Qx_t+u_t^\top Ru_t)+x_H^\top Qx_H$ with $Q\succeq0$ and $R\succ0$, the cost-to-go is quadratic, $V_t(x)=x^\top P_tx+c_t$. *Derivation.* Assume it for $t+1$. Then
-$$
+For linear dynamics $x_{t+1}=Ax_t+Bu_t+w_t$ with zero-mean noise of covariance $W$, and cost $\sum_{t< H}(x_t^\top Qx_t+u_t^\top Ru_t)+x_H^\top Qx_H$ with $Q\succeq0$ and $R\succ0$, the cost-to-go is quadratic, $V_t(x)=x^\top P_tx+c_t$. *Derivation.* Assume it for $t+1$. Then
+
+```math
 V_t(x)=\min_u\Big[x^\top Qx+u^\top Ru+(Ax+Bu)^\top P_{t+1}(Ax+Bu)+\mathrm{tr}(P_{t+1}W)+c_{t+1}\Big],
-$$
+```
+
 because the cross term with $w_t$ has zero mean. The bracket is a convex quadratic in $u$, minimized at $u=K_tx$ with
-$$
+
+```math
 K_t=-(R+B^\top P_{t+1}B)^{-1}B^\top P_{t+1}A,\qquad P_t=Q+A^\top P_{t+1}A+A^\top P_{t+1}BK_t,
-$$
+```
+
 and $c_t=c_{t+1}+\mathrm{tr}(P_{t+1}W)$, starting from $P_H=Q$. $\square$ Two facts follow. The optimal gains do not depend on $W$: the controller is the same as for the noise-free problem (certainty equivalence), and noise only adds the constant $\sum_t\mathrm{tr}(P_{t+1}W)$. As $H\to\infty$ with $(A,B)$ stabilizable, $P_t$ converges to the solution of the algebraic Riccati equation and the gain to a stationary one. Iterative LQR applies the recursion to a local linear-quadratic expansion of a nonlinear model and iterates. When $A$ and $B$ must be learned, certainty-equivalent control with the estimated model is a strong baseline; regret and sample-complexity analyses of learning LQR (for example Dean et al., 2020; Simchowitz and Foster, 2020) quantify how much exploration noise is needed, and are cited here without derivation.
 
 The laboratory solves a 30-step problem for a perturbed double integrator. The Riccati cost-to-go from $x_0=(1,-0.5)$ is $11.116997$, equal to the direct minimization of the stacked quadratic over all 30 controls. With noise covariance $0.01I$, 20,000 simulated rollouts of the same gains cost $16.0293\pm0.0393$, against the predicted $x_0^\top P_0x_0+\sum_t\mathrm{tr}(P_{t+1}W)=16.0600$, within one standard error.
@@ -779,7 +834,7 @@ print(f"MPC with CEM drives the state from 2.0 to {x:.3f} (velocity {v:.3f})")
 
 **"What are TD3's three changes to DDPG and why?"** Clipped double Q (minimum of two target critics) counters overestimation; target policy smoothing averages the target over nearby actions so the actor cannot exploit sharp critic errors; delayed actor updates let the critic settle first.
 
-**"Derive the optimal policy for the entropy-regularized objective."** Maximizing $\mathbb{E}_\pi[Q-\alpha\log\pi]$ equals minimizing $D_{\mathrm{KL}}(\pi\Vert\exp(Q/\alpha)/Z)$, so $\pi^\ast\propto\exp(Q/\alpha)$ and $V=\alpha\log\int\exp(Q/\alpha)$.
+**"Derive the optimal policy for the entropy-regularized objective."** Maximizing $`\mathbb{E}_\pi[Q-\alpha\log\pi]`$ equals minimizing $D_{\mathrm{KL}}(\pi\Vert\exp(Q/\alpha)/Z)$, so $\pi^\ast\propto\exp(Q/\alpha)$ and $V=\alpha\log\int\exp(Q/\alpha)$.
 
 **"Why does SAC need the tanh correction and rsample?"** Squashing changes the density, so log-probabilities need $-\sum\log(1-\tanh^2u)$; the actor loss differentiates through sampled actions, which requires the reparameterized sample.
 
@@ -853,7 +908,7 @@ for ent in (-3.0, 0.0):
     loss.backward(); print(f"Q5 policy entropy {ent}: d loss / d log alpha = {log_alpha.grad.item():+.2f} (negative -> alpha increases)")
 ```
 
-**Q10 (math). "Prove that generalized policy improvement never does worse than the policies it combines."** Let $\bar Q(s,a)=\max_iQ^{\pi_i}(s,a)$ for one reward, and let $\pi$ be greedy with respect to $\bar Q$. For each $i$, $Q^{\pi_i}(s,a)=r(s,a)+\gamma\thinspace\mathbb{E}_{s'}[Q^{\pi_i}(s',\pi_i(s'))]\le r(s,a)+\gamma\thinspace\mathbb{E}_{s'}[\max_{a'}\bar Q(s',a')]$, and the right side is $(T^\pi\bar Q)(s,a)$ because $\pi$ picks the maximizing action. Taking the maximum over $i$ gives $\bar Q\le T^\pi\bar Q$. $T^\pi$ is monotone and a contraction with fixed point $Q^\pi$, so iterating gives $\bar Q\le Q^\pi$. With successor features, $Q^{\pi_i}_w=\psi^{\pi_i\top}w$ is available for any new $w$ without learning, which is what makes the result useful for transfer.
+**Q10 (math). "Prove that generalized policy improvement never does worse than the policies it combines."** Let $\bar Q(s,a)=\max_iQ^{\pi_i}(s,a)$ for one reward, and let $\pi$ be greedy with respect to $\bar Q$. For each $i$, $`Q^{\pi_i}(s,a)=r(s,a)+\gamma\thinspace\mathbb{E}_{s'}[Q^{\pi_i}(s',\pi_i(s'))]\le r(s,a)+\gamma\thinspace\mathbb{E}_{s'}[\max_{a'}\bar Q(s',a')]`$, and the right side is $(T^\pi\bar Q)(s,a)$ because $\pi$ picks the maximizing action. Taking the maximum over $i$ gives $\bar Q\le T^\pi\bar Q$. $T^\pi$ is monotone and a contraction with fixed point $Q^\pi$, so iterating gives $\bar Q\le Q^\pi$. With successor features, $`Q^{\pi_i}_w=\psi^{\pi_i\top}w`$ is available for any new $w$ without learning, which is what makes the result useful for transfer.
 
 **Q11 (depth). "Why is hindsight relabelling valid for off-policy learning, and when is it biased?"** A transition $(s,a,s')$ is a sample of the environment's dynamics, which do not depend on the goal; the goal enters only the reward $r(s',g)$, a known function. Storing the transition with any goal and the recomputed reward is therefore a correct sample for learning $Q(s,a,g)$ with an off-policy method. The bias arises from how the goal is chosen: picking as goal a state that the transition actually led to conditions on the outcome, so in stochastic environments the relabelled data overstate how reliably $a$ leads to $g$. In deterministic environments the relabelled data are exact.
 
@@ -908,7 +963,7 @@ print("Q12 value of 10 primitives with switching cost:", v_prim_per_step * steps
 
 **Exercise 30.5.** Compute the successor representation of a two-state chain that alternates deterministically between the states, with $\gamma=0.5$, and the values for the reward $r=(1,0)$.
 
-*Solution.* $P=\begin{pmatrix}0&1\\1&0\end{pmatrix}$, so $M=(I-0.5P)^{-1}=\frac{1}{0.75}\begin{pmatrix}1&0.5\\0.5&1\end{pmatrix}=\begin{pmatrix}4/3&2/3\\2/3&4/3\end{pmatrix}$. $V=Mr=(4/3,2/3)$: from state 1 the agent collects $1+0.25+0.0625+\cdots=4/3$.
+*Solution.* $`P=\begin{pmatrix}0&1\cr 1&0\end{pmatrix}`$, so $`M=(I-0.5P)^{-1}=\frac{1}{0.75}\begin{pmatrix}1&0.5\cr 0.5&1\end{pmatrix}=\begin{pmatrix}4/3&2/3\cr 2/3&4/3\end{pmatrix}`$. $V=Mr=(4/3,2/3)$: from state 1 the agent collects $1+0.25+0.0625+\cdots=4/3$.
 
 **Exercise 30.6.** An option moves 10 cells deterministically in a corridor and has reward $\gamma^9$ if it reaches the goal at its last step and 0 otherwise. Write its model $R(s,o)$ and $P(s'\mid s,o)$ for a start state 10 cells from the goal and for one 20 cells away.
 
@@ -928,7 +983,7 @@ print("Q12 value of 10 primitives with switching cost:", v_prim_per_step * steps
 
 **Exercise 30.10.** Show that the gradient of the maximum-entropy IRL log-likelihood is the difference of feature expectations and that the log-likelihood is concave.
 
-*Solution.* $\ell(w)=w^\top\bar f-\log\sum_\tau e^{w^\top f(\tau)}$; differentiating the log-sum-exp gives $\mathbb E_{p_w}[f]$. Its Hessian is $\mathrm{Cov}_{p_w}(f)\succeq0$, so $-\log Z$ is concave and $\ell$ is concave.
+*Solution.* $\ell(w)=w^\top\bar f-\log\sum_\tau e^{w^\top f(\tau)}$; differentiating the log-sum-exp gives $\mathbb E_{p_w}[f]$. Its Hessian is $`\mathrm{Cov}_{p_w}(f)\succeq0`$, so $-\log Z$ is concave and $\ell$ is concave.
 
 **Exercise 30.11.** For scalar LQR with $A=1$, $B=1$, $Q=1$, $R=1$ and infinite horizon, find the stationary $P$ and gain $K$.
 

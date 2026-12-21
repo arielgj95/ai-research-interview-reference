@@ -59,7 +59,7 @@ When a RAG answer is wrong, the failure lies in one of a few places, and the fix
 
 On 100 questions whose answers are in the current handbook, the retriever returns the necessary passage for 80 questions. Because of a limit on the space available for source text, the answer model actually receives the passage for only 60. It answers correctly with a supporting citation for 45 of those 60. For this exercise, a correct answer without the available policy passage receives no credit.
 
-Start with the three nested counts. Retrieval succeeds on $80/100=80\%$. The context builder keeps the right passage on $60/80=75\%$ of successful retrievals. Answering succeeds on $45/60=75\%$ of questions with the right context. The overall grounded success rate is $45/100=45\%$. Multiplying the three fractions cancels the intermediate counts. This calculation uses conditional probabilities and requires no assumption that the stages fail independently.
+Start with the three nested counts. Retrieval succeeds on $`80/100=80\%`$. The context builder keeps the right passage on $`60/80=75\%`$ of successful retrievals. Answering succeeds on $`45/60=75\%`$ of questions with the right context. The overall grounded success rate is $`45/100=45\%`$. Multiplying the three fractions cancels the intermediate counts. This calculation uses conditional probabilities and requires no assumption that the stages fail independently.
 
 There are 20 misses at retrieval, 20 losses at context assembly, and 15 failures despite having the evidence. To investigate the second group, put the correct passage into the context while keeping the same question and answer model. If the answer improves on those cases, inspect the sorting, deduplication and passage-budget rules. A larger context budget might also increase latency, so measure the effect before applying the same change to all requests. Keep a separate set of questions with no current policy answer and score whether the assistant says it could not verify an answer.
 
@@ -168,9 +168,9 @@ LLM requests are expensive, so caching and routing matter. **Exact caches** reus
 
 A two-model cascade answers with the small model when its answer is trusted and escalates otherwise. With escalation decided by a score (the small model's confidence, a verifier, or a learned router), the expected cost per request is $c_s+c_\ell\thinspace P(\text{escalate})$ and the accuracy is
 
-$$
+```math
 P(\text{accept})\thinspace P(\text{small correct}\mid\text{accept})+P(\text{escalate})\thinspace P(\text{large correct}\mid\text{escalate}),
-$$
+```
 
 so the value of the router lies entirely in how much better than chance it separates the small model's correct answers from its errors. Sweeping the threshold traces a cost–accuracy frontier; routing at random traces a straight line between the two models, and a router is worth deploying only where its frontier lies above that line. A cascade can even exceed the large model's accuracy, when the small model is reliably right on some requests on which the large one errs. The laboratory gives the small model accuracy 0.548 at cost 1 and the large one 0.820 at cost 10, with a noisy confidence signal. Escalating below confidence thresholds of 0.3, 0.4, 0.5 and 0.6 costs 4.37, 5.69, 7.09 and 8.56 per request with accuracies 0.783, 0.838, 0.854 and 0.845, against 0.641, 0.675, 0.714 and 0.753 for random routing at the same cost; at a threshold of 0.4 the cascade already exceeds the large model's accuracy (0.838 against 0.820) at 57% of its cost. FrugalGPT (Chen et al., 2023) reports the same pattern on real APIs, matching the best single model with up to 98% lower cost or improving accuracy by 4% at the same cost (abstract), and RouteLLM (Ong et al., 2024) learns routers from preference data. Two practical cautions follow from the formula: the router's calibration drifts with traffic and with model updates, so the frontier must be re-measured; and the latency of a cascade is that of the small model plus, for escalated requests, the large one, so the latency budget and not only the cost decides whether to cascade or to route in one step.
 
@@ -454,7 +454,7 @@ The first-edition handbook's chapter "NLP, LLM Product Systems, and Retrieval-Au
 
 **HyDE-Like Retrieval Principle.** One strategy generates a hypothetical answer/document and embeds that rather than the raw short query. Why might it help? Queries and documents can occupy different linguistic distributions. A hypothetical document may resemble corpus language more closely. But generation can introduce incorrect assumptions. This is an advanced retrieval trick, not a default architecture.
 
-**Top-K Is Not Monotonic in Answer Quality.** More documents are not always better. Adding weakly relevant chunks can distract the model. It increases prompt length. It may introduce contradictory evidence. There can be an optimal: $K^*$ rather than $K\rightarrow\infty$. Evaluate answer quality as a function of context count.
+**Top-K Is Not Monotonic in Answer Quality.** More documents are not always better. Adding weakly relevant chunks can distract the model. It increases prompt length. It may introduce contradictory evidence. There can be an optimal: $`K^*`$ rather than $K\rightarrow\infty$. Evaluate answer quality as a function of context count.
 
 **Lost-in-the-Middle Effects.** Long contexts can make information harder to use, particularly if relevant evidence is buried among many irrelevant passages. Therefore ordering context matters. Put strongest evidence prominently. Deduplicate near-identical chunks. Group related evidence. Context construction is an optimization problem.
 
@@ -464,7 +464,7 @@ The first-edition handbook's chapter "NLP, LLM Product Systems, and Retrieval-Au
 
 **User Profile Memory.** Some facts are stable: preferred language, job role, dietary preference. These should be stored structurally rather than extracted repeatedly from raw conversation. Structured memory is easier to update, delete, and audit. Again, not everything belongs in vector embeddings.
 
-**Token Budget Is a Resource Allocation Problem.** Each context element i has $\mathrm{value}_i$ and token cost: $c_i$. Roughly choose subset: $\max \sum_i \mathrm{value}_i$ subject to $\sum_i c_i \leq C$. This resembles knapsack. In practice, ranking and heuristic truncation are used. Thinking this way clarifies why “add more context” is not always optimal.
+**Token Budget Is a Resource Allocation Problem.** Each context element i has $`\mathrm{value}_i`$ and token cost: $c_i$. Roughly choose subset: $`\max \sum_i \mathrm{value}_i`$ subject to $\sum_i c_i \leq C$. This resembles knapsack. In practice, ranking and heuristic truncation are used. Thinking this way clarifies why “add more context” is not always optimal.
 
 **Model Ensemble Versus Self-Consistency.** Multiple samples from one model share correlated errors. Different models may provide more diverse reasoning but cost more operationally. For safety-critical tasks, ensemble disagreement can be useful. For consumer chat, single-model generation is usually cheaper. Again, value of reliability determines compute.
 
@@ -473,9 +473,9 @@ This is no longer a pure RAG system. It is an agent with read/write tools. Contr
 
 **Planning Versus Direct Tool Selection.** One approach lets model produce entire multi-step plan. Another loops:
 
-$$
+```math
 \mathrm{observe} \rightarrow \mathrm{choose}~\mathrm{one}~\mathrm{tool} \rightarrow \mathrm{observe} \rightarrow \mathrm{choose}~\mathrm{next}
-$$
+```
 
 The second is easier to monitor and recover from. Long open-loop plans accumulate errors. For production agents, short closed-loop steps are usually safer.
 
@@ -492,7 +492,7 @@ This is more scalable and accurate than one universal retrieval layer. We are ap
 
 **A/B Testing LLMs.** Randomize by user or session. Compare model/prompt/retrieval configurations. Guardrails include latency, cost, safety incidents, tool errors, and user dissatisfaction. LLM outputs can influence subsequent conversations, so request-level randomization may create interference. Session/user-level assignment is often cleaner.
 
-**No-Evidence Handling.** If top retrieval score is below threshold: $s_{\max }<\tau$, you may ask clarification, broaden search, or abstain. This can substantially reduce hallucination. The threshold should be calibrated on answerable/unanswerable evaluation data.
+**No-Evidence Handling.** If top retrieval score is below threshold: $s_{\max }< \tau$, you may ask clarification, broaden search, or abstain. This can substantially reduce hallucination. The threshold should be calibrated on answerable/unanswerable evaluation data.
 
 **Retrieval Score Is Not Always Probability.** Cosine similarity: 0.73 does not mean 73% probability of relevance. Do not threshold arbitrary similarities without calibration. Use labeled data to map retrieval features into answerability/relevance confidence. This is an interview-worthy subtlety.
 
@@ -529,9 +529,9 @@ No unauthorized document should ever enter model context. That is stronger than 
 
 **Bank Assistant Write Path.** For action: “Transfer €20,000.” LLM should not directly execute based solely on natural language. Possible flow:
 
-$$
+```math
 \mathrm{intent}~\mathrm{extraction} \rightarrow \mathrm{deterministic}~\mathrm{validation} \rightarrow \mathrm{user}~\mathrm{confirmation}/\mathrm{authentication} \rightarrow \mathrm{transaction}~\mathrm{service}
-$$
+```
 
 The model can assist but should not be the final authorization mechanism. This separates language interface from regulated transaction control.
 
@@ -540,9 +540,9 @@ or approved managed service. Decision depends on compliance, latency, operationa
 
 **Model Monitoring Without Full Content.** You can monitor aggregate metrics:
 
-$$
+```math
 \mathrm{latency}, \mathrm{token}~\mathrm{counts}, \mathrm{error}~\mathrm{rates}, \mathrm{retrieval}~\mathrm{scores}, \mathrm{tool}~\mathrm{success}
-$$
+```
 
 For quality, sample content under restricted access. This reduces sensitive-data exposure while retaining observability.
 
@@ -554,9 +554,9 @@ For quality, sample content under restricted access. This reduces sensitive-data
 
 **Model Should Not Reimplement Business Logic.** If eligibility formula is exact and governed:
 
-$$
+```math
 \mathrm{eligible} = \mathrm{income}>\mathrm{threshold} \land \text{account-age}>6m
-$$
+```
 
 Implement it deterministically. The LLM can explain result. Do not ask it to infer the rule from natural-language policy on every request if exact execution matters. LLMs should sit around deterministic systems, not replace them indiscriminately.
 

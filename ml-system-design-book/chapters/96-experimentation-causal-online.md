@@ -6,7 +6,7 @@ A useful experiment starts with a decision the team might make. We will define t
 
 ## Potential outcomes and the assumptions behind an experiment
 
-For each unit $i$ (a user, a session, a seller) and treatment $T\in\{0,1\}$, the potential outcomes $Y_i(1)$ and $Y_i(0)$ describe what would happen under each condition; only one is observed. The **average treatment effect** is $\tau=\mathbb E[Y(1)-Y(0)]$. Randomization makes treatment independent of the potential outcomes, so the difference in observed means between arms is an unbiased estimate of $\tau$. Three assumptions are easy to violate in production. **Stable assignment**: a unit stays in its arm for the duration, so its outcomes reflect the treatment it was assigned; assignment by a deterministic hash of the unit identifier and the experiment identifier provides this. **No interference** (part of SUTVA, the stable unit treatment value assumption): a unit's outcome depends only on its own treatment, which fails in social networks, marketplaces, auctions with shared budgets, and any system where units compete for or share resources. **Correct analysis unit**: the unit of analysis should match the unit of randomization, since randomizing by user and analysing by page view treats correlated views as independent and understates variance.
+For each unit $i$ (a user, a session, a seller) and treatment $T\in\lbrace0,1\rbrace$, the potential outcomes $Y_i(1)$ and $Y_i(0)$ describe what would happen under each condition; only one is observed. The **average treatment effect** is $\tau=\mathbb E[Y(1)-Y(0)]$. Randomization makes treatment independent of the potential outcomes, so the difference in observed means between arms is an unbiased estimate of $\tau$. Three assumptions are easy to violate in production. **Stable assignment**: a unit stays in its arm for the duration, so its outcomes reflect the treatment it was assigned; assignment by a deterministic hash of the unit identifier and the experiment identifier provides this. **No interference** (part of SUTVA, the stable unit treatment value assumption): a unit's outcome depends only on its own treatment, which fails in social networks, marketplaces, auctions with shared budgets, and any system where units compete for or share resources. **Correct analysis unit**: the unit of analysis should match the unit of randomization, since randomizing by user and analysing by page view treats correlated views as independent and understates variance.
 
 ## The experimentation platform
 
@@ -18,9 +18,9 @@ A platform (Figure 96.1) has five parts. **Assignment** maps each unit to an arm
 
 Experiments measure a **primary metric** tied to the objective (purchases per user, retention, sessions per user), **guardrail metrics** that must not degrade (latency, errors, crashes, unsubscribes, revenue for non-revenue experiments, safety signals), and **diagnostic metrics** that explain the mechanism (clicks, impressions, candidate-source shares). The definition of each metric needs care with its **denominator**. A per-user metric (purchases per user over the experiment) has one value per randomized unit and standard variance estimates. A **ratio metric** such as click-through rate, total clicks divided by total impressions, has a numerator and denominator that both vary by user and are correlated; treating impressions as independent units understates the variance because impressions of one user are correlated. The **delta method** gives the correct variance: for $R=\bar X/\bar Y$ with per-user sums $X_i,Y_i$,
 
-$$
+```math
 \mathrm{Var}(R)\approx\frac{1}{n\bar Y^2}\left(\sigma_X^2-2R\thinspace\sigma_{XY}+R^2\sigma_Y^2\right),
-$$
+```
 
 which the laboratory checks against a bootstrap and compares with the naive per-impression variance. Ratio metrics can also move in misleading ways: CTR rises if the treatment reduces impressions of low-quality items, even if total clicks fall, so ratio metrics are always read together with their numerator and denominator.
 
@@ -48,9 +48,10 @@ assert skewed / equal == Fraction(25, 9)
 The **minimum detectable effect** is a change the experiment is designed to detect with a specified probability. Suppose observations are independent, the two arms have $n$ observations each, and a single observation in either arm has variance approximately $\sigma^2$. The variance of each sample mean is $\sigma^2/n$. Independence between arms gives standard error $\mathrm{SE}=\sqrt{2\sigma^2/n}$ for their difference.
 
 Let $\alpha$ be the two-sided false-positive rate allowed when the null is true. Under a normal approximation, reject for an estimated difference larger than $z_{1-\alpha/2}\mathrm{SE}$ in magnitude, where $z_q$ is the $q$-quantile of a standard normal. To detect a positive effect $\Delta$, center the sampling distribution at $\Delta$ instead of zero. It crosses the positive rejection boundary with probability approximately $1-\beta$ when $\Delta-z_{1-\alpha/2}\mathrm{SE}=z_{1-\beta}\mathrm{SE}$. This calculation neglects the small probability of crossing the opposite boundary. Solving for $n$ gives an approximate per-arm sample size:
-$$
+
+```math
 n\approx \frac{2(z_{1-\alpha/2}+z_{1-\beta})^2\sigma^2}{\Delta^2}.
-$$
+```
 
 For a baseline conversion probability of 5%, a 2% **relative** lift is $0.05\cdot0.02=0.001$, or 0.1 percentage points. Use $\sigma^2=0.05(0.95)=0.0475$. At $\alpha=0.05$ and 80% power, the normal quantiles are about 1.96 and 0.84, giving about 745,000 users per arm, or 1.49 million total. A per-session formula cannot be used directly if repeated sessions from one user share the same assignment and behavior. Estimate variance at the randomization unit and allow for exclusions or clustering when planning the experiment. Choose the size of effect that matters to the decision before calculating the sample size.
 
@@ -70,11 +71,11 @@ The two remedies for peeking can be derived and compared.
 
 **The mixture sequential probability ratio test.** For paired differences $x_i\sim N(\theta,\sigma^2)$ and $H_0:\theta=0$, the likelihood ratio for a fixed alternative is not usable because $\theta$ is unknown; averaging it over a normal mixing distribution $\theta\sim N(0,\tau^2)$ gives, with $S_n=\sum_{i\le n}x_i$, the closed form
 
-$$
+```math
 \Lambda_n=\int\prod_{i\le n}\frac{\varphi_\sigma(x_i-\theta)}{\varphi_\sigma(x_i)}\thinspace\varphi_\tau(\theta)\thinspace d\theta=\sqrt{\frac{\sigma^2}{\sigma^2+n\tau^2}}\thinspace\exp\Big(\frac{\tau^2S_n^2}{2\sigma^2(\sigma^2+n\tau^2)}\Big).
-$$
+```
 
-Under the null, each fixed-$\theta$ likelihood ratio is a nonnegative martingale with mean one, and so is their mixture. **Ville's inequality**, the maximal inequality for nonnegative supermartingales, gives $P(\exists n:\Lambda_n\ge1/\alpha)\le\alpha$: the test that rejects the first time $\Lambda_n$ reaches $1/\alpha$ has type I error at most $\alpha$ however often it is checked and whenever it is stopped. Inverting it gives always-valid p-values, $p_n=\min(1,1/\max_{m\le n}\Lambda_m)$, and confidence sequences (Johari et al., 2015; Howard et al., 2021). The mixing scale $\tau$ tunes the test toward effects of a given size. The price of validity at every time is power at any particular time: at the sample size where a fixed-horizon test has 80% power, the mSPRT has less, and its advantage is that it stops early for large effects and never needs a planned horizon. Anytime-valid inference has been extended to regression-adjusted estimators (Lindon et al., 2022) and is part of the broader theory of e-values (Ramdas et al., 2022).
+Under the null, each fixed-$`\theta`$ likelihood ratio is a nonnegative martingale with mean one, and so is their mixture. **Ville's inequality**, the maximal inequality for nonnegative supermartingales, gives $P(\exists n:\Lambda_n\ge1/\alpha)\le\alpha$: the test that rejects the first time $\Lambda_n$ reaches $1/\alpha$ has type I error at most $\alpha$ however often it is checked and whenever it is stopped. Inverting it gives always-valid p-values, $p_n=\min(1,1/\max_{m\le n}\Lambda_m)$, and confidence sequences (Johari et al., 2015; Howard et al., 2021). The mixing scale $\tau$ tunes the test toward effects of a given size. The price of validity at every time is power at any particular time: at the sample size where a fixed-horizon test has 80% power, the mSPRT has less, and its advantage is that it stops early for large effects and never needs a planned horizon. Anytime-valid inference has been extended to regression-adjusted estimators (Lindon et al., 2022) and is part of the broader theory of e-values (Ramdas et al., 2022).
 
 **Laboratory.** Thirty daily looks at 1,000 paired differences each; the effect is either zero or the fixed-horizon test's minimum detectable effect at 80% power.
 
@@ -128,9 +129,9 @@ Peeking daily at the fixed-horizon threshold has a type I error of 0.282. The fi
 
 Reducing variance is equivalent to increasing sample size. **CUPED** (Deng et al., 2013) uses a pre-experiment covariate $X$ correlated with the outcome $Y$ (often the same metric in the weeks before the experiment) and analyses the adjusted outcome
 
-$$
+```math
 Y_{\text{adj}}=Y-\theta\big(X-\mathbb E[X]\big),\qquad\theta=\frac{\mathrm{Cov}(Y,X)}{\mathrm{Var}(X)},
-$$
+```
 
 whose mean is unchanged (because $X$ is unaffected by treatment and balanced by randomization) and whose variance is $\mathrm{Var}(Y)(1-\rho^2)$, where $\rho$ is the correlation between $X$ and $Y$. A pre-period correlation of 0.7 halves the variance and therefore the required sample size. The covariate must be measured **before** treatment, or it absorbs part of the effect. CUPED is a special case of **regression adjustment**, which can use several covariates. **Stratified randomization** (blocking by country or platform) and **post-stratification** reduce variance from known strong predictors. **Triggered analysis**, restricting to units that were exposed to the change, removes the noise of unaffected units and greatly increases sensitivity for changes that affect a small fraction of users, provided triggering is logged identically in both arms.
 
@@ -282,7 +283,7 @@ A platform that runs thousands of experiments and launches the significant ones 
 
 **Empirical Bayes** corrects this using the portfolio itself. Model the true effects $\tau_j$ of past experiments as draws from a prior $G$, and each estimate as $\hat\tau_j=\tau_j+\varepsilon_j$ with known standard error $s_j$. The marginal distribution of the estimates is the prior convolved with the noise, so $G$ can be estimated by maximizing the marginal likelihood over all experiments; the posterior mean $\mathbb E[\tau_j\mid\hat\tau_j]$ then shrinks each estimate toward the bulk of the prior, strongly for noisy and surprising estimates, weakly for precise ones. A prior with a point mass at zero and a continuous part gives the posterior probability that an effect is null, which is a better input to a launch decision than a p-value. The prior family matters: effects in many platforms are heavy-tailed (Azevedo et al., 2020, find a few large wins among many small effects), so a normal prior shrinks the largest wins too much; scale mixtures or nonparametric priors fit better. The same machinery reports the expected impact of a set of launches, and the decision rule "launch if the posterior expected effect exceeds the cost of launching" uses the prior's knowledge of how rare large effects are.
 
-**Laboratory.** Five thousand experiments with standard error 1 (z units); 60% of ideas have no effect and the rest have heavy-tailed effects (a Student-$t$ with 3 degrees of freedom scaled by 0.8). The prior fitted is deliberately simpler than the truth: a point mass at zero plus a normal.
+**Laboratory.** Five thousand experiments with standard error 1 (z units); 60% of ideas have no effect and the rest have heavy-tailed effects (a Student-$`t`$ with 3 degrees of freedom scaled by 0.8). The prior fitted is deliberately simpler than the truth: a point mass at zero plus a normal.
 
 ```python
 from scipy.optimize import minimize
@@ -562,7 +563,7 @@ The first-edition handbook's chapter "Experimentation, Causal Inference, Bandits
 
 **Bots Can Distort Metrics.** A crawler may generate thousands of impressions with no clicks. If unevenly assigned or treatment affects bot detection, metrics shift. Experiment pipeline should define eligible population.
 
-**Experiment Metric Pipelines Need Reproducibility.** Metric definition: $\mathrm{Metric}_v$. Changing SQL halfway through experiment invalidates comparisons unless backfilled consistently. Version queries. Backfill all arms with same definition. Do not compare metrics computed under different logic.
+**Experiment Metric Pipelines Need Reproducibility.** Metric definition: $`\mathrm{Metric}_v`$. Changing SQL halfway through experiment invalidates comparisons unless backfilled consistently. Version queries. Backfill all arms with same definition. Do not compare metrics computed under different logic.
 
 **CUPED Leakage.** Historical covariate should come strictly before treatment start. If it overlaps experiment period, treatment can affect covariate. Then adjustment biases effect. Point-in-time correctness again.
 
@@ -605,45 +606,45 @@ Sample: $\tilde p_A,\tilde p_B$. Serve whichever sampled value larger. Better ar
 
 **The Core Causal Equations.** Individual effect:
 
-$$
+```math
 \tau_i=Y_i(1)-Y_i(0)
-$$
+```
 
 Average treatment effect:
 
-$$
+```math
 \mathrm{ATE}=E[Y(1)-Y(0)]
-$$
+```
 
 Randomized estimator:
 
-$$
+```math
 \hat\tau = \bar Y_T-\bar Y_C
-$$
+```
 
 Difference-in-differences:
 
-$$
+```math
 \tau_{\mathrm{DiD}} = (Y_{T,\mathrm{post}}-Y_{T,\mathrm{pre}}) - (Y_{C,\mathrm{post}}-Y_{C,\mathrm{pre}})
-$$
+```
 
 Inverse propensity weight:
 
-$$
+```math
 w_i = \frac{T_i}{e(X_i)} + \frac{1-T_i}{1-e(X_i)}
-$$
+```
 
 Off-policy value:
 
-$$
+```math
 \hat V(\pi) = \frac1N \sum_i \frac{\pi(a_i|x_i)} {\pi_0(a_i|x_i)} r_i
-$$
+```
 
 CUPED:
 
-$$
+```math
 Y^{\mathrm{adj}} = Y-\theta(X-E[X])
-$$
+```
 
 These are the main equations to remember.
 

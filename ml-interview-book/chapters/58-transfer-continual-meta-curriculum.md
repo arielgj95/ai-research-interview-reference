@@ -2,182 +2,1034 @@
 
 An image classifier trained on indoor photographs may be useful for pictures taken outdoors, but it might also rely on lighting that never occurs in the new setting. Sometimes we can label a few new examples. Sometimes we have only unlabeled samples, or we must learn a new task while retaining an old one. This chapter works through what each setting lets us estimate and how to tell whether transfer actually helps.
 
+Two words recur throughout. The **source** is the data, task or population we already learned from. The **target** is the one we now care about. The settings differ in what is available about the target. In fine-tuning we have some labeled target examples. In domain adaptation we have target inputs but no target labels. In few-shot learning we have a handful of labels for classes never seen before. In continual learning tasks arrive one after another, and earlier data may no longer be available. In multitask learning several tasks are trained at the same time, and in curriculum learning we choose the order of the training examples. Each section below starts from its own definitions, so the sections can be read in any order.
+
 ## Transfer learning by fine-tuning
 
-Start by deciding what can change. A linear probe freezes the backbone and learns a new prediction head on top of its features. Full fine-tuning updates both the head and the backbone. An adapter or a low-rank weight update gives the backbone some freedom to change while training fewer parameters. With a small target set, a frozen model is a useful baseline. It tests whether the features already distinguish the target labels, and its cost leaves room to compare several heads or regularization strengths.
+### Backbones, heads and what can change
 
-Freezing parameters and fixing the feature function are separate operations. In a model with batch normalization, training mode can still update the running statistics even when no gradients are stored for its weights. Dropout can also change the extracted features between passes. When comparing a frozen probe with a fine-tuned model, say whether those layers ran in training or evaluation mode. If target batch statistics are deliberately used for adaptation, include that as its own configuration.
+Most transfer in practice starts from a **pretrained model**, a network already trained on a large source dataset such as ImageNet photographs or web text. It helps to split such a network into two parts. The **backbone** maps an input to a feature vector. The **head** maps that feature vector to the output of a particular task, for example a final linear layer followed by a softmax over 1,000 ImageNet classes. To reuse the model for a new task, we keep the backbone, replace the head with one sized for the new labels, and train on the target data. The decision is how much of the backbone to let change.
 
-**Linear probing then fine-tuning.** Kumar et al. (2022) showed that full fine-tuning with a randomly initialized head can distort pretrained features. In early training, the random head sends large, essentially random gradients into the backbone, which changes features on the training distribution while features for out-of-distribution inputs, which receive no corrective signal, drift. The result can be worse out-of-distribution accuracy than linear probing, even with better in-distribution accuracy. Training the head first by linear probing and then fine-tuning everything (LP-FT) avoids the distortion and improves both. More generally, robustness to shift after fine-tuning benefits from weight averaging between the pretrained and fine-tuned models (WiSE-FT) and from model soups (averaging fine-tuned models with different hyperparameters).
+A **linear probe** freezes the whole backbone and trains only a new linear head on its features. Training is cheap, it cannot damage the pretrained features, and it answers a useful question: do the existing features already separate the target classes? With a small target set, it is the baseline that everything else must beat.
 
-**When does transfer help?** Transfer helps when source and target share useful structure, the target has limited data, and the pretrained representation covers the target's relevant variation. **Negative transfer** occurs when the source is dissimilar enough that its inductive bias hurts, or when alignment methods force away target-specific information. Training from scratch with adequate data is the baseline that establishes whether transfer helped. Scaling studies of transfer (Kornblith et al., 2019) found that better ImageNet models usually transfer better, except on tasks with very different statistics (fine-grained or medical images).
+**Full fine-tuning** updates every parameter, starting from the pretrained values. It can adapt the features to the target, but with few target examples it can also overfit or lose useful pretrained structure. A common compromise is to freeze the early layers, which tend to compute generic features such as edges and textures, and fine-tune only the later ones. A related practice is **layer-wise learning-rate decay**, which gives the later layers larger learning rates and the early layers smaller ones.
+
+**Parameter-efficient fine-tuning** keeps the pretrained weights frozen and adds a small number of new trainable parameters. **Adapters** (Houlsby et al., 2019) insert small bottleneck layers inside each block. Each one projects the hidden state of width $d$ down to a small width $m$, applies a nonlinearity, projects back up to $d$, and adds the result to the original hidden state. **LoRA** (low-rank adaptation; Hu et al., 2021) leaves a weight matrix $W\in\mathbb R^{d\times k}$ frozen and learns a correction of low rank:
+
+```math
+W_{\text{adapted}}=W+BA,\qquad B\in\mathbb R^{d\times r},\quad A\in\mathbb R^{r\times k},\quad r\ll\min(d,k).
+```
+
+The product $BA$ is a $d\times k$ matrix, but it is described by only $r(d+k)$ numbers. For a $4096\times4096$ projection with $r=8$, that is $8\times8192=65{,}536$ trainable parameters instead of $16{,}777{,}216$, about 0.39%. $B$ is initialized to zero, so $BA=0$ and the adapted model starts exactly at the pretrained one. Because the correction can be merged into $W$ after training, LoRA adds no inference cost.
+
+Freezing parameters and freezing the function the backbone computes are not the same thing. In a model with **batch normalization**, which normalizes each feature using a running estimate of its mean and variance, training mode keeps updating those running statistics even when no gradients are stored for the weights. Dropout also changes the features between passes in training mode. When comparing a frozen probe with a fine-tuned model, say whether those layers ran in training or evaluation mode. If target batch statistics are deliberately used for adaptation, include that as its own configuration.
+
+### Why fine-tuning from a random head can hurt, and LP-FT
+
+Kumar et al. (2022) observed that full fine-tuning can give *better* accuracy on the target's training distribution but *worse* accuracy under a further distribution shift than a linear probe. Their explanation concerns the new head. At the start of fine-tuning the head is random, so its predictions are poor and the loss gradients flowing back into the backbone are large and essentially arbitrary. Those gradients change the features, but only in the directions spanned by the fine-tuning inputs. Features of inputs that look different from the fine-tuning data receive no corrective signal. The head then adapts to the changed features, and an out-of-distribution input, which partly relies on unchanged features, meets a head that no longer matches them. The theory section of this chapter proves the key step for a two-layer linear model: gradient descent cannot change the features in directions orthogonal to the training inputs.
+
+The remedy is simple. First train only the head with the backbone frozen, a linear probe. Then fine-tune everything starting from that head. This is **LP-FT**. Because the head already fits, the initial gradients into the backbone are small, and the features move only as much as the target data require. In their experiments LP-FT matched or improved fine-tuning in distribution and improved out-of-distribution accuracy.
+
+Two related techniques average weights instead of changing the training procedure. **WiSE-FT** (Wortsman et al., 2022) interpolates between the pretrained weights $\theta_0$ and the fine-tuned weights $\theta_1$:
+
+```math
+\theta_\alpha=(1-\alpha)\theta_0+\alpha\theta_1,\qquad 0\le\alpha\le1.
+```
+
+Intermediate values of $\alpha$ often keep most of the fine-tuned accuracy while recovering much of the pretrained model's robustness. This works when the two models lie in a region where the loss changes smoothly between them, which is typical when one was fine-tuned from the other. **Model soups** average the weights of several models fine-tuned from the same start with different hyperparameters.
+
+### When transfer helps
+
+Transfer helps when three conditions hold together. Source and target share useful structure, the target has limited data, and the pretrained representation captures the variation that matters for the target. **Negative transfer** is the opposite outcome: starting from the source makes the target result worse than training on the target alone. It occurs when the source is so different that its learned features mislead, or when a method forces the model to discard target-specific information. The only way to know which case you are in is to compare with a model trained from scratch on the target, given the same tuning effort. Kornblith, Shlens and Le (2019) found that ImageNet models with higher ImageNet accuracy usually transfer better. The exceptions were tasks with very different image statistics, such as fine-grained or medical images.
+
+### Practice
+
+**Question (fundamentals).** You have 500 labeled X-ray images and a model pretrained on natural photographs. What do you try first, and why?
+
+*Answer.* A linear probe on the frozen backbone, then LP-FT or a parameter-efficient method such as LoRA, compared with a model trained from scratch. With 500 images, full fine-tuning from a random head risks overfitting and distorting the features. The probe shows whether the pretrained features are useful at all. Medical images differ strongly from photographs, so the from-scratch comparison is especially important.
+
+**Question (calculation).** How many trainable parameters does LoRA with rank 16 add to a $1024\times4096$ weight matrix, and what fraction of the matrix is that?
+
+*Answer.* $r(d+k)=16\times(1024+4096)=81{,}920$, against $1024\times4096=4{,}194{,}304$ parameters in the matrix, about 1.95%.
+
+**Question (debugging).** A frozen-backbone probe gives different features for the same image on two consecutive calls. What is the likely cause?
+
+*Answer.* The backbone is in training mode, so dropout is active, or batch normalization is using the batch statistics of different batches. Call the evaluation mode for the backbone, or deliberately choose and report a configuration that uses target batch statistics.
 
 ## Domain adaptation
 
+**Domain adaptation** is the setting in which we have labeled data from a source population and want a model that works on a different target population, for which we have few or no labels. Each population is described by a joint distribution of inputs $x$ and labels $y$. We write $p_S(x,y)$ for the source and $p_T(x,y)$ for the target. Any joint distribution can be factored in two ways: $p(x,y)=p(x)\thinspace p(y\mid x)$, or $p(x,y)=p(y)\thinspace p(x\mid y)$. The kinds of shift are named by which factor changes and which stays fixed. Deciding which one applies is the first step, because each kind admits a different correction.
+
 ### Identify which distribution changed
 
-Write the source distribution as $p_S(x,y)$ and the target distribution as $p_T(x,y)$. Under **covariate shift**, the input distribution changes while $p(y\mid x)$ stays the same. A camera may produce different lighting conditions, for example, while the relationship between the image and the label stays the same. Reweighting source examples can estimate target risk under that assumption if source inputs cover the target region. With no source examples in a target region, the missing conditional error needs new labels or further assumptions.
+Under **covariate shift**, the input distribution changes, $p_T(x)\ne p_S(x)$, while the labeling rule stays the same, $p_T(y\mid x)=p_S(y\mid x)$. A hospital that buys a new scanner produces images with different brightness, but a tumour is still a tumour. Under **label shift**, the class proportions change, $p_T(y)\ne p_S(y)$, while the appearance of each class stays the same, $p_T(x\mid y)=p_S(x\mid y)$. A disease screening model moved from a specialist clinic, where half the patients are ill, to the general population, where few are, is the standard example. Under **concept shift**, the labeling rule itself changes: the same transaction may be labeled fraud this year and not last year. No method based only on unlabeled target inputs can detect or repair a concept shift. That takes new labels.
 
-Under **label shift**, the class proportions change while $p(x\mid y)$ stays fixed. Use Bayes' rule to rewrite the target posterior. Substitute $p(x\mid y)=p_S(y\mid x)p_S(x)/p_S(y)$ in its numerator. The factor $p_S(x)$ appears for every class and cancels in normalization:
-$$
-p_T(y\mid x)
-=\frac{p_S(y\mid x)\,p_T(y)/p_S(y)}
- {\sum_c p_S(c\mid x)\,p_T(c)/p_S(c)}.
-$$
-This formula needs positive source prior for each class with positive target prior, an accurate source posterior and a target-prior estimate. [Lipton, Wang and Smola, 2018](https://proceedings.mlr.press/v80/lipton18a.html).
+Unlabeled target inputs can show that input frequencies changed. They cannot establish that the labeling rule stayed the same. That part is an assumption, and it should be stated.
 
-**Worked example.** The source has balanced classes, and a particular image gets source positive probability 0.8. The target positive prior is 0.1. The adjusted masses are $0.8(0.1/0.5)=0.16$ and $0.2(0.9/0.5)=0.36$. The normalized positive probability is $0.16/0.52=4/13\approx0.308$. Under equal decision costs this changes the predicted class. If within-class appearance also changes, using the target prior alone need not repair the probabilities.
+### Covariate shift and importance weighting
 
-When the relationship $p(y\mid x)$ changes in ways the assumed shift model cannot explain, a new label rule or conditional model may be needed. Unlabeled target inputs can show that input frequencies changed. They cannot establish that the label rule stayed the same.
+Suppose a model has a loss $\ell(x,y)$ for each example, and we want its expected loss on the target, the **target risk** $R_T=\mathbb E_{(x,y)\sim p_T}[\ell(x,y)]$. We have only labeled source examples. Under covariate shift we can still compute $R_T$ by reweighting. Write the expectation as an integral and multiply and divide by $p_S(x)$:
 
-### The setting and a bound
+```math
+R_T=\int p_T(x)\thinspace p(y\mid x)\thinspace\ell(x,y)\thinspace dx\thinspace dy=\int p_S(x)\thinspace p(y\mid x)\thinspace\frac{p_T(x)}{p_S(x)}\thinspace\ell(x,y)\thinspace dx\thinspace dy=\mathbb E_{(x,y)\sim p_S}\left[w(x)\thinspace\ell(x,y)\right].
+```
 
-Suppose the source domain $S$ supplies labeled pairs $(X,Y)$ and the target domain $T$ supplies inputs without labels. In a binary classification problem, let $\mathcal H$ be the set of prediction rules we are willing to use. Write $\epsilon_D(h)=P_D(h(X)\ne Y)$ for the error of rule $h$ in domain $D$, and $\epsilon_D(h,g)=P_D(h(X)\ne g(X))$ for the disagreement of two rules on that domain's inputs. Disagreement can be observed without the labels.
+The **importance weight** $w(x)=p_T(x)/p_S(x)$ is how much more common the input is in the target than in the source. The step uses the shared labeling rule $p(y\mid x)$. It also requires $p_S(x)>0$ wherever $p_T(x)>0$, a condition called **support** or **overlap**. Otherwise the division is undefined. Training a model to minimize the weighted source loss then targets the target risk (Shimodaira, 2000).
 
-Define the domain divergence using these disagreement events:
+**A two-bin example.** Suppose inputs come in two kinds, A and B. In the source population their probabilities are $0.9$ and $0.1$. The target has equal numbers of both. Within each kind the label rule and the classifier are the same, so the error rates within A and B carry over. If those rates are $0.1$ and $0.4$, the source error is $0.9(0.1)+0.1(0.4)=0.13$, while the target error is $0.5(0.1)+0.5(0.4)=0.25$.
 
-$$
-d_{\mathcal H\Delta\mathcal H}(S,T)
-=2\sup_{h,g\in\mathcal H}
- \left|\epsilon_S(h,g)-\epsilon_T(h,g)\right|.
-$$
+With only labeled source rows, weight each row by the target probability of its kind divided by the source probability. The weights are $0.5/0.9=5/9$ and $0.5/0.1=5$. In the source expectation, the first kind's mass times its weight becomes $0.9(5/9)=0.5$, and the second becomes $0.1(5)=0.5$. This reproduces the target calculation. If the source has no B rows, the second weight is undefined. No amount of reweighting can then recover the unknown error on B. You need target labels there, or a supported assumption that supplies the missing quantity.
 
-Let $h^*$ minimize $\epsilon_S(g)+\epsilon_T(g)$ over $g\in\mathcal H$, assuming a minimizer exists. Set $\lambda=\epsilon_S(h^*)+\epsilon_T(h^*)$. To bound the target error of $h$, first compare it with $h^*$. When $h$ is wrong, either $h^*$ is wrong too or the two rules disagree. It follows that $\epsilon_T(h)\le\epsilon_T(h^*)+\epsilon_T(h,h^*)$. Moving the disagreement term from target to source adds at most half the displayed divergence. In the source domain, whenever $h$ and $h^*$ disagree, at least one of them disagrees with the label. Thus $\epsilon_S(h,h^*)\le\epsilon_S(h)+\epsilon_S(h^*)$. Combining these steps gives
+**The cost of large weights.** Reweighting is unbiased but can be noisy, because a few heavily weighted examples dominate. A useful summary is the **effective sample size**, $(\sum_iw_i)^2/\sum_iw_i^2$. If all weights are equal it equals the number of examples $n$, and it shrinks as the weights become uneven. In the two-bin example the weights average $\mathbb E[w]=1$, and their mean square is $\mathbb E[w^2]=0.9(5/9)^2+0.1(5)^2\approx2.78$. The effective sample size is therefore about $n/2.78=0.36n$: 1,000 source examples carry roughly the information of 360. In practice weights are often clipped at a maximum value, which reduces the variance at the price of some bias.
 
-$$
-\epsilon_T(h)\le\epsilon_S(h)+\tfrac12 d_{\mathcal H\Delta\mathcal H}(S,T)+\lambda.
-$$
+**Estimating the weights with a domain classifier.** Usually $p_T(x)$ and $p_S(x)$ are unknown, and estimating densities of images or text directly is hopeless. A simpler route is to train a probabilistic classifier to tell source inputs from target inputs. Pool $n_S$ source inputs and $n_T$ target inputs, label them $S$ and $T$, and fit a classifier that outputs $P(T\mid x)$. In the pooled data the prior probability of $T$ is $\pi_T=n_T/(n_S+n_T)$. By Bayes' rule, $P(T\mid x)=\pi_Tp_T(x)/p(x)$ and $P(S\mid x)=\pi_Sp_S(x)/p(x)$, where $p(x)$ is the pooled density. Dividing the two expressions cancels $p(x)$:
 
-This is the population form of the domain-adaptation bound. Labels on the target are still needed to measure $\lambda$ directly. A small divergence tells us that the same disagreements have similar probabilities in both input populations. For example, suppose both domains have exactly the same input distribution, but every source example has label 0 and every target example has label 1. The divergence is zero, while a rule that predicts 0 everywhere has source error zero and target error one. The combined error of any rule is one, so $\lambda=1$. Aligning the input distributions cannot by itself resolve that change in the labels. [Ben-David et al., A theory of learning from different domains](https://link.springer.com/article/10.1007/s10994-009-5152-4)
+```math
+\frac{P(T\mid x)}{P(S\mid x)}=\frac{\pi_T}{\pi_S}\cdot\frac{p_T(x)}{p_S(x)}\quad\Longrightarrow\quad w(x)=\frac{P(T\mid x)}{1-P(T\mid x)}\cdot\frac{n_S}{n_T}.
+```
+
+With 1,000 source and 500 target inputs, an input to which the classifier assigns $P(T\mid x)=0.6$ gets weight $(0.6/0.4)\times2=3$. The weights are only as good as the classifier's probabilities, so the classifier should be calibrated. A domain classifier that is nearly perfectly accurate is also a warning: the domains barely overlap, and the weights will be extreme.
+
+### Label shift and how to estimate the new class proportions
+
+Under label shift the appearance of each class is fixed, so only the class prior needs correcting. Start from Bayes' rule in the target, $p_T(y\mid x)\propto p(x\mid y)\thinspace p_T(y)$. Substitute $p(x\mid y)=p_S(y\mid x)p_S(x)/p_S(y)$, which is Bayes' rule in the source. The factor $p_S(x)$ appears for every class and cancels when we normalize:
+
+```math
+p_T(y\mid x)=\frac{p_S(y\mid x)\thinspace p_T(y)/p_S(y)}{\sum_cp_S(c\mid x)\thinspace p_T(c)/p_S(c)}.
+```
+
+The formula needs a positive source prior for each class with positive target prior, an accurate (calibrated) source posterior, and an estimate of the target prior.
+
+**Worked example.** The source has balanced classes, and a particular image gets source positive probability 0.8. The target positive prior is 0.1. The adjusted masses are $0.8(0.1/0.5)=0.16$ for the positive class and $0.2(0.9/0.5)=0.36$ for the negative class. The normalized positive probability is $0.16/0.52=4/13\approx0.308$. Under equal decision costs, the predicted class changes. If the appearance within a class also changes, adjusting the prior alone need not repair the probabilities.
+
+**Estimating the target prior without target labels.** **Black-box shift estimation** (BBSE; Lipton, Wang and Smola, 2018) uses any fixed classifier $\hat y(x)$, even an inaccurate one. On held-out labeled source data, measure the joint frequencies $C_{ij}=P_S(\hat y=i,\thinspace y=j)$. On unlabeled target data, measure how often each label is predicted, $\mu_i=P_T(\hat y=i)$. Under label shift, the probability of a prediction given the true class, $P(\hat y=i\mid y=j)$, is the same in both domains, because the prediction depends only on $x$, and $p(x\mid y)$ did not change. Therefore
+
+```math
+\mu_i=\sum_jP(\hat y=i\mid y=j)\thinspace p_T(y=j)=\sum_jC_{ij}\thinspace\frac{p_T(y=j)}{p_S(y=j)}.
+```
+
+Writing $w_j=p_T(y=j)/p_S(y=j)$, this is the linear system $\mu=Cw$. If $C$ is invertible, $w=C^{-1}\mu$, and the target prior is $w_j\thinspace p_S(y=j)$.
+
+Take a binary problem with balanced source classes and a classifier that detects 90% of class 1 and 80% of class 0. On source data,
+
+```math
+C=\begin{pmatrix}0.5\times0.8&0.5\times0.1\\0.5\times0.2&0.5\times0.9\end{pmatrix}=\begin{pmatrix}0.40&0.05\\0.10&0.45\end{pmatrix},
+```
+
+with rows for the predicted class (0, then 1) and columns for the true class. Suppose the target actually has 80% class 0. Then the classifier predicts class 0 for $`0.8\times0.8+0.2\times0.1=66\%`$ of target inputs, so $\mu=(0.66,0.34)$. Solving $Cw=\mu$ gives $w=(1.6,0.4)$, and the estimated target prior is $(1.6\times0.5,0.4\times0.5)=(0.8,0.2)$, the true value. With finite samples, $C$ and $\mu$ are estimates, and an ill-conditioned $C$, from a classifier that confuses classes heavily, magnifies their errors. An alternative is an EM procedure that alternates between adjusting posteriors with the current prior and re-estimating the prior as the average adjusted posterior (Saerens, Latinne and Decaestecker, 2002). It also needs calibrated posteriors.
+
+### A bound on target error
+
+The methods in the next subsection try to make source and target features look alike. A classical bound explains when that helps and when it cannot. Consider binary classification. Let $\mathcal H$ be the set of prediction rules we are willing to use, for example all linear classifiers. For a rule $h$ and a domain $D$, write $\epsilon_D(h)=P_D(h(X)\ne Y)$ for its error. For two rules $h$ and $g$, write $\epsilon_D(h,g)=P_D(h(X)\ne g(X))$ for how often they disagree on that domain's inputs. Disagreement can be measured without labels.
+
+Define the divergence between the domains as the largest difference, over pairs of rules in $\mathcal H$, between how often the rules disagree on source inputs and on target inputs:
+
+```math
+d_{\mathcal H\Delta\mathcal H}(S,T)=2\sup_{h,g\in\mathcal H}\left\lvert\epsilon_S(h,g)-\epsilon_T(h,g)\right\rvert.
+```
+
+Here $\sup$, the supremum, is the least upper bound, which plays the role of a maximum when the maximum may not be attained. A small divergence means that no pair of rules in $\mathcal H$ can disagree much more often on one domain than on the other.
+
+Let $h^\ast$ be the rule in $\mathcal H$ with the smallest combined error $\epsilon_S(g)+\epsilon_T(g)$, assuming one exists. Write $\lambda=\epsilon_S(h^\ast)+\epsilon_T(h^\ast)$. Now bound the target error of any rule $h$ in three steps.
+
+*Step 1.* Whenever $h$ is wrong on an input, either $h^\ast$ is wrong as well or the two rules disagree. So $\epsilon_T(h)\le\epsilon_T(h^\ast)+\epsilon_T(h,h^\ast)$.
+
+*Step 2.* Move the disagreement from target to source. By the definition of the divergence, $\epsilon_T(h,h^\ast)\le\epsilon_S(h,h^\ast)+\frac12d_{\mathcal H\Delta\mathcal H}(S,T)$.
+
+*Step 3.* On the source, whenever $h$ and $h^\ast$ disagree, at least one of them is wrong. So $\epsilon_S(h,h^\ast)\le\epsilon_S(h)+\epsilon_S(h^\ast)$.
+
+Chaining the three inequalities and collecting $\epsilon_T(h^\ast)+\epsilon_S(h^\ast)=\lambda$ gives
+
+```math
+\epsilon_T(h)\le\epsilon_S(h)+\tfrac12d_{\mathcal H\Delta\mathcal H}(S,T)+\lambda.
+```
+
+This is the population form of the bound of Ben-David et al. (2010). It says the target error is small if three things are small: the source error, which we can measure; the divergence, which we can estimate from unlabeled data; and $\lambda$, which measures whether one rule can do well on *both* domains at once. Target labels are needed to measure $\lambda$, and that term is where alignment can fail.
+
+A simple example shows the failure. Suppose both domains have exactly the same input distribution, but every source example has label 0 and every target example has label 1. The divergence is zero, because the inputs look identical. Yet any rule that is right on the source is wrong on the target, so the combined error of every rule is one and $\lambda=1$. Making the input distributions match cannot fix a change in the labels. The theory section gives a sharper result: when class proportions differ, perfectly aligned features force errors.
 
 ### Alignment methods
 
-**Domain-adversarial training** (DANN; Ganin et al., 2016) adds a domain classifier on top of the feature extractor and trains the extractor to fool it. A **gradient reversal layer** is the identity in the forward pass and multiplies the gradient by $-\lambda$ in the backward pass, so that one backward pass minimizes the label loss and maximizes the domain loss for the features, while the domain classifier minimizes its own loss. This is a minimax problem, and training can be unstable. **Discrepancy-based methods** minimize a statistical distance between feature distributions. Maximum mean discrepancy is the distance between kernel mean embeddings, $\mathrm{MMD}^2=\Vert\mathbb{E}_S\phi(x)-\mathbb{E}_T\phi(x)\Vert^2_{\mathcal{H}}$, estimated from kernel evaluations (Chapter 8). **CORAL** aligns second-order statistics by whitening source features and re-colouring them with the target covariance, $X_S\to X_SC_S^{-1/2}C_T^{1/2}$. Its deep version adds the Frobenius distance between covariances to the loss. **Normalization statistics.** Replacing BatchNorm's source statistics with statistics computed on target data (AdaBN) is a strong, cheap baseline for appearance shifts.
+The idea behind alignment is to learn a feature map $z=f(x)$ such that source features and target features have the same distribution, while a classifier on $z$ still predicts the source labels well. If the labeling rule on $z$ is shared, the bound above suggests target error will then be close to source error. Methods differ in how they measure and reduce the difference between the two feature distributions.
 
-**Self-training.** Train on the source, predict target labels, keep confident predictions as pseudo-labels, and retrain, possibly iterating, with a teacher–student pair and consistency between weak and strong augmentations (FixMatch-style; Chapter 25). It exploits the cluster assumption, that decision boundaries should pass through low-density regions of the target. It amplifies its own errors if the initial pseudo-labels are systematically wrong, which calibration-aware thresholds and class-balanced selection mitigate.
+**Domain-adversarial training.** DANN (Ganin et al., 2016) adds a second head, a **domain classifier** $D$ that takes a feature vector and predicts whether it came from the source or the target. If the domain classifier cannot do better than chance, the two feature distributions are hard to tell apart. Training therefore has opposing goals. The domain classifier tries to minimize its loss $L_d$, while the feature extractor tries to minimize the label loss $L_y$ on source data and to *maximize* $L_d$. With feature parameters $\theta_f$, label-head parameters $\theta_y$ and domain-head parameters $\theta_d$, the objective is the **minimax problem**
 
-**Test-time adaptation** adapts a deployed model on unlabelled test batches without source data. TENT (Wang et al., 2021) minimizes the entropy of predictions by updating only normalization parameters, and simpler methods just update the normalization statistics. Risks include collapse to confident wrong predictions under continual shift, dependence on batch composition (a batch of one class biases the statistics), and the absence of any label signal to detect failure.
+```math
+\min_{\theta_f,\theta_y}\ \max_{\theta_d}\ \left[L_y(\theta_f,\theta_y)-\lambda L_d(\theta_f,\theta_d)\right],
+```
 
-### Test-time adaptation and the order of the stream
+where $\lambda>0$ trades the two goals. Maximizing $-\lambda L_d$ over $\theta_d$ is the same as minimizing the domain loss.
 
-Test-time adaptation updates part of a trained model using unlabeled inputs received during evaluation or deployment. An example is updating normalization statistics from the target batch. The prediction for a particular input can then depend on the other inputs in its batch. An episodic protocol resets the model's adaptation state at each episode boundary. A continual protocol carries the state forward, so an unusual batch can influence later predictions. Compare those modes using the same ordered data, specify when an input is predicted relative to its update, and keep final labels for scoring. If production predicts one item at a time, tuning batch statistics on a shuffled held-out set measures a different deployment procedure.
+A **gradient reversal layer** implements this in one ordinary backward pass. It sits between the features and the domain classifier. In the forward pass it is the identity, passing the features unchanged. In the backward pass it multiplies the gradient by $-\lambda$. The domain classifier's own parameters therefore receive the normal gradient of $L_d$ and learn to classify domains. The feature extractor receives the negated gradient and moves to make domains harder to tell apart. Training is unstable in the way minimax games often are, so $\lambda$ is usually increased gradually from 0 during training. Ganin et al. used $\lambda_p=2/(1+e^{-10p})-1$, where $p$ runs from 0 to 1 over training.
+
+*Practice with a gradient reversal layer.* The task loss sends the encoder the gradient $(2,1)$, and the domain loss would send it $(4,-2)$ through an ordinary identity layer. Set the reversal factor to $\lambda=0.5$. The encoder receives $(2,1)-0.5(4,-2)=(0,2)$, so a gradient descent step of size $0.1$ changes its two weights by $(0,-0.2)$. A task head gradient of 3 still gives an update of $-0.3$. A domain head gradient of $-4$ still gives an update of $+0.4$. Only the derivative on the path from the domain head back to the encoder changes sign. Test an implementation by checking that the forward outputs are equal and by checking all three gradients separately.
+
+The check below gives the two heads independent trainable offsets. A hook changes the derivative of the domain branch's copy of the encoder output. The task branch sees the original output, so its gradient stays intact.
+
+```python
+import torch
+
+encoder_output = torch.tensor([1.0, 3.0], requires_grad=True)
+task_offset = torch.tensor(0.0, requires_grad=True)
+domain_offset = torch.tensor(0.0, requires_grad=True)
+domain_input = encoder_output.clone()
+domain_input.register_hook(lambda gradient: -0.5 * gradient)
+torch.testing.assert_close(domain_input, encoder_output)
+
+task_loss = encoder_output @ torch.tensor([2.0, 1.0]) + 3 * task_offset
+domain_loss = domain_input @ torch.tensor([4.0, -2.0]) - 4 * domain_offset
+(task_loss + domain_loss).backward()
+torch.testing.assert_close(encoder_output.grad, torch.tensor([0.0, 2.0]))
+torch.testing.assert_close(task_offset.grad, torch.tensor(3.0))
+torch.testing.assert_close(domain_offset.grad, torch.tensor(-4.0))
+```
+
+**Maximum mean discrepancy.** Instead of training an adversary, one can compute a distance between the two feature distributions and add it to the loss. The simplest choice compares means. If $\mu_S$ and $\mu_T$ are the average source and target features, $\lVert\mu_S-\mu_T\rVert^2$ is zero when the means agree. But two distributions can share a mean and still differ. Source features $\lbrace0,2\rbrace$ and target features $\lbrace1,1\rbrace$ both have mean 1, yet one is spread out and the other is not.
+
+The fix is to compare the means of richer features. Map each value $x$ to a feature vector $\phi(x)$ and compare the averages $\mathbb E_S[\phi(x)]$ and $\mathbb E_T[\phi(x)]$. With $\phi(x)=(x^2,\sqrt2\thinspace x,1)$, the average now records both the mean and the mean square. For the example above, the source has mean square $(0+4)/2=2$ and the target has mean square 1, so the difference is detected. The squared distance between the averaged feature vectors is the **maximum mean discrepancy**:
+
+```math
+\mathrm{MMD}^2=\left\lVert\mathbb E_{x\sim S}[\phi(x)]-\mathbb E_{y\sim T}[\phi(y)]\right\rVert^2.
+```
+
+We never need to compute $\phi$ explicitly. Expand the square, using independent copies $x,x'$ from the source and $y,y'$ from the target:
+
+```math
+\mathrm{MMD}^2=\mathbb E\left[\phi(x)^\top\phi(x')\right]+\mathbb E\left[\phi(y)^\top\phi(y')\right]-2\thinspace\mathbb E\left[\phi(x)^\top\phi(y)\right].
+```
+
+Only inner products of feature vectors appear. A **kernel** is a function $k(a,b)$ that equals such an inner product, $k(a,b)=\phi(a)^\top\phi(b)$, for some feature map $\phi$. The feature map above has kernel $\phi(a)^\top\phi(b)=a^2b^2+2ab+1=(ab+1)^2$. So
+
+```math
+\mathrm{MMD}^2=\mathbb E\left[k(x,x')\right]+\mathbb E\left[k(y,y')\right]-2\thinspace\mathbb E\left[k(x,y)\right],
+```
+
+and each expectation is estimated by averaging the kernel over pairs of samples. Check the example with $k(a,b)=(ab+1)^2$. The source pairs $(0,0),(0,2),(2,0),(2,2)$ give kernel values $1,1,1,25$, average 7. The target pairs all give $(1+1)^2=4$. The cross pairs give $(0+1)^2=1$ and $(2+1)^2=9$, average 5. So $\mathrm{MMD}^2=7+4-2\times5=1$. That is exactly the squared difference of the mean squares, $(2-1)^2$, as the feature vector predicts.
+
+The most common choice is the **Gaussian kernel** $k(a,b)=\exp\left(-\lVert a-b\rVert^2/(2s^2)\right)$ with a bandwidth $s$. Its feature map is infinite-dimensional and, in effect, records every moment of the distribution. As a result, MMD with a Gaussian kernel is zero only when the two distributions are identical (Gretton et al., 2012). For the same example with $s=1$, the averages are $0.568$, $1$ and $0.607$, giving $\mathrm{MMD}^2\approx0.355$. Averaging over all pairs, including each sample with itself, gives a slightly biased estimate. The unbiased version leaves out the pairs of a sample with itself. Domain-adaptation methods add an MMD term between source and target feature batches to the training loss (Long et al., 2015).
+
+**CORAL.** CORAL (correlation alignment; Sun, Feng and Saenko, 2016) matches second-order statistics. Let $C_S$ and $C_T$ be the covariance matrices of source and target features, after each feature has been centred. A linear map that gives source features the target covariance has two steps. **Whitening** multiplies by $C_S^{-1/2}$, the inverse of the matrix square root, which turns the source covariance into the identity. **Re-colouring** multiplies by $C_T^{1/2}$, which turns the identity into the target covariance. With feature vectors as rows of $X_S$,
+
+```math
+X_S\mapsto X_SC_S^{-1/2}C_T^{1/2}.
+```
+
+To check this, write $A=C_S^{-1/2}C_T^{1/2}$. The new covariance is $A^\top C_SA=C_T^{1/2}C_S^{-1/2}C_SC_S^{-1/2}C_T^{1/2}=C_T$, using that the square roots of covariance matrices are symmetric. For example, with $C_S=\mathrm{diag}(4,1)$ and $C_T=\mathrm{diag}(1,9)$, $A=\mathrm{diag}(1/2,1)\cdot\mathrm{diag}(1,3)=\mathrm{diag}(1/2,3)$. The source feature $(2,1)$ becomes $(1,3)$. The first coordinate is shrunk by half, matching a standard deviation that falls from 2 to 1, and the second is tripled, matching one that rises from 1 to 3. **Deep CORAL** (Sun and Saenko, 2016) instead adds a penalty to the network's loss, $\frac{1}{4d^2}\lVert C_S-C_T\rVert_F^2$. Here $d$ is the feature dimension and $\lVert\cdot\rVert_F$, the Frobenius norm, is the square root of the sum of squared entries.
+
+**Re-estimating normalization statistics (AdaBN).** A batch-normalization layer standardizes each feature with a mean $m$ and standard deviation $s$, computing $(u-m)/s$, then applies a learned scale and shift. At test time, $m$ and $s$ are running averages collected on the training data. **AdaBN** (Li et al., 2018) simply recomputes $m$ and $s$ on target inputs and changes nothing else. It needs no labels and no training.
+
+It is strong when the shift acts like a change of scale and offset on each feature. Suppose a feature becomes $u'=au+b$ in the target, with $a>0$. Its target mean is $am+b$ and its standard deviation is $as$, so the re-normalized value is
+
+```math
+\frac{u'-(am+b)}{as}=\frac{au+b-am-b}{as}=\frac{u-m}{s},
+```
+
+exactly what the source model saw. The chapter's laboratory dims and brightens digit images, mapping each pixel $x$ to $0.5x+0.4$ after a slight blur. AdaBN alone lifts target accuracy from near chance to about 87%. When the shift is not of this form, for example when objects change shape, re-normalization helps less.
+
+### Self-training
+
+**Self-training** uses the model's own predictions as labels. Train on the source, predict the unlabeled target inputs, keep the predictions whose probability exceeds a threshold such as 0.9 as **pseudo-labels**, and retrain on them, possibly repeating. It relies on the **cluster assumption**: target inputs form groups, each group shares a label, and the decision boundary should pass through the sparse regions between groups. Confident predictions are then mostly correct and push the boundary away from the groups. The danger is **confirmation bias**. If the initial model is systematically wrong on some region, its confident mistakes become training labels and the error is reinforced. In the laboratory, self-training from a source model that was near chance on the target stayed near chance. After AdaBN had made the initial predictions reasonable, self-training improved them. The semi-supervised section below derives the standard loss and its evaluation pitfalls.
+
+### Test-time adaptation
+
+**Test-time adaptation** updates part of a deployed model using the unlabeled inputs it receives, without access to the source data. **TENT** (Wang et al., 2021) minimizes the **entropy** of the model's predictions on each test batch. The entropy of a probability vector $p$ is $H(p)=-\sum_kp_k\log p_k$. It is largest for a uniform prediction, $\log2\approx0.693$ for two classes at $(0.5,0.5)$, and smaller for a confident one, $0.325$ at $(0.9,0.1)$. TENT updates only the scale and shift parameters of the normalization layers, after replacing their statistics with those of the test batch. The hope is that a model that becomes more confident on target inputs is also more often correct.
+
+The risks follow from the objective. Predicting the same class for everything has zero entropy, so the procedure can collapse to confident wrong predictions, especially under a stream whose shift keeps changing. The prediction for one input depends on the other inputs in its batch, so a batch containing a single class biases the statistics. And with no labels, nothing signals failure.
+
+The order of the stream matters. An **episodic** protocol resets the adaptation state at each episode boundary. A **continual** protocol carries the state forward, so an unusual batch can influence later predictions. Compare those modes on the same ordered data, state whether each input is predicted before or after the update it contributes to, and keep labels aside only for scoring. If production predicts one item at a time, tuning batch statistics on a shuffled held-out set measures a different procedure from the one that will be deployed.
 
 ### Domain generalization
 
-Domain generalization trains on several source domains and must perform on an unseen target domain without any target data. Methods include invariant risk minimization (IRM, which seeks features whose optimal classifier is the same in all training domains), group DRO (minimizing worst-domain loss), data augmentation across styles, and meta-learning across domains. Gulrajani and Lopez-Paz (2021) showed that, with careful model selection that does not peek at the test domain, plain empirical risk minimization on pooled sources matched or beat most specialized methods on DomainBed. Their message was that model selection without target-domain information is part of the problem, and that improvements must be measured against a well-tuned ERM baseline.
+**Domain generalization** asks for more than adaptation. The model trains on several source domains, for example photographs, sketches and paintings, and must perform on a new domain of which it sees *no* data, not even unlabeled inputs. **Invariant risk minimization** (IRM; Arjovsky et al., 2019) looks for features on which the same classifier is optimal in every training domain. The hope is that such features are causal and keep working in new domains. The theory section shows its behaviour on a small linear problem. **Group distributionally robust optimization** (group DRO; Sagawa et al., 2020) minimizes the worst domain's loss instead of the average. If a model has loss 0.2 on a domain that makes up 90% of the training data and 0.8 on one that makes up 10%, the average loss is $0.9\times0.2+0.1\times0.8=0.26$, which hides the poor domain. Group DRO's objective is $\max(0.2,0.8)=0.8$, and training on it shifts effort to the poor domain. In practice it keeps a weight $q_g$ for each domain and raises the weights of domains with high loss, $q_g\propto q_g\thinspace e^{\eta\ell_g}$ after each step.
 
-### Practice with a gradient reversal layer
+A large re-evaluation, DomainBed (Gulrajani and Lopez-Paz, 2021), found that plain empirical risk minimization on the pooled sources, with careful model selection, matched or beat most specialized methods. The key word is *selection*. Choosing hyperparameters by accuracy on the test domain uses information that a real deployment does not have. Fair protocols select on held-out data from the training domains, or leave one training domain out in turn. Improvements must be measured against a well-tuned baseline under such a protocol.
 
-The task loss sends the encoder the gradient $(2,1)$, and the domain loss would send it $(4,-2)$ through an ordinary identity layer. Set the reversal factor to $\lambda=0.5$. The encoder receives $(2,1)-0.5(4,-2)=(0,2)$, so a gradient descent step of size $0.1$ changes its two weights by $(0,-0.2)$. A task head gradient of 3 still gives an update of $-0.3$. A domain head gradient of $-4$ still gives an update of $+0.4$. Only the derivative on the path from the domain head back to the encoder changes sign. Test this by checking forward outputs for equality and checking all three gradients separately. [Ganin et al., Domain-Adversarial Training of Neural Networks](https://www.jmlr.org/papers/v17/15-239.html).
+### Practice
+
+**Question (fundamentals).** A model trained in one country is deployed in another. Name the three kinds of shift and one diagnostic that distinguishes covariate shift from label shift.
+
+*Answer.* The three are covariate shift (input distribution changes, labeling rule fixed), label shift (class proportions change, class appearance fixed) and concept shift (labeling rule changes). One diagnostic is to compare the distribution of predicted labels on the target with the prediction for a BBSE-estimated prior. Under label shift, $\mu=Cw$ must have a solution with nonnegative $w$. A solution with negative entries suggests the label-shift assumption fails. A small labeled target sample settles the question more directly.
+
+**Question (calculation).** A domain classifier is trained on 2,000 source and 1,000 target inputs and gives $P(T\mid x)=0.25$ for a source example. What importance weight does that example get?
+
+*Answer.* $w=(0.25/0.75)\times(2000/1000)=2/3$.
+
+**Question (calculation).** With the confusion matrix $C$ of the BBSE example above, the target predicted-class frequencies are $\mu=(0.425,0.575)$. Estimate the target prior.
+
+*Answer.* Solve $0.40w_0+0.05w_1=0.425$ and $0.10w_0+0.45w_1=0.575$. From the first equation, $w_0=(0.425-0.05w_1)/0.4$. Substituting into the second gives $0.10625-0.0125w_1+0.45w_1=0.575$, so $w_1=1.0714$ and $w_0=0.9286$. The prior is about $(0.464,0.536)$.
+
+**Question (judgement).** A domain-adversarial model makes the source and target features indistinguishable, yet target accuracy fell. Give two reasons.
+
+*Answer.* If class proportions differ, perfectly aligned features force errors on at least one domain, as the theory section shows. Alignment may also have matched target cats to source dogs, which makes $\lambda$ in the bound large. Check class proportions with BBSE, consider class-conditional or class-weighted alignment, and validate on a small labeled target sample.
+
+```python
+# Checks for the domain-adaptation section.
+import numpy as np
+w = np.array([5 / 9, 5.0]); p = np.array([0.9, 0.1])
+print("two-bin weighted error", p @ (w * np.array([0.1, 0.4])), " effective sample fraction", round((p @ w) ** 2 / (p @ w ** 2), 3))
+print("domain-classifier weights", 0.6 / 0.4 * 1000 / 500, round(0.25 / 0.75 * 2000 / 1000, 4))
+C = np.array([[0.40, 0.05], [0.10, 0.45]])
+for mu in (np.array([0.66, 0.34]), np.array([0.425, 0.575])):
+    print("BBSE target prior", (np.linalg.solve(C, mu) * 0.5).round(3))
+def mmd2(k, X, Y): return k(X[:, None], X[None]).mean() + k(Y[:, None], Y[None]).mean() - 2 * k(X[:, None], Y[None]).mean()
+S, T = np.array([0.0, 2.0]), np.array([1.0, 1.0])
+print("MMD^2 linear", mmd2(lambda a, b: a * b, S, T), " quadratic", mmd2(lambda a, b: (a * b + 1) ** 2, S, T),
+      " Gaussian", round(mmd2(lambda a, b: np.exp(-(a - b) ** 2 / 2), S, T), 3))
+A = np.diag([0.5, 1.0]) @ np.diag([1.0, 3.0])
+print("CORAL map of (2, 1):", np.array([2.0, 1.0]) @ A, " new covariance", np.diag(A.T @ np.diag([4.0, 1.0]) @ A))
+u = np.random.default_rng(0).normal(3, 2, 10000); v = 0.5 * u + 0.4
+print("AdaBN: largest difference after re-normalizing", np.abs((u - u.mean()) / u.std() - (v - v.mean()) / v.std()).max())
+H = lambda q: -(q * np.log(q)).sum()
+print("entropy", round(H(np.array([0.5, 0.5])), 3), round(H(np.array([0.9, 0.1])), 3))
+```
 
 ## Few-shot learning and meta-learning
 
-**The episodic setup.** Few-shot classification asks for a classifier of $N$ new classes from $K$ labelled examples each ($N$-way $K$-shot), given a large set of base classes for training. Meta-learning trains on **episodes** sampled from the base classes, each with a support set (the $K$ examples per class) and a query set, so that training mimics the test condition. Evaluation uses classes disjoint from training classes.
+### The problem: learning a class from a handful of examples
 
-**Metric-based methods.** **Prototypical networks** (Snell et al., 2017) embed the examples with a network $f_\phi$, compute each class's prototype as the mean of its support embeddings, $c_k=\frac1K\sum_{i\in S_k}f_\phi(x_i)$, and classify queries by a softmax over negative squared distances, $p(y=k\mid x)\propto\exp(-\Vert f_\phi(x)-c_k\Vert^2)$. With squared Euclidean distance, this is a linear classifier in embedding space, since $-\Vert f-c_k\Vert^2=2c_k^\top f-\Vert c_k\Vert^2-\Vert f\Vert^2$, and the last term is shared by all classes. The mean is the right prototype for a Bregman divergence. Matching networks use attention over the support set, and relation networks learn the comparison. A strong later finding was that a good embedding pretrained with standard classification on all base classes, followed by a linear or nearest-centroid classifier, matches or beats sophisticated meta-learners (Tian et al., 2020). The representation does most of the work.
+Suppose a wildlife app must recognize five bird species that were not in its training data, and the ecologists can supply only one labelled photograph of each. An ordinary classifier trained from scratch on five images would memorize them and generalize poorly. What makes the task feasible is that we have plenty of labelled photographs of *other* species. The question is how to turn experience with many old classes into the ability to learn a new class from very few examples.
 
-**MAML.** Model-agnostic meta-learning (Finn, Abbeel, and Levine, 2017) learns an initialization $\theta$ from which a few gradient steps on a task's support set produce good query performance. For a task $\mathcal{T}$ with one inner step,
+This is the **few-shot classification** problem. A few terms make it precise.
 
-$$
-\theta'_{\mathcal{T}}=\theta-\alpha\nabla_\theta\mathcal{L}^{\text{supp}}_{\mathcal{T}}(\theta),\qquad\min_\theta\sum_{\mathcal{T}}\mathcal{L}^{\text{query}}_{\mathcal{T}}(\theta'_{\mathcal{T}}).
-$$
+The **base classes** are the classes with plenty of labelled data, used for training. The **novel classes** are the new classes we must recognize at test time. They are disjoint from the base classes: no novel class appears during training.
 
-By the chain rule, the meta-gradient is
+An **$N$-way $K$-shot task** asks the model to distinguish $N$ novel classes after seeing $K$ labelled examples of each. The bird example is 5-way 1-shot. The $N\times K$ labelled examples form the **support set**. The examples we must then classify form the **query set**. The model may use the support labels; the query labels are used only to score it.
 
-$$
-\nabla_\theta\mathcal{L}^{\text{query}}(\theta')=\big(I-\alpha\nabla^2_\theta\mathcal{L}^{\text{supp}}(\theta)\big)\nabla_{\theta'}\mathcal{L}^{\text{query}}(\theta'),
-$$
+**Meta-learning**, sometimes described as "learning to learn", trains a model so that it becomes good at solving such small tasks. Its central device is the **episode**. To build one training episode, sample $N$ classes from the base classes, sample $K$ support examples and some query examples from each, and ask the model to classify the queries using only the support set. The training loss is the query loss. Because each episode has the same shape as a test task, training practices exactly the skill that will be tested. At evaluation time, episodes are drawn from the novel classes in the same way.
 
-which involves a Hessian–vector product, computed by differentiating through the inner update (Chapter 47). **First-order MAML** drops the Hessian term and uses $\nabla_{\theta'}\mathcal{L}^{\text{query}}(\theta')$ directly, which often performs similarly. **Reptile** (Nichol et al., 2018) moves $\theta$ toward the adapted parameters, $\theta\leftarrow\theta+\beta(\theta'_{\mathcal{T}}-\theta)$, after several inner steps, with no query set and no second derivatives. A Taylor expansion shows that this maximizes the inner product between gradients of different minibatches of the same task, which encourages within-task generalization. MAML is sensitive to inner learning rates, unstable with many inner steps (unrolled differentiation), and memory-hungry. Implicit MAML uses the implicit function theorem at the inner optimum to avoid unrolling.
+Because a single episode contains only $N\times K$ support examples, test accuracy varies a lot from episode to episode. Papers therefore report the mean accuracy over many test episodes, often 600 or more, with a 95% confidence interval. If the episode accuracies have standard deviation $s$ over $n$ independent episodes, the approximate interval is the mean $\pm1.96\thinspace s/\sqrt n$. With $s=0.08$ and $n=600$, the half-width is $1.96\times0.08/\sqrt{600}\approx0.0064$, or about 0.6 percentage points. Two methods whose means differ by less than this are not clearly distinguished.
 
-**In-context learning as meta-learning.** Large language models adapt to a task from examples in the prompt without parameter updates (Chapter 33). Pretraining on diverse sequences acts as meta-training over implicit tasks, and the forward pass performs the adaptation. For simple function classes (linear regression), Transformers trained on in-context tasks implement algorithms close to least squares or gradient descent within their forward pass (Garg et al., 2022; von Oswald et al., 2023). In-context "few-shot" accuracy depends on the format, order, and choice of examples, and it gives no statistical guarantee comparable to fitting a model on $K$ examples.
+There are two broad families of methods. **Metric-based methods** learn an embedding in which a new class can be recognized by comparing distances. **Optimization-based methods** such as MAML learn a starting point from which a few gradient steps fit a new task. We take each in turn.
 
-### Practice with two examples per class
+### Embeddings and prototypical networks
 
-A frozen encoder maps the support examples in class A to $(0,0)$ and $(2,0)$, and those in class B to $(2,2)$ and $(4,2)$. The class prototypes are $(1,0)$ and $(3,2)$. A held-out query at $(1,1)$ has squared distances $1$ and $5$, so the model selects A. A query at $(2,1)$ has squared distance $2$ to each prototype, so a softmax over negative squared distances assigns probability $1/2$ to each class. If the classifier must emit one label, define the tie rule before evaluating it. The query vectors played no part in forming the prototypes. [Snell, Swersky and Zemel, Prototypical Networks for Few-shot Learning](https://arxiv.org/abs/1703.05175).
+An **embedding network** $f_\phi$ is a neural network with parameters $\phi$ that maps an input $x$, such as an image, to a vector $f_\phi(x)$ of $d$ real numbers. The aim is that inputs of the same class map to nearby vectors and inputs of different classes map to distant ones. If that holds even for classes the network never saw, a new class can be learned simply by remembering where its few examples land.
+
+**Prototypical networks** (Snell, Swersky and Zemel, 2017) implement this idea as directly as possible. Let $S_k$ be the support examples of class $k$, with $\lvert S_k\rvert=K$. The **prototype** of class $k$ is the mean of their embeddings:
+
+```math
+c_k=\frac1K\sum_{x_i\in S_k}f_\phi(x_i).
+```
+
+A query $x$ is classified by its squared Euclidean distance to each prototype. To turn distances into probabilities, the model applies a **softmax** to the negative distances. The softmax of numbers $s_1,\dots,s_N$ is the vector with entries $e^{s_k}/\sum_je^{s_j}$; its entries are positive and sum to one, and larger inputs receive larger probabilities. Thus
+
+```math
+p_\phi(y=k\mid x)=\frac{\exp\left(-\lVert f_\phi(x)-c_k\rVert^2\right)}{\sum_{j=1}^N\exp\left(-\lVert f_\phi(x)-c_j\rVert^2\right)}.
+```
+
+The nearest prototype gets the highest probability.
+
+**A worked example.** Take a two-dimensional embedding, a 2-way 2-shot task and a frozen encoder. Class A's support examples land at $(0,0)$ and $(2,0)$, and class B's at $(2,2)$ and $(4,2)$. The prototypes are the averages, $c_A=(1,0)$ and $c_B=(3,2)$.
+
+A query at $(1,1)$ has squared distance $(1-1)^2+(1-0)^2=1$ to $c_A$ and $(1-3)^2+(1-2)^2=5$ to $c_B$. The probabilities are
+
+```math
+p(A\mid x)=\frac{e^{-1}}{e^{-1}+e^{-5}}=\frac{1}{1+e^{-4}}\approx0.982,\qquad p(B\mid x)\approx0.018.
+```
+
+A query at $(2,1)$ has squared distance $1+1=2$ to $c_A$ and $1+1=2$ to $c_B$. Each class gets probability exactly $1/2$. If the system must output a single label, the tie rule has to be decided before the evaluation is run. Notice also that the queries played no role in forming the prototypes. That separation between support and query data is what makes the query accuracy an honest estimate.
+
+**Training.** During meta-training, $\phi$ is unknown. For each episode we compute the prototypes from the support set and the probabilities for each query, then take the **cross-entropy loss**, the negative log probability of the correct class, averaged over the queries. In the example, if $(1,1)$ is a class A query, its loss is $-\log0.982\approx0.018$. Gradient descent on this loss changes $\phi$. The gradient flows into $\phi$ through both the query embedding and the prototypes, because the prototypes are themselves computed with $f_\phi$. Over many episodes the network learns an embedding in which class means separate classes well.
+
+**Why a prototypical network is a linear classifier.** Expand the squared distance, writing $z=f_\phi(x)$:
+
+```math
+\lVert z-c_k\rVert^2=(z-c_k)^\top(z-c_k)=z^\top z-2c_k^\top z+c_k^\top c_k.
+```
+
+The term $z^\top z$ is the same for every class $k$. Adding the same number to every input of a softmax does not change its output, since the common factor $e^{\text{const}}$ cancels from numerator and denominator. So we may drop $-z^\top z$ and use the scores
+
+```math
+-\lVert z-c_k\rVert^2+z^\top z=2c_k^\top z-\lVert c_k\rVert^2=w_k^\top z+b_k,\qquad w_k=2c_k,\quad b_k=-\lVert c_k\rVert^2.
+```
+
+These are the scores of an ordinary linear softmax classifier on the embedding, with weights and biases read off from the prototypes. The prototypes are a way of writing down a linear classifier from $K$ examples without any training on the new classes. In the example above, $w_A=(2,0)$, $b_A=-1$, $w_B=(6,4)$ and $b_B=-13$. For the query $(1,1)$ the scores are $2-1=1$ and $10-13=-3$. They differ by 4, exactly as the negative distances $-1$ and $-5$ did.
+
+**Why the mean is the right prototype.** Among all points $c$, the mean of the support embeddings $z_1,\dots,z_K$ minimizes the total squared distance $\sum_i\lVert z_i-c\rVert^2$. To see this, set the gradient with respect to $c$ to zero:
+
+```math
+\nabla_c\sum_{i=1}^K\lVert z_i-c\rVert^2=-2\sum_{i=1}^K(z_i-c)=0\quad\Longrightarrow\quad c=\frac1K\sum_{i=1}^Kz_i.
+```
+
+The function is a sum of convex quadratics, so this stationary point is the minimum.
+
+The same property holds for a whole family of distance-like functions called **Bregman divergences**. Pick a strictly convex, differentiable function $F$. The Bregman divergence between $x$ and $c$ is the gap between $F(x)$ and the tangent line of $F$ drawn at $c$:
+
+```math
+D_F(x,c)=F(x)-F(c)-\nabla F(c)^\top(x-c).
+```
+
+Because $F$ is convex, it lies above its tangents, so $D_F\ge0$, with equality only when $x=c$. With $F(x)=\lVert x\rVert^2$ we get $\lVert x\rVert^2-\lVert c\rVert^2-2c^\top(x-c)=\lVert x-c\rVert^2$, the squared Euclidean distance.
+
+Let $m$ be the mean of $z_1,\dots,z_K$. Compare the total divergence to an arbitrary $c$ with the total divergence to $m$. The terms $F(z_i)$ appear in both totals and cancel. The tangent term at $m$ vanishes because $\sum_i(z_i-m)=0$. The tangent term at $c$ becomes $\sum_i(z_i-c)=K(m-c)$. What remains is
+
+```math
+\sum_{i=1}^KD_F(z_i,c)-\sum_{i=1}^KD_F(z_i,m)=K\left[F(m)-F(c)-\nabla F(c)^\top(m-c)\right]=K\thinspace D_F(m,c)\ge0.
+```
+
+So the mean minimizes the total divergence for every Bregman divergence, not only for squared Euclidean distance (Banerjee et al., 2005). This is the precise sense of the statement that the mean is the natural prototype for these distances. For a distance that is not a Bregman divergence, such as the plain Euclidean distance $\lVert x-c\rVert$ without the square, the minimizer is generally a different point; for that distance it is the geometric median.
+
+**Other metric-based methods.** **Matching networks** (Vinyals et al., 2016) do not average. They compare the query with every support example, turn the similarities into weights that sum to one, and predict the weighted average of the support labels. **Relation networks** (Sung et al., 2018) replace the fixed distance by a small network that takes a query embedding and a class embedding and outputs a similarity score.
+
+**A strong simple baseline.** Two careful studies changed how the field reads these methods. Chen et al. (2019) and Tian et al. (2020) trained one ordinary classifier on all base classes at once, discarded its output layer, and used the remaining network as a fixed embedding. On each novel task they fitted only a linear classifier, or a nearest-mean classifier, on the support embeddings. This plain recipe matched or beat many elaborate meta-learning methods on the standard benchmarks. The lesson is that most of the benefit comes from a good representation, and the specific episodic procedure matters less. When proposing a new few-shot method, compare it with this baseline under the same backbone and training budget.
+
+### MAML: learning an initialization that adapts quickly
+
+**The idea.** Model-agnostic meta-learning, or **MAML** (Finn, Abbeel and Levine, 2017), takes a different approach. Instead of learning a fixed embedding, it learns a starting point for gradient descent. Let $\theta$ be all the parameters of a model. For a new task, MAML takes a few gradient steps on the task's support set, starting from $\theta$. The goal is to choose $\theta$ so that, after those few steps, the model does well on the task's query set. The method is called model-agnostic because it uses only gradients and so applies to any model trained by gradient descent, including classifiers, regressors and reinforcement-learning policies.
+
+**The objective.** For a task $\mathcal T$, write $L_s(\theta)$ for the loss on its support set and $L_q(\theta)$ for the loss on its query set. Both are numbers that depend on the parameters. With one inner gradient step of size $\alpha$, the **adapted parameters** are
+
+```math
+\theta'=\theta-\alpha\nabla_\theta L_s(\theta).
+```
+
+MAML chooses $\theta$ to minimize the query loss after adaptation, summed over training tasks:
+
+```math
+\min_\theta\sum_{\mathcal T}L_q^{\mathcal T}\big(\theta'_{\mathcal T}(\theta)\big).
+```
+
+The inner step adapts to a task. The outer minimization, called the **meta-update**, improves the starting point. Note the order: the query loss is evaluated at $\theta'$, but we differentiate with respect to $\theta$. To do that we must account for how $\theta'$ depends on $\theta$.
+
+**The meta-gradient in one dimension.** Start with a single parameter and quadratic losses, where every step can be written out. Let the support loss be $L_s(\theta)=\frac a2(\theta-s)^2$, a bowl with minimum at $s$ and curvature $a>0$. Let the query loss be $L_q(\theta)=\frac b2(\theta-q)^2$, with minimum at $q$ and curvature $b>0$.
+
+The support gradient is $L_s'(\theta)=a(\theta-s)$. The adapted parameter is therefore
+
+```math
+\theta'=\theta-\alpha a(\theta-s)=(1-\alpha a)\theta+\alpha as.
+```
+
+The meta-objective is $L_q(\theta')=\frac b2(\theta'-q)^2$. By the chain rule, its derivative with respect to $\theta$ is the derivative of $L_q$ at $\theta'$ times the derivative of $\theta'$ with respect to $\theta$:
+
+```math
+\frac{d}{d\theta}L_q(\theta')=L_q'(\theta')\cdot\frac{d\theta'}{d\theta}=b(\theta'-q)\cdot(1-\alpha a).
+```
+
+The factor $1-\alpha a$ equals $1-\alpha L_s''(\theta)$, one minus the step size times the second derivative of the support loss. It measures how much a change in the starting point survives the inner step. If $\alpha a$ is close to 1, the inner step jumps almost to $s$ wherever it starts, so the starting point barely matters and the meta-gradient is small.
+
+Take numbers: $a=2$, $s=1$, $b=1$, $q=3$, $\alpha=0.1$ and $\theta=0$. Then $\theta'=0.8\times0+0.1\times2\times1=0.2$. The query gradient at $\theta'$ is $1\times(0.2-3)=-2.8$. The meta-gradient is $-2.8\times0.8=-2.24$. A finite-difference check, evaluating the meta-objective at $\theta=\pm10^{-6}$, gives the same value.
+
+Setting the meta-gradient to zero gives $\theta'=q$, so the best initialization satisfies $(1-\alpha a)\theta+\alpha as=q$, that is,
+
+```math
+\theta^\ast=\frac{q-\alpha as}{1-\alpha a}=\frac{3-0.2}{0.8}=3.5.
+```
+
+The best starting point is not the query optimum $q=3$. MAML deliberately starts beyond it, at 3.5, because it knows the inner step will pull the parameter toward the support optimum $s=1$. MAML optimizes where adaptation *ends*, not where it begins.
+
+**The meta-gradient in general.** Now let $\theta$ be a vector of $P$ parameters. The **Hessian** $H_s(\theta)=\nabla^2L_s(\theta)$ is the $P\times P$ matrix of second derivatives, with entries $\partial^2L_s/\partial\theta_i\partial\theta_j$. It is the matrix version of $a$ above. The **Jacobian** of $\theta'$ with respect to $\theta$ is the matrix whose $(i,j)$ entry is $`\partial\theta'_i/\partial\theta_j`$. Differentiating $\theta'=\theta-\alpha\nabla L_s(\theta)$ entry by entry gives
+
+```math
+\frac{\partial\theta'}{\partial\theta}=I-\alpha H_s(\theta),
+```
+
+because the derivative of $\theta$ with respect to itself is the identity $I$, and the derivative of the gradient $\nabla L_s$ is the Hessian.
+
+The multivariate chain rule says that the gradient of $L_q(\theta')$ with respect to $\theta$ is the transposed Jacobian times the gradient of $L_q$ at $\theta'$:
+
+```math
+\nabla_\theta L_q(\theta')=\left(\frac{\partial\theta'}{\partial\theta}\right)^\top\nabla L_q(\theta')=\left(I-\alpha H_s(\theta)\right)\nabla L_q(\theta').
+```
+
+The transpose disappears because a Hessian is symmetric when the loss has continuous second derivatives: the order of differentiation does not matter. In one dimension this formula reduces to the scalar result $(1-\alpha a)\cdot b(\theta'-q)$.
+
+**Computing it without forming the Hessian.** A network with $P=10^7$ parameters has a Hessian with $10^{14}$ entries, far too many to store. We never need the matrix itself, only its product with the vector $v=\nabla L_q(\theta')$. That **Hessian-vector product** can be computed as the gradient of the scalar $\nabla L_s(\theta)^\top v$ with respect to $\theta$, holding $v$ fixed, since $\nabla_\theta\left(\nabla L_s(\theta)^\top v\right)=H_s(\theta)v$. Automatic differentiation computes this at a cost of a small constant number of gradient evaluations. In practice one writes the inner step as part of the computation graph (in PyTorch, with `create_graph=True` when computing the inner gradient) and lets back-propagation through the inner step produce $H_sv$ automatically. The price is memory: the activations of the inner step must be kept for the backward pass.
+
+**Several inner steps.** With $k$ inner steps $\theta_0=\theta$ and $\theta_{t+1}=\theta_t-\alpha\nabla L_s(\theta_t)$, the chain rule applies once per step, and the Jacobian is a product:
+
+```math
+\nabla_\theta L_q(\theta_k)=\left(I-\alpha H_s(\theta_0)\right)\left(I-\alpha H_s(\theta_1)\right)\cdots\left(I-\alpha H_s(\theta_{k-1})\right)\nabla L_q(\theta_k).
+```
+
+Memory grows linearly with $k$, because every intermediate step must be stored. The product of matrices can also shrink or blow up the gradient, just as in back-propagation through time in a recurrent network. That is one reason MAML training becomes unstable with many inner steps.
+
+**First-order MAML.** **First-order MAML** (FOMAML) drops the Hessian terms and uses $\nabla L_q(\theta')$ as if it were the meta-gradient. It saves the memory and the second-order computation. It is an approximation, and it can be poor. In the one-dimensional example it uses $-2.8$ instead of $-2.24$. In the extreme case $\alpha a=1$, the inner step lands exactly at $s$ from any starting point, so the true meta-gradient is zero, while the first-order estimate $b(s-q)$ is not.
+
+With a single task, the two methods still stop at the same place, because both gradients vanish when $\theta'=q$. With several tasks, they generally disagree. Take two tasks with $\alpha=0.1$ and $b=1$. Task 1 has $a=2$, $s=1$, $q=3$, so its factor is $c_1=1-0.2=0.8$. Task 2 has $a=8$, $s=0$, $q=-1$, so its factor is $c_2=1-0.8=0.2$. Writing the adapted parameter as $`\theta'_t=c_t\theta+\alpha a_ts_t`$, the exact MAML condition is $`\sum_tc_t(\theta'_t-q_t)=0`$, which gives
+
+```math
+\theta_{\text{MAML}}=\frac{\sum_tc_t(q_t-\alpha a_ts_t)}{\sum_tc_t^2}=\frac{0.8\times2.8+0.2\times(-1)}{0.64+0.04}=3.0.
+```
+
+The first-order condition drops the factors $c_t$ from the gradient, $`\sum_t(\theta'_t-q_t)=0`$, which gives $\theta_{\text{FO}}=\sum_t(q_t-\alpha a_ts_t)/\sum_tc_t=(2.8-1)/1.0=1.8$. The post-adaptation query loss is 1.36 for MAML and 1.85 for FOMAML. The exact method gives task 2 little influence because its inner step nearly ignores the starting point. The first-order method treats both tasks equally. In practice FOMAML often performs close to MAML on standard image benchmarks, but the example shows the approximation is a modelling choice, not an identity.
+
+**Reptile.** Reptile (Nichol, Achiam and Schulman, 2018) is an even simpler first-order method. For a sampled task, run $k$ steps of stochastic gradient descent from $\theta$ to obtain $\tilde\theta$, then move the initialization part of the way toward the result:
+
+```math
+\theta\leftarrow\theta+\beta\left(\tilde\theta-\theta\right),
+```
+
+where $\beta$ is the outer step size. It needs no separate query set and no second derivatives.
+
+It is worth seeing why this does more than ordinary training. With $k=1$, $\tilde\theta-\theta=-\alpha g_1$, where $g_1$ is the gradient on one minibatch, so Reptile is just stochastic gradient descent on the average loss over tasks. The difference appears with two or more steps. Let $g_1$ and $g_2$ be the gradients of the losses on two minibatches from the same task, and $H_1$ and $H_2$ their Hessians, all evaluated at $\theta$. Two steps give
+
+```math
+\theta_1=\theta-\alpha g_1,\qquad\theta_2=\theta_1-\alpha\nabla L_2(\theta_1).
+```
+
+Expand the second gradient around $\theta$ to first order (a Taylor expansion): $\nabla L_2(\theta_1)\approx g_2+H_2(\theta_1-\theta)=g_2-\alpha H_2g_1$. Substituting,
+
+```math
+\theta_2-\theta\approx-\alpha(g_1+g_2)+\alpha^2H_2g_1,
+```
+
+with an error of order $\alpha^3$. Now use a product rule. The gradient of the inner product $g_1^\top g_2$, viewed as a function of $\theta$, is $\nabla(g_1^\top g_2)=H_1g_2+H_2g_1$. If the two minibatches are equally likely to come in either order, the expected value of $H_2g_1$ equals the expected value of $H_1g_2$, so each is half of the expected gradient of $g_1^\top g_2$. Taking expectations,
+
+```math
+\mathbb E\left[\theta_2-\theta\right]\approx-\alpha\thinspace\mathbb E\left[g_1+g_2\right]+\frac{\alpha^2}{2}\nabla\thinspace\mathbb E\left[g_1^\top g_2\right].
+```
+
+The first term decreases the average loss, as ordinary training would. The second term moves $\theta$ in the direction that *increases* the inner product between gradients of different minibatches of the same task. When the gradients from different minibatches agree, a step on one minibatch also lowers the loss on the other, which is what it means for a few steps to generalize within the task. MAML contains a term with the same effect (Nichol et al., 2018). The expansion assumes a small $\alpha$; a numerical check on a smooth nonlinear loss shows the error of this approximation shrinking by a factor of about a thousand when $\alpha$ shrinks tenfold, as the order-$`\alpha^3`$ error predicts.
+
+**Implicit MAML.** Implicit MAML (Rajeswaran et al., 2019) avoids storing the inner trajectory. It defines the adapted parameters as the exact minimizer of the support loss plus a pull back toward the starting point,
+
+```math
+\phi^\ast(\theta)=\arg\min_\phi\left[L_s(\phi)+\frac\lambda2\lVert\phi-\theta\rVert^2\right],
+```
+
+where $\lambda>0$ sets the strength of the pull. At the minimum the gradient vanishes: $\nabla L_s(\phi^\ast)+\lambda(\phi^\ast-\theta)=0$. This equation holds for every $\theta$, so we can differentiate it with respect to $\theta$. Writing $H=\nabla^2L_s(\phi^\ast)$ and $J=\partial\phi^\ast/\partial\theta$, we get $HJ+\lambda(J-I)=0$, hence
+
+```math
+J=\lambda\left(H+\lambda I\right)^{-1}=\left(I+\tfrac1\lambda H\right)^{-1},
+```
+
+provided $H+\lambda I$ is invertible. The meta-gradient is $J\nabla L_q(\phi^\ast)$. It is computed by solving a linear system with the conjugate-gradient method, which again needs only Hessian-vector products. The memory cost no longer depends on how many inner steps were used to find $\phi^\ast$. The formula is exact only if $\phi^\ast$ is the exact minimizer, so a poorly converged inner solver gives a biased meta-gradient.
+
+**Practical difficulties.** MAML is sensitive to the inner step size $\alpha$, unstable with many inner steps, and expensive in memory. Antoniou, Edwards and Storkey (2019) describe a set of training fixes for these problems. Batch normalization needs care. If its statistics are computed from the whole query batch at test time, the prediction for one query depends on the other queries. This **transductive** setting can raise reported accuracy, and Nichol et al. (2018) report results with and without it. Raghu et al. (2020) found that for standard image benchmarks, most of MAML's benefit comes from reusing features learned in the body of the network; adapting only the final layer in the inner loop (their ANIL method) performed about as well. This agrees with the strong-baseline finding for metric methods.
+
+### In-context learning as meta-learning
+
+Large language models can perform a new task from a few examples placed in the prompt, with no change to their parameters. This is **in-context learning**. It can be viewed as meta-learning. Pretraining on a huge variety of documents exposes the model to many implicit tasks, and next-token prediction rewards inferring the task from earlier text. The forward pass then plays the role of the inner adaptation. Controlled studies support this view for simple function classes. Transformers trained on sequences of input-output pairs from random linear functions learn to predict new outputs with accuracy close to least squares fitted to the in-context examples (Garg et al., 2022), and some constructions implement steps of gradient descent within the forward pass (von Oswald et al., 2023).
+
+The analogy has limits. In-context accuracy depends on the format, order and choice of examples in the prompt, and it provides no statistical guarantee comparable to fitting a model on the same $K$ examples. When evaluating it, use fixed prompt templates, several orderings and held-out tasks.
+
+### Practice
+
+**Question (fundamentals).** In a 5-way 1-shot evaluation, how many labelled examples does the model see for each episode, and why must the evaluation classes differ from the training classes?
+
+*Answer.* It sees $5\times1=5$ labelled support examples. If the classes overlapped with training classes, the network could recognize them from memorized training data, so the score would not measure learning from one example.
+
+**Question (calculation).** A 3-way 1-shot prototypical network has prototypes $c_1=(0,0)$, $c_2=(2,0)$ and $c_3=(0,2)$. What is the probability of each class for the query $z=(1,1)$, and what changes for $z=(2,1)$?
+
+*Answer.* For $(1,1)$ each squared distance is 2, so each class gets $1/3$. For $(2,1)$ the squared distances are $5$, $1$ and $5$. The probabilities are $e^{-1}/(e^{-1}+2e^{-5})\approx0.965$ for class 2 and about $0.018$ for each of the others.
+
+**Question (derivation).** Derive the MAML meta-gradient for one inner step and explain each factor.
+
+*Answer.* As shown above, $\nabla_\theta L_q(\theta')=(I-\alpha H_s(\theta))\nabla L_q(\theta')$. The vector $\nabla L_q(\theta')$ says how to change the adapted parameters to reduce the query loss. The matrix $I-\alpha H_s(\theta)$ translates that change back to the starting point, accounting for how the inner step responds to the starting point.
+
+**Question (debugging).** Your MAML implementation trains, but its meta-gradient equals the first-order gradient exactly. What is the likely bug?
+
+*Answer.* The inner gradient was computed without keeping its graph, for example without `create_graph=True` in PyTorch, or the adapted parameters were detached. The Hessian term is then silently zero.
+
+**Question (judgement).** An interviewer asks whether you would use MAML for a new few-shot image product. How do you answer?
+
+*Answer.* Start with the strong baseline: pretrain a backbone on all base classes and fit a linear or nearest-mean classifier on each new task's support set. Try MAML or a metric method only if it beats that baseline with the same backbone and compute, measured over many episodes with confidence intervals.
+
+```python
+# Checks for the few-shot section: prototype probabilities, the linear-classifier identity,
+# the Bregman mean property, the MAML meta-gradient and the Reptile expansion.
+import numpy as np
+rng = np.random.default_rng(0)
+
+P = np.array([[1.0, 0.0], [3.0, 2.0]]); z = np.array([1.0, 1.0])
+d2 = ((P - z) ** 2).sum(1); p = np.exp(-d2) / np.exp(-d2).sum()
+lin = 2 * P @ z - (P ** 2).sum(1)
+print("squared distances", d2, "p(A)", round(p[0], 3), "linear scores", lin)   # 1, 5 ; 0.982 ; 1, -3
+
+X = rng.random((5, 3)) + 0.1; m = X.mean(0); c = rng.random(3) + 0.1
+F = lambda x: (x * np.log(x) - x).sum(); dF = np.log
+D = lambda x, c: F(x) - F(c) - dF(c) @ (x - c)
+print("Bregman: total(c) - total(mean) =", sum(D(x, c) for x in X) - sum(D(x, m) for x in X), " K*D(m,c) =", len(X) * D(m, c))
+
+a, s, b, q, alpha, theta = 2.0, 1.0, 1.0, 3.0, 0.1, 0.0
+meta = lambda t: 0.5 * b * ((t - alpha * a * (t - s)) - q) ** 2
+tp = theta - alpha * a * (theta - s)
+print("MAML", b * (tp - q) * (1 - alpha * a), "finite difference", (meta(1e-6) - meta(-1e-6)) / 2e-6, "first order", b * (tp - q))
+
+tasks = [(2.0, 1.0, 3.0), (8.0, 0.0, -1.0)]                       # (a, s, q), b = 1
+cs = [1 - alpha * a_ for a_, _, _ in tasks]; r = [q_ - alpha * a_ * s_ for a_, s_, q_ in tasks]
+t_maml = sum(c_ * r_ for c_, r_ in zip(cs, r)) / sum(c_ * c_ for c_ in cs); t_fo = sum(r) / sum(cs)
+post = lambda t: sum(0.5 * (c_ * t - r_) ** 2 for c_, r_ in zip(cs, r))
+print("two tasks: MAML", round(t_maml, 3), "loss", round(post(t_maml), 3), "| first order", round(t_fo, 3), "loss", round(post(t_fo), 3))
+
+A1, A2 = rng.standard_normal((4, 3)), rng.standard_normal((4, 3)); y1, y2 = rng.standard_normal(4), rng.standard_normal(4)
+g = lambda A, y, t: A.T @ np.tanh(A @ t - y)                        # gradient of sum log cosh(A t - y)
+t0 = rng.standard_normal(3)
+ip = lambda t: g(A1, y1, t) @ g(A2, y2, t)
+grad_ip = np.array([(ip(t0 + 1e-6 * e) - ip(t0 - 1e-6 * e)) / 2e-6 for e in np.eye(3)])
+for lr in (1e-1, 1e-2):
+    two = lambda Aa, ya, Ab, yb: (lambda t1: t1 - lr * g(Ab, yb, t1))(t0 - lr * g(Aa, ya, t0))
+    mean_step = 0.5 * (two(A1, y1, A2, y2) + two(A2, y2, A1, y1)) - t0
+    pred = -lr * (g(A1, y1, t0) + g(A2, y2, t0)) + 0.5 * lr ** 2 * grad_ip
+    print(f"Reptile expansion error at step size {lr}: {np.linalg.norm(mean_step - pred):.1e}")
+```
+
+The checks print probabilities 0.982 and linear scores $1$ and $-3$; equal values for the two sides of the Bregman identity; a MAML gradient of $-2.24$ matching the finite difference, against $-2.8$ for the first-order estimate; initializations 3.0 and 1.8 with post-adaptation losses 1.36 and 1.85; and a Reptile expansion error that falls by roughly a factor of a thousand, from about $5\times10^{-3}$ to about $5\times10^{-6}$, when the step size falls tenfold.
 
 ## Continual learning
 
-### Catastrophic forgetting
+### Catastrophic forgetting and the three scenarios
 
-Training sequentially on tasks $1,\dots,T$ with SGD overwrites the parameters that earlier tasks relied on, and performance on them collapses: catastrophic forgetting (McCloskey and Cohen, 1989). Three scenarios differ in difficulty (van de Ven and Tolias, 2019). In **task-incremental** learning, the task identity is given at test time, for example as separate heads. In **domain-incremental** learning, the same label space appears under a changing input distribution. In **class-incremental** learning, new classes accumulate in one head and the task identity is unknown, which is by far the hardest, because the model must also learn to discriminate between classes it never saw together. Metrics are computed from the matrix $a_{t,j}$ of accuracy on task $j$ after training on task $t$: the **average accuracy** $\frac1T\sum_ja_{T,j}$, **backward transfer** $\frac1{T-1}\sum_{j<T}(a_{T,j}-a_{j,j})$ (negative values mean forgetting), and forward transfer (gain on a task from having learned earlier ones, before training on it).
+A model trained on one task and then trained on a second task, with no access to the first task's data, usually loses accuracy on the first. When the loss is severe this is called **catastrophic forgetting**. The reason is simple. Gradient descent on the second task changes whatever parameters reduce the second loss, and nothing in that loss says which changes would damage the first task. **Continual learning**, also called lifelong or incremental learning, studies how to learn a sequence of tasks while keeping what was learned before.
 
-### Methods
+How hard this is depends on what the model is told at test time. van de Ven and Tolias (2019) distinguish three scenarios. Take a sequence that first teaches digits 0 and 1, then 2 and 3, and so on. In **task-incremental** learning, the model is told which task an input belongs to, so it can use a separate output head per task and only has to choose between 0 and 1, or between 2 and 3. In **domain-incremental** learning, the label set stays the same while the inputs change, for example the same two classes photographed under new conditions. In **class-incremental** learning, new classes are added to one shared output and the model must decide among all classes seen so far without being told the task. Class-incremental learning is the hardest, because the model has never trained on old and new classes together and so has never learned the boundary between them.
 
-**Regularization: elastic weight consolidation.** Kirkpatrick et al. (2017) treat learning task B after task A as Bayesian updating. The posterior after task A becomes the prior for task B: $\log p(\theta\mid\mathcal{D}_A,\mathcal{D}_B)=\log p(\mathcal{D}_B\mid\theta)+\log p(\theta\mid\mathcal{D}_A)+\text{const}$. Approximate $p(\theta\mid\mathcal{D}_A)$ by a Laplace approximation (Chapter 55) centred at $\theta_A^\ast$ with precision given by the diagonal of the Fisher information $F_A$, which equals the expected Hessian of the negative log-likelihood at the optimum. The loss for task B becomes
+### Measuring forgetting
 
-$$
-\mathcal{L}(\theta)=\mathcal{L}_B(\theta)+\frac\lambda2\sum_iF_{A,i}\big(\theta_i-\theta^\ast_{A,i}\big)^2,
-$$
+Let $a_{t,j}$ be the accuracy on held-out examples of task $j$ after training stage $t$. These numbers form an **accuracy matrix**: row $t$ records every task's accuracy after stage $t$. With $T$ stages, the **average final accuracy** is $\frac1T\sum_{j=1}^Ta_{T,j}$. **Backward transfer** compares each old task's final accuracy with its accuracy just after it was learned:
 
-a quadratic penalty that anchors each parameter in proportion to its importance for task A. The diagonal Fisher is estimated as the mean of squared per-example gradients of the log-likelihood (using labels sampled from the model, or, as an approximation, the true labels). Synaptic intelligence and memory-aware synapses estimate importance differently. These methods help in task-incremental settings, but they struggle in class-incremental settings, where the problem is the decision boundary between old and new classes, not only drift of old parameters.
+```math
+\mathrm{BWT}=\frac{1}{T-1}\sum_{j=1}^{T-1}\left(a_{T,j}-a_{j,j}\right),\qquad T>1.
+```
 
-**Replay.** Keep a small memory of past examples (reservoir sampling gives a uniform sample of the stream) and mix them into new training batches. Experience replay is simple and is the strongest baseline in most benchmarks, especially class-incremental ones. Generative replay samples pseudo-examples of old tasks from a generative model when storing data is not allowed. Dark experience replay also stores the old logits for distillation. GEM and A-GEM project gradients so that they do not increase the loss on the memory.
+A negative value means forgetting. A positive value is possible, when later training improves an earlier task. **Forward transfer** measures a task before it is trained and compares that score with a model that has seen no earlier tasks. It shows whether earlier tasks made the new one easier.
 
-**Distillation.** Learning without forgetting (Li and Hoiem, 2017) uses the old model's outputs on new data as soft targets (Chapter 45) to preserve old behaviour without stored examples. iCaRL combines exemplars, distillation, and a nearest-mean classifier for class-incremental learning.
+For two stages, suppose task A reaches 90% after stage 1. After stage 2, A has 75% and B has 95%. Average final accuracy is $`(75+95)/2=85\%`$. Backward transfer is $75-90=-15$ percentage points. The strong result on B raises the average while A has deteriorated, which is why both numbers are reported. A forgetting measure based on each task's *best* earlier score uses a different reference. If A had reached 94% midway through a longer sequence, its loss from that peak would be $94-75=19$ points.
 
-**Architectural methods.** Progressive networks add new columns per task with lateral connections, and PackNet prunes and freezes parameters per task. Forgetting is avoided at the cost of growth and of needing task identity at test time. For large pretrained models, continual fine-tuning with low learning rates, parameter-efficient adapters per task, and replay of pretraining data mitigate forgetting of general capabilities (Chapter 35). Continual pretraining of LLMs on new domains uses learning-rate re-warming and replay of the original data mix.
+### Regularization: elastic weight consolidation
 
-**The stability–plasticity trade-off.** Strong anchoring preserves old tasks but prevents learning new ones. Plasticity itself can be lost over long non-stationary training, as networks accumulate dead units and lose the ability to fit new targets (Dohare et al., 2024). Periodically reinitializing low-utility units (continual backpropagation) or regularizing toward the initialization restores it.
+**Elastic weight consolidation** (EWC; Kirkpatrick et al., 2017) adds a penalty that discourages changing parameters that were important for the old task. The derivation explains what "important" means.
+
+*Step 1: Bayes' rule.* Treat the parameters $\theta$ as uncertain and update beliefs about them with data. After seeing task A's data $\mathcal D_A$ and then task B's data $\mathcal D_B$, assumed independent given $\theta$, Bayes' rule gives
+
+```math
+\log p(\theta\mid\mathcal D_A,\mathcal D_B)=\log p(\mathcal D_B\mid\theta)+\log p(\theta\mid\mathcal D_A)+\text{const}.
+```
+
+The first term is the negative of task B's loss. The second, the posterior after task A, carries everything task A taught us. But computing it requires task A's data, which we no longer have.
+
+*Step 2: Laplace approximation.* Approximate $\log p(\theta\mid\mathcal D_A)$ by a second-order Taylor expansion around its maximum $\theta_A^\ast$, the parameters found after training on A. At a maximum the gradient is zero, so the first-order term vanishes:
+
+```math
+\log p(\theta\mid\mathcal D_A)\approx\log p(\theta_A^\ast\mid\mathcal D_A)-\frac12(\theta-\theta_A^\ast)^\top H_A(\theta-\theta_A^\ast),
+```
+
+where $H_A$ is the Hessian of the negative log posterior at $\theta_A^\ast$. This is the logarithm of a Gaussian density centred at $\theta_A^\ast$ with precision (inverse covariance) $H_A$, which is why the method is called a Laplace approximation. Large curvature along a direction means the old task's loss rises steeply there, so moving along it is costly.
+
+*Step 3: the Fisher information.* A network can have millions of parameters, so $H_A$ is far too large to store. EWC keeps only its diagonal and estimates it with the **Fisher information**. For a model $p_\theta(y\mid x)$, the Fisher information is the expected outer product of the **score**, the gradient of the log-likelihood:
+
+```math
+F=\mathbb E_{x}\thinspace\mathbb E_{y\sim p_\theta(\cdot\mid x)}\left[\nabla_\theta\log p_\theta(y\mid x)\thinspace\nabla_\theta\log p_\theta(y\mid x)^\top\right].
+```
+
+It equals the expected Hessian of the negative log-likelihood, when $y$ is drawn from the model itself. To see why, differentiate $\log p$ twice. Writing $\nabla$ for $\nabla_\theta$,
+
+```math
+\nabla^2\log p=\frac{\nabla^2p}{p}-\nabla\log p\thinspace\nabla\log p^\top.
+```
+
+Take the expectation over $y\sim p_\theta(\cdot\mid x)$. The first term becomes $\sum_y\nabla^2p_\theta(y\mid x)=\nabla^2\sum_yp_\theta(y\mid x)=\nabla^21=0$, because probabilities sum to one. Moving the derivative outside the sum is allowed for smooth models. What remains is $-\mathbb E[\nabla^2\log p]=\mathbb E[\nabla\log p\thinspace\nabla\log p^\top]=F$. The Fisher needs only first derivatives, which back-propagation provides. Its diagonal entry $F_i$ is the average squared score along parameter $i$.
+
+*Step 4: the penalty.* Keeping the diagonal and dropping constants, the objective for task B becomes
+
+```math
+\mathcal L(\theta)=\mathcal L_B(\theta)+\frac\lambda2\sum_iF_{A,i}\left(\theta_i-\theta^\ast_{A,i}\right)^2.
+```
+
+Each parameter is tied to its old value by a spring whose stiffness is its Fisher value. The factor $\lambda$ absorbs the number of task-A examples (the Hessian of a sum of $N$ losses is about $N$ times the per-example Fisher), and in practice it is tuned.
+
+*A one-parameter example.* For logistic regression with one weight $\theta$ and one input $x=1$, the model gives $p=\sigma(\theta)$ for label 1, where $\sigma(t)=1/(1+e^{-t})$. The score for label 1 is $1-p$ and for label 0 it is $-p$. With $\theta=\log9$, $p=0.9$. Averaging the squared score over labels drawn from the model gives $F=0.9(0.1)^2+0.1(0.9)^2=0.09$. That equals $p(1-p)$, the second derivative of the logistic loss, as the identity predicts. Implementations that instead use the *observed* label, the **empirical Fisher**, get $(0.1)^2=0.01$ if the label was 1 and $0.81$ if it was 0. Both differ from the true curvature, which is one reason the empirical Fisher can misrepresent importance (Kunstner, Balles and Hennig, 2019). The example also shows that a confident model ($p$ near 0 or 1) has small Fisher values, so EWC protects such a task only weakly.
+
+*A stability limit.* With plain gradient descent at step size $\eta$, the penalty's gradient along parameter $i$ is $\lambda F_i(\theta_i-\theta_i^\ast)$. Ignoring the task loss, one step maps the difference $e_i=\theta_i-\theta_i^\ast$ to $(1-\eta\lambda F_i)e_i$. The iteration converges only if $\lvert1-\eta\lambda F_i\rvert<1$ for every $i$, that is, if $\lambda<2/(\eta\max_iF_i)$. In the chapter's laboratory, $\eta=0.05$ and the largest Fisher entry was about 0.12, so $\lambda$ had to stay below about 340. Larger values produced NaN losses.
+
+EWC helps in the task-incremental scenario. It fails in the class-incremental one, because the problem there is not drift of old parameters but the missing boundary between old and new classes, which no parameter anchor provides. Other methods estimate importance differently: synaptic intelligence accumulates each parameter's contribution to the loss decrease during training, and memory-aware synapses use the sensitivity of the output instead of the loss.
+
+### Replay
+
+**Experience replay** keeps a small memory of past examples and mixes them into each new training batch. The model then keeps seeing old classes next to new ones, which is exactly what class-incremental learning needs. It is simple and is the strongest baseline on most benchmarks. In the laboratory, replay of 20 stored examples per task raised class-incremental accuracy from 0.19 to 0.81.
+
+The memory must represent the whole stream fairly even though its length is unknown in advance. **Reservoir sampling** (Vitter, 1985) does this with a buffer of size $k$. The first $k$ items fill the buffer. The $n$-th item after that, for $n>k$, is kept with probability $k/n$, and if kept it replaces a buffer slot chosen uniformly at random. After $n$ items, every item seen so far is in the buffer with probability exactly $k/n$. To prove it, follow an item that arrived at step $m>k$. It enters with probability $k/m$. At each later step $j$, it is evicted only if the new item is kept and the uniformly chosen slot is its own, which has probability $(k/j)(1/k)=1/j$. So it survives step $j$ with probability $(j-1)/j$. The product telescopes:
+
+```math
+\frac km\cdot\frac{m}{m+1}\cdot\frac{m+1}{m+2}\cdots\frac{n-1}{n}=\frac kn.
+```
+
+An item among the first $k$ starts in the buffer with probability 1 and survives steps $k+1$ to $n$, giving $\frac{k}{k+1}\cdots\frac{n-1}{n}=\frac kn$ as well.
+
+Variants change what is stored or how it is used. **Generative replay** samples pseudo-examples of old tasks from a generative model when storing raw data is not allowed, for example for privacy reasons. **Dark experience replay** also stores the old model's logits and adds a distillation term. **GEM** and **A-GEM** (Lopez-Paz and Ranzato, 2017; Chaudhry et al., 2019) use the memory to constrain the update direction instead. A-GEM computes a reference gradient $g_{\text{ref}}$ on a memory batch. If the new task's gradient $g$ conflicts with it, $g^\top g_{\text{ref}}<0$, the update would increase the memory loss to first order, so A-GEM removes the conflicting component:
+
+```math
+\tilde g=g-\frac{g^\top g_{\text{ref}}}{\lVert g_{\text{ref}}\rVert^2}\thinspace g_{\text{ref}}.
+```
+
+The result is perpendicular to $g_{\text{ref}}$, so it no longer increases the memory loss to first order. With $g=(1,-1)$ and $g_{\text{ref}}=(0,1)$, the inner product is $-1$, and $\tilde g=(1,-1)+(0,1)=(1,0)$.
+
+### Distillation
+
+**Learning without forgetting** (LwF; Li and Hoiem, 2017) preserves old behaviour without storing old data. Before training on the new task, record the old model's outputs on the *new* task's inputs. While training, add a loss that keeps the new model's outputs for the old classes close to those recordings. This is **knowledge distillation**, with the old model as the teacher. The outputs are compared after dividing the logits by a **temperature** $\tau>1$, which softens the probabilities so that the relative scores of the less likely classes also carry signal. With logits $(2,0)$, the softmax gives $(0.881,0.119)$ at $\tau=1$ and $(0.731,0.269)$ at $\tau=2$. The distillation loss is the cross-entropy $-\sum_kq_k\log p_k$ between the softened teacher probabilities $q$ and the softened student probabilities $p$. It works best when the new inputs resemble the old ones enough to reveal the old functions. **iCaRL** (Rebuffi et al., 2017) combines a small exemplar memory, distillation and a nearest-class-mean classifier for class-incremental learning.
+
+### Architectural methods
+
+Another option is to give each task its own parameters. **Progressive networks** add a new column of layers for each task, with connections from the frozen earlier columns. **PackNet** prunes the network after each task and freezes the weights that remain for that task, leaving the pruned weights free for the next. These methods avoid forgetting by construction, but the model grows or runs out of free capacity, and they usually need the task identity at test time to choose which parameters to use.
+
+### Large pretrained models
+
+For large pretrained models, forgetting usually means losing general capabilities during fine-tuning on a narrow domain. The common mitigations are low learning rates, parameter-efficient adapters per task, and mixing some of the original pretraining data into the new training. When continuing to pretrain a language model on new data, re-warming the learning rate and then decaying it again, together with replay of a small fraction of the original data, can approach the result of retraining from scratch on all the data (Ibrahim et al., 2024).
+
+### The stability–plasticity trade-off and loss of plasticity
+
+Strong anchoring preserves old tasks but prevents the model from learning new ones. Weak anchoring does the opposite. This tension is the **stability–plasticity trade-off**. A second, less obvious problem appears over long sequences of tasks: the network can lose its ability to learn at all. Dohare et al. (2024) showed this **loss of plasticity** on long task sequences. Suggested mechanisms include units that are never active and so receive no gradient, growing weight norms, and collapsing diversity of the learned features. Remedies include periodically reinitializing units that contribute little (continual backpropagation), shrinking weights toward zero and adding noise at task boundaries, and regularizing toward the initial parameters. The theory section reproduces the dead-unit and weight-growth mechanisms on a small network.
+
+### Practice
+
+**Question (fundamentals).** After three tasks, the accuracy matrix has diagonal entries $a_{1,1}=0.95$, $a_{2,2}=0.90$, $a_{3,3}=0.92$ and final row $(0.70,0.85,0.92)$. Compute the average final accuracy and the backward transfer.
+
+*Answer.* Average final accuracy is $(0.70+0.85+0.92)/3\approx0.823$. Backward transfer is $\frac12\left[(0.70-0.95)+(0.85-0.90)\right]=-0.15$.
+
+**Question (derivation).** Why can the Fisher information be computed with only first derivatives, even though EWC needs curvature?
+
+*Answer.* The expected Hessian of the negative log-likelihood equals the expected outer product of the score when labels are drawn from the model, because the extra term $\mathbb E[\nabla^2p/p]$ is the second derivative of $\sum_yp=1$, which is zero.
+
+**Question (calculation).** You train with SGD at step size 0.01, and the largest Fisher entry is 0.5. What is the largest stable EWC strength?
+
+*Answer.* $\lambda<2/(0.01\times0.5)=400$.
+
+**Question (system design).** A deployed vision model must learn new product categories every week, and privacy rules forbid storing customer images. What would you propose?
+
+*Answer.* The setting is class-incremental, so parameter regularization alone will fail. Options are feature replay (store compact features or class statistics instead of images, if the rules allow), generative replay, or distillation from the previous model on the new week's data, combined with a nearest-class-mean classifier. Evaluate with an accuracy matrix over weeks on a fixed held-out set for every category, and report the memory and compute each option adds.
+
+```python
+# Checks for the continual-learning section.
+import numpy as np
+sig = lambda t: 1 / (1 + np.exp(-t)); p = sig(np.log(9))
+print("Fisher", round(p * (1 - p) ** 2 + (1 - p) * p ** 2, 4), " p(1-p)", round(p * (1 - p), 4), " empirical:", round((1 - p) ** 2, 4), round(p ** 2, 4))
+print("stable lambda bounds", 2 / (0.05 * 0.12), 2 / (0.01 * 0.5))
+g, gref = np.array([1.0, -1.0]), np.array([0.0, 1.0]); print("A-GEM", g - (g @ gref) / (gref @ gref) * gref)
+sm = lambda z: np.exp(z) / np.exp(z).sum(); print("temperature 1 and 2", sm(np.array([2.0, 0.0])).round(3), sm(np.array([1.0, 0.0])).round(3))
+rng = np.random.default_rng(1); k, n, trials = 5, 40, 40000; counts = np.zeros(n)
+for _ in range(trials):
+    buf = list(range(k))
+    for i in range(k, n):
+        if rng.random() < k / (i + 1): buf[rng.integers(k)] = i
+    counts[buf] += 1
+print(f"reservoir inclusion: min {counts.min() / trials:.3f}, max {counts.max() / trials:.3f}, k/n = {k / n}")
+print("accuracy-matrix practice", round((0.70 + 0.85 + 0.92) / 3, 3), (0.70 - 0.95 + 0.85 - 0.90) / 2)
+```
 
 ## Multitask learning
 
-Training one network on several tasks with shared layers and task-specific heads regularizes the representation and can improve each task, or hurt some through interference. The total loss $\sum_kw_k\mathcal{L}_k$ needs weights. Uncertainty weighting learns $w_k\propto1/\sigma_k^2$ with a $\log\sigma_k$ penalty (Kendall et al., 2018), and GradNorm balances gradient magnitudes. **Gradient conflict** occurs when task gradients point in opposing directions. PCGrad projects each task's gradient onto the normal plane of any gradient it conflicts with, $g_i\leftarrow g_i-\frac{g_i^\top g_j}{\Vert g_j\Vert^2}g_j$ if $g_i^\top g_j<0$. Multi-objective methods (MGDA) find a common descent direction. Careful studies found that well-tuned scalarization with equal or simply tuned weights is often as good as these methods (Xin et al., 2022), so baseline tuning matters. Multitask architectures in recommendation (MMoE; Chapter 54) and in autonomous driving (shared backbones with detection, segmentation, and planning heads) are routine.
+### What multitask learning is and why it can help
+
+A self-driving car's camera network has to detect vehicles, segment the drivable road and estimate the depth of each pixel. One option is to train three separate networks. Another is to train one network with a shared body, often called the **backbone** or **trunk**, and three small output **heads**, one per task. That second option is **multitask learning** (Caruana, 1997). The same pattern appears in recommendation systems, where one model predicts whether a user will click an item, watch it to the end and buy it.
+
+The most common design is **hard parameter sharing**. Let $\theta_{\text{sh}}$ be the shared parameters and $\theta_k$ the parameters of the head for task $k$, where $k=1,\dots,K$. For an input $x$, the backbone computes a feature vector $h=f(x;\theta_{\text{sh}})$, and head $k$ computes its prediction from $h$. In **soft parameter sharing**, each task has its own network and the networks are encouraged to stay similar, for example by a penalty on the difference between their weights or by learned connections between them.
+
+Sharing can help for three reasons. First, the shared layers receive training signal from all tasks, so they effectively see more data. Second, a representation that must serve several tasks is less likely to latch on to a pattern that is useful for only one of them by chance, which acts as a form of regularization. Third, a task with plentiful labels can teach features that a related task with few labels needs. Sometimes a task is added only for this reason and its own predictions are never used. It is then called an **auxiliary task**.
+
+Sharing can also hurt. If two tasks need different features, the shared layers must compromise, and one or both tasks may end up worse than they would be with their own network. This is **negative transfer**, also called **task interference**. The only way to know whether it happens is to compare each task's metric under multitask training with a single-task model trained and tuned with the same care.
+
+### The combined loss and why task weights matter
+
+Each task has its own loss $L_k(\theta_{\text{sh}},\theta_k)$. Gradient descent needs a single number to minimize, so the usual objective is a weighted sum
+
+```math
+L=\sum_{k=1}^Kw_kL_k,\qquad w_k>0.
+```
+
+A head's parameters $\theta_k$ appear only in its own loss, so $\nabla_{\theta_k}L=w_k\nabla_{\theta_k}L_k$. A weight there acts only as a learning-rate multiplier for that head. The shared parameters receive a sum of contributions from every task:
+
+```math
+\nabla_{\theta_{\text{sh}}}L=\sum_{k=1}^Kw_k\nabla_{\theta_{\text{sh}}}L_k.
+```
+
+This sum is where the tasks compete. A task whose weighted gradient is large controls the direction in which the shared layers move.
+
+The scales of different losses can differ by orders of magnitude for reasons that have nothing to do with importance. Suppose depth is measured in metres with a squared-error loss, and typical errors are 10 metres, so the loss is about 100. Suppose road segmentation uses cross-entropy with a typical value of about 0.7. With equal weights, the depth gradient will usually dominate the shared update. Simply changing the depth unit from metres to centimetres would multiply that loss by $10^4$. A set of weights tuned for one unit is therefore wrong for another. The methods below are different ways to choose the weights, or the update direction, more systematically.
+
+### Uncertainty weighting
+
+Kendall, Gal and Cipolla (2018) derived task weights from a probabilistic model. Treat the target $y$ of a regression task as the prediction $\hat y$ plus Gaussian noise with variance $\sigma^2$. Here $\sigma$ measures how noisy the task's labels are. The **negative log-likelihood** of the target is minus the log of the Gaussian density:
+
+```math
+-\log\left[\frac{1}{\sqrt{2\pi}\thinspace\sigma}\exp\left(-\frac{(y-\hat y)^2}{2\sigma^2}\right)\right]=\frac{(y-\hat y)^2}{2\sigma^2}+\log\sigma+\frac12\log(2\pi).
+```
+
+The constant term can be ignored. Write $L_k$ for task $k$'s squared-error loss and treat $\sigma_k$ as a parameter to learn alongside the network. Summing over tasks gives
+
+```math
+L=\sum_{k=1}^K\left(\frac{L_k}{2\sigma_k^2}+\log\sigma_k\right).
+```
+
+Each task's weight is $w_k=1/(2\sigma_k^2)$. If $\sigma_k$ were free with no other term, training could make every weight zero by sending $\sigma_k$ to infinity. The term $\log\sigma_k$ prevents this: it grows as $\sigma_k$ grows.
+
+To see what the learned weight does, fix $L_k$ and find the best $\sigma_k$. Writing $v=\sigma_k^2$, the task's term is $L_k/(2v)+\frac12\log v$. Its derivative with respect to $v$ is $-L_k/(2v^2)+1/(2v)$. Setting this to zero gives $v=L_k$. At the optimum, then, $\sigma_k^2$ equals the task's current loss, and its weight is $1/(2L_k)$. The weighted gradient becomes
+
+```math
+\frac{1}{2L_k}\nabla L_k=\frac12\nabla\log L_k.
+```
+
+So, when the $\sigma_k$ keep up with the losses, uncertainty weighting behaves like minimizing the sum of the logarithms of the task losses. A logarithm does not care about units: changing metres to centimetres multiplies $L_k$ by a constant, which adds a constant to $\log L_k$ and leaves its gradient unchanged. This explains why the method removes the arbitrary scale problem described above. It also shows a risk. A task whose loss is close to zero receives a very large weight, so a task that is nearly solved, or whose labels are nearly noise-free, can come to dominate.
+
+In practice the network learns $u_k=\log\sigma_k^2$ instead of $\sigma_k$, because $u_k$ can take any real value and the weight $\frac12e^{-u_k}$ is always positive. The task term becomes $\frac12e^{-u_k}L_k+\frac12u_k$. For classification, Kendall et al. used a similar form derived from an approximation to a softmax with a temperature. That form is a heuristic rather than an exact likelihood.
+
+### GradNorm
+
+GradNorm (Chen et al., 2018) chooses weights by looking at gradients directly. It picks one shared layer, usually the last one, with weights $W$. For each task it measures the size of that task's weighted gradient on $W$:
+
+```math
+G_k=\lVert\nabla_Ww_kL_k\rVert,\qquad\bar G=\frac1K\sum_{k=1}^KG_k.
+```
+
+It also measures how fast each task is learning. Let $\tilde L_k=L_k(t)/L_k(0)$ be the current loss divided by the loss at the start of training; a smaller value means the task has improved more. The **relative inverse training rate** is $r_k=\tilde L_k/\left(\frac1K\sum_j\tilde L_j\right)$. A task with $r_k>1$ is behind the others.
+
+GradNorm wants each task's gradient size to equal the average, scaled up for tasks that lag: the target for task $k$ is $\bar G\thinspace r_k^{\gamma}$, where $\gamma\ge0$ is a hyperparameter that sets how strongly to favour lagging tasks. It updates the weights $w_k$ by gradient descent on
+
+```math
+L_{\text{grad}}=\sum_{k=1}^K\left\lvert G_k-\bar G\thinspace r_k^{\gamma}\right\rvert,
+```
+
+treating the targets $\bar G\thinspace r_k^{\gamma}$ as constants. After each update, the weights are rescaled to sum to $K$ so that only their ratios change. With $\gamma=0$, GradNorm simply equalizes the gradient sizes of all tasks on the chosen layer.
+
+### Conflicting gradients and PCGrad
+
+Weights change how much each task's gradient counts. They do not change the directions of the gradients. Write $g_i=\nabla_{\theta_{\text{sh}}}L_i$ for task $i$'s gradient on the shared parameters. Two gradients **conflict** when they point in partly opposite directions, that is, when their inner product is negative, $g_i^\top g_j<0$.
+
+To see why conflicts matter, use a first-order Taylor expansion. A small step $\Delta\theta=-\eta d$ in direction $-d$, with step size $\eta>0$, changes loss $i$ by approximately
+
+```math
+L_i(\theta-\eta d)-L_i(\theta)\approx-\eta\thinspace g_i^\top d.
+```
+
+The loss goes down if $g_i^\top d>0$ and up if $g_i^\top d<0$. Plain multitask training uses $d=g_1+g_2$. Take $g_1=(1,0)$ and $g_2=(-2,0.1)$. Then $g_1^\top g_2=-2$, a conflict. The sum is $d=(-1,0.1)$. It gives $g_1^\top d=-1<0$, so this step *increases* task 1's loss, while $g_2^\top d=2.01>0$ decreases task 2's loss. Task 2's larger gradient wins.
+
+Conflict alone does not guarantee that the plain sum hurts a task. With $g_1=(1,1)$ and $g_2=(-1,0.5)$, the inner product is $-0.5$, yet the sum $(0,1.5)$ has positive inner product with both gradients. The harmful case is a conflict combined with a large difference in gradient size.
+
+**PCGrad**, short for projecting conflicting gradients (Yu et al., 2020), modifies each gradient before summing. If $g_i$ conflicts with $g_j$, it removes from $g_i$ the component that points along $g_j$. The component of $g_i$ in the direction of $g_j$ is the projection $\frac{g_i^\top g_j}{\lVert g_j\rVert^2}g_j$, so the modified gradient is
+
+```math
+g_i^{\text{PC}}=g_i-\frac{g_i^\top g_j}{\lVert g_j\rVert^2}g_j\qquad\text{if }g_i^\top g_j<0.
+```
+
+You can check that the result is perpendicular to $g_j$:
+
+```math
+\left(g_i^{\text{PC}}\right)^\top g_j=g_i^\top g_j-\frac{g_i^\top g_j}{\lVert g_j\rVert^2}\lVert g_j\rVert^2=0.
+```
+
+So $g_i^{\text{PC}}$ no longer pushes against task $j$. With more than two tasks, PCGrad goes through the other tasks in random order and projects against each conflicting original gradient in turn. The update is the sum of the modified gradients.
+
+For two tasks, the combined direction $d=g_1^{\text{PC}}+g_2^{\text{PC}}$ never increases either loss to first order. Since $g_2^{\text{PC}}$ is perpendicular to $g_1$, we have $g_1^\top d=g_1^\top g_1^{\text{PC}}=\lVert g_1\rVert^2-\frac{(g_1^\top g_2)^2}{\lVert g_2\rVert^2}$. By the Cauchy–Schwarz inequality, $(g_1^\top g_2)^2\le\lVert g_1\rVert^2\lVert g_2\rVert^2$, so this quantity is at least zero. The same argument applies to task 2.
+
+Apply it to $g_1=(1,0)$ and $g_2=(-2,0.1)$, where $\lVert g_2\rVert^2=4.01$ and $\lVert g_1\rVert^2=1$:
+
+```math
+g_1^{\text{PC}}=(1,0)-\frac{-2}{4.01}(-2,0.1)\approx(0.0025,0.0499),\qquad g_2^{\text{PC}}=(-2,0.1)-\frac{-2}{1}(1,0)=(0,0.1).
+```
+
+Their sum is $d\approx(0.0025,0.1499)$. Now $g_1^\top d\approx0.0025$ and $g_2^\top d\approx0.010$. Both losses decrease, but the update is far smaller than the plain sum. When two gradients point in nearly opposite directions, there is little room to improve both at once. PCGrad then makes slow progress instead of sacrificing one task.
+
+### A common descent direction: MGDA
+
+When tasks conflict, there is often no single best parameter vector, only trade-offs. A parameter vector is **Pareto optimal** if no other vector improves one task without making another worse. Gradient methods look for points where no small step can improve every task at once. Such a point is **Pareto stationary**: some combination $\sum_k\alpha_kg_k$ with $\alpha_k\ge0$ and $\sum_k\alpha_k=1$ is the zero vector.
+
+The **multiple gradient descent algorithm** (MGDA; Désidéri, 2012), used for deep multitask learning by Sener and Koltun (2018), picks the shortest vector in the set of such combinations:
+
+```math
+d=\sum_k\alpha_kg_k,\qquad\alpha=\arg\min_{\alpha_k\ge0,\ \sum_k\alpha_k=1}\Big\lVert\sum_k\alpha_kg_k\Big\rVert^2.
+```
+
+For two tasks, write $d(\alpha)=\alpha g_1+(1-\alpha)g_2=g_2+\alpha(g_1-g_2)$ for $\alpha$ between 0 and 1. Its squared length is a quadratic in $\alpha$. Setting the derivative to zero,
+
+```math
+\frac{d}{d\alpha}\lVert g_2+\alpha(g_1-g_2)\rVert^2=2(g_1-g_2)^\top\left(g_2+\alpha(g_1-g_2)\right)=0\quad\Longrightarrow\quad\alpha^\ast=\frac{(g_2-g_1)^\top g_2}{\lVert g_1-g_2\rVert^2}.
+```
+
+If this value falls outside $[0,1]$, it is clipped to the nearest end.
+
+When $\alpha^\ast$ lies strictly between 0 and 1, the direction decreases both losses equally to first order. The optimality condition $(g_1-g_2)^\top d=0$ says $g_1^\top d=g_2^\top d$. Expanding $\lVert d\rVert^2=d^\top d=\alpha^\ast g_1^\top d+(1-\alpha^\ast)g_2^\top d$ and using that equality gives
+
+```math
+g_1^\top d=g_2^\top d=\lVert d\rVert^2\ge0.
+```
+
+The value is zero only when $d=0$, which is exactly Pareto stationarity. For the example $g_1=(1,0)$, $g_2=(-2,0.1)$, we get $\alpha^\ast=4.01/9.01\approx0.667$ and $d\approx(0.0011,0.0333)$, with $g_1^\top d=g_2^\top d=\lVert d\rVert^2\approx0.0011$. Like PCGrad, MGDA makes only a tiny step here. It also tends toward the task with the smaller gradient, since the shortest combination stays close to the shorter vector. In practice the step direction is often rescaled. Computing the gradients of all tasks separately costs one backward pass per task. Sener and Koltun reduce this by using gradients with respect to the shared features, which gives an upper bound on the true objective.
+
+### How much do these methods help?
+
+The gradient-manipulation literature claims consistent gains, but careful re-evaluations are less positive. Xin et al. (2022) and Kurin et al. (2022) compared many such methods with plain weighted sums whose weights and regularization were tuned with the same budget. They found that the tuned simple sum was usually as good, and that many reported gains came from weaker baselines. The practical lesson is to establish a strong baseline first. That means single-task models and a tuned weighted sum, compared on each task's own metric, over several random seeds. Methods such as uncertainty weighting or PCGrad are worth trying when the losses have very different scales or when the inner products between task gradients are often strongly negative. You can log those inner products, or the cosine similarities, during training to find out.
+
+A related practical question is which tasks to group together. Standley et al. (2020) showed that the best grouping depends on the network size and the training budget, and that tasks thought to be related do not always help each other. Measure the effect of combining tasks instead of assuming it.
+
+### Architectures: from shared trunks to mixtures of experts
+
+Hard sharing assumes that one representation suits every task. When tasks are only loosely related, a better option is to let each task choose how much to share. The **multi-gate mixture-of-experts** model (MMoE; Ma et al., 2018) does this with a set of $E$ sub-networks called **experts**, $f_1,\dots,f_E$, that are shared by all tasks. Each task $k$ has its own **gate**, a small network that outputs weights over the experts:
+
+```math
+\pi_k(x)=\mathrm{softmax}(W_kx)\in\mathbb R^E,\qquad h_k(x)=\sum_{e=1}^E\pi_{k,e}(x)\thinspace f_e(x),\qquad\hat y_k=\text{head}_k\left(h_k(x)\right).
+```
+
+Here $W_k$ is the gate's weight matrix, $\pi_{k,e}$ is the weight task $k$ gives to expert $e$, and $h_k$ is the representation passed to task $k$'s head. Tasks that need the same features learn to weight the same experts. Tasks that conflict can rely on different ones. A later design, progressive layered extraction (PLE; Tang et al., 2020), adds experts reserved for individual tasks next to the shared ones.
+
+In recommendation, multitask models also deal with how the labels are observed. A purchase can only be observed after a click, so a model of purchase given click trained only on clicked items learns from a different population from the one it is applied to, which is all impressions. The entire-space multitask model (ESMM; Ma et al., SIGIR 2018) addresses this by training on all impressions. It predicts the click probability $p_{\text{CTR}}$ and the purchase-given-click probability $p_{\text{CVR}}$ with separate towers. Their product, $p_{\text{CTCVR}}=p_{\text{CTR}}\times p_{\text{CVR}}$, is the probability of a click followed by a purchase. Both $p_{\text{CTR}}$ and $p_{\text{CTCVR}}$ can be supervised on every impression, so the purchase-given-click tower is learned without training only on the clicked subset.
+
+### Practice
+
+**Question (fundamentals).** You add an auxiliary depth-prediction task to an image-segmentation model, and segmentation accuracy falls. Give two possible causes and how you would check them.
+
+*Answer.* The depth loss may be on a much larger scale, so its gradient dominates the shared layers. Compare the gradient norms of the two tasks on the last shared layer. The tasks may also need conflicting features. Log the cosine similarity between their shared-layer gradients and compare with a single-task model tuned with the same care.
+
+**Question (calculation).** Two tasks have gradients $g_1=(3,0)$ and $g_2=(-1,1)$ on the shared parameters. Do they conflict? What does PCGrad return for task 1?
+
+*Answer.* $g_1^\top g_2=-3<0$, so they conflict. With $\lVert g_2\rVert^2=2$, $g_1^{\text{PC}}=(3,0)-\frac{-3}{2}(-1,1)=(1.5,1.5)$. Check: $(1.5,1.5)^\top(-1,1)=0$.
+
+**Question (derivation).** Show that with uncertainty weighting, the learned weight of a regression task approaches $1/(2L_k)$.
+
+*Answer.* Minimize $L_k/(2v)+\frac12\log v$ over $v=\sigma_k^2$. The derivative $-L_k/(2v^2)+1/(2v)$ is zero at $v=L_k$, so the weight $1/(2v)$ becomes $1/(2L_k)$.
+
+**Question (system design).** A shopping app predicts clicks and purchases. Why might you prefer MMoE over a single shared trunk, and what would you measure to decide?
+
+*Answer.* Clicks and purchases are related but respond to different signals. Price matters more for purchases, for example, so a single trunk may force a compromise. Compare per-task offline metrics, such as AUC and calibration for each task, against single-task models and a tuned shared trunk. Then confirm the effect on the business metric in an online experiment.
+
+```python
+# Checks for the multitask section: uncertainty weighting, PCGrad and two-task MGDA.
+import numpy as np
+
+L = 4.0; v = np.linspace(0.5, 10.0, 200_001)
+print("uncertainty weighting: best sigma^2 =", round(v[np.argmin(L / (2 * v) + 0.5 * np.log(v))], 4), "for task loss", L)
+
+g1, g2 = np.array([1.0, 0.0]), np.array([-2.0, 0.1])
+print("plain sum: g1.d =", (g1 + g2) @ g1, " g2.d =", round((g1 + g2) @ g2, 3))
+p1 = g1 - (g1 @ g2) / (g2 @ g2) * g2; p2 = g2 - (g2 @ g1) / (g1 @ g1) * g1; d = p1 + p2
+print("PCGrad d =", d.round(4), " g1.d =", round(d @ g1, 4), " g2.d =", round(d @ g2, 4), " p1.g2 =", round(p1 @ g2, 12))
+
+a = np.clip((g2 - g1) @ g2 / ((g1 - g2) @ (g1 - g2)), 0, 1); dm = a * g1 + (1 - a) * g2
+grid = np.linspace(0, 1, 1_000_001); norms = ((grid[:, None] * g1 + (1 - grid[:, None]) * g2) ** 2).sum(1)
+print("MGDA alpha =", round(a, 4), "(grid search", round(grid[norms.argmin()], 4), ")  g1.d =", round(dm @ g1, 5), " g2.d =", round(dm @ g2, 5), " |d|^2 =", round(dm @ dm, 5))
+
+q1, q2 = np.array([3.0, 0.0]), np.array([-1.0, 1.0])
+print("practice PCGrad:", q1 - (q1 @ q2) / (q2 @ q2) * q2)
+```
+
+The checks print a best $\sigma^2$ of 4.0 for a task loss of 4; a plain-sum inner product of $-1$ with task 1's gradient; a PCGrad direction of about $(0.0025,0.1499)$ with positive inner products 0.0025 and 0.0100; an MGDA weight of 0.667, which agrees with a grid search, and equal values of about 0.0011 for $g_1^\top d$, $g_2^\top d$ and $\lVert d\rVert^2$; and the practice answer $(1.5,1.5)$.
 
 ## Curriculum learning
 
-Curriculum learning presents training examples in a meaningful order, typically from easy to hard (Bengio et al., 2009), inspired by human education. One explanation is that easy examples give clean gradient signal early, when the model cannot yet use hard examples, which steers optimization toward better regions. In a continuation-method view, a sequence of smoothed objectives is optimized from easy to hard. A curriculum requires a difficulty measure (loss under a reference model, label confidence, sequence length, or noise level) and a pacing function that controls when harder data enter. **Self-paced learning** lets the model choose examples whose current loss is below a threshold that rises over time. **Anti-curriculum** (hard first) and **hard-example mining** emphasize informative examples instead. Empirical results are mixed. Large studies found that curricula help mainly with limited training budgets or noisy labels, while with standard budgets random order is as good (Wu, Dyer, and Neyshabur, 2021).
+### Ordering the training data
 
-In **reinforcement learning**, curricula matter more, because sparse rewards make hard tasks unlearnable from scratch. Methods include goal generation at the frontier of the agent's competence (automatic goal generation), **reverse curriculum** (start from states near the goal and move the start state backward), domain randomization with increasing ranges, and prioritized level replay. In **LLM training**, data schedules are curricula in practice: sequence-length warm-up, mixtures shifted toward high-quality and domain data late in training (annealing; Chapter 46), and staged pretraining. Failure modes include curricula that never reach the hard data, difficulty measures that correlate with spurious features, and gains that disappear when the baseline is tuned with the same budget.
+Standard training shuffles the data, so every example is equally likely to appear at any time. **Curriculum learning** (Bengio et al., 2009) instead presents examples in a meaningful order, usually from easy to hard, as in school. A curriculum needs two ingredients. A **difficulty score** ranks the examples. Common choices are the loss under a reference model trained beforehand, the confidence of the label, the length of a sentence, or the amount of noise added. A **pacing function** decides how much of the ranked data is available at each point of training. For example, a linear pacing function starts with the easiest 20% and adds data at a constant rate until the whole set is available halfway through training.
+
+Two explanations are usually given for why this might help. Early in training the model cannot yet make use of hard examples, and their gradients mostly add noise. Easy examples give a clearer signal and steer the parameters toward a good region first. In a related view from optimization, training on easy data first is like minimizing a smoothed version of the objective and then gradually sharpening it, a strategy known as a **continuation method**.
+
+**Self-paced learning** (Kumar, Packer and Koller, 2010) lets the model choose its own curriculum. Give each example $i$ a selection variable $v_i\in\lbrace0,1\rbrace$ and minimize
+
+```math
+\sum_iv_i\thinspace\ell_i(\theta)-\lambda\sum_iv_i
+```
+
+jointly over the parameters $\theta$ and the selections $v$. For fixed $\theta$, each $v_i$ appears only in the term $v_i(\ell_i-\lambda)$. Setting $v_i=1$ lowers the objective exactly when $\ell_i< \lambda$, so the optimal choice is to include the examples whose current loss is below $\lambda$. With losses $(0.2,0.9,3.0)$ and $\lambda=1$, the first two examples are used. As training proceeds, $\lambda$ is increased, and once it exceeds 3.0 all three are included.
+
+The opposite strategies are also used. **Anti-curriculum** presents hard examples first. **Hard-example mining** focuses each batch on the examples with the highest current loss, on the grounds that easy examples carry little information once they are learned.
+
+### What the evidence says
+
+Empirical results are mixed. A large study by Wu, Dyer and Neyshabur (2021) found that curricula help mainly when the training budget is limited or the labels are noisy. With a standard budget, random order was as good. Gains reported in individual papers often disappear when the baseline is tuned with the same compute.
+
+A small calculation shows that the effect of order also depends on the step size. Consider learning a single number $w^\ast$ from noisy observations $y_t=w^\ast+\sigma_t\varepsilon_t$, where the $\varepsilon_t$ are independent standard normal noise and $\sigma_t$ is the noise level of example $t$. One pass of stochastic gradient descent on the squared error $\frac12(w-y_t)^2$ with a constant step $\eta$ gives
+
+```math
+w_{t+1}=w_t-\eta(w_t-y_t),\qquad\text{so}\qquad w_{t+1}-w^\ast=(1-\eta)(w_t-w^\ast)+\eta\sigma_t\varepsilon_t.
+```
+
+Unrolling this recursion over $n$ examples, the error at the end is
+
+```math
+w_n-w^\ast=(1-\eta)^n(w_0-w^\ast)+\eta\sum_{t=0}^{n-1}(1-\eta)^{n-1-t}\sigma_t\varepsilon_t.
+```
+
+The noise of example $t$ is multiplied by $(1-\eta)^{n-1-t}$, which is largest for the last examples. Since the $\varepsilon_t$ are independent, the variance of the final error is $\eta^2\sum_t(1-\eta)^{2(n-1-t)}\sigma_t^2$. The final parameter is dominated by the last examples seen. With $\eta=0.1$ and 100 examples, 50 with noise $\sigma=0.1$ and 50 with $\sigma=3$, this variance is about $0.47$ if the easy examples come first and about $0.0005$ if they come last. For the final result, the order that *ends* on clean data wins, which is an anti-curriculum. With a decreasing step $\eta_t=1/(t+1)$ the final iterate is the plain average of all observations, whose variance $\frac{1}{n^2}\sum_t\sigma_t^2\approx0.045$ does not depend on the order at all. So whether a curriculum helps cannot be separated from the learning-rate schedule. The theory section repeats this experiment in ten dimensions.
+
+### Curricula in reinforcement learning and in language-model training
+
+Curricula matter more in **reinforcement learning**. When the reward arrives only on success, an agent that never succeeds by chance never learns anything, and a hard task is unlearnable from scratch. Curricula make early success possible. **Automatic goal generation** proposes goals at the edge of what the agent can currently achieve. **Reverse curriculum generation** (Florensa et al., 2017) starts episodes near the goal and gradually moves the start state further away. **Domain randomization** with growing ranges and **prioritized level replay** (Jiang et al., 2021), which replays training levels where the agent is still improving, are other forms.
+
+In **language-model pretraining**, data schedules act as curricula. Examples include warming up the sequence length, shifting the data mixture toward high-quality or domain-specific data near the end of training, and staged pretraining. A related family chooses *which* data to train on rather than its order. RHO-LOSS (Mindermann et al., 2022) prefers points whose loss is high for the current model but low for a reference model, skipping both noisy and already-learned points. DoReMi (Xie et al., 2023) tunes the proportions of data domains with a small proxy model.
+
+Common failure modes are curricula that never reach the hard data, difficulty scores that correlate with spurious features (short sentences may all come from one source), and gains that vanish against a tuned baseline.
+
+### Practice
+
+**Question (fundamentals).** What two choices define a curriculum, and what baseline must it beat?
+
+*Answer.* A difficulty score and a pacing function. It must beat random order trained with the same compute and the same tuning effort, including the learning-rate schedule.
+
+**Question (calculation).** In self-paced learning with $\lambda=0.5$, which examples with losses $(0.1,0.4,0.6,2.0)$ are selected?
+
+*Answer.* Those with loss below 0.5: the first two.
+
+**Question (judgement).** A colleague reports that easy-to-hard ordering improved final accuracy by 1 point. What would you check?
+
+*Answer.* Whether the baseline used the same number of steps and an equally tuned learning-rate schedule, whether the result holds across several seeds, and whether the difficulty score is correlated with label noise. Because a constant step weights the last examples most, the gain may come from ending on clean data rather than from starting on easy data. Comparing with a decaying schedule separates the two.
+
+```python
+# Checks for the curriculum section.
+import numpy as np
+losses, lam = np.array([0.2, 0.9, 3.0]), 1.0
+print("self-paced selection", (losses < lam).astype(int), (np.array([0.1, 0.4, 0.6, 2.0]) < 0.5).astype(int))
+eta, n = 0.1, 100
+var = lambda s: eta ** 2 * sum((1 - eta) ** (2 * (n - 1 - t)) * s[t] ** 2 for t in range(n))
+easy_first, hard_first = [0.1] * 50 + [3.0] * 50, [3.0] * 50 + [0.1] * 50
+print(f"final-error variance, constant step: easy first {var(easy_first):.3f}, hard first {var(hard_first):.5f}; "
+      f"1/t step (running mean) {sum(s * s for s in easy_first) / n ** 2:.3f}")
+```
 
 ## Semi-supervised learning as an assumption about unlabeled data
 
-Self-supervised pretraining constructs targets from the inputs. Semi-supervised learning combines a small labeled sample with additional unlabeled observations for the same predictive task. Domain adaptation adds a difference between source and target distributions. These settings overlap, but their assumptions are not interchangeable. An unlabeled point carries information about $p(x)$; it does not reveal $p(y\mid x)$ without structure linking labels to the input distribution.
+### Three related settings
+
+Three settings use data without labels, and they are easy to confuse. **Self-supervised pretraining** creates its own targets from the inputs, for example predicting a masked word, and learns general features before any labeled task exists. **Semi-supervised learning** has one predictive task, a small labeled sample for it, and a larger unlabeled sample from the same population. **Domain adaptation** has labeled data from one population and unlabeled data from another. The three overlap, but their assumptions differ.
+
+The central fact about semi-supervised learning is this. An unlabeled input carries information about the input distribution $p(x)$. It says nothing about the labeling rule $p(y\mid x)$ unless we assume some link between the two. Every semi-supervised method makes such an assumption, and its success depends on whether the assumption holds.
 
 ### Why unlabeled data can help, and why it can hurt
 
-A cluster assumption says that high-density connected regions tend to share a label, making low-density boundaries plausible. A manifold assumption says that nearby points along a meaningful data manifold should have similar outputs. Augmentation-based consistency assumes that a transformation preserves the relevant label. None is a consequence of having many observations. If the true boundary crosses a dense cluster, entropy minimization can confidently move the boundary to the wrong place. If color determines a class, color-changing augmentation can destroy the target. If the unlabeled pool contains classes absent from the labeled task, forcing every point into an existing class can create systematic false supervision.
+Three assumptions are common. The **cluster assumption** says that inputs in the same dense group tend to share a label, so the decision boundary should pass through sparse regions. The **manifold assumption** says the data lie near a lower-dimensional surface and that points close along that surface should get similar outputs. **Consistency under augmentation** assumes that certain transformations, such as cropping or colour changes, do not change the label. None of these follows from having many observations.
 
-**A useful thought experiment.** Consider two clusters with no labels in the second. The unlabeled density reveals the second cluster perfectly, but cannot decide whether it should receive the same class as the first, a different existing class, or a new class. Any confident answer uses an assumption or prior. In an interview, stating this nonidentifiability is stronger than promising that more unlabeled data always improve performance.
+Each can fail. If the true boundary cuts through a dense cluster, pushing the boundary into sparse regions moves it confidently to the wrong place. If colour determines the class, an augmentation that changes colours destroys the label. If the unlabeled pool contains classes absent from the labeled task, forcing every unlabeled point into an existing class creates systematically false labels.
 
-### Derive the pseudo-label and consistency objective
+**A thought experiment.** Suppose the labeled data come from one cluster, and the unlabeled data reveal a second cluster with no labels at all. The unlabeled density shows the second cluster perfectly. It cannot say whether that cluster belongs to the same class as the first, to a different existing class, or to a new class. Any confident answer comes from an assumption or a prior. In an interview, stating this lack of identifiability is stronger than promising that more unlabeled data will always help.
 
-Let $\mathcal D_l$ contain labeled examples and $\mathcal D_u$ unlabeled examples. For a weak augmentation $a_w$ and strong augmentation $a_s$, form teacher probabilities $q(u)$, confidence $c(u)=\max_kq_k(u)$, and pseudo-label $\hat y(u)=\arg\max_kq_k(u)$. A FixMatch-style objective is
+### Pseudo-labels with consistency: the FixMatch objective
 
-$$
+The most widely used modern method combines pseudo-labels with consistency. FixMatch (Sohn et al., 2020) works as follows. Let $\mathcal D_l$ be the labeled examples and $\mathcal D_u$ the unlabeled ones. Each unlabeled input $u$ is transformed twice: a **weak augmentation** $a_w$, such as a flip and a small shift, and a **strong augmentation** $a_s$, such as heavy colour distortion and cutout. The model's prediction on the weak view serves as the target. Call its probability vector $q(u)$. Its **confidence** is the largest probability, $c(u)=\max_kq_k(u)$, and the **pseudo-label** is the class that attains it, $\hat y(u)=\arg\max_kq_k(u)$. The model is then trained to predict that pseudo-label from the strong view, but only when the confidence exceeds a threshold $\tau$, typically 0.95.
+
+Write $\mathrm{CE}(y,p)=-\log p_y$ for the cross-entropy of label $y$ under the predicted probabilities $p$, and $\mathbb 1[\cdot]$ for the indicator, which is 1 when the condition holds and 0 otherwise. For an unlabeled batch $\mathcal B_u$, the objective is
+
+```math
 \begin{aligned}
 L(\theta)&=L_l(\theta)+\lambda_uL_u(\theta),\\
-L_u(\theta)&=\frac1{|\mathcal B_u|}\sum_{u\in\mathcal B_u}
-\mathbb{1}[c(u)\ge\tau]\thinspace 
-\mathrm{CE}(\hat y(u),p_\theta(\cdot\mid a_s(u))).
+L_u(\theta)&=\frac1{\lvert\mathcal B_u\rvert}\sum_{u\in\mathcal B_u}\mathbb 1[c(u)\ge\tau]\thinspace\mathrm{CE}\left(\hat y(u),p_\theta(\cdot\mid a_s(u))\right),
 \end{aligned}
-$$
+```
 
-The teacher can be the current model evaluated on the weak view with gradients stopped, or an EMA teacher with explicitly defined update timing. Do not backpropagate through the argmax or treat the teacher target as a second freely moving copy of the student prediction. The label-preserving transformation connects the two views; high confidence filters unreliable targets. The denominator above is the full unlabeled batch size. Dividing instead by the number accepted makes the effective unlabeled weight larger when few examples pass the threshold; that is a different algorithm, not an inconsequential implementation detail. Handle the zero-accepted case explicitly. See [Sohn et al., FixMatch](https://arxiv.org/abs/2001.07685).
+where $L_l$ is the ordinary supervised loss on the labeled batch and $\lambda_u$ weights the unlabeled term.
 
-With soft targets, replace the hard label by $q$ and minimize $-\sum_kq_k\log p_{\theta,k}$, or use a KL consistency term. Sharpening a teacher distribution, temperature scaling it, and truncating by confidence all change the target. Confidence is not correctness: an overconfident teacher can reinforce its own errors. A high threshold also excludes difficult classes disproportionately, so measure per-class acceptance and pseudo-label precision where a labeled diagnostic sample is available. Increasing the unlabeled loss weight can magnify confirmation bias rather than fix it.
+Three implementation details change the algorithm. First, gradients must not flow through the target. The weak-view prediction is treated as a constant, and nothing is differentiated through the arg max. Some methods instead compute the target with a separate **teacher** whose weights are an exponential moving average of the student's weights, updated as $\theta_{\text{teacher}}\leftarrow m\thinspace\theta_{\text{teacher}}+(1-m)\thinspace\theta_{\text{student}}$. With $m=0.999$ the teacher averages over roughly the last $1/(1-m)=1{,}000$ steps, which makes its targets more stable (Tarvainen and Valpola, 2017).
+
+Second, the denominator above is the full unlabeled batch size, not the number of accepted examples. The difference matters. Take four unlabeled examples whose teacher confidences are 0.99, 0.55, 0.90 and 0.60, with $\tau=0.9$. Two are accepted, and suppose the student assigns their pseudo-labels probabilities 0.8 and 0.7, giving cross-entropies 0.223 and 0.357. Dividing by the batch size gives $L_u=(0.223+0.357)/4=0.145$. Dividing by the number accepted gives $0.290$, twice as large. The second version raises the effective weight of the unlabeled loss whenever few examples pass the threshold, which happens early in training. It is a different algorithm, not a harmless detail. When no example passes, the loss must be defined explicitly as zero.
+
+Third, with **soft targets** the hard pseudo-label is replaced by the full vector $q$, and the loss becomes $-\sum_kq_k\log p_{\theta,k}$, or a KL divergence between $q$ and the prediction. Sharpening the teacher distribution, scaling it by a temperature, and thresholding it by confidence all change the target.
+
+### Confidence is not correctness
+
+An overconfident teacher reinforces its own errors, and raising $\lambda_u$ magnifies this **confirmation bias** rather than fixing it. A high threshold also excludes difficult classes more often than easy ones, so the pseudo-labels become imbalanced. Where a small labeled diagnostic sample is available, measure the acceptance rate and the precision of the pseudo-labels for each class.
 
 ### Evaluate the learning procedure, not the easiest subset
 
-Keep a labeled validation set representative of the deployment population. Do not report only accuracy among confident pseudo-labels; the algorithm selected that subset. Compare a supervised-only baseline with matched architecture, augmentation, optimizer, tuning budget, and training compute. Then ablate the unlabeled examples, confidence filtering, strong augmentation, and teacher averaging separately. If the unlabeled data include validation images, disclose a transductive protocol rather than calling it ordinary inductive evaluation. Entity duplicates and near-duplicates across labeled and unlabeled splits can make apparent label efficiency misleading.
+Keep a labeled validation set that represents the deployment population. Do not report accuracy only on the confidently pseudo-labeled examples, because the algorithm chose that subset itself. Compare with a supervised-only baseline that has the same architecture, augmentation, optimizer, tuning budget and compute. Then remove the unlabeled data, the confidence filter, the strong augmentation and the teacher averaging one at a time, to see which part helps. If the unlabeled pool contains the test inputs, the protocol is **transductive** and should be reported as such. Duplicates and near-duplicates between the labeled and unlabeled splits can make the method look more label-efficient than it is.
 
-For **positive–unlabeled learning**, the observed label means "recorded positive", not "negative when absent". Under a selected-completely-at-random positive-label mechanism, $P(S=1\mid X)=cP(Y=1\mid X)$ with constant labeling probability $c$ for true positives. Recovering the desired posterior needs $c$ or additional identifiability assumptions. If the labeling chance depends on the features even among positives, that simple correction fails. Treating every unlabeled example as a negative learns the recording process, not automatically the underlying class. State the observation model before choosing a loss.
+### Positive–unlabeled learning
 
-### Meta-learning: differentiate through the adaptation
+Some datasets record only positives. A user who clicked an item is a recorded positive, but a user who did not click may simply not have seen it. This is **positive–unlabeled (PU) learning**. Let $Y$ be the true class and $S=1$ mean that an example was recorded as positive. A common assumption is that positives are recorded **completely at random**: each true positive is recorded with the same probability $c$, regardless of its features. Then
 
-For a task with support loss $L_s$ and query loss $L_q$, one-step MAML adapts $\theta'=\theta-\alpha\nabla L_s(\theta)$ and optimizes $L_q(\theta')$ over tasks. The outer gradient is
+```math
+P(S=1\mid x)=c\thinspace P(Y=1\mid x),
+```
 
-$$
-\nabla_\theta L_q(\theta')
-=\left(I-\alpha\nabla^2L_s(\theta)\right)^\top
-\nabla_{\theta'}L_q(\theta').
-$$
+so a classifier trained to predict $S$ from $x$ gives the true posterior after dividing by $c$ (Elkan and Noto, 2008). If $c=0.4$ and the classifier predicts $P(S=1\mid x)=0.3$, then $P(Y=1\mid x)=0.75$. The constant $c$ can be estimated as the average of $P(S=1\mid x)$ over held-out recorded positives, since for those $P(Y=1\mid x)=1$ under the assumption. Treating every unlabeled example as a negative learns the recording process, not the class. If the chance of recording depends on the features even among positives, for example because popular items are shown more often, the simple correction fails, and the recording mechanism must be modelled.
 
-This is the chain rule through the optimizer. First-order MAML drops the Hessian factor; it is an approximation to the meta-gradient, not identical to jointly training on support and query data. Multiple inner steps produce a product of Jacobians and require retaining or recomputing the adaptation graph. Detaching adapted parameters too early silently removes the desired path. The outer objective must use query examples disjoint from the support examples; otherwise it rewards memorizing the adaptation sample.
+### Checks: pseudo-label weighting, prior shift, frozen normalization buffers and the meta-gradient
 
-In one dimension, take $L_s=(\theta-a)^2/2$ and $L_q=(\theta'-b)^2/2$. Then $\theta'=(1-\alpha)\theta+\alpha a$, and the exact outer gradient is $(1-\alpha)(\theta'-b)$. The first-order approximation is $\theta'-b$. At $\alpha=1$, the adapted parameter equals $a$ regardless of initialization, so the true outer gradient is zero; the first-order approximation can remain nonzero. This supplies an immediate counterexample to the claim that ignoring the Hessian is always harmless.
-
-### Laboratory: acceptance weights and the meta-gradient
+The block below checks several small claims from this chapter in one place. The unlabeled loss divided by the full batch equals the accepted-only loss times the acceptance rate. The label-shift correction of the domain-adaptation section gives $4/13$. A one-dimensional MAML meta-gradient matches finite differences. A batch-normalization layer with frozen weights still updates its running mean in training mode but not in evaluation mode.
 
 ```python
 def semisupervised_depth_checks():
@@ -190,6 +1042,8 @@ def semisupervised_depth_checks():
     full_batch_loss = (accepted * ce).mean()
     selected_loss = ce[accepted].mean()
     assert np.isclose(full_batch_loss, selected_loss * accepted.mean())
+    print(f"unlabeled loss over the full batch {full_batch_loss:.3f}, over accepted examples {selected_loss:.3f}")
+    assert np.isclose(0.3 / 0.4, 0.75)                                            # PU correction
     theta, a, b, alpha = 0.3, 2., -1., 0.4
     def outer(t):
         adapted = t - alpha*(t-a)
@@ -199,7 +1053,6 @@ def semisupervised_depth_checks():
     eps = 1e-6
     assert np.isclose((outer(theta+eps)-outer(theta-eps))/(2*eps), exact)
     assert not np.isclose(exact, adapted-b)
-    assert (1-1.)*(a-b) == 0
     source_posterior = np.array([.2, .8])
     source_prior = np.array([.5, .5])
     target_prior = np.array([.9, .1])
@@ -225,9 +1078,23 @@ def semisupervised_depth_checks():
 semisupervised_depth_checks()
 ```
 
+### Practice
+
+**Question (fundamentals).** Why can unlabeled data not, by themselves, tell you the labels of a newly discovered cluster?
+
+*Answer.* Unlabeled data describe only $p(x)$. Assigning a label to a cluster requires an assumption linking $p(x)$ to $p(y\mid x)$, such as the cluster assumption, or some labels from that cluster.
+
+**Question (debugging).** Early in FixMatch training, the loss on unlabeled data spikes whenever only one or two examples pass the threshold. What is the likely cause?
+
+*Answer.* The unlabeled loss is divided by the number of accepted examples rather than by the batch size, so a single accepted example receives the weight of a full batch.
+
+**Question (calculation).** In a PU problem with labeling probability $c=0.25$, a classifier for recorded positives outputs 0.2. What is the posterior that the example is truly positive, and what assumption did you use?
+
+*Answer.* $0.2/0.25=0.8$, assuming positives are recorded completely at random, independently of their features.
+
 ## Theory in depth: transfer, adaptation and forgetting
 
-The sections above name the methods and the bound of Ben-David et al. This part derives the results an expert is expected to reproduce: why fine-tuning distorts features, when a shared representation makes a new task cheap, why aligning marginal feature distributions can force error, what invariant risk minimisation computes on a linear problem, how the implicit meta-gradient is obtained, why linear models forget and when EWC is exact, what loss of plasticity looks like, what multi-objective descent and linear scalarisation can reach, and what order of examples helps stochastic gradient descent. Each section ends with a CPU laboratory using its own random generator; together they run in about 30 seconds.
+The sections above introduce each method from its definitions and derive the basic results. This part goes further and derives the results an expert is expected to reproduce: why fine-tuning distorts features, when a shared representation makes a new task cheap, why aligning marginal feature distributions can force error, what invariant risk minimisation computes on a linear problem, how the implicit meta-gradient is obtained, why linear models forget and when EWC is exact, what loss of plasticity looks like, what multi-objective descent and linear scalarisation can reach, and what order of examples helps stochastic gradient descent. Each section ends with a CPU laboratory using its own random generator; together they run in about 30 seconds.
 
 ### Why fine-tuning distorts features
 
@@ -267,7 +1134,7 @@ for name, (B, v) in (("linear probe", (B0, v_lp)), ("fine-tune from a random hea
 
 ### When a shared representation makes a new task cheap
 
-Suppose $T$ source tasks are linear regressions $y=\theta_t^\top B^\top x+\varepsilon$ that share an unknown $k$-dimensional representation $B\in\mathbb R^{d\times k}$ with $k\ll d$. If $B$ were known, a new task would need about $k$ samples instead of $d$. Tripuraneni, Jin and Jordan (2021) and Du et al. (2021) show that $B$ can be estimated from the sources with error that decreases with the total number of source samples $Tn$ (not only $n$), provided the task vectors $\theta_t$ are diverse enough to span all $k$ directions, and that the target excess risk is then of order $k/n_{\text{target}}$ plus the subspace error times the signal. The conditions matter: without task diversity, some directions of $B$ are never identified, and without a truly shared structure, the estimated subspace imposes bias, which is negative transfer in its simplest form. A simple estimator stacks per-task least-squares solutions and keeps their top-$k$ left singular vectors.
+Suppose $T$ source tasks are linear regressions $y=\theta_t^\top B^\top x+\varepsilon$ that share an unknown $k$-dimensional representation $B\in\mathbb R^{d\times k}$ with $k\ll d$. If $B$ were known, a new task would need about $k$ samples instead of $d$. Tripuraneni, Jin and Jordan (2021) and Du et al. (2021) show that $B$ can be estimated from the sources with error that decreases with the total number of source samples $Tn$ (not only $n$), provided the task vectors $\theta_t$ are diverse enough to span all $k$ directions, and that the target excess risk is then of order $k/n_{\text{target}}$ plus the subspace error times the signal. The conditions matter: without task diversity, some directions of $B$ are never identified, and without a truly shared structure, the estimated subspace imposes bias, which is negative transfer in its simplest form. A simple estimator stacks per-task least-squares solutions and keeps their top-$`k`$ left singular vectors.
 
 In the laboratory, 50 source tasks with 200 samples each in $d=100$ dimensions recover a 5-dimensional subspace with largest principal-angle sine 0.060. A target task fitted in the learned subspace had test MSE 0.534, 0.248, 0.183, 0.159 and 0.149 with 10, 20, 50, 100 and 200 samples, while ridge regression on all 100 inputs had 55.954, 49.977, 31.341, 4.450 and 0.263 (signal variance 62.7). The learned representation's error floor, about 0.15, is the bias from its residual subspace error.
 
@@ -299,17 +1166,17 @@ for n_t in (10, 20, 50, 100, 200):
 
 **The Ben-David bound, proved.** For hypotheses $h,f$ let $\epsilon_D(h,f)=P_D(h(x)\ne f(x))$, which satisfies the triangle inequality. With labelling function $f$ and the joint-optimal $h^\ast=\arg\min_{h'}\epsilon_S(h')+\epsilon_T(h')$, for any $h$,
 
-$$
+```math
 \epsilon_T(h)\le\epsilon_T(h^\ast)+\epsilon_T(h,h^\ast)\le\epsilon_T(h^\ast)+\epsilon_S(h,h^\ast)+\big\lvert\epsilon_T(h,h^\ast)-\epsilon_S(h,h^\ast)\big\rvert\le\epsilon_T(h^\ast)+\epsilon_S(h)+\epsilon_S(h^\ast)+\tfrac12d_{\mathcal H\Delta\mathcal H}(S,T),
-$$
+```
 
 using the triangle inequality twice and the definition of the $\mathcal H\Delta\mathcal H$ divergence as twice the largest difference in disagreement probability between the domains. Collecting terms gives $\epsilon_T(h)\le\epsilon_S(h)+\frac12d_{\mathcal H\Delta\mathcal H}+\lambda$ with $\lambda=\epsilon_S(h^\ast)+\epsilon_T(h^\ast)$. Mansour, Mohri and Rostamizadeh (2009) give a discrepancy-distance version for general losses.
 
 **A lower bound under label shift.** Zhao et al. (2019) show that alignment can be harmful. If a representation $Z=g(X)$ has the same distribution in both domains, then any prediction $\hat Y=h(Z)$ does too, so $P_S(\hat Y=1)=P_T(\hat Y=1)$. Since $\epsilon_D(h\circ g)\ge\lvert P_D(\hat Y=1)-P_D(Y=1)\rvert$,
 
-$$
+```math
 \epsilon_S+\epsilon_T\ge\big\lvert P_S(Y=1)-P_T(Y=1)\big\rvert ,
-$$
+```
 
 and their paper gives a sharper version with the Jensen–Shannon distance. When label marginals differ, perfectly invariant features force a sum of errors at least the label shift, whatever the classifier. Alignment methods therefore need to align class-conditional distributions, weight classes (importance-weighted alignment), or correct for label shift directly (Chapter 57).
 
@@ -367,9 +1234,9 @@ print(f"pooled ERM weights {w_erm.round(3)}; invariant predictor (1, 0) test MSE
 
 MAML's meta-gradient differentiates through the inner optimisation, which costs memory linear in the number of inner steps. **Implicit MAML** (Rajeswaran et al., 2019) defines the adapted parameters as the exact minimiser of a proximally regularised inner objective, $\phi^\ast(\theta)=\arg\min_\phi L_s(\phi)+\frac\lambda2\lVert\phi-\theta\rVert^2$. Its stationarity condition $\nabla L_s(\phi^\ast)+\lambda(\phi^\ast-\theta)=0$, differentiated with respect to $\theta$ by the implicit function theorem, gives $(H+\lambda I)\frac{d\phi^\ast}{d\theta}=\lambda I$ with $H=\nabla^2L_s(\phi^\ast)$, so
 
-$$
+```math
 \nabla_\theta L_q(\phi^\ast(\theta))=\Big(I+\frac H\lambda\Big)^{-1}\nabla L_q(\phi^\ast).
-$$
+```
 
 The linear system is solved with conjugate gradients using Hessian-vector products, independently of how the inner problem was solved, so memory does not grow with inner steps. The formula is exact only at an exact inner minimiser; with approximate inner solutions the error depends on how well the stationarity condition holds. **Reptile** (Nichol, Achiam and Schulman, 2018) has a related interpretation: a second-order Taylor expansion of its update over two inner minibatches shows that, in expectation, it descends the average loss and also ascends the inner product of gradients from different minibatches of the same task, which rewards initialisations where steps on one minibatch also help another. Raghu et al. (2020) found that MAML's benefit on standard few-shot benchmarks comes mostly from feature reuse, with little change in the body during adaptation (ANIL adapts only the head), which is consistent with the finding of Tian et al. (2020) that a good embedding does most of the work.
 
@@ -403,13 +1270,13 @@ torch.set_default_dtype(torch.float32)
 
 ### Forgetting in linear models and when EWC is exact
 
-**Forgetting as projection.** In overparameterised linear regression, a task's solutions form an affine subspace, and gradient descent started at $w_A$ (a solution of task A) on task B converges to the point of B's solution set closest to $w_A$: $w_B=w_A+X_B^+(y_B-X_Bw_A)$, the orthogonal projection of $w_A$ onto that set, because gradients lie in the row space of $X_B$ and the component of $w-w_A$ orthogonal to it never changes. The forgetting of task A is $\lVert X_A(w_B-w_A)\rVert^2/n$, which is determined by how the row spaces of the two tasks are oriented relative to each other and to the true weights. Evron et al. (2022) derive exact expressions and bounds for sequences of tasks and connect continual learning in this setting to alternating projections and the Kaczmarz method; for $T$ tasks repeated cyclically $k$ times they bound forgetting by $T^2\min\lbrace1/\sqrt k,d/k\rbrace$ (abstract). Lin et al. (2023) analyse how task similarity and overparameterisation trade forgetting against generalisation.
+**Forgetting as projection.** In overparameterised linear regression, the least-squares minimizers form an affine subspace. With a stable fixed step, gradient descent started at $w_A$ (a minimizer for task A) converges to the least-squares minimizer for task B closest to $w_A$: $w_B=w_A+X_B^+(y_B-X_Bw_A)$, the orthogonal projection of $w_A$ onto that set, because gradients lie in the row space of $X_B$ and the component of $w-w_A$ orthogonal to it never changes. The forgetting of task A is $\lVert X_A(w_B-w_A)\rVert^2/n$, which is determined by how the row spaces of the two tasks are oriented relative to each other and to the true weights. Evron et al. (2022) derive exact expressions and bounds for sequences of tasks and connect continual learning in this setting to alternating projections and the Kaczmarz method; for $T$ tasks repeated cyclically $k$ times they bound forgetting by $T^2\min\lbrace1/\sqrt k,d/k\rbrace$ (abstract). Lin et al. (2023) analyse how task similarity and overparameterisation trade forgetting against generalisation.
 
 **When EWC is exact.** If task A's loss is exactly quadratic, $L_A(w)=L_A(w_A)+\frac12(w-w_A)^\top H_A(w-w_A)$ with $H_A$ its Hessian, then minimising $L_B(w)+\frac12(w-w_A)^\top H_A(w-w_A)$ is minimising $L_A+L_B$ up to a constant: EWC with the full Hessian recovers the joint solution exactly. The approximations in practical EWC are therefore (i) the loss is not quadratic away from $w_A$, (ii) the Hessian is replaced by a diagonal Fisher, which ignores correlations between parameters, and (iii) the empirical Fisher (squared gradients at the observed labels) is used instead of the true Fisher, which Kunstner, Balles and Hennig (2019) show can differ badly from both the Fisher and the Hessian. For several tasks, Huszár (2018) points out that the Bayesian derivation gives a single cumulative penalty anchored at the latest solution, not one penalty per task anchored at each task's solution.
 
 **Forgetting in large models.** In language models, LoRA fine-tuning learns less of the new domain than full fine-tuning but preserves more of the base model's capabilities (Biderman et al., 2024); continual pre-training on new data matches retraining from scratch on all data when the learning rate is re-warmed and re-decayed and a small fraction of old data is replayed (Ibrahim et al., 2024; Gupta et al., 2023); and Shenfeld, Pari and Agrawal (2025) report that on-policy RL fine-tuning forgets less than supervised fine-tuning at similar new-task performance, and that the amount of forgetting tracks the KL divergence between the fine-tuned and base policies on the new task, toward which on-policy RL is implicitly biased (abstracts).
 
-In the laboratory, with $d=60$ and 20 examples per task, gradient descent on task B ended within $2\times10^{-14}$ of the projection formula in every case, and task A's loss rose from $10^{-28}$ to 11.835, 13.008 and 4.056 for three constructions of task B whose median principal angles to task A were 57, 48 and 20 degrees: forgetting falls when the tasks' row spaces are close, but one angle summary does not determine it. For ridge-regularised tasks, EWC with the full Hessian ended $4.7\times10^{-14}$ from the joint solution (task-A loss 0.035); diagonal EWC ended 2.90 away (task-A loss 6.035); fine-tuning on B alone ended 4.10 away (33.668).
+In the laboratory, with $d=60$ and 20 examples per task, gradient descent on task B ended within $2\times10^{-14}$ of the projection formula in every case, and task A's loss rose from $10^{-28}$ to 11.835, 13.008 and 4.056 for three constructions of task B whose median principal angles to task A were 57, 48 and 20 degrees: forgetting falls when the tasks' row spaces are close, but one angle summary does not determine it. For ridge-regularised tasks, EWC with the full Hessian ended about $4\times10^{-14}$ from the joint solution (task-A loss 0.035); diagonal EWC ended 2.90 away (task-A loss 6.035); fine-tuning on B alone ended 4.10 away (33.668).
 
 ```python
 # Forgetting in overparameterised linear regression: gradient descent on task B from the task-A solution converges to the
@@ -685,19 +1552,19 @@ def cl_run(method, cls_inc, lam=1000.0, mem_per_task=20, epochs=30):
     return A[4].mean(), np.mean([A[4, j] - A[j, j] for j in range(4)])
 for cls_inc in (False, True):
     for method in ("finetune", "ewc", "replay"):
-        avg, bwt = cl_run(method, cls_inc, lam=100.0 if cls_inc else 1000.0)    # lam = 1000 diverges in the class-incremental case
+        avg, bwt = cl_run(method, cls_inc, lam=100.0 if cls_inc else 500.0)     # larger values diverge (see the stability bound in the text)
         print(f"{'class' if cls_inc else 'task'}-incremental {method:8s}: average accuracy after all tasks {avg:.3f}, backward transfer {bwt:+.3f}")
 ```
 
-**Measured results.** These are from one run on a CPU (about 40 s in total). The digits laboratory is small, so the numbers illustrate mechanisms rather than rank methods.
+**Measured results.** These are from one run on a CPU (about 40 s in total) with PyTorch 2.8.0. The digits laboratory is small, so the numbers illustrate mechanisms rather than rank methods. Other PyTorch versions give the same qualitative picture, but some numbers move in the second decimal place. With PyTorch 2.6.0, for example, DANN gave 0.449 and 0.592 and MAML gave 0.957 and 0.460, against the values quoted below.
 
 *Domain adaptation.* Each entry is the mean over three seeds of target accuracy on the 897 shifted digits. A source-only network reached 0.978 on held-out source digits but only $0.207\pm0.079$ on the target, close to chance. AdaBN, which only re-estimated the BatchNorm statistics on target inputs, reached $0.867\pm0.008$. It works so well here because the shift is mostly affine in pixel intensity ($0.5x+0.4$ after a blur), so after the first linear layer each unit's pre-activation is shifted and rescaled, and re-normalizing removes most of that. The same re-normalization costs source accuracy (0.697), since the network now uses target statistics. Self-training on top of AdaBN raised the target to $0.918\pm0.006$, while self-training from the source-only model stayed at $0.203\pm0.085$: confident pseudo-labels from a model at chance are confidently wrong, and retraining on them amplifies the error. The alignment losses were run with one forward pass over source and target together, so BatchNorm saw both domains. That shared normalization alone (the joint-BN ablation, with no alignment loss) gave $0.441\pm0.009$, which is the right baseline for them. CORAL improved on it to $0.689\pm0.021$. DANN gave $0.446\pm0.184$ with the usual schedule ($\lambda$ rising to 1) and $0.570\pm0.064$ with $\lambda$ rising to 0.1, with individual seeds between 0.24 and 0.69. Choosing $\lambda$ by looking at these target accuracies would use target labels, which unsupervised adaptation does not have. This is the model-selection problem that Gulrajani and Lopez-Paz identified, and the seed spread is the instability of the minimax game. The first version of this laboratory passed source and target through the network separately. BatchNorm's running statistics then mixed two different distributions, and DANN scored 0.113, below chance. A method can look broken because of a detail of normalization.
 
-*Few-shot learning.* A prototypical network meta-trained on 3-way 5-shot episodes from half the examples of digits 0 to 4 reached 0.967 (1-shot) and 0.987 (5-shot) in 5-way episodes on held-out examples of those base classes, against 0.768 and 0.904 for nearest centroids on raw pixels. On the unseen digits 5 to 9 the order reversed. The learned embedding gave 0.411 and 0.517, raw pixels 0.721 and 0.887, and the network's hidden layer 0.653 and 0.830. With only five base classes, the output embedding specialized to distinctions among them and discarded what separates the novel classes, and earlier layers, which are more general, transferred better. This is negative transfer, and it shows why few-shot benchmarks use hundreds of base classes. It also shows why the raw-feature baseline must be reported.
+*Few-shot learning.* The test that matches the few-shot problem uses classes never seen in training. The prototypical network was meta-trained on 3-way 5-shot episodes drawn from half the examples of digits 0 to 4 and then evaluated in 5-way episodes on the **unseen digits 5 to 9**. There, its learned output embedding reached only 0.411 (1-shot) and 0.517 (5-shot). Nearest prototypes on raw pixels reached 0.721 and 0.887, and the network's hidden layer reached 0.653 and 0.830. As a diagnostic, the same embedding was also evaluated on held-out examples of the base digits 0 to 4. There it reached 0.967 and 0.987, against 0.768 and 0.904 for raw pixels. The contrast is the lesson. With only five base classes, the output embedding specialized to distinctions among them and discarded what separates the novel classes, while the earlier, more general layer transferred better. This is negative transfer, and it is why few-shot benchmarks use hundreds of base classes. It is also why a raw-feature or pretrained-feature baseline must always be reported, and why accuracy on base classes must never be presented as few-shot accuracy.
 
 *MAML.* On sinusoid regression with 10 support points, the MAML initialization reached query mean squared error 0.944 after one gradient step and 0.453 after ten, from 3.237 before adaptation. A network pretrained on all tasks jointly reached 2.416 and 1.685. Joint pretraining learns the average function, which is close to zero because the phases vary, and a few small steps from there are not enough. MAML learns a point from which one step fits a specific sinusoid, and it keeps improving with more steps than it was trained for.
 
-*Continual learning.* In the task-incremental setting, sequential fine-tuning ended at average accuracy 0.881 with backward transfer $-0.103$. EWC with $\lambda=1000$ gave 0.932 and $-0.037$, and replay of 20 stored examples per task gave 0.919 and $-0.050$. In the class-incremental setting with one 10-way head, fine-tuning collapsed to 0.191 with backward transfer $-0.968$: after the last task, the model predicted only digits 8 and 9. EWC with $\lambda=100$ gave 0.187 and $-0.961$, no better, while replay gave 0.811 and $-0.177$ (0.822 with 50 examples per task). This matches the argument above. EWC protects parameters, but the failure in the class-incremental case is the missing boundary between old and new classes, which only joint training on old and new examples provides. The first version of this laboratory used $\lambda=5000$ and diverged with NaN losses. With SGD of step size $\eta$, the penalty adds curvature $\lambda F_i$ along parameter $i$, and gradient descent on a quadratic diverges when $\eta\lambda F_i>2$ (Chapter 5). The largest Fisher entries of the earlier tasks were about 0.025 in the task-incremental run and 0.12 in the class-incremental run. With $\eta=0.05$ the bounds are $\lambda<1600$ and $\lambda<340$, consistent with the divergence observed at $\lambda=5000$ and at $\lambda=1000$ respectively. The Fisher of the first task was very small (largest entry $4\times10^{-4}$), because a confident model has small score variance with sampled labels, so EWC barely protected task 1. The tuned $\lambda$ values were chosen by looking at the final accuracies, which is optimistic. A fair protocol tunes $\lambda$ on a separate stream of tasks.
+*Continual learning.* In the task-incremental setting, sequential fine-tuning ended at average accuracy 0.881 with backward transfer $-0.103$. EWC with $\lambda=500$ gave 0.926 and $-0.046$ (0.930 and $-0.028$ with PyTorch 2.6.0), and replay of 20 stored examples per task gave 0.919 and $-0.050$. In the class-incremental setting with one 10-way head, fine-tuning collapsed to 0.191 with backward transfer $-0.968$: after the last task, the model predicted only digits 8 and 9. EWC with $\lambda=100$ gave 0.187 and $-0.961$, no better, while replay gave 0.811 and $-0.177$ (0.822 with 50 examples per task). This matches the argument above. EWC protects parameters, but the failure in the class-incremental case is the missing boundary between old and new classes, which only joint training on old and new examples provides. The first version of this laboratory used $\lambda=5000$ and diverged with NaN losses. With SGD of step size $\eta$, the penalty adds curvature $\lambda F_i$ along parameter $i$, and gradient descent on a quadratic diverges when $\eta\lambda F_i>2$ (Chapter 5). The largest Fisher entries of the earlier tasks were about 0.025 in the task-incremental run and 0.12 in the class-incremental run. With $\eta=0.05$ the bounds are $\lambda<1600$ and $\lambda<340$, consistent with the divergence observed at $\lambda=5000$ and, in the class-incremental case, at $\lambda=1000$. An earlier version used $\lambda=1000$ in the task-incremental case. That value lies close enough to the limit that it diverged under some PyTorch versions, so the laboratory now uses 500. The Fisher of the first task was very small (largest entry $4\times10^{-4}$), because a confident model has small score variance with sampled labels, so EWC barely protected task 1. The tuned $\lambda$ values were chosen by looking at the final accuracies, which is optimistic. A fair protocol tunes $\lambda$ on a separate stream of tasks.
 
 ## Interview questions with model answers
 
@@ -715,11 +1582,11 @@ for cls_inc in (False, True):
 
 ## Hard interview questions with worked answers
 
-These questions follow the conventions of Chapter 1's question section. Transfer-learning questions are among the most practical in applied interviews: how to fine-tune without destroying what was pre-trained, and how to learn continually without forgetting.
+Transfer-learning questions are among the most practical in applied interviews: how to fine-tune without destroying what was pre-trained, and how to learn continually without forgetting.
 
 **Q1 (depth). "Why can full fine-tuning hurt out-of-distribution performance, and what is LP-FT?"** Kumar et al. (2022) showed, theoretically for two-layer linear networks and empirically on vision benchmarks, that fine-tuning all layers starting from a randomly initialized head distorts the pre-trained features: early in training, the random head produces large, poorly directed gradients that change the features in the directions spanned by the fine-tuning data, while features for other directions, which matter out of distribution, are left unchanged and become misaligned with the new head. Fine-tuning then improves in-distribution accuracy but can do worse than linear probing out of distribution. LP-FT first trains a linear probe on frozen features, then fine-tunes everything starting from that head, so the initial gradients are small and the features change less; it obtained better accuracy both in and out of distribution in their experiments. Related practices are small learning rates for the backbone, layer-wise learning-rate decay (smaller rates for earlier layers), and weight averaging between the pre-trained and fine-tuned models (WiSE-FT).
 
-**Q2 (math). "Show that a prototypical network is a linear classifier on the embeddings."** A prototypical network classifies a query embedding $z$ by the nearest class prototype under squared Euclidean distance, where the prototype $c_k$ is the mean embedding of class $k$'s support examples, with probabilities $\mathrm{softmax}_k(-\Vert z-c_k\Vert^2)$. Expanding, $-\Vert z-c_k\Vert^2=-\Vert z\Vert^2+2c_k^\top z-\Vert c_k\Vert^2$, and the first term is the same for every class, so it cancels in the softmax. The logits are therefore $w_k^\top z+b_k$ with $w_k=2c_k$ and $b_k=-\Vert c_k\Vert^2$: a linear classifier whose weights are set directly from class means rather than learned (Snell et al., 2017). This explains why prototypical networks work well with good embeddings and why fine-tuning a linear head initialized from the prototypes is a strong few-shot baseline. The laboratory checks the equivalence.
+**Q2 (math). "Show that a prototypical network is a linear classifier on the embeddings."** A prototypical network classifies a query embedding $z$ by the nearest class prototype under squared Euclidean distance, where the prototype $c_k$ is the mean embedding of class $k$'s support examples, with probabilities $`\mathrm{softmax}_k(-\Vert z-c_k\Vert^2)`$. Expanding, $-\Vert z-c_k\Vert^2=-\Vert z\Vert^2+2c_k^\top z-\Vert c_k\Vert^2$, and the first term is the same for every class, so it cancels in the softmax. The logits are therefore $w_k^\top z+b_k$ with $w_k=2c_k$ and $b_k=-\Vert c_k\Vert^2$: a linear classifier whose weights are set directly from class means rather than learned (Snell et al., 2017). This explains why prototypical networks work well with good embeddings and why fine-tuning a linear head initialized from the prototypes is a strong few-shot baseline. The laboratory checks the equivalence.
 
 **Q3 (stats). "How do you keep a uniform sample of an unbounded stream for experience replay in continual learning?"** Reservoir sampling keeps a buffer of size $k$: the first $k$ items fill it, and the $n$-th item thereafter replaces a uniformly chosen buffer element with probability $k/n$. By induction, after $n$ items every item seen so far is in the buffer with probability exactly $k/n$: an item that entered at step $m$ survives each later step $j$ with probability $1-(k/j)(1/k)=1-1/j$, and $\frac km\prod_{j=m+1}^n\frac{j-1}{j}=\frac kn$. In continual learning, replaying samples from such a buffer alongside new data is a strong baseline against catastrophic forgetting, often competitive with regularization methods such as EWC (the short questions above), because it directly maintains the old data distribution in the training mix. Its costs are memory and, in some settings, privacy constraints that forbid storing old data, which motivate generative replay or feature replay instead. The laboratory confirms the inclusion probabilities.
 
@@ -755,7 +1622,7 @@ print("Q5 OLS prediction from 20 in-context examples vs truth:", round(float(xq 
 
 **Q6 (math). "Prove that fine-tuning a two-layer linear model cannot change its features outside the span of the fine-tuning inputs, and explain what that implies for out-of-distribution accuracy."** For $f(x)=v^\top Bx$ and squared loss, $\nabla_BL=\frac1n\sum_ir_iv\thinspace x_i^\top$, whose rows are combinations of the $x_i$. Every update therefore satisfies $\Delta B\thinspace z=0$ for $z\perp\mathrm{span}\lbrace x_i\rbrace$, so $Bz=B_0z$ forever. Features change on the training span and not off it, while the head adapts to the changed ones; an out-of-distribution input that mixes both is then mapped inconsistently. With good pretrained features, a linear probe keeps the out-of-distribution error low (0.027 in the laboratory), fine-tuning from a random head raises it (3.15), and fitting the head first (LP-FT) keeps feature changes small (0.030 against 0.668) and the error low (0.026).
 
-**Q7 (depth). "A domain-adversarial model aligns source and target features perfectly, yet target accuracy fell. How can that happen?"** If the label marginals differ, perfectly aligned features force the same prediction distribution in both domains, and $\epsilon_S+\epsilon_T\ge\lvert P_S(Y=1)-P_T(Y=1)\rvert$ (Zhao et al., 2019). Alignment may also map target class A onto source class B, violating the small-$\lambda$ assumption of the Ben-David bound. In the laboratory, aligning the marginal under a 0.5-to-0.8 label shift raised target error from 0.155 to 0.322, while correcting for the prior shift reduced it to 0.109. Estimate the target label distribution (BBSE or EM), align class-conditionally or with class weights, and validate on a labelled target sample.
+**Q7 (depth). "A domain-adversarial model aligns source and target features perfectly, yet target accuracy fell. How can that happen?"** If the label marginals differ, perfectly aligned features force the same prediction distribution in both domains, and $\epsilon_S+\epsilon_T\ge\lvert P_S(Y=1)-P_T(Y=1)\rvert$ (Zhao et al., 2019). Alignment may also map target class A onto source class B, violating the small-$`\lambda`$ assumption of the Ben-David bound. In the laboratory, aligning the marginal under a 0.5-to-0.8 label shift raised target error from 0.155 to 0.322, while correcting for the prior shift reduced it to 0.109. Estimate the target label distribution (BBSE or EM), align class-conditionally or with class weights, and validate on a labelled target sample.
 
 **Q8 (math). "Derive the iMAML meta-gradient and say when it is wrong."** With $\phi^\ast(\theta)$ minimising $L_s(\phi)+\frac\lambda2\lVert\phi-\theta\rVert^2$, the implicit function theorem on $\nabla L_s(\phi^\ast)+\lambda(\phi^\ast-\theta)=0$ gives $d\phi^\ast/d\theta=\lambda(H+\lambda I)^{-1}$, hence the gradient $(I+H/\lambda)^{-1}\nabla L_q(\phi^\ast)$, computed by CG with Hessian-vector products at memory independent of the inner steps (matched to $10^{-11}$ in the laboratory). It is wrong when the inner problem is not solved accurately (the stationarity condition fails), when $H+\lambda I$ is not positive definite, or when CG is stopped too early; the first-order approximation, which drops $(I+H/\lambda)^{-1}$, had relative error 0.45 there.
 
@@ -783,7 +1650,7 @@ print(f"Q9 difference between the old-loss change and the EWC-penalty change: {a
 
 **Exercise 58.2.** Derive the EWC penalty from Bayes' rule.
 
-*Solution.* $p(\theta\mid\mathcal{D}_A,\mathcal{D}_B)\propto p(\mathcal{D}_B\mid\theta)p(\theta\mid\mathcal{D}_A)$. Approximating $p(\theta\mid\mathcal{D}_A)\approx\mathcal{N}(\theta_A^\ast,\mathrm{diag}(F_A)^{-1})$ makes $-\log p(\theta\mid\mathcal{D}_A)=\frac12\sum_iF_{A,i}(\theta_i-\theta^\ast_{A,i})^2+\text{const}$. The scale $\lambda$ accounts for dataset size and tempering.
+*Solution.* $`p(\theta\mid\mathcal{D}_A,\mathcal{D}_B)\propto p(\mathcal{D}_B\mid\theta)p(\theta\mid\mathcal{D}_A)`$. Approximating $`p(\theta\mid\mathcal{D}_A)\approx\mathcal{N}(\theta_A^\ast,\mathrm{diag}(F_A)^{-1})`$ makes $`-\log p(\theta\mid\mathcal{D}_A)=\frac12\sum_iF_{A,i}(\theta_i-\theta^\ast_{A,i})^2+\text{const}`$. The scale $\lambda$ accounts for dataset size and tempering.
 
 **Exercise 58.3.** Why does the gradient reversal layer implement a minimax objective with a single backward pass?
 
@@ -803,9 +1670,9 @@ print(f"Q9 difference between the old-loss change and the EWC-penalty change: {a
 
 **Exercise 58.7.** In overparameterised least squares, show that gradient descent on task B from $w_A$ converges to $w_A+X_B^+(y_B-X_Bw_A)$.
 
-*Solution.* Every gradient $X_B^\top(X_Bw-y_B)$ lies in the row space $R$ of $X_B$, so $w-w_A\in R$ throughout. Gradient descent with a small enough step converges to a solution of $X_Bw=y_B$, and the unique solution with $w-w_A\in R$ is $w_A+X_B^+(y_B-X_Bw_A)$, the projection of $w_A$ onto the solution set.
+*Solution.* Every gradient $X_B^\top(X_Bw-y_B)$ lies in the row space $R$ of $X_B$, so $w-w_A\in R$ throughout. For the objective $\Vert X_Bw-y_B\Vert^2/2$, let $L$ be the largest eigenvalue of $X_B^\top X_B$. If $L>0$, a fixed step $0< \eta<2/L$ contracts every nonzero-eigenvalue direction. The limit therefore satisfies the normal equations $X_B^\top(X_Bw-y_B)=0$. Write $\Delta=w-w_A$. In the row space, the unique least-squares correction is $\Delta=X_B^+(y_B-X_Bw_A)$. The superscript $+$ denotes the pseudoinverse: it inverts the nonzero singular values and sets the remaining ones to zero. A residual may remain. For example, with $X_B=(1,1)^\top$ and $y_B=(0,2)^\top$, the shared fitted value is 1 and the residual is $(1,-1)^\top$. If $L=0$, the gradient is identically zero and the parameter stays at $w_A$.
 
-**Exercise 58.8.** For two tasks, derive MGDA's weight $\alpha^\ast$ and show that $d^\top g_1\ge\lVert d\rVert^2$ when $0<\alpha^\ast<1$.
+**Exercise 58.8.** For two tasks, derive MGDA's weight $\alpha^\ast$ and show that $d^\top g_1\ge\lVert d\rVert^2$ when $0< \alpha^\ast<1$.
 
 *Solution.* $\frac{d}{d\alpha}\lVert\alpha g_1+(1-\alpha)g_2\rVert^2=2(g_1-g_2)^\top(\alpha g_1+(1-\alpha)g_2)=0$ gives $\alpha^\ast=(g_2-g_1)^\top g_2/\lVert g_1-g_2\rVert^2$. At an interior optimum, $(g_1-g_2)^\top d=0$, so $d^\top g_1=d^\top g_2$, and $\lVert d\rVert^2=\alpha^\ast d^\top g_1+(1-\alpha^\ast)d^\top g_2=d^\top g_1$: equality.
 
@@ -816,6 +1683,18 @@ print(f"Q9 difference between the old-loss change and the EWC-penalty change: {a
 **Exercise 58.10.** A classifier trained at a site with balanced classes is moved to a site where positives are rare. A domain classifier easily distinguishes the sites, and the adaptation team wants to make the two feature distributions identical. What would you compare before changing the backbone?
 
 *Solution.* Estimate whether the class proportions changed and whether the same class looks similar at the two sites. Compare the frozen probe, a prior adjustment under label shift, and the aligned encoder on the same target validation set. Keep another target slice for final evaluation. Track per-class recall and calibration as well as overall accuracy. Domain distinguishability alone cannot tell whether alignment will remove nuisance variation or information needed to predict the class.
+
+**Exercise 58.11.** Show that maximum mean discrepancy with the linear kernel $k(a,b)=a^\top b$ equals the squared distance between the two means, and give two distributions it cannot tell apart.
+
+*Solution.* With independent copies, $\mathbb E[x^\top x']=\mu_S^\top\mu_S$, $\mathbb E[y^\top y']=\mu_T^\top\mu_T$ and $\mathbb E[x^\top y]=\mu_S^\top\mu_T$, so $\mathrm{MMD}^2=\mu_S^\top\mu_S+\mu_T^\top\mu_T-2\mu_S^\top\mu_T=\lVert\mu_S-\mu_T\rVert^2$. Any two distributions with the same mean give zero, for example normal distributions with mean 0 and variances 1 and 4.
+
+**Exercise 58.12.** In black-box shift estimation, the classifier predicts class 1 for every input. Show that the target prior cannot be recovered.
+
+*Solution.* With balanced source classes, $C_{0j}=0$ and $C_{1j}=0.5$ for both $j$, so $C$ has rank one and is not invertible. On the target, $\mu=(0,1)$ whatever the class proportions are, and every $w$ with $0.5w_0+0.5w_1=1$ solves $Cw=\mu$. A classifier whose predictions do not depend on the class carries no information about the prior. In general, the estimate is reliable only if $C$ is well conditioned.
+
+**Exercise 58.13.** A language model has 32 layers, and LoRA with rank 8 is applied to the query and value projections, each $4096\times4096$. How many trainable parameters does this add, and why is the rank of each update at most 8?
+
+*Solution.* Each matrix adds $8\times(4096+4096)=65{,}536$ parameters, so the total is $65{,}536\times2\times32=4{,}194{,}304$, about 4.2 million. The update $BA$ maps through the 8-dimensional intermediate space of $A$, so its column space lies in the span of the 8 columns of $B$, and its rank is at most 8.
 
 ## Fundamentals and follow-up
 
@@ -836,3 +1715,5 @@ print(f"Q9 difference between the old-loss change and the EWC-penalty change: {a
 Kumar et al., "Fine-tuning can distort pretrained features and underperform out-of-distribution" (ICLR 2022). Wortsman et al., "Robust fine-tuning of zero-shot models" (WiSE-FT, CVPR 2022). Kornblith, Shlens, and Le, "Do better ImageNet models transfer better?" (CVPR 2019). Ben-David et al., "A theory of learning from different domains" (Machine Learning 2010). Ganin et al., "Domain-adversarial training of neural networks" (JMLR 2016). Sun and Saenko, "Deep CORAL" (2016). Zhao et al., "On learning invariant representations for domain adaptation" (ICML 2019). Wang et al., "TENT" (ICLR 2021). Gulrajani and Lopez-Paz, "In search of lost domain generalization" (ICLR 2021). Arjovsky et al., "Invariant risk minimization" (2019). Snell, Swersky, and Zemel, "Prototypical networks" (NeurIPS 2017). Finn, Abbeel, and Levine, "MAML" (ICML 2017). Nichol, Achiam, and Schulman, "On first-order meta-learning algorithms" (2018). Tian et al., "Rethinking few-shot image classification" (ECCV 2020). Garg et al., "What can Transformers learn in-context?" (NeurIPS 2022). Kirkpatrick et al., "Overcoming catastrophic forgetting in neural networks" (PNAS 2017). van de Ven and Tolias, "Three scenarios for continual learning" (2019). Rebuffi et al., "iCaRL" (CVPR 2017). Dohare et al., "Loss of plasticity in deep continual learning" (Nature 2024). Yu et al., "Gradient surgery for multi-task learning" (PCGrad, NeurIPS 2020). Xin et al., "Do current multi-task optimization methods in deep learning even help?" (NeurIPS 2022). Bengio et al., "Curriculum learning" (ICML 2009). Wu, Dyer, and Neyshabur, "When do curricula work?" (ICLR 2021). Florensa et al., "Reverse curriculum generation for reinforcement learning" (CoRL 2017). Murphy, *Probabilistic Machine Learning: Advanced Topics* ([B04](source:B04)), chapter on distribution shift, covers domain adaptation, test-time adaptation, meta-learning, and continual learning in one probabilistic framework. Stanford CS330 (Deep Multi-Task and Meta Learning, Chelsea Finn) publishes lecture slides and assignments online covering MAML, metric methods, and lifelong learning.
 
 For the theory part: Kumar et al. ([arXiv:2202.10054](https://arxiv.org/abs/2202.10054)); Tripuraneni, Jin and Jordan, "Provable meta-learning of linear representations" ([arXiv:2002.11684](https://arxiv.org/abs/2002.11684)); Du et al., "Few-shot learning via learning the representation, provably" ([arXiv:2002.09434](https://arxiv.org/abs/2002.09434)); Mansour, Mohri and Rostamizadeh, "Domain adaptation: learning bounds and algorithms" ([arXiv:0902.3430](https://arxiv.org/abs/0902.3430)); Zhao et al., "On learning invariant representations for domain adaptation" ([arXiv:1901.09453](https://arxiv.org/abs/1901.09453)); Arjovsky et al., IRM ([arXiv:1907.02893](https://arxiv.org/abs/1907.02893)); Rosenfeld, Ravikumar and Risteski, "The risks of invariant risk minimization" ([arXiv:2010.05761](https://arxiv.org/abs/2010.05761)); Gulrajani and Lopez-Paz ([arXiv:2007.01434](https://arxiv.org/abs/2007.01434)); Rajeswaran et al., iMAML ([arXiv:1909.04630](https://arxiv.org/abs/1909.04630)); Nichol, Achiam and Schulman, Reptile ([arXiv:1803.02999](https://arxiv.org/abs/1803.02999)); Raghu et al., ANIL ([arXiv:1909.09157](https://arxiv.org/abs/1909.09157)); Evron et al. ([arXiv:2205.09588](https://arxiv.org/abs/2205.09588)); Lin et al. ([arXiv:2302.05836](https://arxiv.org/abs/2302.05836)); Huszár, "On quadratic penalties in elastic weight consolidation" ([arXiv:1712.03847](https://arxiv.org/abs/1712.03847)); Kunstner, Balles and Hennig, "Limitations of the empirical Fisher approximation" ([arXiv:1905.12558](https://arxiv.org/abs/1905.12558)); Biderman et al., "LoRA learns less and forgets less" ([arXiv:2405.09673](https://arxiv.org/abs/2405.09673)); Ibrahim et al. ([arXiv:2403.08763](https://arxiv.org/abs/2403.08763)); Gupta et al. ([arXiv:2308.04014](https://arxiv.org/abs/2308.04014)); Shenfeld, Pari and Agrawal, "RL's razor" ([arXiv:2509.04259](https://arxiv.org/abs/2509.04259)); Dohare et al. ([arXiv:2306.13812](https://arxiv.org/abs/2306.13812)); Lyle et al., "Understanding plasticity in neural networks" ([arXiv:2303.01486](https://arxiv.org/abs/2303.01486)); Ash and Adams, "On warm-starting neural network training" ([arXiv:1910.08475](https://arxiv.org/abs/1910.08475)); Kumar et al., regenerative regularisation ([arXiv:2308.11958](https://arxiv.org/abs/2308.11958)); Sener and Koltun ([arXiv:1810.04650](https://arxiv.org/abs/1810.04650)); Xin et al. ([arXiv:2209.11379](https://arxiv.org/abs/2209.11379)); Kurin et al. ([arXiv:2201.04122](https://arxiv.org/abs/2201.04122)); Royer et al. ([arXiv:2310.08910](https://arxiv.org/abs/2310.08910)); Weinshall, Cohen and Amir ([arXiv:1802.03796](https://arxiv.org/abs/1802.03796)); Saglietti et al. ([arXiv:2106.08068](https://arxiv.org/abs/2106.08068)); Mindermann et al., RHO-LOSS ([arXiv:2206.07137](https://arxiv.org/abs/2206.07137)); Xie et al., DoReMi ([arXiv:2305.10429](https://arxiv.org/abs/2305.10429)); Jiang et al., prioritized level replay ([arXiv:2010.03934](https://arxiv.org/abs/2010.03934)). The 2023–2025 papers were read at the level of their abstracts.
+
+For the teaching sections: Houlsby et al., "Parameter-efficient transfer learning for NLP" (ICML 2019); Hu et al., "LoRA" ([arXiv:2106.09685](https://arxiv.org/abs/2106.09685)); Shimodaira, "Improving predictive inference under covariate shift" (J. Statistical Planning and Inference 2000); Lipton, Wang and Smola, "Detecting and correcting for label shift with black box predictors" (ICML 2018); Saerens, Latinne and Decaestecker, "Adjusting the outputs of a classifier to new a priori probabilities" (Neural Computation 2002); Gretton et al., "A kernel two-sample test" (JMLR 2012); Long et al., "Learning transferable features with deep adaptation networks" (ICML 2015); Sun, Feng and Saenko, "Return of frustratingly easy domain adaptation" (AAAI 2016); Li et al., "Adaptive batch normalization for practical domain adaptation" (Pattern Recognition 2018); Sagawa et al., "Distributionally robust neural networks" (ICLR 2020); Banerjee et al., "Clustering with Bregman divergences" (JMLR 2005); Vinyals et al., "Matching networks" (NeurIPS 2016); Sung et al., "Relation networks" (CVPR 2018); Chen et al., "A closer look at few-shot classification" (ICLR 2019); Antoniou, Edwards and Storkey, "How to train your MAML" (ICLR 2019); Vitter, "Random sampling with a reservoir" (ACM TOMS 1985); Lopez-Paz and Ranzato, "Gradient episodic memory" (NeurIPS 2017); Chaudhry et al., "Efficient lifelong learning with A-GEM" (ICLR 2019); Li and Hoiem, "Learning without forgetting" (ECCV 2016, TPAMI 2017); Caruana, "Multitask learning" (Machine Learning 1997); Kendall, Gal and Cipolla, "Multi-task learning using uncertainty to weigh losses" (CVPR 2018); Chen et al., "GradNorm" (ICML 2018); Désidéri, "Multiple-gradient descent algorithm for multiobjective optimization" (Comptes Rendus Mathématique 2012); Ma et al., "Modeling task relationships in multi-task learning with multi-gate mixture-of-experts" (KDD 2018); Tang et al., "Progressive layered extraction" (RecSys 2020); Ma et al., "Entire space multi-task model" (SIGIR 2018); Standley et al., "Which tasks should be learned together in multi-task learning?" (ICML 2020); Kumar, Packer and Koller, "Self-paced learning for latent variable models" (NeurIPS 2010); Sohn et al., "FixMatch" (NeurIPS 2020); Tarvainen and Valpola, "Mean teachers are better role models" (NeurIPS 2017); Elkan and Noto, "Learning classifiers from only positive and unlabeled data" (KDD 2008).

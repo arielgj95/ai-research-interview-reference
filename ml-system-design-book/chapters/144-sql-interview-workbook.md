@@ -81,9 +81,9 @@ print("NULL checks passed")
 
 SQL tables are multisets (bags) of rows, not sets, and a join is defined on bags. For an equi-join on key $k$, let $r_k$ and $s_k$ be the number of rows with key value $k$ in $R$ and $S$. Every pair of rows with the same key produces one output row, so
 
-$$
+```math
 \vert R\bowtie S\vert=\sum_k r_k s_k ,\qquad \vert R\ \text{LEFT JOIN}\ S\vert=\sum_k r_k\max(s_k,1),
-$$
+```
 
 where the second formula is for the LEFT JOIN, which keeps one row padded with NULLs for each unmatched row of $R$. Three consequences answer most cardinality questions:
 

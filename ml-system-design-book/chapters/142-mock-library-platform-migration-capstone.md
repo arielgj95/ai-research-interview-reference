@@ -84,9 +84,9 @@ A team running a thousand-GPU experiment should not: read another team's restric
 
 **Dataset manifests instead of data copies.** Suppose a 5 PB lake. Every experiment should not create a new physical copy. A dataset version may simply reference: partitions, filters, schema versions, snapshot timestamps. For example:
 
-$$
+```math
 D_{v17} = \lbrace p_{103},p_{104},...,p_{188}\rbrace
-$$
+```
 
 This gives reproducibility without storage explosion.
 
@@ -106,15 +106,15 @@ This gives reproducibility without storage explosion.
 
 **Feature bundles.** A model depends on a versioned feature bundle:
 
-$$
+```math
 F_v = \lbrace f_1^{v_2},f_2^{v_8},f_7^{v_1}\rbrace
-$$
+```
 
 This allows: compatibility checks, reproducibility, atomic rollout. The model artifact records:
 
-$$
+```math
 \mathrm{Model}_v \rightarrow \mathrm{FeatureBundle}_v
-$$
+```
 
 **Training API.** I would avoid requiring one ML framework. Instead standardize job specification. For example: TrainingSpec
 
@@ -140,9 +140,9 @@ $$
 
 **Preemption.** Good candidates: hyperparameter sweeps, batch inference, low-priority experiments. Bad candidate: fragile 4-day job with no recent checkpoint. Preemption policy should consider: checkpointability, lost work. Expected cost of preemption:
 
-$$
+```math
 C_{\mathrm{preempt}} \approx \text{work-since-checkpoint} + \text{restart-overhead}
-$$
+```
 
 **Checkpoint contract.** Platform provides standardized checkpoint API or hooks. Checkpoint should include: model state, optimizer, scheduler, training step, data position/RNG as needed. For distributed training: sharded checkpoint. Atomic manifest marks successful checkpoint.
 
@@ -150,7 +150,7 @@ $$
 
 **Checkpoint storms.** If thousands of jobs checkpoint on the hour: storage spike. Platform can: jitter schedules, throttle, stage locally. Shared infrastructure needs coordinated load shaping. This is why platform-level view matters.
 
-**Training provenance.** Output model records: code hash, container, data manifest, feature bundle, hyperparameters, parent checkpoint, hardware/runtime where relevant. Reproducing: $\mathrm{Model}_{123}$ should not require Slack archaeology.
+**Training provenance.** Output model records: code hash, container, data manifest, feature bundle, hyperparameters, parent checkpoint, hardware/runtime where relevant. Reproducing: $`\mathrm{Model}_{123}`$ should not require Slack archaeology.
 
 **Model artifact registry.** The model registry stores metadata and pointers, not necessarily weights directly. Model artifact includes: framework, signature, input schema, output schema, checkpoint location, evaluation status, owners. A model can have lifecycle: EXPERIMENTAL QUALIFIED PRODUCTION DEPRECATED.
 
@@ -158,9 +158,9 @@ $$
 
 **Evaluation registry.** An evaluation is itself versioned: EvalSuiteID. Contains: tasks/data, metric definitions, judge/verifier, environment. Model qualification references:
 
-$$
+```math
 \mathrm{Artifact}_v \times \mathrm{EvalSuite}_v \rightarrow \mathrm{Results}
-$$
+```
 
 This prevents “passed eval” becoming vague historical statement.
 
@@ -202,9 +202,9 @@ A simple classifier endpoint: one process. A large LLM: one logical replica may 
 
 **Embedding/index pipeline.** For retrieval: model artifact → distributed embedding generation → index build → validation → atomic publication. Treat index as derived artifact. Lineage:
 
-$$
+```math
 \mathrm{Encoder}_v \rightarrow \mathrm{EmbeddingSet}_v \rightarrow \mathrm{Index}_v
-$$
+```
 
 This compatibility should be platform-managed.
 
@@ -248,7 +248,7 @@ This compatibility should be platform-managed.
 
 **Artifact storage.** Large weights/checkpoints reside in object storage. Metadata registry stores pointers/checksums. Use: content hashes, checksums, immutable paths. A model artifact marked ready only after all shards uploaded and manifest committed.
 
-**Atomic publication.** For sharded artifact: write shards first. Then manifest: $M=\lbrace \mathrm{shard}_1,\ldots,\mathrm{shard}_n\rbrace$. Commit manifest atomically. Consumers only see complete artifacts. Never expose half-uploaded model.
+**Atomic publication.** For sharded artifact: write shards first. Then manifest: $`M=\lbrace \mathrm{shard}_1,\ldots,\mathrm{shard}_n\rbrace`$. Commit manifest atomically. Consumers only see complete artifacts. Never expose half-uploaded model.
 
 **Artifact distribution.** Large serving model may be hundreds of GB. Regional cache: object store → node-local cache → accelerator. Avoid every replica downloading from central origin simultaneously. Use staged distribution and prewarming. This reduces rollout storms.
 
@@ -358,9 +358,9 @@ This compatibility should be platform-managed.
 
 **Provenance as graph.** A powerful mental model:
 
-$$
+```math
 \mathrm{Source} \rightarrow \mathrm{Dataset} \rightarrow \mathrm{Feature} \rightarrow \mathrm{TrainingRun} \rightarrow \mathrm{Artifact} \rightarrow \mathrm{Evaluation} \rightarrow \mathrm{Release} \rightarrow \mathrm{Endpoint}
-$$
+```
 
 Every node/version addressable. Every edge recorded. This graph powers: debugging, cost, security, deletion, impact analysis.
 
@@ -465,7 +465,7 @@ Changing the serving system also changes the data from which the next model lear
 
 First prove that the new infrastructure can reproduce the intended old semantics. Then intentionally introduce new model/product behavior. If you migrate infrastructure, features, model, and ranking policy simultaneously, debugging becomes nearly impossible.
 
-**Define the migration invariants.** Before architecture, specify what must remain true. Examples: service availability: $\mathrm{Availability} \ge 99.99\%$. Latency: $p99 < L_{\max}$. No unauthorized data exposure. No duplicate or lost events. No incompatible model/index combination. Training examples remain point-in-time correct. Every migration phase has a rollback path. I would explicitly state: “At any point before the migration is declared irreversible, I want to be able to route production back to a known-good release without reconstructing the old system under incident pressure.”
+**Define the migration invariants.** Before architecture, specify what must remain true. Examples: service availability: $`\mathrm{Availability} \ge 99.99\%`$. Latency: $p99 < L_{\max}$. No unauthorized data exposure. No duplicate or lost events. No incompatible model/index combination. Training examples remain point-in-time correct. Every migration phase has a rollback path. I would explicitly state: “At any point before the migration is declared irreversible, I want to be able to route production back to a known-good release without reconstructing the old system under incident pressure.”
 
 **Model the old and new stacks independently.** Legacy:
 
@@ -507,9 +507,9 @@ Do not immediately connect all target components. We will progressively construc
 
 **Migration dimensions.** There are several independent axes: data schema, feature semantics, state representation, embedding representation, ANN index, model architecture, serving runtime, API protocol, traffic routing, training pipeline. Each can break independently. A migration plan should identify:
 
-$$
+```math
 \mathrm{Version}_{\mathrm{old}} \leftrightarrow \mathrm{Version}_{\mathrm{new}}
-$$
+```
 
 for every axis.
 
@@ -550,9 +550,9 @@ If you don't know these dependencies, you cannot safely order the migration.
 
 **First decide whether semantics should remain identical.** There are two types of migration. Infrastructure migration Goal:
 
-$$
+```math
 \mathrm{Behavior}_{\mathrm{new}}\approx \mathrm{Behavior}_{\mathrm{old}}
-$$
+```
 
 Examples: moving feature store, changing serving runtime, new event bus. Behavioral migration Goal: new system is intentionally better/different. Examples: new retriever, new ranker, new embeddings. Do infrastructure parity first where possible. Then test intentional behavioral changes separately. This greatly reduces the search space during incidents.
 
@@ -605,7 +605,7 @@ one durable canonical event log with both stacks consuming it. If legacy and new
 
 **Why naive dual write is dangerous.** Application: write(old) write(new) What if: old succeeds, new fails? Now systems diverge. Instead use: transactional event log, outbox pattern, or replayable CDC. The source event should be committed once. Both pipelines independently consume it with idempotency.
 
-**Canonical log as migration anchor.** Ideal: EventLog is source of truth. Old and new pipelines consume identical events. Then you can compare their outputs. This creates a controlled experiment: $\mathrm{Output}_{\mathrm{old}}(\mathrm{events})$ versus: $\mathrm{Output}_{\mathrm{new}}(\mathrm{events})$. It also enables replay.
+**Canonical log as migration anchor.** Ideal: EventLog is source of truth. Old and new pipelines consume identical events. Then you can compare their outputs. This creates a controlled experiment: $`\mathrm{Output}_{\mathrm{old}}(\mathrm{events})`$ versus: $`\mathrm{Output}_{\mathrm{new}}(\mathrm{events})`$. It also enables replay.
 
 **Event IDs and idempotency.** Each event needs stable: $\text{event-id}$. Consumers track/deduplicate. During replay or dual consumption: same event may arrive repeatedly. State transition should be idempotent. This prevents double clicks, double purchases, or duplicate counters.
 
@@ -665,22 +665,22 @@ This validates real access patterns.
 
 **Factorial isolation.** Suppose both feature stack and ranker change. Run:
 
-|  | $\mathrm{Features}_{\mathrm{old}}$ | $\mathrm{Features}_{\mathrm{new}}$ |
+|  | $`\mathrm{Features}_{\mathrm{old}}`$ | $`\mathrm{Features}_{\mathrm{new}}`$ |
 |---|---|---|
-| $\mathrm{Model}_{\mathrm{old}}$ | A | B |
-| $\mathrm{Model}_{\mathrm{new}}$ | C | D |
+| $`\mathrm{Model}_{\mathrm{old}}`$ | A | B |
+| $`\mathrm{Model}_{\mathrm{new}}`$ | C | D |
 
 where compatibility permits. This decomposes: feature effect, model effect, interaction. Same reasoning as model/runtime evaluation earlier.
 
 **Serving-runtime migration.** If moving from old inference service to new: serve identical artifact on both. Compare: predictions, latency, errors. This isolates runtime correctness. Only after parity should you introduce new model.
 
-**Numerical tolerances.** GPU runtimes may produce small numerical differences. Define acceptable: $|s_{\mathrm{old}}-s_{\mathrm{new}}|<\epsilon$. But ranking sensitivity matters. Even tiny score differences near ties can change top-K. Measure: score correlation and: top-K overlap.
+**Numerical tolerances.** GPU runtimes may produce small numerical differences. Define acceptable: $|s_{\mathrm{old}}-s_{\mathrm{new}}|< \epsilon$. But ranking sensitivity matters. Even tiny score differences near ties can change top-K. Measure: score correlation and: top-K overlap.
 
 **Rank overlap.** Useful metric:
 
-$$
+```math
 \mathrm{Overlap}@K= \frac{|\mathrm{TopK}_{\mathrm{old}}\cap \mathrm{TopK}_{\mathrm{new}}|}{K}
-$$
+```
 
 Also: Kendall tau, NDCG between rankings. If infrastructure migration intends parity, large rank divergence is suspicious.
 
@@ -688,9 +688,9 @@ Also: Kendall tau, NDCG between rankings. If infrastructure migration intends pa
 
 **Embedding migration is special.** Old: $v_i^{(1)}=g_1(i)$ new: $v_i^{(2)}=g_2(i)$. ANN index depends on vector space. You cannot simply swap query encoder to $g_2$ while index remains $g_1$. Compatibility invariant:
 
-$$
+```math
 \mathrm{QueryEncoderVersion}=\mathrm{IndexEmbeddingVersion}
-$$
+```
 
 **Build the new index before cutover.** Pipeline:
 
@@ -712,9 +712,9 @@ Only then make v2 eligible for traffic. Do not regenerate the index synchronousl
 
 **New items during long index build.** Index build may take hours. Items added after snapshot time T must not disappear. Use: base index from snapshot plus: delta containing changes after T. Then cutover bundle:
 
-$$
+```math
 \mathrm{Index}_{v2}=\mathrm{Base}(T)+\mathrm{Delta}(T,\text{now})
-$$
+```
 
 **Deletes during index build.** Tombstones must apply. Otherwise deleted/blocked items reappear when new base publishes. Build process should reconcile all changes since snapshot. Migration bugs often resurrect stale entities.
 
@@ -795,7 +795,7 @@ Never: rename/drop field first. This applies to ML state as much as databases.
 
 **Model artifact dual serving.** Load: old model and: new model on shadow capacity. Same request/features. Measure: score distributions, top-K differences, latency. Then canary. The release system should support this routinely.
 
-**Calibration migration.** If score scale changes: old thresholds/policies may no longer work. Do not copy threshold blindly. Train/validate new calibrator. Bundle: $(\mathrm{Model}_v,\mathrm{Calibrator}_v,\mathrm{Policy}_v)$. A better ranker with miscalibrated output can break downstream decisions.
+**Calibration migration.** If score scale changes: old thresholds/policies may no longer work. Do not copy threshold blindly. Train/validate new calibrator. Bundle: $`(\mathrm{Model}_v,\mathrm{Calibrator}_v,\mathrm{Policy}_v)`$. A better ranker with miscalibrated output can break downstream decisions.
 
 **Policy migration last when possible.** If changing model and business decision threshold simultaneously: difficult to attribute effect. First deploy: new calibrated model under equivalent policy. Then test policy change separately. This keeps experiments interpretable.
 
@@ -807,9 +807,9 @@ Never: rename/drop field first. This applies to ML state as much as databases.
 
 **Ramp stages.** An illustrative progression:
 
-$$
+```math
 0.1\text{ percent}\rightarrow1\text{ percent}\rightarrow5\text{ percent}\rightarrow25\text{ percent}\rightarrow50\text{ percent}\rightarrow100\text{ percent}
-$$
+```
 
 Exact stages depend risk. At each stage: technical SLOs, product guardrails, cost, data quality. Wait long enough for relevant delayed outcomes.
 
@@ -839,9 +839,9 @@ Exact stages depend risk. At each stage: technical SLOs, product guardrails, cos
 
 **Statistical equivalence tests.** For parity migration, test:
 
-$$
-|\mathrm{Metric}_{\mathrm{new}}-\mathrm{Metric}_{\mathrm{old}}|<\delta
-$$
+```math
+|\mathrm{Metric}_{\mathrm{new}}-\mathrm{Metric}_{\mathrm{old}}|< \delta
+```
 
 This is equivalence/non-inferiority, not “fail to reject difference.” Define tolerance. Example: top-K mismatch <0.1% for deterministic path. Latency non-inferior.
 
@@ -882,7 +882,7 @@ where feasible. This disentangles: data migration from: architecture improvement
 
 **Stable canonical IDs.** Entity identifiers should ideally survive infrastructure migration. ProductID, UserID, DocumentID. Changing IDs creates enormous cross-system complexity. If IDs must change, maintain mapping with versioning. Identity migration is often harder than model migration.
 
-**ID remapping.** Map: $\mathrm{ID}_{\mathrm{old}}\leftrightarrow \mathrm{ID}_{\mathrm{new}}$. Check: one-to-one? many-to-one due dedup? If canonicalization changes, historical labels need remap. This can alter training semantics. Treat as data migration project.
+**ID remapping.** Map: $`\mathrm{ID}_{\mathrm{old}}\leftrightarrow \mathrm{ID}_{\mathrm{new}}`$. Check: one-to-one? many-to-one due dedup? If canonicalization changes, historical labels need remap. This can alter training semantics. Treat as data migration project.
 
 **Dedup/canonicalization migration.** Search system may merge duplicate products in new catalog. Then old impression IDs no longer correspond directly. Training pipeline needs lineage: old offer/product → new canonical entity. Otherwise historical signals lost or double-counted. This is subtle and common in marketplace migrations.
 
@@ -902,7 +902,7 @@ where feasible. This disentangles: data migration from: architecture improvement
 
 **Operational dashboards.** During migration expose: traffic share old/new, errors, latency, feature parity, state migration fraction, index versions, product metrics, cost. Everyone should know migration phase. Observability should be specific to migration state.
 
-**Migration SLOs.** Besides product SLOs: state divergence rate, event replication lag, dual-write failure rate, old-client percentage. Example $\mathrm{StateMismatch}<10^{-4}$. $\mathrm{ReplicationLag}_{p99}<30s$.
+**Migration SLOs.** Besides product SLOs: state divergence rate, event replication lag, dual-write failure rate, old-client percentage. Example $\mathrm{StateMismatch}<10^{-4}$. $`\mathrm{ReplicationLag}_{p99}<30s`$.
 These directly measure migration health.
 
 **A mismatch budget.** Not every floating-point/output difference is equally important. Classify mismatches: benign numerical, expected semantic, unexpected. Automate bucketing. Otherwise engineers drown in false alarms.
@@ -1033,21 +1033,21 @@ The LLM is one component.
 
 **Define the invariants before optimizing quality.** There are several things the ML model must never be trusted to enforce. A product cannot be shown as purchasable if it is ineligible. An unauthorized user cannot buy through someone else's account/payment authority. A seller's bid cannot make an irrelevant prohibited item relevant. The LLM cannot choose its own permissions. An old cached price cannot be treated as checkout truth. For execution:
 
-$$
+```math
 \mathrm{Execute}(a) \Rightarrow \mathrm{Authorize}(\mathrm{user},a,\mathrm{currentState})
-$$
+```
 
 For product eligibility:
 
-$$
+```math
 \mathrm{DisplayedPurchasable}(i) \Rightarrow \mathrm{Eligible}(i)\land \mathrm{Buyable}(i)
-$$
+```
 
 For sponsored products:
 
-$$
+```math
 \mathrm{Bid}>0 \not\Rightarrow \mathrm{Relevance}
-$$
+```
 
 These become hard system constraints.
 
@@ -1170,17 +1170,17 @@ If the right item isn't retrieved: no ranker can recover it. Always measure: $\m
 
 **Encoder/index compatibility.** For dense retrieval: $q=f_{\theta_q}(\mathrm{query})$ and $v_i=f_{\theta_i}(\mathrm{item})$. Query encoder and index must belong to compatible representation space. Therefore:
 
-$$
+```math
 \mathrm{EncoderVersion} \leftrightarrow \mathrm{IndexVersion}
-$$
+```
 
 Never roll query encoder v8 against vectors generated by v7 by accident. Publish them as an atomic retrieval bundle.
 
 **Inventory cannot live only in the main search index.** Inventory changes far faster than product descriptions. The main index is necessarily somewhat stale. Use: coarse availability in retrieval, then fresh availability/ATP check later. For top candidates: ATP(i,region,t). Remember:
 
-$$
+```math
 \text{physical inventory} \neq \text{available-to-promise}.
-$$
+```
 
 Reservations and commitments matter.
 
@@ -1190,31 +1190,31 @@ Reservations and commitments matter.
 
 **Ranking objective.** The goal should not simply be P(click). Commerce utility may include:
 
-$$
+```math
 P(\mathrm{click}), P(\mathrm{cart}), P(\mathrm{purchase}), P(\mathrm{return}), P(\mathrm{cancel}), \mathrm{deliveryQuality}
-$$
+```
 
 A conceptual score:
 
-$$
+```math
 U_i = w_1P(\mathrm{purchase}_i) - w_2P(\mathrm{return}_i) + w_3 \mathrm{satisfaction}_i - w_4 \mathrm{friction}_i
-$$
+```
 
 Exact weights are product policy. A clickbait product with high CTR but high returns should not win.
 
 **Multi-task model.** Shared representation with heads:
 
-$$
+```math
 \hat p_{\mathrm{click}}, \hat p_{\mathrm{cart}}, \hat p_{\mathrm{purchase}}, \hat p_{\mathrm{return}}
-$$
+```
 
 Benefits: shared signal, better data efficiency. But labels mature at different speeds. Clicks: seconds. Purchases: hours. Returns: days/weeks. Training data must respect label maturity.
 
 **Point-in-time correctness.** An impression occurred at time t. Training example must reconstruct: price, inventory, delivery, seller quality as known at t. Not current values. Formally:
 
-$$
+```math
 \mathrm{FeatureTimestamp}\le \mathrm{DecisionTimestamp}
-$$
+```
 
 Otherwise offline model learns from future information. This is one of the most important production ML invariants.
 
@@ -1222,11 +1222,11 @@ Otherwise offline model learns from future information. This is one of the most 
 
 **Position and selection bias.** Suppose first result gets clicked more because it's first. Naïvely training: clicked = positive not clicked = negative can teach model to reproduce old positions. Possible mitigation: controlled randomization, propensity logging, position models. If action a was displayed with probability: $\mu(a|x)$, log it. This preserves future off-policy evaluability.
 
-**Real-time personalization.** Do not globally retrain after each click. Maintain: $s_t=f(s_{t-1},\mathrm{event}_t)$ for session state. Then:
+**Real-time personalization.** Do not globally retrain after each click. Maintain: $`s_t=f(s_{t-1},\mathrm{event}_t)`$ for session state. Then:
 
-$$
+```math
 z_u= \mathrm{Combine}(z_{\mathrm{long}},s_t,\mathrm{context})
-$$
+```
 
 Use session state in: retrieval and ranking. If it only enters the final ranker, candidate generation remains stale.
 
@@ -1244,9 +1244,9 @@ This gives freshness with bounded blast radius.
 
 **Slate optimization.** The final page is not independent top-20 classification. Need: diversity, duplicate suppression, ads load, category balance, sponsored labeling. Conceptually:
 
-$$
+```math
 S^* = \arg\max_S \sum_{i\in S}U_i - \lambda \mathrm{Redundancy}(S)
-$$
+```
 
 subject to hard constraints. This is a slate decision.
 
@@ -1256,29 +1256,29 @@ subject to hard constraints. This is a slate decision.
 
 **Ad score.** For a CPC ad, an illustrative economic score could be:
 
-$$
+```math
 \mathrm{Score}_i = \mathrm{Bid}_i \times \mathrm{pCTR}_i \times \mathrm{Quality}_i
-$$
+```
 
 Not necessarily Amazon's actual implementation. For conversion-valued campaign:
 
-$$
+```math
 \mathrm{Bid}_{\mathrm{CPA}}\times P(\mathrm{conversion}|\mathrm{impression})
-$$
+```
 
 Be explicit about probability semantics.
 
 **pCVR trap.** If $\mathrm{pCVR}=P(\mathrm{purchase}|\mathrm{click})$, then:
 
-$$
+```math
 P(\mathrm{purchase}|\mathrm{impression}) = \mathrm{pCTR}\times \mathrm{pCVR}
-$$
+```
 
 If pCVR already means: $P(\mathrm{purchase}|\mathrm{impression})$, do not multiply again. This seemingly small semantic mistake creates major marketplace misallocation.
 
 **Ad relevance is a gate.** Highest bid must not win if product does not satisfy query. So: if relevance < threshold: ineligible else: auction The bid expresses advertiser value. It does not establish customer relevance.
 
-**Budget pacing.** Campaign daily budget: B. Want cumulative spend: S(t) near target trajectory: $S^*(t)$. Controller adjusts effective participation/bid multiplier. Otherwise campaign can spend entire budget at 08:00. At huge scale, avoid central synchronous debit for every impression. Use: regional/shard reservations/tokens, authoritative financial ledger for final charges.
+**Budget pacing.** Campaign daily budget: B. Want cumulative spend: S(t) near target trajectory: $`S^*(t)`$. Controller adjusts effective participation/bid multiplier. Otherwise campaign can spend entire budget at 08:00. At huge scale, avoid central synchronous debit for every impression. Use: regional/shard reservations/tokens, authoritative financial ledger for final charges.
 
 **Inventory and ad interaction.** An ad may create demand for already-low-stock product. Thus ad allocation consumes two scarce resources: advertiser budget and: inventory. If remaining ATP is tiny, aggressively promoting the product can: waste advertiser spend, hurt organic buyers, create stockout. This is a marketplace externality. Ad policy may use inventory scarcity.
 
@@ -1304,9 +1304,9 @@ If pCVR already means: $P(\mathrm{purchase}|\mathrm{impression})$, do not multip
 
 **LLM routing.** Not every request deserves the most capable expensive model. Simple: “Show black running shoes under €100.” The fast search system is sufficient. Complex: “Compare these four based on long-term comfort and my previous purchases.” Use stronger model. Router chooses based on: expected incremental utility, cost, latency, resource scarcity. Conceptually:
 
-$$
+```math
 a^* = \arg\max_a [ E(U_a|x) -\lambda C_a -\mu L_a ]
-$$
+```
 
 **Fast deterministic path is essential for availability.** If the LLM fleet goes down: shopping search should still work. The system should degrade: agent unavailable → standard search/recommendation. Not: entire marketplace unavailable. The LLM is an enhancement, not a single point of failure.
 
@@ -1330,9 +1330,9 @@ Do not globally replicate every KV token. Again:
 
 **Feedback loop.** Current ranker controls exposure:
 
-$$
+```math
 \mathrm{Policy}_t \rightarrow \mathrm{Exposure}_t \rightarrow \mathrm{Behavior}_t \rightarrow \mathrm{TrainingData}_t \rightarrow \mathrm{Policy}_{t+1}
-$$
+```
 
 Popularity is therefore endogenous. A product may look popular because we showed it heavily. Use: exposure-normalized statistics, exploration, propensity logging. Otherwise system becomes self-reinforcing.
 
@@ -1346,9 +1346,9 @@ Popularity is therefore endogenous. A product may look popular because we showed
 
 **Release bundle.** Production release isn't just ranker. For discovery:
 
-$$
+```math
 R= ( \mathrm{QueryUnderstanding}, \mathrm{Retrievers}, \mathrm{Encoder}, \mathrm{ANNIndex}, \mathrm{FeatureBundle}, \mathrm{PreRanker}, \mathrm{Ranker}, \mathrm{SlatePolicy}, \mathrm{AdPolicy} )
-$$
+```
 
 Agent release adds: LLM, prompt, tools, safety policy, runtime. Version complete compatible combinations.
 
@@ -1370,15 +1370,15 @@ Use ramp-level analysis and longer-term tests.
 
 **Attribution is not incrementality.** Advertiser reports: “this ad got the sale.” But user might have bought organically anyway. Attributed ROAS:
 
-$$
+```math
 \frac{\mathrm{AttributedRevenue}}{\mathrm{AdSpend}}
-$$
+```
 
 is not:
 
-$$
+```math
 \frac{\mathrm{IncrementalRevenue}}{\mathrm{AdSpend}}
-$$
+```
 
 Causal experimentation is required for incrementality. This applies to recommendations too: recommended purchase does not necessarily mean recommendation caused it.
 

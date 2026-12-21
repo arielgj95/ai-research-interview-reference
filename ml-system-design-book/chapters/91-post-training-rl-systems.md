@@ -22,7 +22,7 @@ Preference data are comparisons: for a prompt, two or more responses and a judgm
 
 ## Reward models and verifiers
 
-A **reward model** is trained on preference pairs to assign higher scores to preferred responses, typically with the Bradley–Terry likelihood $P(y_w\succ y_l)=\sigma\big(r(x,y_w)-r(x,y_l)\big)$ (Chapter 35). It is evaluated by its accuracy on held-out comparisons (often only 65–75%, because human preferences are noisy), by calibration, by agreement with gold judgments on hard and adversarial cases, and by **robustness to optimization**: a reward model that is accurate on the response distribution it was trained on can be exploited by a policy optimized against it, which finds responses that score highly for the wrong reasons. Gao, Schulman and Hilton (2023) measured this **overoptimization**: as optimization pressure increases (measured by KL divergence from the initial policy or by the $N$ in best-of-$N$ sampling), the proxy reward keeps rising while the true quality, measured by a held-out gold reward model, rises and then falls. Larger reward models and ensembles overoptimize later; KL penalties limit how far the policy moves.
+A **reward model** is trained on preference pairs to assign higher scores to preferred responses, typically with the Bradley–Terry likelihood $P(y_w\succ y_l)=\sigma\big(r(x,y_w)-r(x,y_l)\big)$ (Chapter 35). It is evaluated by its accuracy on held-out comparisons (often only 65–75%, because human preferences are noisy), by calibration, by agreement with gold judgments on hard and adversarial cases, and by **robustness to optimization**: a reward model that is accurate on the response distribution it was trained on can be exploited by a policy optimized against it, which finds responses that score highly for the wrong reasons. Gao, Schulman and Hilton (2023) measured this **overoptimization**: as optimization pressure increases (measured by KL divergence from the initial policy or by the $N$ in best-of-$`N`$ sampling), the proxy reward keeps rising while the true quality, measured by a held-out gold reward model, rises and then falls. Larger reward models and ensembles overoptimize later; KL penalties limit how far the policy moves.
 
 **Verifiers** replace learned rewards where correctness can be checked: unit tests for code, symbolic or numeric checkers for mathematics, exact match for factual questions with known answers, schema validation for structured outputs, environment success conditions for agent tasks. Verifiable rewards are much harder to game than learned ones, which is why reinforcement learning for reasoning has scaled with them; they still have exploits (a policy that edits the tests, outputs an answer in a format the checker misparses as correct, or finds that the checker accepts a degenerate answer), so verifiers are hardened and sandboxed. **Process reward models** score intermediate reasoning steps rather than only the outcome, which gives denser signal at the cost of step-level labels. **LLM judges** score open-ended outputs against rubrics and act as rewards for tasks without verifiers, with the biases described above. A principle that recurs: use deterministic verification wherever possible, learned rewards where necessary, and keep independent evaluators that the policy never optimizes against.
 
@@ -50,9 +50,9 @@ The capacity-matching formula above sizes the rollout fleet for the average rate
 
 **The synchronous step is set by its longest sequence.** Let a step generate $n=BG$ sequences of lengths $L_1,\dots,L_n$ on a fleet that decodes $M$ sequences concurrently at $r$ tokens per second each, with continuous batching so that a slot freed by a finished sequence takes the next. The generation phase lasts at least
 
-$$
+```math
 T_{\text{gen}}\ge\max\Big(\frac{\sum_iL_i}{Mr},\ \frac{\max_iL_i}{r}\Big),
-$$
+```
 
 the first term being the work divided by the capacity and the second the time of the longest sequence, which no amount of parallelism shortens. A fleet sized so that the first term matches the learner's step time $t_L$ is sized for throughput; but for lengths with a heavy upper tail the maximum of $n$ draws grows with $n$ (for lognormal lengths with log-standard deviation $\sigma$, roughly as $e^{\sigma\sqrt{2\ln n}}$ times the median), and a cap on output length is then reached by some sequence in almost every step. If generation and learning alternate, the step lasts $T_{\text{gen}}+t_L$ and the rollout utilization is $\sum_iL_i/(Mr(T_{\text{gen}}+t_L))$: most of the fleet idles while the last sequences finish, and the learner idles throughout generation.
 
@@ -62,9 +62,9 @@ the first term being the work divided by the capacity and the second the time of
 
 **Why corrections are per token.** Let the behaviour and current policies differ in each token's log-probability by an amount with variance $s^2$ per version of lag, independently across tokens. The importance weight of a whole sequence of $L$ tokens generated $k$ versions ago is then lognormal with $\mathrm{Var}(\log w)=v=Lks^2$, and since $\mathbb E[w]=1$ for an exact ratio, its effective sample size is
 
-$$
+```math
 \frac{\mathrm{ESS}}{n}=\frac{(\mathbb E\thinspace w)^2}{\mathbb E\thinspace w^2}=e^{-v}.
-$$
+```
 
 The usable fraction of a batch decays exponentially in length times lag: for 8,000-token reasoning traces, even a small per-token divergence makes sequence-level weights useless. Token-level ratios with clipping (PPO's surrogate, ML Chapter 29) or truncated weights trade this variance for a bias that grows with the lag. A second source of mismatch has nothing to do with lag: the inference engine and the trainer compute log-probabilities with different kernels and precisions, so their ratios differ from one even for identical weights; SD Chapter 152 treats this rollout–training mismatch and its corrections. The ESS of the token ratios, measured per batch, is the monitor that tells whether lag and mismatch are under control better than a count of versions does.
 
@@ -122,9 +122,9 @@ The fleet has the capacity to generate the batch in 91 s, less than the learner'
 
 After each update the learner's weights must reach every rollout worker, in the inference layout, without a worker ever mixing two versions. With $S$ bytes of weights, $n$ receiving nodes, per-message latency $\alpha$ and per-link bandwidth $B$, the α–β model of ML Chapter 41 gives three designs. Sending from the learner to each node in turn takes $n(\alpha+S/B)$. A binomial tree, in which every node that has the weights forwards them, takes $\lceil\log_2(n+1)\rceil(\alpha+S/B)$. A **pipelined chain** splits the weights into chunks of $c$ bytes and forwards each chunk down a chain as soon as it arrives, taking
 
-$$
+```math
 T(c)=\Big(n-1+\frac Sc\Big)\Big(\alpha+\frac cB\Big),\qquad c^\ast=\sqrt{\frac{S\alpha B}{n-1}},\qquad T(c^\ast)=\frac SB+(n-1)\alpha+2\sqrt{\frac{(n-1)S\alpha}{B}},
-$$
+```
 
 whose leading term $S/B$ does not depend on the number of nodes: pipelining turns a broadcast into a single transfer plus a small fill time. Collective libraries implement broadcast with pipelined rings and trees for this reason, and striping the chain across the several network interfaces of a node divides $S/B$ by their number.
 
@@ -179,9 +179,9 @@ Post-training cost is dominated by rollout generation for reasoning and agentic 
 
 With binary verifiable rewards and group-relative advantages, a prompt whose $G$ samples all succeed or all fail contributes nothing to the gradient (ML Chapter 36 derives this and the choice of group size). At the system level the consequence is a cost: generated tokens that carry no signal. If prompts in the pool have pass rates $p$ distributed as $\pi(p)$, a group is informative with probability
 
-$$
+```math
 q_G=\int\big(1-p^G-(1-p)^G\big)\thinspace\pi(dp),
-$$
+```
 
 and filling a batch with $B$ informative prompts (dynamic sampling, as in DAPO) requires sampling $B/q_G$ prompts and generating $GB\bar L/q_G$ tokens. Three facts follow. Prompts with $p=0$ or $p=1$ never contribute, so $q_G$ is bounded by the share of the pool with intermediate pass rates whatever $G$ is. Larger groups raise $q_G$ but raise the tokens per informative prompt faster, because the gain from $G$ is concentrated on prompts with $p$ near 0 or 1; they are chosen for the quality of the advantage estimate, not for informativeness. And the pool drifts: as training proceeds, more prompts are always solved, $q_G$ falls for a fixed pool, and the pool must be replenished with harder problems or filtered by recent outcomes. A filter that drops prompts whose previous $G$ samples were all equal keeps exactly a fraction $q_G$ of the pool, and the kept prompts are informative with probability $\int(1-p^G-(1-p)^G)^2\pi(dp)/q_G$, which is high when pass rates move slowly between epochs.
 
@@ -257,7 +257,7 @@ Open frameworks made the architecture of this chapter concrete; they are read he
 
 ## Implementation laboratory
 
-The laboratory reproduces reward overoptimization with best-of-$N$ sampling, measures the bias from dropping straggler responses in group-based RL, and sizes the rollout fleet.
+The laboratory reproduces reward overoptimization with best-of-$`N`$ sampling, measures the bias from dropping straggler responses in group-based RL, and sizes the rollout fleet.
 
 ```python
 import numpy as np
@@ -302,7 +302,7 @@ for B, G, L, t_step in [(512, 16, 2_000, 60), (512, 16, 8_000, 60), (1024, 8, 16
     print(f"B={B}, G={G}, mean length {L}: {need/1e6:.2f} M tokens/s -> about {replicas:.0f} inference replicas")
 ```
 
-The overoptimization block reproduces, in a deliberately simple model, the shape reported by Gao, Schulman and Hilton: as best-of-$N$ selection by the proxy intensifies, the proxy reward rises steadily (from 0 to 6.5), while true quality rises to about 0.65 around $N=256$ and then declines (0.48 at $N=4{,}096$), because stronger selection increasingly buys proxy reward through the exploitable feature. The model makes the mechanism visible; it does not estimate where a real reward model's peak lies, which must be measured with a held-out gold evaluator. The straggler block shows that, when longer reasoning is more often correct, full groups push the policy toward longer reasoning, and dropping the slowest quarter of each group roughly halves that signal (0.215 against 0.116), because the long correct responses are exactly the ones discarded. The capacity block shows the rollout fleet growing in proportion to response length, which is why the rollout-to-learner ratio must be revisited as reasoning traces lengthen during training.
+The overoptimization block reproduces, in a deliberately simple model, the shape reported by Gao, Schulman and Hilton: as best-of-$`N`$ selection by the proxy intensifies, the proxy reward rises steadily (from 0 to 6.5), while true quality rises to about 0.65 around $N=256$ and then declines (0.48 at $N=4{,}096$), because stronger selection increasingly buys proxy reward through the exploitable feature. The model makes the mechanism visible; it does not estimate where a real reward model's peak lies, which must be measured with a held-out gold evaluator. The straggler block shows that, when longer reasoning is more often correct, full groups push the policy toward longer reasoning, and dropping the slowest quarter of each group roughly halves that signal (0.215 against 0.116), because the long correct responses are exactly the ones discarded. The capacity block shows the rollout fleet growing in proportion to response length, which is why the rollout-to-learner ratio must be revisited as reasoning traces lengthen during training.
 
 ## Interview questions with model answers
 
@@ -370,9 +370,9 @@ The first-edition handbook's chapter "Post-Training: SFT, Preference Learning, R
 
 **Why pretraining alone is insufficient.** A pretrained model estimates: $P_{\text{pretrain}}(y\mid x)$. But the most statistically likely continuation is not necessarily the most useful response. Suppose prompt is: “Explain backpropagation.” Web text may contain fragmented notes, irrelevant discussion, advertisements, or inconsistent explanations. What we want instead is a response satisfying qualities such as:
 
-$$
+```math
 \mathrm{helpful}, \mathrm{correct}, \mathrm{relevant}, \mathrm{safe}, \mathrm{concise}, \mathrm{instruction}\text{-}\mathrm{following}
-$$
+```
 
 These are preferences over outputs. Post-training shifts the conditional output distribution toward those preferences.
 
@@ -389,11 +389,11 @@ A model can contain knowledge in its parameters but fail to reliably expose it. 
 
 **But extremely difficult pairs can have noisy labels.** If even experts cannot reliably decide, annotations become inconsistent. Thus useful data sits somewhere between: trivial and ambiguous. You want high-information, reasonably labelable comparisons.
 
-**Reward translation invariance.** If $r'(x,y)=r(x,y)+C(x)$, then $r'_w-r'_l = r_w-r_l$. Preference probabilities are unchanged. Therefore reward model has arbitrary additive offset per prompt in theory. Do not interpret raw reward score as universal utility without calibration.
+**Reward translation invariance.** If $r'(x,y)=r(x,y)+C(x)$, then $`r'_w-r'_l = r_w-r_l`$. Preference probabilities are unchanged. Therefore reward model has arbitrary additive offset per prompt in theory. Do not interpret raw reward score as universal utility without calibration.
 
 **Reward scale matters for RL anyway.** Although preference training only cares about differences, PPO-style optimization uses actual reward magnitudes. So scaling: $r\rightarrow\alpha r$ changes policy gradients. In practice rewards may need normalization, whitening, clipping, or careful coefficient tuning. A reward model and RL algorithm are coupled.
 
-**Why PPO enters the picture.** The output is a sequence of discrete tokens. Reward may be available only after entire response. We therefore have $\mathrm{state}_t=(x,y_{<t})$, action: $a_t=y_t$, policy: $\pi_\theta(a_t\mid s_t)$, terminal reward: R(x,y). This is a reinforcement-learning problem.
+**Why PPO enters the picture.** The output is a sequence of discrete tokens. Reward may be available only after entire response. We therefore have $`\mathrm{state}_t=(x,y_{< t})`$, action: $a_t=y_t$, policy: $\pi_\theta(a_t\mid s_t)$, terminal reward: R(x,y). This is a reinforcement-learning problem.
 
 **Rollout cost example.** Suppose 100K prompts per RL iteration. Average output: 1000 tokens. That's: 100M generated tokens. At aggregate generation throughput: 50K tokens/s, rollout alone takes: $2000s \approx33\min$. Training update may be much shorter. This is why inference optimization matters in post-training.
 
@@ -401,13 +401,13 @@ A model can contain knowledge in its parameters but fail to reliably expose it. 
 
 **DPO intuition.** We want winner probability to increase relative to reference more than loser probability does. Define:
 
-$$
+```math
 \Delta_w = \log\pi_\theta(y_w) - \log\pi_{\text{ref}}(y_w)
-$$
+```
 
-$$
+```math
 \Delta_l = \log\pi_\theta(y_l) - \log\pi_{\text{ref}}(y_l)
-$$
+```
 
 DPO encourages: $\Delta_w>\Delta_l$. So the policy shifts toward preferred outputs while remaining anchored to reference.
 
@@ -419,9 +419,9 @@ DPO encourages: $\Delta_w>\Delta_l$. So the policy shifts toward preferred outpu
 
 **Log probability itself has length dependence.** Sequence log probability:
 
-$$
-\log\pi(y\mid x) = \sum_t \log\pi(y_t\mid x,y_{<t})
-$$
+```math
+\log\pi(y\mid x) = \sum_t \log\pi(y_t\mid x,y_{< t})
+```
 
 Long responses accumulate more negative terms. Preference objectives using full sequence log probabilities must be designed with this in mind. Implementations often operate exactly on sequence log-ratio sums because theory derives that way, but data/length effects should still be monitored.
 
@@ -433,9 +433,9 @@ This is a major modern post-training strategy.
 
 **Why verifiable reward is powerful.** A learned reward model can be hacked because it is only a proxy. A test suite or exact answer checker can provide stronger grounding. For example:
 
-$$
+```math
 R(y)= \begin{cases} 1 & \text{all tests pass}\\ 0 & \text{otherwise} \end{cases}
-$$
+```
 
 is sparse but trustworthy. Then RL can search for behaviors that actually solve the task.
 
@@ -504,13 +504,13 @@ This resembles a distributed RL platform rather than a standard training job.
 
 **Fast weight handoff.** If actor and learner layouts differ:
 
-$$
+```math
 \mathrm{TP}/\mathrm{PP}_{\text{learner}} \neq \mathrm{TP}_{\text{actor}}
-$$
+```
 
 Each policy update may require resharding. At 100B scale, this can be expensive. A good architecture either aligns layouts or provides efficient resharding/broadcast. This is a subtle but major RLHF systems concern.
 
-**Actor refresh cadence.** Refresh too often: $\mathrm{communication}~\mathrm{overhead}\uparrow$. Refresh too rarely: $\mathrm{policy}~\mathrm{lag}\uparrow$. Choose cadence based on algorithm tolerance and weight-transfer cost. Monitor divergence between actor policy and learner.
+**Actor refresh cadence.** Refresh too often: $`\mathrm{communication}~\mathrm{overhead}\uparrow`$. Refresh too rarely: $`\mathrm{policy}~\mathrm{lag}\uparrow`$. Choose cadence based on algorithm tolerance and weight-transfer cost. Monitor divergence between actor policy and learner.
 
 **Mixed reward sources.** One trajectory may receive: human preference, RM, unit test, safety classifier. Combine carefully. Do not normalize incompatible rewards blindly. Some should be constraints rather than additive terms. Reward design should correspond to product semantics.
 
@@ -532,15 +532,15 @@ Each policy update may require resharding. At 100B scale, this can be expensive.
 
 **SFT capacity planning.** Suppose post-training dataset: 10B tokens. 70B model. Approximate training FLOPs:
 
-$$
+```math
 6\mathrm{PT} = 6\times70B\times10B = 4.2\times10^{21}
-$$
+```
 
 This is roughly:
 
-$$
+```math
 \frac{4.2\times10^{21}} {1.2\times10^{24}} \approx0.35\text{ percent}
-$$
+```
 
 of our 100B/2T pretraining example's compute. SFT is often vastly cheaper than pretraining. But RL rollouts can shift cost back toward inference.
 
@@ -632,7 +632,7 @@ The central challenge is not merely optimizing a loss. It is maintaining a high-
 
 ### Worked solutions
 
-**Fundamentals.** It is $30/100=30\%$. This metric depends on the checkpoint used to generate each trajectory.
+**Fundamentals.** It is $`30/100=30\%`$. This metric depends on the checkpoint used to generate each trajectory.
 
 **Follow-up.** Record generating checkpoint, trajectory age and current-policy score where available. Compare matched training runs that cap age or use synchronous rollouts while holding reward, data budgets and evaluation fixed. Track reward-model scores alongside independent policy outcomes. Improvement only with fresh rollouts would support staleness as a contributing cause.
 

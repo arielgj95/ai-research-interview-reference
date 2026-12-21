@@ -14,9 +14,9 @@ Characterize the workload before designing. **Request classes** differ: interact
 
 A transformer with $P$ parameters performs about $2P$ floating-point operations per token in the forward pass. **Prefill** processes all prompt tokens together, so its cost is about $2P\thinspace n_{\text{prompt}}$ operations plus attention, and on long enough prompts it is compute-bound: an accelerator sustaining $F$ effective operations per second processes about $F/(2P)$ prompt tokens per second. **Decode** generates one token per sequence per step; each step must read all weights from memory, plus each sequence's KV cache, and performs little arithmetic per byte at small batch sizes. For a batch of $B$ sequences with average context length $\bar\ell$, the step time is approximately
 
-$$
+```math
 t_{\text{step}}(B)\approx\max\negthinspace\left(\frac{W+B\thinspace\bar\ell\thinspace m_{\text{KV}}}{\text{BW}},\ \frac{2P\thinspace B}{F}\right),
-$$
+```
 
 where $W$ is the bytes of weights read per step, $m_{\text{KV}}$ the KV-cache bytes per token (Chapter 69: $2Ln_{kv}d_hb$), and BW the aggregate memory bandwidth of the devices holding the model. At small $B$, the weight term dominates and step time is nearly constant, so throughput $B/t_{\text{step}}$ grows almost linearly with $B$; as $B$ grows, KV reads and eventually compute raise the step time, which is the TPOT, so latency rises. The operating point is the largest batch whose step time meets the TPOT objective and whose KV caches fit in memory. The laboratory computes this curve.
 
@@ -34,9 +34,9 @@ where $W$ is the bytes of weights read per step, $m_{\text{KV}}$ the KV-cache by
 
 **Speculative decoding.** Decode is memory-bound, so verifying several proposed tokens in one forward pass costs little more than generating one. A cheap **draft** (a small model, extra prediction heads as in Medusa, or $n$-gram lookup in the prompt) proposes $k$ tokens; the target model scores them in one pass and accepts the longest prefix consistent with its own distribution, using a rejection-sampling rule that preserves the target's output distribution exactly (Chapter 44). If each draft token is accepted with probability $\alpha$ independently, the expected number of tokens produced per target pass is
 
-$$
+```math
 \frac{1-\alpha^{k+1}}{1-\alpha},
-$$
+```
 
 which for $\alpha=0.8$ and $k=4$ is about 3.4. The speed-up is smaller than this because drafting and verification cost something, and it falls as batch size grows, since large batches are already less memory-bound; speculation helps most for latency-sensitive, small-batch serving.
 
@@ -58,17 +58,17 @@ Disaggregation and prefix caching both move KV state, and three quantities decid
 
 **The transfer bandwidth.** Every prompt token prefilled creates $m_{\text{KV}}$ bytes that must reach a decode instance, so the fleet moves $\Lambda_{\text{in}}m_{\text{KV}}$ bytes per second, and one prefill replica emits KV at
 
-$$
+```math
 r_p\thinspace m_{\text{KV}}=\frac{F\thinspace m_{\text{KV}}}{2P}
-$$
+```
 
 bytes per second (ignoring attention FLOPs, which lower $r_p$ for long prompts). For the worked design this is 3.15 GB/s per prefill replica and 393 GB/s for the fleet at peak: small per link, large for the network as a whole, and bursty, since a 10,000-token prompt emits about 4 GB at once. Transfers are therefore pipelined layer by layer (decode can start as soon as the last layer arrives) and scheduled to avoid congesting the links that tensor-parallel and other traffic use.
 
 **When reading a cached prefix beats recomputing it.** A prefix of $\ell$ tokens held in a slower tier (host memory, local SSD, a distributed KV store, as in Mooncake) can be loaded in $\ell m_{\text{KV}}/B$ seconds at tier bandwidth $B$, or recomputed in $2P\ell/F$ seconds. Loading wins when
 
-$$
+```math
 B>\frac{F\thinspace m_{\text{KV}}}{2P},
-$$
+```
 
 the same quantity as a prefill replica's KV emission rate, and independent of $\ell$: **a tier is worth reading from if it can deliver KV at least as fast as prefill can produce it.** Attention makes prefill cost grow faster than linearly in $\ell$, so the condition is conservative for long prefixes. For the worked design the break-even is 3.15 GB/s per replica. Host memory over PCIe (about 200 GB/s for four links) loads a 10,000-token prefix in 19.7 ms against 1,250 ms to recompute it; four local NVMe drives take 163.8 ms; a remote store behind a 100 Gb/s network interface takes 314.6 ms; behind a 25 Gb/s interface it takes 1,268 ms and is no better than recomputing. The ratio $m_{\text{KV}}/P$ is what architectures change: grouped-query attention, latent attention and KV quantization shrink $m_{\text{KV}}$ by factors of 4 to 60, which is why KV offloading and cross-request caching became practical for those models. A cache hit is only valuable if the hit rate is high enough to pay for the capacity; ML Chapter 44 derives hit rates under LRU and the routing that raises them.
 
@@ -119,13 +119,13 @@ The scheduler decides, at every step, which sequences run, which wait, and which
 
 ## Reserving KV memory: overcommitment, overflow and preemption
 
-The admission rule of the previous section hides a choice that determines both throughput and tail latency: how much memory to set aside for tokens a sequence has not generated yet. Every running sequence grows by one KV entry per decode step until it stops, and its final length is unknown at admission. Three policies are in use. **Reserve the maximum**: admit a request only if its prompt plus the enforced output limit $M$ fits, so memory can never overflow. **Reserve a quantile**: set aside $r<M$ tokens of growth per sequence and accept that a sequence may outgrow its reservation. **Grow on demand**: count only the tokens already resident (the policy of a paged allocator that hands out blocks as they are needed) and resolve overflow by preemption.
+The admission rule of the previous section hides a choice that determines both throughput and tail latency: how much memory to set aside for tokens a sequence has not generated yet. Every running sequence grows by one KV entry per decode step until it stops, and its final length is unknown at admission. Three policies are in use. **Reserve the maximum**: admit a request only if its prompt plus the enforced output limit $M$ fits, so memory can never overflow. **Reserve a quantile**: set aside $r< M$ tokens of growth per sequence and accept that a sequence may outgrow its reservation. **Grow on demand**: count only the tokens already resident (the policy of a paged allocator that hands out blocks as they are needed) and resolve overflow by preemption.
 
 **Why reserving the maximum wastes memory.** Let the output lengths of $B$ concurrently admitted sequences be independent with mean $\mu$ and standard deviation $\sigma$, capped at $M$. Reserving the maximum sets aside $BM$ tokens of growth. What is actually needed, with probability $1-\varepsilon$, is the $(1-\varepsilon)$ quantile of the sum, which by the central limit theorem is approximately
 
-$$
+```math
 B\mu+z_{1-\varepsilon}\sqrt B\thinspace\sigma .
-$$
+```
 
 The ratio of the two, $(\mu+z\sigma/\sqrt B)/M$, falls toward $\mu/M$ as $B$ grows: the pooled requirement grows linearly in $B$ with slope $\mu$, the worst case with slope $M$, and the safety term only as $\sqrt B$. This is **statistical multiplexing**, the same argument that lets a network link carry many bursty flows. With lognormal output lengths of median 400 tokens and log-standard deviation 1 capped at 2,048 (mean about 600), the laboratory finds that 60 sequences need 49,076 tokens of growth at the 0.999 quantile against 122,880 for the worst case; for 200 sequences the figures are 142,273 against 409,600. The normal approximation (48,269 and 141,555) is close because the cap bounds the tail; for uncapped heavy-tailed lengths the sum is dominated by its largest term and the approximation fails, which is one reason an enforced maximum output length is part of the admission contract.
 
@@ -133,9 +133,9 @@ The ratio of the two, $(\mu+z\sigma/\sqrt B)/M$, falls toward $\mu/M$ as $B$ gro
 
 **Swap or recompute.** A preempted sequence with $\ell$ cached tokens can be resumed by copying its KV blocks to host memory and back, costing $2\ell m_{\text{KV}}/B_{\text{host}}$ seconds of transfer, or by discarding them and re-running prefill on the prompt plus the tokens generated so far, costing about $2P\ell/F$ seconds of compute (more for long contexts, where attention adds to the prefill cost). Swapping is cheaper in time when
 
-$$
-\frac{2\ell m_{\text{KV}}}{B_{\text{host}}}<\frac{2P\ell}{F}\iff B_{\text{host}}>\frac{F\thinspace m_{\text{KV}}}{P},
-$$
+```math
+\frac{2\ell m_{\text{KV}}}{B_{\text{host}}}< \frac{2P\ell}{F}\iff B_{\text{host}}>\frac{F\thinspace m_{\text{KV}}}{P},
+```
 
 a condition on the hardware and the model, not on the length. For the 100-billion-parameter replica of the worked design ($F=1.6\times10^{15}$ FLOP/s, $m_{\text{KV}}=393$ KB, four PCIe 5 links of about 50 GB/s) the threshold is about 6.3 GB/s, far below the 200 GB/s of the links, and the round trip of a swap is about thirty times faster per token than recomputing (3.9 μs against 125 μs). Recompute is nevertheless the default in several engines, because swapping consumes host memory and PCIe bandwidth that other transfers need, complicates block accounting, and is unnecessary if preemption is rare; the expensive case is the one the watermark exists to prevent. Models with compressed KV (multi-head latent attention, KV quantization) lower $m_{\text{KV}}$ and make swapping and offloading cheaper still.
 
@@ -222,7 +222,7 @@ At 10 requests per second the replica is saturated under every policy, so the co
 
 Weighted fair queueing is the right idea for a shared inference fleet, but its classical form shares a link's bytes among flows whose packets have known sizes. A language-model request's cost is not known at admission (its output length is not), and its unit of work is a token that occupies a batch slot for one step. Two naive policies fail in opposite ways. **First come, first served** lets a tenant that floods the queue push every other tenant's requests behind its own backlog. **Round robin by request** gives each tenant the same number of admissions, so a tenant whose requests are long receives most of the tokens.
 
-The **virtual token counter** (Sheng et al., 2024) applies fair queueing to tokens. Each tenant $u$ has a counter $c_u$ that is charged $w_{\text{in}}$ per prompt token at admission and $w_{\text{out}}$ per output token as it is generated, so charges are made for work actually done rather than predicted. When a batch slot frees, the scheduler admits the queued request of the backlogged tenant with the smallest counter. A tenant that was idle and becomes active has its counter **lifted** to the smallest counter among active tenants, $c_u\leftarrow\max(c_u,\min_{v\text{ active}}c_v)$, so idleness does not bank credit that could later be spent starving others. The resulting guarantee has the form of fair queueing's: over any interval in which two tenants are continuously backlogged, the difference between the service they receive is bounded by a constant that depends on the largest charge one request can accumulate and on the batch capacity, not on the length of the interval; a tenant that asks for less than its share is served at its demand. Weights $w_{\text{in}}<w_{\text{out}}$ express that a prompt token is cheaper than a generated one in batched decode, and per-tenant weights express contracted shares.
+The **virtual token counter** (Sheng et al., 2024) applies fair queueing to tokens. Each tenant $u$ has a counter $c_u$ that is charged $w_{\text{in}}$ per prompt token at admission and $w_{\text{out}}$ per output token as it is generated, so charges are made for work actually done rather than predicted. When a batch slot frees, the scheduler admits the queued request of the backlogged tenant with the smallest counter. A tenant that was idle and becomes active has its counter **lifted** to the smallest counter among active tenants, $c_u\leftarrow\max(c_u,\min_{v\text{ active}}c_v)$, so idleness does not bank credit that could later be spent starving others. The resulting guarantee has the form of fair queueing's: over any interval in which two tenants are continuously backlogged, the difference between the service they receive is bounded by a constant that depends on the largest charge one request can accumulate and on the batch capacity, not on the length of the interval; a tenant that asks for less than its share is served at its demand. Weights $w_{\text{in}}< w_{\text{out}}$ express that a prompt token is cheaper than a generated one in batched decode, and per-tenant weights express contracted shares.
 
 Counters measure service, not latency. A tenant within its share can still wait behind a full batch of long requests from others, so fair admission is combined with the per-class latency objectives and with preemption of batch-class work. Counters can also be gamed by a tenant that splits a long request into short ones only if charges depend on request count; charging tokens closes that gap.
 
@@ -295,7 +295,7 @@ Routing operates at several levels. A **global** layer directs requests to a reg
 
 ## Serving many models and adapters on one fleet
 
-A platform rarely serves one model. Customers fine-tune adapters, product teams use several sizes, and long-tail models receive little traffic. Dedicating replicas to each wastes accelerators on idle models; the alternatives trade isolation and latency for utilization. **Batched adapter serving** (S-LoRA, Punica) keeps one copy of the base weights and many low-rank adapters, stores adapters in a paged pool in accelerator and host memory alongside the KV cache, and computes a batch whose sequences use different adapters with a gathered matrix multiplication: the base model's $xW$ is shared, and each row adds its own $xA_iB_i$. Since a rank-$r$ adapter on a $d\times d$ matrix costs $2r/d$ of the base computation, hundreds of adapters can share a batch at a few percent overhead, and the adapter becomes part of the cache key (a KV entry computed under one adapter is invalid under another). **Model multiplexing** loads and unloads whole models on demand, which is only attractive when loading is fast (host-memory caches of weights, fast checkpoints) and requests can wait for it; the scheduler then trades swap time against idle reservation, a caching problem with very large objects. Low-traffic models are commonly served from a shared pool with a latency objective looser than the main models', and the routing layer (Chapter 88) states which models share a failure domain.
+A platform rarely serves one model. Customers fine-tune adapters, product teams use several sizes, and long-tail models receive little traffic. Dedicating replicas to each wastes accelerators on idle models; the alternatives trade isolation and latency for utilization. **Batched adapter serving** (S-LoRA, Punica) keeps one copy of the base weights and many low-rank adapters, stores adapters in a paged pool in accelerator and host memory alongside the KV cache, and computes a batch whose sequences use different adapters with a gathered matrix multiplication: the base model's $xW$ is shared, and each row adds its own $xA_iB_i$. Since a rank-$`r`$ adapter on a $d\times d$ matrix costs $2r/d$ of the base computation, hundreds of adapters can share a batch at a few percent overhead, and the adapter becomes part of the cache key (a KV entry computed under one adapter is invalid under another). **Model multiplexing** loads and unloads whole models on demand, which is only attractive when loading is fast (host-memory caches of weights, fast checkpoints) and requests can wait for it; the scheduler then trades swap time against idle reservation, a caching problem with very large objects. Low-traffic models are commonly served from a shared pool with a latency objective looser than the main models', and the routing layer (Chapter 88) states which models share a failure domain.
 
 ## Capacity planning and autoscaling
 
@@ -315,9 +315,9 @@ A replica of a large model takes minutes to become ready: allocating accelerator
 
 **Losing a region.** With $R$ regions sharing a peak load $\Lambda$, a region normally carries $\Lambda/R$. To survive the loss of one region while shedding a fraction $d$ of the load (batch, free tier, capped outputs), each survivor must carry $\Lambda(1-d)/(R-1)$, so the fleet must be
 
-$$
+```math
 R\max\Big(\frac{\Lambda}{R},\ \frac{\Lambda(1-d)}{R-1}\Big)=\Lambda\max\Big(1,\ \frac{R(1-d)}{R-1}\Big).
-$$
+```
 
 With three regions and no shedding the fleet is 1.5 times the peak load; shedding a quarter of the load lowers it to 1.125 times; shedding a third makes the failure reserve unnecessary. This is the arithmetic behind "failover relies partly on degradation" in the worked design: the degradation fraction is a design parameter as much as the reserve.
 
@@ -424,9 +424,9 @@ Use a hypothetical 10-billion-parameter model with two-byte weights, about 20 bi
 
 With 32 layers, eight KV heads, head dimension 128 and two-byte cache values, each cached token requires
 
-$$
+```math
 2\cdot32\cdot8\cdot128\cdot2=131{,}072\ \text{bytes}=128\ \text{KiB}.
-$$
+```
 
 The pool fits 393,216 unique token slots before block metadata and other excluded overhead. If each admitted request reserves 4,096 prompt tokens plus 512 output tokens, that is 4,608 slots, allowing at most 85 such reservations in this simplified memory model. Actual resident tokens can be lower than reserved tokens, but counting only current residence overcommits future growth unless the scheduler has a valid reclamation or preemption plan.
 
@@ -750,10 +750,12 @@ Capacity also needs a time budget. A replica may admit a request into free memor
 
 ### Practice calculating capacity without mixing GB and GiB
 
-A fleet replica has eight devices, each with a decimal 80 GB of memory. Suppose its weights consume 200 GB and other fixed usage is 40 GB across the replica, leaving $8\cdot80-200-40=400$ decimal GB. A sequence takes 12 GiB of cache. Since $1~\mathrm{GiB}=2^{30}$ bytes, the largest integer count that fits in the aggregate is
-$$
+A fleet replica has eight devices, each with a decimal 80 GB of memory. Suppose its weights consume 200 GB and other fixed usage is 40 GB across the replica, leaving $8\cdot80-200-40=400$ decimal GB. A sequence takes 12 GiB of cache. Since $`1~\mathrm{GiB}=2^{30}`$ bytes, the largest integer count that fits in the aggregate is
+
+```math
 \left\lfloor \frac{400\cdot10^9}{12\cdot2^{30}}\right\rfloor=31.
-$$
+```
+
 Dividing 400 by 12 without converting gives 33, which would be correct if the cache quantity were 12 decimal GB. The aggregate count is still an upper bound. A hot shard, blocked allocator pages or additional workspace can make per-device memory tighter than the total suggests. Repeat the check with the actual layout and reserve.
 
 ## Worked incident: twice as many replicas, almost no throughput gain
@@ -794,11 +796,11 @@ The first-edition handbook's chapter "Large-Model Inference" contained 54 furthe
 
 **Why Batching Helps Decode So Much.** Suppose batch size: $B=1$. Read model weights once to generate one token. Now suppose $B=32$. The same weight matrix can be used for 32 tokens from 32 sequences. The weight-read cost is amortized across 32 tokens. Arithmetic performed per byte of weight increases. This raises arithmetic intensity: $\mathrm{AI} \uparrow$ and improves accelerator utilization. Therefore continuous batching is particularly valuable for autoregressive decode.
 
-**Deriving Attention FLOPs.** For one layer with hidden dimension H, sequence length S: Queries: $Q=\mathrm{XW}_Q$. Keys: $K=\mathrm{XW}_K$. Values: $V=\mathrm{XW}_V$. Projection cost is largely included in parameter FLOPs. Attention score: $\mathrm{QK}^\top$. Each head approximately costs: $2S^2d_h$. Across: $N_q$ query heads: $2S^2N_qd_h = 2S^2H$. Then multiplying attention probabilities by V: $2S^2H$. So attention interaction math is approximately $4S^2H$ FLOPs per layer. Across L layers:
+**Deriving Attention FLOPs.** For one layer with hidden dimension H, sequence length S: Queries: $`Q=\mathrm{XW}_Q`$. Keys: $`K=\mathrm{XW}_K`$. Values: $`V=\mathrm{XW}_V`$. Projection cost is largely included in parameter FLOPs. Attention score: $\mathrm{QK}^\top$. Each head approximately costs: $2S^2d_h$. Across: $N_q$ query heads: $2S^2N_qd_h = 2S^2H$. Then multiplying attention probabilities by V: $2S^2H$. So attention interaction math is approximately $4S^2H$ FLOPs per layer. Across L layers:
 
-$$
+```math
 F_{\text{attention interaction}} \approx 4\mathrm{LS}^2H.
-$$
+```
 
 This is a useful estimate.
 
@@ -806,9 +808,9 @@ This is a useful estimate.
 
 **KV Cache Across Tensor Parallel GPUs.** If attention heads are tensor-parallel sharded, KV cache can also be distributed. Suppose $\mathrm{TP}=8$ and KV heads distribute evenly. Per-GPU KV memory:
 
-$$
+```math
 M_{\mathrm{KV},\mathrm{GPU}} \approx \frac{M_{\mathrm{KV}}}{\mathrm{TP}}
-$$
+```
 
 for that partitioning. But the model replica as a whole still consumes the full aggregate KV memory. Increasing TP can therefore increase per-replica KV capacity by adding aggregate HBM. This can be one reason higher TP is useful even when weights technically fit at lower TP.
 
@@ -836,7 +838,7 @@ for that partitioning. But the model replica as a whole still consumes the full 
 
 **Medusa/Multiple Prediction Heads Principle.** Another idea predicts multiple future tokens from one hidden representation using additional heads. Then verify/use them. This resembles multi-token prediction at inference. The common theme is breaking strict one-target-forward-per-token sequentiality.
 
-**Why Autoregression Is the Fundamental Bottleneck.** Generation factorization: $P(y) = \prod_tP(y_t\mid y_{<t})$ creates dependency: $y_t \rightarrow y_{t+1}$. You cannot compute exact next-token sequence completely in parallel. Most decoding optimizations seek to predict or verify multiple future positions despite this dependency. This is why output generation is fundamentally harder to parallelize than prefill.
+**Why Autoregression Is the Fundamental Bottleneck.** Generation factorization: $P(y) = \prod_tP(y_t\mid y_{< t})$ creates dependency: $y_t \rightarrow y_{t+1}$. You cannot compute exact next-token sequence completely in parallel. Most decoding optimizations seek to predict or verify multiple future positions despite this dependency. This is why output generation is fundamentally harder to parallelize than prefill.
 
 **Beam Search Costs.** Beam width: B. Maintain B hypotheses. This increases KV state and compute roughly with beam count, though prefix sharing helps. For open-ended chat, beam search often provides poor cost-quality trade-off. For translation or structured sequence generation, it may still be useful. Serving architecture should reflect decoding algorithm.
 
@@ -846,13 +848,13 @@ for that partitioning. But the model replica as a whole still consumes the full 
 
 **But Compute May Limit Earlier.** Suppose TP=4 replica supports only 32 active sequences before: TPOT>50ms. Then effective concurrency is $\min(64,32)=32$. Memory capacity is not necessarily serving capacity. Use:
 
-$$
+```math
 C= \min( C_{\mathrm{memory}}, C_{\mathrm{compute}}, C_{\mathrm{latency}}, C_{\mathrm{network}} )
-$$
+```
 
 **Long Prompts Can Flip Bottleneck.** Suppose average prompt becomes 20K instead of 4K. Input rate becomes 300K/s. Now prefill requires 15 replicas at same benchmark. The dominant capacity axis changes entirely. This is why model fleet planning requires real request-length distributions.
 
-**Service-Level Throughput Curve.** Benchmark: $\mathrm{batch} \rightarrow (\mathrm{tokens}/s,\mathrm{TPOT})$. Example $B=8: 400~\mathrm{tokens}/s,~20\mathrm{ms}$ $B=32: 1200,~27\mathrm{ms}$ $B=64: 1800,~36\mathrm{ms}$ $B=128: 2200,~58\mathrm{ms}$.
+**Service-Level Throughput Curve.** Benchmark: $\mathrm{batch} \rightarrow (\mathrm{tokens}/s,\mathrm{TPOT})$. Example $`B=8: 400~\mathrm{tokens}/s,~20\mathrm{ms}`$ $`B=32: 1200,~27\mathrm{ms}`$ $`B=64: 1800,~36\mathrm{ms}`$ $`B=128: 2200,~58\mathrm{ms}`$.
 If SLO: TPOT<50ms, batch 64 may be optimum. Batch 128 has higher throughput but violates SLO. This is exactly how configuration should be selected.
 
 **Scheduler Should Operate Against SLO.** Do not maximize: GPU utilization. Maximize useful throughput subject to TTFT, TPOT, memory, fairness. A GPU at 100% utilization while users wait 20 seconds is not a successful system. Hardware utilization is a means, not objective.
@@ -886,17 +888,17 @@ and multiple concurrency levels. Collect: TTFT, TPOT, throughput, HBM, OOM, queu
 
 **Failure: TTFT Good, TPOT Bad.** Prefill capacity is healthy. Decode is bottleneck. Possible fixes:
 
-$$
+```math
 \mathrm{larger}/\mathrm{continuous} \mathrm{batch}, \mathrm{weight} \mathrm{quantization}, \mathrm{lower} \mathrm{TP} \mathrm{communication}, \mathrm{more} \mathrm{decode} \mathrm{replicas}, \mathrm{speculative} \mathrm{decoding}
-$$
+```
 
 If disaggregated, scale decode pool. This diagnosis should be immediate.
 
 **Failure: TTFT Bad, TPOT Good.** Decode is healthy. Prefill/queueing is bottleneck. Possible fixes:
 
-$$
+```math
 \mathrm{more} \mathrm{prefill} \mathrm{capacity}, \mathrm{prefix} \mathrm{cache}, \mathrm{shorter} \mathrm{context}, \mathrm{query}/\mathrm{context} \mathrm{compression}, \mathrm{chunked} \mathrm{prefill}, \mathrm{separate} \mathrm{prefill} \mathrm{pool}
-$$
+```
 
 Do not optimize decode.
 
@@ -904,9 +906,9 @@ Do not optimize decode.
 
 **Failure: Increasing Batch Does Not Improve Throughput.** Possible causes:
 
-$$
+```math
 \mathrm{already}~\mathrm{compute}\text{-}\mathrm{bound}, \mathrm{KV}~\mathrm{bandwidth}~\mathrm{bottleneck}, \mathrm{communication}, \mathrm{scheduler}, \mathrm{memory}~\mathrm{pressure}
-$$
+```
 
 Maybe batch size crossed regime where per-step cost grows proportionally. Use roofline and kernel profile. Do not assume batching always helps indefinitely.
 
@@ -918,17 +920,17 @@ Maybe batch size crossed regime where per-step cost grows proportionally. Use ro
 
 **DeepMind-Style Prompt: “Serve a 100B Model at 50 Tokens/s”.** You should immediately convert: 50tokens/s to $\mathrm{TPOT}=20\mathrm{ms}$. Then estimate weights. BF16: 200GB. So likely multi-GPU. Suppose TP=4. Ask whether 20 ms/token is realistic given aggregate memory bandwidth and communication. Use bandwidth lower bound:
 
-$$
+```math
 T_{\text{weights}} \gtrsim \frac{200\mathrm{GB}} {B_{\text{aggregate}}}
-$$
+```
 
 If aggregate effective HBM bandwidth: 12TB/s, ideal weight read: 16.7ms. There is almost no room for KV reads, attention, collectives, or inefficiency. So 50 tokens/s batch-1 may be extremely challenging in BF16. Quantization or speculative decoding likely required. That is a strong first-principles answer.
 
 **DeepMind-Style Prompt: “Support 128K Context”.** Do not only say: “Use RoPE scaling.” System answer should include:
 
-$$
+```math
 \mathrm{KV}~\mathrm{memory}, \mathrm{prefill}~\mathrm{FLOPs}, \mathrm{attention}~\mathrm{complexity}, \mathrm{TTFT}, \mathrm{scheduler}, \mathrm{admission}~\mathrm{control}
-$$
+```
 
 Calculate KV. Ask whether architecture uses GQA. Consider FlashAttention/context parallelism. Potentially KV quantization. Separate long-context traffic pool. Context-window support is both a modeling and serving problem.
 
@@ -956,51 +958,51 @@ Most advanced performance questions reduce to identifying which one is dominant.
 
 **The Five Most Important Equations.** Model weight memory:
 
-$$
+```math
 M_W=P\thinspace b_w
-$$
+```
 
 Approximate dense forward compute:
 
-$$
+```math
 F\approx2P\times \mathrm{tokens}
-$$
+```
 
 KV cache:
 
-$$
+```math
 M_{\mathrm{KV}} = 2\mathrm{LSN}_{\mathrm{kv}}d_hb
-$$
+```
 
 Queue/concurrency:
 
-$$
+```math
 N_{\text{in flight}}\approx\lambda W
-$$
+```
 
 Roofline:
 
-$$
+```math
 \mathrm{Perf} \leq \min(F_{\mathrm{peak}},\mathrm{AI}\thinspace B_{\mathrm{mem}})
-$$
+```
 
 If these are automatic for you, you can reason through a large fraction of inference-system questions from first principles.
 
 **The Most Important Architectural Distinctions.** You should now be able to distinguish: prefill ≠ decode. weight memory ≠ KV memory. memory capacity ≠ memory bandwidth.
 
-$$
+```math
 \text{per-user token speed} \neq \text{aggregate token throughput}
-$$
+```
 
 model fits ≠ model serves well. more tensor parallelism ≠ more throughput.
 
-$$
+```math
 \text{quantization reduces memory} \neq \text{quantization always reduces latency}
-$$
+```
 
-$$
+```math
 \text{long context support} \neq \text{long context is economically practical}
-$$
+```
 
 Those distinctions are more important than memorizing any serving framework.
 

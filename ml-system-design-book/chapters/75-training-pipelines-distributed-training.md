@@ -16,9 +16,9 @@ A production model is not trained once. It is retrained as data accumulates and 
 
 The cadence trade-off has the same structure as the checkpoint interval derived later in this chapter, and the same square-root answer. Suppose a frozen model's excess loss grows linearly with its age at rate $g$ per day (measured from the decay curve), labels mature $D$ days after the events they describe, and each retraining costs $C$, expressed in the same units as excess loss summed over a day (compute, review time and release risk converted to loss-equivalents). A model retrained every $T$ days is deployed already $D$ days behind its data and then ages uniformly over $[0,T)$, so its average excess loss is $g\thinspace(D+T/2)$ plus a constant for the error it has even when fresh. The cost per day is
 
-$$
+```math
 \frac CT+g\Big(D+\frac T2\Big),\qquad T^\star=\sqrt{\frac{2C}{g}} ,
-$$
+```
 
 at which the two variable terms are equal. The label delay $D$ adds a cost that no cadence removes, which is why fast adaptation must come from features and state (Chapter 68). The formula also says how the cadence should change: four times faster drift halves the optimal interval; a retraining that becomes four times cheaper (through warm starts or smaller incremental updates) also halves it. Linear decay is the first-order model; when the decay curve bends (fast initial decay from seasonality, slow drift afterwards) the same marginal argument applies to the measured curve: retrain when the loss accumulated since the last retraining exceeds the cost of retraining.
 
@@ -82,9 +82,9 @@ The decision follows a sequence of questions, each answered by memory and commun
 
 The all-reduce is implemented as a **ring** (or tree) so that no worker is a bottleneck. In a ring all-reduce of $S$ bytes over $N$ workers, implemented as a reduce-scatter followed by an all-gather, each worker sends and receives $2\frac{N-1}{N}S$ bytes, so the time is approximately
 
-$$
+```math
 T_{\text{all-reduce}}\approx 2\thinspace\frac{N-1}{N}\thinspace\frac{S}{B}+2(N-1)\thinspace\alpha,
-$$
+```
 
 with per-worker bandwidth $B$ and per-step latency $\alpha$. The bandwidth term is nearly independent of $N$, which is why data parallelism scales; the latency term grows with $N$, which is why small messages are bucketed into large ones and why tree or hierarchical algorithms are used at large scale. Gradients are grouped into **buckets** and each bucket's all-reduce starts as soon as its gradients are ready during the backward pass, so communication overlaps with the remaining computation; if the backward pass takes longer than the communication, the communication is hidden.
 
@@ -94,11 +94,11 @@ with per-worker bandwidth $B$ and per-step latency $\alpha$. The bandwidth term 
 
 **Is the model too deep to fit even with tensor parallelism within a server?** Use **pipeline parallelism**, which assigns consecutive groups of layers to different devices and passes activations between them. A naive pipeline leaves most devices idle; splitting the batch into $m$ micro-batches and scheduling them (GPipe, 1F1B, interleaved schedules) fills the pipeline except for a **bubble**, whose fraction for $p$ stages is
 
-$$
+```math
 \frac{p-1}{m+p-1}.
-$$
+```
 
-With $p=8$ stages and $m=32$ micro-batches, the bubble is $7/39\approx18\%$; interleaving virtual stages reduces it further. Pipeline communication is point-to-point and small (one activation tensor per micro-batch per stage boundary), so pipeline stages can span servers over slower networks. Stages must be balanced, since the slowest stage sets the pace.
+With $p=8$ stages and $m=32$ micro-batches, the bubble is $`7/39\approx18\%`$; interleaving virtual stages reduces it further. Pipeline communication is point-to-point and small (one activation tensor per micro-batch per stage boundary), so pipeline stages can span servers over slower networks. Stages must be balanced, since the slowest stage sets the pace.
 
 **Are sequences so long that activations for one sequence do not fit?** Use **context (sequence) parallelism**, which splits the sequence dimension across devices and exchanges keys and values (ring attention) or redistributes heads (all-to-all, as in Ulysses). **Is the model a mixture of experts?** Use **expert parallelism**, placing different experts on different devices and routing tokens with all-to-all exchanges (Chapter 20).
 
@@ -139,9 +139,9 @@ Historically, such models were trained with **parameter servers**: workers pull 
 
 **How much staleness a learning rate tolerates.** The cost of stale gradients can be derived on the simplest possible model. On a quadratic with curvature $h$, synchronous gradient descent $x_{t+1}=x_t-\eta hx_t$ converges if and only if $\eta h<2$. If each update uses a gradient computed $\tau$ steps earlier, $x_{t+1}=x_t-\eta h\thinspace x_{t-\tau}$, a linear recurrence with characteristic polynomial $z^{\tau+1}-z^\tau+\eta h$. It is stable while all roots lie inside the unit circle, and the boundary is reached when a root $z=e^{i\omega}$ satisfies $\eta h=z^\tau(1-z)$. Taking the modulus gives $\eta h=\lvert1-e^{i\omega}\rvert=2\sin(\omega/2)$; requiring the right side to be real and positive gives $\tau\omega+(\omega-\pi)/2=0$, so $\omega=\pi/(2\tau+1)$ and
 
-$$
+```math
 \eta h<2\sin\frac{\pi}{2(2\tau+1)}\approx\frac{\pi}{2\tau+1}\quad\text{for large }\tau .
-$$
+```
 
 A staleness of one step halves the largest stable step size (from 2 to 1), and in general the stable step size falls like $1/\tau$. With $N$ asynchronous workers the typical staleness is about $N-1$ updates, so the learning rate must shrink roughly in proportion to the number of workers, which cancels much of the parallel speed-up for the dense parameters; this is the mechanism behind the convergence results that degrade with the delay (for example, Agarwal and Duchi, 2011) and behind the practice of keeping dense layers synchronous. Sparse embedding rows are touched rarely by any one worker, so their effective staleness per row is small, which is why asynchronous updates survive for embeddings. The laboratory finds the largest stable $\eta h$ by bisection on the roots of the characteristic polynomial: 2.0000, 1.0000, 0.6180, 0.3473, 0.1845 and 0.0952 for staleness 0, 1, 2, 4, 8 and 16, equal to the formula in every case.
 
@@ -201,15 +201,15 @@ Large jobs fail frequently because a synchronous job fails when any of its compo
 
 The trade-off between checkpointing too often (time spent writing) and too rarely (work lost at each failure) has a classic answer. If writing a checkpoint takes $\delta$ seconds and failures arrive at rate $1/M$, checkpointing every $\tau$ seconds wastes a fraction of time of approximately
 
-$$
+```math
 \frac{\delta}{\tau}+\frac{\tau}{2M}
-$$
+```
 
 (the checkpoint overhead plus, on average, half an interval of lost work per failure, ignoring restart time). Minimizing over $\tau$ gives the **Young–Daly** interval
 
-$$
+```math
 \tau^\star\approx\sqrt{2\thinspace\delta\thinspace M},
-$$
+```
 
 with total waste about $\sqrt{2\delta/M}$. With $\delta=60$ s and $M=3$ hours, $\tau^\star\approx\sqrt{2\times60\times10{,}800}\approx1{,}140$ s, about 19 minutes, and the waste is about 10%; restart time adds to it. Reducing $\delta$ is therefore valuable: **asynchronous checkpointing** copies state to host memory quickly and writes it to storage in the background, so the training-visible cost is the copy, not the write. **Sharded checkpoints** have each worker write its own shard in parallel, which uses the aggregate bandwidth of the storage system. Checkpoints must include optimizer state (Adam's moments), learning-rate scheduler and data-loader state, and random-number-generator states, or the resumed run will not continue the original trajectory. **Resharding** converts a checkpoint saved with one parallel layout to another, which is needed when a job restarts with a different number of devices. **Training and inference checkpoints** differ: inference needs only the weights, possibly converted to another precision and layout.
 
@@ -368,7 +368,7 @@ The memory block confirms the worked design: about 6.3 GB of weights and gradien
 
 **Q1 (scaling). "A 200B model trains correctly on 64 GPUs but 1,024 GPUs give only 2.5 times the throughput. Diagnose and redesign."** At 16 times the GPUs with a fixed global batch, each data-parallel replica processes a sixteenth of the work, so computation per step shrinks while the gradient all-reduce does not, and it is no longer hidden. If FSDP shards over all 1,024 GPUs, every layer's all-gather spans racks over the slower network. Stragglers matter more with more ranks. Measure per-rank compute, exposed communication, and wait time. Redesign: tensor parallelism within servers and pipeline parallelism across a few servers to cut per-GPU model state and data-parallel communication, hybrid sharding within groups, topology-aware placement so each parallel group sits under one switch, larger global batch only if below the critical batch size, and replacement of slow nodes found by per-rank timing.
 
-**Q2 (checkpointing). "A 4,000-GPU job has a measured mean time between interruptions of 2 hours; a synchronous checkpoint takes 8 minutes; restart takes 15 minutes. What fraction of time is wasted, and what would you change first?"** With $\delta=480$ s and $M=7{,}200$ s, $\tau^\star=\sqrt{2\times480\times7{,}200}\approx2{,}630$ s, about 44 minutes. Waste from checkpointing and lost work is about $\sqrt{2\delta/M}\approx37\%$, and restarts add $900/7{,}200\approx12.5\%$, so roughly half of the time is wasted. The first change is to reduce $\delta$ with asynchronous checkpointing to host memory (seconds of training-visible cost), which lowers the first term to a few percent; the second is to reduce restart time with hot spares and pre-staged images; the third is to reduce the interruption rate by screening hardware and detecting failing components early.
+**Q2 (checkpointing). "A 4,000-GPU job has a measured mean time between interruptions of 2 hours; a synchronous checkpoint takes 8 minutes; restart takes 15 minutes. What fraction of time is wasted, and what would you change first?"** With $\delta=480$ s and $M=7{,}200$ s, $\tau^\star=\sqrt{2\times480\times7{,}200}\approx2{,}630$ s, about 44 minutes. Waste from checkpointing and lost work is about $`\sqrt{2\delta/M}\approx37\%`$, and restarts add $`900/7{,}200\approx12.5\%`$, so roughly half of the time is wasted. The first change is to reduce $\delta$ with asynchronous checkpointing to host memory (seconds of training-visible cost), which lowers the first term to a few percent; the second is to reduce restart time with hot spares and pre-staged images; the third is to reduce the interruption rate by screening hardware and detecting failing components early.
 
 **Q3 (numerics). "Loss spikes every few thousand steps in a large run, then recovers. What do you investigate?"** Correlate spikes with data (specific shards or documents, long sequences, repeated or corrupted text), with gradient norms per layer (often attention or output layers first), with attention-logit magnitudes, and with learning rate. Remedies include data filtering, gradient clipping, QK-normalization or logit soft-capping, lower learning rate or longer warmup, and rewinding with the offending batches skipped. Confirm that loss normalization across variable-length micro-batches is correct and that loss scaling is not overflowing in FP16.
 
@@ -390,11 +390,11 @@ The memory block confirms the worked design: about 6.3 GB of weights and gradien
 
 **Exercise 75.3.** A job has a mean time between failures of 6 hours and a checkpoint cost of 30 seconds. What is the Young–Daly interval and the approximate waste?
 
-*Solution.* $\sqrt{2\times30\times21{,}600}\approx1{,}138$ s, about 19 minutes; waste $\sqrt{60/21{,}600}\approx5.3\%$ plus restarts.
+*Solution.* $\sqrt{2\times30\times21{,}600}\approx1{,}138$ s, about 19 minutes; waste $`\sqrt{60/21{,}600}\approx5.3\%`$ plus restarts.
 
 **Exercise 75.4.** A frozen model loses 0.5% of relative quality per day. Retraining costs the equivalent of 0.2% of a day's value. How often should it be retrained, approximately?
 
-*Solution.* Retraining every $T$ days loses on average $0.5\%\times T/2$ per day and costs $0.2\%/T$ per day. Minimizing $0.25T+0.2/T$ gives $T=\sqrt{0.8}\approx0.9$ days: daily retraining.
+*Solution.* Retraining every $T$ days loses on average $`0.5\%\times T/2`$ per day and costs $`0.2\%/T`$ per day. Minimizing $0.25T+0.2/T$ gives $T=\sqrt{0.8}\approx0.9$ days: daily retraining.
 
 **Exercise 75.5.** Why does a model that trains correctly with DDP produce different results with FSDP in bitwise terms, and is that a bug?
 
@@ -414,15 +414,15 @@ The first-edition handbook's chapter "Training Architecture and Distributed ML S
 
 **What Actually Exists in Memory During Training?** Suppose a model contains: P parameters. A common beginner calculation is:
 
-$$
+```math
 \text{memory}=P\times\text{bytes per parameter}
-$$
+```
 
 That is only the model-weight memory. During training, we usually need substantially more. At various points we may hold model parameters, gradients, optimizer states, activations saved for backward, temporary tensors created by kernels, communication buffers, framework/runtime allocations, and sometimes multiple numerical representations of the parameters. Conceptually:
 
-$$
+```math
 M_{\text{GPU}} = M_{\text{params}} + M_{\text{grads}} + M_{\text{optimizer}} + M_{\text{activations}} + M_{\text{temporary}} + M_{\text{communication}} + M_{\text{runtime}}
-$$
+```
 
 This equation should become automatic in your head. When an interviewer asks: “Will this model fit?” you should not look only at parameter memory.
 
@@ -448,9 +448,9 @@ This reduces activation-memory requirements relative to increasing physical micr
 
 **When DDP Stops Being Enough.** DDP requires every GPU to hold:
 
-$$
+```math
 \text{full parameters} + \text{full gradients} + \text{full optimizer state}
-$$
+```
 
 Suppose this exceeds GPU memory. We now need to shard some of these states. This leads to ZeRO and FSDP.
 
@@ -466,9 +466,9 @@ Suppose this exceeds GPU memory. We now need to shard some of these states. This
 
 **NaN Debugging Strategy.** First determine the earliest tensor that becomes non-finite. Check: inputs then forward activations then loss then gradients then optimizer state. Track:
 
-$$
+```math
 \min, \max, \mathrm{mean}, \mathrm{std}, \|\cdot\|, \text{fraction finite}
-$$
+```
 
 If the loss is finite but gradients become NaN, problem occurs in backward. If activations become Inf before loss, problem is forward. Binary-search layers or steps where necessary.
 
@@ -480,15 +480,15 @@ If the loss is finite but gradients become NaN, problem occurs in backward. If a
 
 **Prefetch Distance.** Suppose current layer is $L_k$. You might prefetch: $L_{k+1}$ parameters. That reduces wait time. But if you prefetch: $L_{k+1},L_{k+2},L_{k+3}$ you may consume too much memory. Distributed runtime scheduling must balance memory headroom and communication hiding.
 
-**Diagnosing “Scales Poorly After 64 GPUs”.** This is a classic interview problem. You should decompose it systematically. First measure: $E_N = \frac{T_N}{\mathrm{NT}_1}$. Determine where efficiency begins to collapse. Then profile step time. If communication increases sharply after crossing one-node or one-rack boundary, inspect network topology and collectives. If local batch becomes too small, you may be in a strong-scaling limit. If dataloading becomes a bottleneck, inspect storage and CPU pipelines. If all-reduce becomes exposed, increase gradient accumulation, improve bucketing, overlap, or change parallelism. If stragglers appear, inspect rank-level timing. If model-parallel communication crosses slow links, remap topology. The response should be a diagnostic tree, not a single guess.
+**Diagnosing “Scales Poorly After 64 GPUs”.** This is a classic interview problem. You should decompose it systematically. First measure: $`E_N = \frac{T_N}{\mathrm{NT}_1}`$. Determine where efficiency begins to collapse. Then profile step time. If communication increases sharply after crossing one-node or one-rack boundary, inspect network topology and collectives. If local batch becomes too small, you may be in a strong-scaling limit. If dataloading becomes a bottleneck, inspect storage and CPU pipelines. If all-reduce becomes exposed, increase gradient accumulation, improve bucketing, overlap, or change parallelism. If stragglers appear, inspect rank-level timing. If model-parallel communication crosses slow links, remap topology. The response should be a diagnostic tree, not a single guess.
 
-**Example Scaling Calculation.** Suppose 32 GPUs: 30K samples/s 64 GPUs: 55K 128 GPUs: 70K. From 32 to 64, ideal would be 60K. Efficiency: $\frac{55}{60} \approx91.7\%$. From 64 to 128, ideal relative to 64 would be 110K. Actual: 70K. Incremental efficiency: $\frac{70}{110} \approx63.6\%$. Something changes around the 64-GPU boundary. Maybe 64 GPUs fit inside one network island, and 128 crosses racks. That is a useful clue.
+**Example Scaling Calculation.** Suppose 32 GPUs: 30K samples/s 64 GPUs: 55K 128 GPUs: 70K. From 32 to 64, ideal would be 60K. Efficiency: $`\frac{55}{60} \approx91.7\%`$. From 64 to 128, ideal relative to 64 would be 110K. Actual: 70K. Incremental efficiency: $`\frac{70}{110} \approx63.6\%`$. Something changes around the 64-GPU boundary. Maybe 64 GPUs fit inside one network island, and 128 crosses racks. That is a useful clue.
 
 **Communication Compression Is Not Automatically Free.** If compressing a gradient requires:
 
-$$
+```math
 T_{\text{encode}}+T_{\text{decode}}
-$$
+```
 
 that exceeds saved network time, performance worsens. Also, lossy compression can alter optimization. Again: bytes saved ≠ wall-clock speedup. Benchmark end-to-end.
 
@@ -498,9 +498,9 @@ that exceeds saved network time, performance worsens. Also, lossy compression ca
 
 **Scale-Up Testing.** A sensible progression might be:
 
-$$
+```math
 1\text{ GPU} \rightarrow 8\text{ GPUs} \rightarrow 1\text{ node} \rightarrow 16\text{ nodes} \rightarrow \mathrm{full} \mathrm{cluster}
-$$
+```
 
 At each stage validate correctness and throughput. The exact sequence depends on the system. This is similar to deployment canaries in online systems.
 
@@ -522,17 +522,17 @@ This is much more useful than memorizing names. Every partition reduces some loc
 
 **The Most Important Distributed Training Formula.** There is no single perfect formula, but this mental model is extremely useful:
 
-$$
+```math
 T_{\text{step}} \approx \max( T_{\text{compute}}, T_{\text{overlappable communication}} ) + T_{\text{unhidden communication}} + T_{\text{pipeline bubbles}} + T_{\text{data stalls}} + T_{\text{other overhead}}.
-$$
+```
 
 The optimization goal is not to eliminate all communication. That is impossible. It is to keep communication efficient and hide as much of it as possible behind useful computation.
 
 **The Most Important Memory Formula.** Likewise:
 
-$$
+```math
 M_{\text{peak}} = M_{\text{persistent state}} + M_{\text{activations}} + M_{\text{gathered/sharded transients}} + M_{\text{communication buffers}} + M_{\text{kernel workspace}} + M_{\text{runtime reserve}}.
-$$
+```
 
 Whenever an interviewer gives you a memory problem, classify every byte into one of these groups. That prevents hand-waving.
 

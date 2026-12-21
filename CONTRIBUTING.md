@@ -22,3 +22,7 @@ npm ci --prefix tools
 ```
 
 The generated PDF and build report are written under `output/pdf/ml-system-design-book/`. The provided laboratory records capture validation of the inherited code blocks. If a Python block changes, regenerate its evidence with the chapter's `tools/check_code.py` in an environment that has the block's dependencies installed.
+
+## GitHub reading pages for long chapters
+
+GitHub renders only a limited amount of mathematics on one page. Chapters 1, 3, 4 and 61 exceed it, so `ml-interview-book/reading/` holds linked reading pages generated from those chapter files. The pages split each chapter at its existing section headings, keep each section with its derivations and examples, and stay below a math budget of 1,500 units, below the 1,900 that the repository's checker allows. After editing one of these chapters, run `python tools/build_reading_pages.py`. `python tools/build_reading_pages.py --check` fails when a page is out of date. To split another chapter, add its file stem to `SPLIT` in the script.

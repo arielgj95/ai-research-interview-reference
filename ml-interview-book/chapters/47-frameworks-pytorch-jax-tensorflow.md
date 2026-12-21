@@ -10,7 +10,7 @@ A tensor is a view of a flat storage buffer described by a shape, strides (how m
 
 ### Reverse-mode automatic differentiation
 
-Suppose a step of a computation maps an input vector $x\in\mathbb R^n$ to $y=g(x)\in\mathbb R^m$. Its Jacobian $J_g$ has $m$ rows for outputs and $n$ columns for inputs. Write $\bar y=\nabla_y L$ as a column of loss derivatives arriving from later steps. For a small perturbation $dx$, the loss changes by $\bar y^\top dy=\bar y^\top J_g\,dx$. The column derivative with respect to the input is therefore $\bar x=J_g^\top\bar y$. An autodiff rule can compute that product directly without materializing the Jacobian. For common scalar-loss programs whose primitives have efficient derivative rules, a reverse pass costs a small multiple of the forward arithmetic. Saved intermediate values can still be a substantial memory cost.
+Suppose a step of a computation maps an input vector $x\in\mathbb R^n$ to $y=g(x)\in\mathbb R^m$. Its Jacobian $J_g$ has $m$ rows for outputs and $n$ columns for inputs. Write $\bar y=\nabla_y L$ as a column of loss derivatives arriving from later steps. For a small perturbation $dx$, the loss changes by $\bar y^\top dy=\bar y^\top J_g\thinspace dx$. The column derivative with respect to the input is therefore $\bar x=J_g^\top\bar y$. An autodiff rule can compute that product directly without materializing the Jacobian. For common scalar-loss programs whose primitives have efficient derivative rules, a reverse pass costs a small multiple of the forward arithmetic. Saved intermediate values can still be a substantial memory cost.
 
 For example, take $g(x)=(2x_1+x_2,3x_2)^\top$ and incoming gradient $(4,-1)^\top$. The first output sends $2\cdot4=8$ to $x_1$ and $4$ to $x_2$. The second sends $3\cdot(-1)=-3$ to $x_2$. Adding contributions gives $(8,1)^\top$. Forward mode instead starts with an input direction $v$ and propagates $J_gv$ in the same order as the original computation. Forward mode is useful when there are few directions to check. To get a Hessian–vector product for a scalar loss, differentiate its gradient in direction $v$ using a forward pass through the gradient computation.
 
@@ -40,7 +40,7 @@ Frameworks differ most in where state lives. PyTorch modules own their parameter
 
 **Transformations.** `jit` traces and compiles with XLA, `grad` differentiates, `vmap` vectorizes over a batch dimension by rewriting operations to batched ones, and `pmap` (older) or sharding-based `jit` (modern) parallelize across devices. Transformations compose because each operates on jaxprs.
 
-**Control flow under jit.** Python control flow on traced values is not allowed. `jax.lax.cond`, `switch`, `while_loop`, `fori_loop`, and `scan` express data-dependent control flow in the graph. `scan` is the idiom for recurrences and for applying the same layer repeatedly, which also keeps compile time low by compiling the body once. Gradients through `while_loop` with a dynamic trip count are not supported in reverse mode. `associative_scan` computes prefix results of an associative operator in $O(\log n)$ parallel depth, which is how linear recurrences and state-space models are parallelized (Chapter 19). The affine recurrence $h_t=a_th_{t-1}+b_t$ corresponds to composing the maps $h\mapsto a_th+b_t$, with the associative combine $(a_1,b_1)\circ(a_2,b_2)=(a_2a_1,\ a_2b_1+b_2)$.
+**Control flow under jit.** Python control flow on traced values is not allowed. `jax.lax.cond`, `switch`, `while_loop`, `fori_loop`, and `scan` express data-dependent control flow in the graph. `scan` is the idiom for recurrences and for applying the same layer repeatedly, which also keeps compile time low by compiling the body once. Gradients through `while_loop` with a dynamic trip count are not supported in reverse mode. `associative_scan` computes prefix results of an associative operator in $O(\log n)$ parallel depth, which is how linear recurrences and state-space models are parallelized (Chapter 19). For the affine recurrence $h_t=a_th_{t-1}+b_t$, define $f_t(h)=a_th+b_t$. Applying step 1 and then step 2 gives the ordinary composition $f_2\circ f_1$. Its coefficients are $(a_2a_1,a_2b_1+b_2)$. In an ordered scan, the left element denotes the earlier step. Thus combining an earlier pair $(2,1)$ with a later pair $(3,4)$ gives $(6,7)$. Reversing them gives $(6,9)$. The combine is associative, which lets a scan regroup adjacent segments. It is not commutative, so the scan must preserve their order.
 
 **Recompilation traps.** `jit` caches compiled programs by input shapes, data types, and the values of static arguments. Calling a jitted function with a new sequence length, a Python scalar marked static that changes each step, or a different pytree structure triggers recompilation, which can take seconds to minutes and silently dominates run time. Remedies include padding to a few bucketed shapes, passing changing scalars as arrays rather than static arguments, and keeping pytree structures fixed.
 
@@ -72,11 +72,11 @@ The questions that separate research engineers from API users ask the candidate 
 
 Let $f:\mathbb R^n\to\mathbb R^m$ be a differentiable function and $J$ its Jacobian at the current input. Row $i$ of $J$ contains the derivatives of output coordinate $i$ with respect to the $n$ inputs. An automatic differentiation tool can multiply by this matrix without storing it.
 
-In forward mode we choose an input direction $v\in\mathbb R^n$. The output changes to first order by $Jv$ when we make a small move along $v$. Each intermediate operation propagates its own directional derivative, so the final result is the **Jacobian-vector product**. If $v$ is the $j$th input coordinate vector, $Jv$ is the $j$th column of $J$. Taking every input coordinate vector recovers the full Jacobian in $n$ such passes.
+In forward mode we choose an input direction $v\in\mathbb R^n$. The output changes to first order by $Jv$ when we make a small move along $v$. Each intermediate operation propagates its own directional derivative, so the final result is the **Jacobian-vector product**. If $v$ is the $j$-th input coordinate vector, $Jv$ is the $j$-th column of $J$. Taking every input coordinate vector recovers the full Jacobian in $n$ such passes.
 
-In reverse mode we choose an output weight vector $u\in\mathbb R^m$. Take the derivative of the scalar $u^\top f(x)$ with respect to the input. The chain rule gives the column $J^\top u$. This is the transpose of the row $u^\top J$, called the **vector-Jacobian product**. Choosing $u$ equal to the $i$th output coordinate vector selects the $i$th row of $J$. The full Jacobian therefore takes $m$ such passes, although the forward intermediates can often be reused. For a scalar training loss, one reverse pass gives a derivative for every parameter.
+In reverse mode we choose an output weight vector $u\in\mathbb R^m$. Take the derivative of the scalar $u^\top f(x)$ with respect to the input. The chain rule gives the column $J^\top u$. This is the transpose of the row $u^\top J$, called the **vector-Jacobian product**. Choosing $u$ equal to the $i$-th output coordinate vector selects the $i$-th row of $J$. The full Jacobian therefore takes $m$ such passes, although the forward intermediates can often be reused. For a scalar training loss, one reverse pass gives a derivative for every parameter.
 
-**Worked example.** Let $f(x,y)=(xy,x+y^2)$ and evaluate at $(2,3)$. Differentiating the outputs gives $J=\begin{bmatrix}3&2\\1&6\end{bmatrix}$. An input direction $(1,-1)^\top$ gives $Jv=(1,-5)^\top$. An output weight $(1,-1)^\top$ gives $J^\top u=(2,-4)^\top$, the gradient of $xy-x-y^2$ at the same point. With two inputs and two outputs these are both length-two vectors, but they answer different derivative questions.
+**Worked example.** Let $f(x,y)=(xy,x+y^2)$ and evaluate at $(2,3)$. Differentiating the outputs gives $`J=\begin{bmatrix}3&2\cr 1&6\end{bmatrix}`$. An input direction $(1,-1)^\top$ gives $Jv=(1,-5)^\top$. An output weight $(1,-1)^\top$ gives $J^\top u=(2,-4)^\top$, the gradient of $xy-x-y^2$ at the same point. With two inputs and two outputs these are both length-two vectors, but they answer different derivative questions.
 
 For a twice-differentiable scalar function $g$, the derivative of its gradient is the Hessian $H$. This makes $Hv$ a forward-mode directional derivative of the reverse-mode gradient of $g$. Forward-over-reverse can compute it without materializing $H$. That saves storage when $n$ is large, because a dense Hessian has $n^2$ entries. Workspace and checkpoint requirements still depend on the execution strategy.
 
@@ -86,10 +86,10 @@ A rectangular example makes it harder to confuse the input and output directions
 
 Now contract each result with the direction on the opposite side. Both calculations give 14:
 
-$$
+```math
 u^\top(Jv)=4\cdot1+(-2)\cdot(-5)
          =v^\top(J^\top u)=1\cdot10+(-1)\cdot(-4)+2\cdot0.
-$$
+```
 
 The equality follows by expanding the double sum $\sum_{i,j} u_iJ_{ij}v_j$ in either order. This checks that the two implementations are adjoints of each other. It can miss a shared error in both derivative rules, so compare at least one side with a known Jacobian or an independently computed finite difference too. [JAX, Forward- and reverse-mode autodiff](https://docs.jax.dev/en/latest/jacobian-vector-products.html).
 
@@ -111,9 +111,9 @@ A contiguous tensor of shape $(2,3,4)$ has strides $(12,4,1)$. Transposing the l
 
 Differential privacy and some data-selection methods need the norm of each example's gradient. For a linear layer $y_i=Wx_i$ applied to one vector per example, the per-example weight gradient is the outer product $\delta_ix_i^\top$, where $\delta_i=\partial\ell_i/\partial y_i$. Its Frobenius norm factorizes:
 
-$$
+```math
 \Vert\delta_ix_i^\top\Vert_F^2=\Vert\delta_i\Vert^2\Vert x_i\Vert^2.
-$$
+```
 
 The norms of all $B$ per-example gradients therefore cost $O(B(d_{\text{in}}+d_{\text{out}}))$ from quantities the ordinary backward pass already computes, instead of materializing $B$ matrices of size $d_{\text{out}}\times d_{\text{in}}$ (Goodfellow, 2015). With a sequence dimension, the per-example gradient is a sum of outer products over positions, and its squared norm becomes $\sum_{s,t}(\delta_s^\top\delta_t)(x_s^\top x_t)$, which costs $O(T^2)$ per example but still avoids the $d_{\text{out}}d_{\text{in}}$ factor. `vmap` over `grad` computes full per-example gradients generically, at a memory cost proportional to $B$ times the parameter count, which is what such tricks avoid.
 
@@ -201,9 +201,9 @@ A framework is more than an API for multiplying tensors. It defines how a mathem
 
 Consider a batch of variable-length sequences. Example $i$ has $m_i$ valid targets and token losses $\ell_{it}$. The token-average objective is
 
-$$
+```math
 L_{\mathrm{token}}=\frac{\sum_i\sum_{t=1}^{m_i}\ell_{it}}{\sum_i m_i}.
-$$
+```
 
 The example-average objective is $L_{\mathrm{example}}=B^{-1}\sum_i m_i^{-1}\sum_t\ell_{it}$. They coincide only under special conditions, such as equal lengths or equal per-example mean loss. If one sequence has one target of loss 1 and another has three targets each of loss 3, token average is 2.5 and example average is 2. The derivative changes with the weighting, not merely the printed loss.
 
@@ -295,9 +295,9 @@ A useful cross-framework exercise begins with a small objective whose derivative
 
 Let $X\in\mathbb{R}^{n\times d}$, $w\in\mathbb{R}^d$ and
 
-$$
+```math
 L(w)=\frac1{2n}\lVert Xw-y\rVert_2^2+\frac\lambda2\lVert w\rVert_2^2.
-$$
+```
 
 With $r=Xw-y$, differentiation gives $\nabla L=X^\top r/n+\lambda w$. A gradient step maps $w$ to $w-\eta\nabla L$. The factor one half eliminates the factor two from differentiating a squared residual. Specify this normalization before comparing a framework's default MSE, whose reduction and missing one-half factor can otherwise produce an apparently mysterious learning-rate mismatch.
 
@@ -463,6 +463,85 @@ np.testing.assert_array_equal(np.asarray(draws), np.asarray(permuted[::-1]))
 print("Rectangular adjoints, optimizer skip semantics and reordered keyed draws passed.")
 ```
 
+### Compare momentum state before measuring compilation
+
+A training step has more outputs than its loss. For a small weighted squared-error example, let the parameter be $w$, input row $x_i$, label $y_i$, and keep flag $m_i$. Use the loss
+
+```math
+L=\frac{\sum_i m_i(x_i^\top w-y_i)^2}{2\sum_i m_i}.
+```
+
+Here $m_i$ says whether the position contributes to the objective. Apply the same stochastic input perturbation in all three frameworks. Write the new momentum buffer as $v_{\mathrm{next}}=\beta v+g$, with $g=\nabla_w L$, and update $w_{\mathrm{next}}=w-\eta v_{\mathrm{next}}$. This convention puts no extra $1-\beta$ on the new gradient. A different momentum implementation can use a different parameterization. Starting with nonzero $v$ exposes a disagreement that would disappear on the first step from zero.
+
+A shape test answers a separate question. Run the same training function twice at one batch shape, then change the size of the first dimension. In default JAX specialization this often traces a new program. A TensorFlow function with an input signature that leaves that dimension open can keep the same trace. Trace counts are distinct from backend compilation, device execution and warm-up time. [JAX, ahead-of-time lowering and compilation](https://docs.jax.dev/en/latest/aot.html)
+
+```python
+import numpy as np
+import torch
+import jax
+import jax.numpy as jnp
+import tensorflow as tf
+
+inputs = np.array([[1., 2.], [2., -1.], [1., 0.]])
+labels = np.array([3., 7., -2.])
+perturbation = np.array([[.25, 0.], [0., -.5], [0., .5]])
+mask = np.array([1., 0., 1.])
+weight = np.array([.5, -.25])
+velocity = np.array([.75, -.5])
+beta, eta = 0.8, 0.1
+used = inputs + perturbation
+residual = used @ weight - labels
+grad = used.T @ (mask * residual) / mask.sum()
+expected_velocity = beta * velocity + grad
+expected_weight = weight - eta * expected_velocity
+expected_loss = np.sum(mask * residual**2) / (2 * mask.sum())
+
+tw = torch.tensor(weight, requires_grad=True)
+tr = (torch.tensor(inputs) + torch.tensor(perturbation)) @ tw - torch.tensor(labels)
+tloss = (torch.tensor(mask) * tr.square()).sum() / (2 * mask.sum())
+tg, = torch.autograd.grad(tloss, tw)
+tv = beta * torch.tensor(velocity) + tg
+tnext = tw.detach() - eta * tv
+
+jax_shapes = []
+@jax.jit
+def jstep(w, v, x, y, noise, m):
+    jax_shapes.append(x.shape)
+    def loss(a):
+        return jnp.sum(m * ((x + noise) @ a - y)**2) / (2 * jnp.sum(m))
+    value, g = jax.value_and_grad(loss)(w)
+    next_v = beta * v + g
+    return value, g, next_v, w - eta * next_v
+
+args = (weight, velocity, inputs, labels, perturbation, mask)
+jax_result = jstep(*map(jnp.asarray, args))
+jstep(*map(jnp.asarray, args))
+changed = args[:2] + tuple(a[:2] for a in args[2:])
+jstep(*map(jnp.asarray, changed))
+assert jax_shapes == [(3, 2), (2, 2)]
+
+vec = tf.TensorSpec([2], tf.float64)
+seq = tf.TensorSpec([None], tf.float64)
+matrix = tf.TensorSpec([None, 2], tf.float64)
+
+@tf.function(input_signature=[vec, vec, matrix, seq, matrix, seq])
+def tstep(w, v, x, y, noise, m):
+    with tf.GradientTape() as tape:
+        tape.watch(w)
+        residual = tf.linalg.matvec(x + noise, w) - y
+        value = tf.reduce_sum(m * residual**2) / (2 * tf.reduce_sum(m))
+    g = tape.gradient(value, w)
+    next_v = beta * v + g
+    return value, g, next_v, w - eta * next_v
+
+tf_result = tstep(*map(tf.constant, args))
+tstep(*map(tf.constant, changed))
+assert tstep.experimental_get_tracing_count() == 1
+for result in ((tloss.detach(), tg, tv, tnext), jax_result, tf_result):
+    for actual, expected in zip(result, (expected_loss, grad, expected_velocity, expected_weight)):
+        np.testing.assert_allclose(np.asarray(actual), expected, atol=1e-12, rtol=1e-12)
+```
+
 ### Extend parity to AdamW and checkpoint recovery
 
 Adam maintains first and second moments, conventionally $m_t=\beta_1m_{t-1}+(1-\beta_1)g_t$ and $v_t=\beta_2v_{t-1}+(1-\beta_2)g_t^2$. Bias correction divides by $1-\beta_1^t$ and $1-\beta_2^t$. The placement of $\epsilon$ relative to the square root, weight-decay semantics, clipping order, step numbering and treatment of missing gradients must match before two implementations can be compared. A framework default can differ without either framework having a calculus error.
@@ -498,9 +577,9 @@ Let a scalar function be computed by a straight-line program of elementary opera
 
 Memory can be traded for recomputation. Store only every $k$-th state of a chain of $n$ steps, and during the backward sweep recompute each segment from its stored start before reversing it. Peak memory is about $n/k+k$ states, minimized at $k=\sqrt n$, and the extra cost is one additional forward sweep: Chen et al. (2016, abstract) give this $O(\sqrt n)$ scheme for network training. Allowing recursion does better. Suppose $S$ states can be held at once (the input included) and no step may be evaluated more than $r$ times. Reverse the chain by advancing from the stored start to a position $m$, storing the state there, reversing the tail with $S-1$ free checkpoints, then reversing the head with all $S$ checkpoints again. The head's steps have already been evaluated once, so they have $r-1$ evaluations left, and the tail has $r$. The longest chain that can be reversed, $\beta(S,r)$, therefore satisfies
 
-$$
+```math
 \beta(S,r)=\beta(S,r-1)+\beta(S-1,r),\qquad \beta(S,0)=\beta(0,r)=1,
-$$
+```
 
 whose solution is the binomial coefficient $\beta(S,r)=\binom{S+r}{S}$. With $S$ checkpoints the length grows like $r^S/S!$, so a chain of $n$ steps needs only $O(\log n)$ checkpoints for $O(n\log n)$ total work, or a fixed number of checkpoints for a cost growing like $n^{1+1/S}$. Griewank's binomial schedule ([Griewank and Walther, Algorithm 799](https://doi.org/10.1145/347837.347846)) attains the minimal number of extra forward steps, $rn-\binom{S+r}{S+1}$, where $r$ is the smallest integer with $\binom{S+r}{S}\ge n$; the laboratory checks this formula against a dynamic program. Activation checkpointing in frameworks applies the same idea with whole layers as steps, usually with the simple $\sqrt n$-style segmenting, while compilers decide at the level of individual operations which values to save (below).
 
@@ -518,7 +597,7 @@ The cost model for dynamic inputs follows. Padding variable-length batches to a 
 
 ### What AOTAutograd and the partitioner decide
 
-`torch.compile` traces the forward and, through AOTAutograd, the backward ahead of time into one *joint graph*. Before partitioning, the graph is *functionalized*: views and in-place updates are rewritten as pure operations on fresh values, with a final `copy_` into the original input where the program mutated it, so that later passes may reorder and fuse operations without reasoning about aliasing. The joint graph is then cut into a forward graph and a backward graph. Every value that crosses the cut must be saved after the forward pass, so the choice of cut *is* the choice of what to store. The default partition saves whatever the backward reads. The min-cut partitioner allows cheap operations (pointwise and reductions) to be recomputed in the backward and forbids recomputing expensive ones (matrix multiplications); it assigns each candidate tensor a capacity equal to its size and solves a minimum $s$–$t$ cut, so that the total size of saved tensors is minimal among the cuts that never recompute a banned operation. Recomputing a chain of pointwise operations in the backward costs little, because the compiler fuses it into the backward kernels that read the saved inputs anyway. This is the operation-level version of checkpointing.
+`torch.compile` traces the forward and, through AOTAutograd, the backward ahead of time into one *joint graph*. Before partitioning, the graph is *functionalized*: views and in-place updates are rewritten as pure operations on fresh values, with a final `copy_` into the original input where the program mutated it, so that later passes may reorder and fuse operations without reasoning about aliasing. The joint graph is then cut into a forward graph and a backward graph. Every value that crosses the cut must be saved after the forward pass, so the choice of cut *is* the choice of what to store. The default partition saves whatever the backward reads. The min-cut partitioner allows cheap operations (pointwise and reductions) to be recomputed in the backward and forbids recomputing expensive ones (matrix multiplications); it assigns each candidate tensor a capacity equal to its size and solves a minimum $s$–$`t`$ cut, so that the total size of saved tensors is minimal among the cuts that never recompute a banned operation. Recomputing a chain of pointwise operations in the backward costs little, because the compiler fuses it into the backward kernels that read the saved inputs anyway. This is the operation-level version of checkpointing.
 
 ### Placement algebra for sharded programs
 
@@ -881,7 +960,7 @@ These questions follow the conventions of Chapter 1's question section. Live cod
 
 **Q8 (depth). "Why did `torch.compile` compile three times for six calls, and how do you control it?"** Dynamo specializes a captured graph to the properties it observed and protects it with guards. With automatic dynamic shapes, the first call (size 8) produced a static graph; size 16 failed the size guard, so Dynamo recompiled with the dimension symbolic, and sizes 32 and 64 reused that graph; size 1 compiled separately because sizes 0 and 1 are specialized, broadcasting behaving differently for them. With `dynamic=False` every new size compiled, five graphs for the same six calls. Control it by marking dimensions dynamic up front, by padding to a few buckets when kernels benefit from static sizes, by avoiding Python values that change every step (pass them as tensors), and by logging recompilations to find which guard failed.
 
-**Q9 (depth). "What does AOTAutograd's min-cut partitioner minimize, and why is recomputing in the backward cheap?"** The joint forward–backward graph must be cut into two graphs; whatever crosses the cut is saved between them. The partitioner chooses the cut of minimum total size subject to never recomputing expensive operations such as matrix multiplications, by an $s$–$t$ minimum cut with tensor sizes as capacities. For a matrix product followed by five pointwise operations, the laboratory's default partition saved 10 tensors (311,296 elements) and the min-cut partition 4 (114,688 elements). Recomputation is cheap because the recomputed pointwise chain is fused into backward kernels that read the saved inputs anyway, so it adds arithmetic but almost no memory traffic.
+**Q9 (depth). "What does AOTAutograd's min-cut partitioner minimize, and why is recomputing in the backward cheap?"** The joint forward–backward graph must be cut into two graphs; whatever crosses the cut is saved between them. The partitioner chooses the cut of minimum total size subject to never recomputing expensive operations such as matrix multiplications, by an $s$–$`t`$ minimum cut with tensor sizes as capacities. For a matrix product followed by five pointwise operations, the laboratory's default partition saved 10 tensors (311,296 elements) and the min-cut partition 4 (114,688 elements). Recomputation is cheap because the recomputed pointwise chain is fused into backward kernels that read the saved inputs anyway, so it adds arithmetic but almost no memory traffic.
 
 ```python
 # Checks for the interview answers of this section.

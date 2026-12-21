@@ -13,10 +13,12 @@ Evaluation serves several consumers with different needs. **Researchers** need f
 An accuracy measured on $n$ independent items with true accuracy $p$ has standard error $\sqrt{p(1-p)/n}$. On 1,000 items at 70% accuracy, the standard error is 1.4 points and a 95% confidence interval is about $\pm2.8$ points, so a single-model interval is too coarse to resolve many one- or two-point changes. It does not decide the significance of a paired difference; that depends on the discordant items. Small benchmarks of a few hundred items, common for hard tasks, have intervals of $\pm5$ points or more.
 
 **Paired comparisons.** Run both models on the same evaluation items. For item $i$, let $a_i$ and $b_i$ be the two correctness indicators. The difference in measured accuracies is the mean of $d_i=a_i-b_i$. For independent items from a common population,
-$$
-\operatorname{Var}(\hat p_A-\hat p_B)=\frac{\operatorname{Var}(d_i)}{n}
-=\frac{\operatorname{Var}(a_i)+\operatorname{Var}(b_i)-2\operatorname{Cov}(a_i,b_i)}{n}.
-$$
+
+```math
+\mathop{\mathrm{Var}}\nolimits (\hat p_A-\hat p_B)=\frac{\mathop{\mathrm{Var}}\nolimits (d_i)}{n}
+=\frac{\mathop{\mathrm{Var}}\nolimits (a_i)+\mathop{\mathrm{Var}}\nolimits (b_i)-2\mathop{\mathrm{Cov}}\nolimits (a_i,b_i)}{n}.
+```
+
 Both models can fail on the same hard items, giving positive covariance and reducing the variance of their difference. High single-model uncertainty can therefore coexist with a precise comparison. A negative covariance would have the opposite effect. Use paired examples in a bootstrap, or use McNemar's test for binary correctness with independent paired items. Both methods keep the outcomes from one item together. The laboratory changes the per-item correlation and measures how it affects precision.
 
 As a check, suppose both models are correct on 700 of 1,000 items. If their predictions are correct on exactly the same 700 items, every observed $d_i$ is zero. If each is correct on 100 items that the other misses, the means are still equal, but 200 differences are nonzero and the observed variance is larger. The two marginal accuracies alone cannot distinguish these two experiments.
@@ -33,23 +35,23 @@ A **nested experiment** then decomposes variance. For each item, run the model s
 
 The nested experiment above can be made quantitative, and the same model tells how to allocate a budget. Let the score of item $i$ under generation seed $s$ and grader sample $g$ be
 
-$$
+```math
 y_{isg}=\mu+a_i+b_{is}+c_{isg},
-$$
+```
 
 with independent zero-mean effects of variances $\sigma_a^2$ (item difficulty), $\sigma_b^2$ (generation stochasticity) and $\sigma_c^2$ (grader noise), in a balanced design with $n$ items, $r$ seeds per item and $m$ grades per output. For binary outcomes the model holds approximately for the item-level probabilities; for graded scores it holds as written. The three mean squares of the nested analysis of variance have expectations
 
-$$
+```math
 \mathbb E\thinspace\mathrm{MS}_C=\sigma_c^2,\qquad \mathbb E\thinspace\mathrm{MS}_B=\sigma_c^2+m\sigma_b^2,\qquad \mathbb E\thinspace\mathrm{MS}_A=\sigma_c^2+m\sigma_b^2+rm\sigma_a^2,
-$$
+```
 
-where $\mathrm{MS}_C$ is the mean square of grades around their output's mean, $\mathrm{MS}_B$ of output means around their item's mean, and $\mathrm{MS}_A$ of item means around the grand mean, each divided by its degrees of freedom. Subtracting adjacent expectations gives unbiased method-of-moments estimators: $\hat\sigma_c^2=\mathrm{MS}_C$, $\hat\sigma_b^2=(\mathrm{MS}_B-\mathrm{MS}_C)/m$, $\hat\sigma_a^2=(\mathrm{MS}_A-\mathrm{MS}_B)/(rm)$, truncated at zero when sampling noise makes a difference negative.
+where $`\mathrm{MS}_C`$ is the mean square of grades around their output's mean, $`\mathrm{MS}_B`$ of output means around their item's mean, and $`\mathrm{MS}_A`$ of item means around the grand mean, each divided by its degrees of freedom. Subtracting adjacent expectations gives unbiased method-of-moments estimators: $`\hat\sigma_c^2=\mathrm{MS}_C`$, $`\hat\sigma_b^2=(\mathrm{MS}_B-\mathrm{MS}_C)/m`$, $`\hat\sigma_a^2=(\mathrm{MS}_A-\mathrm{MS}_B)/(rm)`$, truncated at zero when sampling noise makes a difference negative.
 
 **Allocation.** The suite mean has variance $\big(\sigma_a^2+\sigma_b^2/r+\sigma_c^2/(rm)\big)/n$, and with costs $c_i$ per item (writing or preparing it, setting up its environment), $c_g$ per generation and $c_j$ per grade, a budget buys $n=B/(c_i+rc_g+rmc_j)$ items. The product of variance and cost per item is minimized, by the Cauchy–Schwarz inequality applied to $(\sum_k v_k)(\sum_k c_k)\ge(\sum_k\sqrt{v_kc_k})^2$, when each variance term is proportional to its cost term, which gives
 
-$$
+```math
 r^\ast=\sqrt{\frac{\sigma_b^2\thinspace c_i}{\sigma_a^2\thinspace c_g}},\qquad m^\ast=\sqrt{\frac{\sigma_c^2\thinspace c_g}{\sigma_b^2\thinspace c_j}},
-$$
+```
 
 rounded to integers of at least one. The classical advice "more items, not more samples per item" is the case $r^\ast<1$: cheap items and modest generation noise. It reverses for agentic tasks, whose items are expensive to build (an environment, a repository at a commit, a grader) and whose outcomes vary strongly between runs: there several runs per task are the efficient design, which is also what reliability metrics such as succeeding in all of $k$ runs require.
 
@@ -100,9 +102,9 @@ A model that saw a benchmark's test items during training reports inflated score
 
 **Selection.** Choosing the best of $m$ checkpoints by their scores on one test set inflates the chosen score even if no checkpoint is better than another. If each observed score is the true accuracy plus noise with standard error $\sigma$, and the noises of different checkpoints have pairwise correlation $\rho$ (they share the test items, and similar checkpoints fail on similar items), write each noise as a shared part with variance $\rho\sigma^2$ plus an individual part with variance $(1-\rho)\sigma^2$. The shared part does not affect which checkpoint wins, so the optimism of the winner is
 
-$$
+```math
 \mathbb E[\text{observed best}]-\text{true}=\sqrt{1-\rho}\thinspace\sigma\thinspace\mathbb E\Big[\max_{j\le m}Z_j\Big]\le\sqrt{1-\rho}\thinspace\sigma\sqrt{2\ln m},
-$$
+```
 
 for independent standard normals $Z_j$. It grows slowly with $m$ but does not vanish, and correlation between checkpoints reduces it. When checkpoints truly differ, the same effect appears as the winner's curse of Chapter 68 and ML Chapter 11: the selected one is usually good but its score is optimistic. The remedy is structural: select on one set and report on another that played no part in the selection.
 
@@ -170,9 +172,9 @@ Save the outputs and evaluate them with both grader versions before rerunning ge
 
 An automatic grader accepts 900 of 1,000 answers and rejects 100. You can manually audit 100 answers. You sample 50 accepted and 50 rejected answers uniformly within their respective groups. A manual reviewer finds 5 wrong decisions among the accepted answers and 15 among the rejected answers. How often does the grader disagree with the manual reviewer on the original population?
 
-The audit deliberately samples rejected answers at a much higher rate. Taking $(5+15)/100=20\%$ describes the selected audit mix. For the original 1,000, estimate error within each group. The estimates are $5/50=10\%$ in the accepted group and $15/50=30\%$ in the rejected group. The original weights are $900/1000=0.9$ and $100/1000=0.1$. The weighted estimate is $0.9(0.10)+0.1(0.30)=0.12$, or 12%.
+The audit deliberately samples rejected answers at a much higher rate. Taking $`(5+15)/100=20\%`$ describes the selected audit mix. For the original 1,000, estimate error within each group. The estimates are $`5/50=10\%`$ in the accepted group and $`15/50=30\%`$ in the rejected group. The original weights are $900/1000=0.9$ and $100/1000=0.1$. The weighted estimate is $0.9(0.10)+0.1(0.30)=0.12$, or 12%.
 
-You can also estimate how many answers the reviewer would accept. About $900(45/50)=810$ of the automatic acceptances are correct, and about $100(15/50)=30$ rejected answers should have passed. That gives $(810+30)/1000=84\%$. State the sampling uncertainty before comparing nearby checkpoints. If answers share task templates or repeated prompts, draw or resample at a unit that reflects this dependence. Use a written rubric and check reviewer agreement so the manual judgments have a consistent meaning.
+You can also estimate how many answers the reviewer would accept. About $900(45/50)=810$ of the automatic acceptances are correct, and about $100(15/50)=30$ rejected answers should have passed. That gives $`(810+30)/1000=84\%`$. State the sampling uncertainty before comparing nearby checkpoints. If answers share task templates or repeated prompts, draw or resample at a unit that reflects this dependence. Use a written rubric and check reviewer agreement so the manual judgments have a consistent meaning.
 
 ```python
 from fractions import Fraction
@@ -221,9 +223,9 @@ A release gate with many criteria is a family of tests, and its error rates depe
 
 **"Every metric must pass" is an intersection–union test.** Let the candidate pass metric $k$ if its difference from the baseline is shown to be no worse than a margin $\delta_k$, a non-inferiority test of $H_{0k}:\Delta_k\le-\delta_k$ against $H_{1k}:\Delta_k>-\delta_k$ at level $\alpha$, typically by requiring the lower confidence bound of $\Delta_k$ to exceed $-\delta_k$. Release requires rejecting every $H_{0k}$. The error to control is a false release: releasing when at least one metric is in fact worse than its margin. If metric $k^\ast$ is such a metric, a release requires in particular that its test wrongly rejects, which happens with probability at most $\alpha$; hence
 
-$$
+```math
 P(\text{false release})\le\alpha
-$$
+```
 
 with no multiplicity correction (Berger, 1982). Correcting each test to $\alpha/K$ only makes good candidates fail. The price of the structure is power: a candidate equal to the baseline on $K$ independent metrics passes with probability $\prod_k(1-\beta_k)$, so twenty metrics each passed with probability 0.99 are all passed with probability 0.82. Margins and sample sizes must therefore be set so that per-metric power is very high, and metrics that measure the same thing should be merged rather than gated separately.
 
@@ -464,7 +466,7 @@ In these positively correlated fixtures, pairing has the smaller standard error.
 
 *Solution.* $1-0.95^{30}\approx0.79$.
 
-**Exercise 95.7.** In a nested design with $n=200$ items, $r=3$ seeds and $m=2$ grades, the mean squares are $\mathrm{MS}_A=0.95$, $\mathrm{MS}_B=0.11$ and $\mathrm{MS}_C=0.03$. Estimate the three variance components.
+**Exercise 95.7.** In a nested design with $n=200$ items, $r=3$ seeds and $m=2$ grades, the mean squares are $`\mathrm{MS}_A=0.95`$, $`\mathrm{MS}_B=0.11`$ and $`\mathrm{MS}_C=0.03`$. Estimate the three variance components.
 
 *Solution.* $\hat\sigma_c^2=0.03$, $\hat\sigma_b^2=(0.11-0.03)/2=0.04$, $\hat\sigma_a^2=(0.95-0.11)/6=0.14$.
 
@@ -566,9 +568,9 @@ The first-edition handbook's chapter "Evaluation Systems for Frontier Models" co
 
 **Challenge Set Mining.** Collect production/model failures. Add representative cases to regression suite. This creates:
 
-$$
+```math
 \mathrm{failure} \rightarrow \mathrm{evaluation} \rightarrow \mathrm{training} \rightarrow \mathrm{regression}~\mathrm{protection}
-$$
+```
 
 Every important incident should ideally become a test.
 
@@ -614,59 +616,59 @@ Every important incident should ideally become a test.
 
 **The Core Evaluation Equations.** Accuracy:
 
-$$
+```math
 \mathrm{Accuracy} = \frac1N \sum_i \mathbb1[\hat y_i=y_i]
-$$
+```
 
 Standard error:
 
-$$
+```math
 \mathrm{SE} = \sqrt{ \frac{p(1-p)}{N} }
-$$
+```
 
 Pass@k:
 
-$$
+```math
 \mathrm{pass}@k = 1- \frac{ \binom{n-c}{k} }{ \binom{n}{k} }
-$$
+```
 
 ECE:
 
-$$
+```math
 \mathrm{ECE} = \sum_m \frac{|B_m|}{N} |\mathrm{acc}(B_m)-\mathrm{conf}(B_m)|
-$$
+```
 
 Brier score:
 
-$$
+```math
 \mathrm{BS} = \frac1N \sum_i (p_i-y_i)^2
-$$
+```
 
 Risk-coverage:
 
-$$
+```math
 R(\tau) = P(\mathrm{error}\mid \mathrm{confidence}\ge\tau)
-$$
+```
 
 These should be familiar.
 
 **The Most Important Evaluation Distinctions.** You should now distinguish: benchmark score ≠ intrinsic model quality. model evaluation ≠ system evaluation.
 
-$$
+```math
 \text{statistical significance} \neq \text{practical significance}
-$$
+```
 
 LLM judge ≠ ground truth. citation presence ≠ citation correctness. offline action accuracy ≠ agent success.
 
-$$
+```math
 \text{long context acceptance} \neq \text{long context reasoning}
-$$
+```
 
 safety improvement ≠ more refusals.
 
-$$
+```math
 \text{hidden evaluation} \neq \text{permanently uncontaminated evaluation}
-$$
+```
 
 Those distinctions are central to frontier model evaluation.
 

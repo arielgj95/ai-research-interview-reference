@@ -8,9 +8,9 @@ Begin by separating the work the model needs from the progress the cluster can d
 
 Start from the objective and the budget, not from architecture dimensions. The objective is a base model with certain capabilities (general knowledge, code, reasoning, languages, long context) to be post-trained (Chapter 91) and served (Chapter 89). The budget is accelerator time. The training compute of a dense transformer is approximately
 
-$$
+```math
 C\approx6PT
-$$
+```
 
 floating-point operations for $P$ parameters and $T$ training tokens (Chapter 12), plus an attention term that matters at long contexts. For $P=10^{11}$ and $T=2\times10^{12}$, $C=1.2\times10^{24}$. An accelerator with $989\times10^{12}$ dense BF16 FLOP/s at 40% model FLOPs utilization delivers $4\times10^{14}$, so the run needs $3\times10^9$ accelerator-seconds, about 830,000 accelerator-hours: 8.5 days on 4,096 accelerators at perfect availability, and more like 10 days with realistic goodput (time lost to failures, restarts and checkpointing, Chapter 75).
 
@@ -26,9 +26,9 @@ floating-point operations for $P$ parameters and $T$ training tokens (Chapter 12
 
 The estimate $C\approx6PT$ counts the matrix multiplications whose weights are the parameters: each parameter takes part in one multiply–add per token in the forward pass and two in the backward pass. Attention adds work whose operands are activations, not parameters. In one layer, for one query token attending to $s$ keys of total width $d$ (heads times head dimension), the scores $QK^\top$ cost $2sd$ operations and the weighted sum of values another $2sd$. With causal masking a token attends on average to half the sequence, and kernels that skip masked tiles do only that work, so the forward cost is about $2sd$ per layer and the training cost, forward and backward, about $6sd$. Per training token, then,
 
-$$
+```math
 C_{\text{token}}\approx6P+6Lsd,\qquad \frac{6Lsd}{6P}\approx\frac{s}{12d}\ \ \text{when}\ P\approx12Ld^2 .
-$$
+```
 
 The ratio grows linearly with context and falls with width. For the 80-layer, 10,240-wide model of this chapter, attention adds 6.7% at 8,192 tokens, 27% at 32,768 and 107% at 131,072: a long-context phase at 128,000 tokens costs about twice per token what $6PT$ predicts. For an 8-billion-parameter model of width 4,096 the additions are 13%, 54% and 215%, which is why long-context extension of small models is so expensive per token and why it is done on a small fraction of the tokens. MFU computed with $6P$ alone understates the hardware's work in this phase, and a planned budget that ignores the term is wrong by up to a factor of three.
 
@@ -51,9 +51,9 @@ for r90a_name, r90a_P, r90a_L, r90a_d in (('100B, 80 x 10240', 1.0e11, 80, 10240
 
 The compute-optimal allocation minimizes the loss for a training budget. A model that will be served for a long time is better chosen by minimizing the cost of reaching a target quality over its life. Let the loss follow the parametric law $L(N,D)=E+AN^{-\alpha}+BD^{-\beta}$ fitted in ML Chapter 12, let a deployed model of $N$ parameters spend about $2N$ FLOPs per generated or processed token, and let it handle $T_{\text{inf}}$ tokens in its lifetime. For a target loss $\ell^\ast$, every $N$ large enough has a unique token count that reaches it,
 
-$$
+```math
 D(N)=\Big(\frac{B}{\ell^\ast-E-AN^{-\alpha}}\Big)^{1/\beta},
-$$
+```
 
 and the inference-aware choice minimizes $6N\thinspace D(N)+2N\thinspace T_{\text{inf}}$ over $N$ (Sardana et al., 2023, make this argument with the Chinchilla law and conclude that models expecting large inference demand should be smaller and trained longer). The structure of the answer is visible without computation: $D(N)$ grows without bound as $N$ approaches the size at which $AN^{-\alpha}$ alone uses up the loss budget, so the optimum is interior; and the inference term pushes it toward smaller $N$ as $T_{\text{inf}}$ grows, buying the lost quality back with more training tokens.
 
@@ -121,17 +121,17 @@ As a check, for four tokens, full attention has 16 pairs and causal attention ha
 
 When the token budget exceeds the supply of good unique tokens, the mixture decides how often each source is repeated, and the value of a repeated token is less than that of a fresh one. Muennighoff et al. (2023) trained hundreds of models on repeated data and fitted a simple form for the **effective data** of $U$ unique tokens seen for $1+R$ epochs:
 
-$$
+```math
 D'=U+U\thinspace R^\ast\big(1-e^{-R/R^\ast}\big),
-$$
+```
 
 with a fitted constant $R^\ast\approx15.4$. The form follows from one assumption: the $k$-th repetition of the data is worth a fraction $(1-1/R^\ast)^k\approx e^{-k/R^\ast}$ of a fresh epoch, so that the value of $R$ repetitions is a geometric sum, $U\sum_{k=1}^R e^{-k/R^\ast}\approx U\int_0^R e^{-x/R^\ast}dx=UR^\ast(1-e^{-R/R^\ast})$. Three consequences follow. The first few repetitions are nearly free: four epochs are worth 3.73 fresh ones, and the fourth is worth 82% of a fresh epoch. Value saturates: forty epochs are worth 15.2, and the fortieth adds 8%. And there is a ceiling, $U(1+R^\ast)$, beyond which no amount of repetition helps. The constants are empirical and were fitted on models up to about 9 billion parameters with web text; the constant may differ by source and by model scale, so $R^\ast$ is a parameter to measure per source, not a law of nature.
 
-**The mixture as concave allocation.** Give each source $i$ a value per effective token $q_i$ (a stand-in for what proxy runs measure: the effect of a source's tokens on the target evaluations) and $U_i$ unique tokens, and divide a budget of $T$ tokens as $T_i=p_iT$. Maximizing $\sum_iq_iD'_i(T_i)$ subject to $\sum_iT_i=T$ is a concave problem, because each $D'_i$ is concave. Its Karush–Kuhn–Tucker conditions equalize the marginal value of a token across the sources that are used: the first epoch of source $i$ is worth $q_i$ per token, and a token in its $(1+R)$-th epoch is worth $q_ie^{-R/R^\ast}$, so at the optimum every used source has $q_ie^{-R_i/R^\ast}=\lambda$, that is
+**The mixture as concave allocation.** Give each source $i$ a value per effective token $q_i$ (a stand-in for what proxy runs measure: the effect of a source's tokens on the target evaluations) and $U_i$ unique tokens, and divide a budget of $T$ tokens as $T_i=p_iT$. Maximizing $`\sum_iq_iD'_i(T_i)`$ subject to $\sum_iT_i=T$ is a concave problem, because each $`D'_i`$ is concave. Its Karush–Kuhn–Tucker conditions equalize the marginal value of a token across the sources that are used: the first epoch of source $i$ is worth $q_i$ per token, and a token in its $(1+R)$-th epoch is worth $q_ie^{-R/R^\ast}$, so at the optimum every used source has $q_ie^{-R_i/R^\ast}=\lambda$, that is
 
-$$
+```math
 T_i=U_i\big(1+R^\ast\ln(q_i/\lambda)\big)\quad\text{for}\ q_i>\lambda,
-$$
+```
 
 and sources with $q_i\le\lambda$ get only as much as their first epoch is worth at the margin (none, if the multiplier exceeds their value). This is water-filling: $\lambda$ is lowered until the budget is spent. **Temperature sampling** ($p_i\propto U_i^{\alpha}$ with $\alpha<1$) is a heuristic that moves toward small sources without knowing their value; DoReMi (Xie et al., 2023), mixing laws (Ye et al., 2024) and RegMix (Liu et al., 2024) estimate the effect of the proportions from small proxy runs instead.
 
@@ -223,9 +223,9 @@ Chapter 75 and ML Chapter 43 derive the checkpoint interval for a given failure 
 
 **Goodput to first order.** Let a checkpoint block training for $\delta$ seconds every $\tau$ seconds of work, and let each interruption cost a restart time $R$ (detection, rescheduling onto healthy nodes, rendezvous, loading state) plus the work since the last checkpoint, $\tau/2$ on average. The fraction of wall-clock time doing work that survives is
 
-$$
+```math
 G(\tau)\approx1-\frac{\delta}{\tau}-\Lambda\Big(R+\frac{\tau}{2}\Big),\qquad \tau^\ast=\sqrt{2\delta/\Lambda},\qquad G(\tau^\ast)\approx1-\sqrt{2\delta\Lambda}-\Lambda R .
-$$
+```
 
 The two loss terms scale differently: the checkpoint term as $\sqrt{N}$ and the restart term linearly in $N$. As clusters grow, **restart time becomes the binding design parameter**, which is why large-run infrastructure invests in hot spare nodes, fast failure detection, pre-flight health checks that lower $r$, and checkpoints held in host memory and replicated to peers (as in Gemini, SOSP 2023), so that recovery reads state from a neighbour's memory rather than from remote storage. Asynchronous checkpointing lowers $\delta$ to the seconds needed to snapshot GPU memory to host memory; it does not lower $R$.
 
@@ -274,7 +274,7 @@ At 1,024 GPUs the three designs differ by a few points (95.0%, 98.4%, 99.4%). At
 
 ### Practice stating which clock measures checkpoint spacing
 
-A checkpoint stops training for five minutes. If scheduling starts a checkpoint every 30 minutes of wall time, each interval provides 25 minutes of training. Over 24 hours the checkpoint fraction is $5/30$, or four hours of downtime. If scheduling instead waits for 30 minutes of productive training between checkpoints, a cycle lasts 35 minutes. The checkpoint fraction is then $5/35\approx14.3\%$, or about 3.43 hours in a 24-hour steady-state day. These calculations assume blocking writes and a regular schedule, and ignore partial cycles at day boundaries.
+A checkpoint stops training for five minutes. If scheduling starts a checkpoint every 30 minutes of wall time, each interval provides 25 minutes of training. Over 24 hours the checkpoint fraction is $5/30$, or four hours of downtime. If scheduling instead waits for 30 minutes of productive training between checkpoints, a cycle lasts 35 minutes. The checkpoint fraction is then $`5/35\approx14.3\%`$, or about 3.43 hours in a 24-hour steady-state day. These calculations assume blocking writes and a regular schedule, and ignore partial cycles at day boundaries.
 
 To size the trade-off, also estimate how often failures occur and how much completed work you lose when restoring the latest durable checkpoint. Test an interrupted upload and verify that the loader replays the expected next example IDs. A fast restart with a stale input cursor can quietly change which examples the model sees.
 
@@ -525,15 +525,15 @@ The first-edition handbook's chapter "LLM Pretraining System Design" contained 7
 
 **A more realistic architecture approximation.** Suppose we use $L=80$ and $H=9216$. Then:
 
-$$
+```math
 12\times80\times9216^2 \approx81.5B
-$$
+```
 
 Vocabulary embeddings with $V=128K$ add approximately $128000\times9216 \approx1.18B$. Depending on MLP ratio, gated architecture, attention projections, tied embeddings, and GQA, total could be moved toward roughly 90–100B. In an interview, you do not need to invent the exact published architecture of a specific model unless asked. You need to demonstrate that:
 
-$$
+```math
 P \text{ constrains } L,H,H_{\mathrm{ff}},V,N_q,N_{\mathrm{kv}}.
-$$
+```
 
 **Why architecture shape matters operationally.** Two 100B models can train very differently. A deeper model means more sequential layers and therefore more pipeline opportunities but more per-step layer launches. A wider model creates larger GEMMs, which may utilize GPUs better, but increases activation width and tensor-parallel communication volume. More KV heads affect inference much more than training parameter count. Longer context increases activation and attention costs. Vocabulary size affects embedding and output projection. Thus:
 
@@ -541,17 +541,17 @@ $$
 
 **If sustained performance is lower.** Suppose per GPU sustained useful compute is only $250\mathrm{TFLOP}/s = 2.5\times10^{14}$. With 4096 GPUs: $1.024\times10^{18}\mathrm{FLOP}/s$. Then:
 
-$$
+```math
 \frac{1.2\times10^{24}} {1.024\times10^{18}} \approx1.172\times10^6s
-$$
+```
 
 About 13.6 days. So small differences in sustained utilization translate into several days of training at this scale. This is why MFU is economically important.
 
 **Effective wall-clock efficiency.** Real training time is closer to:
 
-$$
+```math
 T_{\text{wall}} = \frac{ F_{\text{required}} }{ N F_{\text{peak}} \times \mathrm{MFU} \times A }
-$$
+```
 
 where A is operational availability. If $\mathrm{MFU}=0.4$ and $A=0.9$, effective utilization becomes 0.36. A 10-day theoretical run becomes roughly 11.1 days. At frontier scale, failures are not edge cases. They are part of the expected throughput model.
 
@@ -567,13 +567,13 @@ where A is operational availability. If $\mathrm{MFU}=0.4$ and $A=0.9$, effectiv
 
 **Why optimizer moments often remain FP32.** Adam updates:
 
-$$
+```math
 m_t = \beta_1m_{t-1} + (1-\beta_1)g_t
-$$
+```
 
-$$
+```math
 v_t = \beta_2v_{t-1} + (1-\beta_2)g_t^2
-$$
+```
 
 These values accumulate across many steps. Limited mantissa precision can introduce significant update error. FP32 moments provide greater numerical stability. Lower-precision optimizer-state research exists, but you should not assume it is always safe.
 
@@ -589,7 +589,7 @@ These values accumulate across many steps. Limited mantissa precision can introd
 
 **Probability of failure grows with cluster size.** If one GPU has tiny failure probability p during an interval, probability at least one of N GPUs fails: $1-(1-p)^N$. For small p: $\approx \mathrm{Np}$. Thus a failure rate negligible on eight GPUs can become routine on 4096. This is why resilience is an architectural requirement.
 
-**Sequence packing and MFU.** If 20% of tokens are padding: 20% of model FLOPs are wasted. Packing from $80\%\rightarrow98\%$ effective token utilization can yield enormous gains. Data-layout optimization can be as important as low-level kernels.
+**Sequence packing and MFU.** If 20% of tokens are padding: 20% of model FLOPs are wasted. Packing from $`80\%\rightarrow98\%`$ effective token utilization can yield enormous gains. Data-layout optimization can be as important as low-level kernels.
 
 **Sparse optimizer state alternatives.** There are research directions for lower-memory optimizers, factored second moments, 8-bit states, etc. They can reduce memory substantially. But changing optimizer may alter convergence. At expensive frontier scale, a proven optimizer is often preferred unless experiments strongly support the alternative. A system design answer should distinguish: possible from safe production default. 
 
@@ -597,7 +597,7 @@ These values accumulate across many steps. Limited mantissa precision can introd
 
 **Atomic checkpoint publication.** Write to temporary checkpoint path. All ranks finish. Verify manifest/checksums. Then publish completion marker. On restart, load newest completed checkpoint only. This avoids loading partially written state. This is standard distributed-storage hygiene.
 
-**Gradient clipping across distributed shards.** Global norm requires sum of squared norms across parameter shards: $\|g\|_2^2 = \sum_r\|g_r\|_2^2$. Ranks perform reduction to obtain global norm. Then all shards scale consistently. Local clipping independently would change the optimization algorithm. This is a subtle distributed-correctness detail.
+**Gradient clipping across distributed shards.** Global norm requires sum of squared norms across parameter shards: $\Vert g\Vert_2^2 = \sum_r\Vert g_r\Vert_2^2$. Ranks perform reduction to obtain global norm. Then all shards scale consistently. Local clipping independently would change the optimization algorithm. This is a subtle distributed-correctness detail.
 
 **Pipeline loss semantics.** Only final pipeline stage computes output loss. Backward gradients propagate upstream. DP replicas must still synchronize corresponding parameter shards. Pipeline schedule should not alter mathematical result relative to ordinary model execution. Pipeline is a scheduling transformation, not a different objective.
 
@@ -609,9 +609,9 @@ These values accumulate across many steps. Limited mantissa precision can introd
 
 **Scaling collapse after 64 GPUs.** This is one of your explicit interview scenarios. Suppose throughput scales well to 64 GPUs then poorly beyond. Investigate topology boundary first. Maybe 64 GPUs correspond to 8 nodes in one high-bandwidth island. Beyond that, communication crosses slower fabric. Check:
 
-$$
+```math
 \mathrm{allreduce}~\mathrm{time}, \mathrm{TP}~\mathrm{placement}, \mathrm{network}~\mathrm{bandwidth}, \mathrm{pipeline}~\mathrm{mapping}
-$$
+```
 
 Also check whether global batch stopped increasing, causing per-GPU compute to shrink. This is a systematic diagnosis, not “NCCL is slow.”
 
@@ -619,9 +619,9 @@ Also check whether global batch stopped increasing, causing per-GPU compute to s
 
 **Increasing TP can free HBM but hurt MFU.** Higher TP splits weights/activations across more GPUs. This may allow larger microbatch. But each GEMM becomes smaller and communication increases. Net performance can improve or worsen. Again:
 
-$$
+```math
 \text{memory relief} \leftrightarrow \text{communication and GEMM efficiency}
-$$
+```
 
 Benchmark.
 
@@ -639,9 +639,9 @@ Benchmark.
 
 **Multi-node restart time.** Recovery time includes:
 
-$$
+```math
 \mathrm{scheduler}~\mathrm{allocation} + \mathrm{container}/\mathrm{env}~\mathrm{startup} + \mathrm{checkpoint}~\mathrm{read} + \mathrm{resharding} + \mathrm{CUDA}/\mathrm{NCCL}~\mathrm{init} + \mathrm{data}~\mathrm{resume}
-$$
+```
 
 If this takes 20 minutes, frequent failures can destroy effective utilization even if checkpointing itself is fast. MTTR matters alongside MTBF.
 
@@ -655,9 +655,9 @@ If this takes 20 minutes, frequent failures can destroy effective utilization ev
 
 **Global batch in the reference design.** Use $b=1$ sequence/microbatch per pipeline replica, $G=32$. Then:
 
-$$
+```math
 B_{\mathrm{global}} = 64\times1\times32 = 2048
-$$
+```
 
 sequences. At 8192 tokens: $T_{\mathrm{batch}} = 16.78M$ tokens/optimizer step. Number of steps: $\approx119K$. This is at least internally consistent. Whether 16.8M tokens/step is optimization-optimal must be validated with scaling experiments.
 
@@ -665,9 +665,9 @@ sequences. At 8192 tokens: $T_{\mathrm{batch}} = 16.78M$ tokens/optimizer step. 
 
 **Compute estimate in the reference answer.** Training FLOPs: $1.2\times10^{24}$. Suppose each GPU sustains 300TFLOP/s of useful model FLOPs. 4096 GPUs: $1.2288\times10^{18}\mathrm{FLOP}/s$. Ideal useful-compute time:
 
-$$
+```math
 \frac{1.2\times10^{24}} {1.2288\times10^{18}} \approx976,563s
-$$
+```
 
 Approximately 11.3 days. If operational availability: 90%, wall time: ≈12.6 days. This is a credible back-of-envelope estimate.
 
@@ -733,65 +733,65 @@ Approximately 11.3 days. If operational availability: 90%, wall time: ≈12.6 da
 
 **The most important pretraining equations.** Training compute:
 
-$$
+```math
 F_{\text{train}} \approx6\mathrm{PT}
-$$
+```
 
 Global batch:
 
-$$
+```math
 B_{\text{global}} = b\times \mathrm{DP}\times G
-$$
+```
 
 Tokens per step:
 
-$$
+```math
 T_{\text{step}} = B_{\text{global}}S
-$$
+```
 
 Number of steps:
 
-$$
+```math
 N_{\text{steps}} = \frac{T_{\text{total}}} {T_{\text{step}}}
-$$
+```
 
 Parallel world size:
 
-$$
+```math
 N_{\text{GPU}} = \mathrm{DP}\times \mathrm{TP}\times \mathrm{PP}\times \mathrm{CP}
-$$
+```
 
 Pipeline bubble intuition:
 
-$$
+```math
 \eta_{\text{pipe}} \approx \frac{m}{m+p-1}
-$$
+```
 
 These six equations let you sanity-check a surprising amount of a pretraining design.
 
 **The core memory equations.** Weights:
 
-$$
+```math
 M_W = P\times b_W
-$$
+```
 
 Approximate optimizer-related state:
 
-$$
+```math
 M_{\text{train state}} \approx P\times ( b_W+b_G+b_m+b_v+\ldots )
-$$
+```
 
 Activations:
 
-$$
+```math
 M_A \propto b_{\text{micro}} S H L
-$$
+```
 
 up to architecture/checkpointing-dependent constants. The pretraining memory problem is:
 
-$$
+```math
 M_{\text{local}} = M_{\text{parameters}} + M_{\text{gradients}} + M_{\text{optimizer}} + M_{\text{activations}} + M_{\text{buffers}}
-$$
+```
 
 after applying the chosen sharding dimensions.
 

@@ -26,11 +26,11 @@ A request to an online model passes through several stages inside the serving pr
 
 **Replication** is the basic scaling mechanism for stateless model servers: identical replicas behind a load balancer. Capacity planning follows Chapter 69:
 
-$$
+```math
 N_{\text{replicas}}=\left\lceil\frac{\text{QPS}_{\text{peak}}}{\text{QPS}_{\text{replica}}\times U_{\text{target}}}\right\rceil+N_{\text{failure}},
-$$
+```
 
-where $\text{QPS}_{\text{replica}}$ is measured at the latency target and $N_{\text{failure}}$ covers the loss of a fault domain (a zone, a rack) and deployments in progress (**N+1** or more).
+where $`\text{QPS}_{\text{replica}}`$ is measured at the latency target and $N_{\text{failure}}$ covers the loss of a fault domain (a zone, a rack) and deployments in progress (**N+1** or more).
 
 **Load balancing** for model servers should use load information rather than round robin, because request costs vary (a request with 1,000 candidates costs ten times one with 100). Least-outstanding-requests and power-of-two-choices routing (Chapter 69) work well. **Sticky routing** sends a user's requests to the same replica, which enables per-replica caching of user state or, for language models, reuse of the cached prefix of a conversation (Chapter 89), at the cost of load imbalance.
 
@@ -38,11 +38,11 @@ where $\text{QPS}_{\text{replica}}$ is measured at the latency target and $N_{\t
 
 **How much headroom an autoscaler needs.** Reactive scaling sizes capacity for the load it measured, and the capacity arrives a provisioning delay $D$ later. If the scaler targets utilization $u$, the capacity in place at time $t$ was sized for $\lambda(t-D)/u$, so the utilization actually reached is
 
-$$
+```math
 \rho(t)=u\thinspace\frac{\lambda(t)}{\lambda(t-D)}\approx u\Big(1+\frac{rD}{\lambda(t-D)}\Big)
-$$
+```
 
-during a ramp of slope $r$. Overload ($\rho>1$) is avoided only if $u<\lambda/(\lambda+rD)$: the target utilization must leave headroom equal to the load growth over one provisioning delay. This turns the folklore into a calculation. A service whose traffic can grow 40% within a provisioning delay cannot run a reactive scaler above about 70% target utilization; shortening the delay (pre-warmed replicas, smaller artifacts, faster model loading) buys utilization directly, and predictive scaling replaces $\lambda(t-D)$ by a forecast of $\lambda(t)$, leaving only the forecast error to be covered by headroom. Hysteresis and cooldowns keep the controller from oscillating when its measurements are noisy, at the price of reacting later, which the same formula charges as a longer effective delay.
+during a ramp of slope $r$. Overload ($\rho>1$) is avoided only if $u< \lambda/(\lambda+rD)$: the target utilization must leave headroom equal to the load growth over one provisioning delay. This turns the folklore into a calculation. A service whose traffic can grow 40% within a provisioning delay cannot run a reactive scaler above about 70% target utilization; shortening the delay (pre-warmed replicas, smaller artifacts, faster model loading) buys utilization directly, and predictive scaling replaces $\lambda(t-D)$ by a forecast of $\lambda(t)$, leaving only the forecast error to be covered by headroom. Hysteresis and cooldowns keep the controller from oscillating when its measurements are noisy, at the price of reacting later, which the same formula charges as a longer effective delay.
 
 The laboratory ramps traffic from 1,000 to 3,400 requests per second at 40 requests per second per minute against replicas of 100 requests per second. A target of 0.6 with a five-minute delay peaks at a utilization of 0.71 (predicted 0.72); 0.8 with five minutes peaks at 0.95 (0.96). A target of 0.8 with a ten-minute delay peaks at 1.11 (1.12) and is overloaded for 14 minutes, and 0.9 with five minutes peaks at 1.07 (1.08), overloaded for 8 minutes.
 
@@ -95,9 +95,9 @@ A model release is a software release with additional risks: the new model may b
 
 **Watching a canary continuously requires a sequential test.** A canary is watched continuously, and a fixed-sample test applied repeatedly as data accumulate does not keep its error rate: every look is another chance for noise to cross the threshold. Checking a one-sided 5% test every 1,000 requests up to 40,000, with no regression at all, raises a false alarm in 29.2% of canaries in the laboratory below. Wald's **sequential probability ratio test** is designed for continuous monitoring. For a Bernoulli error indicator with baseline rate $p_0$ and a regression of interest $p_1$, it accumulates the log-likelihood ratio
 
-$$
+```math
 \Lambda_n=\sum_{i=1}^n\Big[x_i\ln\frac{p_1}{p_0}+(1-x_i)\ln\frac{1-p_1}{1-p_0}\Big]
-$$
+```
 
 and stops, declaring a regression, when $\Lambda_n\ge\ln\frac{1-\beta}{\alpha}$, or declares the release fine when $\Lambda_n\le\ln\frac{\beta}{1-\alpha}$. Wald's inequalities bound the false-alarm rate by about $\alpha$ and the miss rate by about $\beta$, whatever the stopping time, and the expected sample size is smaller than the fixed-horizon test's under both hypotheses. When the baseline rate is itself estimated from a control group of the same size, the test is applied to the comparison of the two groups, and always-valid p-values (Johari et al., 2015; Chapter 96) generalize the idea to arbitrary effect sizes and allow monitoring without a pre-specified $p_1$.
 
@@ -105,9 +105,9 @@ For a baseline error rate of 0.1% and a regression to 0.2%, a fixed-horizon test
 
 **What a canary actually limits.** It is tempting to think that a smaller canary exposes fewer users to a bad release, and it does, but not for the statistical reason. Detecting a regression of a given size needs a roughly fixed number $n$ of requests on the new version, whatever fraction $f$ of traffic it receives; the fraction only sets how long it takes, $n/(f\lambda)$. What $f$ limits is the exposure that accrues **after** the evidence is in, during the monitoring delay $L$ (aggregation windows, alert evaluation, a human looking) and the rollback time $R$:
 
-$$
+```math
 \text{bad-version requests}\approx n+f\thinspace\lambda\thinspace(L+R),\qquad\text{time to rollback}\approx\frac{n}{f\lambda}+L+R .
-$$
+```
 
 At 10,000 requests per minute with ten minutes of monitoring delay and five of rollback, the laboratory finds that deploying to everyone exposes 155,401 requests and rolls back after 15.5 minutes; a 25% canary exposes 42,901 in 17.2 minutes; 5% exposes 12,901 in 25.8 minutes; and 1% exposes 6,901 in 69.0 minutes. Once $f\lambda(L+R)$ is small compared with $n$, a smaller canary only slows the release. The same formula shows what else reduces harm: faster detection ($L$), faster rollback ($R$), and tests that need fewer samples. It also shows what a canary cannot do: a regression too small for $n$ requests to detect, or one that appears only at full load or in a rare segment, passes the canary and is exposed to everyone, which is why staged rollouts continue to monitor at each step and why region-by-region ramps bound the blast radius of what canaries miss.
 
@@ -231,7 +231,7 @@ Not every request needs the most expensive model. **Cascades** apply a cheap mod
 
 **Input validation** rejects or flags requests with missing required fields, out-of-range values, or unexpected types, rather than letting the model produce confident nonsense. **Output validation** checks predictions for sanity: probabilities within range, scores without NaNs, generated text that parses as the required format. **Preprocessing consistency** between training and serving is a top source of silent errors (Chapter 73): image resizing with different interpolation, text normalization with different Unicode handling, tokenizers of different versions. Tokenizer and preprocessing versions belong in the release bundle and are checked at load time.
 
-**Deterministic versus stochastic inference.** Most predictive models are deterministic given inputs, up to floating-point non-determinism from batching (results can differ slightly depending on which requests share a batch, because kernels choose different reduction orders for different shapes). Generative models sample: temperature, top-$k$ and nucleus (top-$p$) sampling control randomness; beam search finds high-probability sequences for tasks such as translation; **constrained decoding** restricts tokens to those consistent with a grammar or schema, which guarantees well-formed structured outputs at some cost in latency (Chapter 33). Reproducibility for audits requires logging seeds and sampling parameters.
+**Deterministic versus stochastic inference.** Most predictive models are deterministic given inputs, up to floating-point non-determinism from batching (results can differ slightly depending on which requests share a batch, because kernels choose different reduction orders for different shapes). Generative models sample: temperature, top-$`k`$ and nucleus (top-$`p`$) sampling control randomness; beam search finds high-probability sequences for tasks such as translation; **constrained decoding** restricts tokens to those consistent with a grammar or schema, which guarantees well-formed structured outputs at some cost in latency (Chapter 33). Reproducibility for audits requires logging seeds and sampling parameters.
 
 ## Observability
 
@@ -385,7 +385,7 @@ The autoscaling simulation shows that reactive scaling with a five-minute start 
 
 **Exercise 76.5.** Traffic grows by 30 requests per second every minute from a base of 2,000, and new replicas take 8 minutes to serve. What is the highest target utilization that avoids overload during the ramp?
 
-*Solution.* Overload is avoided if $u<\lambda/(\lambda+rD)=2000/(2000+240)\approx0.89$ at the start of the ramp, where the relative growth over the delay is largest; later, as $\lambda$ grows, the constraint relaxes.
+*Solution.* Overload is avoided if $u< \lambda/(\lambda+rD)=2000/(2000+240)\approx0.89$ at the start of the ramp, where the relative growth over the delay is largest; later, as $\lambda$ grows, the constraint relaxes.
 
 **Exercise 76.6.** A canary needs 6,000 requests to detect a regression. Traffic is 20,000 requests per minute, monitoring delay 5 minutes, rollback 3 minutes. Compare a 10% and a 2% canary.
 
@@ -421,9 +421,9 @@ response
 
 Therefore:
 
-$$
+```math
 T_{\text{request}} = T_{\text{queue}} + T_{\text{preprocess}} + T_{\text{features}} + T_{\text{inference}} + T_{\text{postprocess}} + T_{\text{network}}
-$$
+```
 
 The model itself may account for only a fraction of end-to-end latency. If the model executes in 5 ms but feature retrieval takes 60 ms, optimizing the model to 3 ms accomplishes very little. That is one of the first things you should establish when debugging inference performance.
 
@@ -450,9 +450,9 @@ postprocessing policy rules response serialization A strong design minimizes unn
 
 **KV-Cache Memory Formula.** For a decoder-only model, a rough KV-cache size per sequence is:
 
-$$
+```math
 M_{\mathrm{KV}} = 2 \times L_{\text{layers}} \times S \times H_{\mathrm{KV}} \times d_h \times b
-$$
+```
 
 Here: 2 accounts for keys and values.
 
@@ -466,9 +466,9 @@ This memory grows linearly with context length and number of concurrent sequence
 
 **Memory and Compute Can Impose Different Capacity Limits.** Suppose compute supports: 300 active sequences at desired TPOT. But KV memory supports only 150. Then memory is the bottleneck. Suppose memory supports 300 but compute can serve only 80 before TPOT violates SLO. Then compute is the bottleneck. Capacity is:
 
-$$
+```math
 C = \min(C_{\text{memory}},C_{\text{compute}},C_{\text{latency}},C_{\text{network}})
-$$
+```
 
 This general minimum-bottleneck view is useful.
 
@@ -514,27 +514,27 @@ This general minimum-bottleneck view is useful.
 
 **Capacity Planning Formula for Normal Inference.** A simple first estimate:
 
-$$
+```math
 N_{\text{replicas}} = \frac{\mathrm{QPS}_{\text{peak}}} {\mathrm{QPS}_{\text{replica}}\times U_{\text{target}}}
-$$
+```
 
-Then adjust for failure tolerance. Suppose $\mathrm{QPS}_{\text{peak}}=120K$, $\mathrm{QPS}_{\text{replica}}=3000$, $U=0.6$. Then $N = \frac{120000}{1800} \approx67$. If losing one of three zones must be tolerated, provision more.
+Then adjust for failure tolerance. Suppose $`\mathrm{QPS}_{\text{peak}}=120K`$, $`\mathrm{QPS}_{\text{replica}}=3000`$, $U=0.6$. Then $N = \frac{120000}{1800} \approx67$. If losing one of three zones must be tolerated, provision more.
 
 **Capacity Planning Formula for LLMs.** For LLMs, one simple QPS number is insufficient. Estimate at least:
 
-$$
+```math
 R_{\text{in}} = \mathrm{QPS}\times E[T_{\text{input}}]
-$$
+```
 
-$$
+```math
 R_{\text{out}} = \mathrm{QPS}\times E[T_{\text{output}}]
-$$
+```
 
 Then compare against measured prefill and decode token capacities. Also verify KV-cache capacity:
 
-$$
+```math
 N_{\text{active}} \times E[M_{\mathrm{KV}}] \leq M_{\mathrm{KV},\text{available}}
-$$
+```
 
 The fleet must satisfy both compute and memory constraints.
 
@@ -550,23 +550,23 @@ With separate pools, these measurements suggest at least eight prefill replicas 
 
 **A Useful Serving Equation.** A general capacity model is:
 
-$$
+```math
 \text{effective capacity} = \min( C_{\text{compute}}, C_{\text{memory}}, C_{\text{network}}, C_{\text{latency SLO}}, C_{\text{dependency}} ).
-$$
+```
 
 Whichever resource reaches its limit first defines the system bottleneck. This is more useful than thinking only in GPUs or QPS.
 
 **A Useful LLM Serving Equation.** For one request:
 
-$$
+```math
 T_{\text{response}} = T_{\text{queue}} + T_{\text{prefill}} + \sum_{t=1}^{N_{\text{out}}} T_{\text{decode},t}.
-$$
+```
 
 With streaming, perceived latency separates into TTFT and TPOT. Capacity simultaneously obeys:
 
-$$
+```math
 N_{\text{active}} E[M_{\mathrm{KV}}] \leq M_{\text{KV pool}}
-$$
+```
 
 These equations capture most of the first-order serving constraints.
 

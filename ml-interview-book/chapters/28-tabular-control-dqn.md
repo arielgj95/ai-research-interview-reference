@@ -10,9 +10,9 @@ Let $Q(s,a)$ be the current estimate of the discounted return for first taking a
 
 One update moves the old estimate a fraction $\alpha$ of the way toward $y$. Expanding $(1-\alpha)Q(s,a)+\alpha y$ gives
 
-$$
+```math
 Q(s,a)\leftarrow Q(s,a)+\alpha\big[r+\gamma Q(s',a')-Q(s,a)\big].
-$$
+```
 
 The name SARSA lists the state, action, reward, next state, and next action used by the update. The next action is sampled from the policy that collects the data, so its target accounts for exploration. Expected SARSA replaces $Q(s',a')$ with $\sum_{a'}\pi(a'\mid s')Q(s',a')$. This has the same conditional mean for the observed $s'$ and removes the extra randomness from picking $a'$. It does not remove randomness in the reward or successor state.
 
@@ -20,20 +20,20 @@ The name SARSA lists the state, action, reward, next state, and next action used
 
 Q-learning (Watkins, 1989) bootstraps from the greedy action at the next state regardless of which action the behaviour policy will take:
 
-$$
+```math
 Q(s,a)\leftarrow Q(s,a)+\alpha\big[r+\gamma\max_{a'}Q(s',a')-Q(s,a)\big].
-$$
+```
 
 To see which quantity this estimates, let $P(s'\mid s,a)$ be the transition probabilities and let $R(s,a)$ be the mean immediate reward. For a fixed table $Q$, averaging the sampled target over $r,s'$ gives
 
-$$
+```math
 \mathbb E\left[r+\gamma\max_{a'}Q(s',a')\mid s,a\right]
 =R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)\max_{a'}Q(s',a').
-$$
+```
 
 Treat the maximum at a terminal state as zero. An optimal action-value table satisfies this equation with $Q(s,a)$ on the left because the agent can choose the best first action after it reaches $s'$. Q-learning uses the sampled target to move toward that equation. The policy deciding which training experiences to collect can still explore. We call this off-policy because the target evaluates a greedy choice at $s'$, while the behavior policy can take a different action there. There is no importance ratio for that next action because the update enumerates its possible values and does not sample the action used in the target.
 
-In a finite tabular MDP with bounded rewards and $0\le\gamma<1$, the standard convergence guarantee requires that every state-action pair be visited infinitely often. Along the visits to each pair, the nonnegative step sizes must sum to infinity and their squares must have a finite sum. For example, on the $n$th visit, $\alpha_n=1/n$ has both properties. The first condition keeps the accumulated correction large enough to remove the effect of initialization. The second keeps the accumulated variance from sample noise finite. The visited pairs and step sizes matter even though the behavior policy need not be greedy.
+In a finite tabular MDP with bounded rewards and $0\le\gamma<1$, the standard convergence guarantee requires that every state-action pair be visited infinitely often. Along the visits to each pair, the nonnegative step sizes must sum to infinity and their squares must have a finite sum. For example, on the $n$-th visit, $\alpha_n=1/n$ has both properties. The first condition keeps the accumulated correction large enough to remove the effect of initialization. The second keeps the accumulated variance from sample noise finite. The visited pairs and step sizes matter even though the behavior policy need not be greedy.
 
 **Quick exercise.** The current estimate is $Q(s,a)=4$. The reward is $1$, the successor is nonterminal, $\gamma=0.9$, and $\alpha=0.5$. At the next state the two action estimates are $2$ and $6$, with the behavior policy choosing the action valued at $2$. What are the updated estimates?
 
@@ -51,17 +51,17 @@ Exploration is about gathering information, not about randomness. Random ditheri
 
 The max in Q-learning's target is a biased estimator of the maximum of expected values. If $\hat Q(s',a)=Q(s',a)+\varepsilon_a$ with zero-mean noise, then by Jensen's inequality (max is convex),
 
-$$
+```math
 \mathbb{E}\big[\max_a\hat Q(s',a)\big]\ge\max_a\mathbb{E}\big[\hat Q(s',a)\big]=\max_aQ(s',a).
-$$
+```
 
 With many actions of equal true value, the expected maximum of the noisy estimates grows with the noise level and the number of actions: for $K$ actions with independent centered Gaussian errors with standard deviation $\sigma$, the bias is about $\sigma\sqrt{2\ln K}$ for large $K$. While the estimates remain noisy, bootstrapping can propagate upward max bias to predecessor states. The policy may then favor actions that look good partly because their estimates are noisy.
 
 Double Q-learning (van Hasselt, 2010) decouples selection from evaluation with two estimators: one chooses the maximizing action, the other evaluates it,
 
-$$
+```math
 Q_A(s,a)\leftarrow Q_A(s,a)+\alpha\big[r+\gamma Q_B\big(s',\arg\max_{a'}Q_A(s',a')\big)-Q_A(s,a)\big],
-$$
+```
 
 with the roles swapped at random on each update. If the two estimators' errors are independent, the evaluation is unbiased for the chosen action, and the overall estimate tends to be underestimated rather than overestimated. It does not remove all bias, since the chosen action is still selected with noise, but it removes the systematic upward drift.
 
@@ -69,9 +69,9 @@ with the roles swapped at random on each update. If the two estimators' errors a
 
 To evaluate a target policy $\pi$ from episodes generated by a behaviour policy $\mu$, weight each return by the likelihood ratio of the trajectory,
 
-$$
+```math
 \rho_{t:T-1}=\prod_{k=t}^{T-1}\frac{\pi(a_k\mid s_k)}{\mu(a_k\mid s_k)},
-$$
+```
 
 because the transition probabilities cancel in the ratio of trajectory probabilities, leaving only the policies. Ordinary importance sampling averages $\rho G$ and is unbiased when $\mu$ covers $\pi$ (i.e. $\mu(a\mid s)>0$ wherever $\pi(a\mid s)>0$); its variance can be enormous because a product of many ratios can be huge. Weighted importance sampling divides by the sum of the weights, trading a small bias for much lower variance. Per-decision importance sampling weights each reward only by the ratios of actions up to that reward, since later actions cannot affect it. Coverage concerns states as well as actions: if $\mu$ never reaches a region that $\pi$ visits, no reweighting can recover it. These issues recur throughout off-policy and offline RL (Chapter 30) and in PPO's ratio clipping (Chapter 29).
 
@@ -87,9 +87,9 @@ DQN (Mnih et al., 2015) learned to play Atari games from pixels with two stabili
 
 **Target network.** Targets are computed with a separate copy $\theta^-$ of the parameters, updated only periodically (hard updates every $C$ steps, e.g. 10,000) or slowly ($\theta^-\leftarrow\tau\theta+(1-\tau)\theta^-$, Polyak averaging with small $\tau$):
 
-$$
+```math
 y=r+\gamma(1-d)\max_{a'}Q_{\theta^-}(s',a'),\qquad\mathcal{L}(\theta)=\mathbb{E}_{(s,a,r,s',d)\sim\mathcal{D}}\big[\ell\big(y-Q_\theta(s,a)\big)\big].
-$$
+```
 
 Freezing the target turns each period into a supervised regression toward fixed targets, approximately one application of the Bellman operator per period, which is fitted Q iteration. A stop-gradient on the target alone (using current parameters, detached) is not enough: the target still shifts after every gradient step. The target network's parameters receive no optimizer updates and no gradients; they are copied.
 
@@ -111,17 +111,17 @@ Rainbow (Hessel et al., 2018) combined six extensions to DQN, each addressing a 
 
 **Double DQN** (van Hasselt, Guez, and Silver, 2016) applies double Q-learning with the two networks already available: the online network selects, the target network evaluates,
 
-$$
+```math
 y=r+\gamma(1-d)\thinspace Q_{\theta^-}\big(s',\arg\max_{a'}Q_\theta(s',a')\big).
-$$
+```
 
 Using the online network for selection uses the freshest estimate of which action is best, while the target network provides a less correlated evaluation. It reduces overestimation substantially at no extra cost.
 
 **Dueling networks** (Wang et al., 2016) split the head into a state-value stream $V(s)$ and an advantage stream $A(s,a)$, combined as
 
-$$
+```math
 Q(s,a)=V(s)+A(s,a)-\frac{1}{|\mathcal{A}|}\sum_{a'}A(s,a').
-$$
+```
 
 Subtracting the mean advantage makes the decomposition identifiable: without it, any constant could be moved between $V$ and $A$. The benefit is that $V(s)$ is learned from every update in a state, whatever action was taken, which helps in states where the action matters little; it is an architectural change, orthogonal to Double DQN's change to the target, and helps less when actions always matter.
 
@@ -135,7 +135,11 @@ Subtracting the mean advantage makes the decomposition identifiable: without it,
 
 ### Practical engineering
 
-**Invalid actions** in games or combinatorial problems are masked by setting their Q-values to $-\infty$ before the max, both when acting and in targets. **Memory**: storing one million Atari transitions naively, each with two stacks of four $84\times84$ frames, takes about 56 GB; storing each frame once and reconstructing stacks by index reduces this eightfold, and storing frames as uint8 rather than float32 another fourfold. **Distributed actors** (Ape-X, R2D2) run many environment copies on CPUs, send transitions to a shared prioritized replay, and train on a GPU learner; actors use slightly stale parameters (policy lag), and their initial priorities are computed by the actors themselves. Vectorized environments batch many environment instances so that action selection uses one batched forward pass. BatchNorm in Q-networks is awkward, because the statistics of replayed batches differ from those of single-state action selection; LayerNorm is a safer choice.
+**Invalid actions.** Mask invalid actions before the maximum, both when acting and when building targets. For terminal rows, use the immediate reward without evaluating a masked maximum. Otherwise a row with every action masked can lead to $0\cdot(-\infty)$ and a NaN.
+
+**Replay memory.** Storing one million transitions with both a current and a next stack of four grayscale $84\times84$ frames takes $10^6\cdot2\cdot4\cdot84^2=56{,}448{,}000{,}000$ byte-sized pixels. That is about 56.45 GB at one byte per pixel or 225.79 GB at four bytes per pixel. Consecutive stacks repeat frames. Store each incoming frame once and reconstruct stacks with indices, which takes approximately 7.06 GB at one byte per pixel if each transition adds one unique frame. Budget separately for metadata and episode starts. Reconstruction must never read old frames across a reset.
+
+**Distributed actors.** Run multiple environment copies to collect transitions. Batch action selection so several environments can share one network call. Log the policy version alongside each transition. With prioritized replay, an actor can assign an initial priority, and the learner can update it after recomputing the TD error. Track how old the sampled data is and how many updates the learner makes per collected transition. These two quantities can change independently.
 
 **Reading DQN training curves.** The TD loss is not a measure of progress: it can increase while the policy improves (as the agent discovers higher-value states, targets grow and errors grow with them) and decrease while the policy worsens (if values collapse toward a degenerate but self-consistent solution). Track evaluation returns with a near-greedy policy, average Q-values versus observed returns (to detect overestimation), the visitation of states, and the TD-error distribution.
 
@@ -151,9 +155,9 @@ The previous sections name the failure modes of value-based control: maximizatio
 
 Suppose two actions at $s'$ have equal true value $0$ and the estimates carry independent $\mathcal N(0,\sigma^2)$ errors. The maximum of two independent standard normals has mean $1/\sqrt\pi$, because $\max(X_1,X_2)=\frac{X_1+X_2}{2}+\frac{|X_1-X_2|}{2}$ and $X_1-X_2\sim\mathcal N(0,2)$ has mean absolute value $2/\sqrt\pi$. Hence
 
-$$
+```math
 \mathbb E\big[\max_a\hat Q(s',a)\big]=\frac{\sigma}{\sqrt\pi}\approx0.56\thinspace\sigma.
-$$
+```
 
 Even with only two actions the target is biased upward by more than half the noise level. The bias then enters through bootstrapping. In a chain where every state's target maximizes over noisy successors with bias $b$ per step, the fixed point of $\bar Q=b+\gamma\bar Q$ is $\bar Q=b/(1-\gamma)$. With $\sigma=1$ and $\gamma=0.99$, a per-step bias of $0.56$ accumulates to about 56 in the long run. This is a crude stationary calculation, since the noise level changes as learning proceeds, but it explains why small per-update biases become large value errors at long horizons.
 
@@ -163,9 +167,9 @@ Sutton and Barto's maximization-bias example makes the effect behavioural: an ac
 
 Let $\hat Q_A$ and $\hat Q_B$ be independent unbiased estimates of $Q(s',\cdot)$. Selecting $a^\ast=\arg\max_a\hat Q_A(s',a)$ and evaluating with $\hat Q_B$ gives, by independence,
 
-$$
+```math
 \mathbb E\big[\hat Q_B(s',a^\ast)\big]=\mathbb E\big[Q(s',a^\ast)\big]\le\max_aQ(s',a).
-$$
+```
 
 The evaluation is unbiased *for the selected action*, but the selected action is a noisy choice and is sometimes worse than the best; hence the inequality. Overestimation is replaced by mild underestimation, which is usually less harmful because pessimistic errors do not attract the greedy policy. In Double DQN the online and target networks are not independent, since one is a lagged copy of the other, so the correction is partial; TD3's clipped double Q, which takes the minimum of two critics, deliberately biases downward for continuous control, where the actor's gradient ascent would otherwise exploit any optimistic error.
 
@@ -173,11 +177,11 @@ The evaluation is unbiased *for the selected action*, but the selected action is
 
 Fitted Q iteration and DQN implement approximate value iteration: each phase regresses toward the Bellman target and incurs an approximation error. Suppose $\Vert Q_{k+1}-T^\ast Q_k\Vert_\infty\le\epsilon$ for every $k$. Since $T^\ast$ is a $\gamma$-contraction with fixed point $Q^\ast$,
 
-$$
+```math
 \Vert Q_{k+1}-Q^\ast\Vert_\infty\le\epsilon+\gamma\Vert Q_k-Q^\ast\Vert_\infty
 \quad\Longrightarrow\quad
 \limsup_k\Vert Q_k-Q^\ast\Vert_\infty\le\frac{\epsilon}{1-\gamma}.
-$$
+```
 
 A greedy policy with respect to a $Q$ within $\eta$ of $Q^\ast$ loses at most $2\eta/(1-\gamma)$ in value, by a one-step argument: in each state it picks an action whose true value is at most $2\eta$ below the best, and that per-step loss accumulates over the horizon. The resulting performance bound is of order $2\epsilon/(1-\gamma)^2$ (a sharper accounting gives a factor $2\gamma$ in place of $2$). The max-norm requirement is demanding: a regression fits errors in a weighted $L_2$ norm under the replay distribution, and states rarely visited can retain large errors. Analyses in weighted norms (Munos, 2007) replace $\epsilon$ by a weighted error multiplied by a *concentrability coefficient* measuring how much the distributions reached by greedy policies differ from the data distribution. That coefficient is exactly what offline RL (Chapter 30) must control.
 
@@ -185,9 +189,9 @@ A greedy policy with respect to a $Q$ within $\eta$ of $Q^\ast$ loses at most $2
 
 Soft Q-learning uses $V_\alpha(s)=\alpha\log\sum_a\exp(Q(s,a)/\alpha)$. For $K$ actions,
 
-$$
+```math
 \max_aQ(s,a)\le V_\alpha(s)\le\max_aQ(s,a)+\alpha\log K.
-$$
+```
 
 The lower bound holds because the sum contains the largest term; the upper bound because the sum has at most $K$ terms, each at most the largest. The gradient of $V_\alpha$ with respect to $Q(s,\cdot)$ is the softmax policy $\pi(a\mid s)\propto\exp(Q(s,a)/\alpha)$, which is the optimal policy for reward plus $\alpha$ times entropy. The soft Bellman operator remains a $\gamma$-contraction in the max norm because log-sum-exp is 1-Lipschitz in the max norm. Two practical consequences follow. The soft value exceeds the hard value by up to $\alpha\log K$ per step, which compounds to $\alpha\log K/(1-\gamma)$ in the value scale, so temperature and reward scale must be chosen together. And unlike the hard max, log-sum-exp is smooth: two nearly tied actions share probability instead of flipping the greedy choice between updates, which reduces the chattering of targets.
 
@@ -195,9 +199,9 @@ The lower bound holds because the sum contains the largest term; the upper bound
 
 Uniform replay estimates the mean gradient over the buffer, $\frac1N\sum_i g_i$. Sampling transition $i$ with probability $P(i)$ with $P(i)>0$ for every buffer entry and weighting its gradient by $w_i=(NP(i))^{-\beta}$ gives, at $\beta=1$,
 
-$$
+```math
 \mathbb E_{i\sim P}\big[w_ig_i\big]=\sum_iP(i)\frac{1}{NP(i)}g_i=\frac1N\sum_ig_i,
-$$
+```
 
 the uniform-replay expectation, so prioritization then changes only the variance and the order of updates. With $\beta<1$, the expected update is tilted toward high-priority transitions, which speeds early learning but changes the fixed point. Annealing $\beta$ to 1 restores the uniform objective late in training. Dividing by the maximum over the entire buffer, held fixed during the draw, multiplies that expectation by a constant and caps the weights at one. Dividing by the maximum in the sampled minibatch makes the divisor random and dependent on the sampled transitions. With a one-transition minibatch the normalized weight is always one, so this version no longer corrects the sampling bias.
 
@@ -207,9 +211,9 @@ A two-transition example shows the variance trade-off. Suppose one transition ha
 
 C51 represents a return distribution on atoms $z_j=V_{\min}+j\Delta z$. For a nonterminal transition a target atom has location $r+\gamma z_j$. For a terminal transition it has location $r$. Clip that location to the support and call the result $\hat z$. If it is exactly a grid atom, place all its probability mass $p$ there. Otherwise it falls strictly between adjacent atoms $z_l$ and $z_u=z_l+\Delta z$, and its mass is split linearly.
 
-$$
+```math
 m_l\mathrel{+}=p\frac{z_u-\hat z}{\Delta z},\qquad m_u\mathrel{+}=p\frac{\hat z-z_l}{\Delta z}.
-$$
+```
 
 The two coefficients sum to $(z_u-z_l)/\Delta z=1$, preserving mass. The split preserves the mean contribution because $z_l\frac{z_u-\hat z}{\Delta z}+z_u\frac{\hat z-z_l}{\Delta z}=\hat z$. Target atoms beyond the support are clipped to $V_{\min}$ or $V_{\max}$, which changes the mean. A support chosen too narrow for the game's returns therefore biases values and can hide a large-reward discovery; a support chosen too wide wastes resolution. Quantile methods avoid this design choice by learning locations instead of probabilities. The cross-entropy between projected target and prediction is not a Wasserstein distance; the contraction proof applies to the distributional operator itself, not to C51's projected cross-entropy update, which is one reason quantile regression was introduced.
 
@@ -285,25 +289,31 @@ The earlier sections give the conditions under which value-based control works a
 ### Why tabular Q-learning converges
 
 Write the update for the pair visited at time $t$ as
-$$
+
+```math
 Q_{t+1}(s,a)=(1-\alpha_t)Q_t(s,a)+\alpha_t\big[(T^\ast Q_t)(s,a)+w_t\big],\qquad w_t=r+\gamma\max_{a'}Q_t(s',a')-(T^\ast Q_t)(s,a),
-$$
+```
+
 with all other entries unchanged. The noise $w_t$ has zero conditional mean and conditional variance bounded by a constant times $1+\Vert Q_t\Vert_\infty^2$. This is *asynchronous* stochastic approximation of a max-norm contraction, and Tsitsiklis (1994) and Jaakkola, Jordan and Singh (1994) proved that it converges to the fixed point with probability 1 when every component is updated infinitely often and each component's steps satisfy the Robbins–Monro conditions.
 
-*Proof sketch.* Let $\Delta_t=Q_t-Q^\ast$. Split $\Delta_t$ into a part driven by the contraction and a part driven by the noise. The noise part, $W_{t+1}=(1-\alpha_t)W_t+\alpha_tw_t$ componentwise, converges to zero by the martingale argument behind Robbins–Monro, because $\sum\alpha_t^2<\infty$ makes its accumulated variance finite and $\sum\alpha_t=\infty$ makes old noise decay. For the deterministic part, suppose $\Vert\Delta\Vert_\infty\le D_k$ from some time on. Each update replaces an entry by a convex combination of its old value and $T^\ast Q$, whose error is at most $\gamma D_k$ plus noise; since every entry is updated infinitely often with steps summing to infinity, every entry eventually falls below $\gamma'D_k$ for any $\gamma<\gamma'<1$. Iterating gives a sequence of boxes $D_{k+1}=\gamma'D_k\to0$. The bounded-iterates step and the handling of the noise inside each box are where the technical work lies. $\square$
+*Proof sketch.* Let $\Delta_t=Q_t-Q^\ast$. Split $\Delta_t$ into a part driven by the contraction and a part driven by the noise. The noise part, $W_{t+1}=(1-\alpha_t)W_t+\alpha_tw_t$ componentwise, converges to zero by the martingale argument behind Robbins–Monro, because $\sum\alpha_t^2< \infty$ makes its accumulated variance finite and $\sum\alpha_t=\infty$ makes old noise decay. For the deterministic part, suppose $\Vert\Delta\Vert_\infty\le D_k$ from some time on. Each update replaces an entry by a convex combination of its old value and $T^\ast Q$, whose error is at most $\gamma D_k$ plus noise; since every entry is updated infinitely often with steps summing to infinity, every entry eventually falls below $\gamma'D_k$ for any $\gamma< \gamma'<1$. Iterating gives a sequence of boxes $D_{k+1}=\gamma'D_k\to0$. The bounded-iterates step and the handling of the noise inside each box are where the technical work lies. $\square$
 
 SARSA's target evaluates the behaviour policy, which keeps changing, so its proof needs more: Singh et al. (2000) showed that SARSA converges to $Q^\ast$ when the behaviour policy is GLIE (every action tried infinitely often, greedy in the limit) and the steps satisfy the same conditions, because the evaluated policy converges to the greedy one and the target's bias vanishes with it. Neither proof says how fast.
 
 ### Step sizes and sample complexity
 
 The step-size schedule decides the rate, and the textbook choice $\alpha_n=1/n$ (the visit count of the pair) is a poor one. Take a single state with one action, reward 1 and discount $\gamma$, so $Q^\ast=1/(1-\gamma)$. The update is deterministic, $Q_n=Q_{n-1}+\alpha_n(1+\gamma Q_{n-1}-Q_{n-1})$, so the error obeys
-$$
+
+```math
 Q_n-Q^\ast=\big(1-(1-\gamma)\alpha_n\big)(Q_{n-1}-Q^\ast).
-$$
-With $\alpha_n=1/n$, the product $\prod_{n\le N}(1-(1-\gamma)/n)$ behaves like $N^{-(1-\gamma)}$: at $\gamma=0.99$ the error decays like $N^{-0.01}$, and halving it takes about $2^{100}$ times as many updates. The reason is that $1/n$ weights every past target equally, including the early ones computed from a badly wrong $Q$, and bootstrapping keeps feeding those back. Even-Dar and Mansour (2003) turned this into a general result: with linear steps $1/n$ the convergence time of Q-learning can be exponential in $1/(1-\gamma)$, while polynomial steps $1/n^\omega$ with $\frac12<\omega<1$ give a polynomial bound. *Rescaled linear* steps $\alpha_n=1/(1+(1-\gamma)n)$ make the product telescope,
-$$
+```
+
+With $\alpha_n=1/n$, the product $\prod_{n\le N}(1-(1-\gamma)/n)$ behaves like $N^{-(1-\gamma)}$: at $\gamma=0.99$ the error decays like $N^{-0.01}$, and halving it takes about $2^{100}$ times as many updates. The reason is that $1/n$ weights every past target equally, including the early ones computed from a badly wrong $Q$, and bootstrapping keeps feeding those back. Even-Dar and Mansour (2003) turned this into a general result: with linear steps $1/n$ the convergence time of Q-learning can be exponential in $1/(1-\gamma)$, while polynomial steps $1/n^\omega$ with $\frac12< \omega<1$ give a polynomial bound. *Rescaled linear* steps $\alpha_n=1/(1+(1-\gamma)n)$ make the product telescope,
+
+```math
 \prod_{n=1}^N\Big(1-\frac{1-\gamma}{1+(1-\gamma)n}\Big)=\prod_{n=1}^N\frac{1+(1-\gamma)(n-1)}{1+(1-\gamma)n}=\frac1{1+(1-\gamma)N},
-$$
+```
+
 so the bias decays like $1/((1-\gamma)N)$. This is the schedule (or a constant step tuned to the horizon) used in modern analyses.
 
 With the best schedules, the tight sample complexity of synchronous Q-learning, in which every pair receives one generative-model sample per iteration, is $\vert S\vert\vert A\vert/((1-\gamma)^4\varepsilon^2)$ up to logarithmic factors for an entrywise $\varepsilon$-accurate $Q^\ast$ (Li, Cai, Chen et al., 2024), one factor of $1/(1-\gamma)$ more than the minimax rate $\vert S\vert\vert A\vert/((1-\gamma)^3\varepsilon^2)$ of Chapter 27. The extra factor is not an artefact of the proof: their lower bound shows that Q-learning itself needs it when there are at least two actions, because the max of noisy estimates over-estimates (the bias of the earlier "maximization bias" section) and the over-estimate propagates through the horizon. With a single action Q-learning reduces to TD, which is minimax optimal. Variance-reduced Q-learning (Wainwright, 2019), which recentres the updates around a reference $Q$ whose Bellman image is estimated from a large batch, attains the $(1-\gamma)^{-3}$ rate (abstract read).
@@ -349,9 +359,11 @@ assert abs(t28_det["rescaled linear"] - t28_closed) < 1e-6 and t28_det["1/n"] > 
 ### Exploration needs direction: the combination lock
 
 The earlier "Exploration" section says that $\varepsilon$-greedy can need exponentially many steps. The combination lock makes this exact. States $0,\ldots,n-1$ form a chain; in each state one of two actions (unknown to the agent) advances, the other resets to state 0, and the lock opens with reward 1 after the correct action in state $n-1$. An agent whose value estimates carry no information acts uniformly at random. Let $E_k$ be the expected number of steps to reach state $k$ from state 0. From state $k$, one step either advances (probability $\frac12$) or resets, after which the whole climb must be repeated, so $E_{k+1}=E_k+1+\frac12E_{k+1}$, that is $E_{k+1}=2E_k+2$ with $E_0=0$, giving
-$$
+
+```math
 E_n=2^{n+1}-2 .
-$$
+```
+
 A zero-initialised greedy Q-learner is exactly this random walk, since all estimates stay at zero until the first reward. Optimistic initialization changes the behaviour qualitatively: an untried action looks better than any tried one, so each wrong action is tried a bounded number of times and the agent sweeps the chain systematically in a number of steps polynomial in $n$. PAC-MDP algorithms make this a theorem. E3 (Kearns and Singh, 2002), R-max (Brafman and Tennenholtz, 2002) and MBIE (Strehl and Littman) treat insufficiently visited pairs as maximally rewarding and guarantee, with high probability, near-optimal behaviour on all but a polynomial number of steps; Strehl et al. (2006) gave a model-free version, delayed Q-learning. Regret-optimal versions of the same idea are developed in Chapter 31.
 
 In the laboratory, over 20 random locks per length, the zero-initialised greedy agent needs on average 25, 468, 7,107 and 33,711 steps for lengths 4, 8, 12 and 14, tracking $2^{n+1}-2$ (30, 510, 8,190 and 32,766), while optimistic Q-learning needs 13, 44, 105 and 130, growing roughly quadratically.
@@ -389,19 +401,25 @@ for n, (rand, opt) in t28_lock.items():
 ### The deadly triad as a linear system
 
 Linearize a Q-network around its current parameters, $Q_{\theta+\Delta}(x)\approx Q_\theta(x)+\nabla_\theta Q_\theta(x)^\top\Delta$, where $x=(s,a)$. A semi-gradient step on a batch drawn from a data distribution $d$ over pairs changes the parameters by $\Delta=\alpha\sum_jd(x_j)\nabla Q(x_j)\delta_j$, which changes the value at every pair $x_i$ by
-$$
+
+```math
 \Delta Q(x_i)=\alpha\sum_jK(x_i,x_j)\thinspace d(x_j)\thinspace\delta_j,\qquad K(x_i,x_j)=\nabla_\theta Q_\theta(x_i)^\top\nabla_\theta Q_\theta(x_j),
-$$
+```
+
 where $K$ is the empirical neural tangent kernel. Writing $D=\mathrm{diag}(d)$, expected Q-learning in function space is $Q\leftarrow Q+\alpha KD(T^\ast Q-Q)$, and around a fixed greedy policy $\pi$ the linear part is $Q\leftarrow Q-\alpha KD(I-\gamma P_\pi)Q+\text{const}$, where $P_\pi$ maps pairs to next pairs. For linear features $K=\Phi\Phi^\top$ and this is exactly linear semi-gradient Q-learning. Tabular learning is $K=I$, and $\Phi^\top D(I-\gamma P_\pi)\Phi$ is the matrix $A$ of Chapter 27.
 
 **A sufficient condition for stability** (Achiam, Knight and Abbeel, 2019, give a condition of this kind; the version here is derived directly). The update map $U(Q)=Q+\alpha KD(T^\ast Q-Q)$ has max-norm Lipschitz constant at most
-$$
+
+```math
 \max_i\Big[\big\vert1-\alpha K_{ii}d_i\big\vert+\alpha\sum_{j\ne i}\vert K_{ij}\vert d_j+\alpha\gamma\sum_j\vert K_{ij}\vert d_j\Big],
-$$
+```
+
 because $T^\ast$ is a $\gamma$-contraction whose output enters through the $i$-th row of $KD$. If $\alpha K_{ii}d_i\le1$, this is below one exactly when
-$$
+
+```math
 (1+\gamma)\sum_{j\ne i}\vert K_{ij}\vert d_j<(1-\gamma)K_{ii}d_i\qquad\text{for every pair }i .
-$$
+```
+
 The left side is how much an update elsewhere moves the value at pair $i$ (generalization), the right side how much an update at $i$ moves it toward its own target. Generalization must be small relative to self-update, the more so as $\gamma\to1$, and pairs that the data rarely visit (small $d_i$) are the first to violate it. Tabular learning ($K=I$) always satisfies it. The condition is sufficient, not necessary: deep Q-learning usually runs well outside it and relies on the eigenvalues of $KD(I-\gamma P_\pi)$ staying in the right half-plane, which on-policy weighting guarantees (Chapter 27) and off-policy weighting does not.
 
 Three empirical phenomena fit this picture. Implicit under-parameterization (Kumar et al., 2020): repeated regression onto bootstrapped targets lowers the effective rank of the penultimate features, so $K$ becomes more nearly low-rank and its off-diagonal mass grows with training, and value-based agents lose expressivity as they train. Target networks (Chapter 27) move the question from the eigenvalues of $KD(I-\gamma P_\pi)$ to the contraction of a regularized regression map. Normalization layers bound the feature norms and therefore the kernel's entries: LayerNorm with weight decay is the ingredient that Gallici et al. (2024) prove makes TD convergent without a target network, and CrossQ (Bhatt et al., 2024) removes target networks in continuous control by careful use of batch normalization (abstract read).
@@ -450,14 +468,16 @@ assert t28_unst["on-policy"] == 0 and t28_unst["off-policy"] > 0 and t28_off[-1]
 ### What fitted Q iteration needs from the function class
 
 Fitted Q iteration repeats $Q_{k+1}=\arg\min_{f\in\mathcal F}\sum_i\big(f(s_i,a_i)-r_i-\gamma\max_{a'}Q_k(s_i',a')\big)^2$ on a fixed dataset. Two assumptions on the class $\mathcal F$ are distinguished. *Realizability*: $Q^\ast\in\mathcal F$. *Bellman completeness*: $T^\ast f\in\mathcal F$ for every $f\in\mathcal F$, so that each regression has a target inside the class. Under completeness and a concentrability condition on the data, finite-sample bounds take the shape
-$$
+
+```math
 \Vert Q^\ast-Q^{\pi_K}\Vert_{1,\rho}\le\frac{2\gamma}{(1-\gamma)^2}\thinspace C^{1/2}\thinspace\max_k\Vert Q_{k+1}-T^\ast Q_k\Vert_{2,\mu}+O(\gamma^K),
-$$
+```
+
 where $\mu$ is the data distribution, $\rho$ the distribution on which performance is measured, and $C$ a concentrability coefficient bounding how much the state–action distributions reachable by policies differ from $\mu$ (Munos, 2007; Munos and Szepesvári, 2008; stated in this form from the standard references, with the constants depending on the version). The regression error term is bounded by the usual estimation error for $\mathcal F$, of order $\sqrt{\log\vert\mathcal F\vert/n}$ for a finite class. Realizability alone is not known to suffice: Chen and Jiang (2019) showed that information-theoretic hardness arises without such assumptions, and Wang, Foster and Kakade (2020) proved an exponential-in-horizon lower bound for offline evaluation even with linear realizability and good feature coverage (Chapter 30). Completeness is not monotone in the class: enlarging $\mathcal F$ can break it. This is why the error-propagation result of the earlier section is stated with a max-norm assumption, and why "the network is big enough to represent $Q^\ast$" is not an argument that fitted Q iteration will find it.
 
 ### Value learning as classification
 
-Several 2023–2025 agents train the critic with a cross-entropy loss over a histogram of values instead of a squared error. With bin edges $v_{\min}=e_0<\cdots<e_B=v_{\max}$, centres $z_i$ and logits $\ell$, the prediction is $\hat Q=\sum_i\mathrm{softmax}(\ell)_iz_i$. A scalar target $y$, clipped to the support, is turned into a target histogram. The two-hot encoding puts mass on the two bins around $y$ (as in C51's projection, which preserves the mean). HL-Gauss (Imani and White, 2018) integrates a Gaussian $\mathcal N(y,\sigma^2)$ over each bin, $p_i(y)=\Phi_{\mathcal N}((e_i-y)/\sigma)-\Phi_{\mathcal N}((e_{i-1}-y)/\sigma)$, renormalized, with $\sigma$ near three quarters of a bin width. The loss is $-\sum_ip_i(y)\log\mathrm{softmax}(\ell)_i$.
+Several 2023–2025 agents train the critic with a cross-entropy loss over a histogram of values instead of a squared error. With bin edges $v_{\min}=e_0< \cdots< e_B=v_{\max}$, centres $z_i$ and logits $\ell$, the prediction is $`\hat Q=\sum_i\mathrm{softmax}(\ell)_iz_i`$. A scalar target $y$, clipped to the support, is turned into a target histogram. The two-hot encoding puts mass on the two bins around $y$ (as in C51's projection, which preserves the mean). HL-Gauss (Imani and White, 2018) integrates a Gaussian $\mathcal N(y,\sigma^2)$ over each bin, $p_i(y)=\Phi_{\mathcal N}((e_i-y)/\sigma)-\Phi_{\mathcal N}((e_{i-1}-y)/\sigma)$, renormalized, with $\sigma$ near three quarters of a bin width. The loss is $`-\sum_ip_i(y)\log\mathrm{softmax}(\ell)_i`$.
 
 Three properties follow directly. The mean of the target histogram equals $y$ for targets inside the support (up to the truncation of the Gaussian at the edges), so the loss still estimates a mean: the cross-entropy minimizer over a batch is the average target histogram, whose mean is the average target. The gradient with respect to the logits is $\mathrm{softmax}(\ell)-p(y)$, whose $\ell_1$ norm is at most 2 whatever the size of the error, whereas the squared-error gradient grows linearly with it; large, noisy or non-stationary bootstrapped targets therefore produce bounded updates. And the smoothing spreads each target over neighbouring bins, a form of label smoothing that ties nearby values together. Farebrother et al. (2024) reported that replacing regression by categorical cross-entropy improved performance and scalability across Atari with Soft MoE and ResNets, robotic manipulation with Q-transformers, chess without search and a language-agent task, and attributed the benefit mainly to robustness to noisy targets and non-stationarity (abstract read). The cost is a support that must be chosen in advance, as with C51, which reward normalization or symlog transforms make manageable.
 
@@ -581,6 +601,37 @@ true_V = np.array([0.0] + [gamma ** (N_STATES - 2 - i) for i in range(1, N_STATE
 print("learned V:", V[1:-1].round(3)); print("true V*:  ", true_V[1:-1].round(3))
 ```
 
+### Build a replay target at the end of an episode
+
+Let the discount be $0.9$. A three-step replay buffer sees rewards 1 and 2 and then a time limit interrupts a continuing task. The first replay item sums $1+0.9\cdot2=2.8$. Its bootstrap uses the saved final observation with a multiplier of $0.9^2=0.81$. The second item contains reward 2 and still bootstraps, now with multiplier $0.9$. At a true terminal those two reward sums stay the same and both bootstrap multipliers are zero. Neither item includes rewards from the next episode.
+
+For Double DQN, suppose the online scores at the saved observation are $(2,5,99)$ while the target network gives $(7,3,200)$. The third action is invalid. The online network chooses action 1, using zero-based indices, and the target network gives it value 3. That makes the first replay target $2.8+0.81\cdot3=5.23$. Maximizing the target network independently would use 7 and produce 8.47. Reading the reset observation would evaluate an unrelated state.
+
+```python
+import numpy as np
+
+discount = 0.9
+rewards = [1, 2]
+online = np.array([2, 5, 99])
+target = np.array([7, 3, 200])
+valid = np.array([True, True, False])
+selected = np.where(valid, online, -np.inf).argmax()
+assert selected == 1
+made_targets = []
+for terminated in (False, True):
+    targets = []
+    for start in range(len(rewards)):
+        remaining = rewards[start:]
+        total = sum(discount ** i * r for i, r in enumerate(remaining))
+        if not terminated:
+            total += discount ** len(remaining) * target[selected]
+        targets.append(total)
+    made_targets.append(targets)
+np.testing.assert_allclose(made_targets, [[5.23, 4.7], [2.8, 2.0]])
+```
+
+**How to draw a prioritized replay item.** Store nonnegative sampling weights at the leaves of a binary sum tree. Each internal node holds the sum of its children's weights. For weights $(1,3,2,4)$, the total is 10. Draw $u$ uniformly in $[0,10)$. Go left if $u$ is less than the left subtree sum. Otherwise subtract that sum and go right. The leaf intervals are $[0,1)$, $[1,4)$, $[4,6)$, $[6,10)$, so $u=6$ reaches the last leaf. Replacing the second weight by 5 increases the root to 12. On a balanced tree, each update or draw walks one path of logarithmic length. A uniform reservoir gives the same inclusion probability to all stream items. This tree instead draws from the retained items in proportion to their current weights.
+
 ## Interview questions with model answers
 
 **"SARSA versus Q-learning?"** SARSA is on-policy, bootstrapping from the action the behaviour policy takes, so it learns the value of the exploring policy; Q-learning is off-policy, bootstrapping from the greedy action, so its target uses the greedy policy even when the data comes from an exploring policy. Convergence of tabular Q-learning requires repeated coverage of each state-action pair and suitable decreasing step sizes. On cliff walking SARSA learns a safer path during $\epsilon$-greedy training.
@@ -601,7 +652,7 @@ These questions follow the conventions of Chapter 1's question section. Value-ba
 
 **Q1 (stats). "Quantify the overestimation bias of the max operator, and show that the double estimator removes it."** Suppose all ten actions have true value $0$ and the estimates are independent with noise $\mathcal{N}(0,1)$. Then $\mathbb{E}[\max_a\hat Q(a)]$ is the expected maximum of ten standard normals, about $1.54$, although $\max_aQ(a)=0$. In general $\mathbb{E}[\max_a\hat Q_a]\ge\max_a\mathbb{E}[\hat Q_a]$ by Jensen's inequality, since the max is convex, and the gap grows with noise and with the number of actions. Q-learning bootstraps from $\max_a\hat Q(s',a)$, so the bias propagates and compounds through the Bellman backups. The double estimator selects the action with one estimate and evaluates it with an independent one, $\hat Q_B(\arg\max_a\hat Q_A(a))$; since the selection is independent of the evaluation noise, the expectation equals the true value of the selected action, which is at most the true maximum, so the estimator is unbiased in this example and slightly pessimistic in general. Double DQN uses the online network to select and the target network to evaluate, which are not independent but reduce the bias substantially in practice.
 
-**Q2 (math). "Under what conditions does tabular Q-learning converge to $Q^\ast$?"** Watkins and Dayan (1992) proved convergence with probability one if every state–action pair is visited infinitely often, the step sizes for each pair satisfy $\sum_t\alpha_t=\infty$ and $\sum_t\alpha_t^2<\infty$, and rewards are bounded. The behaviour policy can be anything that satisfies the visitation condition, because Q-learning is off-policy: it estimates the greedy policy's values from any data. The proof views the update as a stochastic approximation of the Bellman optimality operator, a contraction (Chapter 27, Q1). With a constant step size, as used in practice, Q-learning converges only to a neighbourhood. For the agent's own behaviour to become optimal, exploration must also decay appropriately ("greedy in the limit with infinite exploration," GLIE), for example $\epsilon_t=1/t$. None of these guarantees survives function approximation in general (Q4).
+**Q2 (math). "Under what conditions does tabular Q-learning converge to $Q^\ast$?"** Watkins and Dayan (1992) proved convergence with probability one if every state–action pair is visited infinitely often, the step sizes for each pair satisfy $\sum_t\alpha_t=\infty$ and $\sum_t\alpha_t^2< \infty$, and rewards are bounded. The behaviour policy can be anything that satisfies the visitation condition, because Q-learning is off-policy: it estimates the greedy policy's values from any data. The proof views the update as a stochastic approximation of the Bellman optimality operator, a contraction (Chapter 27, Q1). With a constant step size, as used in practice, Q-learning converges only to a neighbourhood. For the agent's own behaviour to become optimal, exploration must also decay appropriately ("greedy in the limit with infinite exploration," GLIE), for example $\epsilon_t=1/t$. None of these guarantees survives function approximation in general (Q4).
 
 **Q3 (depth). "Why does prioritized experience replay need importance-sampling weights?"** Prioritized replay samples transition $i$ with probability $P(i)\propto p_i^\alpha$, where $p_i$ is the magnitude of its last TD error plus a small constant, so the agent replays surprising transitions more often. The expected update is then taken under $P$ instead of the uniform distribution over the buffer, which changes the fixed point the updates converge to: transitions with large errors are effectively up-weighted in the loss. At $\beta=1$, weighting by $1/(NP(i))$ recovers the uniform expected gradient if every $P(i)$ is positive. Normalizing by a fixed buffer-wide maximum changes that gradient by a common scale. Normalizing by the current minibatch maximum can change the expectation itself. Schaul et al. (2016) anneal $\beta$ from about $0.4$ to $1$ over training, accepting bias early, when the policy and targets change quickly anyway, and removing it near convergence. Without the correction, prioritization can hurt stability, especially with stochastic rewards, where large TD errors reflect noise rather than learnable signal.
 
@@ -648,7 +699,7 @@ for gamma in (0.4, 0.6):
     print(f"Q4 gamma={gamma}: w after 200 updates = {w:.3e}")
 ```
 
-**Q9 (math). "Why can Q-learning with step size $1/n$ be hopelessly slow?"** On one state with reward 1, the error obeys $e_n=(1-(1-\gamma)/n)e_{n-1}$, so $e_N\approx e_0N^{-(1-\gamma)}$; at $\gamma=0.99$, 100,000 updates leave 88.6 of an initial error of 100. The step $1/n$ averages all past targets equally, and the early ones were computed from a wrong $Q$ that bootstrapping keeps reusing. Even-Dar and Mansour showed the convergence time can be exponential in $1/(1-\gamma)$; polynomial steps $1/n^\omega$ ($\frac12<\omega<1$) or rescaled linear steps $1/(1+(1-\gamma)n)$, for which the error is exactly $e_0/(1+(1-\gamma)N)$ here, fix it. The follow-up is the sample complexity: even with good steps, Q-learning needs $\vert S\vert\vert A\vert/((1-\gamma)^4\varepsilon^2)$ samples, one horizon factor more than model-based planning or variance-reduced Q-learning.
+**Q9 (math). "Why can Q-learning with step size $1/n$ be hopelessly slow?"** On one state with reward 1, the error obeys $e_n=(1-(1-\gamma)/n)e_{n-1}$, so $e_N\approx e_0N^{-(1-\gamma)}$; at $\gamma=0.99$, 100,000 updates leave 88.6 of an initial error of 100. The step $1/n$ averages all past targets equally, and the early ones were computed from a wrong $Q$ that bootstrapping keeps reusing. Even-Dar and Mansour showed the convergence time can be exponential in $1/(1-\gamma)$; polynomial steps $1/n^\omega$ ($\frac12< \omega<1$) or rescaled linear steps $1/(1+(1-\gamma)n)$, for which the error is exactly $e_0/(1+(1-\gamma)N)$ here, fix it. The follow-up is the sample complexity: even with good steps, Q-learning needs $\vert S\vert\vert A\vert/((1-\gamma)^4\varepsilon^2)$ samples, one horizon factor more than model-based planning or variance-reduced Q-learning.
 
 **Q10 (math). "Derive the expected time for a random agent to open a combination lock of length $n$, and say what fixes it."** With $E_k$ the expected steps to first reach state $k$, $E_{k+1}=E_k+1+\frac12E_{k+1}$, so $E_n=2^{n+1}-2$. Dithering exploration ($\varepsilon$-greedy, Boltzmann with flat values, a zero-initialized greedy learner) behaves like this walk until it first sees a reward. Optimism (optimistic initialization, count bonuses, R-max) makes untried actions attractive, so the agent tries each wrong action a bounded number of times and opens the lock in polynomially many steps (130 against 33,711 at $n=14$ in the laboratory). The general statements are the PAC-MDP bounds of E3, R-max and delayed Q-learning, and the regret bounds of Chapter 31.
 
@@ -688,7 +739,7 @@ for gamma in (0.4, 0.6):
 
 **Exercise 28.8.** Derive the max-norm Lipschitz constant of $U(Q)=Q+\alpha KD(T^\ast Q-Q)$ and the sufficient condition for a contraction.
 
-*Solution.* Row $i$ of $U(Q)-U(Q')$ is $(1-\alpha K_{ii}d_i)(Q_i-Q'_i)-\alpha\sum_{j\ne i}K_{ij}d_j(Q_j-Q'_j)+\alpha\sum_jK_{ij}d_j\big((T^\ast Q)_j-(T^\ast Q')_j\big)$. Bound each term by the max norm, using $\Vert T^\ast Q-T^\ast Q'\Vert_\infty\le\gamma\Vert Q-Q'\Vert_\infty$. If $\alpha K_{ii}d_i\le1$ the sum of coefficients is $1-\alpha K_{ii}d_i+\alpha\sum_{j\ne i}\vert K_{ij}\vert d_j+\alpha\gamma\sum_j\vert K_{ij}\vert d_j$, which is below 1 iff $(1+\gamma)\sum_{j\ne i}\vert K_{ij}\vert d_j<(1-\gamma)K_{ii}d_i$.
+*Solution.* Row $i$ of $U(Q)-U(Q')$ is $`(1-\alpha K_{ii}d_i)(Q_i-Q'_i)-\alpha\sum_{j\ne i}K_{ij}d_j(Q_j-Q'_j)+\alpha\sum_jK_{ij}d_j\big((T^\ast Q)_j-(T^\ast Q')_j\big)`$. Bound each term by the max norm, using $\Vert T^\ast Q-T^\ast Q'\Vert_\infty\le\gamma\Vert Q-Q'\Vert_\infty$. If $\alpha K_{ii}d_i\le1$ the sum of coefficients is $1-\alpha K_{ii}d_i+\alpha\sum_{j\ne i}\vert K_{ij}\vert d_j+\alpha\gamma\sum_j\vert K_{ij}\vert d_j$, which is below 1 iff $(1+\gamma)\sum_{j\ne i}\vert K_{ij}\vert d_j<(1-\gamma)K_{ii}d_i$.
 
 **Exercise 28.9.** Why does the HL-Gauss cross-entropy have a bounded gradient with respect to the logits, and what is the corresponding statement for the squared error?
 

@@ -13,7 +13,7 @@ An interviewer asking twenty questions in thirty minutes is checking breadth and
 **Probability and statistics**
 
 1. *What is the difference between the variance of an estimator and its bias?* Bias is $\mathbb E[\hat\theta]-\theta$, the systematic error; variance is $\mathbb E[(\hat\theta-\mathbb E\hat\theta)^2]$, the spread across samples. Mean squared error is bias squared plus variance.
-2. *Why divide by $n-1$ in the sample variance?* Because deviations are measured from the sample mean, which is fitted to the data and makes the sum of squared deviations smaller than about the true mean by exactly $\sigma^2$ in expectation; dividing by $n-1$ makes the estimator unbiased.
+2. *Why divide by $`n-1`$ in the sample variance?* Because deviations are measured from the sample mean, which is fitted to the data and makes the sum of squared deviations smaller than about the true mean by exactly $\sigma^2$ in expectation; dividing by $n-1$ makes the estimator unbiased.
 3. *What does a 95% confidence interval mean?* The procedure that produced it covers the true parameter in 95% of repeated samples; it is not a 95% probability that this particular interval contains the parameter (that is a Bayesian credible interval).
 4. *What is a p-value?* The probability, under the null hypothesis, of a test statistic at least as extreme as the one observed. It is not the probability that the null is true.
 5. *Central limit theorem, one sentence.* The standardised sum of i.i.d. variables with finite variance converges in distribution to a standard normal; the mean's standard error is $\sigma/\sqrt n$.
@@ -28,10 +28,10 @@ An interviewer asking twenty questions in thirty minutes is checking breadth and
 11. *What do the eigenvalues of a covariance matrix represent?* Variances along the principal axes (its eigenvectors); they are non-negative because the matrix is positive semidefinite.
 12. *Relationship between SVD and PCA?* For centred data $X=U\Sigma V^\top$, the principal directions are the columns of $V$ and the variances are $\sigma_i^2/(n-1)$.
 13. *Condition number and why it matters.* $\kappa=\sigma_{\max}/\sigma_{\min}$; it bounds how much relative input error is amplified in solving linear systems, and sets the convergence rate of gradient descent on quadratics.
-14. *Gradient of $x^\top Ax$.* $(A+A^\top)x$, which is $2Ax$ for symmetric $A$.
+14. *Gradient of* $`x^\top Ax`$. $(A+A^\top)x$, which is $2Ax$ for symmetric $A$.
 15. *What is the Jacobian of softmax?* $\partial p_i/\partial z_j=p_i(\delta_{ij}-p_j)$, i.e. $\mathrm{diag}(p)-pp^\top$.
 16. *Why is the Hessian useful in optimisation?* It gives local curvature: Newton's method rescales the gradient by its inverse; its eigenvalues decide whether a stationary point is a minimum, maximum or saddle.
-17. *What is the rank of $uv^\top$ for non-zero vectors?* One.
+17. *What is the rank of $`uv^\top`$ for non-zero vectors?* One.
 18. *Determinant and invertibility.* A square matrix is invertible exactly when its determinant is non-zero; the determinant is the product of the eigenvalues.
 
 **Machine-learning fundamentals**
@@ -56,8 +56,8 @@ An interviewer asking twenty questions in thirty minutes is checking breadth and
 33. *What does batch normalisation do at training and at test time?* Normalises activations with batch statistics during training and with running averages at test time; it eases optimisation, but behaves differently with small batches.
 34. *Dropout: what and why?* Randomly zeroes units during training (scaling the rest), approximating an ensemble and reducing co-adaptation; it is disabled at evaluation.
 35. *Why do convolutions suit images?* Locality and translation equivariance with shared weights: far fewer parameters than dense layers and a built-in prior that a pattern means the same thing anywhere.
-36. *Receptive field of three stacked $3\times3$ convolutions with stride one?* $7\times7$.
-37. *Why scale attention scores by $\sqrt{d_k}$?* For random vectors with unit-variance entries, the dot product has variance $d_k$; scaling keeps logits order one so the softmax does not saturate.
+36. *Receptive field of three stacked $`3\times3`$ convolutions with stride one?* $7\times7$.
+37. *Why scale attention scores by* $`\sqrt{d_k}`$? For random vectors with unit-variance entries, the dot product has variance $d_k$; scaling keeps logits order one so the softmax does not saturate.
 38. *Adam in one sentence.* Momentum on the gradient plus per-parameter scaling by a running estimate of the gradient's second moment, with bias correction for the zero initialisation.
 39. *Why use a learning-rate warm-up?* Early in training, Adam's second-moment estimates are noisy and gradients large; a small initial learning rate avoids destabilising updates.
 40. *What is overfitting, and three ways to detect or reduce it?* A gap between training and validation performance; detect with a validation set and learning curves; reduce with more data or augmentation, regularisation (weight decay, dropout), early stopping or a smaller model.
@@ -65,7 +65,7 @@ An interviewer asking twenty questions in thirty minutes is checking breadth and
 **Reinforcement learning**
 
 41. *MDP components.* States, actions, transition probabilities, rewards, discount factor; the Markov property says the next state depends only on the current state and action.
-42. *Bellman optimality equation for $Q$.* $Q^*(s,a)=\mathbb E[r+\gamma\max_{a'}Q^*(s',a')]$.
+42. *Bellman optimality equation for* $`Q`$. $`Q^*(s,a)=\mathbb E[r+\gamma\max_{a'}Q^*(s',a')]`$.
 43. *On-policy versus off-policy, with examples.* On-policy methods learn the value of the policy generating the data (SARSA, PPO); off-policy methods learn another policy's value from that data (Q-learning, DQN with replay).
 44. *SARSA versus Q-learning update.* SARSA bootstraps with the action actually taken next, $Q(s',a')$; Q-learning with the greedy action, $\max_{a'}Q(s',a')$. Near a cliff with $\epsilon$-greedy exploration, SARSA learns a safer path.
 45. *Why does DQN use a target network and replay buffer?* Replay breaks the correlation between consecutive samples and reuses data; a slowly updated target network stabilises the bootstrapped regression target.
@@ -75,7 +75,7 @@ An interviewer asking twenty questions in thirty minutes is checking breadth and
 
 **Computer science**
 
-49. *Time complexity of building a binary heap from $n$ elements?* $O(n)$ with bottom-up heapify; $n$ successive insertions cost $O(n\log n)$.
+49. *Time complexity of building a binary heap from $`n`$ elements?* $O(n)$ with bottom-up heapify; $n$ successive insertions cost $O(n\log n)$.
 50. *Hash table operations and worst case.* Expected $O(1)$ insert and lookup; worst case $O(n)$ with many collisions.
 51. *Comparison-sort lower bound.* $\Omega(n\log n)$ comparisons, because a comparison tree must distinguish $n!$ orderings.
 52. *Process versus thread.* Processes have separate address spaces; threads share memory within a process, so they communicate cheaply but need synchronisation.
@@ -101,7 +101,7 @@ A ten-question, five-option test in 90 minutes allows nine minutes per question,
 
 **G3.** Let $U_1,\dots,U_4$ be independent uniforms on $[0,1]$. What are $\mathbb E[\max(U_1,U_2)]$ and $\mathbb E[\min(U_1,\dots,U_4)]$? *Answer*: $2/3$ and $1/5$. The maximum of $n$ uniforms has density $nx^{n-1}$ and mean $n/(n+1)$; the minimum has mean $1/(n+1)$.
 
-**G4.** With an orthonormal design ($X^\top X=I$), how do ridge coefficients relate to least squares? *Answer*: $\hat\beta_{\mathrm{ridge}}=\hat\beta_{\mathrm{OLS}}/(1+\lambda)$ for the penalty $\lambda\lVert\beta\rVert^2$; every coefficient shrinks by the same factor. (Lasso, by contrast, soft-thresholds: $\mathrm{sign}(\hat\beta)(\lvert\hat\beta\rvert-\lambda/2)_+$ for the penalty $\lambda\lVert\beta\rVert_1$.)
+**G4.** With an orthonormal design ($X^\top X=I$), how do ridge coefficients relate to least squares? *Answer*: $\hat\beta_{\mathrm{ridge}}=\hat\beta_{\mathrm{OLS}}/(1+\lambda)$ for the penalty $\lambda\lVert\beta\rVert^2$; every coefficient shrinks by the same factor. (Lasso, by contrast, soft-thresholds: $`\mathrm{sign}(\hat\beta)(\lvert\hat\beta\rvert-\lambda/2)_+`$ for the penalty $\lambda\lVert\beta\rVert_1$.)
 
 **G5.** What is the probability that a uniformly random permutation of eight items has no fixed point? *Options*: (a) 0.125; (b) 0.25; (c) 0.368; (d) 0.5; (e) 0.632. *Answer*: (c). By inclusion–exclusion, $\sum_{k=0}^n(-1)^k/k!$, which is 0.36788 for $n=8$, already equal to $1/e$ to five digits. The expected number of fixed points is exactly one for every $n$.
 
@@ -117,7 +117,7 @@ A ten-question, five-option test in 90 minutes allows nine minutes per question,
 
 ## Quantitative-firm assessments: mental arithmetic and classic probability
 
-Reports describe timed mental-arithmetic sections (dozens of questions in a few minutes) and probability questions asked live, sometimes as games. Mental arithmetic rewards a few techniques practised to automaticity: *difference of squares*, $47\times53=50^2-3^2=2491$; *squares ending in 5*, $85^2=8\times9$ followed by 25, so 7225; *splitting*, $17\%$ of $340=34+20.4=54.4$; *fractions as decimals*, $1/7=0.\overline{142857}$, $1/8=0.125$, $1/9=0.\overline1$; *percentage chains*, a 20% rise followed by a 20% fall is a net change of $1.2\times0.8-1=-4\%$; *logarithms*, $\ln2\approx0.693$, so money growing at rate $r$ doubles in about $0.693/r$ periods (the "rule of 72" uses 72 for convenient divisibility: at 8% the exact doubling time is $\ln2/\ln1.08=9.01$ years against $72/8=9$).
+Reports describe timed mental-arithmetic sections (dozens of questions in a few minutes) and probability questions asked live, sometimes as games. Mental arithmetic rewards a few techniques practised to automaticity: *difference of squares*, $47\times53=50^2-3^2=2491$; *squares ending in 5*, $85^2=8\times9$ followed by 25, so 7225; *splitting*, $`17\%`$ of $340=34+20.4=54.4$; *fractions as decimals*, $1/7=0.\overline{142857}$, $1/8=0.125$, $1/9=0.\overline1$; *percentage chains*, a 20% rise followed by a 20% fall is a net change of $`1.2\times0.8-1=-4\%`$; *logarithms*, $\ln2\approx0.693$, so money growing at rate $r$ doubles in about $0.693/r$ periods (the "rule of 72" uses 72 for convenient divisibility: at 8% the exact doubling time is $\ln2/\ln1.08=9.01$ years against $72/8=9$).
 
 **Q1.** Expected number of fair-coin flips until two heads in a row, and until head followed by tail? *Answer*: 6 and 4. For HH, let $a$ be the expected remaining flips from scratch and $b$ after a head: $a=1+\frac12b+\frac12a$, $b=1+\frac12\cdot0+\frac12a$, giving $a=6$. For HT, a head followed by heads still leaves a head, so the wait is two geometric waits of mean 2. The asymmetry comes from overlap: HH overlaps with itself, HT does not.
 
@@ -137,7 +137,7 @@ Candidate reports about Bending Spoons describe timed logic and numerical reason
 
 **Deduction.** (L1) Knights always tell the truth and knaves always lie. A says: "We are both knaves." What are A and B? *Answer*: A is a knave and B a knight. If A were a knight, the statement would be true and A a knave, a contradiction; so A is a knave, the statement is false, so not both are knaves, and B is a knight. (L2) Five tasks P, Q, R, S, T fill five consecutive slots. P comes before Q; R comes immediately after P; S is not first; T is first or last. How many orders are possible? *Answer*: 5. Place the most constrained elements first. Treat P and R as one block PR, so there are three units to arrange around T: PR, Q and S. If T is last, the units fill slots 1–4; of their six orders, P before Q rules out the three with Q before PR, and S not first rules out S, PR, Q, leaving PRQS and PRSQ. If T is first, S can no longer be first overall, so only P before Q matters, leaving PRQS, PRSQ and SPRQ after T. The total is 2 + 3 = 5, which the laboratory confirms by enumerating all 120 permutations. The lesson of this item is the method: when constraints interact, enumerate systematically by placing the most constrained element first (here T, then the PR block), rather than reasoning in a single pass.
 
-**Numerical reasoning.** (L3) A price rises by 20% and then falls by 20%. Net change? *Answer*: $-4\%$. Percentage changes multiply; equal up and down moves always lose $x^2$.
+**Numerical reasoning.** (L3) A price rises by 20% and then falls by 20%. Net change? *Answer*: $`-4\%`$. Percentage changes multiply; equal up and down moves always lose $x^2$.
 
 **A classic for which a structured argument is expected.** (L4) Twelve coins look identical; one is counterfeit and either heavier or lighter. With a balance scale, find it and say whether it is heavier or lighter in three weighings.
 

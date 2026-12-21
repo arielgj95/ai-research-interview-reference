@@ -36,9 +36,9 @@ A pattern is a proof technique with a standard algorithm attached, and an interv
 | Hashing | Keys are hashable and equal objects hash equally; expected $O(1)$ needs a hash function that spreads the keys | Chapter 106 (probe analysis), Chapter 127 (universal hashing) |
 | Two pointers | Each move discards only candidates that cannot be optimal (an elimination argument) | Chapter 111 |
 | Sliding window | Validity is monotone: shrinking a valid window keeps it valid, or growing an invalid one keeps it invalid | Chapter 111 |
-| Monotonic stack | Each element is pushed and popped once (amortised $O(1)$), and a popped element can never be the answer for a later query | Chapter 112 |
+| Monotonic stack | Each element is pushed and popped once (amortised $`O(1)`$), and a popped element can never be the answer for a later query | Chapter 112 |
 | Binary search on the answer | The predicate "answer $\le x$ is feasible" is monotone in $x$ | Chapter 113 |
-| Heaps and top-$k$ | The heap holds exactly the $k$ best seen so far (an invariant), and the root is the boundary element | Chapter 115 |
+| Heaps and top-$`k`$ | The heap holds exactly the $k$ best seen so far (an invariant), and the root is the boundary element | Chapter 115 |
 | Trees | Structural induction: the function is correct on the empty tree and on a node, given correct results for its subtrees | Chapter 114 |
 | BFS and Dijkstra | Extending a path preserves the ordering of two costs and cannot improve the original path cost | Chapter 116 |
 | Union–find | The sets are the connected components of the edges processed so far | Chapter 117 |
@@ -56,7 +56,7 @@ With signed entries, try $[4,-3]$ and $S=2$. The first value causes the method t
 
 **Interview prompt.** Given a list of integers, return the length of the longest contiguous nonempty subarray with sum at most a given limit $S$. Return zero if no subarray qualifies. Solve it faster than testing every pair of endpoints.
 
-**Worked answer.** Number the boundaries of the array from $0$ to $n$. Define $P[j]$ as the sum of the first $j$ elements, with $P[0]=0$. The subarray that starts at boundary $i$ and ends just before boundary $j$ sums to $P[j]-P[i]$. It is valid when $P[j]-P[i]\le S$, or $P[i]\ge P[j]-S$. At a fixed $j$, the earliest feasible $i<j$ gives the longest length $j-i$.
+**Worked answer.** Number the boundaries of the array from $0$ to $n$. Define $P[j]$ as the sum of the first $j$ elements, with $P[0]=0$. The subarray that starts at boundary $i$ and ends just before boundary $j$ sums to $P[j]-P[i]$. It is valid when $P[j]-P[i]\le S$, or $P[i]\ge P[j]-S$. At a fixed $j$, the earliest feasible $i< j$ gives the longest length $j-i$.
 
 The original prefix sums can rise and fall. Define $M[i]=\max(P[0],\ldots,P[i])$, the greatest prefix sum seen by boundary $i$. This array never decreases. The first position where $M[i]\ge P[j]-S$ is also the first position where the original $P[i]$ meets that threshold. Before that position the running maximum was too small, so only a new prefix value could have crossed it. Binary search for this first position among boundaries $0,\ldots,j-1$. If there is no crossing, advance to the next end boundary.
 
@@ -94,7 +94,7 @@ for length in range(6):
             assert longest_bounded_sum(values, limit) == longest_bounded_sum_reference(values, limit)
 ```
 
-**Two pointers need an elimination argument.** In "Trapping rain water", the pointer on the side with the smaller running maximum is processed. If $L<R$, the water above the left pointer is $L-h$ exactly, because somewhere to the right there is a bar at least $R>L$ high. The final answer at that position therefore does not depend on anything not yet seen, and the pointer can be advanced. Every two-pointer solution needs a sentence of this kind: why the element being discarded cannot be part of a better answer.
+**Two pointers need an elimination argument.** In "Trapping rain water", the pointer on the side with the smaller running maximum is processed. If $L< R$, the water above the left pointer is $L-h$ exactly, because somewhere to the right there is a bar at least $R>L$ high. The final answer at that position therefore does not depend on anything not yet seen, and the pointer can be advanced. Every two-pointer solution needs a sentence of this kind: why the element being discarded cannot be part of a better answer.
 
 **Interval invariants for counting problems.** In "Valid parenthesis string with wildcards", the claim is that after each prefix, the set of achievable numbers of unmatched open parentheses, over all ways of resolving the stars and never going negative, is exactly the integer interval $[lo,hi]$. *Proof by induction.* The interval is $\lbrace0\rbrace$ initially. An opening parenthesis shifts the set up by one and a closing one shifts it down by one, removing $-1$ if it appears, which is the clamp at 0. A star maps each count $b$ to $b-1$, $b$ and $b+1$, and the union of these over an interval is again an interval, from $lo-1$ (clamped) to $hi+1$. So the string is valid exactly when 0 is achievable at the end, that is, when $lo=0$, and invalid as soon as $hi<0$. The laboratory compares the interval with the brute-force set of achievable counts on every prefix of 1,000 random strings.
 
@@ -197,7 +197,7 @@ def contains_nearby_duplicate(nums, k):
     return False
 ```
 
-**Top $k$ frequent elements.** Return the $k$ most frequent values. *Idea.* Count with a dictionary, then bucket values by frequency (frequencies are between 1 and $n$), and read buckets from the highest; this is $O(n)$, better than sorting the counts ($O(n\log n)$) or a heap ($O(n\log k)$). This implementation breaks ties by first occurrence, because Python dictionaries preserve insertion order. It returns all distinct keys if k exceeds the number available.
+**Top $k$ frequent elements.** Return the $k$ most frequent values. *Idea.* Count with a dictionary, then bucket values by frequency (frequencies are between 1 and $n$), and read buckets from the highest; this is $O(n)$, better than sorting the counts ($`O(n\log n)`$) or a heap ($`O(n\log k)`$). This implementation breaks ties by first occurrence, because Python dictionaries preserve insertion order. It returns all distinct keys if k exceeds the number available.
 
 ```python
 def top_k_frequent(nums, k):
@@ -653,7 +653,7 @@ def coin_change_ways(amount, coins):
     return ways[amount]
 ```
 
-**Regular-expression matching.** Match a whole string against a pattern with `.` (any character) and `*` (zero or more of the preceding element). *Idea.* Let $m(i,j)$ be whether $s[i:]$ matches $p[j:]$. If $p_{j+1}$ is `*`, either skip the starred element ($m(i,j+2)$) or, if $s_i$ matches $p_j$, consume one character and stay ($m(i+1,j)$); otherwise characters must match and both advance. Memoisation gives $O(|s|\cdot|p|)$.
+**Regular-expression matching.** Match a whole string against a pattern with `.` (any character) and `*` (zero or more of the preceding element). *Idea.* Let $m(i,j)$ be whether $s[i:]$ matches $p[j:]$. If $p_{j+1}$ is `*`, either skip the starred element ($`m(i,j+2)`$) or, if $s_i$ matches $p_j$, consume one character and stay ($`m(i+1,j)`$); otherwise characters must match and both advance. Memoisation gives $O(|s|\cdot|p|)$.
 
 ```python
 def is_match(s, p):
@@ -805,7 +805,7 @@ def reverse_bits(n):
     return r
 ```
 
-**Sum of two integers without `+` or `-`.** *Idea.* $a\oplus b$ adds without carries and $(a\mathbin{\&}b)\ll1$ is the carry; repeat until the carry is zero. In Python, whose integers are unbounded, mask to 32 bits and reinterpret the sign at the end, as fixed-width hardware does.
+**Sum of two integers without `+` or `-`.** *Idea.* $a\oplus b$ adds without carries and $`(a\mathbin{\&}b)\ll1`$ is the carry; repeat until the carry is zero. In Python, whose integers are unbounded, mask to 32 bits and reinterpret the sign at the end, as fixed-width hardware does.
 
 ```python
 def get_sum(a, b):
@@ -1322,7 +1322,7 @@ print("additional randomised checks passed")
 
 ## Interview questions with model answers
 
-**"How do you recognise that a problem needs a heap?"** The problem repeatedly asks for the smallest or largest of a changing set ("$k$ largest", "next event", "merge sorted streams", "schedule by priority"), and full sorting would redo work each time. A heap gives $O(\log n)$ updates and $O(1)$ access to the extreme.
+**"How do you recognise that a problem needs a heap?"** The problem repeatedly asks for the smallest or largest of a changing set ("$`k`$ largest", "next event", "merge sorted streams", "schedule by priority"), and full sorting would redo work each time. A heap gives $O(\log n)$ updates and $O(1)$ access to the extreme.
 
 **"When does a sliding window not work for a subarray problem?"** When the condition is not monotone in the window's extent: with negative numbers, extending a window can decrease its sum, so "sum at least $k$" cannot be maintained by moving two pointers forward. Prefix sums with a hash map or a monotonic deque are needed instead (Chapter 111).
 

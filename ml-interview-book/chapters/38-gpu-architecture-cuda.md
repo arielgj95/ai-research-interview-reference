@@ -46,7 +46,7 @@ A kernel launch is asynchronous with respect to the host: the call returns immed
 
 ### A kernel contract
 
-A correct kernel needs more than the intended formula. Its contract specifies input and output shapes, strides, and data types; which pointers may alias; which threads participate and which outputs each thread owns; synchronization requirements; numerical tolerance; and behaviour at edges (sizes not divisible by the block size, empty inputs). Consider $y_i\leftarrow ax_i+y_i$ for $0\le i<n$, with $x$ and $y$ contiguous float arrays on the device and disjoint (partial overlap would create dependencies between threads; exact aliasing $x=y$ can be made valid for this elementwise operation, but the contract here forbids it so that each output has exactly one owner and inputs stay unchanged during the launch):
+A correct kernel needs more than the intended formula. Its contract specifies input and output shapes, strides, and data types; which pointers may alias; which threads participate and which outputs each thread owns; synchronization requirements; numerical tolerance; and behaviour at edges (sizes not divisible by the block size, empty inputs). Consider $y_i\leftarrow ax_i+y_i$ for $0\le i< n$, with $x$ and $y$ contiguous float arrays on the device and disjoint (partial overlap would create dependencies between threads; exact aliasing $x=y$ can be made valid for this elementwise operation, but the contract here forbids it so that each output has exactly one owner and inputs stay unchanged during the launch):
 
 ```cpp
 __global__ void saxpy(const float* __restrict__ x, float* __restrict__ y, float a, size_t n) {
@@ -66,6 +66,8 @@ On the RTX 3090, SAXPY over $2^{26}$ elements moved $12$ bytes per element (two 
 ## Global memory and coalescing
 
 When a warp executes a load, the memory system combines the 32 lanes' addresses into as few transactions as possible. Global memory is accessed in 32-byte sectors, grouped into 128-byte cache lines. If the 32 lanes read 32 consecutive aligned floats, the warp needs exactly 128 bytes, four sectors: a perfectly coalesced access. If lanes read with a stride of 2 floats, the warp touches 256 bytes to use 128, halving efficiency; with a stride of 32 floats or more, each lane's value lies in a different sector, and the warp moves $32\times32=1{,}024$ bytes to use 128. Random gathers are worst. Define effective bandwidth as useful bytes divided by elapsed time, and transaction efficiency as useful bytes divided by bytes actually transferred; a kernel can show high DRAM throughput in a profiler while wasting most of it.
+
+**Count sectors from addresses.** A 4-byte float starting at address $a$ touches every sector from $\lfloor a/32\rfloor$ to $\lfloor(a+3)/32\rfloor$, inclusive. Start with a 32-byte-aligned base and number lanes from 0 to 31. Addresses $4i$ touch sectors 0 through 3. Shift the base by 4 bytes, so the addresses become $4+4i$. The last lane starts at byte 128, in sector 4. The warp still asks for 128 useful bytes, now spread over five sectors, giving $128/(5\cdot32)=0.8$ sector utilization. Adjacent warps may reuse a sector through cache. Compare the sector count with measured traffic before attributing the full extra sector to DRAM. [NVIDIA, CUDA C++ Best Practices Guide](https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#coalesced-access-to-global-memory)
 
 The rule is that consecutive threads should access consecutive addresses. For a row-major matrix, threads with consecutive `threadIdx.x` should index consecutive columns. Arrays of structures (`struct {float x, y, z;} p[n]`) make lane $i$'s `p[i].x` lie 12 bytes from lane $i+1$'s, wasting bandwidth; structures of arrays (`float x[n], y[n], z[n]`) keep each field contiguous. Vectorized loads (`float4`, 16 bytes per lane) reduce the number of instructions for the same bytes and help bandwidth-bound kernels, provided addresses are 16-byte aligned (pointers from `cudaMalloc` are aligned to at least 256 bytes; offsets into them need not be).
 
@@ -164,7 +166,7 @@ After the step with offset 16, lane $i<16$ holds $v_i+v_{i+16}$; after offset 8,
 
 Occupancy is the ratio of resident warps on an SM to the maximum the SM supports (48 warps, 1,536 threads, on compute capability 8.6; 64 warps on 8.0 and 9.0). Resident warps are limited by four resources, and the tightest wins. Each block consumes registers (registers per thread times threads per block), shared memory, and a block slot. The block-slot limit depends on the device. For example, it is 32 on compute capability 8.0 and 16 on 8.6. Threads also count against the thread limit. [NVIDIA Ampere tuning guide](https://docs.nvidia.com/cuda/ampere-tuning-guide/index.html#occupancy).
 
-**Worked example (compute capability 8.6: 65,536 registers, 100 KB shared memory, 1,536 threads per SM).** A kernel uses 64 registers per thread with blocks of 256 threads and 16 KB of shared memory per block. Registers allow $65536/(64\cdot256)=4$ blocks; shared memory allows $\lfloor100/16\rfloor=6$ blocks; threads allow $1536/256=6$. Registers bind: 4 blocks, 32 warps, occupancy $32/48=67\%$. Reducing to 48 registers would allow 5 blocks (40 warps). The register-blocked GEMM in this chapter compiled to 66 registers per thread with 8 KB of shared memory; with 256-thread blocks, registers allow $\lfloor65536/(66\cdot256)\rfloor=3$ blocks, 24 warps, 50% occupancy. (Register allocation granularity rounds 66 up to 72 per thread in practice, which still gives 3 blocks.) `nvcc -Xptxas=-v` reports registers and shared memory per kernel, and the occupancy calculator or Nsight Compute computes the limits.
+**Worked example (compute capability 8.6: 65,536 registers, 100 KB shared memory, 1,536 threads per SM).** A kernel uses 64 registers per thread with blocks of 256 threads and 16 KB of shared memory per block. Registers allow $65536/(64\cdot256)=4$ blocks; shared memory allows $\lfloor100/16\rfloor=6$ blocks; threads allow $1536/256=6$. Registers bind: 4 blocks, 32 warps, occupancy $`32/48=67\%`$. Reducing to 48 registers would allow 5 blocks (40 warps). The register-blocked GEMM in this chapter compiled to 66 registers per thread with 8 KB of shared memory; with 256-thread blocks, registers allow $\lfloor65536/(66\cdot256)\rfloor=3$ blocks, 24 warps, 50% occupancy. (Register allocation granularity rounds 66 up to 72 per thread in practice, which still gives 3 blocks.) `nvcc -Xptxas=-v` reports registers and shared memory per kernel, and the occupancy calculator or Nsight Compute computes the limits.
 
 ### Why maximum occupancy is not the goal
 
@@ -176,29 +178,35 @@ Occupancy matters only as a means of hiding latency. By Little’s law, the aver
 
 Imagine that a kernel is slower than expected. Before tuning it, count two things: the arithmetic it performs and the data it transfers. The processor needs time for both. Let $F$ be the number of floating-point operations and $B$ the number of bytes moved across the memory interface we are analyzing, such as the interface to device DRAM. Count a multiply-add as two floating-point operations. If the peak rate for the relevant operations is $P$ FLOP/s and the peak transfer rate is $W$ bytes/s, the runtime $t$ obeys
 
-$$
+```math
 t\ge F/P,\qquad t\ge B/W.
-$$
+```
 
 These bounds hold even if transfers and arithmetic overlap. For $F,B>0$, divide $F$ by the larger of the two lower bounds to get the roofline ceiling,
 
-$$
+```math
 \frac{F}{t}\le\min\!\left(P,\ \frac{F}{B}\,W\right).
-$$
+```
 
 The ratio $F/B$ is arithmetic intensity in FLOP per byte. The two ceilings cross at $P/W$ FLOP per byte. Below that value, the bandwidth ceiling is tighter. Above it, the arithmetic ceiling is tighter. A real kernel can run below both ceilings because of latency, synchronization, scheduling, or inefficient use of memory transactions.
 
-**Worked example.** Assume a device can perform $20$ trillion FP32 operations per second and transfer $1$ trillion bytes per second to and from DRAM. The crossover is $20$ FLOP per byte. In the vector update $y_i\leftarrow a x_i+y_i$, each entry needs one multiplication and one addition. If $x_i$ and $y_i$ are each read once from DRAM and the new $y_i$ is written once, FP32 data move $4+4+4=12$ bytes per entry, ignoring the shared scalar $a$. The intensity is $2/12=1/6$ FLOP per byte and the DRAM roof is $(1/6)\cdot10^{12}$ FLOP/s. A measured rate of $0.1\cdot10^{12}$ FLOP/s would be $60\%$ of that estimated roof. Use measured traffic if some values are cached or if write behavior creates extra transfers.
+**Worked example.** Assume a device can perform $20$ trillion FP32 operations per second and transfer $1$ trillion bytes per second to and from DRAM. The crossover is $20$ FLOP per byte. In the vector update $y_i\leftarrow a x_i+y_i$, each entry needs one multiplication and one addition. If $x_i$ and $y_i$ are each read once from DRAM and the new $y_i$ is written once, FP32 data move $4+4+4=12$ bytes per entry, ignoring the shared scalar $a$. The intensity is $2/12=1/6$ FLOP per byte and the DRAM roof is $(1/6)\cdot10^{12}$ FLOP/s. A measured rate of $0.1\cdot10^{12}$ FLOP/s would be $`60\%`$ of that estimated roof. Use measured traffic if some values are cached or if write behavior creates extra transfers.
 
 For a square FP32 matrix product of size $n$, there are approximately $2n^3$ operations. If each of the two inputs is read from DRAM once and a fresh output is written once, the traffic is $12n^2$ bytes, giving intensity $n/6$. That is an idealized data movement count. A tiled implementation tries to reuse tiles from on-chip memory, but it may reload some tiles many times. Reading a previous output or part of an accumulator through DRAM increases traffic as well. A roofline calculated from ideal bytes tells you what reuse could buy. A roofline based on profiler bytes tells you the limit at the reuse the kernel achieved.
 
-**Scaling the whole program.** If the kernel consumes a fraction $f$ of end-to-end time and becomes $s$ times faster, normalize the old runtime to one. The new runtime is $(1-f)+f/s$ and the speedup is its reciprocal, $1/[(1-f)+f/s]$. This is Amdahl's law. If a kernel takes $5\%$ of the step and becomes infinitely fast, the end-to-end time drops by at most $5\%$, giving a speedup of at most $1/0.95\approx1.053$.
+### Compare two matrix products with the same operation count
+
+Multiply $(8192\times4096)$ by $(4096\times4096)$, then compare with $(64\times4096)$ by $(4096\times524288)$. Write the three dimensions as $M,K,N$. Each output has $K$ multiply-adds, so both products require $2MKN=274{,}877{,}906{,}944$ floating-point operations when counting a multiply-add as two. Assume FP16 storage and an ideal pass that reads each input once and writes each output once. The bytes are $2(MK+KN+MN)$. The first product has 167,772,160 bytes and the second 4,362,600,448 bytes. Their intensities are therefore 1,638.4 and about 63.0 operations per byte.
+
+On an example machine rated at 989 TFLOP/s and 3.35 TB/s, divide to get a ridge point of about 295 operations per byte. Under this ideal traffic model the first product lies on the compute side and the second on the bandwidth side. Real performance also depends on tile fit, the number of blocks ready to run, cache reuse, accumulator storage and dispatch overhead. Profile both at the same precision and compare the measured bytes with the compulsory count.
+
+**Scaling the whole program.** If the kernel consumes a fraction $f$ of end-to-end time and becomes $s$ times faster, normalize the old runtime to one. The new runtime is $(1-f)+f/s$ and the speedup is its reciprocal, $1/[(1-f)+f/s]$. This is Amdahl's law. If a kernel takes $`5\%`$ of the step and becomes infinitely fast, the end-to-end time drops by at most $`5\%`$, giving a speedup of at most $1/0.95\approx1.053$.
 
 ## Canonical parallel algorithms
 
 ### Reduction
 
-Summing $n$ numbers in parallel takes $O(\log n)$ steps of pairwise combination. A block-level shared-memory tree reduction loads a strided partial sum per thread (the grid-stride loop already adds many elements per thread, reducing the work in the tree), then halves the number of active threads each step:
+Summing $n$ numbers in parallel takes $O(\log n)$ steps of pairwise combination. A block-level shared-memory tree reduction loads a strided partial sum per thread (the grid-stride loop already adds many elements per thread, reducing the work in the tree), then halves the number of active threads each step. This listing requires a positive power-of-two block size and one shared float per thread. An arbitrary input length is fine: unused lanes contribute zero. A block of three lanes would lose the third partial in the first merge.
 
 ```cpp
 __global__ void reduce_shared(const float* __restrict__ x, float* __restrict__ partial, size_t n) {
@@ -215,7 +223,7 @@ __global__ void reduce_shared(const float* __restrict__ x, float* __restrict__ p
 }
 ```
 
-Each block writes one partial sum; a second launch reduces the partials. Two classic inefficiencies of naive versions are avoided here: interleaved addressing (`if (tid % (2*stride) == 0)`), which causes divergence within warps and bank conflicts, is replaced by sequential addressing; and idle threads in the first iteration are avoided by having each thread accumulate many elements before the tree. The warp-shuffle version replaces the last five tree levels (and most barriers) with register shuffles, keeping one shared slot per warp:
+Each block writes one partial sum; a second launch reduces the partials. Two classic inefficiencies of naive versions are avoided here: interleaved addressing (`if (tid % (2*stride) == 0)`), which causes divergence within warps and bank conflicts, is replaced by sequential addressing; and idle threads in the first iteration are avoided by having each thread accumulate many elements before the tree. The warp-shuffle version replaces the last five tree levels (and most barriers) with register shuffles, keeping one shared slot per warp. Its full participation mask requires a block size that is a positive multiple of 32. Lanes beyond the input tail still participate with zero. This differs from a block whose last warp itself lacks lanes.
 
 ```cpp
 __global__ void reduce_warp(const float* __restrict__ x, float* __restrict__ partial, size_t n) {
@@ -226,7 +234,7 @@ __global__ void reduce_warp(const float* __restrict__ x, float* __restrict__ par
   int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
   if (lane == 0) warp_sums[warp] = v;
   __syncthreads();
-  int nwarps = (blockDim.x + 31) / 32;
+  int nwarps = blockDim.x / 32;
   v = (threadIdx.x < nwarps) ? warp_sums[threadIdx.x] : 0.f;
   if (warp == 0) v = warp_reduce_sum(v);
   if (threadIdx.x == 0) partial[blockIdx.x] = v;
@@ -235,11 +243,11 @@ __global__ void reduce_warp(const float* __restrict__ x, float* __restrict__ par
 
 On $2^{24}$ floats the shared-memory version took 0.20 ms and the warp version 0.10 ms; the warp version moves 64 MB in 0.1 ms, 670 GB/s, close to the bandwidth limit, as a reduction should be. Both agreed with a float64 sum to a relative error of about $2\times10^{-7}$ when normalized by $\sqrt n$: tree summation has error growing like $\log n$ rather than $n$ (Chapter 6). The result depends on the launch configuration, since the order of additions changes with the number of blocks; for bitwise reproducibility, fix the grid size and avoid atomics. Libraries (CUB's `DeviceReduce`) implement tuned versions; write your own only for fusion or to learn.
 
-**Ownership argument.** Correctness of a reduction rests on two facts: every input element is added into exactly one thread's partial sum (by the grid-stride coverage argument), and every partial sum is combined exactly once in the tree (at each level, element $t$ for $t<\mathrm{stride}$ absorbs element $t+\mathrm{stride}$, so after the levels the sum of all initial values is in element 0, because addition is associative in exact arithmetic). Floating point is not associative, which is why the result differs in the last bits from a sequential sum.
+**Ownership argument.** Correctness of a reduction rests on two facts: every input element is added into exactly one thread's partial sum (by the grid-stride coverage argument), and every partial sum is combined exactly once in the tree (at each level, element $t$ for $t< \mathrm{stride}$ absorbs element $t+\mathrm{stride}$, so after the levels the sum of all initial values is in element 0, because addition is associative in exact arithmetic). Floating point is not associative, which is why the result differs in the last bits from a sequential sum.
 
 ### Scan
 
-A prefix sum (scan) computes $y_i=\sum_{j<i}x_j$ (exclusive) or $\sum_{j\le i}x_j$ (inclusive). It is the building block of stream compaction (selecting elements by predicate and packing them), radix sort, sparse matrix construction, and linear recurrences (Chapter 19). The work-efficient Blelloch scan performs an up-sweep that builds partial sums in a tree, sets the root to zero, and a down-sweep that propagates prefixes back down, $O(n)$ additions in $2\log_2n$ steps:
+A prefix sum (scan) computes $y_i=\sum_{j< i}x_j$ (exclusive) or $\sum_{j\le i}x_j$ (inclusive). It is the building block of stream compaction (selecting elements by predicate and packing them), radix sort, sparse matrix construction, and linear recurrences (Chapter 19). The work-efficient Blelloch scan performs an up-sweep that builds partial sums in a tree, sets the root to zero, and a down-sweep that propagates prefixes back down, $O(n)$ additions in $2\log_2 n$ steps. The listing uses a power-of-two block size, takes up to twice that many values, and zero-pads a short tile before the scan:
 
 ```cpp
 __global__ void scan_block_exclusive(const float* __restrict__ in, float* __restrict__ out, int n) {
@@ -361,7 +369,7 @@ Every CUDA API call returns an error code that must be checked; kernel launches 
 
 `compute-sanitizer` checks correctness dynamically: `memcheck` detects out-of-bounds and misaligned accesses and leaks, `racecheck` detects shared-memory data races, `initcheck` detects reads of uninitialized global memory, and `synccheck` detects illegal barrier use (such as divergent `__syncthreads()`). They slow execution by one to two orders of magnitude, so they run on small inputs in tests. The chapter's kernels passed `memcheck` and `racecheck` with zero errors.
 
-**Validation evidence.** A kernel claim should state which of these were established: compiled for a stated architecture; executed on a stated device; compared with a high-precision reference on a stated set of shapes, including edge cases (sizes not divisible by tile sizes, size 1, empty, maximum sizes approaching index limits); passed sanitizers; and benchmarked under stated conditions (warm-up runs, multiple repetitions, clock state, concurrent load). Compilation alone establishes very little. Tolerances must follow from an error model: a dot product of length $K$ in fp32 has rounding error of order $K\thinspace u\thinspace \sum|a_ib_i|$ in the worst case and $\sqrt K\thinspace u$ typically; fp16 inputs dominate the error of tensor-core results.
+**Validation evidence.** A kernel claim should state which of these were established: compiled for a stated architecture; executed on a stated device; compared with a high-precision reference on a stated set of shapes, including edge cases (sizes not divisible by tile sizes, size 1, empty, maximum sizes approaching index limits); passed sanitizers; and benchmarked under stated conditions (warm-up runs, multiple repetitions, clock state, concurrent load). For host wall-clock timing, synchronize once before starting the timer and again after the measured launches. Synchronizing only after the work can charge previously queued kernels to this interval. Events in the same stream can time device execution independently of host queue time. Compilation confirms that a toolchain accepts the code. Functional and timing evidence come from execution. Tolerances must follow from an error model: a dot product of length $K$ in fp32 has rounding error of order $K\thinspace u\thinspace \sum|a_ib_i|$ in the worst case and $\sqrt K\thinspace u$ typically; fp16 inputs dominate the error of tensor-core results.
 
 ## Profiling
 
@@ -385,15 +393,15 @@ The decomposition matters for three reasons. It shows that a peak assumes every 
 
 Little's law states that, for any stable system, the long-run average number of items in it equals their arrival rate times the average time each spends in it. Applied to memory, the items are bytes requested and not yet returned. If a kernel keeps $c$ bytes in flight on average and a request takes $R$ seconds from issue to return, the achieved bandwidth is $X=c/R$. The response time is at least the unloaded latency $L$, and the achieved bandwidth cannot exceed the peak $B$, so
 
-$$
+```math
 X\le\min\Big(B,\ \frac cL\Big).
-$$
+```
 
 The bound has two regimes. Below $c^\ast=BL$ bytes in flight the kernel is concurrency-limited: bandwidth grows linearly with $c$, and coalescing or cache tuning cannot help, because the memory system is idle waiting for requests. Above $c^\ast$ requests queue, and the excess concurrency appears as longer response time rather than more bandwidth, $R=c/B>L$. The concurrency is a product of three factors under the programmer's control,
 
-$$
+```math
 c=(\text{resident warps})\times(\text{independent requests per warp})\times(\text{bytes per request}),
-$$
+```
 
 which is why thread-level parallelism (more warps), instruction-level parallelism (more independent loads per warp before their results are used) and wider accesses (16-byte vector loads instead of 4-byte loads) are interchangeable ways of hiding latency (Volkov, 2010).
 
@@ -403,9 +411,9 @@ The laboratory simulates a first-in, first-out memory pipe of 2 TB/s with an ass
 
 The roofline of the earlier section has one memory ceiling. Every level of the hierarchy has its own: operands pass from DRAM through L2 into shared memory and from shared memory into registers, each path with its own bandwidth, and the kernel needs enough arithmetic intensity relative to each level's traffic. Writing $I_\ell$ for the FLOPs per byte moved at level $\ell$ and $B_\ell$ for that level's bandwidth, the attainable rate is
 
-$$
+```math
 F\le\min\big(P,\ I_{\mathrm{DRAM}}B_{\mathrm{DRAM}},\ I_{\mathrm{L2}}B_{\mathrm{L2}},\ I_{\mathrm{smem}}B_{\mathrm{smem}}\big).
-$$
+```
 
 Different levels bind for different kernels, and the tile sizes of a matrix multiplication are set by these ceilings.
 
@@ -413,9 +421,9 @@ Different levels bind for different kernels, and the tile sizes of a matrix mult
 
 *DRAM and L2 to shared memory.* A thread block computing a $B_M\times B_N$ tile loads $(B_M+B_N)B_K$ BF16 operand elements per step of $B_K$ and performs $2B_MB_NB_K$ FLOPs, an intensity of $B_MB_N/(B_M+B_N)$ FLOP/byte. A $128\times128$ tile gives 64, below the A100's DRAM ridge of $312/2.04\approx153$. Taken alone, a $128\times128$ tile would be memory-bound. It is not in practice, because tiles running at the same time share operands through L2: tiles in the same row of the output read the same panel of $A$, and tiles in the same column the same panel of $B$. If the $S$ tiles of one wave (one per SM) cover $R$ distinct row panels and $C$ distinct column panels, and each panel slice is read from DRAM once per wave, the wave's DRAM intensity is
 
-$$
+```math
 I_{\mathrm{wave}}=\frac{S\cdot B_MB_N}{RB_M+CB_N}=\frac{128\thinspace S}{R+C}\quad(B_M=B_N=128),
-$$
+```
 
 which is largest when $R+C$ is smallest, about $2\sqrt S$, that is, when the tiles of a wave form a square. The laboratory evaluates this for 108 SMs. Launching tiles in row-major order over a $64\times64$ grid of tiles, the first wave covers 2 row panels and 64 column panels, an intensity of 209 FLOP/byte; over a $64\times256$ grid (a wide output) it covers 1 and 108, only 127, below the ridge; the grouped order of Triton's matrix-multiplication tutorial and CUTLASS's threadblock swizzle, column-major within groups of 8 row panels, covers 8 and 14 and reaches 628. The launch order of tiles is part of the algorithm: it decides whether the DRAM ceiling binds. The model assumes that L2 keeps a panel slice while all tiles of a wave consume it, which holds when the tiles advance through $K$ at similar rates, and it ignores the L2 bandwidth ceiling.
 
@@ -427,15 +435,15 @@ The model is Hong and Kung's red–blue pebble game (1981): a fast memory of $M$
 
 *A counting bound.* Divide the execution into consecutive segments that each contain exactly $M$ I/O operations, except possibly the last. An entry of $A$ used during a segment is either in fast memory when the segment starts or loaded during it, so a segment uses at most $2M$ distinct entries of $A$, and likewise of $B$. A partial sum $c_{ij}$ updated during the segment is either resident at its start, or created during it and then either still resident at its end or stored, so at most $2M$ entries of $C$ are touched as well (partial sums that are evicted and reloaded need one more step of the argument, which the standard proof supplies; Irony, Toledo and Tiskin, 2004). Identify each multiply-add with the lattice point $(i,j,k)$. The set $V$ of points executed in the segment projects onto the $(i,k)$, $(k,j)$ and $(i,j)$ planes into subsets of the entries of $A$, $B$ and $C$ that it used. The discrete Loomis–Whitney inequality says that every finite set of lattice points in three dimensions satisfies
 
-$$
+```math
 |V|^2\le|\pi_{ik}(V)|\thinspace|\pi_{kj}(V)|\thinspace|\pi_{ij}(V)|,
-$$
+```
 
 so a segment performs at most $(2M)^{3/2}$ multiply-adds. All $n^3$ must be performed, so there are at least $n^3/(2M)^{3/2}$ segments, all but the last with $M$ I/O operations, and
 
-$$
+```math
 Q\ \ge\ M\Big(\frac{n^3}{(2M)^{3/2}}-1\Big)=\frac{n^3}{2\sqrt2\thinspace\sqrt M}-M.
-$$
+```
 
 The argument uses nothing about the order of operations, so no tiling, recursion or reordering of the classical algorithm can beat $\Omega(n^3/\sqrt M)$ transfers.
 
@@ -449,9 +457,9 @@ On a GPU the bound applies at each level of the hierarchy. Applied to each SM's 
 
 A GEMM kernel with $B_M\times B_N$ output tiles launches $T=\lceil M/B_M\rceil\lceil N/B_N\rceil$ thread blocks. With $P$ SMs each running one block at a time, which is typical for large tensor-core tiles, the blocks run in $\lceil T/P\rceil$ waves, and wave quantisation alone limits the utilisation to
 
-$$
+```math
 U_{\mathrm{wave}}=\frac{T}{P\lceil T/P\rceil}.
-$$
+```
 
 Tile quantisation multiplies in the fraction of the launched tiles' area that lies inside the matrix, $MN/(\lceil M/B_M\rceil B_M\lceil N/B_N\rceil B_N)$. On 132 SMs with $128\times128$ tiles the laboratory gives $U_{\mathrm{wave}}=0.485$ for $M=N=1024$ (64 tiles: half the SMs idle), 0.545 for 1,536 (144 tiles: one full wave and 12 blocks in a second), 0.640 for 1,664, and 0.970 for 2,048 and 4,096. The losses are large precisely for the moderate shapes of small batches and narrow layers.
 
@@ -461,7 +469,7 @@ Two remedies change the unit of work. *Split-K* divides the inner dimension into
 
 *Sectors.* The memory system serves a warp's load in 32-byte sectors. If lane $\ell$ accesses the bytes $[a_\ell,a_\ell+w)$, the number of sectors is the number of distinct values of $\lfloor x/32\rfloor$ over all accessed bytes $x$, and the transaction efficiency is $32w$ divided by 32 times the number of sectors. For 4-byte elements at a stride of $s$ elements from an aligned base, the 32 lanes span $124s+4$ bytes; for $s\le8$ the spacing is at most one sector, every sector in the span is touched, and the warp needs $\lceil(124s+4)/32\rceil$ sectors, while for $s\ge8$ every lane has its own sector. The efficiency therefore falls to $1/8$ already at a stride of 8 floats (32 bytes), and the coarser statement earlier in the chapter, about strides of 32 floats or more, is not the threshold. The laboratory's counter gives 4 sectors (100%) at unit stride, 5 (80%) when the base is offset by one float, 8 (50%) at stride 2, 32 (12.5%) at stride 8 and beyond, 12 (33.3%) for the `.x` field of a 12-byte structure, and 16 sectors at 100% efficiency for `float4` loads, which move four times the bytes in one instruction.
 
-*Banks.* A warp's shared-memory access needs as many passes as the largest number of distinct words that fall in one bank. Padding a $32\times32$ float tile to rows of 33 words removes the column-read conflict, as shown earlier, at the cost of 32 unused words and of a layout whose row stride is no longer a power of two. The alternative used by CUTLASS and by the TMA hardware is a swizzle: store element $(r,c)$ at word $32r+(c\oplus r)$, where $\oplus$ is the bitwise exclusive or of the 5-bit indices. For a fixed row $r$, the map $c\mapsto c\oplus r$ is a bijection of $\{0,\dots,31\}$, so a row read touches 32 distinct banks; for a fixed column $c$, the map $r\mapsto c\oplus r$ is also a bijection, so a column read touches 32 distinct banks as well; and the tile occupies exactly $32\times32$ words, so nothing is wasted. The same construction works on 16-byte chunks, the granularity at which tensor-core operand tiles are stored: a 128-byte row holds 8 chunks, and a matrix load in which 8 lanes read chunk $j$ of 8 consecutive rows hits the same four banks 8 times unless the chunk index is stored as $j\oplus(r\bmod8)$. The laboratory counts a 32-way conflict for column reads of the unpadded tile and none for the padded or swizzled ones; for 16-byte chunks, under a model in which one phase serves 8 lanes, it counts an 8-way conflict without the swizzle and none with it. The phase model for wide accesses follows the CUDA programming guide's description; the phase structure of a particular instruction should be checked in its documentation.
+*Banks.* A warp's shared-memory access needs as many passes as the largest number of distinct words that fall in one bank. Padding a $32\times32$ float tile to rows of 33 words removes the column-read conflict, as shown earlier, at the cost of 32 unused words and of a layout whose row stride is no longer a power of two. The alternative used by CUTLASS and by the TMA hardware is a swizzle: store element $(r,c)$ at word $32r+(c\oplus r)$, where $\oplus$ is the bitwise exclusive or of the 5-bit indices. For a fixed row $r$, the map $c\mapsto c\oplus r$ is a bijection of $\lbrace0,\dots,31\rbrace$, so a row read touches 32 distinct banks; for a fixed column $c$, the map $r\mapsto c\oplus r$ is also a bijection, so a column read touches 32 distinct banks as well; and the tile occupies exactly $32\times32$ words, so nothing is wasted. The same construction works on 16-byte chunks, the granularity at which tensor-core operand tiles are stored: a 128-byte row holds 8 chunks, and a matrix load in which 8 lanes read chunk $j$ of 8 consecutive rows hits the same four banks 8 times unless the chunk index is stored as $j\oplus(r\bmod8)$. The laboratory counts a 32-way conflict for column reads of the unpadded tile and none for the padded or swizzled ones; for 16-byte chunks, under a model in which one phase serves 8 lanes, it counts an 8-way conflict without the swizzle and none with it. The phase model for wide accesses follows the CUDA programming guide's description; the phase structure of a particular instruction should be checked in its documentation.
 
 ## Hopper and Blackwell: asynchronous execution
 
@@ -473,9 +481,9 @@ Ampere's `cp.async` copies global memory directly into shared memory without pas
 
 A multistage software pipeline keeps $s$ buffers in shared memory with a *full* and an *empty* barrier for each. The producer waits until stage $j\bmod s$ is empty, issues the TMA load for iteration $j$ with the stage's expected byte count, and moves on; a consumer waits until the full barrier of stage $j\bmod s$ completes its phase, computes on the stage, and arrives on its empty barrier to release it. This is the bounded-buffer producer–consumer protocol, and its two invariants are the kernel's correctness argument: the producer never overwrites a stage that a consumer has not released, and a consumer never reads a stage whose bytes have not all arrived. The number of stages follows from Little's law. If a load takes $L$ cycles and computing one stage takes $t_c$ cycles, the load for iteration $j+s-1$, issued when iteration $j$ starts, must be complete $(s-1)t_c$ cycles later, so
 
-$$
+```math
 s\ \ge\ 1+\Big\lceil\frac L{t_c}\Big\rceil .
-$$
+```
 
 A $128\times128\times64$ BF16 step on an H100 SM performs $2\cdot128\cdot128\cdot64$ FLOPs at 4,096 FLOP per clock, $t_c=512$ cycles. For assumed load latencies of 600 and 1,000 cycles the formula gives 3 stages and 96 KB of shared memory, and for 1,500 cycles 4 stages and 128 KB, within the 228 KB per SM. The formula gives the minimum; production kernels choose the stage count from the shared memory left after the epilogue's needs, often more than this minimum, because latency varies under load.
 
@@ -491,9 +499,9 @@ Hopper's `wgmma.mma_async` is issued by a warpgroup of 128 threads for an $M=64$
 
 Attention's forward pass performs, for each query–key score, $2d$ FLOPs in $QK^\top$ and $2d$ in $PV$ on the tensor cores, and one exponential in the softmax on the multi-function unit. The time of the exponentials relative to the matrix multiplications is therefore
 
-$$
+```math
 \frac{T_{\exp}}{T_{\mathrm{mm}}}=\frac{R_{\mathrm{mm}}}{4d\thinspace R_{\exp}},
-$$
+```
 
 with $R_{\mathrm{mm}}$ and $R_{\exp}$ the two peak rates. With the H100 figures above ($989$ TFLOP/s and 3.86 Tops/s) this is 0.50 for head dimension $d=128$, the "50% of the cycle" of the FlashAttention-3 paper, and 1.00 for $d=64$. With the B200 figures (2,243 TFLOP/s and 4.38 Tops/s) it is 1.00 for $d=128$ and 2.00 for $d=64$: on Blackwell, unless the exponentials overlap the matrix multiplications completely or are computed elsewhere, they take as long as both GEMMs. Shared memory has the same problem, as the shared-memory ridge doubling from 32 to 64 FLOP/byte showed. These two ratios, not the tensor-core peak, set the design of Blackwell attention kernels: FlashAttention-4 evaluates part of the exponentials with a polynomial on the FMA units, skips most online-softmax rescalings, keeps intermediate results in tensor memory and uses the 2-CTA mode to cut shared-memory traffic (Chapter 39). The B300 is reported to double the exponential rate to 32 per SM per clock (Zadouri et al., 2026), which shows that the ratio is a design choice of each generation, not a constant.
 
@@ -627,6 +635,8 @@ g38_cases = {"float, stride 1": ([4 * l for l in range(32)], 4), "float, stride 
              "float, stride 2": ([8 * l for l in range(32)], 4), "float, stride 8": ([32 * l for l in range(32)], 4),
              "float, stride 32": ([128 * l for l in range(32)], 4), "AoS .x of 12-byte struct": ([12 * l for l in range(32)], 4),
              "float4 vector load": ([16 * l for l in range(32)], 16)}
+assert g38_sectors([4 * lane for lane in range(32)], 4) == 4
+assert g38_sectors([4 + 4 * lane for lane in range(32)], 4) == 5
 for g38_case, (g38_addr, g38_wd) in g38_cases.items():
     g38_s = g38_sectors(g38_addr, g38_wd)
     print(f"6. {g38_case:27s}: {g38_s:2d} sectors, efficiency {32 * g38_wd / (32 * g38_s):.1%}")
@@ -643,6 +653,13 @@ for g38_name, g38_f in g38_layouts.items():
     g38_row = max(g38_degree([g38_f(r, l) for l in range(32)]) for r in range(32))
     assert sorted(g38_f(r, c) for r in range(32) for c in range(32)) == sorted(set(g38_f(r, c) for r in range(32) for c in range(32)))
     print(f"7. {g38_name:20s}: column read {g38_col}-way, row read {g38_row}-way")
+assert g38_degree([32 * row for row in range(32)]) == 32
+assert g38_degree([33 * row for row in range(32)]) == 1
+assert g38_degree([0] * 32) == 1  # Same word broadcast.
+
+shape_a, shape_b = (8192, 4096, 4096), (64, 4096, 524288)
+assert all(2 * m * k * n == 274_877_906_944 for m, k, n in (shape_a, shape_b))
+assert [2 * (m*k + k*n + m*n) for m, k, n in (shape_a, shape_b)] == [167_772_160, 4_362_600_448]
 def g38_chunk_degree(swizzle):                          # 8 lanes read 16-byte chunk j of rows 0..7 (one 128-byte phase)
     worst = 0
     for j in range(8):
@@ -660,7 +677,7 @@ for g38_lat_clk in (600, 1000, 1500):
 
 ## Embeddings and other irregular operations
 
-Not every operation is a dense matrix multiplication. An embedding lookup gathers rows of a large table indexed by token IDs: no arithmetic, purely memory-bound, with irregular access (each row is contiguous, so a warp reading one row is coalesced, but rows are scattered). Its backward pass scatters gradients into rows, with collisions when the same token appears several times, requiring atomics or a sort-then-segmented-reduce approach for determinism. Sparse operations, top-$k$ selection, sorting, and dynamic routing (mixture of experts, Chapter 20) have similar irregularity and benefit from sorting by destination to make accesses contiguous.
+Not every operation is a dense matrix multiplication. An embedding lookup gathers rows of a large table indexed by token IDs: no arithmetic, purely memory-bound, with irregular access (each row is contiguous, so a warp reading one row is coalesced, but rows are scattered). Its backward pass scatters gradients into rows, with collisions when the same token appears several times, requiring atomics or a sort-then-segmented-reduce approach for determinism. Sparse operations, top-$`k`$ selection, sorting, and dynamic routing (mixture of experts, Chapter 20) have similar irregularity and benefit from sorting by destination to make accesses contiguous.
 
 ## A complete kernel contract: ownership, tails, and stream lifetime
 
@@ -857,7 +874,7 @@ else:
 
 **Exercise 38.5.** A grid of 400 blocks runs on 82 SMs with 4 blocks resident per SM. How many waves, and what fraction of the second wave's capacity is used?
 
-*Solution.* One wave holds 328 blocks; the remaining 72 form a second wave using $72/328\approx22\%$ of capacity. Total time is close to that of 656 blocks.
+*Solution.* One wave holds 328 blocks; the remaining 72 form a second wave using $`72/328\approx22\%`$ of capacity. Total time is close to that of 656 blocks.
 
 **Exercise 38.6.** A training step calls `loss.item()` for logging every iteration and runs 20% slower than expected. Why?
 
@@ -867,13 +884,13 @@ else:
 
 *Solution.* $16\times108\times1.41\times10^9=2.44\times10^{12}$ exponentials per second. The ratio is $312\times10^{12}/(4\times128\times2.44\times10^{12})\approx0.25$, half the H100's 0.5, which is why the exponential was not yet the limiting unit on Ampere.
 
-**Exercise 38.8.** Show that the Loomis–Whitney inequality is an equality for a box $V=\{0,\dots,a-1\}\times\{0,\dots,b-1\}\times\{0,\dots,c-1\}$, and explain what this says about the optimal shape of a segment of a matrix-multiplication schedule.
+**Exercise 38.8.** Show that the Loomis–Whitney inequality is an equality for a box $V=\lbrace0,\dots,a-1\rbrace\times\lbrace0,\dots,b-1\rbrace\times\lbrace0,\dots,c-1\rbrace$, and explain what this says about the optimal shape of a segment of a matrix-multiplication schedule.
 
 *Solution.* $|V|=abc$ and the projections have sizes $ab$, $bc$ and $ac$, whose product is $(abc)^2$. Boxes are the extremal sets; among boxes with given projection budgets $2M$ each, the cube with sides $\sqrt{2M}$ maximises the volume. A segment that uses its budget fully therefore looks like a cube in $(i,j,k)$, which is what a square tile with a $K$-slice of length comparable to the tile side achieves.
 
 **Exercise 38.9.** A warp reads 4-byte elements at stride 3 from a base address offset by 8 bytes from a 32-byte boundary. How many sectors does it touch, and what is the efficiency?
 
-*Solution.* The bytes span $[8,8+12\cdot31+4)=[8,384)$, which touches sectors 0 to 11, all of them because the spacing of 12 bytes is less than a sector: 12 sectors, efficiency $128/384=33.3\%$. Without the offset the span is $[0,376)$, also 12 sectors.
+*Solution.* The bytes span $[8,8+12\cdot31+4)=[8,384)$, which touches sectors 0 to 11, all of them because the spacing of 12 bytes is less than a sector: 12 sectors, efficiency $`128/384=33.3\%`$. Without the offset the span is $[0,376)$, also 12 sectors.
 
 **Exercise 38.10.** A $16\times16$ tile of floats is stored with rows of 16 words. Which conflicts do row and column reads by 16 lanes have, and does the swizzle $c\oplus r$ remove them?
 
@@ -881,7 +898,7 @@ else:
 
 **Exercise 38.11.** A $256\times256\times16384$ BF16 GEMM runs on 132 SMs with $128\times128$ tiles. Compare the utilisation of the data-parallel decomposition with split-K into $S=32$ slices, and estimate the extra traffic of the split.
 
-*Solution.* There are 4 tiles, so the data-parallel decomposition uses 4 SMs, a utilisation of $4/132=3\%$. Split-K with $S=32$ creates 128 work units, $128/132=97\%$ of the SMs in one wave. Each unit writes a partial $128\times128$ FP32 tile, $32\times4\times64$ KB $=8$ MB of partial sums written and read once by the reduction, against 16 MB of operands; the extra traffic is affordable because the problem was latency- and parallelism-bound, not bandwidth-bound.
+*Solution.* There are 4 tiles, so the data-parallel decomposition uses 4 SMs, a utilisation of $`4/132=3\%`$. Split-K with $S=32$ creates 128 work units, $`128/132=97\%`$ of the SMs in one wave. Each unit writes a partial $128\times128$ FP32 tile, $32\times4\times64$ KB $=8$ MB of partial sums written and read once by the reduction, against 16 MB of operands; the extra traffic is affordable because the problem was latency- and parallelism-bound, not bandwidth-bound.
 
 ## Fundamentals and follow-up
 

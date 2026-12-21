@@ -47,10 +47,10 @@ The layering hides one fact that explains most of what follows: the network laye
 
 Let $R$ be a new valid round-trip measurement. Let $S$ be the previous smoothed round-trip estimate, $V$ the previous smoothed absolute deviation, and $G$ the clock granularity. The first valid measurement initializes $S=R$ and $V=R/2$. For each later measurement, compute the deviation from the **previous** $S$ before updating the two estimates.
 
-$$
+```math
 V_{\mathrm{new}}=\tfrac34 V+\tfrac14\lvert S-R\rvert,\qquad
 S_{\mathrm{new}}=\tfrac78 S+\tfrac18 R .
-$$
+```
 
 The raw timeout is $S_{\mathrm{new}}+\max(G,4V_{\mathrm{new}})$. The extra term adds slack when round-trip times vary and covers at least one timer tick. It is an engineering rule based on a smoothed absolute deviation, with no universal probabilistic tail guarantee. RFC 6298 recommends raising a computed value below one second to one second. Specific implementations may choose a different floor. An acknowledgement after a retransmission can be ambiguous about which transmission it covers. Karn's rule skips ambiguous samples, and after a timeout the sender doubles the timeout. [RFC 6298, Sections 2–5](https://www.rfc-editor.org/rfc/rfc6298.html#section-2)
 
@@ -78,9 +78,9 @@ The classic algorithm, standardised in RFC 5681, has two phases. In **slow start
 
 **Why AIMD: the Chiu–Jain argument.** Chiu and Jain (1989) asked which simple rule lets independent senders share a link both efficiently and fairly, when the only feedback is one bit per round: the link is or is not overloaded. Take two flows with rates $x_1,x_2$, a link of capacity $C$, and rules that are linear in the current rate: on "not overloaded" each sender sets $x\leftarrow a_I+b_Ix$, and on "overloaded" $x\leftarrow a_D+b_Dx$. Draw the state as a point in the plane. The **efficiency line** is $x_1+x_2=C$, the **fairness line** is $x_1=x_2$, and the goal is the point where they cross. Jain's fairness index
 
-$$
+```math
 J=\frac{(x_1+\dots+x_n)^2}{n(x_1^2+\dots+x_n^2)}
-$$
+```
 
 measures the distance from the fairness line. It equals 1 when all rates are equal and $1/n$ when one flow has everything, and it depends only on the ratios of the rates.
 
@@ -100,15 +100,15 @@ Chiu and Jain prove the general version: among linear controls, convergence to e
 
 **The Mathis formula, derived.** Consider one long-lived flow in congestion avoidance, with a fixed round-trip time $T$ and no limit from the receiver's window. Losses are detected by duplicate acknowledgements, not timeouts, and there is exactly one loss per cycle. The window then follows a deterministic sawtooth. It falls from $W$ to $W/2$, grows by one segment per round trip back to $W$, and is cut again. A cycle lasts $W/2$ round trips and delivers the area under the sawtooth:
 
-$$
+```math
 \frac{W}{2}\cdot\frac{3W}{4}=\frac{3W^2}{8}\ \text{segments}.
-$$
+```
 
 One loss per cycle means a loss rate $p=8/(3W^2)$, so $W=\sqrt{8/(3p)}$. The throughput is the number of segments per cycle divided by the cycle's duration:
 
-$$
+```math
 \text{throughput}=\frac{3W^2/8}{(W/2)T}\cdot\mathrm{MSS}=\frac{3W}{4T}\mathrm{MSS}=\frac{\mathrm{MSS}}{T}\sqrt{\frac{3}{2p}} .
-$$
+```
 
 This is the formula of Mathis, Semke, Mahdavi and Ott (1997). Its message is that throughput falls with the round-trip time and with the square root of the loss rate. With a 1,460-byte MSS, an 80 ms round trip and a loss rate of $10^{-4}$, it gives about 18 Mb/s regardless of the link's capacity. With delayed acknowledgements, the window grows by one segment every two round trips, and the constant becomes $\sqrt{3/4}$ instead of $\sqrt{3/2}$. With random rather than periodic losses, the constant changes somewhat, and the laboratory measures it. When losses are frequent enough to cause timeouts, the formula is too optimistic. Padhye, Firoiu, Towsley and Kurose (1998) added the timeout term. With $b$ segments acknowledged per acknowledgement and a base timeout $T_0$, their approximation is
 
@@ -122,9 +122,9 @@ which reduces to the Mathis form when $p$ is small. The model explains three fam
 
 **CUBIC.** CUBIC, the default in Linux since 2006 and standardised in RFC 9438 (2023), sets the window as a cubic function of the time $t$ since the last loss:
 
-$$
+```math
 w(t)=c(t-K)^3+W_{\max},\qquad K=\sqrt[3]{W_{\max}(1-\beta)/c},
-$$
+```
 
 with $\beta=0.7$ the multiplicative-decrease factor and $c=0.4$. After a loss the window grows quickly, flattens as it approaches the previous maximum $W_{\max}$, and then probes beyond it, slowly at first and then faster. Because growth depends on time rather than on round trips, flows with different round-trip times grow alike, which reduces RTT unfairness. On long, fast paths CUBIC recovers far faster than one segment per round trip would. A "TCP-friendly" region makes it at least as aggressive as Reno on short paths.
 
@@ -329,9 +329,9 @@ The number of completed jobs is the largest $k$ with $S_k=0$, so SRPT has comple
 
 **Insensitivity of processor sharing.** For Poisson arrivals at rate $\lambda$ and independent sizes $S$ with load $\rho=\lambda\mathrm{E}[S]<1$ (the M/G/1 queue), the mean response time is
 
-$$
+```math
 \mathrm{E}[T_{\mathrm{FCFS}}]=\mathrm{E}[S]+\frac{\lambda\mathrm{E}[S^2]}{2(1-\rho)},\qquad \mathrm{E}[T_{\mathrm{PS}}]=\frac{\mathrm{E}[S]}{1-\rho}.
-$$
+```
 
 The first is the Pollaczek–Khinchine formula. FCFS depends on the second moment of the sizes, so a few huge jobs make everyone wait behind them. Processor sharing depends only on the mean, a property called insensitivity (Harchol-Balter, 2013), because a short job never waits for a long one to finish. Exponential sizes give the two policies the same mean. Under heavy-tailed sizes, which is how real job sizes, file sizes and request costs are usually distributed, FCFS is far worse. This is the quantitative reason why time-sharing systems use round robin, and why a server should not let one huge request block a queue of small ones.
 
@@ -436,9 +436,9 @@ Each process sees a private virtual address space. The memory-management unit tr
 
 **Effective access time.** A translation cache, or TLB, holds recent mappings from virtual pages to physical pages. Assuming the work is serial, let $t_m$ be the ordinary time to finish one data access, and let $t_w$ be the extra time for a page-table walk when the TLB misses. If the TLB hit fraction is $h$, then $h$ of accesses cost $t_m$ and $1-h$ cost $t_m+t_w$. The average is
 
-$$
+```math
 h t_m+(1-h)(t_m+t_w)=t_m+(1-h)t_w.
-$$
+```
 
 The **TLB reach** is the number of translations it can hold times the page size. With 1,500 entries and pages of 4 KiB, it is 6,000 KiB, or about 5.86 MiB. With 2 MiB pages the same number of entries would cover 3,000 MiB. Hardware can have different TLB capacities for different page sizes, so treat this as a comparison under equal entry counts.
 
@@ -677,9 +677,9 @@ assert (1, 0) not in mp_outcomes(False, False) and (1, 0) in mp_outcomes(True, F
 
 Let the original wall-clock time be one unit. Suppose a fraction $s$ must run serially, and the other fraction $1-s$ divides evenly across $n$ processors with no overhead. The serial part still needs $s$ units. The parallel part takes $(1-s)/n$ units. **Amdahl's law** gives the ideal fixed-workload speed-up as the old time divided by the new time.
 
-$$
+```math
 \text{speed-up}=\frac{1}{s+(1-s)/n}.
-$$
+```
 
 With five percent serial work and eight processors, the new time is $0.05+0.95/8=0.16875$ units, about $5.93$ times faster. Even with indefinitely many processors the serial part takes 0.05 units, so the speed-up approaches 20. Communication, imbalance and scheduling can lower the achieved speed-up. **Gustafson's law** asks a different question: how much work fits in a fixed elapsed time? If the serial part is a fraction $s$ of that elapsed time on $n$ processors, doing the parallel work on one processor would take $n(1-s)$ units. The scaled speed-up is $s+n(1-s)$.
 
@@ -739,9 +739,9 @@ A **write barrier**, a few instructions the compiler adds to pointer stores, pre
 
 **Pause time, throughput and memory.** Take a stop-the-world tracing collector with live data $L$, heap size $H$, allocation rate $a$ and marking speed $m$. A collection is needed each time the free space $H-L$ fills, every $(H-L)/a$ seconds, and it pauses for about $L/m$. The fraction of time spent collecting is therefore
 
-$$
+```math
 \frac{L/m}{(H-L)/a+L/m}.
-$$
+```
 
 It falls as the heap grows relative to the live data, while the pause stays $L/m$ whatever the heap size. With $L=1$ GB, $a=1$ GB/s and $m=10$ GB/s, the laboratory's table gives 28.6 percent of the time collecting with a heap 1.25 times the live data, 9.1 percent at twice, 3.2 percent at four times, and 1.4 percent at eight. The pause is 100 ms in every case. This is the fundamental space–time trade-off of tracing collection. Hertz and Berger (OOPSLA 2005) measured that Java collectors needed several times more memory than explicit memory management to match its run time.
 

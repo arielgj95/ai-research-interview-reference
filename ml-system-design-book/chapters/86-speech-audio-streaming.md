@@ -53,9 +53,9 @@ print(f"simulated: {np.mean(fa):.3f} false accepts per hour, variance {np.var(fa
 
 The endpointing trade-off has an optimum that follows from the distribution of pauses. Suppose an utterance contains $k$ internal pauses with durations drawn from a distribution $F$ with density $f$, and the endpointer ends the turn after a silence of $h$ seconds. Every turn pays $h$ of latency, and the user is cut off if any internal pause exceeds $h$, which happens with probability $1-F(h)^k$ and costs the equivalent of $C$ seconds (the user repeats themselves). The expected cost
 
-$$
+```math
 J(h)=h+C\big(1-F(h)^k\big)
-$$
+```
 
 is minimized where $1=C\thinspace k\thinspace F(h)^{k-1}f(h)$: the hangover should grow until one more second of waiting saves less than one second's worth of cut-offs. With three pauses per utterance, log-normal pause durations of median 0.35 s and log-scale standard deviation 0.6, the laboratory finds an optimal hangover of 1.05 s when a cut-off costs 3 seconds (cut-off rate 0.098, simulated 0.098) and 1.39 s when it costs 10 seconds (cut-off rate 0.032); the expected costs are 1.34 and 1.71 s against 2.36 and 6.71 s with a fixed 0.5 s hangover. A fixed acoustic hangover is therefore either slow or rude, and this is the quantitative case for **learned endpointers** that also read the partial transcript and prosody: a pause after "set a timer for" is very likely internal, one after "for ten minutes" very likely final, so conditioning the pause distribution on whether the utterance seems complete lets the system use a short hangover when it is confident and a long one when it is not.
 

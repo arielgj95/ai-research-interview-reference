@@ -18,15 +18,15 @@ For a nonempty row $x\in\mathbb{R}^n$ of finite scores, stable softmax computes 
 
 The maximum and the sum can be computed in a single pass. Maintain a running maximum $m$ and a running sum $\ell$ of exponentials relative to it. When a new element $x$ arrives,
 
-$$
+```math
 m'=\max(m,x),\qquad\ell'=\ell\thinspace e^{m-m'}+e^{x-m'}.
-$$
+```
 
 The first term rescales the old sum to the new reference point, which changes only when the maximum increases. More generally, two partial states $(m_A,\ell_A)$ and $(m_B,\ell_B)$ over disjoint sets of elements combine as
 
-$$
+```math
 m=\max(m_A,m_B),\qquad\ell=\ell_Ae^{m_A-m}+\ell_Be^{m_B-m}.
-$$
+```
 
 *Correctness.* Each partial state satisfies the invariant $\ell_A=\sum_{j\in A}e^{x_j-m_A}$. Then $\ell_Ae^{m_A-m}=\sum_{j\in A}e^{x_j-m}$, and similarly for $B$, so the combined $\ell=\sum_{j\in A\cup B}e^{x_j-m}$ with $m$ the overall maximum. The combination is associative and commutative (up to floating-point rounding), so partial states can be computed by different threads, warps, or blocks in any order and merged in a tree, the same pattern as a reduction (Milakov and Gimelshein, 2018). The exponents $m_A-m\le0$, so nothing overflows. The repository’s CUDA kernel `softmax_warp` computes per-lane online states in one read of the row, merges them across the warp with butterfly shuffles, and writes the outputs in a second pass; against a float64 reference on rows of 1,000 logits with standard deviation 5, its maximum error was $2.7\times10^{-7}$. Lanes that saw no elements carry $m=-\infty$, which must be special-cased in the merge to avoid $e^{-\infty+\infty}$.
 
@@ -42,13 +42,13 @@ Standard attention for one head computes $S=QK^\top/\sqrt d\in\mathbb{R}^{N\time
 
 FlashAttention (Dao et al., 2022) never materializes $S$ or $P$. Split $Q$ into row blocks of $B_r$ queries and $K,V$ into blocks of $B_c$ keys. For each query block, iterate over key blocks, keeping in on-chip memory the query block, the current key and value blocks, and for each query row a running maximum $m_i$, running denominator $\ell_i$, and unnormalized output accumulator $\tilde o_i\in\mathbb{R}^d$. For key block $j$:
 
-$$
+```math
 S_{ij}=Q_iK_j^\top/\sqrt d,\qquad\tilde m=\mathrm{rowmax}(S_{ij}),\qquad m^{\text{new}}=\max(m,\tilde m),
-$$
+```
 
-$$
+```math
 \tilde P=\exp(S_{ij}-m^{\text{new}}),\qquad\ell^{\text{new}}=e^{m-m^{\text{new}}}\ell+\mathrm{rowsum}(\tilde P),\qquad\tilde o^{\text{new}}=e^{m-m^{\text{new}}}\tilde o+\tilde PV_j.
-$$
+```
 
 After the last key block, $O_i=\tilde o/\ell$, and the log-sum-exp $L_i=m+\log\ell$ is saved for the backward pass. The accumulator update extends the online softmax: the output is a weighted sum of value rows with weights $e^{s-m}/\ell$, and whenever the reference maximum increases, every previously accumulated term must be scaled by the same correction $e^{m-m^{\text{new}}}$ as the denominator. By the invariant argument above, after all blocks $\tilde o=\sum_je^{s_j-m}v_j$ and $\ell=\sum_je^{s_j-m}$ exactly, so $\tilde o/\ell=\sum_jP_jv_j$: the algorithm is exact, not an approximation, up to floating-point rounding. Computing the softmax of each block independently and averaging would be wrong, because each block's normalization uses only its own scores.
 
@@ -109,7 +109,7 @@ np.testing.assert_array_equal(finish_row(merge_row_states(empty_tile, empty_tile
 
 ### IO complexity
 
-Count data movement between off-chip device memory and on-chip memory in units of scalar entries. Let $M$ be the number of such entries that fit on chip, after converting the capacity from bytes. For example, $64\,\mathrm{KiB}$ holds $32{,}768$ two-byte entries if all entries use two bytes. Real kernels can use different precisions for inputs, scores, and accumulators, so use actual byte counts when sizing their tiles.
+Count data movement between off-chip device memory and on-chip memory in units of scalar entries. Let $M$ be the number of such entries that fit on chip, after converting the capacity from bytes. For example, $64\thinspace\mathrm{KiB}$ holds $32{,}768$ two-byte entries if all entries use two bytes. Real kernels can use different precisions for inputs, scores, and accumulators, so use actual byte counts when sizing their tiles.
 
 The published FlashAttention Algorithm 1 puts the key and value blocks in the outer loop. It loads a block of $B_c=\Theta(M/d)$ key and value rows and processes all query blocks against it. Across all outer passes the key and value loads are $\Theta(Nd)$ entries. For each pass, reading all queries and reading and writing their partial outputs and row statistics costs $\Theta(Nd)$ more. There are $\lceil N/B_c\rceil=\Theta(Nd/M)$ passes in the stated range $d\le M\le Nd$. Thus the total traffic is $\Theta(N^2d^2/M)$. The query-outer loop from the preceding section is another valid schedule for the online recurrence, and its traffic has to be counted using its own tile sizes and what it keeps resident. [FlashAttention, Algorithm 1 and Theorem 2](https://proceedings.neurips.cc/paper_files/paper/2022/file/67d57c32e20fd0a7a302cb81d36e40d5-Paper-Conference.pdf)
 
@@ -127,9 +127,9 @@ With a causal mask, key blocks entirely above the diagonal contribute nothing an
 
 With upstream gradient $dO$, the gradients are (Chapter 16)
 
-$$
+```math
 dV=P^\top dO,\qquad dP=dO\thinspace V^\top,\qquad dS_{ij}=P_{ij}\big(dP_{ij}-D_i\big),\qquad dQ=\frac{dS\thinspace K}{\sqrt d},\qquad dK=\frac{dS^\top Q}{\sqrt d},
-$$
+```
 
 with $D_i=\sum_jP_{ij}dP_{ij}=\sum_cdO_{ic}O_{ic}$, the dot product of the output row with its gradient. FlashAttention's backward stores only $Q,K,V,O$, the log-sum-exp $L$, and $dO$. It first computes $D=\mathrm{rowsum}(dO\odot O)$, then iterates over blocks again: for each block it recomputes $S_{ij}$ from $Q_i$ and $K_j$ and the probabilities exactly as $P_{ij}=\exp(S_{ij}-L_i)$ (no running maximum is needed, since $L$ is known), then accumulates $dV_j$, $dK_j$, and $dQ_i$. Recomputing $P$ costs extra FLOPs (roughly one more forward's worth of $QK^\top$) but avoids reading an $N\times N$ matrix from memory, and because attention is memory-bound in its naive form, recomputation is faster than storing. This is the same compute-for-memory trade as activation checkpointing (Chapter 2), applied inside one kernel. Since every block contributes to $dQ_i$, either the kernel parallelizes over key blocks and accumulates $dQ$ with atomics or a separate pass, or it parallelizes over query blocks and accumulates $dK$, $dV$ that way; FlashAttention-2 chooses the partitioning to avoid atomics in the inner loop.
 
@@ -157,9 +157,9 @@ The sections above give the algorithm and its exactness. An expert interview con
 
 For the query-outer schedule, count transfers between HBM and on-chip memory with $M$ scalar slots available for one head. A query block has $B_r$ rows. Hold that block and its output accumulator on chip while processing $K,V$ in blocks of $B_c$ rows. This schedule loads each query once and writes each final output once, $2Nd$ scalar transfers. It also reads all of $K,V$ for each of the $\lceil N/B_r\rceil$ query blocks. Ignoring the small row-statistics term, the transfer count is
 
-$$
+```math
 Q_{\mathrm{query\ outer}}=2Nd+2Nd\left\lceil\frac{N}{B_r}\right\rceil.
-$$
+```
 
 In a uniform-slot model, the query tile and output accumulator take $2B_rd$ slots, the key and value tiles $2B_cd$, and the scores $B_rB_c$. This counts one score-sized tile. Allocate another $B_rB_c$ slots if probabilities retain a separate live tile instead of overwriting the scores. The maximum and sum add $O(B_r)$ more. To see the scaling, choose $B_c$ no larger than $d$ or a small constant fraction of $M/d$. Then the score tile is at most $B_rd$ slots, and $B_r$ can scale as $M/d$ if the tiles fit with room for statistics. That gives the same order $\Theta(N^2d^2/M)$ in the idealized transfer model away from rounding and minimum tile size constraints. It does not give the same leading constant as Algorithm 1. In practice the score tile and accumulator can have a different precision from the inputs, and the feasible tile shapes depend on the kernel and device.
 
@@ -171,13 +171,13 @@ Dao et al. also prove a lower bound (their Proposition 3): no exact attention al
 
 With the saved log-sum-exp $L_i$ and $D_i=\sum_c dO_{ic}O_{ic}$, every block pair $(i,j)$ of the backward pass is self-contained:
 
-$$
+```math
 S_{ij}=\frac{Q_iK_j^\top}{\sqrt d},\quad P_{ij}=\exp(S_{ij}-L_i),\quad dV_j\mathrel{+}=P_{ij}^\top dO_i,\quad dP_{ij}=dO_iV_j^\top,\quad dS_{ij}=P_{ij}\odot(dP_{ij}-D_i),
-$$
+```
 
-$$
+```math
 dQ_i\mathrel{+}=\frac{dS_{ij}K_j}{\sqrt d},\qquad dK_j\mathrel{+}=\frac{dS_{ij}^\top Q_i}{\sqrt d}.
-$$
+```
 
 The pass performs five matrix products of $N^2d$ multiply-adds each (recomputing $S$, then $dV$, $dP$, $dQ$ and $dK$) against two in the forward pass, so its FLOPs are 2.5 times the forward's. Every block pair contributes to one block of $dQ$ and one of $dK$ and $dV$, so whichever loop is outermost, one gradient is accumulated across thread blocks. FlashAttention-2 puts the key–value blocks outside: each thread block keeps $dK_j$ and $dV_j$ on chip and adds its contributions to $dQ_i$ in HBM with atomic FP32 additions, $N/B_c$ partial updates of each query block. The atomics make the summation order, and hence the last bits of $dQ$, depend on scheduling. A deterministic alternative is a separate pass for $dQ$ with the query blocks outside, which recomputes $S$ and $P$ a second time, or an ordered accumulation in which each block waits for its predecessor; FlashAttention-4 offers such a deterministic mode, which matters for reinforcement-learning pipelines that compare runs, and uses the Blackwell 2-CTA mode to halve the number of atomic reductions (Zadouri et al., 2026). A useful invariant for testing is that every row of $dS$ sums to zero, $\sum_jP_{ij}(dP_{ij}-D_i)=D_i-D_i\sum_jP_{ij}=0$, the gradient expression of softmax's invariance to adding a constant to a row. The laboratory's tiled backward, with the key–value loop outside and $dQ$ accumulated across blocks, matches PyTorch's autograd to $1.4\times10^{-15}$ without a mask and $3.6\times10^{-15}$ with a causal mask.
 
@@ -189,9 +189,9 @@ On the B200 the ratio reaches 1.0, so overlap alone leaves the exponential as lo
 
 *Conditional rescaling* removes most of the rescaling multiplications of the accumulator. Its correctness rests on a short argument. For any reference value $r$, the attention output is
 
-$$
+```math
 o=\frac{\sum_je^{s_j-r}v_j}{\sum_je^{s_j-r}},
-$$
+```
 
 because $e^{-r}$ cancels between numerator and denominator. The online algorithm maintains the invariant that its accumulators are exactly these sums over the keys seen so far, relative to its current reference $r_t$; changing the reference from $r$ to $r'$ only multiplies both accumulators by $e^{r-r'}$. Nothing requires $r_t$ to equal the running maximum. The maximum is used only to keep the terms $e^{s_j-r_t}$ from overflowing, and FP32 represents values up to about $3.4\times10^{38}$ with the same relative precision at any scale. So the reference can be left stale until the running maximum exceeds it by a threshold $\tau$: every term is then at most $2^\tau$ (in base 2), the accumulators grow by at most a factor $2^\tau$ times the number of keys, and the final division is exact. FlashAttention-4 uses a threshold corresponding to a factor of 256, $\tau=8$ in base 2. The saving depends on how often the maximum grows. For independent, identically distributed scores the block maximum sets a new record about $H_B=\sum_{k\le B}1/k\approx\ln B+0.58$ times over $B$ blocks; the laboratory measures 5.47 rescales on average over 128 blocks against $H_{128}=5.43$, and 1.01 with $\tau=8$. For scores that increase slowly along the sequence, the worst case for the plain algorithm, every block rescales (128 of 128) while the thresholded version rescales 5 times. In every case the output agrees with the exact softmax average to $10^{-16}$.
 
@@ -200,6 +200,12 @@ FlashAttention-4's remaining changes are structural: accumulators in tensor memo
 ### Low-precision attention: block scaling and incoherent processing
 
 Running $QK^\top$ in FP8 doubles tensor-core throughput but meets attention's outliers. Trained models have a few channels of $Q$ and $K$ with magnitudes tens of times the rest (Chapter 16). With one scale per row block, the outlier sets the scale, and the other elements of the block are represented with few effective bits. FlashAttention-3 combines block quantisation with *incoherent processing*: multiply $Q$ and $K$ by the same random orthogonal matrix $H$, a Hadamard matrix with random signs, before quantising. Because $H$ is orthogonal, $(QH)(KH)^\top=QK^\top$ exactly, so the transformation changes nothing in exact arithmetic. It does change the distribution of entries: each entry of $qH$ is a signed sum of all entries of $q$ divided by $\sqrt d$, so an outlier's energy is spread over all $d$ coordinates. The ratio of a block's largest entry to its root mean square sets its quantisation error; it is $\sqrt d$ (11.3 for $d=128$) for a vector whose energy sits in one coordinate, and after a random rotation it is of order $\sqrt{2\ln d}$ or less with high probability, whatever the input. A Hadamard transform of size $d$ costs $O(d\log d)$ operations and can be fused with the rotary embedding. The paper reports 2.6 times lower error than per-tensor FP8 attention on data with outlier features. In the laboratory, with four outlier channels of 50 times the typical magnitude in $d=128$ and an E4M3 cast with one scale per 64-element row block, the relative RMS error of $QK^\top$ is 0.0231 without the rotation and 0.0063 with it, 3.7 times lower, and the ratio of the largest entry to the RMS of a row falls from 8.7 to 1.8. The magnitudes in this emulation are chosen for illustration; the size of the gain depends on how concentrated the outliers are.
+
+### Start an online softmax with an empty tile
+
+An online row keeps its largest valid score $m$, the sum $l$ of the exponentials after subtracting $m$, and the weighted sum of values using those same exponentials. With no valid scores, the state is $(-\infty,0,0)$. A wholly masked tile leaves it unchanged. Trying to rescale it by subtracting $-\infty$ from $-\infty$ would produce a NaN. Use a finite arithmetic placeholder while the state is empty. Exponentiating the masked scores then gives zeros, and the placeholder never becomes a valid maximum.
+
+For example, the first tile contains two masked keys. The second tile contains one valid score 2 with scalar value 7. After the first tile the denominator is zero. After the second it is $e^{2-2}=1$ and the weighted sum is 7, so the row output is 7. If the row contains no valid keys at all, this reference returns a zero vector, records log-sum-exp as $-\infty$, and sends no gradient through the row. The same mask must be applied in backward. [Dao et al., FlashAttention](https://arxiv.org/abs/2205.14135)
 
 ### Laboratory: attention kernels
 
@@ -212,19 +218,45 @@ import torch
 a39_rng = np.random.default_rng(3901)
 
 # 1. Blocked forward attention with explicit HBM counters (elements), against the formula 2Nd + 2N^2 d / B_r.
-def a39_flash_fwd(Q, K, V, Br, Bc, causal=False):
-    N, d = Q.shape; O = np.zeros_like(Q); L = np.zeros(N); io = 0
-    for i0 in range(0, N, Br):
-        q = Q[i0:i0 + Br]; io += q.size; r = len(q)
-        m = np.full(r, -np.inf); l = np.zeros(r); acc = np.zeros((r, d))
-        hi = min(N, i0 + r) if causal else N
+def a39_tile_scores(q, k, i0, j0, causal, allowed):
+    scores = q @ k.T / math.sqrt(q.shape[1])
+    if causal:
+        rows = np.arange(i0, i0 + len(q))
+        cols = np.arange(j0, j0 + len(k))
+        scores = np.where(rows[:, None] >= cols[None, :], scores, -np.inf)
+    if allowed is not None:
+        keep = allowed[i0:i0 + len(q), j0:j0 + len(k)]
+        scores = np.where(keep, scores, -np.inf)
+    return scores
+
+def a39_flash_fwd(Q, K, V, Br, Bc, causal=False, allowed=None):
+    query_count, d = Q.shape
+    O = np.zeros_like(Q)
+    L = np.full(query_count, -np.inf)
+    io = 0
+    for i0 in range(0, query_count, Br):
+        q = Q[i0:i0 + Br]
+        r = len(q)
+        io += q.size
+        m = np.full(r, -np.inf)
+        l = np.zeros(r)
+        acc = np.zeros((r, d))
+        hi = min(len(K), i0 + r) if causal else len(K)
         for j0 in range(0, hi, Bc):
-            k, v = K[j0:j0 + Bc], V[j0:j0 + Bc]; io += k.size + v.size
-            s = q @ k.T / math.sqrt(d)
-            if causal: s = np.where(np.arange(i0, i0 + r)[:, None] >= np.arange(j0, j0 + len(k))[None, :], s, -np.inf)
-            mn = np.maximum(m, s.max(1)); p = np.exp(s - mn[:, None]); c = np.exp(m - mn)
-            l = l * c + p.sum(1); acc = acc * c[:, None] + p @ v; m = mn
-        O[i0:i0 + r] = acc / l[:, None]; L[i0:i0 + r] = m + np.log(l); io += r * d
+            k, v = K[j0:j0 + Bc], V[j0:j0 + Bc]
+            io += k.size + v.size
+            scores = a39_tile_scores(q, k, i0, j0, causal, allowed)
+            next_m = np.maximum(m, scores.max(1))
+            safe_m = np.where(np.isfinite(next_m), next_m, 0)
+            p = np.exp(scores - safe_m[:, None])
+            carry = np.exp(m - safe_m)
+            l = l * carry + p.sum(1)
+            acc = acc * carry[:, None] + p @ v
+            m = next_m
+        active = l > 0
+        np.divide(acc, l[:, None], out=O[i0:i0 + r], where=active[:, None])
+        L[i0:i0 + r][active] = m[active] + np.log(l[active])
+        io += r * d
     return O, L, io
 def a39_ref(Q, K, V, causal=False):
     s = Q @ K.T / math.sqrt(Q.shape[1])
@@ -244,20 +276,27 @@ print(f"1. causal: error {np.abs(a39_Oc - a39_ref(a39_Q, a39_K, a39_V, True)).ma
       f"{(a39_ioc - 2 * a39_N * a39_d) / (a39_iof - 2 * a39_N * a39_d):.3f}")
 
 # 2. Tiled backward pass (outer loop over key blocks, dQ accumulated across blocks) against autograd.
-def a39_flash_bwd(Q, K, V, O, L, dO, Br, Bc, causal=False):
-    N, d = Q.shape; sc = 1 / math.sqrt(d); D = (dO * O).sum(1)
+def a39_flash_bwd(Q, K, V, O, L, dO, Br, Bc, causal=False, allowed=None):
+    query_count, d = Q.shape
+    scale = 1 / math.sqrt(d)
+    row_derivative = (dO * O).sum(1)
+    safe_L = np.where(np.isfinite(L), L, 0)
     dQ, dK, dV = np.zeros_like(Q), np.zeros_like(K), np.zeros_like(V)
-    for j0 in range(0, N, Bc):
-        k, v = K[j0:j0 + Bc], V[j0:j0 + Bc]; dk, dv = np.zeros_like(k), np.zeros_like(v)
-        for i0 in range(0, N, Br):
-            if causal and i0 + Br - 1 < j0: continue          # block entirely above the diagonal
+    for j0 in range(0, len(K), Bc):
+        k, v = K[j0:j0 + Bc], V[j0:j0 + Bc]
+        dk, dv = np.zeros_like(k), np.zeros_like(v)
+        for i0 in range(0, query_count, Br):
+            if causal and i0 + Br - 1 < j0:
+                continue
             q, do = Q[i0:i0 + Br], dO[i0:i0 + Br]
-            s = q @ k.T * sc
-            if causal: s = np.where(np.arange(i0, i0 + len(q))[:, None] >= np.arange(j0, j0 + len(k))[None, :], s, -np.inf)
-            p = np.exp(s - L[i0:i0 + Br, None])               # recomputed from the saved log-sum-exp
-            dv += p.T @ do; dp = do @ v.T; ds = p * (dp - D[i0:i0 + Br, None])
-            dQ[i0:i0 + Br] += ds @ k * sc                     # the accumulation that needs atomics on a GPU
-            dk += ds.T @ q * sc
+            rows = slice(i0, i0 + len(q))
+            scores = a39_tile_scores(q, k, i0, j0, causal, allowed)
+            p = np.exp(scores - safe_L[rows, None])
+            dv += p.T @ do
+            dp = do @ v.T
+            ds = p * (dp - row_derivative[rows, None])
+            dQ[rows] += ds @ k * scale
+            dk += ds.T @ q * scale
         dK[j0:j0 + Bc], dV[j0:j0 + Bc] = dk, dv
     return dQ, dK, dV
 for a39_causal in (False, True):
@@ -269,6 +308,29 @@ for a39_causal in (False, True):
     a39_g = a39_flash_bwd(a39_Q[:200], a39_K[:200], a39_V[:200], a39_O2, a39_L2, a39_dO, 48, 32, a39_causal)
     a39_errs = [np.abs(g - t.grad.numpy()).max() for g, t in zip(a39_g, (a39_q, a39_k, a39_v))]
     print(f"2. tiled backward, causal={a39_causal}: max |dQ|, |dK|, |dV| errors vs autograd {max(a39_errs):.1e}")
+
+# Rectangular inputs, padded keys, an empty early tile and a wholly masked row.
+q = torch.tensor(a39_Q[:5], requires_grad=True)
+k = torch.tensor(a39_K[:7], requires_grad=True)
+v = torch.tensor(a39_V[:7], requires_grad=True)
+allowed = np.ones((5, 7), dtype=bool)
+allowed[:, 5:] = False
+allowed[0, :3] = False
+allowed[1, :] = False
+keep = torch.from_numpy(allowed)
+output = torch.nn.functional.scaled_dot_product_attention(q[None], k[None], v[None],
+                                                            attn_mask=keep)[0]
+upstream = a39_rng.standard_normal((5, a39_d))
+reference_grad = torch.autograd.grad(output, (q, k, v), torch.tensor(upstream))
+q_np, k_np, v_np = (x.detach().numpy() for x in (q, k, v))
+with np.errstate(invalid="raise", divide="raise"):
+    tiled, lse, _ = a39_flash_fwd(q_np, k_np, v_np, 2, 3, allowed=allowed)
+    tiled_grad = a39_flash_bwd(q_np, k_np, v_np, tiled, lse,
+                                upstream, 2, 3, allowed=allowed)
+np.testing.assert_allclose(tiled, output.detach().numpy(), atol=1e-12)
+assert np.all(tiled[1] == 0) and np.isneginf(lse[1])
+for actual, target in zip(tiled_grad, reference_grad):
+    np.testing.assert_allclose(actual, target.numpy(), atol=1e-12)
 
 # 3. Software 2^x: Cody-Waite split x = n + f, 2^n from the exponent field, 2^f from a degree-3 polynomial.
 def a39_bf16(x):                                           # round float32 to bfloat16 (nearest even), returned as float32
@@ -349,9 +411,9 @@ LayerNorm and RMSNorm are memory-bound row operations. The chapter's `layernorm_
 
 The input gradient of LayerNorm (Chapter 2) is, with $\hat x$ the normalized input, $g=\gamma\odot\partial L/\partial y$, and $r=1/\sigma$,
 
-$$
+```math
 \frac{\partial L}{\partial x}=\frac{r}{D}\Big(Dg-\sum_jg_j-\hat x\sum_jg_j\hat x_j\Big),
-$$
+```
 
 which needs two row reductions ($\sum g$ and $\sum g\hat x$) and is computed per row like the forward pass, recomputing $\hat x$ from the saved mean and $r$ rather than storing it. The parameter gradients $\partial L/\partial\gamma_j=\sum_{\text{rows}}(\partial L/\partial y_j)\hat x_j$ and $\partial L/\partial\beta_j=\sum_{\text{rows}}\partial L/\partial y_j$ are column reductions over all rows of the batch, a different parallelization: each block accumulates partial column sums for its rows, and a second small kernel (or atomics) combines them. Fused implementations compute the input gradient and the partial column sums in one pass.
 
@@ -367,9 +429,9 @@ which needs two row reductions ($\sum g$ and $\sum g\hat x$) and is computed per
 
 Affine quantization maps a real tensor to integers, $q=\mathrm{clip}\big(\mathrm{round}(x/s)+z,\ q_{\min},q_{\max}\big)$, with scale $s>0$ and integer zero point $z$, and dequantizes as $\hat x=s(q-z)$ (Chapter 45). For a dot product of length $K$ between quantized activations $(s_x,z_x)$ and weights $(s_w,z_w)$,
 
-$$
+```math
 \sum_i\hat x_i\hat w_i=s_xs_w\sum_i(q_i-z_x)(r_i-z_w)=s_xs_w\Big(\sum_iq_ir_i-z_w\sum_iq_i-z_x\sum_ir_i+Kz_xz_w\Big).
-$$
+```
 
 The first term is the integer matrix multiplication that tensor cores accelerate; the others are corrections: the row sums of the activations and the column sums of the weights can be precomputed (weights) or computed alongside (activations). Ignoring nonzero zero points computes a different function. Symmetric quantization ($z=0$) removes the corrections and is standard for weights. Per-channel weight scales factor out of the sum over $K$ and are applied in the epilogue; per-group scales (a separate scale for each group of, say, 128 elements along $K$) do not factor out of the full sum, so the kernel must apply them per group inside the $K$ loop.
 
@@ -385,13 +447,15 @@ For LLM decoding, which is memory-bound on weight reads, storing weights in 4 bi
 
 Let $h\in\mathbb R^{T\times D}$ be the final hidden states of $T$ tokens, $W\in\mathbb R^{V\times D}$ the output projection, $z=hW^\top$ the logits and $y_t$ the targets. The mean loss is $\mathcal L=\frac1T\sum_t(\ell_t-z_{t,y_t})$ with $\ell_t=\log\sum_ve^{z_{tv}}$. Its gradient with respect to the logits is $G=\frac1T(\mathrm{softmax}(z)-E_y)$, with $E_y$ the one-hot targets, and the chain rule through $z=hW^\top$ gives
 
-$$
+```math
 \nabla_h\mathcal L=GW=\sum_c G_{:,c}W_c,\qquad\nabla_{W_c}\mathcal L=G_{:,c}^\top h,
-$$
+```
 
-where $c$ indexes chunks of the vocabulary and $W_c$ the corresponding rows of $W$. Both sums decompose over chunks, and each chunk of $G$ needs only that chunk's logits and the final $\ell_t$, since $\mathrm{softmax}(z)_{tv}=e^{z_{tv}-\ell_t}$. A fused kernel therefore computes the loss in a forward sweep over vocabulary chunks that maintains the online log-sum-exp of each token (the same merge as in attention), and the gradient in a second sweep that recomputes each chunk's logits, forms $G_{:,c}$, and accumulates into $\nabla_h$ and $\nabla_{W_c}$. The memory for logits falls from $TV$ values to $TV_c$, at the cost of computing the logits a second time in the backward pass: one extra $T\times D\times V$ product beside the forward product and the two of the backward. For $T=16{,}384$ tokens and $V=128{,}000$, the unchunked FP32 logits alone are 7.8 GiB, and their gradient the same again. Liger kernels and Cut Cross-Entropy (Wijmans et al., 2024) implement this fusion; CCE computes the target logit by an indexed dot product and never forms the full logit row.
+where $c$ indexes chunks of the vocabulary and $W_c$ the corresponding rows of $W$. Both sums decompose over chunks, and each chunk of $G$ needs only that chunk's logits and the final $\ell_t$, since $`\mathrm{softmax}(z)_{tv}=e^{z_{tv}-\ell_t}`$. A fused kernel therefore computes the loss in a forward sweep over vocabulary chunks that maintains the online log-sum-exp of each token (the same merge as in attention), and the gradient in a second sweep that recomputes each chunk's logits, forms $G_{:,c}$, and accumulates into $\nabla_h$ and $\nabla_{W_c}$. The memory for logits falls from $TV$ values to $TV_c$, at the cost of computing the logits a second time in the backward pass: one extra $T\times D\times V$ product beside the forward product and the two of the backward. For $T=16{,}384$ tokens and $V=128{,}000$, the unchunked FP32 logits alone are 7.8 GiB, and their gradient the same again. Liger kernels and Cut Cross-Entropy (Wijmans et al., 2024) implement this fusion; CCE computes the target logit by an indexed dot product and never forms the full logit row.
 
-CCE adds *gradient filtering*. The softmax of a row sums to one, so in BF16, whose fraction has 7 bits, entries below $2^{-12}$ are lost to rounding when they are added to the row's large entries; CCE skips the gradient computation for any block of the softmax whose entries are all below $\varepsilon=2^{-12}$, and orders the vocabulary by frequency so that such blocks are common, reporting a 3.5 times speedup of the backward pass. The skipped contributions are not zero, so filtering changes the gradient by an amount bounded by the working precision rather than leaving it exact. In the laboratory, with a vocabulary of 8,192 sorted by a Zipf-like frequency bias, the chunked loss and gradients agree with autograd to $4\times10^{-15}$; with the $2^{-12}$ filter on blocks of 64 tokens by 512 vocabulary entries, 73% of the blocks are skipped and the gradient's relative error is $1.1\times10^{-3}$, below BF16's unit roundoff of $3.9\times10^{-3}$. How much filtering saves depends entirely on how peaked the model's distributions are.
+Cut Cross-Entropy can also use approximate gradient filtering. For one unweighted token the logit gradient is $p_v-\mathbf 1\lbrace v=y\rbrace$, where $p_v$ is its softmax probability and $y$ is the target class. The implementation subtracts the target indicator first and can skip a tile when all absolute gradients in it fall below the configured threshold. For uniform logits over 8,192 classes, all probabilities are $2^{-13}$. At a threshold of $2^{-12}$, each non-target entry is small enough to discard, while the target derivative is $2^{-13}-1$ and must be kept. The check applies to whole tiles, so small entries in the target tile may be computed along with it. [Cut Cross-Entropy backward implementation](https://github.com/apple-aiml-research/ml-cross-entropy/blob/main/cut_cross_entropy/cce_backward.py#L1527-L1555)
+
+Small entries can add up. For a scalar hidden state, set its output weights to 1 for every non-target class and 0 for the target. At hidden state zero the logits are uniform. The exact hidden gradient is $(8191/8192)$, from the sum of all the small non-target terms. Dropping every such term would lose the whole contribution. In the seeded laboratory the same numerical threshold gives a small relative error. That is a measurement on those logits and weights. Check the effect separately when the distribution is flatter, training is early or the vocabulary is large.
 
 ### The optimiser step is bandwidth-bound
 
@@ -405,9 +469,9 @@ An expert layer multiplies the tokens routed to each expert by that expert's wei
 
 The FP8 and FP4 formats used for training carry a scale for each block of elements along the inner dimension: 32 elements for the MX formats, 16 for NVFP4, and 128 in DeepSeek-V3's FP8 recipe (Chapter 40). With $a_{ik}=\alpha_{i,b(k)}\hat a_{ik}$ and $b_{kj}=\beta_{b(k),j}\hat b_{kj}$ for the block $b(k)$ containing $k$, the product is
 
-$$
+```math
 c_{ij}=\sum_b\alpha_{ib}\beta_{bj}\sum_{k\in b}\hat a_{ik}\hat b_{kj}.
-$$
+```
 
 Unlike per-row or per-column scales, block scales do not factor out of the sum over $k$: each block's partial product must be multiplied by its own pair of scales before it is added to the accumulator. On Hopper this is done in software, which DeepSeek-V3 combines with promoting the tensor-core partial sums to FP32 registers every 128 elements; on Blackwell, block-scaled MMA instructions read the scale factors and apply them in hardware. The quantisation error that the scales control, and the precision of the accumulation, are analysed in Chapter 40.
 
@@ -570,7 +634,7 @@ Autotuning chooses among configurations by timing them, which has three limits w
 
 ### Layouts as functions
 
-CUTLASS's CuTe library, and the CuTe DSL in which FlashAttention-4 is written, describe every data and thread arrangement with one abstraction: a *layout* is a pair of tuples, a shape and a stride, read as a function from coordinates to offsets. A layout with shape $(n_0,n_1,\dots)$ and stride $(d_0,d_1,\dots)$ maps a coordinate $(x_0,x_1,\dots)$ to $\sum_ix_id_i$, and a one-dimensional index $x$ to the coordinate obtained by writing $x$ in the mixed radix $(n_0,n_1,\dots)$ with the first mode varying fastest. A row-major $8\times64$ tile is the layout $((8,64),(64,1))$; a column-major one is $((8,64),(1,8))$. The power of the abstraction is that operations on data become function composition. Tiling a layout by a tile shape is the composition of the layout with a layout that enumerates one tile's coordinates; a *thread–value* layout maps a pair (thread, value index) to the coordinate a thread owns, and composing it with the data layout gives each thread's offsets; a swizzle is a function on offsets composed after the layout. The swizzle that CuTe writes as `Swizzle<3,3,3>` maps an offset $x$ to $x\oplus(((x\gg6)\mathbin{\&}7)\ll3)$: it exclusive-ors the three bits that index the row of a 64-element BF16 row into the three bits that index the 8-element (16-byte) chunk, which is exactly the chunk swizzle $j\oplus(r\bmod8)$ that Chapter 38 proved conflict-free. Because layouts are functions, correctness questions become checkable: a layout used to store a tile must be a bijection onto its offsets, and a thread–value layout must cover each element exactly once. The laboratory implements layouts as functions and checks both properties for a swizzled $8\times64$ tile and a thread–value layout of 32 threads with 16 values each, and confirms that the swizzle turns an 8-way bank conflict into none.
+CUTLASS's CuTe library, and the CuTe DSL in which FlashAttention-4 is written, describe every data and thread arrangement with one abstraction: a *layout* is a pair of tuples, a shape and a stride, read as a function from coordinates to offsets. A layout with shape $(n_0,n_1,\dots)$ and stride $(d_0,d_1,\dots)$ maps a coordinate $(x_0,x_1,\dots)$ to $\sum_ix_id_i$, and a one-dimensional index $x$ to the coordinate obtained by writing $x$ in the mixed radix $(n_0,n_1,\dots)$ with the first mode varying fastest. A row-major $8\times64$ tile is the layout $((8,64),(64,1))$; a column-major one is $((8,64),(1,8))$. The power of the abstraction is that operations on data become function composition. Tiling a layout by a tile shape is the composition of the layout with a layout that enumerates one tile's coordinates; a *thread–value* layout maps a pair (thread, value index) to the coordinate a thread owns, and composing it with the data layout gives each thread's offsets; a swizzle is a function on offsets composed after the layout. The swizzle that CuTe writes as `Swizzle<3,3,3>` maps an offset $x$ to $`x\oplus(((x\gg6)\mathbin{\&}7)\ll3)`$: it exclusive-ors the three bits that index the row of a 64-element BF16 row into the three bits that index the 8-element (16-byte) chunk, which is exactly the chunk swizzle $j\oplus(r\bmod8)$ that Chapter 38 proved conflict-free. Because layouts are functions, correctness questions become checkable: a layout used to store a tile must be a bijection onto its offsets, and a thread–value layout must cover each element exactly once. The laboratory implements layouts as functions and checks both properties for a swizzled $8\times64$ tile and a thread–value layout of 32 threads with 16 values each, and confirms that the swizzle turns an 8-way bank conflict into none.
 
 ### FlexAttention and block masks
 
@@ -604,13 +668,29 @@ def k39_chunked_ce(h, W, y, Vc, eps=0.0):
     lse = m + np.log(l); loss = (lse - zy).mean()
     dh = np.zeros_like(h); dW = np.zeros_like(W); skipped = 0; blocks = 0
     for v0 in range(0, len(W), Vc):                            # backward: recompute the chunk's logits
-        z = h @ W[v0:v0 + Vc].T; p = np.exp(z - lse[:, None])
-        for t0 in range(0, T, 64):                            # gradient filtering on 64 x Vc blocks
+        z = h @ W[v0:v0 + Vc].T
+        g = np.exp(z - lse[:, None])
+        inside = (y >= v0) & (y < v0 + Vc)
+        g[np.arange(T)[inside], (y - v0)[inside]] -= 1.0
+        for t0 in range(0, T, 64):
             blocks += 1
-            if eps > 0 and p[t0:t0 + 64].max() < eps: p[t0:t0 + 64] = 0; skipped += 1
-        g = p; inside = (y >= v0) & (y < v0 + Vc); g[np.arange(T)[inside], (y - v0)[inside]] -= 1.0
+            tile = g[t0:t0 + 64]
+            if eps > 0 and np.abs(tile).max() < eps:
+                tile.fill(0)
+                skipped += 1
         g /= T; dh += g @ W[v0:v0 + Vc]; dW[v0:v0 + Vc] += g.T @ h
     return loss, dh, dW, skipped / blocks
+# All probabilities fall below the filter threshold, but the target derivative remains.
+flat_hidden = np.zeros((1, 1))
+flat_weights = np.ones((8192, 1))
+flat_weights[0] = 0
+flat_target = np.array([0])
+_, exact_dh, _, _ = k39_chunked_ce(flat_hidden, flat_weights, flat_target, 512)
+_, filtered_dh, _, skipped = k39_chunked_ce(flat_hidden, flat_weights, flat_target, 512, 2**-12)
+np.testing.assert_allclose(exact_dh, [[8191 / 8192]])
+np.testing.assert_allclose(filtered_dh, [[511 / 8192]])
+assert skipped == 15 / 16
+
 k39_ht, k39_Wt = torch.tensor(k39_h, requires_grad=True), torch.tensor(k39_W, requires_grad=True)
 k39_ref = torch.nn.functional.cross_entropy(k39_ht @ k39_Wt.T, torch.tensor(k39_y)); k39_ref.backward()
 for k39_eps in (0.0, 2.0 ** -12):
@@ -743,7 +823,7 @@ These questions follow the conventions of Chapter 1's question section. Kernel i
 
 **Q10 (math). "Prove that skipping the online-softmax rescaling when the maximum grows by less than a threshold gives the exact output."** The attention output equals $\sum_je^{s_j-r}v_j/\sum_je^{s_j-r}$ for every constant $r$, since $e^{-r}$ cancels. The algorithm keeps a reference $r_t$ and accumulators equal to these two sums over the keys seen so far, relative to $r_t$. Changing the reference multiplies both accumulators by the same factor, and keeping it does nothing, so the invariant holds whichever rule decides when to change it; the final division then returns the exact output up to rounding. The maximum matters only for range: if the reference is updated whenever the running maximum exceeds it by more than $\tau$, every term is at most $e^\tau$ (or $2^\tau$ in base 2), and with $\tau=8$ in base 2 the accumulators stay far from FP32's range. The saving is the number of avoided rescalings: for independent scores the running maximum sets a record about $\ln B$ times over $B$ blocks, and the threshold removes nearly all of them.
 
-**Q11 (depth). "How does fused cross-entropy save memory, and what does gradient filtering give up?"** The loss and its gradient decompose over vocabulary chunks once each token's log-sum-exp is known: a forward sweep computes it with the online merge, and a backward sweep recomputes each chunk's logits, forms $\mathrm{softmax}-\text{one-hot}$ for the chunk, and accumulates $\nabla h\mathrel{+}=G_cW_c$ and $\nabla W_c=G_c^\top h$. The memory for logits falls from $TV$ to $TV_c$ values, for one extra logits product. Gradient filtering skips blocks whose softmax values are all below $2^{-12}$, values that BF16 accumulation would lose anyway, so the gradient is no longer exact but its error is of the order of the working precision; the laboratory measures $1.1\times10^{-3}$ relative error with 73% of the blocks skipped. The answer should add that the saving depends on the model's distributions and on sorting the vocabulary by frequency, and that filtering should be validated against the unfiltered gradient on the actual model before it is trusted.
+**Q11 (depth). "How does fused cross-entropy save memory, and what does gradient filtering give up?"** A forward sweep over vocabulary chunks computes each token's log-sum-exp and target logit. The backward pass recomputes logits for one chunk at a time, subtracts the target indicator from each softmax row, and contracts with the corresponding output weights. It never needs the full token-by-vocabulary matrix at once. Skipping entire tiles of tiny logit derivatives reduces work and can change the hidden-state and weight gradients. Whether the error is small depends on the combined contribution of the skipped entries, not just the cutoff on an individual derivative.
 
 **Q12 (depth). "A FlexAttention kernel with a document mask is much slower than its fraction of allowed pairs suggests. Why?"** FlexAttention converts sparsity into speed at block granularity: a block pair is skipped only if every pair in it is masked, and a block that contains any document boundary is computed in full with the elementwise mask. With many short documents nearly every block near the diagonal straddles a boundary, so the computed fraction is much larger than the allowed fraction; in the laboratory 11% of pairs are allowed but 28% of the blocks are computed, all of them partial. Remedies are smaller blocks (more scheduling overhead, lower tensor-core efficiency), sorting or packing documents so that boundaries align with block edges, or a variable-length kernel that restricts each program to one document's rows and keys and therefore never touches cross-document blocks.
 
@@ -815,7 +895,7 @@ print("Q3 tiled vs direct:", np.abs(C - A @ B).max())
 
 *Solution.* With loads around 64, almost every expert is padded to one tile of 128 rows, wasting about half of the computed rows. Remedies are a smaller row tile for small groups (64 or 32 rows, at lower tensor-core efficiency), a larger token batch per step so that each expert receives more tokens, or fewer, larger experts.
 
-**Exercise 39.10.** Write the CuTe-style layout of a column-major $8\times64$ tile and the offset of coordinate $(3,5)$, and check that the swizzle $x\mapsto x\oplus(((x\gg6)\mathbin{\&}7)\ll3)$ is its own inverse.
+**Exercise 39.10.** Write the CuTe-style layout of a column-major $8\times64$ tile and the offset of coordinate $(3,5)$, and check that the swizzle $`x\mapsto x\oplus(((x\gg6)\mathbin{\&}7)\ll3)`$ is its own inverse.
 
 *Solution.* The layout is $((8,64),(1,8))$ and $(3,5)$ maps to $3+5\cdot8=43$. The swizzle changes only bits 3–5 and does so by exclusive-or with bits 6–8, which it leaves unchanged; applying it twice exclusive-ors the same value twice and restores $x$, so it is an involution and in particular a bijection.
 

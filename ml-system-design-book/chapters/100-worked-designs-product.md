@@ -38,9 +38,9 @@ The candidate index is the central data structure. A **trie** maps each prefix t
 
 **Candidate scoring.** The static score of a query $q$ blends long-term popularity with recency:
 
-$$
+```math
 s(q)=\log\Big(\sum_{t}c_t(q)\thinspace e^{-(T-t)/\tau}\Big),
-$$
+```
 
 where $c_t(q)$ is the count of $q$ in time bucket $t$, $T$ is now and $\tau$ is a decay constant; two indexes with different $\tau$ (days for the stable index, an hour for the trending index) are merged at query time so that a sudden news event can surface within minutes without rebuilding the stable index. The trending index is fed by a streaming job that counts queries in sliding windows and detects bursts by comparing short-window rates with their expected values (a query whose rate is many standard deviations above its seasonal baseline is trending).
 
@@ -70,17 +70,17 @@ The likely follow-ups are "how would you handle misspellings?" (a fuzzy lookup w
 
 **Modelling the value of a notification.** A naive model predicts $P(\text{open}\mid\text{send})$. But a user who would have opened the application anyway gains nothing from the notification; what matters is the uplift
 
-$$
+```math
 \tau(x)=E[Y\mid x,\text{send}]-E[Y\mid x,\text{no send}],
-$$
+```
 
 where $Y$ is the user's activity (sessions or meaningful actions) over the following day, and $x$ describes the user, the candidate and the context. This is a treatment effect, estimated with the methods of Chapter 96: a two-model approach (separate outcome models for sent and not-sent), or a single model with the treatment as an input, trained on data where sending was randomized. The randomization is essential: historical logs only contain decisions made by the previous policy, which sends to users who are likely to open, so observational estimates confuse the effect of sending with the user's baseline activity. The system therefore holds out a small random fraction of candidates (not sent regardless of score) as an exploration policy that provides unbiased data.
 
 The cost side is modelled with the probability of a negative response: $P(\text{disable or uninstall}\mid x,\text{send})$, which is rare and must be estimated with care (pooling across users, with long label windows). The decision rule sends candidate $i$ if
 
-$$
+```math
 \hat\tau_i - \lambda\thinspace\hat c_i - \mu\thinspace\hat d_i > \theta,
-$$
+```
 
 where $\hat c_i$ is the predicted fatigue cost (a function of how many notifications the user has already received recently), $\hat d_i$ the predicted probability of disabling, and $\lambda,\mu,\theta$ are tuned by experiments against the long-term metric. With a daily volume budget $B_u$ per user, the decision is a knapsack: choose the candidates with the highest net value until the budget is spent, which, with unit costs, reduces to sorting by net value. The laboratory compares sending by predicted open probability with sending by uplift and shows how much incremental activity the former wastes on users who would have come anyway.
 
@@ -102,9 +102,9 @@ where $\hat c_i$ is the predicted fatigue cost (a function of how many notificat
 
 **Architecture.** Candidate generation retrieves jobs by several sources: a two-tower model on member profile, history and job content; structured filters (location, remote options, seniority, required work authorization); similar jobs to those the member viewed or applied to; and jobs from companies the member follows. A ranker scores each (member, job) pair with multiple heads: $P(\text{apply})$, $P(\text{recruiter positive response}\mid\text{apply})$, and possibly $P(\text{hire}\mid\text{positive})$. The ranking score combines them as
 
-$$
+```math
 \text{score}=P(\text{apply})\cdot P(\text{positive}\mid\text{apply})^{\alpha},
-$$
+```
 
 where $\alpha$ trades the member's interest against the recruiter's; with $\alpha=1$ the score is the probability of a successful two-sided interaction. The second head is trained only on applications, so it is subject to selection bias (Chapter 72): the jobs members applied to are not a random sample, and the head's predictions for jobs they would not have applied to are extrapolations. In practice the bias is modest because the head is used only to reorder jobs the member is already likely to apply to.
 
@@ -144,9 +144,9 @@ where $\alpha$ trades the member's interest against the recruiter's; with $\alph
 
 **The allocation problem.** For a candidate layout $\ell$ (which ad in which slot, which organic results elsewhere), its value is
 
-$$
+```math
 V(\ell)=\sum_{s\in\ell}\pi_s\Big(\underbrace{\beta\thinspace b_{a(s)}\thinspace\widehat{\text{ctr}}_{a(s)}}_{\text{ad revenue}}+\underbrace{\gamma\thinspace\widehat{u}_{i(s)}}_{\text{shopper value}}\Big),
-$$
+```
 
 where $\pi_s$ is the attention (examination probability) of slot $s$, $b$ the advertiser's bid, $\widehat{u}$ the predicted shopper value of the item in the slot (for example the probability of purchase times a satisfaction weight, for both ads and organic items), and $\beta,\gamma$ trade revenue against experience. Showing an ad in slot $s$ displaces an organic result; the ad should be shown only if its total value, including its own shopper value, exceeds that of the organic result it displaces. This yields a **relevance reserve**: ads with low predicted shopper value are not shown no matter how high the bid. Prices are set by a generalized second-price auction or by a VCG-style computation of each advertiser's externality on others (Chapter 80); for a practical system, the allocation is restricted to a small family (for example, ads only in slots 1, 2, 5 and 9, at most four ads) so that it can be computed quickly.
 
@@ -321,7 +321,7 @@ The laboratory reproduces the figures above: a per-shard tail probability of 0.0
 
 ## Implementation laboratory
 
-The laboratory implements two pieces of the designs above: an autocomplete trie with cached top-$k$ completions per node (Design 1), and a comparison between sending notifications by predicted open probability and by predicted uplift (Design 2).
+The laboratory implements two pieces of the designs above: an autocomplete trie with cached top-$`k`$ completions per node (Design 1), and a comparison between sending notifications by predicted open probability and by predicted uplift (Design 2).
 
 ```python
 import heapq, time
@@ -488,9 +488,9 @@ State what is searchable, how items enter and leave the corpus, which permission
 
 A hybrid retrieval baseline combines lexical matching with dense semantic retrieval. Lexical methods retain exact tokens, rare identifiers and interpretable matching; dense methods can recover paraphrases but may miss precise constraints. BM25 uses term frequency with saturation and length normalization. A typical contribution has the form
 
-$$
+```math
 \mathrm{IDF}(t)\frac{f(t,d)(k_1+1)}{f(t,d)+k_1(1-b+b|d|/\overline{|d|})}.
-$$
+```
 
 Increasing term frequency helps less after saturation, while $b$ controls document-length normalization. A dense retrieval score usually compares query and document embeddings with an agreed metric. If embeddings are normalized, cosine and inner-product ordering agree; changing normalization without rebuilding an index can change results. Query understanding may identify language, entities, spelling corrections and structured filters. Corrections must not erase intentional product codes or names; retain the original query as a retrieval branch when needed.
 
@@ -534,13 +534,13 @@ Interference changes experimental design. A user-level A/B test can share invent
 
 Define the action and its time limit. Blocking a payment, temporarily holding it, requiring additional authentication and sending it to manual review have different costs and information effects. A risk probability $p$ becomes an action only after costs are specified. If allowing fraud costs $C_{FN}$ and blocking a legitimate transaction costs $C_{FP}$, with zero cost for the other two outcomes, allow has expected loss $pC_{FN}$ and block has expected loss $(1-p)C_{FP}$. Block when
 
-$$
+```math
 p>\frac{C_{FP}}{C_{FP}+C_{FN}}.
-$$
+```
 
 This threshold assumes calibrated probabilities on the deployment population and constant costs. Transaction amount, customer value and recoverability can make costs instance-specific. Accuracy is especially misleading under rare fraud: always allowing can be highly accurate while expensive. Precision, recall, cost, review load, false declines and detection delay answer different questions.
 
-With a hypothetical perfectly informative review costing $c$, review is preferable when $c<\min(pC_{FN},(1-p)C_{FP})$. If only $M$ reviews fit in a period and each uses equal capacity, choose the largest positive expected reductions in loss; sorting by risk probability alone can be wrong. Real reviewers make errors and take different amounts of time, so use their expected residual loss and resource consumption. A review queue needs deadlines, aging and overload behavior. Expired decisions cannot silently become safe just because a queue exists.
+With a hypothetical perfectly informative review costing $c$, review is preferable when $c< \min(pC_{FN},(1-p)C_{FP})$. If only $M$ reviews fit in a period and each uses equal capacity, choose the largest positive expected reductions in loss; sorting by risk probability alone can be wrong. Real reviewers make errors and take different amounts of time, so use their expected residual loss and resource consumption. A review queue needs deadlines, aging and overload behavior. Expired decisions cannot silently become safe just because a queue exists.
 
 Fraud labels arrive selectively and late. Blocked transactions do not reveal whether they would have produced a chargeback, and chargeback absence before the reporting window closes is not a definitive negative. Analyst labels may reflect current policy and varying expertise. Keep mature outcomes, review labels, appeals and heuristic flags distinct. A safe audit or exploration design may identify selected uncertainty; inverse weighting requires actual support and a defensible selection model. Do not equate a classifier trained on allowed transactions with a classifier for all attempts.
 

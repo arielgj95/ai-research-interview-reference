@@ -18,13 +18,13 @@ For a response with $n$ tokens and receive times $t_1,\ldots,t_n$, the sum of in
 
 During **prefill**, the model takes all $S$ prompt tokens. The projection layers can work on their token rows together. An attention mask lets each row use only its allowed earlier context. The final prompt position gives the distribution from which the server can sample the first output token. Prefill also stores the keys and values of the prompt. During **decode**, the newly sampled token joins the input. The model projects it, appends that token's keys and values, and predicts the next token. A batch with $B$ active sequences advances each eligible sequence by one token in that ordinary decode step.
 
-**Why batch size changes the arithmetic intensity.** Let $P$ be the number of dense weights. Each use of a weight in a matrix product contributes approximately two floating-point operations, one multiply and one addition. A batch of $B$ tokens therefore takes about $2PB$ projection FLOPs. If those BF16 weights are streamed from memory once for the whole batch, the weight read is $2P$ bytes and the ratio is $B$ FLOPs per byte. A device with peak arithmetic rate $F$ FLOP/s and bandwidth $H$ bytes/s needs at least $2PB/F$ seconds of arithmetic and at least $2P/H$ seconds to read the weights. The weight read has the larger lower bound while $B<F/H$. Nominal values give $F/H\approx295$ FLOPs per byte on an H100 SXM ($989$ TFLOP/s and $3.35$ TB/s) and about 76 under the stated 71 TFLOP/s and 0.936 TB/s example for an RTX 3090. The comparison assumes the stated precision and omits the cache, runtime and communication.
+**Why batch size changes the arithmetic intensity.** Let $P$ be the number of dense weights. Each use of a weight in a matrix product contributes approximately two floating-point operations, one multiply and one addition. A batch of $B$ tokens therefore takes about $2PB$ projection FLOPs. If those BF16 weights are streamed from memory once for the whole batch, the weight read is $2P$ bytes and the ratio is $B$ FLOPs per byte. A device with peak arithmetic rate $F$ FLOP/s and bandwidth $H$ bytes/s needs at least $2PB/F$ seconds of arithmetic and at least $2P/H$ seconds to read the weights. The weight read has the larger lower bound while $B< F/H$. Nominal values give $F/H\approx295$ FLOPs per byte on an H100 SXM ($989$ TFLOP/s and $3.35$ TB/s) and about 76 under the stated 71 TFLOP/s and 0.936 TB/s example for an RTX 3090. The comparison assumes the stated precision and omits the cache, runtime and communication.
 
 A 70B model in BF16 has 140 GB of weights. At 3.35 TB/s a single device would spend at least $140/3350\approx0.0418$ seconds on that weight read alone. Those weights would not fit in an 80 GB device. Sharding changes both the per-device bytes and the communication. The weight-only bound explains why batching helps, and the next calculation shows when the cache takes over.
 
 **What one cached token takes.** At each layer, cache one key and one value for every key-value head. If there are $L$ layers, $h_{\mathrm{kv}}$ key-value heads per layer, $d$ features per head and $b$ bytes per feature, the token uses $c=2Lh_{\mathrm{kv}}db$ bytes. For $L=80$, $h_{\mathrm{kv}}=8$, $d=128$ and BF16 storage, that is $327{,}680$ bytes or 320 KiB. A 4,096-token context uses $4096c=1{,}342{,}177{,}280$ bytes, exactly 1.25 GiB. If there were 64 key-value heads, the same context would use eight times that memory. Grouped-query attention shares a key-value head among several query heads. A long decode step reads a growing cache even when the weights are already amortized across a batch. For $B$ equally long contexts, cache reads and weight reads are equal when $BSc=W$, with $W$ the weight bytes. At batch 32 in the 140 GB example, that is about $140\times10^9/(32\cdot327{,}680)\approx13{,}351$ tokens per sequence. Shorter local attention windows, fewer stored heads and cache compression change this balance.
 
-**What prefill adds.** The projections in a prompt cost about $2PS$ operations. Across query heads of combined width $h$, scoring one allowed query-key pair uses about $2h$ operations, and applying its attention weight to the value uses another $2h$. A full causal prompt has $1+2+\cdots+S=S(S+1)/2$ allowed pairs. Across $L$ layers, these two attention products therefore cost about $4Lh\,S(S+1)/2$ FLOPs if the implementation skips the forbidden region. Softmax, memory movement and other operations add cost. For a 4,000-token prompt on the 70B model, projections alone are $5.6\times10^{14}$ operations. At 50% of 989 TFLOP/s, their arithmetic would take about 1.13 s on one accelerator, or 0.14 s if eight delivered the same rate independently and work divided evenly. This is an execution estimate. Queueing, attention, collective communication and delivery still count toward TTFT.
+**What prefill adds.** The projections in a prompt cost about $2PS$ operations. Across query heads of combined width $h$, scoring one allowed query-key pair uses about $2h$ operations, and applying its attention weight to the value uses another $2h$. A full causal prompt has $1+2+\cdots+S=S(S+1)/2$ allowed pairs. Across $L$ layers, these two attention products therefore cost about $4Lh\thinspace S(S+1)/2$ FLOPs if the implementation skips the forbidden region. Softmax, memory movement and other operations add cost. For a 4,000-token prompt on the 70B model, projections alone are $5.6\times10^{14}$ operations. At 50% of 989 TFLOP/s, their arithmetic would take about 1.13 s on one accelerator, or 0.14 s if eight delivered the same rate independently and work divided evenly. This is an execution estimate. Queueing, attention, collective communication and delivery still count toward TTFT.
 
 ### Tensor parallelism for latency
 
@@ -57,6 +57,8 @@ Use four-token pages and two requests that share a six-token prefix. Both block 
 If A is then cancelled, release the private page when its outstanding kernels are finished and decrement the reference count on the full shared page. B can still read its entire prefix. To see the lifetime rule, compare the token-visible contents of B before and after the append and after cancellation. A test that checks only the number of free blocks would miss a write into B's last page. [PagedAttention, §4.4](https://arxiv.org/abs/2309.06180).
 
 
+**Apply admission to the same block table.** With five physical pages, the two seven-token contexts above use three pages and leave two free. An unrelated request with a five-token prompt fits in two pages on its own. If the service promises to reserve room for five extra output tokens, it must budget $\lceil(5+5)/4\rceil=3$ pages. It cannot admit this request under that reservation policy until another page is free. The two original contexts together use 14 logical token positions, but physically store only eight distinct tokens across 12 slots. The copied partial pages each contain the same two old entries, so the valid entries in those 12 slots total ten. Budget occupancy using physical pages. Test reuse by comparing the token-visible contents and lifetimes of the two requests.
+
 ### Chunked prefill and disaggregation
 
 A decoder that shares an iteration with a long prompt has to wait for the full iteration before it can return its next token. Chunked prefill splits that prompt into smaller pieces and lets the scheduler interleave them with ongoing decodes. Each chunk still attends to the allowed tokens in earlier chunks. The scheduler can budget the newly added prompt tokens, then check elapsed iteration time under a realistic mix of decode lengths. A small chunk can improve streaming gaps while making the long prompt's first token take longer. [Sarathi-Serve, §3](https://www.usenix.org/conference/osdi24/presentation/agrawal).
@@ -65,7 +67,7 @@ Disaggregation gives prefill and decode their own replica pools. The prefill poo
 
 ### CUDA graphs and the host
 
-At small batch sizes, a decode step's GPU time can be a few milliseconds while the Python and launch overhead for hundreds of kernels is comparable. Engines capture the decode step as a CUDA graph (Chapter 38) for a set of batch-size buckets and pad each batch to the nearest bucket. Graphs fix tensor addresses and shapes, so inputs are copied into static buffers, and per-request sampling parameters are passed as tensors. Sampling (temperature, top-$k$, top-$p$, repetition penalties, and grammar constraints; Chapter 33) runs on the GPU to avoid transferring logits to the host.
+At small batch sizes, a decode step's GPU time can be a few milliseconds while the Python and launch overhead for hundreds of kernels is comparable. Engines capture the decode step as a CUDA graph (Chapter 38) for a set of batch-size buckets and pad each batch to the nearest bucket. Graphs fix tensor addresses and shapes, so inputs are copied into static buffers, and per-request sampling parameters are passed as tensors. Sampling (temperature, top-$`k`$, top-$`p`$, repetition penalties, and grammar constraints; Chapter 33) runs on the GPU to avoid transferring logits to the host.
 
 ## Speculative decoding
 
@@ -75,9 +77,9 @@ When generating one token at a time, a large model may read much of its weight d
 
 The target needs overall probability $p(v)$. After direct acceptance, the remaining mass for token $v$ is
 
-$$
+```math
 d(v)=p(v)-\min(p(v),q(v))=\max(0,p(v)-q(v)).
-$$
+```
 
 The probability of rejection is $\rho=1-\sum_v\min(p(v),q(v))=\sum_v d(v)$. If $\rho>0$, draw the replacement on rejection from $r(v)=d(v)/\rho$. Its unconditional contribution to output probability is $\rho r(v)=d(v)$. Adding direct acceptance to replacement returns $\min(p(v),q(v))+d(v)=p(v)$ exactly. If $\rho=0$, direct acceptance already gives every target probability, so no replacement distribution is needed.
 
@@ -87,9 +89,9 @@ The probability of rejection is $\rho=1-\sum_v\min(p(v),q(v))=\sum_v d(v)$. If $
 
 **Tokens per round.** Ignore stopping at end tokens or length limits in this performance model. Let $A$ be the number of draft tokens accepted before the first rejection, capped at $\gamma$. The round emits $1+A$ tokens, counting either the replacement or the bonus token. Since $A=\sum_{k=1}^\gamma\mathbf1[A\ge k]$,
 
-$$
+```math
 \mathbb E[1+A]=1+\sum_{k=1}^\gamma P(A\ge k).
-$$
+```
 
 If the probability of accepting the next draft is always $\alpha$ conditional on having reached it, then $P(A\ge k)=\alpha^k$. For $\gamma=4$ and $\alpha=0.8$, the mean is $1+0.8+0.64+0.512+0.4096=3.3616$ tokens per target verification pass. If $\alpha=1$, the mean is $\gamma+1$. Real acceptance can vary by context and position. Estimate prefix survival from the deployment workload if it varies materially, and account for the draft runtime as well as the larger target verification pass before predicting end-to-end speedup.
 
@@ -111,10 +113,10 @@ Suppose a replica has space for 80 sequences but can keep only 40 within the tok
 
 Let $W$ be weight bytes, $c$ cache bytes per stored token, $S$ the current context length, and $B$ the number of active sequences. An ideal decode iteration reads about $W+BSc$ bytes and performs approximately $2PB$ projection FLOPs. With achieved aggregate bandwidth $\mathrm{BW}$ and compute throughput $F$, a first lower bound is
 
-$$
+```math
 T_{\mathrm{step}}\ge
 \max\left(\frac{W+BSc}{\mathrm{BW}},\frac{2PB}{F}\right).
-$$
+```
 
 This omits cache writes, attention score/value FLOPs, routing, collective latency, sampling, and host overhead. It assumes weights and cache are evenly partitioned and that each required byte is read once. The bound is useful precisely because any measured time below it signals incompatible units, a different precision, a different scope, or an incorrect count.
 
@@ -134,9 +136,9 @@ Cache identity must include all inputs that affect the cached state: token prefi
 
 Suppose a request has $P$ cached prefix tokens and a new chunk of $C$ tokens. Query row $i$ in that chunk has absolute position $P+i$ and may attend to keys $j\le P+i$. The correct mask has shape $C\times(P+C)$ and condition
 
-$$
+```math
 \mathrm{allowed}(i,j)\iff j\le P+i.
-$$
+```
 
 An ordinary upper-left triangular mask would instead allow $j\le i$, masking most of the old prefix. This bug can survive a cache test that prefills the whole prompt once and then decodes one token at a time, because those cases do not exercise a multi-token chunk with nonempty history. The laboratory now compares one-shot prefill with several cached chunks and then compares their logits and cache content.
 
@@ -163,10 +165,10 @@ The prompt workload is 1.5 million input tokens per second. An isolated prefill 
 
 Little's law relates averages and requires a stable system; it does not supply a tail-latency guarantee or prove that an admitted concurrency is sustainable. A useful counterexample comes from an M/G/1 queue with Poisson arrivals, independent service times $X$, a single server, and first-come-first-served service. Its mean queue wait is
 
-$$
+```math
 \mathbb E[W_q]=\frac{\lambda\mathbb E[X^2]}{2(1-\rho)},\qquad
 \rho=\lambda\mathbb E[X]<1.
-$$
+```
 
 One way to see the second moment is that an arrival during a service interval sees length-biased intervals and must wait for their residual duration, whose mean is $\mathbb E[X^2]/(2\mathbb E[X])$. The remaining queued work produces the factor $1/(1-\rho)$. At utilization 0.8 and mean service time one unit, deterministic service gives mean wait 2 units. A mixture with 90% of requests taking 0.5 and 10% taking 5.5 has the same mean, but second moment 3.25 and mean wait 6.5. Mean request length alone misses that difference.
 
@@ -176,25 +178,25 @@ A continuously batched GPU server is not literally an M/G/1 server: service rate
 
 For a fixed prefix, the one-token speculative acceptance probability is
 
-$$
+```math
 \alpha=\sum_x\min(p(x),q(x))
 =1-\tfrac12\sum_x\vert p(x)-q(x)\vert.
-$$
+```
 
 It is one minus total variation distance, not the probability that two independently sampled tokens happen to match. Target and proposal distributions here include the actual temperature, truncation, grammar mask, and other sampling transforms. A proposal need not cover all target tokens: the positive residual can produce a token absent from $q$. If $p=q$, rejection has probability zero and the residual branch must never divide by its zero normalizer.
 
 For a proposal block of length $\gamma$, let $A_i$ denote acceptance of proposal $i$. Before EOS and output-limit effects, the expected committed-token count is exactly
 
-$$
+```math
 \mathbb E[N_{\mathrm{commit}}]=1+\sum_{i=1}^{\gamma}\Pr(A_1\cap\cdots\cap A_i).
-$$
+```
 
 Define $a_i=\Pr(A_i\mid A_1\cap\cdots\cap A_{i-1})$ for each reached position. By the chain rule, the $i$-th term is $a_1\cdots a_i$. When every reached position has the same conditional acceptance probability $\alpha$, the sum becomes $1+\alpha+\cdots+\alpha^\gamma$. The calculation does not require independent unconditional acceptance events. If one ordinary target step costs $t_p$, one draft step $t_q$, and block verification $t_v(\gamma)$, approximate speedup is
 
-$$
+```math
 \frac{t_p(1+\alpha+\cdots+\alpha^\gamma)}
 {\gamma t_q+t_v(\gamma)}.
-$$
+```
 
 For $0\le\alpha<1$, the numerator approaches $t_p/(1-\alpha)$ as $\gamma$ grows, while draft cost keeps rising. If $\alpha=1$, the numerator is $t_p(\gamma+1)$ and the verification and drafting costs determine whether longer blocks help. Verification cost also rises when the target becomes compute-bound. The laboratory evaluates this trade-off under a stated synthetic cost model rather than claiming a measured engine speedup.
 
@@ -302,11 +304,11 @@ If first-token latency rises at peak traffic while an isolated prefill benchmark
 
 **Pollaczek–Khinchine.** Consider a single server with Poisson arrivals at rate $\lambda$, independent service times $X$ with mean $\mathbb E[X]$ and second moment $\mathbb E[X^2]$, first-come-first-served order and utilization $\rho=\lambda\mathbb E[X]<1$. A newly arriving request waits for the remaining service of the request in service, if any, plus the full service of everyone already queued. Poisson arrivals see time averages (the PASTA property), so the expected number queued is the time-average $\mathbb E[N_q]=\lambda\mathbb E[W_q]$ by Little's law, and the server is busy with probability $\rho$. During a service interval of length $x$, the remaining time falls linearly from $x$ to zero. The area under that line is $x^2/2$. Over many jobs the mean area per busy second is the expected area per job, $\mathbb E[X^2]/2$, divided by the expected busy time per job, $\mathbb E[X]$. This is the average remaining service conditional on finding the server busy. The queued jobs contribute their complete service times, each with mean $\mathbb E[X]$, since their own service durations have not yet affected whether they are waiting. Adding the two contributions gives
 
-$$
+```math
 \mathbb E[W_q]=\lambda\mathbb E[W_q]\thinspace\mathbb E[X]+\rho\frac{\mathbb E[X^2]}{2\mathbb E[X]}
 \quad\Longrightarrow\quad
 \mathbb E[W_q]=\frac{\lambda\mathbb E[X^2]}{2(1-\rho)}.
-$$
+```
 
 The waiting time depends on the second moment of the service time, and it diverges as $1/(1-\rho)$. Deterministic service has $\mathbb E[X^2]=\mathbb E[X]^2$ and exponential service $2\mathbb E[X]^2$, so at equal mean an exponential server queues twice as long, and a heavy-tailed mixture longer still.
 
@@ -314,31 +316,31 @@ The waiting time depends on the second moment of the service time, and it diverg
 
 **Bursty arrivals.** When arrivals are not Poisson, Kingman's approximation for a G/G/1 queue is
 
-$$
+```math
 \mathbb E[W_q]\approx\frac{\rho}{1-\rho}\cdot\frac{c_a^2+c_s^2}{2}\cdot\mathbb E[X],
-$$
+```
 
 with $c_a^2$ and $c_s^2$ the squared coefficients of variation of inter-arrival and service times. It is exact for M/M/1 ($c_a^2=c_s^2=1$) and becomes accurate in heavy traffic. Bursts ($c_a^2>1$) multiply waiting in the same way as variable service, which is why load tests must use realistic arrival processes rather than Poisson streams or closed loops.
 
 ### Why pooling changes the wait
 
-Suppose $c$ identical replicas draw requests from a single first-come, first-served queue. Arrivals are Poisson with rate $\lambda$ and service times are independent and exponential at rate $\mu$ per replica. The offered load $a=\lambda/\mu$ is the mean number of servers' worth of work arriving per unit time. We need $a<c$. Define $\rho=a/c$ and let $p_n$ be the fraction of time there are $n$ requests in the system, including those being served.
+Suppose $c$ identical replicas draw requests from a single first-come, first-served queue. Arrivals are Poisson with rate $\lambda$ and service times are independent and exponential at rate $\mu$ per replica. The offered load $a=\lambda/\mu$ is the mean number of servers' worth of work arriving per unit time. We need $a< c$. Define $\rho=a/c$ and let $p_n$ be the fraction of time there are $n$ requests in the system, including those being served.
 
-When there are $n<c$ requests, there are $n$ active replicas, so their total departure rate is $n\mu$. Balance the probability flow between each pair of neighboring states. From $n-1$ to $n$ the flow is $p_{n-1}\lambda$, and from $n$ to $n-1$ it is $p_n n\mu$ for $1\le n\le c$. Repeated division gives $p_n=p_0 a^n/n!$ up to $c$. With all replicas busy, the total departure rate stays at $c\mu$, so states $c+j$ have probabilities $p_c\rho^j$ for $j\ge0$. This is a geometric tail with sum $p_c/(1-\rho)$. Normalize the probabilities to sum to one. The probability that an arrival sees all replicas busy, called Erlang C, is then
+When there are $n< c$ requests, there are $n$ active replicas, so their total departure rate is $n\mu$. Balance the probability flow between each pair of neighboring states. From $n-1$ to $n$ the flow is $p_{n-1}\lambda$, and from $n$ to $n-1$ it is $p_n n\mu$ for $1\le n\le c$. Repeated division gives $p_n=p_0 a^n/n!$ up to $c$. With all replicas busy, the total departure rate stays at $c\mu$, so states $c+j$ have probabilities $p_c\rho^j$ for $j\ge0$. This is a geometric tail with sum $p_c/(1-\rho)$. Normalize the probabilities to sum to one. The probability that an arrival sees all replicas busy, called Erlang C, is then
 
-$$
+```math
 C(c,a)=\frac{\dfrac{a^c}{c!}\dfrac{1}{1-\rho}}
               {\displaystyle\sum_{k=0}^{c-1}\frac{a^k}{k!}
                  +\dfrac{a^c}{c!}\dfrac{1}{1-\rho}}.
-$$
+```
 
 A Poisson arrival samples the time-stationary occupancy. Conditional on waiting, the chance that there are $j$ people already queued is $(1-\rho)\rho^j$. The newcomer then needs $j+1$ completions before service starts. During that wait all replicas stay busy, and their memoryless times to completion give a completion rate $c\mu$. In time $t$ the number of such potential completions has a Poisson law with mean $c\mu t$. If there are $k$ potential completions by $t$, the arrival still waits exactly when $j\ge k$, which has conditional probability $\rho^k$. Summing over $k$ gives
 
-$$
+```math
 P(W_q>t\mid W_q>0)
 =e^{-c\mu t}\sum_{k=0}^{\infty}\frac{(c\mu t\rho)^k}{k!}
 =e^{-(c\mu-\lambda)t}.
-$$
+```
 
 Multiply by $C(c,a)$ to get the unconditional probability of waiting beyond $t$. As a check, set $c=2$, $\lambda=\mu=1$ in units of requests per second. Then $a=1$, $\rho=1/2$, and the numerator of $C$ is $(1/2)(2)=1$. The sum in the denominator is $1+1+1=3$, so one arrival in three waits. The fraction waiting longer than one second is $e^{-1}/3\approx0.123$.
 
@@ -349,28 +351,32 @@ With a large pool and an objective on the *probability of any wait*, square-root
 ### A continuously batched server as a birth–death chain
 
 Suppose a replica can decode one token for each of $n$ active sequences in $T(n)=a+bn$ seconds. The parameter $a$ stands for work shared across the batch, such as a weight read, and $b$ for work that grows with batch size. At most $B_{\max}$ sequences can be active. Suppose each sequence completes after a token with probability $1/\bar L$. One iteration can finish several requests at once. A continuous-time birth–death approximation replaces these batched completions with individual departures at the same mean rate. If $j$ requests are in the system including the queue, set $m(j)=\min(j,B_{\max})$ for the active count and use
-$$
+
+```math
 \mu(j)=\frac{m(j)}{\bar L\,[a+b m(j)]}
-$$
+```
+
 departures per second when $j>0$. This divides the expected number $m(j)/\bar L$ of completions in one iteration by the iteration time. Added to a Poisson arrival rate $\lambda$, it gives the birth–death approximation.
 
 Its stationary probabilities satisfy $\pi(j)\mu(j)=\pi(j-1)\lambda$, so successive ratios after reaching the cap are constant. They must be less than one for the distribution to have a finite total:
-$$
-\lambda<\lambda_{\max}=\frac{B_{\max}}{\bar L(a+b B_{\max})}.
-$$
-With $a=20$ ms, $b=0.5$ ms and $B_{\max}=64$, a full iteration takes 52 ms and produces 64 tokens. For $\bar L=200$, that is capacity for about $6.15$ requests per second. With just one active sequence the same estimate is $1/(200\cdot0.0205)\approx0.244$ requests per second, although that one sequence gets a token every 20.5 ms. Batching increases aggregate capacity by sharing the fixed cost while increasing the interval seen by a sequence in a full batch. At variable load, request-average, token-average and percentile inter-token latency depend on the distribution of batch sizes encountered by requests. Little’s law can estimate mean response time from $\sum_j j\,\pi(j)$ and $\lambda$, including queueing.
+
+```math
+\lambda< \lambda_{\max}=\frac{B_{\max}}{\bar L(a+b B_{\max})}.
+```
+
+With $a=20$ ms, $b=0.5$ ms and $B_{\max}=64$, a full iteration takes 52 ms and produces 64 tokens. For $\bar L=200$, that is capacity for about $6.15$ requests per second. With just one active sequence the same estimate is $1/(200\cdot0.0205)\approx0.244$ requests per second, although that one sequence gets a token every 20.5 ms. Batching increases aggregate capacity by sharing the fixed cost while increasing the interval seen by a sequence in a full batch. At variable load, request-average, token-average and percentile inter-token latency depend on the distribution of batch sizes encountered by requests. Little’s law can estimate mean response time from $\sum_j j\thinspace\pi(j)$ and $\lambda$, including queueing.
 
 Real output lengths are not geometric, and arrivals join only at iteration boundaries, so the chain is an approximation; the laboratory measures its accuracy. The structural conclusion holds more generally. Dai et al. (2025, abstract) prove, in a fluid-limit framework for batched processing networks, that a broad class of *work-conserving* schedulers, those that never leave a batch slot idle while requests wait and memory allows, achieve the maximum throughput for single requests and for agent workloads with fork–join structure; they find that Orca and Sarathi-Serve are throughput-optimal in this sense while static batching and a version of vLLM's default scheduler are not maximally stable. Static batching wastes the capacity that finished sequences leave idle until the longest sequence in the batch ends, so its stability region is strictly smaller.
 
 ### Scheduling: what to admit and what to preempt
 
-When memory caps the batch, the scheduler decides which waiting request to admit next. For a single server and a set of jobs available together, ordering by shortest processing time minimizes the mean completion time: if a longer job $i$ immediately precedes a shorter job $j$, exchanging them shortens $j$'s completion by $x_i$ and lengthens $i$'s by $x_j<x_i$, so the sum falls. With arrivals, known job lengths, and preemption without overhead on one server, shortest remaining processing time minimizes mean response time. [Schrage, 1968](https://doi.org/10.1287/opre.16.3.687). An LLM server does not know output lengths in advance, so it can only order by a *predicted* length, from a classifier on the prompt or the request's declared limit. Ordering by prediction reduces the mean and median latency, degrades gracefully with prediction noise, and penalizes long requests, whose tail latency grows and which can starve under sustained load without an aging rule. A fairness policy such as the virtual-token counter of Sheng et al. (2023, abstract) instead equalizes service across clients rather than minimizing the mean. The objective (mean, tail, per-client fairness) decides the policy; none is best for all three.
+When memory caps the batch, the scheduler decides which waiting request to admit next. For a single server and a set of jobs available together, ordering by shortest processing time minimizes the mean completion time: if a longer job $i$ immediately precedes a shorter job $j$, exchanging them shortens $j$'s completion by $x_i$ and lengthens $i$'s by $x_j< x_i$, so the sum falls. With arrivals, known job lengths, and preemption without overhead on one server, shortest remaining processing time minimizes mean response time. [Schrage, 1968](https://doi.org/10.1287/opre.16.3.687). An LLM server does not know output lengths in advance, so it can only order by a *predicted* length, from a classifier on the prompt or the request's declared limit. Ordering by prediction reduces the mean and median latency, degrades gracefully with prediction noise, and penalizes long requests, whose tail latency grows and which can starve under sustained load without an aging rule. A fairness policy such as the virtual-token counter of Sheng et al. (2023, abstract) instead equalizes service across clients rather than minimizing the mean. The objective (mean, tail, per-client fairness) decides the policy; none is best for all three.
 
-**Preemption: swap or recompute.** When the cache pool is exhausted, a running sequence of $S$ tokens can be preempted by copying its cache to host memory and back, which costs about $2Sc/\mathrm{BW}_{\mathrm{host}}$, or by discarding the cache and recomputing it by prefill later, which costs about $2PS/F_{\mathrm{eff}}$ plus attention. The ratio
+**Preemption: swap or recompute.** When the cache pool is exhausted, a running sequence of $S$ tokens can be preempted by copying its cache to host memory and back, which costs about $`2Sc/\mathrm{BW}_{\mathrm{host}}`$, or by discarding the cache and recomputing it by prefill later, which costs about $2PS/F_{\mathrm{eff}}$ plus attention. The ratio
 
-$$
+```math
 \frac{t_{\mathrm{recompute}}}{t_{\mathrm{swap}}}\approx\frac{P\thinspace\mathrm{BW}_{\mathrm{host}}}{F_{\mathrm{eff}}\thinspace c}
-$$
+```
 
 does not depend on $S$ to first order, so the choice is a property of the model and the machine. For the 70B GQA model with $c=327{,}680$ bytes per token on eight GPUs at 50% of peak and 25 GB/s of host bandwidth per GPU, recomputing a token costs 35.4 µs and swapping it out and in 3.28 µs, a ratio of 10.8. Without GQA the cache would be eight times larger and the ratio 1.3, so small models with large caches and slow host links can favour recomputation. Swapping also consumes host memory and link bandwidth shared with other transfers, and recomputation consumes accelerator time that other requests need; the per-token ratio is the starting point, not the decision.
 
@@ -494,15 +500,15 @@ print(f"per token: recompute {s44_rec * 1e6:.1f} us vs swap out+in {s44_swp * 1e
       f"without GQA (8x cache) ratio {s44_rec / (8 * s44_swp):.1f}")
 ```
 
-**Measured results.** At utilization 0.8 with mean service time one, the simulated mean waits were 2.006, 3.996 and 6.390 for deterministic, exponential and two-point mixture service, against Pollaczek–Khinchine values of 2.000, 3.994 and 6.475; the mixture converges slowly because rare long services dominate. The M/M/1 99th-percentile response was 22.47 service times against $\ln100/0.2=23.03$, with mean 5.00 against 5.00. With hyperexponential arrivals of squared coefficient of variation 3.91, the mean wait was 10.07 against Kingman's 9.81 and 4.00 for Poisson arrivals at the same load. For ten servers at eight Erlangs, the probability of waiting was 0.416 against Erlang C's 0.409, and the mean wait 0.212 against 0.205. Meeting $P(W_q>0.25)\le1\%$ needed 14 servers at 8 Erlangs (utilization 0.571), 92 at 80 (0.870) and 816 at 800 (0.980): the excess capacity grew from 6 to 12 to 16 servers, far slower than the load. The batched server's capacity was 6.154 requests per second against 0.244 unbatched. At loads of 0.5, 0.8 and 0.9 of capacity, the birth–death chain predicted mean response times of 5.92, 8.08 and 9.41 s; the iteration-level simulation gave 5.80, 7.98 and 9.26 s with geometric lengths and 5.93, 8.09 and 10.20 s with log-normal lengths of the same mean, so the chain is accurate for this model below 0.8 and optimistic for heavy-tailed lengths near saturation. With a batch cap of 8 at load 0.9 and log-normal lengths, FCFS admission gave mean, median and 99th-percentile response times of 12.2, 8.4 and 50.8 s; shortest-predicted-first with exact predictions gave 6.9, 3.1 and 62.8 s, and with log-normal prediction noise of 0.5 and 1.5, 7.1, 3.2, 64.9 s and 7.9, 3.4, 73.9 s. Ordering by prediction halved the mean even with noisy predictions and raised the 99th percentile by 24% to 45%, the trade-off the theory predicts. The preemption arithmetic gave 35.4 µs to recompute and 3.28 µs to swap a token (ratio 10.8), and a ratio of 1.3 without GQA.
+**Measured results.** At utilization 0.8 with mean service time one, the simulated mean waits were 2.006, 3.996 and 6.390 for deterministic, exponential and two-point mixture service, against Pollaczek–Khinchine values of 2.000, 3.994 and 6.475; the mixture converges slowly because rare long services dominate. The M/M/1 99th-percentile response was 22.47 service times against $\ln100/0.2=23.03$, with mean 5.00 against 5.00. With hyperexponential arrivals of squared coefficient of variation 3.91, the mean wait was 10.07 against Kingman's 9.81 and 4.00 for Poisson arrivals at the same load. For ten servers at eight Erlangs, the probability of waiting was 0.416 against Erlang C's 0.409, and the mean wait 0.212 against 0.205. Meeting $`P(W_q>0.25)\le1\%`$ needed 14 servers at 8 Erlangs (utilization 0.571), 92 at 80 (0.870) and 816 at 800 (0.980): the excess capacity grew from 6 to 12 to 16 servers, far slower than the load. The batched server's capacity was 6.154 requests per second against 0.244 unbatched. At loads of 0.5, 0.8 and 0.9 of capacity, the birth–death chain predicted mean response times of 5.92, 8.08 and 9.41 s; the iteration-level simulation gave 5.80, 7.98 and 9.26 s with geometric lengths and 5.93, 8.09 and 10.20 s with log-normal lengths of the same mean, so the chain is accurate for this model below 0.8 and optimistic for heavy-tailed lengths near saturation. With a batch cap of 8 at load 0.9 and log-normal lengths, FCFS admission gave mean, median and 99th-percentile response times of 12.2, 8.4 and 50.8 s; shortest-predicted-first with exact predictions gave 6.9, 3.1 and 62.8 s, and with log-normal prediction noise of 0.5 and 1.5, 7.1, 3.2, 64.9 s and 7.9, 3.4, 73.9 s. Ordering by prediction halved the mean even with noisy predictions and raised the 99th percentile by 24% to 45%, the trade-off the theory predicts. The preemption arithmetic gave 35.4 µs to recompute and 3.28 µs to swap a token (ratio 10.8), and a ratio of 1.3 without GQA.
 
 ### Prefix-cache hit rates and cache-aware routing
 
 The value of a prefix cache is its hit rate, which depends on the popularity distribution of prefixes and on capacity. Under the independent reference model, prefix $i$ is requested with probability $q_i$ per request, independently. [Che, Tung and Wang's approximation (2002, §III)](https://doi.org/10.1109/JSAC.2002.801752) for an LRU cache holding $K$ items introduces a characteristic time $T_C$, the time an item survives in the cache after its last request, defined by $\sum_i(1-e^{-q_iT_C})=K$; item $i$ is in the cache at a request with probability $1-e^{-q_iT_C}$, so the hit rate is
 
-$$
+```math
 h(K)=\sum_iq_i\big(1-e^{-q_iT_C}\big).
-$$
+```
 
 The approximation is accurate for large catalogues and is easy to evaluate for any popularity law. For Zipf-like popularity, $h$ grows sublinearly in $K$: doubling the cache gives less than double the hits, and the marginal value of capacity falls as the tail of rarely used prefixes is reached. Prefix caches hold blocks of different sizes, so in practice $K$ is a byte budget and items are weighted by their size; the same characteristic-time reasoning applies with bytes.
 
@@ -510,7 +516,7 @@ Routing changes the effective capacity. With $R$ replicas each holding $K$ items
 
 ### When disaggregation raises goodput
 
-Colocating prefill and decode on the same accelerators couples their latencies: a prefill chunk added to an iteration lengthens that iteration for every decoding sequence, and decode iterations delay the next prefill chunk. Disaggregation removes the coupling at the cost of a cache transfer and a split of the hardware. A first model makes the trade-off explicit. With $G_p$ prefill accelerators each serving whole prompts first-come-first-served, the prefill pool is an M/G/$G_p$ queue whose service time is the prefill time $\kappa S$ of a prompt of length $S$, so TTFT is the queueing delay of the Pollaczek–Khinchine or Erlang analysis above plus $\kappa S$ plus the transfer. The decode pool is the batched server of the previous model, whose TPOT is $a+b\thinspace\mathbb E[n]$ and is untouched by prefill. In the colocated system, each iteration that carries $m$ prefill tokens lasts $a+bn+\kappa m$, so TPOT inflates by the prefill tokens per iteration and TTFT grows with chunking.
+Colocating prefill and decode on the same accelerators couples their latencies: a prefill chunk added to an iteration lengthens that iteration for every decoding sequence, and decode iterations delay the next prefill chunk. Disaggregation removes the coupling at the cost of a cache transfer and a split of the hardware. A first model makes the trade-off explicit. With $G_p$ prefill workers, Poisson arrivals and service time $\kappa S$ for prompt length $S$, the prefill pool is an M/G/$`G_p`$ queue. Pollaczek–Khinchine gives the mean queue wait for $G_p=1$. Erlang C gives the exact waiting distribution for multiple workers with exponential service times of equal rate. For general prompt lengths and several workers, simulate or measure the queue. If prefill emits the first token, TTFT is prefill queue wait plus prefill service. The handoff can then delay the second token and counts in first-to-last-token time. If the decode worker emits the first token, handoff and any decode startup also enter TTFT. Label the convention to compare the two systems fairly. In a colocated model, a decode iteration with $n$ active sequences and $m$ prefill tokens lasts $a+bn+\kappa m$, so the prompt chunk changes the next-token gap for every sequence in that iteration.
 
 The consequence is that the benefit depends on the service-level objective. When the TPOT objective is tight relative to $a$, any prefill added to decode iterations violates it, and a separate decode pool can run at high concurrency while still meeting it. When TPOT is loose and TTFT tight, colocation lets every accelerator take part in prefill, while a disaggregated system with a fixed split has fewer prefill servers. DistServe (Zhong et al., 2024, abstract) chooses the number of prefill and decode instances and the parallelism of each to maximize goodput, the request rate at which a target fraction of requests meets both objectives, and reports large gains on its workloads; Splitwise and Mooncake make the same split for cost and for KV-cache-centric scheduling. DeepSeek-V3 deploys its MoE model with separate prefill units of 32 GPUs (expert parallelism 32) and decode units of 320 GPUs (expert parallelism 320, one expert per GPU, with 64 GPUs hosting redundant and shared experts), and duplicates high-load experts based on load statistics refreshed about every ten minutes (Section 3.4, checked in the HTML version). The disaggregation there also lets each stage use the expert-parallel degree its batch size needs.
 
@@ -520,9 +526,9 @@ The consequence is that the benefit depends on the service-level objective. When
 
 **Batching limits speculation.** Speculation trades extra arithmetic for fewer weight reads, so it pays only while verification is memory-bound. With the roofline step time $t(m)=\max(W/\mathrm{BW},\thinspace2Pm/F)$ for $m$ tokens in a forward pass, a batch of $B$ sequences each verifying $\gamma+1$ tokens costs $t(B(\gamma+1))$, and the drafts cost $\gamma t_q(B)$. The speedup over ordinary decoding is
 
-$$
+```math
 \frac{\mathbb E[N]\thinspace t(B)}{t(B(\gamma+1))+\gamma t_q(B)},
-$$
+```
 
 with $\mathbb E[N]$ the expected tokens per verification. While $B(\gamma+1)$ is below the ridge $m^\star=WF/(2P\thinspace\mathrm{BW})$, the verification costs the same as one step and the speedup is $\mathbb E[N]/(1+\gamma t_q/t)$; once $B(\gamma+1)$ exceeds the ridge, verification cost grows linearly and the speedup falls below one at a batch size near $m^\star\mathbb E[N]/(\gamma+1)$, ignoring the draft cost. Engines therefore disable or shorten speculation at high load, and drafts that reuse the target's features (EAGLE, EAGLE-2's dynamic draft trees, EAGLE-3's multi-layer feature fusion with "training-time test") aim to raise $\mathbb E[N]$ enough to keep a gain at moderate batch sizes; EAGLE-3 reports up to 6.5 times speedup and a 1.38 times throughput gain at batch 64 in SGLang (abstract).
 
@@ -532,9 +538,9 @@ with $\mathbb E[N]$ the expected tokens per verification. While $B(\gamma+1)$ is
 
 **Eviction.** Keeping only a subset $S$ of the cached tokens and renormalizing the attention over them gives an output $\hat o=\sum_{i\in S}a_iv_i/A_S$, where $A_S=\sum_{i\in S}a_i$ is the retained attention mass. Writing $o=A_S\hat o+\sum_{i\notin S}a_iv_i$,
 
-$$
+```math
 \Vert o-\hat o\Vert=\Big\Vert\sum_{i\notin S}a_iv_i-(1-A_S)\hat o\Big\Vert\le2(1-A_S)\max_i\Vert v_i\Vert.
-$$
+```
 
 The error is controlled by the evicted attention mass, so a good eviction policy keeps the tokens with the largest attention. Attention sinks (Xiao et al., 2023, abstract), early tokens that receive large attention regardless of content, explain why a pure sliding window fails and keeping the first few tokens plus a window works; heavy-hitter policies such as H2O (abstract) keep tokens with large accumulated attention. The bound uses the attention of the current query, which an online policy does not know in advance; policies estimate it from past queries, and tokens that become important later (a fact needed at the end of a long document) are the failure case.
 
@@ -616,38 +622,67 @@ def s44b_colocated(arr, S, L):
             if dec[i] == 0: fin[i] = t; del dec[i]
     return first - arr, (fin - first) / np.maximum(L - 1, 1)
 def s44b_disaggregated(arr, S, L):
-    n = len(arr); first = np.full(n, np.nan); fin = np.full(n, np.nan)
-    free = 0.0                                                  # prefill GPU: FCFS, whole prompts
-    ready = np.empty(n)
-    for i in range(n):
-        start = max(arr[i], free); free = start + s44b_pf * S[i]; first[i] = free; ready[i] = free + s44b_xfer
-    order = np.argsort(ready); t = 0.0; k = 0; dec = {}
-    while k < n or dec:
-        while k < n and ready[order[k]] <= t: i = order[k]; dec[i] = L[i] - 1; k += 1
-        if not dec: t = ready[order[k]]; continue
+    n = len(arr)
+    first, fin = np.empty(n), np.empty(n)
+    free = 0.0
+    for i, arrival in enumerate(arr):
+        free = max(arrival, free) + s44b_pf * S[i]
+        first[i] = free                  # Prefill emits the first token.
+    fin[:] = first                       # One-token responses are now finished.
+    ready = first + s44b_xfer
+    order = np.flatnonzero(L > 1)         # Positive remaining token count only.
+    t, k, dec = 0.0, 0, {}
+    while k < len(order) or dec:
+        while k < len(order) and ready[order[k]] <= t:
+            i = order[k]
+            dec[i] = L[i] - 1
+            k += 1
+        if not dec:
+            t = ready[order[k]]
+            continue
         t += s44b_dec_a + s44b_dec_b * len(dec)
         for i in list(dec):
             dec[i] -= 1
-            if dec[i] <= 0: fin[i] = t; del dec[i]
-    return first - arr, (fin - ready) / np.maximum(L - 1, 1)
+            if dec[i] == 0:
+                fin[i] = t
+                del dec[i]
+    return first - arr, (fin - first) / np.maximum(L - 1, 1)
+
+
 def s44b_attain(ttft, tpot, slo_ttft, slo_tpot):
-    k = len(ttft) // 10
-    return np.mean((ttft[k:] <= slo_ttft) & (tpot[k:] <= slo_tpot))
-def s44b_goodput(kind, slo_ttft, slo_tpot, target=0.9):
-    best = 0.0
-    for lam in np.arange(0.5, 8.01, 0.25):                     # total requests/s over two GPUs
-        rng = np.random.default_rng(4412)
-        if kind == "colocated":
-            arr, S, L = s44b_requests(lam / 2, 1500, rng); ttft, tpot = s44b_colocated(arr, S, L)
-        else:
-            arr, S, L = s44b_requests(lam, 1500, rng); ttft, tpot = s44b_disaggregated(arr, S, L)
-        if s44b_attain(ttft, tpot, slo_ttft, slo_tpot) >= target: best = lam
-        else: break
-    return best
-for s44b_slo in ((1.0, 0.025), (2.5, 0.040), (1.0, 0.100)):
-    g_co = s44b_goodput("colocated", *s44b_slo); g_di = s44b_goodput("disaggregated", *s44b_slo)
-    print(f"SLO TTFT<={s44b_slo[0]} s and TPOT<={s44b_slo[1] * 1000:.0f} ms for 90% of requests: goodput of two GPUs "
-          f"colocated {g_co:.2f} req/s, disaggregated {g_di:.2f} req/s")
+    warmup = len(ttft) // 10
+    return np.mean((ttft[warmup:] <= slo_ttft) & (tpot[warmup:] <= slo_tpot))
+
+
+simple_ttft, simple_tpot = s44b_disaggregated(
+    np.array([0., 1.]), np.array([100, 100]), np.array([1, 2])
+)
+np.testing.assert_allclose(simple_ttft, [100 * s44b_pf, 100 * s44b_pf])
+np.testing.assert_allclose(simple_tpot, [0, s44b_xfer + s44b_dec_a + s44b_dec_b])
+
+slos = [(1.0, 0.025), (2.5, 0.040), (1.0, 0.100)]
+capacity = {kind: {slo: (0.0, 0.0) for slo in slos}
+            for kind in ("colocated", "disaggregated")}
+for lam in np.arange(0.5, 8.01, 0.25):
+    rng = np.random.default_rng(4412)
+    arr, S, L = s44b_requests(lam, 1500, rng)
+    assignment = rng.integers(0, 2, len(arr))
+    co_ttft, co_tpot = np.empty(len(arr)), np.empty(len(arr))
+    for gpu in (0, 1):
+        chosen = assignment == gpu
+        co_ttft[chosen], co_tpot[chosen] = s44b_colocated(arr[chosen], S[chosen], L[chosen])
+    metrics = {"colocated": (co_ttft, co_tpot), "disaggregated": s44b_disaggregated(arr, S, L)}
+    for kind, (ttft, tpot) in metrics.items():
+        for slo in slos:
+            fraction = s44b_attain(ttft, tpot, *slo)
+            if fraction >= 0.9:
+                capacity[kind][slo] = (lam, lam * fraction)
+for slo in slos:
+    for kind, capacities in capacity.items():
+        offered, goodput = capacities[slo]
+        assert 0.9 * offered <= goodput <= offered
+        print(f"{kind}, TTFT<={slo[0]} s and TPOT<={slo[1]*1000:.0f} ms: "
+              f"SLO capacity {offered:.2f} req/s; estimated goodput there {goodput:.2f} req/s")
 
 # 3. Multi-draft speculative sampling with recursive rejection: exact, and acceptance grows with k.
 s44b_p = np.array([0.35, 0.25, 0.15, 0.10, 0.08, 0.05, 0.02]); s44b_qd = np.array([0.10, 0.30, 0.25, 0.05, 0.15, 0.10, 0.05])
@@ -718,7 +753,7 @@ for s44b_name, s44b_keep in (("recent window", np.arange(s44b_T - s44b_budget, s
           f"{(err / np.linalg.norm(s44b_o, axis=1)).mean():.3f}, mean error {err.mean():.3f} <= mean bound {bound.mean():.3f}")
 ```
 
-**Measured results.** *Prefix cache.* For 10,000 prefixes with Zipf(0.9) popularity and room for 500, LRU hit 0.456 of requests and the Che approximation predicted 0.455. Over eight replicas, random routing hit 0.454, while routing by prefix hash hit 0.798 (Che at eight times the capacity: 0.803); the busiest replica received 0.240 of the traffic against a fair share of 0.125, with the most popular prefix alone accounting for 0.064. *Disaggregation.* Under the synthetic cost model (decode iteration 15 ms plus 0.2 ms per sequence, prefill 0.08 ms per prompt token, prompts log-normal around 1,500 tokens, outputs around 250), two colocated GPUs sustained 2.00 requests per second with 90% of requests meeting TTFT ≤ 1 s and TPOT ≤ 25 ms, and a one-prefill, one-decode split sustained 3.50. With TTFT ≤ 2.5 s and TPOT ≤ 40 ms the figures were 4.00 and 4.75, and with TTFT ≤ 1 s and TPOT ≤ 100 ms both sustained 3.50: the advantage of disaggregation shrinks as the TPOT objective loosens. These numbers depend on the cost model, the 1:1 split and the chunk size; they illustrate the trade-off, not a measured engine. *Multi-draft speculation.* With one, two and four drafts, acceptance was 0.701, 0.745 and 0.814 (single-draft theory 0.700), and the output distribution matched the target to within 0.0015 in every case. *Batching.* Under the roofline cost model for the 70B example with $\gamma=4$, $\alpha=0.8$ and a draft costing 5% of a target step, the speedup was 2.80 up to batch 32, 1.68 at 64, 0.88 at 128 and 0.65 at 512; it fell to one at batch 112, against a ridge of 177 tokens per step. *KV compression.* With two key channels fifteen times larger than the rest, 4-bit keys changed the attention weights by a mean total variation of 0.244 with per-token scales and 0.124 with per-channel scales; at 2 bits the figures were 0.829 and 0.497. Keeping 128 of 1,024 cached tokens, a recent window retained 0.109 of the attention mass (mean relative output error 2.959), a sink plus window 0.291 (1.175) and the heavy hitters 0.795 (0.331); the derived bound held for every query. The heavy-hitter policy here is an oracle that uses the true attention of these queries, and relative errors above one mean the approximation is worse than outputting zero, which is what evicting most of the mass does.
+**Measured results.** *Prefix cache.* For 10,000 prefixes with Zipf(0.9) popularity and room for 500, LRU hit 0.456 of requests and the Che approximation predicted 0.455. Over eight replicas, random routing hit 0.454, while routing by prefix hash hit 0.798 (Che at eight times the capacity: 0.803); the busiest replica received 0.240 of the traffic against a fair share of 0.125, with the most popular prefix alone accounting for 0.064. *Disaggregation.* The simulator sends the same synthetic arrival trace to both configurations. Under colocation, an independent random assignment sends each request to one of the two GPUs. Under disaggregation the prefill GPU emits the first token and the decode GPU takes over after the cache transfer. Each row reports the highest scanned offered rate at which at least 90 percent meet both objectives, and estimated goodput at that rate. The estimate multiplies the offered rate by the joint passing fraction. A finite trace drained after arrivals stop cannot establish steady-state capacity or real GPU performance. The SLOs, prefill/decode split, transfer cost and chunk size are all part of this comparison. *Multi-draft speculation.* With one, two and four drafts, acceptance was 0.701, 0.745 and 0.814 (single-draft theory 0.700), and the output distribution matched the target to within 0.0015 in every case. *Batching.* Under the roofline cost model for the 70B example with $\gamma=4$, $\alpha=0.8$ and a draft costing 5% of a target step, the speedup was 2.80 up to batch 32, 1.68 at 64, 0.88 at 128 and 0.65 at 512; it fell to one at batch 112, against a ridge of 177 tokens per step. *KV compression.* With two key channels fifteen times larger than the rest, 4-bit keys changed the attention weights by a mean total variation of 0.244 with per-token scales and 0.124 with per-channel scales; at 2 bits the figures were 0.829 and 0.497. Keeping 128 of 1,024 cached tokens, a recent window retained 0.109 of the attention mass (mean relative output error 2.959), a sink plus window 0.291 (1.175) and the heavy hitters 0.795 (0.331); the derived bound held for every query. The heavy-hitter policy here is an oracle that uses the true attention of these queries, and relative errors above one mean the approximation is worse than outputting zero, which is what evicting most of the mass does.
 
 ### Research state, 2024–2026
 
@@ -852,7 +887,7 @@ These questions follow the conventions of Chapter 1's question section. Inferenc
 
 **Q2 (math).** A replica receives 20 admitted requests per second. Each request spends 10 seconds in active decode. Assume the cache contains 2,000 prompt tokens at decode entry and grows approximately linearly to 2,500 tokens when the response finishes. At 320 KiB per token, how much cache is occupied on average? How would you size a hard cap?
 
-The mean active decode concurrency is $20\cdot10=200$. Each request holds an average of $(2000+2500)/2=2250$ cached tokens *during decode*, so the mean cache use is $200\cdot2250\cdot327{,}680=147{,}456{,}000{,}000$ bytes, or about 147.5 GB. This uniform-length example is an application of an area argument. Sum the token-seconds held by each active request, and divide by observation time. For mixed requests, the mean is $\lambda c\,\mathbb E[\int_0^D S(t)\,dt]$, with $D$ the active residence duration and $S(t)$ its cache length as a function of age. A longer request contributes more time. Multiplying average concurrency by an unweighted mean of completed lengths can misestimate the resident cache.
+The mean active decode concurrency is $20\cdot10=200$. Each request holds an average of $(2000+2500)/2=2250$ cached tokens *during decode*, so the mean cache use is $200\cdot2250\cdot327{,}680=147{,}456{,}000{,}000$ bytes, or about 147.5 GB. This uniform-length example is an application of an area argument. Sum the token-seconds held by each active request, and divide by observation time. For mixed requests, the mean is $\lambda c\thinspace\mathbb E[\int_0^D S(t)\thinspace dt]$, with $D$ the active residence duration and $S(t)$ its cache length as a function of age. A longer request contributes more time. Multiplying average concurrency by an unweighted mean of completed lengths can misestimate the resident cache.
 
 If every admitted request reserves its full 2,500-token capacity, a 400 GB pool fits $\lfloor400\times10^9/(2500\cdot327{,}680)\rfloor=488$ such reservations before block overhead. The cap could be lower on the most loaded rank, and a timing cap can be lower still. If a separate queue holds only tokens and request metadata before prefill, those queued requests are part of end-to-end concurrency and absent from the active KV total.
 
@@ -867,7 +902,7 @@ If every admitted request reserves its full 2,500-token capacity, a 400 GB pool 
 **Q7 (stats). "How do you load-test an LLM service?"** Generate traffic with realistic distributions of prompt and output lengths (heavy-tailed, from logs if possible), realistic arrival processes (Poisson at least, with bursts), and realistic prefix sharing, since synthetic uniform prompts give misleading cache-hit rates and batch shapes. Measure time to first token and time per output token (or inter-token latency) at the median and at high percentiles, end-to-end latency, throughput, and error and timeout rates, as functions of the offered load, up to and beyond the target. Report goodput, the throughput of requests that meet the latency targets, since throughput alone rewards systems that queue requests indefinitely. Warm the system up first, run long enough to reach steady state, and repeat runs to estimate variability. Check output quality on a sample at each configuration, because quantization, speculative decoding acceptance settings, and batching bugs can change outputs.
 
 
-**Q8 (math). "Requests arrive at 80 per second and one replica serves one request per second on average. How many replicas do you need so that at most 1% of requests wait more than a quarter of a service time?"** Treat each replica as a server with exponential request times and pool the replicas behind one queue, an M/M/$c$ system with offered load $a=80$ Erlangs. The probability of waiting longer than $t$ is $C(c,a)e^{-(c-a)\mu t}$ with Erlang C's $C(c,a)$, evaluated stably by the Erlang B recursion. The smallest $c$ meeting the objective is 92, a utilization of 0.870. At 8 Erlangs the same objective needs 14 replicas (utilization 0.571) and at 800 Erlangs 816 (0.980), in this model. The same wait objective costs proportionally fewer idle replicas when requests can share a larger pool. These are results for the stated fixed-rate queue. Continuous batching changes each replica's service rate with load and can move a real service in either direction. Benchmark against the same waiting and inter-token targets.
+**Q8 (math). "Requests arrive at 80 per second and one replica serves one request per second on average. How many replicas do you need so that at most 1% of requests wait more than a quarter of a service time?"** Treat each replica as a server with exponential request times and pool the replicas behind one queue, an M/M/$`c`$ system with offered load $a=80$ Erlangs. The probability of waiting longer than $t$ is $C(c,a)e^{-(c-a)\mu t}$ with Erlang C's $C(c,a)$, evaluated stably by the Erlang B recursion. The smallest $c$ meeting the objective is 92, a utilization of 0.870. At 8 Erlangs the same objective needs 14 replicas (utilization 0.571) and at 800 Erlangs 816 (0.980), in this model. The same wait objective costs proportionally fewer idle replicas when requests can share a larger pool. These are results for the stated fixed-rate queue. Continuous batching changes each replica's service rate with load and can move a real service in either direction. Benchmark against the same waiting and inter-token targets.
 
 **Q9 (depth). "Your server is memory-bound at a small batch. Should it admit the shortest requests first?"** Ordering by shortest processing time minimizes the mean completion time by an exchange argument, and shortest-remaining-processing-time is optimal for mean response with arrivals. Output lengths are unknown, so the scheduler orders by a predicted length. In the laboratory with a batch cap of 8 at load 0.9, prediction-ordered admission halved the mean response time (12.2 s to 6.9 s with exact predictions, 7.9 s with log-normal prediction noise of 1.5) while raising the 99th percentile from 50.8 s to between 62.8 and 73.9 s. If the objective is a tail percentile or per-client fairness, the answer changes: add aging so long requests cannot starve, cap the advantage a short prediction can buy, or use a fair-share counter. State the objective before choosing the policy.
 

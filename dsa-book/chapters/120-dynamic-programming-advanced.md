@@ -6,13 +6,13 @@ We will build those descriptions from small examples and derive the updates they
 
 ## Bitmask DP
 
-When $n$ is small (up to about 20), a subset of $\{0,\dots,n-1\}$ is represented by an integer mask whose bit $i$ indicates membership, and a DP over all $2^n$ masks is feasible. Bit operations (Chapter 123) test membership (`mask >> i & 1`), add an element (`mask | 1 << i`), and enumerate subsets.
+When $n$ is small (up to about 20), a subset of $\lbrace0,\dots,n-1\rbrace$ is represented by an integer mask whose bit $i$ indicates membership, and a DP over all $2^n$ masks is feasible. Bit operations (Chapter 123) test membership (`mask >> i & 1`), add an element (`mask | 1 << i`), and enumerate subsets.
 
 **The travelling-salesman problem (Held–Karp).** Find the shortest tour visiting $n$ cities once and returning to the start. State `dp[mask][j]` = length of the shortest path that starts at city 0, visits exactly the cities in `mask`, and ends at city $j\in\text{mask}$. Transition: the previous city $i$ is in `mask` without $j$:
 
-$$
+```math
 \text{dp}[\text{mask}][j]=\min_{i\in\text{mask}\setminus\lbrace j\rbrace }\text{dp}[\text{mask}\setminus\lbrace j\rbrace ][i]+d(i,j).
-$$
+```
 
 The answer is $\min_j\text{dp}[\text{full}][j]+d(j,0)$. $O(2^nn^2)$ time and $O(2^nn)$ memory, against $O(n!)$ for brute force: for $n=20$, about $4\times10^8$ against $2.4\times10^{18}$. The state needs both the set (to know which cities remain) and the last city (to know the cost of the next edge); neither alone suffices. The same state solves **shortest Hamiltonian path**, **shortest superstring** (with overlap lengths as edge weights), and **minimum cost to visit all nodes** in a graph (with BFS distances).
 
@@ -24,7 +24,7 @@ The answer is $\min_j\text{dp}[\text{full}][j]+d(j,0)$. $O(2^nn^2)$ time and $O(
 
 ## Digit DP
 
-Digit DP counts integers in a range $[0,N]$ (or $[L,R]$ as $f(R)-f(L-1)$) satisfying a property that can be checked digit by digit: digit sum equal to $s$, no repeated digits, no two adjacent equal digits, divisibility by $k$, at most $k$ non-zero digits. Process the digits of $N$ from the most significant, with state (position, **tight** flag, property state): **tight** means the prefix chosen so far equals $N$'s prefix, so the next digit is bounded by $N$'s digit; once a smaller digit is chosen, the rest is free. A **leading-zero** flag is added when leading zeros affect the property (for "no repeated digits", the zeros in `007` are not digits of the number 7).
+Digit DP counts integers in a range $[0,N]$ (or $[L,R]$ as $`f(R)-f(L-1)`$) satisfying a property that can be checked digit by digit: digit sum equal to $s$, no repeated digits, no two adjacent equal digits, divisibility by $k$, at most $k$ non-zero digits. Process the digits of $N$ from the most significant, with state (position, **tight** flag, property state): **tight** means the prefix chosen so far equals $N$'s prefix, so the next digit is bounded by $N$'s digit; once a smaller digit is chosen, the rest is free. A **leading-zero** flag is added when leading zeros affect the property (for "no repeated digits", the zeros in `007` are not digits of the number 7).
 
 ```python
 # fragment
@@ -50,9 +50,9 @@ Tree DP (Chapter 114) computes a value for the subtree of every node with respec
 
 **Sum of distances in a tree.** Root at 0. Postorder: `size[v]` and `down[v]` = sum of distances from $v$ to nodes in its subtree, with $\text{down}[v]=\sum_c(\text{down}[c]+\text{size}[c])$. The root's answer is `down[0]`. Moving the root from $u$ to a child $c$: the `size[c]` nodes in $c$'s subtree get one step closer, the other $n-\text{size}[c]$ nodes one step farther, so
 
-$$
+```math
 \text{ans}[c]=\text{ans}[u]-\text{size}[c]+(n-\text{size}[c]).
-$$
+```
 
 A preorder pass fills all answers. The general technique, for "combine children" functions that are not invertible (a maximum rather than a sum), uses prefix and suffix combinations of children's values to exclude one child at a time.
 
@@ -81,7 +81,7 @@ When a process is random, the DP state carries a probability or an expected valu
 
 **Dice sums**: the number of ways (or probability) to roll $n$ dice with $f$ faces summing to $t$ is a counting DP over (dice used, sum), with prefix sums to make each transition $O(1)$.
 
-**Expected value by linearity and first-step analysis**: $E[\text{state}]=\text{cost}+\sum_{\text{next}}P(\text{next})\,E[\text{next}]$. If states form a DAG (each step makes progress), this is an ordinary DP. If states can repeat (a random walk that can stay or return), the equations form a linear system: solve it (Gaussian elimination for small systems) or, for self-loops only, rearrange: $E=c+pE+\dots\Rightarrow E=(c+\dots)/(1-p)$. The expected number of rolls of a die until a 6 appears is $E=1+\frac56E$, so $E=6$.
+**Expected value by linearity and first-step analysis**: $E[\text{state}]=\text{cost}+\sum_{\text{next}}P(\text{next})\thinspace E[\text{next}]$. If states form a DAG (each step makes progress), this is an ordinary DP. If states can repeat (a random walk that can stay or return), the equations form a linear system: solve it (Gaussian elimination for small systems) or, for self-loops only, rearrange: $E=c+pE+\dots\Rightarrow E=(c+\dots)/(1-p)$. The expected number of rolls of a die until a 6 appears is $E=1+\frac56E$, so $E=6$.
 
 **New 21 game** (draw uniform numbers from $1..W$ until reaching at least $K$; probability of ending at most $N$): $P(x)=\frac1W\sum_{j=1}^{W}P(x-j)$ for $x\le K-1+W$, with a sliding-window sum to make it $O(K+W)$. Sliding-window sums in probability DPs are the analogue of prefix sums for counting.
 
@@ -91,7 +91,7 @@ In two-player zero-sum games with perfect information, the value of a position f
 
 **Stone game** (piles in a row, players alternately take a pile from either end, maximizing their total): `dp[i][j]` for piles $i..j$ is $\max(a_i-\text{dp}[i+1][j],\ a_j-\text{dp}[i][j-1])$: interval DP in $O(n^2)$. The first player wins if `dp[0][n-1] > 0`. (For an even number of piles, the first player can always guarantee at least a tie by taking all even-indexed or all odd-indexed piles, whichever sum is larger, a parity strategy worth mentioning.)
 
-**Predict the winner**, **stone game II** (take from the front up to $2M$ piles, with suffix sums and state $(i,M)$), and **can I win** (choosing numbers from a pool, state = mask of used numbers, Sprague–Grundy not needed because the game is not a sum) follow the same pattern. Impartial games that decompose into sums use Grundy numbers (Chapter 109).
+**Predict the winner**, **stone game II** (take from the front up to $2M$ piles, with suffix sums and state $`(i,M)`$), and **can I win** (choosing numbers from a pool, state = mask of used numbers, Sprague–Grundy not needed because the game is not a sum) follow the same pattern. Impartial games that decompose into sums use Grundy numbers (Chapter 109).
 
 ## Broken-profile DP
 
@@ -181,23 +181,23 @@ assert not wildcard_full_match("", "?")
 
 ### Sliding-window maximum (monotone queue)
 
-If $\text{dp}[i]=a_i+\max_{i-k\le j<i}\text{dp}[j]$ (the best previous state within a window, as in "constrained subsequence sum" or "jump game VI"), maintain a monotonic deque of indices with decreasing `dp` values (Chapter 112): each transition becomes $O(1)$ amortized, $O(n)$ total instead of $O(nk)$. The bounded knapsack with $k_i$ copies of an item is optimized the same way, grouping capacities by residue modulo $w_i$.
+If $\text{dp}[i]=a_i+\max_{i-k\le j< i}\text{dp}[j]$ (the best previous state within a window, as in "constrained subsequence sum" or "jump game VI"), maintain a monotonic deque of indices with decreasing `dp` values (Chapter 112): each transition becomes $O(1)$ amortized, $O(n)$ total instead of $O(nk)$. The bounded knapsack with $k_i$ copies of an item is optimized the same way, grouping capacities by residue modulo $w_i$.
 
 ### Convex hull trick
 
-If $\text{dp}[i]=\min_{j<i}(\text{dp}[j]+b_j\cdot x_i)+c_i$, each previous $j$ contributes a **line** $y=b_jx+\text{dp}[j]$ evaluated at $x_i$, and the transition is a query for the minimum of a set of lines at a point. The minimum of lines is a concave piecewise-linear function (the lower envelope); lines that are never minimal can be discarded. If lines are added in order of decreasing slope and queries come in increasing $x$, a deque maintains the envelope with amortized $O(1)$ per operation; otherwise a Li Chao segment tree supports arbitrary insertions and queries in $O(\log C)$. Problems with cost terms like $(s_i-s_j)^2$ expand into this form: $(s_i-s_j)^2=s_i^2-2s_is_j+s_j^2$, so the $j$-dependent part is a line in $s_i$ with slope $-2s_j$ and intercept $\text{dp}[j]+s_j^2$.
+If $\text{dp}[i]=\min_{j< i}(\text{dp}[j]+b_j\cdot x_i)+c_i$, each previous $j$ contributes a **line** $y=b_jx+\text{dp}[j]$ evaluated at $x_i$, and the transition is a query for the minimum of a set of lines at a point. The minimum of lines is a concave piecewise-linear function (the lower envelope); lines that are never minimal can be discarded. If lines are added in order of decreasing slope and queries come in increasing $x$, a deque maintains the envelope with amortized $O(1)$ per operation; otherwise a Li Chao segment tree supports arbitrary insertions and queries in $O(\log C)$. Problems with cost terms like $(s_i-s_j)^2$ expand into this form: $(s_i-s_j)^2=s_i^2-2s_is_j+s_j^2$, so the $j$-dependent part is a line in $s_i$ with slope $-2s_j$ and intercept $\text{dp}[j]+s_j^2$.
 
 ### Divide-and-conquer optimization
 
-For layered DPs $\text{dp}_t[i]=\min_{j<i}(\text{dp}_{t-1}[j]+C(j,i))$ (split $n$ items into $t$ contiguous groups with cost $C$), if the optimal split point $\text{opt}_t(i)$ is monotone non-decreasing in $i$ (which holds when $C$ satisfies the quadrangle inequality, e.g. squared group sums), compute $\text{dp}_t$ for the middle $i$ by scanning $j$ in the allowed range, then recurse on the left half with $j$ bounded above by $\text{opt}(\text{mid})$ and on the right half with $j$ bounded below by it: each layer costs $O(n\log n)$ instead of $O(n^2)$.
+For layered DPs $`\text{dp}_t[i]=\min_{j< i}(\text{dp}_{t-1}[j]+C(j,i))`$ (split $n$ items into $t$ contiguous groups with cost $C$), if the optimal split point $`\text{opt}_t(i)`$ is monotone non-decreasing in $i$ (which holds when $C$ satisfies the quadrangle inequality, e.g. squared group sums), compute $`\text{dp}_t`$ for the middle $i$ by scanning $j$ in the allowed range, then recurse on the left half with $j$ bounded above by $\text{opt}(\text{mid})$ and on the right half with $j$ bounded below by it: each layer costs $O(n\log n)$ instead of $O(n^2)$.
 
 ### Knuth's optimization
 
-For interval DPs $\text{dp}[i][j]=\min_{i\le k<j}(\text{dp}[i][k]+\text{dp}[k+1][j])+C(i,j)$ with $C$ satisfying the quadrangle inequality and monotonicity (optimal binary search trees, merging adjacent piles with cost equal to the merged size, which is "minimum cost to merge stones" with $K=2$), the optimal split satisfies $\text{opt}[i][j-1]\le\text{opt}[i][j]\le\text{opt}[i+1][j]$, so scanning $k$ only in that range reduces $O(n^3)$ to $O(n^2)$ by a telescoping argument.
+For interval DPs $\text{dp}[i][j]=\min_{i\le k< j}(\text{dp}[i][k]+\text{dp}[k+1][j])+C(i,j)$ with $C$ satisfying the quadrangle inequality and monotonicity (optimal binary search trees, merging adjacent piles with cost equal to the merged size, which is "minimum cost to merge stones" with $K=2$), the optimal split satisfies $\text{opt}[i][j-1]\le\text{opt}[i][j]\le\text{opt}[i+1][j]$, so scanning $k$ only in that range reduces $O(n^3)$ to $O(n^2)$ by a telescoping argument.
 
 ### Sum over subsets
 
-To compute, for every mask, the sum of $f$ over all its submasks, iterating over submasks costs $O(3^n)$. The **SOS DP** (zeta transform) processes one bit at a time: for each bit $i$ and each mask with bit $i$ set, add the value of the mask without bit $i$. After all bits, each mask holds the sum over its submasks: $O(n2^n)$. Its inverse (Möbius transform) subtracts instead; supersets are handled symmetrically. Applications: counting pairs with $a_i\,\&\,a_j=0$, subset convolutions, and inclusion–exclusion over masks.
+To compute, for every mask, the sum of $f$ over all its submasks, iterating over submasks costs $O(3^n)$. The **SOS DP** (zeta transform) processes one bit at a time: for each bit $i$ and each mask with bit $i$ set, add the value of the mask without bit $i$. After all bits, each mask holds the sum over its submasks: $O(n2^n)$. Its inverse (Möbius transform) subtracts instead; supersets are handled symmetrically. Applications: counting pairs with $`a_i\thinspace\&\thinspace a_j=0`$, subset convolutions, and inclusion–exclusion over masks.
 
 ### Matrix exponentiation
 
@@ -217,11 +217,11 @@ When slopes arrive in arbitrary order, the **Li Chao tree** is simpler. It is a 
 
 Consider the layered transition $`\mathrm{dp}_t[i]=\min_{j<i}\big(\mathrm{dp}_{t-1}[j]+C(j,i)\big)`$, splitting a sequence into $t$ contiguous parts. The cost satisfies the **quadrangle inequality** (QI) if $C(a,c)+C(b,d)\le C(a,d)+C(b,c)$ for all $a\le b\le c\le d$: crossing intervals cost no more than nested ones. Squared sums of non-negative values satisfy it, as do many "cost of a segment" functions that grow faster than linearly.
 
-**Lemma.** If $C$ satisfies the QI, the largest optimal split point $\mathrm{opt}(i)$ is non-decreasing in $i$. *Proof.* Let $j<j'\le i$ and suppose $j'$ is at least as good as $j$ for $i$: $\mathrm{dp}[j']+C(j',i)\le\mathrm{dp}[j]+C(j,i)$. The QI with $a=j$, $b=j'$, $c=i$, $d=i+1$ gives $C(j,i)+C(j',i+1)\le C(j,i+1)+C(j',i)$. Adding the two inequalities and cancelling, $\mathrm{dp}[j']+C(j',i+1)\le\mathrm{dp}[j]+C(j,i+1)$: $j'$ is also at least as good as $j$ for $i+1$. So no split point smaller than $\mathrm{opt}(i)$ can be strictly better for $i+1$, and $\mathrm{opt}(i+1)\ge\mathrm{opt}(i)$. $\square$
+**Lemma.** If $C$ satisfies the QI, the largest optimal split point $\mathrm{opt}(i)$ is non-decreasing in $i$. *Proof.* Let $j< j'\le i$ and suppose $j'$ is at least as good as $j$ for $i$: $\mathrm{dp}[j']+C(j',i)\le\mathrm{dp}[j]+C(j,i)$. The QI with $a=j$, $b=j'$, $c=i$, $d=i+1$ gives $C(j,i)+C(j',i+1)\le C(j,i+1)+C(j',i)$. Adding the two inequalities and cancelling, $\mathrm{dp}[j']+C(j',i+1)\le\mathrm{dp}[j]+C(j,i+1)$: $j'$ is also at least as good as $j$ for $i+1$. So no split point smaller than $\mathrm{opt}(i)$ can be strictly better for $i+1$, and $\mathrm{opt}(i+1)\ge\mathrm{opt}(i)$. $\square$
 
 The **divide-and-conquer optimisation** uses the lemma: compute $\mathrm{opt}$ for the middle $i$ by scanning its allowed range, then recurse on the left half with split points bounded above by it and on the right half with split points bounded below by it. At each recursion level the allowed ranges overlap only at their endpoints, so a level scans $O(n)$ candidates, and a layer costs $O(n\log n)$ instead of $O(n^2)$.
 
-**Knuth's optimisation** concerns interval DPs $\mathrm{dp}[i][j]=\min_{i\le k<j}(\mathrm{dp}[i][k]+\mathrm{dp}[k+1][j])+C(i,j)$. Yao (1980) proved that if $C$ satisfies the QI and is monotone on inclusion ($C(b,c)\le C(a,d)$ for $a\le b\le c\le d$), then $\mathrm{dp}$ itself satisfies the QI, and consequently $\mathrm{opt}[i][j-1]\le\mathrm{opt}[i][j]\le\mathrm{opt}[i+1][j]$; the proof is an induction on interval length of the same kind as the lemma. Given the bounds, the cost is easy: for a fixed length $\ell=j-i$, the work over all $i$ is $\sum_i(\mathrm{opt}[i+1][i+\ell]-\mathrm{opt}[i][i+\ell-1]+1)$, which telescopes to $O(n)$, so the whole table costs $O(n^2)$ instead of $O(n^3)$. Before applying either optimisation in an interview, state the inequality and check it for the given cost; when the cost is defined by data (arbitrary weights), the inequality may fail and the optimisation silently returns wrong answers.
+**Knuth's optimisation** concerns interval DPs $\mathrm{dp}[i][j]=\min_{i\le k< j}(\mathrm{dp}[i][k]+\mathrm{dp}[k+1][j])+C(i,j)$. Yao (1980) proved that if $C$ satisfies the QI and is monotone on inclusion ($C(b,c)\le C(a,d)$ for $a\le b\le c\le d$), then $\mathrm{dp}$ itself satisfies the QI, and consequently $\mathrm{opt}[i][j-1]\le\mathrm{opt}[i][j]\le\mathrm{opt}[i+1][j]$; the proof is an induction on interval length of the same kind as the lemma. Given the bounds, the cost is easy: for a fixed length $\ell=j-i$, the work over all $i$ is $\sum_i(\mathrm{opt}[i+1][i+\ell]-\mathrm{opt}[i][i+\ell-1]+1)$, which telescopes to $O(n)$, so the whole table costs $O(n^2)$ instead of $O(n^3)$. Before applying either optimisation in an interview, state the inequality and check it for the given cost; when the cost is defined by data (arbitrary weights), the inequality may fail and the optimisation silently returns wrong answers.
 
 ```python
 import itertools, random
@@ -817,7 +817,7 @@ All checks pass in the recorded run. Held–Karp agrees with enumeration of all 
 
 **"What is rerooting?"** Computing a tree DP for every possible root in $O(n)$: one postorder pass for subtree values and one preorder pass that moves the root from parent to child, adjusting the answer by the change in contributions.
 
-**"When does the convex hull trick apply?"** When the transition minimizes over $j$ an expression of the form $\text{slope}_j\cdot x_i+\text{intercept}_j$; with monotone slopes and queries a deque gives amortized $O(1)$, otherwise a Li Chao tree gives $O(\log C)$.
+**"When does the convex hull trick apply?"** When the transition minimizes over $j$ an expression of the form $`\text{slope}_j\cdot x_i+\text{intercept}_j`$; with monotone slopes and queries a deque gives amortized $O(1)$, otherwise a Li Chao tree gives $O(\log C)$.
 
 **"How do you represent a two-player game's value?"** As the score difference from the perspective of the player to move, with $\text{dp}[s]=\max_{\text{moves}}(\text{gain}-\text{dp}[s'])$.
 
@@ -841,7 +841,7 @@ All checks pass in the recorded run. Held–Karp agrees with enumeration of all 
 
 **Exercise 120.3.** Count binary strings of length $n=10^{18}$ (modulo $10^9+7$) with no two consecutive ones.
 
-*Solution.* States "last bit 0" and "last bit 1" with transition matrix $\begin{pmatrix}1&1\\1&0\end{pmatrix}$; the count is $F_{n+2}$, computed by matrix exponentiation in $O(\log n)$ (Chapter 109).
+*Solution.* States "last bit 0" and "last bit 1" with transition matrix $`\begin{pmatrix}1&1\cr 1&0\end{pmatrix}`$; the count is $F_{n+2}$, computed by matrix exponentiation in $O(\log n)$ (Chapter 109).
 
 ```python
 def no_consecutive_ones(n, mod=10**9 + 7):
@@ -882,7 +882,7 @@ for _ in range(300):
 
 **Exercise 120.5.** Minimum cost to merge stones: $n$ piles in a row, merging two adjacent piles costs their total; find the minimum total cost to merge all into one.
 
-*Solution.* Interval DP: `cost[i][j]` = minimum cost to merge piles $i..j$ into one, equal to $\min_{i\le m<j}(\text{cost}[i][m]+\text{cost}[m+1][j])+\text{sum}(i..j)$, because the last merge combines a merged left part and a merged right part, and its cost is the total of the interval regardless of the split. $O(n^3)$; Knuth's optimization (Chapter 120) reduces it to $O(n^2)$ because the optimal split points are monotone for this cost.
+*Solution.* Interval DP: `cost[i][j]` = minimum cost to merge piles $i..j$ into one, equal to $\min_{i\le m< j}(\text{cost}[i][m]+\text{cost}[m+1][j])+\text{sum}(i..j)$, because the last merge combines a merged left part and a merged right part, and its cost is the total of the interval regardless of the split. $O(n^3)$; Knuth's optimization (Chapter 120) reduces it to $O(n^2)$ because the optimal split points are monotone for this cost.
 
 ```python
 def merge_stones(a):
@@ -904,7 +904,7 @@ for _ in range(200):
 
 **Exercise 120.6.** Longest increasing path in a DAG where vertices have values: maximize the number of vertices on a path whose values strictly increase. Why is this DP valid even when the graph has cycles, provided values strictly increase along edges taken?
 
-*Solution.* Restricting to edges $u\to v$ with $\text{val}(u)<\text{val}(v)$ yields an acyclic graph (values strictly increase along any path, so no path returns to its start), and the longest path in a DAG is a DP in topological order, here sorting vertices by decreasing value. The original graph's cycles are irrelevant because the usable edges cannot form one. This is Drill 128.13 in graph form.
+*Solution.* Restricting to edges $u\to v$ with $\text{val}(u)< \text{val}(v)$ yields an acyclic graph (values strictly increase along any path, so no path returns to its start), and the longest path in a DAG is a DP in topological order, here sorting vertices by decreasing value. The original graph's cycles are irrelevant because the usable edges cannot form one. This is Drill 128.13 in graph form.
 
 ```python
 def longest_increasing_path_graph(vals, edges):
@@ -920,7 +920,7 @@ for _ in range(200):
     assert longest_increasing_path_graph(vals, edges) == max(dfs(u) for u in range(n))
 ```
 
-**Exercise 120.7.** Using the convex hull trick, minimize $\text{dp}[i]=\min_{j<i}(\text{dp}[j]+(x_i-x_j)^2)+C$ for increasing $x$, in $O(n)$.
+**Exercise 120.7.** Using the convex hull trick, minimize $\text{dp}[i]=\min_{j< i}(\text{dp}[j]+(x_i-x_j)^2)+C$ for increasing $x$, in $O(n)$.
 
 *Solution.* Expand: $\text{dp}[j]+x_j^2-2x_jx_i+x_i^2$. For fixed $j$ this is a line in $x_i$ with slope $-2x_j$ and intercept $\text{dp}[j]+x_j^2$, plus terms not depending on $j$. Slopes decrease as $j$ increases, and query points $x_i$ increase, so a deque of lines forming the lower envelope answers each query by popping lines from the front that are no longer optimal and adds each new line by popping lines from the back that it makes useless. Amortized $O(1)$ per step.
 
@@ -966,11 +966,11 @@ Dynamic programming applies when a problem decomposes into subproblems that over
 
 **Subset sum with a bitset.** Represent the set of reachable sums as the bits of one integer; adding element $x$ is `reach |= reach << x`. This is the same DP as the Boolean table, but each step processes a whole row in machine words, about 64 times faster in compiled languages and dramatically faster in Python. Partition into two equal halves is subset sum with target half the total.
 
-**Longest increasing subsequence.** The $O(n^2)$ DP sets $L_i=1+\max_{j<i,\thinspace a_j<a_i}L_j$. The $O(n\log n)$ method keeps `tails[k]`, the smallest possible tail of an increasing subsequence of length $k+1$; the array stays sorted, and each element either extends the longest run or replaces the first tail not smaller than it (binary search). Replacing keeps every length achievable with a smaller tail, which can only help later elements. For a strictly increasing subsequence use `bisect_left`; for non-decreasing, `bisect_right`. The length of `tails` is the answer; reconstructing the subsequence needs predecessor links. Russian-doll envelopes reduce to LIS after sorting by width ascending and height descending (Chapter 113).
+**Longest increasing subsequence.** The $O(n^2)$ DP sets $L_i=1+\max_{j< i,\thinspace a_j< a_i}L_j$. The $O(n\log n)$ method keeps `tails[k]`, the smallest possible tail of an increasing subsequence of length $k+1$; the array stays sorted, and each element either extends the longest run or replaces the first tail not smaller than it (binary search). Replacing keeps every length achievable with a smaller tail, which can only help later elements. For a strictly increasing subsequence use `bisect_left`; for non-decreasing, `bisect_right`. The length of `tails` is the answer; reconstructing the subsequence needs predecessor links. Russian-doll envelopes reduce to LIS after sorting by width ascending and height descending (Chapter 113).
 
 #### Two-sequence and grid problems
 
-**Longest common subsequence.** With $d[i][j]$ the LCS of the prefixes $a_{<i}$ and $b_{<j}$: if $a_{i-1}=b_{j-1}$, then $d[i][j]=d[i-1][j-1]+1$, otherwise $\max(d[i-1][j],d[i][j-1])$. The recurrence needs two indices because the two prefixes shrink independently. Each row depends only on the previous one, so two rows suffice for the length, but reconstruction walks back through the full table. The test checks the length against enumeration and that the reconstructed string is a common subsequence of that length.
+**Longest common subsequence.** With $d[i][j]$ the LCS of the prefixes $a_{< i}$ and $b_{< j}$: if $a_{i-1}=b_{j-1}$, then $d[i][j]=d[i-1][j-1]+1$, otherwise $\max(d[i-1][j],d[i][j-1])$. The recurrence needs two indices because the two prefixes shrink independently. Each row depends only on the previous one, so two rows suffice for the length, but reconstruction walks back through the full table. The test checks the length against enumeration and that the reconstructed string is a common subsequence of that length.
 
 **Edit distance.** With insertions, deletions, and substitutions of unit cost, $d[i][j]=d[i-1][j-1]$ if the characters match and otherwise $1+\min(d[i-1][j-1],d[i-1][j],d[i][j-1])$, for substitution, deletion, and insertion. In one-row form, the diagonal value $d[i-1][j-1]$ is overwritten before it is needed, so it must be saved (the code keeps the previous row). The test compares with a breadth-first search over strings reachable by single edits.
 
@@ -980,7 +980,7 @@ Dynamic programming applies when a problem decomposes into subproblems that over
 
 **Interval DP.** When the answer for a range is built from answers for subranges, iterate over ranges by increasing length. The longest palindromic subsequence of $s[i..j]$ is $2+$ that of $s[i+1..j-1]$ if the ends match, otherwise the better of dropping either end. *Burst balloons* is the classic case where the right decomposition is not obvious: choosing which balloon to burst *first* leaves two subproblems that interact through its neighbours, but choosing which balloon in $(i,j)$ to burst *last* makes its neighbours at that moment exactly $b_i$ and $b_j$, so $d[i][j]=\max_k d[i][k]+d[k][j]+b_ib_kb_j$, in $O(n^3)$. Matrix-chain multiplication and optimal binary search trees have the same structure.
 
-**State machines.** Stock-trading problems are DPs over a small state machine: holding or not holding, and the number of transactions used, with transitions buy, sell, and wait. With at most $k$ transactions, $\text{free}_t=\max(\text{free}_t,\text{hold}_t+p)$ and $\text{hold}_t=\max(\text{hold}_t,\text{free}_{t-1}-p)$; a transaction fee subtracts on selling, and a cooldown adds a state. Writing the states and transitions explicitly prevents the off-by-one errors that ad hoc versions accumulate.
+**State machines.** Stock-trading problems are DPs over a small state machine: holding or not holding, and the number of transactions used, with transitions buy, sell, and wait. With at most $k$ transactions, $`\text{free}_t=\max(\text{free}_t,\text{hold}_t+p)`$ and $`\text{hold}_t=\max(\text{hold}_t,\text{free}_{t-1}-p)`$; a transaction fee subtracts on selling, and a cooldown adds a state. Writing the states and transitions explicitly prevents the off-by-one errors that ad hoc versions accumulate.
 
 **Decode ways.** Counting decodings of a digit string into letters 1 to 26: $f(i)=[s_i\ne0]f(i-1)+[10\le s_{i-1}s_i\le26]f(i-2)$. Zeros are the trap: a lone zero cannot be decoded, and "06" is not a two-digit code. The counting base case is one way to decode the empty string.
 
@@ -992,7 +992,7 @@ Dynamic programming applies when a problem decomposes into subproblems that over
 
 **Weighted interval scheduling.** Earliest-finish greedy fails once intervals have weights. Sorting by end time, $best_i=\max(best_{i-1},w_i+best_{p(i)})$, where $p(i)$ is the last interval ending before interval $i$ starts, found by binary search, in $O(n\log n)$.
 
-**Optimizing transitions.** When a transition takes a maximum over a sliding range of previous states, a monotonic deque gives it in amortized $O(1)$: for the best subsequence whose consecutive chosen indices are at most $k$ apart, $d_i=a_i+\max(0,\max_{i-k\le j<i}d_j)$, computed in $O(n)$. Binary search over a monotone array of states (as in LIS) and convex-hull tricks are other ways to speed up transitions.
+**Optimizing transitions.** When a transition takes a maximum over a sliding range of previous states, a monotonic deque gives it in amortized $O(1)$: for the best subsequence whose consecutive chosen indices are at most $k$ apart, $d_i=a_i+\max(0,\max_{i-k\le j< i}d_j)$, computed in $O(n)$. Binary search over a monotone array of states (as in LIS) and convex-hull tricks are other ways to speed up transitions.
 
 **DP, greedy, backtracking, or BFS.** Use greedy when a provably safe local choice exists (Chapter 115); DP when choices interact but the future depends on a compact state; backtracking when the state cannot be compressed or all solutions must be listed (Chapter 118); BFS or Dijkstra when the subproblem graph has cycles (a DP needs an acyclic dependency order).
 

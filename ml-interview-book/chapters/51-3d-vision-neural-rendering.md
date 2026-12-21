@@ -10,21 +10,21 @@ Write the three world coordinates of a point as $X_w=(X,Y,Z)^\top$. Let $R$ be a
 
 In a pinhole camera, the line from the center through a point at positive depth intersects the plane $Z_c=1$ at $(X_c^{(1)}/Z_c,X_c^{(2)}/Z_c,1)^\top$. These are normalized image coordinates. To convert them to pixels, use the intrinsic matrix
 
-$$
+```math
 K=\begin{bmatrix}
 f_x&s&c_x\\
 0&f_y&c_y\\
 0&0&1
 \end{bmatrix}.
-$$
+```
 
 Here $f_x,f_y$ scale the two axes in pixels, $(c_x,c_y)$ is the projection of the camera's optical axis, and $s$ is the skew coefficient, often zero. Multiplying gives
 
-$$
+```math
 u=f_x\frac{X_c^{(1)}}{Z_c}+s\frac{X_c^{(2)}}{Z_c}+c_x,
 \qquad
 v=f_y\frac{X_c^{(2)}}{Z_c}+c_y.
-$$
+```
 
 Before the division we can represent the whole transformation as a matrix product. Append a one to the world coordinates to get $\tilde X=(X,Y,Z,1)^\top$, and write $\tilde p=(u,v,1)^\top$. Then $Z_c\tilde p=K[R\mid t]\tilde X$. The notation $[R\mid t]$ means append the translation as the fourth column. A nonzero scalar multiple of the three homogeneous pixel coordinates denotes the same pixel after dividing by its last coordinate. The scale of this particular product equals $Z_c$ because the last row of $K$ is $(0,0,1)$.
 
@@ -32,7 +32,7 @@ For the inverse question, choose a pixel and multiply $\tilde p$ by $K^{-1}$ to 
 
 **Practice.** A pinhole camera has focal lengths $f_x=f_y=400$ pixels and principal point $(320,240)$. Its rotation is the identity and its world-space center is $(1,0,0)$ metres. Find the ray for pixel $(420,190)$, then project the point on that ray at camera depth four metres back into the image.
 
-**Solution.** Subtract the principal point and divide by the focal lengths to get the camera direction $(100/400,-50/400,1)=(1/4,-1/8,1)$. The rotation is the identity, so the world ray starts at $(1,0,0)$ with that same direction. Using $\lambda=4$ gives world point $(2,-1/2,4)$. Subtract the camera center to get camera coordinates $(1,-1/2,4)$. Project to $(400\cdot1/4+320,\,400\cdot(-1/2)/4+240)=(420,190)$. The ray direction has third coordinate one, so its parameter here equals camera depth. Its Euclidean distance from the camera is $4\|(1/4,-1/8,1)\|_2$ instead.
+**Solution.** Subtract the principal point and divide by the focal lengths to get the camera direction $(100/400,-50/400,1)=(1/4,-1/8,1)$. The rotation is the identity, so the world ray starts at $(1,0,0)$ with that same direction. Using $\lambda=4$ gives world point $(2,-1/2,4)$. Subtract the camera center to get camera coordinates $(1,-1/2,4)$. Project to $(400\cdot1/4+320,\thinspace400\cdot(-1/2)/4+240)=(420,190)$. The ray direction has third coordinate one, so its parameter here equals camera depth. Its Euclidean distance from the camera is $4\Vert(1/4,-1/8,1)\Vert_2$ instead.
 
 This derivation assumes an ideal pinhole. Lens distortion can shift the observed pixel away from this prediction, so calibration estimates additional distortion parameters. When working with camera poses from two libraries, check which way their transforms map points and which camera axis points forward before composing matrices.
 
@@ -41,20 +41,22 @@ This derivation assumes an ideal pinhole. Lens distortion can shift the observed
 The **camera-to-world** map reverses the equation above. Subtract $t$ from $X_c$ and multiply by $R^\top$ to get $X_w=R^\top X_c-R^\top t$. Its translation is the camera's world-space center $o$. The **world-to-camera** translation $t$ is expressed in camera coordinates. For example, take a world-to-camera rotation of $90^\circ$ about the positive $z$ axis and a world camera center $(1,2,0)^\top$. Then $t=-Ro=(2,-1,0)^\top$. For a world point $(3,1,4)^\top$, subtract the center and rotate $(2,-1,4)^\top$ to obtain $(1,2,4)^\top$. With $f_x=f_y=400$ and $(c_x,c_y)=(320,240)$, it projects to $(420,440)$. Replacing $t$ by the world camera center in $RX_w+t$ would give different pixels. COLMAP's `images.txt` stores the world-to-camera rotation and translation, with positive $z$ forward. [COLMAP output format](https://colmap.github.io/format.html#images-txt).
 
 To map a point from camera 1 to camera 2, recover its world coordinates $R_1^\top(X_1-t_1)$, then apply camera 2's pose:
-$$
+
+```math
 X_2=R_2R_1^\top X_1+t_2-R_2R_1^\top t_1.
-$$
+```
+
 This defines the relative rotation $R_{21}=R_2R_1^\top$ and translation $t_{21}=t_2-R_{21}t_1$. Testing a known world point and the camera center is a quick way to catch a swapped convention before fitting geometry.
 
 ### Epipolar geometry
 
 Two calibrated cameras view the same point. Write the relative world-to-camera map in the first camera frame as $X_2=RX_1+t$. Its translation $t$ is the position of camera 1’s origin in camera 2’s frame. The vectors $X_2$, $t$, and $RX_1$ are coplanar (the epipolar plane), so $X_2\cdot(t\times RX_1)=0$, that is,
 
-$$
+```math
 x_2^\top Ex_1=0,\qquad E=[t]_\times R,
-$$
+```
 
-for normalized image coordinates $x=K^{-1}\tilde p$, where $[t]_\times$ is the skew-symmetric matrix with $[t]_\times v=t\times v$. $E$ is the **essential matrix**. For a nonzero translation it has rank 2 and two equal nonzero singular values, and its decomposition gives two rotation candidates and two opposite translation directions. For a nondegenerate scene, triangulate matches for these candidates and choose the pose that puts the points in front of both cameras. The magnitude of the baseline remains unobservable without a source of scale. In pixel coordinates, $\tilde p_2^\top F\tilde p_1=0$ with the **fundamental matrix** $F=K_2^{-\top}EK_1^{-1}$. A point in one image constrains its match in the other to a line, $\ell_2=F\tilde p_1$, which reduces stereo matching to a one-dimensional search. The **eight-point algorithm** estimates $F$ from at least 8 correspondences. Each correspondence gives one linear equation in the 9 entries of $F$. Normalize the coordinates (centre them and scale to an average distance of $\sqrt2$, which is essential for numerical conditioning), solve the homogeneous least-squares problem by SVD, enforce rank 2 by zeroing the smallest singular value, and undo the normalization. With outliers, wrap it in **RANSAC**: fit to random minimal subsets and keep the model with the most inliers. The number of iterations needed for success probability $p$ with inlier ratio $w$ and sample size $s$ is $\log(1-p)/\log(1-w^s)$.
+for normalized image coordinates $x=K^{-1}\tilde p$, where $`[t]_\times`$ is the skew-symmetric matrix with $`[t]_\times v=t\times v`$. $E$ is the **essential matrix**. For a nonzero translation it has rank 2 and two equal nonzero singular values, and its decomposition gives two rotation candidates and two opposite translation directions. For a nondegenerate scene, triangulate matches for these candidates and choose the pose that puts the points in front of both cameras. The magnitude of the baseline remains unobservable without a source of scale. In pixel coordinates, $\tilde p_2^\top F\tilde p_1=0$ with the **fundamental matrix** $F=K_2^{-\top}EK_1^{-1}$. A point in one image constrains its match in the other to a line, $\ell_2=F\tilde p_1$, which reduces stereo matching to a one-dimensional search. The **eight-point algorithm** estimates $F$ from at least 8 correspondences. Each correspondence gives one linear equation in the 9 entries of $F$. Normalize the coordinates (centre them and scale to an average distance of $\sqrt2$, which is essential for numerical conditioning), solve the homogeneous least-squares problem by SVD, enforce rank 2 by zeroing the smallest singular value, and undo the normalization. With outliers, wrap it in **RANSAC**: fit to random minimal subsets and keep the model with the most inliers. The number of iterations needed for success probability $p$ with inlier ratio $w$ and sample size $s$ is $\log(1-p)/\log(1-w^s)$.
 
 ### Triangulation, pose, and bundle adjustment
 
@@ -62,20 +64,24 @@ for normalized image coordinates $x=K^{-1}\tilde p$, where $[t]_\times$ is the s
 
 **Bundle adjustment** jointly refines all camera parameters $\theta_c$ and 3D points $X_j$ by minimizing the total reprojection error,
 
-$$
+```math
 \min_{\lbrace \theta_c\rbrace ,\lbrace X_j\rbrace }\sum_{(c,j)\in\mathcal{O}}\rho\Big(\big\Vert\pi(\theta_c,X_j)-p_{cj}\big\Vert^2\Big),
-$$
+```
 
 with a robust loss $\rho$, such as Huber, to reduce the effect of outlier matches. In a damped Gauss–Newton step, linearize the reprojection residuals and solve for increments $\delta_c$ in cameras and $\delta_x$ in points. Write the resulting normal equations as
-$$
+
+```math
 \begin{bmatrix}U&W\\W^\top&V\end{bmatrix}
 \begin{bmatrix}\delta_c\\\delta_x\end{bmatrix}
 =-\begin{bmatrix}g_c\\g_x\end{bmatrix}.
-$$
+```
+
 Every residual compares one point and one camera. Two different points therefore have no direct block in $V$, so its diagonal blocks can be solved separately. The second row gives $\delta_x=-V^{-1}(g_x+W^\top\delta_c)$. Substitute this into the first row:
-$$
+
+```math
 (U-WV^{-1}W^\top)\delta_c=-g_c+WV^{-1}g_x.
-$$
+```
+
 The matrix on the left is the **Schur complement**. Solve the smaller camera system first and recover the point increments from the second row. Here $V^{-1}$ denotes the action of a linear solve. An implementation can factor each point block without forming its inverse. The reduction can still produce off-diagonal camera couplings when two cameras see the same point.
 
 A calibrated multiview reconstruction from images alone has a shared similarity gauge. Rotating, translating or uniformly scaling the scene along with all camera centers can preserve every projected pixel. Fix one camera's coordinate frame and add a scale constraint, such as a known baseline, if metric units are required. A damping term can make a linear solve possible during optimization, but it does not supply a metric scale. [Triggs et al., Bundle Adjustment](https://doi.org/10.1007/3-540-44480-7_21).
@@ -86,9 +92,9 @@ A calibrated multiview reconstruction from images alone has a shared similarity 
 
 Take two rectified cameras, so corresponding points lie on the same image row, with the right center displaced by $b>0$ along the horizontal axis of the left camera. Assume that their rectified images use the same horizontal focal length $f$ in pixels and the same horizontal principal point $c_x$. A point with horizontal coordinate $X$ and depth $Z$ in the left frame has horizontal coordinate $X-b$ in the right frame. Its projections are
 
-$$
+```math
 u_L=fX/Z+c_x,\qquad u_R=f(X-b)/Z+c_x,
-$$
+```
 
 so the disparity $d=u_L-u_R$ is $fb/Z$. Subtracting the pixel positions has canceled both the principal point and the point's horizontal position. If the rectified principal points differ, subtract their known offset from the measured disparity before applying this formula.
 
@@ -102,29 +108,29 @@ Learned stereo networks build cost volumes over candidate disparities and regres
 
 **Point clouds** (from lidar or structure from motion) are simple and sparse, but they lack connectivity and surfaces. Networks for them are permutation-invariant (PointNet; Chapter 49) or use sparse voxel convolutions. **Voxel grids** make 3D convolution easy, but memory grows cubically with resolution, so octrees or sparse tensors are needed. **Meshes** (vertices and triangular faces) are compact, render efficiently on graphics hardware, and are the standard for downstream use, but their topology is hard to optimize with gradients. **Implicit fields** represent geometry as a function of position. A **signed distance function** $f(x)$ is negative inside, positive outside, and zero on the surface, satisfies $\Vert\nabla f\Vert=1$ almost everywhere (encouraged by the Eikonal regularizer $(\Vert\nabla f\Vert-1)^2$ during learning), and gives surface normals as $\nabla f$. **Occupancy fields** predict the probability that a point is inside. Surfaces are extracted from implicit fields with marching cubes. Neural implicit representations (DeepSDF and Occupancy Networks) store a shape in an MLP's weights, with continuous resolution and topology changes for free. **Bird's-eye-view** representations, central in autonomous driving, lift image features into 3D using predicted depth distributions per pixel ("Lift-Splat-Shoot") or query them with attention from BEV grid cells (BEVFormer), then process the BEV grid with 2D networks for detection, mapping, and planning.
 
-**Differentiable rendering.** Learning 3D from 2D images requires gradients of rendered pixels with respect to scene parameters. Hard rasterization of triangles is piecewise constant in vertex positions: moving a vertex changes which pixels are covered discontinuously, so the gradient is zero almost everywhere. Soft rasterizers blur coverage, and edge-sampling methods integrate boundary terms. Volume rendering and Gaussian splatting are differentiable by construction, which is a major reason for their success.
+**Differentiable rendering.** Learning 3D from 2D images requires gradients of rendered pixels with respect to scene parameters. A hard coverage mask stays unchanged between moves that carry an edge across a pixel. Its coverage gradient is zero between such crossings, and the mask jumps at a crossing. The color of a covered pixel can still vary smoothly through barycentric interpolation. For instance, at pixel $(1/2,1/2)$ in the triangle $(0,0),(2,0),(0,2)$, the weight of the second vertex is $(1/2)/2=1/4$. Moving that vertex to $(3,0)$ leaves the pixel covered and changes its weight to $(1/2)/3=1/6$. Soft rasterizers blur coverage, and edge-sampling methods integrate boundary terms. Volume rendering and Gaussian splatting are differentiable by construction, which is a major reason for their success.
 
 ## Neural radiance fields
 
 ### Volume rendering from first principles
 
-A NeRF (Mildenhall et al., 2020) represents a scene as a field $F_\theta(x,d)=(\sigma,c)$ giving volume density $\sigma(x)\ge0$ at a point and colour $c(x,d)$, which may depend on viewing direction $d$ to model specular effects. Consider a ray $r(t)=o+td$ for $t\in[t_n,t_f]$, with direction $d$ of unit length so that a change in $t$ is a distance. If you instead use a direction of length $\|d\|_2$, a parameter step $dt$ covers distance $\|d\|_2\,dt$. Model light transport as absorption: the probability that a photon travelling along the ray is absorbed in $[t,t+dt]$, given that it reached $t$, is $\sigma(r(t))\thinspace dt$. The probability $T(t)$ of reaching $t$ without absorption satisfies $T(t+dt)=T(t)(1-\sigma\,dt)+o(dt)$, where $\sigma=\sigma(r(t))$. Subtract $T(t)$ and take the limit after dividing by $dt$ to get $T'(t)=-\sigma(r(t))T(t)$. With $T(t_n)=1$, integrating $T'/T=-\sigma$ gives
+A NeRF (Mildenhall et al., 2020) represents a scene as a field $F_\theta(x,d)=(\sigma,c)$ giving volume density $\sigma(x)\ge0$ at a point and colour $c(x,d)$, which may depend on viewing direction $d$ to model specular effects. Consider a ray $r(t)=o+td$ for $t\in[t_n,t_f]$, with direction $d$ of unit length so that a change in $t$ is a distance. If you instead use a direction of length $\Vert d\Vert_2$, a parameter step $dt$ covers distance $\Vert d\Vert_2\thinspace dt$. Model light transport as absorption: the probability that a photon travelling along the ray is absorbed in $[t,t+dt]$, given that it reached $t$, is $\sigma(r(t))\thinspace dt$. The probability $T(t)$ of reaching $t$ without absorption satisfies $T(t+dt)=T(t)(1-\sigma\thinspace dt)+o(dt)$, where $\sigma=\sigma(r(t))$. Subtract $T(t)$ and take the limit after dividing by $dt$ to get $T'(t)=-\sigma(r(t))T(t)$. With $T(t_n)=1$, integrating $T'/T=-\sigma$ gives
 
-$$
+```math
 T(t)=\exp\Big(-\int_{t_n}^t\sigma(r(s))\thinspace ds\Big).
-$$
+```
 
 The probability density that the ray terminates at $t$ is $T(t)\sigma(r(t))$, and the expected colour is
 
-$$
+```math
 C(r)=\int_{t_n}^{t_f}T(t)\thinspace \sigma(r(t))\thinspace c(r(t),d)\thinspace dt\ \ (+\thinspace T(t_f)\thinspace c_{\text{bg}}).
-$$
+```
 
-**Discretization.** Partition the ray with endpoints $t_n=t_1<\dots<t_{N+1}=t_f$. Choose one representative sample in each interval and use its density and color throughout that interval of length $\delta_i=t_{i+1}-t_i$. The probability of surviving interval $i$ is $e^{-\sigma_i\delta_i}$, so the probability of terminating within it is $\alpha_i=1-e^{-\sigma_i\delta_i}$, and
+**Discretization.** Partition the ray with endpoints $t_n=t_1< \dots< t_{N+1}=t_f$. Choose one representative sample in each interval and use its density and color throughout that interval of length $\delta_i=t_{i+1}-t_i$. The probability of surviving interval $i$ is $e^{-\sigma_i\delta_i}$, so the probability of terminating within it is $\alpha_i=1-e^{-\sigma_i\delta_i}$, and
 
-$$
-\hat C(r)=\sum_{i=1}^Nw_ic_i,\qquad w_i=T_i\alpha_i,\qquad T_i=\prod_{j<i}(1-\alpha_j)=\exp\Big(-\sum_{j<i}\sigma_j\delta_j\Big).
-$$
+```math
+\hat C(r)=\sum_{i=1}^Nw_ic_i,\qquad w_i=T_i\alpha_i,\qquad T_i=\prod_{j< i}(1-\alpha_j)=\exp\Big(-\sum_{j< i}\sigma_j\delta_j\Big).
+```
 
 This is exact for piecewise-constant fields, and it is front-to-back alpha compositing. The weights are nonnegative and sum to $1-T_{N+1}\le1$, a discrete termination distribution. The opacity is $\sum_iw_i$. If the representative depth in interval $i$ is $s_i$, the sum $\sum_i w_i s_i$ is the unnormalized first moment of the discrete terminating samples. To get mean depth conditioned on termination within these intervals, divide it by the opacity when the opacity is positive. If a renderer assigns surviving mass to a background plane, include that depth with weight $T_{N+1}$ for an unconditional mean. When the weights are bimodal, the expected depth can lie in empty space, so the full weight distribution is more informative. Every operation is differentiable, so training minimizes $\sum_r\Vert\hat C(r)-C^\ast(r)\Vert^2$ over rays from posed images with gradient descent. The gradient with respect to $\sigma_i$ increases density where more of the target colour must come from sample $i$, and it decreases the contribution of everything behind it through $T$.
 
@@ -132,18 +138,20 @@ This is exact for piecewise-constant fields, and it is front-to-back alpha compo
 
 An MLP on raw coordinates fits low-frequency functions first and represents fine detail poorly. This **spectral bias** is explained by the neural tangent kernel's rapidly decaying eigenvalues at high frequencies (Chapter 12). NeRF maps each coordinate through Fourier features,
 
-$$
+```math
 \gamma(p)=\big(\sin(2^0\pi p),\cos(2^0\pi p),\dots,\sin(2^{L-1}\pi p),\cos(2^{L-1}\pi p)\big),
-$$
+```
 
 with $L=10$ for positions and $L=4$ for directions, giving the network direct access to high-frequency basis functions (Tancik et al., 2020). Too many frequencies cause noisy, aliased overfitting in sparsely observed regions. Coarse-to-fine schedules on the frequencies help when poses are also being optimized. The laboratory shows the effect on a 2D image.
 
 ### Turn coarse weights into fine samples
 
-A coarse network estimates where a ray is likely to encounter something. Let $[b_i,b_{i+1})$ be the bins for a simplified importance sampler, with weights $w_i\ge0$. If their sum is positive, assign the bin probability $p_i=w_i/\sum_jw_j$. The density inside a bin is $p_i/(b_{i+1}-b_i)$, so wider bins with the same probability have lower density. Define cumulative boundaries by $Q_0=0$ and $Q_{i+1}=Q_i+p_i$. For a uniform draw $u\in[0,1)$, find the bin with $Q_i\le u<Q_{i+1}$ and interpolate:
-$$
+A coarse network estimates where a ray is likely to encounter something. Let $[b_i,b_{i+1})$ be the bins for a simplified importance sampler, with weights $w_i\ge0$. If their sum is positive, assign the bin probability $p_i=w_i/\sum_jw_j$. The density inside a bin is $p_i/(b_{i+1}-b_i)$, so wider bins with the same probability have lower density. Define cumulative boundaries by $Q_0=0$ and $Q_{i+1}=Q_i+p_i$. For a uniform draw $u\in[0,1)$, find the bin with $Q_i\le u< Q_{i+1}$ and interpolate:
+
+```math
 t=b_i+(b_{i+1}-b_i)\frac{u-Q_i}{Q_{i+1}-Q_i}.
-$$
+```
+
 The probability of selecting a bin is the length of its interval in cumulative probability, namely $p_i$. Interpolation gives uniform positions inside the selected bin. This policy skips zero-probability bins. When every weight is zero, one fallback is uniform distance over the entire interval, which weights unequal bins by their width. The original NeRF uses coarse samples to guide a denser set of fine evaluations. The renderer recomputes distances for the sorted samples it uses in the final rendering integral. [Mildenhall et al., Section 5.2](https://arxiv.org/abs/2003.08934).
 
 **Worked example.** With boundaries $(1,2,3,4,7)$ and weights $(0,2,0,6)$, the nonzero masses are $1/4$ on $[2,3)$ and $3/4$ on $[4,7)$. A uniform draw of $0.125$ lies halfway through the first active bin and returns $2.5$. A draw of $0.625$ lies halfway through the other active bin and returns $5.5$. At exactly $0.25$, choose the next positive-width probability interval and return 4. A search rule that stops at the zero-mass bin can divide by zero at such boundaries.
@@ -162,9 +170,9 @@ The probability of selecting a bin is the length of its interval in cumulative p
 
 **Projection.** Transform the Gaussian into camera coordinates with the world-to-camera rotation $W$, so that the mean is $\mu_c=W\mu+t$ and the covariance is $W\Sigma W^\top$. Translation shifts the mean and leaves centered deviations unchanged. Perspective projection $\pi(x)=(f_xx/z,\thinspace f_yy/z)$ is nonlinear, so the Gaussian's image is not exactly Gaussian. Following EWA splatting (Zwicker et al., 2001), linearize $\pi$ at $\mu_c$ with its Jacobian
 
-$$
+```math
 J=\begin{bmatrix}f_x/z&0&-f_xx/z^2\\0&f_y/z&-f_yy/z^2\end{bmatrix},
-$$
+```
 
 so that the projected 2D covariance is $\Sigma'=JW\Sigma W^\top J^\top$ (a $2\times2$ matrix), centred at $\pi(\mu_c)$. The original implementation adds a small diagonal screen-space variance to give each splat a minimum footprint. Later methods treat changes in sampling rate explicitly. [Kerbl et al., 2023](https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/) · [Yu et al., 2024](https://arxiv.org/abs/2311.16493). The approximation is accurate when the Gaussian is small relative to its distance. Large Gaussians near the camera or at wide angles are distorted, which motivates alternatives that ray-trace or evaluate the Gaussians exactly.
 
@@ -172,9 +180,9 @@ so that the projected 2D covariance is $\Sigma'=JW\Sigma W^\top J^\top$ (a $2\ti
 
 **Alpha compositing.** For a pixel $p$, the original rasterizer composites Gaussians front to back using their center depth within each tile,
 
-$$
-C(p)=\sum_ic_i\alpha_i\prod_{j<i}(1-\alpha_j),\qquad\alpha_i=o_i\exp\Big(-\tfrac12(p-\mu_i')^\top\Sigma_i'^{-1}(p-\mu_i')\Big),
-$$
+```math
+C(p)=\sum_ic_i\alpha_i\prod_{j< i}(1-\alpha_j),\qquad\alpha_i=o_i\exp\Big(-\tfrac12(p-\mu_i')^\top\Sigma_i'^{-1}(p-\mu_i')\Big),
+```
 
 the same discrete form as NeRF's weights, but with explicit primitives instead of samples of a field. **Tile-based rasterization** divides the image into $16\times16$ tiles, assigns each projected Gaussian to the tiles its 3-sigma ellipse overlaps, sorts all (tile, depth) keys with one GPU radix sort, and lets each tile's thread block composite its list in order, stopping early when the accumulated transmittance falls below a threshold. The work scales with the number of Gaussian–tile overlaps, so large or numerous Gaussians are costly. Kerbl et al. reported real-time rendering at 1080p on their evaluation scenes and hardware. Cost depends on image resolution, overlap and the scene representation. The backward pass traverses the lists in reverse, recovering intermediate transmittances from the final one, so gradients reach all Gaussian parameters.
 
@@ -188,18 +196,18 @@ Rendering questions often test whether a candidate can connect geometry, probabi
 
 Use world point $X_w$, camera rotation $R$ and translation $t$, with $X_c=RX_w+t=(x,y,z)^\top$. This convention maps world coordinates into camera coordinates; a camera pose matrix mapping in the opposite direction must be inverted. For positive depth and focal lengths $(f_x,f_y)$, ignoring skew and distortion,
 
-$$
+```math
 u=f_xx/z+c_x,\qquad v=f_yy/z+c_y.
-$$
+```
 
 The derivative of pixel coordinates with respect to camera coordinates is
 
-$$
+```math
 J=\begin{pmatrix}
 f_x/z&0&-f_xx/z^2\\
 0&f_y/z&-f_yy/z^2
 \end{pmatrix}.
-$$
+```
 
 The terms involving $z$ show that depth uncertainty changes image position, especially for off-axis points. The derivative becomes ill-conditioned near $z=0$. Rejecting or clipping such geometry is a defined visibility/numerical policy, not an invisible correction to an otherwise globally valid projection.
 
@@ -207,22 +215,47 @@ If a small 3D Gaussian has world covariance $\Sigma_w$, its camera covariance is
 
 For a single point, scaling its camera coordinates by a positive constant leaves $(u,v)$ unchanged. One image alone therefore cannot identify its depth from that projection. Multi-view geometry, known camera motion, depth observations or priors add information. A good training loss on one view does not resolve this scale/ray ambiguity. In bundle adjustment, global gauge freedoms must be fixed or handled explicitly before interpreting a singular Hessian as a solver defect.
 
+### Project an anisotropic Gaussian one step at a time
+
+An anisotropic Gaussian has different spreads along different directions. Take its camera-space center to be $(1,0.5,2)$ metres. Use focal lengths $(200,160)$ pixels, zero principal point and independent camera-coordinate variances $(0.04,0.01,0.09)$ square metres. The projected center is $(100,40)$ pixels. The projection derivative at that center has first row $(100,0,-50)$ and second row $(0,80,-20)$. A deeper point at the same $x,y$ moves both image coordinates toward the principal point, so both depth derivatives are negative.
+
+Multiply each pair of row entries by the corresponding input variance and add. The horizontal variance is $100^2(0.04)+(-50)^2(0.09)=625$, the vertical variance is $80^2(0.01)+(-20)^2(0.09)=100$, and the covariance is $(-50)(-20)(0.09)=90$, all in squared pixels. The positive covariance comes from depth uncertainty shared by the two image coordinates.
+
+```python
+import numpy as np
+
+center = np.array([1.0, 0.5, 2.0])
+focal = np.array([200.0, 160.0])
+J = np.array([[100.0, 0.0, -50.0], [0.0, 80.0, -20.0]])
+step = 1e-5
+offsets = step * np.eye(3)
+ahead, behind = center + offsets, center - offsets
+pixel_ahead = focal * ahead[:, :2] / ahead[:, 2, None]
+pixel_behind = focal * behind[:, :2] / behind[:, 2, None]
+np.testing.assert_allclose(((pixel_ahead - pixel_behind) / (2 * step)).T, J,
+                           atol=1e-8)
+np.testing.assert_allclose(J @ np.diag([0.04, 0.01, 0.09]) @ J.T,
+                           [[625, 90], [90, 100]])
+```
+
+**Depth follow-up.** In rectified stereo, a 0.2 m baseline and a focal length of 1,000 pixels give depth $200/d$ metres at disparity $d$ pixels. At $d=1$ the depth is 200 m. An error of $-0.5$ pixels raises it to 400 m, while an error of $+0.5$ lowers it to about 133 m. Equal disparity errors give very different distance errors at long range. The local derivative is useful when the disparity error is small relative to $d$. Near zero, show the range implied by the disparity uncertainty, and state what the system does with nonpositive disparities.
+
 ### Discrete volume rendering and the density derivative
 
-For ray samples with nonnegative density $\sigma_i$ over distances $\Delta_i>0$, define survival through a segment as $q_i=e^{-\sigma_i\Delta_i}$ and opacity $\alpha_i=1-q_i$. Density has units of inverse length so that the exponent is dimensionless. Changing coordinate scale while leaving densities unchanged changes opacity. Let $T_i=\prod_{k<i}q_k$ and $w_i=T_i\alpha_i$. With sample colors $c_i$ and background color $c_b$,
+For ray samples with nonnegative density $\sigma_i$ over distances $\Delta_i>0$, define survival through a segment as $q_i=e^{-\sigma_i\Delta_i}$ and opacity $\alpha_i=1-q_i$. Density has units of inverse length so that the exponent is dimensionless. Changing coordinate scale while leaving densities unchanged changes opacity. Let $T_i=\prod_{k< i}q_k$ and $w_i=T_i\alpha_i$. With sample colors $c_i$ and background color $c_b$,
 
-$$
+```math
 C=\sum_{i=1}^Nw_ic_i+T_{N+1}c_b.
-$$
+```
 
 The weights telescope: $T_i\alpha_i=T_i-T_{i+1}$. Therefore $\sum_iw_i+T_{N+1}=1$ under this finite discretization. Dropping the background term while claiming an opaque normalized mixture changes the model whenever residual transmittance remains. For small $a=\sigma_i\Delta_i$, compute $1-e^{-a}$ with a numerically stable `-expm1(-a)` where available rather than subtracting two nearly equal numbers.
 
 Increasing $\sigma_i$ has two competing effects. It increases the contribution of its own color, but reduces every later sample and the background through their transmittance. Differentiating gives the vector derivative
 
-$$
+```math
 \frac{\partial C}{\partial\sigma_i}
 =\Delta_i\left(T_{i+1}c_i-\sum_{j>i}w_jc_j-T_{N+1}c_b\right).
-$$
+```
 
 A backward implementation that differentiates only $\alpha_i$ and treats all later transmittances as constants misses the second effect. For a scalar loss with color cotangent $g$, dot this vector with $g$. The suffix sum of later weighted colors can be accumulated in one reverse pass, so computing all density derivatives does not require a quadratic loop over sample pairs.
 
@@ -354,9 +387,9 @@ A **homography** is an invertible linear map $H$ of the projective plane, $\tild
 
 Place a planar target at $Z=0$ in its own frame. Its points project by $\tilde x\simeq K[r_1\ r_2\ t]\thinspace(X,Y,1)^\top$, so each view gives a homography $H=[h_1\ h_2\ h_3]\simeq K[r_1\ r_2\ t]$. Because $r_1$ and $r_2$ are orthonormal, $r_1=K^{-1}h_1$ and $r_2=K^{-1}h_2$ up to a common scale satisfy
 
-$$
+```math
 h_1^\top\omega h_2=0,\qquad h_1^\top\omega h_1=h_2^\top\omega h_2,\qquad\omega=K^{-\top}K^{-1}.
-$$
+```
 
 The matrix $\omega$ (the image of the absolute conic) is symmetric with 6 entries up to scale, and each constraint is linear in them: writing $h_i^\top\omega h_j=v_{ij}^\top b$ for the vector $b$ of the six distinct entries of $\omega$, each view contributes the two rows $v_{12}^\top$ and $(v_{11}-v_{22})^\top$. Three views in general position determine $b$ by an SVD (two suffice if the skew is assumed zero). Then $\omega$ is positive definite, its Cholesky factorisation $\omega=U^\top U$ with $U$ upper triangular gives $U\propto K^{-1}$, and normalising $K_{33}=1$ yields the intrinsics; the extrinsics of each view follow from $r_1\propto K^{-1}h_1$, $r_2\propto K^{-1}h_2$, $r_3=r_1\times r_2$, $t\propto K^{-1}h_3$. Zhang (2000) then refines everything, including lens distortion, by nonlinear least squares on the reprojection error. Views must not all be parallel to the image plane: a fronto-parallel target gives $h_1,h_2$ that leave the focal length unconstrained, which is the formal reason behind the advice in Chapter 155 to tilt the target.
 
@@ -438,9 +471,9 @@ For two cameras with baseline $b$ viewing a point at depth $Z$ near the optical 
 
 For rectified images, a **cost volume** $C(x,y,d)$ scores the dissimilarity of a left pixel and the right pixel $d$ columns away, by absolute or census differences aggregated over a window, or by correlations of learned features. Choosing the minimum cost per pixel (winner-take-all) fails in textureless regions and near occlusions, where costs are flat or misleading. **Semi-global matching** (Hirschmüller, 2008) adds a smoothness prior by dynamic programming along several 1D paths through the image:
 
-$$
+```math
 L_r(p,d)=C(p,d)+\min\Big(L_r(p-r,d),\ L_r(p-r,d\pm1)+P_1,\ \min_kL_r(p-r,k)+P_2\Big)-\min_kL_r(p-r,k),
-$$
+```
 
 summed over directions $r$, with a small penalty $P_1$ for disparity changes of one and a large one $P_2$ for jumps. Each path is an exact Viterbi recursion on a chain (Chapter 48); summing 4 to 16 of them approximates the 2D Markov random field's MAP at linear cost. Learned stereo networks build cost volumes from features and regress disparity with a **soft-argmin**, $\hat d=\sum_dd\thinspace\mathrm{softmax}(-C(\cdot,d)/\tau)$, which is differentiable and gives sub-pixel estimates when the cost is unimodal; when the cost has two minima (an occlusion boundary, a repeated texture) it returns a value between them that matches neither, which is the origin of "flying pixels" at depth discontinuities. RAFT-Stereo (Lipson et al., 2021) replaces the regression by iterative recurrent updates on correlation pyramids, and FoundationStereo (Wen et al., 2025) targets zero-shot generalisation with large-scale training; both are cited by title here.
 
@@ -546,9 +579,9 @@ chapter51_triangulation_stereo_lab()
 
 A single image constrains depth only up to transformations that leave it unchanged. Scaling the whole scene and the camera translation together leaves the image identical, so absolute scale is unobservable without priors. Datasets also disagree on depth conventions: some give metric depth, some relative depth, some disparity from stereo with unknown baseline and offset. MiDaS (Ranftl et al., 2019) trained across such datasets by predicting disparity up to an unknown **scale and shift** and aligning before computing the loss. For prediction $p$ and ground-truth disparity $d$ over valid pixels, the alignment
 
-$$
+```math
 (\hat s,\hat t)=\arg\min_{s,t}\sum_i(sp_i+t-d_i)^2
-$$
+```
 
 is ordinary least squares on two parameters, solved in closed form, and the loss is computed on $\hat sp+\hat t$, so it is invariant to any affine transformation of the prediction. The scale-invariant log loss of Q6 is the same idea in log space: $\frac1n\sum_id_i^2-\frac1{n^2}(\sum_id_i)^2$ with $d_i=\log\hat z_i-\log z_i$ is exactly the squared error after subtracting the best global log-scale, $\min_c\frac1n\sum_i(d_i-c)^2$.
 
@@ -560,9 +593,9 @@ A signed distance function satisfies the **eikonal equation** $\Vert\nabla f\Ver
 
 NeuS (Wang et al., 2021) chose the density so that the weight peaks exactly at the zero crossing for a planar surface. Define the **opaque density**
 
-$$
+```math
 \rho(t)=\max\Big(-\frac{\frac{d}{dt}\Phi_s\big(f(t)\big)}{\Phi_s\big(f(t)\big)},\ 0\Big).
-$$
+```
 
 Where the ray enters the surface, $f$ decreases along the ray, $\rho=-\frac{d}{dt}\log\Phi_s(f(t))$, and the transmittance telescopes: $T(t)=\exp(-\int_{t_n}^t\rho)=\Phi_s(f(t))/\Phi_s(f(t_n))$. The weight is then $w(t)=T(t)\rho(t)=-\frac{d}{dt}\Phi_s(f(t))/\Phi_s(f(t_n))=\vert f'(t)\vert\thinspace\Phi_s'(f(t))/\Phi_s(f(t_n))$, which for a plane ($f'$ constant) is maximal where $f=0$. The discrete version uses $\alpha_i=\max\big((\Phi_s(f_i)-\Phi_s(f_{i+1}))/\Phi_s(f_i),0\big)$, and $s$ is learned, growing as the surface sharpens. VolSDF (Yariv et al., 2021) instead sets $\sigma=\alpha\Psi_\beta(-f)$ with $\Psi_\beta$ the cumulative distribution function of a Laplace distribution and derives a bound on the opacity error that guides sampling. Both produce cleaner surfaces than density-based NeRF, at some cost in fidelity for thin or semi-transparent structures.
 
@@ -570,9 +603,9 @@ Where the ray enters the surface, $f$ decreases along the ray, $\rho=-\frac{d}{d
 
 The spectral-bias argument for positional encoding can be made precise in the kernel regime. With features $\gamma(x)=\big(\cos(2\pi Bx),\sin(2\pi Bx)\big)$ for a matrix of frequencies $B$, the feature inner product is
 
-$$
+```math
 \gamma(x)^\top\gamma(x')=\sum_j\cos\big(2\pi b_j^\top(x-x')\big),
-$$
+```
 
 a **stationary** kernel whose spectrum is the set of frequencies $b_j$; for $b_j\sim\mathcal N(0,\sigma^2I)$ it approximates the Gaussian kernel $\exp(-2\pi^2\sigma^2\Vert x-x'\Vert^2)$ (Bochner's theorem). Tancik et al. (2020) showed that an MLP on $\gamma(x)$ trained in the neural-tangent-kernel regime behaves like regression with a kernel that is a function of this stationary kernel, and gradient descent reduces the error along each eigenfunction at a rate set by its eigenvalue; for a stationary kernel the eigenfunctions are Fourier modes and the eigenvalues are its spectrum. The scale $\sigma$ therefore sets which frequencies can be learned: too small and high frequencies are never fitted; too large and the model interpolates the training samples with high-frequency oscillations between them, an aliasing overfit. NeRF's octaves $2^\ell\pi$ are a fixed, deterministic choice of $B$.
 
@@ -633,9 +666,9 @@ chapter51_depth_surface_lab()
 
 A pixel collects light from a cone, and a NeRF that encodes single points along the ray aliases when the cone is wide relative to the encoding's frequencies. Mip-NeRF (Barron et al., 2021) approximates the conical frustum covered by each sample interval by a Gaussian with mean $\mu$ and covariance $\Sigma$ and encodes the *expected* features. For $x\sim\mathcal N(\mu,\Sigma)$ the characteristic function gives
 
-$$
+```math
 \mathbb E[\sin(\omega^\top x)]=\sin(\omega^\top\mu)\thinspace e^{-\frac12\omega^\top\Sigma\omega},\qquad\mathbb E[\cos(\omega^\top x)]=\cos(\omega^\top\mu)\thinspace e^{-\frac12\omega^\top\Sigma\omega}.
-$$
+```
 
 Frequencies whose period is smaller than the frustum's extent ($\omega^\top\Sigma\omega\gg1$) are attenuated to zero, so the network cannot represent detail finer than the pixel's footprint at that distance, which is the anti-aliasing. Mip-NeRF 360 (Barron et al., 2021) added a **scene contraction** for unbounded scenes, $x\mapsto x$ for $\Vert x\Vert\le1$ and $(2-1/\Vert x\Vert)\thinspace x/\Vert x\Vert$ beyond, which maps all of space into a ball of radius 2; a small **proposal network** trained to bound the main network's weights, replacing the coarse network; and a **distortion loss** that penalises spread-out weight distributions along each ray, which suppresses floaters. Zip-NeRF (Barron et al., 2023) combined these anti-aliasing ideas with hash-grid representations (cited by title).
 
@@ -645,7 +678,7 @@ A 3D Gaussian optimised from images at one resolution can be arbitrarily thin al
 
 ### Beyond EWA: unscented and ray-traced Gaussians
 
-The EWA projection of the earlier section linearises the perspective map at the Gaussian's mean, which ignores curvature: the projected mean of a Gaussian is not the projection of its mean, and the error grows as the Gaussian becomes large relative to its depth (Chapter 157 measures this against Monte Carlo). The **unscented transform** (Julier and Uhlmann, 2004) instead propagates $2n+1$ sigma points $\mu$, $\mu\pm(\sqrt{(n+\kappa)\Sigma})_k$ through the exact nonlinear map and recomputes a weighted mean and covariance, which captures the mean exactly to second order for any smooth map, without Jacobians. 3DGUT (Wu et al., 2024) replaces EWA with this transform in a rasteriser, which, per its abstract, allows exact projection under any nonlinear camera model (fisheye distortion, rolling shutter) and aligns the rendering formulation with ray-tracing methods so that secondary rays (reflections, refraction) can use the same representation. Ray-traced Gaussians go further: 3D Gaussian Ray Tracing (Moenne-Loccoz et al., 2024) traces particles directly, and EVER (Mai et al., 2024) performs exact volume rendering of ellipsoidal primitives, avoiding the **popping** of rasterised splatting, which composites primitives sorted by their centres' depth, an order that changes abruptly as the view moves; EVER reports about 30 frames per second at 720p on an RTX 4090 (from the abstract). The trade-off is speed against the correctness of visibility and camera models.
+The EWA projection of the earlier section linearises the perspective map at the Gaussian's mean, which ignores curvature: the projected mean of a Gaussian is not the projection of its mean, and the error grows as the Gaussian becomes large relative to its depth (Chapter 157 measures this against Monte Carlo). The **unscented transform** (Julier and Uhlmann, 2004) instead propagates $2n+1$ sigma points $\mu$, $`\mu\pm(\sqrt{(n+\kappa)\Sigma})_k`$ through the exact nonlinear map and recomputes a weighted mean and covariance, which captures the mean exactly to second order for any smooth map, without Jacobians. 3DGUT (Wu et al., 2024) replaces EWA with this transform in a rasteriser, which evaluates the chosen nonlinear camera model, such as a fisheye or rolling-shutter model, at each sigma point. The mean and covariance reconstructed from those points are approximations. The method aligns the rendering formulation with ray-tracing methods so that secondary rays (reflections, refraction) can use the same representation. Ray-traced Gaussians go further: 3D Gaussian Ray Tracing (Moenne-Loccoz et al., 2024) traces particles directly, and EVER (Mai et al., 2024) performs exact volume rendering of ellipsoidal primitives, avoiding the **popping** of rasterised splatting, which composites primitives sorted by their centres' depth, an order that changes abruptly as the view moves; EVER reports about 30 frames per second at 720p on an RTX 4090 (from the abstract). The trade-off is speed against the correctness of visibility and camera models.
 
 ### Densification as sampling, and surfels
 
@@ -701,9 +734,9 @@ Classical reconstruction estimates cameras first (SfM, Chapter 155) and geometry
 
 That alignment, and the evaluation of any prediction known only up to scale, uses the closed-form **Umeyama** solution. To minimise $\sum_i\Vert sRa_i+t-b_i\Vert^2$ over scale $s$, rotation $R$ and translation $t$, centre both point sets ($\bar a$, $\bar b$), form the cross-covariance $\Sigma_{ba}=\frac1n\sum_i(b_i-\bar b)(a_i-\bar a)^\top=UDV^\top$, and set
 
-$$
+```math
 R=U\thinspace\mathrm{diag}\big(1,1,\det(UV^\top)\big)V^\top,\qquad s=\frac{\mathrm{tr}\big(D\thinspace\mathrm{diag}(1,1,\det(UV^\top))\big)}{\frac1n\sum_i\Vert a_i-\bar a\Vert^2},\qquad t=\bar b-sR\bar a.
-$$
+```
 
 The determinant correction keeps $R$ a rotation when the best orthogonal map would be a reflection (Umeyama, 1991). The successors scale the idea. MASt3R (Leroy et al., 2024) adds a head producing dense local features with a matching loss, improving the accuracy of DUSt3R's robust but coarse correspondences, and addresses the quadratic cost of dense matching (from the abstract). VGGT (Wang et al., 2025) is a feed-forward transformer that infers camera parameters, point maps, depth maps and 3D point tracks from one, a few or hundreds of views in under a second, and reports outperforming methods that post-process with geometric optimisation (from the abstract). $\pi^3$ (Wang et al., 2025) removes the reliance on a reference view with a fully permutation-equivariant architecture that predicts affine-invariant camera poses and scale-invariant local point maps (from the abstract). CUT3R (Wang et al., 2025) maintains a recurrent state that is updated with each new image and produces metric-scale pointmaps online in a common frame (from the abstract). On the classical side, GLOMAP (Pan et al., 2024) showed that global SfM can match or exceed the accuracy of incremental COLMAP while being orders of magnitude faster (from the abstract). The open questions are accuracy at large scale, where small per-view errors accumulate, metric scale without priors, and how much bundle adjustment on top of feed-forward predictions still buys; Chapter 157 discusses feed-forward Gaussian-splatting generators built on the same backbones.
 
@@ -878,7 +911,7 @@ The projection, rendering and geometry checks run on CPU. The final image-fittin
 
 **"Write the projection of a world point to pixels."** $\lambda\tilde p=K[R\mid t]\tilde X$. Transform to camera coordinates, divide by depth, and apply the focal lengths and principal point. State which convention (camera-to-world or world-to-camera, and axis directions) you use.
 
-**"Derive the epipolar constraint."** $X_2=RX_1+t$, so $X_2$, $t$, and $RX_1$ are coplanar, and $X_2^\top[t]_\times RX_1=0$. In normalized coordinates this is $x_2^\top Ex_1=0$ with $E=[t]_\times R$, and in pixels it uses $F=K^{-\top}EK^{-1}$.
+**"Derive the epipolar constraint."** $X_2=RX_1+t$, so $X_2$, $t$, and $RX_1$ are coplanar, and $`X_2^\top[t]_\times RX_1=0`$. In normalized coordinates this is $x_2^\top Ex_1=0$ with $`E=[t]_\times R`$, and in pixels it uses $F=K^{-\top}EK^{-1}$.
 
 **"How does stereo depth error scale with distance?"** $\sigma_Z\approx Z^2\sigma_d/(fb)$, quadratically. Wider baselines and longer focal lengths reduce it.
 
@@ -902,7 +935,7 @@ These questions follow the conventions of Chapter 1's question section. 3D visio
 
 **Q4 (depth). "Which rotation representation should a neural network regress?"** Euler angles have singularities (gimbal lock) and discontinuities at the wrap-around; quaternions are smooth locally but double-cover rotations ($q$ and $-q$ are the same rotation), so the target is discontinuous as a function of the rotation, and a network must handle the sign ambiguity. Zhou et al. (2019) proved that any representation of 3D rotations in four or fewer real dimensions is discontinuous, and proposed a continuous 6D representation: regress two 3-vectors and orthonormalize them by Gram–Schmidt to form the first two columns of the rotation matrix, with the third column their cross product. It gave lower errors than quaternions or Euler angles in their experiments. Alternatives are regressing a $3\times3$ matrix and projecting onto the rotation group by SVD (the closest rotation in Frobenius norm), and probabilistic outputs over rotations for symmetric objects. Losses should be geodesic, such as the angle of $R_{\text{pred}}^\top R_{\text{true}}$, not differences of parameters.
 
-**Q5 (math). "Show that NeRF's rendering weights along a ray sum to at most one."** Along a ray sampled at points $i=1,\dots,N$ with densities $\sigma_i$ and spacings $\delta_i$, each segment has opacity $\alpha_i=1-e^{-\sigma_i\delta_i}$ and the transmittance up to it is $T_i=\prod_{j<i}(1-\alpha_j)$. The weight of sample $i$ is $w_i=T_i\alpha_i=T_i-T_{i+1}$, since $T_{i+1}=T_i(1-\alpha_i)$. The sum telescopes: $\sum_iw_i=T_1-T_{N+1}=1-T_{N+1}\le1$, where $T_{N+1}$ is the probability that the ray passes through the whole volume, which is assigned to the background. The weights therefore form a probability distribution over where the ray terminates (plus the background), which is also used for importance sampling in the hierarchical sampling step and for computing expected depth as $\sum_iw_it_i$. The laboratory checks the telescoping identity.
+**Q5 (math). "Show that NeRF's rendering weights along a ray sum to at most one."** Along a ray sampled at points $i=1,\dots,N$ with densities $\sigma_i$ and spacings $\delta_i$, each segment has opacity $\alpha_i=1-e^{-\sigma_i\delta_i}$ and the transmittance up to it is $T_i=\prod_{j< i}(1-\alpha_j)$. The weight of sample $i$ is $w_i=T_i\alpha_i=T_i-T_{i+1}$, since $T_{i+1}=T_i(1-\alpha_i)$. The sum telescopes: $\sum_iw_i=T_1-T_{N+1}=1-T_{N+1}\le1$, where $T_{N+1}$ is the probability that the ray passes through the whole volume, which is assigned to the background. The weights therefore form a probability distribution over where the ray terminates (plus the background), which is also used for importance sampling in the hierarchical sampling step and for computing expected depth as $\sum_iw_it_i$. The laboratory checks the telescoping identity.
 
 **Q6 (math). "Why do monocular depth networks use a scale-invariant loss?"** From a single image, absolute scale is ambiguous: a scene and a model of it scaled by two produce the same image under a correspondingly scaled camera, and in practice scale is inferred only from learned priors about object sizes. Eigen et al. (2014) proposed a loss on log-depth differences $d_i=\log\hat z_i-\log z_i$: $\frac1n\sum_id_i^2-\frac{\lambda}{n^2}(\sum_id_i)^2$. With $\lambda=1$ it is the variance of $d$, invariant to multiplying all predicted depths by a constant, so it measures relative structure only; $\lambda=0.5$ is a compromise that partly penalizes the global scale. Models trained across datasets with different cameras often predict relative or affine-invariant depth, and the scale (and shift) is recovered at deployment from another sensor, known camera height, or metric-depth fine-tuning. The laboratory confirms the invariance.
 

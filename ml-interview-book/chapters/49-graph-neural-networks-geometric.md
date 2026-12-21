@@ -8,43 +8,47 @@ Let $G=(V,E)$ be an undirected graph with $N$ vertices. Its adjacency matrix $A$
 
 Take a single feature vector $f=(f_1,\ldots,f_N)^\top$. Large differences along a heavily weighted edge should count more than differences across a weak edge. Define the graph Laplacian $L=D-A$. Expanding its quadratic form,
 
-$$
+```math
 \begin{aligned}
 f^\top Lf
 &=\sum_i d_i f_i^2-\sum_{i,j}A_{ij}f_if_j\\
 &=\frac12\sum_{i,j}A_{ij}\big(f_i^2+f_j^2-2f_if_j\big)\\
 &=\frac12\sum_{i,j}A_{ij}(f_i-f_j)^2.
 \end{aligned}
-$$
+```
 
-The second equality uses symmetry to make the sums of the two squared terms equal. The factor $1/2$ accounts for counting each undirected edge twice. Every term is nonnegative, so $L$ is positive semidefinite. The sum is zero exactly when $f$ agrees across every edge of positive weight. Such a vector is constant on each connected component, including an isolated vertex as a one-vertex component. Conversely, if $f$ is constant on each component, then $(Lf)_i=\sum_j A_{ij}(f_i-f_j)=0$ for every $i$. The dimension of the null space is therefore the number of components. A basis is given by their indicator vectors.
+The second equality uses symmetry to make the sums of the two squared terms equal. The factor $1/2$ accounts for counting each undirected edge twice. Every term is nonnegative, so $L$ is positive semidefinite. The sum is zero exactly when $f$ agrees across every edge of positive weight. Such a vector is constant on each connected component, including an isolated vertex as a one-vertex component. Conversely, if $f$ is constant on each component, then $`(Lf)_i=\sum_j A_{ij}(f_i-f_j)=0`$ for every $i$. The dimension of the null space is therefore the number of components. A basis is given by their indicator vectors.
 
-**Quick exercise.** Three vertices form a chain $1$–$2$–$3$ with unit edge weights. Compute $f^\top Lf$ for $f=(1,3,2)^\top$. How could you make the energy zero?
+**Quick exercise.** Three vertices form a chain $1$–$`2`$–$`3`$ with unit edge weights. Compute $f^\top Lf$ for $f=(1,3,2)^\top$. How could you make the energy zero?
 
 **Solution.** The edge contributions are $(1-3)^2=4$ and $(3-2)^2=1$, for a total of 5. All three vertices are connected, so the energy is zero precisely for constant feature vectors, such as $(2,2,2)^\top$.
 
-If every vertex has positive degree, the normalized Laplacian is $L_{\mathrm{sym}}=D^{-1/2}LD^{-1/2}$. The diagonal entries of $D^{-1/2}$ are $1/\sqrt{d_i}$. Its quadratic form on $g$ is the edge energy of $f=D^{-1/2}g$, so its eigenvalues are nonnegative. The inequality $(f_i-f_j)^2\le2f_i^2+2f_j^2$ gives $f^\top Lf\le2\sum_i d_i f_i^2=2\|g\|^2$. Apply this bound to each eigenvector $g$ to see that its eigenvalue is at most 2. When a graph has isolated vertices, either handle those vertices separately or define an explicit convention for the normalization.
+If every vertex has positive degree, the normalized Laplacian is $L_{\mathrm{sym}}=D^{-1/2}LD^{-1/2}$. The diagonal entries of $D^{-1/2}$ are $1/\sqrt{d_i}$. Its quadratic form on $g$ is the edge energy of $f=D^{-1/2}g$, so its eigenvalues are nonnegative. The inequality $(f_i-f_j)^2\le2f_i^2+2f_j^2$ gives $f^\top Lf\le2\sum_i d_i f_i^2=2\Vert g\Vert^2$. Apply this bound to each eigenvector $g$ to see that its eigenvalue is at most 2. When a graph has isolated vertices, either handle those vertices separately or define an explicit convention for the normalization.
 
 Because $L$ is real symmetric, it has an orthonormal eigenbasis. Let $U$ be the matrix of eigenvectors and $\Lambda$ the diagonal matrix of eigenvalues. The coordinates $U^\top f$ describe the feature along these modes. A filter $g$ multiplying the coordinate for eigenvalue $\lambda$ by $g(\lambda)$ has output $Ug(\Lambda)U^\top f$. A polynomial filter $\sum_{k=0}^K \theta_k L^k$ can be applied without forming the eigenvectors. Multiplying by $L$ once uses the vertex's own value and its immediate neighbors, so $L^kf$ at a vertex depends only on vertices at most $k$ hops away. This follows by repeating the one-hop argument $k$ times.
 
 ### From a graph filter to a trainable layer
 
 A one-hop spectral filter can be written as $aI+bL_{\mathrm{sym}}$. With $a=2\theta$ and $b=-\theta$, substitute the definition of the Laplacian:
-$$
+
+```math
 aI+bL_{\mathrm{sym}}
 =\theta(2I-L_{\mathrm{sym}})
 =\theta(I+D^{-1/2}AD^{-1/2}).
-$$
+```
+
 This has two contributions: the node's own feature and features from immediate neighbours, scaled by the degrees at both ends of each edge. On a connected graph with positive degrees, $D^{-1/2}AD^{-1/2}$ has maximum eigenvalue 1, so $I+D^{-1/2}AD^{-1/2}$ has maximum eigenvalue 2. Stacking the operator can amplify that mode.
 
-Kipf and Welling used a different normalization for the final layer. Add unit self-loops **before** computing degrees, with $\tilde A=A+I$, $\tilde d_i=\sum_j\tilde A_{ij}$ and $\tilde D=\operatorname{diag}(\tilde d_i)$. A self-loop lets a vertex contribute its own features and ensures positive degree. At layer $\ell$, $H^{(\ell)}$ contains one feature row per node, $W^{(\ell)}$ maps each row into the new feature space, and $\sigma$ is an elementwise activation:
-$$
+Kipf and Welling used a different normalization for the final layer. Add unit self-loops **before** computing degrees, with $\tilde A=A+I$, $\tilde d_i=\sum_j\tilde A_{ij}$ and $\tilde D=\mathop{\mathrm{diag}}\nolimits (\tilde d_i)$. A self-loop lets a vertex contribute its own features and ensures positive degree. At layer $\ell$, $H^{(\ell)}$ contains one feature row per node, $W^{(\ell)}$ maps each row into the new feature space, and $\sigma$ is an elementwise activation:
+
+```math
 H^{(\ell+1)}=\sigma\left(\tilde D^{-1/2}\tilde A\tilde D^{-1/2}
 H^{(\ell)}W^{(\ell)}\right).
-$$
+```
+
 The new normalized adjacency has maximum eigenvalue 1. Adding the loops changes each degree, so the two propagation rules generally have different weights. [Kipf and Welling, Section 2](https://arxiv.org/abs/1609.02907).
 
-**Worked example.** In the unit-weight chain $1$–$2$–$3$ with self-loops, the degrees are $(2,3,2)$. Before the learnable map, the first node outputs $f_1/2+f_2/\sqrt{6}$. The middle node outputs $f_1/\sqrt{6}+f_2/3+f_3/\sqrt{6}$. The row-normalized alternative $\tilde D^{-1}\tilde A$ would take a plain mean of the receiver and its neighbours, giving $(f_1+f_2)/2$ and $(f_1+f_2+f_3)/3$. Both matrices have the same eigenvalues because multiplying the row-normalized matrix on the left by $\tilde D^{1/2}$ and on the right by $\tilde D^{-1/2}$ gives the symmetric one. Their actions on untransformed features still differ.
+**Worked example.** In the unit-weight chain $1$–$`2`$–$`3`$ with self-loops, the degrees are $(2,3,2)$. Before the learnable map, the first node outputs $f_1/2+f_2/\sqrt{6}$. The middle node outputs $f_1/\sqrt{6}+f_2/3+f_3/\sqrt{6}$. The row-normalized alternative $\tilde D^{-1}\tilde A$ would take a plain mean of the receiver and its neighbours, giving $(f_1+f_2)/2$ and $(f_1+f_2+f_3)/3$. Both matrices have the same eigenvalues because multiplying the row-normalized matrix on the left by $\tilde D^{1/2}$ and on the right by $\tilde D^{-1/2}$ gives the symmetric one. Their actions on untransformed features still differ.
 
 ## Message passing
 
@@ -52,9 +56,9 @@ The new normalized adjacency has maximum eigenvalue 1. Adding the loops changes 
 
 A **message-passing neural network** (Gilmer et al., 2017) updates each node's state from its neighbours:
 
-$$
+```math
 m_i^{(\ell)}=\bigoplus_{j\in\mathcal{N}(i)}\phi^{(\ell)}\big(h_i^{(\ell)},h_j^{(\ell)},e_{ij}\big),\qquad h_i^{(\ell+1)}=\gamma^{(\ell)}\big(h_i^{(\ell)},m_i^{(\ell)}\big),
-$$
+```
 
 Here $h_i^{(\ell)}$ is the hidden vector at node $i$, $e_{ij}$ is the feature of an edge entering $i$ from $j$, and $\mathcal N(i)$ is the set of senders. The learnable functions $\phi$ and $\gamma$ form a message and update the node. The operator $\bigoplus$ reduces a list of messages without depending on their order. Sum, mean and max are examples. Each layer extends the receptive field by at most one hop. For a graph-level prediction, gather all final node states with an order-independent **readout**, such as $h_G=\rho(\sum_i h_i^{(L)})$. A sum can count repeated features. A mean gives the same answer when an entire multiset is duplicated, so it cannot recover its size from the average alone.
 
@@ -70,17 +74,17 @@ Attention over incoming edges needs one softmax per destination. Compute each de
 
 ### Main architectures
 
-**GraphSAGE** (Hamilton et al., 2017) concatenates a node's state with an aggregate of a sampled set of neighbours, $h_i'=\sigma\big(W[h_i\Vert\mathrm{agg}_{j\in S(i)}h_j]\big)$. Because it learns functions of features rather than per-node embeddings, it is **inductive**: it applies to unseen nodes and graphs. Neighbour sampling bounds the cost per node. **Graph attention networks** (GAT; Veličković et al., 2018) weight neighbours by learned attention, $e_{ij}=\mathrm{LeakyReLU}\big(a^\top[Wh_i\Vert Wh_j]\big)$ with $\alpha_{ij}=\mathrm{softmax}_{j\in\mathcal{N}(i)}(e_{ij})$. The softmax is computed per destination node over a variable number of edges, a segmented softmax that must subtract each segment's maximum for stability. GATv2 applies the nonlinearity before the dot product with $a$, which makes the attention ranking depend on the query node ("dynamic attention"). **Relational GCNs** use a separate weight matrix per edge type for knowledge graphs and heterogeneous graphs, with basis decomposition to limit parameters.
+**GraphSAGE** (Hamilton et al., 2017) concatenates a node's state with an aggregate of a sampled set of neighbours, $`h_i'=\sigma\big(W[h_i\Vert\mathrm{agg}_{j\in S(i)}h_j]\big)`$. Because it learns functions of features rather than per-node embeddings, it is **inductive**: it applies to unseen nodes and graphs. Neighbour sampling bounds the cost per node. **Graph attention networks** (GAT; Veličković et al., 2018) weight neighbours by learned attention, $e_{ij}=\mathrm{LeakyReLU}\big(a^\top[Wh_i\Vert Wh_j]\big)$ with $`\alpha_{ij}=\mathrm{softmax}_{j\in\mathcal{N}(i)}(e_{ij})`$. The softmax is computed per destination node over a variable number of edges, a segmented softmax that must subtract each segment's maximum for stability. GATv2 applies the nonlinearity before the dot product with $a$, which makes the attention ranking depend on the query node ("dynamic attention"). **Relational GCNs** use a separate weight matrix per edge type for knowledge graphs and heterogeneous graphs, with basis decomposition to limit parameters.
 
 ### Expressive power and the Weisfeiler–Lehman test
 
-The 1-dimensional **Weisfeiler–Lehman (WL) test** for graph isomorphism iteratively recolours each node by hashing its colour together with the multiset of its neighbours' colours. If the colour histograms of two graphs ever differ, the graphs are not isomorphic. Use one shared map from refinement signatures to colors for both graphs. If each graph assigns its own color IDs, comparing their numeric histograms can hide different signatures. If the shared color histograms never differ, the test is inconclusive. It fails, for example, on any two $d$-regular graphs of the same size with uniform features, such as a 6-cycle and two disjoint triangles. Xu et al. (2019) proved that message-passing GNNs are at most as powerful as 1-WL at distinguishing graphs, and as powerful as 1-WL if the aggregation and update are injective on multisets. Sum aggregation can be injective on multisets of features from a countable set, while mean and max cannot: mean confuses $\lbrace a,b\rbrace $ with $\lbrace a,a,b,b\rbrace $, and max confuses $\lbrace a,b\rbrace $ with $\lbrace a,b,b\rbrace $. The **Graph Isomorphism Network** (GIN) therefore uses $h_i'=\mathrm{MLP}\big((1+\epsilon)h_i+\sum_{j\in\mathcal{N}(i)}h_j\big)$. That bound means plain message passing cannot count triangles or cycles in general, or distinguish many regular graphs. Higher-order GNNs ($k$-WL), subgraph GNNs, and positional or structural encodings (random features, Laplacian eigenvectors, and random-walk statistics) increase expressivity at higher cost. In practice, expressivity is rarely the limiting factor on noisy real-world benchmarks, but it matters for tasks such as counting substructures in chemistry.
+The 1-dimensional **Weisfeiler–Lehman (WL) test** for graph isomorphism iteratively recolours each node by hashing its colour together with the multiset of its neighbours' colours. If the colour histograms of two graphs ever differ, the graphs are not isomorphic. Use one shared map from refinement signatures to colors for both graphs. If each graph assigns its own color IDs, comparing their numeric histograms can hide different signatures. If the shared color histograms never differ, the test is inconclusive. It fails, for example, on any two $d$-regular graphs of the same size with uniform features, such as a 6-cycle and two disjoint triangles. Xu et al. (2019) proved that message-passing GNNs are at most as powerful as 1-WL at distinguishing graphs, and as powerful as 1-WL if the aggregation and update are injective on multisets. Sum aggregation can be injective on multisets of features from a countable set, while mean and max cannot: mean confuses $`\lbrace a,b\rbrace`$ with $`\lbrace a,a,b,b\rbrace`$, and max confuses $`\lbrace a,b\rbrace`$ with $`\lbrace a,b,b\rbrace`$. The **Graph Isomorphism Network** (GIN) therefore uses $h_i'=\mathrm{MLP}\big((1+\epsilon)h_i+\sum_{j\in\mathcal{N}(i)}h_j\big)$. That bound means plain message passing cannot count triangles or cycles in general, or distinguish many regular graphs. Higher-order GNNs ($k$-WL), subgraph GNNs, and positional or structural encodings (random features, Laplacian eigenvectors, and random-walk statistics) increase expressivity at higher cost. In practice, expressivity is rarely the limiting factor on noisy real-world benchmarks, but it matters for tasks such as counting substructures in chemistry.
 
 ### Failure modes
 
 **Over-smoothing.** Repeated application of a normalized averaging operator is a low-pass filter. $\hat A^kX$ converges, as $k\to\infty$, toward the projection onto the operator's top eigenvector (for the symmetric normalization, proportional to $\tilde D^{1/2}\mathbf{1}$ in each component), so all node representations become proportional, and the Dirichlet energy measured with the normalized Laplacian $I-\hat A$ tends to zero (the laboratory measures this decay). Deep GCNs therefore lose discriminative information. Remedies include residual and initial-residual connections (GCNII), normalization layers (PairNorm), jumping-knowledge connections that combine all layers' outputs, and fewer layers.
 
-**Over-squashing.** Information from an exponentially growing receptive field must pass through fixed-size vectors along a few edges. Topping et al. (2022) bounded the sensitivity $\Vert\partial h_i^{(L)}/\partial x_j\Vert$ by powers of the normalized adjacency $(\hat A^L)_{ij}$, which is small when $j$ is reachable from $i$ only through bottlenecks (low-curvature edges). Long-range dependencies across bottlenecks are then hard to learn regardless of depth. Remedies include graph rewiring (adding edges based on curvature or diffusion), a virtual node connected to all nodes, and global attention (graph Transformers).
+**Over-squashing.** Information from an exponentially growing receptive field must pass through fixed-size vectors along a few edges. Topping et al. (2022) bounded the sensitivity $\Vert\partial h_i^{(L)}/\partial x_j\Vert$ by powers of the normalized adjacency $`(\hat A^L)_{ij}`$, which is small when $j$ is reachable from $i$ only through bottlenecks (low-curvature edges). Long-range dependencies across bottlenecks are then hard to learn regardless of depth. Remedies include graph rewiring (adding edges based on curvature or diffusion), a virtual node connected to all nodes, and global attention (graph Transformers).
 
 **Heterophily.** GCN-style averaging assumes **homophily**, meaning connected nodes tend to share labels, as in citation networks. In heterophilous graphs (for example, dating networks or amino-acid contact graphs with complementary roles), averaging neighbours mixes in the wrong class, and an MLP that ignores edges can outperform a GCN. Architectures that keep the ego embedding separate from the neighbour aggregate, aggregate from multiple hops separately, or learn signed or high-pass filters handle heterophily better. The edge homophily ratio, the fraction of edges joining same-label nodes, should be measured before choosing a model. Low homophily does not by itself make a graph useless to a GCN. What matters is whether the neighbourhood label distributions differ between classes. In a two-class graph where nearly every edge joins opposite classes, a node's aggregated neighbour features still identify its class (they are those of the other class, a linearly separable signal), and two layers aggregate same-class two-hop neighbours. The laboratory shows a GCN succeeding in exactly this case (Ma et al., 2022, analyse when heterophily hurts). Failures arise when neighbourhoods of different classes look alike, for example under mixed heterophily with many classes.
 
@@ -112,9 +116,9 @@ Molecules and physical systems are described by positions $x_i\in\mathbb{R}^3$ a
 
 **Equivariant message passing.** EGNN (Satorras et al., 2021) updates features with invariant inputs and coordinates with equivariant vector messages:
 
-$$
+```math
 m_{ij}=\phi_e\big(h_i,h_j,\Vert x_i-x_j\Vert^2\big),\quad x_i'=x_i+C\sum_{j\ne i}(x_i-x_j)\thinspace \phi_x(m_{ij}),\quad h_i'=\phi_h\Big(h_i,\sum_jm_{ij}\Big).
-$$
+```
 
 *Proof of equivariance.* Under $x\mapsto Rx+t$, the squared distances are unchanged, so $m_{ij}$ and $h_i'$ are unchanged. The differences transform as $(Rx_i+t)-(Rx_j+t)=R(x_i-x_j)$, so the update becomes $Rx_i+t+C\sum_jR(x_i-x_j)\phi_x(m_{ij})=Rx_i'+t$. Higher-order equivariant networks (Tensor Field Networks, NequIP, MACE, and SE(3)-Transformers) represent features as tensors that transform by irreducible representations of the rotation group (scalars, vectors, and higher-order spherical harmonics) and combine them with Clebsch–Gordan tensor products. They are more expressive and data-efficient for interatomic potentials, at higher computational cost. AlphaFold 2's structure module uses invariant point attention with a related idea.
 
@@ -130,16 +134,16 @@ Compare a cycle on six vertices with two disjoint triangles. Give every vertex t
 
 Increasing width or depth cannot fix this particular structural limitation. Additional structural features, higher-order representations, suitable positional information, or operations beyond the standard local message-passing template can change the conclusion. Conversely, assigning arbitrary node IDs can distinguish training graphs while destroying the intended invariance and failing to generalize. State what information the architecture is allowed to observe.
 
-Sum, mean, and max aggregators also differ. The multisets $\lbrace 1\rbrace $ and $\lbrace 1,1\rbrace $ have the same mean and maximum but different sums, so mean and max discard multiplicity here. Ordinary scalar summation is not injective on all multisets either: $\lbrace 1,3\rbrace $ and $\lbrace 2,2\rbrace $ both sum to four. Expressiveness arguments for learned sum-based multiset embeddings rely on the feature map and restrictions on the domain and multiset size; they do not say that summing arbitrary raw features preserves everything.
+Sum, mean, and max aggregators also differ. The multisets $`\lbrace 1\rbrace`$ and $`\lbrace 1,1\rbrace`$ have the same mean and maximum but different sums, so mean and max discard multiplicity here. Ordinary scalar summation is not injective on all multisets either: $`\lbrace 1,3\rbrace`$ and $`\lbrace 2,2\rbrace`$ both sum to four. Expressiveness arguments for learned sum-based multiset embeddings rely on the feature map and restrictions on the domain and multiset size; they do not say that summing arbitrary raw features preserves everything.
 
 ### Derive a simple oversmoothing limit
 
 Ignore nonlinearities and learned channel maps and repeatedly apply the row-normalized adjacency $P=D^{-1}A$ of a connected undirected graph with self-loops. It is an irreducible aperiodic Markov matrix. Its stationary weights are proportional to degree, and
 
-$$
+```math
 P^k\longrightarrow\mathbf 1\pi^\top,\qquad
 P^kX\longrightarrow\mathbf 1(\pi^\top X).
-$$
+```
 
 Every node approaches the same degree-weighted average feature. With symmetric normalization, the limit is a projection onto the degree-weighted principal eigenvector instead. The rate depends on the remaining eigenvalues, so topology affects how quickly distinctions disappear. Without self-loops, a bipartite graph can oscillate rather than converge to that limit. Residual paths, normalization, learned weights, and nonlinearities change the dynamics; this linear calculation explains a mechanism, rather than proving that every deep GNN collapses in exactly this way.
 
@@ -149,9 +153,9 @@ Every node approaches the same degree-weighted average feature. With symmetric n
 
 Let node positions be $r_i\in\mathbb{R}^3$ and node scalar features be $h_i$. For weights $a_{ij}=\phi(h_i,h_j,\Vert r_i-r_j\Vert ^2)$, define a vector output
 
-$$
+```math
 v_i=\sum_j a_{ij}(r_j-r_i).
-$$
+```
 
 A translation cancels in each difference. Under an orthogonal transformation $R$, squared distances and scalar features stay unchanged, while each difference becomes $R(r_j-r_i)$. Therefore $v_i$ becomes $Rv_i$. A position update $r_i'=r_i+v_i$ transforms equivariantly under rotations and translations. If angular information is added through dot products, it remains invariant under reflections as well; cross products instead behave as pseudovectors under reflections. Distinguish SO(3), O(3), and SE(3) when the physical target has handedness or parity structure.
 
@@ -195,17 +199,17 @@ For a smooth node signal, neighbours have similar values, so its Laplacian energ
 
 For a symmetric matrix the eigenvalues are extremal values of the **Rayleigh quotient** (Courant–Fischer): $\lambda_k=\min_{\dim S=k}\max_{f\in S\setminus0}f^\top Lf/f^\top f$. For the normalised Laplacian $L_{\mathrm{sym}}=I-D^{-1/2}AD^{-1/2}$, substituting $g=D^{1/2}f$ gives
 
-$$
+```math
 \frac{g^\top L_{\mathrm{sym}}g}{g^\top g}=\frac{\tfrac12\sum_{i,j}A_{ij}(f_i-f_j)^2}{\sum_id_if_i^2}.
-$$
+```
 
 Since $(f_i-f_j)^2\le2f_i^2+2f_j^2$, the numerator is at most $\sum_{i,j}A_{ij}(f_i^2+f_j^2)=2\sum_id_if_i^2$, so every eigenvalue is at most 2, A nonzero equality vector satisfies $f_i=-f_j$ on every positive-weight edge. Within a connected component it must therefore be identically zero or alternate between two values on a bipartition. Thus an eigenvalue of 2 occurs exactly when at least one positive-degree component is bipartite. The smallest eigenvalue is 0 with $f$ constant. On a connected graph, $\lambda_2$ is the minimum over $f$ with $\sum_i d_i f_i=0$. This removes the constant direction. The remaining minimum measures how well the graph can be split: a vector that is roughly constant on each side of a sparse cut has a small quotient. Its minimiser is the **Fiedler vector**, whose sign pattern is the basis of spectral clustering (Chapter 10).
 
 The quantitative statement is **Cheeger's inequality**. Define the conductance of a vertex set $S$ as $\phi(S)=\mathrm{cut}(S,\bar S)/\min(\mathrm{vol}\thinspace S,\mathrm{vol}\thinspace\bar S)$, where $\mathrm{vol}$ sums degrees, and $h=\min_S\phi(S)$. Then
 
-$$
+```math
 \frac{\lambda_2}{2}\le h\le\sqrt{2\lambda_2}.
-$$
+```
 
 The left inequality follows by evaluating the quotient at $f=\mathbf 1_S/\mathrm{vol}\thinspace S-\mathbf 1_{\bar S}/\mathrm{vol}\thinspace\bar S$, which is $D$-orthogonal to the constants: its numerator is $\mathrm{cut}(S,\bar S)(1/\mathrm{vol}\thinspace S+1/\mathrm{vol}\thinspace\bar S)^2$ and its denominator $1/\mathrm{vol}\thinspace S+1/\mathrm{vol}\thinspace\bar S$, so $\lambda_2\le\mathrm{cut}(1/\mathrm{vol}\thinspace S+1/\mathrm{vol}\thinspace\bar S)\le2\phi(S)$ for every $S$. The right inequality is proved by showing that one of the "sweep cuts" $\lbrace i:f_i\le\tau\rbrace$ of the Fiedler vector has conductance at most $\sqrt{2\lambda_2}$; it is the guarantee behind spectral partitioning. A small $\lambda_2$ therefore certifies a bottleneck, and a bottleneck forces a small $\lambda_2$; the next section uses this to explain over-squashing.
 
@@ -217,9 +221,9 @@ GCN propagates with $P=D^{-1/2}AD^{-1/2}=I-L_{\mathrm{sym}}$, whose eigenvalues 
 
 Write a signal in the eigenbasis of $\tilde L=I-\tilde P$ with eigenvalues $\lambda\in[0,2)$. A polynomial filter multiplies the component at frequency $\lambda$ by its **frequency response**. A weight-free GCN layer has response $1-\lambda$, and $K$ layers $(1-\lambda)^K$, which tends to zero for every $\lambda>0$: the low-pass behaviour that becomes over-smoothing. SGC (Wu et al., 2019) applies $\tilde P^K$ once and fits a linear classifier on the result, a fixed low-pass filter that is often competitive on homophilous graphs and fast because propagation is precomputed. **Personalised PageRank propagation** (APPNP; Gasteiger et al., 2018) iterates $Z\leftarrow(1-\alpha)\tilde PZ+\alpha X$, whose fixed point is
 
-$$
+```math
 Z=\alpha\big(I-(1-\alpha)\tilde P\big)^{-1}X,\qquad g(\lambda)=\frac{\alpha}{\alpha+(1-\alpha)\lambda}.
-$$
+```
 
 The response is at least $\alpha/(\alpha+2(1-\alpha))>0$ at every frequency, so no component of the input is annihilated however many steps are taken; the "teleport" term $\alpha X$ keeps a fixed share of each node's own features. GCNII's initial residual connection (Chen et al., 2020) has the same mechanism inside a deep network. ChebNet's Chebyshev polynomials $T_k$ of the rescaled Laplacian $2L/\lambda_{\max}-I$ satisfy $T_k=2xT_{k-1}-T_{k-2}$, so $K$ terms cost $K$ sparse products and are numerically stable because $\vert T_k\vert\le1$ on $[-1,1]$. Heterophily-oriented models learn responses that are not monotone in $\lambda$, which no fixed low-pass filter can represent.
 
@@ -281,21 +285,21 @@ chapter49_spectral_lab()
 
 The linear limit derived earlier ignores the weights and nonlinearities of a real network. Oono and Suzuki (2020) included them. Let $e=\tilde D^{1/2}\mathbf 1/\Vert\tilde D^{1/2}\mathbf 1\Vert$ be the top eigenvector of $\tilde P$, let $\mathcal M=\lbrace ew^\top:w\in\mathbb R^C\rbrace$ be the feature matrices that carry only degree information, and let $d_{\mathcal M}(X)=\Vert(I-ee^\top)X\Vert_F$ be the distance to it. Let $\lambda<1$ be the largest absolute eigenvalue of $\tilde P$ other than the top one (connected, non-bipartite graph) and $s=\Vert W\Vert_2$. Because $e$ is an eigenvector of the symmetric $\tilde P$, the projector $I-ee^\top$ commutes with $\tilde P$, and $\tilde P$ has operator norm $\lambda$ on the complement of $e$, so
 
-$$
+```math
 d_{\mathcal M}(\tilde PXW)=\Vert\tilde P(I-ee^\top)XW\Vert_F\le\lambda\thinspace s\thinspace d_{\mathcal M}(X).
-$$
+```
 
 They also showed that ReLU does not increase $d_{\mathcal M}$ (it uses the positivity of $e$). Hence, if $s_\ell\lambda<1$ in every layer, the representation converges to $\mathcal M$ exponentially, and nodes become distinguishable only by degree and connected component. The theorem is a sufficient condition: when $s\lambda>1$ it says nothing, and features may or may not collapse. Wu et al. (2023) extended the conclusion to attention-based GNNs, including GAT and graph Transformers, by treating them as time-varying, state-dependent products of matrices and using the joint spectral radius; according to their abstract, attention cannot prevent over-smoothing, and expressive power is still lost exponentially. Rusch, Bronstein and Mishra (2023) survey measures and remedies; the remedies with a mechanism are those that break the contraction: initial residuals and PPR teleport (above), normalisations that renormalise the component orthogonal to $e$ (PairNorm), and gradient-gating or graph-coupled oscillator dynamics.
 
 ### Sensitivity, commute time and effective resistance
 
-Over-squashing concerns how much node $i$'s output can depend on node $j$'s input. For a linear message-passing network $H^{(\ell+1)}=\tilde PH^{(\ell)}W^{(\ell)}$, the Jacobian is $\partial h_i^{(L)}/\partial x_j=(\tilde P^L)_{ij}\big(W^{(0)}\cdots W^{(L-1)}\big)^\top$, so with Lipschitz nonlinearities of constant $c$ and $\Vert W^{(\ell)}\Vert\le w$,
+Over-squashing concerns how much node $i$'s output can depend on node $j$'s input. For a linear message-passing network $H^{(\ell+1)}=\tilde PH^{(\ell)}W^{(\ell)}$, the Jacobian is $`\partial h_i^{(L)}/\partial x_j=(\tilde P^L)_{ij}\big(W^{(0)}\cdots W^{(L-1)}\big)^\top`$, so with Lipschitz nonlinearities of constant $c$ and $\Vert W^{(\ell)}\Vert\le w$,
 
-$$
+```math
 \Big\Vert\frac{\partial h_i^{(L)}}{\partial x_j}\Big\Vert\le(cw)^L\thinspace(\tilde P^L)_{ij}.
-$$
+```
 
-This is Topping et al.'s (2022) starting point: the topology enters only through $(\tilde P^L)_{ij}$, the probability-like mass of $L$-step walks from $j$ to $i$, which is tiny when $j$ is reachable only through a bottleneck. Di Giovanni et al. (2023) analysed the three factors separately and, by their abstract, proved that width (larger $w$) can mitigate over-squashing but makes the whole network more sensitive; that depth cannot help, because adding layers lets over-squashing be dominated by vanishing gradients; and that topology matters most, since over-squashing occurs between nodes at high **commute time**, the expected time for a random walk to go from $i$ to $j$ and back. Commute time equals $2\vert E\vert R_{ij}$, where the **effective resistance** $R_{ij}=(e_i-e_j)^\top L^+(e_i-e_j)$ treats each edge as a unit resistor. This identity assumes a connected unweighted graph. [Chandra et al., 1996](https://homes.cs.washington.edu/~ruzzo/papers/resist.pdf). Resistance is additive in series and sub-additive in parallel, so a single bridge between two dense clusters dominates it. Black et al. (2023) proposed total effective resistance as a bound on the total over-squashing of a graph and a rewiring algorithm that adds the edges that reduce it most. Effective resistance gives the right intuition for rewiring: an added edge helps in proportion to how much it shortcuts the resistance between the clusters it joins, and the cost is a changed inductive bias (the new edge may connect unrelated nodes).
+This is Topping et al.'s (2022) starting point: the topology enters only through $`(\tilde P^L)_{ij}`$, the probability-like mass of $L$-step walks from $j$ to $i$, which is tiny when $j$ is reachable only through a bottleneck. Di Giovanni et al. (2023) analysed the three factors separately and, by their abstract, proved that width (larger $w$) can mitigate over-squashing but makes the whole network more sensitive; that depth cannot help, because adding layers lets over-squashing be dominated by vanishing gradients; and that topology matters most, since over-squashing occurs between nodes at high **commute time**, the expected time for a random walk to go from $i$ to $j$ and back. Commute time equals $2\vert E\vert R_{ij}$, where the **effective resistance** $R_{ij}=(e_i-e_j)^\top L^+(e_i-e_j)$ treats each edge as a unit resistor. This identity assumes a connected unweighted graph. [Chandra et al., 1996](https://homes.cs.washington.edu/~ruzzo/papers/resist.pdf). Resistance is additive in series and sub-additive in parallel, so a single bridge between two dense clusters dominates it. Black et al. (2023) proposed total effective resistance as a bound on the total over-squashing of a graph and a rewiring algorithm that adds the edges that reduce it most. Effective resistance gives the right intuition for rewiring: an added edge helps in proportion to how much it shortcuts the resistance between the clusters it joins, and the cost is a changed inductive bias (the new edge may connect unrelated nodes).
 
 ### What the long-range benchmarks show
 
@@ -303,7 +307,7 @@ The Long Range Graph Benchmark (Dwivedi et al., 2022) was built to need long-ran
 
 ### Laboratory: the weighted contraction and resistance-predicted sensitivity
 
-On a 40-node random graph, weights were scaled so that $s\lambda=0.8$; the distance to $\mathcal M$ shrank by a median factor of 0.171 per ReLU layer (at most 0.383), the bound $d(Y)\le s\lambda\thinspace d(X)$ held at every layer, and after 12 layers the distance was $4.0\times10^{-8}$. With $s\lambda=1.6$ the theorem gives no guarantee; the bound still held empirically and the distance fell to $4.5\times10^{-3}$, because the bound is loose for random weights. On a barbell of two 8-cliques, the effective resistance between nodes in opposite cliques was 1.500 (0.250 within a clique, 1 for the bridge and 0.25 on each side), and the six-layer sensitivity $\sum_{\ell\le6}(\tilde P^\ell)_{ij}$ was 0.0151 against 0.726 within a clique. Over all pairs, the Spearman correlation between resistance and $-\log$ sensitivity was 0.81. Adding one edge between the cliques reduced the cross-clique resistance to 0.875 and the total resistance from 106.0 to 65.6, and nearly doubled the cross-clique sensitivity, to 0.0293.
+On a 40-node random graph, weights were scaled so that $s\lambda=0.8$; the distance to $\mathcal M$ shrank by a median factor of 0.171 per ReLU layer (at most 0.383), the bound $d(Y)\le s\lambda\thinspace d(X)$ held at every layer, and after 12 layers the distance was $4.0\times10^{-8}$. With $s\lambda=1.6$ the theorem gives no guarantee; the bound still held empirically and the distance fell to $4.5\times10^{-3}$, because the bound is loose for random weights. On a barbell of two 8-cliques, the effective resistance between nodes in opposite cliques was 1.500 (0.250 within a clique, 1 for the bridge and 0.25 on each side), and the six-layer sensitivity $`\sum_{\ell\le6}(\tilde P^\ell)_{ij}`$ was 0.0151 against 0.726 within a clique. Over all pairs, the Spearman correlation between resistance and $-\log$ sensitivity was 0.81. Adding one edge between the cliques reduced the cross-clique resistance to 0.875 and the total resistance from 106.0 to 65.6, and nearly doubled the cross-clique sensitivity, to 0.0293.
 
 ```python
 def chapter49_smoothing_squashing_lab():
@@ -354,7 +358,7 @@ chapter49_smoothing_squashing_lab()
 
 The **$k$-dimensional Weisfeiler–Leman** test colours $k$-tuples of nodes instead of nodes, starting from the isomorphism type of each tuple and refining with the colours of the tuples obtained by replacing one coordinate. Its "folklore" variant $k$-FWL refines the colour of $(u,v)$ (for $k=2$) by the multiset over all $w$ of the pairs of colours $\big(c(u,w),c(w,v)\big)$, which is what makes it see paths of length two between $u$ and $v$; $k$-FWL is as powerful as $(k+1)$-WL. The hierarchy is strict, each level costs $O(n^k)$ memory, and Cai, Fürer and Immerman (1992) constructed, for every $k$, non-isomorphic graphs that $k$-WL cannot distinguish, so no fixed level is a complete isomorphism test. [Cai, Fürer and Immerman, 1992](https://vlsicad.eecs.umich.edu/BK/SAUCY/papers/opt.pdf). Different papers use different tuple-refinement conventions. State the actual refinement rule before comparing the expressiveness of a particular tuple GNN with a WL level. [Morris et al., 2019](https://arxiv.org/abs/1810.02244).
 
-A more practical measure is what a model can **count**. A homomorphism from a pattern $F$ to $G$ is an edge-preserving map of vertices (not necessarily injective), and $\mathrm{hom}(F,G)$ counts them; for example $\mathrm{hom}(P_k,G)=\mathbf 1^\top A^k\mathbf 1$ for the path with $k$ edges and $\mathrm{hom}(C_k,G)=\mathrm{tr}(A^k)$ for the $k$-cycle. Dell, Grohe and Rattan (2018) showed that two graphs are 1-WL-equivalent exactly when they have the same homomorphism counts from every tree, and $k$-WL-equivalent exactly when the counts agree for every pattern of treewidth at most $k$ under the refinement convention in the paper. [Dell, Grohe and Rattan, 2018](https://arxiv.org/abs/1802.08876). Message-passing networks therefore "see" tree-shaped statistics and are blind to cycles beyond what trees reveal. Zhang et al. (2024) made this the basis of a quantitative framework: by their abstract, the **homomorphism expressivity** of an architecture, the set of patterns whose homomorphism counts it can compute, is a complete measure that allows direct comparison between architectures (subgraph GNNs, local and folklore variants) and determines which substructures they can count. Positional and structural encodings add expressivity in the same currency: random-walk encodings $\big((D^{-1}A)^k\big)_{ii}$ are normalised closed-walk counts, and Laplacian eigenvectors add spectral information with the sign and basis ambiguities discussed in Q5.
+A more practical measure is what a model can **count**. A homomorphism from a pattern $F$ to $G$ is an edge-preserving map of vertices (not necessarily injective), and $\mathrm{hom}(F,G)$ counts them; for example $\mathrm{hom}(P_k,G)=\mathbf 1^\top A^k\mathbf 1$ for the path with $k$ edges and $\mathrm{hom}(C_k,G)=\mathrm{tr}(A^k)$ for the $k$-cycle. Dell, Grohe and Rattan (2018) showed that two graphs are 1-WL-equivalent exactly when they have the same homomorphism counts from every tree, and $k$-WL-equivalent exactly when the counts agree for every pattern of treewidth at most $k$ under the refinement convention in the paper. [Dell, Grohe and Rattan, 2018](https://arxiv.org/abs/1802.08876). Message-passing networks therefore "see" tree-shaped statistics and are blind to cycles beyond what trees reveal. Zhang et al. (2024) made this the basis of a quantitative framework: by their abstract, the **homomorphism expressivity** of an architecture, the set of patterns whose homomorphism counts it can compute, is a complete measure that allows direct comparison between architectures (subgraph GNNs, local and folklore variants) and determines which substructures they can count. Positional and structural encodings add expressivity in the same currency: random-walk encodings $`\big((D^{-1}A)^k\big)_{ii}`$ are normalised closed-walk counts, and Laplacian eigenvectors add spectral information with the sign and basis ambiguities discussed in Q5.
 
 ### Static and dynamic attention
 
@@ -365,20 +369,22 @@ In GAT the score is $e_{ij}=\mathrm{LeakyReLU}(a_1^\top Wh_i+a_2^\top Wh_j)$. Le
 Suppose a node has $d$ neighbours with scalar features $x_1,\ldots,x_d$, and we sample exactly $S$ of them uniformly without replacement, with $1\le S\le d$. Write $I_j=1$ if neighbour $j$ is selected and zero otherwise. The estimate of the full mean $\bar x=d^{-1}\sum_jx_j$ is $\widehat x=S^{-1}\sum_j I_jx_j$. Each inclusion probability is $S/d$, so $\mathbb E[\widehat x]=\bar x$. Multiplying the sampled mean by $d$ estimates the full sum.
 
 For $d>1$, let $v_j=x_j-\bar x$ and $\sigma^2=d^{-1}\sum_jv_j^2$. Two distinct neighbours are both included with probability $S(S-1)/(d(d-1))$. Expanding the second moment of $S^{-1}\sum_j I_jv_j$ now gives
-$$
-\operatorname{Var}(\widehat x)
+
+```math
+\mathop{\mathrm{Var}}\nolimits (\widehat x)
 =\frac{1}{S^2}\left[
 \frac Sd\sum_j v_j^2+
 \frac{S(S-1)}{d(d-1)}\sum_{j\ne k}v_jv_k
 \right].
-$$
+```
+
 The centered features sum to zero, so $\sum_{j\ne k}v_jv_k=-\sum_jv_j^2$. Collecting the coefficients yields $\sigma^2(d-S)/(S(d-1))$. With one neighbour the only possible sample is that neighbour, and the variance is zero.
 
 **Practice.** Two neighbours have features $-1$ and $1$. The full mean is zero, and sampling one uniformly still gives an estimate with mean zero. Now apply ReLU to the result. The full mean followed by ReLU gives zero. The sampled result after ReLU is zero or one with equal probability, giving mean $1/2$. This shows why an unbiased aggregate need not give an unbiased **layer output**, even in the first layer. Later layers can add further sampling and nonlinearities. A fan-out of $(25,10)$ limits the number of visited nodes per seed to at most $1+25+250=276$ before deduplication.
 
 ### Link prediction from paths and labels
 
-Classical link-prediction heuristics are path statistics: common neighbours $(A^2)_{uv}$; Adamic–Adar $\sum_{w\in N(u)\cap N(v)}1/\log d_w$, which down-weights hubs; and the **Katz index** $\sum_{\ell\ge1}\beta^\ell(A^\ell)_{uv}=\big[(I-\beta A)^{-1}-I\big]_{uv}$, convergent for $\beta<1/\rho(A)$. They remain strong baselines. A GNN that embeds nodes independently and scores pairs by $z_u^\top z_v$ cannot represent them in general: nodes that are automorphic (exchanged by a symmetry of the graph) receive identical embeddings from any permutation-equivariant model, so on a hexagon with constant features the pair $(0,1)$, an edge, and the pair $(0,3)$, the opposite node, get the same score. The **labeling trick** (Zhang et al., 2021) marks the two target nodes before message passing, which breaks the symmetry; their theorem states that a node-most-expressive GNN combined with a valid labeling trick is most expressive for links. SEAL, distance encodings and NBFNet are instances. The cost is one message-passing run per query pair or per source node, instead of one run for all nodes.
+Classical link-prediction heuristics are path statistics: common neighbours $`(A^2)_{uv}`$; Adamic–Adar $\sum_{w\in N(u)\cap N(v)}1/\log d_w$, which down-weights hubs; and the **Katz index** $`\sum_{\ell\ge1}\beta^\ell(A^\ell)_{uv}=\big[(I-\beta A)^{-1}-I\big]_{uv}`$, convergent for $\beta<1/\rho(A)$. They remain strong baselines. A GNN that embeds nodes independently and scores pairs by $z_u^\top z_v$ cannot represent them in general: nodes that are automorphic (exchanged by a symmetry of the graph) receive identical embeddings from any permutation-equivariant model, so on a hexagon with constant features the pair $(0,1)$, an edge, and the pair $(0,3)$, the opposite node, get the same score. The **labeling trick** (Zhang et al., 2021) marks the two target nodes before message passing, which breaks the symmetry; their theorem states that a node-most-expressive GNN combined with a valid labeling trick is most expressive for links. SEAL, distance encodings and NBFNet are instances. The cost is one message-passing run per query pair or per source node, instead of one run for all nodes.
 
 ### Laboratory: beyond 1-WL, static attention, sampling variance and labeling
 
@@ -480,10 +486,12 @@ chapter49_expressivity_lab()
 
 ### What distances determine
 
-Suppose the rows of $X$ contain labelled points $x_i\in\mathbb R^3$, and we know every squared distance $D^{(2)}_{ij}=\|x_i-x_j\|^2$. Translate the cloud to have mean zero. If $\mathbf 1$ is the column of ones, $J=I-\mathbf 1\mathbf 1^\top/n$ subtracts the mean from each coordinate column, so $X_c=JX$ is the centred point matrix. Write $a_i=\|(X_c)_i\|^2$. Expanding the squared distance gives
-$$
+Suppose the rows of $X$ contain labelled points $x_i\in\mathbb R^3$, and we know every squared distance $`D^{(2)}_{ij}=\Vert x_i-x_j\Vert^2`$. Translate the cloud to have mean zero. If $\mathbf 1$ is the column of ones, $J=I-\mathbf 1\mathbf 1^\top/n$ subtracts the mean from each coordinate column, so $X_c=JX$ is the centred point matrix. Write $`a_i=\Vert(X_c)_i\Vert^2`$. Expanding the squared distance gives
+
+```math
 D^{(2)}=a\mathbf 1^\top+\mathbf 1a^\top-2X_cX_c^\top.
-$$
+```
+
 Since $J\mathbf 1=0$ and $JX_c=X_c$, multiplying by $J$ on both sides kills the first two terms. Thus $G=-JD^{(2)}J/2=X_cX_c^\top$ is the Gram matrix of centred dot products. It has at most three positive eigenvalues. Scale its eigenvectors by the square roots of those eigenvalues to recover coordinates, adding zero columns when the points lie in a lower-dimensional space. This is classical multidimensional scaling. Any rotation or reflection leaves the Gram matrix intact, so the distances determine the cloud only up to those transformations and translation.
 
 For example, consider the origin and the three unit coordinate vectors. Reflect their first coordinate. All distances stay the same, but the signed volume of their ordered tetrahedron changes from $1/6$ to $-1/6$. The determinant of the three displacement vectors multiplies by $\det R$, so proper rotations preserve that sign while reflections reverse it. A distance-only representation cannot predict this signed target. It can still predict the unsigned volume.
@@ -492,7 +500,7 @@ Message-passing models use distances only inside a cutoff and aggregate them int
 
 ### Irreducible representations and tensor products
 
-Equivariant networks for 3D data organise features by how they rotate. The irreducible representations of SO(3) are indexed by the degree $\ell=0,1,2,\dots$ with dimension $2\ell+1$: scalars, vectors, symmetric traceless matrices and so on, and the spherical harmonics $Y_\ell(\hat r)$ of a direction transform by the degree-$\ell$ Wigner matrix $D^{(\ell)}(R)$. The product of two features of degrees $\ell_1$ and $\ell_2$ decomposes into degrees $\vert\ell_1-\ell_2\vert,\dots,\ell_1+\ell_2$, with the change of basis given by **Clebsch–Gordan coefficients**; this tensor product is the only bilinear equivariant operation, and it is the core of Tensor Field Networks, NequIP and MACE. The smallest example is two vectors: $u\otimes v$ (9 numbers) splits into $u\cdot v$ ($\ell=0$, invariant), $u\times v$ ($\ell=1$) and the symmetric traceless part of $uv^\top$ ($\ell=2$), and $9=1+3+5$. Under an improper orthogonal map (a reflection), the cross product picks up the determinant's sign: it is a pseudovector, so O(3)-equivariant networks track parity in addition to degree. NequIP (Batzner et al., 2021) builds messages as tensor products of neighbour features with $R(r_{ij})Y_\ell(\hat r_{ij})$ for a learned radial function $R$. MACE (Batatia et al., 2022) forms, at each atom, a basis of single neighbour contributions and takes symmetrised tensor powers of it, which yields many-body correlations of high order inside a single layer rather than through depth. Tensor products cost $O(L^6)$ for maximal degree $L$ in the direct implementation; rotating each edge onto a fixed axis reduces SO(3) convolutions to SO(2) ones of cost $O(L^3)$ [Passaro and Zitnick, 2023](https://proceedings.mlr.press/v202/passaro23a.html), which is what made EquiformerV2's higher degrees affordable.
+Equivariant networks for 3D data organise features by how they rotate. The irreducible representations of SO(3) are indexed by the degree $\ell=0,1,2,\dots$ with dimension $2\ell+1$: scalars, vectors, symmetric traceless matrices and so on, and the spherical harmonics $Y_\ell(\hat r)$ of a direction transform by the degree-$`\ell`$ Wigner matrix $D^{(\ell)}(R)$. The product of two features of degrees $\ell_1$ and $\ell_2$ decomposes into degrees $\vert\ell_1-\ell_2\vert,\dots,\ell_1+\ell_2$, with the change of basis given by **Clebsch–Gordan coefficients**; this tensor product is the only bilinear equivariant operation, and it is the core of Tensor Field Networks, NequIP and MACE. The smallest example is two vectors: $u\otimes v$ (9 numbers) splits into $u\cdot v$ ($\ell=0$, invariant), $u\times v$ ($\ell=1$) and the symmetric traceless part of $uv^\top$ ($\ell=2$), and $9=1+3+5$. Under an improper orthogonal map (a reflection), the cross product picks up the determinant's sign: it is a pseudovector, so O(3)-equivariant networks track parity in addition to degree. NequIP (Batzner et al., 2021) builds messages as tensor products of neighbour features with $R(r_{ij})Y_\ell(\hat r_{ij})$ for a learned radial function $R$. MACE (Batatia et al., 2022) forms, at each atom, a basis of single neighbour contributions and takes symmetrised tensor powers of it, which yields many-body correlations of high order inside a single layer rather than through depth. Tensor products cost $O(L^6)$ for maximal degree $L$ in the direct implementation; rotating each edge onto a fixed axis reduces SO(3) convolutions to SO(2) ones of cost $O(L^3)$ [Passaro and Zitnick, 2023](https://proceedings.mlr.press/v202/passaro23a.html), which is what made EquiformerV2's higher degrees affordable.
 
 ### Conservative and direct forces
 
@@ -563,6 +571,14 @@ chapter49_euclidean_lab()
 
 Three corrections to the 2020–2022 picture recur in current interviews. First, benchmarks: the long-range gap between Transformers and message passing largely disappeared under tuned baselines (Tönshoff et al., 2023), and Platonov et al. (2023) found duplicate nodes in the popular heterophilous datasets Squirrel and Chameleon, which leak between training and test sets; on new heterophilous benchmarks, standard GNNs almost always outperformed the specialised architectures (from their abstract). Claims that a new architecture fixes heterophily or over-squashing should be checked against these baselines. Second, expressivity is now measured quantitatively, by homomorphism and substructure counts, rather than only by position in the WL hierarchy. Third, the most consequential applications of geometric deep learning in 2024–2026 are interatomic potentials and biomolecular structure: universal potentials trained on hundreds of millions of structures (UMA), the conservative-force criterion (eSEN), and structure-prediction systems; AlphaFold 3 ([Abramson et al., 2024](https://www.nature.com/articles/s41586-024-07487-w)) replaced AlphaFold 2's equivariant structure module with a diffusion model over raw atom coordinates, relying on data augmentation rather than architectural equivariance, a reminder that built-in symmetry is a design choice weighed against scale. Graph foundation models, pretrained across graphs and transferred to new ones, are argued for by Mao et al. (2024), who frame the central difficulty as positive transfer across very different graphs and propose to build a "graph vocabulary" of transferable units; whether pretrained graph models transfer across domains as reliably as language models do is still open. Systems for training GNNs on industrial graphs are treated in Chapter 83.
 
+### Relabel nodes and carry the edges along
+
+Suppose node 0 has feature 2 and sends it to node 1. Node 2 has feature 11 and sends it to node 1 as well. Swapping the feature rows for nodes 0 and 1 without changing the edge list replaces one of node 1's inputs. That describes a different graph signal. A permutation test should permute the feature rows, both endpoints of every edge, and the expected output rows. As a negative control, keep the old edge list after permuting features. This control should fail on an asymmetric fixture. Testing only identical features can hide the bug.
+
+Adding a self-loop to an isolated vertex gives it degree one. Under symmetric degree normalization its self-message then has weight one. Its feature survives this propagation step. With no self-loop and an empty incoming set, summed propagation returns zero. Both are well-defined conventions. A disconnected graph batch can list its nodes in any order if every edge uses the corresponding node indices and the graph-level reduction groups by graph ID.
+
+For a geometric example, let two points have energy $E=\frac12(\Vert r_1-r_0\Vert-\ell_0)^2$, where $\ell_0$ is their preferred separation. Put them at $(0,0,0)$ and $(2,0,0)$ with $\ell_0=1$. The energy is $1/2$. Moving the second point away increases the energy, so the negative gradient on it points toward the first point. Differentiating gives forces $(1,0,0)$ and $(-1,0,0)$. Translation leaves the force vectors unchanged, while rotation rotates them with the points. Distances also stay fixed after reflection. An oriented quantity such as signed volume can change under reflection. Pick the symmetry group to match the output.
+
 ### Laboratory: sparse messages, segmented attention and a reflected cloud
 
 ```python
@@ -594,6 +610,9 @@ order = torch.tensor([3, 0, 2, 1])
 relabel = torch.argsort(order)
 permuted = sum_messages(features[order], relabel[source], relabel[destination], weights)
 torch.testing.assert_close(permuted, sparse[order])
+negative_control = sum_messages(features[order], source, destination, weights)
+assert not torch.allclose(negative_control, sparse[order])
+
 
 def attention_messages(node_features, source, destination, logits):
     node_count = len(node_features)
@@ -644,6 +663,26 @@ recovered = eigenvectors[:, -3:] * np.sqrt(eigenvalues[-3:])
 np.testing.assert_allclose(squared_distances(recovered), d2, atol=1e-14)
 volume = lambda x: np.linalg.det(x[1:] - x[0]) / 6
 np.testing.assert_allclose([volume(positions), volume(reflected)], [1 / 6, -1 / 6])
+points = torch.tensor([[0., 0., 0.], [2., 0., 0.]], dtype=torch.float64, requires_grad=True)
+
+def spring_energy(points):
+    distance = torch.linalg.vector_norm(points[1] - points[0])
+    return (distance - 1).square() / 2
+
+def spring_force(points):
+    return -torch.autograd.grad(spring_energy(points), points)[0]
+
+force = spring_force(points)
+torch.testing.assert_close(force, points.new_tensor([[1., 0., 0.], [-1., 0., 0.]]))
+R = points.new_tensor([[0., -1., 0.], [1., 0., 0.], [0., 0., 1.]])
+torch.testing.assert_close(spring_force(points @ R.T + 7), force @ R.T)
+torch.testing.assert_close(spring_force(points + 7), force)
+direction = torch.zeros_like(points)
+direction[1, 0] = 1
+with torch.no_grad():
+    numerical = -(spring_energy(points + 1e-5 * direction)
+                  - spring_energy(points - 1e-5 * direction)) / (2e-5)
+    torch.testing.assert_close(numerical, force[1, 0])
 print("Sparse aggregation, segmented attention, gradients and distance reconstruction passed.")
 ```
 
@@ -663,6 +702,12 @@ class GCN(nn.Module):
     def __init__(s, fin, hid, out): super().__init__(); s.l1, s.l2 = nn.Linear(fin, hid), nn.Linear(hid, out)
     def forward(s, x, edge_index):
         ei, w = gcn_norm(edge_index, x.shape[0]); return s.l2(propagate(F.relu(s.l1(propagate(x, ei, w))), ei, w))
+
+two_edges = torch.tensor([[0, 1], [1, 0]])
+nodes = torch.tensor([[2.], [6.], [10.]])
+with_loops, loop_weights = gcn_norm(two_edges, 3)
+torch.testing.assert_close(propagate(nodes, with_loops, loop_weights),
+                           torch.tensor([[4.], [4.], [10.]]))
 
 # 1. Permutation equivariance of GCN.
 N = 10; E = torch.randint(0, N, (2, 30)); E = torch.cat([E, E.flip(0)], 1)          # undirected
@@ -738,7 +783,7 @@ print("DeepSets invariance error:", (rho(phi(pts).sum(0)) - rho(phi(pts[torch.ra
       "| PointNet (max-pool):", (rho(phi(pts).max(0).values) - rho(phi(pts[torch.randperm(50)]).max(0).values)).abs().max().item())
 ```
 
-**Measured results.** The GCN's output on permuted inputs equalled the permuted output exactly. Its sum readout was identical for the 6-cycle and the two triangles with constant features, as the 1-WL bound predicts. Mean aggregation confused $\lbrace a,b\rbrace $ with $\lbrace a,a,b,b\rbrace $, and sum distinguished them. On a 200-node two-block graph, the Dirichlet energy of column-normalized features under the normalized Laplacian $I-\hat A$ fell from 10.0 to 2.97 after one propagation, 0.20 after 8, 0.0002 after 32, and below $10^{-4}$ after 64, which is over-smoothing. With noisy features (class mean shift 0.4 in 16 dimensions), a 2-layer GCN reached test accuracy 1.00 on both the homophilous graph (edge homophily 0.89) and the heterophilous one (0.10), while the MLP reached 0.79 on both. The heterophilous result illustrates the caveat above: with two classes, opposite-class neighbourhoods are informative. The EGNN layer's features were invariant and its coordinates equivariant under a random orthogonal transformation plus translation to $10^{-15}$, and forces from an invariant energy rotated with the input to $1.7\times10^{-15}$. Deep Sets and PointNet outputs were invariant to point order up to rounding.
+**Measured results.** The GCN's output on permuted inputs equalled the permuted output exactly. Its sum readout was identical for the 6-cycle and the two triangles with constant features, as the 1-WL bound predicts. Mean aggregation confused $`\lbrace a,b\rbrace`$ with $`\lbrace a,a,b,b\rbrace`$, and sum distinguished them. On a 200-node two-block graph, the Dirichlet energy of column-normalized features under the normalized Laplacian $I-\hat A$ fell from 10.0 to 2.97 after one propagation, 0.20 after 8, 0.0002 after 32, and below $10^{-4}$ after 64, which is over-smoothing. With noisy features (class mean shift 0.4 in 16 dimensions), a 2-layer GCN reached test accuracy 1.00 on both the homophilous graph (edge homophily 0.89) and the heterophilous one (0.10), while the MLP reached 0.79 on both. The heterophilous result illustrates the caveat above: with two classes, opposite-class neighbourhoods are informative. The EGNN layer's features were invariant and its coordinates equivariant under a random orthogonal transformation plus translation to $10^{-15}$, and forces from an invariant energy rotated with the input to $1.7\times10^{-15}$. Deep Sets and PointNet outputs were invariant to point order up to rounding.
 
 ## Interview questions with model answers
 
@@ -758,7 +803,7 @@ print("DeepSets invariance error:", (rho(phi(pts).sum(0)) - rho(phi(pts[torch.ra
 
 These questions follow the conventions of Chapter 1's question section. GNN questions test symmetry arguments and the expressiveness limits of message passing, and, in applied settings, the leakage traps of graph data.
 
-**Q1 (math). "Show that a message-passing layer with sum aggregation is permutation-equivariant, and explain why sum is more expressive than mean or max."** A layer computes $h_v'=\phi(h_v,\sum_{u\in N(v)}\psi(h_v,h_u))$. Relabelling the nodes by a permutation $\pi$ permutes the node features and the adjacency consistently, and the neighbourhood of $\pi(v)$ in the relabelled graph is $\pi(N(v))$; the sum over a set does not depend on the order of its elements, so $h'_{\pi(v)}$ in the relabelled graph equals $h'_v$ in the original: the layer commutes with permutations. Expressiveness depends on whether the aggregator is injective on multisets of neighbour features. Mean cannot distinguish $\lbrace a,b\rbrace$ from $\lbrace a,a,b,b\rbrace$, max cannot distinguish $\lbrace a,b\rbrace$ from $\lbrace a,b,b\rbrace$, while a sum of suitably chosen features can distinguish all finite multisets from a countable set (Xu et al., 2019). This is why GIN uses sum aggregation followed by an MLP and matches the power of the 1-WL test (Q2). Mean aggregation is still useful when degree should not matter, for example for normalization across nodes of very different degrees.
+**Q1 (math). "Show that a message-passing layer with sum aggregation is permutation-equivariant, and explain why sum is more expressive than mean or max."** A layer computes $h_v'=\phi(h_v,\sum_{u\in N(v)}\psi(h_v,h_u))$. Relabelling the nodes by a permutation $\pi$ permutes the node features and the adjacency consistently, and the neighbourhood of $\pi(v)$ in the relabelled graph is $\pi(N(v))$; the sum over a set does not depend on the order of its elements, so $`h'_{\pi(v)}`$ in the relabelled graph equals $`h'_v`$ in the original: the layer commutes with permutations. Expressiveness depends on whether the aggregator is injective on multisets of neighbour features. Mean cannot distinguish $\lbrace a,b\rbrace$ from $\lbrace a,a,b,b\rbrace$, max cannot distinguish $\lbrace a,b\rbrace$ from $\lbrace a,b,b\rbrace$, while a sum of suitably chosen features can distinguish all finite multisets from a countable set (Xu et al., 2019). This is why GIN uses sum aggregation followed by an MLP and matches the power of the 1-WL test (Q2). Mean aggregation is still useful when degree should not matter, for example for normalization across nodes of very different degrees.
 
 **Q2 (depth). "Give two graphs that no message-passing GNN can distinguish."** The 1-dimensional Weisfeiler–Leman (colour-refinement) test repeatedly relabels each node by its colour and the multiset of its neighbours' colours; message-passing GNNs are at most as powerful as this test (Xu et al., 2019; Morris et al., 2019). Two disjoint triangles and a single hexagon are both 2-regular graphs on six nodes: every node has two neighbours, so all nodes get the same colour at every iteration, and the tests, and any message-passing GNN without extra features, produce identical representations, although one graph is connected and the other is not and one contains triangles. Remedies that break the limit are adding structural features (node degrees do not help here, but counts of triangles or cycles do), random or Laplacian positional encodings, higher-order GNNs that pass messages between tuples of nodes, and subgraph-based methods. The laboratory runs colour refinement on both graphs.
 
@@ -871,7 +916,7 @@ print("Q6 energy change under rotation:", abs(E1.item() - E2.item()), " force eq
 
 **Fundamentals.** The message is $(2+4+6)/3=4$. The mean treats the listed neighbors equally.
 
-**Follow-up.** Both the sum and the count are unchanged by permutation, so their ratio is unchanged. For example, $\{1,3\}$ and $\{2,2\}$ both have mean 2 and count two. Even providing node degree leaves these two multisets indistinguishable by this summary.
+**Follow-up.** Both the sum and the count are unchanged by permutation, so their ratio is unchanged. For example, $\lbrace1,3\rbrace$ and $\lbrace2,2\rbrace$ both have mean 2 and count two. Even providing node degree leaves these two multisets indistinguishable by this summary.
 
 ## Further reading
 

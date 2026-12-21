@@ -8,18 +8,18 @@ We will compare models by what they do for a particular request, how their costs
 
 Write the choice as
 
-$$
+```math
 m^\star=\arg\max_{m\in\mathcal M}\ \text{Quality}(m)\quad\text{subject to}\quad
 \text{Latency}_{p99}(m)\le L,\ \ \text{Cost}(m)\le C,\ \ \text{Memory}(m)\le M,\ \dots
-$$
+```
 
 where quality is measured on the metric that predicts the online objective, and the constraints come from the requirements (Chapter 69). When several objectives compete without hard limits, the useful object is the **Pareto frontier**: the set of models not dominated by any other in all of quality, latency and cost. A model off the frontier should never be chosen; among frontier models, the choice depends on the exchange rate between quality and cost.
 
 That exchange rate can be estimated. If an improvement $\Delta$ in an offline metric translates, through an online experiment or a historical calibration, into an improvement $v\Delta$ in value per request, and the system serves $Q$ requests per year, the model is worth adopting when
 
-$$
+```math
 v\thinspace\Delta\thinspace Q > \Delta\text{Cost}_{\text{serving}}+\Delta\text{Cost}_{\text{training}}+\Delta\text{Cost}_{\text{maintenance}}.
-$$
+```
 
 A 0.1% relative gain in conversion is worth a great deal in a store with billions of sessions and nothing in a low-traffic internal tool; a model that doubles serving cost to obtain it may still be worthwhile in the first case. Interviewers rarely expect exact numbers, but they reward the habit of asking what incremental accuracy is worth and what it costs.
 
@@ -35,9 +35,9 @@ Every selection in this chapter ends with a comparison of measured quality, and 
 
 **Pair the comparison.** Two models evaluated on the same test examples have per-example losses $\ell_A$ and $\ell_B$ that are strongly correlated, because hard examples are hard for both. The variance of the estimated difference of means is
 
-$$
+```math
 \mathrm{Var}\big(\bar\ell_A-\bar\ell_B\big)=\frac{\sigma_A^2+\sigma_B^2-2\rho\thinspace\sigma_A\sigma_B}{n},
-$$
+```
 
 so with correlation $\rho$ near one the paired difference is far more precise than the two means compared as if they came from separate test sets. The standard error of the difference is computed from the per-example differences $\ell_{A,i}-\ell_{B,i}$, and a bootstrap that resamples examples (not models) gives an interval for any metric, including ones that are not averages, such as AUC, for which DeLong's method gives the paired variance in closed form (Chapter 11). Two refinements matter in production data. If examples are clustered (many examples per user, query or session) the effective sample size is the number of clusters, not of examples, and the standard error must be computed from cluster-level means or a cluster bootstrap. And if the comparison will drive a launch, the test set must come from the deployment distribution and time period, not a random split of history (Chapter 72).
 
@@ -73,9 +73,9 @@ print(f"with a per-user effect: standard error assuming independent examples {na
 
 **Offline gains are attenuated online.** Across many launches, regress the online effect of each change on its offline effect. Even if online effects were exactly proportional to true offline effects, $y=\beta d$, the regression on noisy offline estimates $\hat d=d+e$ has slope
 
-$$
+```math
 \beta\thinspace\frac{\mathrm{Var}(d)}{\mathrm{Var}(d)+\mathrm{Var}(e)},
-$$
+```
 
 the classical attenuation of errors-in-variables. The slope fitted on history is the right factor for translating the next offline gain into an online expectation, and it is smaller than the "true" transfer for two reasons that compound: the offline metric measures something different from the online objective, and it is noisy.
 
@@ -126,7 +126,7 @@ Suppose an established-user request can use a small linear scorer, which adds we
 
 If 100 of those requests come from new users each second, send those 100 to the larger model first. The expected gain is $100(0.72-0.60)=12$ more correct results per second. Sending 100 established requests would gain only $100(0.91-0.90)=1$ on the tested mix. If spare capacity can serve 20 established requests, it adds $0.2$ expected correct results per second. This arithmetic assumes the two measured gains apply to the requests you route and gives each correct result the same value.
 
-Now the launch doubles new-user traffic to 200 requests per second at the same total peak. Serving all of them with the larger model would exceed capacity by 80 requests per second. One feasible design routes 120 and gives the rest the linear scorer. If routing is random within the new-user group, accuracy for that group is $(120\cdot0.72+80\cdot0.60)/200=67.2\%$. A better policy might select the cases most likely to benefit, but you would need held-out outcomes and a routing-time signal to support that claim. Measure latency and quality for both routes during canary, including cases that unexpectedly fall back.
+Now the launch doubles new-user traffic to 200 requests per second at the same total peak. Serving all of them with the larger model would exceed capacity by 80 requests per second. One feasible design routes 120 and gives the rest the linear scorer. If routing is random within the new-user group, accuracy for that group is $`(120\cdot0.72+80\cdot0.60)/200=67.2\%`$. A better policy might select the cases most likely to benefit, but you would need held-out outcomes and a routing-time signal to support that claim. Measure latency and quality for both routes during canary, including cases that unexpectedly fall back.
 
 ```python
 from fractions import Fraction
@@ -184,9 +184,9 @@ Efficiency techniques change the frontier (Chapter 45). **Knowledge distillation
 
 When two models differ in cost, the best system often uses both. Let a request's quality under the small model be $q_s(x)$ and under the large one $q_\ell(x)$, with gain $g(x)=q_\ell(x)-q_s(x)$ and extra cost $c$ per large call, expressed in the same units as quality. A router sees a score $s(x)$, an estimate of the gain. Maximizing expected quality minus cost, the optimal rule calls the large model exactly when
 
-$$
+```math
 \mathbb E\big[g(x)\mid s(x)\big]>c,
-$$
+```
 
 which is a threshold on the score if the conditional expected gain increases with it. The value of routing depends on how **concentrated** the gain is: if most requests are easy and a few gain a lot, routing a small fraction captures most of the large model's benefit; if the gain is spread evenly, routing is no better than random. It also depends on the router's **discrimination**: the curve of quality against the fraction routed lies between the random-routing line and the oracle curve, and the router's quality is the area it recovers. Calibrating the router (estimating $\mathbb E[g\mid s]$ on held-out data) turns a cost change into a threshold change without retraining. The same analysis covers cascades with early exits and model escalation on low confidence (Chapter 76); FrugalGPT (Chen et al., 2023) learns which combination of language-model APIs to call per query, and RouteLLM (Ong et al., 2024) trains routers between a strong and a weak model from preference data, reporting cost reductions of more than half in some settings without loss of response quality (both from their abstracts).
 
@@ -239,9 +239,9 @@ For language-model applications, the recurring choice is among **retrieval-augme
 
 Whether more data will help is answered by fitting the learning curve and extrapolating it, and the fit has a theoretical anchor in simple cases. For a well-specified model with $d$ parameters fitted by maximum likelihood, the expected test log loss approaches the Bayes loss as
 
-$$
+```math
 \mathbb E[\ell_n]\approx\ell_{\text{Bayes}}+\frac{d}{2n},
-$$
+```
 
 because the estimate is asymptotically normal around the truth with covariance $I^{-1}/n$ ($I$ the Fisher information), and the excess loss is half the resulting quadratic form, whose expectation is $\mathrm{tr}(I\thinspace I^{-1})/(2n)=d/(2n)$. Real models are misspecified and over-parameterized, and their curves are better described empirically by $a+b\thinspace n^{-\alpha}$ (Chapter 12 develops scaling laws), but the three parameters carry the decision. The asymptote $a$ is the error that no amount of data removes with this model family, so a large gap between $a$ and the target says to change the model or the features, not to collect data. The exponent says how fast data pays. And the uncertainty of the extrapolation says how much to trust both: fits on small samples, where variance dominates, can place the asymptote anywhere in a wide range, so the curve should be measured at sizes spanning at least a decade, with repeated runs, before it is extrapolated by more than another decade.
 
@@ -456,15 +456,15 @@ The first-edition handbook's chapter "Model Selection and Architecture Trade-Off
 
 **Two-Tower Limitation: Weak Cross-Feature Interaction.** The largest modeling limitation is that user and item are encoded independently before similarity is computed. Suppose relevance depends on a complex interaction: “This specific feature in the query should match this specific phrase in the product description.” A dot product of independently generated vectors must compress all that interaction into fixed-dimensional representations. A cross-encoder can model it directly. Thus:
 
-$$
+```math
 \text{two-tower} = \text{high scalability, weaker interactions}
-$$
+```
 
 while:
 
-$$
+```math
 \text{cross-encoder} = \text{richer interactions, poor retrieval scalability}
-$$
+```
 
 This trade-off is central to search and recommendation interviews.
 
@@ -472,9 +472,9 @@ This trade-off is central to search and recommendation interviews.
 
 **Why Graph Models Help Fraud Detection.** Suppose five user accounts use the same device. Individually, each account looks normal. But the shared device connects them. Then the graph may reveal:
 
-$$
+```math
 \text{many accounts} \rightarrow \text{one device} \rightarrow \text{known fraud cluster}
-$$
+```
 
 A tabular transaction model may miss this. Graph representations can capture relational patterns. This is a good example of architecture being determined by data structure rather than fashion.
 
@@ -482,9 +482,9 @@ A tabular transaction model may miss this. Graph representations can capture rel
 
 **Cascaded Conversion Modeling.** Suppose:
 
-$$
+```math
 P(\text{purchase}) = P(\text{click}) P(\text{purchase}\mid\text{click})
-$$
+```
 
 under an appropriate event structure. You can train separate models or heads for the components. This can exploit dense click labels while modeling deeper conversion. However, the factorization makes assumptions about the event path. If users can purchase without clicking in the observed channel, the decomposition must reflect that. Model structure should match causal event flow.
 
@@ -512,9 +512,9 @@ under an appropriate event structure. You can train separate models or heads for
 
 **A Compact Mathematical View.** You can think of increasingly expressive scoring functions as follows. Linear model: $s(x)=w^\top x$. Tree ensemble: $s(x)=\sum_m f_m(x)$. Matrix factorization: $s(u,i)=u^\top v_i$. Two-tower: $s(u,i)=f_\theta(u)^\top g_\phi(i)$. General pairwise ranker: $s(u,i)=h_\psi(u,i)$. Sequence-aware ranker: $s(u,i)=h_\psi(H_u,i)$, where $H_u=f(i_1,\ldots,i_t)$. Multimodal ranker:
 
-$$
+```math
 s(u,i) = h( H_u, E_{\text{text}}(i), E_{\text{image}}(i), x_i )
-$$
+```
 
 Each successive formulation can represent richer interactions. But computational and operational cost generally increases. That is the progression you should see mentally.
 

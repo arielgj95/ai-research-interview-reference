@@ -6,11 +6,11 @@ A next-token model may know how to write Python, yet still respond to a coding r
 
 ### SFT is maximum likelihood on demonstrations
 
-A supervised fine-tuning (SFT) example contains a prompt $x$ and a desired response $y=(y_1,\ldots,y_T)$ of $T$ tokens. Let $\pi_\theta(y_t\mid x,y_{<t})$ be the model's probability of response token $y_t$ given the prompt and the previous response tokens. Multiplying those conditional probabilities gives the probability of the entire answer. Taking minus the logarithm turns the product into a sum, so the sequence loss is
+A supervised fine-tuning (SFT) example contains a prompt $x$ and a desired response $y=(y_1,\ldots,y_T)$ of $T$ tokens. Let $\pi_\theta(y_t\mid x,y_{< t})$ be the model's probability of response token $y_t$ given the prompt and the previous response tokens. Multiplying those conditional probabilities gives the probability of the entire answer. Taking minus the logarithm turns the product into a sum, so the sequence loss is
 
-$$
-\ell(x,y;\theta)=-\sum_{t=1}^T\log\pi_\theta(y_t\mid x,y_{<t}).
-$$
+```math
+\ell(x,y;\theta)=-\sum_{t=1}^T\log\pi_\theta(y_t\mid x,y_{< t}).
+```
 
 During training we supply the ground-truth earlier response tokens to each position. This is called teacher forcing. A causal Transformer can compute the logits for all response positions in one forward pass because it already has every target prefix in the batch. At generation time, each new position sees the model's own earlier predictions, so a mistake can change the context for every later prediction.
 
@@ -52,9 +52,9 @@ Tool-use SFT teaches the model to emit structured calls in an exact format (a JS
 
 **LoRA** (Hu et al., 2022) freezes the pretrained weight $W_0\in\mathbb{R}^{d\times k}$ and learns a low-rank update:
 
-$$
+```math
 h=W_0x+\frac{\alpha}{r}BAx,\qquad A\in\mathbb{R}^{r\times k},\ B\in\mathbb{R}^{d\times r},\ r\ll\min(d,k).
-$$
+```
 
 $A$ is initialized randomly (Kaiming-uniform or Gaussian) and $B$ to zero, so the update is exactly zero at the start and training begins from the pretrained model; if both were random, the model would start perturbed, and if both were zero, the gradients of both would be zero (since $\partial/\partial A$ involves $B$ and vice versa), and nothing would learn. The scaling $\alpha/r$ keeps the update's magnitude roughly independent of the rank, so learning rates transfer across ranks (rsLoRA argues for $\alpha/\sqrt r$ at large ranks). Only $A$ and $B$ receive gradients and optimizer states: for $d=k=8192$ and $r=16$, $2\cdot8192\cdot16=262{,}144$ parameters per matrix against 67 million. After training, $W_0+\frac\alpha rBA$ can be merged into one matrix, so inference has no extra cost; or several adapters can be kept separately and swapped per request on a shared base model.
 
@@ -74,15 +74,15 @@ Deduplicate examples and near-duplicate prompts, split evaluation data by source
 
 Writing ideal responses is expensive and limited by the writer's ability; comparing two responses is easier and scales to tasks where humans cannot produce the best answer but can recognize a better one. Preference data consist of a prompt $x$ and two responses with a label for which is preferred: $(x,y_w,y_l)$, "winner" and "loser". The Bradley-Terry model assumes each response has a latent quality $r(x,y)$ and
 
-$$
+```math
 P(y_w\succ y_l\mid x)=\sigma\big(r(x,y_w)-r(x,y_l)\big)=\frac{e^{r(x,y_w)}}{e^{r(x,y_w)}+e^{r(x,y_l)}}.
-$$
+```
 
 A reward model $r_\phi$, typically the SFT model with its language-model head replaced by a scalar head reading the hidden state at the final token, is trained by maximum likelihood:
 
-$$
+```math
 \mathcal{L}_{\text{RM}}(\phi)=-\mathbb{E}_{(x,y_w,y_l)}\Big[\log\sigma\big(r_\phi(x,y_w)-r_\phi(x,y_l)\big)\Big].
-$$
+```
 
 It is logistic regression on reward differences. Only differences matter: adding a constant to every reward for a prompt leaves the likelihood unchanged, so absolute reward values are not identified, and rewards for different prompts are on arbitrary relative scales. With $K$ responses ranked per prompt, all $\binom K2$ pairs can be used (counting each prompt once to avoid overweighting), or a Plackett-Luce listwise likelihood. Soft labels (the fraction of annotators preferring $y_w$, or a strength rating) replace hard labels in the cross-entropy.
 
@@ -100,9 +100,9 @@ Pairwise accuracy on held-out preference data measures ranking; the observed sco
 
 ### Overoptimization
 
-A reward model is a learned proxy. Optimizing a policy against it first improves true quality, then, as the policy moves into regions where the proxy is wrong, true quality peaks and declines while the proxy reward keeps rising. Gao, Schulman, and Hilton (2023) measured this with a large "gold" reward model standing in for humans: gold reward as a function of the KL divergence $d=\sqrt{D_{\mathrm{KL}}(\pi\Vert\pi_{\text{ref}})}$ followed approximately $d(\alpha-\beta\log d)$ for RL and $d(\alpha-\beta d)$ for best-of-$n$, rising then falling, with larger reward models overoptimized more slowly. The mechanism is the optimizer's curse: selecting the outputs with the highest estimated reward selects those whose estimation error is most positive. This is Goodhart's law (Chapter 30), and it is expected, not a sign of a bug.
+A reward model is a learned proxy. Optimizing a policy against it first improves true quality, then, as the policy moves into regions where the proxy is wrong, true quality peaks and declines while the proxy reward keeps rising. Gao, Schulman, and Hilton (2023) measured this with a large "gold" reward model standing in for humans: gold reward as a function of the KL divergence $d=\sqrt{D_{\mathrm{KL}}(\pi\Vert\pi_{\text{ref}})}$ followed approximately $d(\alpha-\beta\log d)$ for RL and $d(\alpha-\beta d)$ for best-of-$`n`$, rising then falling, with larger reward models overoptimized more slowly. The mechanism is the optimizer's curse: selecting the outputs with the highest estimated reward selects those whose estimation error is most positive. This is Goodhart's law (Chapter 30), and it is expected, not a sign of a bug.
 
-**Best-of-$n$ as policy improvement.** Sample $n$ responses and return the one with the highest reward. For independent draws and a continuous reward distribution, its KL divergence from the base policy is $\log n-\frac{n-1}{n}$. With a discrete output distribution the same expression is generally an upper bound under the standard selection rule. For example, if all responses tie and ties are resolved by returning the first sample, the selected distribution equals the base distribution and the KL is zero. [Beirami et al., Theoretical Guarantees on the Best-of-$n$ Alignment Policy](https://arxiv.org/abs/2401.01879). Best-of-$n$ needs no training, is robust, and is a strong baseline; distilling best-of-$n$ outputs into the policy by SFT (rejection sampling) amortizes its inference cost.
+**Best-of-$`n`$ as policy improvement.** Sample $n$ responses and return the one with the highest reward. For independent draws and a continuous reward distribution, its KL divergence from the base policy is $\log n-\frac{n-1}{n}$. With a discrete output distribution the same expression is generally an upper bound under the standard selection rule. For example, if all responses tie and ties are resolved by returning the first sample, the selected distribution equals the base distribution and the KL is zero. [Beirami et al., Theoretical Guarantees on the Best-of-$`n`$ Alignment Policy](https://arxiv.org/abs/2401.01879). Best-of-$`n`$ needs no training, is robust, and is a strong baseline; distilling best-of-$`n`$ outputs into the policy by SFT (rejection sampling) amortizes its inference cost.
 
 **Mitigations.** The KL penalty to the reference model (below) limits how far the policy moves. Reward-model ensembles with pessimistic aggregation (minimum or mean minus standard deviation) penalize regions where members disagree, though members trained on the same data from different seeds can share errors, so diversity of data or architecture helps. Length penalties or length-controlled rewards counter verbosity. Retraining the reward model on fresh preference data collected from the current policy (iterative RLHF) corrects its errors where the policy now operates, at the risk of a loop that chases its own outputs. Reward clipping and normalization (whitening rewards per batch, or centering per prompt) keep RL stable.
 
@@ -124,27 +124,27 @@ A reward model is a learned proxy. Optimizing a policy against it first improves
 
 Starting from the SFT model as both the initial policy $\pi_\theta$ and a frozen reference $\pi_{\text{ref}}$, RLHF maximizes reward minus a KL penalty:
 
-$$
+```math
 \max_\theta\ \mathbb{E}_{x\sim\mathcal{D},\thinspace y\sim\pi_\theta(\cdot\mid x)}\big[r_\phi(x,y)\big]-\beta\thinspace \mathbb{E}_x\Big[D_{\mathrm{KL}}\big(\pi_\theta(\cdot\mid x)\thinspace \Vert\thinspace \pi_{\text{ref}}(\cdot\mid x)\big)\Big].
-$$
+```
 
 The KL term keeps the policy close to the reference: it prevents the policy from drifting into regions where the reward model is unreliable, preserves fluency and capabilities learned in pretraining and SFT, and maintains diversity. $\beta$ (typically 0.01 to 0.1) sets the strength. This is a reverse KL from the policy's perspective, mode-seeking (Chapter 3): the policy may concentrate on a subset of the reference's behaviours.
 
-**Closed-form optimal policy.** For each prompt, the objective is $\mathbb{E}_{y\sim\pi}[r(x,y)]-\beta D_{\mathrm{KL}}(\pi\Vert\pi_{\text{ref}})$. Exactly as for SAC's soft policy (Chapter 30), with the reference policy replacing the uniform measure,
+**Closed-form optimal policy.** For each prompt, the objective is $`\mathbb{E}_{y\sim\pi}[r(x,y)]-\beta D_{\mathrm{KL}}(\pi\Vert\pi_{\text{ref}})`$. Exactly as for SAC's soft policy (Chapter 30), with the reference policy replacing the uniform measure,
 
-$$
+```math
 \pi^\ast(y\mid x)=\frac{1}{Z(x)}\pi_{\text{ref}}(y\mid x)\exp\big(r(x,y)/\beta\big),\qquad Z(x)=\sum_y\pi_{\text{ref}}(y\mid x)e^{r(x,y)/\beta}.
-$$
+```
 
-*Derivation.* $\mathbb{E}_\pi[r]-\beta\mathbb{E}_\pi[\log\frac{\pi}{\pi_{\text{ref}}}]=-\beta\thinspace \mathbb{E}_\pi\big[\log\frac{\pi}{\pi_{\text{ref}}e^{r/\beta}}\big]=-\beta D_{\mathrm{KL}}(\pi\Vert\pi^\ast)+\beta\log Z$, maximized by $\pi=\pi^\ast$. $\square$ The optimal policy reweights the reference by exponentiated reward, a tempered Bayesian posterior with the reference as prior and $e^{r/\beta}$ as likelihood. It cannot be sampled directly, because $Z(x)$ sums over all possible responses, which is why RL is used. Taking logs and rearranging, $r(x,y)=\beta\log\frac{\pi^\ast(y\mid x)}{\pi_{\text{ref}}(y\mid x)}+\beta\log Z(x)$, which is the starting point of DPO (Chapter 36). The KL regularization explains why RLHF preserves fluency: the optimal policy changes the reference's probabilities only by factors depending on reward, never introducing text the reference finds impossible.
+*Derivation.* $`\mathbb{E}_\pi[r]-\beta\mathbb{E}_\pi[\log\frac{\pi}{\pi_{\text{ref}}}]=-\beta\thinspace \mathbb{E}_\pi\big[\log\frac{\pi}{\pi_{\text{ref}}e^{r/\beta}}\big]=-\beta D_{\mathrm{KL}}(\pi\Vert\pi^\ast)+\beta\log Z`$, maximized by $\pi=\pi^\ast$. $\square$ The optimal policy reweights the reference by exponentiated reward, a tempered Bayesian posterior with the reference as prior and $e^{r/\beta}$ as likelihood. It cannot be sampled directly, because $Z(x)$ sums over all possible responses, which is why RL is used. Taking logs and rearranging, $r(x,y)=\beta\log\frac{\pi^\ast(y\mid x)}{\pi_{\text{ref}}(y\mid x)}+\beta\log Z(x)$, which is the starting point of DPO (Chapter 36). The KL regularization explains why RLHF preserves fluency: the optimal policy changes the reference's probabilities only by factors depending on reward, never introducing text the reference finds impossible.
 
 ### Token-level formulation
 
-The response is generated one token at a time, so RLHF is an episodic MDP: the state is $(x,y_{<t})$, the action is $y_t$, transitions are deterministic concatenation, and the episode ends at the end-of-sequence token or a length limit. The reward model gives one scalar at the end. The KL penalty decomposes over tokens, since $\log\frac{\pi_\theta(y\mid x)}{\pi_{\text{ref}}(y\mid x)}=\sum_t\log\frac{\pi_\theta(y_t\mid x,y_{<t})}{\pi_{\text{ref}}(y_t\mid x,y_{<t})}$. The standard implementation shapes the per-token reward as
+The response is generated one token at a time, so RLHF is an episodic MDP: the state is $(x,y_{< t})$, the action is $y_t$, transitions are deterministic concatenation, and the episode ends at the end-of-sequence token or a length limit. The reward model gives one scalar at the end. The KL penalty decomposes over tokens, since $\log\frac{\pi_\theta(y\mid x)}{\pi_{\text{ref}}(y\mid x)}=\sum_t\log\frac{\pi_\theta(y_t\mid x,y_{< t})}{\pi_{\text{ref}}(y_t\mid x,y_{< t})}$. The standard implementation shapes the per-token reward as
 
-$$
+```math
 r_t=-\beta\Big(\log\pi_{\text{old}}(y_t\mid s_t)-\log\pi_{\text{ref}}(y_t\mid s_t)\Big)+\mathbf 1[t=T]\thinspace r_\phi(x,y),
-$$
+```
 
 with the reward model's score added only at the final token, and then runs PPO with GAE (Chapter 29) over tokens. The sampled log-ratio is an unbiased estimate of the per-token KL contribution under the sampling policy, but it is noisy and can be negative for individual tokens; the exact per-token KL, $\sum_v\pi_\theta(v\mid s_t)\log\frac{\pi_\theta(v\mid s_t)}{\pi_{\text{ref}}(v\mid s_t)}$, requires both full vocabulary distributions at each position, which is expensive but feasible from logits. Alternative estimators ($k_2=\frac12(\log r)^2$, $k_3=r-1-\log r$) trade bias and variance (Chapter 29).
 
@@ -184,15 +184,15 @@ Because the reward arrives per sequence, PPO reinforces every token pattern that
 
 ### Sequence likelihood and the unit being averaged
 
-For a prompt $x$ and response $y_{1:T}$, the response log-likelihood is $\sum_{t=1}^T\log\pi_\theta(y_t\mid x,y_{<t})$. The prompt supplies conditioning information, not supervised response targets unless the training objective explicitly includes it. Padding must not contribute to either the numerator or denominator of a token-mean loss. Shift logits and labels once, and verify the end-of-sequence convention. A loss that trains the model to predict each token from itself can be numerically low and semantically worthless.
+For a prompt $x$ and response $y_{1:T}$, the response log-likelihood is $\sum_{t=1}^T\log\pi_\theta(y_t\mid x,y_{< t})$. The prompt supplies conditioning information, not supervised response targets unless the training objective explicitly includes it. Padding must not contribute to either the numerator or denominator of a token-mean loss. Shift logits and labels once, and verify the end-of-sequence convention. A loss that trains the model to predict each token from itself can be numerically low and semantically worthless.
 
 Two common averages define different empirical objectives:
 
-$$
+```math
 L_{\mathrm{token}}=\frac{\sum_i\sum_{t=1}^{T_i}\ell_{it}}{\sum_iT_i},
 \qquad
 L_{\mathrm{sequence}}=\frac1B\sum_i\frac1{T_i}\sum_t\ell_{it}.
-$$
+```
 
 The token mean gives longer responses proportionally more influence; the sequence mean gives each response equal total weight. Neither is universally correct. If a response is split into several chunks, the sequence-weighted objective can change even when the token multiset does not. With gradient accumulation or multiple devices, average weighted loss sums and counts so that unequal local token counts do not accidentally give every microbatch or rank equal weight. This is a property of the statistical objective, not just throughput accounting.
 
@@ -200,21 +200,21 @@ The token mean gives longer responses proportionally more influence; the sequenc
 
 Consider one fixed context and a finite action distribution $p_\theta$ compared with a frozen reference $q$, with common positive support. The forward KL is
 
-$$
+```math
 K(\theta)=\sum_ap_\theta(a)\log\frac{p_\theta(a)}{q(a)},\qquad
 \nabla K=\mathbb{E}_{p_\theta}\left[
 \nabla\log p_\theta(a)\log\frac{p_\theta(a)}{q(a)}\right].
-$$
+```
 
 The omitted constant-one term has zero expectation because the score has mean zero. If an action is sampled and then treated as a fixed index by autodiff, differentiating only $\log(p_\theta(a)/q(a))$ gives the score itself, whose expectation is zero. The scalar estimator is unbiased for KL, while that naive gradient is not its full derivative: it ignores the derivative of the sampling distribution.
 
 For $r=q/p_\theta$, $k_3=r-1-\log r$ is a nonnegative unbiased scalar estimator. Its derivative at a fixed sampled action is $(1-r)\nabla\log p_\theta(a)$. Averaging under the current policy gives
 
-$$
+```math
 \mathbb{E}_{p_\theta}[\nabla k_3]
 =-\mathbb{E}_{q}[\nabla\log p_\theta(a)]
 =\nabla\mathrm{KL}(q\Vert p_\theta).
-$$
+```
 
 Thus the naive fixed-sample gradient corresponds to the opposite KL in this particular setup. A complete gradient of the expectation includes the score contribution as well as the derivative of the sampled function. If samples come from a frozen old policy, the optimized surrogate is different again; appropriate importance weights and detach conventions must be derived for that objective. Do not choose a KL implementation merely because its logged values match an exact scalar calculation.
 
@@ -262,15 +262,15 @@ posttraining_depth_checks()
 
 ## Mechanisms in depth: imitation, adapters, preference likelihoods, and optimization pressure
 
-This section derives the quantitative facts behind the practices described above: how errors compound under imitation, what LoRA's gradients are at initialization, what a Bradley–Terry reward model can and cannot identify, how label noise limits it, why optimizing a learned reward eventually stops improving true quality, where the best-of-$n$ KL formula comes from, how adaptive KL control behaves, and where the compute of an RLHF iteration goes. The code at the end of the section reproduces every number.
+This section derives the quantitative facts behind the practices described above: how errors compound under imitation, what LoRA's gradients are at initialization, what a Bradley–Terry reward model can and cannot identify, how label noise limits it, why optimizing a learned reward eventually stops improving true quality, where the best-of-$`n`$ KL formula comes from, how adaptive KL control behaves, and where the compute of an RLHF iteration goes. The code at the end of the section reproduces every number.
 
 ### Why imitation errors compound
 
 SFT is behaviour cloning (Chapter 30): the model is trained on states (prefixes) produced by the demonstrator and deployed on states produced by itself. Ross and Bagnell (2010) made the consequence precise. Suppose the learner errs with probability $\epsilon$ at each step on states the demonstrator visits, and, in the worst case, once it has erred it is in states the training data never covered and keeps incurring cost until the episode ends. The probability of being off track at step $t$ is $1-(1-\epsilon)^t$, so the expected cost over a horizon $T$ is
 
-$$
+```math
 \sum_{t=1}^T\big(1-(1-\epsilon)^t\big)\ \le\ \sum_{t=1}^Tt\epsilon=\frac{\epsilon T(T+1)}{2},
-$$
+```
 
 quadratic in $T$, whereas a learner that recovers after each error pays about $\epsilon T$. In the laboratory, with $\epsilon=0.01$ and $T=100$, the absorbing learner is off track for 37.2 of the 100 steps (simulation and closed form agree), against 1.0 for a learner that recovers; the linear bound $\epsilon T^2/2=50$ is loose here because $\epsilon T=1$ is not small. Ross and Bagnell's bound for behaviour cloning is $O(\epsilon T^2)$, and DAgger (Ross, Gordon, and Bagnell, 2011), which labels the learner's own states with the expert's actions, reduces it to $O(\epsilon T)$.
 
@@ -280,9 +280,9 @@ Two caveats keep this from being overstated for language models. The absorbing a
 
 For a LoRA layer $h=W_0x+\frac\alpha rBAx$ with upstream gradient $G=\partial\mathcal{L}/\partial h$ (one row per example, stacked over the batch), the chain rule gives
 
-$$
+```math
 \frac{\partial\mathcal{L}}{\partial B}=\frac\alpha rG^\top(XA^\top),\qquad\frac{\partial\mathcal{L}}{\partial A}=\frac\alpha r(GB)^\top X,
-$$
+```
 
 where $X$ stacks the inputs. With $B=0$ at initialization, $\partial\mathcal{L}/\partial A=0$ and $\partial\mathcal{L}/\partial B\neq0$: the first step moves only $B$, in the directions spanned by the random projections $XA^\top$, after which both factors learn. The laboratory confirms both statements with autograd. Zero-initializing $A$ instead of $B$ is symmetric and also works; initializing both to zero makes both gradients zero forever, and initializing both randomly perturbs the pretrained function before training begins. The update $\Delta W=\frac\alpha rBA$ has rank at most $r$ at every step, but the subspace it occupies is learned, which is why small ranks suffice when the required change is concentrated in a few directions.
 
@@ -302,17 +302,17 @@ If each label is flipped independently with probability $e<1/2$, a pair with tru
 
 Let a response have true reward $r$ and proxy reward $\hat r=r+\varepsilon$, with independent error $\varepsilon$, and select the best of $n$ samples by the proxy. If $r$ and $\varepsilon$ are centred Gaussian variables with variances $\sigma_r^2$ and $\sigma_\varepsilon^2$, the conditional expectation is linear, $\mathbb{E}[r\mid\hat r]=\rho\thinspace\hat r$ with reliability $\rho=\sigma_r^2/(\sigma_r^2+\sigma_\varepsilon^2)$, so the true gain of selection is exactly $\rho$ times the proxy gain at every $n$. In the laboratory with $\rho=0.5$, the ratio is 0.501 at $n=4$ and 0.494 at $n=64$. Under Gaussian errors, then, more optimization always helps the true reward, only at a discount.
 
-Heavy-tailed errors change the picture. If occasional responses have very large positive errors, the maximum over many samples is eventually decided by the error rather than by the true reward, and the selected response's true reward returns toward the average. With Student-$t$ errors with 1.5 degrees of freedom (scale 0.5) and standard normal true rewards, the true reward of the selected response is $+0.73$ at $n=4$, peaks at $+0.93$ at $n=16$, and falls to $+0.25$ at $n=256$ and $+0.06$ at $n=4096$, while the proxy reward of the selected response keeps rising, to 171. This is the overoptimization curve of Gao, Schulman, and Hilton (2023) in its simplest form, and it shows that the decline needs no adversary: it is a property of selection under heavy-tailed proxy error. Kwa, Thomas, and Garriga-Alonso (2024) analyse the RLHF case and argue that a KL penalty alone does not prevent this failure when the reward error is heavy-tailed. Learned reward models plausibly have such tails on inputs far from their training data, such as degenerate text or exploits.
+Heavy-tailed errors change the picture. If occasional responses have very large positive errors, the maximum over many samples is eventually decided by the error rather than by the true reward, and the selected response's true reward returns toward the average. With Student-$`t`$ errors with 1.5 degrees of freedom (scale 0.5) and standard normal true rewards, the true reward of the selected response is $+0.73$ at $n=4$, peaks at $+0.93$ at $n=16$, and falls to $+0.25$ at $n=256$ and $+0.06$ at $n=4096$, while the proxy reward of the selected response keeps rising, to 171. This is the overoptimization curve of Gao, Schulman, and Hilton (2023) in its simplest form, and it shows that the decline needs no adversary: it is a property of selection under heavy-tailed proxy error. Kwa, Thomas, and Garriga-Alonso (2024) analyse the RLHF case and argue that a KL penalty alone does not prevent this failure when the reward error is heavy-tailed. Learned reward models plausibly have such tails on inputs far from their training data, such as degenerate text or exploits.
 
-### Deriving the best-of-$n$ KL
+### Deriving the best-of-$`n`$ KL
 
-Let the reward of a sample from the base policy $p$ have a continuous distribution with CDF $F$, and let $u=F(r(y))$, which is uniform on $[0,1]$ under $p$. The best of $n$ samples has the largest $u$, whose density is $nu^{n-1}$ (the probability that all $n$ fall below $u$ is $u^n$). The best-of-$n$ policy is therefore $\pi_n(y)=n\thinspace F(r(y))^{n-1}p(y)$, and
+Let the reward of a sample from the base policy $p$ have a continuous distribution with CDF $F$, and let $u=F(r(y))$, which is uniform on $[0,1]$ under $p$. The best of $n$ samples has the largest $u$, whose density is $nu^{n-1}$ (the probability that all $n$ fall below $u$ is $u^n$). The best-of-$`n`$ policy is therefore $\pi_n(y)=n\thinspace F(r(y))^{n-1}p(y)$, and
 
-$$
+```math
 \mathrm{KL}(\pi_n\Vert p)=\mathbb{E}_{\pi_n}\big[\log n+(n-1)\log u\big]=\log n+(n-1)\thinspace\mathbb{E}[\log u]=\log n-\frac{n-1}{n},
-$$
+```
 
-because under $\pi_n$ the variable $u$ follows a $\mathrm{Beta}(n,1)$ distribution, for which $\mathbb{E}[\log u]=-1/n$. The laboratory checks $\mathbb{E}[\log u]$ by sampling ($-0.4987$ against $-0.5$ for $n=2$, $-0.0626$ against $-0.0625$ for $n=16$). With ties or discrete rewards the formula is an upper bound on the actual divergence (Beirami et al., 2024). Because the divergence grows only logarithmically in $n$, best-of-$n$ reaches moderate KL budgets cheaply, which is why it is a strong baseline at matched KL.
+because under $\pi_n$ the variable $u$ follows a $\mathrm{Beta}(n,1)$ distribution, for which $\mathbb{E}[\log u]=-1/n$. The laboratory checks $\mathbb{E}[\log u]$ by sampling ($-0.4987$ against $-0.5$ for $n=2$, $-0.0626$ against $-0.0625$ for $n=16$). With ties or discrete rewards the formula is an upper bound on the actual divergence (Beirami et al., 2024). Because the divergence grows only logarithmically in $n$, best-of-$`n`$ reaches moderate KL budgets cheaply, which is why it is a strong baseline at matched KL.
 
 ### Adaptive KL control and the reverse-KL penalty
 
@@ -320,9 +320,9 @@ Ziegler et al. (2019) adjust the coefficient to track a target divergence: with 
 
 The penalty is not an entropy bonus. For any policy $\pi$ and reference $\pi_{\text{ref}}$,
 
-$$
+```math
 \mathrm{KL}(\pi\Vert\pi_{\text{ref}})=-\sum_y\pi(y)\log\pi_{\text{ref}}(y)-H(\pi),
-$$
+```
 
 the cross-entropy to the reference minus the policy's entropy (the laboratory checks $1.0569=4.3462-3.2892$). The entropy term discourages collapse to a single response, as an entropy bonus would, but the cross-entropy term additionally keeps the policy on responses the reference finds likely. An entropy bonus alone would reward spreading probability over text the reference considers implausible, which is how pure entropy regularization can degrade fluency.
 
@@ -486,9 +486,9 @@ The section on forgetting listed mitigations. A sharper account explains *why* s
 
 **The minimum-divergence solution.** Fix a prompt distribution and a set $C$ of acceptable responses (a correct answer, a satisfied rubric), with base success $s_0=\pi_0(C)$. Among all policies with success at least $c>s_0$, the one closest to the base in $\mathrm{KL}(\pi\Vert\pi_0)$ is the **information projection**: it rescales the base within $C$ and within its complement,
 
-$$
+```math
 \pi^\star(y)=\pi_0(y)\cdot\begin{cases}c/s_0,&y\in C,\\(1-c)/(1-s_0),&y\notin C,\end{cases}\qquad\mathrm{KL}(\pi^\star\Vert\pi_0)=c\log\frac c{s_0}+(1-c)\log\frac{1-c}{1-s_0}.
-$$
+```
 
 *Proof.* For any $\pi$ with $\pi(C)=c$, the chain rule of KL splits $\mathrm{KL}(\pi\Vert\pi_0)$ into the divergence between the two-point distributions $(c,1-c)$ and $(s_0,1-s_0)$ plus the average divergence of the conditional distributions inside $C$ and outside it. The first term is fixed by $c$; the second is zero exactly when the conditionals equal the base's, which is $\pi^\star$. Larger $c$ only increases the first term, so the constraint is active. This is the same exponential-tilt structure as the KL-regularised optimum of the RLHF section above, with a reward that is the indicator of $C$.
 
@@ -498,13 +498,13 @@ The laboratory makes the argument exact on a categorical policy over 50 response
 
 ## LoRA beyond the basics: learning rates, decomposition and capacity
 
-**LoRA+: the two factors need different learning rates.** Hayou, Ghosh and Yu (2024) analysed LoRA in the limit of large width $n$. Take the scalar model $f(x)=b\thinspace(a^\top x)$ with $x\in\mathbb R^n$, $a$ initialised with variance $1/n$ (so $a^\top x=\Theta(1)$) and $b=0$, the LoRA initialisation. With Adam-like updates, every coordinate moves by about the learning rate in magnitude, so after a step the feature changes by
+**LoRA+: the two factors need different learning rates.** Hayou, Ghosh and Yu (2024) analysed LoRA in the limit of large width $n$. Take the scalar model $f(x)=b\thinspace(a^\top x)$ with $x\in\mathbb R^n$, $a$ initialised with variance $1/n$ (so $`a^\top x=\Theta(1)`$) and $b=0$, the LoRA initialisation. With Adam-like updates, every coordinate moves by about the learning rate in magnitude, so after a step the feature changes by
 
-$$
+```math
 \Delta(a^\top x)=\sum_{i=1}^n\Delta a_i\thinspace x_i\approx\eta_a\sum_i|x_i|=\Theta(\eta_an),
-$$
+```
 
-because the update direction aligns with $x$, while the change of $b$ is $\Theta(\eta_b)$. For the feature learned through $A$ to change by $\Theta(1)$ (neither exploding nor vanishing as $n$ grows) one needs $\eta_a=\Theta(1/n)$; for $B$ to move by $\Theta(1)$ one needs $\eta_b=\Theta(1)$. A single learning rate cannot do both: it either makes the $A$-path explode with width or leaves $B$ learning too slowly. The prescription is $\eta_B/\eta_A=\Theta(n)$. In the laboratory, two sign-gradient steps with equal rates of 0.01 change the feature $a^\top x$ by 1.91, 8.06 and 32.50 at widths 256, 1,024 and 4,096, growing linearly; with $\eta_a=1/n$ the change is 0.747, 0.787 and 0.793, stable across width. In practice the paper treats the ratio $\lambda=\eta_B/\eta_A$ as a hyperparameter and reports that good values are model- and task-dependent (around $2^4$ for RoBERTa under one initialisation and $2^1$–$2^2$ for Llama), with up to about twofold faster fine-tuning and 1–2 percent accuracy gains at the same cost. The same width-scaling logic underlies μP (Chapter 13).
+because the update direction aligns with $x$, while the change of $b$ is $\Theta(\eta_b)$. For the feature learned through $A$ to change by $\Theta(1)$ (neither exploding nor vanishing as $n$ grows) one needs $\eta_a=\Theta(1/n)$; for $B$ to move by $\Theta(1)$ one needs $\eta_b=\Theta(1)$. A single learning rate cannot do both: it either makes the $A$-path explode with width or leaves $B$ learning too slowly. The prescription is $\eta_B/\eta_A=\Theta(n)$. In the laboratory, two sign-gradient steps with equal rates of 0.01 change the feature $a^\top x$ by 1.91, 8.06 and 32.50 at widths 256, 1,024 and 4,096, growing linearly; with $\eta_a=1/n$ the change is 0.747, 0.787 and 0.793, stable across width. In practice the paper treats the ratio $\lambda=\eta_B/\eta_A$ as a hyperparameter and reports that good values are model- and task-dependent (around $2^4$ for RoBERTa under one initialisation and $2^1$–$`2^2`$ for Llama), with up to about twofold faster fine-tuning and 1–2 percent accuracy gains at the same cost. The same width-scaling logic underlies μP (Chapter 13).
 
 **DoRA.** Liu et al. (2024) decompose each pretrained weight matrix into a magnitude vector (the column norms) and a direction (the column-normalised matrix), $W=m\odot\frac{V}{\Vert V\Vert_c}$, train the magnitude directly and apply LoRA to the direction, $V=W_0+BA$. Their weight-decomposition analysis found that full fine-tuning and LoRA move magnitude and direction in different patterns, and DoRA is designed to let them change independently; it merges into a single matrix after training, so inference cost is unchanged, and it reported consistent gains over LoRA at equal rank on commonsense, visual-instruction and other benchmarks.
 
@@ -512,15 +512,15 @@ because the update direction aligns with $x$, while the change of $b$ is $\Theta
 
 ## Distillation: forward KL, reverse KL and on-policy distillation
 
-Distilling a teacher $t$ into a smaller student $s$ is a choice of divergence. **Word-level (forward-KL) distillation** minimises $\mathbb E_{x\sim\text{data}}\sum_t\mathrm{KL}(t(\cdot\mid x_{<t})\Vert s(\cdot\mid x_{<t}))$ on teacher-forced prefixes; its population optimum within a restricted family is **mode-covering**: the student spreads mass to cover every region where the teacher has mass, because missing teacher mass costs $\log(t/s)\to\infty$. **Sequence-level distillation** fine-tunes the student on teacher samples, which is forward KL at the sequence level. **Reverse KL**, $\mathrm{KL}(s\Vert t)$, is **mode-seeking**: putting student mass where the teacher has little is expensive, but ignoring a teacher mode costs nothing, so a small student concentrates on what it can represent well. For generation, reverse KL is usually preferable, because a student that covers all teacher modes poorly produces samples between modes that the teacher would never produce.
+Distilling a teacher $t$ into a smaller student $s$ is a choice of divergence. **Word-level (forward-KL) distillation** minimises $\mathbb E_{x\sim\text{data}}\sum_t\mathrm{KL}(t(\cdot\mid x_{< t})\Vert s(\cdot\mid x_{< t}))$ on teacher-forced prefixes; its population optimum within a restricted family is **mode-covering**: the student spreads mass to cover every region where the teacher has mass, because missing teacher mass costs $\log(t/s)\to\infty$. **Sequence-level distillation** fine-tunes the student on teacher samples, which is forward KL at the sequence level. **Reverse KL**, $\mathrm{KL}(s\Vert t)$, is **mode-seeking**: putting student mass where the teacher has little is expensive, but ignoring a teacher mode costs nothing, so a small student concentrates on what it can represent well. For generation, reverse KL is usually preferable, because a student that covers all teacher modes poorly produces samples between modes that the teacher would never produce.
 
 Reverse KL must be estimated on the student's own samples, which makes it a reinforcement-learning problem. Its gradient is
 
-$$
+```math
 \nabla\mathrm{KL}(s_\theta\Vert t)=\mathbb E_{y\sim s_\theta}\Big[\Big(\log\frac{s_\theta(y)}{t(y)}\Big)\nabla\log s_\theta(y)\Big],
-$$
+```
 
-because the term $\mathbb E_{s}[\nabla\log s]$ is zero. For a sequence, $\log\frac{s(y)}{t(y)}$ is a sum of per-token log ratios, so **on-policy distillation** is policy gradient with a dense per-token reward $-\log\frac{s(y_k\mid y_{<k})}{t(y_k\mid y_{<k})}$, computed by one teacher forward pass over the student's sample. Generalised knowledge distillation (Agarwal et al., 2024) trains on the student's own sequences with token-level divergences from the teacher (including reverse KL and interpolations), and MiniLLM (Gu et al., 2024) optimises the reverse KL with policy-gradient techniques. Compared with RL from an outcome reward, the per-token signal carries far more information per episode, which is why on-policy distillation is cheap when a strong teacher exists. The same exposure-bias argument of the imitation section applies: training on the student's own prefixes corrects the train–test mismatch of teacher forcing.
+because the term $\mathbb E_{s}[\nabla\log s]$ is zero. For a sequence, $\log\frac{s(y)}{t(y)}$ is a sum of per-token log ratios, so **on-policy distillation** is policy gradient with a dense per-token reward $-\log\frac{s(y_k\mid y_{< k})}{t(y_k\mid y_{< k})}$, computed by one teacher forward pass over the student's sample. Generalised knowledge distillation (Agarwal et al., 2024) trains on the student's own sequences with token-level divergences from the teacher (including reverse KL and interpolations), and MiniLLM (Gu et al., 2024) optimises the reverse KL with policy-gradient techniques. Compared with RL from an outcome reward, the per-token signal carries far more information per episode, which is why on-policy distillation is cheap when a strong teacher exists. The same exposure-bias argument of the imitation section applies: training on the student's own prefixes corrects the train–test mismatch of teacher forcing.
 
 The laboratory distils a bimodal teacher (two Gaussian modes at $\pm2.5$ with standard deviation 0.6, on a grid) into a single Gaussian. The forward-KL optimum sits between the modes (mean $+0.00$, standard deviation 2.86), and its samples have average teacher log-probability $-8.24$; the reverse-KL optimum picks one mode (mean $+2.50$, standard deviation 0.60), with teacher log-probability $-5.51$. The score-function gradient above agrees with a finite-difference derivative of the reverse KL to five decimals ($-1.93480$).
 
@@ -528,9 +528,9 @@ The laboratory distils a bimodal teacher (two Gaussian modes at $\pm2.5$ with st
 
 **Ranking more than two responses.** When annotators rank $K$ responses, the Plackett–Luce model generalises Bradley–Terry: the probability of the ordering $y_{(1)}\succ\cdots\succ y_{(K)}$ is the product of successive softmax choices,
 
-$$
+```math
 P(\text{ordering})=\prod_{i=1}^{K}\frac{e^{r(y_{(i)})}}{\sum_{j\ge i}e^{r(y_{(j)})}},
-$$
+```
 
 the probability that the first-ranked item is chosen from all $K$, the second from the remaining $K-1$, and so on. For $K=2$ it is Bradley–Terry. Zhu, Jiao and Jordan (2023) show that both the full Plackett–Luce MLE and the simpler estimator that splits a ranking into all its pairs are consistent for a linear reward, and that the full MLE is asymptotically more efficient; splitting into pairs is convenient but treats dependent comparisons as independent.
 
@@ -540,9 +540,9 @@ This assumption is often called **independence of irrelevant alternatives**. In 
 
 **Coverage and pessimism.** The same paper analyses what happens when the learned reward is used to choose a policy. With a linear reward $r(y)=\theta^\top\phi(y)$ and comparison data whose feature differences have covariance $\Sigma_D=\frac1N\sum_n(\phi(y_n)-\phi(y_n'))(\phi(y_n)-\phi(y_n'))^\top$, the MLE satisfies, with high probability, a bound of the form $\Vert\hat\theta-\theta\Vert_{\Sigma_D+\lambda I}\lesssim\sqrt{(d+\log(1/\delta))/N}$: the reward is accurate in directions the comparisons explore and uncertain in directions they do not. A policy that maximises $\hat r$ is drawn to exactly those uncertain directions, because an overestimate there looks like high reward; this is the statistical root of reward hacking, the optimiser's curse of the overoptimization section in a different form. The authors show that greedy optimisation of the MLE reward can fail, while a **pessimistic** policy that maximises a lower confidence bound,
 
-$$
+```math
 \hat\pi=\arg\max_\pi\Big[\hat\theta^\top\mathbb E_\pi\phi-\beta\thinspace\Vert\mathbb E_\pi\phi-v\Vert_{(\Sigma_D+\lambda I)^{-1}}\Big]
-$$
+```
 
 for a reference feature vector $v$, achieves near-optimal reward under a coverage assumption on the comparison data. The KL penalty of RLHF is a softer relative of the same idea: it keeps the policy where the data are.
 
@@ -550,13 +550,13 @@ The laboratory has four responses with linear rewards 1.00, 0.80, 1.08 and 0.70;
 
 ## Generative, rubric and ensemble rewards
 
-**Generative reward models.** A Bradley–Terry reward model replaces the language-model head with a scalar and so discards the model's ability to reason in text. Generative verifiers (Zhang et al., 2024) instead train the model to *write* a verification, possibly with chain-of-thought, ending in a token such as "Yes" or "No", and use the probability of "Yes" as the score; training is ordinary next-token prediction on verification rationales, jointly with solution generation, and several sampled verifications can be averaged at test time (majority voting over rationales). They report large gains over discriminative verifiers in best-of-$N$ selection, for example from 73 to 93.4 percent on GSM8K. Generative reward models (Mahan et al., 2024) apply the same idea to preference judgements. The cost is inference compute per scored response.
+**Generative reward models.** A Bradley–Terry reward model replaces the language-model head with a scalar and so discards the model's ability to reason in text. Generative verifiers (Zhang et al., 2024) instead train the model to *write* a verification, possibly with chain-of-thought, ending in a token such as "Yes" or "No", and use the probability of "Yes" as the score; training is ordinary next-token prediction on verification rationales, jointly with solution generation, and several sampled verifications can be averaged at test time (majority voting over rationales). They report large gains over discriminative verifiers in best-of-$`N`$ selection, for example from 73 to 93.4 percent on GSM8K. Generative reward models (Mahan et al., 2024) apply the same idea to preference judgements. The cost is inference compute per scored response.
 
 **Rubrics as rewards.** In domains without a checkable answer, a judge can still check *criteria*. Rubrics as Rewards (Gunjal et al., 2025) writes an instance-specific rubric per prompt, a list of weighted criteria such as "mentions the contraindication", and computes the reward either as a weighted sum of per-criterion judge verdicts, $R=\sum_kw_k\mathbf 1[\text{criterion }k\text{ met}]/\sum_kw_k$, or by giving the judge the whole rubric. The paper reports relative improvements of up to 31 percent on HealthBench over judges that give a single Likert score, and lower variance across judge sizes. Rubric rewards are only as good as the rubric: criteria that can be satisfied superficially ("mentions X") invite the same exploitation as any proxy.
 
 **Ensembles and weight averaging: what they can and cannot remove.** Ensembling reward models attacks the variance part of reward error. Write each member's score as $\hat r_m=r+e_{\mathrm{shared}}+e_m$, with an error component common to all members (from shared training data, shared pretraining, shared labelling biases) and an independent one. The ensemble mean averages away $e_m$ but leaves $e_{\mathrm{shared}}$ untouched, so the optimiser's curse continues to act on the shared part. Eisenstein et al. (2023) found exactly this pattern empirically: reward models that agree in distribution diverge under the shift induced by optimisation (they are underspecified), ensembles mitigate overoptimization, ensembles whose members differ in their *pretraining* seed help more than those that differ only in fine-tuning seed, and no ensemble eliminates reward hacking, because members share error patterns. WARM (Ramé et al., 2024) averages the *weights* of reward models fine-tuned from one initialisation, using the linear-mode-connectivity argument of the model-merging section; it costs one model at inference and reports a 79.4 percent win rate of the policy trained with it against one trained with a single reward model.
 
-The laboratory selects the best of $n$ responses under heavy-tailed errors (Student-$t$ with 1.5 degrees of freedom) split into a shared and an independent part of equal scale. The true reward of the selected response is $+0.555$, $+0.634$, $+0.360$ and $+0.137$ for $n=4$, 16, 64 and 256 with a single reward model, and $+0.643$, $+0.747$, $+0.474$ and $+0.193$ with the mean of eight members that share the error: better at every $n$, but still falling with more optimisation. A hypothetical ensemble with no shared error does much better ($+1.267$ at $n=16$) and still declines at large $n$, because the mean of eight heavy-tailed errors is still heavy-tailed.
+The laboratory selects the best of $n$ responses under heavy-tailed errors (Student-$`t`$ with 1.5 degrees of freedom) split into a shared and an independent part of equal scale. The true reward of the selected response is $+0.555$, $+0.634$, $+0.360$ and $+0.137$ for $n=4$, 16, 64 and 256 with a single reward model, and $+0.643$, $+0.747$, $+0.474$ and $+0.193$ with the mean of eight members that share the error: better at every $n$, but still falling with more optimisation. A hypothetical ensemble with no shared error does much better ($+1.267$ at $n=16$) and still declines at large $n$, because the mean of eight heavy-tailed errors is still heavy-tailed.
 
 ## Policy-gradient estimators for language models
 
@@ -572,7 +572,7 @@ Open post-training recipes converged on three stages. Tülu 3 (Lambert et al., 2
 
 ### Laboratory: forgetting, LoRA+ scaling, distillation, pessimism, ensembles and baselines
 
-The block below checks the claims of the preceding sections: the KL to the base of SFT, policy gradient and the information projection at matched success; the width scaling of the feature update under equal and LoRA+ learning rates; forward- and reverse-KL distillation of a bimodal teacher with the on-policy gradient against finite differences; greedy against pessimistic policies under uneven comparison coverage; best-of-$n$ selection with shared and independent reward errors; and the error of policy-gradient estimators with three baselines. Every number quoted in those sections is printed here. Each check uses its own seed; the block runs in about five seconds on a CPU.
+The block below checks the claims of the preceding sections: the KL to the base of SFT, policy gradient and the information projection at matched success; the width scaling of the feature update under equal and LoRA+ learning rates; forward- and reverse-KL distillation of a bimodal teacher with the on-policy gradient against finite differences; greedy against pessimistic policies under uneven comparison coverage; best-of-$`n`$ selection with shared and independent reward errors; and the error of policy-gradient estimators with three baselines. Every number quoted in those sections is printed here. Each check uses its own seed; the block runs in about five seconds on a CPU.
 
 ```python
 # Chapter 35 theory checks: on-policy RL versus SFT at matched success (KL to the base model), LoRA+
@@ -806,6 +806,47 @@ shaped = -0.1 * (logp_old - logp_ref); shaped[-1] += rm_score
 print("shaped per-token rewards:", shaped.numpy().round(3))
 ```
 
+### Keep the old policy and the reference separate
+
+Suppose a completed response has two scored tokens and the reward model gives it a score of 3. The old policy is the one that generated the response. Subtract the fixed reference's log-probabilities from the old policy's log-probabilities to get sampled log ratios $(0.1,0.2)$. With penalty coefficient 2, subtract $(0.2,0.4)$ from the token rewards. Put the score of 3 on the final token once, giving $(-0.2,2.6)$ and total reward 2.4. Putting 3 on both tokens would give 5.4 instead. In this example, a response cut off by a time limit does not receive a completion score. If a training setup scores incomplete outputs, specify that rule and attach its sequence score only once.
+
+The PPO ratio compares the current policy with the policy that generated the response. The shaping term above uses the old and reference policies. Changing the current policy changes the PPO ratio without changing these already-computed rewards. The reference stays fixed. The rollout log should also identify the model version and record log-probabilities under the actual sampling rule. For base probabilities $(0.8,0.2)$, a rollout temperature of 2 takes square roots and renormalizes, giving $(2/3,1/3)$. If no policy parameter changes, the first action's ratio should be 1 when evaluated with the same rule. Dividing $2/3$ by the untempered stored probability 0.8 gives $5/6$ and makes an unchanged policy appear to have moved. The following fixture checks all three paths and also tests that a common shift in pair scores leaves Bradley–Terry probabilities unchanged.
+
+```python
+import torch
+from torch.nn import functional as F
+
+def shape_reward(old_logp, reference_logp, penalty, completion_score, completed):
+    reward = -penalty * (old_logp.detach() - reference_logp.detach())
+    if completed:
+        reward[-1] += completion_score
+    return reward
+
+old = torch.tensor([-0.9, -0.8])
+reference = torch.tensor([-1.0, -1.0], requires_grad=True)
+current = torch.tensor([-0.7, -1.2], requires_grad=True)
+reward = shape_reward(old, reference, 2, 3, completed=True)
+torch.testing.assert_close(reward, torch.tensor([-0.2, 2.6]))
+torch.testing.assert_close(reward.sum(), torch.tensor(2.4))
+torch.testing.assert_close(
+    shape_reward(old, reference, 2, 3, completed=False),
+    torch.tensor([-0.2, -0.4]),
+)
+torch.testing.assert_close(
+    shape_reward(old, reference - 0.1, 2, 3, completed=True) - reward,
+    torch.full_like(reward, -0.2),
+)
+ratio = (current - old).exp()
+loss = -(ratio * reward).sum()
+loss.backward()
+assert current.grad is not None and reference.grad is None
+
+winner, loser = torch.tensor(1.5), torch.tensor(-0.5)
+margin = winner - loser
+torch.testing.assert_close(torch.sigmoid(margin), torch.sigmoid((winner + 8) - (loser + 8)))
+torch.testing.assert_close(F.softplus(margin) - F.softplus(-margin), margin)
+```
+
 ## Interview questions with model answers
 
 **"Why mask the prompt in SFT, and how should the loss be normalized?"** The model should learn to generate responses, not user turns; prompt tokens still shape representations through attention. Normalize by the global count of response tokens across microbatches and devices (or per sequence, deliberately), since the choice changes the weighting of long and short responses.
@@ -824,11 +865,11 @@ print("shaped per-token rewards:", shaped.numpy().round(3))
 
 These questions follow the conventions of Chapter 1's question section. Post-training is the area in which research-scientist and research-engineer interviews at language-model labs go deepest, and the questions below are typical of that depth: estimators, scaling of overoptimization, and implementation details that silently change results.
 
-**Q1 (math). "What is the KL divergence between best-of-$n$ sampling and the base policy?"** Best-of-$n$ draws $n$ samples from $\pi_{\text{ref}}$ and returns the one with the highest reward. If rewards are continuous and distinct, the selected sample's rank among the $n$ is the top, and the probability of selecting a response at reward quantile $u$ is $nu^{n-1}$ times its base probability. The KL divergence from the base policy is then $\mathbb{E}[\log nu^{n-1}]=\log n+(n-1)\mathbb{E}[\log u]$ with $u\sim\mathrm{Beta}(n,1)$, for which $\mathbb{E}[\log u]=-1/n$, giving $\mathrm{KL}=\log n-(n-1)/n$ (Stiennon et al., 2020; Beirami et al., 2024, show this is an upper bound in general when responses can tie). For $n=16$ it is about $1.83$ nats; for $n=256$, $4.55$. The formula is useful for comparing best-of-$n$ with RL at equal KL budgets, as in Gao et al.'s overoptimization study (Q3), and for reasoning about how far rejection-sampling fine-tuning moves the model per round.
+**Q1 (math). "What is the KL divergence between best-of-$`n`$ sampling and the base policy?"** Best-of-$`n`$ draws $n$ samples from $\pi_{\text{ref}}$ and returns the one with the highest reward. If rewards are continuous and distinct, the selected sample's rank among the $n$ is the top, and the probability of selecting a response at reward quantile $u$ is $nu^{n-1}$ times its base probability. The KL divergence from the base policy is then $\mathbb{E}[\log nu^{n-1}]=\log n+(n-1)\mathbb{E}[\log u]$ with $u\sim\mathrm{Beta}(n,1)$, for which $\mathbb{E}[\log u]=-1/n$, giving $\mathrm{KL}=\log n-(n-1)/n$ (Stiennon et al., 2020; Beirami et al., 2024, show this is an upper bound in general when responses can tie). For $n=16$ it is about $1.83$ nats; for $n=256$, $4.55$. The formula is useful for comparing best-of-$`n`$ with RL at equal KL budgets, as in Gao et al.'s overoptimization study (Q3), and for reasoning about how far rejection-sampling fine-tuning moves the model per round.
 
-**Q2 (math). "In RLHF code, the KL penalty is estimated per token from samples. Which estimator should you use?"** For samples $x\sim\pi$ and the ratio $\rho=\pi_{\text{ref}}(x)/\pi(x)$, the naive estimator $k_1=-\log\rho$ is unbiased for $\mathrm{KL}(\pi\Vert\pi_{\text{ref}})$ but has high variance and is negative for many samples, which is confusing when logged. Schulman's $k_3=(\rho-1)-\log\rho$ is also unbiased, since $\mathbb{E}_\pi[\rho-1]=0$, and is always non-negative because $\log\rho\le\rho-1$; it has lower variance when the two policies are close. $k_2=\tfrac12(\log\rho)^2$ is biased but low-variance. Which one to use also depends on whether the KL is added to the reward (as in PPO-based RLHF, where the per-token penalty $-\beta\log(\pi/\pi_{\text{ref}})$ is part of the return) or used directly as a loss term whose gradient is taken (as in GRPO), because the gradient of an estimator is not necessarily an unbiased estimate of the KL's gradient; several published implementations were found to optimize a different divergence than intended for this reason. In the laboratory, for two nearby categorical policies with true KL $0.047$, both estimators have the right mean, but $k_1$ has standard deviation $0.31$ and is negative on half of the samples, while $k_3$ has standard deviation $0.072$ and is never negative.
+**Q2 (math). "In RLHF code, the KL penalty is estimated per token from samples. Which estimator should you use?"** For samples $x\sim\pi$ and the ratio $\rho=\pi_{\text{ref}}(x)/\pi(x)$, the naive estimator $k_1=-\log\rho$ is unbiased for $\mathrm{KL}(\pi\Vert\pi_{\text{ref}})$ but has high variance and is negative for many samples, which is confusing when logged. Schulman's $k_3=(\rho-1)-\log\rho$ is also unbiased, since $`\mathbb{E}_\pi[\rho-1]=0`$, and is always non-negative because $\log\rho\le\rho-1$; it has lower variance when the two policies are close. $k_2=\tfrac12(\log\rho)^2$ is biased but low-variance. Which one to use also depends on whether the KL is added to the reward (as in PPO-based RLHF, where the per-token penalty $-\beta\log(\pi/\pi_{\text{ref}})$ is part of the return) or used directly as a loss term whose gradient is taken (as in GRPO), because the gradient of an estimator is not necessarily an unbiased estimate of the KL's gradient; several published implementations were found to optimize a different divergence than intended for this reason. In the laboratory, for two nearby categorical policies with true KL $0.047$, both estimators have the right mean, but $k_1$ has standard deviation $0.31$ and is negative on half of the samples, while $k_3$ has standard deviation $0.072$ and is never negative.
 
-**Q3 (depth). "How does reward overoptimization scale with the distance from the initial policy?"** Gao, Schulman, and Hilton (2023) trained a large "gold" reward model as ground truth, trained smaller proxy reward models on its labels, and optimized policies against the proxies, measuring gold reward as a function of $d=\sqrt{\mathrm{KL}(\pi\Vert\pi_{\text{init}})}$. The gold reward first rises and then falls, while proxy reward keeps rising. For best-of-$n$ the gold reward fitted $d(\alpha-\beta d)$, and for RL $d(\alpha-\beta\log d)$, with coefficients that improved smoothly with proxy reward-model size and data. The practical lessons are that more optimization is not monotonically better, that the KL from the initial policy is a natural axis for comparing runs, that a larger and better reward model delays the peak, and that early stopping or a KL penalty should be tuned by evaluations independent of the proxy reward, such as human preference or a held-out judge.
+**Q3 (depth). "How does reward overoptimization scale with the distance from the initial policy?"** Gao, Schulman, and Hilton (2023) trained a large "gold" reward model as ground truth, trained smaller proxy reward models on its labels, and optimized policies against the proxies, measuring gold reward as a function of $d=\sqrt{\mathrm{KL}(\pi\Vert\pi_{\text{init}})}$. The gold reward first rises and then falls, while proxy reward keeps rising. For best-of-$`n`$ the gold reward fitted $d(\alpha-\beta d)$, and for RL $d(\alpha-\beta\log d)$, with coefficients that improved smoothly with proxy reward-model size and data. The practical lessons are that more optimization is not monotonically better, that the KL from the initial policy is a natural axis for comparing runs, that a larger and better reward model delays the peak, and that early stopping or a KL penalty should be tuned by evaluations independent of the proxy reward, such as human preference or a held-out judge.
 
 **Q4 (stats). "Annotators agree on preference labels about 65–75% of the time. What does that imply for reward-model accuracy and training?"** If two annotators agree on 70% of pairs, the labels contain substantial noise or genuine disagreement, and a reward model cannot be expected to agree with held-out human labels much more often than humans agree with each other; held-out reward-model accuracies around 65–75% are typical for this reason. Interpreting reward-model accuracy therefore requires the inter-annotator agreement as a reference. With symmetric label noise at rate $\eta$, the Bradley–Terry loss is biased towards smaller reward differences, but the ranking of responses is preserved in expectation, so noise mostly reduces the effective signal. Remedies include collecting several labels per pair and modelling disagreement, filtering pairs with low agreement or small quality differences, margin-aware losses that use annotators' confidence ratings, and ensembles of reward models whose disagreement flags uncertain regions where the policy should not be optimized hard.
 
@@ -881,7 +922,7 @@ print(f"Q7 NF4 base weights {65e9 * 4.127 / 8 / 1e9:.1f} GB; full 16-bit fine-tu
 
 **Q13 (stats). "Why does greedy optimisation of a learned reward overfit, in statistical terms, and what is the principled fix?"** The reward estimate is accurate only in directions spanned by the comparison data (the MLE error is small in the norm of the comparison covariance). The policy's argmax is drawn toward directions with large positive estimation error, which are the poorly covered ones. A pessimistic policy maximises a lower confidence bound, subtracting a multiple of the uncertainty width in the inverse-covariance norm (Zhu, Jiao and Jordan, 2023). In the laboratory the greedy policy picks a rarely compared response in 44 percent of datasets and has regret 0.186; the pessimistic one has 0.133. KL regularisation toward the data-generating policy is the practical cousin of this fix.
 
-**Q14 (depth). "Would an ensemble of five reward models solve reward hacking?"** It reduces the independent part of the error and leaves the shared part, which the optimiser then exploits. Members fine-tuned from the same pretrained model share most of their errors; diversity of pretraining helps more than diversity of fine-tuning seeds (Eisenstein et al., 2023), and no ensemble eliminated hacking in their experiments. In the laboratory, with shared and independent heavy-tailed errors of equal scale, an eight-member mean improves the true reward of the best-of-$n$ choice at every $n$ (for example $+0.643$ against $+0.555$ at $n=4$) but still declines as $n$ grows. Combine ensembles with KL limits, early stopping on independent evaluations and fresh labels on policy outputs.
+**Q14 (depth). "Would an ensemble of five reward models solve reward hacking?"** It reduces the independent part of the error and leaves the shared part, which the optimiser then exploits. Members fine-tuned from the same pretrained model share most of their errors; diversity of pretraining helps more than diversity of fine-tuning seeds (Eisenstein et al., 2023), and no ensemble eliminated hacking in their experiments. In the laboratory, with shared and independent heavy-tailed errors of equal scale, an eight-member mean improves the true reward of the best-of-$`n`$ choice at every $n$ (for example $+0.643$ against $+0.555$ at $n=4$) but still declines as $n$ grows. Combine ensembles with KL limits, early stopping on independent evaluations and fresh labels on policy outputs.
 
 **Q15 (math). "Your RLHF run uses REINFORCE with a running-mean baseline and is very noisy. What would you change?"** Most reward variance is between prompts, and a constant or running-mean baseline cannot remove it. Sample several responses per prompt and use a leave-one-out baseline, which is independent of the response it is applied to and so keeps the gradient unbiased. In the laboratory the mean squared gradient error falls from 0.57 (no baseline) and 0.56 (constant baseline) to 0.18 with leave-one-out. A learned critic helps only if it predicts outcomes from partial responses better than the group average does.
 
@@ -905,9 +946,9 @@ print(f"Q7 NF4 base weights {65e9 * 4.127 / 8 / 1e9:.1f} GB; full 16-bit fine-tu
 
 **Exercise 35.5.** During PPO, the first-epoch ratio $\pi_\theta/\pi_{\text{old}}$ is around 1.3 on average before any update. What is wrong?
 
-*Solution.* The log-probabilities at training time do not match those at generation time: different dropout state, temperature or top-$p$ applied at sampling but not in the recomputation, different precision or kernels, or misaligned token indices. The ratio must be exactly 1 before the first update.
+*Solution.* The log-probabilities at training time do not match those at generation time: different dropout state, temperature or top-$`p`$ applied at sampling but not in the recomputation, different precision or kernels, or misaligned token indices. The ratio must be exactly 1 before the first update.
 
-**Exercise 35.6.** Show that the information projection of $\pi_0$ onto $\{\pi:\pi(C)\ge c\}$, for $c>\pi_0(C)$, has KL equal to the binary divergence $c\log\frac c{s_0}+(1-c)\log\frac{1-c}{1-s_0}$, and evaluate it for the laboratory's $s_0=0.492$ and $c=0.9$.
+**Exercise 35.6.** Show that the information projection of $\pi_0$ onto $\lbrace\pi:\pi(C)\ge c\rbrace$, for $c>\pi_0(C)$, has KL equal to the binary divergence $c\log\frac c{s_0}+(1-c)\log\frac{1-c}{1-s_0}$, and evaluate it for the laboratory's $s_0=0.492$ and $c=0.9$.
 
 *Solution.* By the chain rule, $\mathrm{KL}(\pi\Vert\pi_0)=\mathrm{KL}(\mathrm{Bern}(c)\Vert\mathrm{Bern}(s_0))+c\thinspace\mathrm{KL}(\pi_{\mid C}\Vert\pi_{0\mid C})+(1-c)\thinspace\mathrm{KL}(\pi_{\mid\bar C}\Vert\pi_{0\mid\bar C})$, minimised by equal conditionals. Numerically $0.9\log(0.9/0.492)+0.1\log(0.1/0.508)=0.5436-0.1625\approx0.381$, the laboratory's minimum.
 

@@ -50,9 +50,9 @@ for k in [4, 16, 128]:
 
 An **inverted-file (IVF)** index clusters the vectors with $k$-means into $C$ cells and stores each vector in the list of its nearest centroid. A query computes its distance to the $C$ centroids, visits the $n_{\text{probe}}$ nearest cells, and searches their vectors exactly. With balanced cells, the cost per query is about
 
-$$
+```math
 C\thinspace d+n_{\text{probe}}\thinspace\frac{N}{C}\thinspace d,
-$$
+```
 
 minimized near $C\approx\sqrt{N\thinspace n_{\text{probe}}}$; common choices are $C$ between $\sqrt N$ and $16\sqrt N$. **Recall** depends on $n_{\text{probe}}$: a query's true neighbours may lie in cells whose centroids are not among the nearest, especially for queries near cell boundaries, so recall rises with $n_{\text{probe}}$ and cost rises linearly. IVF is simple, memory-efficient (no per-vector overhead beyond the list assignment), easy to shard by cell, and supports insertions (assign to the nearest centroid) and deletions. Its weaknesses are the recall loss at boundaries, the cost of retraining centroids when the data distribution drifts (stale clustering degrades recall and balance), and unbalanced cells when data is clustered.
 
@@ -60,9 +60,9 @@ minimized near $C\approx\sqrt{N\thinspace n_{\text{probe}}}$; common choices are
 
 The cost formula above assumes balanced cells. In general, if cell $i$ holds $n_i$ vectors and a query falls into it with probability $p_i$, probing one cell scans $\sum_ip_in_i$ vectors on average. When queries follow the data distribution, $p_i\approx n_i/N$, and
 
-$$
+```math
 \mathbb E[\text{scanned}]\approx\sum_i\frac{n_i^2}{N}=\frac{N}{C}\cdot C\sum_i\Big(\frac{n_i}{N}\Big)^2,
-$$
+```
 
 so the **imbalance factor** $C\sum_i(n_i/N)^2$, which equals one for perfectly balanced cells and grows with their spread, multiplies the cost. Large cells cost twice: they hold more vectors and receive more queries. Imbalance arises from data that k-means splits poorly, and above all from **drift**: centroids trained on last month's data leave new regions of the space to a few cells that absorb all the new vectors. The laboratory trains 64 centroids on data from 48 clusters and then adds 16 new clusters holding 30% of the vectors and queries. The largest cell grows to 2,667 vectors against a balanced 625, a query scans 916 vectors instead of 625, and the measured imbalance factor of 1.47 matches the prediction of 1.44; retraining the centroids on current data brings the factor back to 1.03 (641 vectors scanned). This is the mechanism behind the recall drift of Q2 below, and it is why IVF indexes monitor cell sizes and retrain centroids on a schedule rather than only appending to cells.
 
@@ -99,9 +99,9 @@ The compression introduces **quantization error**: the approximate distances dif
 
 The re-ranking depth $R$ can be predicted from the structure of the quantization error. With asymmetric distances, the query is exact and the stored vector $x$ is replaced by its code $\hat x=x+r$, so the estimated squared distance is
 
-$$
+```math
 \Vert q-\hat x\Vert^2=\Vert q-x\Vert^2+2(x-q)^\top r+\Vert r\Vert^2 .
-$$
+```
 
 The error has a part that does not depend on the query ($\Vert r\Vert^2$, a per-item bias) and a part proportional to the distance $\Vert x-q\Vert$. Items far from the query therefore have large errors, but they never compete for the top $k$; what decides recall is the error among the items whose true distances are close to that of the $k$-th neighbour. If those errors behave like independent noise with standard deviation $\sigma_{\text{loc}}$, a true neighbour is displaced from the top $R$ only by items whose true distance is within a few $\sigma_{\text{loc}}$ of its own, and the depth needed is roughly the number of such items, which grows with the local density of the data and with $\sigma_{\text{loc}}$.
 
@@ -223,8 +223,8 @@ The choice depends on the collection size, memory budget, latency target, recall
 | Situation | Typical choice |
 |---|---|
 | Up to about $10^6$ vectors, or re-ranking a candidate set | Exact search (on CPU with SIMD, or GPU) |
-| $10^6$–$10^8$ vectors in memory, low latency, single queries on CPU | HNSW, possibly with scalar quantization |
-| $10^8$–$10^{10}$ vectors, memory-limited | IVF-PQ with re-ranking, or DiskANN on SSD |
+| $10^6$–$`10^8`$ vectors in memory, low latency, single queries on CPU | HNSW, possibly with scalar quantization |
+| $10^8$–$`10^{10}`$ vectors, memory-limited | IVF-PQ with re-ranking, or DiskANN on SSD |
 | High throughput with batched queries on accelerators | GPU brute force or GPU IVF-PQ |
 | Frequent inserts and deletes | HNSW or IVF with a delta index and periodic rebuilds |
 | Many filtered queries with selective filters | Partitioned indexes or filter-aware graph search |

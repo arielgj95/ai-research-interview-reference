@@ -14,7 +14,7 @@ The goal of search is to satisfy the information need behind the query with as l
 
 One search shows the closing time of a shop directly on the results page. The user reads it and leaves without clicking. A second search returns several unrelated pages. That user also leaves without clicking. In both cases the click count is zero. Only the first session succeeded.
 
-Suppose two designs each receive 100 answerable queries and get 30 clicks. For this exercise, every click leads to a successful outcome. In design A, a review of the unclicked sessions finds 40 more successes from direct answers. In design B, the same review finds 10. The click rate is 30% for both. The measured task success rates are $(30+40)/100=70\%$ and $(30+10)/100=40\%$. In a real study, sample and judge clicked sessions as well. A click can open an irrelevant page, and a second query can indicate either failure or a productive follow-up.
+Suppose two designs each receive 100 answerable queries and get 30 clicks. For this exercise, every click leads to a successful outcome. In design A, a review of the unclicked sessions finds 40 more successes from direct answers. In design B, the same review finds 10. The click rate is 30% for both. The measured task success rates are $`(30+40)/100=70\%`$ and $`(30+10)/100=40\%`$. In a real study, sample and judge clicked sessions as well. A click can open an irrelevant page, and a second query can indicate either failure or a productive follow-up.
 
 For the interview follow-up, explain how you would measure success without being shown the session's eventual outcome. Start with a small labelled set where a reviewer sees the query and verifies the returned answer. Report accuracy and coverage for direct answers. Add a separate reformulation and abandonment analysis for ordinary results, stratified by query type. For example, an identifier lookup may need an exact product match even when a longer, descriptive query benefits from semantic retrieval.
 
@@ -22,9 +22,9 @@ For the interview follow-up, explain how you would measure success without being
 
 Before retrieval, the query is analysed. **Normalization** lowercases, normalizes Unicode and punctuation, and handles units and numbers ("200€", "200 eur"). **Tokenization and stemming** or lemmatization map "running" to "run" so that inflected forms match; stemming raises recall and occasionally conflates distinct meanings. **Stop words** are often kept for phrase matching ("the who", "to be or not to be"). **Spelling correction** fixes typos with a noisy-channel model: choose the correction $c$ that maximizes
 
-$$
+```math
 P(c\mid q)\propto P(c)\thinspace P(q\mid c),
-$$
+```
 
 where $P(c)$ is a language model of queries (how common the corrected query is) and $P(q\mid c)$ an error model (how likely this misspelling is, from edit distance and keyboard proximity, learned from logs of users correcting themselves). Whether to **auto-correct** or to show "did you mean" depends on confidence: auto-correcting a rare but valid term (a brand name, a technical term) is a costly error, so the system auto-corrects only when the original query has few results and the correction is highly probable, and searches both when uncertain.
 
@@ -36,14 +36,14 @@ The **inverted index** maps each term to a **posting list** of the documents con
 
 **BM25** scores a document by adding a contribution for each matched query term. Let $q$ be the set of distinct tokens in the query and $d$ a document. The frequency $f(t,d)$ counts occurrences of token $t$ in $d$. For a collection of $N$ documents, let $n_t$ count the documents containing $t$, and let $\bar L$ be the average document length in tokens. Write $L_d$ for the length of $d$. Use parameters $k_1>0$ and $0\le b\le1$ and assume $\bar L>0$. This version uses the natural logarithm $\ln$ and scores each distinct query token once. A system that gives extra weight to repeated query terms must specify that separately.
 
-$$
+```math
 \begin{aligned}
 A_d&=k_1(1-b+bL_d/\bar L),\\
 \mathrm{IDF}(t)&=\ln\!\left(1+\frac{N-n_t+0.5}{n_t+0.5}\right),\\
 \mathrm{BM25}(q,d)&=\sum_{t\in q}\mathrm{IDF}(t)
   \frac{(k_1+1)f(t,d)}{f(t,d)+A_d}.
 \end{aligned}
-$$
+```
 
 The inverse document frequency $\mathrm{IDF}(t)$ gives rarer terms more weight. A term absent from $d$ contributes zero. If the term appears once in an average-length document, then $A_d=k_1$ and the frequency factor is exactly one. As the frequency grows, the factor approaches $k_1+1$. The first few matches can help considerably, but each additional repeat adds less. If $b>0$, increasing the document length while holding the count fixed increases $A_d$ and lowers the contribution. Fielded variants such as BM25F allow titles and other fields to carry different weight. [Robertson and Zaragoza, The Probabilistic Relevance Framework](https://doi.org/10.1561/1500000019).
 
@@ -55,9 +55,9 @@ Lexical retrieval remains essential. It matches exact identifiers, model numbers
 
 An inverted index is mostly posting lists, so its size, and with it the number of machines and how much fits in memory, is set by how few bits a posting can take. The information-theoretic answer comes from counting. A term that occurs in $n$ of $N$ documents has a posting list that is one of $\binom{N}{n}$ possible subsets, so a code with one fixed length for all possible lists needs at least $\log_2\binom{N}{n}\approx n\log_2(eN/n)$ bits for it when $n\ll N$, about $\log_2(N/n)+1.44$ bits per posting. The same bound appears from the gaps between consecutive document identifiers: if the $n$ documents are spread at random, each gap is approximately geometric with success probability $p=n/N$, whose entropy is
 
-$$
+```math
 H(p)=\frac{-(1-p)\log_2(1-p)-p\log_2p}{p}\approx\log_2\frac1p+\log_2e\quad(p\ll1).
-$$
+```
 
 Practical codes trade closeness to this bound against decoding speed. **Variable-byte** coding writes each gap in 7-bit groups with a continuation bit; it is byte-aligned and fast, but never uses fewer than 8 bits, which wastes most of the space on dense lists. **Elias–gamma** writes a gap $g$ in $2\lfloor\log_2g\rfloor+1$ bits, close to optimal for small gaps and nearly twice the bound for large ones. **Elias–Fano** stores each identifier's low $\lfloor\log_2(N/n)\rfloor$ bits verbatim and its high bits in a unary-coded bucket array, using at most $2+\lceil\log_2(N/n)\rceil$ bits per posting, within about two bits of the bound at every density, and it supports jumping to the first identifier at least $x$ in near-constant time, which is what WAND-style skipping needs (Vigna, 2013). The laboratory encodes random posting lists in a collection of $10^6$ documents. For a rare term (100 postings) the bound is 14.73 bits per posting, Elias–Fano needs 16.00, variable-byte 17.60 and gamma 24.58; for a term in 10,000 documents the figures are 8.08, 9.00, 10.22 and 11.74; for a term in half the documents they are 2.00, 3.00, 8.00 and 2.26. No single gap code is best at all densities, which is why production indexes choose a code per list or per block.
 
@@ -98,9 +98,9 @@ print(f"clustered df={len(ids)}: gamma {pc_gamma(g).mean():.2f}  varbyte {pc_vby
 
 Lexical and dense retrievers make different errors, so **hybrid retrieval** runs both and merges the results; it is usually better than either alone. Scores from different retrievers are not comparable (BM25 scores are unbounded, cosine similarities are bounded), so naive score addition requires normalization. **Reciprocal rank fusion** sidesteps the problem by using ranks:
 
-$$
+```math
 \text{RRF}(d)=\sum_{r}\frac{1}{k+\text{rank}_r(d)},
-$$
+```
 
 with $k$ around 60, which rewards documents ranked high by any retriever and, above all, documents found by several. That emphasis on agreement is usually helpful, because relevant documents tend to be retrieved by both methods, and RRF performs well on standard benchmarks. It has a failure mode worth knowing: when the relevant document is found by only one retriever (an identifier only lexical search can match, a paraphrase only the semantic model can match) while other documents are ranked moderately well by both, RRF ranks the agreed-upon documents above it, as the laboratory demonstrates. Guaranteeing each source a few slots (quotas) protects such queries, and query classification can route identifier-like queries to lexical retrieval first. A learned fusion, in which the ranker sees each candidate's scores and ranks from every source as features, is better still when training data exists. Additional sources in product search include **behavioural retrieval** (products purchased after similar queries, from the query–product click graph) and **structured retrieval** (attribute filters over a catalogue database).
 
@@ -124,17 +124,17 @@ Offline, rankers are compared on human-judged query sets stratified by query fre
 
 The sensitivity of an online comparison is the ratio of its effect to its noise, and the two designs differ in the noise. In an A/B test, each query is served by one ranker and yields an outcome $Y$ (say, a click in the top three). Write $p_q^A$ for the probability of success on query $q$ under ranker $A$. The variance of one query's outcome decomposes as
 
-$$
+```math
 \mathrm{Var}(Y)=\underbrace{\mathrm{Var}_q\big(p_q^A\big)}_{\text{between queries}}+\underbrace{\mathbb E_q\big[p_q^A(1-p_q^A)\big]}_{\text{within a query}},
-$$
+```
 
 and comparing two arms of $n/2$ queries each needs about $n=4(z_{1-\alpha/2}+z_{1-\beta})^2\mathrm{Var}(Y)/\delta^2$ queries in total to detect a difference $\delta$. Queries differ enormously in difficulty, so the between-query term is large, and it is pure noise for the comparison: it says which queries are hard, not which ranker is better. Showing both rankers on the same query removes it, and interleaving does this inside a single result page. Team-draft interleaving merges the two rankings by alternating picks, with a coin flip deciding which ranker picks first in each round, and credits each click to the ranker that contributed the clicked document; the per-query statistic is a preference in $\lbrace-1,0,1\rbrace$, whose mean is zero when the rankers are equally good, because the coin flips give each ranker the same chance of every position. The laboratory separates the effects on 4,000 synthetic queries with a cascade user model: the A/B success metric has a per-query variance of 0.2274, of which 0.0735 is between queries and 0.1539 within, and an effect of 0.0220; a 5% test with 80% power needs 14,697 queries as an A/B test, 5,245 if both rankers could be shown on the same queries (removing the between-query term), and 3,123 with team-draft interleaving, which also cancels much of the within-query noise because both rankers compete for the same click. The factor of 4.7 here is smaller than the published one or two orders of magnitude, which come from real traffic with larger between-query variance; the mechanism is the same. Interleaving measures preference, not purchases or revenue, so it ranks candidates quickly and A/B tests confirm the business effect of the winner.
 
 Click logs train rankers only through a model of how users click. The **cascade model** assumes that users scan from the top, click document $d$ with probability $a_d$ (its attractiveness) when they examine it, and stop at the first click. The probability of a session whose first click is at rank $r$ is
 
-$$
-a_{d_r}\prod_{i<r}\big(1-a_{d_i}\big),
-$$
+```math
+a_{d_r}\prod_{i< r}\big(1-a_{d_i}\big),
+```
 
 so every document above the click was examined and rejected and nothing below it was examined. Under this model the maximum-likelihood attractiveness of a document is simply its clicks divided by the number of sessions in which it appeared at or above the first click, which shows what the model identifies and what it assumes: skipped documents above a click are evidence against relevance, while documents below the click carry no evidence. The **position-based model** of Chapters 34 and 54 assumes instead that examination depends only on position, and the **dynamic Bayesian network** model adds a probability that a click satisfies the user. The choice matters because each model turns the same log into different relevance labels, and a model that does not fit the users (multiple clicks per session contradict the pure cascade) biases the ranker trained on its labels.
 
@@ -205,7 +205,7 @@ The **index build pipeline** reads the corpus (crawled pages, the product catalo
 
 ## Serving
 
-A query's latency budget, perhaps 100–200 ms, covers query understanding, parallel retrieval from lexical, dense and other sources, merging, feature fetching, ranking, and result rendering. The scatter–gather to hundreds of shards suffers from tail amplification (Chapter 69), mitigated by replication, hedged requests, and **partial results**: returning the merged results of shards that answered within a deadline. **Early termination** stops traversing posting lists once enough high-scoring documents are found; algorithms such as WAND and block-max WAND skip documents whose upper-bound score cannot enter the current top $K$, which makes exact top-$K$ retrieval with BM25 far cheaper than scoring every matching document. Documents can also be ordered within posting lists by a static quality score, so that the best documents are scored first. **Expensive queries**, those with very common terms and long posting lists, can be bounded by limits on the number of postings processed.
+A query's latency budget, perhaps 100–200 ms, covers query understanding, parallel retrieval from lexical, dense and other sources, merging, feature fetching, ranking, and result rendering. The scatter–gather to hundreds of shards suffers from tail amplification (Chapter 69), mitigated by replication, hedged requests, and **partial results**: returning the merged results of shards that answered within a deadline. **Early termination** stops traversing posting lists once enough high-scoring documents are found; algorithms such as WAND and block-max WAND skip documents whose upper-bound score cannot enter the current top $K$, which makes exact top-$`K`$ retrieval with BM25 far cheaper than scoring every matching document. Documents can also be ordered within posting lists by a static quality score, so that the best documents are scored first. **Expensive queries**, those with very common terms and long posting lists, can be bounded by limits on the number of postings processed.
 
 **Caching.** Query-result caches serve head queries, which account for a large fraction of traffic, and must be invalidated when the index changes (versioned keys) and bypassed or scoped for personalized results. Caches of posting lists and of query embeddings for frequent queries reduce work further. Personalization reduces cache effectiveness, so systems often cache the non-personalized candidate set and personalize the final ranking.
 
@@ -215,9 +215,9 @@ A query's latency budget, perhaps 100–200 ms, covers query understanding, para
 
 With document sharding over $S$ shards, the aggregator needs the global top $k$, but each shard need not return $k$ results. If documents are assigned to shards at random, each of the global top $k$ lands on a given shard independently with probability $1/S$, so the number $X_s$ on shard $s$ is binomial with parameters $k$ and $1/S$. Asking every shard for its local top $k'$ returns the exact global top $k$ if and only if no shard holds more than $k'$ of them, and the union bound gives
 
-$$
+```math
 P(\text{incomplete})=P\Big(\max_sX_s>k'\Big)\le S\thinspace P\big(\mathrm{Bin}(k,1/S)>k'\big),
-$$
+```
 
 with an expected $S\thinspace\mathbb E[(X_s-k')^+]$ missing items. Because the binomial tail falls off faster than geometrically beyond its mean $k/S$, a modest margin above $k/S$ suffices. For $S=100$ shards and $k=100$, the laboratory finds that $k'=3$ leaves the merged list incomplete in 87% of queries (2.24 items missing on average), $k'=5$ in 5.2% (union bound 5.4%, 0.061 items missing), $k'=7$ in 0.09% (bound 0.08%, which agrees within the simulation error), and $k'=10$ never in $10^5$ trials. Asking each shard for 7 results instead of 100 cuts the merged candidate set from 10,000 to 700 and the per-shard work and network traffic proportionally. The argument requires random placement: if shards are organized by topic, time or site, the top results concentrate on a few shards and $k'$ must be larger, or the aggregator must run a second round asking shards whose last returned score is above the current $k$-th best for more. The same reasoning bounds the loss from **partial results**: a shard that misses the deadline loses on average $k/S$ of the top $k$, which is why a deadline that drops one shard in a hundred costs about one top-100 result per hundred queries rather than a visible failure.
 
@@ -516,15 +516,15 @@ The first-edition handbook's chapter "Search, Retrieval, and Ranking Systems" co
 
 **Boolean Retrieval.** The simplest lexical retrieval uses logical operators. For: “wireless AND mouse” retrieve:
 
-$$
+```math
 P_{\text{wireless}}\cap P_{\text{mouse}}
-$$
+```
 
 For: “laptop OR notebook” retrieve:
 
-$$
+```math
 P_{\text{laptop}}\cup P_{\text{notebook}}
-$$
+```
 
 Boolean retrieval is efficient, but it does not naturally produce a relevance ordering. Modern search needs ranking. This leads to TF-IDF and BM25-like scoring.
 
@@ -534,9 +534,9 @@ Boolean retrieval is efficient, but it does not naturally produce a relevance or
 
 **Fielded Search.** A product contains multiple textual fields: title, brand, description, category, seller. A query match in title may matter much more than in a long description. Score might be:
 
-$$
+```math
 S = w_tS_{\text{title}} + w_bS_{\text{brand}} + w_dS_{\text{description}} +\dots
-$$
+```
 
 Field-aware BM25 variants can use different boosts. This is a powerful baseline for structured product search.
 
@@ -550,15 +550,15 @@ Field-aware BM25 variants can use different boosts. This is a powerful baseline 
 
 **Search Success Modeling.** Instead of optimizing clicks, one can model a richer success event. For commerce: $Y=\text{purchase after search}$. For technical documentation:
 
-$$
+```math
 Y=\text{no immediate reformulation + sufficient dwell}
-$$
+```
 
 For customer support:
 
-$$
+```math
 Y=\text{issue resolved without escalation}
-$$
+```
 
 This is a product-specific label. The architecture is generic; the supervision is not.
 
@@ -567,9 +567,9 @@ But putting a large LLM on every search request can be expensive. A smaller dist
 
 **Snapshot Versus Incremental Index.** A full snapshot provides consistency. Incremental updates provide freshness. A mature system may use both. Recent updates go into a mutable delta index. Periodically merge with stable base index. Query searches both:
 
-$$
+```math
 I_{\text{base}} \cup I_{\text{delta}}
-$$
+```
 
 This is similar to LSM-tree thinking. It provides fast writes without constantly rebuilding the entire index.
 
@@ -603,9 +603,9 @@ This is similar to LSM-tree thinking. It provides fast writes without constantly
 
 **Follow-Up: “Clicks Improved but Purchases Fell”.** Search ranker is over-optimizing click attractiveness rather than purchase relevance. Inspect funnel:
 
-$$
+```math
 \mathrm{impression} \rightarrow \mathrm{click} \rightarrow \mathrm{cart} \rightarrow \mathrm{purchase}
-$$
+```
 
 Use purchase or multi-task supervision. Check whether low-price curiosity items or misleading titles are dominating. CTR is a proxy, not the product objective.
 
@@ -616,11 +616,11 @@ If correct result never reaches candidate set, ranking is irrelevant. If candida
 
 **Search Architecture as a Cost Funnel.** Suppose:
 
-$$
+```math
 1B \rightarrow 10K \rightarrow 1K \rightarrow 100 \rightarrow 20
-$$
+```
 
-Let per-candidate cost grow: $c_1<c_2<c_3<c_4$. Then total cost is roughly $N_1c_1+N_2c_2+N_3c_3+N_4c_4$. The architecture is designed so expensive $c_4$ applies only to small $N_4$. This is the same fundamental economic logic behind recommendation cascades.
+Let per-candidate cost grow: $c_1< c_2< c_3< c_4$. Then total cost is roughly $N_1c_1+N_2c_2+N_3c_3+N_4c_4$. The architecture is designed so expensive $c_4$ applies only to small $N_4$. This is the same fundamental economic logic behind recommendation cascades.
 
 **The Most Important Search Insight.** The strongest search architecture generally recognizes that relevance is heterogeneous. Some queries require exact lexical identity. Some require semantic inference. Some require freshness. Some require personalization. Some require authority. Some require diversity. The architecture therefore separates candidate recall from precision ranking and gives downstream models enough signals to arbitrate among these relevance notions. That is why mature search engines are cascades rather than one similarity function.
 

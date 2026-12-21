@@ -8,9 +8,9 @@ We will follow the state for a token through one layer, then work out what to sa
 
 A representative modern block, applied to the residual stream $x_l\in\mathbb{R}^{B\times S\times D}$, is
 
-$$
+```math
 u_l=x_l+\mathrm{Attn}\big(\mathrm{RMSNorm}(x_l)\big),\qquad x_{l+1}=u_l+\mathrm{SwiGLU}\big(\mathrm{RMSNorm}(u_l)\big).
-$$
+```
 
 ### The residual stream
 
@@ -26,13 +26,15 @@ $\mathrm{RMSNorm}(x)=\gamma\odot x/\sqrt{\frac1D\sum_jx_j^2+\epsilon}$ first div
 
 ### The gated MLP
 
-The feed-forward sublayer holds most of a Transformer's parameters. The SwiGLU variant (Shazeer, 2020) computes
+The feed-forward sublayer often holds most of a decoder block's parameters. Let $D$ be the model width, $F$ the hidden width of the feed-forward sublayer, and $x$ one token's input vector. The SwiGLU variant (Shazeer, 2020) computes
 
-$$
+```math
 \mathrm{SwiGLU}(x)=W_{\text{down}}\big(\mathrm{SiLU}(W_{\text{gate}}x)\odot W_{\text{up}}x\big),
-$$
+```
 
-with $W_{\text{gate}},W_{\text{up}}\in\mathbb{R}^{F\times D}$ and $W_{\text{down}}\in\mathbb{R}^{D\times F}$. Three matrices with hidden width $F$ have $3DF$ parameters; to match the $8D^2$ of a standard 4× MLP, set $F=\frac83D$, typically rounded to a multiple of 256 for hardware efficiency (Llama 2 7B uses $D=4096$ and $F=11{,}008$). The gate and up projections are often fused into one matrix of output size $2F$ and split, as with QKV. Its forward cost is $2\cdot3DF$ FLOPs per token, about $16D^2$ with $F=\frac83D$.
+Here $W_{\text{gate}}$ and $W_{\text{up}}$ each have shape $F\times D$, and $W_{\text{down}}$ has shape $D\times F$. The function $\mathrm{SiLU}(z)=z/(1+e^{-z})$ acts on each gate coordinate. The symbol $\odot$ means elementwise multiplication: multiply the $f$-th gate value by the $f$-th up-projection value before applying the down projection. In a fused implementation one matrix produces the two $F$-wide branches, which are then split.
+
+To compare weight budgets, take a bias-free two-matrix MLP with a hidden width of $4D$. Its $D\to4D$ projection uses $4D^2$ weights and its $4D\to D$ projection uses another $4D^2$. SwiGLU has two $D\to F$ projections and one $F\to D$ projection, for $DF+DF+FD=3DF$ weights. Setting $3DF=8D^2$ and dividing by $3D$ gives $F=8D/3$. For $D=4{,}096$, this is $10{,}922\tfrac{2}{3}$. Rounding up to a multiple of 256 gives $11{,}008$, the width used by Llama 2 7B. Counting a multiply and an addition as two floating-point operations, the three matrix products cost about $6DF$ operations per token. This count leaves out the elementwise activation and multiplication.
 
 ### Grouped-query attention and the KV cache
 
@@ -44,9 +46,9 @@ If we generate $T$ tokens from a prefix of fixed initial length, the number of p
 
 **Cache size.** Per sequence, the cache holds
 
-$$
+```math
 2\times L\times S\times n_{kv}\times d_h\times\text{bytes per value},
-$$
+```
 
 for $L$ layers, context length $S$, $n_{kv}$ key-value heads of dimension $d_h$, with the factor 2 for keys and values. For a 7B-class model with 32 layers, 32 heads of dimension 128, and full multi-head attention ($n_{kv}=32$), at 4,096 tokens in bf16 this is $2\cdot32\cdot4096\cdot32\cdot128\cdot2$ bytes $=2$ GiB per sequence. A batch of 32 such sequences needs 64 GiB, more than the roughly 14 GB needed to store seven billion two-byte weights, before accounting for other allocations. The cache grows linearly in context length (not quadratically: each token adds one key and one value per head per layer).
 
@@ -68,21 +70,25 @@ Next-token prediction uses the sequence shifted by one as targets: the model's o
 
 ### Other details
 
-Modern models usually omit biases in linear layers, which saves relatively few parameters and can simplify kernels and sharding. Its quality effect is empirical; a bias-free RMSNorm does not itself supply an additive offset. Dropout is usually disabled in pretraining (Chapter 13). For stability at scale, some models add QK-normalization (normalizing queries and keys per head before the dot product, controlling query/key norms; learned gains and the remaining score scale still need attention), soft-capping of attention or output logits ($c\tanh(z/c)$), and a z-loss term $10^{-4}(\log\sum_je^{z_j})^2$ that keeps the softmax normalizer near 1. The nonlinearities in the whole block are the softmax in attention, the SiLU gate, and the normalizations; everything else is linear.
+Modern models usually omit biases in linear layers, which saves relatively few parameters and can simplify kernels and sharding. Its quality effect is empirical; a bias-free RMSNorm does not itself supply an additive offset. Dropout is usually disabled in pretraining (Chapter 13). For stability at scale, some models add QK-normalization (normalizing queries and keys per head before the dot product, controlling query/key norms; learned gains and the remaining score scale still need attention), soft-capping of attention or output logits ($`c\tanh(z/c)`$), and a z-loss term $10^{-4}(\log\sum_je^{z_j})^2$ that keeps the softmax normalizer near 1. The nonlinearities in the whole block are the softmax in attention, the SiLU gate, and the normalizations; everything else is linear.
 
 ### Practice tracing projection shapes without allocating their tensors
 
-A layer receives $B=8$ sequences with $S=2{,}048$ token positions each, and a model width of $D=4{,}096$. It has 32 query heads and eight key/value heads of width 128. Queries project each input to $32\cdot128=4{,}096$ values. Keys and values each project to $8\cdot128=1{,}024$. Keep the axes separate. The query tensor has shape $(8,32,2048,128)$ after splitting the last dimension into heads and moving the head axis forward. The key and value tensors have shape $(8,8,2048,128)$. Each key/value head serves four query heads. For a length-8,192 sequence, 32 layers and two bytes per stored element, reducing key/value heads from 32 to eight reduces the cache payload from 4 GiB to 1 GiB for one sequence. The number of query heads stays 32, so the number of dense attention scores per query position does not fall fourfold.
+A layer receives $B=8$ sequences with $S=2{,}048$ token positions each, and a model width of $D=4{,}096$. It has 32 query heads and eight key/value heads of width 128. Queries project each input to $32\cdot128=4{,}096$ values. Keys and values each project to $8\cdot128=1{,}024$. Keep the axes separate. The query tensor has shape $(8,32,2048,128)$ after splitting the last dimension into heads and moving the head axis forward. The key and value tensors have shape $(8,8,2048,128)$. Each key/value head serves four query heads. The attention scores for this full batch would have shape $(8,32,2048,2048)$ if explicitly materialized. Each head outputs 128 coordinates per token. Concatenating 32 heads gives 4,096 coordinates per token before the output projection, so the attention output can add to the input residual of shape $(8,2048,4096)$. With $F=11{,}008$, both SwiGLU branches and their elementwise product have shape $(8,2048,11008)$. The down projection returns to $(8,2048,4096)$ for the second residual addition.
+
+For a second head assignment, take 48 query heads and eight KV heads. Each group contains $48/8=6$ query heads. With zero-based indices, query heads 0 through 5 use KV head 0 and heads 6 through 11 use KV head 1. In general query head $h$ uses KV head $\lfloor h/6\rfloor$. Two heads in the same group can give the same keys different weights. For example, with queries $(1,0)$ and $(-1,0)$ and keys $(1,0)$ and $(-1,0)$, the unscaled score pairs are $(1,-1)$ and $(-1,1)$. The first head gives more weight to the first value, and the second head gives more weight to the second.
+
+For a length-8,192 sequence, 32 layers and two bytes per stored element, reducing key/value heads from 32 to eight reduces the cache payload from 4 GiB to 1 GiB for one sequence. The number of query heads stays 32, so the number of dense attention scores per query position does not fall fourfold.
 
 ## Counting parameters, compute, and memory
 
 For a model with $L$ blocks, width $D$, $H$ query heads and $n_{kv}$ KV heads of dimension $d_h=D/H$, SwiGLU width $F$, and vocabulary $V$:
 
-$$
+```math
 \text{params}\approx L\big(\underbrace{2D^2+2Dn_{kv}d_h}_{\text{attention}}+\underbrace{3DF}_{\text{MLP}}+\underbrace{2D}_{\text{norms}}\big)+\underbrace{VD}_{\text{embedding}}+\underbrace{VD}_{\text{head, if untied}}+D.
-$$
+```
 
-The query projection maps $D$ inputs to $Hd_h=D$ outputs, so it has $D^2$ weights. The output projection has the same count. Each of the key and value projections has $n_{kv}d_h$ outputs, giving $Dn_{kv}d_h$ weights apiece. SwiGLU has two $D$-to-$F$ projections to form the two branches, then an $F$-to-$D$ projection after multiplying those branches elementwise. Each of the two RMSNorms per block learns $D$ scales. The last $D$ in the formula comes from the final RMSNorm.
+The query projection maps $D$ inputs to $Hd_h=D$ outputs, so it has $D^2$ weights. The output projection has the same count. Each of the key and value projections has $n_{kv}d_h$ outputs, giving $Dn_{kv}d_h$ weights apiece. SwiGLU has two $D$-to-$`F`$ projections to form the two branches, then an $F$-to-$`D`$ projection after multiplying those branches elementwise. Each of the two RMSNorms per block learns $D$ scales. The last $D$ in the formula comes from the final RMSNorm.
 
 For example, set $L=32$, $D=4096$, $H=n_{kv}=32$, $F=11{,}008$, and $V=32{,}000$. The blocks contribute $32(4\cdot4096^2+3\cdot4096\cdot11{,}008+2\cdot4096)=6{,}476{,}267{,}520$ weights and scales. The two vocabulary matrices each contribute $32{,}000\cdot4096=131{,}072{,}000$. Including the final norm gives $6{,}738{,}415{,}616$ parameters for an untied head, about 6.74 billion. Tying the head drops one vocabulary matrix, to about 6.61 billion.
 
@@ -102,23 +108,23 @@ A block diagram becomes an implementation specification only when tensor layouts
 
 Ignore the learned gain temporarily and write $r=\sqrt{x^\top x/D+\epsilon}$ and $y=x/r$. Differentiating a coordinate gives
 
-$$
+```math
 \frac{\partial y_i}{\partial x_j}=\frac{\delta_{ij}}r-\frac{x_ix_j}{D r^3}.
-$$
+```
 
 For upstream gradient $g$, the vector-Jacobian product is
 
-$$
+```math
 \bar x=\frac gr-\frac{x(x^\top g)}{D r^3}.
-$$
+```
 
 With gain $\gamma$, replace $g$ by $g\odot\gamma$ in this expression and accumulate $\bar\gamma=g\odot x/r$ over batch and sequence positions. The learned gain is shared across tokens; it does not get an independent parameter for each token position.
 
 This Jacobian has a useful geometry. Any direction orthogonal to $x$ is scaled by $1/r$. Along $x$, direct substitution gives
 
-$$
+```math
 Jx=\frac{\epsilon}{r^3}x.
-$$
+```
 
 At zero epsilon, the radial direction is annihilated: normalization removes positive scale. With positive epsilon, it is not exactly annihilated. At $x=0$, the Jacobian is $I/\sqrt\epsilon$, so changing epsilon changes the behavior near a zero residual stream substantially. This is why approximate scale invariance is not a license to ignore epsilon in proofs, checkpoint conversions or low-precision tests.
 
@@ -138,17 +144,17 @@ The final normalization in a pre-norm model has a separate role: it controls the
 
 Use row-vector notation for one token. Let $a=xW_g$, $b=xW_u$, $h=\mathrm{SiLU}(a)\odot b$, and $y=hW_d$. The intermediate width is $F$. With $\sigma$ denoting the sigmoid,
 
-$$
+```math
 \mathrm{SiLU}'(a)=\sigma(a)+a\sigma(a)(1-\sigma(a)).
-$$
+```
 
 Given upstream $\bar y$, compute $\bar h=\bar yW_d^\top$, then
 
-$$
+```math
 \bar a=\bar h\odot b\odot\mathrm{SiLU}'(a),\qquad
 \bar b=\bar h\odot\mathrm{SiLU}(a),\qquad
 \bar x=\bar aW_g^\top+\bar bW_u^\top.
-$$
+```
 
 The weight derivatives are outer products accumulated over tokens. Omitting either term in $\bar x$ loses one differentiable path. The gate/up names are a convention, but swapping a SiLU-applied half with the other half of a checkpoint without changing weights consistently does not preserve the function.
 
@@ -158,9 +164,9 @@ Three matrices mean $3DF$ weights. A two-matrix MLP with width $4D$ has $8D^2$ w
 
 Let $E\in\mathbb R^{V\times D}$ be used for both input lookup and output logits $z=Eh$ for a column hidden vector $h$. For target token $t$, cross-entropy gives $\bar z=p-e_t$. The output-side derivative is
 
-$$
+```math
 \bar E_{\text{out}}=(p-e_t)h^\top.
-$$
+```
 
 Every row with nonzero predicted probability can receive a contribution. The input-lookup derivative adds to rows corresponding to tokens that occurred as inputs. Both contributions accumulate into the same parameter. An implementation that creates a detached copy for the head is untied, even if it begins with identical values. An optimizer that updates two independently registered copies can also violate the intended sharing contract.
 
@@ -170,15 +176,15 @@ A tiny example separates the two paths. With zero input lookup usage for vocabul
 
 For logits $z_1,\ldots,z_V$ and target $t$, the loss is $\log\sum_j e^{z_j}-z_t$. A maximum and exponential mass can be accumulated over vocabulary tiles, just as in the online-softmax derivation for attention. The target logit is recorded when its tile is visited. This avoids storing a large logits array if the implementation can also recompute or fuse the required backward information.
 
-The gradient is still $p_j-\mathbf{1}\{j=t\}$ for *every* vocabulary entry. Retaining only the largest few logits changes the training objective unless a separate approximation is justified. Vocabulary padding has the same issue: appending rows to improve matrix shapes changes the denominator unless those rows are masked out of the declared distribution. "They are never targets" is not sufficient to preserve the loss.
+The gradient is still $p_j-\mathbf{1}\lbrace j=t\rbrace$ for *every* vocabulary entry. Retaining only the largest few logits changes the training objective unless a separate approximation is justified. Vocabulary padding has the same issue: appending rows to improve matrix shapes changes the denominator unless those rows are masked out of the declared distribution. "They are never targets" is not sufficient to preserve the loss.
 
 ## Training semantics: which prediction receives which weight?
 
 Let a document be tokens $x_0,\ldots,x_T$. Inputs $x_0,\ldots,x_{T-1}$ predict targets $x_1,\ldots,x_T$. A valid-token mask $m_t$ defines the token-weighted loss
 
-$$
+```math
 L=\frac{\sum_t m_t[-\log p(x_{t+1}\mid x_{\le t})]}{\sum_t m_t}.
-$$
+```
 
 For instruction tuning, the loss mask may select response tokens while attention still permits those tokens to read the prompt. For packed independent examples, an additional document mask restricts attention. For distributed training, summing numerator and denominator over all ranks reproduces global token weighting. Averaging rank means gives a different result when ranks have different valid-token counts; Chapter 43 derives the required reduction.
 
@@ -208,13 +214,19 @@ When materializing repeated keys for a clear reference, the apparent memory allo
 
 A cache test using only one new token exercises a single attention row. A multi-token appended chunk must also mask future tokens *within* the chunk while permitting every cached-prefix key. Compare the logits from full recomputation with a split at several prefix lengths and several chunk sizes. Test a zero-length prefix as well as a nonempty one. Varying the future tokens must leave earlier logits unchanged in each configuration.
 
-The reference below uses a uniform cache length across the batch. Supporting different lengths requires per-request positions, valid-key masks and storage metadata; adding a batch axis alone does not implement continuous batching. Likewise, EOS handling and grammar-constrained sampling are outside this small model's scope. Making those limits explicit prevents a toy implementation from being mistaken for a serving engine.
+### Count the cache after a multi-token append
+
+Take a batch of two sequences, three layers, two KV heads of width four and a three-token prefix in every row. Append two tokens per row. Each layer now stores two tensors, one for keys and one for values, each with axes for batch, head, token and head coordinate. Their shapes are $(2,2,5,4)$. Each tensor holds $2\cdot2\cdot5\cdot4=80$ scalars. At two bytes per scalar the whole cache uses $3\cdot2\cdot80\cdot2=960$ bytes.
+
+The first new query is at sequence index 3, so it may read keys 0 through 3. The second new query is at index 4 and may read keys 0 through 4. In general, if the prefix has length $P$, new query $i$ has sequence index $P+i$, so key $j$ is allowed when $j\le P+i$. In the example the mask rows are $[1,1,1,1,0]$ and $[1,1,1,1,1]$. A triangular mask drawn from the top-left without the offset $P$ would allow the first new query to see only key 0.
+
+The implementation below assumes a common prefix length and starts each sequence at position zero when position IDs are omitted. For a batch of requests with different cache lengths, each row needs its own logical positions, valid-key mask and storage metadata.
 
 ## From a whiteboard block to a defensible debugging plan
 
 For a model with unexpectedly low initial loss, first rule out target leakage and accidental label reuse. Compare a random-token batch against the expected near-uniform loss scale; this is a rough diagnostic, not an exact bound, because random logits can have non-negligible variance. Perturb a future input and check earlier outputs. Inspect label shifts independently of masking. Then inspect whether a padded vocabulary or an ignored-index convention changed the loss's effective support.
 
-For a model with correct training loss but broken generation, compare teacher-forced logits with incremental logits on the *same known token sequence*. Sampling different continuations makes the comparison uninterpretable. Bisect by layer, checking embeddings, logical positions, rotated keys, cache lengths and attention outputs. Only after logits agree should sampling and stop handling be tested. A top-$p$ sampler must keep the smallest probability prefix reaching the threshold, including equality at a boundary; an off-by-one comparison can retain one extra token.
+For a model with correct training loss but broken generation, compare teacher-forced logits with incremental logits on the *same known token sequence*. Sampling different continuations makes the comparison uninterpretable. Bisect by layer, checking embeddings, logical positions, rotated keys, cache lengths and attention outputs. Only after logits agree should sampling and stop handling be tested. A top-$`p`$ sampler must keep the smallest probability prefix reaching the threshold, including equality at a boundary; an off-by-one comparison can retain one extra token.
 
 Finally test gradients independently of the forward equality. Finite differences of RMSNorm and SwiGLU on small float64 tensors exercise derivations. Autograd checks of tied embeddings verify that both uses reach one parameter. Overfitting one tiny batch exercises the optimization path, but does not prove generalization or correct independent-document masking. These tests answer different questions and should be retained as different assertions.
 
@@ -252,15 +264,15 @@ Grouped-query attention shrinks the cache by sharing keys and values among query
 
 For token $t$ with hidden state $h_t\in\mathbb{R}^d$, MLA computes a key–value latent and a query latent by down-projections,
 
-$$
+```math
 c_t=W^{DKV}h_t\in\mathbb{R}^{d_c},\qquad c_t^{Q}=W^{DQ}h_t\in\mathbb{R}^{d_c'},
-$$
+```
 
-and, for each head $i$ with dimension $d_h$, content queries, keys and values by up-projections, $q_{t,i}^{C}=W_i^{UQ}c_t^{Q}$, $k_{t,i}^{C}=W_i^{UK}c_t$ and $v_{t,i}=W_i^{UV}c_t$. Position enters through a separate, small rotary part: each head has a rotary query $q_{t,i}^{R}=\mathrm{RoPE}_t(W_i^{QR}c_t^{Q})$ of dimension $d_h^R$, and all heads share one rotary key $k_t^{R}=\mathrm{RoPE}_t(W^{KR}h_t)$. Head $i$ uses the concatenations $q_{t,i}=[q_{t,i}^C;q_{t,i}^R]$ and $k_{j,i}=[k_{j,i}^C;k_j^R]$, so its score is
+and, for each head $i$ with dimension $d_h$, content queries, keys and values by up-projections, $q_{t,i}^{C}=W_i^{UQ}c_t^{Q}$, $k_{t,i}^{C}=W_i^{UK}c_t$ and $v_{t,i}=W_i^{UV}c_t$. Position enters through a separate, small rotary part: each head has a rotary query $`q_{t,i}^{R}=\mathrm{RoPE}_t(W_i^{QR}c_t^{Q})`$ of dimension $d_h^R$, and all heads share one rotary key $`k_t^{R}=\mathrm{RoPE}_t(W^{KR}h_t)`$. Head $i$ uses the concatenations $q_{t,i}=[q_{t,i}^C;q_{t,i}^R]$ and $k_{j,i}=[k_{j,i}^C;k_j^R]$, so its score is
 
-$$
+```math
 s_{tj,i}=\frac{(q_{t,i}^C)^\top k_{j,i}^C+(q_{t,i}^R)^\top k_j^R}{\sqrt{d_h+d_h^R}}.
-$$
+```
 
 Only $c_j$ and $k_j^R$ are cached, $d_c+d_h^R$ numbers per token per layer. DeepSeek-V3 uses $n_h=128$ heads of $d_h=128$, $d_c=512$, $d_c'=1536$ and $d_h^R=64$, so it caches 576 numbers per token per layer, against $2n_hd_h=32{,}768$ for full multi-head attention, 57 times fewer. A GQA layer with $g$ key–value heads of dimension $d_h$ caches $2gd_h$; matching 576 requires $g=2.25$, which is the DeepSeek-V2 report's comparison ($d_c=4d_h$ and $d_h^R=d_h/2$ there as well).
 
@@ -268,13 +280,13 @@ Only $c_j$ and $k_j^R$ are cached, $d_c+d_h^R$ numbers per token per layer. Deep
 
 At decode time the per-head keys and values never need to be formed. For the content part of the score,
 
-$$
+```math
 (q_{t,i}^C)^\top k_{j,i}^C=(q_{t,i}^C)^\top W_i^{UK}c_j=\big((W_i^{UK})^\top q_{t,i}^C\big)^\top c_j,
-$$
+```
 
 so each head maps its query into the latent space once, $\tilde q_{t,i}=(W_i^{UK})^\top q_{t,i}^C\in\mathbb{R}^{d_c}$, and scores it directly against the cached latents. For the values, the head output is $\sum_jp_{tj,i}W_i^{UV}c_j=W_i^{UV}\big(\sum_jp_{tj,i}c_j\big)$, and the output projection's block for head $i$ can absorb the up-projection: $W_i^O W_i^{UV}$ is one $d\times d_c$ matrix computed once. Decode attention is then a multi-query attention in which all 128 heads share one "key" of dimension 576 (latent plus rotary key) and one "value" of dimension 512 (the latent), with per-head query and output maps. The laboratory implements both forms with RoPE and a causal mask and finds them equal to $10^{-15}$.
 
-The cost profile changes with it. Every head reads the same cached latent, so the bytes read per cached token are $2(d_c+d_h^R)$ in bf16 while the FLOPs are about $2n_h(d_c+d_h^R+d_c)$. The laboratory's count gives about 240 FLOPs per byte of cache for DeepSeek-V3's dimensions, against 1 for multi-head attention and 8 for GQA with 64 query and 8 key–value heads. Decode attention, which is bandwidth-bound for MHA and GQA (Chapter 44), moves toward the compute-bound regime under MLA; the cache is small *and* each byte is reused across all heads. During prefill and training, implementations usually materialise per-head keys and values instead, because forming them once and reusing them for many queries is cheaper than scoring every query in the 576-dimensional latent space.
+The cost profile changes with it. If the kernel reuses each cache read across heads, cache traffic per token is $2(d_c+d_h^R)$ bytes in bf16 while the FLOPs are about $2n_h(d_c+d_h^R+d_c)$. The laboratory's count gives about 240 FLOPs per byte of cache for DeepSeek-V3's dimensions, against 1 for multi-head attention and 8 for GQA with 64 query and 8 key–value heads. This estimate counts the cache payload and the arithmetic that uses it. Shared reads raise the arithmetic performed per byte, so whether the kernel is limited by memory or computation depends on the hardware and how effectively the implementation shares those reads. During prefill and training, implementations usually materialise per-head keys and values instead, because forming them once and reusing them for many queries is cheaper than scoring every query in the 576-dimensional latent space.
 
 ### Why RoPE forces the decoupled design
 
@@ -290,9 +302,9 @@ Any GQA layer can be written as an MLA layer with the same cache: take the laten
 
 For normalised inputs $x_i,x_j$ (pre-norm guarantees bounded norms), the score obeys
 
-$$
+```math
 |q_i^\top k_j|\le\Vert x_i\Vert\thinspace\Vert x_j\Vert\thinspace\Vert W_Q\Vert\thinspace\Vert W_K\Vert,
-$$
+```
 
 so unbounded logits require growing spectral norms of the query and key projections. Training pushes them to grow whenever sharper attention lowers the loss, as it does for retrieval and copying heads, because the cross-entropy of a correct, already-winning attention row keeps decreasing as its logit gap grows (the same reason label smoothing exists, Chapter 13). With Adam-type optimisers the update magnitude per entry is roughly fixed by the learning rate, so the norm grows at a rate set by the learning rate rather than by the shrinking gradient. Large logits then make the softmax nearly one-hot, its Jacobian nearly zero for the row's winner and its sensitivity to small changes large near ties, and in bf16 they make probabilities and gradients coarse; Dehghani et al. (2023) observed divergence from attention-logit growth in a 22-billion-parameter vision Transformer, and Wortsman et al. (2023) reproduced the instability in small models trained at high learning rates, together with the divergence of output logits from log-probabilities that the z-loss addresses.
 
@@ -308,19 +320,19 @@ The laboratory trains a single retrieval head at a deliberately high learning ra
 
 Next-token prediction gives one training signal per position. Multi-token prediction (MTP) adds predictions of further tokens. Gloeckle et al. (2024) attached independent output heads to a shared trunk to predict the next several tokens in parallel. DeepSeek-V3 instead used *sequential* MTP modules that keep the complete causal chain at each prediction depth. Module $k$ combines the representation of token $i$ at depth $k-1$ (the main model's output for $k=1$) with the embedding of the token $i+k$, which at training time is known:
 
-$$
+```math
 h_i'^{k}=M_k\big[\mathrm{RMSNorm}(h_i^{k-1});\mathrm{RMSNorm}(\mathrm{Emb}(t_{i+k}))\big],\qquad h_{1:T-k}^{k}=\mathrm{TRM}_k(h_{1:T-k}'^{k}),
-$$
+```
 
-and the shared output head predicts $t_{i+k+1}$ from $h_i^k$. The embedding and output head are shared with the main model, each module adds one Transformer block and a $d\times2d$ projection, and the objective adds $\mathcal{L}_{\mathrm{MTP}}=\frac{\lambda}{D}\sum_{k=1}^{D}\mathcal{L}_{\mathrm{MTP}}^k$ to the next-token loss, each $\mathcal{L}_{\mathrm{MTP}}^k$ a cross-entropy over the positions that have a target. DeepSeek-V3 used $D=1$, with $\lambda=0.3$ for the first 10 trillion tokens and 0.1 for the remaining 4.8 trillion.
+and the shared output head predicts $t_{i+k+1}$ from $h_i^k$. The embedding and output head are shared with the main model, each module adds one Transformer block and a $d\times2d$ projection, and the objective adds $`\mathcal{L}_{\mathrm{MTP}}=\frac{\lambda}{D}\sum_{k=1}^{D}\mathcal{L}_{\mathrm{MTP}}^k`$ to the next-token loss, each $`\mathcal{L}_{\mathrm{MTP}}^k`$ a cross-entropy over the positions that have a target. DeepSeek-V3 used $D=1$, with $\lambda=0.3$ for the first 10 trillion tokens and 0.1 for the remaining 4.8 trillion.
 
 The design choices have reasons that can be checked. Conditioning module $k$ on the true token $t_{i+k}$ makes its prediction of $t_{i+k+1}$ an ordinary next-token problem one step ahead rather than a two-step guess, while the gradient through $h_i^{k-1}$ asks the main model's representation to carry information useful beyond the next token, which is the intended densification of the signal. The prediction at position $i$ may depend on tokens up to $i+k$ and on nothing later; the laboratory checks this for depth 1 by perturbing later tokens (no change, to machine precision) and the token $i+1$ (a change of 4.7 in the logits). At inference the modules can be discarded, leaving an ordinary decoder, or reused as a draft model for speculative decoding (Chapter 44): DeepSeek-V3 reports that the second token predicted by its MTP module was accepted 85 to 90 percent of the time, giving about 1.8 times the tokens per second. Whether MTP improves the main model's quality is an empirical claim of these reports for their scales, not a general theorem.
 
 ## Decoder configurations of 2024–2026
 
-The table collects attention configurations from the technical reports and released configuration files cited in this chapter, with the key–value cache per token that each implies in bf16. Layers with a bounded window (gpt-oss's 128-token banded layers) or a fixed recurrent state (Qwen3-Next's Gated DeltaNet layers, Chapter 19) are excluded from the per-token figure because their cost does not grow with context.
+The table gives the bf16 cache payload that grows with context length. The 131,072-token column multiplies that payload by 131,072 to compare storage on the same basis. Check the release configuration before using that length with a given checkpoint. Add the occupied sliding-window slots and the fixed recurrent state separately when budgeting serving memory.
 
-| Model | Layers | Attention | KV cache per token | At 128K tokens |
+| Model | Layers | Attention | KV cache per token | Payload at 131,072 tokens |
 |---|---:|---|---:|---:|
 | Llama 3 405B | 126 | GQA, 128 query and 8 KV heads of 128 | 504 KiB | 63 GiB |
 | Qwen3-235B-A22B | 94 | GQA, 64 query and 4 KV heads of 128, QK-norm | 188 KiB | 23.5 GiB |
@@ -328,11 +340,15 @@ The table collects attention configurations from the technical reports and relea
 | gpt-oss-120b | 36 | GQA, 64 query and 8 KV heads of 64, alternating dense and 128-token banded layers, learned sinks | 36 KiB | 4.5 GiB |
 | Qwen3-Next-80B-A3B | 48 | 12 gated-attention layers (16 query and 2 KV heads of 256) among 36 Gated DeltaNet layers | 24 KiB | 3.0 GiB |
 
-The direction of change is consistent: from Llama 3's dense GQA to designs that cut the per-token cache by 3 to 20 times through fewer KV heads, latent compression, windowed layers or recurrent layers, while adding stabilisers (QK-norm, QK-Clip, sinks, gates). Other choices that recur across these reports are pre-norm RMSNorm without biases, SwiGLU feed-forward layers (as experts in the MoE models), large RoPE bases (500,000 in Llama 3, 1,000,000 in Qwen3), untied embeddings at large scale, and, in MoE models, a few dense layers at the bottom of the stack (three in DeepSeek-V3, one in Kimi K2). Kimi K2 halved DeepSeek-V3's 128 attention heads to 64 because doubling heads gave a validation-loss gain of only about 0.5 to 1.2 percent in their scaling runs while raising long-context inference cost; such reasoning, a measured quality gain set against a measured serving cost, is the form an architecture argument should take.
+For example, Qwen3-235B-A22B stores two vectors of 128 bf16 values per KV head. With four KV heads across 94 layers, $2\cdot2\cdot128\cdot4\cdot94=192{,}512$ bytes per token, or 188 KiB. At 131,072 tokens this is 23.5 GiB. The smaller payloads in the table come from fewer KV heads, latent compression, fewer full-attention layers, or a combination. Pre-norm RMSNorm, SwiGLU feed-forward layers and large RoPE bases recur across these releases. Whether the linear projections have biases depends on the model. For instance, gpt-oss sets its attention bias option to true.
+
+Sources for the table are the [Llama 3 technical report](https://arxiv.org/html/2407.21783), the released [Qwen3 configuration](https://huggingface.co/Qwen/Qwen3-235B-A22B/blob/d0aa57e/config.json), [DeepSeek-V3 configuration](https://huggingface.co/deepseek-ai/DeepSeek-V3/blob/main/config.json), [Kimi K2 configuration](https://huggingface.co/moonshotai/Kimi-K2-Instruct/blob/22bf139/config.json), [gpt-oss configuration](https://huggingface.co/openai/gpt-oss-120b/blob/main/config.json), and [Qwen3-Next configuration](https://huggingface.co/Qwen/Qwen3-Next-80B-A3B-Instruct/blob/1f3f9fc/config.json).
+
+Kimi K2 halved DeepSeek-V3's 128 attention heads to 64 because doubling heads gave a validation-loss gain of only about 0.5 to 1.2 percent in their scaling runs while raising long-context inference cost; such reasoning, a measured quality gain set against a measured serving cost, is the form an architecture argument should take.
 
 ## A complete implementation
 
-The following model implements every component above: RMSNorm, RoPE with explicit position IDs, grouped-query attention with a KV cache, SwiGLU, weight tying, causal training with shifted targets, and cached generation with temperature, top-$k$, and top-$p$ sampling. It is written for clarity, not speed; production implementations use fused kernels (Chapter 39).
+The following dense GQA decoder combines RMSNorm, rotary positions, SwiGLU and a tied vocabulary head. The training method shifts the targets by one token. The generation method takes optional temperature, top-$`k`$ and top-$`p`$ settings. Position IDs can be provided explicitly or inferred from the length of the current cache. Inferred positions apply to contiguous sequences starting at zero.
 
 ```python
 import math, torch, torch.nn as nn, torch.nn.functional as F
@@ -423,7 +439,11 @@ class Decoder(nn.Module):
         if isinstance(m, (nn.Linear, nn.Embedding)): nn.init.normal_(m.weight, std=0.02)
     def forward(self, ids, pos=None, caches=None):
         B, S = ids.shape
-        if pos is None: pos = torch.arange(S, device=ids.device).expand(B, S)
+        if pos is None:
+            prefix_len = 0
+            if caches and "k" in caches[0]:
+                prefix_len = caches[0]["k"].shape[2]
+            pos = torch.arange(prefix_len, prefix_len + S, device=ids.device).expand(B, S)
         x = self.emb(ids)
         for i, blk in enumerate(self.blocks):
             x = blk(x, self.cos, self.sin, pos, None if caches is None else caches[i])
@@ -435,15 +455,21 @@ class Decoder(nn.Module):
 
     @torch.no_grad()
     def generate(self, prompt, n_new, temperature=1.0, top_k=None, top_p=None, generator=None):
-        B, S = prompt.shape
+        if n_new < 0:
+            raise ValueError("n_new must be nonnegative")
+        if n_new == 0:
+            return prompt
+        prompt_len = prompt.shape[1]
+        if prompt_len == 0 or prompt_len + n_new - 1 > self.cfg.max_seq:
+            raise ValueError("the prompt and processed tokens must fit the position table")
         caches = [dict() for _ in self.blocks]
         logits = self(prompt, caches=caches)[:, -1]    # prefill
         out = [prompt]
         for t in range(n_new):
             nxt = sample(logits, temperature, top_k, top_p, generator)
             out.append(nxt)
-            pos = torch.full((B, 1), S + t, device=prompt.device)
-            logits = self(nxt, pos=pos, caches=caches)[:, -1]   # decode one token with the cache
+            if t + 1 < n_new:
+                logits = self(nxt, caches=caches)[:, -1]  # predict the next token
         return torch.cat(out, 1)
 
 def sample(logits, temperature=1.0, top_k=None, top_p=None, generator=None):
@@ -452,13 +478,15 @@ def sample(logits, temperature=1.0, top_k=None, top_p=None, generator=None):
     if temperature == 0: return logits.argmax(-1, keepdim=True)          # greedy
     logits = logits / temperature
     if top_k is not None:
-        kth = logits.topk(top_k, -1).values[:, -1:]
-        logits = logits.masked_fill(logits < kth, float("-inf"))
+        if not 1 <= top_k <= logits.shape[-1]:
+            raise ValueError("top_k must be between 1 and the vocabulary size")
+        values, idx = logits.topk(top_k, -1)
+        logits = torch.full_like(logits, float("-inf")).scatter(-1, idx, values)
     if top_p is not None:                              # smallest set with cumulative probability >= top_p
         sorted_logits, idx = logits.sort(-1, descending=True)
         probs = sorted_logits.softmax(-1)
-        drop = probs.cumsum(-1) - probs >= top_p     # drop tokens once the mass before them reaches top_p
-        drop[:, 0] = False                            # always keep the most probable token
+        mass_before = torch.cat([torch.zeros_like(probs[:, :1]), probs.cumsum(-1)[:, :-1]], dim=-1)
+        drop = mass_before >= top_p
         sorted_logits = sorted_logits.masked_fill(drop, float("-inf"))
         logits = torch.full_like(logits, float("-inf")).scatter(-1, idx, sorted_logits)
     return torch.multinomial(logits.softmax(-1), 1, generator=generator)
@@ -497,6 +525,12 @@ for cut in [0, 1, 7, 16]:
     pos_chunk = torch.arange(cut, 32).expand(2, -1)
     chunk_logits = model(ids[:, cut:], pos=pos_chunk, caches=cache_chunk)
     assert torch.allclose(chunk_logits, full[:, cut:], atol=1e-4)
+    implicit_cache = [dict() for _ in model.blocks]
+    if cut:
+        model(ids[:, :cut], caches=implicit_cache)
+    implicit_logits = model(ids[:, cut:], caches=implicit_cache)
+    torch.testing.assert_close(implicit_logits, full[:, cut:], atol=1e-4, rtol=1e-5)
+    assert all(c["k"].shape == (2, cfg.n_kv, 32, cfg.D // cfg.H) for c in implicit_cache)
 print("one-token and multi-token cached decoding checks passed")
 
 # 4. Parameter count matches the formula (tied head; no biases).
@@ -517,6 +551,10 @@ print("loss after overfitting one batch:", loss.item())
 gen = model.generate(ids[:1, :8], 24, temperature=0)
 assert torch.equal(gen[0], ids[0])
 print("memorized continuation recovered:", torch.equal(gen[0], ids[0]))
+last_pos_model = Decoder(Config(max_seq=8))
+prompt = ids[:1, :7]
+assert torch.equal(last_pos_model.generate(prompt, 0), prompt)
+assert last_pos_model.generate(prompt, 2, temperature=0).shape == (1, 9)
 
 # 7. Top-p keeps the smallest prefix of mass >= p.
 lg = torch.log(torch.tensor([[0.5, 0.3, 0.15, 0.05]]))
@@ -525,6 +563,10 @@ assert set(kept) == {0, 1}
 exact_boundary = torch.log(torch.tensor([[.5, .25, .25]]))
 assert all(sample(exact_boundary, top_p=.5).item() == 0 for _ in range(50))
 print("top-p support:", sorted(set(kept)))           # tokens 0 and 1 only
+tied = torch.zeros(1, 4)
+chosen = {sample(tied, top_k=1, generator=torch.Generator().manual_seed(i)).item()
+          for i in range(32)}
+assert len(chosen) == 1
 
 # 8. Full-model parameter count for a Llama-2-7B-like configuration.
 D, L, H, Fh, V = 4096, 32, 32, 11008, 32000
@@ -805,7 +847,7 @@ print(f"Q8 weight bytes {6.74e9 * 2 / 1e9:.1f} GB, minimum step time {6.74e9 * 2
 
 **Q14 (design). "What does multi-token prediction add to pretraining, and how would you test that it helps?"** DeepSeek-V3's sequential module predicts $t_{i+2}$ from the main model's state at $i$ and the true token $t_{i+1}$, adding a weighted cross-entropy term ($\lambda=0.3$, then 0.1). It densifies the training signal and pressures representations to carry information beyond the next token; it costs one extra Transformer block per depth and is removable at inference, or reusable as a speculative-decoding draft with 85–90 percent acceptance of the second token in their report. A test compares otherwise identical runs with and without the module at two scales, on the main model's next-token loss and downstream tasks, with several seeds at the small scale, and checks the effect on the *main* model only, since the MTP head's own accuracy is not the claim.
 
-**Q15 (breadth). "Walk through what changed in decoder blocks between Llama 2 and the 2025 open models."** Attention: GQA became universal and was pushed further (4 KV heads in Qwen3-235B), or replaced by latent attention (DeepSeek-V3, Kimi K2), interleaved with sliding-window layers (gpt-oss, Gemma 3) or with linear-recurrent layers (Qwen3-Next); per-token cache fell by up to 20 times relative to Llama 3. Stability: QK-normalisation (Qwen3, OLMo 2, Gemma 3), QK-Clip for Muon with MLA (Kimi K2), learned sinks (gpt-oss), output gates on attention (Qwen3-Next), z-loss. Feed-forward: SwiGLU experts in fine-grained MoE layers with a few dense layers at the bottom. Objectives: multi-token prediction (DeepSeek-V3, Qwen3-Next). Positions: larger RoPE bases and YaRN-style extension (Chapter 17). The constant parts are pre-norm RMSNorm, no biases, untied embeddings at large scale, and a parameter budget dominated by experts.
+**Q15 (breadth). "Walk through what changed in decoder blocks between Llama 2 and the 2025 open models."** Attention: GQA became universal and was pushed further (4 KV heads in Qwen3-235B), or replaced by latent attention (DeepSeek-V3, Kimi K2), interleaved with sliding-window layers (gpt-oss, Gemma 3) or with linear-recurrent layers (Qwen3-Next); per-token cache fell by up to 20 times relative to Llama 3. Stability: QK-normalisation (Qwen3, OLMo 2, Gemma 3), QK-Clip for Muon with MLA (Kimi K2), learned sinks (gpt-oss), output gates on attention (Qwen3-Next), z-loss. Feed-forward: SwiGLU experts in fine-grained MoE layers with a few dense layers at the bottom. Objectives: multi-token prediction (DeepSeek-V3, Qwen3-Next). Positions: larger RoPE bases and YaRN-style extension (Chapter 17). Pre-norm RMSNorm and untied embeddings recur at large scale. Projection biases vary by model, and the experts dominate the parameter count in several of these MoE decoders.
 
 ## Exercises
 
@@ -825,9 +867,9 @@ print(f"Q8 weight bytes {6.74e9 * 2 / 1e9:.1f} GB, minimum step time {6.74e9 * 2
 
 *Solution.* The model can see its targets: the shift is missing (inputs and targets aligned) or the causal mask is absent or wrong. Alternatively the loss ignores most positions (mask bug) or the data are degenerate (all padding). The expected value is about $\ln50000\approx10.8$.
 
-**Exercise 18.5.** Show that top-$p$ with the rule "drop a token if the cumulative mass of strictly more probable tokens already exceeds $p$" keeps the smallest set with mass at least $p$.
+**Exercise 18.5.** Show that top-$`p`$ with the rule "drop a token if the cumulative mass of strictly more probable tokens already exceeds $p$" keeps the smallest set with mass at least $p$.
 
-*Solution.* In sorted order, token $i$ is kept iff $\sum_{j<i}p_j\le p$. The kept prefix ends at the first index where the cumulative sum including it reaches or exceeds $p$, so the kept mass is at least $p$, and removing its last element would leave mass below $p$ (unless ties at the boundary).
+*Solution.* In sorted order, token $i$ is kept iff $\sum_{j< i}p_j\le p$. The kept prefix ends at the first index where the cumulative sum including it reaches or exceeds $p$, so the kept mass is at least $p$, and removing its last element would leave mass below $p$ (unless ties at the boundary).
 
 
 **Exercise 18.6.** Show that any GQA layer with $g$ key–value heads of dimension $d_h$ can be written as an MLA layer with $d_c=2gd_h$ and no rotary component, ignoring RoPE.

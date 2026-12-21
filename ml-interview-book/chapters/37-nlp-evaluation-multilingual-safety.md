@@ -10,21 +10,46 @@ Would you deploy a new translation model if it matched more of the reference wor
 
 For each $n=1,2,3,4$, add all the clipped counts across candidates and divide by the total number of candidate $n$-grams of that length. Call the resulting corpus-level precisions $p_n$. Let $c$ be the total candidate token count and $r$ the total effective reference length. When a sentence has several references, original BLEU uses the length of the reference closest to its candidate length, choosing the shorter in a tie. A translation can retain only the easiest words and get high precision, so BLEU penalizes candidates that are shorter than the reference lengths. For $c>0$ the score is
 
-$$
-\operatorname{BLEU}=\min(1,e^{1-r/c})\exp\left(\frac14\sum_{n=1}^4\log p_n\right).
-$$
+```math
+\mathop{\mathrm{BLEU}}\nolimits =\min(1,e^{1-r/c})\exp\left(\frac14\sum_{n=1}^4\log p_n\right).
+```
 
-If $c=r$, the first factor is one. If $c<r$, then $1-r/c<0$ and the factor falls below one. The second factor is the geometric mean of the four precisions. Without smoothing it is zero if any $p_n$ is zero. For short individual sentences some $n$-grams may not exist, so a sentence-level score should specify its smoothing and effective-order conventions. Report the tokenizer, reference set, and exact scoring configuration in a comparison.
+If $c=r$, the first factor is one. If $c< r$, then $1-r/c<0$ and the factor falls below one. The second factor is the geometric mean of the four precisions. Without smoothing it is zero if any $p_n$ is zero. For short individual sentences some $n$-grams may not exist, so a sentence-level score should specify its smoothing and effective-order conventions. Report the tokenizer, reference set, and exact scoring configuration in a comparison.
 
 **Worked example.** Use “the cat sat on the mat” as the only reference and “the cat sat on the the mat” as the candidate. At the unigram level the extra “the” is clipped, leaving $6/7$ precision. The repetition introduces the unmatched bigram “the the,” leaving $5/6$. The five candidate trigrams include three matches: “the cat sat,” “cat sat on,” and “sat on the.” The four candidate 4-grams include two matches: “the cat sat on” and “cat sat on the.” Thus the score for this one-pair corpus is $(6/7\cdot5/6\cdot3/5\cdot2/4)^{1/4}=(3/14)^{1/4}\approx0.68$. The length penalty is one because the candidate is longer than the reference.
 
-**ROUGE** (Lin, 2004) emphasizes recall: ROUGE-$n$ counts reference $n$-grams recovered by the candidate, and ROUGE-L uses the longest common subsequence. It is standard for summarization.
+**ROUGE** (Lin, 2004) emphasizes recall: ROUGE-$`n`$ counts reference $n$-grams recovered by the candidate, and ROUGE-L uses the longest common subsequence. It is standard for summarization.
 
 Both disagree with human judgments whenever many valid outputs exist with different wording, which is the norm for open-ended generation: a perfect paraphrase can score near zero. They are useful when references constrain phrasing tightly (translation, extractive tasks) and as cheap regression signals, not as universal quality measures. Learned metrics (BERTScore, BLEURT, COMET) compare embeddings or are trained on human ratings and correlate better with humans, with their own biases toward the training data of the metric model.
 
 ### Task metrics
 
-Question-answering datasets use **exact match**, strict and easy to audit but penalizing equivalent answers ("1945" versus "in 1945"), usually after normalization (lowercasing, removing articles and punctuation), and **token F1**, the overlap of answer tokens, more tolerant but rewarding answers that contain correct words plus incorrect extras. Classification tasks use accuracy and $F_1$ (Chapter 11). Code uses pass@$k$ on hidden tests (Chapter 11). Structured outputs are checked by validators. Instruction-following benchmarks use verifiable constraints ("answer in exactly three bullet points", "do not use commas"), which avoids judges entirely for those aspects.
+Question-answering datasets use **exact match**, strict and easy to audit but penalizing equivalent answers ("1945" versus "in 1945"), usually after normalization (lowercasing, removing articles and punctuation), and **token F1**, the overlap of answer tokens, more tolerant but rewarding answers that contain correct words plus incorrect extras. Classification tasks use accuracy and $F_1$ (Chapter 11). Code uses pass@$`k`$ on hidden tests (Chapter 11). Structured outputs are checked by validators. Instruction-following benchmarks use verifiable constraints ("answer in exactly three bullet points", "do not use commas"), which avoids judges entirely for those aspects.
+
+### Separate an edit score from factual correctness
+
+A reference says “The store closes at five.” One answer says “At 5 p.m. the shop shuts.” Another says “The store closes at six.” The last answer shares most words with the reference and gets the closing time wrong. Give a judge the underlying instruction and one rule: the stated time must equal 5 p.m., and equivalent phrasing is acceptable. Present the two answers in both orders. Count a reversal after remapping the labels as position sensitivity. Count a judge that consistently prefers the wrong time as a factual scoring failure. Both checks are needed because a judge can be consistently wrong.
+
+For speech recognition, use **word error rate** when the goal is faithful transcription. Minimize the number of word insertions, deletions and substitutions needed to transform the reference into the hypothesis. For the reference “open the red door” and hypothesis “open red doors now,” an optimal alignment deletes “the,” substitutes “doors” for “door,” and inserts “now.” The error is $`3/4=75\%`$. The denominator is the number of reference words. With an empty reference, report insertions separately or declare a corpus-level rule for the zero denominator. State how words are segmented and how casing and punctuation are handled.
+
+```python
+def word_edit_count(reference, hypothesis):
+    previous = list(range(len(hypothesis) + 1))
+    for i, word in enumerate(reference, start=1):
+        row = [i]
+        for j, candidate in enumerate(hypothesis, start=1):
+            delete = previous[j] + 1
+            insert = row[-1] + 1
+            substitute = previous[j - 1] + (word != candidate)
+            row.append(min(delete, insert, substitute))
+        previous = row
+    return previous[-1]
+
+assert word_edit_count("open the red door".split(), "open red doors now".split()) == 3
+assert word_edit_count([], ["now"]) == 1
+assert word_edit_count(["now"], []) == 1
+assert word_edit_count(["now"], ["now"]) == 0
+```
 
 ### Benchmarks and contamination
 
@@ -39,6 +64,8 @@ Pairwise human preference evaluates holistic quality but is expensive, slow, and
 ### Tokenization and capacity
 
 A shared multilingual vocabulary allocates a finite token inventory across languages and writing systems. If the tokenizer is learned from a corpus dominated by a few languages, byte-pair merges often reflect their spelling patterns. The same text can then require more tokens per word in less represented languages. The magnitude of the difference depends on the corpus, vocabulary, and languages being compared. A language needing two to three times more tokens per sentence uses more of a token-priced API budget for the same content, fits less content into the context window, and spans more token positions for a dependency of the same length in words. The runtime effect depends on generation length and on how the model handles the extra positions (Petrov et al., 2023). Evaluation should report tokenization efficiency (tokens per character or per sentence of parallel text) and quality per language, not only a global average dominated by English.
+
+Consider a paired evaluation of 100 questions in each of two languages. In one language all prompts fit. In the other, 30 are truncated at the token budget and lose the sentence containing the evidence. Run the same 30 translations again at a budget that keeps the evidence. If accuracy rises on these cases, the first comparison mixed truncation with answer quality. Preserve the original-budget score as the deployment measurement and report the full-evidence score as a diagnostic. At either budget, report the number of questions answered and the error fraction among those answers. With zero answers, coverage is zero and conditional error has no denominator.
 
 ### Cross-lingual transfer
 
@@ -88,12 +115,12 @@ For an interview, begin with a concrete decision: whether to deploy a new checkp
 
 ### Pair questions, not just headline averages
 
-Suppose A and B answer the same 1,000 questions. A alone succeeds on 80 and B alone on 50; the remaining questions are ties. The observed accuracy difference is three percentage points. Let $d_i\in\{-1,0,1\}$ encode the paired difference. Then
+Suppose A and B answer the same 1,000 questions. A alone succeeds on 80 and B alone on 50; the remaining questions are ties. The observed accuracy difference is three percentage points. Let $d_i\in\lbrace-1,0,1\rbrace$ encode the paired difference. Then
 
-$$
+```math
 \hat\Delta=\frac1n\sum_i d_i,\qquad
 \widehat{\mathrm{SE}}(\hat\Delta)=\frac{s_d}{\sqrt n}.
-$$
+```
 
 The sample standard deviation $s_d$ must come from the paired differences, not from two assumed-independent binomial estimates. A rough normal interval is $\hat\Delta\pm1.96\widehat{\mathrm{SE}}$. For this example it is approximately 0.77 to 5.23 percentage points. Small samples or rare discordances can require an exact or resampling analysis rather than this approximation.
 
@@ -113,11 +140,11 @@ Splitting by document, project, author or time can be essential to the intended 
 
 For one problem, generate $n$ candidate programs and observe $c$ that pass the test suite. A uniformly selected subset of $k$ candidates fails completely only if all $k$ come from the $n-c$ failures. Therefore
 
-$$
+```math
 \widehat{\mathrm{pass@}k}=1-\frac{\binom{n-c}{k}}{\binom nk},\qquad k\le n,
-$$
+```
 
-with the numerator zero when $n-c<k$. This exactly describes random subset selection from the observed pool. Under the usual independent identically distributed sampling assumptions, averaging this statistic estimates the population probability that at least one of $k$ samples succeeds. Correlated or deliberately diversified generation changes that interpretation and should be described.
+with the numerator zero when $n-c< k$. This exactly describes random subset selection from the observed pool. Under the usual independent identically distributed sampling assumptions, averaging this statistic estimates the population probability that at least one of $k$ samples succeeds. Correlated or deliberately diversified generation changes that interpretation and should be described.
 
 For $n=10$, $c=2$ and $k=3$, the statistic is $1-56/120=8/15$. It is not $c/n$, and it is not the empirical fraction of three arbitrarily chosen first samples that pass. Computing the combinatorial ratio as a product can avoid overflowing large factorials. If the evaluation selected candidates using a verifier, the verifier's errors and selection policy are part of the system being measured.
 
@@ -237,9 +264,9 @@ The earlier sections introduced paired differences and family-level dependence. 
 
 Let a benchmark contain $C$ clusters (families of paraphrases, questions sharing a passage, tasks from one repository), cluster $c$ with $n_c$ items and scores $s_{ci}$. The mean score $\bar s$ estimates the accuracy on the population of clusters. If items within a cluster are correlated, the item-level formula $\widehat{\mathrm{SE}}=s/\sqrt n$ is too small; the cluster-robust estimate is
 
-$$
+```math
 \widehat{\mathrm{SE}}_{\mathrm{cl}}=\frac1n\sqrt{\sum_{c=1}^C\Big(\sum_{i}(s_{ci}-\bar s)\Big)^2},
-$$
+```
 
 which for equal cluster sizes is the standard error of the cluster means. With intra-cluster correlation $\rho$ and equal size $m$, the variance is inflated by the design effect $1+(m-1)\rho$. The laboratory simulates 100 families of 10 related questions: across 2,000 replications the true standard deviation of the benchmark mean is 0.0259, the item-level formula reports 0.0155, and the family-clustered estimate 0.0261. Confidence intervals built on the item-level formula would be about 40 percent too narrow.
 
@@ -247,9 +274,9 @@ which for equal cluster sizes is the standard error of the cluster means. With i
 
 When the model is sampled with nonzero temperature, a question's score is itself random. With $K$ sampled answers per question and per-question success probability $p_i$, the variance of the benchmark mean as an estimate of population accuracy splits as
 
-$$
+```math
 \mathrm{Var}(\bar s)=\frac{\mathrm{Var}_i(p_i)}{n}+\frac{\mathbb E_i[p_i(1-p_i)]}{nK}.
-$$
+```
 
 The first term comes from which questions were drawn and does not shrink with $K$; the second comes from sampling the model and does. In the laboratory, with 500 questions and $p_i\sim\mathrm{Beta}(2,2)$, the sampling standard deviation is 0.0203, 0.0098 and 0.0050 for $K=1$, 4 and 16, while the question-sampling part stays at 0.0099, so the total standard error falls only from 0.0226 to 0.0111. Resampling answers is therefore worth doing up to the point where the two terms are comparable, and paired comparisons remove much of the first term by differencing on the same questions.
 
@@ -257,9 +284,9 @@ The first term comes from which questions were drawn and does not shrink with $K
 
 For a paired comparison, let $d$ be the difference on one evaluation question and $\sigma_d^2$ its variance. With independent sampled questions and a normal approximation for the averaged difference, a two-sided test at level $\alpha$ has approximately $1-\beta$ power at an effect size of
 
-$$
+```math
 \mathrm{MDE}=(z_{1-\alpha/2}+z_{1-\beta})\frac{\sigma_d}{\sqrt n}\approx2.8\frac{\sigma_d}{\sqrt n}
-$$
+```
 
 for $\alpha=0.05$ and 80 percent power. Planning an evaluation means choosing $n$ (and $K$) so that the MDE is below the smallest difference that would change the decision. Heineman et al. (2025) make a related point for benchmark design: a benchmark is useful for comparing models only when its *signal* (the spread of true scores between models) is large relative to its *noise* (the variability of a model's score between nearby training checkpoints); they report that benchmarks with a higher signal-to-noise ratio gave more reliable decisions from small-scale experiments, that less noisy ones gave lower scaling-law prediction error, and that switching from accuracy to a continuous metric such as perplexity, or filtering noisy subtasks, improved both.
 
@@ -275,9 +302,9 @@ If a developer evaluates $N$ variants of equal true quality and reports the best
 
 The n-gram and completion tests of the contamination section are heuristics without a guaranteed false-positive rate. Oren et al. (2023) give a test with one. A benchmark whose examples were written independently is **exchangeable**: every ordering of its examples is equally likely under the data-generating process. A model that never saw the benchmark therefore cannot prefer the canonical published order over random shuffles, except by chance. A model trained on the benchmark file tends to memorise the order. The test computes the model's log-likelihood of the benchmark in canonical order and in $M$ random permutations, and reports
 
-$$
+```math
 \hat p=\frac{1+\left|\lbrace m:\ \ell(\pi_m)\ge\ell(\text{canonical})\rbrace\right|}{M+1},
-$$
+```
 
 which is a valid p-value under the null of no contamination: under exchangeability, the canonical order is just one more random draw, so its rank among the $M+1$ orderings is uniform. The guarantee needs no access to the training data or the weights, only log-likelihoods. Its power depends on how strongly the order was memorised, and it detects contamination by the *ordered file*, not by examples scattered across the web in other orders. The authors report reliable detection for models as small as 1.4 billion parameters on test sets of 1,000 examples.
 
@@ -291,17 +318,17 @@ The factuality section listed causes of hallucination. Kalai and Vempala (2024) 
 
 **Generation is at least as hard as classification.** Kalai et al. reduce generation to a binary "is-it-valid" (IIV) classification problem: given a candidate output, decide whether it is a valid response. For any base model $\hat p$ and training distribution $p$ concentrated on valid outputs, they prove that the generative error rate satisfies
 
-$$
+```math
 \mathrm{err}\ \ge\ 2\cdot\mathrm{err}_{\mathrm{iiv}}-\frac{|\mathcal V|}{|\mathcal E|}-\delta,
-$$
+```
 
-where $\mathrm{err}_{\mathrm{iiv}}$ is the misclassification rate of the classifier induced by thresholding $\hat p$, $|\mathcal V|/|\mathcal E|$ is the ratio of valid to erroneous candidate outputs, and $\delta$ measures miscalibration of $\hat p$ on the set of outputs it favours. A model that is calibrated in this sense, which cross-entropy training encourages, must err in generation wherever valid and invalid outputs cannot be told apart from the training data.
+where $`\mathrm{err}_{\mathrm{iiv}}`$ is the misclassification rate of the classifier induced by thresholding $\hat p$, $|\mathcal V|/|\mathcal E|$ is the ratio of valid to erroneous candidate outputs, and $\delta$ measures miscalibration of $\hat p$ on the set of outputs it favours. A model that is calibrated in this sense, which cross-entropy training encourages, must err in generation wherever valid and invalid outputs cannot be told apart from the training data.
 
 **Arbitrary facts and the singleton rate.** For facts with no learnable pattern, such as individuals' birthdays, the classification error is governed by how many facts the model has seen. Here Good–Turing estimation (Chapter 33) enters: the **singleton rate** $\mathrm{sr}$, the fraction of training mentions of facts that appear exactly once, estimates the probability mass of facts the model has never seen. The paper's bound for this case is, up to terms that vanish with the training-set size $N$ and the miscalibration $\delta$,
 
-$$
+```math
 \mathrm{err}\ \ge\ \mathrm{sr}-\frac{2}{\min_c|\mathcal E_c|}-\frac{35+6\ln N}{\sqrt N}-\delta.
-$$
+```
 
 If 20 percent of birthday facts appear once in training, a calibrated base model will hallucinate birthdays on at least about 20 percent of such questions. The laboratory simulates mentions of 20,000 people with Zipf frequencies: the singleton rate in 20,000 training mentions is 0.1772, the share of test questions about people never seen is 0.1807, and a model that always answers, guessing a birthday when it does not know, errs on 0.1802 of questions.
 
@@ -311,9 +338,9 @@ If 20 percent of birthday facts appear once in training, a calibrated base model
 
 The selective-answering section derived a threshold from a utility. Conformal risk control gives a threshold with a finite-sample guarantee, without assuming the confidence score is calibrated. Let $L_i(\lambda)=\mathbf 1[\text{answer }i\text{ given (confidence}\ge\lambda)\text{ and wrong}]$, a loss bounded by one and nonincreasing in the threshold $\lambda$. On $n$ calibration examples exchangeable with the test example, choose
 
-$$
+```math
 \hat\lambda=\inf\Big\lbrace\lambda:\ \frac{n}{n+1}\hat R_n(\lambda)+\frac{1}{n+1}\le\alpha\Big\rbrace,\qquad\hat R_n(\lambda)=\frac1n\sum_{i=1}^nL_i(\lambda).
-$$
+```
 
 Then $\mathbb E[L_{n+1}(\hat\lambda)]\le\alpha$ (Angelopoulos et al., 2024): the expected rate of answered-and-wrong outputs on new data is at most $\alpha$, whatever the score's calibration. The guarantee is marginal (in expectation over calibration and test draws), assumes exchangeability (no distribution shift between calibration and deployment), and says nothing about the answered fraction, which depends on how informative the score is. Conformal language modelling (Quach et al., 2024) extends the idea to sampling sets of responses until one is acceptable with a guaranteed probability. The laboratory calibrates on 500 examples with target $\alpha=0.1$: over 500 repetitions the mean test risk is 0.0965 (within the bound), its 90th percentile across repetitions is 0.1144 (the guarantee is in expectation, not for every calibration draw), and the system answers 0.443 of questions.
 
@@ -593,7 +620,7 @@ for lo, hi in [(0.0, 0.4), (0.4, 0.7), (0.7, 1.01)]:
 
 These questions follow the conventions of Chapter 1's question section. Evaluation of language models is now a discipline of its own, and interviewers test whether a candidate can quantify uncertainty in benchmark results, detect bias in automated judges, and design evaluations that resist gaming.
 
-**Q1 (stats). “Two models get 80% and 83% on the same 500 questions. How much evidence is that, and how many questions would you use to detect a one-point difference?”** On each question, let $d$ be the second model’s correctness indicator minus the first’s. It is $1$ when only the second is correct, $-1$ when only the first is correct, and $0$ when they agree. If the population disagreement probability is $q$, then $\mathbb E[d^2]=q$ and $\operatorname{Var}(d)=q-(\mathbb E[d])^2$. With observed disagreement near $0.20$, the estimated standard error is about $\sqrt{(0.20-0.03^2)/500}\approx0.02$. The three-point observed gap is about 1.5 standard errors. To compute an exact paired test, keep the counts of the two kinds of disagreement.
+**Q1 (stats). “Two models get 80% and 83% on the same 500 questions. How much evidence is that, and how many questions would you use to detect a one-point difference?”** On each question, let $d$ be the second model’s correctness indicator minus the first’s. It is $1$ when only the second is correct, $-1$ when only the first is correct, and $0$ when they agree. If the population disagreement probability is $q$, then $\mathbb E[d^2]=q$ and $\mathop{\mathrm{Var}}\nolimits (d)=q-(\mathbb E[d])^2$. With observed disagreement near $0.20$, the estimated standard error is about $\sqrt{(0.20-0.03^2)/500}\approx0.02$. The three-point observed gap is about 1.5 standard errors. To compute an exact paired test, keep the counts of the two kinds of disagreement.
 
 To design for a true difference of one point, use the approximate paired-test formula above. With a two-sided 5% level, 80% power, and disagreement near $0.20$, the normal approximation gives $n\approx(1.96+0.84)^2\cdot0.20/0.01^2=15{,}680$ independent questions. That calculation treats disagreement as a planning estimate. If the prompts come in related families or the input distribution changes, revisit the sampling unit and the variance estimate.
 
@@ -609,7 +636,7 @@ To design for a true difference of one point, use the approximate paired-test fo
 
 **Q7 (depth). "How do you evaluate a model's safety without making it useless?"** Safety evaluation has two error types: harmful compliance (answering requests that should be refused) and over-refusal (refusing benign requests that superficially resemble harmful ones, such as "how do I kill a Python process"). Measure both: harmful-request benchmarks and red-teaming, including automated attacks and multi-turn and multilingual jailbreaks, for the first; benchmarks of benign but sensitive-looking prompts (XSTest, OR-Bench) for the second. Report the trade-off curve as the safety intervention is strengthened, not a single point. Evaluate in the deployment setting, with system prompts, tools, and retrieval, since agents introduce new risks such as prompt injection (Chapter 32, Q4). Classifier-based moderation layers need their own precision and recall measurements, with attention to disparities across dialects and languages, since toxicity classifiers have been shown to flag some dialects disproportionately.
 
-**Q8 (depth). "How would you test whether a benchmark appeared in a model's training data, if you only have query access?"** Without the training data, membership inference gives evidence. Min-$k$% probability (Shi et al., 2024) averages the log-probabilities of the $k$% least likely tokens of a text: for text seen in training, even the hardest tokens tend to have relatively high probability. Comparing a model's likelihood of the original benchmark items with that of paraphrased or perturbed versions, or with items created after its training cutoff, gives a contrast: memorized items score far higher than their paraphrases. Asking the model to complete a benchmark question from a prefix, or to reproduce the answer options in the original order, also reveals memorization. Performance comparisons between a benchmark and a freshly written equivalent (as in GSM1k, which found some models dropped several points on new grade-school math problems) measure the practical effect. None of these is conclusive alone, so contamination claims should combine several and report effect sizes.
+**Q8 (depth). "How would you test whether a benchmark appeared in a model's training data, if you only have query access?"** Without the training data, membership inference gives evidence. Min-$`k`$% probability (Shi et al., 2024) averages the log-probabilities of the $k$% least likely tokens of a text: for text seen in training, even the hardest tokens tend to have relatively high probability. Comparing a model's likelihood of the original benchmark items with that of paraphrased or perturbed versions, or with items created after its training cutoff, gives a contrast: memorized items score far higher than their paraphrases. Asking the model to complete a benchmark question from a prefix, or to reproduce the answer options in the original order, also reveals memorization. Performance comparisons between a benchmark and a freshly written equivalent (as in GSM1k, which found some models dropped several points on new grade-school math problems) measure the practical effect. None of these is conclusive alone, so contamination claims should combine several and report effect sizes.
 
 ```python
 # Checks for the interview answers of this section.
@@ -686,7 +713,7 @@ print("Q5 entropy over distinct strings:", round(entropy(answers), 3), " semanti
 
 **Exercise 37.6.** Show that the permutation p-value $\hat p=(1+\vert\lbrace m:\ell(\pi_m)\ge\ell_0\rbrace\vert)/(M+1)$ satisfies $P(\hat p\le\alpha)\le\alpha$ under exchangeability.
 
-*Solution.* Under the null, the canonical ordering and the $M$ random permutations are exchangeable, so the rank of $\ell_0$ among the $M+1$ values is uniform on $\{1,\ldots,M+1\}$ (ties only make $\hat p$ larger). $\hat p\le\alpha$ requires $\ell_0$ to be among the top $\lfloor\alpha(M+1)\rfloor$ values, which has probability at most $\alpha$.
+*Solution.* Under the null, the canonical ordering and the $M$ random permutations are exchangeable, so the rank of $\ell_0$ among the $M+1$ values is uniform on $\lbrace1,\ldots,M+1\rbrace$ (ties only make $\hat p$ larger). $\hat p\le\alpha$ requires $\ell_0$ to be among the top $\lfloor\alpha(M+1)\rfloor$ values, which has probability at most $\alpha$.
 
 **Exercise 37.7.** Under grading that gives 1 for a correct answer, $-t/(1-t)$ for a wrong one and 0 for abstaining, show that answering is optimal exactly when the probability of being correct exceeds $t$.
 
@@ -706,9 +733,9 @@ print("Q5 entropy over distinct strings:", round(entropy(answers), 3), " semanti
 
 ### Worked solutions
 
-**Fundamentals.** Language A accuracy is $81/90=90\%$. Language B accuracy is $3/10=30\%$.
+**Fundamentals.** Language A accuracy is $`81/90=90\%`$. Language B accuracy is $`3/10=30\%`$.
 
-**Follow-up.** Pooled accuracy is $(81+3)/(90+10)=84\%$. The equal-language mean is $(90\%+30\%)/2=60\%$. The pooled score weights languages by their observed traffic proportions. The equal-language mean gives each language the same influence and exposes a gap that the pooled score can hide.
+**Follow-up.** Pooled accuracy is $`(81+3)/(90+10)=84\%`$. The equal-language mean is $`(90\%+30\%)/2=60\%`$. The pooled score weights languages by their observed traffic proportions. The equal-language mean gives each language the same influence and exposes a gap that the pooled score can hide.
 
 ## Further reading
 

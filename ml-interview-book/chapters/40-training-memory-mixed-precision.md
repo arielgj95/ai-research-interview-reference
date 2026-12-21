@@ -6,17 +6,17 @@ A model with ten billion weights in BF16 needs 20 GB to store those weights. To 
 
 At a particular time $t$ in a training step, count the live allocations in four categories and add them. Peak memory is the largest of those totals:
 
-$$
+```math
 M_{\mathrm{peak}}=\max_t\left(
 M_{\mathrm{states}}(t)+M_{\mathrm{activations}}(t)+
 M_{\mathrm{temporary}}(t)+M_{\mathrm{runtime}}(t)\right).
-$$
+```
 
 For capacity planning, adding the peak of each category gives an upper estimate. Those separate peaks may occur at different times. Allocator reports also distinguish memory used by live tensors from memory reserved from the device, so state which quantity a measurement reports.
 
 Model states are parameters, gradients, and optimizer states. They scale with the parameter count $P$ and are independent of batch size and sequence length. Activations are the tensors saved during the forward pass for use in the backward pass. They scale with microbatch size $b$, sequence length $s$, hidden size $h$, and depth $L$, and depend heavily on implementation choices such as fused attention, dropout, and recomputation. Temporary memory includes GEMM workspaces, attention scratch, communication buckets, and parameters gathered temporarily under sharding. Runtime memory includes the CUDA context, library handles, allocator metadata, and fragmentation. Only the first category is a function of $P$ alone.
 
-**Units.** FP32 and TF32 storage use 4 bytes, FP16 and BF16 2 bytes, FP8 1 byte, INT4 half a byte (plus scales). $10^{10}$ BF16 parameters occupy $2\times10^{10}$ bytes, which is 20 GB (decimal) or 18.6 GiB ($1\ \text{GiB}=2^{30}$ bytes). Vendor capacities are usually stated in GB, while `nvidia-smi` and PyTorch report MiB and GiB. An "80 GB" A100 has 80 GiB of physical memory, of which somewhat less is usable.
+**Units.** FP32 storage uses 4 bytes per scalar. TF32 is a compute precision for matrix operations on FP32-stored operands. FP16 and BF16 each use 2 bytes, FP8 uses 1 byte, and packed INT4 uses half a byte before scales or metadata. $10^{10}$ BF16 parameters occupy $2\times10^{10}$ bytes, which is 20 GB (decimal) or 18.6 GiB ($1\ \text{GiB}=2^{30}$ bytes). Vendor capacities are usually stated in GB, while `nvidia-smi` and PyTorch report MiB and GiB. An "80 GB" A100 has 80 GiB of physical memory, of which somewhat less is usable.
 
 ## Model states per parameter
 
@@ -70,9 +70,9 @@ Korthikanti et al. (2022) counted the activations of a standard GPT layer with 1
 
 Summing gives the activation memory per layer:
 
-$$
+```math
 M_{\text{act/layer}}=sbh\Big(34+\frac{5as}{h}\Big)\ \text{bytes}.
-$$
+```
 
 The $5as/h$ term is quadratic in sequence length and dominates for long contexts. With $s=4096$, $a=32$, and $h=4096$, it equals 160, against 34 for the linear terms. **Fused attention** (Chapter 39) removes it. FlashAttention saves only $Q$, $K$, $V$, the output, and the log-sum-exp per row, and regenerates dropout masks from the random seed. **Removing dropout**, as most LLM pretraining does, removes the mask terms. **Tensor parallelism** of degree $t$ with sequence parallelism divides every term by $t$ (Chapter 42), giving $sbh(34/t+5as/(ht))$. **Selective recomputation** recomputes only the attention core (the $5as^2b$ part), which is cheap in FLOPs relative to its memory.
 
@@ -90,9 +90,9 @@ Gradient accumulation runs $k$ microbatches forward and backward before one opti
 
 **Normalization with unequal token counts.** Suppose microbatches contain different numbers of non-padding tokens $n_1,\dots,n_k$. The full-batch objective is the mean over all tokens,
 
-$$
+```math
 \mathcal{L}=\frac{1}{\sum_jn_j}\sum_{j=1}^k\sum_{t\in\text{mb}_j}\ell_t .
-$$
+```
 
 If each microbatch instead computes its own mean loss and the results are averaged, the result is $\frac1k\sum_j\frac1{n_j}\sum_t\ell_t$. That weights a token in a short microbatch more heavily than one in a long microbatch, so it is a different objective whose gradient is not the full-batch gradient. The correct procedure sums token losses in each microbatch and divides by the total token count across all microbatches (and across data-parallel ranks, which requires an all-reduce of the counts). Equal $n_j$ makes the two weightings identical for all possible losses. With unequal counts the numerical losses can still happen to agree, but their weights differ. If $R$ equal-weight data-parallel ranks average gradients, each rank can backpropagate $R/N$ times its summed loss, where $N$ is the total unmasked token count across all ranks and microbatches. The rank average divides by $R$, leaving the target gradient $\nabla\sum_t\ell_t/N$. When $N=0$, skip the update because the token average is undefined. If a rank has no tokens but another rank does, it still has to participate in the gradient collective.
 
@@ -110,11 +110,11 @@ Checkpointing (rematerialization) stores the inputs to selected segments of the 
 
 **Choosing a segment length.** Consider $L$ identical layers. Let $A$ bytes be the saved internal activations of one layer, and $C$ bytes be the saved input of one checkpoint segment. If each segment has $k$ layers, there are about $L/k$ saved boundaries. During backwards recomputation, one segment can also have $k$ layers of internal activations live at once. Ignoring temporary workspaces and rounding to whole layers gives the estimate
 
-$$
+```math
 M(k)\approx \frac{LC}{k}+kA.
-$$
+```
 
-Differentiating gives $-LC/k^2+A$. It vanishes at $k=\sqrt{LC/A}$ and the second derivative $2LC/k^3$ is positive. Clamp the choice to the range $1\le k\le L$ and check nearby integer segment lengths. If $C=A$, this is the usual $\sqrt L$ segment length. If the boundary tensor is much cheaper than the full saved activations of a layer, shorter segments can use less memory. In this simple schedule each segment forward is repeated once. If an ordinary backward pass takes two forward-equivalents of work, one training step rises from three to four, about $33\%$ more compute. The measured time depends on how much of the step comes from communication, memory traffic, and other operations.
+Differentiating gives $-LC/k^2+A$. It vanishes at $k=\sqrt{LC/A}$ and the second derivative $2LC/k^3$ is positive. Clamp the choice to the range $1\le k\le L$ and check nearby integer segment lengths. If $C=A$, this is the usual $\sqrt L$ segment length. If the boundary tensor is much cheaper than the full saved activations of a layer, shorter segments can use less memory. In this simple schedule each segment forward is repeated once. If an ordinary backward pass takes two forward-equivalents of work, one training step rises from three to four, about $`33\%`$ more compute. The measured time depends on how much of the step comes from communication, memory traffic, and other operations.
 
 **Quick exercise.** Suppose $L=64$, the boundary per segment costs $C=2$ MiB, and the saved internal activations of a layer cost $A=8$ MiB. Compare $k=4$ and $k=8$.
 
@@ -132,9 +132,19 @@ Checkpointing reduces saved activations. Parameter and optimizer storage are det
 
 **The caching allocator.** PyTorch does not return freed memory to the driver. It caches blocks for reuse, because `cudaMalloc` and `cudaFree` are slow and synchronizing. `memory_allocated` reports live tensors, and `memory_reserved` reports what the cache holds. Fragmentation arises when free cached blocks cannot satisfy a request of a different size. Variable sequence lengths are a common cause, because every step requests differently sized buffers. Remedies include `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` (which grows segments through virtual-memory mapping), padding or bucketing sequence lengths, and avoiding `torch.cuda.empty_cache()` in the loop, which only releases cache and slows later allocations. `torch.cuda.memory_summary()` and the memory snapshot visualizer show which allocations are alive at the peak.
 
-**Peak versus steady state.** Out-of-memory errors happen at the peak. That is usually at the start of the backward pass, where all activations are alive and gradients begin to be allocated, or during the first optimizer step, when Adam's states are lazily allocated. A first step that fits is not proof that later steps will fit, because the optimizer states are created in step one. In-place operations (`relu_`, `add_`) reduce peaks but are forbidden when the overwritten tensor is saved for backward. Autograd detects this with version counters and raises an error rather than computing wrong gradients.
+**Peak versus steady state.** Training can peak near the start of backward, when saved activations are still live, or at the first optimizer step, when Adam allocates its moments. Evaluation can peak at a different shape when a batch has longer sequences. A snapshot from the end of one training step can miss all three. For a diagnostic run, record live, reserved and peak bytes after synchronizing at each boundary. Also record the batch shape and whether gradients have been cleared.
 
-**Inference.** Inference needs weights, the KV cache, and transient activations for one layer at a time, with no gradients, optimizer states, or saved activations. A 7B model in BF16 needs 13.4 GB for weights. The KV cache costs $2\cdot L\cdot n_{\text{kv}}\cdot d_{\text{head}}\cdot s\cdot b$ elements (Chapters 18 and 44).
+| Boundary | What to check |
+| --- | --- |
+| Before forward | Model state, gradient buffers left from earlier steps, and reserved bytes |
+| End of forward | Saved activations, logits, and peak allocation since the boundary |
+| End of backward | Live gradients after some activations have been released |
+| End of optimizer step | Newly allocated moments and temporary optimizer buffers |
+| Evaluation at the longest supported shape | Logits, attention workspace or cache, measured separately from training |
+
+For asynchronous or overlapped work, a synchronized diagnostic run can change how allocations overlap. Also measure the end-to-end peak without inserting phase barriers. Most in-place operations are allowed when no later operation needs the overwritten value. If an autograd operation saved that value and its version changes, backward can raise an error.
+
+**Inference.** Exactly seven billion BF16 weights take $7\cdot10^9\cdot2=14$ billion bytes, or about 13.04 GiB. Inference also needs transient buffers and, for key–value cached attention, a cache. Let $L$ be the layer count, $h_{\mathrm{kv}}$ the key/value heads per layer, $d$ the coordinates per head, and $S$ the sum of cached token counts across requests. The cache contains $2Lh_{\mathrm{kv}}dS$ scalars. The factor of two counts keys and values. Multiply by bytes per scalar to get bytes. For one request with 8,192 tokens, 32 layers, 8 KV heads and 128 coordinates per head, BF16 gives $2\cdot32\cdot8\cdot128\cdot8192\cdot2=1{,}073{,}741{,}824$ bytes. That is exactly 1 GiB before allocator or page metadata.
 
 ## Preview: sharding model states
 
@@ -148,9 +158,9 @@ The sections above state the recipes; an expert is expected to explain why they 
 
 In the standard model of floating-point arithmetic each operation is exact up to a relative error, $\mathrm{fl}(a+b)=(a+b)(1+\delta)$ with $|\delta|\le u$, where $u$ is the unit roundoff of the accumulator ($2^{-24}$ for FP32 with rounding to nearest). Summing $K$ products one after another gives (Higham, 2002, Chapter 3)
 
-$$
+```math
 |\hat s-s|\le\gamma_K\sum_{i=1}^K|a_ib_i|,\qquad\gamma_K=\frac{Ku}{1-Ku}.
-$$
+```
 
 The bound is linear in $K$ because each partial sum is rounded and each rounding error persists. It is pessimistic for random data: when the rounding errors are independent with mean zero they add like a random walk, and the error is of order $\sqrt Ku$ with high probability (Higham and Mary, 2019). Blocked summation, which sums blocks of $b$ terms and then sums the block results, has the bound $\gamma_{b+K/b}$, smallest at $b=\sqrt K$; a tensor core's internal adder tree and a kernel's split of $K$ into tiles are blocked summations of this kind.
 
@@ -164,13 +174,13 @@ A block-scaled format stores $n$ elements $q_i$ in a narrow format and one scale
 
 The scale's own encoding matters too. The MX formats (Rouhani et al., 2023) use a shared power-of-two scale (E8M0). The OCP specification sets its exponent to $\lfloor\log_2\max|x|\rfloor-e_{\max}$, where $e_{\max}$ is the exponent of the element format's largest normal value (2 for E2M1, 8 for E4M3), so the scaled maximum lies in $[2^{e_{\max}},2^{e_{\max}+1})$, which can exceed the largest representable element ($6<8$ for E2M1, $448<512$ for E4M3) and is then saturated. Mishra et al. (2025) round the scale up instead, $\lceil\log_2(\max|x|/x_{\max})\rceil$, so that nothing saturates, at the cost of using as little as half the element range; they attribute MXFP8 training problems under the OCP rule to the overflowing values and report MXFP8 runs matching BF16 with their rule. NVIDIA's NVFP4 uses blocks of 16 with an E4M3 scale, which has three fraction bits and therefore maps the block maximum to within about 6% of the top of the element range, and a second, per-tensor FP32 scale that brings the block scales into E4M3's range.
 
-The laboratory quantises $2^{16}$ Gaussian and Student-$t$ (three degrees of freedom) values. With Gaussian data, per-tensor FP8 and MXFP8 both give 31.5 dB of signal-to-noise ratio, MXFP4 gives 18.8 dB with the OCP scale and 18.7 dB with the rounded-up scale, NVFP4 20.4 dB, and FP4 with blocks of 128 18.0 dB. With the heavy-tailed data the block size matters more: MXFP4 gives 17.0 and 16.4 dB, NVFP4 20.8 dB, and FP4 blocks of 128 only 13.7 dB. The two MX scale rules are within 1 dB on this aggregate measure, but they differ on the elements that matter most: the relative error of each block's largest element is 0.121 with the OCP rule and 0.098 with the rounded-up one on Gaussian data (0.113 and 0.089 on heavy tails), because the OCP rule saturates it. For gradients, whose few large entries carry much of the update, that is the more relevant number. Per-tensor FP8 does as well as MXFP8 on these synthetic data because E4M3 spans about 18 binades, more than their dynamic range; real activations with outlier channels are where per-tensor scaling fails (Q5 below), and that is what fine-grained scaling buys.
+The laboratory quantises $2^{16}$ Gaussian and Student-$`t`$ (three degrees of freedom) values. With Gaussian data, per-tensor FP8 and MXFP8 both give 31.5 dB of signal-to-noise ratio, MXFP4 gives 18.8 dB with the OCP scale and 18.7 dB with the rounded-up scale, NVFP4 20.4 dB, and FP4 with blocks of 128 18.0 dB. With the heavy-tailed data the block size matters more: MXFP4 gives 17.0 and 16.4 dB, NVFP4 20.8 dB, and FP4 blocks of 128 only 13.7 dB. The two MX scale rules are within 1 dB on this aggregate measure, but they differ on the elements that matter most: the relative error of each block's largest element is 0.121 with the OCP rule and 0.098 with the rounded-up one on Gaussian data (0.113 and 0.089 on heavy tails), because the OCP rule saturates it. For gradients, whose few large entries carry much of the update, that is the more relevant number. Per-tensor FP8 does as well as MXFP8 on these synthetic data because E4M3 spans about 18 binades, more than their dynamic range; real activations with outlier channels are where per-tensor scaling fails (Q5 below), and that is what fine-grained scaling buys.
 
 ### Stochastic rounding and the random Hadamard transform
 
-Stochastic rounding (SR) rounds $x$, lying between neighbouring representable values $\ell<x<h$, up to $h$ with probability $(x-\ell)/(h-\ell)$ and down otherwise. Its expectation is $\ell+(x-\ell)=x$, so it is unbiased, and its variance is $(x-\ell)(h-x)\le(h-\ell)^2/4$. Its mean squared error is the same $(x-\ell)(h-x)$, while rounding to nearest has error $\min(x-\ell,h-x)^2$, which is never larger. Stochastic rounding therefore trades mean squared error for the absence of bias, and the trade is worth it only where errors accumulate over many terms that should average out: gradient tensors, whose quantisation errors are summed into weight updates over many steps, and not forward activations and weights, whose errors enter one computation each. This is exactly what the NVFP4 study observed at 12B parameters: stochastic rounding on gradients was essential for convergence, while applying it to forward tensors was harmful (NVIDIA, 2025). The laboratory rounds 2.3 to the FP4 grid 200,000 times: the mean is 2.3016 and the variance 0.2106, against the predicted 0.21 and the bound 0.25, while rounding to nearest returns 2.0 every time.
+Stochastic rounding (SR) rounds $x$, lying between neighbouring representable values $\ell< x< h$, up to $h$ with probability $(x-\ell)/(h-\ell)$ and down otherwise. Its expectation is $\ell+(x-\ell)=x$, so it is unbiased, and its variance is $(x-\ell)(h-x)\le(h-\ell)^2/4$. Its mean squared error is the same $(x-\ell)(h-x)$, while rounding to nearest has error $\min(x-\ell,h-x)^2$, which is never larger. Stochastic rounding therefore trades mean squared error for the absence of bias, and the trade is worth it only where errors accumulate over many terms that should average out: gradient tensors, whose quantisation errors are summed into weight updates over many steps, and not forward activations and weights, whose errors enter one computation each. This is exactly what the NVFP4 study observed at 12B parameters: stochastic rounding on gradients was essential for convergence, while applying it to forward tensors was harmful (NVIDIA, 2025). The laboratory rounds 2.3 to the FP4 grid 200,000 times: the mean is 2.3016 and the variance 0.2106, against the predicted 0.21 and the bound 0.25, while rounding to nearest returns 2.0 every time.
 
-For a dot product of two vectors quantised independently by stochastic rounding, the estimate is unbiased and its variance is a sum of terms proportional to the squared spacing of each operand's grid, and the spacing is proportional to the block's scale, that is, to its largest element. One outlier therefore inflates the variance of every product the block takes part in. Tseng et al. (2025) bound this variance by applying a random Hadamard transform (RHT) to the operands before quantisation: multiplying both by the same random orthogonal $H$ leaves the product unchanged, $(aH)(bH)^\top=ab^\top$, and spreads an outlier's energy over the whole block (Chapter 39's incoherent processing). In the laboratory, blocks of 32 Student-$t$ values with sparse large outliers have a mean crest factor of 3.17, and 2.27 after the transform, slightly below the 2.37 of Gaussian blocks; for FP4 stochastic-rounding dot products with one outlier channel of 20 times the typical magnitude, the estimator is unbiased in both cases (mean deviations of $+0.008$ and $-0.018$, within sampling noise) and the transform reduces its variance from 24.3 to 18.5. The gain in this emulation is modest; the NVFP4 study found the transform measurably helpful only for the weight-gradient GEMM at 12B scale and restricted it to that GEMM.
+For a dot product of two vectors quantised independently by stochastic rounding, the estimate is unbiased and its variance is a sum of terms proportional to the squared spacing of each operand's grid, and the spacing is proportional to the block's scale, that is, to its largest element. One outlier therefore inflates the variance of every product the block takes part in. Tseng et al. (2025) bound this variance by applying a random Hadamard transform (RHT) to the operands before quantisation: multiplying both by the same random orthogonal $H$ leaves the product unchanged, $(aH)(bH)^\top=ab^\top$, and spreads an outlier's energy over the whole block (Chapter 39's incoherent processing). In the laboratory, blocks of 32 Student-$`t`$ values with sparse large outliers have a mean crest factor of 3.17, and 2.27 after the transform, slightly below the 2.37 of Gaussian blocks; for FP4 stochastic-rounding dot products with one outlier channel of 20 times the typical magnitude, the estimator is unbiased in both cases (mean deviations of $+0.008$ and $-0.018$, within sampling noise) and the transform reduces its variance from 24.3 to 18.5. The gain in this emulation is modest; the NVFP4 study found the transform measurably helpful only for the weight-gradient GEMM at 12B scale and restricted it to that GEMM.
 
 The NVFP4 recipe adds one more consistency argument worth knowing. The forward product uses $W$ with scaling blocks along its input dimension, and the input-gradient product uses $W^\top$, whose natural blocks run along the other dimension. With one-dimensional blocks the two quantised copies of $W$ differ, so the backward pass differentiates a different function from the one evaluated in the forward pass. Scaling $W$ in two-dimensional $16\times16$ tiles makes one quantised weight serve both products.
 
@@ -200,9 +210,9 @@ The common lesson is that low-precision training is an accounting problem: which
 
 The term-by-term count of the activation section was for the 2022 GPT block. Count again for a block of 2024–2026 practice: RMSNorm, grouped-query attention with $a$ query heads and a key–value width $h_{\mathrm{kv}}$, a fused attention kernel, a SwiGLU MLP of width $f$, and no dropout. With $n=sb$ tokens and fused normalisation kernels, the saved tensors per layer are: the first norm's input and its per-token reciprocal RMS ($nh$ and $n$); the normalised input, shared by the three projections ($nh$); the attention kernel's $Q$ ($nh$), $K$ and $V$ ($2nh_{\mathrm{kv}}$), output ($nh$) and per-head log-sum-exp ($na$); the output projection's input, a contiguous copy of the attention output after the head transpose ($nh$); the second norm's input, statistics and output ($nh$, $n$, $nh$); the gate and up projections' outputs, which SiLU and the product need ($2nf$); SiLU's output ($nf$); and the down projection's input ($nf$). In elements,
 
-$$
+```math
 M_{\mathrm{act/layer}}=n\big(7h+2h_{\mathrm{kv}}+4f\big)+n(2+a),
-$$
+```
 
 the last term in FP32. For an 8B-class configuration ($h=4096$, $h_{\mathrm{kv}}=1024$, $f=14{,}336$, $a=32$) in BF16 this is 172 KiB per token per layer, against 136 KiB from the classic $34h$ bytes without the attention-score terms; the SwiGLU MLP's $4f$ is now the largest part. One sequence of 8,192 tokens needs 1.44 GB per layer and 46 GB for 32 layers, which is why such models train with per-layer checkpointing or tensor and context parallelism. The formula depends on implementation details and must be checked against the code: the laboratory builds this block in PyTorch with an attention function that saves what FlashAttention saves, counts the storages that autograd actually keeps with saved-tensor hooks, and finds 1,346,048 elements for a small configuration, which is the formula's 1,214,976 plus 131,072: PyTorch's composite RMSNorm also keeps its normalised input before the weight multiply, $nh$ for each of the two norms, which a fused kernel would recompute. The attention function passes a gradient check.
 
@@ -210,15 +220,15 @@ the last term in FP32. For an 8B-class configuration ($h=4096$, $h_{\mathrm{kv}}
 
 The $\sqrt L$ schedule of the checkpointing section is not optimal. The exact problem is: a chain of $l$ steps must be reversed (its backward run in reverse order) with memory for $s$ checkpoints of the state between steps; what is the least number of forward step evaluations? If the first checkpoint is advanced $j$ steps and a new checkpoint stored there, the remaining $l-j$ steps must be reversed with $s-1$ free slots, after which the first $j$ steps are reversed with all $s$ slots again. The minimal count $F(l,s)$ therefore satisfies
 
-$$
-F(l,s)=\min_{1\le j<l}\big[j+F(l-j,s-1)+F(j,s)\big],\qquad F(1,s)=0.
-$$
+```math
+F(l,s)=\min_{1\le j< l}\big[j+F(l-j,s-1)+F(j,s)\big],\qquad F(1,s)=0.
+```
 
-Griewank (1992; Griewank and Walther, 2000) solved it in closed form. With $s$ checkpoints, a chain can be reversed with no step evaluated more than $r$ times if and only if its length is at most $\beta(s,r)=\binom{s+r}{s}$, and for $\beta(s,r-1)<l\le\beta(s,r)$ the minimal number of forward evaluations is
+Griewank (1992; Griewank and Walther, 2000) solved it in closed form. With $s$ checkpoints, a chain can be reversed with no step evaluated more than $r$ times if and only if its length is at most $\beta(s,r)=\binom{s+r}{s}$, and for $\beta(s,r-1)< l\le\beta(s,r)$ the minimal number of forward evaluations is
 
-$$
+```math
 F(l,s)=r\thinspace l-\binom{s+r}{s+1}.
-$$
+```
 
 The binomial growth has two consequences. Memory can fall to $O(\log l)$ checkpoints if each step is recomputed $O(\log l)$ times, and with $s\approx\sqrt{2l}$ checkpoints no step is recomputed more than once. The laboratory solves the recurrence by dynamic programming and confirms the closed form for every $l\le60$ and $s\le5$. A chain of 64 steps with 8 checkpoints needs 137 forward evaluations, 2.17 times the 63 of storing everything, with no step evaluated more than 3 times; with 3 checkpoints it needs 258 (4.10 times); a chain of 1,000 steps with 10 checkpoints needs 3,636 (3.64 times). Revolve, the algorithm that realises these schedules, is used for adjoint codes with long time loops. For Transformers the per-layer schedule is close enough in practice, because a layer's input is small relative to its internal activations and a second evaluation of each layer is acceptable. General computation graphs, with operations of different memory and time costs, need the integer-programming formulation of Checkmate (Jain et al., 2019). Selective recomputation is the knapsack version of the same trade: choose the tensors to recompute so as to free the most memory per recomputed FLOP, which is why the attention scores and elementwise activations, large in memory and cheap to recompute, are chosen first.
 
@@ -526,6 +536,62 @@ else:
 
 **Measured results.** On the RTX 3090 with PyTorch 2.8 the script printed the following. For the 100.8M-parameter model, allocated memory after the first step was 16.18 bytes per parameter, falling to 12.17 after `zero_grad(set_to_none=True)` freed the gradients. The predictions are 16 and 12; the excess is the small input and loss tensors and allocator rounding. Saved activations at $s=1024$ were 481, 770, and 1,347 MiB for $b=1,2,4$. The increments are 289 MiB per sequence, against $34sbhL=272$ MiB from the formula. The model is approximate here: this block uses fused attention, no dropout, and BF16 autocast, which saves some FP32 tensors (the residual stream and layer-norm inputs). The intercept of about 192 MiB is not activation memory. It is autocast's cache of BF16 weight copies ($2\times100.8$ million bytes), which lives until the forward region ends and is part of the forward peak. With per-layer checkpointing, saved activations were 32, 64, and 128 MiB, exactly the 8 stored FP32 layer inputs of $4sbh$ bytes each. That is a 15-fold reduction at $b=1$ and a 10-fold reduction in the slope. After 1,000 updates of $-10^{-4}$, the FP32 weight reached 0.9000 while the BF16 weight stayed at 1.0000. Unscaled FP16 flushed a gradient of $10^{-8}$ to zero and stored $3\times10^{-6}$ as the subnormal $2.98\times10^{-6}$; scaling by $2^{16}$ preserved both. Averaging microbatch means with token counts 7, 120, and 33 gave a gradient with relative error 1.66 against the full-batch gradient, while token-weighted accumulation agreed to $1.3\times10^{-7}$.
 
+### Check a skipped optimizer step and a recomputed forward pass
+
+A loss scaler multiplies the loss before backward to keep small gradient values representable. It unscales the accumulated gradients before clipping. If any unscaled gradient is nonfinite, the scaler skips the optimizer step. For Adam that means the weights, moments and optimizer step counter all stay as they were. A training loop should track attempted batches and successful updates separately. The following test uses the CPU scaler to exercise this state transition. It can test the optimizer contract without measuring GPU overflow rates. [PyTorch, Automatic Mixed Precision examples](https://docs.pytorch.org/docs/stable/notes/amp_examples.html)
+
+Checkpointing calls part of the forward computation again during backward. For dropout, preserving the random-number state produces the same mask on both calls. Train-mode BatchNorm also updates running statistics. Replaying a block containing BatchNorm can update its buffers twice, even if its gradient is otherwise correct. Freeze the running statistics, move that layer out of the replayed region, or choose a checkpoint strategy with an explicit state-update contract.
+
+```python
+import copy
+import torch
+from torch import nn
+from torch.utils.checkpoint import checkpoint
+
+parameter = nn.Parameter(torch.tensor([2.0]))
+optimizer = torch.optim.AdamW([parameter], lr=0.1)
+scaler = torch.amp.GradScaler("cpu", init_scale=8.0, growth_interval=2)
+scaler.scale(parameter.square().sum()).backward()
+scaler.step(optimizer)
+scaler.update()
+optimizer.zero_grad(set_to_none=True)
+saved_weight = parameter.detach().clone()
+saved_state = {key: value.clone() for key, value in optimizer.state[parameter].items()}
+scaler.scale(parameter.square().sum()).backward()
+parameter.grad.fill_(torch.inf)
+scaler.unscale_(optimizer)
+scaler.step(optimizer)
+scaler.update()
+torch.testing.assert_close(parameter, saved_weight)
+for key, value in saved_state.items():
+    torch.testing.assert_close(optimizer.state[parameter][key], value)
+assert scaler.get_scale() == 4.0
+
+x = torch.arange(24, dtype=torch.float32).reshape(6, 4)
+dropout = nn.Dropout(p=0.25)
+
+def gradient(use_checkpoint):
+    torch.manual_seed(43)
+    inputs = x.clone().requires_grad_()
+    f = lambda samples: dropout(samples.square())
+    output = checkpoint(f, inputs, use_reentrant=True, preserve_rng_state=True) if use_checkpoint else f(inputs)
+    output.sum().backward()
+    return output, inputs.grad
+
+ordinary, ordinary_grad = gradient(False)
+recomputed, recomputed_grad = gradient(True)
+torch.testing.assert_close(ordinary, recomputed)
+torch.testing.assert_close(ordinary_grad, recomputed_grad)
+
+normal = nn.BatchNorm1d(4)
+replayed = copy.deepcopy(normal)
+normal(x.clone().requires_grad_()).square().sum().backward()
+checkpoint(replayed, x.clone().requires_grad_(), use_reentrant=True).square().sum().backward()
+assert normal.num_batches_tracked.item() == 1
+assert replayed.num_batches_tracked.item() == 2
+assert not torch.equal(normal.running_mean, replayed.running_mean)
+```
+
 ## Interview questions with model answers
 
 **"How much memory does training a 7B model with Adam need?"** Model states take about 16 bytes per parameter with mixed precision and FP32 master weights and moments, so about 112 GB for 7B. That is before activations, which depend on batch, sequence length, and whether attention is fused and layers are checkpointed. It does not fit on one 80 GB GPU without sharding, 8-bit optimizer states, or offloading.
@@ -552,7 +618,7 @@ These questions follow the conventions of Chapter 1's question section. Memory q
 
 **Q3 (math). "Why is CPU offloading of the optimizer slow, and when is it worth it?"** Offloading keeps optimizer states (and possibly master weights) in host memory and runs the Adam step on the CPU, so each step must transfer gradients to the host and updated weights back. For a 7B model in bfloat16 that is $14$ GB each way; over PCIe 5.0 at about 64 GB/s nominal (less in practice) that is at least $0.22$ s per direction, plus a CPU Adam step over 7 billion parameters, which even with vectorized code takes on the order of a second. If a training step on the GPU takes a few seconds, overlapping transfers with the backward pass can hide much of this, but for fast steps offloading dominates. It is worth it when the alternative is not fitting at all, as in single-GPU fine-tuning of large models (ZeRO-Offload, ZeRO-Infinity), and not for large clusters, where sharding across GPUs is faster.
 
-**Q4 (math). "Bfloat16 weights cannot absorb small updates. Show how stochastic rounding fixes that."** A weight near $1$ has spacing $2^{-7}=0.0078$ in bfloat16 (Chapter 6, Q2), so an update of $10^{-4}$ rounds to no change with round-to-nearest, every time, and the weight never moves. Stochastic rounding rounds a value $x$ lying between representable neighbours $a<x<b$ up to $b$ with probability $(x-a)/(b-a)$ and down otherwise, so the rounded value has expectation exactly $x$. Over many steps, small updates accumulate correctly in expectation: 1,000 updates of $10^{-4}$ move the weight by about $0.1$ on average, as they should, with some added noise. This allows training with bfloat16 master weights without a float32 copy, saving 4 bytes per parameter, and is supported in hardware on some accelerators and implemented in software in some optimizers; Kahan-compensated summation of updates is an alternative that keeps a small correction buffer instead of randomness.
+**Q4 (math). "Bfloat16 weights cannot absorb small updates. Show how stochastic rounding fixes that."** A weight near $1$ has spacing $2^{-7}=0.0078$ in bfloat16 (Chapter 6, Q2), so an update of $10^{-4}$ rounds to no change with round-to-nearest, every time, and the weight never moves. Stochastic rounding rounds a value $x$ lying between representable neighbours $a< x< b$ up to $b$ with probability $(x-a)/(b-a)$ and down otherwise, so the rounded value has expectation exactly $x$. Over many steps, small updates accumulate correctly in expectation: 1,000 updates of $10^{-4}$ move the weight by about $0.1$ on average, as they should, with some added noise. This allows training with bfloat16 master weights without a float32 copy, saving 4 bytes per parameter, and is supported in hardware on some accelerators and implemented in software in some optimizers; Kahan-compensated summation of updates is an alternative that keeps a small correction buffer instead of randomness.
 
 **Q5 (depth). "How does FP8 training choose scaling factors?"** FP8 formats have very limited range (E4M3: maximum 448, Chapter 6, Q1), so each tensor is multiplied by a scale before casting so that its largest magnitude maps near the format's maximum. Per-tensor current scaling computes the absolute maximum of the tensor at each step, which costs an extra pass over the data before the cast. Delayed scaling, used in NVIDIA's Transformer Engine, predicts the scale from a history of absolute maxima over recent steps, avoiding the extra pass but risking overflow when values grow suddenly. Finer granularity, per block of 128 elements or per row, as in DeepSeek-V3's FP8 recipe and the MXFP8 microscaling format, handles outliers far better: in the laboratory, a tensor of values around $10^{-3}$ with a few outliers of $1000$ loses almost everything (mean relative error $0.97$ on the ordinary values) with one per-tensor scale, because the ordinary values fall below E4M3's smallest subnormal, while per-block scales of 128 elements reduce the error to $0.26$, all of it in the blocks that contain an outlier. Matrix multiplications accumulate in higher precision, and sensitive operations (normalization, softmax, the output layer, optimizer states, and often the first and last layers) stay in bfloat16 or float32. The interview point is that FP8 is a scaling and accounting problem, not just a cast.
 

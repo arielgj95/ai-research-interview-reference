@@ -10,7 +10,7 @@ Before launching a large training run, you need to know whether the model fits, 
 
 The attention score and value products have a separate cost. For a full sequence of length $s$ and combined head width $h$, $QK^\top$ and $PV$ each cost about $2s^2h$ operations per layer in forward, where the head dimensions add up to $h$. Counting their backward products in the same way brings the total to $12s^2h$ per layer and sequence, or $12Lsh$ per training token over $L$ layers. With $L=80$, $h=8192$, and $s=4096$, this is $3.22\times10^{10}$ extra operations per token. This estimate uses full attention. An implementation that skips causal tiles does less work on these two products.
 
-For this exercise, use $989$ TFLOP/s of BF16 peak per accelerator and assume the training run achieves $40\%$ of that peak under the same operation-count convention. The effective cluster rate is then $512\cdot0.40\cdot989\times10^{12}=2.03\times10^{17}$ FLOP/s. The work estimate including full attention is about $9.04\times10^{23}$ operations. Dividing by the effective rate gives $4.46\times10^6$ seconds, or roughly $52$ days. This is a throughput estimate with no allowance for failures, validation, or startup. A pilot run can replace the assumed $40\%$ with a measured rate.
+For this exercise, use $989$ TFLOP/s of BF16 peak per accelerator and assume the training run achieves $`40\%`$ of that peak under the same operation-count convention. The effective cluster rate is then $512\cdot0.40\cdot989\times10^{12}=2.03\times10^{17}$ FLOP/s. The work estimate including full attention is about $9.04\times10^{23}$ operations. Dividing by the effective rate gives $4.46\times10^6$ seconds, or roughly $52$ days. This is a throughput estimate with no allowance for failures, validation, or startup. A pilot run can replace the assumed $`40\%`$ with a measured rate.
 
 **Memory.** A mixed-precision Adam recipe storing 2-byte weights, 2-byte gradients, and 12 bytes of master weights and optimizer moments uses 16 bytes per parameter. The unsharded state alone is $16\cdot70\times10^9=1.12\times10^{12}$ bytes, or $1.12$ TB. With one sequence per microbatch, the simplified fused-attention estimate of $32$ bytes per token per hidden coordinate per layer gives $32\cdot4096\cdot8192=2^{30}$ bytes, or one GiB, per layer. There are 80 layers, so this estimate adds 80 GiB of activations for a single unsharded microbatch with full activation storage. For an $80\times10^9$-byte budget, model states alone need at least a factor of $14$ reduction and leave no space at equality. Reserving half that byte budget for other allocations raises the target to a factor of $28$ before rounding to a feasible layout. Use the actual allocator's device capacity when choosing the layout.
 
@@ -22,7 +22,7 @@ The average rank owns $70\times10^9/32=2.1875\times10^9$ parameters. Under optim
 
 ### Choose the optimizer batch
 
-Take 1,024 sequences of 4,096 tokens, or 4,194,304 tokens per update before any ignored labels. Sixteen replicas each process 64 sequences. With one sequence per microbatch, there are $m=64$ microbatches on each replica. In the ideal noninterleaved pipeline with equal stages and no communication delays, the four stages have three fill and drain slots relative to 64 productive slots, giving an idle fraction $3/(64+3)\approx4.5\%$. Interleaving two model chunks per stage can reduce the ideal bubble overhead relative to useful work from $3/64$ to $3/(2\cdot64)$, at the price of more boundaries and transfers.
+Take 1,024 sequences of 4,096 tokens, or 4,194,304 tokens per update before any ignored labels. Sixteen replicas each process 64 sequences. With one sequence per microbatch, there are $m=64$ microbatches on each replica. In the ideal noninterleaved pipeline with equal stages and no communication delays, the four stages have three fill and drain slots relative to 64 productive slots, giving an idle fraction $`3/(64+3)\approx4.5\%`$. Interleaving two model chunks per stage can reduce the ideal bubble overhead relative to useful work from $3/64$ to $3/(2\cdot64)$, at the price of more boundaries and transfers.
 
 Corresponding ranks of the 16 replicas combine their gradients. Under the optimizer sharding recipe, a reduce-scatter delivers the averaged gradient shard each rank will update, and an all-gather distributes the updated weights. A rank's full local tensor is $2\cdot2.1875\times10^9=4.375$ GB in either of those BF16 collectives. On a ring each sends $15/16$ of that size per rank, so the two operations send about 8.20 GB per rank in total. At an ideal effective 50 GB/s per direction, that is about 164 ms of bandwidth time before startup. A reduction can overlap a backward pass if its bucket is ready early. The exchange of updated weights depends on the optimizer and must finish before those weights are used again. The estimate alone says little about how much time these operations add to the step. [Narayanan et al., Megatron-LM, §2–3](https://arxiv.org/abs/2104.04473).
 
@@ -40,9 +40,9 @@ At two bytes per ID, 4,194,304 token IDs occupy about 8.4 MB across the cluster 
 
 Model FLOPs utilization (MFU) asks how much of the available arithmetic rate advanced the stated training workload. If the model calculation takes $F_{\mathrm{model}}$ FLOPs per token, the run processes $q$ tokens per second, and $N$ accelerators each have peak rate $P_{\mathrm{peak}}$, then
 
-$$
+```math
 \mathrm{MFU}=\frac{qF_{\mathrm{model}}}{NP_{\mathrm{peak}}}.
-$$
+```
 
 The numerator and denominator both have units of FLOPs per second. Hardware FLOPs utilization (HFU) uses the arithmetic actually executed in the numerator, including repeated forward operations during activation checkpointing. For example, suppose a step advances 40 units of model arithmetic per second on hardware that can do 100, and recomputes 15 more units each second. Its MFU is 40% and its HFU is 55%. If recomputation is removed and the useful rate stays the same, MFU stays at 40% while HFU drops to 40%. Report how attention and padding enter the model count before comparing runs. Published values include 46.2% MFU and 57.8% HFU for PaLM 540B, and 38–43% MFU across the configurations reported for Llama 3 405B. [PaLM, §4.1 and Appendix B](https://jmlr.org/papers/v24/22-1144.html) · [Llama 3, §3.3 and Table 4](https://arxiv.org/html/2407.21783).
 
@@ -93,26 +93,32 @@ Inside the program, use `torch.cuda.set_device(int(os.environ["LOCAL_RANK"]))` b
 
 At scale, failures are routine. Over 54 days of Llama 3 405B pre-training on 16,384 GPUs, Meta reported 466 job interruptions, 419 of them unexpected, about 78% attributed to confirmed or suspected hardware issues. [Llama 3, §3.3.4 and Table 5](https://arxiv.org/html/2407.21783). With a mean time between failures $M$ for the whole job and a checkpoint cost $C$ (the time during which training is paused), checkpointing every $\tau$ seconds wastes $C/\tau$ of the time on saving and, on average, $\tau/2$ of recomputation per failure, so the expected waste fraction is
 
-$$
+```math
 w(\tau)\approx\frac{C}{\tau}+\frac{\tau}{2M},\qquad\frac{dw}{d\tau}=-\frac{C}{\tau^2}+\frac{1}{2M}=0\ \Longrightarrow\ \tau^\star=\sqrt{2CM},
-$$
+```
 
 which is Young's formula (Daly gives a higher-order correction), with waste $w(\tau^\star)=\sqrt{2C/M}$. For $C=60$ s and $M=3$ hours, $\tau^\star=\sqrt{2\cdot60\cdot10{,}800}\approx1{,}140$ s, about 19 minutes, with 10.5% waste. Restart time adds to the per-failure cost. Asynchronous checkpointing reduces $C$ to the time needed to copy states to host memory (the write to storage proceeds in the background), and in-memory checkpoints replicated on peer nodes reduce restart time. Sharded checkpoints (Chapter 41) let all ranks write in parallel. Elastic training (`torchrun` with `--max-restarts` and node-count ranges) restarts with the surviving nodes, which changes the data-parallel degree. Resharding all required state and keeping the global batch and objective normalization fixed preserve the intended optimizer objective; changed random streams, summation order, data assignment, or schedules can still change the trajectory.
+
+A checkpoint can be cheap for the training stream and slow to become usable after a crash. Suppose training blocks for 3 seconds to copy a consistent snapshot into staging buffers. The writer then takes another 27 seconds to publish a new checkpoint. If a failure arrives 12 seconds after saving began, recovery still depends on the previous committed checkpoint. Record both **blocking time**, which interrupts training, and **time to durability**, which determines when the checkpoint can survive the failure model. For a sharded checkpoint, each worker writes its shard under a fresh checkpoint ID. Publish the completion record only after all required shards and the metadata are durable. A local atomic rename can hide partial writes from directory readers. It does not by itself establish durability across hosts or power loss. [PyTorch Distributed Checkpoint documentation](https://docs.pytorch.org/docs/stable/distributed.checkpoint.html)
 
 ## From a proposed configuration to evidence
 
 Before spending a large compute budget, run a small case whose gradient you can calculate on one device. Then time the distributed step with its usual overlap and stop the pilot after a checkpoint. Comparing the recovery with uninterrupted training can expose a third kind of error even when the gradient and timing checks pass.
 
+### Count work that advances training
+
+Two runs each process 4,096 tensor positions per step. One spends 1,024 positions on padding and takes 100 ms. That run processes 40,960 positions per second but only 30,720 real tokens per second. The other packs documents so that 4,096 positions hold real tokens and takes 110 ms. It looks slower at about 37,236 positions per second, yet processes about 21 percent more real tokens each second. If either run also ignores labels at document boundaries, count supervised targets separately. Compare the times on the same document stream with the same masking and objective. Where packing changes the actual attention work, report the FLOP convention in addition to throughput. To compare time to quality, carry both runs to the same predeclared validation threshold and record time spent on checkpoints and evaluation.
+
 ### Unequal tokens and accumulation: derive the scalar loss
 
 Suppose rank $r$ has $n_r$ valid supervised tokens across all its microbatches in one optimizer step. Let $S_r$ be their summed loss and $N=\sum_rn_r$ the global count. The desired objective is $L=\sum_rS_r/N$. DDP averages gradients over $d$ ranks. Each rank must therefore backpropagate
 
-$$
+```math
 L_r^{\mathrm{backward}}=\frac{d}{N}S_r,
 \qquad
 \frac1d\sum_r\nabla L_r^{\mathrm{backward}}
 =\frac1N\sum_r\nabla S_r.
-$$
+```
 
 Counts can be collected before backward from the masks for the entire accumulation window. If a microbatch has $n_{rj}$ tokens, backpropagate $dS_{rj}/N$, not its mean divided by the number of accumulation steps. The latter weights short and long microbatches equally and changes the objective. With `no_sync`, place both the forward and backward of the nonsynchronizing microbatches inside the context; synchronizing only the last backward still produces the intended sum. Loss logging is separate: all-reduce detached summed losses and divide by $N$, without multiplying the reported loss by $d$.
 
@@ -156,9 +162,9 @@ Asynchronous saving requires an immutable snapshot: a background writer holding 
 
 For independent components with exponential failure times, rates add: if $N$ workers each have mean failure time $M_w$, the job's mean time to any failure is $M_w/N$. Shared power, storage, and fabric failures violate independence, so an observed job-level failure rate is preferable to multiplying a device reliability claim. Assuming a useful-compute interval $\tau$, a blocking save cost $C$, a job failure interval $M$, and restart time $R$, the small-waste approximation is
 
-$$
+```math
 w(\tau)\approx\frac C\tau+\frac{\tau/2+R}{M}.
-$$
+```
 
 The optimum remains $\sqrt{2CM}$ because a constant restart term does not depend on $\tau$. For $C=60$ s, $M=10{,}800$ s, and $R=300$ s, the optimum is 1,138 s, or 19.0 minutes. Saving and lost work contribute 10.54% waste, and restart adds 2.78%, for 13.32% in this first-order model. Predicting elapsed time as useful time divided by $1-w$ is also an approximation; failures during recovery, checkpoint duration, or nonstationary hazards need a renewal model or event simulation. A formally optimized interval longer than the tolerable data-loss window is not operationally acceptable.
 
@@ -280,6 +286,13 @@ with TemporaryDirectory() as directory:
         torch.testing.assert_close(resumed_loss, uninterrupted_loss, rtol=0, atol=0)
         for actual, expected in zip(replay[0].parameters(), original[0].parameters()):
             torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+        for actual, expected in zip(replay[0].parameters(), original[0].parameters()):
+            resumed_state = replay[1].state[actual]
+            uninterrupted_state = original[1].state[expected]
+            assert resumed_state.keys() == uninterrupted_state.keys()
+            for key, value in resumed_state.items():
+                torch.testing.assert_close(value, uninterrupted_state[key], rtol=0, atol=0)
+        assert torch.equal(replay[3].get_state(), original[3].get_state())
         assert replay[2].get_last_lr() == original[2].get_last_lr()
 
     _, wrong_rng_loss = take_step(wrong_rng, wrong_cursor)
@@ -305,29 +318,29 @@ The earlier sections list causes and remedies. An expert is expected to go furth
 
 Consider one coordinate of Adam with bias corrections ignored (they are close to one after the first few thousand steps) and $\epsilon=0$. Suppose the coordinate has seen a constant small gradient $s$ for a long time, so that its first moment is $m=s$ and its second moment is $v=s^2$, and its normalized update $u=m/\sqrt v$ equals one. A single batch then produces gradient $G=rs$ with jump ratio $r>0$. The next moments are $m'=\beta_1s+(1-\beta_1)rs$ and $v'=\beta_2s^2+(1-\beta_2)r^2s^2$, so the update is
 
-$$
+```math
 u(r)=\frac{\beta_1+(1-\beta_1)r}{\sqrt{\beta_2+(1-\beta_2)r^2}}.
-$$
+```
 
 Two facts follow. As $r\to\infty$, $u\to(1-\beta_1)/\sqrt{1-\beta_2}$, which is $3.16$ for $\beta_1=0.9$, $\beta_2=0.999$ and $0.447$ for $\beta_2=0.95$. The update after an arbitrarily large jump is bounded and does not depend on $G$: Adam is invariant to the scale of a single outlier. Second, the bound over all $r$ follows from the Cauchy–Schwarz inequality applied to the vectors $(\beta_1/\sqrt{\beta_2},\ (1-\beta_1)/\sqrt{1-\beta_2})$ and $(\sqrt{\beta_2},\ \sqrt{1-\beta_2}\thinspace r)$:
 
-$$
+```math
 u(r)\le\sqrt{\frac{\beta_1^2}{\beta_2}+\frac{(1-\beta_1)^2}{1-\beta_2}},
-$$
+```
 
 with equality at $r^\star=(1-\beta_1)\beta_2/(\beta_1(1-\beta_2))$, which is 111 for the default constants, where the bound is 3.288. A moderate jump can therefore move a coordinate slightly further than an infinite one.
 
 What happens next depends on the gradients that follow. If they return to zero, both moments decay geometrically, $m_k=\beta_1^km'$ and $v_k=\beta_2^kv'$, so $u_k=u(r)(\beta_1/\sqrt{\beta_2})^k$. The total displacement caused by the jump, in units of the learning rate, is
 
-$$
+```math
 D=\frac{u(r)}{1-\beta_1/\sqrt{\beta_2}},
-$$
+```
 
 which for large $r$ is about 32 for $\beta_2=0.999$ but only about 5.8 for $\beta_2=0.95$, because $\beta_1/\sqrt{\beta_2}$ is $0.9005$ in the first case and $0.923$ in the second, while the initial update differs by a factor of seven. If instead the small gradient $s$ resumes, the first moment recovers within $1/(1-\beta_1)$ steps but the inflated second moment keeps the update at $u_k\approx s/\sqrt{\beta_2^k(1-\beta_2)r^2s^2+s^2}$. The coordinate is effectively frozen until $\beta_2^k(1-\beta_2)r^2=1$, that is for
 
-$$
+```math
 k_{\mathrm{silent}}=\frac{\ln\big((1-\beta_2)r^2\big)}{\ln(1/\beta_2)}
-$$
+```
 
 steps, which for $r=1{,}000$ is 6,904 steps at $\beta_2=0.999$ and 211 steps at $\beta_2=0.95$. A single outlier batch therefore does two kinds of harm: it pushes each affected coordinate by up to about 32 learning-rate units in the direction of the bad gradient, and it then silences those coordinates for thousands of steps, so the damage cannot be undone by ordinary training. Both effects shrink sharply with $\beta_2$, which is the mechanism behind the common practice of using $\beta_2=0.95$ for large Transformers (Chapter 5 gives the general role of $\beta_2$).
 
@@ -337,15 +350,15 @@ Clipping the global gradient norm interacts with this argument through $r$ alone
 
 Spikes are not only caused by bad data. Freeze Adam's preconditioner $P=\mathrm{diag}(\sqrt{\hat v}+\epsilon)$ and consider a quadratic loss with Hessian $H$ near the current point. Along an eigenvector of the preconditioned Hessian $P^{-1}H$ with eigenvalue $\lambda$, Adam's step with exponential-average momentum is
 
-$$
+```math
 m_{t+1}=\beta_1m_t+(1-\beta_1)\lambda x_t,\qquad x_{t+1}=x_t-\eta m_{t+1}.
-$$
+```
 
-Substituting $m_{t+1}=(x_t-x_{t+1})/\eta$ eliminates the momentum and gives the second-order recurrence $x_{t+1}=(1+\beta_1-a)x_t-\beta_1x_{t-1}$ with $a=\eta(1-\beta_1)\lambda$. Its characteristic polynomial $z^2-(1+\beta_1-a)z+\beta_1$ has both roots inside the unit circle exactly when $0<a<2(1+\beta_1)$ (the Jury conditions for a quadratic with constant term $\beta_1<1$). Hence the step is stable if and only if
+Substituting $m_{t+1}=(x_t-x_{t+1})/\eta$ eliminates the momentum and gives the second-order recurrence $x_{t+1}=(1+\beta_1-a)x_t-\beta_1x_{t-1}$ with $a=\eta(1-\beta_1)\lambda$. Its characteristic polynomial $z^2-(1+\beta_1-a)z+\beta_1$ has both roots inside the unit circle exactly when $0< a<2(1+\beta_1)$ (the Jury conditions for a quadratic with constant term $\beta_1<1$). Hence the step is stable if and only if
 
-$$
-\eta\thinspace\lambda_{\max}(P^{-1}H)<\frac{2(1+\beta_1)}{1-\beta_1},
-$$
+```math
+\eta\thinspace\lambda_{\max}(P^{-1}H)< \frac{2(1+\beta_1)}{1-\beta_1},
+```
 
 which is $38/\eta$ for $\beta_1=0.9$. Cohen et al. (2022, checked at the abstract) observed that in full-batch and large-batch training the largest eigenvalue of the preconditioned Hessian rises to this value and hovers there, the "adaptive edge of stability", and that, unlike plain gradient descent, Adam can keep moving into sharper regions by enlarging $v$ to compensate.
 
@@ -459,36 +472,36 @@ assert s43_results["beta2=0.999"][2] > 5 * s43_results["beta2=0.95"][2]
 
 A detector compares each new value of a monitored signal (log-loss, log gradient norm, maximum attention logit) with its recent history and raises an alarm when the standardized deviation exceeds a threshold $k$. With a trailing window, the centre and scale can be estimated by the mean and standard deviation, or robustly by the median and the median absolute deviation scaled by 1.4826 (which equals the standard deviation for Gaussian data). The robust pair has a 50% breakdown point: a spike inside the window shifts the mean and inflates the standard deviation, which can hide the next spike, whereas the median and MAD barely move.
 
-The false-alarm rate is the tail probability of the standardized noise at $k$, multiplied by the number of steps. Under Gaussian noise, $P(Z>6)=9.9\times10^{-10}$ per step, so a run of $10^5$ steps would see $10^{-4}$ false alarms. Training-loss noise is not Gaussian: it is heavy-tailed because batch difficulty varies. For a Student-$t$ distribution with five degrees of freedom scaled to unit variance, the probability of exceeding six standard deviations is $2.9\times10^{-4}$, five orders of magnitude larger. The threshold must therefore be calibrated on the empirical tail of the run's own standardized residuals, for example by choosing $k$ so that the historical exceedance rate times the run length is below one, rather than taken from a Gaussian table. With several signals, the sum of their individual exceedance probabilities bounds the probability that any one alarms on a step. An alert on a finite outlier can record batch IDs and keep running while the cause is investigated. A confirmed nonfinite update needs a coordinated step policy across ranks.
+The false-alarm rate is the tail probability of the standardized noise at $k$, multiplied by the number of steps. Under Gaussian noise, $P(Z>6)=9.9\times10^{-10}$ per step, so a run of $10^5$ steps would see $10^{-4}$ false alarms. Training-loss noise is not Gaussian: it is heavy-tailed because batch difficulty varies. For a Student-$`t`$ distribution with five degrees of freedom scaled to unit variance, the probability of exceeding six standard deviations is $2.9\times10^{-4}$, five orders of magnitude larger. The threshold must therefore be calibrated on the empirical tail of the run's own standardized residuals, for example by choosing $k$ so that the historical exceedance rate times the run length is below one, rather than taken from a Gaussian table. With several signals, the sum of their individual exceedance probabilities bounds the probability that any one alarms on a step. An alert on a finite outlier can record batch IDs and keep running while the cause is investigated. A confirmed nonfinite update needs a coordinated step policy across ranks.
 
 ### Failures as a renewal process
 
 Young's formula comes from a first-order expansion. When failures are frequent relative to the checkpoint interval, the exact expected time matters. Let failures arrive as a Poisson process with mean time between failures $M$, let each segment consist of $\tau$ seconds of useful work followed by a blocking checkpoint of $C$ seconds, and let each failure cost a restart of $R$ seconds before work resumes from the last checkpoint. Failures can strike during work, during the checkpoint and during the restart. Write $W=\tau+C$ and let $X\sim\mathrm{Exp}(M)$ be the time to the next failure. A restart succeeds only if no failure arrives within $R$; by the memoryless property, the expected time to complete a restart is $E_R=\mathbb E[\min(X,R)]/P(X\ge R)=M(e^{R/M}-1)$. An attempt at the segment takes $\min(X,W)$ and fails with probability $1-e^{-W/M}$, after which a restart and a fresh attempt follow, so the expected segment time $E$ satisfies
 
-$$
+```math
 E=M\big(1-e^{-W/M}\big)+\big(1-e^{-W/M}\big)\big(E_R+E\big),
-$$
+```
 
 whose solution is
 
-$$
+```math
 E(\tau)=M\thinspace e^{R/M}\big(e^{(\tau+C)/M}-1\big).
-$$
+```
 
 To recover the simple waste estimate, start with $e^u-1=u+u^2/2+\cdots$ for $u=(\tau+C)/M$ and $e^{R/M}=1+R/M+\cdots$. If $C$ is small relative to $\tau$ and both $\tau$ and $R$ are small relative to $M$, then $E(\tau)/\tau$ is approximately $1+C/\tau+\tau/(2M)+R/M$. The leading terms give Young's optimum. The exact useful-work fraction in this model is $\tau/E(\tau)$.
 
 For the exact optimum, differentiate $E(\tau)/\tau$. Its derivative has the sign of $\tau E'(\tau)-E(\tau)$. Substitute the expression above and cancel the positive restart factor $e^{R/M}$. Writing $x=\tau/M$ and $c=C/M$, the zero-derivative condition becomes
 
-$$
+```math
 (1-x)e^{x+c}=1.
-$$
+```
 
 For $c>0$, the left-hand side starts above 1 at $x=0$, drops strictly for $x>0$ (its derivative is $-xe^{x+c}$), and reaches zero at $x=1$. The root is unique and minimizes elapsed time per second of useful work. Write the condition as $c=-\log(1-x)-x$. Its expansion begins $c=x^2/2+x^3/3+x^4/4+\cdots$. Keeping the quadratic gives $\tau\approx\sqrt{2CM}$. Write $a=\sqrt{2c}$ and substitute $x=a+u a^2+v a^3$. The term $x^2/2$ contributes $a^2/2+u a^3+(v+u^2/2)a^4$. The cubic adds $a^3/3+u a^4$, and the quartic adds $a^4/4$. The left side is $c=a^2/2$, so $u+1/3=0$ and $v+u^2/2+u+1/4=0$. Hence $u=-1/3$ and $v=1/36$. This yields Daly's higher-order approximation
 
-$$
+```math
 \tau^\star\approx M\left(a-\frac{a^2}{3}+\frac{a^3}{36}\right),
 \qquad a=\sqrt{2C/M}.
-$$
+```
 
 The model's constant restart factor changes lost time without moving its optimum. A different failure rate during recovery or a checkpoint policy that changes the cost of restart needs its own model. [Daly, 2006, §4 and Eq. 37](https://doi.org/10.1016/j.future.2004.11.016).
 
@@ -496,13 +509,13 @@ The model also predicts how waste grows with the size of the job. If GPUs fail i
 
 **Two-level checkpointing.** Suppose a cheap level-1 checkpoint (a copy to host memory replicated on a peer node, cost $C_1$) survives a fraction $p$ of failures, such as the loss of one node, and an expensive level-2 checkpoint to persistent storage (cost $C_2$) survives all of them. To first order, a failure recoverable at level 1 loses half a level-1 interval on average and the others lose half a level-2 interval, so
 
-$$
+```math
 w(\tau_1,\tau_2)\approx\frac{C_1}{\tau_1}+\frac{C_2}{\tau_2}+\frac{p\thinspace\tau_1}{2M}+\frac{(1-p)\tau_2}{2M},
-$$
+```
 
 which separates into two Young problems with optima $\tau_1^\star=\sqrt{2C_1M/p}$ and $\tau_2^\star=\sqrt{2C_2M/(1-p)}$ and total waste $\sqrt{2C_1p/M}+\sqrt{2C_2(1-p)/M}$. When $C_1\ll C_2$ and $p$ is close to one, the persistent level is used rarely and the waste approaches that of the cheap level. The model ignores the interaction of the two schedules (the level-2 save happens at a level-1 boundary) and the cost of copying the snapshot off the critical path, which the simulation includes only partly.
 
-**Hot spares.** Failed nodes are repaired over hours or days. If nodes fail as a Poisson process with total rate $N_{\mathrm{nodes}}/M_{\mathrm{node}}$ and each repair takes a random time with mean $D$, the number of nodes in repair at a random time is Poisson with mean $N_{\mathrm{nodes}}D/M_{\mathrm{node}}$, whatever the repair-time distribution: this is the insensitivity property of the M/G/$\infty$ queue. A pool of $s$ spares keeps the job at full size with probability $P(\mathrm{Poisson}\le s)$, so the spare count is a quantile of a Poisson distribution, not the mean plus a guess.
+**Hot spares.** Failed nodes are repaired over hours or days. If nodes fail as a Poisson process with total rate $N_{\mathrm{nodes}}/M_{\mathrm{node}}$ and each repair takes a random time with mean $D$, the number of nodes in repair at a random time is Poisson with mean $N_{\mathrm{nodes}}D/M_{\mathrm{node}}$, whatever the repair-time distribution: this is the insensitivity property of the M/G/$`\infty`$ queue. A pool of $s$ spares keeps the job at full size with probability $P(\mathrm{Poisson}\le s)$, so the spare count is a quantile of a Poisson distribution, not the mean plus a guess.
 
 ### Silent data corruption
 
@@ -663,7 +676,7 @@ print(f"95% CI coverage for mean step time, AR(1) rho=0.9: i.i.d. formula {s43b_
       f"20 batch means {s43b_cover_bm / 1000:.3f}; variance inflation (1+rho)/(1-rho) = {1.9 / 0.1:.0f}")
 ```
 
-**Measured results.** *Detection.* On 29,800 steps of a decaying loss with Student-$t$ noise and no spikes, the median/MAD detector at $k=6$ raised 16 false alarms and the mean/standard-deviation detector 7, against $3\times10^{-5}$ expected under a Gaussian model: the heavy tail, not the estimator, dominates the false-alarm rate, and the MAD-based scale is smaller than the standard deviation for this distribution, so it alarms more often. Both detected all 14 isolated spikes of 15 noise standard deviations; in a burst of six spikes 20 steps apart, the robust detector caught all six and the mean/standard-deviation detector five, because the first spike inflated its window's standard deviation. *Renewal model.* At Young's interval of 1,138 s ($C=60$ s, $R=300$ s, $M=3$ h), the exact expected segment time was 1,303.1 s and 200,000 simulated segments averaged 1,302.3 s. The exact optimum was 1,099 s, and Daly's higher-order formula also gave 1,099 s; the useful fraction was 0.8737 at the exact optimum, 0.8736 at Young's interval and 0.8668 by the first-order formula. Near the optimum the curve is flat, so Young's interval is good enough here; the first-order waste formula itself is less accurate than the interval it produces. *Scaling.* The Llama 3 counts imply a per-GPU MTBF of 50,677 hours. With a 60 s checkpoint and a 10-minute restart, the useful fraction is 0.971 at 1,024 GPUs, 0.853 at 16,384, 0.650 at 65,536, 0.477 at 131,072 and 0.270 at 262,144, with optimal intervals falling from 76.4 to 4.2 minutes. With a 5 s checkpoint and a one-minute restart, the same sizes give 0.992, 0.965, 0.921, 0.879 and 0.812. *Two-level.* With $C_1=3$ s, $C_2=60$ s, $p=0.9$ and $M=1$ h, the optimal intervals were 155 s and 2,078 s, the predicted waste 0.0965 and the simulated waste 0.0945, against 0.1826 for storage checkpoints alone. *Spares.* For 2,048 eight-GPU nodes and 48-hour repairs, the mean number of nodes in repair was 15.5 (simulated 15.6 with log-normal repair times, which tests insensitivity), the 99.9% Poisson quantile was 29 spares, and the simulated probability of exceeding 29 was 0.0001. *Corruption.* Flipping bit 3 of one weight changed it from 0.01975 to 0.019752 and the loss (zero before corruption) to $1.4\times10^{-15}$; flipping bit 22 gave 0.027565 and a loss of $6.6\times10^{-5}$; flipping bit 30 gave $6.7\times10^{36}$ and an infinite loss. The replica hash differed in all three cases. *Intervals.* For AR(1) step times with $\rho=0.9$, the nominal 95% interval covered the true mean in 35.1% of 1,000 trials and the 20-batch-means interval in 93.9%.
+**Measured results.** *Detection.* On 29,800 steps of a decaying loss with Student-$`t`$ noise and no spikes, the median/MAD detector at $k=6$ raised 16 false alarms and the mean/standard-deviation detector 7, against $3\times10^{-5}$ expected under a Gaussian model: the heavy tail, not the estimator, dominates the false-alarm rate, and the MAD-based scale is smaller than the standard deviation for this distribution, so it alarms more often. Both detected all 14 isolated spikes of 15 noise standard deviations; in a burst of six spikes 20 steps apart, the robust detector caught all six and the mean/standard-deviation detector five, because the first spike inflated its window's standard deviation. *Renewal model.* At Young's interval of 1,138 s ($C=60$ s, $R=300$ s, $M=3$ h), the exact expected segment time was 1,303.1 s and 200,000 simulated segments averaged 1,302.3 s. The exact optimum was 1,099 s, and Daly's higher-order formula also gave 1,099 s; the useful fraction was 0.8737 at the exact optimum, 0.8736 at Young's interval and 0.8668 by the first-order formula. Near the optimum the curve is flat, so Young's interval is good enough here; the first-order waste formula itself is less accurate than the interval it produces. *Scaling.* The Llama 3 counts imply a per-GPU MTBF of 50,677 hours. With a 60 s checkpoint and a 10-minute restart, the useful fraction is 0.971 at 1,024 GPUs, 0.853 at 16,384, 0.650 at 65,536, 0.477 at 131,072 and 0.270 at 262,144, with optimal intervals falling from 76.4 to 4.2 minutes. With a 5 s checkpoint and a one-minute restart, the same sizes give 0.992, 0.965, 0.921, 0.879 and 0.812. *Two-level.* With $C_1=3$ s, $C_2=60$ s, $p=0.9$ and $M=1$ h, the optimal intervals were 155 s and 2,078 s, the predicted waste 0.0965 and the simulated waste 0.0945, against 0.1826 for storage checkpoints alone. *Spares.* For 2,048 eight-GPU nodes and 48-hour repairs, the mean number of nodes in repair was 15.5 (simulated 15.6 with log-normal repair times, which tests insensitivity), the 99.9% Poisson quantile was 29 spares, and the simulated probability of exceeding 29 was 0.0001. *Corruption.* Flipping bit 3 of one weight changed it from 0.01975 to 0.019752 and the loss (zero before corruption) to $1.4\times10^{-15}$; flipping bit 22 gave 0.027565 and a loss of $6.6\times10^{-5}$; flipping bit 30 gave $6.7\times10^{36}$ and an infinite loss. The replica hash differed in all three cases. *Intervals.* For AR(1) step times with $\rho=0.9$, the nominal 95% interval covered the true mean in 35.1% of 1,000 trials and the 20-batch-means interval in 93.9%.
 
 ### Decisions from small-scale proxies
 
@@ -809,15 +822,15 @@ for C in (60.0, 5.0):
 
 **Exercise 43.1.** Compute the MFU of a 7B model training at 3,500 tokens per second per A100 (peak 312 TFLOP/s BF16), with $L=32$, $h=4096$, and $s=4096$.
 
-*Solution.* FLOPs per token are $6\cdot7\times10^9+12\cdot32\cdot4096\cdot4096=4.2\times10^{10}+6.4\times10^9=4.84\times10^{10}$. Achieved: $3500\cdot4.84\times10^{10}=1.69\times10^{14}$, so MFU is $1.69/3.12=54\%$.
+*Solution.* FLOPs per token are $6\cdot7\times10^9+12\cdot32\cdot4096\cdot4096=4.2\times10^{10}+6.4\times10^9=4.84\times10^{10}$. Achieved: $3500\cdot4.84\times10^{10}=1.69\times10^{14}$, so MFU is $`1.69/3.12=54\%`$.
 
 **Exercise 43.2.** Derive the optimal checkpoint interval and show that the waste at the optimum is $\sqrt{2C/M}$.
 
 *Solution.* Minimizing $C/\tau+\tau/(2M)$ gives $\tau^\star=\sqrt{2CM}$. Substituting,
 
-$$
+```math
 \frac{C}{\sqrt{2CM}}+\frac{\sqrt{2CM}}{2M}=\sqrt{\frac{C}{2M}}+\sqrt{\frac{C}{2M}}=\sqrt{\frac{2C}{M}}.
-$$
+```
 
 **Exercise 43.3.** Why is it wrong to skip the optimizer step on a rank whose local loss is NaN without communicating?
 
@@ -860,6 +873,6 @@ Current course PDFs (verified 1 November 2026): [Stanford CS336 (Spring 2026)](s
 
 Narayanan et al. (SC 2021) give the Megatron-LM design methodology and MFU analysis. Chowdhery et al., "PaLM" (2022), Appendix B, gives the FLOP accounting and reports loss-spike handling. Dubey et al., "The Llama 3 herd of models" (2024), covers infrastructure, interruptions, and the parallelism layout. Wortsman et al., "Small-scale proxies for large-scale Transformer training instabilities" (ICLR 2024), covers attention logit growth and QK-norm. Young, "A first order approximation to the optimum checkpoint interval" (CACM 1974), and Daly (2006) give the checkpoint interval. See also the PyTorch distributed documentation (torchrun, DDP, FSDP, DeviceMesh, and Distributed Checkpoint) and the NCCL documentation on environment variables. Chapter 47 discusses the frameworks used for these systems.
 
-For the theory sections: Daly, "A higher order estimate of the optimum checkpoint interval for restart dumps" (*Future Generation Computer Systems*, 2006); Cohen et al., "Adaptive gradient methods at the edge of stability" ([arXiv:2207.14484](https://arxiv.org/abs/2207.14484)); Molybog et al., "A theory on Adam instability in large-scale machine learning" ([2304.09871](https://arxiv.org/abs/2304.09871)); Takase et al., "Spike no more" ([2312.16903](https://arxiv.org/abs/2312.16903)); OLMo team, "2 OLMo 2 Furious" ([2501.00656](https://arxiv.org/abs/2501.00656)); Kokolis et al., "Revisiting reliability in large-scale machine learning research clusters" ([2410.21680](https://arxiv.org/abs/2410.21680)); Jiang et al., "MegaScale" ([2402.15627](https://arxiv.org/abs/2402.15627)); Wan et al., "ByteCheckpoint" ([2407.20143](https://arxiv.org/abs/2407.20143)); Dixit et al., "Silent data corruptions at scale" ([2102.11245](https://arxiv.org/abs/2102.11245)); Jang et al., "Oobleck" ([2309.08125](https://arxiv.org/abs/2309.08125)); Gandhi et al., "ReCycle" ([2405.14009](https://arxiv.org/abs/2405.14009)); DeepSeek-AI, "DeepSeek-V3 technical report" ([2412.19437](https://arxiv.org/abs/2412.19437)); Kimi team, "Kimi K2" ([2507.20534](https://arxiv.org/abs/2507.20534)). Harchol-Balter, *Performance Modeling and Design of Computer Systems* (2013), covers the M/G/$\infty$ insensitivity used for spares.
+For the theory sections: Daly, "A higher order estimate of the optimum checkpoint interval for restart dumps" (*Future Generation Computer Systems*, 2006); Cohen et al., "Adaptive gradient methods at the edge of stability" ([arXiv:2207.14484](https://arxiv.org/abs/2207.14484)); Molybog et al., "A theory on Adam instability in large-scale machine learning" ([2304.09871](https://arxiv.org/abs/2304.09871)); Takase et al., "Spike no more" ([2312.16903](https://arxiv.org/abs/2312.16903)); OLMo team, "2 OLMo 2 Furious" ([2501.00656](https://arxiv.org/abs/2501.00656)); Kokolis et al., "Revisiting reliability in large-scale machine learning research clusters" ([2410.21680](https://arxiv.org/abs/2410.21680)); Jiang et al., "MegaScale" ([2402.15627](https://arxiv.org/abs/2402.15627)); Wan et al., "ByteCheckpoint" ([2407.20143](https://arxiv.org/abs/2407.20143)); Dixit et al., "Silent data corruptions at scale" ([2102.11245](https://arxiv.org/abs/2102.11245)); Jang et al., "Oobleck" ([2309.08125](https://arxiv.org/abs/2309.08125)); Gandhi et al., "ReCycle" ([2405.14009](https://arxiv.org/abs/2405.14009)); DeepSeek-AI, "DeepSeek-V3 technical report" ([2412.19437](https://arxiv.org/abs/2412.19437)); Kimi team, "Kimi K2" ([2507.20534](https://arxiv.org/abs/2507.20534)). Harchol-Balter, *Performance Modeling and Design of Computer Systems* (2013), covers the M/G/$`\infty`$ insensitivity used for spares.
 
 For implementation contracts, consult the versioned [PyTorch 2.8 DDP documentation](https://docs.pytorch.org/docs/2.8/generated/torch.nn.parallel.DistributedDataParallel.html) and [Distributed Checkpoint documentation](https://docs.pytorch.org/docs/2.8/distributed.checkpoint.html); the local examples use PyTorch 2.8.0 and do not validate a production cluster.

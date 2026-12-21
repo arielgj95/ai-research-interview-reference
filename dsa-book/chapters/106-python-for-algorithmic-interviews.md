@@ -216,11 +216,11 @@ If you need the original positions after sorting, sort indices or (value, index)
 
 **Integers have arbitrary precision.** Python integers never overflow, which removes a class of bugs (no need for the `lo + (hi - lo) // 2` midpoint trick, although it is harmless). But arithmetic on very large integers is not constant time: adding $b$-bit integers costs $O(b)$ and multiplying them more, which matters in problems that build huge numbers (factorials, products of many terms); reduce modulo $p$ as you go when the problem asks for an answer modulo $p$ (Chapter 109).
 
-**Floor division and modulo** follow the rule $a=(a\,//\,b)\cdot b+(a\,\%\,b)$ with the remainder having the sign of the divisor: `7 // 2 == 3`, `-7 // 2 == -4`, `-7 % 2 == 1`, `7 % -2 == -1`. This differs from C, Java and JavaScript, which truncate towards zero (`-7 / 2 == -3` in C). To truncate towards zero in Python, use `int(a / b)` for small values (floating point) or `-(-a // b)` patterns carefully; for ceiling division of non-negative integers, `(a + b - 1) // b` or `-(-a // b)`. The modulo rule makes `i % n` a safe circular index even for negative `i`.
+**Floor division and modulo** follow the rule $`a=(a\thinspace//\thinspace b)\cdot b+(a\thinspace\%\thinspace b)`$ with the remainder having the sign of the divisor: `7 // 2 == 3`, `-7 // 2 == -4`, `-7 % 2 == 1`, `7 % -2 == -1`. This differs from C, Java and JavaScript, which truncate towards zero (`-7 / 2 == -3` in C). To truncate towards zero in Python, use `int(a / b)` for small values (floating point) or `-(-a // b)` patterns carefully; for ceiling division of non-negative integers, `(a + b - 1) // b` or `-(-a // b)`. The modulo rule makes `i % n` a safe circular index even for negative `i`.
 
 **Bitwise operations on negative integers** treat them as infinite two's-complement bit strings: `-1` has all bits set, `~x == -x - 1`. To emulate fixed-width 32-bit arithmetic, mask with `& 0xFFFFFFFF` and convert back by subtracting $2^{32}$ when the sign bit is set (Chapter 123).
 
-**Floating point.** Floats are IEEE 754 double-precision numbers with about 15–17 significant decimal digits; `0.1 + 0.2 != 0.3`. Compare with a tolerance (`math.isclose`), or avoid floats: compare squared distances instead of distances (no square root needed for nearest-point comparisons), compare fractions by cross-multiplication ($a/b<c/d \iff ad<cb$ for positive $b,d$), and use `fractions.Fraction` or integer arithmetic for slopes in geometry problems (Chapter 126). `float('inf')` and `math.inf` are useful sentinels for minima; for integer problems, a large integer sentinel avoids mixing types.
+**Floating point.** Floats are IEEE 754 double-precision numbers with about 15–17 significant decimal digits; `0.1 + 0.2 != 0.3`. Compare with a tolerance (`math.isclose`), or avoid floats: compare squared distances instead of distances (no square root needed for nearest-point comparisons), compare fractions by cross-multiplication ($a/b< c/d \iff ad< cb$ for positive $b,d$), and use `fractions.Fraction` or integer arithmetic for slopes in geometry problems (Chapter 126). `float('inf')` and `math.inf` are useful sentinels for minima; for integer problems, a large integer sentinel avoids mixing types.
 
 **Booleans are integers**: `True == 1`, so `sum(x > 0 for x in nums)` counts positives.
 
@@ -288,9 +288,9 @@ The classical analysis assumes **uniform hashing**: each key's probe sequence is
 
 *Proof.* Searching for a key repeats the probes made when it was inserted. When the $(i+1)$-th key was inserted, $i$ keys were present, so by the first theorem the insertion took at most $1/(1-i/m)=m/(m-i)$ probes in expectation. Averaging over the $n$ keys,
 
-$$
+```math
 \frac1n\sum_{i=0}^{n-1}\frac{m}{m-i}=\frac mn\sum_{j=m-n+1}^{m}\frac1j\le\frac1\alpha\int_{m-n}^{m}\frac{dx}{x}=\frac1\alpha\ln\frac{1}{1-\alpha}.\qquad\square
-$$
+```
 
 At the load factor of two thirds at which CPython resizes a dictionary, these bounds are 3 probes for a miss and about 1.65 for a hit. Uniform hashing is an idealisation: no real probe sequence is a random permutation. **Linear probing** (try the next slot) is far from it because occupied slots form runs that grow by absorbing their neighbours (**primary clustering**); Knuth's analysis gives about $\frac12(1+1/(1-\alpha)^2)$ probes for a miss and $\frac12(1+1/(1-\alpha))$ for a hit with random hash values, so at $\alpha=0.9$ a miss costs about 50 probes instead of 10. CPython's dictionaries use a **perturbed** sequence instead:
 
@@ -309,9 +309,9 @@ The higher bits of the hash enter through `perturb`, so two keys that agree in t
 
 The growth argument of "Lists are dynamic arrays" applies to any factor $g>1$: the copies during $n$ appends total at most $n\cdot g/(g-1)$ element moves. Recent CPython versions (the formula was checked on 3.12 by the laboratory below) compute the new capacity, when an append finds the list full at size $s-1$ and needs size $s$, as
 
-$$
+```math
 \mathrm{capacity}(s)=\big(s+\lfloor s/8\rfloor+6\big)\ \text{rounded down to a multiple of 4},
-$$
+```
 
 a growth factor tending to $g=9/8$, so the amortised copying approaches $g/(g-1)=9$ element moves per append in the worst case. The small factor saves memory (at most about 12.5% slack for large lists) at the price of more frequent reallocations, many of which the memory allocator performs in place without copying. When a list shrinks below half its capacity (by `pop` or slice deletion), CPython reallocates it to the same formula applied to the new size. Shrinking only below one half of the capacity, while growing by a factor well above one half, is what prevents a sequence that alternates `append` and `pop` at a boundary from paying a reallocation on every operation; Chapter 108 proves, with a potential function, that a table which doubles when full and halves when a quarter full has constant amortised cost, and that halving when half full does not.
 
@@ -823,7 +823,7 @@ An iterable can produce an iterator. An iterator has a current state and advance
 
 For a Python list, indexing accesses one stored reference; slicing copies references into another list. Slicing $k$ elements costs $O(k)$ time and storage. A recursive binary search that slices at each call allocates a total of $n+n/2+n/4+\cdots=O(n)$ elements, despite only logarithmically many comparisons. Pass index bounds to retain logarithmic work. Removing index zero shifts the remaining references; doing this $n$ times costs $\Theta(n^2)$. A deque supports endpoint removal without that shift. A sorted list plus `bisect` still has linear insertion cost after the logarithmic search.
 
-Strings are immutable; construct a large output with pieces and `join` when incremental concatenation could copy increasingly long prefixes. Report total output length as a parameter. Arbitrary-precision integers avoid fixed-width overflow but do not make multiplication, hashing, or comparison of enormous integers constant time. Python division uses floor: `-7 // 3 == -3`, and `-7 % 3 == 2`, satisfying $a=(a//b)b+(a\%b)$. With positive integer $b$, integer ceiling division is `-(-a // b)`, including negative $a$.
+Strings are immutable; construct a large output with pieces and `join` when incremental concatenation could copy increasingly long prefixes. Report total output length as a parameter. Arbitrary-precision integers avoid fixed-width overflow but do not make multiplication, hashing, or comparison of enormous integers constant time. Python division uses floor: `-7 // 3 == -3`, and `-7 % 3 == 2`, satisfying $`a=(a//b)b+(a\%b)`$. With positive integer $b$, integer ceiling division is `-(-a // b)`, including negative $a$.
 
 #### Amortized bounds and peak live memory
 
@@ -843,11 +843,11 @@ For a small ranking service, inject a scorer and a clock rather than subclassing
 
 ### Reader-note laboratory: arrays and pointer proofs
 
-The annotations on pages 50–60 work through two-pointer scans, windows, prefix counts, Kadane's recurrence, and prefix/suffix products. Their shared question is: what information remains useful after this step? For a sorted two-sum scan with $a_l+a_r<t$, every pair using $a_l$ and an index at most $r$ is too small, so discard $l$. In Three Sum, repeated anchors generate repeated value triples; skip an anchor equal to its predecessor after the first anchor. After a match, skip repeated left and right values. Do not remove distinct indices required to form a triple containing repeated values.
+The annotations on pages 50–60 work through two-pointer scans, windows, prefix counts, Kadane's recurrence, and prefix/suffix products. Their shared question is: what information remains useful after this step? For a sorted two-sum scan with $a_l+a_r< t$, every pair using $a_l$ and an index at most $r$ is too small, so discard $l$. In Three Sum, repeated anchors generate repeated value triples; skip an anchor equal to its predecessor after the first anchor. After a match, skip repeated left and right values. Do not remove distinct indices required to form a triple containing repeated values.
 
 For the longest substring with distinct characters, after processing `abba`, a last-seen implementation must not move `left` backwards when it encounters the final `a`. Set `left = max(left, last[c] + 1)`. A set-based implementation repeatedly removes the leftmost character until the new character is absent. These are two representations of the same invariant. Each character is inserted and removed at most once. Negative numbers invalidate the usual sum-based window monotonicity, so switch to prefix reasoning rather than applying a template mechanically.
 
-> **Reader highlight: the empty prefix.** Define $P_0=0$ and $P_j=\sum_{i<j}a_i$. A range $[l,r)$ has sum $P_r-P_l$. For target $k$, query the count of $P_r-k$ among earlier prefixes before adding $P_r$. Initializing the count of zero to one represents the empty prefix. For $k=0$, inserting first would count an empty subarray at every step.
+> **Reader highlight: the empty prefix.** Define $P_0=0$ and $P_j=\sum_{i< j}a_i$. A range $[l,r)$ has sum $P_r-P_l$. For target $k$, query the count of $P_r-k$ among earlier prefixes before adding $P_r$. Initializing the count of zero to one represents the empty prefix. For $k=0$, inserting first would count an empty subarray at every step.
 
 The handwritten example $[1,2,3,4,2,1]$, target 6, produces running prefixes $1,3,6,10,12,13$. Before each insertion, the queried earlier counts are $0,0,1,0,1,0$: the two ranges are $[1,2,3]$ and $[4,2]$. A difference array reverses this idea: adding $v$ on inclusive $[l,r]$ changes only `diff[l] += v` and `diff[r+1] -= v`; a prefix sum reconstructs the values. An extra sentinel cell makes an update through the last index uniform.
 

@@ -10,9 +10,9 @@ Write the joint distribution as $p(x,y)=p(x)p(y\mid x)=p(y)p(x\mid y)$. **Covari
 
 **Covariate shift and importance weighting.** If $p_{\text{test}}(y\mid x)=p_{\text{train}}(y\mid x)$ and the test support is covered by the training distribution, the test risk is a reweighted training risk:
 
-$$
+```math
 \mathbb{E}_{\text{test}}[\ell]=\mathbb{E}_{\text{train}}\Big[\frac{p_{\text{test}}(x)}{p_{\text{train}}(x)}\ell\Big].
-$$
+```
 
 The density ratio $w(x)$ is estimated without estimating densities by training a classifier to distinguish test inputs from training inputs: $w(x)=\frac{P(\text{test}\mid x)}{P(\text{train}\mid x)}\cdot\frac{n_{\text{train}}}{n_{\text{test}}}$. Importance weighting matters most for misspecified models. A well-specified, flexible model fit on the training support is already correct where it has data, while a misspecified model places its errors where training data are dense. The weights can have high variance, reducing the effective sample size $(\sum w)^2/\sum w^2$, and they are often clipped or flattened. Without support overlap, nothing can fix covariate shift. Regions of test space unseen in training are extrapolation.
 
@@ -28,9 +28,9 @@ Small, deliberately chosen perturbations change neural network predictions while
 
 **Certified robustness.** Certification proves that no perturbation within a radius changes the prediction. Interval bound propagation and linear relaxations (CROWN) bound network outputs over an input set. They are exact for small networks with verifiers, and loose but scalable when used in training. **Randomized smoothing** (Cohen, Rosenfeld, and Kolter, 2019) defines a smoothed classifier $g(x)=\arg\max_cP(f(x+\eta)=c)$ with $\eta\sim\mathcal{N}(0,\sigma^2I)$. If the top class has probability at least $p_A>\tfrac12$ under noise, then $g$ is constant within the $\ell_2$ radius
 
-$$
+```math
 R=\sigma\thinspace\Phi^{-1}(p_A),
-$$
+```
 
 in the two-class form of the bound. The probability is estimated by Monte Carlo with a one-sided confidence bound, so the certificate holds with high probability. It scales to ImageNet. It certifies $\ell_2$ balls naturally, $\ell_\infty$ only weakly in high dimension, and it costs many forward passes per prediction.
 
@@ -56,9 +56,9 @@ Write $D\sim D'$ when the data sets are neighbors. For this example they differ 
 
 A randomized mechanism $M$ is $(\epsilon,\delta)$-differentially private if for every neighboring pair and every measurable set $S$ of possible released outputs,
 
-$$
+```math
 P(M(D)\in S)\le e^\epsilon P(M(D')\in S)+\delta.
-$$
+```
 
 The probability is over the mechanism's randomness. Because the condition holds for each ordered pair, it also holds with $D,D'$ exchanged. The parameter $\epsilon$ controls the multiplicative change, while $\delta$ is additive slack. For example, with $\epsilon=\log 2$ and $\delta=0$, an event that occurs with probability $0.2$ on $D'$ has probability at most $0.4$ on $D$ and at least $0.1$ by the reverse inequality. The guarantee concerns what changes when the data set changes by one record. Other information can still reveal facts about that person.
 
@@ -66,21 +66,21 @@ For a real-valued statistic $f$, let $\Delta_1=\sup_{D\sim D'}|f(D)-f(D')|$ be i
 
 A function of a private release inherits its guarantee as long as it uses only that release and independent randomness. For a deterministic function, any set of final outputs corresponds to its preimage under the function, and the original guarantee already covers that set. Releasing several separately private outputs about the same people incurs cumulative privacy loss. Basic composition adds the individual $\epsilon$ values and the individual $\delta$ values. Training with many noisy updates often uses a tighter accountant. The accountant's result depends on the neighboring relation, how contributions were clipped, how samples were selected, and which outputs were actually released.
 
-For a vector statistic one can instead use independent Gaussian noise by coordinate. Calibrate it to the $\ell_2$ sensitivity $\Delta_2=\sup_{D\sim D'}\|f(D)-f(D')\|_2$. A classical sufficient calibration for $0<\epsilon<1$ and $0<\delta<1$ is noise standard deviation at least $\Delta_2\sqrt{2\log(1.25/\delta)}/\epsilon$. The next section uses Gaussian noise inside training, where the complete guarantee also requires composition over the steps.
+For a vector statistic one can instead use independent Gaussian noise by coordinate. Calibrate it to the $\ell_2$ sensitivity $\Delta_2=\sup_{D\sim D'}\Vert f(D)-f(D')\Vert_2$. A classical sufficient calibration for $0< \epsilon<1$ and $0< \delta<1$ is noise standard deviation at least $\Delta_2\sqrt{2\log(1.25/\delta)}/\epsilon$. The next section uses Gaussian noise inside training, where the complete guarantee also requires composition over the steps.
 
 ### DP-SGD
 
 Training a model with DP (Abadi et al., 2016) requires bounding each example's influence on each update and adding noise. For each example in a batch, compute the gradient $g_i$ and clip it, $\bar g_i=g_i\min(1,C/\Vert g_i\Vert_2)$. Then sum, add Gaussian noise $\mathcal{N}(0,\sigma^2C^2I)$, divide by the expected batch size, and take a step. With batches formed by Poisson sampling with rate $q$, privacy amplification by subsampling makes each step much more private than the noise alone. A **Rényi DP accountant** tracks the cumulative privacy loss over $T$ steps. RDP of order $\alpha$ composes additively, and for integer $\alpha$ the subsampled Gaussian has
 
-$$
+```math
 \epsilon_{\text{RDP}}(\alpha)=\frac{1}{\alpha-1}\log\sum_{k=0}^\alpha\binom\alpha k(1-q)^{\alpha-k}q^k\exp\Big(\frac{k^2-k}{2\sigma^2}\Big),
-$$
+```
 
-converted at the end by $\epsilon=\min_\alpha\big(T\epsilon_{\text{RDP}}(\alpha)+\log(1/\delta)/(\alpha-1)\big)$ (Mironov, Talwar, and Zhang, 2019). The laboratory implements this. Per-example gradients are computed efficiently with `vmap` (Chapter 47). Practical issues include a utility cost that grows as $\epsilon$ shrinks and is larger for small datasets; batch size and number of epochs affect both optimization and the privacy accountant. Increasing either does not guarantee better utility at the same privacy budget; BatchNorm mixes examples and must be replaced (GroupNorm); hyperparameter tuning itself consumes privacy if done on private data; and pretraining on public data followed by DP fine-tuning gives much better utility. $\delta$ should be well below $1/n$. Report both privacy parameters together with the unit of adjacency, sampling rule and number of steps. A bound on pure-DP likelihood ratios has a different interpretation from approximate DP with additive slack.
+converted at the end by $\epsilon=\min_\alpha\big(T\epsilon_{\text{RDP}}(\alpha)+\log(1/\delta)/(\alpha-1)\big)$ (Mironov, Talwar, and Zhang, 2019). The laboratory illustrates the arithmetic. Its training loop and the assumptions of a fixed-step accountant are compared below. Per-example gradients are computed efficiently with `vmap` (Chapter 47). Practical issues include a utility cost that grows as $\epsilon$ shrinks and is larger for small datasets; batch size and number of epochs affect both optimization and the privacy accountant. Increasing either does not guarantee better utility at the same privacy budget; BatchNorm mixes examples and must be replaced (GroupNorm); hyperparameter tuning itself consumes privacy if done on private data; and pretraining on public data followed by DP fine-tuning gives much better utility. $\delta$ should be well below $1/n$. Report both privacy parameters together with the unit of adjacency, sampling rule and number of steps. A bound on pure-DP likelihood ratios has a different interpretation from approximate DP with additive slack.
 
 ### Practice with the clipping threshold and the neighboring data set
 
-Suppose a step clips each individual gradient $g$ to a vector with Euclidean norm at most $C=2$. Keep the model state fixed for this step and add the clipped vectors. Under add/remove adjacency, changing one person's contribution changes the sum by at most 2, provided that person is represented by one clipped vector. The bound is attained if a vector of length 2 is added. Under replacement adjacency, one vector $u$ is replaced by another $v$, and the change is $v-u$. The triangle inequality gives $\|v-u\|_2\le\|v\|_2+\|u\|_2\le4$. Opposite vectors of length 2 attain that second bound.
+Suppose a step clips each individual gradient $g$ to a vector with Euclidean norm at most $C=2$. Keep the model state fixed for this step and add the clipped vectors. Under add/remove adjacency, changing one person's contribution changes the sum by at most 2, provided that person is represented by one clipped vector. The bound is attained if a vector of length 2 is added. Under replacement adjacency, one vector $u$ is replaced by another $v$, and the change is $v-u$. The triangle inequality gives $\Vert v-u\Vert_2\le\Vert v\Vert_2+\Vert u\Vert_2\le4$. Opposite vectors of length 2 attain that second bound.
 
 If the mechanism divides the sum by a public constant $B=16$, divide the sensitivity bound by 16 as well. The two bounds for the scaled sum are $0.125$ and $0.25$. A mean that divides by the actual private batch size is a different mechanism, since an added row changes the denominator too. The Gaussian noise scale and privacy accounting must agree on whether the operation is a sum or a scaled sum, what counts as a neighbor, and how the batch is sampled. [Abadi et al., Deep Learning with Differential Privacy](https://arxiv.org/abs/1607.00133).
 
@@ -91,11 +91,21 @@ A row can be a transaction, visit, image, message, or gradient contribution. A p
 **Worked example.** A user can submit up to three reports. If each report is represented by a vector clipped to length 2, the sum changes by up to 6 upon adding or removing a user: three vectors of length 2 may point in the same direction. If you instead combine a user's reports first and then clip the aggregate to length 2, the user-level sensitivity is at most 2. That changes both the statistic and its noise calibration. If you sample individual reports, the probability of including a user depends on the number of reports they submitted. An accountant for independent sampling of users should only be used when users are the sampling units.
 
 There is also a way to interpret an existing row-level guarantee. Suppose a mechanism is $(\epsilon,\delta)$-DP for one row, and another data set differs in $m$ rows. Chain the inequalities along intermediate data sets that change one row at a time:
-$$
+
+```math
 P_0(S)\le e^\epsilon P_1(S)+\delta
 \le e^{2\epsilon}P_2(S)+(1+e^\epsilon)\delta.
-$$
+```
+
 After $m$ changes, the exponent is $m\epsilon$ and the additive term is $\delta\sum_{j=0}^{m-1}e^{j\epsilon}$. For a row-level $(0.2,10^{-6})$ release and a known cap of five rows per person, this gives the person-level bound $(1,7.76\times10^{-6})$. It is a bound for one release under the stated cap. Releasing another privately computed summary still incurs composition. Making a chart from the same private summary is postprocessing when the chart code has no access to the underlying data.
+
+### Match the privacy accountant to the training step
+
+Decide which entity is protected. If one person can contribute many rows, row-level clipping bounds the effect of one row. For a person-level claim, one possible design treats the person as the sampled unit, aggregates their contribution inside each step and clips that aggregate to the stated norm bound. Make the same choice in the sampling rate, sensitivity and accounting.
+
+In a fixed schedule of $T$ Poisson sampling attempts, each protected unit is independently included with probability $q$ at each attempt. If there are $n$ eligible units, an attempt is empty with probability $(1-q)^n$. With three eligible units and $q=1/2$, that happens with probability $1/8$. The clipped sum is then zero, and the prescribed mechanism still adds fresh Gaussian noise and divides by its public scaling constant. Accounting composes over the $T$ planned attempts. The chapter's teaching demonstration skips empty draws and counts nonempty updates. That behavior differs from the fixed schedule just described. Treat its printed values as illustrations, and match the actual sampler and update policy to a vetted accountant before reporting a production guarantee.
+
+The two endpoint sampling rates also have simple interpretations. When $q=0$, a fixed noise-only update is independent of the data and spends zero privacy budget. When $q=1$, everyone participates and the step uses the ordinary Gaussian bound for the chosen sensitivity. For sensitivity $C$ and noise standard deviation $\sigma C$, its Rényi cost at order $\alpha>1$ is $\alpha/(2\sigma^2)$. This value assumes add-or-remove adjacency with one clipped contribution. [NIST SP 800-226](https://csrc.nist.gov/pubs/sp/800/226/final).
 
 ### Federated learning
 
@@ -114,10 +124,12 @@ Federated averaging (McMahan et al., 2017) trains on data that stay on clients (
 ### Measure agreement and check the labels themselves
 
 Two annotators can agree frequently because both default to the majority class. In 100 double-labelled items, suppose they both choose negative on 85 and both choose positive on five. In the remaining ten, each chooses positive while the other chooses negative five times. Raw agreement is 90%. Each annotator uses the negative label 90% of the time and the positive label 10%. Independent decisions with those same marginals would agree with probability $0.9^2+0.1^2=0.82$. Cohen's kappa normalizes the observed agreement $A$ above this baseline $E$ by the room for improvement:
-$$
+
+```math
 \kappa=\frac{A-E}{1-E}
       =\frac{0.90-0.82}{1-0.82}\approx0.444.
-$$
+```
+
 The chance baseline is a model based on the observed marginal label frequencies. Kappa depends on the class mix and is undefined when $E=1$. Report the confusion table and class-specific disagreements as well. If the intended target is clinical urgency but the instructions ask annotators to match what was historically scheduled, even perfect agreement can enforce the wrong target. Check validity against independently adjudicated examples, monitor changes in annotator agreement over time, and record whether annotators saw a model suggestion before labeling. [Cohen, 1960](https://doi.org/10.1177/001316446002000104).
 
 **Weak supervision.** Several heuristic labelling functions (keyword rules, distant supervision from knowledge bases, other models) vote, abstain, and conflict. A generative label model (Snorkel) estimates their accuracies and correlations without ground truth from their agreement patterns and produces probabilistic labels for training a discriminative model that generalizes beyond the rules. Large language models now serve as labelling functions or annotators, which demands agreement checks against human labels.
@@ -138,10 +150,10 @@ Robustness and privacy claims are often stated in a form that sounds strong and 
 
 To estimate the fraction $\pi$ of people with a sensitive attribute, ask each person to answer truthfully with probability $p>\frac12$ and to lie otherwise. For any individual, the ratio of the probabilities of a given answer under the two possible true values is at most $p/(1-p)$, so the mechanism is $\epsilon$-DP with $\epsilon=\log\frac{p}{1-p}$. With $p=0.75$, $\epsilon=\log3\approx1.1$. The observed fraction of "yes" answers is $\lambda=p\pi+(1-p)(1-\pi)$, so the unbiased estimator is
 
-$$
+```math
 \hat\pi=\frac{\hat\lambda-(1-p)}{2p-1},\qquad
 \mathrm{Var}[\hat\pi]=\frac{\lambda(1-\lambda)}{n(2p-1)^2}.
-$$
+```
 
 At $p=0.75$ the factor $(2p-1)^{-2}=4$ means four times the variance of a non-private survey with the same $\lambda$ variability, so roughly four times as many respondents for the same precision. The example makes the privacy-utility trade-off concrete: stronger privacy, $p$ closer to $\frac12$, inflates variance like $(2p-1)^{-2}$, which diverges as $\epsilon\to0$.
 
@@ -149,11 +161,11 @@ At $p=0.75$ the factor $(2p-1)^{-2}=4$ means four times the variance of a non-pr
 
 Differential privacy implies a hypothesis-testing bound (Kairouz, Oh and Viswanath, 2015): any test that tries to decide whether a given record was in the training set satisfies
 
-$$
+```math
 \mathrm{TPR}\le e^\epsilon\thinspace\mathrm{FPR}+\delta.
-$$
+```
 
-Membership-inference attacks are rightly evaluated at low false-positive rates, so evaluate the bound there. At $\mathrm{FPR}=0.1\%$ and $\delta=10^{-6}$, $\epsilon=1$ allows a true-positive rate of at most about $0.27\%$, a strong guarantee. $\epsilon=8$, a value seen in deployed systems, allows $e^8\times0.1\%\approx298\%$, which is vacuous: the bound permits a perfect attacker at that false-positive rate. Large-$\epsilon$ deployments therefore rely on the fact that real attacks are far weaker than the worst case the bound permits, and on accounting that tightens the bound for specific mechanisms, not on the bound itself. Auditing a DP implementation by running strong membership attacks against it gives an empirical lower bound on the effective $\epsilon$; finding a much larger leakage than the claimed $\epsilon$ allows indicates a bug in the implementation or the accounting.
+Membership-inference attacks are rightly evaluated at low false-positive rates, so evaluate the bound there. At $`\mathrm{FPR}=0.1\%`$ and $\delta=10^{-6}$, $\epsilon=1$ allows a true-positive rate of at most about $`0.27\%`$, a strong guarantee. $\epsilon=8$, a value seen in deployed systems, allows $`e^8\times0.1\%\approx298\%`$, which is vacuous: the bound permits a perfect attacker at that false-positive rate. Large-$`\epsilon`$ deployments therefore rely on the fact that real attacks are far weaker than the worst case the bound permits, and on accounting that tightens the bound for specific mechanisms, not on the bound itself. Auditing a DP implementation by running strong membership attacks against it gives an empirical lower bound on the effective $\epsilon$; finding a much larger leakage than the claimed $\epsilon$ allows indicates a bug in the implementation or the accounting.
 
 ### Clipping biases DP-SGD's gradient
 
@@ -165,9 +177,9 @@ The noise added to the averaged gradient has standard deviation $\sigma C/B$ per
 
 For a linear score $w^\top x$ on an ImageNet-sized input with $d=224\times224\times3=150{,}528$ coordinates, suppose each weight has magnitude $0.01$. The worst-case $\ell_\infty$ perturbation of size $\epsilon=1/255$, one intensity level per pixel, changes the score by
 
-$$
+```math
 \epsilon\Vert w\Vert_1=\frac{150{,}528\times0.01}{255}\approx5.9,
-$$
+```
 
 enough to flip a logit margin of several units, although no single pixel changes visibly. The same perturbation budget measured in $\ell_2$ norm is $\epsilon\sqrt d\approx1.5$, which explains why $\ell_\infty$ and $\ell_2$ robustness are different problems and why certification methods that suit one scale poorly to the other. Deep networks are not linear, but they are locally close to linear in many directions, which is why one-step attacks already succeed and why PGD's projected iterations, which follow the curvature, succeed against defences that only flatten the first-order direction.
 
@@ -179,22 +191,24 @@ The certificate $R=\sigma\Phi^{-1}(\underline{p_A})$ uses a *lower confidence bo
 
 Under covariate shift, $p(y\mid x)$ is unchanged while $p(x)$ changes, and a risk under the test distribution can be estimated from training data by weighting with $w(x)=p_{\text{test}}(x)/p_{\text{train}}(x)$. The density ratio is rarely estimated by modelling each density. Instead, train a classifier to distinguish test inputs from training inputs; if it outputs $P(\text{test}\mid x)$ and the two samples have sizes $n_{\text{test}}$ and $n_{\text{train}}$, Bayes' rule gives
 
-$$
+```math
 w(x)=\frac{P(\text{test}\mid x)}{P(\text{train}\mid x)}\cdot\frac{n_{\text{train}}}{n_{\text{test}}}.
-$$
+```
 
 The weights' variance determines whether the correction is usable. The effective sample size $(\sum_iw_i)^2/\sum_iw_i^2$ measures how many training points effectively inform the test estimate; when the domain classifier separates the samples almost perfectly, a few training points receive enormous weights and the estimate is dominated by noise. A nearly perfect domain classifier is a warning that overlap may be poor in the chosen representation. It cannot prove that a region has zero training probability. Inspect the weights and examples on a held-out split, then collect labels in regions with inadequate coverage.
 
 ### Estimating label shift from a confusion matrix
 
-Under label shift, $p(x\mid y)$ is unchanged while class proportions change. Black-box shift estimation (Lipton, Wang and Smola, 2018) uses a fixed classifier's confusion matrix $C_{ij}=P(\hat y=i,y=j)$ estimated on held-out training data. The predicted-label distribution on the test set satisfies $\mu_{\text{test}}(\hat y=i)=\sum_jC_{ij}w_j$, where $w_j=q(y=j)/p(y=j)$ are the class-ratio weights, so solving the linear system $Cw=\mu_{\text{test}}$ recovers them. With two classes, training proportions $(0.5,0.5)$ and a classifier with 90% accuracy on each class, $C=\begin{pmatrix}0.45&0.05\\0.05&0.45\end{pmatrix}$. If the test set has predicted proportions $(0.74,0.26)$, solving gives $w=(1.6,0.4)$, so the test proportions are $(0.8,0.2)$. Unique recovery by this square linear system needs an invertible confusion matrix. Nearly dependent columns can make the estimate unstable even when it is invertible. Finite-sample noise can produce a negative inferred proportion. Use a constrained fit on the probability simplex and report uncertainty, but check whether the confusion matrix and label-shift assumption explain the target data; if $p(x\mid y)$ also changes, the estimated weights absorb that change and can be badly wrong. Reweighting the training loss by $w$, or adjusting predicted probabilities by $w$ and renormalizing, then adapts the classifier.
+Under label shift, $p(x\mid y)$ is unchanged while class proportions change. Black-box shift estimation (Lipton, Wang and Smola, 2018) uses a fixed classifier's confusion matrix $C_{ij}=P(\hat y=i,y=j)$ estimated on held-out training data. The predicted-label distribution on the test set satisfies $\mu_{\text{test}}(\hat y=i)=\sum_jC_{ij}w_j$, where $w_j=q(y=j)/p(y=j)$ are the class-ratio weights, so solving the linear system $Cw=\mu_{\text{test}}$ recovers them. With two classes, training proportions $(0.5,0.5)$ and a classifier with 90% accuracy on each class, $`C=\begin{pmatrix}0.45&0.05\cr 0.05&0.45\end{pmatrix}`$. If the test set has predicted proportions $(0.74,0.26)$, solving gives $w=(1.6,0.4)$, so the test proportions are $(0.8,0.2)$. Unique recovery by this square linear system needs an invertible confusion matrix. Nearly dependent columns can make the estimate unstable even when it is invertible. Finite-sample noise can produce a negative inferred proportion. Use a constrained fit on the probability simplex and report uncertainty, but check whether the confusion matrix and label-shift assumption explain the target data; if $p(x\mid y)$ also changes, the estimated weights absorb that change and can be badly wrong. Reweighting the training loss by $w$, or adjusting predicted probabilities by $w$ and renormalizing, then adapts the classifier.
 
 ### Explain a precision drop at a fixed threshold
 
 Let $\pi$ be the fraction of cases that are truly positive, $t$ the true-positive rate at the deployed threshold and $f$ the false-positive rate. Out of $N$ cases, expected true alerts number $N\pi t$, and expected false alerts number $N(1-\pi)f$. Dividing the first by their sum gives
-$$
+
+```math
 \mathrm{precision}=\frac{\pi t}{\pi t+(1-\pi)f}.
-$$
+```
+
 If $t=0.9$ and $f=0.1$, then precision is 0.9 when half the cases are positive. If prevalence falls to 0.1, precision becomes $0.09/(0.09+0.09)=0.5$. At $\pi=0.01$, it is only about 0.083. The threshold and the two class-conditional rates can stay fixed while the value of an alert changes substantially. [Saito and Rehmsmeier, 2015](https://doi.org/10.1371/journal.pone.0118432).
 
 A drop in precision is consistent with a change in prevalence. It can also come from a changing true-positive or false-positive rate, such as a sensor replacement or altered labeling policy. Compare the rates by time and group after outcomes have had enough time to arrive. If labels are collected mainly for cases that triggered an alert, estimate the missed positives from an independently labeled sample or report the gap in coverage. Recalibration cannot tell you the performance on cases absent from the evaluation.
@@ -205,7 +219,7 @@ A fraud-detection model's precision drops from 80% to 60% three months after dep
 
 Start with label shift: if the fraud rate itself rose or fell, precision changes even with unchanged class-conditional behaviour, because precision depends on the base rate. Estimate the current class proportions by black-box shift estimation from the model's predictions and compare them with the training proportions. Next test covariate shift by training a domain classifier between training-period and recent inputs; high separability, together with the features that drive it, identifies what changed, for example a new merchant category or device type. Then compare current and historical labels for similar inputs. Changed calibration within a region can indicate that the relationship between the inputs and the outcome has changed. Check whether label delays or the process for deciding which cases to review have changed too. Finally check the data pipeline, since a feature whose computation changed upstream produces apparent covariate shift.
 
-The response depends on the diagnosis: recalibrate or adjust thresholds for label shift, reweight or collect data in new regions for covariate shift, retrain with recent labels for concept shift, and fix the pipeline for a data bug. A monitoring plan that tracks predicted-label distributions, domain-classifier separability and calibration on delayed labels detects each kind of shift before precision has fallen far.
+The response depends on the diagnosis: recalibrate or adjust thresholds for label shift, reweight or collect data in new regions for covariate shift, retrain with recent labels for concept shift, and fix the pipeline for a data bug. Input and prediction monitors can sound an early alarm for some changes. Consider a balanced binary input $X$ and a predictor that outputs $X$. If the old label is $Y=X$ and the new label is $Y=1-X$, both the input and prediction distributions stay balanced. The label distribution also stays balanced, but accuracy drops from 1 to 0 as soon as the rule changes. Detecting that change requires a sample with mature labels or independent outcome measurements.
 
 ### Executable robustness and privacy checks
 
@@ -269,9 +283,9 @@ The mechanisms section turned several guarantees into numbers. This part derives
 
 **Distributionally robust optimisation.** Instead of one test distribution, DRO minimises the worst-case risk over a neighbourhood of the training distribution, $\sup_{Q:D_f(Q\Vert P)\le\rho}\mathbb E_Q[\ell]$. For the $\chi^2$ divergence $D(Q\Vert P)=\frac12\mathbb E_P[(dQ/dP-1)^2]$, the worst case reweights each example by $1+\sqrt{2\rho}(\ell-\bar\ell)/\mathrm{sd}(\ell)$ (Lagrange multipliers on the normalisation and divergence constraints), which gives
 
-$$
+```math
 \sup_{Q:\thinspace D_{\chi^2}(Q\Vert P)\le\rho}\mathbb E_Q[\ell]=\mathbb E_P[\ell]+\sqrt{2\rho\thinspace\mathrm{Var}_P(\ell)}
-$$
+```
 
 as long as all these weights are non-negative; beyond that the worst case puts zero weight on the easiest examples and the formula becomes an upper bound. DRO is therefore variance regularisation (Duchi and Namkoong, 2021): it penalises losses that are uneven across examples, which protects subpopulations without naming them. **Group DRO** (Sagawa et al., 2020) takes the worst case over named groups and needs strong regularisation to help with overparameterised models; **last-layer retraining** on a small group-balanced set (Kirichenko et al., 2023) and **JTT** (upweighting examples the first model misclassified; Liu et al., 2021) recover much of the worst-group accuracy with less supervision. Empirically, out-of-distribution accuracy across many natural shifts is often a near-linear function of in-distribution accuracy ("accuracy on the line"; Miller et al., 2021), and agreement between models shows the same line, which allows estimating out-of-distribution accuracy without labels when it holds (Baek et al., 2022).
 
@@ -368,7 +382,7 @@ for e in (0.01, 0.05, 0.2):
 
 ### Out-of-distribution detection with error control
 
-A detection score can be turned into a test with a guaranteed false-alarm rate without any assumption on the score. Hold out $n$ in-distribution calibration points with scores $s_1,\dots,s_n$; for a test point with score $s$, the **conformal $p$-value** is $p=(1+\#\lbrace i:s_i\ge s\rbrace)/(n+1)$. If the test point is exchangeable with the calibration points (it comes from the same distribution), its rank is uniform and $P(p\le\alpha)\le\alpha$ for every $\alpha$ (Bates et al., 2023). For many test points, the Benjamini–Hochberg procedure applied to these $p$-values controls the false discovery rate (the expected share of in-distribution points among those flagged); Bates et al. show that the $p$-values, which are dependent through the shared calibration set, are positively dependent in the way BH requires. Power still depends entirely on the score: a score that does not separate the outliers yields valid but useless $p$-values. Fang et al. (2022) prove that OOD detection is not learnable in general without assumptions linking the in-distribution and the outliers, which is the formal version of the main text's warning that a detector tuned on one outlier set guarantees nothing for others. For generative models, likelihood fails as a score because typical sets differ from high-density regions (Nalisnick et al., 2019; Chapter 23).
+A detection score can be turned into a test with a guaranteed false-alarm rate without any assumption on the score. Hold out $n$ in-distribution calibration points with scores $s_1,\dots,s_n$; for a test point with score $s$, the **conformal $p$-value** is $`p=(1+\#\lbrace i:s_i\ge s\rbrace)/(n+1)`$. If the test point is exchangeable with the calibration points (it comes from the same distribution), its rank is uniform and $P(p\le\alpha)\le\alpha$ for every $\alpha$ (Bates et al., 2023). For many test points, the Benjamini–Hochberg procedure applied to these $p$-values controls the false discovery rate (the expected share of in-distribution points among those flagged); Bates et al. show that the $p$-values, which are dependent through the shared calibration set, are positively dependent in the way BH requires. Power still depends entirely on the score: a score that does not separate the outliers yields valid but useless $p$-values. Fang et al. (2022) prove that OOD detection is not learnable in general without assumptions linking the in-distribution and the outliers, which is the formal version of the main text's warning that a detector tuned on one outlier set guarantees nothing for others. For generative models, likelihood fails as a score because typical sets differ from high-density regions (Nalisnick et al., 2019; Chapter 23).
 
 In the laboratory, over 300 repetitions with 500 calibration points, the fractions of in-distribution $p$-values below 0.05 and 0.2 were 0.0507 and 0.2007. With 10% outliers whose scale was 1.8 times larger, BH at level 0.1 had a mean false discovery proportion of 0.079 and flagged on average 19.7% of the outliers, valid error control with limited power from a weak score.
 
@@ -417,11 +431,11 @@ for frac, shift in ((0.05, 3.0), (0.05, 1.5), (0.01, 3.0)):
 
 **The privacy loss random variable.** For a mechanism with output densities $P$ on $D$ and $Q$ on a neighbour $D'$, the privacy loss at output $o$ is $L(o)=\log P(o)/Q(o)$. A mechanism is $(\epsilon,\delta)$-DP if and only if $\delta\ge\mathbb E_P[(1-e^{\epsilon-L})^+]$ for every neighbouring pair, so the whole privacy profile $\delta(\epsilon)$ is a functional of the distribution of $L$. For the Gaussian mechanism with sensitivity $\Delta$ and noise $\sigma$, $L$ is Gaussian with mean $\mu^2/2$ and variance $\mu^2$, where $\mu=\Delta/\sigma$, which gives the exact profile (Balle and Wang, 2018)
 
-$$
+```math
 \delta(\epsilon)=\Phi\Big(-\frac\epsilon\mu+\frac\mu2\Big)-e^\epsilon\thinspace\Phi\Big(-\frac\epsilon\mu-\frac\mu2\Big).
-$$
+```
 
-The classical calibration $\sigma=\Delta\sqrt{2\log(1.25/\delta)}/\epsilon$ is a sufficient bound under its stated condition $0<\epsilon<1$. Inverting the exact profile gives the noise required by the analytic Gaussian mechanism. [Balle and Wang, 2018](https://proceedings.mlr.press/v80/balle18a.html).
+The classical calibration $\sigma=\Delta\sqrt{2\log(1.25/\delta)}/\epsilon$ is a sufficient bound under its stated condition $0< \epsilon<1$. Inverting the exact profile gives the noise required by the analytic Gaussian mechanism. [Balle and Wang, 2018](https://proceedings.mlr.press/v80/balle18a.html).
 
 **Gaussian differential privacy.** Dong, Roth and Su (2022) describe privacy by the trade-off function between type I and type II errors of a test distinguishing $D$ from $D'$. A mechanism is $\mu$-GDP if its trade-off is at least as private as distinguishing $\mathcal N(0,1)$ from $\mathcal N(\mu,1)$. The Gaussian mechanism satisfies $(\Delta/\sigma)$-GDP, tightly when a neighboring pair attains sensitivity $\Delta$. The Gaussian trade-off family has a closed composition rule: $T$ mechanisms that are $\mu_i$-GDP compose to $\sqrt{\sum\mu_i^2}$-GDP. Under a suitable central limit regime, many small privacy losses can give an approximately Gaussian trade-off. A numerical privacy-loss accountant can instead convolve the component privacy-loss distributions with an FFT, with discretization and truncation controlled separately.
 
@@ -458,9 +472,11 @@ for q in (0.01, 0.1, 1.0):
 ### Auditing a privacy claim
 
 A privacy audit can test whether outcomes from a mechanism are consistent with a claimed bound. For a fixed binary test on the outputs, call the probability of a positive result on one neighbor $\mathrm{TPR}$ and on the other $\mathrm{FPR}$. The DP definition gives $\mathrm{TPR}\le e^\epsilon\mathrm{FPR}+\delta$. Given a lower confidence bound $L$ on the first rate and an upper confidence bound $U>0$ on the second, the claim requires
-$$
+
+```math
 \epsilon\ge\log\frac{L-\delta}{U}\qquad\text{when }L>\delta.
-$$
+```
+
 If $L\le\delta$, these bounds cannot show a positive privacy loss. If an observed lower bound is above the advertised $\epsilon$, investigate the release definition, sampling assumptions, accounting and implementation. An audit can find evidence against a guarantee. A loose lower bound leaves the guarantee to be established by the mechanism and proof.
 
 When selecting the largest lower bound across $m$ fixed thresholds on the same simulated outcomes, account for the selection. For a 95% joint statement, the example gives each of the $2m$ one-sided binomial bounds a failure probability of $0.05/(2m)$. By the union bound, all intervals hold with probability at least 0.95 even though their estimates share the same draws. Another valid design uses exploratory runs to select one threshold, then evaluates that fixed threshold on independent runs. Neither design treats the selected bound as a confidence interval for the exact privacy parameter.
@@ -565,9 +581,9 @@ for local in (1, 5, 20):
 
 For binary labels with class-conditional flip rates $\rho_+=P(\tilde y=-1\mid y=+1)$ and $\rho_-=P(\tilde y=+1\mid y=-1)$ with $\rho_++\rho_-<1$, Natarajan et al. (2013) define the **backward-corrected** loss
 
-$$
+```math
 \tilde\ell(t,\tilde y)=\frac{(1-\rho_{-\tilde y})\thinspace\ell(t,\tilde y)-\rho_{\tilde y}\thinspace\ell(t,-\tilde y)}{1-\rho_+-\rho_-},
-$$
+```
 
 which satisfies $\mathbb E_{\tilde y\mid y}[\tilde\ell(t,\tilde y)]=\ell(t,y)$ for every score $t$: minimising the corrected loss on noisy labels minimises the clean risk in expectation. It is the inverse of the noise transition matrix applied to the vector of losses; the forward correction of the main text instead applies the transition matrix to the model's probabilities. Backward correction can produce negative losses, which a flexible model can drive to $-\infty$ by overfitting, so forward correction is usually more stable for networks. Both need the flip rates. They are identified at **anchor points**: at an $x$ that is surely positive, the noisy posterior equals $1-\rho_+$, and at a surely negative one it equals $\rho_-$, so the extremes of a well-estimated noisy posterior give the rates (Patrini et al., 2017, use the most confident examples per class). A misspecified probabilistic model that saturates to 0 and 1 gives wrong extremes.
 
@@ -871,7 +887,7 @@ for E in (1, 10):
 
 **Exercise 57.6.** Derive amplification by Poisson subsampling for an $\epsilon$-DP mechanism.
 
-*Solution.* Let $D'=D\cup\lbrace z\rbrace$. The subsample of $D'$ contains $z$ with probability $q$, so $P_{D'}(S)=(1-q)P_0(S)+qP_1(S)$, where $P_0$ is the output law without $z$ (equal to $P_D(S)$) and $P_1$ with it. By $\epsilon$-DP of the base mechanism, coupling the subsamples that differ only in $z$, $P_1(S)\le e^\epsilon P_0(S)$, so $P_{D'}(S)\le(1-q+qe^\epsilon)P_D(S)$. In the other direction, $P_1(S)\ge e^{-\epsilon}P_0(S)$ gives $P_D(S)\le P_{D'}(S)/(1-q+qe^{-\epsilon})$, and $(1-q+qe^{-\epsilon})^{-1}\le1+q(e^\epsilon-1)$ because $(e^\epsilon-q(e^\epsilon-1))(1+q(e^\epsilon-1))=e^\epsilon+q(1-q)(e^\epsilon-1)^2\ge e^\epsilon$. Hence $\epsilon'=\log(1+q(e^\epsilon-1))$.
+*Solution.* Let $D'=D\cup\lbrace z\rbrace$. The subsample of $D'$ contains $z$ with probability $q$, so $P_{D'}(S)=(1-q)P_0(S)+qP_1(S)$, where $P_0$ is the output law without $z$ (equal to $`P_D(S)`$) and $P_1$ with it. By $\epsilon$-DP of the base mechanism, coupling the subsamples that differ only in $z$, $P_1(S)\le e^\epsilon P_0(S)$, so $P_{D'}(S)\le(1-q+qe^\epsilon)P_D(S)$. In the other direction, $P_1(S)\ge e^{-\epsilon}P_0(S)$ gives $P_D(S)\le P_{D'}(S)/(1-q+qe^{-\epsilon})$, and $(1-q+qe^{-\epsilon})^{-1}\le1+q(e^\epsilon-1)$ because $(e^\epsilon-q(e^\epsilon-1))(1+q(e^\epsilon-1))=e^\epsilon+q(1-q)(e^\epsilon-1)^2\ge e^\epsilon$. Hence $\epsilon'=\log(1+q(e^\epsilon-1))$.
 
 **Exercise 57.7.** Show that for a linear classifier and an $\ell_2$ adversary of radius $\epsilon$, adversarial training with the hinge loss is the hinge loss with margin $1+\epsilon\lVert w\rVert_2$.
 
@@ -895,7 +911,7 @@ for E in (1, 10):
 
 ### Worked solutions
 
-**Fundamentals.** The difference is $92\%-68\%=24$ percentage points. The perturbation is part of the evaluation protocol.
+**Fundamentals.** The difference is $`92\%-68\%=24`$ percentage points. The perturbation is part of the evaluation protocol.
 
 **Follow-up.** Fix the original test examples and the perturbation procedure before comparing models. Score every original example in both conditions, retaining failures under a stated outcome policy. Count predictions that switch from correct to incorrect and the reverse, and compute uncertainty by resampling original examples or their parent groups with their paired predictions.
 

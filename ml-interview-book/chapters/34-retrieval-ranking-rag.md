@@ -12,16 +12,16 @@ An inverted index maps each term to its postings list: the documents containing 
 
 BM25 scores a document by adding a contribution from each query term. Let $N$ be the number of indexed documents and let $n_t$ count how many contain term $t$. Write $f(t,d)$ for the number of occurrences of $t$ in document $d$, $|d|$ for the document's length in indexed tokens, and $L$ for the average document length. Assume $L>0$. With one contribution per distinct query term, one common BM25 formula is
 
-$$
+```math
 \begin{aligned}
-\operatorname{IDF}(t)&=\log\left(1+\frac{N-n_t+0.5}{n_t+0.5}\right),\\
+\mathop{\mathrm{IDF}}\nolimits (t)&=\log\left(1+\frac{N-n_t+0.5}{n_t+0.5}\right),\\
 A_d&=k_1\left(1-b+b\frac{|d|}{L}\right),\\
-\operatorname{score}(q,d)&=\sum_{t\in q}\operatorname{IDF}(t)
+\mathop{\mathrm{score}}\nolimits (q,d)&=\sum_{t\in q}\mathop{\mathrm{IDF}}\nolimits (t)
       \frac{(k_1+1)f(t,d)}{f(t,d)+A_d}.
 \end{aligned}
-$$
+```
 
-The symbol $\operatorname{IDF}$ stands for inverse document frequency. The expression inside the log is $(N+1)/(n_t+0.5)$, which decreases as more documents contain the term. A term with no matches adds zero to every document, regardless of its IDF. We score an empty document as zero. For nonempty documents, $A_d$ is positive when $k_1>0$ and $0\le b\le1$.
+The symbol $`\mathop{\mathrm{IDF}}\nolimits`$ stands for inverse document frequency. The expression inside the log is $(N+1)/(n_t+0.5)$, which decreases as more documents contain the term. A term with no matches adds zero to every document, regardless of its IDF. We score an empty document as zero. For nonempty documents, $A_d$ is positive when $k_1>0$ and $0\le b\le1$.
 
 For a fixed document length, treat the count as a real variable $f\ge0$ to see what the weighting does. The derivative of $(k_1+1)f/(f+A_d)$ is $(k_1+1)A_d/(f+A_d)^2$. It is positive and gets smaller as $f$ grows. The score therefore increases with occurrences but levels off toward a factor of $k_1+1$. If $b=0$, $A_d=k_1$ for every document. If $b>0$, increasing the document length increases $A_d$. With the same term count, a longer document then gets a smaller contribution. This accounts for a term being more likely to appear by chance in a longer document.
 
@@ -39,9 +39,9 @@ A dense retriever embeds queries and documents with encoders $f_Q$ and $f_D$ (of
 
 Dual encoders are trained with InfoNCE over query-positive pairs (Chapter 25):
 
-$$
+```math
 \mathcal{L}_i=-\log\frac{e^{s(q_i,d_i^+)/\tau}}{e^{s(q_i,d_i^+)/\tau}+\sum_je^{s(q_i,d_j^-)/\tau}}.
-$$
+```
 
 **In-batch negatives** reuse the positives of other queries in the batch as negatives, giving $B-1$ negatives for free; in distributed training, gathering documents from all $R$ ranks gives $RB-1$ negatives per query, with the same correctness requirements as CLIP (Chapter 26). In-batch negatives are mostly easy: random documents rarely look relevant.
 
@@ -53,7 +53,7 @@ $$
 
 ### Limitations of a single vector
 
-A dual encoder compresses a document into one vector before seeing the query. A long document covering several topics is represented by a compromise vector, and fine-grained matches (a specific number, a rare entity) can be lost. Theoretical work shows that fixed-dimensional embeddings cannot represent all top-$k$ relevance patterns for large collections. Multi-vector representations (late interaction, below), chunking documents, and hybrid retrieval with sparse methods address this.
+A dual encoder compresses a document into one vector before seeing the query. A long document covering several topics is represented by a compromise vector, and fine-grained matches (a specific number, a rare entity) can be lost. Theoretical work shows that fixed-dimensional embeddings cannot represent all top-$`k`$ relevance patterns for large collections. Multi-vector representations (late interaction, below), chunking documents, and hybrid retrieval with sparse methods address this.
 
 ## Approximate nearest-neighbour search
 
@@ -75,9 +75,9 @@ A cross-encoder concatenates query and document, passes them through a Transform
 
 **Late interaction.** ColBERT (Khattab and Zaharia, 2020) keeps one vector per token for queries and documents and scores with MaxSim,
 
-$$
+```math
 s(q,d)=\sum_{i\in q}\max_{j\in d}q_i^\top d_j,
-$$
+```
 
 so each query token finds its best match in the document. Document token vectors are precomputed, so scoring is cheaper than a cross-encoder while capturing token-level matches; the cost is storing a vector per token, reduced by compression (ColBERTv2's residual quantization).
 
@@ -85,7 +85,7 @@ so each query token finds its best match in the document. Document token vectors
 
 ## Hybrid retrieval
 
-Sparse and dense retrieval make complementary errors: sparse methods miss paraphrases, dense methods miss exact terms, rare names, identifiers, and out-of-domain vocabulary. Hybrid retrieval combines them. Reciprocal rank fusion scores each document by $\sum_r\frac{1}{k+\mathrm{rank}_r(d)}$ over the rankings $r$ being fused, with $k$ about 60, which needs no score calibration and is robust; linear combinations of normalized scores need tuning. Hybrid retrieval with a reranker is a strong default for production search and RAG.
+Sparse and dense retrieval make complementary errors: sparse methods miss paraphrases, dense methods miss exact terms, rare names, identifiers, and out-of-domain vocabulary. Hybrid retrieval combines them. Reciprocal rank fusion scores each document by $`\sum_r\frac{1}{k+\mathrm{rank}_r(d)}`$ over the rankings $r$ being fused, with $k$ about 60, which needs no score calibration and is robust; linear combinations of normalized scores need tuning. Hybrid retrieval with a reranker is a strong default for production search and RAG.
 
 ## Retrieval-augmented generation
 
@@ -107,7 +107,7 @@ Models do not use context perfectly: they attend more to the beginning and end o
 
 ### Evaluating RAG
 
-Evaluate retrieval and generation separately, or failures cannot be attributed. On labelled query-passage pairs, recall@$k$ counts the fraction of labelled passages retrieved in the top $k$. Hit rate@$k$ asks whether at least one appears. When one passage is labelled per query, the two coincide for that query. MRR and NDCG measure where relevant material appears in the ranking. Generation metrics are answer correctness against references, faithfulness (is every claim supported by the retrieved passages?), citation precision and recall, and appropriate abstention when the answer is not in the corpus. A decomposition experiment isolates components by evaluating four conditions: no retrieval (parametric knowledge only), retrieved passages, gold passages (a retrieval intervention, not a mathematical upper bound on measured generation quality), and gold passages mixed with distractors (robustness). If accuracy with gold passages is high but with retrieved passages low, fix retrieval; if accuracy is low even with gold passages, fix generation. LLM-based judges of faithfulness scale evaluation but must themselves be validated against human labels.
+Evaluate retrieval and generation separately, or failures cannot be attributed. On labelled query-passage pairs, recall@$`k`$ counts the fraction of labelled passages retrieved in the top $k$. Hit rate@$`k`$ asks whether at least one appears. When one passage is labelled per query, the two coincide for that query. MRR and NDCG measure where relevant material appears in the ranking. Generation metrics are answer correctness against references, faithfulness (is every claim supported by the retrieved passages?), citation precision and recall, and appropriate abstention when the answer is not in the corpus. A decomposition experiment isolates components by evaluating four conditions: no retrieval (parametric knowledge only), retrieved passages, gold passages (a retrieval intervention, not a mathematical upper bound on measured generation quality), and gold passages mixed with distractors (robustness). If accuracy with gold passages is high but with retrieved passages low, fix retrieval; if accuracy is low even with gold passages, fix generation. LLM-based judges of faithfulness scale evaluation but must themselves be validated against human labels.
 
 **Latency budget.** A RAG request's latency decomposes into query encoding (milliseconds), ANN search (milliseconds), reranking (tens of milliseconds for a hundred pairs on a GPU), and generation (dominant: prefill grows with the number of retrieved tokens, and decoding with the answer length). Retrieving more passages raises recall but increases prefill cost and distraction. Caching embeddings of frequent queries and the KV cache of fixed prompt prefixes reduces cost (Chapter 44).
 
@@ -117,7 +117,7 @@ A retrieval system ranks objects for a particular information need under access,
 
 ### Three different meanings of recall
 
-Relevance recall asks what fraction of known relevant items were returned. ANN recall asks how closely an approximate index reproduces the exact top-$k$ neighbors under the chosen embedding score. Evidence recall asks whether the retrieved set contains sufficient support for the answer, which may require a combination of documents. These quantities can move independently.
+Relevance recall asks what fraction of known relevant items were returned. ANN recall asks how closely an approximate index reproduces the exact top-$`k`$ neighbors under the chosen embedding score. Evidence recall asks whether the retrieved set contains sufficient support for the answer, which may require a combination of documents. These quantities can move independently.
 
 If the exact embedding ranking puts a relevant document at rank 11, an approximate top-10 search that happens to include it can improve relevance recall while lowering agreement with the exact top 10. That does not make approximation errors a dependable relevance strategy; it shows that the metrics have different targets. Improving ANN recall toward a poor embedding ranking need not improve answer accuracy. Fixing the embedding model need not repair a badly configured approximate index.
 
@@ -133,17 +133,17 @@ For questions requiring two premises, retrieving either premise alone can have h
 
 For nonzero unit vectors $q$ and $d$, squared Euclidean distance is $2-2q^\top d$. Thus cosine, inner product and negative squared distance rank the *same candidate set* identically when all those vectors are unit normalized. With unnormalized vectors, inner product also rewards document norm, so the rankings can differ. Normalizing at serving time after training an inner-product model changes its scoring function.
 
-For maximum inner-product search, choose a bound $M\ge\max_d\|d\|$ and transform document $d$ to $(d,\sqrt{M^2-\|d\|^2})$, while mapping query $q$ to $(q,0)$. The transformed squared distance is $\|q\|^2+M^2-2q^\top d$, whose first two terms are constant across documents. This proves ranking equivalence. A bound that is violated by a newly inserted document produces an invalid square root; index updates must preserve the transform's contract.
+For maximum inner-product search, choose a bound $M\ge\max_d\Vert d\Vert$ and transform document $d$ to $(d,\sqrt{M^2-\Vert d\Vert^2})$, while mapping query $q$ to $(q,0)$. The transformed squared distance is $\Vert q\Vert^2+M^2-2q^\top d$, whose first two terms are constant across documents. This proves ranking equivalence. A bound that is violated by a newly inserted document produces an invalid square root; index updates must preserve the transform's contract.
 
 Cosine similarity is undefined for zero vectors. A software epsilon makes a computable score but changes the mathematical definition around zero. Such vectors can arise from failed preprocessing or an empty pooled representation; logging their frequency is often more useful than silently forcing them into a nearest-neighbor index.
 
 ### Contrastive loss teaches relative discrimination
 
-For one query with candidate scores $s_j=q^\top d_j/\tau$ and labelled positive $j=0$, the negative log-softmax loss has derivative $\partial L/\partial s_j=p_j-\mathbf{1}\{j=0\}$. Therefore
+For one query with candidate scores $s_j=q^\top d_j/\tau$ and labelled positive $j=0$, the negative log-softmax loss has derivative $\partial L/\partial s_j=p_j-\mathbf{1}\lbrace j=0\rbrace$. Therefore
 
-$$
+```math
 \frac{\partial L}{\partial q}=\frac1\tau\left(\sum_jp_jd_j-d_0\right).
-$$
+```
 
 A descent step moves the query toward the positive and away from the probability-weighted average of the candidates; the document-side gradients move the positive toward the query and each negative away from it in proportion to its probability. A hard negative with a high current score gets more weight. A falsely labelled negative can therefore create a particularly strong harmful update. Increasing hard-negative difficulty without examining labels can make the model better at the annotation artifact rather than at the intended relevance concept.
 
@@ -163,9 +163,9 @@ IVF limits the cells examined. Product quantization changes how distances are re
 
 For product quantization, write a vector as subvectors $d^{(1)},\ldots,d^{(m)}$ with code choices $c_1,\ldots,c_m$. Asymmetric distance computation evaluates
 
-$$
+```math
 \widehat D(q,d)=\sum_{r=1}^m\|q^{(r)}-a_{r,c_r}\|^2,
-$$
+```
 
 where $a_{r,c_r}$ is the selected centroid in subspace $r$. This is exactly the distance from the query to the *reconstructed* quantized vector, not necessarily the distance to the original vector. If using residual codes inside an IVF cell, the cell centroid must also be included consistently in reconstruction or query-table construction.
 
@@ -179,15 +179,15 @@ A useful test matrix varies one parameter at a time: exact full-vector search, a
 
 A simple latent-document model defines
 
-$$
+```math
 p(y\mid q)=\sum_d p_\eta(d\mid q)\thinspace p_\theta(y\mid q,d).
-$$
+```
 
 The retrieval distribution is a prior over documents; the generator likelihood measures how well each document explains the target answer. Within a fixed candidate set, define posterior responsibilities
 
-$$
+```math
 w_d=\frac{p_\eta(d\mid q)p_\theta(y\mid q,d)}{\sum_jp_\eta(j\mid q)p_\theta(y\mid q,j)}.
-$$
+```
 
 If retriever logits are $s_d$ and their softmax is $p_\eta$, differentiation of the negative log marginal gives $\partial L/\partial s_d=p_\eta(d\mid q)-w_d$. The retriever is pushed toward documents that explain the answer better than their current prior weight suggests. This derivation assumes a differentiable fixed candidate set; it does not differentiate through a hard ANN search that changes membership.
 
@@ -199,9 +199,9 @@ A typical production pipeline that retrieves a set, concatenates passages and ge
 
 Let $R$ denote the event that the selected context contains sufficient evidence, with probability $r$. Let $a=P(\text{correct}\mid R)$ and $b=P(\text{correct}\mid\neg R)$. Then
 
-$$
+```math
 P(\text{correct})=ra+(1-r)b.
-$$
+```
 
 This is the law of total probability, with no independence assumption. If $r=0.8$, $a=0.9$ and $b=0.1$, accuracy is $0.74$, not $0.72$. The latter product assumes no correctness without retrieved evidence. An ungrounded model can answer correctly from prior knowledge, and a grounded model can still misunderstand a passage.
 
@@ -211,7 +211,7 @@ These conditional rates are descriptive for a particular joint distribution. Rep
 
 A passage consumes tokens, contributes evidence and may duplicate another passage. Selecting the individually highest-scoring chunks can waste the entire context budget on repeated copies of one fact. A useful abstraction assigns each chunk a token cost and an evidence set, then selects chunks to maximize useful coverage under a budget. Marginal benefit can diminish as already-covered evidence is repeated; multi-hop tasks can also create complementarity when neither premise is sufficient alone.
 
-For a simple example, three equal-cost chunks cover facts $\{A\}$, $\{A\}$ and $\{B\}$. If two chunks fit, choosing the two highest individual scores for fact A may miss B entirely. Deduplication and diversity-aware selection can improve evidence coverage even when the original ranker is unchanged. This is not a claim that diversity is always better: several independent sources corroborating a disputed fact may be valuable, and low-quality diversity can introduce distraction.
+For a simple example, three equal-cost chunks cover facts $\lbrace A\rbrace$, $\lbrace A\rbrace$ and $\lbrace B\rbrace$. If two chunks fit, choosing the two highest individual scores for fact A may miss B entirely. Deduplication and diversity-aware selection can improve evidence coverage even when the original ranker is unchanged. This is not a claim that diversity is always better: several independent sources corroborating a disputed fact may be valuable, and low-quality diversity can introduce distraction.
 
 Chunk boundaries also affect citation validity. Store stable document IDs, revision IDs and source offsets so that a claim can be traced to the exact text presented to the generator. Overlapping chunks do not represent independent supporting sources. A citation to the right document but the wrong revision may be misleading after a source update. Evaluating citations should distinguish whether a cited span actually entails the claim from whether the claim happens to be true elsewhere.
 
@@ -224,6 +224,27 @@ For a drop in production quality, replay the same queries through old and new re
 Evaluation slices should include no-answer queries, recent facts, exact identifiers, negation, multilingual queries, long documents, multi-hop questions and permission-limited documents. A system with high average relevance can fail catastrophically on rare identifier lookups or leak restricted text. Access controls must apply before content is supplied to the generator, and logs, caches and debugging traces need the same ownership awareness. Post-generation filtering cannot reliably erase information that has already influenced an answer.
 
 ![A RAG failure can arise before retrieval, during context selection or after the correct evidence reaches the generator.](../diagrams/llm-rag-interventions.pdf)
+
+### Follow one relevant passage through the cascade
+
+Suppose a query asks for the maximum temperature of part AB-104. A lexical retriever finds an AB-104 index entry at rank 1 and the actual specification at rank 2. A dense retriever ranks a similar part, AB-140, first, and the AB-104 specification second. Combine the two candidate lists by stable document ID before reranking. With reciprocal rank fusion at offset 60, the shared specification gets $1/(60+2)+1/(60+2)=2/62$. Each rank-1 item is present on only one list and gets $1/61$. The specification moves ahead of both. If a chunker then drops the temperature table, successful candidate retrieval still fails to give the generator useful evidence. [Cormack, Clarke and Büttcher, Reciprocal Rank Fusion](https://cormack.uwaterloo.ca/cormack/cormacksigir09-rrf.pdf#page=1)
+
+Record three separate observations. Does the rerank set contain the labeled specification? Does the exact packed text include its temperature table? Does the cited span support the answer? A model can answer correctly from prior knowledge without citing evidence, or attach a citation to the right document while relying on the wrong table. For each query, compare answering with no context, with verified evidence and with production context. Measure retrieval recall directly on the labeled passages without generating an answer. Add controlled distractors as a separate test. For a query with no labeled relevant passage, recall has a zero denominator. Track such queries in the no-answer evaluation instead of silently averaging them in as recall zero.
+
+```python
+from fractions import Fraction
+from collections import defaultdict
+
+rankings = [["index", "spec"], ["other-part", "spec"]]
+combined = defaultdict(Fraction)
+for ranking in rankings:
+    for rank, doc_id in enumerate(dict.fromkeys(ranking), start=1):
+        combined[doc_id] += Fraction(1, 60 + rank)
+fused = sorted(combined, key=lambda doc_id: (-combined[doc_id], doc_id))
+assert len(fused) == 3 and fused[0] == "spec"
+assert combined["spec"] == Fraction(2, 62)
+assert combined["spec"] > combined["index"]
+```
 
 ### Executable retrieval and marginalization checks
 
@@ -318,19 +339,19 @@ BM25 is usually presented as a formula with two knobs. An expert is expected to 
 
 Let $R$ be the event that a document is relevant to the query. The **probability ranking principle** states that if a system must present documents one at a time and the user's utility is additive over relevant documents seen, ranking by $P(R\mid d,q)$ is optimal: any swap of a lower-probability document above a higher-probability one lowers the expected number of relevant documents in every prefix of the ranking. Because the log-odds is a monotone function of the probability, it suffices to rank by
 
-$$
+```math
 \log\frac{P(R\mid d)}{P(\bar R\mid d)}=\log\frac{P(d\mid R)}{P(d\mid\bar R)}+\log\frac{P(R)}{P(\bar R)},
-$$
+```
 
 and the last term does not depend on the document. The principle has stated assumptions: relevance of each document is judged independently of the others (no redundancy or diversity), and probabilities are well calibrated. Diversity-aware ranking and the context-selection argument of the RAG sections below exist because the first assumption fails.
 
 ### Binary independence and the RSJ weight
 
-The **binary independence model** represents a document by which query terms it contains, $x_t\in\{0,1\}$, and assumes that terms are independent given relevance, with $p_t=P(x_t=1\mid R)$ and $q_t=P(x_t=1\mid\bar R)$. Then
+The **binary independence model** represents a document by which query terms it contains, $x_t\in\lbrace0,1\rbrace$, and assumes that terms are independent given relevance, with $p_t=P(x_t=1\mid R)$ and $q_t=P(x_t=1\mid\bar R)$. Then
 
-$$
+```math
 \log\frac{P(d\mid R)}{P(d\mid\bar R)}=\sum_t\Big[x_t\log\frac{p_t}{q_t}+(1-x_t)\log\frac{1-p_t}{1-q_t}\Big]=\sum_{t:\thinspace x_t=1}\underbrace{\log\frac{p_t(1-q_t)}{q_t(1-p_t)}}_{w_t^{\mathrm{RSJ}}}+\mathrm{const},
-$$
+```
 
 where the constant $\sum_t\log\frac{1-p_t}{1-q_t}$ is the same for every document. Ranking by the sum of **Robertson–Spärck Jones weights** over the query terms present is therefore exactly ranking by $P(R\mid d)$ under the model. Without relevance judgements, two approximations give the familiar inverse document frequency: most documents are not relevant, so $q_t\approx n_t/N$; and with no information about $p_t$, set it to one half. Then $w_t^{\mathrm{RSJ}}\approx\log\frac{N-n_t}{n_t}$, and adding one half to each count to avoid zeros gives the BM25 idf $\log\frac{N-n_t+0.5}{n_t+0.5}$ (BM25 implementations add one inside the logarithm to keep it positive for very common terms).
 
@@ -340,17 +361,17 @@ The laboratory simulates 4,000 documents, 5 percent of them relevant, with 60 te
 
 Binary presence ignores term frequency. Harter's 2-Poisson model, which Robertson and Walker (1994) built into BM25, introduces a hidden property: a document is **elite** for a term if it is really about the concept the term denotes. Within elite documents the term frequency is Poisson with a high rate $\lambda_E$; within non-elite documents it is Poisson with a low rate $\lambda_N$; and relevance changes only the probability of eliteness. The frequency distribution is therefore a two-component mixture in each class,
 
-$$
+```math
 P(f\mid R)=\pi_R\thinspace\mathrm{Pois}(f;\lambda_E)+(1-\pi_R)\thinspace\mathrm{Pois}(f;\lambda_N),
-$$
+```
 
-and similarly for $\bar R$ with $\pi_{\bar R}<\pi_R$. The term's contribution to the log-odds, relative to a document without the term, is $w(f)=\log\frac{P(f\mid R)P(0\mid\bar R)}{P(f\mid\bar R)P(0\mid R)}$. Two properties follow. At $f=0$ it is zero, and as $f$ grows the elite component dominates both mixtures, so $w(f)$ tends to a finite limit: once the term is frequent enough to make eliteness certain, further occurrences carry no information. If elite documents almost never have zero occurrences, the limit is the log-odds of eliteness, $\log\frac{\pi_R(1-\pi_{\bar R})}{\pi_{\bar R}(1-\pi_R)}$, which is the RSJ weight of the hidden eliteness variable. In the laboratory ($\lambda_E=6$, $\lambda_N=0.5$, $\pi_R=0.8$, $\pi_{\bar R}=0.1$) the weight is 0.158 at $f=1$, 1.131 at $f=2$, 3.559 at $f=5$ and 3.568 from $f=10$ onward, against an eliteness log-odds of $\log36=3.584$.
+and similarly for $\bar R$ with $\pi_{\bar R}< \pi_R$. The term's contribution to the log-odds, relative to a document without the term, is $w(f)=\log\frac{P(f\mid R)P(0\mid\bar R)}{P(f\mid\bar R)P(0\mid R)}$. Two properties follow. At $f=0$ it is zero, and as $f$ grows the elite component dominates both mixtures, so $w(f)$ tends to a finite limit: once the term is frequent enough to make eliteness certain, further occurrences carry no information. If elite documents almost never have zero occurrences, the limit is the log-odds of eliteness, $\log\frac{\pi_R(1-\pi_{\bar R})}{\pi_{\bar R}(1-\pi_R)}$, which is the RSJ weight of the hidden eliteness variable. In the laboratory ($\lambda_E=6$, $\lambda_N=0.5$, $\pi_R=0.8$, $\pi_{\bar R}=0.1$) the weight is 0.158 at $f=1$, 1.131 at $f=2$, 3.559 at $f=5$ and 3.568 from $f=10$ onward, against an eliteness log-odds of $\log36=3.584$.
 
 The exact 2-Poisson weight has too many parameters to estimate per term, and it is S-shaped (convex for small $f$). Robertson and Walker replaced it by the simplest concave function with the right two properties, zero at $f=0$ and a finite limit:
 
-$$
+```math
 w(f)\approx w^{\mathrm{RSJ}}\cdot\frac{f(k_1+1)}{f+k_1},
-$$
+```
 
 which equals the idf at $f=1$ and tends to $(k_1+1)$ times it. The parameter $k_1$ sets how quickly evidence saturates. The approximation discards the initial convexity, which is one reason $k_1$ must be tuned per collection.
 
@@ -362,47 +383,47 @@ The derivation shows what BM25 is: a log-odds ranking under independence assumpt
 
 ## Query processing with upper bounds: WAND
 
-Scoring every document that contains a query term is wasteful when only the top $k$ are wanted. WAND (Broder et al., 2003) is exact top-$k$ retrieval with early termination, and it is the algorithm behind most inverted-index engines. Each query term $t$ has a precomputed upper bound $U_t$ on its score contribution over all documents in its postings list. Keep the current $k$-th best score $\theta$ in a heap. Each postings list has a cursor at its current document ID. Sort the terms by their current document IDs and accumulate their upper bounds in that order; the **pivot** is the first document ID at which the accumulated bound exceeds $\theta$. Any document with a smaller ID could only contain terms whose bounds sum to at most $\theta$, so it cannot enter the top $k$ and can be skipped. If all lists before the pivot are already at the pivot, score it fully; otherwise advance a lagging cursor directly to the pivot, skipping everything in between.
+Scoring every document that contains a query term is wasteful when only the top $k$ are wanted. WAND (Broder et al., 2003) is exact top-$`k`$ retrieval with early termination, and it is the algorithm behind most inverted-index engines. Each query term $t$ has a precomputed upper bound $U_t$ on its score contribution over all documents in its postings list. Keep the current $k$-th best score $\theta$ in a heap. Each postings list has a cursor at its current document ID. Sort the terms by their current document IDs and accumulate their upper bounds in that order; the **pivot** is the first document ID at which the accumulated bound reaches or exceeds $\theta$. Any document with a smaller ID could only contain terms whose bounds sum to less than $\theta$, so it cannot enter the top $k$ and can be skipped. If all lists before the pivot are already at the pivot, score it fully; otherwise advance a lagging cursor directly to the pivot, skipping everything in between.
 
-*Exactness.* A document is skipped only when the sum of the upper bounds of all terms it could contain is at most $\theta$, and $\theta$ never decreases, so no skipped document could have displaced one in the final top $k$. Block-max WAND stores bounds per block of postings, which are tighter than per-list bounds and allow larger skips. The laboratory builds an index of 20,000 synthetic documents with a Zipf vocabulary and a four-term query: WAND returns the same top 10 as exhaustive scoring while fully scoring 497 of the 18,616 documents that match at least one term. The saving depends on the query: a single rare term with a high bound makes the threshold rise quickly; many common terms with similar bounds leave little to skip.
+*Exactness.* A document is skipped only when the sum of the upper bounds of all terms it could contain is strictly less than $\theta$, and $\theta$ never decreases, so no skipped document could have displaced one in the final top $k$. The lab compares equal scores by document ID, with smaller IDs winning. Keeping equality eligible for scoring preserves that rule. Block-max WAND stores bounds per block of postings, which are tighter than per-list bounds and allow larger skips. The laboratory builds an index of 20,000 synthetic documents with a Zipf vocabulary and a four-term query: WAND returns the same top 10 as exhaustive scoring while fully scoring 497 of the 18,616 documents that match at least one term. The saving depends on the query: a single rare term with a high bound makes the threshold rise quickly; many common terms with similar bounds leave little to skip.
 
 ## Learned sparse retrieval
 
 SPLADE (Formal et al., 2021) keeps the inverted index but learns the term weights. A masked-language-model head produces, for each input position $i$ and vocabulary term $j$, a logit $w_{ij}$, and the representation of a text is
 
-$$
+```math
 w_j=\sum_{i\in\text{text}}\log\big(1+\mathrm{ReLU}(w_{ij})\big),
-$$
+```
 
 a vector over the whole vocabulary (later versions use max pooling over positions instead of the sum). Because $w_{ij}$ is defined for every vocabulary entry, the text can receive weight on terms it does not contain, which is learned **expansion**; the logarithm saturates large weights, echoing BM25's saturation. Queries and documents are scored by the inner product of these vectors, so retrieval runs on an ordinary inverted index. Sparsity is not automatic. SPLADE adds the FLOPS regulariser of Paria et al. (2020), $\ell_{\mathrm{FLOPS}}=\sum_j\big(\frac1N\sum_iw_j^{(d_i)}\big)^2$, the squared mean activation of each term over a batch. Its motivation is cost: the expected work of a query is proportional to $\sum_jP(\text{query uses }j)P(\text{document uses }j)$, and penalising squared mean weights pushes hardest on terms that would create long postings lists. Separate regularisation strengths for queries and documents trade latency against quality.
 
 ## What one vector per document can represent
 
-The earlier section on the limits of a single vector stated the problem informally. Weller et al. (2025) give a precise version. Let $A\in\{0,1\}^{m\times n}$ be the relevance matrix of $m$ queries and $n$ documents. A dual encoder with dimension $d$ produces a score matrix $B=UV^\top$ of rank at most $d$, and it solves the task if, in every row, relevant documents score above irrelevant ones. The smallest $d$ for which such a $B$ exists is the **row-wise order-preserving rank** of $A$, and they show it is sandwiched by the sign rank of $2A-\mathbf 1$:
+The earlier section on the limits of a single vector stated the problem informally. Weller et al. (2025) give a precise version. Let $A\in\lbrace0,1\rbrace^{m\times n}$ be the relevance matrix of $m$ queries and $n$ documents. A dual encoder with dimension $d$ produces a score matrix $B=UV^\top$ of rank at most $d$, and it solves the task if, in every row, relevant documents score above irrelevant ones. The smallest $d$ for which such a $B$ exists is the **row-wise order-preserving rank** of $A$, and they show it is sandwiched by the sign rank of $2A-\mathbf 1$:
 
-$$
+```math
 \mathrm{rank}_\pm(2A-\mathbf 1)-1\ \le\ d_{\min}(A)\ \le\ \mathrm{rank}_\pm(2A-\mathbf 1),
-$$
+```
 
-where the sign rank is the smallest rank of a real matrix with the same sign pattern. The upper bound is immediate (a sign-pattern matrix separates relevant from irrelevant at threshold zero in every row); the lower bound adds one dimension to absorb a per-row threshold. Consequently there exist relevance patterns that no embedding of a given dimension can represent, however it is trained. The authors note in their appendix that for the matrix of *all* top-$k$ subsets the sign-rank bound depends only on $k$, so the practically binding limit comes from margins and optimisation rather than from sign rank alone. They therefore measure it directly with **free embeddings**, optimising query and document vectors as unconstrained parameters to realise every top-2 subset of $n$ documents, the best case for any encoder.
+where the sign rank is the smallest rank of a real matrix with the same sign pattern. The upper bound is immediate (a sign-pattern matrix separates relevant from irrelevant at threshold zero in every row); the lower bound adds one dimension to absorb a per-row threshold. Consequently there exist relevance patterns that no embedding of a given dimension can represent, however it is trained. The authors note in their appendix that for the matrix of *all* top-$`k`$ subsets the sign-rank bound depends only on $k$, so the practically binding limit comes from margins and optimisation rather than from sign rank alone. They therefore measure it directly with **free embeddings**, optimising query and document vectors as unconstrained parameters to realise every top-2 subset of $n$ documents, the best case for any encoder.
 
-The laboratory repeats this experiment on a small scale with the same InfoNCE objective: the largest $n$ for which every one of the $\binom n2$ top-2 sets is realised is 3 in two dimensions, 4 in three, 8 in four and 16 in five. Weller et al. fit a cubic to their critical-$n$ curve and extrapolate to about 500,000 documents at dimension 512 and 4 million at 1,024; our small-dimension values lie somewhat above their fitted curve, which depends on optimiser settings, and an optimiser failing to find a solution is evidence, not proof, that none exists. The conclusion that matters for design is the scaling: a fixed-dimensional embedding can represent only a limited set of top-$k$ combinations, and tasks whose queries ask for many arbitrary combinations (instruction-following or reasoning-heavy retrieval) can exceed it. Their LIMIT dataset instantiates this with simple natural-language queries on which state-of-the-art embedders fail. Multi-vector (late-interaction) models, sparse models over a large vocabulary and cross-encoders escape the bound because their scores are not low-rank bilinear forms.
+The laboratory repeats this experiment on a small scale with the same InfoNCE objective: the largest $n$ for which every one of the $\binom n2$ top-2 sets is realised is 3 in two dimensions, 4 in three, 8 in four and 16 in five. Weller et al. fit a cubic to their critical-$`n`$ curve and extrapolate to about 500,000 documents at dimension 512 and 4 million at 1,024; our small-dimension values lie somewhat above their fitted curve, which depends on optimiser settings, and an optimiser failing to find a solution is evidence, not proof, that none exists. The conclusion that matters for design is the scaling: a fixed-dimensional embedding can represent only a limited set of top-$`k`$ combinations, and tasks whose queries ask for many arbitrary combinations (instruction-following or reasoning-heavy retrieval) can exceed it. Their LIMIT dataset instantiates this with simple natural-language queries on which state-of-the-art embedders fail. Multi-vector (late-interaction) models, sparse models over a large vocabulary and cross-encoders escape the bound because their scores are not low-rank bilinear forms.
 
 ## Quantization with guarantees: score-aware and binary codes
 
 Product quantization minimises reconstruction error $\Vert x-\tilde x\Vert^2$, but retrieval cares about inner products with queries, and only for the largest ones. Guo et al. (2020, ScaNN) derive a **score-aware loss**: weight the squared inner-product error $\langle q,x-\tilde x\rangle^2$ by a function $w(\langle q,x\rangle)$ that emphasises high-scoring queries, and average over queries uniform on the sphere. The result decomposes the residual $r=x-\tilde x$ into its component parallel to $x$ and the orthogonal remainder,
 
-$$
+```math
 \ell(x,\tilde x)=h_\parallel\Vert r_\parallel\Vert^2+h_\perp\Vert r_\perp\Vert^2,
-$$
+```
 
 with $h_\parallel>h_\perp$ whenever $w$ increases with the score. Errors along $x$ change the scores of exactly the queries that retrieve $x$, so they are penalised more. Quantizing with this anisotropic loss gave state-of-the-art recall–speed trade-offs on the public ANN benchmarks.
 
-RaBitQ (Gao and Long, 2024) goes further and gives an estimator with an error bound. Normalise each vector (or its residual from a cluster centroid) to a unit vector $o$, apply a random rotation $P$, and store only the signs: $\bar o=P^\top\mathrm{sign}(Po)/\sqrt D$, one bit per dimension. The naive estimate $\langle\bar o,q\rangle$ of $\langle o,q\rangle$ is shrunk, because $\langle\bar o,o\rangle=\frac1{\sqrt D}\sum_i|(Po)_i|$, and the rotated coordinates of a unit vector are approximately $\mathcal N(0,1/D)$, so $\langle\bar o,o\rangle\approx\sqrt{2/\pi}\approx0.798$. Write $q=\langle q,o\rangle o+\sqrt{1-\langle q,o\rangle^2}\thinspace e$ with $e\perp o$. Then
+RaBitQ (Gao and Long, 2024) goes further and gives an estimator with an error bound. Normalise each vector (or its residual from a cluster centroid) to a unit vector $o$, apply a random rotation $P$, and store only the signs: $\bar o=P^\top\mathrm{sign}(Po)/\sqrt D$, one bit per dimension. The naive estimate $\langle\bar o,q\rangle$ of $\langle o,q\rangle$ is shrunk, because $`\langle\bar o,o\rangle=\frac1{\sqrt D}\sum_i|(Po)_i|`$, and the rotated coordinates of a unit vector are approximately $\mathcal N(0,1/D)$, so $\langle\bar o,o\rangle\approx\sqrt{2/\pi}\approx0.798$. Write $q=\langle q,o\rangle o+\sqrt{1-\langle q,o\rangle^2}\thinspace e$ with $e\perp o$. Then
 
-$$
+```math
 \frac{\langle\bar o,q\rangle}{\langle\bar o,o\rangle}=\langle q,o\rangle+\sqrt{1-\langle q,o\rangle^2}\thinspace\frac{\langle\bar o,e\rangle}{\langle\bar o,o\rangle},
-$$
+```
 
 and the random rotation makes $\langle\bar o,e\rangle$ symmetric around zero, so the corrected estimator is unbiased, with error of order $1/\sqrt D$. The correction factor $\langle\bar o,o\rangle$ is computed once per vector at indexing time and stored. In the laboratory, $\langle\bar o,o\rangle$ is 0.802, 0.801 and 0.798 at $D=64$, 256 and 1,024; regressing the naive estimate on the true inner product gives slopes of 0.812, 0.821 and 0.794, while the corrected estimate gives 1.012, 1.020 and 0.996; and the standard deviation of the corrected error is 0.0801, 0.0418 and 0.0197, halving with each fourfold increase in dimension as the $1/\sqrt D$ rate predicts. The bound turns quantization error into a quantity one can budget for: candidates whose estimated score is within a few standard deviations of the threshold are re-scored exactly.
 
@@ -412,9 +433,9 @@ and the random rotation makes $\langle\bar o,e\rangle$ symmetric around zero, so
 
 **Learning from clicks.** Logged clicks are abundant but biased: a document can be clicked only if it is examined, and examination depends on its position. The **examination hypothesis** writes $P(\text{click}\mid d,k)=P(E\mid k)\thinspace P(\text{relevant-click}\mid d)$ for a document shown at rank $k$, with **propensity** $p_k=P(E\mid k)$. Click-through rates are therefore relevance multiplied by the average propensity of the positions where the logging ranker placed the document, and a model trained on them learns to reproduce the logging ranker. Inverse propensity scoring removes the bias: weighting each click by $1/p_k$ gives
 
-$$
+```math
 \mathbb E\Big[\frac{\mathbf 1[\text{click}]}{p_k}\Big]=\frac{p_k\thinspace\mathrm{rel}(d)}{p_k}=\mathrm{rel}(d),
-$$
+```
 
 so the propensity-weighted average of clicks is an unbiased estimate of relevance, and any loss that is linear in the clicks can be made unbiased the same way (Joachims, Swaminathan and Schnabel, 2017). The conditions are a correct propensity model and $p_k>0$ wherever estimates are needed; the price is variance, which grows as $1/p_k$ for documents shown deep in the list, so implementations clip the weights, trading a little bias for much less variance. Propensities are estimated by randomisation (swapping results between positions for a small share of traffic) or by fitting click models to logs with natural variation in position.
 
@@ -434,7 +455,7 @@ The questions that defined retrieval research in 2024–2026 were these. Decoder
 
 ### Laboratory: BM25 theory, WAND, embedding limits, quantization, clicks and multi-hop retrieval
 
-The block below checks the claims of the preceding sections: ranking by RSJ weights against the exact posterior under the binary independence model, the 2-Poisson weight curve, exact top-$k$ with WAND, the free-embedding limit on top-2 sets, the bias and error rate of binary quantization with and without the correction, inverse-propensity estimation of relevance from position-biased clicks, and single-shot against two-step retrieval for two-hop questions. Every number quoted in those sections is printed here. Each check uses its own seed (the free-embedding check uses a `torch.Generator` and one thread); the block runs in about five seconds on a CPU.
+The block below checks the claims of the preceding sections: ranking by RSJ weights against the exact posterior under the binary independence model, the 2-Poisson weight curve, exact top-$`k`$ with WAND, the free-embedding limit on top-2 sets, the bias and error rate of binary quantization with and without the correction, inverse-propensity estimation of relevance from position-biased clicks, and single-shot against two-step retrieval for two-hop questions. Every number quoted in those sections is printed here. Each check uses its own seed (the free-embedding check uses a `torch.Generator` and one thread); the block runs in about five seconds on a CPU.
 
 ```python
 # Chapter 34 theory checks: BM25 from the probability ranking principle (RSJ weights and 2-Poisson
@@ -712,15 +733,15 @@ These questions follow the conventions of Chapter 1's question section. Retrieva
 
 **Q1 (math). "You must serve nearest-neighbour search over one billion 768-dimensional embeddings. Estimate the memory, and explain how product quantization reduces it."** In float32 the raw vectors need $10^9\times768\times4$ bytes, about $3.1$ TB, and even in float16, $1.5$ TB. Product quantization splits each vector into $m$ subvectors, learns a codebook of 256 centroids per subspace by k-means, and stores each subvector as a one-byte code, so a vector costs $m$ bytes: with $m=64$, 64 GB for the billion vectors, a compression of 48 times relative to float32. Distances to a query are computed by asymmetric distance computation: precompute a table of distances between the query's subvectors and all centroids ($m\times256$ entries), then each database vector's approximate distance is a sum of $m$ table lookups. Combined with an inverted file (IVF), which clusters the database and searches only the clusters nearest to the query, search touches a small fraction of the codes. The cost is recall: quantization error distorts distances, so systems rerank the top candidates with exact vectors, stored on disk or in a cheaper tier. In the laboratory's small example (32 dimensions, 4 subquantizers, 3,000 vectors), PQ alone has recall@10 of $0.4$, and exact reranking of its top 100 raises it to $0.8$.
 
-**Q2 (depth). "How does HNSW work, and what are its trade-offs against IVF-PQ?"** Hierarchical navigable small-world graphs build a multi-layer proximity graph: each vector is inserted at a random maximum layer (with geometrically decreasing probability), connected to its approximate nearest neighbours at each layer, with a pruning heuristic that keeps diverse neighbours. Search greedily descends from a sparse top layer to the dense bottom layer, keeping a candidate list of size `ef` at the bottom. Query time grows roughly logarithmically with the dataset size, and recall above 95% is achievable with low latency. Its costs are memory, since it stores full vectors plus about $2M$ neighbour links per vector, and build time, and deletions are awkward. IVF-PQ uses far less memory and handles billions of vectors on one machine, at lower recall for the same latency. The usual choice is HNSW for up to tens or hundreds of millions of vectors in memory, IVF-PQ or disk-based graph indexes (DiskANN) beyond that, always tuned by measuring recall@$k$ against exact search on a sample of queries.
+**Q2 (depth). "How does HNSW work, and what are its trade-offs against IVF-PQ?"** Hierarchical navigable small-world graphs build a multi-layer proximity graph: each vector is inserted at a random maximum layer (with geometrically decreasing probability), connected to its approximate nearest neighbours at each layer, with a pruning heuristic that keeps diverse neighbours. Search greedily descends from a sparse top layer to the dense bottom layer, keeping a candidate list of size `ef` at the bottom. Query time grows roughly logarithmically with the dataset size, and recall above 95% is achievable with low latency. Its costs are memory, since it stores full vectors plus about $2M$ neighbour links per vector, and build time, and deletions are awkward. IVF-PQ uses far less memory and handles billions of vectors on one machine, at lower recall for the same latency. The usual choice is HNSW for up to tens or hundreds of millions of vectors in memory, IVF-PQ or disk-based graph indexes (DiskANN) beyond that, always tuned by measuring recall@$`k`$ against exact search on a sample of queries.
 
-**Q3 (math). "Explain RankNet and LambdaRank, and why one cannot directly optimize NDCG."** NDCG depends on the ranking, which is a piecewise-constant function of the model's scores, so its gradient is zero almost everywhere. RankNet (Burges et al., 2005) models the probability that document $i$ should rank above $j$ as $\sigma(s_i-s_j)$ and minimizes cross-entropy over labelled pairs; the gradient with respect to $s_i$ for a pair where $i$ is preferred is $-\sigma(s_j-s_i)$, pushing $s_i$ up and $s_j$ down. RankNet weights all pairs equally, while NDCG cares mostly about the top positions. LambdaRank multiplies each pair's gradient by $\vert\Delta\mathrm{NDCG}_{ij}\vert$, the change in NDCG if $i$ and $j$ swapped positions in the current ranking, so pairs near the top receive larger gradients. These "lambda" gradients are not the gradient of any simple loss in general, but empirically optimize NDCG well, and LambdaMART, LambdaRank with gradient-boosted trees, was a standard production ranker for years. Listwise losses such as softmax cross-entropy over the list are the common neural alternative.
+**Q3 (math). "Explain RankNet and LambdaRank, and why one cannot directly optimize NDCG."** NDCG depends on the ranking, which is a piecewise-constant function of the model's scores, so its gradient is zero almost everywhere. RankNet (Burges et al., 2005) models the probability that document $i$ should rank above $j$ as $\sigma(s_i-s_j)$ and minimizes cross-entropy over labelled pairs; the gradient with respect to $s_i$ for a pair where $i$ is preferred is $-\sigma(s_j-s_i)$, pushing $s_i$ up and $s_j$ down. RankNet weights all pairs equally, while NDCG cares mostly about the top positions. LambdaRank multiplies each pair's gradient by $`\vert\Delta\mathrm{NDCG}_{ij}\vert`$, the change in NDCG if $i$ and $j$ swapped positions in the current ranking, so pairs near the top receive larger gradients. These "lambda" gradients are not the gradient of any simple loss in general, but empirically optimize NDCG well, and LambdaMART, LambdaRank with gradient-boosted trees, was a standard production ranker for years. Listwise losses such as softmax cross-entropy over the list are the common neural alternative.
 
-**Q4 (math). "How do you combine BM25 and dense retrieval results?"** Scores from the two systems are on incomparable scales, so adding them requires calibration. Reciprocal rank fusion avoids scores entirely: each document's fused score is $\sum_r1/(k+\mathrm{rank}_r(d))$ over the result lists $r$ in which it appears, with $k=60$ in the original paper (Cormack et al., 2009). A document ranked first by one system and tenth by the other gets $1/61+1/70\approx0.0307$, slightly less than a document ranked third by both, $2/63\approx0.0317$: consistent agreement between the systems is rewarded over a single top placement. Hybrid retrieval helps because the two systems fail differently: BM25 handles exact terms, names, codes, and rare words that embeddings blur, while dense retrieval handles paraphrase and semantic matches. Learned fusion, training a model on features from both systems, does better when relevance labels exist.
+**Q4 (math). "How do you combine BM25 and dense retrieval results?"** Scores from the two systems are on incomparable scales, so adding them requires calibration. Reciprocal rank fusion avoids scores entirely: each document's fused score is $`\sum_r1/(k+\mathrm{rank}_r(d))`$ over the result lists $r$ in which it appears, with $k=60$ in the original paper (Cormack et al., 2009). A document ranked first by one system and tenth by the other gets $1/61+1/70\approx0.0307$, slightly less than a document ranked third by both, $2/63\approx0.0317$: consistent agreement between the systems is rewarded over a single top placement. Hybrid retrieval helps because the two systems fail differently: BM25 handles exact terms, names, codes, and rare words that embeddings blur, while dense retrieval handles paraphrase and semantic matches. Learned fusion, training a model on features from both systems, does better when relevance labels exist.
 
 **Q5 (depth). "How should documents be chunked for RAG?"** Chunk size trades retrieval precision against context completeness. Small chunks (a few sentences) give focused embeddings that match specific questions and let more distinct passages fit in the prompt, but they cut through arguments, tables, and definitions, losing context such as which entity a pronoun refers to. Large chunks (pages) keep context but dilute the embedding, since one vector must represent several topics, and fill the prompt with irrelevant text. Practical approaches: chunk along document structure (sections, paragraphs, code functions) rather than fixed character counts; overlap chunks slightly so boundary content is not lost; prepend document titles and section headers to each chunk's text before embedding; retrieve small chunks but feed the surrounding larger passage to the model ("small-to-big" or parent-document retrieval); and generate a short contextual summary of each chunk's place in its document. The choice should be made by measuring retrieval recall on real queries, not by default settings.
 
-**Q6 (stats). "How do you evaluate a RAG system?"** Separate the stages. Retrieval: recall@$k$ of passages that contain the answer, measured on a labelled set of queries, and MRR or NDCG if ranking within the top-$k$ matters. Generation given retrieval: answer correctness against references (exact match, or a model-based judge calibrated against human judgments), and faithfulness or groundedness, meaning that every claim in the answer is supported by the retrieved passages, which catches answers that are correct by the model's memory but not supported, and fabricated citations. End to end: correctness on realistic queries, including ones whose answer is not in the corpus, for which the right behaviour is to say so. Track citation precision and recall, latency, and cost. Common pitfalls are evaluating with questions generated from the same chunks that are then retrieved (which inflates recall), judges that prefer longer answers, and small evaluation sets without confidence intervals.
+**Q6 (stats). "How do you evaluate a RAG system?"** Separate the stages. Retrieval: recall@$`k`$ of passages that contain the answer, measured on a labelled set of queries, and MRR or NDCG if ranking within the top-$`k`$ matters. Generation given retrieval: answer correctness against references (exact match, or a model-based judge calibrated against human judgments), and faithfulness or groundedness, meaning that every claim in the answer is supported by the retrieved passages, which catches answers that are correct by the model's memory but not supported, and fabricated citations. End to end: correctness on realistic queries, including ones whose answer is not in the corpus, for which the right behaviour is to say so. Track citation precision and recall, latency, and cost. Common pitfalls are evaluating with questions generated from the same chunks that are then retrieved (which inflates recall), judges that prefer longer answers, and small evaluation sets without confidence intervals.
 
 **Q7 (depth). "Your company upgrades its embedding model. What has to happen to the index?"** Embeddings from different models live in different vector spaces, so query embeddings from the new model cannot be compared with document embeddings from the old one; every document must be re-embedded and the index rebuilt, which for billions of documents is a substantial batch job. During the migration, serve from the old index or maintain both and route queries consistently. Alternatives that reduce the cost are backward-compatible training, which trains the new model so that its embeddings remain comparable with the old space (for example with a loss that aligns new query embeddings with old document embeddings), and learned linear mappings between the spaces, which recover part of the quality. Evaluate the new model on the actual retrieval task before migrating, since benchmark gains (for example on MTEB) do not always transfer to a specific corpus.
 
@@ -768,7 +789,7 @@ print("Q4 RRF first+tenth:", round(rrf([1, 10]), 4), " third+third:", round(rrf(
 
 **Q10 (depth). "Why does BM25's term-frequency factor saturate, and why that functional form?"** Under the 2-Poisson eliteness model, frequency is evidence about a hidden "this document is about the term" variable; once eliteness is certain, more occurrences add nothing, so the log-odds weight tends to the eliteness log-odds (3.568 in the laboratory, near $\log36=3.584$). The exact weight is S-shaped and has too many parameters; $f(k_1+1)/(f+k_1)$ is the simplest concave function that is zero at zero, equals one at one and saturates, which is why $k_1$ needs tuning.
 
-**Q11 (algorithms). "How does WAND guarantee exact top-$k$ while skipping documents?"** Each term has an upper bound on its contribution. A document can be skipped if the bounds of all terms it could contain sum to at most the current $k$-th score; the pivot rule advances cursors past every such document, and since the threshold only rises, no skipped document could enter the final top $k$. In the laboratory, WAND returns the exhaustive top 10 while fully scoring 497 of 18,616 matching documents.
+**Q11 (algorithms). "How does WAND guarantee exact top-$`k`$ while skipping documents?"** Each term has an upper bound on its contribution. A document can be skipped if the bounds of all terms it could contain sum to at most the current $k$-th score; the pivot rule advances cursors past every such document, and since the threshold only rises, no skipped document could enter the final top $k$. In the laboratory, WAND returns the exhaustive top 10 while fully scoring 497 of 18,616 matching documents.
 
 **Q12 (math). "Can a better-trained embedding model always fix retrieval failures?"** No. A dual encoder's score matrix has rank at most $d$, and the smallest $d$ that orders every row's relevant documents above its irrelevant ones is the row-wise order-preserving rank, sandwiched by the sign rank of $2A-\mathbf 1$. Some relevance patterns therefore need more dimensions than a given model has. Free-embedding optimisation, the best case for any encoder, realises every top-2 subset of only 3, 4, 8 and 16 documents in 2, 3, 4 and 5 dimensions in the laboratory; Weller et al. extrapolate to about 4 million documents at 1,024 dimensions. Late interaction, large-vocabulary sparse models and cross-encoders are not bound by this low-rank argument.
 
@@ -832,4 +853,4 @@ Current course PDFs (verified 1 November 2026): [Stanford CS229 (2026)](source:C
 
 Manning, Raghavan, and Schütze, *Introduction to Information Retrieval* (freely available), covers inverted indexes, scoring, and evaluation. Robertson and Zaragoza, "The probabilistic relevance framework: BM25 and beyond" (2009). Primary sources: Karpukhin et al., "Dense passage retrieval" (DPR, 2020); Xiong et al., "ANCE" (2021); Khattab and Zaharia, "ColBERT" (2020) and Santhanam et al., "ColBERTv2" (2022); Formal et al., "SPLADE" (2021); Jégou, Douze, and Schmid, "Product quantization for nearest neighbor search" (2011); Malkov and Yashunin, "HNSW" (2018); Johnson, Douze, and Jégou, "Billion-scale similarity search with GPUs" (FAISS, 2019); Lewis et al., "Retrieval-augmented generation" (2020); Gao et al., "HyDE" (2023); Cormack, Clarke, and Büttcher (2009) for reciprocal rank fusion; Liu et al., "Lost in the middle" (2024).
 
-For the theory sections added in November 2026: Robertson and Zaragoza (2009) for the probability ranking principle, the binary independence model and the 2-Poisson derivation; Robertson and Walker, "Some simple effective approximations to the 2-Poisson model" (SIGIR 1994); Broder et al., "Efficient query evaluation using a two-level retrieval process" (CIKM 2003) for WAND; Formal, Piwowarski and Clinchant, "SPLADE" (2021, arXiv:2107.05720) and Paria et al. (2020) for the FLOPS regulariser; Weller et al., "On the theoretical limitations of embedding-based retrieval" (2025, arXiv:2508.21038); Guo et al., "Accelerating large-scale inference with anisotropic vector quantization" (ICML 2020, arXiv:1908.10396); Gao and Long, "RaBitQ" (SIGMOD 2024, arXiv:2405.12497); Cao et al. (2007) for ListNet and Xia et al. (2008) for ListMLE; Sun et al., "Is ChatGPT good at search?" (2023, arXiv:2304.09542); Joachims, Swaminathan and Schnabel, "Unbiased learning-to-rank with biased feedback" (WSDM 2017, arXiv:1608.04468); Asai et al., "Self-RAG" (2023, arXiv:2310.11511); Jin et al., "Search-R1" (2025, arXiv:2503.09516); Li et al., "Retrieval augmented generation or long-context LLMs?" (2024, arXiv:2407.16833); Zhang et al., "Qwen3 Embedding" (2025, arXiv:2506.05176); Enevoldsen et al., "MMTEB" (2025, arXiv:2502.13595). The 2023–2025 papers were read in their abstracts and, for the formulas and numbers quoted (the rank bounds and critical-$n$ extrapolation, the SPLADE weighting and FLOPS regulariser, the anisotropic loss, RaBitQ's estimator), in their HTML versions.
+For the theory sections added in November 2026: Robertson and Zaragoza (2009) for the probability ranking principle, the binary independence model and the 2-Poisson derivation; Robertson and Walker, "Some simple effective approximations to the 2-Poisson model" (SIGIR 1994); Broder et al., "Efficient query evaluation using a two-level retrieval process" (CIKM 2003) for WAND; Formal, Piwowarski and Clinchant, "SPLADE" (2021, arXiv:2107.05720) and Paria et al. (2020) for the FLOPS regulariser; Weller et al., "On the theoretical limitations of embedding-based retrieval" (2025, arXiv:2508.21038); Guo et al., "Accelerating large-scale inference with anisotropic vector quantization" (ICML 2020, arXiv:1908.10396); Gao and Long, "RaBitQ" (SIGMOD 2024, arXiv:2405.12497); Cao et al. (2007) for ListNet and Xia et al. (2008) for ListMLE; Sun et al., "Is ChatGPT good at search?" (2023, arXiv:2304.09542); Joachims, Swaminathan and Schnabel, "Unbiased learning-to-rank with biased feedback" (WSDM 2017, arXiv:1608.04468); Asai et al., "Self-RAG" (2023, arXiv:2310.11511); Jin et al., "Search-R1" (2025, arXiv:2503.09516); Li et al., "Retrieval augmented generation or long-context LLMs?" (2024, arXiv:2407.16833); Zhang et al., "Qwen3 Embedding" (2025, arXiv:2506.05176); Enevoldsen et al., "MMTEB" (2025, arXiv:2502.13595). The 2023–2025 papers were read in their abstracts and, for the formulas and numbers quoted (the rank bounds and critical-$`n`$ extrapolation, the SPLADE weighting and FLOPS regulariser, the anisotropic loss, RaBitQ's estimator), in their HTML versions.

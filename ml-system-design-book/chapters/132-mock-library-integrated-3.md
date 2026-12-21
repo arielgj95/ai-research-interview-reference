@@ -37,7 +37,7 @@ or reduce traffic to the candidate. Preserve: candidate checkpoint, reference po
 
 **Verify the online experiment itself.** Before blaming post-training: check experiment assignment, sample-ratio mismatch, model version, system prompt, decoding parameters, tool schemas, retrieval versions, safety filters. If candidate was evaluated offline with $T=0.2$ but production uses $T=0.8$, behavior can differ substantially. Likewise, a tool schema or system-prompt change may create apparent model regression. Always establish that the deployed candidate is actually the artifact/configuration you evaluated.
 
-**Decompose production preference.** Suppose overall user win rate dropped: $55\%\rightarrow47\%$. Slice by: task type, conversation length, tool requirement, language, safety category, output length, prompt complexity. A single aggregate metric hides mechanism. Perhaps non-tool QA improved while tool tasks collapsed. Or short factual queries became unbearably verbose. You need P(preference loss| segment). 
+**Decompose production preference.** Suppose overall user win rate dropped: $`55\%\rightarrow47\%`$. Slice by: task type, conversation length, tool requirement, language, safety category, output length, prompt complexity. A single aggregate metric hides mechanism. Perhaps non-tool QA improved while tool tasks collapsed. Or short factual queries became unbearably verbose. You need P(preference loss| segment). 
 
 **Response length is immediately suspicious.** Suppose median output length changed: $250\rightarrow900$ tokens. That can hurt: latency, cost, clarity, user preference. More importantly, many reward models and LLM judges have a known structural risk:
 
@@ -51,15 +51,15 @@ If reward correlates positively with verbosity, RL can exploit it.
 
 **Check reward versus length directly.** Take a large evaluation sample. Plot: RM(y) against: length(y). Compute conditional relationships. If:
 
-$$
+```math
 E[\mathrm{RM}\mid \mathrm{length}=1000] > E[\mathrm{RM}\mid \mathrm{length}=200]
-$$
+```
 
 even after controlling for task difficulty and human quality, the reward model likely has length bias. More rigorously fit something like:
 
-$$
+```math
 \mathrm{RM} = \beta_0 + \beta_1 \mathrm{HumanPreference} + \beta_2 \mathrm{Length} + \epsilon
-$$
+```
 
 If $\beta_2\gg0$ after accounting for human preference, that is a red flag.
 
@@ -69,9 +69,9 @@ If $\beta_2\gg0$ after accounting for human preference, that is a red flag.
 
 **Reward-model overoptimization.** Suppose policy optimization produces policies: $\pi_0,\pi_1,\pi_2,\ldots$ with increasing reward: $R_{\mathrm{RM}}(\pi_k)\uparrow$. Human utility may initially rise then fall:
 
-$$
+```math
 U_H(\pi_k): \quad \uparrow \rightarrow \text{peak} \rightarrow \downarrow
-$$
+```
 
 This is a classic overoptimization curve. The policy discovers regions where the reward model extrapolates incorrectly. You should expect:
 
@@ -81,23 +81,23 @@ This is a classic overoptimization curve. The policy discovers regions where the
 
 **KL is therefore important.** A common objective:
 
-$$
+```math
 J(\pi) = E_{y\sim\pi}[R(y)] - \beta D_{\mathrm{KL}}(\pi\|\pi_{\mathrm{ref}})
-$$
+```
 
 KL limits how far policy moves from a trusted reference. Too small: $\beta$ allows reward exploitation and behavior drift. Too large: the policy barely learns. Monitor actual realized KL, not only configured coefficient.
 
 **KL can be uneven across domains.** Global KL may look acceptable while tool-use tokens change drastically. Measure KL by: task class, token type, tool trajectories, safety prompts. A model can remain close globally while moving significantly on rare but critical behaviors. Production-relevant slices matter.
 
-**Tool-use regression is a different warning.** Suppose tool success falls: $88\%\rightarrow68\%$. Potential causes include degraded tool selection, malformed arguments, model answering from memory instead of using required tool, excessive deliberation before action, or post-training data underrepresenting tool trajectories. The model may have become “better at conversational reasoning” while worse at acting. This is a capability trade-off.
+**Tool-use regression is a different warning.** Suppose tool success falls: $`88\%\rightarrow68\%`$. Potential causes include degraded tool selection, malformed arguments, model answering from memory instead of using required tool, excessive deliberation before action, or post-training data underrepresenting tool trajectories. The model may have become “better at conversational reasoning” while worse at acting. This is a capability trade-off.
 
 **Tool-use training distribution.** Suppose post-training mixture is 90% general preference conversations, 10% tools. The optimization signal is dominated by natural-language answer preference. The model may drift away from precise protocol behavior. This is catastrophic forgetting or negative transfer. Tool-format competence needs explicit protection.
 
 **Tool-use behavior is sequence-level.** For an agent:
 
-$$
+```math
 \text{success} = f( \mathrm{tool}~\mathrm{selection}, \mathrm{arguments}, \mathrm{execution}, \mathrm{observation}, \mathrm{followup} )
-$$
+```
 
 A judge evaluating only final prose may miss that the trajectory was inefficient or wrong. For example, model could hallucinate an answer instead of calling the database yet still produce plausible text. Therefore tool evaluation must inspect the trajectory.
 
@@ -111,13 +111,13 @@ For tool-required tasks, metrics should include: tool invocation correctness, ar
 
 **Supervised replay protects tool skills.** During RL/post-training, mix a replay buffer of high-quality tool trajectories: $D_{\mathrm{tool}}$. An objective might be:
 
-$$
+```math
 L = L_{\mathrm{RL}} + \lambda_{\mathrm{tool}}L_{\mathrm{SFT},\mathrm{tool}}
-$$
+```
 
 This anchors protocol behavior. Similarly maintain: math, code, safety, multilingual capabilities with protected replay slices. Post-training is inherently multi-objective.
 
-**Safety refusal increase needs separate diagnosis.** Suppose false-refusal rate rises: $4\%\rightarrow17\%$. Possible cause: safety reward overweights avoiding harmful completion relative to helping benign users. The easiest way for policy to avoid safety violations is:
+**Safety refusal increase needs separate diagnosis.** Suppose false-refusal rate rises: $`4\%\rightarrow17\%`$. Possible cause: safety reward overweights avoiding harmful completion relative to helping benign users. The easiest way for policy to avoid safety violations is:
 
 **refuse more.**
 
@@ -134,7 +134,7 @@ Monitor both: attack success rate and: false-refusal rate. One without the other
 
 **Automated judges may share the same bias.** Suppose judge model is also safety-heavy and verbosity-preferring. Then: policy reward, offline evaluation, release gate all contain correlated bias. You have built a self-confirming evaluation loop. This is dangerous. Evaluator diversity matters.
 
-**Correlated evaluators are not independent evidence.** If reward model and judge were trained from similar preference data or base model family, agreement between them does not imply ground truth. Conceptually: $\mathrm{Corr}(\mathrm{error}_{\mathrm{RM}},\mathrm{error}_{\mathrm{Judge}})>0$. Then $\mathrm{RM}\uparrow,~\mathrm{Judge}\uparrow$ provides less confidence than if evaluators were independent. Human anchors remain important.
+**Correlated evaluators are not independent evidence.** If reward model and judge were trained from similar preference data or base model family, agreement between them does not imply ground truth. Conceptually: $`\mathrm{Corr}(\mathrm{error}_{\mathrm{RM}},\mathrm{error}_{\mathrm{Judge}})>0`$. Then $`\mathrm{RM}\uparrow,~\mathrm{Judge}\uparrow`$ provides less confidence than if evaluators were independent. Human anchors remain important.
 
 **Build an evaluator hierarchy.** A robust post-training system uses: deterministic verification where possible, specialist task metrics, independent model judges, human evaluation. For math: exact answer. For code: tests. For tools: trajectory verifier. For open-ended writing: human/LLM preference. For safety: attack success + false refusal. Do not force everything through one universal reward model.
 
@@ -160,9 +160,9 @@ Monitor both: attack success rate and: false-refusal rate. One without the other
 
 **Multi-objective optimization.** Naive scalar:
 
-$$
+```math
 R= w_1R_{\mathrm{quality}} + w_2R_{\mathrm{safety}} + w_3R_{\mathrm{tool}}
-$$
+```
 
 Problem: a huge gain in one dimension can compensate for unacceptable loss in another. For critical metrics, better: $\max R_{\mathrm{quality}}$ subject to $\mathrm{ToolSuccess}\ge\tau_{\mathrm{tool}}$, $\mathrm{FalseRefusal}\le\tau_{\mathrm{FR}}$, $\mathrm{SafetyASR}\le\tau_{\mathrm{safe}}$. This maps better to release requirements.
 
@@ -196,9 +196,9 @@ Problem: a huge gain in one dimension can compensate for unacceptable loss in an
 
 **Tool-use reward should be grounded in environment.** For tool task:
 
-$$
+```math
 R_{\mathrm{tool}} = \mathbb{1}[\text{task succeeds}]
-$$
+```
 
 plus maybe process constraints. For example: customer balance task should reward whether authoritative balance was retrieved and correct—not whether final text looked plausible. Use deterministic verifier whenever possible. This removes judge-model bias from tool competence.
 
@@ -234,7 +234,7 @@ A model may think for long but answer concisely. System/product design should ex
 
 **Test-time compute should be adaptive.** Easy question: small reasoning budget. Hard proof/code problem: large reasoning budget. If post-training model uses maximal reasoning on every trivial query, cost and latency explode. A difficulty router can control reasoning effort. This is analogous to model routing.
 
-**Production preference may fall because of latency.** Longer answers and reasoning also mean: $\mathrm{TPOT}\times \mathrm{output}~\mathrm{tokens}$ increases completion latency. Even if semantic quality rises, users may rate slower experience lower. Correlate preference against: TTFT, time-to-complete, output length. Product utility includes latency.
+**Production preference may fall because of latency.** Longer answers and reasoning also mean: $`\mathrm{TPOT}\times \mathrm{output}~\mathrm{tokens}`$ increases completion latency. Even if semantic quality rises, users may rate slower experience lower. Correlate preference against: TTFT, time-to-complete, output length. Product utility includes latency.
 
 **Cost regression.** Suppose output tokens increase: $3\times$. At large serving scale, decode cost may also rise approximately several-fold. A model that improves benchmark 2% but triples inference cost may not be product-improving. Post-training eval needs quality-cost Pareto curves.
 
@@ -254,17 +254,17 @@ Also include counterexamples where unnecessary tool calls waste latency. You wan
 
 **Tool-use policy as value-of-information problem.** Call tool if:
 
-$$
+```math
 E[\text{quality gain from information}] > \text{latency/cost}
-$$
+```
 
 For authoritative real-time facts, value is high. For simple arithmetic, calculator may be deterministic and cheap. For known static fact, tool may be unnecessary. A mature agent learns or deterministically encodes this trade-off.
 
 **Post-training data mixtures should be explicit.** Define mixture:
 
-$$
+```math
 D = w_{\mathrm{general}}D_{\mathrm{general}} + w_{\mathrm{reasoning}}D_{\mathrm{reason}} + w_{\mathrm{tool}}D_{\mathrm{tool}} + w_{\mathrm{safety}}D_{\mathrm{safety}} + w_{\mathrm{code}}D_{\mathrm{code}} +\ldots
-$$
+```
 
 The weights are hyperparameters. Do not let dataset size implicitly determine product priorities. A million conversational preference pairs should not automatically overwhelm 20K critical tool examples.
 
@@ -288,9 +288,9 @@ The weights are hyperparameters. Do not let dataset size implicitly determine pr
 
 **Group-relative methods.** If generating N responses for same prompt, define:
 
-$$
+```math
 A_i = \frac{ r_i-\bar r }{ \sigma_r+\epsilon }
-$$
+```
 
 This gives relative within-prompt signal. Useful because raw reward scale differs by prompt. But if all responses receive nearly same reward: $\sigma_r\approx0$, little useful signal. And if evaluator prefers verbosity within group, bias remains.
 
@@ -302,7 +302,7 @@ This gives relative within-prompt signal. Useful because raw reward scale differ
 
 **Synthetic preference data can recursively amplify bias.** Teacher prefers certain style. Student trained on teacher preferences. Student generates future preference candidates. Same style becomes stronger each generation. This is a feedback loop. Keep independent human anchor and external ground truth.
 
-**Reward-model drift.** If reward model is periodically retrained on new policy outputs, evaluation scale may change. You cannot compare: $\mathrm{RM}_{v1}=8.2$ to $\mathrm{RM}_{v2}=9.1$ directly without calibration. Version evaluators. Re-score fixed anchor set. Otherwise dashboards become misleading.
+**Reward-model drift.** If reward model is periodically retrained on new policy outputs, evaluation scale may change. You cannot compare: $`\mathrm{RM}_{v1}=8.2`$ to $`\mathrm{RM}_{v2}=9.1`$ directly without calibration. Version evaluators. Re-score fixed anchor set. Otherwise dashboards become misleading.
 
 **Fixed evaluator anchor set.** Maintain frozen outputs with stable human scores. Every new reward model evaluates them. Check: rank correlation, calibration, bias by length/safety/tool domain. This tells you whether evaluator itself changed. Evaluator governance is as important as policy governance.
 
@@ -316,7 +316,7 @@ This gives relative within-prompt signal. Useful because raw reward scale differ
 
 **A combined evaluation matrix.** For each checkpoint, evaluate domains such as: general QA, reasoning, code, math, tools, long conversations, safety. And measure: correctness, preference, length, latency, cost. This produces a multidimensional profile. A candidate release is a Pareto decision, not one leaderboard number.
 
-**Regression budgets.** Define allowable regression: tool success: $\Delta\ge-1\%$. False refusal: $\Delta\le+0.5\%$. Reasoning benchmark: target improvement. Output length: within product range. These become release gates. Without explicit regression budgets, teams rationalize regressions after seeing results.
+**Regression budgets.** Define allowable regression: tool success: $`\Delta\ge-1\%`$. False refusal: $`\Delta\le+0.5\%`$. Reasoning benchmark: target improvement. Output length: within product range. These become release gates. Without explicit regression budgets, teams rationalize regressions after seeing results.
 
 **Hard versus soft gates.** Hard: security violations, critical tool correctness, severe false refusal. Soft: verbosity, cost, minor benchmark trade-offs. Not every metric deserves equal governance. Post-training release process should encode this hierarchy.
 
@@ -324,9 +324,9 @@ This gives relative within-prompt signal. Useful because raw reward scale differ
 
 **Human pairwise confidence intervals.** If candidate wins: 52% of 500 comparisons, that's weak evidence. Estimate uncertainty. For Bernoulli preference with p=.52, standard error roughly:
 
-$$
+```math
 \sqrt{ \frac{p(1-p)}{n} } \approx 0.022
-$$
+```
 
 A 95% interval is roughly several percentage points wide. Don't overreact to tiny noisy differences.
 
@@ -376,9 +376,9 @@ A 95% interval is roughly several percentage points wide. Don't overreact to tin
 
 **Interviewer: “Why doesn't higher reward-model score prove improvement?”.** Because: $R_\phi$ is only an approximation to human utility. The policy is explicitly optimized to find outputs maximizing: $R_\phi$. Once policy moves out of evaluator's training distribution, evaluator errors can dominate. Therefore:
 
-$$
+```math
 R_\phi\uparrow \not\Rightarrow U_{\mathrm{human}}\uparrow
-$$
+```
 
 The reward model is a learned measurement instrument, not ground truth.
 
@@ -434,32 +434,32 @@ The reward model is a learned measurement instrument, not ground truth.
 
 That is a much more robust system than:
 
-$$
+```math
 \mathrm{train}~\mathrm{RM}\rightarrow \mathrm{maximize}~\mathrm{RM}\rightarrow \mathrm{ship}
-$$
+```
 
 **The evaluator architecture.** Think of evaluators as a portfolio:
 
-$$
+```math
 E= \lbrace E_{\mathrm{human}}, E_{\mathrm{RM}}, E_{\mathrm{judge}}, E_{\mathrm{tool}}, E_{\mathrm{code}}, E_{\mathrm{math}}, E_{\mathrm{safety}} \rbrace
-$$
+```
 
 For each task, choose strongest available evaluator. Do not use learned subjective judge where deterministic verifier exists. This reduces exploitable evaluator surface.
 
 **Release decision as constrained optimization.** Conceptually: $\max_{\pi} \mathrm{HumanUtility}(\pi)$ subject to $\mathrm{ToolSuccess}(\pi)\ge\tau_{\mathrm{tool}}$, $\mathrm{FalseRefusal}(\pi)\le\tau_{\mathrm{FR}}$,
 
-$$
+```math
 \mathrm{SafetyViolation}(\pi)\le\tau_{\mathrm{safe}}
-$$
+```
 
 $\mathrm{Cost}(\pi)\le B$, $\mathrm{Latency}(\pi)\le L$.
 This is closer to the actual product problem than maximizing one reward scalar.
 
 **The core diagnostic distinctions.** You should now distinguish: reward score ≠ human utility. automated judge ≠ independent ground truth. reasoning capability ≠ response quality. longer answer ≠ better answer. safe behavior ≠ refuse everything.
 
-$$
+```math
 \text{final answer correctness} \neq \text{correct tool trajectory}
-$$
+```
 
 higher benchmark score ≠ better product. stronger KL ≠ fixed objective. slower optimization ≠ better reward model. These are precisely the distinctions that prevent post-training teams from optimizing themselves into regressions.
 
@@ -467,7 +467,7 @@ higher benchmark score ≠ better product. stronger KL ≠ fixed objective. slow
 
 ### Expert check: Integrated Mock 8
 
-**Overoptimization has a mechanism and a scale.** The mock describes reward-model score rising past the peak of true quality. An expert can say why and how far. The KL-regularized objective of the mock has the closed-form optimum $\pi^\ast(y)\propto\pi_{\mathrm{ref}}(y)\exp(r(y)/\beta)$. A smaller $\beta$ concentrates the policy on whatever the reward model overrates, which is regressional and extremal Goodhart (ML Chapter 35, "Why optimizing a learned reward stops improving true quality"). The distance travelled is measurable. Best-of-$n$ sampling, the simplest optimizer, moves the policy $\log n-(n-1)/n$ nats from the base: 0.64, 1.84 and 3.17 nats for $n=4$, 16 and 64 (ML Chapter 35, "Deriving the best-of-$n$ KL"). An RL run that has travelled much further than its best-of-$n$ calibration point is in the region where the reward model was never validated. The estimator of the KL penalty also matters: an unbiased estimate of the KL value can give the wrong gradient (ML Chapter 35, "An unbiased KL estimate can have the wrong autodiff gradient").
+**Overoptimization has a mechanism and a scale.** The mock describes reward-model score rising past the peak of true quality. An expert can say why and how far. The KL-regularized objective of the mock has the closed-form optimum $\pi^\ast(y)\propto\pi_{\mathrm{ref}}(y)\exp(r(y)/\beta)$. A smaller $\beta$ concentrates the policy on whatever the reward model overrates, which is regressional and extremal Goodhart (ML Chapter 35, "Why optimizing a learned reward stops improving true quality"). The distance travelled is measurable. Best-of-$`n`$ sampling, the simplest optimizer, moves the policy $\log n-(n-1)/n$ nats from the base: 0.64, 1.84 and 3.17 nats for $n=4$, 16 and 64 (ML Chapter 35, "Deriving the best-of-$`n`$ KL"). An RL run that has travelled much further than its best-of-$`n`$ calibration point is in the region where the reward model was never validated. The estimator of the KL penalty also matters: an unbiased estimate of the KL value can give the wrong gradient (ML Chapter 35, "An unbiased KL estimate can have the wrong autodiff gradient").
 
 **Length-controlled comparison, quantified.** The mock regresses reward on length; the same idea applied to the judge's win rate is the expert's first check. In the laboratory, a candidate that is no better than the baseline but about 300 tokens longer wins 61.7% of comparisons against a judge with a length preference. A logistic regression of the outcome on the length difference, read at zero difference, gives 50.9%, so the gain is length. The fitted length coefficient (0.45 against a true 0.6) is attenuated because the unobserved quality term is omitted, a property of logistic models. The controlled win rate is still close to the truth (ML Chapter 36, "Win rates: sample size and length control"). The size of the evaluation follows from the same chapter. To detect a true win rate of 0.47 against 0.50 at the 5% level with 80% power needs about 2,200 paired comparisons, and 0.45 needs about 800. The mock's online drop from 55% to 47% is detectable, but a three-point offline regression in a 300-prompt suite is not.
 
@@ -481,15 +481,15 @@ higher benchmark score ≠ better product. stronger KL ≠ fixed objective. slow
 
 Assume the interviewer says: “Your recommendation model looks excellent offline. After deployment, however, quality gradually deteriorates. Popular items become increasingly dominant, new items receive almost no exposure, and retraining on the latest logs makes the problem worse. Design a learning system that is robust to its own feedback loops.” This is a central production-ML problem because the deployed model does not observe an independent world. It changes the world it later trains on. The core loop is:
 
-$$
+```math
 \pi_t \rightarrow \mathrm{Exposure}_t \rightarrow \mathrm{Behavior}_t \rightarrow \mathrm{TrainingData}_t \rightarrow \pi_{t+1}
-$$
+```
 
 The dangerous assumption is $D_{t+1} \sim P_{\text{world}}$ independently of the deployed policy. In reality:
 
-$$
+```math
 D_{t+1} \sim P(\text{data}\mid\pi_t).
-$$
+```
 
 The model determines which labels can even exist.
 
@@ -497,45 +497,45 @@ The model determines which labels can even exist.
 
 **Exposure creates the label.** Suppose two items are equally attractive:
 
-$$
+```math
 P(\mathrm{click}\mid \mathrm{examined},A) = P(\mathrm{click}\mid \mathrm{examined},B) = 0.1
-$$
+```
 
 Current model shows A: 1,000,000 times. B: 1,000 times. Expected clicks: A: 100,000. B: 100. A naïve future model sees far more positive evidence for A. It may infer: $A\gg B$. Then A receives even more exposure. This is a positive-feedback loop.
 
 **Popularity can become self-fulfilling.** Let score contain historical clicks:
 
-$$
+```math
 s_i = \alpha \mathrm{relevance}_i + \beta \mathrm{clicks}_i
-$$
+```
 
 Then:
 
-$$
+```math
 \mathrm{clicks}_i\uparrow \Rightarrow s_i\uparrow \Rightarrow \mathrm{exposure}_i\uparrow \Rightarrow \mathrm{clicks}_i\uparrow
-$$
+```
 
 This can create a rich-get-richer dynamic even when the initial advantage was noise. Without exploration or bias correction, the ranking policy can lock into early mistakes.
 
 **Position bias makes it worse.** Suppose click probability is:
 
-$$
+```math
 P(C=1\mid i,k) = P(E_k=1) P(C=1\mid E_k=1,i)
-$$
+```
 
 Position 1 may have examination: 0.8. Position 10: 0.1. An item at position 1 can receive: $8\times$ more clicks even with identical intrinsic relevance. If training treats every impression equally, it learns:
 
-$$
+```math
 \text{high position} \rightarrow \text{popular item} \rightarrow \text{high future rank}
-$$
+```
 
 The old policy contaminates the new labels.
 
 **The first thing I want from the logging system.** For every displayed item, log:
 
-$$
+```math
 \mathrm{requestID}, \mathrm{user}/\mathrm{context}, \mathrm{candidateID}, \mathrm{position}, \mathrm{policyVersion}, \mathrm{score}, \mathrm{candidateSource}, \mathrm{exposureProbability}, \mathrm{timestamp}
-$$
+```
 
 Then later join: click, purchase, dwell, conversion, return. Critically:
 
@@ -614,17 +614,17 @@ rather than simply: $\mathrm{logs}\rightarrow \mathrm{retrain}$.
 
 **Propensity score.** If logging policy chooses action a under context x: $p_i = \pi_0(a_i\mid x_i)$. This must be stored with the event. Later, a target policy: $\pi_1$ can use importance weighting:
 
-$$
+```math
 w_i = \frac{ \pi_1(a_i\mid x_i) }{ \pi_0(a_i\mid x_i) }
-$$
+```
 
 This is the foundation of off-policy evaluation.
 
 **IPS estimate.** Target policy value:
 
-$$
+```math
 \hat V_{\mathrm{IPS}}(\pi_1) = \frac1N \sum_i \frac{ \pi_1(a_i\mid x_i) }{ \pi_0(a_i\mid x_i) } r_i
-$$
+```
 
 assuming valid propensities and support. This allows screening candidate policies without deploying them. But variance can be enormous.
 
@@ -632,25 +632,25 @@ assuming valid propensities and support. This allows screening candidate policie
 
 **Weight clipping.** Use $w_i' = \min(w_i,c)$. Reduces variance. Introduces bias. Typical OPE trade-off:
 
-$$
+```math
 \mathrm{variance}\downarrow,~\mathrm{bias}\uparrow.
-$$
+```
 
 Report sensitivity to clipping threshold rather than hiding it.
 
 **Self-normalized IPS.**
 
-$$
+```math
 \hat V_{\mathrm{SNIPS}} = \frac{ \sum_iw_ir_i }{ \sum_iw_i }.
-$$
+```
 
 Often lower variance. Finite-sample biased but useful. Again, cannot solve lack of support.
 
 **Doubly robust estimation.** Train reward model: $\hat r(x,a)$. Then combine model prediction with propensity correction. Conceptually:
 
-$$
+```math
 \hat V_{\mathrm{DR}} = \frac1N \sum_i \left[ \hat r(x_i,\pi_1) + w_i ( r_i-\hat r(x_i,a_i) ) \right]
-$$
+```
 
 The reward model supplies broad prediction. Importance term corrects its errors where logged evidence exists. This can reduce variance substantially.
 
@@ -658,7 +658,7 @@ The reward model supplies broad prediction. Importance term corrects its errors 
 
 **better data collection beats clever correction.**
 
-**Position-propensity correction.** If ranking is deterministic but position examination has been estimated through random swaps, weight clicks by inverse examination probability. For item at position k: $w_k \approx \frac1{P(\mathrm{examine}~k)}$. This helps estimate relevance independent of position. But if candidate itself was never selected, this still cannot correct candidate-selection bias. You may need randomization earlier in the pipeline.
+**Position-propensity correction.** If ranking is deterministic but position examination has been estimated through random swaps, weight clicks by inverse examination probability. For item at position k: $`w_k \approx \frac1{P(\mathrm{examine}~k)}`$. This helps estimate relevance independent of position. But if candidate itself was never selected, this still cannot correct candidate-selection bias. You may need randomization earlier in the pipeline.
 
 **Pairwise random swaps.** A practical experiment: occasionally swap adjacent items: $i_k,i_{k+1}$. Observe click differences. Because items are close in model score, UX cost is limited. This produces cleaner estimates of position effect and relative preference. Small controlled randomization can be extremely valuable.
 
@@ -666,7 +666,7 @@ The reward model supplies broad prediction. Importance term corrects its errors 
 
 **Logging exploration separately.** Every impression should indicate: normal policy, exploration mode, exploration type. Training can treat exploration traffic differently. Do not mix randomized exposures with organic production logs without knowing which is which. Randomized traffic is disproportionately valuable for unbiased estimation.
 
-**Exploration budget.** Suppose exploration fraction: $\epsilon=1\%$. At 100M impressions/day: 1M randomized impressions/day. That may be enough to train unbiased correction models while only minimally impacting users. The exact fraction is a business/variance trade-off.
+**Exploration budget.** Suppose exploration fraction: $`\epsilon=1\%`$. At 100M impressions/day: 1M randomized impressions/day. That may be enough to train unbiased correction models while only minimally impacting users. The exact fraction is a business/variance trade-off.
 
 **New-item cold start.** A new item has $\mathrm{clicks}=0, \quad \mathrm{purchases}=0$. A purely behavioral ranker interprets this as weak evidence. But really it means:
 
@@ -676,25 +676,25 @@ Use content features plus exploration prior. Never equate: 0 observations with 0
 
 **Bayesian cold-start intuition.** Suppose CTR prior: $p\sim \mathrm{Beta}(\alpha,\beta)$. After: c clicks and n impressions:
 
-$$
+```math
 p\mid D \sim \mathrm{Beta}(\alpha+c,\beta+n-c)
-$$
+```
 
 A new item retains substantial uncertainty. A mature item with 0 clicks after 10K impressions does not. The mean alone may be similar early, but uncertainty is very different. This motivates exploration.
 
-**Smoothed CTR.** Instead of $\mathrm{CTR}_i = \frac{c_i}{n_i}$, use:
+**Smoothed CTR.** Instead of $`\mathrm{CTR}_i = \frac{c_i}{n_i}`$, use:
 
-$$
+```math
 \widehat{\mathrm{CTR}}_i = \frac{ c_i+\alpha }{ n_i+\alpha+\beta }
-$$
+```
 
 Prevents extreme estimates from tiny sample. Still not enough to solve exposure bias, but useful feature engineering.
 
 **Historical popularity should usually decay.** Old clicks may become stale. Use:
 
-$$
+```math
 \mathrm{Popularity}_t = \sum_j e^{-\lambda(t-t_j)}
-$$
+```
 
 This allows new trends/items to emerge. Otherwise accumulated historical advantage becomes permanent. Recency is an anti-lock-in mechanism.
 
@@ -708,17 +708,17 @@ This allows new trends/items to emerge. Otherwise accumulated historical advanta
 
 **Replay buffer.** Do not train exclusively on yesterday's data. Maintain mixture:
 
-$$
+```math
 D_t = \alpha D_{\mathrm{recent}} + \beta D_{\mathrm{historical}} + \gamma D_{\mathrm{exploration}} + \delta D_{\mathrm{coldstart}}
-$$
+```
 
 Why? Recent data adapts to drift. Historical data prevents catastrophic forgetting and policy collapse. Exploration data provides less biased evidence. Cold-start data protects new-item quality. Training mixture is part of feedback-loop control.
 
 **Historical replay prevents self-reinforcing forgetting.** Suppose current policy stops showing niche category. Then recent logs contain no niche interactions. Retraining only on recent data makes model forget that category further. This is:
 
-$$
+```math
 \text{absence of exposure} \rightarrow \text{absence of data} \rightarrow \text{lower future score}
-$$
+```
 
 Historical replay breaks that loop.
 
@@ -750,9 +750,9 @@ Historical replay breaks that loop.
 
 **Offline AUC can improve while product quality worsens.** Why? Offline test data was generated by the same policy. A model that better reproduces existing exposure/click patterns scores higher. But it may become less capable of discovering better alternatives. Thus:
 
-$$
+```math
 \text{offline predictive accuracy on policy-generated logs} \neq \text{counterfactual ranking quality}.
-$$
+```
 
 This is a critical interview point.
 
@@ -770,9 +770,9 @@ It costs product performance but buys unbiased learning.
 
 **Counterfactual risk minimization.** Instead of ordinary empirical loss: $\sum_i\ell(f(x_i),y_i)$, use propensity-weighted objective:
 
-$$
+```math
 L = \sum_i \frac{ \pi_{\mathrm{target}}(a_i|x_i) }{ \pi_{\mathrm{logging}}(a_i|x_i) } \ell_i
-$$
+```
 
 This better matches target policy distribution. But variance can be high. Use clipping/regularization.
 
@@ -782,9 +782,9 @@ This better matches target policy distribution. But variance can be high. Use cl
 
 **Position-conditioned CTR model versus ranking model.** You may train: $P(\mathrm{click}\mid \mathrm{item},\mathrm{user},\mathrm{position})$ for forecasting. But to rank: evaluate under standardized position or remove examination component. For example:
 
-$$
+```math
 \mathrm{Score}_i = P(\mathrm{click}\mid \mathrm{examined},\mathrm{user},\mathrm{item})
-$$
+```
 
 This avoids simply learning: position 1 gets clicks.
 
@@ -802,9 +802,9 @@ This avoids simply learning: position 1 gets clicks.
 
 **Long-term objective.** If ranking action affects future user state: $s_{t+1}\sim P(s_{t+1}|s_t,a_t)$, then optimizing immediate CTR may be insufficient. Long-term reward:
 
-$$
+```math
 G_t = \sum_{k=0}^{\infty} \gamma^kr_{t+k}
-$$
+```
 
 Full RL may be warranted only if these long-term effects are material and measurable. Otherwise constrained short-horizon models plus experimentation may be simpler.
 
@@ -834,15 +834,15 @@ Full RL may be warranted only if these long-term effects are material and measur
 
 **Exploration policy should be evaluated itself.** Too little exploration: poor learning. Too much: hurts users. Measure: immediate regret, future information gain, cold-start discovery. Could define value of information:
 
-$$
+```math
 \mathrm{VOI}(a) = \mathrm{ExpectedFutureGain}(a) - \mathrm{ImmediateCost}(a)
-$$
+```
 
 This is the conceptual exploration objective.
 
 **Adaptive exploration rate.** New items or uncertain contexts: higher: $\epsilon$. Mature head queries: lower. This uses traffic efficiently. One global 5% randomization is crude. Exploration should focus where uncertainty is valuable.
 
-**Safety/quality floor during exploration.** Only explore candidates satisfying: $\mathrm{Relevance}_i>\tau$. And hard eligibility. Never randomize into: unsafe, forbidden, out-of-stock items just to collect data. Exploration operates inside safe feasible set.
+**Safety/quality floor during exploration.** Only explore candidates satisfying: $`\mathrm{Relevance}_i>\tau`$. And hard eligibility. Never randomize into: unsafe, forbidden, out-of-stock items just to collect data. Exploration operates inside safe feasible set.
 
 **Fraud/adversarial manipulation.** If exposure affects future training, sellers may attempt to game: clicks, reviews, purchases. Feedback systems are attack surfaces. Use fraud filtering before behavioral labels enter training. Otherwise manipulated interactions can self-reinforce into ranking dominance. This connects feedback-loop design with abuse detection.
 
@@ -850,9 +850,9 @@ This is the conceptual exploration objective.
 
 **Weighted labels by trust.** Could assign event weight:
 
-$$
+```math
 w_i = w_{\mathrm{propensity}} \times w_{\mathrm{fraud}} \times w_{\mathrm{maturity}}
-$$
+```
 
 Conceptually. Be careful with extreme products of weights. Clip/stabilize where needed. The key is that training examples have different evidential reliability.
 
@@ -878,9 +878,9 @@ Conceptually. Be careful with extreme products of weights. Clip/stabilize where 
 
 **Entropy regularization.** For policy probabilities:
 
-$$
+```math
 H(\pi) = -\sum_a\pi(a|x)\log\pi(a|x)
-$$
+```
 
 A small entropy bonus can prevent premature collapse. But ranking probabilities often aren't explicit policy distributions. You may implement diversity/exploration separately instead. Do not add entropy to scores blindly.
 
@@ -904,7 +904,7 @@ A small entropy bonus can prevent premature collapse. But ranking probabilities 
 
 Exploration and diversification should have measurable benefit.
 
-**Example incident diagnosis.** Suppose after four weekly retrains: CTR: +4%. Conversion: flat. Catalog coverage: -35%. New-item first-impression time: $2h\rightarrow18h$. Top 1% items' exposure: $40\%\rightarrow70\%$. Offline AUC: $0.78\rightarrow0.83$. This strongly suggests self-reinforcing concentration. The AUC improvement may simply reflect that the model is increasingly predicting its own previous exposure distribution.
+**Example incident diagnosis.** Suppose after four weekly retrains: CTR: +4%. Conversion: flat. Catalog coverage: -35%. New-item first-impression time: $2h\rightarrow18h$. Top 1% items' exposure: $`40\%\rightarrow70\%`$. Offline AUC: $0.78\rightarrow0.83$. This strongly suggests self-reinforcing concentration. The AUC improvement may simply reflect that the model is increasingly predicting its own previous exposure distribution.
 
 **First mitigation.** Stop automatic promotion of newest retrain. Rollback to last healthy model if user/business impact is material. Increase exploration/fresh-source candidate contribution. Preserve current logs for analysis. Do not immediately train another model from the already-collapsed recent distribution. That would likely worsen the loop.
 
@@ -914,7 +914,7 @@ Exploration and diversification should have measurable benefit.
 
 **Previous model score can be useful—but dangerous.** Distillation uses previous score. Operationally useful. But if new model heavily relies on old model score, it cannot escape old biases. Use teacher score as one feature/target, not unquestioned truth. Independent supervision must remain.
 
-**Popularity normalization.** Instead of raw clicks: $c_i$, use $\frac{c_i}{\mathrm{exposure}_i}$ with smoothing. Still biased by position/user selection. Can further adjust with: examination propensity, context. The general principle:
+**Popularity normalization.** Instead of raw clicks: $c_i$, use $`\frac{c_i}{\mathrm{exposure}_i}`$ with smoothing. Still biased by position/user selection. Can further adjust with: examination propensity, context. The general principle:
 
 **normalize behavior by opportunity to receive behavior.**
 
@@ -939,7 +939,7 @@ Then combine. This separates: intrinsic relevance from policy-conditioned behavi
 
 **Distinguish relevance from propensity to click.** An item can get clicks because: familiar brand, prominent image, position. But search relevance asks: Does it satisfy query? A good architecture may have separate heads: relevance, click, purchase, long-term value. Then final score combines them under constraints. This prevents one behavioral proxy from dominating.
 
-**Counterfactual item-value estimation.** We ultimately care: $E[Y\mid \mathrm{do}(\mathrm{expose}~i)]$. Observed: $E[Y\mid \mathrm{exposed}~i]$. These differ when exposure is confounded by old policy. Randomization or propensity correction tries to bridge that gap. This is the causal core of feedback-safe recommendation.
+**Counterfactual item-value estimation.** We ultimately care: $`E[Y\mid \mathrm{do}(\mathrm{expose}~i)]`$. Observed: $`E[Y\mid \mathrm{exposed}~i]`$. These differ when exposure is confounded by old policy. Randomization or propensity correction tries to bridge that gap. This is the causal core of feedback-safe recommendation.
 
 **Bandit formulation.** For context $x_t$: choose item/slate: $a_t$. Observe reward: $r_t$. Goal: $\max E\left[ \sum_t r_t \right]$. A contextual bandit directly formalizes exploration-exploitation. This can be natural when reward is immediate and actions have limited long-term state effects.
 
@@ -951,9 +951,9 @@ Then combine. This separates: intrinsic relevance from policy-conditioned behavi
 
 **Effective sample size for importance weighting.** Given weights $w_i$:
 
-$$
+```math
 \mathrm{ESS} = \frac{ (\sum_iw_i)^2 }{ \sum_iw_i^2 }
-$$
+```
 
 If $N=1M$ logged samples but: $\mathrm{ESS}=10K$, your OPE estimate effectively has much less information because a few huge weights dominate. Always report ESS alongside IPS. This is an excellent interview detail.
 
@@ -1078,15 +1078,15 @@ The system is intentionally designed so the model does not fully control its own
 
 Assume the interviewer says: “A production RAG assistant's answer quality drops sharply over two days. The LLM checkpoint has not changed, its standalone offline benchmark is unchanged, and average end-to-end latency is normal. Users report stale answers, missing facts, incorrect citations, and more hallucinations. Diagnose the system.” This is a compound-system debugging question. The first principle is:
 
-$$
+```math
 \text{RAG quality} \neq \text{LLM quality}.
-$$
+```
 
 The complete path is closer to:
 
-$$
+```math
 \text{source} \rightarrow \text{ingestion} \rightarrow \text{chunking} \rightarrow \text{embedding} \rightarrow \text{index} \rightarrow \text{query transform} \rightarrow \text{retrieval} \rightarrow \text{ACL/filter} \rightarrow \text{rerank} \rightarrow \text{context packing} \rightarrow \text{prompt} \rightarrow \text{LLM} \rightarrow \text{citation/rendering}
-$$
+```
 
 A failure in any stage can look like: “The model got worse.” A senior answer therefore starts by decomposing the quality loss.
 
@@ -1110,9 +1110,9 @@ Hallucinations can be downstream of all of them. If evidence retrieval deteriora
 
 **Establish the first bad time.** Do not rely on: “Users noticed yesterday.” Find:
 
-$$
+```math
 t_{\mathrm{bad}} = \min\lbrace t:\text{quality signals deviate}\rbrace
-$$
+```
 
 Correlate that with changes to: ingestion jobs, embedding model, ANN index, chunker, reranker, ACL service, prompt, cache, source connectors. The LLM checkpoint may be unchanged while every other component changed.
 
@@ -1138,9 +1138,11 @@ This is the RAG equivalent of finding the first non-finite tensor. Find the firs
 **What does retrieval recall bound?** Let $E$ be the event that sufficient permitted evidence reaches the model's context, and let $C$ be the event that the answer is correct. If the task also requires a grounded answer, count success only when both events occur. Its probability is $P(E)P(C\mid E)$, which cannot exceed $P(E)$. Factor $P(E)$ further when diagnosing the system. For example, condition retrieval on the document existing, then condition retention on the right document being retrieved. Use the actual sequence of events to define the denominator at each stage. A model can see the right document and still misread it or cite the wrong passage.
 
 If the metric only checks whether the answer is correct, it also includes successes without evidence:
-$$
+
+```math
 P(C)=P(E)P(C\mid E)+(1-P(E))P(C\mid E^c).
-$$
+```
+
 For example, if evidence reaches context on 60% of requests, the assistant answers 90% of those correctly and also answers 20% without evidence correctly, the plain accuracy is $0.6(0.9)+0.4(0.2)=0.62$. Grounded accuracy is at most 0.54 here, because some of the answers with available evidence could still fail to use it. Test facts requiring the retrieved material and score citations separately from answer correctness.
 
 **The “LLM benchmark unchanged” clue.** A standalone LLM benchmark tests: $P(y|x,M)$ without the production retrieval stack. The production system evaluates: P(y|x,retrieved evidence,M). These are different systems. Stable benchmark: $\not\Rightarrow$ stable RAG. This distinction should be stated explicitly.
@@ -1149,15 +1151,15 @@ For example, if evidence reaches context on 60% of requests, the assistant answe
 
 **First subsystem: source freshness.** Suppose authoritative source document changed yesterday. Question: Has the connector observed the change? Track: $t_{\mathrm{sourceChange}}$, $t_{\mathrm{ingested}}$, $t_{\mathrm{indexed}}$. Define freshness lag:
 
-$$
+```math
 L_{\mathrm{fresh}} = t_{\mathrm{searchable}} - t_{\mathrm{sourceChange}}
-$$
+```
 
 If SLO is <5min, monitor its distribution. Do not monitor only ingestion-job “success.” A job can succeed while processing zero new events.
 
 **Connector health.** Potential failure modes: expired credentials, webhook disabled, API quota exceeded, cursor stuck, CDC offset not advancing, partial permissions. For each source connector track: last successful poll, last observed change, events/min, lag, error rate. A connector that says: HTTP 200 but returns stale snapshot is still unhealthy.
 
-**Event cursor stagnation.** If connector maintains: $\mathrm{cursor}_t$, monitor monotonic advancement. If $\mathrm{cursor}_{t+1}=\mathrm{cursor}_t$ for hours despite expected source changes, alert. This is stronger than generic service liveness. Semantic health matters.
+**Event cursor stagnation.** If connector maintains: $`\mathrm{cursor}_t`$, monitor monotonic advancement. If $`\mathrm{cursor}_{t+1}=\mathrm{cursor}_t`$ for hours despite expected source changes, alert. This is stronger than generic service liveness. Semantic health matters.
 
 **Source deletion/update semantics.** A document update may create new version: $d_{v2}$. Old version: $d_{v1}$ must be superseded. If both remain searchable, retriever may choose stale version. Need metadata: validFrom, validTo, version, isCurrent. Query/index should prefer or filter to current authoritative version.
 
@@ -1169,7 +1171,7 @@ If SLO is <5min, monitor its distribution. Do not monitor only ingestion-job “
 
 **Second subsystem: parsing.** Maybe source arrived, but parser failed. Examples: PDF parser returned blank text, OCR broke, HTML template changed, table extraction failed, document encoding changed. Monitor: characters/document, chunks/document, language distribution, parse error rate. A parser that emits empty string without error can silently destroy retrieval quality.
 
-**Detect empty/low-content parses.** For document d, compute $\mathrm{len}(\mathrm{text}_d)$, $n_{\mathrm{chunks}}(d)$.
+**Detect empty/low-content parses.** For document d, compute $`\mathrm{len}(\mathrm{text}_d)`$, $n_{\mathrm{chunks}}(d)$.
 If previously: 20K characters and now: 300, flag. Relative change is often more powerful than absolute threshold. Document-level health can detect silent parser regressions.
 
 **Table extraction failures.** Enterprise facts often live in tables. Naively flattened table can become meaningless: Q1 Q2 Q3 100 120 90 A B C without row/column associations. If users report missing exact values after parser upgrade, inspect structural document types. Parser quality should be evaluated by content type: PDF, HTML, slides, tables, code.
@@ -1178,9 +1180,9 @@ If previously: 20K characters and now: 300, flag. Relative change is often more 
 
 **Chunk size trade-off.** Small chunks: better precision, less context per hit, more index entries. Large chunks: more context, lower embedding specificity, more context-token cost. There is no universal optimum. Evaluate:
 
-$$
+```math
 \mathrm{Recall}@K, \mathrm{AnswerAccuracy}, \mathrm{ContextTokens}
-$$
+```
 
 Chunking should be treated as a model/system hyperparameter.
 
@@ -1192,9 +1194,9 @@ Chunking should be treated as a model/system hyperparameter.
 
 **Query/document encoder mismatch.** One of the highest-value failure modes: documents embedded with $E_d^{v1}$ but query service upgraded to $E_q^{v2}$. If models are not intentionally cross-compatible:
 
-$$
+```math
 \mathrm{similarity}(E_q^{v2}(q),E_d^{v1}(d))
-$$
+```
 
 is meaningless. Dense retrieval quality collapses while everything remains numerically healthy. Latency unchanged. This fits the incident perfectly.
 
@@ -1206,7 +1208,7 @@ not independently. A new embedding model should trigger: build new index, shadow
 
 **Mixed-vector index.** A subtler bug: half documents are v1 embeddings, half are v2. Query uses v2. Some documents work. Others vanish semantically. Aggregate recall may decline gradually over days during background re-indexing. This produces exactly the kind of confusing partial quality regression interviewers like. Store embedding version per vector. Reject mixed incompatible index unless explicitly designed.
 
-**Embedding norm drift.** If using dot product and new encoder changes vector norms: $\|e\|$ scores can shift dramatically. If intended cosine similarity but vectors stopped being normalized: ranking changes. Monitor: vector norm distribution, cosine/dot score distribution. An innocuous preprocessing change can alter retrieval.
+**Embedding norm drift.** If using dot product and new encoder changes vector norms: $\Vert e\Vert$ scores can shift dramatically. If intended cosine similarity but vectors stopped being normalized: ranking changes. Monitor: vector norm distribution, cosine/dot score distribution. An innocuous preprocessing change can alter retrieval.
 
 **Tokenizer mismatch in embedding model.** Query embedding service may use tokenizer/config different from document pipeline. Maybe casing or Unicode normalization changed. Exact same model weights: different preprocessing $\Rightarrow$ different vector space behavior. Version preprocessing together with encoder.
 
@@ -1214,9 +1216,9 @@ not independently. A new embedding model should trigger: build new index, shadow
 
 **Approximate recall.** Define:
 
-$$
+```math
 \mathrm{Recall}_{\mathrm{ANN}}@K = \frac{ |\mathrm{NN}^{\mathrm{ANN}}_K\cap \mathrm{NN}^{\mathrm{exact}}_K| }{ K }
-$$
+```
 
 Sample queries and compare against brute-force/exact subset. If it drops after index rebuild: ANN configuration is culprit. Do not confuse: embedding quality with: ANN search quality.
 
@@ -1228,9 +1230,9 @@ Sample queries and compare against brute-force/exact subset. If it drops after i
 
 **Index shard loss.** Suppose 1 of 50 vector shards is unavailable. System returns partial results rather than error. Latency remains acceptable. Queries whose relevant documents live on missing shard fail. Overall quality falls a few percent. Users perceive seemingly random missing facts. Monitor:
 
-$$
+```math
 \text{shards-responded}/\text{shards-expected}
-$$
+```
 
 Partial-success rate should be explicit.
 
@@ -1242,9 +1244,9 @@ Partial-success rate should be explicit.
 
 **Reciprocal rank fusion regression.** Suppose fusion:
 
-$$
+```math
 \mathrm{RRF}(d) = \frac1{k+r_s(d)} + \frac1{k+r_d(d)}
-$$
+```
 
 A configuration change in: k or candidate depth can alter rankings. Or one branch returns far more candidates and dominates learned fusion. Fusion is another model/configuration, not a trivial glue layer.
 
@@ -1262,9 +1264,9 @@ A configuration change in: k or candidate depth can alter rankings. Or one branc
 
 **ACL filter rate.** Track:
 
-$$
+```math
 \frac{ \mathrm{candidates}~\mathrm{removed}~\mathrm{by}~\mathrm{ACL} }{ \mathrm{candidates}~\mathrm{retrieved} }
-$$
+```
 
 By: tenant, user role, document source. If historically: 20% and suddenly: 95%, something changed. This is a powerful semantic-health metric.
 
@@ -1272,9 +1274,9 @@ By: tenant, user role, document source. If historically: 20% and suddenly: 95%, 
 
 **Permission-aware indexing.** Possible index partition:
 
-$$
+```math
 \mathrm{tenant} \rightarrow \mathrm{department} \rightarrow \mathrm{documents}
-$$
+```
 
 Or metadata filter integrated into ANN. This improves both: security guarantees, post-filter recall. But high-cardinality ACLs complicate ANN. Design depends on tenancy/permission model.
 
@@ -1282,9 +1284,9 @@ Or metadata filter integrated into ANN. This improves both: security guarantees,
 
 **Reranker metrics.** For gold relevant documents:
 
-$$
+```math
 \mathrm{MRR}, \mathrm{NDCG}, \mathrm{Recall}@K_{\text{after rerank}}
-$$
+```
 
 Compare: before rerank, after rerank. If retrieval Recall@100 good but reranked Recall@10 bad: reranker is destroying evidence. This is why each cascade stage needs metrics.
 
@@ -1294,9 +1296,9 @@ Compare: before rerank, after rerank. If retrieval Recall@100 good but reranked 
 
 **Authority versus relevance.** Reranker may prefer: high semantic similarity over: authoritative source. For enterprise RAG, final score can incorporate:
 
-$$
+```math
 \mathrm{Score} = \alpha \mathrm{relevance} + \beta \mathrm{authority} + \gamma \mathrm{freshness}
-$$
+```
 
 A stale forum post can be more semantically similar than current official policy. Pure similarity is not truth.
 
@@ -1306,11 +1308,11 @@ A stale forum post can be more semantically similar than current official policy
 
 **Context diversity.** A context objective might be:
 
-$$
+```math
 \max \sum_i \mathrm{relevance}_i x_i - \lambda \mathrm{redundancy}_i
-$$
+```
 
-subject to $\sum_i \mathrm{tokens}_i x_i\le B$. Also include: authority, freshness. This is more robust than naïve top-K concatenation.
+subject to $`\sum_i \mathrm{tokens}_i x_i\le B`$. Also include: authority, freshness. This is more robust than naïve top-K concatenation.
 
 **Context order can matter.** LLMs may not use all positions equally. Important evidence buried among dozens of chunks can receive less attention. Place: most authoritative/relevant evidence prominently. Context ordering is a production parameter. Changing it can affect quality without changing retrieval set.
 
@@ -1318,9 +1320,9 @@ subject to $\sum_i \mathrm{tokens}_i x_i\le B$. Also include: authority, freshne
 
 **Conversation-history competition.** For multi-turn assistant:
 
-$$
+```math
 B_{\mathrm{context}} = B_{\mathrm{history}} + B_{\mathrm{retrieval}} + B_{\mathrm{system}}
-$$
+```
 
 If conversation history grows, retrieval evidence may be truncated. Users report: “It works in new chats but not long conversations.” That points to context-budget allocation. Slice quality by conversation length.
 
@@ -1336,11 +1338,11 @@ If conversation history grows, retrieval evidence may be truncated. Users report
 
 **Answerability.** Define:
 
-$$
+```math
 A(q,C) = P(\text{answer supported}\mid q,C)
-$$
+```
 
-If $A<\tau$, ask clarification or abstain. Signals: retrieval scores, reranker score, source agreement, coverage. Do not rely only on model self-confidence.
+If $A< \tau$, ask clarification or abstain. Signals: retrieval scores, reranker score, source agreement, coverage. Do not rely only on model self-confidence.
 
 **Twelfth subsystem: generation.** Only after proving evidence reaches the model should we inspect generation. Questions: Does model ignore evidence? Does it copy wrong source? Does it combine conflicting sources incorrectly? Does it hallucinate unsupported detail? Now compare generation model behavior on frozen contexts.
 
@@ -1358,9 +1360,9 @@ If $A<\tau$, ask clarification or abstain. Signals: retrieval scores, reranker s
 
 **Citation existence is not support.** Even if model cites real source: claim may not be entailed. Evaluate: citation precision:
 
-$$
+```math
 \frac{ \mathrm{supported}~\mathrm{cited}~\mathrm{claims} }{ \mathrm{all}~\mathrm{cited}~\mathrm{claims} }
-$$
+```
 
 Citation recall: fraction of factual claims with supporting citation. A RAG system needs both.
 
@@ -1370,9 +1372,9 @@ Citation recall: fraction of factual claims with supporting citation. A RAG syst
 
 **Response cache danger.** Cache key: H(query). This is insufficient. Answer also depends on: tenant, user permissions, document versions, prompt, model. Correct key conceptually:
 
-$$
+```math
 H( \mathrm{tenant}, \mathrm{principal}, \mathrm{query}, \mathrm{corpusVersion}, \mathrm{promptVersion}, \mathrm{modelVersion} )
-$$
+```
 
 Otherwise stale or cross-context answers appear.
 
@@ -1396,9 +1398,9 @@ Otherwise stale or cross-context answers appear.
 
 **Retrieval Recall@K.** For labeled relevant set $G_q$:
 
-$$
+```math
 \mathrm{Recall}@K = \frac{ |G_q\cap R_K(q)| }{ |G_q| }
-$$
+```
 
 Track separately: before ACL, after ACL, after rerank, after context packing. This creates a recall funnel.
 
@@ -1434,9 +1436,9 @@ Track separately: before ACL, after ACL, after rerank, after context packing. Th
 
 **Corpus versus pipeline factorial.** Let: $C_0,C_1$ old/current corpus. $P_0,P_1$ old/current retrieval pipeline. Test:
 
-$$
+```math
 (P_0,C_0), (P_0,C_1), (P_1,C_0), (P_1,C_1)
-$$
+```
 
 This tells you whether change comes from: pipeline, corpus, interaction. Apply scientific experiment design to system debugging.
 
@@ -1446,9 +1448,9 @@ This tells you whether change comes from: pipeline, corpus, interaction. Apply s
 
 **Ingestion completeness.** For each source:
 
-$$
+```math
 \mathrm{Completeness} = \frac{ \mathrm{documents}~\mathrm{indexed} }{ \mathrm{documents}~\mathrm{expected} }
-$$
+```
 
 Expected count may come from source API. Track divergence. An ingestion job can process changes successfully while missing 20% because pagination token broke. Completeness beats “last run success.”
 
@@ -1468,9 +1470,9 @@ Expected count may come from source API. Track divergence. An ingestion job can 
 
 **RAG rollback unit.** If a tested release bundle is:
 
-$$
+```math
 B_v = ( \mathrm{embedding}, \mathrm{index}, \mathrm{reranker}, \mathrm{prompt} )
-$$
+```
 
 rollback all coupled components atomically. Rolling back query encoder but not index can make things worse. Coupled artifacts need coupled rollback.
 
@@ -1484,9 +1486,9 @@ rollback all coupled components atomically. Rolling back query encoder but not i
 
 **Authority scoring.** Each source can have authority(d). Final ranking:
 
-$$
+```math
 s(d) = \alpha \mathrm{relevance} + \beta \mathrm{freshness} + \gamma \mathrm{authority}
-$$
+```
 
 For enterprise policy, authority may matter heavily. For community Q&A, perhaps less. The weighting is product-specific.
 
@@ -1580,9 +1582,9 @@ Why? Raw retriever can look healthy while ACL, reranker, or context packing remo
 
 **“How would you prevent future encoder-index mismatches?”.** Immutable versioned index. Deployment manifest:
 
-$$
+```math
 { \mathrm{queryEncoder}=v3, \mathrm{docEncoder}=v3, \mathrm{index}=2026\text{-}09\text{-}\text{15-v3} }
-$$
+```
 
 Serving refuses unsupported combinations. Shadow/test bundle before atomic promotion. Compatibility should be enforced mechanically.
 
@@ -1642,7 +1644,7 @@ In a recommendation experiment, an offline replay reports more clicks for the ch
 
 Two recommendation policies each serve 1,000 new users. After one day, the control group has 60 recorded purchases. The treatment has 45. The team normally measures purchases over seven days. In earlier cohorts with comparable purchase timing, 75% of control's seven-day purchases and 50% of treatment's were recorded on day one. What can you tell the team?
 
-The day-one conversion rates are $60/1000=6\%$ and $45/1000=4.5\%$. A model-based projection divides the day-one counts by the estimated fractions that have matured. It gives $60/0.75=80$ projected purchases in control and $45/0.5=90$ in treatment, or 8% and 9%. The direction changes because the policy may shift when users buy. The projection rests on the completion rates applying to the current groups. A promotion or a different device mix could change these rates. Keep the final comparison on the same mature seven-day window.
+The day-one conversion rates are $`60/1000=6\%`$ and $`45/1000=4.5\%`$. A model-based projection divides the day-one counts by the estimated fractions that have matured. It gives $60/0.75=80$ projected purchases in control and $45/0.5=90$ in treatment, or 8% and 9%. The direction changes because the policy may shift when users buy. The projection rests on the completion rates applying to the current groups. A promotion or a different device mix could change these rates. Keep the final comparison on the same mature seven-day window.
 
 For training, record the observation date and treat immature examples as such. Otherwise the slower arm's most recent records have more apparent negatives. If you must make a preliminary decision, report the observed day-one counts alongside the projected final rates, show uncertainty from estimating the completion fractions, and check recent fully observed cohorts by arm. Delayed reporting and truly delayed purchasing are separate mechanisms that can be investigated with event and ingestion timestamps.
 
@@ -1657,7 +1659,7 @@ assert Fraction(projected_treatment - projected_control, 1000) == Fraction(1, 10
 
 ## Laboratory: the numbers in the expert checks
 
-The laboratory recomputes the numbers of the three expert checks: a length-biased judge with raw and length-controlled win rates, the comparisons needed to detect a win-rate change, the best-of-$n$ KL, the bias and spread of IPS, self-normalized IPS and doubly robust estimates over 200 repeated $\epsilon$-greedy logs with their effective sample size, and answer quality as a function of evidence recall. It runs on a CPU in about two seconds.
+The laboratory recomputes the numbers of the three expert checks: a length-biased judge with raw and length-controlled win rates, the comparisons needed to detect a win-rate change, the best-of-$`n`$ KL, the bias and spread of IPS, self-normalized IPS and doubly robust estimates over 200 repeated $\epsilon$-greedy logs with their effective sample size, and answer quality as a function of evidence recall. It runs on a CPU in about two seconds.
 
 ```python
 # Laboratory: the numbers behind the expert checks of Integrated Mocks 8-10 (ML Chapters 31, 35, 36; Chapters 78, 88).
@@ -1719,7 +1721,7 @@ for rec in (0.9, 0.6, 0.3):
         print(f"Mock 10: evidence recall {rec}, P(correct | evidence) 0.85, P(correct | no evidence) {p_mem}: P(correct) {q:.3f}")
 ```
 
-**Measured output.** The judge's raw win rate is 0.617; the length-controlled rate is 0.509 and the fitted length coefficient 0.45 (true 0.6). Detecting win rates of 0.47 and 0.45 against 0.50 needs 2,178 and 783 comparisons. The best-of-$n$ KL is 0.64, 1.84 and 3.17 nats for $n=4$, 16 and 64. The new policy's true value is 0.8918, and it agrees with the logging policy on 45.8% of contexts. Over 200 logs, IPS averages 0.8946 with a standard deviation of 0.1044, self-normalized IPS 0.8874 (0.0366) and doubly robust 0.8885 (0.0341); the effective sample size is 93 of 20,000 and the largest weight 400. Answer quality is 0.765, 0.510 and 0.255 at evidence recall 0.9, 0.6 and 0.3 without memory, and 0.795, 0.630 and 0.465 when 30% of questions can be answered from memory.
+**Measured output.** The judge's raw win rate is 0.617; the length-controlled rate is 0.509 and the fitted length coefficient 0.45 (true 0.6). Detecting win rates of 0.47 and 0.45 against 0.50 needs 2,178 and 783 comparisons. The best-of-$`n`$ KL is 0.64, 1.84 and 3.17 nats for $n=4$, 16 and 64. The new policy's true value is 0.8918, and it agrees with the logging policy on 45.8% of contexts. Over 200 logs, IPS averages 0.8946 with a standard deviation of 0.1044, self-normalized IPS 0.8874 (0.0366) and doubly robust 0.8885 (0.0341); the effective sample size is 93 of 20,000 and the largest weight 400. Answer quality is 0.765, 0.510 and 0.255 at evidence recall 0.9, 0.6 and 0.3 without memory, and 0.795, 0.630 and 0.465 when 30% of questions can be answered from memory.
 
 ## Fundamentals and follow-up
 

@@ -78,13 +78,13 @@ Many optimization problems have the form: find the smallest value $v$ such that 
 
 *Koko eating bananas.* Piles $p_i$, $h$ hours; at speed $s$, pile $i$ takes $\lceil p_i/s\rceil$ hours. Feasibility: $\sum_i\lceil p_i/s\rceil\le h$, monotone in $s$ (faster never takes longer). Search $s$ in $[1,\max p_i]$: $O(n\log\max p)$.
 
-*Ship packages within $D$ days.* Weights in order, capacity $c$: greedily fill each day until the next package does not fit; feasible if the number of days is at most $D$. Monotone in $c$; search in $[\max w,\sum w]$. The greedy check is correct because loading as much as possible each day never increases the number of days (an exchange argument, Chapter 121).
+*Ship packages within $`D`$ days.* Weights in order, capacity $c$: greedily fill each day until the next package does not fit; feasible if the number of days is at most $D$. Monotone in $c$; search in $[\max w,\sum w]$. The greedy check is correct because loading as much as possible each day never increases the number of days (an exchange argument, Chapter 121).
 
 *Split array largest sum* (split into $k$ contiguous parts minimizing the largest part sum) is the same problem with $k=D$.
 
 *Maximize the minimum distance* (place $k$ objects at given positions so that the smallest pairwise gap is as large as possible): $C(d)$ = "we can place $k$ objects with all gaps at least $d$", checked greedily by placing each object at the first position at least $d$ after the previous; $C$ is monotone decreasing in $d$, so search for the **last** true, which is the first true of the negated predicate minus one.
 
-*The $k$-th smallest in a multiplication table* or *in a sorted matrix*: binary search on the value $v$, counting elements at most $v$ in $O(m)$ per step; the smallest $v$ with count at least $k$ is the answer (it is always an element of the table, because the count changes only at element values).
+*The $`k`$-th smallest in a multiplication table* or *in a sorted matrix*: binary search on the value $v$, counting elements at most $v$ in $O(m)$ per step; the smallest $v$ with count at least $k$ is the answer (it is always an element of the table, because the count changes only at element values).
 
 *Real-valued answers.* For continuous monotone conditions (the maximum average subarray of length at least $k$, Chapter 111; the smallest radius covering points), iterate a fixed number of times (about 50–100 iterations reach double precision) or until `hi - lo` is below the required tolerance.
 
@@ -140,7 +140,7 @@ The matrix search uses $O(\log(rc))$ comparisons for $r$ rows and $c$ columns. T
 
 ### Search a matrix sorted by rows and columns
 
-**Practice.** An $m$-by-$n$ matrix is nondecreasing left to right and top to bottom. Find whether it contains a target in $O(m+n)$ time.
+**Practice.** An $m$-by-$`n`$ matrix is nondecreasing left to right and top to bottom. Find whether it contains a target in $O(m+n)$ time.
 
 **Solution.** Start at the top-right cell. If its value is too large, all remaining cells below it in that column are at least as large, so remove that column. If it is too small, all remaining cells to its left in that row are at most as large, so remove that row. If it equals the target, return true. Every step removes one row or column from the remaining rectangle, so the target cannot be discarded and there are at most $m+n-1$ comparisons in a nonempty matrix.
 
@@ -202,7 +202,7 @@ assert staircase_position([], 6) is None
 
 ## Sorting algorithms
 
-Sorting arranges elements in non-decreasing order of a key. Two properties matter beyond speed. A sort is **stable** if elements with equal keys keep their input order, which enables multi-key sorting by successive passes and is required when equal keys carry other data (Chapter 106). A sort is **in place** if it uses $O(1)$ (or $O(\log n)$) extra memory.
+Sorting arranges elements in non-decreasing order of a key. Two properties matter beyond speed. A sort is **stable** if elements with equal keys keep their input order, which enables multi-key sorting by successive passes and is required when equal keys carry other data (Chapter 106). A sort is **in place** if it uses $O(1)$ (or $`O(\log n)`$) extra memory.
 
 | Algorithm | Best | Average | Worst | Extra space | Stable |
 |---|---|---|---|---|---|
@@ -222,7 +222,7 @@ Sorting arranges elements in non-decreasing order of a key. Two properties matte
 
 **Bubble sort** swaps adjacent out-of-order pairs; each pass bubbles the maximum of the unsorted part to the end. It is mostly of historical interest; with an early exit when no swap occurs, it detects sorted input in one pass.
 
-**Merge sort** divides the array in halves, sorts each recursively and merges: $T(n)=2T(n/2)+\Theta(n)=\Theta(n\log n)$ always (Chapter 108). Merging takes from the left half on ties, which makes it stable. It needs $O(n)$ extra memory for arrays (not for linked lists, Chapter 112), parallelizes well, and its merge step solves related problems: **counting inversions** (when an element from the right half is merged before $r$ remaining left elements, it forms $r$ inversions with them; total $O(n\log n)$), and **external sorting** of data larger than memory (sort chunks that fit in memory, then merge them with a heap, Chapter 115).
+**Merge sort** divides the array in halves, sorts each recursively and merges: $T(n)=2T(n/2)+\Theta(n)=\Theta(n\log n)$ always (Chapter 108). Merging takes from the left half on ties, which makes it stable. It needs $O(n)$ extra memory for arrays (not for linked lists, Chapter 112), parallelizes well, and its merge step solves related problems: **counting inversions** (when an element from the right half is merged before $r$ remaining left elements, it forms $r$ inversions with them; total $`O(n\log n)`$), and **external sorting** of data larger than memory (sort chunks that fit in memory, then merge them with a heap, Chapter 115).
 
 **Quicksort** chooses a pivot, partitions the array into elements less than the pivot, (equal,) and greater, and sorts the parts recursively. With a uniformly random pivot, the expected number of comparisons is about $2n\ln n$ on every input (Chapter 108), and the in-place partition makes it fast in practice. A bad pivot rule (always the first element) degrades to $\Theta(n^2)$ on sorted input, and many equal elements degrade two-way partitioning; three-way partitioning (below) handles duplicates. **Lomuto's partition** keeps a boundary `i` such that `a[lo..i-1] < pivot`, scanning `j` and swapping smaller elements to the boundary; it is easy to get right. **Hoare's partition** moves two indices towards each other, swapping out-of-place pairs; it does fewer swaps but its boundary conventions are subtle. Recursing into the smaller part first and looping on the larger keeps the stack depth $O(\log n)$ in the worst case. **Introsort** (used by C++'s `std::sort`) switches to heapsort if recursion depth exceeds $2\log n$, guaranteeing $O(n\log n)$.
 
@@ -234,7 +234,7 @@ Sorting arranges elements in non-decreasing order of a key. Two properties matte
 
 **Python's sort** is Timsort (Chapter 106): adaptive, stable, $O(n)$ on sorted input. In interviews, use the built-in sort unless asked to implement one; say so, and know its complexity and stability.
 
-**Custom orders.** Some problems need a comparison that is not a simple key. *Largest number formed by concatenating numbers*: order strings $a$ before $b$ if $a+b>b+a$; this relation is a total order on strings of digits (it is transitive, which can be proved by viewing $a+b>b+a$ as comparing $a/(10^{|a|}-1)$ with $b/(10^{|b|}-1)$), and `functools.cmp_to_key` adapts it for `sorted`. A comparator that is not a consistent total order (not transitive) makes sorting results undefined.
+**Custom orders.** Some problems need a comparison that is not a simple key. *Largest number formed by concatenating numbers*: order strings $a$ before $b$ if $a+b>b+a$; this relation is a total order on strings of digits (it is transitive, which can be proved by viewing $a+b>b+a$ as comparing $a/(10^{|a|}-1)$ with $`b/(10^{|b|}-1)`$), and `functools.cmp_to_key` adapts it for `sorted`. A comparator that is not a consistent total order (not transitive) makes sorting results undefined.
 
 ### An independent check for bubble sort
 
@@ -259,7 +259,7 @@ for values in ([], [4], [2, 2, 1], [-1, 0, 3], [3, 2, 1]):
 
 ## Selection
 
-Finding the $k$-th smallest element does not require sorting. **Quickselect** partitions around a random pivot and recurses only into the side containing rank $k$: expected $O(n)$, worst case $O(n^2)$ (Chapter 108 analysed the expectation, about $2n$ to $3.4n$ comparisons). Interviewers often ask for the $k$-th largest element: quickselect for rank $n-k$, or a size-$k$ min-heap in $O(n\log k)$ (Chapter 115), which is better for streams and small $k$.
+Finding the $k$-th smallest element does not require sorting. **Quickselect** partitions around a random pivot and recurses only into the side containing rank $k$: expected $O(n)$, worst case $O(n^2)$ (Chapter 108 analysed the expectation, about $2n$ to $3.4n$ comparisons). Interviewers often ask for the $k$-th largest element: quickselect for rank $n-k$, or a size-$`k`$ min-heap in $O(n\log k)$ (Chapter 115), which is better for streams and small $k$.
 
 **Median of medians** makes selection deterministic $O(n)$: split into groups of 5, take each group's median, recursively find the median of those medians, and use it as the pivot. At least about $3n/10$ elements are guaranteed on each side of this pivot, giving $T(n)\le T(n/5)+T(7n/10)+O(n)$, which is linear because $1/5+7/10<1$. Its constant is large, so randomized quickselect is preferred in practice; the deterministic version answers the follow-up "can you guarantee linear time?".
 
@@ -363,21 +363,21 @@ Binary search used exactly $\lceil\log_2(n+1)\rceil$ probes at worst (10, 17 and
 
 Let $C_n$ be the expected number of comparisons made by quicksort with a uniformly random pivot and a partition that compares each other element with the pivot once. The pivot's rank is uniform on $1,\dots,n$, and the two sides are then sorted independently, so
 
-$$
+```math
 C_n=n-1+\frac1n\sum_{k=1}^{n}\big(C_{k-1}+C_{n-k}\big)=n-1+\frac2n\sum_{k=0}^{n-1}C_k,\qquad C_0=0.
-$$
+```
 
 Multiplying by $n$ and subtracting the same identity for $n-1$ removes the sum: $nC_n-(n-1)C_{n-1}=2(n-1)+2C_{n-1}$, that is, $nC_n=(n+1)C_{n-1}+2(n-1)$. Dividing by $n(n+1)$,
 
-$$
+```math
 \frac{C_n}{n+1}=\frac{C_{n-1}}{n}+\frac{2(n-1)}{n(n+1)}=\frac{C_{n-1}}{n}+\frac{4}{n+1}-\frac2n,
-$$
+```
 
 and summing from 1 to $n$ gives $\frac{C_n}{n+1}=4(H_{n+1}-1)-2H_n=2H_n+\frac{4}{n+1}-4$, where $H_n=\sum_{j\le n}1/j$. Hence
 
-$$
+```math
 C_n=2(n+1)H_n-4n=2n\ln n-(4-2\gamma)n+O(\log n)\approx1.386\thinspace n\log_2n-2.85n,
-$$
+```
 
 with $\gamma\approx0.577$ Euler's constant. Quicksort therefore makes about 39% more comparisons than the information-theoretic minimum $\log_2n!\approx n\log_2n-1.44n$, and is nevertheless faster in practice than merge sort because its inner loop is a sequential scan with few writes. The variance is $\Theta(n^2)$ (the standard deviation is about $0.65n$), so the number of comparisons concentrates: the relative spread shrinks like $1/\log n$.
 
@@ -443,9 +443,9 @@ Averaged over 40 random permutations, the counts (647, 10,887 and 154,997 for $n
 
 **The counting argument.** Split the $n$ elements into $\lceil n/5\rceil$ groups of five (the last possibly smaller) and let $p$ be the median of the group medians. At least half of the groups, $\lceil\frac12\lceil n/5\rceil\rceil$ of them, have a median at least $p$, and each such group contributes three elements at least $p$ (its median and the two above it), except possibly the last, partial group and the group of $p$ itself. So at least $3\big(\lceil\frac12\lceil n/5\rceil\rceil-2\big)\ge\frac{3n}{10}-6$ elements are at least $p$, and symmetrically at least that many are at most $p$. Either side of the partition therefore has at most $\frac{7n}{10}+6$ elements, and the running time satisfies
 
-$$
+```math
 T(n)\le T(\lceil n/5\rceil)+T(7n/10+6)+cn.
-$$
+```
 
 By substitution, $T(n)\le Dn$ for a suitable constant $D$: the right side is at most $D(n/5+1)+D(7n/10+6)+cn=Dn-\big(Dn/10-7D-cn\big)$, which is at most $Dn$ once $D\ge20c$ and $n\ge140$. The groups have size five because the sum of the fractions, $\frac15+\frac7{10}=\frac9{10}$, must be below one; with groups of three, $\frac13+\frac23=1$ and the recurrence gives $\Theta(n\log n)$ (Chapter 108's uneven split).
 
@@ -809,7 +809,7 @@ All checks pass in the recorded run. The single `first_true` routine reproduces 
 
 **"Merge sort or quicksort?"** Merge sort: guaranteed $O(n\log n)$, stable, needs $O(n)$ memory, natural for linked lists and external sorting. Quicksort: in place, faster in practice due to locality, expected $O(n\log n)$ with random pivots, not stable; three-way partitioning for duplicates.
 
-**"How do you find the $k$-th largest element?"** Quickselect in expected $O(n)$; a size-$k$ min-heap in $O(n\log k)$ for streams or small $k$; median of medians for guaranteed $O(n)$.
+**"How do you find the $k$-th largest element?"** Quickselect in expected $O(n)$; a size-$`k`$ min-heap in $O(n\log k)$ for streams or small $k$; median of medians for guaranteed $O(n)$.
 
 **"Why sort intervals by end time for the maximum set of non-overlapping intervals?"** Choosing the interval that ends first leaves the most room for the rest; an exchange argument shows some optimal solution starts with it. Sorting by start or by length fails on simple counterexamples (a long interval that starts first blocks two short ones).
 
@@ -817,7 +817,7 @@ All checks pass in the recorded run. The single `first_true` routine reproduces 
 
 **Q1. "Search a sorted array of unknown length (you can call `get(i)`, which returns infinity beyond the end)."** Find a bound by exponential search: check indices 1, 2, 4, 8, ... until `get(hi) >= target`, then binary-search in `[hi / 2, hi]`. Both phases are $O(\log p)$, where $p$ is the target's position.
 
-**Q2. "Count pairs $i<j$ with $a_i>2a_j$ (reverse pairs) in $O(n\log n)$."** Modify merge sort: before merging two sorted halves, count, with two pointers, for each element of the left half how many elements of the right half satisfy $a_i>2a_j$ (the pointer into the right half only advances as $a_i$ increases), then merge normally. Each level costs $O(n)$, so $O(n\log n)$ in total.
+**Q2. "Count pairs $i< j$ with $a_i>2a_j$ (reverse pairs) in $O(n\log n)$."** Modify merge sort: before merging two sorted halves, count, with two pointers, for each element of the left half how many elements of the right half satisfy $a_i>2a_j$ (the pointer into the right half only advances as $a_i$ increases), then merge normally. Each level costs $O(n)$, so $O(n\log n)$ in total.
 
 **Q3. "Design an efficient way to find the $k$-th smallest pair distance $|a_i-a_j|$ among all pairs."** Sort the array; binary-search the distance $d$; count pairs with distance at most $d$ with a two-pointer sweep in $O(n)$; the smallest $d$ with count at least $k$ is the answer. Total $O(n\log n+n\log R)$ for value range $R$.
 
@@ -857,7 +857,7 @@ for _ in range(500):
 
 **Exercise 113.5.** An array is non-decreasing up to a maximum and non-increasing after it, and the maximum may be a flat plateau. Return the first index of the maximum. When does binary search work, and when must it fail?
 
-*Solution.* With strictly increasing then strictly decreasing values, compare $a_m$ with $a_{m+1}$: if $a_m<a_{m+1}$ the peak is to the right, otherwise at $m$ or to the left; this predicate is monotone, so binary search finds the peak in $O(\log n)$. With plateaus allowed *outside* the maximum (equal neighbours on the slopes), $a_m=a_{m+1}$ does not say on which side the peak lies, and no algorithm can beat $O(n)$ in the worst case: an adversary can hide a single higher element anywhere in a long flat stretch. With plateaus only at the maximum (strict slopes), equality means $m$ is on the plateau, and the first index of the plateau is found by a second binary search, restricted to the indices up to the one found, for the first index whose value equals the maximum (on that range the values are non-decreasing, so the predicate is monotone; on the whole array it is not). The laboratory checks the strict-slope version against a linear scan.
+*Solution.* With strictly increasing then strictly decreasing values, compare $a_m$ with $a_{m+1}$: if $a_m< a_{m+1}$ the peak is to the right, otherwise at $m$ or to the left; this predicate is monotone, so binary search finds the peak in $O(\log n)$. With plateaus allowed *outside* the maximum (equal neighbours on the slopes), $a_m=a_{m+1}$ does not say on which side the peak lies, and no algorithm can beat $O(n)$ in the worst case: an adversary can hide a single higher element anywhere in a long flat stretch. With plateaus only at the maximum (strict slopes), equality means $m$ is on the plateau, and the first index of the plateau is found by a second binary search, restricted to the indices up to the one found, for the first index whose value equals the maximum (on that range the values are non-decreasing, so the predicate is monotone; on the whole array it is not). The laboratory checks the strict-slope version against a linear scan.
 
 ```python
 def first_peak_strict_slopes(a):
@@ -966,7 +966,7 @@ A sort is *stable* if equal keys keep their input order, which matters when sort
 
 **Merge sort** splits the array, sorts both halves, and merges them in linear time. The recurrence $T(n)=2T(n/2)+O(n)$ gives $O(n\log n)$ in every case, with $O(n)$ extra memory. Taking from the left half on ties makes it stable. Merging also *counts inversions*: when an element of the right half is output before $k$ remaining elements of the left half, it forms an inversion with each of them, so adding $k$ at that moment counts all inversions in $O(n\log n)$. The inversion count measures how far a ranking is from sorted, and Kendall's tau between two rankings is $1-4I/(n(n-1))$. The same merge pattern counts "reverse pairs" with $a_i>2a_j$ (count with a separate pointer before merging, because the condition differs from the sort order) and the number of smaller elements to the right of each element (merge indices, adding the number of right-half elements already passed). Merge sort is also the natural sort for linked lists, which have no random access, and for external sorting of data larger than memory, which merges sorted runs from disk with a heap.
 
-**Quicksort** partitions around a pivot and recurses on both sides. The *Lomuto* scheme keeps elements smaller than the pivot to the left of a boundary and swaps the pivot into place at the end; the *Hoare* scheme moves two pointers inward, swapping out-of-place pairs, does fewer swaps, and returns a split point rather than the pivot's final position. With a fixed pivot choice, sorted input produces maximally unbalanced partitions and $O(n^2)$ time. A *random* pivot makes the expected time $O(n\log n)$ for every input: two elements $i<j$ of the sorted order are compared exactly when one of them is the first pivot chosen from the range between them, which has probability $2/(j-i+1)$, so the expected number of comparisons is $\sum_{i<j}2/(j-i+1)\le2n\ln n$. Many equal keys degrade two-way partitioning; *three-way partitioning* (the Dutch national flag invariant of Chapter 111) groups keys equal to the pivot and never recurses on them, making arrays with few distinct keys linear. Recursing on the smaller part first (or pushing the larger part on an explicit stack) bounds the stack depth by $O(\log n)$. Quicksort is often the fastest comparison sort in practice because its inner loop is simple and sequential in memory, but it is not stable.
+**Quicksort** partitions around a pivot and recurses on both sides. The *Lomuto* scheme keeps elements smaller than the pivot to the left of a boundary and swaps the pivot into place at the end; the *Hoare* scheme moves two pointers inward, swapping out-of-place pairs, does fewer swaps, and returns a split point rather than the pivot's final position. With a fixed pivot choice, sorted input produces maximally unbalanced partitions and $O(n^2)$ time. A *random* pivot makes the expected time $O(n\log n)$ for every input: two elements $i< j$ of the sorted order are compared exactly when one of them is the first pivot chosen from the range between them, which has probability $2/(j-i+1)$, so the expected number of comparisons is $\sum_{i< j}2/(j-i+1)\le2n\ln n$. Many equal keys degrade two-way partitioning; *three-way partitioning* (the Dutch national flag invariant of Chapter 111) groups keys equal to the pivot and never recurses on them, making arrays with few distinct keys linear. Recursing on the smaller part first (or pushing the larger part on an explicit stack) bounds the stack depth by $O(\log n)$. Quicksort is often the fastest comparison sort in practice because its inner loop is simple and sequential in memory, but it is not stable.
 
 **Heapsort** builds a heap in $O(n)$ and extracts the maximum $n$ times, for $O(n\log n)$ worst-case time and $O(1)$ extra memory, but with poor cache behaviour and no stability (Chapter 115).
 
@@ -989,7 +989,7 @@ A sort is *stable* if equal keys keep their input order, which matters when sort
 
 #### Sorting as a problem-solving step
 
-**Custom orders.** The largest number formed by concatenating integers sorts strings by the rule "$a$ before $b$ when $ab>ba$". This comparator is a valid total order (it is transitive, which can be shown by comparing the numbers $ab$ and $ba$ as $a\cdot10^{|b|}+b$ and $b\cdot10^{|a|}+a$), and the result must be normalized when all inputs are zero. Envelopes nest only if both width and height increase: sorting by width ascending and, for equal widths, height *descending* prevents two envelopes of the same width from both entering the increasing subsequence of heights, which then reduces to LIS (Chapter 120).
+**Custom orders.** The largest number formed by concatenating integers sorts strings by the rule "$`a`$ before $b$ when $ab>ba$". This comparator is a valid total order (it is transitive, which can be shown by comparing the numbers $ab$ and $ba$ as $a\cdot10^{|b|}+b$ and $b\cdot10^{|a|}+a$), and the result must be normalized when all inputs are zero. Envelopes nest only if both width and height increase: sorting by width ascending and, for equal widths, height *descending* prevents two envelopes of the same width from both entering the increasing subsequence of heights, which then reduces to LIS (Chapter 120).
 
 **Nearly sorted data.** If every element is within $k$ positions of its sorted place, a min-heap of size $k+1$ outputs the sorted sequence in $O(n\log k)$, since the smallest remaining element must be among the next $k+1$. Merging a sorted array into another with spare room at the end fills from the back, which never overwrites unread elements and needs no extra memory.
 

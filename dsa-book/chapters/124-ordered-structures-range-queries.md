@@ -34,13 +34,13 @@ A **Fenwick tree** (binary indexed tree) maintains an array $a_1..a_n$ under poi
 
 **Idea.** Write $i$ in binary. The prefix $[1,i]$ splits into at most $\log_2 n$ blocks whose lengths are the powers of two of $i$'s set bits, taken from the lowest: for $i=13=1101_2$, the blocks are $(12,13]$ of length 1, $(8,12]$ of length 4, and $(0,8]$ of length 8. The tree stores, at index $j$, the sum of the block ending at $j$ whose length is the lowest set bit of $j$:
 
-$$
+```math
 T[j]=\sum_{k=j-\mathrm{low}(j)+1}^{j}a_k,\qquad \mathrm{low}(j)=j\mathbin{\mathrm{AND}}(-j).
-$$
+```
 
 **Query.** $S(i)=T[i]+S(i-\mathrm{low}(i))$: take the block ending at $i$ and continue from its start. Each step clears the lowest set bit of $i$ (Chapter 123), so the loop runs once per set bit, at most $\lfloor\log_2n\rfloor+1$ times.
 
-**Update.** Adding $\delta$ to $a_p$ must update every $T[j]$ whose block contains $p$. Those indices are $p$, then $p+\mathrm{low}(p)$, then that number plus its lowest bit, and so on up to $n$. *Why.* The block of $j$ covers $(j-\mathrm{low}(j),j]$. Starting from $j=p$, the next index whose block contains $p$ is the smallest $j>p$ such that $j-\mathrm{low}(j)<p$; adding the lowest set bit carries it into a higher position, producing a $j$ whose lowest set bit is larger than every bit position where $p$ and $j$ differ, which is exactly this condition. Each step increases the position of the lowest set bit, so there are at most $\log_2n+1$ steps.
+**Update.** Adding $\delta$ to $a_p$ must update every $T[j]$ whose block contains $p$. Those indices are $p$, then $p+\mathrm{low}(p)$, then that number plus its lowest bit, and so on up to $n$. *Why.* The block of $j$ covers $(j-\mathrm{low}(j),j]$. Starting from $j=p$, the next index whose block contains $p$ is the smallest $j>p$ such that $j-\mathrm{low}(j)< p$; adding the lowest set bit carries it into a higher position, producing a $j$ whose lowest set bit is larger than every bit position where $p$ and $j$ differ, which is exactly this condition. Each step increases the position of the lowest set bit, so there are at most $\log_2n+1$ steps.
 
 **Build** in $O(n)$: set $T[j]=a_j$, then for $j=1..n$ add $T[j]$ into $T[j+\mathrm{low}(j)]$ if that index exists; each block's sum is complete before it is propagated to its parent block. Range sums are $S(r)-S(l-1)$, which requires an **invertible** operation (sums, XOR, products modulo a prime away from zero). For maxima, which are not invertible, a Fenwick tree still answers *prefix* maxima under updates that only *increase* values, which is enough for longest-increasing-subsequence DPs (Chapter 119), but not arbitrary range maxima.
 
@@ -50,15 +50,15 @@ $$
 
 **Range update, range query.** With the difference array, the prefix sum is
 
-$$
+```math
 \sum_{i=1}^{x}a_i=\sum_{i=1}^{x}\sum_{k=1}^{i}d_k=\sum_{k=1}^{x}d_k(x-k+1)=(x+1)\sum_{k=1}^{x}d_k-\sum_{k=1}^{x}k\thinspace d_k.
-$$
+```
 
 So two Fenwick trees, one over $d_k$ and one over $k\thinspace d_k$, answer prefix sums under range additions, each operation in $O(\log n)$. Deriving this identity on the whiteboard is a good demonstration of understanding rather than memorization.
 
 **Two dimensions.** A 2D Fenwick tree nests the loops: $T[x][y]$ covers the rectangle of blocks in both coordinates; updates and prefix-rectangle queries cost $O(\log n\log m)$, and a rectangle sum is obtained by inclusion–exclusion of four prefix rectangles.
 
-**Searching by prefix sum.** To find the smallest $i$ with $S(i)\ge k$ (for non-negative values), descend by powers of two: starting from $\text{pos}=0$, for step $=2^{\lfloor\log_2n\rfloor}$ down to 1, if $\text{pos}+\text{step}\le n$ and $T[\text{pos}+\text{step}]<k$, move $\text{pos}$ forward and subtract. This is binary lifting on the implicit tree, $O(\log n)$ instead of $O(\log^2n)$ for a binary search over prefix queries. With a Fenwick tree of counts over a value range, it returns the **$k$-th smallest element** of a dynamic multiset: an order-statistic structure in a dozen lines.
+**Searching by prefix sum.** To find the smallest $i$ with $S(i)\ge k$ (for non-negative values), descend by powers of two: starting from $\text{pos}=0$, for step $=2^{\lfloor\log_2n\rfloor}$ down to 1, if $\text{pos}+\text{step}\le n$ and $T[\text{pos}+\text{step}]< k$, move $\text{pos}$ forward and subtract. This is binary lifting on the implicit tree, $O(\log n)$ instead of $O(\log^2n)$ for a binary search over prefix queries. With a Fenwick tree of counts over a value range, it returns the **$k$-th smallest element** of a dynamic multiset: an order-statistic structure in a dozen lines.
 
 ### Practice tracing a prefix tree by hand
 
@@ -70,7 +70,7 @@ For rank selection, use nonnegative counts, for example $(2,0,3,1)$. Their prefi
 
 A Fenwick tree indexed by **value** counts how many elements seen so far lie in a value range. When values are large or negative, **coordinate compression** maps the distinct values to their ranks $1..m$ in sorted order. The map preserves order and equality, which is all that comparisons need; compressing with `sorted(set(values))` and a dictionary (or `bisect`) costs $O(n\log n)$. The common bug is to compress with `enumerate(sorted(values))` without deduplication, which assigns equal values different ranks and breaks equality tests.
 
-**Inversions.** The number of pairs $i<j$ with $a_i>a_j$ is computed by scanning left to right and, for each $a_j$, adding the number of earlier elements greater than it: (elements seen) minus (elements $\le a_j$), a prefix query on the compressed value. $O(n\log n)$. The merge-sort method (Chapter 113) counts the same pairs during merging and is the other standard answer.
+**Inversions.** The number of pairs $i< j$ with $a_i>a_j$ is computed by scanning left to right and, for each $a_j$, adding the number of earlier elements greater than it: (elements seen) minus (elements $\le a_j$), a prefix query on the compressed value. $O(n\log n)$. The merge-sort method (Chapter 113) counts the same pairs during merging and is the other standard answer.
 
 **Count of smaller numbers after self** scans right to left and queries, for each element, the number of already-seen (later) elements with a strictly smaller compressed value. **Reverse pairs** (pairs with $a_i>2a_j$) needs, for each $j$, the number of earlier elements greater than $2a_j$: compress the union of all $a_i$ and all $2a_j$ values so that both the inserted values and the query thresholds have ranks.
 
@@ -78,7 +78,7 @@ A Fenwick tree indexed by **value** counts how many elements seen so far lie in 
 
 ### Count only earlier values that are strictly larger
 
-An inversion is a pair of positions $i<j$ whose values satisfy $a_i>a_j$. Count inversions in $[4,1,1,3]$. There are three, because 4 exceeds each value to its right. The two 1s are equal and contribute no inversion with each other.
+An inversion is a pair of positions $i< j$ whose values satisfy $a_i>a_j$. Count inversions in $[4,1,1,3]$. There are three, because 4 exceeds each value to its right. The two 1s are equal and contribute no inversion with each other.
 
 Assign consecutive ranks to the distinct values in sorted order: 1 has rank 1, 3 has rank 2, and 4 has rank 3. A Fenwick tree stores counts by rank for the positions already scanned. For a new item of rank $r$, the prefix sum through $r$ counts all earlier items at most as large as it, including ties. Subtract this count from the number already seen. The difference counts exactly the earlier larger items.
 
@@ -142,9 +142,9 @@ The structures above are stated with their bounds. This section proves the bound
 
 **AVL trees.** Let $N(h)$ be the fewest nodes in an AVL tree of height $h$. Such a tree has a root and two subtrees, one of height $h-1$ and, to be as small as possible, the other of height $h-2$, each themselves minimal; so $N(h)=N(h-1)+N(h-2)+1$ with $N(0)=1$, $N(1)=2$. Adding one to both sides gives the Fibonacci recurrence for $N(h)+1$, and the initial values fix $N(h)=F_{h+3}-1$. Since $F_k\ge\varphi^{k-2}$ (more precisely $F_k>\varphi^k/\sqrt5-1$), an AVL tree with $n$ nodes has height $h$ with $n\ge F_{h+3}-1$, which solves to
 
-$$
-h<\log_\varphi(n+2)+\log_\varphi\sqrt5-3\approx1.4405\log_2(n+2)-1.3277.
-$$
+```math
+h< \log_\varphi(n+2)+\log_\varphi\sqrt5-3\approx1.4405\log_2(n+2)-1.3277.
+```
 
 (Knuth states it as $1.4405\log_2(n+2)-0.3277$ because he counts levels, one more than the height used here.) The minimal trees, called Fibonacci trees, attain the bound: AVL trees are at most about 44% taller than perfectly balanced ones.
 
@@ -189,7 +189,7 @@ A **splay tree** (Sleator and Tarjan, 1985) is a plain BST that, after each acce
 
 *Potential.* Let $s(v)$ be the number of nodes in the subtree of $v$, $r(v)=\log_2s(v)$ its **rank**, and $\Phi=\sum_vr(v)$. *Access lemma.* The amortised cost (rotations plus change in $\Phi$) of splaying $x$ in a tree with root $t$ is at most $3(r(t)-r(x))+1$.
 
-*Proof.* Write $r$ and $r'$ for ranks before and after one step. In a **zig-zig** step with parent $p$ and grandparent $g$, only $x$, $p$ and $g$ change rank, $r'(x)=r(g)$, and the step costs 2 rotations, so its amortised cost is $2+r'(p)+r'(g)-r(p)-r(x)\le2+r'(x)+r'(g)-2r(x)$, using $r'(p)\le r'(x)$ and $r(p)\ge r(x)$. After the step, the old subtree of $x$ and the new subtree of $g$ are disjoint parts of the new subtree of $x$, so $s(x)+s'(g)\le s'(x)$; by concavity of the logarithm, $r(x)+r'(g)\le2r'(x)-2$ (the sum of logs of two numbers with a given sum is largest when they are equal, at $2\log_2(s'(x)/2)$). Substituting $2\le2r'(x)-r(x)-r'(g)$ gives an amortised cost at most $3(r'(x)-r(x))$. A **zig-zag** step is bounded by $2(r'(x)-r(x))$ by the same argument, and the single **zig** at the end by $1+r'(x)-r(x)\le1+3(r'(x)-r(x))$. Summing over the steps, the rank differences telescope from $r(x)$ to $r(t)$, and only the final zig contributes the $+1$. $\square$
+*Proof.* Write $r$ and $r'$ for ranks before and after one step. In a **zig-zig** step with parent $p$ and grandparent $g$, only $x$, $p$ and $g$ change rank, $r'(x)=r(g)$, and the step costs 2 rotations, so its amortised cost is $2+r'(p)+r'(g)-r(p)-r(x)\le2+r'(x)+r'(g)-2r(x)$, using $r'(p)\le r'(x)$ and $r(p)\ge r(x)$. After the step, the old subtree of $x$ and the new subtree of $g$ are disjoint parts of the new subtree of $x$, so $s(x)+s'(g)\le s'(x)$; by concavity of the logarithm, $r(x)+r'(g)\le2r'(x)-2$ (the sum of logs of two numbers with a given sum is largest when they are equal, at $`2\log_2(s'(x)/2)`$). Substituting $2\le2r'(x)-r(x)-r'(g)$ gives an amortised cost at most $3(r'(x)-r(x))$. A **zig-zag** step is bounded by $2(r'(x)-r(x))$ by the same argument, and the single **zig** at the end by $1+r'(x)-r(x)\le1+3(r'(x)-r(x))$. Summing over the steps, the rank differences telescope from $r(x)$ to $r(t)$, and only the final zig contributes the $+1$. $\square$
 
 Since $r(t)=\log_2n$ and $r(x)\ge0$, an access costs at most $3\log_2n+1$ amortised rotations, and the potential is between 0 and $n\log_2n$, so $m$ accesses cost at most $m(3\log_2n+1)+n\log_2n$ rotations in total. Choosing other node weights in the same proof gives stronger results: splay trees are within a constant factor of the best static BST for any access frequencies (**static optimality**), and accessing a recently used key is cheap (**working-set** property). Accessing all keys in order costs $O(n)$ in total (Tarjan's sequential access theorem). Whether splay trees are within a constant factor of every dynamic BST algorithm, the **dynamic optimality conjecture**, has been open since 1985; Tango trees (Demaine, Harmon, Iacono and Pătraşcu, 2004) are $O(\log\log n)$-competitive.
 
@@ -828,7 +828,7 @@ assert [rf.range(i, i) for i in range(1, 7)] == [-1, 2, 2, 3, 3, 0] and rf.range
 assert offline_distinct([1, 2, 1, 3, 2, 2], [(0, 3), (1, 6), (2, 4), (5, 6)]) == [2, 3, 2, 1]
 ```
 
-**Q3. "Maintain a dynamic multiset with insert, delete and 'return the median' in $O(\log n)$."** Two heaps with lazy deletion (Chapter 115) handle insertions and deletions of arbitrary elements if deletions are recorded in a counter and the heaps' sizes are tracked by valid elements. Alternatively, a Fenwick tree over compressed values (offline) or an order-statistic tree answers "$k$-th smallest" with $k=\lceil n/2\rceil$. Discussing both and the conditions (values known in advance for the Fenwick tree) is the expected answer.
+**Q3. "Maintain a dynamic multiset with insert, delete and 'return the median' in $O(\log n)$."** Two heaps with lazy deletion (Chapter 115) handle insertions and deletions of arbitrary elements if deletions are recorded in a counter and the heaps' sizes are tracked by valid elements. Alternatively, a Fenwick tree over compressed values (offline) or an order-statistic tree answers "$`k`$-th smallest" with $k=\lceil n/2\rceil$. Discussing both and the conditions (values known in advance for the Fenwick tree) is the expected answer.
 
 ```python
 cnt = Fenwick(100); bag = []
@@ -903,7 +903,7 @@ assert q == [22, 20, 16] and u == [5, 6, 8, 16, 32]
 
 **Exercise 124.2.** Prove that the $O(n)$ Fenwick build produces the same array as $n$ updates.
 
-*Solution.* By induction on $j$ in increasing order: when index $j$ is processed, every index $i<j$ whose block lies inside $j$'s block has already added its complete block sum into its parent, and the parents of those indices form a chain ending at $j$ (each block of $j$'s child chain is covered exactly once). So $T[j]$ equals the sum of its block before being propagated to $j+\mathrm{low}(j)$. The laboratory compares both constructions on random arrays.
+*Solution.* By induction on $j$ in increasing order: when index $j$ is processed, every index $i< j$ whose block lies inside $j$'s block has already added its complete block sum into its parent, and the parents of those indices form a chain ending at $j$ (each block of $j$'s child chain is covered exactly once). So $T[j]$ equals the sum of its block before being propagated to $j+\mathrm{low}(j)$. The laboratory compares both constructions on random arrays.
 
 **Exercise 124.3.** Why must Fenwick indices start at 1? What happens with a 0-based update loop `while i < n: t[i] += d; i += i & -i` called with `i = 0`?
 
@@ -928,7 +928,7 @@ for _ in range(100):
 
 **Exercise 124.6.** Count the number of subarrays whose sum lies in $[\text{lo},\text{hi}]$ in $O(n\log n)$.
 
-*Solution.* With prefix sums $P_0..P_n$, count pairs $i<j$ with $\text{lo}\le P_j-P_i\le\text{hi}$, that is $P_j-\text{hi}\le P_i\le P_j-\text{lo}$. Compress all prefix values, scan $j$ from left to right, query the Fenwick tree for the number of earlier prefixes in the value range, and insert $P_j$. Merge-sort counting is the alternative.
+*Solution.* With prefix sums $P_0..P_n$, count pairs $i< j$ with $\text{lo}\le P_j-P_i\le\text{hi}$, that is $P_j-\text{hi}\le P_i\le P_j-\text{lo}$. Compress all prefix values, scan $j$ from left to right, query the Fenwick tree for the number of earlier prefixes in the value range, and insert $P_j$. Merge-sort counting is the alternative.
 
 ```python
 def count_range_sum(a, lo, hi):
@@ -1016,7 +1016,7 @@ The following worked problems retain the earlier ML reference's algorithm exampl
 
 **Bitmasks as sets.** A subset of $n\le20$ or so elements is an integer: union is `|`, intersection `&`, membership a bit test. The submasks of $m$ are enumerated by `s = (s - 1) & m` down to zero. Over all masks, the total number of (mask, submask) pairs is $3^n$, since each element is independently outside the mask, in the mask but not the submask, or in both; this is the cost of subset-convolution DPs. Bitmask states drive the DPs of Chapter 120 and the visit-all search of Chapter 116.
 
-**Bitwise tries and XOR maximization.** To find the maximum $x\oplus y$ over pairs, insert all numbers into a trie over their bits from the most significant, then, for each $x$, walk the trie choosing the opposite bit whenever possible. Greedy choice from the top is correct because a 1 in bit $b$ outweighs all lower bits together ($2^b>\sum_{c<b}2^c$). The cost is $O(n\cdot\text{bits})$. Gray codes $g_i=i\oplus(i\gg1)$ list all $n$-bit numbers with consecutive codes differing in one bit.
+**Bitwise tries and XOR maximization.** To find the maximum $x\oplus y$ over pairs, insert all numbers into a trie over their bits from the most significant, then, for each $x$, walk the trie choosing the opposite bit whenever possible. Greedy choice from the top is correct because a 1 in bit $b$ outweighs all lower bits together ($2^b>\sum_{c< b}2^c$). The cost is $O(n\cdot\text{bits})$. Gray codes $g_i=i\oplus(i\gg1)$ list all $n$-bit numbers with consecutive codes differing in one bit.
 
 #### Prefix transforms
 

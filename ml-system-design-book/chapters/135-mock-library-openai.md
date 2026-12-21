@@ -32,9 +32,9 @@ and the hardest engineering problem is often balancing those stages.
 
 **Start with the actual optimization target.** I would open with: “I would first separate model capability, rollout/search capability, reward quality, and production utility. The objective is not maximum reward-model score. It is higher verified task success at acceptable inference cost, latency and safety.” That immediately avoids one of the largest conceptual mistakes. We want something closer to:
 
-$$
+```math
 \max_\pi E[ U(\text{successful task completion}) ]
-$$
+```
 
 subject to $\mathrm{Cost}\le B$, $\mathrm{Latency}\le L$, $\mathrm{SafetyViolation}\le\tau$. Training reward is only a proxy.
 
@@ -118,9 +118,9 @@ The model server used for rollout generation should not necessarily have the sam
 
 **Example scale assumptions.** Assume: policy: 200B dense-equivalent frontier model. Concurrent agent environments: 1M. Average policy action interval: 10s. Then:
 
-$$
+```math
 \mathrm{QPS}_{\mathrm{actions}} = \frac{1M}{10} = 100K/s
-$$
+```
 
 Suppose average policy generation: 300 tokens/action. Decode demand: 30M tokens/s. Suppose average prompt/context: 12K tokens. Prefill demand: 1.2B input tokens/s if recomputed naïvely. Clearly context reuse becomes essential.
 
@@ -128,17 +128,17 @@ Suppose average policy generation: 300 tokens/action. Decode demand: 30M tokens/
 
 **But KV cache becomes one of the dominant resources.** For a large transformer:
 
-$$
+```math
 M_{\mathrm{KV}} = B \times L \times N_{\mathrm{layers}} \times 2 \times H_{\mathrm{KV}} \times d_h \times \mathrm{bytes}
-$$
+```
 
 Long-horizon agents can easily consume many GiB per active session. At 1M concurrent sessions, keeping full KV indefinitely is impossible. Need: paged KV, GQA/MQA, KV quantization, eviction, context compression, external memory.
 
 **Context cannot grow forever.** Agent trajectory: $T=500$ steps. If each adds: 500 tokens: 250K new tokens. Including tools/observations perhaps much more. The infrastructure should support structured state: recent events, task state, summaries, retrieved historical events. Conceptually:
 
-$$
+```math
 \mathrm{Context}_t = \mathrm{Recent}_t + \mathrm{Summary}_t + \mathrm{RetrievedMemory}_t + \mathrm{TaskState}_t
-$$
+```
 
 This is both a serving optimization and an agent architecture decision.
 
@@ -148,9 +148,9 @@ This is both a serving optimization and an agent architecture decision.
 
 That allows more aggressive batching. Still, environment workers must not starve. The relevant metric might be:
 
-$$
+```math
 \mathrm{EnvironmentWaitFraction} = \frac{ T_{\mathrm{waiting}~\mathrm{for}~\mathrm{model}} }{ T_{\mathrm{episode}} }
-$$
+```
 
 If too high, add inference capacity.
 
@@ -162,10 +162,10 @@ can improve utilization. But transferring KV state is expensive. Use only if: re
 
 **Reasoning trajectories are especially expensive.** Suppose base answer needs 500 tokens. Reasoning policy emits: 5000. Then rollout cost rises: $10\times$ before best-of-N/search. If we use $N=16$, potentially: $160\times$ the direct-response token cost. This is why post-training economics matter.
 
-**Best-of-N as capability discovery.** For a task with independent success probability: p, best-of-N success: $P_{\mathrm{BoN}} = 1-(1-p)^N$. Suppose $p=0.2$. For $N=16$, $1-0.8^{16} \approx97.2\%$.
+**Best-of-N as capability discovery.** For a task with independent success probability: p, best-of-N success: $P_{\mathrm{BoN}} = 1-(1-p)^N$. Suppose $p=0.2$. For $N=16$, $`1-0.8^{16} \approx97.2\%`$.
 Idealized independence overstates real gains, but the principle matters: search can reveal latent capability far beyond pass@1.
 
-**The system goal is not to leave that capability in search forever.** If $\mathrm{pass}@1=20\%$ but: $\mathrm{best}\text{-}\mathrm{of}\text{-}16=70\%$, we have a policy concentration problem. *(Note added in this edition: under the independence formula above, a common $p=0.2$ would give 97% at 16 samples. An observed 70% means that difficulty varies across tasks and that some tasks are almost never solved; the expert check after this mock quantifies it.)* Use successful trajectories for: SFT, rejection sampling, RL, distillation. Goal:
+**The system goal is not to leave that capability in search forever.** If $`\mathrm{pass}@1=20\%`$ but: $`\mathrm{best}\text{-}\mathrm{of}\text{-}16=70\%`$, we have a policy concentration problem. *(Note added in this edition: under the independence formula above, a common $`p=0.2`$ would give 97% at 16 samples. An observed 70% means that difficulty varies across tasks and that some tasks are almost never solved; the expert check after this mock quantifies it.)* Use successful trajectories for: SFT, rejection sampling, RL, distillation. Goal:
 
 **move search-time capability into the base policy.**
 
@@ -189,9 +189,9 @@ This is a central post-training loop.
 
 **The reward stack.** A frontier training system should support multiple reward sources:
 
-$$
+```math
 R= w_1R_{\det } + w_2R_{\mathrm{judge}} + w_3R_{\mathrm{process}} + w_4R_{\mathrm{safety}}
-$$
+```
 
 But critical point: do not blindly reduce everything to one scalar without visibility. Store components individually. You need to know why reward changed.
 
@@ -201,9 +201,9 @@ But critical point: do not blindly reduce everything to one scalar without visib
 
 **Example coding reward.** Could be:
 
-$$
+```math
 R = \alpha \frac{ \mathrm{tests}~\mathrm{passed} }{ \mathrm{tests}~\mathrm{total} } + \beta I(\mathrm{all}~\mathrm{hidden}~\mathrm{tests}~\mathrm{pass}) - \lambda \mathrm{Cost}
-$$
+```
 
 However partial test reward can encourage gaming. Sometimes binary final success is safer. Reward shaping is a research decision, but platform should expose components.
 
@@ -221,7 +221,7 @@ However partial test reward can encourage gaming. Sometimes binary final success
 
 **Hold out verifier details.** Training actor can see visible environment. But hidden tests/verifier logic should live outside actor-accessible filesystem. Never pass reward secret into prompt. Otherwise sufficiently capable agents can inspect the grading mechanism.
 
-**Cross-grader generalization.** If policy improves only against: $\mathrm{Judge}_A$ but not: $\mathrm{Judge}_B$ or human evaluation, likely evaluator overfitting. Maintain independent held-out graders/evals. Training reward and final evaluation should not be identical.
+**Cross-grader generalization.** If policy improves only against: $`\mathrm{Judge}_A`$ but not: $`\mathrm{Judge}_B`$ or human evaluation, likely evaluator overfitting. Maintain independent held-out graders/evals. Training reward and final evaluation should not be identical.
 
 **Reward–eval separation.** Training: $R_{\mathrm{train}}$. Evaluation: $E_{\mathrm{hidden}}$. If $R_{\mathrm{train}}\uparrow$ while: $E_{\mathrm{hidden}}\downarrow$, stop or investigate. This is the central protection against Goodhart-style overoptimization.
 
@@ -229,17 +229,17 @@ However partial test reward can encourage gaming. Sometimes binary final success
 
 **Why log old policy probabilities?** For PPO-like training:
 
-$$
+```math
 r_t(\theta) = \frac{ \pi_\theta(a_t|s_t) }{ \pi_{\mathrm{old}}(a_t|s_t) }
-$$
+```
 
 Need behavior-policy logprobs. If recomputed later using different weights/config: incorrect. Log them at rollout time.
 
 **Policy lag.** Learner moves continuously. Rollout workers may serve: $\pi_{v-5}$. Define: $\mathrm{Lag}=v_{\mathrm{learner}}-v_{\mathrm{actor}}$. But version distance isn't enough. Better also measure:
 
-$$
+```math
 D_{\mathrm{KL}} ( \pi_{\mathrm{behavior}}, \pi_{\mathrm{current}} )
-$$
+```
 
 A single aggressive update may matter more than ten tiny updates.
 
@@ -247,9 +247,9 @@ A single aggressive update may matter more than ten tiny updates.
 
 **Replay ratio.** Define:
 
-$$
+```math
 \rho = \frac{ \mathrm{training}~\mathrm{samples}~\mathrm{consumed} }{ \mathrm{fresh}~\mathrm{rollout}~\mathrm{samples} }
-$$
+```
 
 Large $\rho$: better rollout amortization, more off-policy/staleness. Small $\rho$: fresh, expensive. Tune according to algorithm. Infrastructure should expose this explicitly.
 
@@ -261,9 +261,9 @@ Large $\rho$: better rollout amortization, more off-policy/staleness. Small $\rh
 
 **PPO-style objective.** Simplified:
 
-$$
+```math
 L = E_t[ \min( r_tA_t, \mathrm{clip}(r_t,1-\epsilon,1+\epsilon)A_t ) ]
-$$
+```
 
 Potentially add: $-\beta \mathrm{KL}(\pi_\theta||\pi_{\mathrm{ref}})$ plus: value loss. The systems implication is that learner needs: policy, reference policy or reference logprobs, possibly value model. That increases memory/compute.
 
@@ -275,9 +275,9 @@ Potentially add: $-\beta \mathrm{KL}(\pi_\theta||\pi_{\mathrm{ref}})$ plus: valu
 
 **Group-relative methods.** If generating multiple responses per prompt: $\tau_1,\ldots,\tau_G$, normalize rewards relative to group:
 
-$$
+```math
 A_i \approx \frac{ R_i-\mu_R }{ \sigma_R+\epsilon }
-$$
+```
 
 This can reduce need for separate learned critic depending algorithm. System implication: scheduler must group rollouts per task. All trajectories need group identity.
 
@@ -311,9 +311,9 @@ Need stratified timeouts or weighting.
 
 **Multi-agent training.** Multi-agent coordination is part of the agent problem space (agent-related postings mentioned it in 2026, per the handbook authors; not re-checked). System implications: multiple policies/roles, shared environment, inter-agent messages, possibly asymmetric observations. Trajectory schema becomes joint:
 
-$$
+```math
 \tau= (s_t, a_t^1,\dots,a_t^n, \mathrm{messages}_t)
-$$
+```
 
 Credit assignment becomes harder.
 
@@ -321,7 +321,7 @@ Credit assignment becomes harder.
 
 **Self-play / population management.** For competitive/cooperative environments: maintain historical policies. Sample opponents/partners. Avoid overfitting to current policy. Model registry should support: population lineage, ratings, sampling. This mirrors game RL systems.
 
-**Policy publication.** Learner may produce candidate every N updates. Do not push every update directly to rollout fleet. Use: fast sanity eval, numerical checks, behavior sentinels. Then mark: $\mathrm{ROLL}_OUT_ELIGIBLE$. This protects infrastructure from bad policy.
+**Policy publication.** Learner may produce candidate every N updates. Do not push every update directly to rollout fleet. Use: fast sanity eval, numerical checks, behavior sentinels. Then mark: $`\mathrm{ROLL}_OUT_ELIGIBLE`$. This protects infrastructure from bad policy.
 
 **Canary rollout replicas.** Send candidate to 1% of rollout actors. Compare: reward distribution, tool errors, trajectory length, environment crashes, safety. If healthy: ramp. This is production deployment inside training.
 
@@ -355,15 +355,15 @@ Credit assignment becomes harder.
 
 **Training with search budgets.** If all training solutions come from $N=64$ search, student may depend on patterns unavailable at pass@1. Use curriculum: distill high-search solutions, then evaluate direct policy. Measure conversion efficiency:
 
-$$
+```math
 \frac{ \Delta \mathrm{pass}@1 }{ \mathrm{search}~\mathrm{tokens} }
-$$
+```
 
 **Rollout economics.** For each task:
 
-$$
+```math
 C_{\mathrm{task}} = C_{\mathrm{policy}} + C_{\mathrm{environment}} + C_{\mathrm{grader}}
-$$
+```
 
 Training allocation should consider: $\mathrm{ExpectedLearningValue} / C_{\mathrm{task}}$. A difficult browser task might cost 100× a math task. The curriculum should not use sample count as the only unit.
 
@@ -373,9 +373,9 @@ Training allocation should consider: $\mathrm{ExpectedLearningValue} / C_{\mathr
 
 **Learner utilization isn't the only efficiency metric.** You can achieve: 60% MFU on learner while wasting huge rollout fleet. Total system efficiency should be:
 
-$$
+```math
 \frac{ \text{capability improvement} }{ \text{total accelerator + environment cost} }
-$$
+```
 
 Hard to measure directly, but cost decomposition is necessary.
 
@@ -383,23 +383,23 @@ Hard to measure directly, but cost decomposition is necessary.
 
 **Bottleneck localization.** Define:
 
-$$
+```math
 R_{\mathrm{env}}, R_{\mathrm{policy}}, R_{\mathrm{grader}}, R_{\mathrm{learner}}
-$$
+```
 
 Effective throughput roughly bounded by:
 
-$$
+```math
 R_{\mathrm{effective}} = \min( R_{\mathrm{env}}, R_{\mathrm{policy}}, R_{\mathrm{grader}}, R_{\mathrm{learner}}/\rho )
-$$
+```
 
 This is the most useful high-level capacity equation.
 
 **Example.** Suppose fresh-trajectory capacities: environment: 8M tok/s. policy: 6M. grader: 10M. learner equivalent:
 
-$$
+```math
 20M/\rho,\quad \rho=4 \Rightarrow5M
-$$
+```
 
 Then learner freshness requirement is bottleneck: 5M. Adding policy GPUs from 6→10M does little. This is the reasoning expected in systems interview.
 
@@ -409,7 +409,7 @@ Then learner freshness requirement is bottleneck: 5M. Adding policy GPUs from 6�
 
 **Failure: rollout GPUs underutilized.** Possible: environment delays, poor batching, too many long-context sessions, KV fragmentation. Inspect: prefill/decode queue, environment wait, batch size, KV occupancy. Inference optimization matters enormously.
 
-**Failure: environment fleet idle.** Could mean policy inference bottleneck. Measure: $T_{\mathrm{wait}~\mathrm{for}~\mathrm{policy}}$. If dominates: increase policy capacity or batching. Do not scale environment fleet blindly.
+**Failure: environment fleet idle.** Could mean policy inference bottleneck. Measure: $`T_{\mathrm{wait}~\mathrm{for}~\mathrm{policy}}`$. If dominates: increase policy capacity or batching. Do not scale environment fleet blindly.
 
 **Failure: learner starves.** Trajectory queue empty. Potential: rollout insufficient, grader slow, too strict filtering. Temporarily increase replay if algorithm allows. Long term increase bottleneck capacity.
 
@@ -461,9 +461,9 @@ Then learner freshness requirement is bottleneck: 5M. Adding policy GPUs from 6�
 
 **Unit economics.** For each successful training trajectory:
 
-$$
+```math
 \mathrm{CostSuccessData} = \frac{ \mathrm{PolicyCost}+\mathrm{EnvCost}+\mathrm{GraderCost} }{ \mathrm{VerifiedSuccessfulTrajectories} }
-$$
+```
 
 This helps compare task families/search settings. For capability improvement, even better: $\mathrm{Cost}/\Delta \mathrm{Eval}$. Noisy but strategically useful.
 
@@ -493,7 +493,7 @@ This helps compare task families/search settings. For capability improvement, ev
 
 **What a 70% best-of-16 says about the task pool.** The mock's two numbers, pass@1 of 20% and best-of-16 of 70%, determine the difficulty distribution more than the mock says. A Beta(0.54, 2.18) distribution of per-task success has mean 0.2 and reproduces pass@16 = 0.70. Independence with a common $p=0.2$ would predict 0.97. In that pool 13% of tasks are solved less than once in a hundred attempts, and quadrupling the search to 64 samples only raises coverage to 0.85. Distillation of search into the policy can therefore recover at most the tasks that search solves; the hard tail needs new data, curriculum or tools (ML Chapter 36, "The repeated-sampling law, derived"). The same distribution sets the cost of the learning signal. With groups of 16, 70% of prompts produce mixed rewards, so filling a batch with informative groups means sampling about 1.4 prompts per useful one (Chapter 91, "The cost of a useful gradient signal").
 
-**Rubric: what fails the bar.** A candidate fails who optimizes reward-model score as the objective, lets graders run inside the environment the policy controls, uses stale rollouts without stating the correction, reports best-of-$N$ as if it were policy capability, or cannot say which stage (generation, grading or learning) bounds throughput. A candidate passes who separates capability, search and reward quality, balances rollout and learner rates with the replay ratio, and explains how search capability is distilled and where it cannot be.
+**Rubric: what fails the bar.** A candidate fails who optimizes reward-model score as the objective, lets graders run inside the environment the policy controls, uses stale rollouts without stating the correction, reports best-of-$`N`$ as if it were policy capability, or cannot say which stage (generation, grading or learning) bounds throughput. A candidate passes who separates capability, search and reward quality, balances rollout and learner rates with the replay ratio, and explains how search capability is distilled and where it cannot be.
 
 ## Mock 2: Design a Production Coding and Computer-Use Agent Platform for Millions of Users
 
@@ -602,17 +602,17 @@ Control plane owns logical state. Data plane executes actual tasks.
 
 **The session state is authoritative.** For session s, store:
 
-$$
+```math
 S_s= ( \mathrm{task}, \mathrm{status}, \mathrm{workspace}, \mathrm{history}, \mathrm{toolState}, \mathrm{budget}, \mathrm{approvals}, \mathrm{checkpoints} )
-$$
+```
 
 Do not rely on the LLM to remember: which command already ran, which file changed, whether user approved action, whether tests passed. The runtime owns authoritative state.
 
 **Agent state machine.** Example:
 
-$$
+```math
 \mathrm{QUEUED} \rightarrow \mathrm{RUNNING} \rightarrow \text{WAITING-TOOL} \rightarrow \mathrm{RUNNING} \rightarrow \mathrm{VERIFYING} \rightarrow \mathrm{COMPLETED}
-$$
+```
 
 Other states: $\text{WAITING-USER}$, PAUSED, FAILED, CANCELLED.
 Legal transitions are enforced by runtime. This enables reliable recovery.
@@ -659,9 +659,9 @@ A successful command does not imply successful task.
 
 **Test cascade.** A useful verification cascade:
 
-$$
+```math
 \mathrm{unit} \rightarrow \mathrm{package} \rightarrow \mathrm{integration} \rightarrow \mathrm{full}~\mathrm{suite}
-$$
+```
 
 Why? Cheap failures first. If unit test fails in: 2s, no reason to spend: 30min on full suite. This minimizes verification cost.
 
@@ -673,9 +673,9 @@ Why? Cheap failures first. If unit test fails in: 2s, no reason to spend: 30min 
 
 **Context construction.** Long-running tasks generate enormous history. Context cannot simply append forever. Construct:
 
-$$
+```math
 C_t= \mathrm{System} + \mathrm{Task} + \mathrm{RelevantState} + \mathrm{RecentHistory} + \mathrm{RetrievedHistory} + \mathrm{WorkspaceSummary}
-$$
+```
 
 This keeps context bounded.
 
@@ -701,7 +701,7 @@ This keeps context bounded.
 
 **Loop signatures.** Example: run test edit same line run test edit same line... Detect repeating action/state hashes. If cycle: force new plan, rollback, or ask user. Agent runtime should protect against pathological loops.
 
-**Action budget.** Per task: $N_{\mathrm{steps}}\le B_s$, $\mathrm{Tokens}\le B_t$, $\mathrm{Compute}~\mathrm{cost}\le B_c$. Budgets prevent runaway behavior. Can be dynamic based on task/user tier.
+**Action budget.** Per task: $N_{\mathrm{steps}}\le B_s$, $\mathrm{Tokens}\le B_t$, $`\mathrm{Compute}~\mathrm{cost}\le B_c`$. Budgets prevent runaway behavior. Can be dynamic based on task/user tier.
 
 **Budget-aware planning.** If only 10 minutes remain, agent should not start: 30min full test suite. Runtime can expose remaining budget. Planning should be resource-aware.
 
@@ -741,9 +741,9 @@ This keeps context bounded.
 
 **Workspace persistence is different from compute persistence.** Task may pause. We can destroy VM but retain: overlay filesystem, session state. On resume: new VM mounts/restores workspace. This saves idle compute. Thus:
 
-$$
+```math
 \mathrm{workspace}~\mathrm{lifetime} \neq \mathrm{sandbox}~\mathrm{lifetime}
-$$
+```
 
 Important production distinction.
 
@@ -765,9 +765,9 @@ Important production distinction.
 
 **Tool latency.** Agent total latency:
 
-$$
+```math
 T_{\mathrm{task}} = \sum T_{\mathrm{model}} + \sum T_{\mathrm{tool}} + T_{\mathrm{queue}}
-$$
+```
 
 For coding, tool execution may dominate: tests/builds. For computer use, model may dominate. Optimize based on trace. Do not assume inference is always bottleneck.
 
@@ -825,17 +825,17 @@ For external side effects, shadow must use simulation/read-only tools. You canno
 
 **Cost model.** Per task:
 
-$$
+```math
 C= C_{\mathrm{LLM}} + C_{\mathrm{sandbox}} + C_{\mathrm{tool}} + C_{\mathrm{storage}}
-$$
+```
 
 Coding tasks may run hours. A cheap model call repeated hundreds of times can still be expensive. Track cost by stage.
 
 **Cost per successful task.** More useful:
 
-$$
+```math
 C_{\mathrm{success}} = \frac{ \mathrm{TotalCost} }{ \mathrm{SuccessfulTasks} }
-$$
+```
 
 An expensive reasoning model may be cheaper if it solves in fewer iterations. Optimize task economics, not token price alone.
 
@@ -870,7 +870,7 @@ These reflect different bottlenecks. A model with lower tokens but expensive too
 
 **Failures during long tasks are expected.** For 4-hour task with many components: probability of some transient failure is high. Design for: retry, resume, reconstruct. Long-running agent reliability is multiplicative across steps.
 
-**Reliability multiplication.** If each of 100 steps succeeds with 99.9% probability, probability all succeed: $0.999^{100} \approx90.5\%$. At 1000 steps: 36.8%. Therefore per-step reliability must be extremely high or recovery must be routine. This is a crucial long-horizon-agent insight.
+**Reliability multiplication.** If each of 100 steps succeeds with 99.9% probability, probability all succeed: $`0.999^{100} \approx90.5\%`$. At 1000 steps: 36.8%. Therefore per-step reliability must be extremely high or recovery must be routine. This is a crucial long-horizon-agent insight.
 
 **Recovery changes the equation.** If failures are recoverable: task reliability becomes much higher. Design: idempotent actions, persistent state, workspace checkpoints, bounded retries. The goal is not zero transient failures. It is:
 
@@ -989,15 +989,15 @@ Do not maximize TP.
 
 **KV cache is often the real capacity bottleneck.** For a decoder model:
 
-$$
+```math
 M_{\mathrm{KV}/\mathrm{token}} = N_L \times 2 \times H_{\mathrm{KV}} \times d_h \times b
-$$
+```
 
 Assume $N_L=96$, $H_{\mathrm{KV}}=8$, $d_h=128$, BF16: $b=2$. Then:
 
-$$
+```math
 96\times2\times8\times128\times2 = 393,216~\mathrm{bytes}/\mathrm{token}
-$$
+```
 
 or about 384KiB/token. 
 
@@ -1053,17 +1053,17 @@ Advantages: independent scaling, long prefills do not block decode, different ba
 
 **KV transfer cost is the key question.** Suppose KV for a long prompt is 20GiB. Moving it between prefill and decode servers across network can be expensive. So disaggregation makes sense only when:
 
-$$
+```math
 \mathrm{Benefit}_{\mathrm{isolation}+\mathrm{utilization}} > \mathrm{Cost}_{\mathrm{KV}~\mathrm{transfer}}
-$$
+```
 
 Do not answer: “Always disaggregate.”
 
 **Co-located versus disaggregated mode.** Short prompts: co-located may win. Long prompts: dedicated prefill may win. A sophisticated platform can route based on request characteristics. For example S<8K ⇒ co-located
 
-$$
+```math
 S>32K \Rightarrow P/D~\mathrm{disaggregated}
-$$
+```
 
 Threshold determined empirically.
 
@@ -1093,7 +1093,7 @@ Threshold determined empirically.
 
 **Agent session affinity.** If agent sends next action every 30s, keeping KV warm may save large prefill. But holding HBM idle for 30s is expensive. Decision: keep, spill, evict/recompute. Use expected inter-arrival time and context size.
 
-**KV eviction economics.** Let: $C_{\mathrm{hold}}$ = opportunity cost of HBM residency. $C_{\mathrm{recompute}}$ = cost of rebuilding context. Keep KV when: $C_{\mathrm{hold}}<C_{\mathrm{recompute}}$. This can be learned from historical session patterns.
+**KV eviction economics.** Let: $C_{\mathrm{hold}}$ = opportunity cost of HBM residency. $C_{\mathrm{recompute}}$ = cost of rebuilding context. Keep KV when: $C_{\mathrm{hold}}< C_{\mathrm{recompute}}$. This can be learned from historical session patterns.
 
 **KV tiers.** Potential: HBM: active sessions. CPU RAM: warm inactive sessions. NVMe: colder. Recompute: coldest. But moving huge KV through PCIe/network also costs latency. A hierarchy may help for long-lived agents. Benchmark carefully.
 
@@ -1105,15 +1105,15 @@ Threshold determined empirically.
 
 **Prefix-cache hit rate.** Monitor: hit rate, tokens saved, memory consumed. A cache with high byte cost but low reuse can hurt. Use weighted value:
 
-$$
+```math
 \mathrm{Value}(\mathrm{prefix}) \approx \mathrm{reuse}~\mathrm{probability} \times \mathrm{prefill}~\mathrm{cost}~\mathrm{saved}
-$$
+```
 
 **Model routing.** Not every request requires strongest model. Router can choose: fast/small, standard, frontier/deep reasoning. Potential objective:
 
-$$
+```math
 \max \mathrm{Quality} - \lambda \mathrm{Cost} - \mu \mathrm{Latency}
-$$
+```
 
 subject to safety/product requirements. This can reduce fleet cost significantly.
 
@@ -1137,9 +1137,9 @@ subject to safety/product requirements. This can reduce fleet cost significantly
 
 **Capacity should be measured in goodput.** Raw: tokens/s can be misleading. If scheduler produces many tokens but violates p99 latency: bad. Define:
 
-$$
+```math
 \mathrm{Goodput} = \text{tokens completed within SLO}
-$$
+```
 
 or requests/tasks meeting SLO. Optimize:
 
@@ -1211,17 +1211,17 @@ or requests/tasks meeting SLO. Optimize:
 
 **Cost attribution.** Per request:
 
-$$
+```math
 \mathrm{Cost} \approx \mathrm{GPU}~\mathrm{seconds} + \mathrm{memory}~\mathrm{residency} + \mathrm{network} + \mathrm{other}~\mathrm{services}
-$$
+```
 
 Token price alone is proxy. Long context can incur huge memory residency even with short output. Agent session economics need this visibility.
 
 **Cost per successful task.** For agents:
 
-$$
+```math
 \mathrm{Cost}_{\mathrm{success}} = \frac{ \mathrm{Total}~\mathrm{inference}+\mathrm{tool}~\mathrm{cost} }{ \mathrm{successful}~\mathrm{tasks} }
-$$
+```
 
 A model with higher per-token cost can still be cheaper if it needs fewer attempts. Inference platform metrics should support product-level economics.
 
@@ -1229,9 +1229,9 @@ A model with higher per-token cost can still be cheaper if it needs fewer attemp
 
 **Routing and reasoning budget jointly optimize cost.** Decision: which model? and: how much test-time compute? Conceptually:
 
-$$
+```math
 (m^*,B^*) = \arg\max_{m,B} \mathrm{Utility}(m,B|x) - \lambda \mathrm{Cost}(m,B)
-$$
+```
 
 This is richer than model routing alone.
 
@@ -1251,9 +1251,9 @@ This is richer than model routing alone.
 
 **Capacity lower bounds.** Number of replicas must satisfy at least:
 
-$$
+```math
 N \ge \max( N_{\mathrm{weights}}, N_{\mathrm{prefill}}, N_{\mathrm{decode}}, N_{\mathrm{KV}}, N_{\mathrm{SLO}}, N_{\mathrm{HA}} )
-$$
+```
 
 This is a powerful way to frame capacity. Memory may dominate one workload. Decode another. SLO/HA another.
 
@@ -1293,9 +1293,9 @@ This is a powerful way to frame capacity. Memory may dominate one workload. Deco
 
 **Scheduler objective.** Conceptually:
 
-$$
+```math
 \max \mathrm{Goodput} -\lambda \mathrm{LatencyViolations} -\mu \mathrm{Cost}
-$$
+```
 
 subject to: fairness, memory, priority. Not simply: maximize batch size. Larger batch boosts throughput but can worsen TPOT.
 
@@ -1341,9 +1341,9 @@ That is the target.
 
 Assume the interviewer asks: “Design the platform that supplies reproducible environments, tasks, verifiers, and graders for training and evaluating frontier agents. It must support coding, browser/computer-use, tool-use, and simulated environments at millions of episodes per day. Agents must not be able to inspect or manipulate hidden reward state, and failures must be exactly replayable.” This is different from designing the RL learner. The core product of this platform is:
 
-$$
+```math
 \mathrm{Environment} + \mathrm{Task} + \mathrm{Verifier} = \mathrm{Trustworthy}~\mathrm{Training}~\mathrm{Signal}
-$$
+```
 
 If this layer is wrong, scaling RL harder can make the resulting model worse faster. The most important principle is:
 
@@ -1376,35 +1376,35 @@ The agent should never receive access to the right-hand side merely because it c
 
 **Define an environment object precisely.** An environment should not be “some Docker container.” Define:
 
-$$
+```math
 E= ( \mathrm{Image}, \mathrm{InitialState}, \mathrm{Tools}, \mathrm{NetworkPolicy}, \mathrm{ResourceLimits}, \mathrm{Dynamics}, \mathrm{Verifier}, \mathrm{Version} )
-$$
+```
 
 For coding:
 
-$$
+```math
 E_{\mathrm{code}} = ( \mathrm{repoCommit}, \mathrm{containerImage}, \mathrm{dependencies}, \mathrm{visibleTests}, \mathrm{hiddenTests}, \mathrm{resourceLimits} )
-$$
+```
 
 For browser:
 
-$$
+```math
 E_{\mathrm{browser}} = ( \mathrm{siteSnapshot}, \mathrm{backendState}, \mathrm{accountState}, \mathrm{browserVersion}, \mathrm{taskGoal} )
-$$
+```
 
 For computer use:
 
-$$
+```math
 E_{\mathrm{desktop}} = ( \mathrm{OSImage}, \mathrm{appVersions}, \mathrm{filesystem}, \mathrm{screenConfig}, \mathrm{network}, \mathrm{goalState} )
-$$
+```
 
 Exact environment version is part of the evaluation datum.
 
 **Tasks and environments should be separate.** A browser environment might host hundreds of possible tasks. Environment: mock e-commerce site. Task: “Change the shipping address to X.” Another task: “Cancel order Y.” So define:
 
-$$
+```math
 \mathrm{Task} = ( \mathrm{EnvironmentID}, \mathrm{InitialState}, \mathrm{Instruction}, \mathrm{GoalPredicate}, \mathrm{Budget}, \mathrm{Metadata} )
-$$
+```
 
 This separation enables task generation without rebuilding the underlying environment every time.
 
@@ -1454,9 +1454,9 @@ The verifier sees the patch. The agent does not see hidden verifier internals.
 
 **Environment determinism.** For exact replay, environment ideally satisfies:
 
-$$
+```math
 E(s_t,a_t,\xi_t)\rightarrow s_{t+1}
-$$
+```
 
 where randomness: $\xi_t$ is seeded and recorded. Store: seed, initial snapshot, environment version. Then replay same action sequence. Not all environments can be perfectly deterministic, but this should be the design target for controlled training/eval.
 
@@ -1466,7 +1466,7 @@ where randomness: $\xi_t$ is seeded and recorded. Store: seed, initial snapshot,
 
 **Network record/replay.** For some tasks, capture external API responses. During replay: serve recorded responses. This enables deterministic reconstruction. But it loses realism of live external changes. Useful for regression tests. Live evaluation remains separate.
 
-**Environment versioning.** Any of these changes imply new version: browser engine, website code, dependency, OS, compiler, tool API schema, initial dataset. Never silently upgrade environment beneath a benchmark. Otherwise: $\mathrm{Score}_{\mathrm{today}}$ is not comparable with $\mathrm{Score}_{\mathrm{yesterday}}$. 
+**Environment versioning.** Any of these changes imply new version: browser engine, website code, dependency, OS, compiler, tool API schema, initial dataset. Never silently upgrade environment beneath a benchmark. Otherwise: $`\mathrm{Score}_{\mathrm{today}}`$ is not comparable with $`\mathrm{Score}_{\mathrm{yesterday}}`$. 
 
 **Version graph.** Instead of only v1,v2,v3, store lineage:
 
@@ -1486,9 +1486,9 @@ This helps attribute performance changes.
 
 **Separate INVALID from FAIL.** Suppose browser crashes. That is not necessarily agent failure. Outcomes should include:
 
-$$
+```math
 \mathrm{PASS}, \mathrm{FAIL}, \mathrm{INVALID}, \mathrm{TIMEOUT}, \text{POLICY-VIOLATION}
-$$
+```
 
 INVALID means evaluator/platform couldn't establish valid outcome. This prevents infrastructure failures from contaminating training labels.
 
@@ -1579,9 +1579,9 @@ Each pool uses different resource profiles. A universal sandbox image is ineffic
 
 **Environment cost per useful trajectory.** Define:
 
-$$
+```math
 C_E = \frac{ \mathrm{environment}~\mathrm{compute}~\mathrm{cost} }{ \mathrm{valid}~\mathrm{useful}~\mathrm{trajectories} }
-$$
+```
 
 If half episodes become invalid from flaky environment: effective cost doubles. Reliability optimization has direct economic value.
 
@@ -1629,9 +1629,9 @@ This minimizes cost while preserving confidence.
 
 **Grader calibration.** On human-labeled validation set, check:
 
-$$
+```math
 P(\mathrm{correct}\mid \mathrm{confidence}=q)\approx q
-$$
+```
 
 If a grader claims 0.9 confidence but is right 70%: cascade thresholds are unsafe. Grader quality is itself an ML serving problem.
 
@@ -1675,7 +1675,7 @@ If a grader claims 0.9 confidence but is right 70%: cascade thresholds are unsaf
 
 **Cascaded grader capacity.** Suppose: 10M episodes/day. 80% deterministic. 15% small grader. 4% large grader. 1% human/escalation. Then expensive judge load is 400K/day, not: 10M/day. Cascades can radically change cost.
 
-**Human capacity calculation.** Suppose 1% of 10M: 100K cases/day. At 1min each: $100K~\mathrm{reviewer}~\mathrm{minutes} = 1667h/\mathrm{day}$. Still enormous. Therefore even 1% human escalation may be too much. Need tighter thresholds or sampled auditing.
+**Human capacity calculation.** Suppose 1% of 10M: 100K cases/day. At 1min each: $`100K~\mathrm{reviewer}~\mathrm{minutes} = 1667h/\mathrm{day}`$. Still enormous. Therefore even 1% human escalation may be too much. Need tighter thresholds or sampled auditing.
 
 **Human review should often be sampled.** Use humans for: grader calibration, high-value disagreement, new failure modes. Not every ambiguous trajectory. Human feedback is a scarce measurement resource.
 
@@ -1715,9 +1715,9 @@ If a grader claims 0.9 confidence but is right 70%: cascade thresholds are unsaf
 
 **Environment bundle.** Define immutable training bundle:
 
-$$
+```math
 B_E= ( \mathrm{taskRegistryVersion}, \mathrm{environmentImages}, \mathrm{toolSchemas}, \mathrm{graderVersions}, \mathrm{faultProfile} )
-$$
+```
 
 A training run references bundle. This makes experimentation reproducible.
 
@@ -1745,11 +1745,11 @@ A training run references bundle. This makes experimentation reproducible.
 
 **Reward-age SLO.** Define:
 
-$$
+```math
 \mathrm{Age}_{\mathrm{reward}} = t_{\mathrm{scored}}-t_{\mathrm{episode}}
-$$
+```
 
-For on-policy task class require $p95<\tau$. If not: scale graders or reduce rollout generation. This is a concrete pipeline SLO.
+For on-policy task class require $p95< \tau$. If not: scale graders or reduce rollout generation. This is a concrete pipeline SLO.
 
 **Environment throughput SLO.** Similarly: startup p95, step p95, reset p95, invalid rate. Training platform can only be healthy if these stay bounded.
 
@@ -1759,7 +1759,7 @@ For on-policy task class require $p95<\tau$. If not: scale graders or reduce rol
 
 **Autoscaling graders.** Deterministic verifiers mostly CPU. LLM judges GPU. Scale separately. Cascades make demand dependent on uncertainty, so judge traffic may spike after policy change. Need headroom.
 
-**Policy changes can stress graders.** A new policy may produce weird outputs. Small grader confidence falls. Escalation rate to large grader jumps: $5\%\rightarrow40\%$. Suddenly expensive judge fleet saturates. Monitor cascade branching rates. This is an important nonlinear failure mode.
+**Policy changes can stress graders.** A new policy may produce weird outputs. Small grader confidence falls. Escalation rate to large grader jumps: $`5\%\rightarrow40\%`$. Suddenly expensive judge fleet saturates. Monitor cascade branching rates. This is an important nonlinear failure mode.
 
 **Policy changes can stress environments too.** Agent becomes more exploratory: opens more tabs, runs heavier tests, creates more processes. Environment resource profile changes. Capacity planning should be robust to policy evolution.
 
@@ -1791,9 +1791,9 @@ For on-policy task class require $p95<\tau$. If not: scale graders or reduce rol
 
 **Replay fidelity metric.** For supposedly deterministic episodes:
 
-$$
+```math
 F_{\mathrm{replay}} = P( \mathrm{replayed}~\mathrm{trajectory}/\mathrm{state} = \mathrm{original} )
-$$
+```
 
 Track this. If only: 80% ] reproduce, forensic confidence is poor.
 
@@ -1825,7 +1825,7 @@ That is the target.
 
 ### Expert check: Mock 4 (environments and graders)
 
-**An imperfect grader caps what selection can reach.** Suppose the policy solves a task with probability 0.2 and the grader accepts correct solutions with probability 0.95 and incorrect ones with probability 0.05. Then selecting among many samples by the grader converges to a precision of $0.2\times0.95/(0.2\times0.95+0.8\times0.05)=0.83$: one accepted solution in six is wrong, however many are sampled (ML Chapter 36, "Best-of-$n$ with an imperfect verifier"). RL against the same grader learns to produce what it accepts, which includes those errors. The grader's false-pass rate must therefore be audited. Zero false passes among 600 audited failing trajectories bound it below 0.5% at 95% confidence, and 3,000 audits bound it below 0.1% (the rule of three). Audits should be stratified by task family, because grader errors cluster.
+**An imperfect grader caps what selection can reach.** Suppose the policy solves a task with probability 0.2 and the grader accepts correct solutions with probability 0.95 and incorrect ones with probability 0.05. Then selecting among many samples by the grader converges to a precision of $0.2\times0.95/(0.2\times0.95+0.8\times0.05)=0.83$: one accepted solution in six is wrong, however many are sampled (ML Chapter 36, "Best-of-$`n`$ with an imperfect verifier"). RL against the same grader learns to produce what it accepts, which includes those errors. The grader's false-pass rate must therefore be audited. Zero false passes among 600 audited failing trajectories bound it below 0.5% at 95% confidence, and 3,000 audits bound it below 0.1% (the rule of three). Audits should be stratified by task family, because grader errors cluster.
 
 **Rubric: what fails the bar.** A candidate fails who lets the policy see or modify graders, treats environment failures as policy failures, ships learned graders without calibration and audit, or splits tasks randomly when families share solutions. A candidate passes who versions environments and graders as artifacts, measures grader error with an audit sample of stated size, and splits training and evaluation tasks by family.
 
@@ -1837,9 +1837,9 @@ That is the target.
 
 Assume the interviewer asks: “We have several frontier models with different capability, latency, and cost profiles. Design a production system that selects the model and reasoning budget for each request, can escalate when needed, incorporates capacity constraints, continuously learns from production outcomes, and does not create a self-reinforcing routing feedback loop.” This is highly consistent with the current OpenAI systems surface: model/harness experimentation, production performance across quality, latency, cost and capacity, post-training feedback loops, evals, and inference cost-to-serve are all explicitly represented in current OpenAI roles. The naïve solution is:
 
-$$
+```math
 \text{simple prompt} \to \text{small model}, \qquad \text{hard prompt} \to \text{large model}
-$$
+```
 
 That is insufficient. The real problem is:
 
@@ -1847,11 +1847,11 @@ That is insufficient. The real problem is:
 
 **Define the decision.** Suppose we serve three models: $M_s$ small/fast, $M_m$ medium, $M_f$ frontier. For reasoning models we also choose a compute budget: $B\in \lbrace B_{\mathrm{low}}, B_{\mathrm{med}}, B_{\mathrm{high}} \rbrace$. A routing action is therefore: $a=(M,B)$. We may additionally choose: tool availability, search depth, best-of-N, agent mode. But initially I would constrain the action space.
 
-**Define the objective correctly.** Do not optimize: routing accuracy. There is often no unique “correct model.” Instead: $\max_{\pi} E[ U(x,a) ]$ where $U= \mathrm{Quality} - \lambda \mathrm{Cost} - \mu \mathrm{Latency}$ subject to hard requirements such as $\mathrm{SafetyViolation}\le\tau_s$, $p99\mathrm{Latency}\le L$, $\mathrm{Capacity}_m\le C_m$. For agents perhaps:
+**Define the objective correctly.** Do not optimize: routing accuracy. There is often no unique “correct model.” Instead: $\max_{\pi} E[ U(x,a) ]$ where $U= \mathrm{Quality} - \lambda \mathrm{Cost} - \mu \mathrm{Latency}$ subject to hard requirements such as $\mathrm{SafetyViolation}\le\tau_s$, $p99\mathrm{Latency}\le L$, $`\mathrm{Capacity}_m\le C_m`$. For agents perhaps:
 
-$$
+```math
 U = P(\mathrm{TaskSuccess}) - \lambda C_{\mathrm{task}} - \mu T_{\mathrm{task}}
-$$
+```
 
 This is the first major interview point.
 
@@ -1867,9 +1867,9 @@ Sending everything to frontier gains: 3% over medium for $5\times$ the cost. May
 
 **Difficulty is conditional.** Some prompts:
 
-$$
+```math
 P(\mathrm{success}|M_s,x) \approx P(\mathrm{success}|M_f,x) \approx1
-$$
+```
 
 Others: $P(\mathrm{success}|M_s,x)=0.1$, $P(\mathrm{success}|M_f,x)=0.8$.
 The ideal router estimates something like $q(x,m,b) = P(\mathrm{success}|x,m,b)$. Then chooses best utility.
@@ -1916,17 +1916,17 @@ capacity state, SLO state, tenant constraints. So the real router input is (x, s
 
 **Separate semantic routing from operational routing.** This distinction is important. Semantic router asks: Which model is appropriate for this task? Operational scheduler asks: Given the desired model, which replica/region can serve it? Do not combine these blindly. Architecture:
 
-$$
+```math
 \mathrm{Request} \rightarrow \mathrm{ModelSelection} \rightarrow \mathrm{Regional}/\mathrm{ReplicaScheduling}
-$$
+```
 
 However model selection can consume coarse capacity information. For example frontier fleet overloaded: route eligible low-value requests to medium.
 
 **Hard routing constraints first.** Before ML: enterprise contract, data residency, tool compatibility, safety policy, required modality, context length, model availability. Define feasible set:
 
-$$
+```math
 A(x)= \lbrace a:\text{constraints satisfied}\rbrace
-$$
+```
 
 Only then optimize utility over $a\in A(x)$. The router cannot choose a cheaper model that lacks required security/tool capability.
 
@@ -1964,15 +1964,15 @@ This is easier to debug than one opaque giant classifier.
 
 **Decision rule.** For each action:
 
-$$
+```math
 \mathrm{Score}(x,a) = q(x,a) - \lambda C(x,a) - \mu L(x,a)
-$$
+```
 
 Then:
 
-$$
+```math
 a^* = \arg\max_{a\in A(x)} \mathrm{Score}(x,a)
-$$
+```
 
 This is more principled than: difficulty > threshold → big model.
 
@@ -1980,9 +1980,9 @@ This is more principled than: difficulty > threshold → big model.
 
 **Adaptive escalation.** Instead of committing to expensive action immediately:
 
-$$
+```math
 \mathrm{Small} \rightarrow \mathrm{Verify} \rightarrow \mathrm{Escalate}
-$$
+```
 
 For example:
 
@@ -2008,9 +2008,9 @@ This can outperform a pure one-shot router.
 
 **The router controls its own training data.** Formally:
 
-$$
+```math
 \pi_t(a|x) \rightarrow \mathrm{ObservedOutcome}(x,a) \rightarrow D_t \rightarrow \pi_{t+1}
-$$
+```
 
 Thus routing is part of its own data-generating process. The same principle appears in recommendation systems.
 
@@ -2040,17 +2040,17 @@ Thus routing is part of its own data-generating process. The same principle appe
 
 **Effective sample size.**
 
-$$
+```math
 \mathrm{ESS} = \frac{ (\sum_iw_i)^2 }{ \sum_iw_i^2 }
-$$
+```
 
 If $n=1M$ but: $\mathrm{ESS}=2000$, your OPE estimate does not have million-sample precision. Important senior-level detail.
 
 **Doubly robust estimation.** Use learned reward model: $\hat r(x,a)$. DR combines: direct prediction with: propensity correction. Conceptually:
 
-$$
+```math
 \hat V_{\mathrm{DR}} = \frac1n \sum_i [ \hat r(x_i,\pi) + w_i(r_i-\hat r(x_i,a_i)) ]
-$$
+```
 
 Often more robust than either alone.
 
@@ -2076,9 +2076,9 @@ Often more robust than either alone.
 
 **Load-aware objective.**
 
-$$
+```math
 \mathrm{Score}(x,m) = q(x,m) - \lambda C_m - \mu \hat L(m,\mathrm{state})
-$$
+```
 
 As queue increases: frontier score decreases for eligible traffic. This creates soft load balancing at model-selection level.
 
@@ -2136,9 +2136,9 @@ Point-in-time correctness matters. Do not use future labels/features unavailable
 
 **Two-level router.** Offline/static: Q(x,m,b) quality estimator. Online dynamic:
 
-$$
+```math
 \mathrm{Utility}= Q-\lambda \mathrm{Cost}-\mu \mathrm{CurrentLatency}
-$$
+```
 
 This decouples model capability prediction from fleeting infrastructure state. Very useful architecture.
 
@@ -2178,9 +2178,9 @@ This decouples model capability prediction from fleeting infrastructure state. V
 
 **Reasoning-budget marginal value.** Likewise:
 
-$$
+```math
 \frac{ Q(B_{\mathrm{high}})-Q(B_{\mathrm{med}}) }{ C(B_{\mathrm{high}})-C(B_{\mathrm{med}}) }
-$$
+```
 
 Some tasks deserve extra reasoning. Others saturate early. The router can allocate test-time compute optimally.
 
@@ -2190,7 +2190,7 @@ Some tasks deserve extra reasoning. Others saturate early. The router can alloca
 
 **Oracle router upper bound.** Given offline outcomes for all models: choose best action per request. Compute oracle utility. Then compare learned router. If oracle barely beats simple static policy: sophisticated routing may not be worth it. This is a crucial experiment.
 
-**Router regret.** Define oracle: $a^*(x)$. Router chooses: $\hat a(x)$. Regret: $R= U(x,a^*)-U(x,\hat a)$. Useful offline metric. But production utility still needs online validation.
+**Router regret.** Define oracle: $`a^*(x)`$. Router chooses: $\hat a(x)$. Regret: $`R= U(x,a^*)-U(x,\hat a)`$. Useful offline metric. But production utility still needs online validation.
 
 **Simple baseline.** Always use medium. Or rules: code → frontier, short summarization → small. A learned router must beat this baseline meaningfully. Do not introduce ML routing because it sounds sophisticated.
 
@@ -2206,9 +2206,9 @@ Some tasks deserve extra reasoning. Others saturate early. The router can alloca
 
 **Release bundle.** Routing production behavior depends on:
 
-$$
+```math
 R= ( \mathrm{router}, \mathrm{modelSet}, \mathrm{budgets}, \mathrm{thresholds}, \mathrm{capacityPolicy} )
-$$
+```
 
 Version them together. A router trained for model set v1 may behave badly if model v2 introduced without recalibration.
 
@@ -2232,9 +2232,9 @@ Version them together. A router trained for model set v1 may behave badly if mod
 
 **Distill common escalations.** Collect requests where: small fails, frontier succeeds. This is valuable distillation data. Train small/medium model. Then router can serve more cheaply. This creates:
 
-$$
+```math
 \mathrm{Router} \rightarrow \mathrm{FailureMining} \rightarrow \mathrm{Training} \rightarrow \mathrm{BetterSmallModel} \rightarrow \mathrm{Router}
-$$
+```
 
 A powerful capability-cost flywheel.
 
@@ -2284,7 +2284,7 @@ The service receives 1,000 requests per second. It has a fast model and a larger
 
 When difficult requests arrive at 80 per second, send those 80 to the larger model first. The expected gain is $80(0.85-0.65)=16$ additional successes per second. Use the remaining 20 slots for ordinary requests if doing so meets the budget. That adds $20(0.95-0.94)=0.2$ successes per second. The calculation compares improvement, rather than the larger model's success rate alone.
 
-Now suppose difficult traffic doubles to 160 per second and total traffic stays fixed. If you choose 100 of the difficult requests at random for the larger route, the remaining 60 use the fast route. Their expected combined success is $100(0.85)+60(0.65)=124$ per second, or $124/160=77.5\%$. A classifier that routes only cases likely to benefit may do better, but its estimated gains need held-out validation. During a ramp, log the requested route, the route that actually served the response, and the reason for any fallback.
+Now suppose difficult traffic doubles to 160 per second and total traffic stays fixed. If you choose 100 of the difficult requests at random for the larger route, the remaining 60 use the fast route. Their expected combined success is $100(0.85)+60(0.65)=124$ per second, or $`124/160=77.5\%`$. A classifier that routes only cases likely to benefit may do better, but its estimated gains need held-out validation. During a ramp, log the requested route, the route that actually served the response, and the reason for any fallback.
 
 ```python
 from fractions import Fraction
@@ -2312,9 +2312,9 @@ A good checkpoint can still produce a bad production release if any of those sur
 
 **Start by defining the release artifact.** I would begin: “I would never release an abstract checkpoint. I would create an immutable release manifest that binds model weights to tokenizer, runtime, quantization, inference topology, system prompts, tool schemas, safety policies, router configuration, and evaluation results.” Define:
 
-$$
+```math
 R= ( W, T, \mathrm{Runtime}, Q, P, \mathrm{Tools}, \mathrm{Safety}, \mathrm{Router}, \mathrm{ServingConfig} )
-$$
+```
 
 Two deployments with same W but different runtime or quantization are different releases. This is one of the most important points.
 
@@ -2367,9 +2367,9 @@ Each stage should have explicit promotion criteria.
 
 **Serving build stage.** Training checkpoint may not be production-ready. Serving pipeline may: merge adapters, convert formats, quantize, shard, compile kernels, generate speculative-decoding artifacts. Each conversion creates another artifact. Store lineage:
 
-$$
+```math
 \mathrm{Checkpoint} \rightarrow \mathrm{ServingArtifact}
-$$
+```
 
 Never lose traceability.
 
@@ -2379,24 +2379,24 @@ Never lose traceability.
 
 **Tiny deterministic sentinel set.** Maintain prompts with known expected properties: basic generation, tool syntax, multilingual, long context, structured outputs. Run every build. This is analogous to unit tests. A frontier model release should have unit tests too.
 
-**Qualification layers.** I would divide into $L_0: \mathrm{Artifact}~\mathrm{integrity}$ $L_1: \mathrm{Capability}~\mathrm{regression}$ $L_2: \mathrm{Safety}/\mathrm{security}$ $L_3: \mathrm{Agent}/\mathrm{system}~\mathrm{eval}$ $L_4: \mathrm{Serving}~\mathrm{performance}$ $L_5: \mathrm{Capacity}/\mathrm{failure}~\mathrm{validation}$.
+**Qualification layers.** I would divide into $`L_0: \mathrm{Artifact}~\mathrm{integrity}`$ $`L_1: \mathrm{Capability}~\mathrm{regression}`$ $L_2: \mathrm{Safety}/\mathrm{security}$ $`L_3: \mathrm{Agent}/\mathrm{system}~\mathrm{eval}`$ $`L_4: \mathrm{Serving}~\mathrm{performance}`$ $`L_5: \mathrm{Capacity}/\mathrm{failure}~\mathrm{validation}`$.
 Promotion requires all hard gates.
 
 **Capability regression.** Compare against: current production model. Metrics by: reasoning, coding, math, multilingual, vision, long context, instruction following. Do not ask: “Is candidate better overall?” Ask:
 
-$$
+```math
 \Delta_m = \mathrm{Metric}_m(\mathrm{candidate})-\mathrm{Metric}_m(\mathrm{prod})
-$$
+```
 
 Then use non-inferiority thresholds.
 
 **Non-inferiority gates.** For protected capability:
 
-$$
+```math
 \mathrm{Metric}(\mathrm{candidate}) \ge \mathrm{Metric}(\mathrm{prod})-\delta
-$$
+```
 
-Example: coding regression tolerance: $\delta=0.5\%$. Safety: perhaps essentially zero tolerance for certain failures. Different dimensions have different budgets.
+Example: coding regression tolerance: $`\delta=0.5\%`$. Safety: perhaps essentially zero tolerance for certain failures. Different dimensions have different budgets.
 
 **Hard gate versus weighted average.** Candidate: +5% reasoning. -20% tool correctness. A weighted average may still look positive. That does not make it safe to deploy as agent model. Some dimensions are constraints: $\mathrm{ToolSuccess}\ge\tau$. This is one of the core release-governance principles.
 
@@ -2432,7 +2432,7 @@ Not merely: does the model work?
 
 **Load time.** If model artifact: 500GB and effective load bandwidth: 10GB/s, one replica needs 50s minimum before initialization. At hundreds of replicas: artifact distribution itself can become rollout bottleneck. Prewarm before traffic.
 
-**Deployment should be additive first.** Do not replace production pool in place. Create new pool: $\mathrm{Pool}_{\mathrm{candidate}}$. Warm. Validate. Send small traffic. Keep: $\mathrm{Pool}_{\mathrm{current}}$ available. This enables rapid rollback.
+**Deployment should be additive first.** Do not replace production pool in place. Create new pool: $`\mathrm{Pool}_{\mathrm{candidate}}`$. Warm. Validate. Send small traffic. Keep: $`\mathrm{Pool}_{\mathrm{current}}`$ available. This enables rapid rollback.
 
 **Shadow serving.** Candidate sees copies of real requests where allowed. No user-visible result. Useful for: latency, failure rates, output distribution, tool-call proposals. But shadows have limits. They do not reveal: actual user satisfaction. For agents, side-effecting actions must be simulated or read-only.
 
@@ -2454,9 +2454,9 @@ Not merely: does the model work?
 
 **Progressive ramp.** Example:
 
-$$
+```math
 1\text{ percent} \rightarrow 5\text{ percent} \rightarrow 25\text{ percent} \rightarrow 50\text{ percent} \rightarrow 100\text{ percent}
-$$
+```
 
 At each stage evaluate: SLO, quality, safety, capacity. Larger models may require regional staged deployment rather than simple percentage.
 
@@ -2474,9 +2474,9 @@ At each stage evaluate: SLO, quality, safety, capacity. Larger models may requir
 
 **Serving bundle can be worse than checkpoint.** Suppose BF16 research checkpoint: great. INT4 serving build: coding -5%. This is a production-release failure. Do not blame underlying model. Release pipeline should identify stage:
 
-$$
+```math
 \mathrm{ResearchModel} \rightarrow \mathrm{ServingBuild}
-$$
+```
 
 where regression entered.
 
@@ -2522,9 +2522,9 @@ where regression entered.
 
 **Incident: candidate passes offline but production users dislike it.** Offline evaluator mismatch. Human/user utility differs. Inspect examples. Update eval suite. Production incidents should become new regression tests. This closes:
 
-$$
+```math
 \mathrm{Production} \rightarrow \mathrm{Evaluation} \rightarrow \mathrm{FutureRelease}
-$$
+```
 
 **Incident: serving process memory grows over hours.** Potential: KV leak, allocator fragmentation, cache leak. Soak test should catch. Drain/recycle replicas. Fix runtime. Again, checkpoint may be perfectly fine.
 

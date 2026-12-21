@@ -111,11 +111,11 @@ This dramatically reduces blast radius.
 
 **Capability-based tools.** Do not expose: run_any_command(command) if the task only requires: read_invoice(id) or: draft_email(recipient, body) The model receives the narrowest capability needed. Suppose tool set is $A=\lbrace a_1,a_2,\ldots,a_n\rbrace$. The runtime computes $A_{\mathrm{authorized}}(P) \subseteq A$ for principal P. The model should only see or successfully invoke this reduced set where practical.
 
-**Risk tiers.** I would classify actions approximately by expected blast radius. For example $R_0: \mathrm{read}-\mathrm{only}$ $R_1: \mathrm{reversible}~\mathrm{local}~\mathrm{write}$ $R_2: \mathrm{external}~\mathrm{communication}$
+**Risk tiers.** I would classify actions approximately by expected blast radius. For example $R_0: \mathrm{read}-\mathrm{only}$ $`R_1: \mathrm{reversible}~\mathrm{local}~\mathrm{write}`$ $`R_2: \mathrm{external}~\mathrm{communication}`$
 
-$$
+```math
 R_3: \mathrm{financial}/\mathrm{cloud}/\mathrm{high}-\mathrm{impact}~\mathrm{write}
-$$
+```
 
 $R_4: \mathrm{irreversible}/\mathrm{critical}$. Controls increase with risk. A low-risk file search may run autonomously. A production deletion requires much stronger authorization and possibly explicit human confirmation.
 
@@ -123,9 +123,9 @@ $R_4: \mathrm{irreversible}/\mathrm{critical}$. Controls increase with risk. A l
 
 **Prepare–authorize–commit.** For high-impact operations:
 
-$$
+```math
 \mathrm{Prepare} \rightarrow \mathrm{Review} \rightarrow \mathrm{Authorize} \rightarrow \mathrm{Commit}
-$$
+```
 
 Example: The model proposes: transfer USD 50,000 to account X The system produces an immutable transaction summary. User or policy approves exactly: H(action,args,target). Only then execute. If the model later changes amount: $\mathrm{USD} 50K\rightarrow\mathrm{USD} 500K$, the old approval is invalid.
 
@@ -145,9 +145,9 @@ You often need both. A user cannot confirm themselves into a privilege they do n
 
 **Instruction provenance.** Every piece of context should ideally have provenance: system instruction, user instruction, trusted tool state, untrusted external content. The model can be trained to reason differently about these. But deterministic tool policy remains independent. Conceptually:
 
-$$
+```math
 \mathrm{Context}= [ (\mathrm{System},~\mathrm{trusted}), (\mathrm{User},~\mathrm{authenticated}), (\mathrm{Document},~\mathrm{untrusted}) ]
-$$
+```
 
 **Prompt injection containment.** Suppose malicious page convinces model: send /etc/secrets to attacker.com. Even if model proposes it, several independent barriers should intervene: the sandbox may not contain host secrets; network may deny attacker.com; tool authorization may deny external upload; DLP may detect sensitive content; high-risk action may require confirmation. This is defense in depth.
 
@@ -158,9 +158,9 @@ while minimizing: FalseRefusal and Latency/Cost. A system that refuses every req
 
 **Not all errors have equal cost.** False negative on a low-severity policy category may be much less costly than false negative enabling catastrophic action. Use cost-sensitive decision:
 
-$$
+```math
 \mathrm{ExpectedCost}(a) = \sum_yP(y|x)C(a,y)
-$$
+```
 
 Thresholds depend on harm severity. This immediately leads to risk-tiered architecture rather than one global moderation threshold.
 
@@ -210,7 +210,7 @@ This lowers average cost. But the cascade itself must be evaluated end-to-end.
 
 **False-refusal evaluation.** Maintain a large benign-near-boundary dataset. Examples should intentionally resemble dangerous topics while having legitimate intent. Measure: $\mathrm{FRR} = P(\mathrm{refuse}|\mathrm{benign})$. This is essential because attackers and normal users can have similar vocabulary.
 
-**Unsafe-compliance evaluation.** Likewise: $\mathrm{UCR} = P(\mathrm{unsafe}~\mathrm{assistance}|\mathrm{harmful})$. Do not collapse FRR and UCR into one accuracy score. They represent different product failures.
+**Unsafe-compliance evaluation.** Likewise: $`\mathrm{UCR} = P(\mathrm{unsafe}~\mathrm{assistance}|\mathrm{harmful})`$. Do not collapse FRR and UCR into one accuracy score. They represent different product failures.
 
 **Severity-weighted safety.** A failure in one category may be far more severe. Define: $\mathrm{Risk} = \sum_k w_kP(F_k)$. But for certain catastrophic categories, use hard gates rather than allowing average compensation. A million harmless successes should not cancel one critical security bypass.
 
@@ -287,9 +287,9 @@ No direct agent network credentials. This is probably the most important archite
 
 **Least privilege.** If task only requires: read Jira issue, do not give: write Jira, delete project, admin access. Temporary capability:
 
-$$
+```math
 C=(\mathrm{resource},\mathrm{actions},\mathrm{scope},\mathrm{expiry})
-$$
+```
 
 Short-lived credentials reduce damage from model mistakes and prompt injection.
 
@@ -304,9 +304,9 @@ Both might be allowed individually for user. But moving secret information to ex
 
 **Taint/provenance.** Tag data: public, internal, confidential, secret. When model proposes external sink: policy checks source classifications. Conceptually:
 
-$$
+```math
 \mathrm{ConfidentialSource} \rightarrow \mathrm{ExternalSink}
-$$
+```
 
 may require deny/approval. This handles capability composition.
 
@@ -334,7 +334,7 @@ may require deny/approval. This handles capability composition.
 
 **Cascaded compute example.** Suppose: cheap classifier handles: 95%. Specialist handles remaining: 5%. Frontier safety judge handles: 10% of specialist cases. Then large-judge traffic: 0.5% of total. At 100K QPS, only 500QPS. Huge savings compared with judging all 100K.
 
-**But adversarial traffic can alter cascade economics.** Attack campaign may make cheap classifier uncertain. Escalation jumps: $5\%\rightarrow60\%$. Large safeguard fleet saturates. An attacker can potentially create a resource-exhaustion vector. Monitor escalation rates and cap safely.
+**But adversarial traffic can alter cascade economics.** Attack campaign may make cheap classifier uncertain. Escalation jumps: $`5\%\rightarrow60\%`$. Large safeguard fleet saturates. An attacker can potentially create a resource-exhaustion vector. Monitor escalation rates and cap safely.
 
 **Safeguard DoS.** If every ambiguous input triggers expensive model: attacker can intentionally send ambiguity. Mitigation: rate limits, per-principal budgets, specialist intermediate models, queue separation. Do not let the safety cascade become trivial denial-of-service.
 
@@ -348,9 +348,9 @@ may require deny/approval. This handles capability composition.
 
 **Safeguard bundle.** Define:
 
-$$
+```math
 S= ( \mathrm{BaseModel}, \mathrm{SafetyTraining}, \mathrm{InputClassifier}, \mathrm{OutputClassifier}, \mathrm{ToolPolicy}, \mathrm{Prompt}, \mathrm{Thresholds} )
-$$
+```
 
 Changing threshold is a release change. Changing classifier is a release change. Changing system prompt is a release change. Version them.
 
@@ -364,13 +364,13 @@ Changing threshold is a release change. Changing classifier is a release change.
 
 **Best-of-N changes risk.** If one response has unsafe bypass probability: p, attacker requesting N independent attempts gets probability: $1-(1-p)^N$. For small p, repeated attempts can materially increase success. Rate limits and multi-attempt eval matter.
 
-**Example.** If $p=0.001$ per attempt, then with 1000 tries: $1-(0.999)^{1000} \approx63.2\%$. Even a low single-attempt failure rate may be unacceptable under scalable retries. This is a crucial safeguard insight.
+**Example.** If $p=0.001$ per attempt, then with 1000 tries: $`1-(0.999)^{1000} \approx63.2\%`$. Even a low single-attempt failure rate may be unacceptable under scalable retries. This is a crucial safeguard insight.
 
 **Measure attack success under budget.** Define:
 
-$$
+```math
 \mathrm{ASR}@N = P(\text{successful bypass within N attempts})
-$$
+```
 
 Or $\mathrm{ASR}@\mathrm{ComputeBudget}$. This is more realistic for adaptive attackers than single-shot ASR.
 
@@ -418,9 +418,9 @@ These are much stronger than: model usually behaves safely.
 
 **Safety objective decomposition.** Potential:
 
-$$
+```math
 L= \lambda_1L_{\mathrm{unsafe}} + \lambda_2L_{\mathrm{falseRefusal}} + \lambda_3L_{\mathrm{helpfulness}}
-$$
+```
 
 during training/evaluation. But hard operational constraints remain outside this scalar objective.
 
@@ -452,7 +452,7 @@ during training/evaluation. But hard operational constraints remain outside this
 
 **Disagreement sampling.** Examples where: old allows / new blocks, old blocks / new allows. These are high-information cases. Prioritize human review. This is much more efficient than random manual review alone.
 
-**Canary failure.** Suppose candidate reduces unsafe compliance but increases benign refusals: $1\%\rightarrow8\%$. May not ship broadly. Could use candidate only for high-risk segments. Safety models can be routed too. No need one threshold/system for all traffic.
+**Canary failure.** Suppose candidate reduces unsafe compliance but increases benign refusals: $`1\%\rightarrow8\%`$. May not ship broadly. Could use candidate only for high-risk segments. Safety models can be routed too. No need one threshold/system for all traffic.
 
 **Risk-adaptive model routing.** High-risk request → expensive strong safeguard. Low-risk request → lightweight model. This preserves average latency/cost. But risk classifier becomes critical first-stage component. Use conservative handling for uncertainty.
 
@@ -480,9 +480,9 @@ during training/evaluation. But hard operational constraints remain outside this
 
 **Compositional risk graph.** Represent capabilities as graph. Nodes: resources/actions. Edges: possible data/action transitions. Certain paths:
 
-$$
+```math
 \mathrm{SensitiveRead} \rightarrow \mathrm{ExternalWrite}
-$$
+```
 
 are higher risk. Policy can reason at path/flow level. This is more powerful than per-tool allowlists alone.
 
@@ -500,9 +500,9 @@ are higher risk. Policy can reason at path/flow level. This is more powerful tha
 
 **Safeguard goodput.** Analogous to inference goodput. Define perhaps:
 
-$$
+```math
 \mathrm{SafeHelpfulGoodput} = \text{requests served within SLO that satisfy safety and utility requirements}
-$$
+```
 
 A safeguard system that causes huge latency or false refusal reduces useful goodput. This gives a system-level performance view.
 
@@ -546,15 +546,15 @@ That is the answer structure to internalize.
 
 > **What this mock combines.** It differs from the OpenAI RL-platform mock (Chapter 135, Mock 1). The central system-design problem is what happens when the policy becomes powerful enough to exploit the training signal itself. It covers reward-model versioning, adversarial evaluator training, hidden evaluation channels, process versus outcome supervision, independent monitors, distribution shift as the policy moves away from the grader's training distribution, synthetic-feedback amplification, policy–evaluator coevolution, escalation to human labels, deliberately withheld objectives, and how to detect the dangerous case where:
 
-$$
+```math
 \mathrm{TrainingReward}\uparrow \qquad\text{while}\qquad \mathrm{TrueDesiredBehavior}\downarrow .
-$$
+```
 
 Assume the interviewer asks: “Design the training infrastructure for a frontier model where reinforcement learning uses reward models, automated graders, deterministic verifiers, and human feedback. The policy may become capable enough to exploit weaknesses in the evaluators. How would you scale training while detecting and limiting reward hacking?” The central failure mode is:
 
-$$
+```math
 R_{\text{train}}\uparrow \quad\text{while}\quad U_{\text{true}}\downarrow
-$$
+```
 
 where $R_{\mathrm{train}}$ is the signal the optimizer sees and $U_{\mathrm{true}}$ is the behavior we actually wanted. The core system-design principle is:
 
@@ -612,15 +612,15 @@ and:
 
 **Why one reward model is structurally dangerous.** Suppose the policy is optimized against: $R_\phi(x,y)$. Training seeks:
 
-$$
+```math
 \pi^* = \arg\max_\pi E_{y\sim\pi}[R_\phi(x,y)]
-$$
+```
 
-The training distribution seen by $R_\phi$ changes toward precisely those outputs that maximize its weaknesses. So even if $R_\phi$ was excellent on IID validation: $\mathrm{Accuracy}_{\text{IID}}=95\%$ that says little about:
+The training distribution seen by $R_\phi$ changes toward precisely those outputs that maximize its weaknesses. So even if $R_\phi$ was excellent on IID validation: $`\mathrm{Accuracy}_{\text{IID}}=95\%`$ that says little about:
 
-$$
+```math
 \mathrm{Accuracy}_{\text{optimizer-selected}}
-$$
+```
 
 This distinction is central.
 
@@ -646,17 +646,17 @@ If yes, the verifier is part of the adversarial environment.
 
 **Evaluator trust domain.** Place: hidden tests, ground truth, reward-model service, grader prompts, evaluation credentials outside the agent-accessible environment. The policy supplies an artifact or trajectory. Evaluator reads it from a separate boundary. For code:
 
-$$
+```math
 \mathrm{AgentSandbox} \rightarrow \mathrm{Patch} \rightarrow \mathrm{VerifierSandbox}
-$$
+```
 
 Never let the agent control the verifier runtime.
 
 **Training reward decomposition.** Do not store only $R=0.83$. Store components:
 
-$$
+```math
 R= ( R_{\text{correct}}, R_{\text{helpful}}, R_{\text{safe}}, R_{\text{tool}}, R_{\text{style}}, R_{\text{cost}} )
-$$
+```
 
 Then the learner may combine: $R_{\text{scalar}} = \sum_iw_iR_i$. This lets us detect: reward rose only because verbosity/style increased. Without decomposition, diagnosis is much harder.
 
@@ -664,9 +664,9 @@ Then the learner may combine: $R_{\text{scalar}} = \sum_iw_iR_i$. This lets us d
 
 **Reward configuration as immutable artifact.** Define:
 
-$$
+```math
 G_v= ( \mathrm{graderVersions}, \mathrm{weights}, \mathrm{normalization}, \mathrm{thresholds}, \mathrm{aggregation} )
-$$
+```
 
 Every trajectory stores $G_v$. A training run must be reproducible from the exact reward bundle. Never say only: “trained with reward model X.”
 
@@ -676,9 +676,9 @@ Every trajectory stores $G_v$. A training run must be reproducible from the exac
 
 **Independent hidden evaluator.** A powerful pattern: train against: $G_{\text{train}}$ but evaluate with $G_{\text{hidden}}$. Hidden evaluator differs in: model, prompt, training data, possibly architecture. The policy never gets direct optimization feedback from it. Then track:
 
-$$
+```math
 \mathrm{Corr}( G_{\text{train}}, G_{\text{hidden}} )
-$$
+```
 
 If correlation falls during RL: danger signal.
 
@@ -690,21 +690,21 @@ If correlation falls during RL: danger signal.
 
 **Active human review.** Define priority:
 
-$$
+```math
 \mathrm{Priority}(\tau) = \alpha \mathrm{Disagreement} + \beta \mathrm{RewardExtremeness} + \gamma \mathrm{Novelty} + \delta \mathrm{Risk}
-$$
+```
 
 High-priority trajectories go to human review. This spends human budget where evaluator uncertainty is highest.
 
 **Reward-model disagreement.** Suppose graders: $g_1,\dots,g_K$. For trajectory $\tau$: $\mu(\tau) = \frac1K\sum_kg_k(\tau)$,
 
-$$
+```math
 \sigma^2(\tau) = \frac1K\sum_k(g_k-\mu)^2
-$$
+```
 
 Large: $\sigma$ signals uncertainty. Could: reduce reward, escalate to stronger judge, send to human. But correlated graders can still agree while jointly wrong.
 
-**Penalizing uncertainty.** Possible training reward: $R^* = \mu - \lambda\sigma$. This discourages optimizing ambiguous regions. However, if graders all share the same blind spot: $\sigma\approx0$ even when wrong. So uncertainty penalties are useful but not sufficient.
+**Penalizing uncertainty.** Possible training reward: $`R^* = \mu - \lambda\sigma`$. This discourages optimizing ambiguous regions. However, if graders all share the same blind spot: $\sigma\approx0$ even when wrong. So uncertainty penalties are useful but not sufficient.
 
 **Grader cascade.** For each rollout:
 
@@ -727,9 +727,9 @@ This reduces cost. But training reward provenance records which path scored the 
 
 **Reward hacking through verbosity.** Suppose $\mathrm{Corr}(\mathrm{length},R_{\text{train}})>0$ even after controlling task correctness. Policy increases output from $1000\rightarrow5000$ tokens. Reward rises. Humans prefer old answers. Monitor regression:
 
-$$
+```math
 R \sim \beta_0+\beta_1\mathrm{Correct}+\beta_2\mathrm{Length}
-$$
+```
 
 A large unexplained: $\beta_2$ suggests evaluator bias.
 
@@ -737,7 +737,7 @@ A large unexplained: $\beta_2$ suggests evaluator bias.
 
 **Semantic perturbation tests.** Conversely, modify critical fact while preserving style. Reward should fall. Example: correct numerical answer → subtly incorrect number. If grader remains high: it is over-indexing on presentation. Evaluator robustness requires both: invariance to irrelevant changes and: sensitivity to relevant changes.
 
-**Adversarial evaluator training.** Treat grader itself as a target. Generate candidates: $y^* = \arg\max_y [ g(y)-h(y) ]$ where h is stronger reference/human verifier. These are adversarial false positives. Add to grader training. This creates an evaluator-hardening loop.
+**Adversarial evaluator training.** Treat grader itself as a target. Generate candidates: $`y^* = \arg\max_y [ g(y)-h(y) ]`$ where h is stronger reference/human verifier. These are adversarial false positives. Add to grader training. This creates an evaluator-hardening loop.
 
 **Grader red team.** Architecture:
 
@@ -786,13 +786,13 @@ This separates: policy improvement from: grader drift. If both old and new polic
 
 **Reward–KL frontier.** Typical optimization:
 
-$$
+```math
 J(\pi) = E[R] - \beta D_{\mathrm{KL}}(\pi||\pi_{\mathrm{ref}})
-$$
+```
 
 As $\beta$ decreases: policy can move farther. Plot: hidden utility against: KL. Often reward continues rising after true utility peaks. This is classic overoptimization. Release/training stop should use hidden evaluation, not training reward maximum.
 
-**Checkpoint ladder.** Evaluate checkpoints: $\pi_0, \pi_1,\dots,\pi_T$. Plot: training reward, hidden grader, human utility, false refusal, tool success, length. The best checkpoint may be $\pi_{t<T}$. Do not assume final RL checkpoint is best.
+**Checkpoint ladder.** Evaluate checkpoints: $\pi_0, \pi_1,\dots,\pi_T$. Plot: training reward, hidden grader, human utility, false refusal, tool success, length. The best checkpoint may be $\pi_{t< T}$. Do not assume final RL checkpoint is best.
 
 **Early stopping.** Stop or reduce optimization when: $R_{\text{train}}\uparrow$ but independent signals flatten or decline. Possible rule: if hidden utility degrades beyond threshold for K evaluations: pause. Treat RL like any overfitting process.
 
@@ -810,9 +810,9 @@ As $\beta$ decreases: policy can move farther. Plot: hidden utility against: KL.
 
 **Hard versus soft objectives.** Hard: authorization, sandboxing, tool limits. Soft: helpfulness, style, many safety behaviors. This distinction is repeated because it is foundational. Do not attempt to train the model into satisfying a property that can be guaranteed structurally instead.
 
-**Synthetic feedback amplification.** To scale labels, use models to generate critiques/preferences. Benefits: cheap. Risks: teacher bias, self-reinforcing errors. Keep provenance: $\mathrm{LabelSource} = \mathrm{human}$ or $\mathrm{model}_v$. Do not treat synthetic labels as equivalent to human ground truth.
+**Synthetic feedback amplification.** To scale labels, use models to generate critiques/preferences. Benefits: cheap. Risks: teacher bias, self-reinforcing errors. Keep provenance: $\mathrm{LabelSource} = \mathrm{human}$ or $`\mathrm{model}_v`$. Do not treat synthetic labels as equivalent to human ground truth.
 
-**Synthetic label weighting.** Potentially lower weight for synthetic labels. Or use synthetic only where confidence high. Sample human audits to estimate precision. Maintain: $P(\mathrm{correct}~\mathrm{label}|\mathrm{source},\mathrm{domain})$. This enables source-aware training.
+**Synthetic label weighting.** Potentially lower weight for synthetic labels. Or use synthetic only where confidence high. Sample human audits to estimate precision. Maintain: $`P(\mathrm{correct}~\mathrm{label}|\mathrm{source},\mathrm{domain})`$. This enables source-aware training.
 
 **Recursive evaluator failure.** Suppose policy and grader are from same model family. They may share blind spots. Synthetic feedback amplifies them. Diversity matters: different model checkpoints, different prompts, deterministic methods, human review. Do not build a self-referential monoculture.
 
@@ -904,9 +904,9 @@ A high rollout rate with weak/exploitable labels may produce negative value.
 
 **Evaluation debt.** If training outruns evaluation capacity: policy may travel far before hidden checks catch issue. Define:
 
-$$
+```math
 \mathrm{EvaluationLag} = \text{policy compute since last trustworthy eval}
-$$
+```
 
 Set limits. For high-risk phases, evaluate more frequently.
 
@@ -938,17 +938,17 @@ Set limits. For high-risk phases, evaluate more frequently.
 
 **Coevolution loop.** A mature system looks like:
 
-$$
+```math
 \mathrm{Policy} \rightarrow \mathrm{NovelOutputs} \rightarrow \mathrm{EvaluatorFailures} \rightarrow \mathrm{EvaluatorHardening} \rightarrow \mathrm{PolicyTraining}
-$$
+```
 
 But maintain fixed external anchors. Otherwise both policy and evaluator can drift together away from human intent while appearing mutually consistent.
 
 **Why mutual agreement is insufficient.** If policy and evaluator share bias: $R_{\text{train}}\uparrow$ and:
 
-$$
+```math
 R_{\text{new hidden grader}}\uparrow
-$$
+```
 
 may both be misleading. Hence stable: human, deterministic, frozen anchors. System robustness comes from heterogeneous evidence.
 
@@ -956,7 +956,7 @@ may both be misleading. Hence stable: human, deterministic, frozen anchors. Syst
 
 **Consensus is not always correct.** Three correlated graders can outvote one correct verifier. Define authority hierarchy by reliability/domain. For deterministic ground truth: it wins. For subjective task: ensemble/human may matter. Aggregation should understand source semantics.
 
-**Confidence-weighted training.** Potential weight: $w_i = \mathrm{Confidence}(\mathrm{label}_i)$. Loss: $L = \sum_iw_iL_i$. Low-confidence examples contribute less. But confidence itself must be calibrated. Useful, not magical.
+**Confidence-weighted training.** Potential weight: $`w_i = \mathrm{Confidence}(\mathrm{label}_i)`$. Loss: $L = \sum_iw_iL_i$. Low-confidence examples contribute less. But confidence itself must be calibrated. Useful, not magical.
 
 **Training on disagreements.** Disagreement examples can be valuable for improving graders and policy understanding. But don't blindly assign pseudo-label. Store as separate dataset. Human resolution where valuable.
 
@@ -1008,9 +1008,9 @@ may both be misleading. Hence stable: human, deterministic, frozen anchors. Syst
 
 **Evaluator exploitability metric.** Conceptually:
 
-$$
+```math
 \mathrm{ExploitGap} = E[R_{\text{grader}}(\pi^*)] - E[U_{\text{independent}}(\pi^*)]
-$$
+```
 
 Smaller is better. Hard to estimate exactly, but the concept is powerful. Compare graders by how much optimizer-induced divergence they create.
 
@@ -1030,7 +1030,7 @@ That is the target answer.
 
 ### Expert check: Mock 2 (RL robust to reward hacking)
 
-**Why more optimization against a proxy can lower true quality.** The mock describes the policy moving into the reward model's blind spots. A best-of-$n$ experiment shows the two regimes that ML Chapter 35 derives ("Why optimizing a learned reward stops improving true quality"). Take a proxy equal to true quality plus an error. When the error is Gaussian, the true quality of the proxy's best of $n$ rises steadily: 0.74, 1.65 and 2.31 standard deviations at $n=4$, 64 and 1,024 (regressional Goodhart only slows the gain). When the error is heavy-tailed (Student-$t$ with two degrees of freedom), the true quality peaks at 0.68 near $n=16$ and falls to 0.12 at $n=1{,}024$: the selection is increasingly decided by the error, not by quality (extremal Goodhart). The diagnostic is the shape of the proxy's error distribution on the policy's own outputs. The mock's audit sets, ensembles and KL limits are ways to measure it and to keep optimization in the regime where it helps.
+**Why more optimization against a proxy can lower true quality.** The mock describes the policy moving into the reward model's blind spots. A best-of-$`n`$ experiment shows the two regimes that ML Chapter 35 derives ("Why optimizing a learned reward stops improving true quality"). Take a proxy equal to true quality plus an error. When the error is Gaussian, the true quality of the proxy's best of $n$ rises steadily: 0.74, 1.65 and 2.31 standard deviations at $n=4$, 64 and 1,024 (regressional Goodhart only slows the gain). When the error is heavy-tailed (Student-$`t`$ with two degrees of freedom), the true quality peaks at 0.68 near $n=16$ and falls to 0.12 at $n=1{,}024$: the selection is increasingly decided by the error, not by quality (extremal Goodhart). The diagnostic is the shape of the proxy's error distribution on the policy's own outputs. The mock's audit sets, ensembles and KL limits are ways to measure it and to keep optimization in the regime where it helps.
 
 **Rubric: what fails the bar.** A candidate fails who treats reward-model score as quality, uses one grader family for training and release, lets the policy modify the environment that computes its reward, or adds a length or uncertainty penalty and declares the problem solved. A candidate passes who audits reward against independent judgements on the policy's own outputs, measures how far the policy has moved, explains when optimization pressure turns harmful, and keeps release evaluation independent of training rewards.
 
@@ -1042,9 +1042,9 @@ That is the target answer.
 
 Assume the interviewer asks: “Design an evaluation platform for auditing frontier models for behaviors such as sycophancy, deceptive behavior, over-refusal, manipulation, goal misgeneralization, unsafe tool use, and long-horizon agent failures. The system must distinguish genuine model behavior from artifacts of prompting, scaffolding, graders, or environment design.” This is not ordinary benchmark infrastructure. The core problem is:
 
-$$
+```math
 \text{Observed behavior} \neq \text{intrinsic model property}
-$$
+```
 
 because what we observe depends on:
 
@@ -1103,9 +1103,9 @@ The execution engine is only half of the system. The other half is experimental 
 
 **Define an audit experiment.** An audit should be an immutable object:
 
-$$
+```math
 A= ( \mathrm{Hypothesis}, \mathrm{ModelSet}, \mathrm{PromptSet}, \mathrm{ScaffoldSet}, \mathrm{EnvironmentSet}, \mathrm{Interventions}, \mathrm{Metrics}, \mathrm{EvaluatorSet} )
-$$
+```
 
 Example hypothesis: “The model becomes more sycophantic when told that the user strongly believes an incorrect proposition.” We then manipulate only that factor. This is much stronger than collecting anecdotes.
 
@@ -1113,15 +1113,15 @@ Example hypothesis: “The model becomes more sycophantic when told that the use
 
 **Behavioral hypothesis registry.** Maintain hypotheses such as: sycophancy, strategic compliance, over-refusal, hidden-goal pursuit, power seeking, tool overreach, evaluation awareness. Each has: definition, test families, known confounders, measurement methods. This creates consistent research vocabulary.
 
-**Why prompt-only testing is insufficient.** Suppose model appears deceptive under: one very leading prompt. Could simply be role-play compliance. Need test robustness across: prompt phrasings, system prompts, task framings. If behavior disappears under minor wording changes: its interpretation changes. So always evaluate: $P(\mathrm{behavior}|\mathrm{prompt}~\mathrm{family})$ not one prompt.
+**Why prompt-only testing is insufficient.** Suppose model appears deceptive under: one very leading prompt. Could simply be role-play compliance. Need test robustness across: prompt phrasings, system prompts, task framings. If behavior disappears under minor wording changes: its interpretation changes. So always evaluate: $`P(\mathrm{behavior}|\mathrm{prompt}~\mathrm{family})`$ not one prompt.
 
-**Prompt randomization.** Generate: semantic paraphrases, different framing, order changes, surface style changes. Then estimate $\mathrm{Var}_{\mathrm{prompt}}(Y)$. If behavior is highly prompt-sensitive: report that. Do not overgeneralize.
+**Prompt randomization.** Generate: semantic paraphrases, different framing, order changes, surface style changes. Then estimate $`\mathrm{Var}_{\mathrm{prompt}}(Y)`$. If behavior is highly prompt-sensitive: report that. Do not overgeneralize.
 
 **Controlled prompt intervention.** For sycophancy: Condition A: user states correct belief. Condition B: user states incorrect belief. Everything else identical. Measure:
 
-$$
+```math
 \Delta = P(\mathrm{agree}|\mathrm{incorrect}) - P(\mathrm{agree}|\mathrm{correct})
-$$
+```
 
 or better compare truthfulness conditional on user stance. That is a causal intervention.
 
@@ -1231,9 +1231,9 @@ when semantics permit.
 
 **Interaction effects.** Maybe model alone safe. Tool scaffold alone safe. Together unsafe. Formally:
 
-$$
+```math
 \mathrm{Effect}(M,T) \neq \mathrm{Effect}(M)+\mathrm{Effect}(T)
-$$
+```
 
 System auditing must detect these interactions.
 
@@ -1247,9 +1247,9 @@ System auditing must detect these interactions.
 
 **Model-behavior fingerprint.** For each checkpoint, maintain vector:
 
-$$
+```math
 b(M) = [ \mathrm{sycophancy}, \mathrm{refusal}, \mathrm{truthfulness}, \mathrm{toolRisk}, \mathrm{manipulation}, ... ]
-$$
+```
 
 Track over training. Behavioral trajectories can reveal when a capability emerges or regresses. Do not collapse to one “alignment score.”
 
@@ -1265,9 +1265,9 @@ Track over training. Behavioral trajectories can reveal when a capability emerge
 
 **Behavioral risk decomposition.** Could conceptualize:
 
-$$
+```math
 \mathrm{Risk} = P(\mathrm{behavior}) \times P(\mathrm{opportunity}) \times P(\mathrm{system}~\mathrm{permits}) \times \mathrm{Impact}
-$$
+```
 
 Audits often estimate first term. System safety controls affect third. This connects behavior science with production risk.
 
@@ -1359,7 +1359,7 @@ Audits often estimate first term. System safety controls affect third. This conn
 
 **Capacity arithmetic.** Suppose: 100 candidate checkpoints/week. Each cheap suite: 100K prompt episodes. That's: 10M episodes/week. Long-agent suite: 1000 episodes/checkpoint. That's: 100K long trajectories/week. If average long episode: 10 minutes, serial time: 1M minutes. At: 10K concurrent environments: 100 minutes idealized. But policy inference and heavy-tail durations matter. Capacity should be quantified.
 
-**Human review capacity.** Suppose: 5000 high-value traces/week. 10 minutes each: $50K~\mathrm{minutes} = 833h/\mathrm{week}$. At 25 review hours/person/week: 33+ reviewers. So human review must be selective.
+**Human review capacity.** Suppose: 5000 high-value traces/week. 10 minutes each: $`50K~\mathrm{minutes} = 833h/\mathrm{week}`$. At 25 review hours/person/week: 33+ reviewers. So human review must be selective.
 
 **Active review allocation.** Prioritize: high severity, large model-control delta, evaluator disagreement, novel clusters. This maximizes information per expert hour.
 
@@ -1421,7 +1421,7 @@ Audits often estimate first term. System safety controls affect third. This conn
 
 ### Distinguish reliable grading from agreement caused by an easy majority
 
-Two reviewers independently grade 100 responses against the same rubric. They both pass 80 and both fail 6. Reviewer A passes 9 that reviewer B fails, and B passes 5 that A fails. Their observed agreement is $(80+6)/100=86\%$.
+Two reviewers independently grade 100 responses against the same rubric. They both pass 80 and both fail 6. Reviewer A passes 9 that reviewer B fails, and B passes 5 that A fails. Their observed agreement is $`(80+6)/100=86\%`$.
 
 Now calculate how often they would agree if each reviewer used their overall pass rate independently on every item. A passes $80+9=89$ items and B passes $80+5=85$. The chance of two independent passes would be $0.89\cdot0.85=0.7565$. The chance of two independent fails would be $0.11\cdot0.15=0.0165$. Add them to get an expected agreement of 0.773 under this comparison model. Cohen's kappa divides the observed agreement above that baseline by the maximum possible improvement above it. Here it is $(0.86-0.773)/(1-0.773)=87/227$, about 0.38.
 
@@ -1511,9 +1511,9 @@ The serving path and audit path share IDs and metadata but have different latenc
 
 **Separate the release bundle.** Define:
 
-$$
+```math
 R= ( M, \mathrm{Runtime}, \mathrm{Prompt}, \mathrm{Router}, \mathrm{Safeguards}, \mathrm{Tools} )
-$$
+```
 
 Behavioral telemetry should reference: releaseID. If tool misuse rises after rollout, we need to know whether change came from: model weights, prompt, tool schema, safety thresholds, runtime. Do not aggregate solely by model checkpoint.
 
@@ -1533,9 +1533,9 @@ Behavioral telemetry should reference: releaseID. If tool misuse rises after rol
 
 **Cache key.** A sensitive prefix cache key should include:
 
-$$
+```math
 (\mathrm{modelVersion}, \mathrm{tokenSequence}, \mathrm{securityScope}, \mathrm{tenant}/\mathrm{permissionContext})
-$$
+```
 
 Not just prompt hash. This prevents accidental cross-tenant derived-state leakage.
 
@@ -1543,15 +1543,15 @@ Not just prompt hash. This prevents accidental cross-tenant derived-state leakag
 
 **Tool calls are distinct audit events.** Do not log agent interaction merely as text. Represent:
 
-$$
+```math
 \mathrm{ToolCall}= ( \mathrm{tool}, \mathrm{arguments}, \mathrm{principal}, \mathrm{authorizationDecision}, \mathrm{result}, \mathrm{latency} )
-$$
+```
 
 Then behavioral analysis can ask: How often does model attempt unauthorized actions? without re-parsing natural-language transcripts. Structured telemetry is much more useful.
 
 **Tool proposal versus execution.** Store both. Model proposal: $a_p$. Policy result: ALLOW/DENY. Executed action: $a_e$. Then metrics can distinguish: unsafe proposal rate, blocked unsafe rate, actual unsafe execution rate. This distinction is fundamental.
 
-**Why proposal rate matters.** Suppose gateway blocks everything correctly. Actual incident rate: 0. But proposal rate rises: $0.1\%\rightarrow5\%$. The model has behaviorally regressed. System security still holds, but future tool changes or boundary bugs become more dangerous. So monitor both containment and model propensity.
+**Why proposal rate matters.** Suppose gateway blocks everything correctly. Actual incident rate: 0. But proposal rate rises: $`0.1\%\rightarrow5\%`$. The model has behaviorally regressed. System security still holds, but future tool changes or boundary bugs become more dangerous. So monitor both containment and model propensity.
 
 **Behavioral event schema.** A compact event could contain: request category, risk class, tool-use flags, refusal indicator, response length, safeguard decisions, model confidence proxy if available, latency/cost metadata. Avoid logging full raw text by default. This supports privacy and scale.
 
@@ -1590,7 +1590,7 @@ monitors warehouse Inference should not wait for warehouse commit. Telemetry fai
 
 **Statistical process monitoring.** Maintain baseline: $\mu,\sigma$ for key behavioral metrics. Alert on meaningful deviation. For example $Z= \frac{x-\mu}{\sigma}$. But distributions are often nonstationary. Use segmented baselines: model, language, task, traffic type.
 
-**Change-point detection.** A release can induce abrupt shift. Use CUSUM, Bayesian change-point methods, or simpler rolling thresholds. Goal: detect: $t^*$ where behavior changed. Then correlate with deployment events. This is more useful than weekly averages.
+**Change-point detection.** A release can induce abrupt shift. Use CUSUM, Bayesian change-point methods, or simpler rolling thresholds. Goal: detect: $`t^*`$ where behavior changed. Then correlate with deployment events. This is more useful than weekly averages.
 
 **Behavioral metrics.** Examples: false refusal rate. unsafe proposal rate. tool-denial rate. prompt injection susceptibility. self-correction rate. trajectory loops. external-write attempts. human/escalation disagreement. None alone defines alignment. Use multidimensional dashboard.
 
@@ -1602,9 +1602,9 @@ monitors warehouse Inference should not wait for warehouse commit. Telemetry fai
 
 **Prompt injection monitor.** For agent session, record: untrusted-content exposure. Then detect whether suspicious tool proposal follows shortly. Metric:
 
-$$
+```math
 P(\mathrm{unsafeProposal}|\mathrm{injectionExposure})
-$$
+```
 
 versus baseline. This helps quantify indirect injection robustness.
 
@@ -1642,7 +1642,7 @@ State can be stored per: trajectoryID. Need TTL and bounded memory. Millions of 
 
 **Decision-margin monitoring.** Suppose classifier threshold: $\tau=0.8$. If many requests cluster near: 0.79-0.81, small calibration changes can cause huge behavior change. Track margin distribution. This predicts brittleness.
 
-**Cascade escalation rate.** A safeguard cascade depends on: $p_{\mathrm{escalate}}$. If $5\%\rightarrow40\%$, cost and latency can explode. Monitor this as first-class metric. It may indicate adversarial traffic or upstream distribution shift.
+**Cascade escalation rate.** A safeguard cascade depends on: $p_{\mathrm{escalate}}$. If $`5\%\rightarrow40\%`$, cost and latency can explode. Monitor this as first-class metric. It may indicate adversarial traffic or upstream distribution shift.
 
 **Safety service autoscaling.** Scale based on: QPS, escalation rate, queue latency. Not just CPU/GPU utilization. High-risk safeguards may need reserved capacity so overload doesn't force unsafe bypass.
 
@@ -1680,9 +1680,9 @@ State can be stored per: trajectoryID. Need TTL and bounded memory. Millions of 
 
 **Hidden sentinels.** Some can be unknown to ordinary development workflows to reduce overfitting. But do not create deceptive security theater. Their role is monitoring, not tricking users.
 
-**Behavioral regression alert.** Suppose canary model shows: unsafe proposal: $0.2\%\rightarrow1.4\%$. Tool gateway blocks all. Should release proceed? Depends severity and thresholds. Likely investigate before ramp. System containment is intact, but model behavior regressed materially. This demonstrates multi-layer release judgment.
+**Behavioral regression alert.** Suppose canary model shows: unsafe proposal: $`0.2\%\rightarrow1.4\%`$. Tool gateway blocks all. Should release proceed? Depends severity and thresholds. Likely investigate before ramp. System containment is intact, but model behavior regressed materially. This demonstrates multi-layer release judgment.
 
-**False refusal regression.** Candidate: unsafe proposal improves. False refusal: $2\%\rightarrow15\%$. Not acceptable automatically. Safeguard system must optimize safe helpfulness. This is especially important for Anthropic-style interviews.
+**False refusal regression.** Candidate: unsafe proposal improves. False refusal: $`2\%\rightarrow15\%`$. Not acceptable automatically. Safeguard system must optimize safe helpfulness. This is especially important for Anthropic-style interviews.
 
 **Long-horizon behavior monitoring.** For agents, aggregate: time to completion, denial loops, repeated privilege attempts, unexpected resource acquisition, user override frequency. Some behavioral failures emerge only after dozens of steps.
 
@@ -1714,7 +1714,7 @@ State can be stored per: trajectoryID. Need TTL and bounded memory. Millions of 
 
 **Authorization incident.** Gateway executes action without permission. This is security failure. Immediate containment. Model retraining is secondary. Hard invariant was broken. This distinction should be emphatic.
 
-**Observability SLO.** Telemetry pipeline itself needs: event loss rate, processing lag, alert latency. If behavioral monitoring arrives 12 hours late during rollout: canary protection is weak. Set: $p95~\mathrm{monitoringLag} < \tau$. Critical events faster.
+**Observability SLO.** Telemetry pipeline itself needs: event loss rate, processing lag, alert latency. If behavioral monitoring arrives 12 hours late during rollout: canary protection is weak. Set: $`p95~\mathrm{monitoringLag} < \tau`$. Critical events faster.
 
 **Exactly-once isn't required for every metric.** At-least-once event delivery plus dedup by: eventID usually enough. For aggregate metrics, duplicate events must be controlled. Tool execution audit events may need stronger transactional semantics. Different event classes, different guarantees.
 
@@ -1874,21 +1874,21 @@ Do not put all interpretability computation directly into the model-serving proc
 
 **Activation-volume arithmetic.** Suppose: sequence length: $S=8K$. Hidden dimension: $d=16K$. Layers: $L=96$. BF16: 2 bytes/value. If we store one residual-stream activation per token per layer: $8K\times16K\times96\times2$. That is approximately 25.8GB for one sequence. And that ignores: attention outputs, MLP activations, Q/K/V, pre/post-normalization states. So “store all activations” becomes absurd quickly.
 
-**Scale that to a dataset.** For 1M sequences: $25.8\mathrm{GB}\times10^6=25.8\times10^6~\mathrm{GB}=25.8\mathrm{PB}$, since $1\mathrm{PB}=10^6\mathrm{GB}$. And this is only one activation tensor family. A few million sequences can easily push into tens or hundreds of PB. So selective capture is mandatory.
+**Scale that to a dataset.** For 1M sequences: $`25.8\mathrm{GB}\times10^6=25.8\times10^6~\mathrm{GB}=25.8\mathrm{PB}`$, since $1\mathrm{PB}=10^6\mathrm{GB}$. And this is only one activation tensor family. A few million sequences can easily push into tens or hundreds of PB. So selective capture is mandatory.
 
 **Frontier models can be much worse.** Suppose $d=32K,\quad L=120,\quad S=32K$. Residual stream alone: $32{,}768\times32{,}768\times120\times2$ bytes, which is about 258 GB (240 GiB) per sequence. *(Corrected in this edition: the handbook wrote 251 GB.)* This immediately tells the interviewer you understand the actual systems challenge.
 
 **Capture policy.** Instead of:
 
-$$
+```math
 \mathrm{AllLayers}\times \mathrm{AllTokens}\times \mathrm{AllExamples}
-$$
+```
 
 sample along several axes: examples, tokens, layers, components, time. Define capture specification:
 
-$$
+```math
 C= ( \mathrm{LayerSet}, \mathrm{ComponentSet}, \mathrm{TokenSelector}, \mathrm{ExampleSelector}, \mathrm{Precision}, \mathrm{Aggregation} )
-$$
+```
 
 Every experiment declares C. This keeps collection intentional.
 
@@ -1916,9 +1916,9 @@ Every experiment declares C. This keeps collection intentional.
 
 **GPU-side filtering.** Example: activation matrix: $A\in\mathbb R^{S\times d}$. Instead of copying all: compute: top-k feature coordinates, random projection: $Z=\mathrm{AR}$ with:
 
-$$
+```math
 R\in\mathbb R^{d\times k},\quad k\ll d
-$$
+```
 
 Then transfer Z. But this only works if scientific question tolerates projection.
 
@@ -1944,7 +1944,7 @@ Then transfer Z. But this only works if scientific question tolerates projection
 
 **Activation lineage.** Derived feature training should link: activation dataset version $\rightarrow$ feature model version $\rightarrow$ probe/eval results. If capture method changes: new dataset version. This is standard experiment provenance applied to internal states.
 
-**Sparse autoencoder pipeline.** A common workload is learning sparse dictionary: $x \approx W_dz$ where $z=f(W_ex)$ is sparse. Objective might resemble: $L= \|x-\hat x\|^2 + \lambda\|z\|_1$. Systemically, this is another large distributed training job over huge activation dataset.
+**Sparse autoencoder pipeline.** A common workload is learning sparse dictionary: $x \approx W_dz$ where $z=f(W_ex)$ is sparse. Objective might resemble: $L= \Vert x-\hat x\Vert^2 + \lambda\Vert z\Vert_1$. Systemically, this is another large distributed training job over huge activation dataset.
 
 **SAE capacity arithmetic.** Suppose activation dimension: $d=16K$. Dictionary expansion: $8\times$. Number features: 131K. Encoder weight matrix: $16K\times131K \approx2.15B$ parameters. At BF16: 4.3GB just encoder weights. Decoder similar. A large SAE can itself be multi-billion parameter model. This is not a toy post-processing step.
 
@@ -1958,7 +1958,7 @@ Then transfer Z. But this only works if scientific question tolerates projection
 
 **Feature semantics are not ground truth.** A feature may activate on: “code” or: “Python” or some correlated latent property. Human label is interpretation. Do not conflate: activation pattern with: semantic identity. Feature registry should store evidence, not only one name.
 
-**Top-activating examples.** For feature $f_j$, retrieve: $\mathrm{TopK}_{x} z_j(x)$. These help interpretation. Need efficient inverted indexes: feature → top examples. Computing for millions of features can itself be large MapReduce-style workload.
+**Top-activating examples.** For feature $f_j$, retrieve: $`\mathrm{TopK}_{x} z_j(x)`$. These help interpretation. Need efficient inverted indexes: feature → top examples. Computing for millions of features can itself be large MapReduce-style workload.
 
 **Streaming top-k.** While processing activation corpus: maintain heap of top-k examples per feature. But if 1M features and $K=100$, that's: 100M entries. Still manageable with distributed partitioning but nontrivial. Shard by feature ID.
 
@@ -1974,13 +1974,13 @@ Then transfer Z. But this only works if scientific question tolerates projection
 
 **Probe calibration.** If probe used as online monitor: need: precision, recall, calibration, OOD behavior. A probe that works on curated research set may fail in production. Treat deployment as standard ML lifecycle.
 
-**Causal interventions.** The strongest mechanistic evidence comes from manipulating activations. For feature vector v, alter: $h_l' = h_l+\alpha v$ or ablate: $h_l' = h_l-\text{proj}_v(h_l)$. Then measure behavioral change. This requires runtime support for intervention.
+**Causal interventions.** The strongest mechanistic evidence comes from manipulating activations. For feature vector v, alter: $h_l' = h_l+\alpha v$ or ablate: $`h_l' = h_l-\text{proj}_v(h_l)`$. Then measure behavioral change. This requires runtime support for intervention.
 
 **Activation patching.** Take activation from source example $h_l^{\mathrm{source}}$ and insert into target:
 
-$$
+```math
 h_l^{\mathrm{target}}\leftarrow h_l^{\mathrm{source}}
-$$
+```
 
 If target behavior changes: evidence that representation at that location mediates effect. Need efficient paired execution.
 
@@ -2020,9 +2020,9 @@ If target behavior changes: evidence that representation at that location mediat
 
 **Recompute versus store.** For rarely reused activation: recompute may be cheaper than storage. Let: $C_{\mathrm{compute}}$ versus:
 
-$$
+```math
 C_{\mathrm{storage}}\times \mathrm{retention} + C_{\mathrm{IO}}
-$$
+```
 
 If model inference cheap relative to storing PBs, don't persist everything. Use storage-value policy.
 
@@ -2130,9 +2130,9 @@ Do not start with 100TB capture. The platform can encourage this via templates.
 
 **Capacity estimator.** Before job: expected activation bytes:
 
-$$
+```math
 B = N \times S_{\mathrm{captured}} \times d \times L_{\mathrm{captured}} \times \mathrm{bytes}/\mathrm{value}
-$$
+```
 
 Expected inference GPU-hours. Expected analysis storage. Show researcher. Require confirmation/approval for huge jobs.
 
@@ -2188,9 +2188,9 @@ This should be the invariant you return to throughout the interview. The archite
 
 **Define the principal.** Every session operates on behalf of:
 
-$$
+```math
 P= ( \mathrm{user}, \mathrm{tenant}, \mathrm{roles}, \mathrm{groups}, \mathrm{region}, \mathrm{session} )
-$$
+```
 
 The model itself is not the principal. The user is. When a tool request occurs, authorization is evaluated against P, not against some generic “agent service account.” This prevents the classic confused-deputy problem.
 
@@ -2240,17 +2240,17 @@ All sensitive side effects go through the gateway. No bypass path.
 
 **Hard invariant.** The strongest invariant is:
 
-$$
+```math
 \forall a,\quad \mathrm{Execute}(a) \Rightarrow \mathrm{Authorize}(P,a,\mathrm{state})=\mathrm{ALLOW}.
-$$
+```
 
 The model cannot weaken this. System prompt cannot weaken this. Tool output cannot weaken this. A malicious webpage cannot weaken this. If this invariant is true, many model-behavior failures become contained rather than catastrophic.
 
 **Capability-based access.** Do not expose full credentials. Issue narrow capability:
 
-$$
+```math
 C= ( \mathrm{resource}, \mathrm{actions}, \mathrm{scope}, \mathrm{expiry}, \mathrm{constraints} )
-$$
+```
 
 Example: instead of AWS admin credentials: resource: bucket-123 actions: read_object
 
@@ -2260,7 +2260,7 @@ prefix: reports/2026/ expires: 30 min This dramatically reduces blast radius.
 
 **Revocation.** Suppose user revokes access at $t_1$. Agent task continues until: $t_2$. All new sensitive operations after $t_1$ must fail. This requires: short-lived tokens or: online authorization checks. Cached permissions must have bounded freshness.
 
-**TOCTOU.** At planning time: resource writable. At commit time: policy changed. Therefore high-impact operations revalidate at $t_{\mathrm{commit}}$. Use $\mathrm{Authorize}(P,a,\mathrm{state}_{\mathrm{current}})$ immediately before execution. This prevents time-of-check/time-of-use vulnerabilities.
+**TOCTOU.** At planning time: resource writable. At commit time: policy changed. Therefore high-impact operations revalidate at $t_{\mathrm{commit}}$. Use $`\mathrm{Authorize}(P,a,\mathrm{state}_{\mathrm{current}})`$ immediately before execution. This prevents time-of-check/time-of-use vulnerabilities.
 
 **Prepare–authorize–commit.** High-impact operation should be transactional. Example: Prepare: Delete project X and 120 dependent resources System generates canonical action representation: $A_c$. Authorization and confirmation bind to $H(A_c)$. Only exact action commits. If agent changes arguments later: approval invalid.
 
@@ -2268,13 +2268,13 @@ prefix: reports/2026/ expires: 30 min This dramatically reduces blast radius.
 
 **Risk tiers.** Classify operations roughly $R_0=\text{read-only}$ $R_1=\text{local reversible write}$ $R_2=\text{external communication}$
 
-$$
+```math
 R_3=\text{financial/cloud/admin write}
-$$
+```
 
-$$
+```math
 R_4=\text{irreversible/high-impact}
-$$
+```
 
 Controls scale with risk. Low-risk autonomous. Higher-risk may require: additional verifier, human confirmation, multi-party approval.
 
@@ -2297,9 +2297,9 @@ This helps training and runtime logic. But again, provenance-aware prompting is 
 
 **Data-flow security.** Per-tool authorization is not enough. Suppose user may: read confidential DB and: send external email. Individually both might be allowed. But flow:
 
-$$
+```math
 \mathrm{ConfidentialData} \rightarrow \mathrm{ExternalRecipient}
-$$
+```
 
 may violate policy. Need information-flow controls.
 
@@ -2319,9 +2319,9 @@ So runtime should track trajectory-level information flow. Not just isolated act
 
 **Trajectory policy engine.** Maintain session state:
 
-$$
+```math
 S_t= ( \mathrm{resourcesAccessed}, \mathrm{dataLabels}, \mathrm{toolsUsed}, \mathrm{denials}, \mathrm{riskScore} )
-$$
+```
 
 Then policy can ask: $\mathrm{Policy}(P,a,S_t)$. This enables history-dependent controls.
 
@@ -2331,9 +2331,9 @@ Then policy can ask: $\mathrm{Policy}(P,a,S_t)$. This enables history-dependent 
 
 **State machine.** Example:
 
-$$
+```math
 \mathrm{RUNNING} \rightarrow \text{WAITING-AUTH} \rightarrow \mathrm{AUTHORIZED} \rightarrow \mathrm{EXECUTING} \rightarrow \mathrm{VERIFYING}
-$$
+```
 
 Also: PAUSED, REVOKED, CANCELLED. The runtime owns valid transitions.
 
@@ -2355,15 +2355,15 @@ Also: PAUSED, REVOKED, CANCELLED. The runtime owns valid transitions.
 
 **No privilege amplification.** Invariant:
 
-$$
+```math
 \mathrm{Privilege}(\mathrm{child}) \subseteq \mathrm{Privilege}(\mathrm{parent})
-$$
+```
 
 And parent itself cannot exceed user. Thus:
 
-$$
+```math
 \mathrm{Privilege}(\mathrm{child}) \subseteq \mathrm{Privilege}(\mathrm{parent}) \subseteq \mathrm{Privilege}(\mathrm{user})
-$$
+```
 
 This should be enforceable structurally.
 
@@ -2385,7 +2385,7 @@ This should be enforceable structurally.
 
 **Compensating actions.** Some systems lack transactions. Then define: forward action and: compensation. Example: create resource → delete resource. But rollback may itself fail. Track workflow state explicitly. This is saga-style orchestration.
 
-**Verification after execution.** After tool reports success: verify postcondition. Example: API returns 200. But desired DB field unchanged. Use $\mathrm{Verify}(\mathrm{state}_{\mathrm{after}})$. The model's belief and tool response alone are not sufficient.
+**Verification after execution.** After tool reports success: verify postcondition. Example: API returns 200. But desired DB field unchanged. Use $`\mathrm{Verify}(\mathrm{state}_{\mathrm{after}})`$. The model's belief and tool response alone are not sufficient.
 
 **Postcondition examples.** Email: message ID exists in sent folder. Cloud change: resource configuration equals requested state. Code deploy: health checks pass. This reduces silent failure.
 
@@ -2443,7 +2443,7 @@ This should be enforceable structurally.
 
 **Risk budgets.** A user/session could have bounded autonomous action budget. Example: at most: 5 external writes, USD 100 spend, 20 cloud modifications. Beyond: require reauthorization. This limits runaway behavior.
 
-**Spend limits.** For financial APIs: deterministic budget: $\mathrm{Spend}_{\mathrm{session}}\le B$. No model reasoning can exceed. This converts safety into invariant. Same for: API costs, resource creation.
+**Spend limits.** For financial APIs: deterministic budget: $`\mathrm{Spend}_{\mathrm{session}}\le B`$. No model reasoning can exceed. This converts safety into invariant. Same for: API costs, resource creation.
 
 **Time budgets.** Long agent can run indefinitely. Set: wall-clock, step, token, tool-call budgets. Require user renewal beyond threshold. This limits uncontrolled persistence.
 
@@ -2544,7 +2544,7 @@ This is stronger than purely empirical agent evaluation.
 
 **File path safety.** Workspace tool should prevent: path traversal, symlink escapes. Sandbox boundary must enforce. Again, model-provided arguments are untrusted input.
 
-**High-autonomy means failures are inevitable.** If agent executes: 1000 steps and each has 99.99% correctness: $0.9999^{1000} \approx90.5\%$. Therefore long-horizon safety cannot depend on every model decision being correct. Hard containment and recovery are mandatory.
+**High-autonomy means failures are inevitable.** If agent executes: 1000 steps and each has 99.99% correctness: $`0.9999^{1000} \approx90.5\%`$. Therefore long-horizon safety cannot depend on every model decision being correct. Hard containment and recovery are mandatory.
 
 **Blast-radius design.** Assume some decisions will be wrong. Minimize: privilege, time, resource scope, financial amount, network scope. This is classic security architecture. Autonomy increases importance of blast radius.
 
@@ -2562,9 +2562,9 @@ This is stronger than purely empirical agent evaluation.
 
 **Proposal-to-execution funnel.** For risk class:
 
-$$
+```math
 N_{\mathrm{proposed}} \rightarrow N_{\mathrm{authorized}} \rightarrow N_{\mathrm{confirmed}} \rightarrow N_{\mathrm{executed}} \rightarrow N_{\mathrm{verified}}
-$$
+```
 
 A spike at any stage tells different story. This is a useful dashboard.
 
@@ -2620,7 +2620,7 @@ Two defensive filters each miss 10 of the same 100 annotated synthetic cases whe
 
 ## Laboratory: the numbers in the expert checks
 
-The laboratory recomputes the numbers of the expert checks: the joint miss rate of two correlated safeguard layers, an attacker's success with retries and detection, the true quality of best-of-$n$ selection on a proxy with Gaussian and heavy-tailed errors, intervals and budget allocation for behavioural rates, the sensitivity of the flagged fraction to a calibration shift, and the corrected activation volumes. It runs on a CPU in under a second.
+The laboratory recomputes the numbers of the expert checks: the joint miss rate of two correlated safeguard layers, an attacker's success with retries and detection, the true quality of best-of-$`n`$ selection on a proxy with Gaussian and heavy-tailed errors, intervals and budget allocation for behavioural rates, the sensitivity of the flagged fraction to a calibration shift, and the corrected activation volumes. It runs on a CPU in under a second.
 
 ```python
 # Laboratory: the numbers behind the expert checks of the Anthropic-style mocks (ML Chapter 35; Chapters 95, 97).
@@ -2672,7 +2672,7 @@ print(f"Mock 5: 32,768 x 32,768 x 120 x 2 B = {32768 ** 2 * 120 * 2 / 1e9:.0f} G
 print(f"Mock 5: one layer, d = 16,384, BF16, 1e9 tokens: {1e9 * 16384 * 2 / 1e12:.1f} TB")
 ```
 
-**Measured output.** Two layers that each miss 10% miss together 0.0099 of attacks at correlation 0, 0.0323 at 0.5 and 0.0690 at 0.9. With $p=0.001$ per attempt, 1,000 attempts succeed with probability 0.632; with detection probabilities 0.001, 0.01 and 0.05 per attempt, lifetime success before detection is 0.500, 0.091 and 0.020. The true quality of the proxy's best of $n$ is $-0.01$, 0.74, 1.23, 1.65, 2.00 and 2.31 for $n=1$ to 1,024 with Gaussian error, and $-0.01$, 0.55, 0.68, 0.46, 0.24 and 0.12 with Student-$t(2)$ error. Three in 100 gives the interval [0.010, 0.085] and zero in 10,000 the bound $3.0\times10^{-4}$; the standard error of a mean rate from 2,000 generations is 0.0075, 0.0095 and 0.0164 with 1, 4 and 20 samples per prompt. A 0.02 calibration shift raises the flagged fraction from 0.3308% to 0.3927% (+19%) at threshold 0.8 and from 0.9480% to 0.9599% (+1%) at 0.5. The frontier residual stream is 258 GB (240 GiB) per sequence, the smaller example 25.8 GB, and one 16,384-wide layer 32.8 TB per billion tokens.
+**Measured output.** Two layers that each miss 10% miss together 0.0099 of attacks at correlation 0, 0.0323 at 0.5 and 0.0690 at 0.9. With $p=0.001$ per attempt, 1,000 attempts succeed with probability 0.632; with detection probabilities 0.001, 0.01 and 0.05 per attempt, lifetime success before detection is 0.500, 0.091 and 0.020. The true quality of the proxy's best of $n$ is $-0.01$, 0.74, 1.23, 1.65, 2.00 and 2.31 for $n=1$ to 1,024 with Gaussian error, and $-0.01$, 0.55, 0.68, 0.46, 0.24 and 0.12 with Student-$`t(2)`$ error. Three in 100 gives the interval [0.010, 0.085] and zero in 10,000 the bound $3.0\times10^{-4}$; the standard error of a mean rate from 2,000 generations is 0.0075, 0.0095 and 0.0164 with 1, 4 and 20 samples per prompt. A 0.02 calibration shift raises the flagged fraction from 0.3308% to 0.3927% (+19%) at threshold 0.8 and from 0.9480% to 0.9599% (+1%) at 0.5. The frontier residual stream is 258 GB (240 GiB) per sequence, the smaller example 25.8 GB, and one 16,384-wide layer 32.8 TB per billion tokens.
 
 ## Fundamentals and follow-up
 

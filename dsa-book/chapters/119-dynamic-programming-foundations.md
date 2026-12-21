@@ -28,7 +28,7 @@ Dynamic programming starts by naming what one entry of the table means. Then det
 
 **Decode ways.** A string of digits encodes letters as 1–26; count decodings. `dp[i]` = number of decodings of the first $i$ characters: add `dp[i-1]` if character $i-1$ is not `0`, and `dp[i-2]` if the two characters ending at $i-1$ form a number from 10 to 26. Zeros are the source of bugs: `"06"` is not a valid two-digit code, and `"0"` alone decodes to nothing.
 
-**Word break.** Can a string be segmented into dictionary words? `dp[i]` is true if the first $i$ characters can be segmented: true if some $j<i$ has `dp[j]` true and `s[j:i]` in the dictionary. $O(n^2)$ substring checks, or $O(nL)$ with $L$ the maximum word length, plus the cost of hashing substrings; a trie avoids rehashing (Chapter 122).
+**Word break.** Can a string be segmented into dictionary words? `dp[i]` is true if the first $i$ characters can be segmented: true if some $j< i$ has `dp[j]` true and `s[j:i]` in the dictionary. $O(n^2)$ substring checks, or $O(nL)$ with $L$ the maximum word length, plus the cost of hashing substrings; a trie avoids rehashing (Chapter 122).
 
 **Coin change (minimum coins).** `dp[a]` = minimum number of coins summing to $a$: $\text{dp}[a]=1+\min_{c\le a}\text{dp}[a-c]$, `dp[0] = 0`, infinity when unreachable. $O(A\cdot k)$ for amount $A$ and $k$ coin types; this is pseudo-polynomial (polynomial in the value $A$, exponential in its number of digits). Greedy fails for general coin systems (Chapter 108, Exercise 108.4).
 
@@ -54,9 +54,9 @@ With coins in the outer loop, after processing coin $c$, `dp[a]` counts combinat
 
 **0/1 knapsack.** Items with weights $w_i$ and values $v_i$, capacity $W$; choose a subset of maximum value with total weight at most $W$. State: `dp[i][c]` = best value using the first $i$ items with capacity $c$. The last item is either excluded or included:
 
-$$
+```math
 \text{dp}[i][c]=\max\big(\text{dp}[i-1][c],\ \text{dp}[i-1][c-w_i]+v_i\big)\quad(c\ge w_i).
-$$
+```
 
 $O(nW)$ time and memory, reducible to one row of size $W+1$. With one row, **the capacity loop must run backwards** (from $W$ down to $w_i$): then `dp[c - w_i]` still holds the previous row's value (item $i$ not yet used) when `dp[c]` is updated. A forward loop would read `dp[c - w_i]` already updated in the same pass, i.e. a state that may already include item $i$, allowing it to be taken several times: the forward loop solves the **unbounded** knapsack instead. The laboratory exhibits the difference.
 
@@ -100,7 +100,7 @@ This version assumes nonnegative integer values and a nonnegative target. It use
 
 ## Longest increasing subsequence
 
-**$O(n^2)$ DP.** `dp[i]` = length of the longest strictly increasing subsequence **ending at** $i$: $\text{dp}[i]=1+\max_{j<i,\ a_j<a_i}\text{dp}[j]$ (or 1 if no such $j$). The answer is the maximum over $i$. Correctness: the element before $a_i$ in an optimal subsequence ending at $i$ is some $a_j<a_i$ with $j<i$, and the prefix ending at $j$ must itself be optimal (otherwise replace it by a longer one).
+**$O(n^2)$ DP.** `dp[i]` = length of the longest strictly increasing subsequence **ending at** $i$: $\text{dp}[i]=1+\max_{j< i,\ a_j< a_i}\text{dp}[j]$ (or 1 if no such $j$). The answer is the maximum over $i$. Correctness: the element before $a_i$ in an optimal subsequence ending at $i$ is some $a_j< a_i$ with $j< i$, and the prefix ending at $j$ must itself be optimal (otherwise replace it by a longer one).
 
 **$O(n\log n)$ by patience sorting.** Maintain an array `tails` where `tails[k]` is the smallest possible last element of an increasing subsequence of length $k+1$ found so far. For each $x$, find with binary search the first index $k$ with `tails[k] >= x` (`bisect_left`, for strictly increasing subsequences); if none, append $x$ (extending the longest subsequence), otherwise set `tails[k] = x` (a subsequence of length $k+1$ can now end with a smaller value). The length of `tails` is the LIS length. Invariant: `tails` is strictly increasing, and `tails[k]` is the minimum possible tail of an increasing subsequence of length $k+1$ among those in the processed prefix. Keeping the smallest tails is optimal because a smaller tail can be extended by anything a larger one can. `tails` is **not** itself an increasing subsequence of the input (its elements can come from different subsequences); recovering an actual LIS requires storing, for each element, its position in `tails` and a predecessor pointer. For non-decreasing subsequences, use `bisect_right`.
 
@@ -160,7 +160,7 @@ When the problem is about a contiguous range and the answer for a range combines
 
 **Matrix-chain multiplication** (parenthesize a product of matrices to minimize scalar multiplications): `dp[i][j]` = minimum cost to multiply matrices $i..j$; the last multiplication splits at some $k$: $\min_k\text{dp}[i][k]+\text{dp}[k+1][j]+p_{i-1}p_kp_j$. $O(n^3)$.
 
-**Burst balloons** (bursting balloon $i$ earns $a_{i-1}a_ia_{i+1}$ with current neighbours; maximize the total): thinking about which balloon to burst **first** fails, because the neighbours change. Think instead about which balloon in the open interval $(i,j)$ is burst **last**: its neighbours at that time are the interval's boundaries $i$ and $j$, and the two sides are independent subproblems: $\text{dp}[i][j]=\max_{i<k<j}\text{dp}[i][k]+\text{dp}[k][j]+a_ia_ka_j$, with sentinel balloons of value 1 at both ends. Choosing the "last" decision to make subproblems independent is a powerful general idea in interval DP.
+**Burst balloons** (bursting balloon $i$ earns $a_{i-1}a_ia_{i+1}$ with current neighbours; maximize the total): thinking about which balloon to burst **first** fails, because the neighbours change. Think instead about which balloon in the open interval $(i,j)$ is burst **last**: its neighbours at that time are the interval's boundaries $i$ and $j$, and the two sides are independent subproblems: $\text{dp}[i][j]=\max_{i< k< j}\text{dp}[i][k]+\text{dp}[k][j]+a_ia_ka_j$, with sentinel balloons of value 1 at both ends. Choosing the "last" decision to make subproblems independent is a powerful general idea in interval DP.
 
 **Minimum cost to cut a stick** and **optimal binary search trees** follow the same pattern; the latter admits Knuth's optimization to $O(n^2)$ (Chapter 120).
 
@@ -168,7 +168,7 @@ When the problem is about a contiguous range and the answer for a range combines
 
 Some problems are naturally modelled as a small automaton whose state changes with each element; the DP tracks the best value in each automaton state.
 
-**Best time to buy and sell stock** variants: with unlimited transactions, the states are "holding" and "not holding": $\text{hold}=\max(\text{hold},\ \text{free}-p)$, $\text{free}=\max(\text{free},\ \text{hold}+p)$, computed from the previous day's values. **With a cooldown** (a day of rest after selling), add a "just sold" state: $\text{sold}=\text{hold}+p$, $\text{rest}=\max(\text{rest},\ \text{sold}_{\text{prev}})$, and buying is allowed only from `rest`. **With a transaction fee**, subtract the fee on selling. **With at most $k$ transactions**, index the states by the number of transactions used: $\text{hold}[t]$ and $\text{free}[t]$ for $t=0..k$, $O(nk)$; when $k\ge n/2$ the limit is not binding and the unlimited version applies. Updating all states "simultaneously" from the previous day's values (with temporary copies or careful update order) is the usual implementation detail.
+**Best time to buy and sell stock** variants: with unlimited transactions, the states are "holding" and "not holding": $\text{hold}=\max(\text{hold},\ \text{free}-p)$, $\text{free}=\max(\text{free},\ \text{hold}+p)$, computed from the previous day's values. **With a cooldown** (a day of rest after selling), add a "just sold" state: $\text{sold}=\text{hold}+p$, $`\text{rest}=\max(\text{rest},\ \text{sold}_{\text{prev}})`$, and buying is allowed only from `rest`. **With a transaction fee**, subtract the fee on selling. **With at most $k$ transactions**, index the states by the number of transactions used: $\text{hold}[t]$ and $\text{free}[t]$ for $t=0..k$, $O(nk)$; when $k\ge n/2$ the limit is not binding and the unlimited version applies. Updating all states "simultaneously" from the previous day's values (with temporary copies or careful update order) is the usual implementation detail.
 
 **Other state machines**: counting strings that avoid a pattern (states are the automaton of the pattern, Chapter 126), "paint house" (state = colour of the previous house), "student attendance record" (states = absences so far and current run of lates), and "number of ways to stay in the same place".
 
@@ -223,7 +223,7 @@ The LCS and edit-distance tables need $O(mn)$ memory to reconstruct an optimal a
 
 ### Why alignment is quadratic: conditional lower bounds
 
-Edit distance and LCS have resisted strongly subquadratic algorithms for fifty years. The best general improvement is a logarithmic factor: the "four Russians" technique precomputes all small blocks of the table and achieves $O(n^2/\log n)$ for constant alphabets (Masek and Paterson, 1980), and bit-parallel algorithms compute LCS rows $w$ cells at a time, $O(n^2/w)$ on a word RAM. Fine-grained complexity explains the barrier (Chapter 105): an $O(n^{2-\varepsilon})$ algorithm for edit distance would refute the strong exponential time hypothesis (Backurs and Indyk, STOC 2015), and the same holds for LCS (Abboud, Backurs and Vassilevska Williams, FOCS 2015; Bringmann and Künnemann, FOCS 2015). The reductions encode orthogonal-vectors instances as strings whose alignments must "choose" a pair of vectors. Practical speed-ups therefore change the problem: banded DP when the distance is at most $k$ ($O(nk)$), approximation (edit distance can be approximated within a constant factor in subquadratic time, a 2018 breakthrough by Chakraborty, Das, Goldenberg, Koucký and Saks), or filtering with hashes and seeds.
+Edit distance and LCS have resisted strongly subquadratic algorithms for fifty years. The best general improvement is a logarithmic factor: the "four Russians" technique precomputes all small blocks of the table and achieves $O(n^2/\log n)$ for constant alphabets (Masek and Paterson, 1980), and bit-parallel algorithms compute LCS rows $w$ cells at a time, $O(n^2/w)$ on a word RAM. Fine-grained complexity explains the barrier (Chapter 105): an $O(n^{2-\varepsilon})$ algorithm for edit distance would refute the strong exponential time hypothesis (Backurs and Indyk, STOC 2015), and the same holds for LCS (Abboud, Backurs and Vassilevska Williams, FOCS 2015; Bringmann and Künnemann, FOCS 2015). The reductions encode orthogonal-vectors instances as strings whose alignments must "choose" a pair of vectors. Practical speed-ups therefore change the problem: banded DP when the distance is at most $k$ ($`O(nk)`$), approximation (edit distance can be approximated within a constant factor in subquadratic time, a 2018 breakthrough by Chakraborty, Das, Goldenberg, Koucký and Saks), or filtering with hashes and seeds.
 
 ### Pseudo-polynomial time and an approximation scheme for knapsack
 
@@ -231,9 +231,9 @@ The 0/1 knapsack DP runs in $O(nW)$, which looks polynomial but is not: the inpu
 
 The DP can instead be indexed by value: let $\ell_s$ be the least weight of a subset with total value exactly $s$; this costs $O(nV)$ for total value $V$. **Value scaling** turns it into an approximation scheme (Ibarra and Kim, 1975). Given $\varepsilon>0$, discard items heavier than the capacity, let $v_{\max}$ be the largest remaining value and $K=\varepsilon v_{\max}/n$, round values down to $v_i'=\lfloor v_i/K\rfloor$, and solve the scaled problem exactly; its total scaled value is at most $n\cdot n/\varepsilon$, so the DP costs $O(n^3/\varepsilon)$, polynomial in both $n$ and $1/\varepsilon$, a **fully polynomial-time approximation scheme**. *Guarantee:* let $S$ be the set returned and $O$ an optimal set. Then
 
-$$
+```math
 \sum_{i\in S}v_i\ge K\sum_{i\in S}v_i'\ge K\sum_{i\in O}v_i'\ge\sum_{i\in O}(v_i-K)\ge\mathrm{OPT}-nK=\mathrm{OPT}-\varepsilon v_{\max}\ge(1-\varepsilon)\mathrm{OPT},
-$$
+```
 
 using, in order, rounding down, the optimality of $S$ for the scaled values, $Kv_i'>v_i-K$, $\vert O\vert\le n$, and $\mathrm{OPT}\ge v_{\max}$ (the most valuable item fits on its own). Strongly NP-hard problems cannot have such a scheme unless P = NP, which is the precise sense in which knapsack is "the easiest NP-hard problem".
 
@@ -746,7 +746,7 @@ All checks pass in the recorded run: every DP agrees with an exhaustive search o
 
 **Q1. "Edit distance with $m,n$ up to $10^5$ but the answer known to be at most $k=100$."** Only cells with $|i-j|\le k$ can have values at most $k$, so compute a diagonal band of width $2k+1$: $O(k\cdot\max(m,n))$ time. (Ukkonen's and Myers' algorithms refine this to $O((m+n)k)$ and $O((m+n)D)$.)
 
-**Q2. "Count the number of LIS (strictly increasing subsequences of maximum length)."** Alongside `dp[i]` (length of the LIS ending at $i$), keep `cnt[i]` (number of such subsequences): for each $j<i$ with $a_j<a_i$, if `dp[j] + 1 > dp[i]` then set `dp[i] = dp[j] + 1, cnt[i] = cnt[j]`, else if equal add `cnt[j]`. The answer sums `cnt[i]` over $i$ with maximal `dp[i]`. $O(n^2)$; $O(n\log n)$ with a Fenwick tree over values storing (length, count) pairs (Chapter 124).
+**Q2. "Count the number of LIS (strictly increasing subsequences of maximum length)."** Alongside `dp[i]` (length of the LIS ending at $i$), keep `cnt[i]` (number of such subsequences): for each $j< i$ with $a_j< a_i$, if `dp[j] + 1 > dp[i]` then set `dp[i] = dp[j] + 1, cnt[i] = cnt[j]`, else if equal add `cnt[j]`. The answer sums `cnt[i]` over $i$ with maximal `dp[i]`. $O(n^2)$; $O(n\log n)$ with a Fenwick tree over values storing (length, count) pairs (Chapter 124).
 
 **Q3. "The interviewer says your memoized solution is $O(n^2)$ states but runs out of memory at $n=10^4$. What do you do?"** $10^8$ states with Python objects in a dictionary or `lru_cache` need many gigabytes. Convert to bottom-up and keep only the rows that the transition needs (often two rows of $10^4$ integers), or use a NumPy array of a fixed-width integer type; if reconstruction is needed, use Hirschberg's divide and conquer or store compact choice bits.
 

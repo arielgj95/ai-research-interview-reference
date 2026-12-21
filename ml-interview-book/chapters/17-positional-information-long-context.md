@@ -10,29 +10,31 @@ There are several ways to let position affect that lookup. A token can carry its
 
 ### Learned absolute embeddings
 
-The simplest scheme learns a vector $p_i\in\mathbb{R}^D$ for each position $i<L_{\max}$ and adds it to the token embedding: $x_i=e_{t_i}+p_i$. BERT and GPT-2 used this. It is flexible and works well within the trained range, but positions beyond $L_{\max}$ have no embedding at all, and rarely seen late positions are poorly trained.
+The simplest scheme learns a vector $p_i\in\mathbb{R}^D$ for each position $i< L_{\max}$ and adds it to the token embedding: $x_i=e_{t_i}+p_i$. BERT and GPT-2 used this. It is flexible and works well within the trained range, but positions beyond $L_{\max}$ have no embedding at all, and rarely seen late positions are poorly trained.
 
 To see how adding a position vector changes the attention score, use column vectors and write $e_i$ for the embedding of the token at position $i$. Use $W_Q$ and $W_K$ for the matrices mapping an input column into a query and a key, respectively. Their outputs have the same size, so the unscaled score is $[W_Q(e_i+p_i)]^\top[W_K(e_j+p_j)]$. Define $M=W_Q^\top W_K$. Distributing the two sums gives
-$$
+
+```math
 (e_i+p_i)^\top M(e_j+p_j)=e_i^\top Me_j+e_i^\top Mp_j+p_i^\top Me_j+p_i^\top Mp_j.
-$$
+```
+
 The first term compares content. The middle two mix content with position. The last uses positions alone. The model can learn patterns related to distance from these terms, but the formula itself does not require the score to stay fixed if both tokens move together. In particular, even if the last term depends only on the offset, the mixed terms can still change with absolute position.
 
 ### Sinusoidal encodings
 
 The original Transformer used fixed encodings, for an even embedding width $D$ and pair index $k=0,\ldots,D/2-1$,
 
-$$
+```math
 \mathrm{PE}(p,2k)=\sin(\omega_kp),\qquad\mathrm{PE}(p,2k+1)=\cos(\omega_kp),\qquad\omega_k=10000^{-2k/D}.
-$$
+```
 
 Each pair of coordinates is a point rotating on a circle at frequency $\omega_k$, and the frequencies form a geometric sequence from 1 radian per position (wavelength $2\pi$) down to $10000^{-1+2/D}$, whose wavelength approaches $2\pi\cdot 10000$ positions as the width grows. Low-index pairs change quickly and resolve nearby positions; high-index pairs change slowly and encode coarse position, like the hands of a clock running at many speeds, or a continuous analogue of a binary counter.
 
 **Relative shifts are linear maps.** By the angle-addition formulas,
 
-$$
+```math
 \begin{bmatrix}\sin(\omega(p+k))\\\cos(\omega(p+k))\end{bmatrix}=\begin{bmatrix}\cos\omega k&\sin\omega k\\-\sin\omega k&\cos\omega k\end{bmatrix}\begin{bmatrix}\sin\omega p\\\cos\omega p\end{bmatrix},
-$$
+```
 
 so $\mathrm{PE}(p+k)=R_k\thinspace \mathrm{PE}(p)$ for a block-diagonal rotation $R_k$ that depends only on the offset $k$. Vaswani et al. argued this lets the model attend by relative position through linear operations. It also follows that $\mathrm{PE}(p)^\top\mathrm{PE}(p+\delta)=\sum_{k=0}^{D/2-1}\cos(\omega_k\delta)$ depends only on the offset $\delta$. Each sine and cosine pair contributes one term because $\sin a\sin b+\cos a\cos b=\cos(a-b)$. But the encoding is still added to content and then passed through separate projections $W_Q$ and $W_K$, so the score is not a function of $i-j$ alone; sinusoidal encodings are absolute encodings with a convenient structure, and in practice they extrapolate poorly beyond the trained length.
 
@@ -42,13 +44,27 @@ The rotation and dot-product identities use complete sine/cosine pairs. If a tab
 
 ### Relative position representations and biases
 
-Shaw, Uszkoreit, and Vaswani (2018) added learned vectors that depend on the clipped offset $j-i$ to the keys (and values) inside attention. Transformer-XL (below) decomposed the score into content and position terms with relative sinusoidal encodings and learned global biases. T5 simplified to a learned scalar bias per head added to the score,
+Shaw, Uszkoreit, and Vaswani (2018) added learned vectors that depend on the clipped offset $j-i$ to the keys (and values) inside attention. Transformer-XL (below) decomposed the score into content and position terms with relative sinusoidal encodings and learned global biases. T5 adds a learned scalar bias to the score. For head $h$, let $q_i$ be the query at position $i$, $k_j$ the key at position $j$, and $d$ the width of those vectors. The head looks up its bias $b_h$ using a bucket determined by the offset $j-i$,
 
-$$
+```math
 S_{ij}=\frac{q_i^\top k_j}{\sqrt{d}}+b_{h}\big(\mathrm{bucket}(j-i)\big),
-$$
+```
 
-with offsets grouped into logarithmically spaced buckets: exact buckets for small offsets and increasingly coarse ones for large offsets, beyond a maximum distance all sharing one bucket. A relative scheme is translation-invariant in index space: shifting a whole sequence leaves every score unchanged. This matches the intuition that a phrase means the same thing wherever it appears, and helps generalization across positions, although in a causal model absolute position still leaks through the mask (the number of visible tokens) and through attention sinks.
+where the bucket assignment uses exact distances near zero and wider ranges farther away. Distances beyond a maximum share one bucket in each represented direction. With the query and key vectors held fixed, translating both position indices by the same amount leaves a relative score unchanged. The attention output has the same symmetry when the set of permitted keys translates with the indices. This matches the intuition that a phrase means the same thing wherever it appears, and helps generalization across positions, although in a causal model absolute position still leaks through the mask (the number of visible tokens) and through attention sinks.
+
+### Trace a clipped offset through keys and values
+
+In [Shaw et al.'s relative attention](https://aclanthology.org/N18-2074.pdf#page=2), let $q_i$ be a query at position $i$, and let $k_j$ and $v_j$ be the key and value at a permitted position $j$. For this example they all have width $d$. Choose a maximum represented distance $K$ and compute $r_{ij}=\max(-K,\min(K,j-i))$. Each offset $r$ has a learned key vector $a^K_r$ and a separate learned value vector $a^V_r$. The score $s_{ij}$, normalized attention weight $\alpha_{ij}$, and output $y_i$ are
+
+```math
+s_{ij}=\frac{q_i^\top(k_j+a^K_{r_{ij}})}{\sqrt d},\qquad
+\alpha_{ij}=\frac{\exp(s_{ij})}{\sum_{t}\exp(s_{it})},\qquad
+y_i=\sum_j\alpha_{ij}(v_j+a^V_{r_{ij}}).
+```
+
+Both sums run over the permitted keys. The key-side vector changes how much attention a position gets. The value-side vector changes what that position contributes after its weight has been chosen.
+
+Take $d=1$, $K=2$, and a query of 1 at position 3. Let its permitted keys be at positions 0 and 2, both with key value 0 and with attention values 2 and 4 respectively. Their raw offsets are $-3$ and $-1$, which clip to $-2$ and $-1$. If the learned key offsets are $\ln 3$ and 0, the exponentiated scores are 3 and 1, giving weights $3/4$ and $1/4$. The weighted average of the original values is $(3/4)2+(1/4)4=2.5$. With learned value offsets of $+1$ and $-1$, the values entering the average are both 3 and the output is 3. Moving all positions forward by 10 leaves the offsets and the result unchanged. Moving only the first key one step farther back leaves its clipped offset at $-2$. In that case the positional contribution stays the same even if its content changes.
 
 ### Rotary position embeddings (RoPE)
 
@@ -56,31 +72,31 @@ RoPE (Su et al., 2021) is used by most current open language models. It encodes 
 
 **Two dimensions.** Identify a 2D vector with a complex number, $q\leftrightarrow q_1+iq_2$. Multiplying by $e^{i\theta}$ rotates it by angle $\theta$. Define the rotated query and key at positions $m$ and $n$ as
 
-$$
+```math
 \tilde q_m=q\thinspace e^{im\omega},\qquad\tilde k_n=k\thinspace e^{in\omega}.
-$$
+```
 
 The real dot product of two 2D vectors $a,b$ is $\mathrm{Re}(a\bar b)$, where the bar denotes complex conjugation. Therefore
 
-$$
+```math
 \langle\tilde q_m,\tilde k_n\rangle=\mathrm{Re}\big(q\thinspace e^{im\omega}\thinspace \overline{k\thinspace e^{in\omega}}\big)=\mathrm{Re}\big(q\bar k\thinspace e^{i(m-n)\omega}\big),
-$$
+```
 
-which depends on positions only through $m-n$. In real coordinates, $\tilde q_m=R(m\omega)q$ with the rotation matrix $R(\theta)=\begin{bmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{bmatrix}$, and $\tilde q_m^\top\tilde k_n=q^\top R(m\omega)^\top R(n\omega)k=q^\top R((n-m)\omega)k$, because rotations compose by adding angles and $R(\theta)^\top=R(-\theta)$.
+which depends on positions only through $m-n$. In real coordinates, $\tilde q_m=R(m\omega)q$ with the rotation matrix $`R(\theta)=\begin{bmatrix}\cos\theta&-\sin\theta\cr \sin\theta&\cos\theta\end{bmatrix}`$, and $\tilde q_m^\top\tilde k_n=q^\top R(m\omega)^\top R(n\omega)k=q^\top R((n-m)\omega)k$, because rotations compose by adding angles and $R(\theta)^\top=R(-\theta)$.
 
 **Example.** In one rotation plane, let both input vectors be $(1,0)^\top$ and take $\omega=\pi/2$ radians per position. Put the query at position 1 and the key at position 0. After rotation they are $(0,1)^\top$ and $(1,0)^\top$, so their dot product is zero. Move both forward by one position. They become $(-1,0)^\top$ and $(0,1)^\top$, with dot product still zero. If instead only the query moves from position 1 to 2 while the key stays at 0, the dot product becomes $-1$. Moving both together preserves the offset. Moving just one changes it. This calculation holds the unrotated query and key fixed; in a deep model those vectors can themselves depend on the surrounding tokens.
 
 **Many dimensions.** Split the head dimension $d$ into $d/2$ pairs and rotate pair $k$ by angle $p\thinspace \theta_k$ with frequencies
 
-$$
+```math
 \theta_k=b^{-2k/d},\qquad k=0,\ldots,d/2-1,\qquad b=10{,}000\text{ by default}.
-$$
+```
 
 The full rotation $R_p$ is block-diagonal, and the score becomes
 
-$$
+```math
 \tilde q_m^\top\tilde k_n=q^\top R_{n-m}k=\sum_k\mathrm{Re}\big(q^{(k)}\overline{k^{(k)}}e^{i(m-n)\theta_k}\big),
-$$
+```
 
 a sum over frequency bands, each modulated by the relative offset. Multiple frequencies matter for the same reason as in sinusoidal encodings: a single frequency is periodic and cannot distinguish offsets differing by its period, while a geometric range of frequencies resolves both short and long offsets.
 
@@ -94,11 +110,11 @@ a sum over frequency bands, each modulated by the relative offset. Multiple freq
 
 Attention with linear biases (Press, Smith, and Lewis, 2022) uses no positional embeddings and instead adds a fixed linear penalty to causal attention scores:
 
-$$
+```math
 S_{ij}=\frac{q_i^\top k_j}{\sqrt d}-m_h\thinspace (i-j),\qquad j\le i,
-$$
+```
 
-with a head-specific slope $m_h$, a geometric sequence such as $m_h=2^{-8h/H}$ for $h=1,\ldots,H$. Distant tokens are penalized linearly; different slopes give heads different effective ranges, from very local (steep slope) to nearly global (shallow slope). For a fixed query and fixed content scores, a key that is $r$ tokens farther away loses $m_h r$ points from its logit. Its relative softmax weight is multiplied by $e^{-m_h r}$. For example, with $m_h=0.01$, a key 100 tokens farther back needs a content-score advantage of one to tie the nearer key. The same linear formula applies to offsets beyond training. The [ALiBi paper](https://arxiv.org/abs/2108.12409) reports favorable perplexity on its length-extrapolation benchmarks. Perplexity alone leaves open whether the model uses distant evidence on a specific task.
+with a head-specific slope $m_h$, a geometric sequence such as $m_h=2^{-8h/H}$ for $h=1,\ldots,H$. Distant tokens are penalized linearly; different slopes give heads different effective ranges, from very local (steep slope) to nearly global (shallow slope). For a fixed query and fixed content scores, a key that is $r$ tokens farther away loses $m_h r$ points from its logit. Its relative softmax weight is multiplied by $e^{-m_h r}$. For example, with $m_h=0.1$, keys at distances 1, 10 and 100 receive penalties of $0.1$, $1$ and $10$. If all three content scores are equal, the key at distance 100 gets $e^{-9}$ times the weight of the key at distance 10: their logits differ by $-10-(-1)=-9$, and the softmax denominator cancels in the ratio. An extra nine points of content score would bring them to a tie. The same linear formula applies to offsets beyond training. The [ALiBi paper](https://arxiv.org/abs/2108.12409) reports favorable perplexity on its length-extrapolation benchmarks. Perplexity alone leaves open whether the model uses distant evidence on a specific task.
 
 ### No positional encoding
 
@@ -110,15 +126,17 @@ A model trained with context $L_{\text{train}}$ often needs to handle $L>L_{\tex
 
 ### Position interpolation
 
-Position interpolation (Chen et al., 2023) rescales positions so that the extended context maps into the trained range: with scale $s=L/L_{\text{train}}$, use positions $p'=p/s$, which is equivalent to dividing every RoPE frequency by $s$. Every angle is then within the range seen in training, so individual relative angles stay within that coordinate range. This does not make the joint long-sequence distribution identical to training. The cost is resolution: neighbouring tokens now differ by $1/s$ of a position, so high-frequency pairs, which distinguish adjacent tokens, lose precision. With brief fine-tuning (about 1,000 steps), Llama models were extended from 2,048 to 32,768 tokens with good results; without fine-tuning, interpolation works much better than extrapolation but still degrades.
+[Position interpolation](https://arxiv.org/abs/2306.15595) rescales the input coordinates used by RoPE. To extend from $L_{\text{train}}$ to $L$ tokens, set $s=L/L_{\text{train}}$ and use $p'=p/s$. Replacing $p$ by $p/s$ in the angle $p\omega$ has the same effect as replacing the frequency $\omega$ by $\omega/s$. Neighbouring tokens now have coordinates that differ by $1/s$, which reduces how much their rotations differ.
+
+With zero-based positions the last extended coordinate maps to $(L-1)/s=L_{\text{train}}-1/s$. It lies below $L_{\text{train}}$ and can sit slightly beyond the last trained coordinate $L_{\text{train}}-1$. If both discrete endpoints must coincide, use the scale $(L-1)/(L_{\text{train}}-1)$ for $L_{\text{train}}>1$. The intermediate coordinates can still be fractional, and the longer attention rows still contain more keys. Chen et al. extended Llama models from 2,048 to 32,768 tokens using about 1,000 fine-tuning steps.
 
 ### NTK-aware and frequency-dependent scaling
 
 The observation behind "NTK-aware" scaling is that interpolation is needed only for low-frequency pairs (whose circles were not completed in training), while high-frequency pairs should be left alone to preserve local resolution. Changing the base of the frequency sequence does this: replace $b$ by
 
-$$
+```math
 b'=b\cdot s^{d/(d-2)}.
-$$
+```
 
 The highest frequency, $\theta_0=b^0=1$, is unchanged, while the lowest, $\theta_{d/2-1}=b^{-(d-2)/d}$, becomes $b'^{-(d-2)/d}=b^{-(d-2)/d}/s$, exactly the interpolated value; frequencies in between are scaled by intermediate factors, geometrically. This works reasonably even without fine-tuning. The name refers to neural-tangent-kernel arguments about learning high-frequency components, though the method is a heuristic.
 
@@ -146,27 +164,31 @@ Even with in-distribution positions, a model trained only on 4,096-token sequenc
 
 ## Position indices in practice
 
-Batched inference with variable-length prompts in a decoder-only model usually pads on the left, so that all sequences end at the same column and generation proceeds in lockstep. Position indices must then be computed from each row's first real token, typically as the cumulative sum of the attention mask minus one, not from the column index; otherwise the same prompt gets different positions depending on how much padding its batch needed, and outputs change. In sequence packing, several documents share one row; with RoPE, restarting positions at document boundaries is a convenient convention; an independent constant shift within an isolated document leaves pure RoPE scores unchanged. The attention mask must still be block-diagonal to prevent cross-document attention. During incremental decoding with a KV cache, the position of each new token must follow that sequence's logical position convention, rather than the physical cache-slot index or the number of keys retained after eviction, which differs across sequences in continuous batching (Chapter 44). Speculative decoding and beam search fork sequences and must track positions per branch.
+In batched inference, left padding puts the last real token of each prompt in the same column. A practical way to assign positions is to cumulatively sum the binary attention mask along each row and subtract one. For example, the mask $[0,0,1,1,1]$ assigns positions $0,1,2$ to the real tokens. Give padding positions a legal placeholder ID if the implementation still indexes a position table for them, and mask those keys out of attention. Assigning column indices to real tokens instead would shift all IDs by the padding length. That changes learned absolute position embeddings. Pure RoPE scores are unchanged by a common shift of all participating query and key positions, but will change if cached keys and new queries use different origins.
+
+When several documents share a row, their attention mask needs to isolate the documents. Restarting positions at each document is convenient under this mask. During generation, advance each sequence's logical position as it gains tokens. Cache-slot indices can wrap or be reused, and a sliding window can retain a fixed number of keys as the sequence grows. Beam search and speculative decoding also need to track the logical position of each branch.
 
 ## Transformer-XL: recurrence across segments
 
 Training a Transformer on a long document by cutting it into fixed-length segments and processing each independently causes context fragmentation: the first tokens of each segment have almost no context, and no information flows between segments. Transformer-XL (Dai et al., 2019) adds segment-level recurrence. When processing segment $\tau$, each layer's keys and values are computed from the concatenation of the current segment's hidden states and the cached hidden states of the previous segment, with the cache detached from the computation graph:
 
-$$
+```math
 \tilde h^{(l-1)}_\tau=\big[\mathrm{sg}(h^{(l-1)}_{\tau-1})\thinspace ;\thinspace h^{(l-1)}_\tau\big],\qquad q=h^{(l-1)}_\tau W_Q,\quad k=\tilde h^{(l-1)}_\tau W_K,\quad v=\tilde h^{(l-1)}_\tau W_V,
-$$
+```
 
 where $\mathrm{sg}$ is stop-gradient. Queries come only from the current segment. Because each layer reaches one segment further back than the layer below, the effective dependency length grows linearly with depth, about $L\cdot N$ for $L$ layers and segment length $N$, while training memory stays bounded by one segment plus one cache. The stop-gradient is what keeps training memory bounded; without it, backpropagation would extend through all previous segments.
 
 If absolute position indices restart in each segment, token 5 in the previous segment and token 5 in the current segment have the same position label. The attention layer needs to tell how far back a cached token occurred. Transformer-XL adds relative position directly to the score. In column-vector notation, let $q_i$ be the content query at position $i$, $k_j$ the content key at position $j$, and $r_{i-j}$ a projected sinusoidal vector for their offset. Let $u$ and $v$ be learned vectors shared across query positions. Before scaling by the square root of the head dimension, the score is
-$$
+
+```math
 q_i^\top k_j+q_i^\top r_{i-j}+u^\top k_j+v^\top r_{i-j}.
-$$
+```
+
 The first term matches content. The second lets the query prefer particular distances. The third is a query-independent preference for key content, and the fourth is a query-independent preference for distances. Shifting both indices by the same amount preserves $i-j$.
 
-For example, split a document into four-token segments with positions $0$–$3$ and $4$–$7$. In an isolated segment, the query at position 4 can see only itself. With the previous segment in memory, it can also see positions 0 through 3, at distances 4 through 1. Its attention can use those states without sending a gradient into their original computation. The current segment still produces parameter gradients for the projections applied to the cached states, because those projections run in the current graph.
+For example, split a document into four-token segments with positions $0$–$`3`$ and $4$–$`7`$. In an isolated segment, the query at position 4 can see only itself. With the previous segment in memory, it can also see positions 0 through 3, at distances 4 through 1. Its attention can use those states without sending a gradient into their original computation. The current segment still produces parameter gradients for the projections applied to the cached states, because those projections run in the current graph.
 
-For $N$ current queries and up to $M$ remembered states, a layer computes up to $N(M+N)$ query-key scores before skipping masked entries. The cached hidden states cost $M$ vectors per layer. Once an old token leaves the cache, the layer cannot directly address it. Information from it may survive in newer contextual states that attended to it earlier. Transformer-XL caches hidden states during training and applies key and value projections to those states when they are used. Standard incremental inference caches already projected keys and values to avoid those repeated projections. Compressive Transformers also preserve an additional, compressed record of older states.
+For $N$ current queries and up to $M$ remembered states, a layer computes up to $N(M+N)$ query-key scores before skipping masked entries. The cached hidden states cost $M$ vectors per layer. A training batch must carry each cache forward only to the next segment of the same stream and reset it at an independent document boundary. Otherwise the first tokens of one document can use hidden states from another. At evaluation the cache is still carried forward, and there is no backward graph to detach. Once an old token leaves the cache, the layer cannot directly address it. Information from it may survive in newer contextual states that attended to it earlier. Transformer-XL caches hidden states during training and applies key and value projections to those states when they are used. Standard incremental inference caches already projected keys and values to avoid those repeated projections. Compressive Transformers also preserve an additional, compressed record of older states.
 
 ## Sparse and local attention
 
@@ -184,10 +206,10 @@ A positional method should be introduced by the transformations it is supposed t
 
 Suppose the input to a head is a content vector $x_i$ plus an absolute position vector $e_i$. Ignoring scaling for clarity, the score expands to
 
-$$
+```math
 (x_i+e_i)^\top W_QW_K^\top(x_j+e_j)
 =x_i^\top A x_j+x_i^\top A e_j+e_i^\top A x_j+e_i^\top A e_j,
-$$
+```
 
 where $A=W_QW_K^\top$. The model obtains content-content, content-position, position-content and position-position interactions. Learned absolute embeddings can express useful patterns, but there is no architectural requirement that the last three terms depend only on $j-i$. A position index beyond the trained table is also undefined until a policy for extending that table is supplied.
 
@@ -201,9 +223,9 @@ For a two-dimensional sinusoidal pair $e(p)=(\cos(p\omega),\sin(p\omega))$, the 
 
 Let $R_p$ be a block-diagonal matrix of plane rotations. The essential identity is
 
-$$
+```math
 R_m^\top R_n=R_{n-m}.
-$$
+```
 
 It follows from orthogonality and addition of rotation angles separately in every plane. The score between content vectors $q_m$ and $k_n$ is $q_m^\top R_{n-m}k_n$. If every logical position is increased by the same constant $c$, then $(n+c)-(m+c)=n-m$, so the score is unchanged. This remains true when the two content vectors differ. It is a pairwise positional identity, not a claim that moving a token to a different context leaves its contextual representation unchanged.
 
@@ -215,9 +237,9 @@ Rotating the values would create a different operator. The ordinary RoPE identit
 
 Choose query and key vectors with support in one plane, both equal to $(1,0)$ within that plane. Their score at relative displacement $r$ is $\cos(r\omega)$. It decreases over part of a cycle, becomes negative, and later returns near one. Therefore neither the score nor its absolute value must decrease monotonically with distance. The general norm bound is
 
-$$
+```math
 |q^\top R_rk|\le \|q\|\thinspace \|k\|,
-$$
+```
 
 which is independent of $r$. With many frequencies and suitable content coefficients, cancellation can produce useful locality tendencies. That statistical or content-dependent behavior is different from a universal monotonic bound. On a whiteboard, the one-plane example is a quick way to check an overstrong interpretation of a paper's distance-decay discussion.
 
@@ -247,15 +269,15 @@ Frequency-dependent schemes such as YaRN introduce a transition between bands an
 
 Suppose one relevant key has score advantage $\Delta$ over each of $N$ equally scored distractors. Its probability is
 
-$$
+```math
 p_{\text{relevant}}=\frac{e^\Delta}{e^\Delta+N}.
-$$
+```
 
 To keep that probability equal to $a$, the required gap is
 
-$$
+```math
 \Delta=\log N+\log\frac{a}{1-a}.
-$$
+```
 
 When the distractor count grows by a factor of 16, the required gap grows by $\log16$, even though every relative position is mathematically representable. This is a second mechanism by which extending the context changes the problem. Actual distractors have unequal scores and may include useful corroboration, so this toy calculation is not a universal scaling law. It isolates a normalization effect that a positional-only explanation misses.
 
@@ -324,6 +346,19 @@ def position_derivation_checks():
     assert np.isclose(omega(scaled)[-1], omega(base)[-1]/stretch)
     gap = np.log(100)+np.log(9)
     assert np.isclose(np.exp(gap)/(np.exp(gap)+100), .9)
+    offsets = np.clip(np.array([0, 2]) - 3, -2, 2)
+    assert np.array_equal(offsets, [-2, -1])
+    weights = np.exp([np.log(3), 0])
+    weights /= weights.sum()
+    assert np.isclose(weights @ np.array([2, 4]), 2.5)
+    assert np.isclose(weights @ np.array([3, 3]), 3)
+    trained, extended = 4, 8
+    assert (extended - 1) / (extended / trained) == 3.5
+    assert (extended - 1) / ((extended - 1) / (trained - 1)) == 3
+    n = 1_000_000
+    assert 1 / (1 + (n - 1) * n**(-0.5)) < 0.002
+    assert np.isclose(1 / (1 + (n - 1) * n**(-1.0)), 0.5)
+    assert 1 / (1 + n**(-0.5) + (n - 2) * n**(-1.5)) > 0.998
     print('Positions: translation/rebasing passed; one-plane scores', periodic,
           'gap increase for 16x distractors', np.log(16))
 position_derivation_checks()
@@ -335,15 +370,15 @@ The section on extending the context window gave the three standard methods in o
 
 ### Wavelengths and the trained arc
 
-Pair $k$ of a head of dimension $d$ rotates at frequency $\theta_k=b^{-2k/d}$, so its wavelength is $\lambda_k=2\pi/\theta_k$ and over a training context of $L$ tokens it turns by at most $L\theta_k$ radians, completing $r_k=L/\lambda_k$ turns. If $r_k\ge1$, training showed the pair every phase of its circle, so a longer context produces no unseen phase for that pair (although it produces unseen *combinations* of phases across pairs). If $r_k<1$, training covered only an arc of length $L\theta_k$, and positions beyond $L$ push the pair off that arc. For $d=128$, $b=10{,}000$ and $L=4{,}096$, 18 of the 64 pairs have $r_k<1$.
+Pair $k$ of a head of dimension $d$ rotates at frequency $\theta_k=b^{-2k/d}$, so its wavelength is $\lambda_k=2\pi/\theta_k$ and over a training context of $L$ tokens its phase spans $(L-1)\theta_k$ radians. Using $L$ as a convenient extent for large $L$, write $r_k=L/\lambda_k$ for the approximate turn count. When the span is at least one turn, the continuous arc covers the circle. Discrete token positions still sample particular phases, and longer sequences can produce new phases and new combinations across pairs. If $r_k<1$, training covered only an arc of length $L\theta_k$, and positions beyond $L$ push the pair off that arc. For $d=128$, $b=10{,}000$ and $L=4{,}096$, 18 of the 64 pairs have $r_k<1$.
 
-An extension method replaces each $\theta_k$ by some $\theta'_k$ and is applied to a context $sL$. Pair $k$ stays on its trained arc if either $r_k\ge1$ or $sL\theta'_k\le L\theta_k$, that is $\theta'_k\le\theta_k/s$. Its resolution, the angle that separates adjacent positions, is $\theta'_k$ itself, and the highest-frequency pairs, which separate adjacent tokens, need it to stay near $\theta_k$.
+An extension method replaces each $\theta_k$ by some $`\theta'_k`$ and is applied to a context $sL$. Pair $k$ stays on its trained arc if either $r_k\ge1$ or $`sL\theta'_k\le L\theta_k`$, that is $`\theta'_k\le\theta_k/s`$. Its resolution, the angle that separates adjacent positions, is $`\theta'_k`$ itself, and the highest-frequency pairs, which separate adjacent tokens, need it to stay near $\theta_k$.
 
-**Position interpolation** sets $\theta'_k=\theta_k/s$ for every pair: no pair leaves its arc, but every pair, including the fastest, loses a factor $s$ of resolution. **NTK-aware scaling** changes the base to $b'=bs^{d/(d-2)}$, which leaves $\theta_0$ unchanged and divides the slowest frequency by exactly $s$, interpolating the rest geometrically; intermediate pairs are divided by less than $s$, so many of the pairs with $r_k<1$ still run past their arcs. **YaRN's "NTK-by-parts" interpolation** (Peng et al., 2023) decides per pair by its turn count. With a ramp
+**Position interpolation** sets $`\theta'_k=\theta_k/s`$ for every pair: every pair stays within the continuous extent used in this calculation, and the angle step shrinks by a factor $s$ even for the fastest pair. **NTK-aware scaling** changes the base to $b'=bs^{d/(d-2)}$, which leaves $\theta_0$ unchanged and divides the slowest frequency by exactly $s$, interpolating the rest geometrically; intermediate pairs are divided by less than $s$, so many of the pairs with $r_k<1$ still run past their arcs. **YaRN's "NTK-by-parts" interpolation** (Peng et al., 2023) decides per pair by its turn count. With a ramp
 
-$$
-\gamma(r)=\begin{cases}0,&r<\alpha,\\ \dfrac{r-\alpha}{\beta-\alpha},&\alpha\le r\le\beta,\\ 1,&r>\beta,\end{cases}\qquad\theta'_k=\big(1-\gamma(r_k)\big)\frac{\theta_k}{s}+\gamma(r_k)\thinspace\theta_k,
-$$
+```math
+\gamma(r)=\begin{cases}0,&r< \alpha,\\ \dfrac{r-\alpha}{\beta-\alpha},&\alpha\le r\le\beta,\\ 1,&r>\beta,\end{cases}\qquad\theta'_k=\big(1-\gamma(r_k)\big)\frac{\theta_k}{s}+\gamma(r_k)\thinspace\theta_k,
+```
 
 pairs that completed fewer than $\alpha$ turns are fully interpolated, pairs with more than $\beta$ turns are left alone, and those in between are blended; the authors found $\alpha=1$ and $\beta=32$ good for the Llama family. YaRN then rescales the attention logits by a temperature, multiplying them by $1/t$ with $\sqrt{1/t}=0.1\ln s+1$, a formula they fitted to the perplexity-minimising temperature across extension factors on LLaMA models and found to transfer to Llama 2. The laboratory evaluates all four choices for $s=8$ (4,096 to 32,768 tokens): with no change, all 18 partially trained pairs leave their arcs; with PI none do, but the fastest pair's step shrinks to 0.125 of its original; with NTK-aware scaling the fastest pair keeps full resolution but 17 of the 18 partial pairs still leave their arcs; with YaRN none leave and the fastest pair keeps full resolution. That is the precise sense in which YaRN combines the virtues of the other two.
 
@@ -351,23 +386,27 @@ The temperature has a theoretical counterpart. Chapter 16 showed that keeping at
 
 ### Scaling logits with $\log n$
 
-The scaling argument can be made exact for bounded scores. Let $n-1$ distractor scores lie in an interval $[m,M]$ and the relevant key score $M+\Delta$. Ordinary softmax gives the relevant key a weight at most $e^{\Delta}/(e^{\Delta}+(n-1)e^{m-M})$, which tends to zero as $n$ grows whatever the margin: the maximum of a softmax over more and more bounded scores vanishes. Multiplying all scores by $s\ln n$, which is what scalable softmax (SSMax; Nakanishi, 2025) does with a learned $s$ per head, turns the weight into
+The scaling argument can be made exact for bounded scores. Let $n$ count all visible keys, let $n-1$ distractor scores lie in a fixed interval $[m,M]$, let the relevant key score $M+\Delta$ for a fixed positive margin, and take $s>0$. Ordinary softmax gives the relevant key a weight at most $e^{\Delta}/(e^{\Delta}+(n-1)e^{m-M})$, which tends to zero as $n$ grows whatever the margin: the maximum of a softmax over more and more bounded scores vanishes. Multiplying all scores by $s\ln n$, which is what scalable softmax (SSMax; Nakanishi, 2025) does with a learned $s$ per head, turns the weight into
 
-$$
+```math
 \frac{n^{s(M+\Delta)}}{n^{s(M+\Delta)}+\sum_jn^{sz_j}}\ge\frac{1}{1+(n-1)n^{-s\Delta}}\longrightarrow1\qquad\text{if }s\Delta>1.
-$$
+```
 
-Focus is preserved at every length when the margin times the scale exceeds one, and lost otherwise. In the laboratory, with uniform distractors on $[-1,1]$ and a needle 0.5 above the largest, the needle's weight under plain softmax falls from 0.0039 at 1,000 keys to below $10^{-4}$ at a million; with $s=1$ ($s\Delta=0.5$) it still falls, from 0.31 to 0.027; with $s=3$ ($s\Delta=1.5$) it stays above 0.999. Nakanishi reports that models using SSMax from the start of pretraining reduce loss faster and generalise better to long contexts and retrieval, and that replacing softmax by SSMax during or after pretraining recovers part of the benefit. The same analysis shows the limitation: with unbounded (for example Gaussian) distractors, the largest distractor itself grows like $\sqrt{2\ln n}$ and erodes any fixed margin, so no fixed temperature rule protects retrieval among very many similar candidates.
+To see where the bound comes from, divide the numerator and denominator by $n^{s(M+\Delta)}$. Each distractor term in the denominator is at most $n^{-s\Delta}$, and there are $n-1$ such terms. The lower bound therefore tends to one when $s\Delta>1$.
+
+The bound is attained when every distractor scores $M$. In that case $(n-1)n^{-s\Delta}$ tends to infinity if $s\Delta<1$, to one if $s\Delta=1$, and to zero if $s\Delta>1$. The relevant key's weight tends to $0$, $1/2$, and $1$ in the three cases. Now let a single distractor score $M$ while the other $n-2$ score $M-g$, for a fixed gap $g>0$. The exact denominator after division becomes $1+n^{-s\Delta}+(n-2)n^{-s(\Delta+g)}$. If $s(\Delta+g)>1$, both distractor terms vanish, even when $s\Delta<1$. The one-number margin gives a guarantee over all the bounded distractor configurations, and the individual distractor scores determine the actual weight.
+
+The lab illustrates these effects with uniformly distributed distractors. [Nakanishi's SSMax study](https://arxiv.org/abs/2501.19399) reports gains in long-context modeling and retrieval for the models studied. Those outcomes depend on the trained model and data. For unbounded scores, such as Gaussian distractors, even the highest distractor score can increase with $n$. The fixed-interval and fixed-margin calculation then needs to be revisited for the new score distribution.
 
 **Searched and mixed schemes.** LongRoPE (Ding et al., 2024) searches per-dimension rescaling factors, and a number of initial positions left uninterpolated, by an evolutionary search that minimises perplexity, extends progressively (to 256K with fine-tuning, then to 2,048K by a second interpolation) and readjusts the factors on short inputs to recover short-context quality. LongRoPE2 (Shang et al., 2025) attributes the remaining out-of-distribution behaviour to insufficient training of the higher RoPE dimensions, guides the search with "needle-driven" perplexity, and fine-tunes on a mixture of short contexts with the original RoPE and long contexts with the rescaled one, reporting a 128K effective context for Llama 3 8B while retaining over 98.5 percent of short-context performance with 10 billion tokens of training. Dynamic scaling, used in several inference engines, recomputes the scale factor from the current sequence length, so that short inputs run with the original frequencies.
 
 ## How large must the RoPE base be?
 
-Raising the base slows every rotation, which keeps more pairs on their trained arcs; production models trained for long contexts use bases of 500,000 (Llama 3) or 1,000,000 (Qwen3, Gemma 3's global layers). Men et al. (2024) argued that the base is bounded from *below* by the context length for a different reason than out-of-distribution phases. They ask that attention to a token similar to the query exceed, in expectation, attention to a random token at every distance up to $L$. For a query $q$, a similar key $k^*=q+\epsilon$ and a random key $k$, all with independent components, they show the expected difference of scores at relative distance $m$ is proportional to
+Raising the base slows every rotation, which keeps more pairs on their trained arcs; production models trained for long contexts use bases of 500,000 (Llama 3) or 1,000,000 (Qwen3, Gemma 3's global layers). Men et al. (2024) argued that the base is bounded from *below* by the context length for a different reason than out-of-distribution phases. They ask that attention to a token similar to the query exceed, in expectation, attention to a random token at every distance up to $L$. For a query $q$, a similar key $`k^*=q+\epsilon`$ and a random key $k$, all with independent components, they show the expected difference of scores at relative distance $m$ is proportional to
 
-$$
+```math
 B_{m,\theta}=\sum_{i=0}^{d/2-1}\cos(m\theta_i),
-$$
+```
 
 so the desired property holds up to distance $L$ only if $B_{m,\theta}\ge0$ for all $m\le L$. With $\theta_i=b^{-2i/d}$ this gives a minimum base for each context length. The function is a sum of cosines, so the condition is not monotone in $b$; the bound is the smallest base that satisfies it, found numerically. The laboratory recomputes it for $d=128$ by a fine grid search: 4,320 for 1K tokens, 28,900 for 4K and 630,000 for 32K, against 4,300, 27,000 and 640,000 in the paper's table, which continues to $7.8\times10^6$ for 128K and $5.1\times10^8$ for 1M. With base 10,000 the condition first fails at a distance of 1,707 tokens. The authors' experiments support the claim that a model trained with too small a base can show a superficially long context (low perplexity at long lengths) while failing retrieval at those lengths. The bound treats one layer with random queries and keys; stacked layers can pass information further, so it is an indicator, not a hard limit, as the authors note.
 
@@ -574,7 +613,7 @@ These questions follow the conventions of Chapter 1's question section. Long-con
 
 **Q6 (depth). "Your model passes a needle-in-a-haystack test at 128K tokens. Does that mean it handles long contexts?"** Not necessarily. The basic needle test inserts a single distinctive sentence into irrelevant filler and asks for it verbatim, which tests retrieval of a lexically salient item, a task that an attention head can solve by matching tokens. Real long-context tasks require retrieving several items, combining them, reasoning over them, tracking state across a document, or noticing that the answer is absent. Benchmarks such as RULER (multi-needle, variable tracking, aggregation) show that many models with nominal context lengths of 128K degrade well before that. Liu et al. (2023) also documented a "lost in the middle" effect: retrieval accuracy for relevant passages is highest at the start and end of the context and lowest in the middle. A strong answer proposes evaluations on the actual task with controlled positions of the relevant information, distractors that resemble the target, and a comparison with retrieval-augmented baselines.
 
-**Q7 (math). "Why do learned absolute position embeddings not extrapolate, and why does RoPE extrapolate somewhat better but still poorly?"** Learned absolute embeddings have a separate vector for each position up to the training length; positions beyond it have no embedding at all, so the model cannot even be run without inventing one. RoPE has a formula for any position, and the scores depend only on relative offsets, but offsets larger than any seen in training produce combinations of angles, in the slow-rotating pairs, that never occurred during training (Q1), and attention logits for such offsets behave unpredictably. Experiments show perplexity rising sharply just beyond the training length for RoPE models. Position interpolation scales positions by $L_{\text{train}}/L_{\text{test}}$, which keeps all angles in the trained range at the cost of compressing local resolution, and requires a short fine-tuning; NTK-aware scaling raises the base so that slow pairs are interpolated more than fast ones; YaRN interpolates per frequency band and also rescales attention temperature. ALiBi's linear distance penalty extrapolates in perplexity but effectively limits attention to a local window (main text).
+**Q7 (math). "Why do learned absolute position embeddings not extrapolate, and why does RoPE extrapolate somewhat better but still poorly?"** Learned absolute embeddings have a separate vector for each position up to the training length; positions beyond it have no embedding at all, so the model cannot even be run without inventing one. RoPE has a formula for any position, and the scores depend only on relative offsets, but offsets larger than any seen in training produce combinations of angles, in the slow-rotating pairs, that never occurred during training (Q1), and attention logits for such offsets behave unpredictably. Experiments show perplexity rising sharply just beyond the training length for RoPE models. Position interpolation scales positions by $L_{\text{train}}/L_{\text{test}}$, which places angles within the scaled context extent at the cost of compressing local resolution, and requires a short fine-tuning; NTK-aware scaling raises the base so that slow pairs are interpolated more than fast ones; YaRN interpolates per frequency band and also rescales attention temperature. ALiBi's linear distance penalty extrapolates in perplexity but effectively limits attention to a local window (main text).
 
 **Q8 (debugging). "After extending context, a RoPE model degrades on long inputs only when the position computations run in bfloat16. Why?"** The rotation angle is $m\theta_i$, which for the fastest pair at position $m=50{,}000$ is $50{,}000$ radians. Bfloat16 has 8 significant bits, so a number near $50{,}000$ has spacing $256$, and even float16 has spacing $32$ at that magnitude; the angle modulo $2\pi$, which is all that matters, is then completely lost, and the rotation becomes noise. Even the position index itself is not representable exactly above 256 in bfloat16 (Chapter 6, Q8). In the laboratory, the angle $50{,}000.7$ is stored as $49{,}920$ in bfloat16 and $50{,}016$ in float16, giving cosine errors of $0.37$ and $0.90$; in float32 the error is about $10^{-3}$, small but growing with position. The fix is to compute positions, angles, and the sine and cosine tables in float32, or in float64 for the table at very long contexts, and cast only the final rotated queries and keys to bfloat16. This kind of bug passes all short-context tests and appears only at long context, which is why long-context evaluation must exercise the real numerical path.
 
@@ -626,7 +665,13 @@ pos = torch.arange(250, 262, dtype=torch.bfloat16); print("Q8 bfloat16 positions
 
 ### Worked chains on context extension and long-context theory
 
-**Q10 (math). "Derive YaRN's frequency rule and explain why it beats both position interpolation and NTK-aware scaling."** Each RoPE pair completes $r_k=L/\lambda_k$ turns in training. Pairs with $r_k\ge1$ have seen every phase and need no interpolation; pairs with $r_k<1$ have seen only an arc and must be slowed by the extension factor $s$ to stay on it. YaRN blends with a ramp: $\theta'_k=(1-\gamma(r_k))\theta_k/s+\gamma(r_k)\theta_k$, $\gamma=0$ below $\alpha$ turns and 1 above $\beta$ (1 and 32 for Llama). PI divides every pair by $s$ and so blurs adjacent positions in the fastest pairs; NTK-aware base scaling divides only the slowest pair by exactly $s$, so intermediate slow pairs still leave their arcs (17 of 18 in the laboratory's Llama-2-like case at $s=8$). YaRN leaves none and keeps full resolution. It also multiplies logits by $(0.1\ln s+1)^2$, an empirical counterpart of the $\log n$ margin growth needed against dilution.
+**Q10 (math). "How does YaRN rescale a rotary frequency, and what trade-off does it make?"** Write $\theta_k$ for the angle step of pair $k$, $\lambda_k=2\pi/\theta_k$ for its wavelength in tokens, and $s>1$ for the context-length multiplier. The approximate number of training turns is $r_k=L/\lambda_k$ for training length $L$. If $r_k<1$, the observed angles lie within a single arc. Even for $r_k\ge1$, the training offsets are discrete and may leave gaps. YaRN sets
+
+```math
+\theta'_k=(1-\gamma(r_k))\theta_k/s+\gamma(r_k)\theta_k,
+```
+
+where $\gamma$ increases from zero to one between the lower and upper turn thresholds. Below the lower threshold, interpolation keeps the angles close to the training extent. Above the upper one, the angle step remains $\theta_k$, so neighboring positions retain their original phase difference. Uniform position interpolation shrinks that local difference even for the fastest pair, while changing only the RoPE base to preserve that pair can let some intermediate pairs run beyond their training arcs. The laboratory illustrates the trade-off at $s=8$ for one frequency layout. YaRN also multiplies attention logits by $(0.1\ln s+1)^2$, a calibration rule fitted to the models in the original experiments.
 
 **Q11 (depth). "Why do long-context models use RoPE bases of 500,000 or more?"** Two arguments. Slower rotations keep more pairs on their trained arcs during extension. And Men et al. (2024) showed that the expected advantage of a similar key over a random key at distance $m$ is proportional to $B_m=\sum_i\cos(m\theta_i)$, which must stay nonnegative up to the desired context; that requires a minimum base growing with length, about $2.7\times10^4$ for 4K, $6.4\times10^5$ for 32K and $7.8\times10^6$ for 128K at head dimension 128 (the laboratory reproduces the first values to within 7 percent). With base 10,000, $B_m$ turns negative at distance 1,707. A model trained with too small a base can have low long-range perplexity yet fail retrieval at those ranges; the bound is per layer and heuristic, so verify with retrieval tests rather than perplexity.
 
@@ -636,7 +681,7 @@ pos = torch.arange(250, 262, dtype=torch.bfloat16); print("Q8 bfloat16 positions
 
 **Q14 (design). "Design the attention layout of a model that must serve 128K contexts within a fixed memory budget."** Start from the cache formula: with a fraction $f$ of global layers and window $w$, the cache is $f+(1-f)w/S$ of an all-global model, 0.17 for Gemma 3's five local layers of window 1,024 per global layer at 128K. Choose GQA or MLA for the global layers (Chapter 18), a large RoPE base for global layers and a small one for local layers (Gemma 3 uses 1,000,000 and 10,000), YaRN or interpolation for the final extension, and continued training on long documents. Validate on RULER-type tasks that separate retrieval, multi-hop tracing and aggregation, because a single needle test passes even when the long-range pathway is too narrow for aggregation.
 
-**Q15 (debugging). "Your 128K model scores 100 percent on needle-in-a-haystack and 40 percent on a multi-key retrieval task at the same length. What do you conclude?"** The positional scheme is not the bottleneck, since single-needle retrieval works at every depth. The likely limits are dilution with several similar distractors (needed margin grows with the number of competitors), interference among multiple retrievals in the few global layers or heads that can see that far, and training data that rarely required several long-range lookups. Measure accuracy against the number of needles and distractors at fixed length, and against length at fixed counts; train with synthetic multi-key data or add global capacity, and consider a length-dependent temperature.
+**Q15 (debugging). "Your 128K model scores 100 percent on needle-in-a-haystack and 40 percent on a multi-key retrieval task at the same length. What do you conclude?"** The model can retrieve the single needle in the test as run. The two scores alone cannot say whether the harder task fails because of position, competing keys, limited global attention, or limited practice during training. Hold the evidence depth fixed while adding distractors. Then hold the number of keys fixed and move the evidence across positions. A drop in the first experiment suggests competition among keys, while a drop in the second points to a position or attention-window effect. Several mechanisms can occur together. Compare a model or attention setting that changes one suspected cause at a time.
 
 ## Exercises
 

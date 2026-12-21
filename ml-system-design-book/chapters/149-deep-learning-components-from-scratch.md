@@ -18,11 +18,11 @@ def close(a, b, tol=1e-9):
 
 ## Losses and their gradients
 
-A loss measures the penalty for a prediction. Its derivative tells the optimiser how to change the prediction. For a real-valued target $y$ and a prediction $\hat y$, let $e=\hat y-y$ be the error. The squared loss $e^2/2$ has derivative $e$ with respect to the prediction. Large misses matter more because their gradient grows with their size. Squared loss matches the negative log-likelihood under additive Gaussian noise of fixed variance, up to scale and constants. Absolute loss $|e|$ instead matches fixed-scale Laplace noise, targets the conditional median and has derivative $\operatorname{sign}(e)$ away from zero. At zero its derivative changes abruptly, so implementations choose a subgradient there.
+A loss measures the penalty for a prediction. Its derivative tells the optimiser how to change the prediction. For a real-valued target $y$ and a prediction $\hat y$, let $e=\hat y-y$ be the error. The squared loss $e^2/2$ has derivative $e$ with respect to the prediction. Large misses matter more because their gradient grows with their size. Squared loss matches the negative log-likelihood under additive Gaussian noise of fixed variance, up to scale and constants. Absolute loss $|e|$ instead matches fixed-scale Laplace noise, targets the conditional median and has derivative $\mathop{\mathrm{sign}}\nolimits (e)$ away from zero. At zero its derivative changes abruptly, so implementations choose a subgradient there.
 
 Huber loss has a threshold $\delta>0$. For $|e|\le\delta$, it uses the usual quadratic $e^2/2$. For $|e|>\delta$, it uses $\delta(|e|-\delta/2)$. At the boundary, both formulas equal $\delta^2/2$, and their one-sided derivatives agree. Thus its derivative is $e$ clipped to the interval $[-\delta,\delta]$. The quadratic part provides a gradually shrinking gradient near zero, and the linear part keeps a large mistake from dominating the update.
 
-For a binary label $y\in\{0,1\}$, let $z$ be the score before the sigmoid, called the logit, and $p=\sigma(z)=1/(1+e^{-z})$ the predicted probability of label one. Binary cross-entropy is $-y\log p-(1-y)\log(1-p)$. Substituting the sigmoid gives $y\log(1+e^{-z})+(1-y)\log(1+e^z)$. The function $\log(1+e^a)$ is called softplus. Its derivative with respect to $a$ is $\sigma(a)$. Applying the chain rule gives $(1-y)\sigma(z)-y\sigma(-z)=p-y$. The two-term form lets the code compute both loss and gradient directly from the logits. It can preserve the tiny loss of a confidently correct prediction even when the predicted probability itself rounds to one.
+For a binary label $y\in\lbrace0,1\rbrace$, let $z$ be the score before the sigmoid, called the logit, and $p=\sigma(z)=1/(1+e^{-z})$ the predicted probability of label one. Binary cross-entropy is $-y\log p-(1-y)\log(1-p)$. Substituting the sigmoid gives $y\log(1+e^{-z})+(1-y)\log(1+e^z)$. The function $\log(1+e^a)$ is called softplus. Its derivative with respect to $a$ is $\sigma(a)$. Applying the chain rule gives $(1-y)\sigma(z)-y\sigma(-z)=p-y$. The two-term form lets the code compute both loss and gradient directly from the logits. It can preserve the tiny loss of a confidently correct prediction even when the predicted probability itself rounds to one.
 
 For $K$ classes, a one-hot target gives probability one to the observed class and zero to every other class. **Label smoothing** mixes that target with the uniform distribution at weight $\varepsilon$: the true class gets $1-\varepsilon+\varepsilon/K$ and each other class gets $\varepsilon/K$. **Focal loss** changes the weight of an example according to the model's probability $p_t$ for its actual label. It multiplies cross-entropy $-\log p_t$ by $(1-p_t)^\gamma$. At $\gamma=0$ this gives back cross-entropy. For $\gamma>0$, easy examples have $p_t$ near one and receive a much smaller loss. This can help when a dataset contains many easy negatives, as in dense object detection.
 
@@ -86,19 +86,19 @@ print("losses ok; easy/hard loss ratio: cross-entropy %.4f, focal %.6f" % (ratio
 
 ### What label smoothing and focal loss optimise
 
-**Label smoothing has a finite optimum.** With the smoothed target $q=(1-\varepsilon)e_y+\frac\varepsilon K\mathbf{1}$, the cross-entropy $-\sum_kq_k\log p_k$ is minimised over the probability simplex at $p=q$ (Gibbs' inequality: the cross-entropy equals $H(q)+\mathrm{KL}(q\Vert p)$). A softmax can represent $q$ exactly because every entry of $q$ is positive, so the optimal logits satisfy $z_y-z_k=\log(q_y/q_k)$ for every $k\neq y$:
+**Label smoothing has a finite optimum.** With the smoothed target $q=(1-\varepsilon)e_y+\frac\varepsilon K\mathbf{1}$, the cross-entropy $-\sum_kq_k\log p_k$ is minimised over the probability simplex at $p=q$ (Gibbs' inequality: the cross-entropy equals $`H(q)+\mathrm{KL}(q\Vert p)`$). A softmax can represent $q$ exactly because every entry of $q$ is positive, so the optimal logits satisfy $z_y-z_k=\log(q_y/q_k)$ for every $k\neq y$:
 
-$$
+```math
 z_y-z_k=\log\frac{1-\varepsilon+\varepsilon/K}{\varepsilon/K}=\log\Big(1+\frac{K(1-\varepsilon)}{\varepsilon}\Big).
-$$
+```
 
 Without smoothing the gap is unbounded: the loss keeps falling as the logits grow, which is one mechanism of overconfidence. Smoothing gives a finite optimal gap (4.51 for $K=10$ and $\varepsilon=0.1$) for a single example with freely chosen logits. A common shift of the logits still leaves the probabilities unchanged. Two consequences are asked about. The minimum loss is the entropy $H(q)$, not zero (0.5003 nats for $K=10$, $\varepsilon=0.1$), so a loss near that floor is consistent with the model matching the smoothed targets. And because all wrong classes are pushed to the same probability $\varepsilon/K$, the relative logits of the wrong classes carry less information: Müller, Kornblith and Hinton (2019) found that label smoothing improves calibration and tightens the clusters of penultimate-layer representations, but that teachers trained with it distil worse students, since distillation relies on exactly that information.
 
 **The focal-loss gradient.** For a binary label $y=1$ with $p=\sigma(z)$, the focal loss is $\ell=-(1-p)^\gamma\log p$. Using $dp/dz=p(1-p)$,
 
-$$
+```math
 \frac{d\ell}{dz}=p(1-p)\Big[\gamma(1-p)^{\gamma-1}\log p-\frac{(1-p)^\gamma}{p}\Big]=(1-p)^\gamma\big(\gamma p\log p-(1-p)\big),
-$$
+```
 
 which reduces to the cross-entropy gradient $p-1$ at $\gamma=0$. Relative to that gradient, each example is weighted by $(1-p)^\gamma\big(1+\gamma p\log(1/p)/(1-p)\big)$, which tends to zero as $p\to1$: well-classified examples stop contributing, which is the purpose of the loss for detection with many easy negatives.
 
@@ -138,7 +138,7 @@ print("label smoothing (K=10, eps=0.1): logit gap %.4f (predicted %.4f), loss fl
 
 ### Check a classification loss with one extreme logit
 
-A positive label with logit $z=-1000$ is an extremely wrong prediction. Its probability is $\sigma(-1000)$, which can round to zero. Taking the logarithm of that rounded probability yields an infinite loss. Instead, the exact expression is $\log(1+e^{-z})$, which equals about 1000 at this logit. Evaluate it with the log-sum-exp operation. For focal loss, write $s=z$ for a positive label and $s=-z$ for a negative label. Then the probability of the target class is $p_t=\sigma(s)$ and $\log p_t=-\log(1+e^{-s})$. Computing $1-p_t$ as $-\operatorname{expm1}(\log p_t)$ retains accuracy when the model is very sure and the difference is small. The fixture checks both correct and incorrect extreme logits. [Lin et al., Focal Loss for Dense Object Detection](https://arxiv.org/abs/1708.02002).
+A positive label with logit $z=-1000$ is an extremely wrong prediction. Its probability is $\sigma(-1000)$, which can round to zero. Taking the logarithm of that rounded probability yields an infinite loss. Instead, the exact expression is $\log(1+e^{-z})$, which equals about 1000 at this logit. Evaluate it with the log-sum-exp operation. For focal loss, write $s=z$ for a positive label and $s=-z$ for a negative label. Then the probability of the target class is $p_t=\sigma(s)$ and $\log p_t=-\log(1+e^{-s})$. Computing $1-p_t$ as $-\mathop{\mathrm{expm1}}\nolimits (\log p_t)$ retains accuracy when the model is very sure and the difference is small. The fixture checks both correct and incorrect extreme logits. [Lin et al., Focal Loss for Dense Object Detection](https://arxiv.org/abs/1708.02002).
 
 ## Batch normalisation, forward and backward
 
@@ -148,17 +148,17 @@ Write $g_i$ for the gradient arriving from the rest of the model, $\partial L/\p
 
 Start with $\partial c_i/\partial x_j=\mathbb{1}[i=j]-1/N$. When you differentiate the variance, the term from $-1/N$ drops out because the centered values sum to zero. This gives
 
-$$
+```math
 \frac{\partial v}{\partial x_j}=\frac{2c_j}{N},\qquad
 \frac{\partial r}{\partial x_j}=-\frac{r^3c_j}{N}.
-$$
+```
 
 Use the product rule on $\hat x_i=c_i r$, then sum over $i$ with weights $u_i$. The resulting gradient is
 
-$$
+```math
 \frac{\partial L}{\partial x_j}
 =r\left(u_j-\frac{1}{N}\sum_i u_i-\frac{\hat x_j}{N}\sum_i u_i\hat x_i\right).
-$$
+```
 
 The input gradient sums to zero over the batch because adding a common constant leaves the normalised inputs unchanged. The last term subtracts the part coming from the variance. For $\epsilon=0$ and positive variance, it removes sensitivity to a common positive rescaling exactly. Positive $\epsilon$ makes rescaling invariance approximate.
 
@@ -201,12 +201,12 @@ print("batch norm ok")
 
 RMSNorm operates on a row $x$ with $D$ features. It takes the inverse square root of the mean square plus a small constant, $r=(\frac1D\sum_jx_j^2+\epsilon)^{-1/2}$. Its output is $y=\gamma\odot\hat x$, where $\hat x=xr$ and $\odot$ denotes elementwise multiplication by the learned gains $\gamma$. With an incoming gradient $g$, let $u=\gamma\odot g$ be the gradient with respect to $\hat x$. Since $\partial r/\partial x_i=-\frac12r^3\cdot\frac{2x_i}D=-\frac{r^3x_i}{D}$,
 
-$$
+```math
 \frac{\partial\hat x_j}{\partial x_i}=r\delta_{ij}-\frac{r^3x_jx_i}{D},\qquad
 \frac{\partial L}{\partial x_i}=\sum_ju_j\frac{\partial\hat x_j}{\partial x_i}=r\Big(u_i-\hat x_i\cdot\frac1D\sum_ju_j\hat x_j\Big),
-$$
+```
 
-and $\partial L/\partial\gamma=\sum g\odot\hat x$ summed over rows. LayerNorm subtracts the mean across features, so it has the same two backward corrections as the batch-normalisation derivation, with the feature axis in place of the batch axis. RMSNorm keeps the original mean. Its backward pass has a correction from the mean square and preserves sensitivity to shifts. With $\epsilon=0$ the Jacobian is $r(I-\hat x\hat x^\top/D)$, and since $\lVert\hat x\rVert^2=D$ in that case, it is $r$ times the orthogonal projection that removes the radial direction: the input gradient is exactly orthogonal to $x$, as scale invariance requires. With $\epsilon>0$ the invariance is only approximate, and the radial component is $\langle\partial L/\partial x,x\rangle=r\langle u,x\rangle\,\epsilon/(\overline{x^2}+\epsilon)$, where $\overline{x^2}$ is the mean square of the row. For memory, the backward pass needs only $x$ (or $\hat x$) and one scalar $r$ per row, against two (the mean and $r$) for LayerNorm, and fused kernels recompute $\hat x$ rather than store it.
+and $\partial L/\partial\gamma=\sum g\odot\hat x$ summed over rows. LayerNorm subtracts the mean across features, so it has the same two backward corrections as the batch-normalisation derivation, with the feature axis in place of the batch axis. RMSNorm keeps the original mean. Its backward pass has a correction from the mean square and preserves sensitivity to shifts. With $\epsilon=0$ the Jacobian is $r(I-\hat x\hat x^\top/D)$, and since $\lVert\hat x\rVert^2=D$ in that case, it is $r$ times the orthogonal projection that removes the radial direction: the input gradient is exactly orthogonal to $x$, as scale invariance requires. With $\epsilon>0$ the invariance is only approximate, and the radial component is $\langle\partial L/\partial x,x\rangle=r\langle u,x\rangle\thinspace\epsilon/(\overline{x^2}+\epsilon)$, where $\overline{x^2}$ is the mean square of the row. For memory, the backward pass needs only $x$ (or $\hat x$) and one scalar $r$ per row, against two (the mean and $r$) for LayerNorm, and fused kernels recompute $\hat x$ rather than store it.
 
 The laboratory checks the forward pass, the input gradient and the gain gradient against `torch.nn.functional.rms_norm` under autograd in float64, for $\epsilon=10^{-6}$ and $\epsilon=0$, and checks the formula for the radial component: it is at most $1.5\times10^{-6}$ with $\epsilon=10^{-6}$ and $3\times10^{-15}$ with $\epsilon=0$, as predicted.
 
@@ -313,11 +313,11 @@ print("optimisers, schedule and clipping ok")
 
 Two properties of Adam's update $\Delta_t=\eta\hat m_t/(\sqrt{\hat v_t}+\epsilon)$ are asked about when a run misbehaves, and both follow from the definitions. Ignore the bias corrections, which tend to one, and write $m_t=(1-\beta_1)\sum_s\beta_1^{t-s}g_s$ and $v_t=(1-\beta_2)\sum_s\beta_2^{t-s}g_s^2$ for one coordinate.
 
-**The step is bounded, but not by $\eta$.** If the gradient has been zero and a single gradient $g$ arrives, $m=(1-\beta_1)g$ and $v=(1-\beta_2)g^2$, so the step is $\eta(1-\beta_1)/\sqrt{1-\beta_2}$, which is $3.16\eta$ for the default $\beta_1=0.9$, $\beta_2=0.999$. This is the bound Kingma and Ba give for the extreme case of a gradient that was zero at every earlier step, and it is why a sudden gradient spike after a quiet period moves a coordinate by several learning rates. It is not the worst case. Writing $m_t=\sum_sa_sg_s$ with $a_s=(1-\beta_1)\beta_1^{t-s}$ and $v_t=\sum_sb_sg_s^2$ with $b_s=(1-\beta_2)\beta_2^{t-s}$, the Cauchy–Schwarz inequality gives $\lvert m_t\rvert\le\sqrt{\sum_sa_s^2/b_s}\sqrt{v_t}$, and summing the geometric series when $\beta_1^2<\beta_2$,
+**The step is bounded, but not by $\eta$.** If the gradient has been zero and a single gradient $g$ arrives, $m=(1-\beta_1)g$ and $v=(1-\beta_2)g^2$, so the step is $\eta(1-\beta_1)/\sqrt{1-\beta_2}$, which is $3.16\eta$ for the default $\beta_1=0.9$, $\beta_2=0.999$. This is the bound Kingma and Ba give for the extreme case of a gradient that was zero at every earlier step, and it is why a sudden gradient spike after a quiet period moves a coordinate by several learning rates. It is not the worst case. Writing $m_t=\sum_sa_sg_s$ with $a_s=(1-\beta_1)\beta_1^{t-s}$ and $v_t=\sum_sb_sg_s^2$ with $b_s=(1-\beta_2)\beta_2^{t-s}$, the Cauchy–Schwarz inequality gives $\lvert m_t\rvert\le\sqrt{\sum_sa_s^2/b_s}\sqrt{v_t}$, and summing the geometric series when $\beta_1^2< \beta_2$,
 
-$$
+```math
 \frac{\lvert m_t\rvert}{\sqrt{v_t}}\le\frac{1-\beta_1}{\sqrt{(1-\beta_2)(1-\beta_1^2/\beta_2)}},
-$$
+```
 
 with equality when $g_s\propto a_s/b_s\propto(\beta_2/\beta_1)^{s}$, gradients of one sign growing by about 11 percent per step. For the defaults the supremum is $7.27\eta$. Steadily growing gradients are what a diverging run produces, so in exactly the situation where a smaller step is needed Adam's step can reach seven times the learning rate; this is one reason for gradient clipping and for warmup.
 
@@ -360,10 +360,10 @@ Weight decay is usually explained as regularisation, but for most weights of a m
 
 **With weight decay the norm reaches an equilibrium.** Decoupled decay multiplies $w$ by $1-\eta\lambda$ each step, so $N_{t+1}=(1-\eta\lambda)^2N_t+\eta^2c^2/N_t$. The fixed point satisfies $N^2\big(1-(1-\eta\lambda)^2\big)=\eta^2c^2$, that is
 
-$$
+```math
 \lVert w\rVert^\ast=\Big(\frac{\eta c^2}{\lambda(2-\eta\lambda)}\Big)^{1/4},\qquad
 \tan\theta^\ast=\frac{\eta c/N^\ast}{1-\eta\lambda}=\frac{\sqrt{\eta\lambda(2-\eta\lambda)}}{1-\eta\lambda}\approx\sqrt{2\eta\lambda}.
-$$
+```
 
 The equilibrium angular update $\theta^\ast$ depends only on the product $\eta\lambda$, not on the gradient scale $c$: weights with large and small gradients end up at different norms but rotate at the same rate. Kosson, Messmer and Jaggi (ICML 2024) call this the *rotational equilibrium*, extend the analysis to AdamW and Lion (for AdamW the equilibrium is likewise independent of the gradient norm, whereas for Adam with an L2 term in the gradient it is not), argue that balanced rotation across layers is part of why decoupled decay helps, and propose optimiser variants that set the angular update directly, which reduces the need for warmup. The derivation assumes deterministic gradient norms; with stochastic gradients the same holds with $c^2$ replaced by $\mathbb{E}\lVert g\rVert^2$ at unit norm, and the norm fluctuates around the fixed point.
 
@@ -407,13 +407,13 @@ Many training recipes evaluate an exponential moving average of the weights, $\b
 
 **How much variance is removed.** Near a minimum with curvature $h$, SGD with step $\eta$ on one coordinate is the autoregression $x_{t+1}=ax_t+\eta\xi_t$ with $a=1-\eta h$ and gradient noise $\xi_t$ of variance $\sigma^2$, whose stationary variance is $\eta^2\sigma^2/(1-a^2)$ and whose autocorrelation at lag $k$ is $a^{\lvert k\rvert}$. The average $\bar x_t=(1-\beta)\sum_i\beta^ix_{t-i}$ has variance $(1-\beta)^2\sum_{i,j}\beta^{i+j}a^{\lvert i-j\rvert}\mathrm{Var}(x)$, and summing the double geometric series gives
 
-$$
+```math
 \frac{\mathrm{Var}(\bar x)}{\mathrm{Var}(x)}=\frac{(1-\beta)(1+a\beta)}{(1+\beta)(1-a\beta)} .
-$$
+```
 
 For uncorrelated iterates ($a=0$) this is $(1-\beta)/(1+\beta)$, about $1/200$ for $\beta=0.99$. Correlated iterates gain less, because consecutive iterates carry overlapping information: as $a\to1$ the ratio tends to one, and averaging helps only when the window $1/(1-\beta)$ is long compared with the iterates' correlation time $1/(1-a)$.
 
-**Why the average can be worse.** The average lags the iterates by about $\beta/(1-\beta)$ steps, 99 steps for $\beta=0.99$, so while the weights are still moving it describes the model of a hundred steps ago. Initialising the average at zero and dividing by $1-\beta^t$, the same bias correction as Adam's, removes the influence of the initial value; warming up $\beta$ (for example $\beta_t=\min(\beta,(1+t)/(10+t))$) or starting the average later does the same. Two implementation details are common bugs. Buffers that are not parameters, such as batch-normalisation running statistics, must be averaged too or recomputed for the averaged weights, because statistics collected with the raw weights do not match the averaged network. And the average must be kept in FP32: with $\beta=0.9999$ the update $(1-\beta)(\theta_t-\bar\theta_{t-1})$ is far below the resolution of BF16 weights and would be lost to rounding (Chapter 40). Karras et al. (CVPR 2024) go further and store periodic snapshots so that the averaging profile can be chosen after training.
+**Why the average can be worse.** The average lags the iterates by about $\beta/(1-\beta)$ steps, 99 steps for $\beta=0.99$, so while the weights are still moving it describes the model of a hundred steps ago. Initialising the average at zero and dividing by $1-\beta^t$, the same bias correction as Adam's, removes the influence of the initial value; warming up $\beta$ (for example $`\beta_t=\min(\beta,(1+t)/(10+t))`$) or starting the average later does the same. Two implementation details are common bugs. Buffers that are not parameters, such as batch-normalisation running statistics, must be averaged too or recomputed for the averaged weights, because statistics collected with the raw weights do not match the averaged network. And the average must be kept in FP32: with $\beta=0.9999$ the update $(1-\beta)(\theta_t-\bar\theta_{t-1})$ is far below the resolution of BF16 weights and would be lost to rounding (Chapter 40). Karras et al. (CVPR 2024) go further and store periodic snapshots so that the averaging profile can be chosen after training.
 
 The laboratory simulates SGD on a quadratic with $a=0.9$ and averages with $\beta=0.99$: over 400,000 steps the variance ratio is 0.0889 against the predicted 0.0872 (the difference is the sampling error of a variance estimated from correlated samples). Started from $x_0=10$, at step 100 the raw iterate is $-0.287$, an average initialised at $x_0$ is still at 3.545, and the zero-initialised, bias-corrected average is at 0.446: better, but still behind the raw iterate, which is why averaged models are compared with raw ones before being trusted early in training.
 
@@ -587,7 +587,7 @@ print("KV-cache decoding matches full recomputation; cache %.2f MB per token for
 
 ## Knowledge distillation
 
-A student learns from a teacher's softened output distribution: with temperature $T$, $p_i^{(T)}=\mathrm{softmax}(z_i/T)$. The distillation loss is $T^2\,\mathrm{KL}(p^{(T)}_{\text{teacher}}\,\Vert\,p^{(T)}_{\text{student}})$, usually mixed with the ordinary cross-entropy on hard labels. The soft targets carry "dark knowledge": the relative probabilities of wrong classes (a 3 resembles an 8 more than a 7) are information that one-hot labels lack. The factor $T^2$ keeps the gradient scale independent of $T$: the gradient of the KL term with respect to a student logit is $\frac1T(p_s^{(T)}-p_t^{(T)})$, and for large $T$ the probability differences themselves scale as $1/T$, so the gradient shrinks as $1/T^2$ without the correction. In the high-temperature limit with zero-mean logits, distillation reduces to matching logits by squared error. For language models, distillation is applied per token on the teacher's distribution over the vocabulary, or by training on the teacher's sampled outputs (sequence-level distillation); on-policy variants train on the student's own samples scored by the teacher, which reduces the train–test mismatch (Chapter 45).
+A student learns from a teacher's softened output distribution: with temperature $T$, $p_i^{(T)}=\mathrm{softmax}(z_i/T)$. The distillation loss is $`T^2\thinspace\mathrm{KL}(p^{(T)}_{\text{teacher}}\thinspace\Vert\thinspace p^{(T)}_{\text{student}})`$, usually mixed with the ordinary cross-entropy on hard labels. The soft targets carry "dark knowledge": the relative probabilities of wrong classes (a 3 resembles an 8 more than a 7) are information that one-hot labels lack. The factor $T^2$ keeps the gradient scale independent of $T$: the gradient of the KL term with respect to a student logit is $\frac1T(p_s^{(T)}-p_t^{(T)})$, and for large $T$ the probability differences themselves scale as $1/T$, so the gradient shrinks as $1/T^2$ without the correction. In the high-temperature limit with zero-mean logits, distillation reduces to matching logits by squared error. For language models, distillation is applied per token on the teacher's distribution over the vocabulary, or by training on the teacher's sampled outputs (sequence-level distillation); on-policy variants train on the student's own samples scored by the teacher, which reduces the train–test mismatch (Chapter 45).
 
 ```python
 def distill_loss_grad(zs, zt, T):
@@ -696,9 +696,9 @@ print("word2vec ok: mean cosine within topics %.2f, across topics %.2f" % (withi
 
 The claim that word2vec factorises a PMI matrix (Levy and Goldberg, 2014) has a short derivation that interviewers expect. Let $n_{wc}$ count the occurrences of context $c$ in the window of word $w$, $n_w=\sum_cn_{wc}$ and $n_c=\sum_wn_{wc}$ the marginal counts and $\lvert D\rvert$ the number of pairs, and let negative contexts be drawn from $P_n(c)=n_c/\lvert D\rvert$. Summed over the corpus, the expected objective (to be maximised) is $\sum_{w,c}\big[n_{wc}\log\sigma(x_{wc})+kn_wP_n(c)\log\sigma(-x_{wc})\big]$ with $x_{wc}=u_w^\top v_c$. If the dimension is large enough for every $x_{wc}$ to be set independently, each term can be maximised separately. Using $\frac{d}{dx}\log\sigma(x)=1-\sigma(x)$ and $\frac{d}{dx}\log\sigma(-x)=-\sigma(x)$, the derivative vanishes when $n_{wc}(1-\sigma(x))=kn_wP_n(c)\sigma(x)$, that is $e^x=n_{wc}/(kn_wP_n(c))$, so
 
-$$
+```math
 u_w^\top v_c=\log\frac{n_{wc}\lvert D\rvert}{n_wn_c}-\log k=\mathrm{PMI}(w,c)-\log k .
-$$
+```
 
 With the smoothed noise distribution $P_n(c)\propto n_c^{3/4}$ used in practice, the same argument gives a PMI computed with the smoothed context distribution, which raises the scores of rare contexts less than plain PMI does. Pairs never observed have $\mathrm{PMI}=-\infty$, so their dot products are pushed down without limit when the dimension allows it. When the dimension is smaller than the vocabulary, the dot products cannot match every entry, and the objective becomes a weighted low-rank factorisation of the shifted PMI matrix in which frequent pairs, which contribute more terms, are fitted better. This connects word2vec to the count-based methods it replaced and explains why its embeddings behave like the leading factors of a PMI matrix. The same loss with users and items in place of words is the basis of many retrieval models (Chapters 73 and 82).
 
@@ -837,7 +837,7 @@ The components of this chapter are still changing. Two results bear directly on 
 
 ## Hard interview questions with worked answers
 
-**Q1. "Derive the RMSNorm backward pass. Why does it have one correction term where LayerNorm has two?"** With $u=\gamma\odot g$ and $\hat x=xr$, $dx=r(u-\hat x\,\overline{u\hat x})$, where the bar is the mean over the normalised dimension. LayerNorm's output is invariant to adding a constant to all inputs and to rescaling the centred input, so its gradient has no component along either direction; RMSNorm does not subtract the mean, is invariant only to rescaling, and so removes only the component along $\hat x$. With $\epsilon=0$ the gradient is exactly orthogonal to $x$; with $\epsilon>0$ the radial component is $r\langle u,x\rangle\epsilon/(\overline{x^2}+\epsilon)$. Test it against autograd in float64 and with $\epsilon=0$ check the orthogonality.
+**Q1. "Derive the RMSNorm backward pass. Why does it have one correction term where LayerNorm has two?"** With $u=\gamma\odot g$ and $\hat x=xr$, $dx=r(u-\hat x\thinspace\overline{u\hat x})$, where the bar is the mean over the normalised dimension. LayerNorm's output is invariant to adding a constant to all inputs and to rescaling the centred input, so its gradient has no component along either direction; RMSNorm does not subtract the mean, is invariant only to rescaling, and so removes only the component along $\hat x$. With $\epsilon=0$ the gradient is exactly orthogonal to $x$; with $\epsilon>0$ the radial component is $r\langle u,x\rangle\epsilon/(\overline{x^2}+\epsilon)$. Test it against autograd in float64 and with $\epsilon=0$ check the orthogonality.
 
 **Q2. "Training with label smoothing 0.1 on ten classes, the loss stops at 0.50 and never goes lower. Is something wrong?"** No: the minimum of the smoothed cross-entropy is the entropy of the smoothed target, $H(q)=0.50$ nats here, reached when the model predicts $q$ exactly, with a logit gap of $\log(1+K(1-\varepsilon)/\varepsilon)=4.51$. Monitor the unsmoothed loss or the accuracy instead, and remember that a model trained with smoothing is a worse teacher for distillation.
 
@@ -857,7 +857,7 @@ The components of this chapter are still changing. Two results bear directly on 
 
 **Exercise 149.1.** Derive the batch-norm input gradient formula from $\hat x_i=(x_i-\mu)/\sqrt{\sigma^2+\epsilon}$.
 
-*Solution.* Write $s=\sqrt{\sigma^2+\epsilon}$ and $g_i=\partial L/\partial\hat x_i=\gamma\,\partial L/\partial y_i$. Then $\partial L/\partial\sigma^2=\sum_ig_i(x_i-\mu)(-\frac12)s^{-3}$ and $\partial L/\partial\mu=-\sum_ig_i/s$ (the term through $\sigma^2$ vanishes because $\sum_i(x_i-\mu)=0$). With $\partial\mu/\partial x_i=1/N$ and $\partial\sigma^2/\partial x_i=2(x_i-\mu)/N$, $\partial L/\partial x_i=g_i/s+\frac{2(x_i-\mu)}{N}\partial L/\partial\sigma^2+\frac1N\partial L/\partial\mu$, which simplifies to $\frac{1}{Ns}(Ng_i-\sum_jg_j-\hat x_i\sum_jg_j\hat x_j)$.
+*Solution.* Write $s=\sqrt{\sigma^2+\epsilon}$ and $g_i=\partial L/\partial\hat x_i=\gamma\thinspace\partial L/\partial y_i$. Then $\partial L/\partial\sigma^2=\sum_ig_i(x_i-\mu)(-\frac12)s^{-3}$ and $\partial L/\partial\mu=-\sum_ig_i/s$ (the term through $\sigma^2$ vanishes because $\sum_i(x_i-\mu)=0$). With $\partial\mu/\partial x_i=1/N$ and $\partial\sigma^2/\partial x_i=2(x_i-\mu)/N$, $\partial L/\partial x_i=g_i/s+\frac{2(x_i-\mu)}{N}\partial L/\partial\sigma^2+\frac1N\partial L/\partial\mu$, which simplifies to $\frac{1}{Ns}(Ng_i-\sum_jg_j-\hat x_i\sum_jg_j\hat x_j)$.
 
 **Exercise 149.2.** With 64 layers, what checkpoint spacing minimises peak activation memory in the scheme of the laboratory, and what is the extra compute?
 
@@ -875,11 +875,11 @@ The components of this chapter are still changing. Two results bear directly on 
 
 *Solution.* $-\sum_kq_k\log p_k=H(q)+\mathrm{KL}(q\Vert p)\ge H(q)$ with equality iff $p=q$. For $K=1000$, $q_y=0.9001$ and $q_k=10^{-4}$, so the gap is $\log(9001)\approx9.11$, and the minimum loss is $-0.9001\log0.9001-999\times10^{-4}\log10^{-4}\approx0.0948+0.920=1.015$ nats.
 
-**Exercise 149.6.** Derive the focal-loss gradient for a negative example ($y=0$, loss $-p^\gamma\log(1-p)$) and check that it reduces to $p$ at $\gamma=0$.
+**Exercise 149.6.** Derive the focal-loss gradient for a negative example ($y=0$, loss $`-p^\gamma\log(1-p)`$) and check that it reduces to $p$ at $\gamma=0$.
 
 *Solution.* $d\ell/dp=-\gamma p^{\gamma-1}\log(1-p)+p^\gamma/(1-p)$, and multiplying by $dp/dz=p(1-p)$ gives $p^\gamma\big(p-\gamma(1-p)\log(1-p)\big)$. At $\gamma=0$ this is $p$, the cross-entropy gradient $\sigma(z)-0$.
 
-**Exercise 149.7.** Show that $\lvert m_t\rvert/\sqrt{v_t}$ for Adam (without bias correction) is bounded by $(1-\beta_1)/\sqrt{(1-\beta_2)(1-\beta_1^2/\beta_2)}$ when $\beta_1^2<\beta_2$, and evaluate it for $\beta_2=0.95$, a common choice for language models.
+**Exercise 149.7.** Show that $\lvert m_t\rvert/\sqrt{v_t}$ for Adam (without bias correction) is bounded by $(1-\beta_1)/\sqrt{(1-\beta_2)(1-\beta_1^2/\beta_2)}$ when $\beta_1^2< \beta_2$, and evaluate it for $\beta_2=0.95$, a common choice for language models.
 
 *Solution.* By Cauchy–Schwarz, $\big(\sum_sa_sg_s\big)^2\le\big(\sum_sa_s^2/b_s\big)\big(\sum_sb_sg_s^2\big)$ with $a_s=(1-\beta_1)\beta_1^{t-s}$ and $b_s=(1-\beta_2)\beta_2^{t-s}$, and $\sum_sa_s^2/b_s\le\frac{(1-\beta_1)^2}{1-\beta_2}\sum_{k\ge0}(\beta_1^2/\beta_2)^k=\frac{(1-\beta_1)^2}{(1-\beta_2)(1-\beta_1^2/\beta_2)}$. For $\beta_1=0.9$ and $\beta_2=0.95$: $0.1/\sqrt{0.05\times(1-0.81/0.95)}=0.1/\sqrt{0.05\times0.1474}=1.165$, so a lower $\beta_2$ makes Adam's step much closer to bounded by $\eta$.
 

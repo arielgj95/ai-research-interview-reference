@@ -8,30 +8,30 @@ A listener plays one track all the way through and skips another. We know the pl
 
 Let $r_{ui}$ be the rating given by user $u$ to item $i$, observed for pairs in a set $\Omega$. A model with $k$ latent features predicts
 
-$$
+```math
 \hat r_{ui}=\mu+b_u+c_i+p_u^\top q_i.
-$$
+```
 
 The reference level $\mu$ is a global mean. The scalar offsets $b_u$ and $c_i$ account for users who generally rate high or low and items that are generally rated high or low. The columns $p_u,q_i\in\mathbb R^k$ describe user and item features that the model learns from the ratings. Their dot product lets the same item receive different predictions from different users.
 
 One training objective is
 
-$$
+```math
 \sum_{(u,i)\in\Omega}(r_{ui}-\hat r_{ui})^2
  +\lambda\left[
    \sum_u(\|p_u\|^2+b_u^2)+\sum_i(\|q_i\|^2+c_i^2)
  \right].
-$$
+```
 
 The regularizer here charges each learned user and item once, independently of how many ratings it has. Variants weighting it by the number of ratings are different objectives. Unobserved ratings add no squared-error term. Treating them as zeros would train the model to predict zero even for pairs for which it has no rating.
 
-To see an alternating least-squares update, fix the item factors and all offsets. For a single user, stack the rows $q_i^\top$ for the items they rated into $Q_u$ and collect the corresponding residual ratings $r_{ui}-\mu-b_u-c_i$ into a column $y_u$. The objective involving $p_u$ is $\|Q_up_u-y_u\|^2+\lambda\|p_u\|^2$. Expanding and differentiating gives $2Q_u^\top(Q_up_u-y_u)+2\lambda p_u$. Setting it to zero yields
+To see an alternating least-squares update, fix the item factors and all offsets. For a single user, stack the rows $q_i^\top$ for the items they rated into $Q_u$ and collect the corresponding residual ratings $r_{ui}-\mu-b_u-c_i$ into a column $y_u$. The objective involving $p_u$ is $\Vert Q_up_u-y_u\Vert^2+\lambda\Vert p_u\Vert^2$. Expanding and differentiating gives $2Q_u^\top(Q_up_u-y_u)+2\lambda p_u$. Setting it to zero yields
 
-$$
+```math
 (Q_u^\top Q_u+\lambda I)p_u=Q_u^\top y_u.
-$$
+```
 
-For $\lambda>0$, the coefficient matrix is positive definite because the quadratic form on any $v\ne0$ is $\|Q_uv\|^2+\lambda\|v\|^2>0$. Therefore the equation has a unique solution, which you can compute with a linear solver. All user factors can be updated independently with the item factors fixed. Swapping the roles gives item-factor updates. Each exact block update can only lower or keep the objective. The joint problem is nonconvex because of $p_u^\top q_i$, so this argument does not guarantee a globally optimal factorization.
+For $\lambda>0$, the coefficient matrix is positive definite because the quadratic form on any $v\ne0$ is $\Vert Q_uv\Vert^2+\lambda\Vert v\Vert^2>0$. Therefore the equation has a unique solution, which you can compute with a linear solver. All user factors can be updated independently with the item factors fixed. Swapping the roles gives item-factor updates. Each exact block update can only lower or keep the objective. The joint problem is nonconvex because of $p_u^\top q_i$, so this argument does not guarantee a globally optimal factorization.
 
 **Quick exercise.** With one latent coordinate, item factors 1 and 2, residual ratings 3 and 1, and $\lambda=1$, find the user factor.
 
@@ -42,9 +42,11 @@ For $\lambda>0$, the coefficient matrix is positive definite because the quadrat
 Most real signals are implicit: clicks, views, purchases, and watch time. Here missing does not mean negative. A missing entry may mean the user disliked the item or never saw it. **Weighted matrix factorization** (Hu, Koren, and Volinsky, 2008) treats every pair as a binary preference $p_{ui}=\mathbb{1}[r_{ui}>0]$ with confidence $c_{ui}=1+\alpha r_{ui}$ and minimizes $\sum_{u,i}c_{ui}(p_{ui}-x_u^\top y_i)^2+\lambda(\cdots)$ over all pairs. ALS stays efficient despite the dense sum, because $Y^\top C_uY=Y^\top Y+Y^\top(C_u-I)Y$, and only the second term involves the user's few nonzero entries.
 
 **Bayesian personalized ranking.** Turn an interaction into an ordering example: for a user $u$, choose an observed item $i$ and an unobserved item $j$. If their scores are $s_i,s_j$, model the probability of the sampled order $i\succ j$ as $\sigma(s_i-s_j)$, where $\sigma$ is the logistic sigmoid. Its negative log-likelihood is
-$$
+
+```math
 -\log \sigma(s_i-s_j)=\log(1+e^{s_j-s_i}).
-$$
+```
+
 A zero-mean Gaussian prior over the latent factors adds a squared-norm penalty to this loss, yielding the regularized Bayesian personalized ranking (BPR) objective. With a fixed set of score parameters, the derivative with respect to the margin $\Delta=s_i-s_j$ is $-\sigma(-\Delta)$. If $s_i=0.2$ and $s_j=0.8$, the gradient with respect to $\Delta$ is about $-0.646$. An update increases the score gap in favor of $i$. If the scores differ by $+3$, the gradient magnitude is only about 0.047. Compute the loss with a stable softplus. [Rendle et al., 2009](https://proceedings.mlr.press/r7/rendle09a.html).
 
 The sampled order is supervision derived from exposure and behavior. An unobserved item may be a good recommendation. A uniform proposal over unobserved items yields a smooth surrogate for pairwise ordering in that set, closely related to per-user AUC. A hard-negative proposal spends more updates around the current decision boundary and weights a different set of pairs. If a batch contains another known positive for the same context, the sampler needs an explicit rule for it.
@@ -73,13 +75,13 @@ A production system is a funnel. **Candidate generation** takes millions of item
 
 **Worked example.** Suppose 30 eligible held-out positives are evaluated across requests. The retriever returns 24 of them and the final slate contains 18. Retrieval recall is $24/30=0.80$. Conditional on a retrieved positive, final retention is $18/24=0.75$. Final recall is their product, 0.60, because every final positive is also an earlier positive. A ranker-only improvement can recover at most six more positives on these requests. Fixing retrieval eligibility or coverage addresses the other six. This decomposition requires tracking the same positive IDs through every stage. An average of per-request ratios can differ from a ratio of pooled counts.
 
-**Ranking models** predict engagement probabilities, often several at once (click, like, share, long watch, or skip), and combine them in a value function such as $\sum_kw_k\hat p_k$. Multi-task architectures share bottom layers with task-specific heads or gates (MMoE and PLE). Feature interactions are the core modelling problem. Logistic regression with hand-crafted crosses, factorization machines (all pairwise interactions with factorized weights, computed in $O(kn)$ using $\sum_{i<j}\langle v_i,v_j\rangle x_ix_j=\frac12\big[\Vert\sum_iv_ix_i\Vert^2-\sum_i\Vert v_ix_i\Vert^2\big]$), Wide & Deep (a memorizing linear part plus a generalizing deep part), DCN (explicit cross layers $x_{l+1}=x_0\odot(W_lx_l+b_l)+x_l$), and DLRM (pairwise dot products of embeddings fed to an MLP) are the main families. **Embedding tables** for sparse IDs (users, items, and categorical features) dominate model size, reaching terabytes. They are sharded across devices (model parallelism for tables, data parallelism for the MLP), use the hashing trick or compositional embeddings to bound vocabulary, and are trained with sparse optimizers (row-wise Adagrad). Feature freshness matters: real-time counters and recent history often contribute more than architecture.
+**Ranking models** predict engagement probabilities, often several at once (click, like, share, long watch, or skip), and combine them in a value function such as $\sum_kw_k\hat p_k$. Multi-task architectures share bottom layers with task-specific heads or gates (MMoE and PLE). Feature interactions are the core modelling problem. Logistic regression with hand-crafted crosses, factorization machines (all pairwise interactions with factorized weights, computed in $O(kn)$ using $\sum_{i< j}\langle v_i,v_j\rangle x_ix_j=\frac12\big[\Vert\sum_iv_ix_i\Vert^2-\sum_i\Vert v_ix_i\Vert^2\big]$), Wide & Deep (a memorizing linear part plus a generalizing deep part), DCN (explicit cross layers $x_{l+1}=x_0\odot(W_lx_l+b_l)+x_l$), and DLRM (pairwise dot products of embeddings fed to an MLP) are the main families. **Embedding tables** for sparse IDs (users, items, and categorical features) dominate model size, reaching terabytes. They are sharded across devices (model parallelism for tables, data parallelism for the MLP), use the hashing trick or compositional embeddings to bound vocabulary, and are trained with sparse optimizers (row-wise Adagrad). Feature freshness matters: real-time counters and recent history often contribute more than architecture.
 
 **Sequential and generative recommenders.** A user's interaction history is a sequence, and recent items matter more. GRU4Rec models sessions with RNNs. SASRec and BERT4Rec apply causal or masked self-attention to item sequences (Chapter 16). **Generative retrieval** assigns each item a short code of discrete tokens ("semantic IDs", from residual quantization of content embeddings, as in Chapter 52's codecs) and trains a sequence model to generate the next item's code (TIGER), so that similar items share prefixes. Hierarchical sequential transducers (HSTU) frame ranking and retrieval as generative sequence modelling over very long histories and showed scaling-law-like gains with compute in production (Zhai et al., 2024).
 
 ## Learning to rank
 
-**Pointwise** losses (regression or classification per item) ignore that only relative order within a list matters. **Pairwise** RankNet (Burges et al., 2005) models $P(i\succ j)=\sigma(s_i-s_j)$ and minimizes cross-entropy over pairs with known preferences, whose gradient with respect to $s_i$ is $\lambda_{ij}=-\sigma(-(s_i-s_j))$ for $i\succ j$. **LambdaRank** observed that one can define the gradients directly. Multiplying each pair's RankNet gradient by $|\Delta\mathrm{NDCG}_{ij}|$, the change in NDCG from swapping $i$ and $j$, focuses learning on pairs that matter at the top of the list, and empirically it optimizes NDCG (LambdaMART uses these as gradient-boosting targets, and it long dominated web search ranking). **Listwise** losses (ListNet's softmax cross-entropy between score and label distributions, or ApproxNDCG) operate on whole lists. For engagement prediction feeding a value function, calibrated pointwise probabilities are needed, because downstream logic, auctions in advertising, and multi-objective combination rely on them, so pointwise models with calibration remain common (Chapter 11).
+**Pointwise** losses (regression or classification per item) ignore that only relative order within a list matters. **Pairwise** RankNet (Burges et al., 2005) models $P(i\succ j)=\sigma(s_i-s_j)$ and minimizes cross-entropy over pairs with known preferences, whose gradient with respect to $s_i$ is $\lambda_{ij}=-\sigma(-(s_i-s_j))$ for $i\succ j$. **LambdaRank** observed that one can define the gradients directly. Multiplying each pair's RankNet gradient by $`|\Delta\mathrm{NDCG}_{ij}|`$, the change in NDCG from swapping $i$ and $j$, focuses learning on pairs that matter at the top of the list, and empirically it optimizes NDCG (LambdaMART uses these as gradient-boosting targets, and it long dominated web search ranking). **Listwise** losses (ListNet's softmax cross-entropy between score and label distributions, or ApproxNDCG) operate on whole lists. For engagement prediction feeding a value function, calibrated pointwise probabilities are needed, because downstream logic, auctions in advertising, and multi-objective combination rely on them, so pointwise models with calibration remain common (Chapter 11).
 
 ## Bias, feedback, and exploration
 
@@ -97,7 +99,7 @@ A recommender trained on data that it generated sees only outcomes for what it c
 
 ## Evaluation
 
-Offline metrics include Recall@$k$ and HitRate@$k$ (whether held-out positives appear in the top $k$), NDCG@$k$ and MAP for graded or positional relevance (Chapter 11), MRR, AUC per user, and, beyond accuracy, catalogue coverage, diversity (intra-list dissimilarity), novelty, serendipity, and calibration (whether the recommendations reflect the proportions of a user's interests). Several practices matter. **Temporal splits**, which hold out each user's latest interactions or a later time period, prevent training on the future, unlike random splits. **Full ranking** should be used instead of sampled metrics. Ranking the positive among 100 sampled negatives is common, but Krichene and Rendle (2020) showed that sampled metrics can reverse the order of models compared with full-catalogue metrics. The laboratory demonstrates such an inconsistency. **Leakage** through features built from post-interaction data must be avoided.
+Offline metrics include Recall@$`k`$ and HitRate@$`k`$ (whether held-out positives appear in the top $k$), NDCG@$`k`$ and MAP for graded or positional relevance (Chapter 11), MRR, AUC per user, and, beyond accuracy, catalogue coverage, diversity (intra-list dissimilarity), novelty, serendipity, and calibration (whether the recommendations reflect the proportions of a user's interests). Several practices matter. **Temporal splits**, which hold out each user's latest interactions or a later time period, prevent training on the future, unlike random splits. **Full ranking** should be used instead of sampled metrics. Ranking the positive among 100 sampled negatives is common, but Krichene and Rendle (2020) showed that sampled metrics can reverse the order of models compared with full-catalogue metrics. The laboratory demonstrates such an inconsistency. **Leakage** through features built from post-interaction data must be avoided.
 
 Offline–online gaps are endemic, because offline data come from the old policy (exposure bias), and metrics such as NDCG need not track business outcomes. Online A/B tests (Chapter 4) on engagement, retention, and satisfaction are the final arbiter. Network effects (in marketplaces or social systems, treatment of some users affects others) and novelty effects (users react to change itself) complicate them. Interleaving experiments, which merge two rankers' results in one list and credit clicks to each, detect ranking differences with far less traffic.
 
@@ -107,6 +109,14 @@ Offline–online gaps are endemic, because offline data come from the old policy
 
 **Design.** Offline, the system trains two-tower retrieval models daily on logged interactions with logQ-corrected sampled softmax, exports item embeddings to an ANN index (sharded, refreshed hourly for new items with content-tower embeddings), and trains a multi-task ranker on the last weeks of impressions with labels joined after the conversion windows close. Online, a request fetches user features from a feature store (long-term profile, real-time counters, and the recent sequence), computes the user embedding, queries several retrievers in parallel (about 1,000 candidates in total), runs a light pre-ranker (down to 300), runs the heavy ranker on GPUs (batching the 300 candidates per request), combines task predictions into a value score, applies re-ranking for diversity, freshness, policy, and creator fairness, and logs impressions with propensities and features as served. Logging features as served avoids training–serving skew, because recomputing features offline from different code paths yields different values. A share of traffic is reserved for exploration. The capacity estimate is 100 million users times 20 sessions per day, about 23,000 requests per second on average and several times that at peak. Each request makes about 300 ranker inferences, so about 7 million model evaluations per second at the average rate, which determines the GPU fleet size. The embedding table of 50 million items with 128 dimensions in FP16 is 12.8 GB per index replica. Monitoring covers feature distributions, prediction calibration by segment, coverage and diversity, and guardrail metrics.
 
+### Meet a tighter feed deadline
+
+Suppose the interviewer keeps the 100 million users and 50 million items but gives you 100 ms end to end. With 128 BF16 coordinates at two bytes each, the raw vectors take $50{,}000{,}000\times128\times2=12.8$ decimal GB per full index copy. That total leaves room to budget separately for item IDs, index metadata, replicas and the period when old and new copies coexist. Sharding spreads the bytes across machines. Replication multiplies them.
+
+One provisional budget is 15 ms for feature fetch and the user tower, 25 ms for parallel candidate retrieval, 15 ms for pre-ranking, 30 ms for the heavy ranker and 15 ms for queueing, re-ranking and the response. The sum is 100 ms. These are engineering budgets. Measure the p99 of the full request under peak load, including the slowest shard it waits for. With 20 sessions per daily user and one feed request per session, the average is about $2\text{ billion}/86{,}400\approx23{,}148$ requests per second. Ranking 300 items per request at that average requires about 6.94 million item scores per second. Session activity, peak traffic and measurements of a real batch determine fleet size.
+
+A new item can be relevant yet absent from a stale index. If the combined retrievers return 80 of 100 held-out relevant items, the ranker cannot recover any of those 20 missing items on those requests. Where appropriate, add a freshness source or a content index with more frequent updates, then measure candidate recall for new items separately. Apply eligibility filters before serving them. For the pre-ranker, a heap of size $k$ can maintain the highest $k$ scores seen so far by comparing a new candidate with the lowest score in the heap. Each replacement takes $O(\log k)$. Include a stable secondary key so equal scores yield reproducible selections.
+
 ## Mechanisms in depth: what the training objective actually learns
 
 Recommender-system interviews quickly move from architecture boxes to questions about the data: what a model trained on in-batch negatives converges to, how click propensities are measured, why two offline metrics disagree, and how much a design costs. This section derives those answers on examples small enough to compute exactly.
@@ -115,19 +125,19 @@ Recommender-system interviews quickly move from architecture boxes to questions 
 
 Fix a user context $u$ with true next-item distribution $p(i\mid u)$, and suppose negatives are drawn from a proposal $Q(i)$, which for in-batch negatives is the item's frequency in the training stream. In the limit of many negatives, the expected sampled-softmax loss for scores $s_i$ behaves like
 
-$$
+```math
 \mathcal L(s)=-\sum_ip(i\mid u)s_i+\log\sum_jQ(j)e^{s_j},
-$$
+```
 
 because the normalizing sum over sampled negatives estimates $\sum_jQ(j)e^{s_j}$ up to a constant factor. (The theory part below shows that the conclusion holds for any number of negatives, not only in this limit.) Setting the gradient to zero gives $p(i\mid u)=Q(i)e^{s_i}/\sum_jQ(j)e^{s_j}$, hence
 
-$$
+```math
 e^{s_i}\propto\frac{p(i\mid u)}{Q(i)}.
-$$
+```
 
 When $Q$ equals the corpus item marginal, the uncorrected score measures a log probability ratio against that marginal. Two items both chosen in proportion to their general frequencies receive the same score for that context. Dividing by a larger $Q(i)$ reduces the score of a frequent item relative to a less frequent item with the same $p(i\mid u)$. With the logQ correction, the training logits are $s_i-\log Q(i)$, and the same calculation gives $Q(i)e^{s_i-\log Q(i)}=e^{s_i}\propto p(i\mid u)$: the serving score $s_i$ is now the log-probability up to a user-dependent constant, which is what retrieval needs.
 
-A three-item example makes the size concrete. Let $p(\cdot\mid u)=(0.5,0.3,0.2)$ and $Q=(0.7,0.2,0.1)$. Uncorrected scores are proportional to $p/Q=(0.71,1.5,2.0)$, so the model ranks the user's *least* likely item first and the most likely last. Corrected scores are proportional to $(0.5,0.3,0.2)$ and give the right order. The size and direction of changes to any particular ranking depend on the proposal and on the conditional positive distribution learned by the model. The correction requires good estimates of $Q$ for the actual sampling process, including mixtures of in-batch and uniform negatives; a streaming frequency estimate that lags a trending item underestimates its $Q$ and over-promotes it.
+A three-item example makes the size concrete. Let $p(\cdot\mid u)=(0.5,0.3,0.2)$ and $Q=(0.7,0.2,0.1)$. Uncorrected scores are proportional to $p/Q=(0.71,1.5,2.0)$, so the model ranks the user's *least* likely item first and the most likely last. Corrected scores are proportional to $(0.5,0.3,0.2)$ and give the right order. The size and direction of changes to any particular ranking depend on the proposal and on the conditional positive distribution learned by the model. The correction must use the actual negative sampling probabilities, including any mixture of in-batch and uniform negatives. If training subtracts $\log \hat Q(i)$ but samples from $Q(i)$, then $e^{s_i-\log\hat Q(i)}\propto p(i\mid u)/Q(i)$. Multiplying by $\hat Q(i)$ gives $e^{s_i}\propto p(i\mid u)\hat Q(i)/Q(i)$. If a stale estimate understates the proposal for a trending item, its serving score is pushed down relative to the correctly adjusted value.
 
 ### Weighted ALS cost and why the trick matters
 
@@ -137,9 +147,9 @@ In implicit ALS, solving for user $u$ requires $(Y^\top C_uY+\lambda I)x_u=Y^\to
 
 The pairwise-interaction term of a factorization machine is computed in linear time by
 
-$$
-\sum_{i<j}\langle v_i,v_j\rangle x_ix_j=\frac12\Big[\Big\Vert\sum_iv_ix_i\Big\Vert^2-\sum_i\Vert v_ix_i\Vert^2\Big].
-$$
+```math
+\sum_{i< j}\langle v_i,v_j\rangle x_ix_j=\frac12\Big[\Big\Vert\sum_iv_ix_i\Big\Vert^2-\sum_i\Vert v_ix_i\Vert^2\Big].
+```
 
 The square of the sum contains every ordered pair $(i,j)$, including $i=j$; subtracting the diagonal and halving leaves each unordered pair once. The identity is the same algebra as the variance formula $\mathbb E[X^2]-(\mathbb EX)^2$ and is why FM layers in DeepFM-style models cost $O(nk)$ rather than $O(n^2k)$. It also shows the limitation: every interaction is a single inner product of fixed vectors, so an FM cannot represent an interaction that depends on a third feature without explicit higher-order terms.
 
@@ -147,24 +157,26 @@ The square of the sum contains every ordered pair $(i,j)$, including $i=j$; subt
 
 Under the examination hypothesis, $P(\text{click}\mid i,k)=\theta_k\gamma_i$. Training a relevance model with clicks weighted by $1/\theta_k$ is unbiased: for an item shown at position $k$,
 
-$$
+```math
 \mathbb E\Big[\frac{\text{click}}{\theta_k}\Big]=\frac{\theta_k\gamma_i}{\theta_k}=\gamma_i.
-$$
+```
 
 The propensities must be measured. A swap intervention randomly exchanges the items at positions 1 and $k$ for a small fraction of traffic. Because the *same* items appear at both positions across the two arms, relevance cancels in the click-rate ratio:
 
-$$
+```math
 \frac{\mathrm{CTR}(\text{position }k)}{\mathrm{CTR}(\text{position }1)}=\frac{\theta_k\bar\gamma}{\theta_1\bar\gamma}=\frac{\theta_k}{\theta_1}.
-$$
+```
 
 With true propensities $(1,0.5,0.25)$ and swapped items of average relevance $0.2$, the expected click rates at positions 1 and 3 are $0.2$ and $0.05$, and the ratio recovers $\theta_3/\theta_1=0.25$. Swaps cost engagement, since good items are moved down, so intervention harvesting reuses natural variation in positions across past ranker versions instead. Two caveats are frequently tested. The weights $1/\theta_k$ are large for low positions, so clicks far down the list dominate the variance; clipping at a maximum weight trades bias for variance. And the examination hypothesis is itself a model: if users examine positions differently depending on what is shown above (cascade behaviour), a single $\theta_k$ per position is misspecified and the correction is approximate.
 
 ### Why sampled metrics can reverse a comparison
 
 Suppose the full catalogue has $N=10{,}000$ eligible items and there is one held-out positive at rank $r$, where rank 1 is best. Among the $N-1$ other items, $r-1$ outrank the positive. Draw $m=100$ distinct items uniformly without replacement. The number $J$ that outrank the positive has a hypergeometric distribution:
-$$
+
+```math
 \Pr(J=j)=\frac{\binom{r-1}{j}\binom{N-r}{m-j}}{\binom{N-1}{m}}.
-$$
+```
+
 The first factor chooses the better-ranked items and the second chooses the rest. The sampled rank is $J+1$. If sampling instead uses independent draws with replacement and every slot is retained, $J$ has a binomial distribution with success probability $(r-1)/(N-1)$. Both rules give $\mathbb E[J]=m(r-1)/(N-1)$, but their tails are generally different.
 
 Consider two models scored by full-catalogue hit rate at 10 and by hit rate at 10 in the sampled list:
@@ -181,9 +193,11 @@ For B, $\mathbb E[J]=100\cdot49/9999\approx0.49$, so almost every sampled list p
 A value function such as $\sum_kw_k\hat p_k$ combines task probabilities with different business weights. Doubling a share probability can change the overall rank even when the share head still orders items identically. AUC would miss that change because it depends on order. Compare head calibration by segment and check how score changes affect the combined ranking.
 
 When training keeps all positives and a random fraction $\rho$ of negatives, a population positive rate $p$ becomes $\hat p=p/(p+\rho(1-p))$ in the sampled set. Divide positive by negative probability to see that sampled odds equal population odds divided by $\rho$. Solving gives
-$$
+
+```math
 p=\frac{\rho\hat p}{\rho\hat p+(1-\hat p)}.
-$$
+```
+
 For $\rho=0.1$, a sampled probability of 0.5 corresponds to a population probability of $1/11\approx0.091$. This correction assumes the retention rates that apply to the scored context are known. If difficulty or metadata changes which negatives are kept, one global rate need not restore calibration.
 
 ### A worked investigation: offline gain, online loss
@@ -260,19 +274,19 @@ The sections above describe what recommender systems do. Expert interviews then 
 
 Let $M\in\mathbb R^{n_1\times n_2}$ have rank $r$, and suppose each entry is observed independently with probability $p$, on the index set $\Omega$. Write $P_\Omega(M)$ for the matrix that keeps observed entries and sets the others to zero.
 
-**Counting.** A rank-$r$ matrix is $UV^\top$ with $U\in\mathbb R^{n_1\times r}$ and $V\in\mathbb R^{n_2\times r}$, but $(UA,VA^{-\top})$ gives the same product for any invertible $r\times r$ matrix $A$, so the set of rank-$r$ matrices has dimension $r(n_1+n_2)-r^2=r(n_1+n_2-r)$. No method can recover $M$ from fewer observations than that. A second necessary condition comes from coverage: a user with no observed rating cannot be recovered, and when entries are sampled uniformly at random, every row and column is observed only once the expected number of observations reaches the coupon-collector level of order $n\log n$. A third condition concerns the matrix itself. The rank-one matrix $e_1e_1^\top$ is zero except in one entry, and no algorithm can recover it unless that entry happens to be observed. **Incoherence** excludes such matrices: with $M=U\Sigma V^\top$ the compact SVD, the coherence $\mu(U)=\frac{n_1}{r}\max_i\lVert U^\top e_i\rVert^2$ lies between 1 (energy spread evenly over rows) and $n_1/r$ (concentrated on a few rows), and similarly for $V$.
+**Counting.** A rank-$`r`$ matrix is $UV^\top$ with $U\in\mathbb R^{n_1\times r}$ and $V\in\mathbb R^{n_2\times r}$, but $(UA,VA^{-\top})$ gives the same product for any invertible $r\times r$ matrix $A$, so the set of rank-$`r`$ matrices has dimension $r(n_1+n_2)-r^2=r(n_1+n_2-r)$. No method can recover $M$ from fewer observations than that. A second necessary condition comes from coverage: a user with no observed rating cannot be recovered, and when entries are sampled uniformly at random, every row and column is observed only once the expected number of observations reaches the coupon-collector level of order $n\log n$. A third condition concerns the matrix itself. The rank-one matrix $e_1e_1^\top$ is zero except in one entry, and no algorithm can recover it unless that entry happens to be observed. **Incoherence** excludes such matrices: with $M=U\Sigma V^\top$ the compact SVD, the coherence $\mu(U)=\frac{n_1}{r}\max_i\lVert U^\top e_i\rVert^2$ lies between 1 (energy spread evenly over rows) and $n_1/r$ (concentrated on a few rows), and similarly for $V$.
 
-**The theorem.** Candès and Recht (2009) proved that if $M$ is incoherent and the number of observations is of order $\mu\,r\,n\log^cn$ (for $n=\max(n_1,n_2)$ and a small power $c$; the original exponent of $n$ was $1.2$, and later work by Candès and Tao, Gross and Recht brought it to $rn$ times a polylogarithm), then the solution of the convex programme
+**The theorem.** Candès and Recht (2009) proved that if $M$ is incoherent and the number of observations is of order $\mu\thinspace r\thinspace n\log^cn$ (for $n=\max(n_1,n_2)$ and a small power $c$; the original exponent of $n$ was $1.2$, and later work by Candès and Tao, Gross and Recht brought it to $rn$ times a polylogarithm), then the solution of the convex programme
 
-$$
+```math
 \min_X\ \lVert X\rVert_\ast\quad\text{subject to}\quad X_{ij}=M_{ij}\ \text{for}\ (i,j)\in\Omega
-$$
+```
 
 equals $M$ with high probability. The nuclear norm $\lVert X\rVert_\ast=\sum_k\sigma_k(X)$ is the convex envelope of the rank on the unit spectral-norm ball (Fazel, 2002), which is why it replaces the intractable rank constraint. The theorem does not cover data missing not at random (next section), and with noise it gives error bounds proportional to the noise level rather than exact recovery.
 
 **Regularised factorisation is nuclear-norm regularisation.** For any $X$ of rank at most $k$, $\min_{PQ^\top=X}\tfrac12(\lVert P\rVert_F^2+\lVert Q\rVert_F^2)=\lVert X\rVert_\ast$, attained by the balanced factors $P=U\Sigma^{1/2}$, $Q=V\Sigma^{1/2}$; the inequality $\lVert X\rVert_\ast=\mathrm{tr}(U^\top PQ^\top V)\le\lVert P\rVert_F\lVert Q\rVert_F\le\tfrac12(\lVert P\rVert_F^2+\lVert Q\rVert_F^2)$ (Cauchy–Schwarz, then the arithmetic–geometric mean) gives the other direction. The ALS objective $\lVert P_\Omega(M-PQ^\top)\rVert_F^2+\lambda(\lVert P\rVert_F^2+\lVert Q\rVert_F^2)$ therefore has the same minimisers as $\lVert P_\Omega(M-X)\rVert_F^2+2\lambda\lVert X\rVert_\ast$ over matrices of rank at most $k$. With every entry observed, the solution soft-thresholds the singular values, $\sigma_k\mapsto(\sigma_k-\lambda)^+$: the regulariser shrinks every retained direction by $\lambda$ and deletes the directions weaker than $\lambda$.
 
-**The saddle at zero.** The origin is a stationary point of the factorised objective for every $\lambda$, because each term of the gradient contains a factor $P$ or $Q$. Near it, the ALS update for a user is $p_u=(Q_u^\top Q_u+\lambda I)^{-1}Q_u^\top r_u\approx Q_u^\top r_u/\lambda$, since $Q_u^\top Q_u$ is quadratic in the small factors. Stacking users, $P'\approx P_\Omega(M)\,Q/\lambda$, and then $Q'\approx P_\Omega(M)^\top P'/\lambda$. One sweep therefore applies $P_\Omega(M)^\top P_\Omega(M)/\lambda^2$ to $Q$, which is a power iteration: after the components along weaker singular vectors have died out, each factor grows by $(\sigma_1/\lambda)^2$ per sweep and the product $\lVert P\rVert_F\lVert Q\rVert_F$ by $(\sigma_1/\lambda)^4$, where $\sigma_1$ is the top singular value of the zero-filled matrix $P_\Omega(M)$. If $\lambda>\sigma_1$, the origin is a local minimum and ALS returns zero factors whatever the data say. If $\lambda$ is just below $\sigma_1$, escape is slow, which is what the main laboratory's 10-sweep run from a small initialisation showed. The remedy is a **spectral initialisation**: $P_\Omega(M)/p$ is an unbiased estimate of $M$, its top-$r$ singular subspace is close to that of $M$ when enough entries are observed (by a matrix Bernstein inequality), and alternating minimisation started there converges linearly to $M$ under incoherence and a sample size of order $r^{c}\mu\,n\log n$ (Jain, Netrapalli and Sanghavi, 2013, whose proof uses fresh samples at each step).
+**The saddle at zero.** The origin is a stationary point of the factorised objective for every $\lambda$, because each term of the gradient contains a factor $P$ or $Q$. Near it, the ALS update for a user is $p_u=(Q_u^\top Q_u+\lambda I)^{-1}Q_u^\top r_u\approx Q_u^\top r_u/\lambda$, since $Q_u^\top Q_u$ is quadratic in the small factors. Stacking users, $P'\approx P_\Omega(M)\thinspace Q/\lambda$, and then $Q'\approx P_\Omega(M)^\top P'/\lambda$. One sweep therefore applies $P_\Omega(M)^\top P_\Omega(M)/\lambda^2$ to $Q$, which is a power iteration: after the components along weaker singular vectors have died out, each factor grows by $(\sigma_1/\lambda)^2$ per sweep and the product $\lVert P\rVert_F\lVert Q\rVert_F$ by $(\sigma_1/\lambda)^4$, where $\sigma_1$ is the top singular value of the zero-filled matrix $P_\Omega(M)$. If $\lambda>\sigma_1$, the origin is a local minimum and ALS returns zero factors whatever the data say. If $\lambda$ is just below $\sigma_1$, escape is slow, which is what the main laboratory's 10-sweep run from a small initialisation showed. The remedy is a **spectral initialisation**: $P_\Omega(M)/p$ is an unbiased estimate of $M$, its top-$`r`$ singular subspace is close to that of $M$ when enough entries are observed (by a matrix Bernstein inequality), and alternating minimisation started there converges linearly to $M$ under incoherence and a sample size of order $r^{c}\mu\thinspace n\log n$ (Jain, Netrapalli and Sanghavi, 2013, whose proof uses fresh samples at each step).
 
 The laboratory uses a $300\times300$ matrix of rank 3. With 10% of the entries observed, the zero-filled matrix has $\sigma_1=39.4$. Started at scale $10^{-12}$, the product of the factor norms grew by 15.966 in the eighth sweep at $\lambda=0.5\sigma_1$ (prediction 16.000), by 1.522 at $\lambda=0.9\sigma_1$ (prediction 1.524), and shrank by the factor 0.679 at $\lambda=1.1\sigma_1$ (prediction 0.683). The recovery experiment counts samples in units of the 1,791 degrees of freedom. With spectral initialisation and 30 sweeps of nearly unregularised ALS, the relative error was 83.9 at 1.0 times the degrees of freedom and 10.9 at 1.5 times (the factors fit the observed entries and are unconstrained elsewhere), $1.9\times10^{-3}$ at 2.5 times, and $1.5\times10^{-7}$ and $4.2\times10^{-8}$ at 4 and 7.5 times. Recovery changes from failure to exactness within a factor of about three in the sample size, as the theory of a sharp threshold predicts; the spectral initialisation alone had relative error between 0.51 and 2.31, so the alternating steps do most of the work once they start in the right basin.
 
@@ -318,16 +332,16 @@ The completion theorem assumes that which entries are observed is independent of
 
 **Inverse propensity scoring.** $\hat R_{\mathrm{IPS}}=\frac1N\sum_{u,i}O_{ui}e_{ui}/P_{ui}$ is unbiased whenever every $P_{ui}>0$, because $\mathbb E[O_{ui}]=P_{ui}$. Its variance, with independent observations, is $\frac1{N^2}\sum e_{ui}^2(1-P_{ui})/P_{ui}$, dominated by pairs with small propensity and large error. The **self-normalised** estimator $\hat R_{\mathrm{SNIPS}}=\sum O e/P\big/\sum O/P$ divides by the realised total weight instead of $N$; it is biased in finite samples but consistent, and usually has much lower variance, because errors in the weights partly cancel between numerator and denominator (Schnabel et al., 2016, who also train matrix factorisation by minimising the IPS-weighted loss).
 
-**Doubly robust estimation.** Given an imputed error $\hat e_{ui}$ for every pair, from any model,
+**Doubly robust estimation.** Let $\hat e_{ui}$ and $\hat P_{ui}>0$ be estimates of the error and observation probability for each pair. Condition on these estimates and suppose the evaluation mask has the same observation probabilities $P_{ui}$ under that conditioning. Subtract the true error $e_{ui}$ from each summand and replace $O_{ui}$ by its conditional mean $P_{ui}$. Factoring the result gives
 
-$$
+```math
 \hat R_{\mathrm{DR}}=\frac1N\sum_{u,i}\Big(\hat e_{ui}+\frac{O_{ui}(e_{ui}-\hat e_{ui})}{\hat P_{ui}}\Big),\qquad
 \mathbb E\big[\hat R_{\mathrm{DR}}\big]-R=\frac1N\sum_{u,i}\frac{(P_{ui}-\hat P_{ui})(e_{ui}-\hat e_{ui})}{\hat P_{ui}} .
-$$
+```
 
 The bias is a sum of products of the propensity error and the imputation error, so it vanishes if either is exact: correct propensities make the correction term remove any imputation error on average, and an exact imputation makes the correction term zero whatever the propensities. When both are approximately right, the bias is second order. The variance is that of IPS applied to the residual $e-\hat e$, so a good imputation also reduces variance. Propensities are estimated from a model of the observation process, ideally fitted with a small sample collected under random exposure (a few public datasets, such as Yahoo! R3 and Coat, include ratings of randomly chosen items for exactly this purpose).
 
-In the laboratory, observation probabilities rise from 0.01 for a rating of 1 to 0.30 for a rating of 5. A predictor that always says 4.6 has a full-matrix MSE of 3.497, while a noisy but unbiased predictor has 1.676. The naive estimate prefers the constant predictor (1.382 against 1.678), reversing the true order; over 200 resampled observation patterns, IPS gave $3.482\pm0.120$ and $1.670\pm0.042$, SNIPS $3.492\pm0.078$ and $1.672\pm0.036$, and doubly robust estimation with a deliberately wrong imputation (the mean observed error everywhere) $3.486\pm0.102$ and $1.672\pm0.036$. With wrong (uniform) propensities and an exact imputation, DR returned the true 3.497; with correct propensities and the useless imputation $\hat e=0$, it reduced to IPS ($3.490\pm0.117$).
+The observation probabilities in the lab rise from 0.01 for a rating of 1 to 0.30 for a rating of 5. The constant predictor looks better on the observed ratings even though its true full-matrix error is higher. The imputation is the mean error on a separate random mask. Using the same mask for both jobs can break the bias formula. For example, take two errors $(0,1)$, observed with probabilities $(1/2,1)$. Imputing the current observed mean gives 1 if only the second error is seen. If both are seen, the imputed value is $1/2$ and the DR estimate is $1/4$. Averaging these two estimates gives $5/8$ instead of the true $1/2$, even with exact propensities. Independent imputation restores the stated conditional-mean argument.
 
 ```python
 # Missing-not-at-random ratings: naive, IPS, SNIPS and doubly robust estimates of a predictor's full-matrix error.
@@ -342,14 +356,15 @@ pred_B = true + r54b_rng.normal(0, 1.3, true.shape)                    # noisy b
 print(f"share of each rating among all pairs {np.round([np.mean(true == k) for k in range(1, 6)], 3)}")
 for name, pred in (("A (constant 4.6)", pred_A), ("B (truth + N(0, 1.3^2))", pred_B)):
     e = (pred - true) ** 2
-    est = {"naive": [], "IPS": [], "SNIPS": [], "DR, imputed error from rating-free model": []}
+    est = {"naive": [], "IPS": [], "SNIPS": [], "DR, imputed error from a separate sample": []}
+    imputation_mask = r54b_rng.random(true.shape) < P
+    ehat = np.full_like(e, e[imputation_mask].mean())
     for rep in range(200):
         O = r54b_rng.random(true.shape) < P
         est["naive"].append(e[O].mean())
         est["IPS"].append((e * O / P).sum() / e.size)
         est["SNIPS"].append((e * O / P).sum() / (O / P).sum())
-        ehat = np.full_like(e, e[O].mean())                             # imputation: the observed mean error (wrong under MNAR)
-        est["DR, imputed error from rating-free model"].append((ehat + O * (e - ehat) / P).mean())
+        est["DR, imputed error from a separate sample"].append((ehat + O * (e - ehat) / P).mean())
     print(f"predictor {name}: true full-matrix MSE {e.mean():.3f}; " + "; ".join(f"{k} {np.mean(v):.3f} +- {np.std(v):.3f}" for k, v in est.items()))
 # Double robustness: wrong propensities (uniform 0.08) with a correct imputation versus right propensities with a wrong one.
 e = (pred_A - true) ** 2; Pwrong = np.full_like(P, P.mean())
@@ -365,21 +380,21 @@ print(f"DR for A with wrong propensities and exact imputation {np.mean(dr_wrongP
 
 **The finite-list population optimum.** The mechanisms section derived the logQ correction in the limit of many negatives. That limit is not needed. Suppose that, for one context, the positive item is drawn from $p$, $k$ negatives are drawn independently from $Q$, the candidate set is shuffled, and the model must say which candidate is the positive. Given the multiset of candidates $\lbrace x_0,\dots,x_k\rbrace$, Bayes' rule gives the probability that candidate $j$ is the positive as
 
-$$
+```math
 \frac{p(x_j)\prod_{l\ne j}Q(x_l)}{\sum_mp(x_m)\prod_{l\ne m}Q(x_l)}=\frac{p(x_j)/Q(x_j)}{\sum_mp(x_m)/Q(x_m)} .
-$$
+```
 
 The sampled-softmax loss with logits $s_x-\log(kQ(x))$ is the log loss of a softmax over the candidates, and the log loss is a proper scoring rule, so its expected value is minimised when the model's softmax equals this posterior, that is when $s_x-\log Q(x)=\log p(x)-\log Q(x)+c$, or $s_x=\log p(x)+c$, for any $k\ge1$. The argument is the same as for ranking noise-contrastive estimation and InfoNCE (Chapter 25). It assumes that the scores for this context are unrestricted, that negatives are independent draws, that repeated item slots remain in the candidate experiment, and that $Q$ is the true proposal with support throughout the items being estimated. In-batch, conditioned hard negatives, deduplication and accidental-hit masking can change the experiment. The number of negatives changes the variance of the gradient and, when one model must serve many contexts with limited capacity, which errors it trades against each other; it does not move the population optimum. Without the correction, the optimum is $s_x=\log(p(x)/Q(x))+c$ for every $k$, a log probability ratio. When $Q$ is the item marginal, its value is pointwise mutual information between the context and item, up to a context-specific constant.
 
 The laboratory minimises the *exact* expected loss, summing over all $5^k$ ordered negative tuples for a five-item catalogue, so the result contains no sampling noise. With the correction, the optimal softmax equals $p=(0.5,0.3,0.12,0.05,0.03)$ to four decimals for $k=1,2,4$ and 6; without it, the optimum for $k=4$ is $(0.7122,0.2136,0.0570,0.0119,0.0053)$, exactly $p/Q$ normalised.
 
-**Other implicit-feedback losses.** Rendle (2021) organises the losses by what they assume about unobserved pairs. Weighted least squares (iALS) assigns every unobserved pair a target 0 with a small weight $\alpha_0$; the baseline penalty over all pairs equals $\alpha_0\sum_u\sum_i(x_u^\top y_i)^2=\alpha_0\,\mathrm{tr}\big((X^\top X)(Y^\top Y)\big)$, a penalty on all scores. Adjust the observed pairs using their specific targets and confidence weights. The Gram-matrix term is computed in $O((n_u+n_i)k^2)$. BPR's population objective is a smooth surrogate of the per-user AUC, which weights all positions of the ranking equally and therefore does not concentrate on the top of the list. Rendle et al. (2021) found that a well-tuned iALS remains competitive with recent neural models on standard benchmarks, which echoes the finding of Dacrema et al. (2019) that many published neural recommenders did not beat tuned simple baselines.
+**Other implicit-feedback losses.** Rendle (2021) organises the losses by what they assume about unobserved pairs. Weighted least squares (iALS) assigns every unobserved pair a target 0 with a small weight $\alpha_0$; the baseline penalty over all pairs equals $\alpha_0\sum_u\sum_i(x_u^\top y_i)^2=\alpha_0\thinspace\mathrm{tr}\big((X^\top X)(Y^\top Y)\big)$, a penalty on all scores. Adjust the observed pairs using their specific targets and confidence weights. The Gram-matrix term is computed in $O((n_u+n_i)k^2)$. BPR's population objective is a smooth surrogate of the per-user AUC, which weights all positions of the ranking equally and therefore does not concentrate on the top of the list. Rendle et al. (2021) found that a well-tuned iALS remains competitive with recent neural models on standard benchmarks, which echoes the finding of Dacrema et al. (2019) that many published neural recommenders did not beat tuned simple baselines.
 
 **EASE derived.** The linear item-item model $\hat X=XB$ with $B\in\mathbb R^{n\times n}$ would trivially set $B=I$, so EASE (Steck, 2019) forbids self-similarity: minimise $\lVert X-XB\rVert_F^2+\lambda\lVert B\rVert_F^2$ subject to $\mathrm{diag}(B)=0$. With $G=X^\top X$ and a Lagrange multiplier $\mu_j$ for each diagonal constraint, the stationarity condition is $-G+(G+\lambda I)B+\mathrm{diag}(\mu)=0$, so with $P=(G+\lambda I)^{-1}$,
 
-$$
+```math
 B=P\big(G-\mathrm{diag}(\mu)\big)=I-P\thinspace \mathrm{diag}(\lambda+\mu)=I-P\thinspace \mathrm{diag}(\gamma).
-$$
+```
 
 The constraint $B_{jj}=1-P_{jj}\gamma_j=0$ fixes $\gamma_j=1/P_{jj}$, so $B_{ij}=-P_{ij}/P_{jj}$ for $i\ne j$. Column $j$ is exactly the ridge regression of item $j$'s column on all other items' columns, the familiar identity between the inverse Gram matrix and the coefficients of each variable regressed on the rest. The cost is one $n\times n$ inversion, so EASE suits catalogues up to tens of thousands of items, and its weights can be negative, which neighbourhood methods based on cosine similarity cannot express.
 
@@ -438,9 +453,9 @@ print(f"target p = {p}; p/Q normalised = {(p / Q / (p / Q).sum()).round(4)}")
 
 Ranking for purchases needs the probability that an impression leads to a click and a conversion, which factorises exactly as
 
-$$
+```math
 P(\text{click},\text{conv}\mid x)=P(\text{click}\mid x)\thinspace P(\text{conv}\mid x,\text{click}).
-$$
+```
 
 Conversions are observed only after clicks, so the conversion-rate (CVR) model is trained on clicked impressions, whose features follow $p(x\mid\text{click})$, and applied to all candidate impressions, whose features follow $p(x)$. This is covariate shift (Chapter 57) created by the funnel itself, often called sample selection bias in this literature. If the CVR model is well specified and $P(\text{click}\mid x)>0$ everywhere, training on clicks is consistent for $P(\text{conv}\mid x,\text{click})$ wherever clicks occur, and its errors elsewhere come only from extrapolation. If it is misspecified, it fits the region where clicks are common and can be badly wrong where they are rare, which is exactly where the ranking decides what to explore. Three remedies differ in what they assume. Weighting each clicked example by $1/\hat P(\text{click}\mid x)$ makes the training loss an unbiased estimate of the loss over all impressions (provided the click model is right), at the price of variance and without any information where clicks never happen. A more flexible or better specified model removes the extrapolation error. **ESMM** (Ma et al., 2018) trains two towers on all impressions, a CTR head with the click label and a product $\hat p_{\mathrm{CTR}}\hat p_{\mathrm{CVR}}$ with the click-and-convert label, so that the quantity used for ranking is the one supervised and the CVR tower shares embeddings with the data-rich click task; the gains it reports are empirical, from production data, and the factorisation does not by itself identify the CVR where clicks are absent. Later work adds IPS and doubly robust CVR losses with an imputation tower. The same structure repeats across stages of the cascade: each stage is trained on what the previous stage passed, so stage models are evaluated on distributions they rarely saw, and exploration or randomised passes at each stage are the only source of unbiased data.
 
@@ -472,20 +487,24 @@ for name, m, F in (("linear CVR model trained on clicks", naive, X), ("same mode
 A policy $\pi(a\mid x)$ chooses action $a$ in context $x$. For a single recommended item, let $q(x,a)=\mathbb E[r\mid x,a]$ be the expected reward for showing it. The new policy's value is $V(\pi)=\mathbb E_x\sum_a\pi(a\mid x)q(x,a)$. The logging policy $\mu$ supplies one action and one reward per request. Assume the distribution of contexts and the response to a given context and action are shared between the logging and target policies.
 
 The **direct method** fits a reward model $\hat q$ and averages $\sum_a\pi(a\mid x)\hat q(x,a)$. This can be precise but biased if the model is wrong where the new policy puts its weight. **Inverse propensity scoring (IPS)** averages $wr$, where $w=\pi(a\mid x)/\mu(a\mid x)$ uses the actual probability with which the old policy chose the logged action. Given $x$, take the expectation by summing over the logger's possible actions:
-$$
+
+```math
 \mathbb E_\mu[wr\mid x]
 =\sum_{a:\,\mu(a\mid x)>0}\mu(a\mid x)
  \frac{\pi(a\mid x)}{\mu(a\mid x)}q(x,a).
-$$
+```
+
 The factor $\mu$ cancels. The sum equals the target value at $x$ when every action the target would take has positive logging probability. Low but positive probabilities can also be problematic. Large weights can give one success or failure disproportionate influence. The effective sample size $(\sum_t w_t)^2/\sum_t w_t^2$ summarizes weight concentration. Self-normalized IPS divides $\sum_t w_t r_t$ by $\sum_t w_t$ when the weight sum is positive. It can reduce variance at the cost of finite-sample bias.
 
 **Worked example.** The logger always shows A, whose mean reward is 0.2. The target would show A 75% of the time and B 25% of the time. The supported portion of the target value is $0.75\cdot0.2=0.15$. With rewards between 0 and 1, the unobserved contribution from B is between 0 and 0.25, so the value can be anywhere from 0.15 to 0.40, even with unlimited logs from this logger. Normalizing the observed weights returns 0.2, the reward for the supported action A. It cannot determine B's reward. The identification interval describes missing coverage; it is separate from sampling uncertainty in the estimate of A's reward.
 
 **Doubly robust estimation.** Start from the direct estimate and add a correction for the residual reward on the logged action:
-$$
+
+```math
 \sum_{a'}\pi(a'\mid x)\hat q(x,a')+
 \frac{\pi(a\mid x)}{\hat\mu(a\mid x)}\big(r-\hat q(x,a)\big).
-$$
+```
+
 With correct logging probabilities and support, the expectation of the residual term is $\sum_a\pi(a\mid x)(q(x,a)-\hat q(x,a))$. It cancels the direct estimate's error. If instead the reward model is correct on the relevant actions, the residual has mean zero conditional on $x,a$, and the direct term is correct. In this calculation model estimates are held fixed. Fit nuisance models on separate data or use cross-fitting when estimating and evaluating them on logs from the same population. A reward model can extrapolate to unsupported actions, but the log cannot test that extrapolation. [Dudík, Langford and Li, 2011](https://arxiv.org/abs/1103.4601).
 
 **Slates.** A slate of $L$ positions from $K$ items has up to $K^L$ actions, so a logging policy may assign extremely little or zero probability to slates the target shows. The pseudo-inverse estimator (Swaminathan et al., 2017) assumes that the slate's reward is additive over (position, item) pairs, which permits estimation through a matrix of joint slot indicators instead of requiring repeats of each complete slate. Its variance still depends on coverage and the conditioning of the logging design; position-based click models (Chapter 34) make a similar assumption. When the reward is not additive, for instance with strong substitution effects between items on the same page, these estimators are biased, and a different model, stronger logging support, or a randomized experiment is needed to identify the slate value. Learning rather than evaluating uses the same weights in the gradient: the REINFORCE recommender of Chen et al. (2019) multiplies the policy gradient by $\pi/\mu$, and because $K$ items are shown from one softmax, by the derivative $K(1-\pi(a\mid x))^{K-1}$ of the inclusion probability $1-(1-\pi(a\mid x))^K$ under independent draws with replacement. A slate sampled without replacement has different inclusion probabilities.
@@ -522,21 +541,21 @@ print(f"largest importance weight in the last log {w.max():.1f}; effective sampl
 
 ### Feedback loops: why a greedy recommender stops learning
 
-Consider items with unknown mean rewards $\theta_i$, an estimate $\hat\theta_i$ that changes only when item $i$ is shown, and a greedy policy that always shows $\arg\max_i\hat\theta_i$. Suppose the best item's initial estimate, from a few early impressions, is below the true value of some other item $j$. The shown item's estimate converges to its true value by the law of large numbers, so after a while the greedy policy compares $\theta_j$ with the stale $\hat\theta_{\text{best}}<\theta_j$ and never shows the best item again; its estimate is never corrected. Because the initial estimate falls below $\theta_j$ with positive probability, the expected regret per round does not go to zero: greedy learning from its own logs has linear regret. Any policy that shows every item infinitely often (for example $\epsilon$-greedy) makes every estimate converge, and policies whose exploration shrinks at the right rate (UCB and Thompson sampling, Chapter 31) reach logarithmic regret. In a recommender, the same mechanism operates on new items and niche interests: under-exposed items cannot earn the evidence that would raise their scores.
+Consider items with unknown mean rewards $\theta_i$, an estimate $\hat\theta_i$ that changes only when item $i$ is shown, and a greedy policy that always shows $\arg\max_i\hat\theta_i$. Suppose the best item's initial estimate, from a few early impressions, is below the true value of some other item $j$. The shown item's estimate converges to its true value by the law of large numbers, so after a while the greedy policy compares $\theta_j$ with the stale $\hat\theta_{\text{best}}< \theta_j$ and never shows the best item again; its estimate is never corrected. Because the initial estimate falls below $\theta_j$ with positive probability, the expected regret per round does not go to zero: greedy learning from its own logs has linear regret. Any policy that shows every item infinitely often (for example $\epsilon$-greedy) makes every estimate converge, and policies whose exploration shrinks at the right rate (UCB and Thompson sampling, Chapter 31) reach logarithmic regret. In a recommender, the same mechanism operates on new items and niche interests: under-exposed items cannot earn the evidence that would raise their scores.
 
 Two system-level consequences have been studied in simulation. Chaney, Stewart and Engelhardt (2018) showed that when recommenders are retrained on data generated under their own recommendations, users' consumption becomes more homogeneous and utility falls compared with an oracle, an effect they call algorithmic confounding. Jiang et al. (2019) analysed "degenerate feedback loops" in which a user's interests, as estimated by the system, collapse to a narrow set, and showed that sufficient exploration and growing candidate pools slow the collapse. Chapter 78's laboratory compares a greedy system retrained on its own logs with Thompson sampling. The practical rules follow from the derivation: log propensities, keep the logging policy stochastic, reserve exploration traffic, and measure catalogue coverage and the exposure of new items as health metrics alongside engagement.
 
 ### Diversity with determinantal point processes
 
-A slate of individually best items is often redundant. A **determinantal point process** over a candidate set assigns a subset $S$ the probability $P(S)\propto\det(L_S)$, where $L$ is positive semidefinite and $L_S$ its principal submatrix. With the quality–similarity decomposition $L=\mathrm{diag}(q)\,K\,\mathrm{diag}(q)$, where $q_i>0$ is item quality and $K_{ij}=\phi_i^\top\phi_j$ a similarity of unit-norm embeddings,
+A slate of individually best items is often redundant. A **determinantal point process** over a candidate set assigns a subset $S$ the probability $P(S)\propto\det(L_S)$, where $L$ is positive semidefinite and $L_S$ its principal submatrix. With the quality–similarity decomposition $L=\mathrm{diag}(q)\thinspace K\thinspace\mathrm{diag}(q)$, where $q_i>0$ is item quality and $K_{ij}=\phi_i^\top\phi_j$ a similarity of unit-norm embeddings,
 
-$$
+```math
 \det(L_S)=\Big(\prod_{i\in S}q_i^2\Big)\det(K_S),
-$$
+```
 
 and $\det(K_S)$ is the squared volume of the parallelotope spanned by the selected embeddings, which shrinks to zero as items become parallel. The process prefers sets of high-quality, mutually dissimilar items.
 
-Finding the most probable set of size $k$ is NP-hard, but $\log\det(L_S)$ is a submodular set function for positive definite $L$, so greedy selection has diminishing returns. The greedy $(1-1/e)$ guarantee of Nemhauser, Wolsey and Fisher (1978) requires a monotone submodular function, and $\log\det$ is not monotone (adding an item with $L_{jj}<1$ can decrease it), so for recommendation the greedy algorithm is used as a strong heuristic rather than with that guarantee. The implementation of Chen, Zhang and Zhou (2018) maintains a Cholesky factor incrementally: if $c_j$ is the column of the current factor for candidate $j$, the gain from adding $j$ is $\log d_j^2$ with $d_j^2=L_{jj}-\lVert c_j\rVert^2$, the conditional variance of $j$ given the selected items, and each step updates every candidate in $O(k)$, for $O(k^2n)$ in total. Raising quality to a power, $q_i^\theta$, trades relevance against diversity: large $\theta$ approaches top-$k$ by quality.
+Finding the most probable set of size $k$ is NP-hard, but $\log\det(L_S)$ is a submodular set function for positive definite $L$, so greedy selection has diminishing returns. The greedy $(1-1/e)$ guarantee of Nemhauser, Wolsey and Fisher (1978) requires a monotone submodular function, and $\log\det$ is not monotone (adding an item with $L_{jj}<1$ can decrease it), so for recommendation the greedy algorithm is used as a strong heuristic rather than with that guarantee. The implementation of Chen, Zhang and Zhou (2018) maintains a Cholesky factor incrementally: if $c_j$ is the column of the current factor for candidate $j$, the gain from adding $j$ is $\log d_j^2$ with $d_j^2=L_{jj}-\lVert c_j\rVert^2$, the conditional variance of $j$ given the selected items, and each step updates every candidate in $O(k)$, for $O(k^2n)$ in total. Raising quality to a power, $q_i^\theta$, trades relevance against diversity: large $\theta$ approaches top-$`k`$ by quality.
 
 In the laboratory, 40 high-quality items share one topic. Top-10 by quality had mean quality 2.626, mean pairwise similarity 0.611 and two topics; greedy DPP with exponent 4 gave 2.573, 0.385 and four topics; with exponent 1, 2.325, 0.160 and six topics (exponent 0.5 chose the same set). Along the greedy path, the log-determinant increments were non-increasing, as submodularity implies.
 
@@ -744,9 +763,9 @@ These questions follow the conventions of Chapter 1's question section. Recommen
 
 **Q1 (math). "Derive the alternating-least-squares update for matrix factorization, and the weighted version for implicit feedback."** Model the rating matrix as $R\approx UV^\top$ with user factors $u_i$ and item factors $v_j$, minimizing $\sum_{(i,j)\in\Omega}(r_{ij}-u_i^\top v_j)^2+\lambda(\Vert U\Vert^2+\Vert V\Vert^2)$. With $V$ fixed, the problem separates into one ridge regression per user, with solution $u_i=(V_{\Omega_i}^\top V_{\Omega_i}+\lambda I)^{-1}V_{\Omega_i}^\top r_{i,\Omega_i}$ over the items the user rated; then items are updated with users fixed, and the two steps alternate, each decreasing the objective. For implicit feedback (clicks, plays), Hu, Koren, and Volinsky (2008) treat every user–item pair as an observation with preference $p_{ij}=\mathbb{1}[r_{ij}>0]$ and confidence $c_{ij}=1+\alpha r_{ij}$, minimizing $\sum_{i,j}c_{ij}(p_{ij}-u_i^\top v_j)^2$ over all pairs. The update becomes $u_i=(V^\top C_iV+\lambda I)^{-1}V^\top C_ip_i$, and the trick that makes it affordable is $V^\top C_iV=V^\top V+V^\top(C_i-I)V$, where $V^\top V$ is shared by all users and $C_i-I$ is non-zero only on the items the user interacted with.
 
-**Q2 (math). "Why does a two-tower model trained with in-batch negatives need a log-$Q$ correction?"** With in-batch negatives, items appear as negatives in proportion to how often they appear in the training batches, that is, to their popularity $q_j$. The sampled softmax then estimates a distribution biased against popular items: the logits it learns approximate $s(x,j)-\log q_j$ plus a constant, rather than $s(x,j)$. Yi et al. (2019) correct this by subtracting $\log q_j$ from each logit during training, $s(x,j)-\log q_j$, which makes the sampled softmax a consistent estimator of the full softmax; $q_j$ is estimated by streaming frequency counts. Without the correction, popular items are over-penalized and the retrieval favours niche items; with it, the scores at serving time, computed without the correction, rank items by the full-softmax model. The same correction appears in word2vec's negative sampling analysis and in any contrastive training with non-uniform negatives. In the laboratory's toy problem with 20 items whose popularity varies by a factor of about 55, the learned scores without correction have errors with standard deviation $1.25$, almost perfectly anti-correlated with log popularity; with the correction the standard deviation falls to $0.075$. Items that are almost never sampled as negatives remain poorly estimated even with the correction, because their corrections are large and noisy, which is why the frequency estimates are smoothed in practice.
+**Q2 (math). "Why does a two-tower model trained with in-batch negatives need a log-$`Q`$ correction?"** With in-batch negatives, items appear as negatives in proportion to how often they appear in the training batches, that is, to their popularity $q_j$. The sampled softmax then estimates a distribution biased against popular items: the logits it learns approximate $s(x,j)-\log q_j$ plus a constant, rather than $s(x,j)$. Yi et al. (2019) correct this by subtracting $\log q_j$ from each logit during training, $s(x,j)-\log q_j$, which makes the sampled softmax a consistent estimator of the full softmax; $q_j$ is estimated by streaming frequency counts. Without the correction, popular items are over-penalized and the retrieval favours niche items; with it, the scores at serving time, computed without the correction, rank items by the full-softmax model. The same correction appears in word2vec's negative sampling analysis and in any contrastive training with non-uniform negatives. In the laboratory's toy problem with 20 items whose popularity varies by a factor of about 55, the learned scores without correction have errors with standard deviation $1.25$, almost perfectly anti-correlated with log popularity; with the correction the standard deviation falls to $0.075$. Items that are almost never sampled as negatives remain poorly estimated even with the correction, because their corrections are large and noisy, which is why the frequency estimates are smoothed in practice.
 
-**Q3 (stats). "Why can metrics computed with sampled negatives mislead?"** Evaluating recall@$k$ or NDCG by ranking the held-out item among, say, 100 randomly sampled items instead of the whole catalogue was common, but Krichene and Rendle (2020) showed that sampled metrics are inconsistent with the full metrics: they can reverse the ranking of two models, because a model that places the true item at rank 50 among a million items looks perfect against 100 random negatives, while models that differ in the top few positions of the full ranking are indistinguishable. Sampled metrics also become insensitive to $k$, since with few negatives most models put the target in the top 10. Either evaluate against the full catalogue, which is feasible with approximate nearest-neighbour search, or apply corrections for sampling. The broader lesson for offline evaluation of recommenders is that it measures agreement with logged behaviour produced by the previous system, so the offline–online gap (the short questions above) is expected.
+**Q3 (stats). "Why can metrics computed with sampled negatives mislead?"** Evaluating recall@$`k`$ or NDCG by ranking the held-out item among, say, 100 randomly sampled items instead of the whole catalogue was common, but Krichene and Rendle (2020) showed that sampled metrics are inconsistent with the full metrics: they can reverse the ranking of two models, because a model that places the true item at rank 50 among a million items looks perfect against 100 random negatives, while models that differ in the top few positions of the full ranking are indistinguishable. Sampled metrics also become insensitive to $k$, since with few negatives most models put the target in the top 10. Either evaluate against the full catalogue, which is feasible with approximate nearest-neighbour search, or apply corrections for sampling. The broader lesson for offline evaluation of recommenders is that it measures agreement with logged behaviour produced by the previous system, so the offline–online gap (the short questions above) is expected.
 
 **Q4 (depth). "Why must predicted click-through rates be calibrated in ads ranking, not just well-ordered?"** In an auction, an ad's rank and price depend on the expected value of showing it, typically bid times predicted click probability ($b\cdot\mathrm{pCTR}$), and the price paid depends on the next competitor's expected value. Ranking ads by $b\cdot\mathrm{pCTR}$ requires pCTR values that are correct in absolute terms, since a model that doubles every pCTR leaves the ordering of ads with equal bids unchanged but changes rankings between ads with different bids and overcharges advertisers. AUC is therefore insufficient; calibration, measured by the ratio of predicted to observed clicks overall and by segment, and log loss are the primary metrics. Calibration drifts because of distribution shifts, negative downsampling during training (which requires the correction of Chapter 7, Q5), and feedback loops, so production systems apply and monitor post-hoc calibration layers per segment.
 
@@ -821,7 +840,7 @@ n54q = 1000; print(f"Q10 coupon collector for n = {n54q} rows: n H_n = {n54q * n
 
 **Exercise 54.2.** Show that the factorization-machine pairwise term can be computed in $O(kn)$.
 
-*Solution.* $\sum_{i<j}\langle v_i,v_j\rangle x_ix_j=\frac12\big(\sum_{i,j}\langle v_ix_i,v_jx_j\rangle-\sum_i\Vert v_ix_i\Vert^2\big)=\frac12\big(\Vert\sum_iv_ix_i\Vert^2-\sum_i\Vert v_ix_i\Vert^2\big)$. Each sum costs $O(kn)$.
+*Solution.* $\sum_{i< j}\langle v_i,v_j\rangle x_ix_j=\frac12\big(\sum_{i,j}\langle v_ix_i,v_jx_j\rangle-\sum_i\Vert v_ix_i\Vert^2\big)=\frac12\big(\Vert\sum_iv_ix_i\Vert^2-\sum_i\Vert v_ix_i\Vert^2\big)$. Each sum costs $O(kn)$.
 
 **Exercise 54.3.** Under the examination hypothesis with $\theta_1=1$ and $\theta_5=0.3$, item A at position 1 has CTR 0.1 and item B at position 5 has CTR 0.06. Which is more relevant?
 

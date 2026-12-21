@@ -12,7 +12,7 @@ The previous chapters build knowledge; this one rehearses using it under intervi
 
 *Research engineer.* The same reasoning plus implementation from primitives, framework fluency, profiling, distributed correctness, and performance modelling. Prompts move from a Transformer equation to GPU communication within one conversation: "Your 400B-parameter run is 35% communication-bound" asks which parallel dimension generates the traffic, how process groups map to the topology, whether communication overlaps compute, and whether local matrix multiplications became too small. "Use a faster interconnect" is not an answer.
 
-*Frontier-model research.* Transformer internals, scaling, data and post-training objectives, distributed training, evaluation, reasoning systems, tool use, and alignment. "A reasoning model's pass@64 improves after RL, but pass@1 barely changes" asks whether correct trajectories were already in the support with diffuse probability, and calls for comparing base and post-RL trajectory distributions, majority@$k$, verifier reliability, and log-probabilities of successful traces. Safety-oriented roles add preference modelling, reward hacking, scalable oversight, adversarial evaluation, and the distinction between capability and objective specification (Chapters 32, 35, and 36).
+*Frontier-model research.* Transformer internals, scaling, data and post-training objectives, distributed training, evaluation, reasoning systems, tool use, and alignment. "A reasoning model's pass@64 improves after RL, but pass@1 barely changes" asks whether correct trajectories were already in the support with diffuse probability, and calls for comparing base and post-RL trajectory distributions, majority@$`k`$, verifier reliability, and log-probabilities of successful traces. Safety-oriented roles add preference modelling, reward hacking, scalable oversight, adversarial evaluation, and the distinction between capability and objective specification (Chapters 32, 35, and 36).
 
 *Applied scientist.* Classical machine learning (regression, trees and boosting, SVMs, clustering, PCA, metrics, imbalance, calibration) together with experimental and causal reasoning, connected to product or operational decisions. "A fraud classifier has 99.9% accuracy" should prompt the base rate and the cost matrix immediately, then precision from prevalence, sensitivity, and false-positive rate, thresholds, delayed labels, drift, and review capacity. Statistically significant and practically important are kept apart.
 
@@ -94,19 +94,21 @@ Set aside about 25 minutes for each mock. Spend five minutes giving your initial
 
 **Prompt.** A researcher observes independent Bernoulli trials with unknown probability $p$. In the first protocol, the sample size is fixed at $n$; in the second, sampling stops at the first success. Compare the observed success fractions. Then estimate $p^2$ without bias in the fixed-size protocol. Explain which of your conclusions still hold if the coin probability changes between trials.
 
-*Worked answer.* Write $X_i=1$ for a success on trial $i$, and $X_i=0$ otherwise. On a fixed run of $n$ trials the number of successes is $S=X_1+\cdots+X_n$. Each trial has expectation $p$, so $\mathbb E[S/n]=np/n=p$. Each trial contributes variance $p(1-p)$, and independence lets us add the variances. Dividing $S$ by $n$ divides its variance by $n^2$, which gives $\operatorname{Var}(S/n)=p(1-p)/n$.
+*Worked answer.* Write $X_i=1$ for a success on trial $i$, and $X_i=0$ otherwise. On a fixed run of $n$ trials the number of successes is $S=X_1+\cdots+X_n$. Each trial has expectation $p$, so $\mathbb E[S/n]=np/n=p$. Each trial contributes variance $p(1-p)$, and independence lets us add the variances. Dividing $S$ by $n$ divides its variance by $n^2$, which gives $\mathop{\mathrm{Var}}\nolimits (S/n)=p(1-p)/n$.
 
-When we stop at the first success, let $T$ be its trial number. The observed fraction is $1/T$. For $T=k$, the first $k-1$ trials must fail and the $k$th must succeed. With $q=1-p$ and $0<p<1$,
-$$
+When we stop at the first success, let $T$ be its trial number. The observed fraction is $1/T$. For $T=k$, the first $k-1$ trials must fail and the $k$-th must succeed. With $q=1-p$ and $0< p<1$,
+
+```math
 \mathbb E[1/T] = p\sum_{k=1}^\infty \frac{q^{k-1}}{k}
                = -\frac{p\log(1-q)}{q}
                = -\frac{p\log p}{1-p}.
-$$
+```
+
 For the middle step, integrate the geometric series $1/(1-x)=1+x+x^2+\cdots$ from $0$ to $q$ and divide by $q$. The first term of the original sum for the expectation is $p$, from the times when the first trial succeeds. Every later success adds a positive contribution, so $\mathbb E[1/T]>p$.
 
 To estimate $p^2$ in the fixed run, take two distinct trial positions in order. Both are successes with probability $p^2$ by independence. For a realized sample with $S$ successes there are $S(S-1)$ ordered pairs of success positions, out of $n(n-1)$ ordered pairs of positions altogether. The fraction $S(S-1)/(n(n-1))$ is an unbiased estimator of $p^2$ for $n\ge2$ because it averages the indicator that both positions succeeded over all distinct pairs.
 
-*Follow-up. Trial $i$ has success probability $p_i$.* The expected success fraction on a fixed run becomes $(p_1+\cdots+p_n)/n$. A pair of distinct positions now has success probability $p_i p_j$ under independence. With two trials, the expected pair estimator is $p_1p_2$, while the square of the mean probability is $(p_1+p_2)^2/4$. The latter exceeds the former by $(p_1-p_2)^2/4$. For stopping, replace $pq^{k-1}$ by $p_k\prod_{i=1}^{k-1}(1-p_i)$, which multiplies the probabilities of the required failures and success. Also check that a success eventually occurs with probability one before treating $T$ as always finite.
+*Follow-up. Trial $`i`$ has success probability* $`p_i`$. The expected success fraction on a fixed run becomes $(p_1+\cdots+p_n)/n$. A pair of distinct positions now has success probability $p_i p_j$ under independence. With two trials, the expected pair estimator is $p_1p_2$, while the square of the mean probability is $(p_1+p_2)^2/4$. The latter exceeds the former by $(p_1-p_2)^2/4$. For stopping, replace $pq^{k-1}$ by $p_k\prod_{i=1}^{k-1}(1-p_i)$, which multiplies the probabilities of the required failures and success. Also check that a success eventually occurs with probability one before treating $T$ as always finite.
 
 *Follow-up: how would you check the derivation?* Enumerate all binary sequences for a small fixed $n$, weighting each by its model probability; separately sum geometric probabilities to a controlled tail tolerance. Check both boundary behavior as $p$ approaches zero or one and the fair-coin value $\log2$. A simulation is useful for detecting mistakes but does not prove unbiasedness for every $p$. The strongest response shows where fixed sample size and a common probability entered each calculation.
 
@@ -134,14 +136,14 @@ To estimate $p^2$ in the fixed run, take two distinct trial positions in order. 
 
 **Prompt.** A new checkout page is tested with a planned 60:40 split. The assignment log has 600 users on the new page and 400 on the old page. At the end of the purchase window, the analysis table has outcomes for 540 new-page users and 390 old-page users. Of those, 54 and 39 purchased, respectively. The dashboard reports 10% conversion in both arms. What do you tell the launch team?
 
-*Start with the two sets of counts.* The assignment log has exactly the intended split. The outcome table has lost 60 of 600 users on the new page and 10 of 400 on the old page. Those are missing rates of 10% and 2.5%. The dashboard used $54/540=39/390=10\%$, which measures conversion among users with an observed outcome. The launch question concerns purchase rates among all assigned users over the same window. We need to find out what happened to the users who disappeared from the outcome table.
+*Start with the two sets of counts.* The assignment log has exactly the intended split. The outcome table has lost 60 of 600 users on the new page and 10 of 400 on the old page. Those are missing rates of 10% and 2.5%. The dashboard used $`54/540=39/390=10\%`$, which measures conversion among users with an observed outcome. The launch question concerns purchase rates among all assigned users over the same window. We need to find out what happened to the users who disappeared from the outcome table.
 
 *How much could the missing users change the result?* Give each arm a lower and upper conversion rate. For the lower rate, assume none of its missing users purchased. For the upper rate, assume every missing user purchased. Assume the recorded outcomes are correct and each assigned user can contribute at most one conversion.
 
 | Arm | Observed purchases | Unknown outcomes | Lowest possible rate | Highest possible rate |
 | --- | ---: | ---: | ---: | ---: |
-| New | 54 | 60 | $54/600=9\%$ | $114/600=19\%$ |
-| Old | 39 | 10 | $39/400=9.75\%$ | $49/400=12.25\%$ |
+| New | 54 | 60 | $`54/600=9\%`$ | $`114/600=19\%`$ |
+| Old | 39 | 10 | $`39/400=9.75\%`$ | $`49/400=12.25\%`$ |
 
 Take new minus old. The smallest possible difference uses the lowest new rate and the highest old rate, so $9-12.25=-3.25$ percentage points. The largest uses the highest new rate and the lowest old rate, so $19-9.75=9.25$ points. This range describes what unknown outcomes could do to the observed cohort difference. A confidence interval would also need to account for the randomness of the experiment.
 
@@ -173,23 +175,23 @@ The questions in this section extend the problems of Chapter 61 into the format 
 
 These twelve questions follow the conventions of Chapter 1's question section and extend the problems of Chapter 61 with short quantitative questions in the style of quantitative-research and trading interviews and of the timed reasoning tests used in some technology companies' screening; they are not attributed to particular employers. Each is answered with the reasoning expected aloud, and the code at the end checks every number.
 
-**Q1. "Break a stick at two uniformly random points. What is the probability that the three pieces form a triangle?"** Three lengths form a triangle exactly when each is less than half the total, since the triangle inequality $a<b+c$ with $a+b+c=1$ means $a<1/2$. With break points $U,V$ uniform on $[0,1]$, the pair lies in the unit square, and the region where no piece reaches $1/2$ consists of two triangles, each of area $1/8$ (for $U<V$: $U<1/2$, $V>1/2$, $V-U<1/2$). The probability is $1/4$. A common variant breaks the stick once, then breaks the longer piece at a uniform point; the answer changes to $2\ln2-1\approx0.386$, which shows that "random" must be specified.
+**Q1. "Break a stick at two uniformly random points. What is the probability that the three pieces form a triangle?"** Three lengths form a triangle exactly when each is less than half the total, since the triangle inequality $a< b+c$ with $a+b+c=1$ means $a<1/2$. With break points $U,V$ uniform on $[0,1]$, the pair lies in the unit square, and the region where no piece reaches $1/2$ consists of two triangles, each of area $1/8$ (for $U< V$: $U<1/2$, $V>1/2$, $V-U<1/2$). The probability is $1/4$. A common variant breaks the stick once, then breaks the longer piece at a uniform point; the answer changes to $2\ln2-1\approx0.386$, which shows that "random" must be specified.
 
 **Q2. "If $\mathrm{corr}(X,Y)=0.9$ and $\mathrm{corr}(Y,Z)=0.9$, how small can $\mathrm{corr}(X,Z)$ be?"** The correlation matrix of $(X,Y,Z)$ must be positive semidefinite. With $\mathrm{corr}(X,Y)=\cos\alpha$ and $\mathrm{corr}(Y,Z)=\cos\beta$, standardized variables are unit vectors at angles $\alpha$ and $\beta$ from $Y$, so the angle between $X$ and $Z$ is at most $\alpha+\beta$, and $\mathrm{corr}(X,Z)\ge\cos(\alpha+\beta)=\cos\alpha\cos\beta-\sin\alpha\sin\beta=0.81-0.19=0.62$. Correlation is not transitive in general (with $0.5$ and $0.5$, the bound is $-0.5$), but strong correlations constrain each other. The same calculation, via the determinant of the matrix, is used to check whether a hand-specified correlation matrix for a simulation is valid.
 
-**Q3. "What is the expected value of the $k$-th smallest of $n$ independent uniforms? And the expected distance between two uniform points on $[0,1]$?"** The $n$ points divide $[0,1]$ into $n+1$ spacings, which are exchangeable, so each has expected length $1/(n+1)$, and the $k$-th order statistic, the sum of the first $k$ spacings, has expectation $k/(n+1)$; in particular the maximum of $n$ uniforms has mean $n/(n+1)$. For two points, $\vert U-V\vert$ is the gap between the minimum and maximum of two uniforms, the middle spacing, with mean $1/3$. Order-statistic arguments like this answer many questions about auctions (the expected second-highest bid of $n$ uniform bidders is $(n-1)/(n+1)$) and about the uniform estimator of Chapter 4, Q11.
+**Q3. "What is the expected value of the $k$-th smallest of $n$ independent uniforms? And the expected distance between two uniform points on $[0,1]$?"** The $n$ points divide $[0,1]$ into $n+1$ spacings, which are exchangeable, so each has expected length $1/(n+1)$, and the $k$-th order statistic, the sum of the first $k$ spacings, has expectation $k/(n+1)$; in particular the maximum of $n$ uniforms has mean $n/(n+1)$. For two points, $\vert U-V\vert$ is the gap between the minimum and maximum of two uniforms, the middle spacing, with mean $1/3$. Order-statistic arguments like this answer many questions about auctions (the expected second-highest bid of $n$ uniform bidders is $`(n-1)/(n+1)`$) and about the uniform estimator of Chapter 4, Q11.
 
 **Q4. "A standard Brownian motion runs for one unit of time. What is the probability that it exceeds level $a>0$ at some point?"** By the reflection principle, for each path that reaches $a$ and ends below $a$, reflecting the path after its first hitting time gives a path that ends above $a$, with equal probability. So $P(\max_{t\le1}W_t\ge a)=2P(W_1\ge a)=2(1-\Phi(a))$. For $a=1$ this is $2\times0.1587\approx0.317$. Two remarks are often asked as follow-ups: a discretely monitored random walk crosses less often than the continuous process, so simulations with coarse time steps underestimate the probability; and the same principle prices barrier options and gives the distribution of the maximum drawdown time for driftless processes.
 
 **Q5. "You regress $y$ on $x$ and then $x$ on $y$. What is the product of the two slopes?"** The slope of $y$ on $x$ is $\mathrm{Cov}(x,y)/\mathrm{Var}(x)=\rho\sigma_y/\sigma_x$, and that of $x$ on $y$ is $\rho\sigma_x/\sigma_y$. Their product is $\rho^2$, which is at most one, so the second regression line, drawn in the same $(x,y)$ plane with slope $1/b_{xy}$, is always steeper than the first unless the correlation is perfect. Neither regression recovers "the" line through the data when both variables are noisy; that requires total least squares or an errors-in-variables model. This is also why a variable regressed on a noisy measurement of another has an attenuated slope (regression dilution), by the reliability factor $\mathrm{Var}(x_{\text{true}})/\mathrm{Var}(x_{\text{observed}})$.
 
-**Q6. "What is the variance of the sum of $n$ assets each with variance $\sigma^2$ and pairwise correlation $\rho$? What does diversification achieve?"** $\mathrm{Var}(\sum_iX_i)=n\sigma^2+n(n-1)\rho\sigma^2$, so the variance of the equal-weighted average is $\sigma^2(\rho+(1-\rho)/n)$, which tends to $\rho\sigma^2$, not zero, as $n$ grows: diversification removes idiosyncratic risk but not the common factor. With $\rho=0.3$, even infinitely many assets leave a standard deviation of $\sqrt{0.3}\approx55\%$ of a single asset's. This is the same formula as the variance of a random forest's average (Chapter 9, Q1) and of an ensemble of correlated models, and it explains why decorrelating signals is often worth more than improving any single one.
+**Q6. "What is the variance of the sum of $n$ assets each with variance $\sigma^2$ and pairwise correlation $\rho$? What does diversification achieve?"** $\mathrm{Var}(\sum_iX_i)=n\sigma^2+n(n-1)\rho\sigma^2$, so the variance of the equal-weighted average is $\sigma^2(\rho+(1-\rho)/n)$, which tends to $\rho\sigma^2$, not zero, as $n$ grows: diversification removes idiosyncratic risk but not the common factor. With $\rho=0.3$, even infinitely many assets leave a standard deviation of $`\sqrt{0.3}\approx55\%`$ of a single asset's. This is the same formula as the variance of a random forest's average (Chapter 9, Q1) and of an ensemble of correlated models, and it explains why decorrelating signals is often worth more than improving any single one.
 
 **Q7. "A strategy has a daily Sharpe ratio of 0.1. What is its annualized Sharpe ratio, and how many years of data are needed to be confident it is positive?"** With independent daily returns, mean and variance both scale linearly with time, so the Sharpe ratio scales with the square root of time: $0.1\times\sqrt{252}\approx1.59$ annualized. The $t$-statistic for a positive mean return is $\mathrm{SR}\sqrt T$ with $T$ the number of periods, so $t=2$ requires $T=(2/0.1)^2=400$ days, about 1.6 years, and a strategy with an annual Sharpe of 0.5 needs $(2/0.5)^2=16$ years. If many strategies were tried, the best backtest is inflated by the winner's curse (Chapter 11, Q11), and corrections such as the deflated Sharpe ratio account for the number of trials. Serial correlation in returns makes the square-root scaling wrong, and fat tails make the normal approximation optimistic.
 
 **Q8. "An event has not happened in $n$ independent trials. What is a 95% upper confidence bound on its probability?"** If the probability is $p$, the chance of zero events in $n$ trials is $(1-p)^n\approx e^{-np}$. The largest $p$ for which this is at least $0.05$ satisfies $np=-\ln0.05\approx3.0$, so the bound is about $3/n$, the "rule of three." With 1,000 test cases and no failures, one can claim with 95% confidence only that the failure rate is below 0.3%. This is the right answer to "our model never made this error in testing; is it safe?", and it sets the size of evaluation sets needed to support claims about rare failures: demonstrating a rate below $10^{-4}$ needs about 30,000 failure-free trials.
 
-**Q9. "$X$ and $Y$ are independent standard normals. What is $\mathbb{E}[X\mid X+Y=s]$? What if $X$ has variance $\tau^2$ and $Y$ variance $\sigma^2$?"** By symmetry, $\mathbb{E}[X\mid X+Y=s]=\mathbb{E}[Y\mid X+Y=s]$ and the two sum to $s$, so each is $s/2$. With unequal variances, $(X,X+Y)$ is jointly Gaussian with $\mathrm{Cov}(X,X+Y)=\tau^2$ and $\mathrm{Var}(X+Y)=\tau^2+\sigma^2$, so $\mathbb{E}[X\mid X+Y=s]=s\tau^2/(\tau^2+\sigma^2)$. This is Bayesian shrinkage: if $X$ is a true effect with prior variance $\tau^2$ and $Y$ measurement noise, the best estimate shrinks the observation towards the prior mean by the factor $\tau^2/(\tau^2+\sigma^2)$, the formula behind empirical-Bayes estimates of many noisy quantities (batting averages, A/B tests across many segments, Chapter 4, Q9's regression to the mean).
+**Q9. "$`X`$ and $Y$ are independent standard normals. What is $\mathbb{E}[X\mid X+Y=s]$? What if $X$ has variance $\tau^2$ and $Y$ variance $\sigma^2$?"** By symmetry, $\mathbb{E}[X\mid X+Y=s]=\mathbb{E}[Y\mid X+Y=s]$ and the two sum to $s$, so each is $s/2$. With unequal variances, $(X,X+Y)$ is jointly Gaussian with $\mathrm{Cov}(X,X+Y)=\tau^2$ and $\mathrm{Var}(X+Y)=\tau^2+\sigma^2$, so $\mathbb{E}[X\mid X+Y=s]=s\tau^2/(\tau^2+\sigma^2)$. This is Bayesian shrinkage: if $X$ is a true effect with prior variance $\tau^2$ and $Y$ measurement noise, the best estimate shrinks the observation towards the prior mean by the factor $\tau^2/(\tau^2+\sigma^2)$, the formula behind empirical-Bayes estimates of many noisy quantities (batting averages, A/B tests across many segments, Chapter 4, Q9's regression to the mean).
 
 **Q10. "What is the covariance between the counts of two categories in a multinomial sample?"** With $n$ independent draws and category probabilities $p_i$, write the count of category $i$ as a sum of indicators $N_i=\sum_kI_{ik}$. For different draws the indicators are independent; within one draw, $I_{ik}I_{jk}=0$ for $i\ne j$, so $\mathrm{Cov}(I_{ik},I_{jk})=-p_ip_j$. Summing over draws, $\mathrm{Cov}(N_i,N_j)=-np_ip_j$, negative because the counts compete for a fixed total. This is needed for the standard error of a difference between two category proportions estimated from the same sample, for example the share of users choosing option A minus the share choosing B, whose variance is $(p_A+p_B-(p_A-p_B)^2)/n$, larger than the naive sum of the two separate variances would suggest.
 
@@ -263,70 +265,70 @@ These are original exercises, not claims about questions asked by a particular e
 
 #### Sampling, conditioning, and estimation
 
-**Q13. "You flip a coin until its first head and estimate its head probability by one divided by the number of flips. Is the estimate unbiased?"** Let $T\sim\mathrm{Geom}(p)$ on the positive integers. Although $\mathbb{E}[T]=1/p$, taking a reciprocal does not commute with expectation. For $0<p<1$,
+**Q13. "You flip a coin until its first head and estimate its head probability by one divided by the number of flips. Is the estimate unbiased?"** Let $T\sim\mathrm{Geom}(p)$ on the positive integers. Although $\mathbb{E}[T]=1/p$, taking a reciprocal does not commute with expectation. For $0< p<1$,
 
-$$
+```math
 \mathbb{E}\left[\frac1T\right]
 =\sum_{t=1}^\infty\frac{p(1-p)^{t-1}}t
 =-\frac{p\log p}{1-p}>p.
-$$
+```
 
 The series uses $\sum_{t\ge1}z^t/t=-\log(1-z)$. For a fair coin, the expectation is $\log2$, rather than $1/2$. The estimate is also the likelihood maximizer for this stopped experiment: its likelihood is $p(1-p)^{T-1}$. Being an MLE does not make it unbiased. *Tempting wrong answer:* the observed proportion is always unbiased. Fixed-sample unbiasedness does not survive every data-dependent sample size. *Follow-up:* observe $r$ heads and stop. Then $r/T$ is consistent as $r$ grows, while for $r>1$, $(r-1)/(T-1)$ is exactly unbiased. To verify the latter, multiply the negative-binomial probability $\binom{t-1}{r-1}p^r(1-p)^{t-r}$ by $(r-1)/(t-1)$ and use the negative-binomial series after replacing the binomial coefficient by $\binom{t-2}{r-2}$.
 
-**Q14. "From a fixed number of Bernoulli observations, construct an unbiased estimator of the reciprocal probability."** In general this is impossible for $1/p$ over $0<p<1$. For any real-valued statistic on a fixed binary sample of size $n$, its expectation is a finite sum of terms $p^s(1-p)^{n-s}$, and therefore a polynomial in $p$ of degree at most $n$. No such polynomial equals $1/p$ on an interval. Independent auxiliary randomization with finite conditional means does not change this polynomial argument. *Tempting wrong answer:* invert the unbiased sample proportion, ignoring both its zero event and nonlinear bias. *Follow-up:* allow a random sample size and stop at the first success. Now $T$ is unbiased for $1/p$, and the support of the data is infinite. The impossibility depended on the experiment, not merely on the function being nonlinear. Compare $p^2$, which does have the unbiased distinct-pair estimator of Chapter 4.
+**Q14. "From a fixed number of Bernoulli observations, construct an unbiased estimator of the reciprocal probability."** In general this is impossible for $1/p$ over $0< p<1$. For any real-valued statistic on a fixed binary sample of size $n$, its expectation is a finite sum of terms $p^s(1-p)^{n-s}$, and therefore a polynomial in $p$ of degree at most $n$. No such polynomial equals $1/p$ on an interval. Independent auxiliary randomization with finite conditional means does not change this polynomial argument. *Tempting wrong answer:* invert the unbiased sample proportion, ignoring both its zero event and nonlinear bias. *Follow-up:* allow a random sample size and stop at the first success. Now $T$ is unbiased for $1/p$, and the support of the data is infinite. The impossibility depended on the experiment, not merely on the function being nonlinear. Compare $p^2$, which does have the unbiased distinct-pair estimator of Chapter 4.
 
 **Q15. "The sample variance is unbiased. Is the sample standard deviation also unbiased?"** No. The square root is concave, so Jensen's inequality gives $\mathbb{E}[s]\le\sqrt{\mathbb{E}[s^2]}=\sigma$, strictly unless $s^2$ is constant. For two Gaussian observations, $s=|X_1-X_2|/\sqrt2$. Since $(X_1-X_2)/(\sqrt2\sigma)$ is standard normal, $\mathbb{E}[s]=\sigma\sqrt{2/\pi}$. More generally, with $\nu=n-1$,
 
-$$
+```math
 \mathbb{E}[s]=\sigma\sqrt{\frac2\nu}
 \frac{\Gamma((\nu+1)/2)}{\Gamma(\nu/2)}.
-$$
+```
 
 This follows by integrating $\sqrt{V/\nu}$ for $V\sim\chi^2_\nu$. *Tempting wrong answer:* Bessel's correction fixes every function of the variance estimate. *Follow-up:* should one always remove this bias? No. Compare the mean squared error and intended decision; unbiasedness is one criterion, and an exact Gaussian correction is not distribution-free.
 
 **Q16. "All observations are below a threshold. Can a confidence interval rule out a larger population maximum?"** For $X_i\sim\mathrm{Uniform}(0,\theta)$ and maximum $M$, $P_\theta(M/\theta\le u)=u^n$. Therefore
 
-$$
+```math
 P_\theta\left(M\le\theta\le\frac{M}{\alpha^{1/n}}\right)=1-\alpha.
-$$
+```
 
 An exact one-sided upper bound is possible even though no observation can exceed $M$: the probability of missing the top part of the support is known under the model. With $n=10$ and $\alpha=0.05$, the upper bound is about $1.349M$. *Tempting wrong answer:* append a normal standard error to $M$, even though the endpoint estimator has a different convergence rate and asymmetric sampling distribution. *Follow-up:* what if the distribution is only known to be bounded, with an unknown shape? The uniform pivot disappears. A tiny probability arbitrarily far above all observed data can make an unknown endpoint arbitrarily large, so this confidence statement is not distribution-free.
 
 **Q17. "Why can the ordinary bootstrap fail for that maximum, even with a large sample?"** Every resampled value is at most $M$, so a bootstrap maximum $M^\ast$ cannot represent the unseen region above the observed maximum. Conditional on distinct continuous observations,
 
-$$
+```math
 P(M^\ast=M\mid X)=1-(1-1/n)^n\longrightarrow1-e^{-1}.
-$$
+```
 
 Thus $n(M^\ast-M)$ has a nonvanishing atom at zero. By contrast, $n(M-\theta)$ under the uniform model has a continuous nondegenerate limiting distribution. The usual bootstrap distribution does not approximate the relevant endpoint error. *Tempting wrong answer:* more bootstrap replicates fix the problem. They estimate the wrong conditional approximation more accurately. *Follow-up:* name a repair. Use the parametric endpoint pivot if the uniform model is justified, or carefully calibrated subsampling or an m-out-of-n bootstrap for the nonregular statistic; a generic percentile interval is not a repair by itself.
 
-**Q18. "A dataset contains a million Bernoulli observations. Is a normal confidence interval automatically reliable?"** No. Let the event probability be $10^{-6}$. The expected number of successes is one, and $P(S=0)=(1-10^{-6})^{10^6}\approx e^{-1}$. On that common event, the Wald interval uses estimated variance zero and collapses to zero, excluding the true positive probability. The relevant effective information is the expected successes and failures, not the number of rows alone. *Tempting wrong answer:* the central limit theorem starts working after a universal sample size such as 30. A sequence with $np$ bounded has a Poisson limit instead of the usual Gaussian regime. *Follow-up:* after zero successes, an exact one-sided level-$1-\alpha$ upper bound solves $(1-p)^n=\alpha$, giving $1-\alpha^{1/n}$, approximately $-\log\alpha/n$. This yields the familiar approximate rule of three at 95% confidence; it is an upper bound, not an estimate that three events occurred.
+**Q18. "A dataset contains a million Bernoulli observations. Is a normal confidence interval automatically reliable?"** No. Let the event probability be $10^{-6}$. The expected number of successes is one, and $P(S=0)=(1-10^{-6})^{10^6}\approx e^{-1}$. On that common event, the Wald interval uses estimated variance zero and collapses to zero, excluding the true positive probability. The relevant effective information is the expected successes and failures, not the number of rows alone. *Tempting wrong answer:* the central limit theorem starts working after a universal sample size such as 30. A sequence with $np$ bounded has a Poisson limit instead of the usual Gaussian regime. *Follow-up:* after zero successes, an exact one-sided level-$`1-\alpha`$ upper bound solves $(1-p)^n=\alpha$, giving $1-\alpha^{1/n}$, approximately $-\log\alpha/n$. This yields the familiar approximate rule of three at 95% confidence; it is an upper bound, not an estimate that three events occurred.
 
 **Q19. "Two hundred observations have a Cauchy distribution. How much more accurate is their average than one observation?"** It is not more concentrated: for independent standard Cauchy variables, the average is again standard Cauchy. The characteristic function is $e^{-|t|}$, so the average's characteristic function is $(e^{-|t|/n})^n=e^{-|t|}$. The population mean and variance do not exist. A plot from a finite sample can still look reassuring by chance. *Tempting wrong answer:* standard error always falls as $1/\sqrt n$. That conclusion needs moment and dependence assumptions. *Follow-up:* can the location be estimated consistently? Yes. The sample median estimates the population median, and its asymptotic variance is $1/(4nf(0)^2)=\pi^2/(4n)$ because the Cauchy density at zero is $1/\pi$. A location parameter need not be a population expectation.
 
 **Q20. "A coin's unknown probability has a uniform prior. Are two future tosses independent?"** They are conditionally independent given $p$, but not independent after integrating it out. Both have marginal head probability $1/2$, while
 
-$$
+```math
 P(H_1,H_2)=\mathbb{E}[p^2]=\frac13,\qquad
 \mathrm{Cov}(I_1,I_2)=\frac13-\frac14=\frac1{12}.
-$$
+```
 
 Their correlation is $1/3$. Shared parameter uncertainty induces dependence. After $s$ heads and $f$ tails, the predictive correlation between two new tosses under the Beta posterior is $1/(s+f+3)$. *Tempting wrong answer:* the physical tosses are independent, so their predictive probabilities multiply after marginalization. *Follow-up:* does observing a head change the coin? No; it changes the posterior about the shared coin. This same distinction explains dependence among future observations in hierarchical models and why averaging many predictions from one fitted model does not erase uncertainty about that model.
 
 **Q21. "At a random time you inspect a renewal process. Is the interval you land in an ordinary interval?"** It is length-biased. Under a stationary renewal process with positive iid intervals $L$ and finite mean, a random time lands in intervals of length $\ell$ in proportion to $\ell$. Thus the mean containing interval is $\mathbb{E}[L^2]/\mathbb{E}[L]$, if the second moment exists. Conditional on that interval, the inspection location is uniform, so the expected forward wait is
 
-$$
+```math
 \mathbb{E}[W]=\frac{\mathbb{E}[L^2]}{2\mathbb{E}[L]}.
-$$
+```
 
 If intervals are 1 or 3 with equal probability, their ordinary mean is 2, but the mean forward wait is $5/4$, not 1. *Tempting wrong answer:* half the mean interval. That ignores selection into the interval being inspected. *Follow-up:* exponential intervals have mean wait equal to their original mean, by memorylessness; constant intervals have mean wait half their length. A finite observation window needs boundary handling and does not automatically produce the stationary distribution.
 
 **Q22. "Independent Gaussian measurements become negatively correlated after subtracting their sample mean. Why?"** Let $R_i=X_i-\bar X$ for independent measurements of variance $\sigma^2$. Then
 
-$$
+```math
 \mathrm{Var}(R_i)=\sigma^2(1-1/n),\qquad
 \mathrm{Cov}(R_i,R_j)=-\sigma^2/n\quad(i\ne j).
-$$
+```
 
 Expand the covariance using $\mathrm{Cov}(X_i,\bar X)=\sigma^2/n$ and $\mathrm{Var}(\bar X)=\sigma^2/n$. The residuals must sum to zero: if one rises, the others must compensate. In the Gaussian case the residual vector is also independent of $\bar X$ because the two projections are orthogonal. *Tempting wrong answer:* centering is deterministic preprocessing, so it preserves independence. Each centered value uses every observation. *Follow-up:* residuals from regression have covariance $\sigma^2(I-H)$, with unequal diagonal variances and correlated off-diagonal entries; treating them as a fresh independent sample can invalidate a test.
 
@@ -334,21 +336,21 @@ Expand the covariance using $\mathrm{Cov}(X_i,\bar X)=\sigma^2/n$ and $\mathrm{V
 
 **Q24. "Two independent normal estimates are unbiased. Is the ratio of the estimates an unbiased estimate of the ratio?"** Generally no, and its expectation may not exist. A normal denominator with nonzero density near zero creates a reciprocal singularity; a denominator whose mean is many standard errors from zero can make the problem rare without making the literal expectation finite. The delta method is a local approximation, not an existence theorem for moments. For sample means $\bar A,\bar B$ with $\mu_B\ne0$, finite joint covariance, and suitable asymptotics, the first-order variance is
 
-$$
+```math
 \mathrm{Var}(\bar A/\bar B)\approx\frac1n\left(
 \frac{\sigma_A^2}{\mu_B^2}
 +\frac{\mu_A^2\sigma_B^2}{\mu_B^4}
 -\frac{2\mu_A\sigma_{AB}}{\mu_B^3}\right).
-$$
+```
 
 *Tempting wrong answer:* divide expectations, then combine independent standard errors even when numerator and denominator share observations. *Follow-up:* near a zero denominator, Fieller-type confidence sets for a ratio may be unbounded. An unbounded set can accurately report weak identification rather than a failed algorithm.
 
 **Q25. "You observe one unbiased noisy estimate of a parameter, then choose whether to report it based on its sign. Is the reported estimate unbiased?"** No. If $Z\sim\mathcal{N}(\theta,\sigma^2)$ and only positive results are reported, then
 
-$$
+```math
 \mathbb{E}[Z\mid Z>0]
 =\theta+\sigma\frac{\varphi(\theta/\sigma)}{\Phi(\theta/\sigma)}.
-$$
+```
 
 At $\theta=0$, it is $\sigma\sqrt{2/\pi}$. Derive it by standardizing the truncated normal and integrating $u\varphi(u)=-\varphi'(u)$. *Tempting wrong answer:* each underlying estimator is unbiased, so the published collection is unbiased. Conditioning on selection changes the distribution. *Follow-up:* independent replication estimates the selected parameter without reusing the original selection noise, but reporting only positive replications repeats the problem. A selection-adjusted interval must account for the selection event, while a hierarchical model adds assumptions about the distribution of effects.
 
@@ -403,11 +405,11 @@ statistical_trap_checks_a()
 
 **Q34. "A test has 80% power and a 5% false-positive rate. If it is significant, how likely is a real effect?"** The question needs the prevalence of real effects, or an explicit prior over hypotheses. If 1% of tested hypotheses have effects at the alternative used to define that power, Bayes' rule gives
 
-$$
+```math
 P(\text{effect}\mid\text{reject})
 =\frac{0.01\times0.8}{0.01\times0.8+0.99\times0.05}
 \approx0.139.
-$$
+```
 
 Thus a significant result can still be unlikely to correspond to a real effect in a low-base-rate search. *Tempting wrong answer:* 95%, obtained by reading the Type I error backward. *Follow-up:* real effects have a distribution of sizes, so a single advertised power must be replaced by power averaged over that distribution. Publication selection, adaptive testing, and miscalibrated p-values change the calculation again. This is a model-based positive predictive value, not the posterior probability associated with every observed p-value.
 
@@ -417,9 +419,9 @@ Thus a significant result can still be unlikely to correspond to a real effect i
 
 **Q37. "Why do ten thousand events sometimes contain information comparable to only a few hundred independent observations?"** If $K$ independent users each contribute $m$ events with common event variance $\sigma^2$ and within-user correlation $\rho$, then
 
-$$
+```math
 \mathrm{Var}(\bar Y)=\frac{\sigma^2}{Km}[1+(m-1)\rho].
-$$
+```
 
 Count $Km$ diagonal covariance terms and $Km(m-1)$ within-user off-diagonal terms. With $m=100$ and $\rho=0.05$, the design effect is 5.95, so the standard error is about 2.44 times the independent-event calculation. *Tempting wrong answer:* randomizing users makes every event independent. *Follow-up:* unequal cluster sizes require a more careful variance calculation, especially when cluster size relates to outcomes. A large event count cannot rescue an experiment with very few randomized clusters; cluster-robust asymptotics need enough independent clusters.
 
@@ -514,7 +516,7 @@ Each mock loop below takes about 45 to 60 minutes and connects techniques the wa
 
 **A6. A verifier reward rises while human-judged quality falls.** A reasoning policy trained against an automated verifier scores much higher on it, but humans find more invalid reasoning.
 
-*Solution.* The policy optimizes the implemented verifier, not the intended property: incomplete tests, exploitable parsers, and unchecked edge cases. Build adversarial and hidden tests independent of the training reward; separate the validity of outcomes from the validity of the process, and do not infer unverified properties from a verified one. If a learned judge contributes to the reward, check its calibration, shift, position and length biases, and susceptibility to adversarial text. Compare pass@large-$N$ of the base model with the trained policy to see whether RL concentrated existing strategies or produced new ones that generalize under changed verifiers.
+*Solution.* The policy optimizes the implemented verifier, not the intended property: incomplete tests, exploitable parsers, and unchecked edge cases. Build adversarial and hidden tests independent of the training reward; separate the validity of outcomes from the validity of the process, and do not infer unverified properties from a verified one. If a learned judge contributes to the reward, check its calibration, shift, position and length biases, and susceptibility to adversarial text. Compare pass@large-$`N`$ of the base model with the trained policy to see whether RL concentrated existing strategies or produced new ones that generalize under changed verifiers.
 
 **A7. Probability of a spurious win.** Twenty model variants have identical true performance, and each validation estimate has independent Gaussian noise with standard deviation 0.5 points. You report the best. Is the reported improvement expected to be positive?
 
@@ -526,7 +528,7 @@ Each mock loop below takes about 45 to 60 minutes and connects techniques the wa
 
 **A9. A medical classifier is well ranked but badly calibrated at a second hospital.** AUROC is 0.95 at the first hospital and 0.92 at the second, but clinicians find its confidence unreliable.
 
-*Solution.* AUROC measures ranking, not calibration. Check reliability diagrams and proper scores (log loss, Brier score), stratified by subgroup and prevalence. If only the prevalence changed and the class-conditional distributions did not (label shift), Bayes' rule corrects the probabilities: $p'(y\mid x)\propto p(y\mid x)\thinspace \pi'_y/\pi_y$, with the prevalence at the new site estimated, for example, by black-box shift estimation (Chapter 57). The laboratory moves a calibrated score from prevalence 0.30 to 0.05: calibration error rises to 0.16, the correction brings it to 0.001, and AUROC is unchanged throughout, because the correction is monotone. If the features or the conditional relation changed (new scanners, protocols, populations), a prior correction is not enough. Fit any calibration map on a separate calibration split, not the test set, and remember that temperature scaling fixes a global logit scale, not class-conditional misspecification.
+*Solution.* AUROC measures ranking, not calibration. Check reliability diagrams and proper scores (log loss, Brier score), stratified by subgroup and prevalence. If only the prevalence changed and the class-conditional distributions did not (label shift), Bayes' rule corrects the probabilities: $`p'(y\mid x)\propto p(y\mid x)\thinspace \pi'_y/\pi_y`$, with the prevalence at the new site estimated, for example, by black-box shift estimation (Chapter 57). The laboratory moves a calibrated score from prevalence 0.30 to 0.05: calibration error rises to 0.16, the correction brings it to 0.001, and AUROC is unchanged throughout, because the correction is monotone. If the features or the conditional relation changed (new scanners, protocols, populations), a prior correction is not enough. Fit any calibration map on a separate calibration split, not the test set, and remember that temperature scaling fixes a global logit scale, not class-conditional misspecification.
 
 **A10. A 70B run loses scaling efficiency from 32 to 256 GPUs, with memory not full.**
 
@@ -544,7 +546,26 @@ Each mock loop below takes about 45 to 60 minutes and connects techniques the wa
 
 **B3. Two envelopes.** Envelopes hold $X$ and $2X$, and you get one at random. The argument "the other holds $2a$ or $a/2$ with equal probability, so its expectation is $1.25a$ and I should switch" seems to justify switching forever. What is wrong?
 
-*Solution.* The conditional probabilities given the observed amount $a$ need not be $\frac12$; they depend on a prior for $X$, which the argument never specifies. With a proper prior of finite mean, switching cannot gain on average: before opening, the situation is symmetric. The laboratory makes both cases concrete. With $X$ uniform on $\lbrace1,2,4,\dots,1024\rbrace$, switching gains for most observed amounts (for example $+256$ after seeing 1024) but loses 1024 after seeing 2048, which can only be the larger amount, and the expected gain over all observations is exactly zero. With the prior $P(X=2^k)=\frac13(\frac23)^k$, switching gains $a/10$ for every observed $a$, which seems paradoxical, but that prior has $\mathbb{E}[X]=\sum_k2^k\frac13(\frac23)^k=\frac13\sum_k(\frac43)^k=\infty$, so the unconditional expectations that the symmetry argument compares do not exist. The paradox needs an infinite mean.
+*Solution.* The conditional probabilities given the observed amount $a$ need not be $\frac12$; they depend on a prior for $X$, which the argument never specifies. With a proper prior of finite mean, switching cannot gain on average: before opening, the situation is symmetric. The laboratory makes both cases concrete. With $X$ uniform on $\lbrace1,2,4,\dots,1024\rbrace$, switching gains for most observed amounts (for example $+256$ after seeing 1024) but loses 1024 after seeing 2048, which can only be the larger amount, and the expected gain over all observations is exactly zero. With the prior $P(X=2^k)=\frac13(\frac23)^k$, switching gains $a/10$ in expectation for $a=2,4,8,\ldots$. At $a=1$, the envelope must hold the smaller amount and switching gains 1. This favorable conditional gain everywhere is possible because the prior has $\mathbb{E}[X]=\sum_k2^k\frac13(\frac23)^k=\frac13\sum_k(\frac43)^k=\infty$, so the unconditional expectations that the symmetry argument compares do not exist. With finite expected amounts, a strictly positive conditional gain for every possible observation would contradict the zero unconditional gain.
+
+### Condition on the amount in an opened envelope
+
+Suppose $X=10$ with probability $3/4$ and $X=20$ with probability $1/4$. You choose an envelope with equal probability before opening it. If you see 20, that amount can be the larger envelope when $X=10$, with joint probability $(3/4)(1/2)=3/8$. It can also be the smaller envelope when $X=20$, with joint probability $(1/4)(1/2)=1/8$. The total probability of seeing 20 is $4/8$, so the posterior probabilities of those two interpretations are $3/4$ and $1/4$.
+
+Switching in the first case loses 10. Switching in the second gains 20. The expected gain given 20 is $(3/4)(-10)+(1/4)(20)=-2.5$. Seeing 10 identifies the smaller envelope and gives a gain of 10. Seeing 40 identifies the larger envelope and gives a loss of 20. Average over what you might see: $(3/8)(10)+(1/2)(-2.5)+(1/8)(-20)=0$. Symmetry applies before opening the envelope. After opening it, the prior and the observation determine the decision.
+
+```python
+from collections import defaultdict
+from fractions import Fraction
+
+mass, gain = defaultdict(Fraction), defaultdict(Fraction)
+for small, prior in ((10, Fraction(3, 4)), (20, Fraction(1, 4))):
+    for opened, other in ((small, 2 * small), (2 * small, small)):
+        mass[opened] += prior / 2
+        gain[opened] += prior * (other - opened) / 2
+assert gain[20] / mass[20] == Fraction(-5, 2)
+assert sum(gain.values()) == 0
+```
 
 **B4. Correlated assets.** Two assets with variance $\sigma^2$ and correlation $\rho$ are held in equal weights. What is the portfolio variance?
 
@@ -624,7 +645,7 @@ Each mock loop below takes about 45 to 60 minutes and connects techniques the wa
 
 **D3. Adjacent coin flips.** A move flips two adjacent coins in a row of $n$. Which configurations can reach which?
 
-*Solution.* Over $\mathbb{F}_2$, a move adds $e_i+e_{i+1}$, which changes the number of heads by $-2$, 0, or $+2$, so parity is invariant. It is also sufficient: the $n-1$ vectors $e_i+e_{i+1}$ are linearly independent and lie in the $(n-1)$-dimensional even-weight subspace, so they span it, and any even-parity difference is reachable. Two configurations communicate exactly when their head counts have the same parity; the laboratory finds that all 32 even-parity configurations of six coins, and no others, are reachable from all tails.
+*Solution.* Over $`\mathbb{F}_2`$, a move adds $e_i+e_{i+1}$, which changes the number of heads by $-2$, 0, or $+2$, so parity is invariant. It is also sufficient: the $n-1$ vectors $e_i+e_{i+1}$ are linearly independent and lie in the $(n-1)$-dimensional even-weight subspace, so they span it, and any even-parity difference is reachable. Two configurations communicate exactly when their head counts have the same parity; the laboratory finds that all 32 even-parity configurations of six coins, and no others, are reachable from all tails.
 
 **D4. Stopping when significant.** An A/B test planned for two weeks was checked hourly and stopped on day four when $p<0.05$. Is the p-value valid?
 
@@ -686,7 +707,7 @@ If prompts are repeated variations of one template, 500 is not necessarily the n
 
 A trajectory should record prompt and response tokens, masks and termination/truncation, policy/version and sampling settings, behaviour log probabilities under the distribution actually sampled, reward components and verifier version, and any value/bootstrap information required by the estimator. Recomputing a behaviour denominator after weights change destroys its meaning. A likelihood ratio only corrects the distributions it actually compares; clipping, finite samples, selection, and missing support remain limitations. Discarding old data may change prompt mixture and length distribution and should be monitored.
 
-*Changed assumption.* Some rollouts use top-$p$ truncation. If the target policy assigns mass to actions that the behaviour distribution never samples, finite importance weighting cannot recover expectations over that missing support. Removing the truncation in numerator calculations does not fix the zero probability in the denominator. Either define a compatible surrogate on the sampled support or change the rollout protocol; check the initial ratios before any update. Chapters 29–30 and 35–36 develop the statistics; Chapters 43–44 provide the capacity and versioning contracts.
+*Changed assumption.* Some rollouts use top-$`p`$ truncation. If the target policy assigns mass to actions that the behaviour distribution never samples, finite importance weighting cannot recover expectations over that missing support. Removing the truncation in numerator calculations does not fix the zero probability in the denominator. Either define a compatible surrogate on the sampled support or change the rollout protocol; check the initial ratios before any update. Chapters 29–30 and 35–36 develop the statistics; Chapters 43–44 provide the capacity and versioning contracts.
 
 ### E6. Fit a long-context inference service on paper
 
@@ -908,7 +929,7 @@ def nll(l): return -(stats.poisson.logpmf(S[~cens], l).sum() + cens.sum() * stat
 print(f"Poisson demand 20 with stock 18 ({cens.mean():.0%} of days censored): mean sales {S.mean():.2f}, censored MLE {minimize_scalar(nll, bounds=(1, 60), method='bounded').x:.2f}")
 ```
 
-**Measured results.** The fair walk stopped at $+10$ in 33.5% of 20,000 runs (exact $\frac13$). Twelve-element permutations had 3.335 interior local maxima on average (exact $\frac{10}3$). For two envelopes with $X$ uniform on $\lbrace1,\dots,1024\rbrace$ (powers of two), switching gained $+1$, $+0.5$, and $+256$ after seeing 1, 2, and 1024, lost 1024 after seeing 2048, and gained exactly 0 on average; with the geometric prior, it gained $a/10$ at every $a$ (0.2, 0.4, 6.4 after 2, 4, 64), while partial sums of $\mathbb{E}[X]$ diverged (16.8, 314, and 99,436 after 10, 20, and 40 terms). Kelly betting at $p=0.6$ was optimal at $f=0.20$ with growth 0.0201 per bet, negative at $f=0.4$ ($-0.0024$) and $f=0.6$ ($-0.0845$); after 500 bets the median wealth multiple was $2.4\times10^4$ at $f=0.2$ and $4.2\times10^{-8}$ at $f=0.5$. The photo estimate was 270 TB per month and the recomputation load 5 CPU-seconds per second. Duplicated requests succeeded with probability 0.980 under independence and 0.942 with a shared dependency that is down 5% of the time. The conditional dice probability was $\frac5{11}$. Adjacent flips reached exactly the 32 even-parity configurations of six coins. The best of 20 equal variants with noise of 0.5 points reported a spurious gain of 0.935 points on average, and the top ten of 500 null signals had an average annualized Sharpe ratio of 2.41. An A/A test checked 96 times had a false-positive rate of 0.369. Moving a calibrated score from prevalence 0.30 to 0.05 raised its calibration error from near zero to 0.162; the Bayes prior correction reduced it to 0.0009, and AUROC stayed 0.856. With Poisson demand of mean 20 and stock 18, the mean of observed sales was 17.09 and the censored maximum-likelihood estimate 20.09.
+**Measured results.** The fair walk stopped at $+10$ in 33.5% of 20,000 runs (exact $\frac13$). Twelve-element permutations had 3.335 interior local maxima on average (exact $\frac{10}3$). For two envelopes with $X$ uniform on $\lbrace1,\dots,1024\rbrace$ (powers of two), switching gained $+1$, $+0.5$, and $+256$ after seeing 1, 2, and 1024, lost 1024 after seeing 2048, and gained exactly 0 on average; with the geometric prior, it gained 1 after seeing 1 and $a/10$ at larger possible amounts (0.2, 0.4, 6.4 after seeing 2, 4, 64), while partial sums of $\mathbb{E}[X]$ diverged (16.8, 314, and 99,436 after 10, 20, and 40 terms). Kelly betting at $p=0.6$ was optimal at $f=0.20$ with growth 0.0201 per bet, negative at $f=0.4$ ($-0.0024$) and $f=0.6$ ($-0.0845$); after 500 bets the median wealth multiple was $2.4\times10^4$ at $f=0.2$ and $4.2\times10^{-8}$ at $f=0.5$. The photo estimate was 270 TB per month and the recomputation load 5 CPU-seconds per second. Duplicated requests succeeded with probability 0.980 under independence and 0.942 with a shared dependency that is down 5% of the time. The conditional dice probability was $\frac5{11}$. Adjacent flips reached exactly the 32 even-parity configurations of six coins. The best of 20 equal variants with noise of 0.5 points reported a spurious gain of 0.935 points on average, and the top ten of 500 null signals had an average annualized Sharpe ratio of 2.41. An A/A test checked 96 times had a false-positive rate of 0.369. Moving a calibrated score from prevalence 0.30 to 0.05 raised its calibration error from near zero to 0.162; the Bayes prior correction reduced it to 0.0009, and AUROC stayed 0.856. With Poisson demand of mean 20 and stock 18, the mean of observed sales was 17.09 and the censored maximum-likelihood estimate 20.09.
 
 ## Fundamentals and follow-up
 

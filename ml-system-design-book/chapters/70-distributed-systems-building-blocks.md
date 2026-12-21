@@ -80,7 +80,7 @@ Two alternatives avoid the ring. **Rendezvous (highest-random-weight) hashing** 
 
 Balance in keys is not balance in load when popularity is skewed. One hot key sends all its traffic to one server whatever the hashing scheme. **Consistent hashing with bounded loads** (Mirrokni, Thorup and Zadimoghaddam, 2016) gives each server a capacity $\lceil c\thinspace m/n\rceil$ for $m$ requests (or clients) and $n$ servers, with $c=1+\epsilon$, and forwards an arrival to the next server clockwise when its home server is full. No server exceeds the cap by construction; the authors prove that the expected number of moves when a client or server is added or removed grows only by a factor $O(1/\epsilon^2)$ for $\epsilon\le1$ compared with unconstrained consistent hashing. The price is locality: forwarded requests miss the cache affinity that consistent hashing was chosen for.
 
-The laboratory measures these effects on 30,000 keys and 20 servers. Jump hashing gives a maximum load 1.061 times the mean and moves 4.65% of keys when a 21st server is added; rendezvous hashing 1.042 and 4.71%; the minimum possible is $1/21=4.76\%$, and in both schemes every moved key goes to the new server. On a ring with 100 virtual nodes per server and 100,000 requests whose keys follow a Zipf distribution with exponent 1.3, the busiest server carries 5.74 times the mean load; bounded loads with $c=1.25$ and $c=1.1$ cap it at 1.25 and 1.10 times the mean, at the cost of serving 38.7% and 44.8% of requests away from their home server.
+The laboratory measures these effects on 30,000 keys and 20 servers. Jump hashing gives a maximum load 1.061 times the mean and moves 4.65% of keys when a 21st server is added; rendezvous hashing 1.042 and 4.71%; the minimum possible is $`1/21=4.76\%`$, and in both schemes every moved key goes to the new server. On a ring with 100 virtual nodes per server and 100,000 requests whose keys follow a Zipf distribution with exponent 1.3, the busiest server carries 5.74 times the mean load; bounded loads with $c=1.25$ and $c=1.1$ cap it at 1.25 and 1.10 times the mean, at the cost of serving 38.7% and 44.8% of requests away from their home server.
 
 ```python
 import numpy as np, hashlib
@@ -234,9 +234,9 @@ print("hand-built new-then-old history linearizable?",
 
 When $r+w\le n$ (a **partial quorum**, chosen for latency), a read can miss the latest write, and the question is how often. Probabilistically bounded staleness (Bailis et al., 2012) answers it. Suppose a write was acknowledged by exactly $w$ replicas chosen uniformly at random, and has not yet propagated further, and a read contacts $r$ replicas chosen uniformly. The read misses the write exactly when all $r$ read replicas lie among the $n-w$ that lack it:
 
-$$
+```math
 P(\text{miss})=\binom{n-w}{r}\Big/\binom{n}{r}.
-$$
+```
 
 If the last $k$ writes were placed independently, the probability that the read is older than all of them, called $k$-staleness, is that quantity to the power $k$. Anti-entropy and read repair make the real probability fall quickly with the time since the write; Bailis et al. model that propagation with measured delay distributions and report that eventually consistent configurations often return consistent data within tens of milliseconds while saving latency (this summary is from the paper's abstract). The laboratory at the end of the chapter simulates the time dimension; the formula here gives the worst case, immediately after acknowledgement. It is checked for four configurations: with $n=3,w=1,r=1$ a read misses the last write with probability 0.6667 (simulated 0.6627) and is older than all of the last three with probability 0.2963 (0.2968); with $n=5,w=2,r=2$ the probabilities are 0.3000 and 0.0270 (0.2999 and 0.0270).
 
@@ -312,9 +312,9 @@ This local example checks the write condition with a single statement. In a depl
 
 A cluster of $n=2f+1$ nodes makes progress while a majority is up. With independent node unavailability $p$,
 
-$$
+```math
 P(\text{quorum unavailable})=\sum_{j=f+1}^{n}\binom{n}{j}p^j(1-p)^{n-j}\approx\binom{n}{f+1}p^{f+1}.
-$$
+```
 
 With $p=0.01$, three nodes give $2.98\times10^{-4}$, five $9.85\times10^{-6}$, seven $3.42\times10^{-7}$. Placement matters more than size once failures are correlated, because a zone outage removes several nodes at once. The laboratory adds zone outages of probability 0.001 each: three nodes in three zones are unavailable with probability $3.90\times10^{-4}$, five nodes spread 2–2–1 over three zones $7.50\times10^{-5}$, but five nodes spread 3–2 over two zones $1.08\times10^{-3}$, worse than three nodes in three zones, because losing the zone with three nodes loses the majority, and five nodes in one zone $9.82\times10^{-4}$. The rule is to place a consensus group so that no single failure domain holds a majority, which needs at least three domains.
 
@@ -346,13 +346,13 @@ for name, layout in [("3 nodes in 3 zones", (1, 1, 1)), ("5 nodes in 3 zones (2,
 
 ### Clocks, causality and commit wait
 
-Lamport (1978) defined the **happened-before** relation: $a\to b$ if $a$ precedes $b$ in the same process, or $a$ sends a message that $b$ receives, or by transitivity. **Lamport clocks** (a counter incremented at each event and set to one more than the maximum of its own and the received value on each message) guarantee $a\to b\Rightarrow L(a)<L(b)$, but not the converse, so they order events consistently with causality without detecting concurrency. **Vector clocks** keep one counter per process and merge by element-wise maximum; they satisfy $a\to b\iff V(a)<V(b)$ (element-wise $\le$ with at least one strict inequality), so two events are concurrent exactly when their vectors are incomparable. This is what lets Dynamo-style stores keep both of two concurrent writes as siblings instead of silently dropping one, at the cost of vectors that grow with the number of writers. **Hybrid logical clocks** (Kulkarni et al., 2014) attach to each event a pair of a physical-time component and a small logical counter, preserve $a\to b\Rightarrow\mathrm{HLC}(a)<\mathrm{HLC}(b)$, and stay within the clock-synchronization error of physical time, so their timestamps are both causal and meaningful as wall-clock times; several distributed databases use them for snapshot reads.
+Lamport (1978) defined the **happened-before** relation: $a\to b$ if $a$ precedes $b$ in the same process, or $a$ sends a message that $b$ receives, or by transitivity. **Lamport clocks** (a counter incremented at each event and set to one more than the maximum of its own and the received value on each message) guarantee $a\to b\Rightarrow L(a)< L(b)$, but not the converse, so they order events consistently with causality without detecting concurrency. **Vector clocks** keep one counter per process and merge by element-wise maximum; they satisfy $a\to b\iff V(a)< V(b)$ (element-wise $\le$ with at least one strict inequality), so two events are concurrent exactly when their vectors are incomparable. This is what lets Dynamo-style stores keep both of two concurrent writes as siblings instead of silently dropping one, at the cost of vectors that grow with the number of writers. **Hybrid logical clocks** (Kulkarni et al., 2014) attach to each event a pair of a physical-time component and a small logical counter, preserve $a\to b\Rightarrow\mathrm{HLC}(a)< \mathrm{HLC}(b)$, and stay within the clock-synchronization error of physical time, so their timestamps are both causal and meaningful as wall-clock times; several distributed databases use them for snapshot reads.
 
 **Last-writer-wins loses data under skew.** If each write carries its node's physical timestamp and a replica keeps the write with the larger timestamp, a node whose clock is behind loses writes that happened later in real time. Suppose nodes A and B write a key at Poisson rate $\lambda$ each and B's clock lags by $\delta$. B's write at real time $t$ carries $t-\delta$ and is discarded if A wrote in $(t-\delta,t)$; A's writes are never discarded. The fraction of all writes lost is therefore
 
-$$
+```math
 \tfrac12\big(1-e^{-\lambda\delta}\big),
-$$
+```
 
 which the laboratory confirms at one write per second per node: 0.0050 lost at 10 ms of skew, 0.0476 at 100 ms and 0.3162 at one second, matching the formula. Nothing reports these losses. Feature pipelines that resolve updates by "latest timestamp wins" across producers inherit exactly this failure.
 
@@ -458,9 +458,9 @@ Two architectural patterns combine the two. The **lambda architecture** runs a b
 
 A cache stores the results of expensive operations closer to their consumers. Its value is captured by the expected latency
 
-$$
+```math
 \mathbb E[T] = h\thinspace T_{\text{hit}} + (1-h)\thinspace T_{\text{miss}},
-$$
+```
 
 where $h$ is the hit rate. With a 1 ms cache and a 50 ms backend, a hit rate of 90% gives 5.9 ms on average and cuts backend load tenfold. The hit rate depends on the popularity distribution. Under a Zipf distribution with exponent $s$ over $N$ items, caching the $C$ most popular items gives hit rate $H_{C,s}/H_{N,s}$, where $H_{n,s}=\sum_{i=1}^n i^{-s}$; for $s$ near 1, $H_{n,1}\approx\ln n+0.577$, so caching 1% of a million items captures about two-thirds of requests. Heavy tails make caches effective for popular content and useless for the long tail.
 
@@ -476,9 +476,9 @@ When exact answers are too expensive, sketches give approximate answers with bou
 
 A **Bloom filter** answers set membership with no false negatives and a tunable false-positive rate. It is an array of $m$ bits and $k$ hash functions; inserting an element sets the $k$ bits it hashes to, and a query reports "present" if all $k$ bits are set. After inserting $n$ elements, a given bit is still zero with probability $(1-1/m)^{kn}\approx e^{-kn/m}$, so the false-positive probability is approximately
 
-$$
+```math
 \varepsilon \approx \left(1-e^{-kn/m}\right)^k.
-$$
+```
 
 It is minimized at $k=(m/n)\ln2$, where $\varepsilon\approx(1/2)^k\approx0.6185^{m/n}$. A 1% false-positive rate needs about 9.6 bits per element and 7 hash functions, regardless of the size of the elements. Bloom filters let LSM trees skip files, let crawlers skip seen URLs, and let recommenders filter items a user has already seen without storing full histories in the serving path.
 
@@ -500,11 +500,11 @@ Failures in a distributed system are partial: some calls fail, some are slow, so
 
 Retries turn a transient overload into a persistent one, and a short model shows why. Let fresh requests arrive at rate $\lambda$, let the server's capacity be $\mu>\lambda$, and let clients time out after $\tau$ and retry up to $r$ times. In the **healthy state** queueing delay is below $\tau$, almost every attempt succeeds, and the offered load is about $\lambda$. In the **failed state** a backlog makes every attempt wait longer than $\tau$, every attempt times out, and each fresh request generates $1+r$ attempts, so the offered load is $\lambda(1+r)$. Worse, a server that does not know the client has given up still processes the abandoned attempts, so its whole capacity goes to work nobody will use. If
 
-$$
-\lambda<\mu<\lambda(1+r),
-$$
+```math
+\lambda< \mu< \lambda(1+r),
+```
 
-both states are self-sustaining: the healthy one because load is below capacity, the failed one because load is above it. A surge that builds a backlog longer than $\tau$ moves the system from the first to the second, and it stays there after the surge ends. Bronson et al. (2021) named this pattern a **metastable failure**: a stable bad state, triggered by a transient, sustained by a feedback loop (retries, cache misses after a cold restart, garbage-collection pressure), and not resolved by removing the trigger. The fixes break the loop rather than the trigger. A **retry budget** caps the extra load at a fraction $b$ of fresh requests, and if $\lambda(1+b)<\mu$ the failed state is no longer self-sustaining, so the system recovers, although slowly while the backlog drains. **Deadline propagation** lets the server drop requests whose deadline has passed instead of working on them, so its capacity goes to requests that can still succeed. **Exponential backoff with jitter** spreads retries in time, and **load shedding**, **LIFO service under overload** or **admission control** keep queueing delay below $\tau$ for admitted requests.
+both states are self-sustaining: the healthy one because load is below capacity, the failed one because load is above it. A surge that builds a backlog longer than $\tau$ moves the system from the first to the second, and it stays there after the surge ends. Bronson et al. (2021) named this pattern a **metastable failure**: a stable bad state, triggered by a transient, sustained by a feedback loop (retries, cache misses after a cold restart, garbage-collection pressure), and not resolved by removing the trigger. The fixes break the loop rather than the trigger. A **retry budget** caps the extra load at a fraction $b$ of fresh requests, and if $\lambda(1+b)< \mu$ the failed state is no longer self-sustaining, so the system recovers, although slowly while the backlog drains. **Deadline propagation** lets the server drop requests whose deadline has passed instead of working on them, so its capacity goes to requests that can still succeed. **Exponential backoff with jitter** spreads retries in time, and **load shedding**, **LIFO service under overload** or **admission control** keep queueing delay below $\tau$ for admitted requests.
 
 The laboratory runs one server with capacity 1,000 requests per second and fresh traffic of 800 per second, with a ten-second surge to 1,500 per second; clients time out after 0.5 s. Without retries, the backlog drains in 23 s after the surge ends. With three immediate retries the system never recovers: 100 to 120 s after the surge, 3,206 attempts per second are offered and goodput is zero, although the fresh load is the same as before the surge. With a 10% retry budget it recovers after 63 s, and with three retries but expired work dropped by the server it recovers after 12 s. Recent work models these failures as continuous-time Markov chains whose escape probabilities predict recovery times (Alvaro et al., 2025) and traces them to destabilizing cycles of interaction among components that are each stable alone (Farahbakhsh et al., 2026); both are cited from their abstracts.
 
@@ -564,11 +564,11 @@ Large services run in several **regions**. **Active–passive** keeps a standby 
 
 ### Durability of replication and erasure coding
 
-"Eleven nines of durability" is the output of a model, and the model is short. A data group stored as $N$ fragments survives the loss of up to $m$ of them: three replicas have $N=3,m=2$; a Reed–Solomon code with $k$ data and $m$ parity fragments has $N=k+m$. Let each surviving fragment's device fail at rate $\lambda$ and let the system rebuild one lost fragment at a time at rate $\mu$. The number of lost fragments is then a birth–death chain on $\{0,\dots,m\}$ with an absorbing state $m+1$ (data loss): from state $i$ it moves up at rate $(N-i)\lambda$ and down at rate $\mu$. The mean time to data loss (MTTDL) solves the linear equations $Qt=-\mathbf 1$ over the transient states, and when repair is much faster than failure the chain almost always returns to zero, giving
+"Eleven nines of durability" is the output of a model, and the model is short. A data group stored as $N$ fragments survives the loss of up to $m$ of them: three replicas have $N=3,m=2$; a Reed–Solomon code with $k$ data and $m$ parity fragments has $N=k+m$. Let each surviving fragment's device fail at rate $\lambda$ and let the system rebuild one lost fragment at a time at rate $\mu$. The number of lost fragments is then a birth–death chain on $\lbrace0,\dots,m\rbrace$ with an absorbing state $m+1$ (data loss): from state $i$ it moves up at rate $(N-i)\lambda$ and down at rate $\mu$. The mean time to data loss (MTTDL) solves the linear equations $Qt=-\mathbf 1$ over the transient states, and when repair is much faster than failure the chain almost always returns to zero, giving
 
-$$
+```math
 \mathrm{MTTDL}\approx\frac{\mu^m}{\lambda^{m+1}\prod_{i=0}^{m}(N-i)} .
-$$
+```
 
 The exponent is the point: each additional tolerated failure multiplies durability by about $\mu/(N\lambda)$, the ratio of the failure interval to the repair time. Fast repair (many sources rebuilding a fragment in parallel) and tolerance of one more failure are the levers; more replicas cost space linearly for that gain, while erasure codes buy it at a fraction of the space. With disks that fail every four years and 12 hours to rebuild a fragment, the laboratory finds an MTTDL of $5.69\times10^6$ years for three replicas, $3.31\times10^7$ years for RS(6,3) at half the storage, and $1.22\times10^9$ years for RS(10,4) at 1.4 times the data, each within 1% of the approximation. A system with $10^6$ such groups has a 16% chance of losing at least one in a year with three replicas, 3.0% with RS(6,3) and 0.08% with RS(10,4). Fleets report durability per object per year in this sense, and the model's independence assumption is again the weak point: correlated failures (a rack, a firmware bug, a power event) dominate real data loss, which is why fragments are spread across failure domains.
 
@@ -734,7 +734,7 @@ The consistent-hashing block shows the effect of virtual nodes: with one point p
 
 **Exercise 70.2.** A cache in front of a 40 ms database has 0.5 ms latency. What hit rate gives an average latency of 5 ms? By how much does it reduce database load?
 
-*Solution.* $h\times0.5+(1-h)\times40=5$ gives $h=35/39.5\approx0.886$. Database load falls to $1-h\approx11.4\%$ of requests, an 8.8-fold reduction.
+*Solution.* $h\times0.5+(1-h)\times40=5$ gives $h=35/39.5\approx0.886$. Database load falls to $`1-h\approx11.4\%`$ of requests, an 8.8-fold reduction.
 
 **Exercise 70.3.** A Raft cluster must tolerate two simultaneous node failures. How many nodes are needed, and how many must acknowledge each committed entry?
 

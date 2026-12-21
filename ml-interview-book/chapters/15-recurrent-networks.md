@@ -10,9 +10,9 @@ A recurrent network learns the update rule. Its stored value, called the hidden 
 
 An Elman RNN maps an input sequence $x_1,\ldots,x_T$, with $x_t\in\mathbb{R}^{d}$, to hidden states $h_t\in\mathbb{R}^{n}$:
 
-$$
+```math
 h_t=\phi\big(W_hh_{t-1}+W_xx_t+b\big),\qquad y_t=W_yh_t+c,
-$$
+```
 
 with $h_0$ usually zero (or learned) and $\phi$ typically tanh. The same weights are used at every time step, so the model has parameter sharing across time, the temporal analogue of convolution's sharing across space: a pattern learned at one position applies at every position, and the model handles sequences of any length. The update at time $t$ reads only $h_{t-1}$ and $x_t$. If two prefixes give the same hidden state and are followed by the same continuation, every later hidden state will agree. This follows step by step because the same function receives the same inputs at each update. It describes the computation. The data stream itself may still have dependencies that the model fails to retain in its state.
 
@@ -26,22 +26,32 @@ Many-to-one models read a sequence and classify it from the final hidden state (
 
 **Bidirectional RNNs** run one RNN forward and another backward over the sequence and concatenate their states, so each position sees both past and future context; outputs have dimension $2n$. They are right for tasks where the whole input is available, such as tagging or encoding, and wrong for causal generation, where the future must not be visible: a bidirectional state at position $t$ already contains information about $x_{t+1:T}$, so using it to predict $x_{t+1}$ leaks the answer.
 
+### Attach losses to sequences or tokens
+
+Suppose a batch holds two sequences with lengths 3 and 1, stored in a padded array with axes for sequence, time and input features. A sequence classifier reads the hidden states at time 3 for the first sequence and time 1 for the second. It averages two losses, one per sequence. A token classifier reads all four real positions and averages four losses. For example, suppose the per-token losses are $(1,1,1)$ for the first sequence and $(3)$ for the second. The token mean is $(1+1+1+3)/4=1.5$. Averaging each sequence's token losses and then giving the two sequences equal weight instead gives $(1+3)/2=2$. This gives the short sequence more weight per token. Choose the denominator to match the unit of prediction and exclude padding from both calculations.
+
+The same shape can conceal a causality error. To predict token 3 in a four-token sequence, the state after token 2 may read tokens 1 and 2. A backward RNN run on the whole sequence has already read tokens 4 and 3 when it reaches position 2, so the resulting combined state can contain the very token being predicted. For a sentence-level classifier the entire sentence can be available when a prediction is made, so the backward state can be useful.
+
 ## Backpropagation through time
 
 ### Unrolling
 
 Write $a_t=W_hh_{t-1}+W_xx_t+b$ for the input to the activation and $h_t=\phi(a_t)$ for its output. The same scalar activation $\phi$ acts on each component of $a_t$ separately. Suppose the total loss is $L=\sum_{t=1}^T\ell_t(h_t)$, where $\ell_t$ is the loss at time $t$ after any output projection. Treat the initial state $h_0$ as independent of $W_h$. In the forward pass, the same parameter matrix $W_h$ is used at every step. Draw one operation per step so you can see each use of the matrix separately.
 
-Let $g_t$ be the column of total loss derivatives with respect to the entries of $h_t$. That state can affect the loss directly through $\ell_t$, and indirectly through the next state. For $t<T$,
-$$
+Let $g_t$ be the column of total loss derivatives with respect to the entries of $h_t$. That state can affect the loss directly through $\ell_t$, and indirectly through the next state. For $t< T$,
+
+```math
 g_t=\nabla_{h_t}\ell_t + W_h^\top\bigl(g_{t+1}\odot\phi'(a_{t+1})\bigr).
-$$
+```
+
 Here $\odot$ means element-by-element multiplication. The first term is the direct contribution. The second first differentiates the next activation and then moves backward through its multiplication by $W_h$. Start at $g_T=\nabla_{h_T}\ell_T$ and work backward. This recursion computes the derivatives from the end of the sequence to the beginning.
 
-At time $t$, holding $h_{t-1}$ fixed, entry $(i,j)$ of $W_h$ changes $a_{t,i}$ at rate $h_{t-1,j}$. So that use of the matrix contributes $(g_t\odot\phi'(a_t))_i h_{t-1,j}$ to the derivative. The same parameter appears at every step, giving
-$$
+At time $t$, holding $h_{t-1}$ fixed, entry $(i,j)$ of $W_h$ changes $a_{t,i}$ at rate $h_{t-1,j}$. So that use of the matrix contributes $`(g_t\odot\phi'(a_t))_i h_{t-1,j}`$ to the derivative. The same parameter appears at every step, giving
+
+```math
 \nabla_{W_h} L=\sum_{t=1}^{T}(g_t\odot\phi'(a_t))h_{t-1}^\top .
-$$
+```
+
 Each summand has the shape of $W_h$. The derivative $g_t$ already includes later losses, so taking only the derivative of $\ell_t$ at that step would miss paths. Storing all hidden states takes memory proportional to $TBn$ for $B$ sequences of length $T$ and state width $n$.
 
 **Practice.** Take a scalar recurrence $h_t=wh_{t-1}+x_t$, with $h_0=0,x_1=2,x_2=3$. The only loss is $L=h_2^2/2$. Find $dL/dw$ at $w=1/2$.
@@ -52,22 +62,26 @@ Each summand has the shape of $W_h$. The derivative $g_t$ already includes later
 
 Let $a_t=W_hh_{t-1}+W_xx_t+b$ and $h_t=\phi(a_t)$. The Jacobian of one step is
 
-$$
+```math
 \frac{\partial h_t}{\partial h_{t-1}}=D_tW_h,\qquad D_t=\mathrm{diag}\big(\phi'(a_t)\big),
-$$
+```
 
 where $D_t$ is diagonal because the activation acts on each coordinate separately. Write $J_t=D_tW_h$. The derivative of the final state with respect to the earlier one is $J_TJ_{T-1}\cdots J_{k+1}$, with the earliest step acting first on the right. To carry a column gradient backward, transpose that product:
-$$
+
+```math
 \nabla_{h_k} L_T=(J_TJ_{T-1}\cdots J_{k+1})^\top\nabla_{h_T} L_T.
-$$
-Write $\|A\|_2$ for the largest factor by which matrix $A$ can stretch a vector. It equals the largest singular value of $A$ and also equals $\|A^\top\|_2$. Applying $\|Av\|_2\le\|A\|_2\|v\|_2$ at each step gives
-$$
+```
+
+Write $\Vert A\Vert_2$ for the largest factor by which matrix $A$ can stretch a vector. It equals the largest singular value of $A$ and also equals $\Vert A^\top\Vert_2$. Applying $\Vert Av\Vert_2\le\Vert A\Vert_2\Vert v\Vert_2$ at each step gives
+
+```math
 \|\nabla_{h_k} L_T\|_2
 \le (\gamma\|W_h\|_2)^{T-k}\|\nabla_{h_T} L_T\|_2,
-$$
-where $\gamma$ bounds $|\phi'|$, so $\|D_t\|_2\le\gamma$. Tanh has $\gamma=1$. If $\gamma\|W_h\|_2<1$, this upper bound decays exponentially against the distance to the final loss. A bound above one cannot tell us whether any gradient actually grows.
+```
 
-For a linear recurrence, take $W_h=\operatorname{diag}(1.1,0.9)$. After ten steps a final gradient $(1,0)$ becomes $(1.1^{10},0)$, while $(0,1)$ becomes $(0,0.9^{10})$. In a general linear recurrence, a backward gradient lying along an eigenvector of $W_h^\top$ scales by that eigenvalue at every step. For a nonlinear recurrence the local derivatives vary with the visited states. Even large recurrent weights can be followed by small derivatives at saturated tanh units. The product along the trajectory determines how much signal makes it back.
+where $\gamma$ bounds $|\phi'|$, so $\Vert D_t\Vert_2\le\gamma$. Tanh has $\gamma=1$. If $\gamma\Vert W_h\Vert_2<1$, this upper bound decays exponentially against the distance to the final loss. A bound above one cannot tell us whether any gradient actually grows.
+
+For a linear recurrence, take $W_h=\mathop{\mathrm{diag}}\nolimits (1.1,0.9)$. After ten steps a final gradient $(1,0)$ becomes $(1.1^{10},0)$, while $(0,1)$ becomes $(0,0.9^{10})$. In a general linear recurrence, a backward gradient lying along an eigenvector of $W_h^\top$ scales by that eigenvalue at every step. For a nonlinear recurrence the local derivatives vary with the visited states. Even large recurrent weights can be followed by small derivatives at saturated tanh units. The product along the trajectory determines how much signal makes it back.
 
 **Consequences.** Exploding gradients cause sudden loss spikes and NaNs; they are handled by gradient-norm clipping (Chapter 2), which made RNN training practical. Vanishing gradients are worse because they are silent: the model simply fails to learn dependencies longer than a few tens of steps. In "The keys that I left on the kitchen table yesterday are missing", agreement between "keys" and "are" spans many words; a plain RNN trained by BPTT receives almost no gradient linking them.
 
@@ -81,21 +95,21 @@ For very long streams, truncated BPTT processes the sequence in chunks of $k$ st
 
 The long short-term memory (Hochreiter and Schmidhuber, 1997, with the forget gate added by Gers et al., 2000) adds a cell state $c_t$ with additive updates controlled by gates. With $z_t=[h_{t-1};x_t]$,
 
-$$
+```math
 f_t=\sigma(W_fz_t+b_f),\quad i_t=\sigma(W_iz_t+b_i),\quad o_t=\sigma(W_oz_t+b_o),\quad\tilde c_t=\tanh(W_cz_t+b_c),
-$$
+```
 
-$$
+```math
 c_t=f_t\odot c_{t-1}+i_t\odot\tilde c_t,\qquad h_t=o_t\odot\tanh(c_t).
-$$
+```
 
 The forget gate $f_t$ decides how much of the old memory to keep, the input gate $i_t$ how much of the candidate $\tilde c_t$ to write, and the output gate $o_t$ how much of the memory to expose. Gates use sigmoids because their job is to produce multiplicative factors in $(0,1)$; the saturation that harms sigmoid hidden layers is here a feature, letting a gate stay firmly open or closed.
 
 **Why the cell state carries gradients.** Treating the gates as given, the direct path through the cell state has Jacobian
 
-$$
+```math
 \frac{\partial c_t}{\partial c_{t-1}}=\mathrm{diag}(f_t),
-$$
+```
 
 so the gradient over many steps along this path is multiplied by $\prod_tf_t$, elementwise, with no weight matrix and no squashing derivative. If the forget gates stay near 1, gradient flows back across many steps nearly undiminished: the "constant error carousel" of the original LSTM, an additive memory path analogous to a residual connection through time. Initializing the forget-gate bias to a positive value (1 or 2) makes the gates start open, which helps learning long dependencies early (Jozefowicz et al., 2015). The full Jacobian also contains paths through the gates and through $h_{t-1}$, which can still vanish or explode, so an LSTM mitigates, rather than solves, the long-range problem: in practice LSTMs use context effectively over a few hundred tokens and struggle beyond that.
 
@@ -105,25 +119,50 @@ so the gradient over many steps along this path is multiplied by $\prod_tf_t$, e
 
 The gated recurrent unit (Cho et al., 2014) merges the cell and hidden state and uses two gates:
 
-$$
+```math
 z_t=\sigma(W_zx_t+U_zh_{t-1}),\quad r_t=\sigma(W_rx_t+U_rh_{t-1}),\quad\tilde h_t=\tanh\big(W_hx_t+U_h(r_t\odot h_{t-1})\big),
-$$
+```
 
-$$
+```math
 h_t=(1-z_t)\odot h_{t-1}+z_t\odot\tilde h_t.
-$$
+```
 
 The update gate $z_t$ interpolates between keeping the old state and writing the candidate, coupling the forget and input decisions of the LSTM ($f=1-z$, $i=z$). The reset gate $r_t$ controls how much of the past enters the candidate. The direct path $h_{t-1}\to h_t$ has Jacobian containing $\mathrm{diag}(1-z_t)$, giving the same additive memory route. The GRU has three gate-sized blocks instead of four, so about 25% fewer parameters, and no separate output gate. Empirically LSTM and GRU perform similarly across most tasks (Chung et al., 2014; Greff et al., 2017), with the LSTM sometimes better on tasks needing precise counting or long memory.
+
+### Check where a GRU applies the reset gate
+
+The GRU candidate above multiplies the old hidden state coordinate by coordinate by the reset gate, then mixes the coordinates through the matrix $U_h$. Another convention applies the gate after that matrix. The two operations differ when the matrix mixes coordinates. For example, take hidden state $h=(2,4)$, reset gate $r=(1/2,1/4)$, and let $U_h$ swap the two coordinates. Then $r\odot h=(1,1)$, so $U_h(r\odot h)=(1,1)$. Applying the matrix first gives $U_h h=(4,2)$, so $r\odot(U_hh)=(2,1/2)$. These give different candidate values after applying tanh. PyTorch's GRU uses the reset-after convention for its recurrent contribution, including its recurrent candidate bias inside the gate. [PyTorch GRU equations](https://docs.pytorch.org/docs/stable/generated/torch.nn.GRU.html)
+
+Check the update gate too. In the equations above, $z_t=1$ writes the candidate and $z_t=0$ keeps the old state. PyTorch uses $z_t=1$ to keep the old state. The same value $z_t=0.8$ means different mixtures under the two conventions. For old state $0.6$ and candidate $-0.2$, the two mixtures are $0.2(0.6)+0.8(-0.2)=-0.04$ and $0.8(0.6)+0.2(-0.2)=0.44$. Match the equations and gate order before comparing weights from different implementations.
+
+### Track both gradients in an LSTM step
+
+Use a bar over a variable for the derivative of the final loss with respect to it. In a backward pass, the hidden state $h_t$ receives derivatives from its own prediction and from the next recurrent step. The cell state $c_t$ can also receive a derivative directly from the next cell update. Call this incoming cell derivative $\bar c_t^{\mathrm{later}}$. From the formula $h_t=o_t\odot\tanh(c_t)$, the output gate receives $\bar o_t=\bar h_t\odot\tanh(c_t)$. The hidden route adds its own term to the cell derivative, giving the total
+
+```math
+\bar c_t=\bar c_t^{\mathrm{later}}+\bar h_t\odot o_t\odot(1-\tanh^2(c_t)).
+```
+
+The factor $1-\tanh^2(c_t)$ is the derivative of tanh. Walk this total derivative through the cell update $c_t=f_t\odot c_{t-1}+i_t\odot\tilde c_t$. In each product, the derivative with respect to one factor multiplies by the other factor:
+
+```math
+\bar f_t=\bar c_t\odot c_{t-1},\quad
+\bar c_{t-1}=\bar c_t\odot f_t,\quad
+\bar i_t=\bar c_t\odot\tilde c_t,\quad
+\bar{\tilde c}_t=\bar c_t\odot i_t .
+```
+
+Each gate derivative then passes through that gate's sigmoid, or tanh for the candidate. Concatenate the resulting derivatives in the same order used by the fused forward projection. This projection has a shared weight matrix, so add its weight and bias contributions over all time steps. If a sequence step is padded and both states are frozen, its backward path copies both incoming state derivatives to the previous step and contributes zero to the gate and input gradients.
 
 ## Training practice
 
 ### Variable lengths, padding, and masking
 
-Batches contain sequences of different lengths, padded to a common length. Padding must not affect results. The loss must be masked so that padded positions contribute nothing, and averaged over real tokens rather than all positions, or the per-token weighting depends on how much padding a batch contains. For many-to-one models, the "final" hidden state must be taken at each sequence's true last position, not at the padded end; running an RNN over trailing padding changes the state. Packed sequences (`pack_padded_sequence` in PyTorch) store only real time steps, sorted by length, so the RNN skips padding entirely and returns correct final states, saving compute as well. Bidirectional RNNs need packing or careful masking, because the backward direction would otherwise start from padding. The same masking principles apply to Transformer losses and attention (Chapter 16).
+Batches contain sequences of different lengths, padded to a common length. For a token-level mean, remove padded positions from both the loss sum and its denominator. To use the last stored state as the sequence summary, freeze recurrent states after each sequence ends. For LSTMs that means copying both the hidden state and the cell state unchanged on a padded step. Freezing just the visible hidden state leaves an incorrect cell summary. For many-to-one models, the "final" hidden state must be taken at each sequence's true last position, not at the padded end; running an RNN over trailing padding changes the state. Packed sequences (`pack_padded_sequence` in PyTorch) store only real time steps, sorted by length, so the RNN skips padding entirely and returns correct final states, saving compute as well. Bidirectional RNNs need packing or careful masking, because the backward direction would otherwise start from padding. The same masking principles apply to Transformer losses and attention (Chapter 16).
 
 ### Teacher forcing and exposure bias
 
-An autoregressive model trained by maximum likelihood conditions each prediction on the true previous outputs (teacher forcing): during training, $p(y_t\mid y_{<t}^{\text{true}},x)$. At inference, it conditions on its own previous predictions, which may contain errors it never saw during training; mistakes can compound, a train-test mismatch called exposure bias. It affects RNN and Transformer decoders alike. Scheduled sampling (Bengio et al., 2015) gradually replaces true previous tokens with model samples during training; it is not a consistent estimator of the likelihood objective and has seen limited use. Sequence-level training methods (minimum risk training, reinforcement learning on sequence rewards) and, for large language models, the sheer quality of the learned distribution have mattered more in practice. Teacher forcing is also what makes Transformer training parallel: with the true prefix known, all positions are predicted at once under a causal mask.
+An autoregressive model trained by maximum likelihood conditions each prediction on the true previous outputs (teacher forcing): during training, $p(y_t\mid y_{< t}^{\text{true}},x)$. At inference, it conditions on its own previous predictions, which may contain errors it never saw during training; mistakes can compound, a train-test mismatch called exposure bias. It affects RNN and Transformer decoders alike. Scheduled sampling (Bengio et al., 2015) gradually replaces true previous tokens with model samples during training; it is not a consistent estimator of the likelihood objective and has seen limited use. Sequence-level training methods (minimum risk training, reinforcement learning on sequence rewards) and, for large language models, the sheer quality of the learned distribution have mattered more in practice. Teacher forcing is also what makes Transformer training parallel: with the true prefix known, all positions are predicted at once under a causal mask.
 
 ### Initialization, regularization, and clipping
 
@@ -135,7 +174,7 @@ Token inputs pass through an embedding matrix $E\in\mathbb{R}^{V\times d}$; only
 
 ## Sequence-to-sequence models and the origin of attention
 
-An encoder-decoder RNN (Sutskever, Vinyals, and Le, 2014) reads the source sequence into a final encoder state and uses it to initialize a decoder RNN that generates the target autoregressively. Compressing an entire sentence into one fixed vector is a bottleneck: translation quality degrades for long sentences. Bahdanau, Cho, and Bengio (2015) let the decoder attend to all encoder states. At each decoder step $t$, compute scores $e_{t,s}=a(h^{\text{dec}}_{t-1},h^{\text{enc}}_s)$ for every source position $s$ (with a small MLP $a$), normalize them by softmax into weights $\alpha_{t,s}$, and feed the context vector $c_t=\sum_s\alpha_{t,s}h^{\text{enc}}_s$ into the decoder. Luong et al. (2015) simplified the score to a dot product or bilinear form. The alignment weights are soft, learned, and interpretable as which source words each target word attends to. This is the conceptual ancestor of the Transformer, which removed the recurrence and kept only attention (Chapter 16).
+An encoder-decoder RNN (Sutskever, Vinyals, and Le, 2014) reads the source sequence into a final encoder state and uses it to initialize a decoder RNN that generates the target autoregressively. Compressing an entire sentence into one fixed vector is a bottleneck: translation quality degrades for long sentences. Bahdanau, Cho, and Bengio (2015) let the decoder attend to all encoder states. At each decoder step $t$, compute scores $`e_{t,s}=a(h^{\text{dec}}_{t-1},h^{\text{enc}}_s)`$ for every source position $s$ (with a small MLP $a$), normalize them by softmax into weights $\alpha_{t,s}$, and feed the context vector $`c_t=\sum_s\alpha_{t,s}h^{\text{enc}}_s`$ into the decoder. Luong et al. (2015) simplified the score to a dot product or bilinear form. The alignment weights are soft, learned, and interpretable as which source words each target word attends to. This is the conceptual ancestor of the Transformer, which removed the recurrence and kept only attention (Chapter 16).
 
 ### Path length and parallelism
 
@@ -184,18 +223,20 @@ The common recommendation of a forget bias of 1 helps relative to 0 but still gi
 
 The statement that $\partial c_t/\partial c_{t-1}=\mathrm{diag}(f_t)$ treats the gates as fixed. In reality $c_{t-1}$ also influences $h_{t-1}=o_{t-1}\odot\tanh(c_{t-1})$, which enters every gate at step $t$. The full Jacobian is
 
-$$
+```math
 \frac{\partial c_t}{\partial c_{t-1}}=\mathrm{diag}(f_t)+\Big(\mathrm{diag}(c_{t-1})\frac{\partial f_t}{\partial h_{t-1}}+\mathrm{diag}(\tilde c_t)\frac{\partial i_t}{\partial h_{t-1}}+\mathrm{diag}(i_t)\frac{\partial\tilde c_t}{\partial h_{t-1}}\Big)\frac{\partial h_{t-1}}{\partial c_{t-1}}.
-$$
+```
 
 The second group of terms passes through weight matrices and saturating derivatives, like an Elman RNN, and can vanish or explode. The additive term $\mathrm{diag}(f_t)$ guarantees one well-conditioned path when the forget gates are open; it does not make the whole Jacobian well behaved. This is why LSTMs still benefit from gradient clipping, and why the original LSTM truncated the gradient through the gates to keep only the constant-error path.
 
 ### What truncated BPTT discards
 
 Suppose the terminal loss is $L=h_T$ for the scalar recurrence $h_t=wh_{t-1}+x_t$. Take the initial state $h_0$ as fixed. For the last $k$ steps of a fixed chunk, keep its boundary state $h_{T-k}$ at the value produced in the forward pass. In the backward calculation, the derivative of that boundary value is set to zero. Write $d_t=\partial h_t/\partial w$. Inside the chunk, the product rule gives $d_t=h_{t-1}+w d_{t-1}$. Repeated substitution with $d_{T-k}=0$ gives
-$$
+
+```math
 d_T=\sum_{j=1}^{k}w^{j-1}h_{T-j}.
-$$
+```
+
 The term at $j=k$ comes from differentiating the first use of $w$ in the chunk. The fixed boundary state still multiplies that weight. Full backpropagation uses the same formula with $T$ in place of $k$.
 
 For example, let $x_1=2$, $x_2=3$, $h_0=1$, and $w=1/2$. Then $h_1=2.5$ and $h_2=4.25$. A one-step derivative with $h_1$ fixed is $2.5$. The full derivative adds $w h_0=0.5$, giving $3$. Both procedures have the same forward value at $w=1/2$. Their derivatives differ because only the full one recomputes $h_1$ when $w$ moves.
@@ -208,9 +249,9 @@ Full BPTT stores $T$ hidden states. Checkpointing every $\sqrt T$ steps stores $
 
 A nonlinear RNN must be evaluated step by step. A *linear* recurrence with input-dependent coefficients, $h_t=a_th_{t-1}+b_t$ (elementwise), can be computed in $O(\log T)$ parallel steps. Represent step $t$ by the pair $(a_t,b_t)$, the affine map $h\mapsto a_th+b_t$. Composing the map of step $s$ followed by the map of step $t$ gives
 
-$$
+```math
 (a_s,b_s)\bullet(a_t,b_t)=(a_ta_s,\ a_tb_s+b_t),
-$$
+```
 
 because $a_t(a_sh+b_s)+b_t=a_ta_sh+(a_tb_s+b_t)$. Function composition is associative, so a parallel prefix scan (Blelloch's algorithm) computes all prefix compositions, and hence all $h_t$, in logarithmic depth with linear total work. This is the computational basis of linear recurrent units, S4/S5, Mamba's selective scan and similar models (Chapter 19): they keep a recurrent state for constant-memory inference while training in parallel like a Transformer. The cost is that the recurrence must be linear in $h$; nonlinearities are placed between layers rather than inside the recurrence. A nonlinear RNN cannot be parallelized this way, although Newton-type fixed-point methods can parallelize some nonlinear recurrences at extra cost.
 
@@ -222,7 +263,7 @@ A recurrent state of $n$ floating-point numbers holds a bounded amount of inform
 
 A candidate trains an LSTM to reproduce a random sequence of ten symbols after a delay of 100 blank steps. Training loss plateaus at the level of guessing the symbol frequencies. The interviewer asks how to diagnose it.
 
-The plateau at the unconditional entropy means no information crosses the delay. With the default forget bias of 1, the memory half-life at initialization is about two steps, so the gradient signal across 100 steps is negligible; raising $b_f$ or using chrono initialization is the first intervention. Second, check the truncation length: with truncated BPTT shorter than 110 steps, the dependency is invisible to the gradient however the gates are initialized. Third, check gradient norms by time offset, by computing $\Vert\partial L_T/\partial h_k\Vert$ for several $k$, which directly shows where the signal dies. Fourth, a curriculum that starts with short delays and lengthens them lets the network learn to hold information before it must hold it for long. If all of these fail, the task may require more capacity in the state, or an architecture with direct access to the input, such as attention or an external memory, which turns a 100-step path into a one-step lookup.
+A plateau near the loss of predicting the unconditional symbol frequencies is evidence that the final predictions make little use of the delayed input. The cell could still carry information that the prediction head fails to use. As a starting calculation, suppose a constant forget gate is dominated by a bias of 1, so $f=\sigma(1)\approx0.731$. The direct memory path then has a half-life a little over two steps. Record actual gate values and gradients before deciding whether to increase the bias or choose an initialization whose memory timescales match the task. Second, check the truncation length: with truncated BPTT shorter than 110 steps, the dependency is invisible to the gradient however the gates are initialized. Third, check gradient norms by time offset, by computing $\Vert\partial L_T/\partial h_k\Vert$ for several $k$, which directly shows where the signal dies. Fourth, a curriculum that starts with short delays and lengthens them lets the network learn to hold information before it must hold it for long. If all of these fail, the task may require more capacity in the state, or an architecture with direct access to the input, such as attention or an external memory, which turns a 100-step path into a one-step lookup.
 
 ### Executable recurrence checks
 
@@ -281,9 +322,9 @@ Backpropagation through time needs the whole trajectory before it can compute a 
 
 For $h_t=\phi(a_t)$ with $a_t=W_hh_{t-1}+W_xx_t+b$ and parameters $\theta$, define the **sensitivity** $S_t=\partial h_t/\partial\theta$, an $n\times P$ matrix. Differentiating the recurrence gives
 
-$$
+```math
 S_t=D_t\Big(W_hS_{t-1}+\frac{\partial a_t}{\partial\theta}\Big|_{h_{t-1}\ \mathrm{fixed}}\Big),\qquad D_t=\mathrm{diag}(\phi'(a_t)),
-$$
+```
 
 and the gradient of a loss incurred at time $t$ is $(\partial L_t/\partial h_t)\thinspace S_t$, available immediately (Williams and Zipser, 1989). Real-time recurrent learning (RTRL) is exact for a fixed parameter vector and needs no stored history, but its cost is prohibitive: with $P\approx n^2$ recurrent parameters, $S_t$ has $n^3$ entries and the product $W_hS_{t-1}$ costs $O(n^4)$ per step, against $O(n^2)$ for the forward pass. When the parameters are updated online at every step, the sensitivities mix contributions computed under different parameters and the gradient becomes an approximation, usually a good one for small learning rates. The laboratory checks that RTRL's gradient equals BPTT's on a 30-step trajectory to $2\times10^{-16}$.
 
@@ -291,9 +332,9 @@ and the gradient of a loss incurred at time $t$ is $(\partial L_t/\partial h_t)\
 
 UORO (Tallec and Ollivier, 2017) keeps a rank-one estimate $\tilde S_t=u_tv_t^\top$ whose expectation is the true sensitivity. At each step, draw a vector $\nu$ of independent random signs, so $\mathbb{E}[\nu\nu^\top]=I$, and set
 
-$$
+```math
 u_t=\rho_0D_tW_hu_{t-1}+\rho_1\nu,\qquad v_t=\frac{v_{t-1}}{\rho_0}+\frac{1}{\rho_1}\nu^\top\frac{\partial h_t}{\partial\theta}\Big|_{\mathrm{direct}}.
-$$
+```
 
 The cross terms between $\nu$ and the previous estimate vanish in expectation and $\mathbb{E}[\nu\nu^\top]=I$ reproduces the direct term, so by induction $\mathbb{E}[u_tv_t^\top]=S_t$; the positive constants $\rho_0,\rho_1$ are free and are chosen to minimise variance (the laboratory uses the norm-balancing choice of the paper). The cost is that of a forward pass. The price is variance: in the laboratory the average of 4,000 UORO estimates agrees with the exact gradient within about two standard errors in every coordinate, as unbiasedness requires, but a single estimate has a relative error of 3.5, which is why UORO trains much more slowly than BPTT on hard tasks. Truncated BPTT and UORO therefore make opposite errors: the first is biased with low variance, the second unbiased with high variance.
 
@@ -305,28 +346,32 @@ If the recurrence is diagonal, $h_t=\lambda\odot h_{t-1}+Bx_t$, the sensitivity 
 
 The products of Jacobians that govern gradients are the objects studied by the theory of dynamical systems. For a trajectory $h_t$ and a perturbation $v$, the **largest Lyapunov exponent**
 
-$$
+```math
 \lambda_{\max}=\lim_{T\to\infty}\frac1T\log\frac{\Vert J_TJ_{T-1}\cdots J_1v\Vert}{\Vert v\Vert}
-$$
+```
 
-is the asymptotic growth rate per step of almost every perturbation. If $\lambda_{\max}<0$ the dynamics contract, perturbations and gradients decay like $e^{\lambda_{\max}T}$, and the network forgets its initial state; if $\lambda_{\max}>0$ the dynamics are chaotic and gradients grow exponentially. For an autonomous random network $h_t=\tanh(Wh_{t-1})$ with weights of variance $g^2/n$, the large-$n$ theory (Sompolinsky, Crisanti and Sommers, 1988) predicts a transition from a stable fixed point to chaos at $g=1$. The laboratory estimates $\lambda_{\max}$ at width 200 by renormalising a tangent vector along 3,000 steps: $-0.67$ at $g=0.5$, $-0.026$ at 0.9, about 0 at 1.0 and 1.2, $+0.055$ at 1.5 and $+0.14$ at 2.0. Inputs shift the transition, because driving signals push units toward saturation and reduce the derivatives.
+is the asymptotic growth rate per step of almost every perturbation. If $\lambda_{\max}<0$ the dynamics contract, perturbations and gradients decay like $e^{\lambda_{\max}T}$, and the network forgets its initial state; if $\lambda_{\max}>0$ the dynamics are chaotic and gradients grow exponentially. For an autonomous random network $h_t=\tanh(Wh_{t-1})$ with weights of variance $g^2/n$, the large-$`n`$ theory (Sompolinsky, Crisanti and Sommers, 1988) predicts a transition from a stable fixed point to chaos at $g=1$. The laboratory estimates $\lambda_{\max}$ at width 200 by renormalising a tangent vector along 3,000 steps: $-0.67$ at $g=0.5$, $-0.026$ at 0.9, about 0 at 1.0 and 1.2, $+0.055$ at 1.5 and $+0.14$ at 2.0. Inputs shift the transition, because driving signals push units toward saturation and reduce the derivatives.
 
 Two consequences matter in practice. The gradient analysis of Pascanu et al. earlier in this chapter is the linear, worst-case version of this picture; the Lyapunov exponent is its typical-case version along the trajectory actually visited. And a recurrent network can only both remember and train well near $\lambda_{\max}\approx0$, the recurrent analogue of the edge of chaos in deep feed-forward networks (Chapter 13). **Echo-state networks** exploit the stable side: a large random recurrent network with spectral radius set below about one, so that its state depends on the recent input history but forgets its initial condition (the "echo-state property"), with only a linear readout trained by least squares. They train in seconds and remain useful for small time-series problems; their memory is limited by the contraction that makes them stable.
 
 ## The curse of memory: sensitivity without exploding gradients
 
 Even a perfectly stable recurrence becomes hard to train as its memory lengthens, a point made precisely by Zucchet and Orvieto (2024). Take the scalar recurrence $h_t=\lambda h_{t-1}+x_t$, with $|\lambda|<1$ and independent, mean-zero inputs of variance one. In the stationary regime, the effect of the initial state has decayed and $h_t=\sum_{k\ge0}\lambda^k x_{t-k}$. Independence makes the cross terms vanish, so the state variance is $\sum_{k\ge0}\lambda^{2k}=1/(1-\lambda^2)$. Differentiating with respect to $\lambda$ weights each older input by the derivative of its coefficient in the series:
-$$
+
+```math
 \frac{\partial h_t}{\partial\lambda}
 =\sum_{k\ge1} k\lambda^{k-1}x_{t-k}.
-$$
+```
+
 The second moment is $\sum_{k\ge1}k^2q^{k-1}$ with $q=\lambda^2$. To sum it, first differentiate $\sum_{k\ge0}q^k=(1-q)^{-1}$ to get $\sum_{k\ge1}kq^{k-1}=(1-q)^{-2}$. Multiply by $q$ and differentiate again. This gives
-$$
+
+```math
 \sum_{k\ge1} k^2q^{k-1}
 =\frac{d}{dq}\frac{q}{(1-q)^2}
 =\frac{1+q}{(1-q)^3}
 =\frac{1+\lambda^2}{(1-\lambda^2)^3}.
-$$
+```
+
 The series and its derivatives converge for $|q|<1$. The formula concerns sensitivity to the shared parameter $\lambda$, which affects every step.
 
 As $\lambda\to1$ the output's sensitivity to $\lambda$ grows like $(1-\lambda)^{-3/2}$ in magnitude, faster than the state itself ($(1-\lambda)^{-1/2}$). The state-to-state Jacobian product has magnitude $|\lambda|^k<1$ for $k>0$; the difficulty is that the loss becomes extremely sharp in the parameters that set long memories, so a learning rate that suits short-memory units destabilises long-memory ones. The remedies follow from the formula. **Input normalisation**, $h_t=\lambda h_{t-1}+\sqrt{1-\lambda^2}\thinspace x_t$, keeps the state's variance at one and removes most of the growth; **reparameterising** the eigenvalue so that its scale shrinks as it approaches one, for example $\lambda=\exp(-\exp(\nu))$, for which $\mathrm{d}\lambda/\mathrm{d}\nu=\lambda\ln\lambda\approx-(1-\lambda)$, removes the rest. The laboratory measures the three regimes for $\lambda=0.9$, 0.99 and 0.999: without normalisation the sensitivity's second moment is $2.7\times10^{2}$, $2.6\times10^{5}$ and $2.4\times10^{8}$ (the formula gives 264, $2.5\times10^5$ and $2.5\times10^8$); with normalisation it is 28, 2,400 and $2.6\times10^5$, still growing like $(1-\lambda)^{-2}$; and with the exponential parameterisation the second moment of the derivative with respect to $\nu$ stays between 0.24 and 0.26. Zucchet and Orvieto show that diagonal (element-wise) recurrences make these corrections possible, because each eigenvalue can be normalised and reparameterised separately, and that adaptive optimisers such as Adam help further; dense recurrences mix eigen-directions and cannot be corrected this way. This is a second, independent reason for the element-wise recurrences of state-space models, alongside parallelism.
@@ -339,9 +384,9 @@ Orvieto et al. (2023) asked which of the differences between deep state-space mo
 
 A linear recurrence parallelises by an associative scan; a nonlinear one, $h_t=f(h_{t-1},x_t)$, seems inherently sequential. DEER (Lim et al., 2024) treats the whole trajectory $h_{1:T}$ as the unknown of a fixed-point problem, $F_t(h)=h_t-f(h_{t-1},x_t)=0$ for all $t$, and solves it by Newton's method. Linearising $f$ around the current guess $h^{(i)}$ gives, at every step,
 
-$$
+```math
 h_t^{(i+1)}=J_t\thinspace h_{t-1}^{(i+1)}+\big(f(h_{t-1}^{(i)},x_t)-J_th_{t-1}^{(i)}\big),\qquad J_t=\frac{\partial f}{\partial h}\Big|_{h_{t-1}^{(i)}},
-$$
+```
 
 a *linear* recurrence in the new iterate, solvable by a parallel scan over affine maps in $O(\log T)$ depth. Two facts make the method reliable. Newton's method converges quadratically once close to the solution. And the iteration is exact after at most $T$ iterations whatever the starting point, because the first step of each iterate depends only on the known $h_0$, so step $t$ is exact after $t$ iterations by induction. The laboratory runs DEER on a tanh RNN of width 8 over 256 steps from an all-zero guess: the maximum error is 1.0, 0.24, 0.011, $2.4\times10^{-5}$, $10^{-10}$ and $5\times10^{-16}$ after one to six iterations. The cost is the scan over $n\times n$ Jacobians, cubic in the state size per combination, and the iteration can diverge when the dynamics are chaotic. Gonzalez et al. (2024, ELK) address both: quasi-Newton approximations (for example diagonal Jacobians) reduce the cost, and a Levenberg–Marquardt damping, which they show is equivalent to a Kalman smoother and therefore also parallelisable, stabilises the iteration.
 
@@ -421,6 +466,87 @@ def unroll(xs):
     for t in range(xs.shape[0]): h = cell(xs[t], h)
     return h.sum()
 print("BPTT gradcheck:", torch.autograd.gradcheck(unroll, (xs,)))
+```
+
+### Check a masked LSTM backward pass
+
+This lab uses three sequences of lengths 3, 1 and 0, with arbitrary finite values in the padded positions. The manual implementation uses row vectors and fuses the input and recurrent weights into one matrix. It uses gate order input, forget, candidate, output. The reference keeps the input and recurrent projections separate and runs each sequence only as long as needed. The objective adds derivatives to both hidden and cell states at several real steps, and to the final states even for empty sequences.
+
+```python
+import numpy as np
+import torch
+
+rng = np.random.default_rng(1515)
+steps, batch, d, n = 3, 3, 2, 2
+data = rng.normal(size=(steps, batch, d))
+initial_h = rng.normal(size=(batch, n))
+initial_c = rng.normal(size=(batch, n))
+weights = rng.normal(size=(4*n, d+n))
+bias = rng.normal(size=4*n)
+lengths = np.array([3, 1, 0])
+local_h = rng.normal(size=(steps, batch, n))
+local_c = rng.normal(size=(steps, batch, n))
+final_h = rng.normal(size=(batch, n))
+final_c = rng.normal(size=(batch, n))
+
+h, c = initial_h, initial_c
+records = []
+sigmoid = lambda z: 1 / (1 + np.exp(-z))
+for t in range(steps):
+    active = (t < lengths)[:, None]
+    joined = np.concatenate((data[t], h), axis=1)
+    zi, zf, zg, zo = np.split(joined @ weights.T + bias, 4, axis=1)
+    i, f, g, o = sigmoid(zi), sigmoid(zf), np.tanh(zg), sigmoid(zo)
+    c_new = f*c + i*g
+    t_c = np.tanh(c_new)
+    records.append((active, joined, c, i, f, g, o, t_c))
+    h, c = np.where(active, o*t_c, h), np.where(active, c_new, c)
+
+dx = np.zeros_like(data)
+dw, db = np.zeros_like(weights), np.zeros_like(bias)
+dh, dc = final_h.copy(), final_c.copy()
+for t in reversed(range(steps)):
+    active, joined, c_prev, i, f, g, o, t_c = records[t]
+    hidden_signal = active * (dh + local_h[t])
+    cell_signal = active * (dc + local_c[t]) + hidden_signal*o*(1-t_c*t_c)
+    gates = np.concatenate((cell_signal*g*i*(1-i),
+                            cell_signal*c_prev*f*(1-f),
+                            cell_signal*i*(1-g*g),
+                            hidden_signal*t_c*o*(1-o)), axis=1)
+    dw += gates.T @ joined
+    db += gates.sum(axis=0)
+    joined_grad = gates @ weights
+    dx[t] = joined_grad[:, :d]
+    dh = (~active)*dh + joined_grad[:, d:]
+    dc = (~active)*dc + cell_signal*f
+
+tx, th, tc = [torch.tensor(z, requires_grad=True) for z in (data, initial_h, initial_c)]
+cell = torch.nn.LSTMCell(d, n).double()
+with torch.no_grad():
+    cell.weight_ih.copy_(torch.tensor(weights[:, :d]))
+    cell.weight_hh.copy_(torch.tensor(weights[:, d:]))
+    cell.bias_ih.copy_(torch.tensor(bias))
+    cell.bias_hh.zero_()
+loss = torch.zeros((), dtype=torch.float64)
+ref_h, ref_c = [], []
+for b, length in enumerate(lengths):
+    hr, cr = th[b:b+1], tc[b:b+1]
+    for t in range(length):
+        hr, cr = cell(tx[t, b:b+1], (hr, cr))
+        loss = loss + hr @ torch.tensor(local_h[t, b]) + cr @ torch.tensor(local_c[t, b])
+    loss = loss + hr @ torch.tensor(final_h[b]) + cr @ torch.tensor(final_c[b])
+    ref_h.append(hr)
+    ref_c.append(cr)
+loss.backward()
+torch.testing.assert_close(torch.tensor(h), torch.cat(ref_h))
+torch.testing.assert_close(torch.tensor(c), torch.cat(ref_c))
+expected_dw = torch.cat((cell.weight_ih.grad, cell.weight_hh.grad), dim=1)
+for manual, reference in ((dx, tx.grad), (dh, th.grad), (dc, tc.grad),
+                          (dw, expected_dw), (db, cell.bias_ih.grad)):
+    torch.testing.assert_close(torch.tensor(manual), reference)
+torch.testing.assert_close(cell.bias_ih.grad, cell.bias_hh.grad)
+assert np.all(dx[1:, 1] == 0) and np.all(dx[:, 2] == 0)
+print("Masked LSTM: forward states, input, initial-state and shared-parameter derivatives agree.")
 ```
 
 ### Laboratory: online learning, chaos, the curse of memory and parallel recurrences
@@ -705,9 +831,9 @@ print("Q9 norm ratio after 1000 orthogonal steps:", (w.norm() / v.norm()).item()
 *Solution.* The LSTM keeps $h$ and $c$: $2\cdot4096\cdot2$ bytes $=16$ KiB per layer. The Transformer layer's KV cache stores keys and values for all positions: $2\cdot32768\cdot4096\cdot2$ bytes $=512$ MiB per layer per sequence (less with grouped-query attention, Chapter 18).
 
 
-**Exercise 15.6.** Show that $\mathbb{E}[(\mathrm{d}_\lambda h_t)^2]=(1+\lambda^2)/(1-\lambda^2)^3$ for $h_t=\lambda h_{t-1}+x_t$ with white unit-variance input.
+**Exercise 15.6.** Show that $`\mathbb{E}[(\mathrm{d}_\lambda h_t)^2]=(1+\lambda^2)/(1-\lambda^2)^3`$ for $h_t=\lambda h_{t-1}+x_t$ with white unit-variance input.
 
-*Solution.* $\mathrm{d}_\lambda h_t=\sum_{k\ge1}k\lambda^{k-1}x_{t-k}$, so the second moment is $\sum_kk^2\rho^{k-1}$ with $\rho=\lambda^2$. Since $\sum_kk^2\rho^{k-1}=(1+\rho)/(1-\rho)^3$, the result follows.
+*Solution.* $`\mathrm{d}_\lambda h_t=\sum_{k\ge1}k\lambda^{k-1}x_{t-k}`$, so the second moment is $\sum_kk^2\rho^{k-1}$ with $\rho=\lambda^2$. Since $\sum_kk^2\rho^{k-1}=(1+\rho)/(1-\rho)^3$, the result follows.
 
 **Exercise 15.7.** RTRL for a dense RNN with 256 units: how many sensitivity entries are stored and how many multiply-adds does one update take, roughly?
 

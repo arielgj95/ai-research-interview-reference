@@ -10,38 +10,44 @@ A linear state-space model makes this idea precise. It tells us how the stored s
 
 A linear time-invariant state-space model maps an input signal $u(t)\in\mathbb{R}$ to an output $y(t)$ through a state $h(t)\in\mathbb{R}^N$:
 
-$$
+```math
 \dot h(t)=Ah(t)+Bu(t),\qquad y(t)=Ch(t)+Du(t),
-$$
+```
 
 with $A\in\mathbb{R}^{N\times N}$, $B\in\mathbb{R}^{N\times1}$, $C\in\mathbb{R}^{1\times N}$, and a scalar skip term $D$. The dot over $h$ denotes its time derivative. For a constant matrix $A$, $e^{At}$ is the matrix exponential. It is defined by the power series $I+At+(At)^2/2!+\cdots$, so its derivative is $Ae^{At}$. It also commutes with $A$, since each term is a power of $A$.
 
 To solve the state equation, multiply the state by $e^{-At}$ and differentiate using the product rule:
-$$
+
+```math
 \frac{d}{dt}\bigl(e^{-At}h(t)\bigr)
 =-Ae^{-At}h(t)+e^{-At}(Ah(t)+Bu(t))=e^{-At}Bu(t).
-$$
-The two terms involving $h(t)$ cancel because $A$ commutes with the exponential. Assume the input is continuous or piecewise continuous so the right-hand side can be integrated. Integrating between 0 and $t$ gives $e^{-At}h(t)-h(0)=\int_0^t e^{-A\tau}Bu(\tau)\,d\tau$. Multiplying by $e^{At}$ gives
-$$
+```
+
+The two terms involving $h(t)$ cancel because $A$ commutes with the exponential. Assume the input is continuous or piecewise continuous so the right-hand side can be integrated. Integrating between 0 and $t$ gives $e^{-At}h(t)-h(0)=\int_0^t e^{-A\tau}Bu(\tau)\thinspace d\tau$. Multiplying by $e^{At}$ gives
+
+```math
 h(t)=e^{At}h(0)+\int_0^t e^{A(t-\tau)}Bu(\tau)\,d\tau.
-$$
+```
+
 The first term carries the initial state forward. Each input contribution at time $\tau$ gets carried forward by the exponential for the remaining time $t-\tau$.
 
-The system is asymptotically stable if every eigenvalue of $A$ has negative real part: then $e^{At}\to0$, and the influence of past inputs decays. An eigenvalue $\lambda=-\alpha+i\omega$ contributes a mode that decays at rate $\alpha$ and oscillates at frequency $\omega$, so the eigenvalues set the memory timescales: a mode with small $\alpha$ remembers for about $1/\alpha$ time units.
+To study what the system remembers from its initial state, set $u(t)=0$. If all eigenvalues of $A$ have negative real part, then $e^{At}h(0)$ tends to zero for every initial state. For a mode with eigenvalue $-\alpha+i\omega$, the exponential is $e^{-\alpha t}e^{i\omega t}$. The first factor gives the decaying amplitude. The second rotates through $\omega t$ radians, so a real oscillation with nonzero $\omega$ takes $2\pi/|\omega|$ time units per period. The amplitude drops by a factor $e$ in $1/\alpha$ time units.
+
+**Stable modes can still produce a growing state for a while.** Take $`A=\begin{pmatrix}-1&8\cr 0&-1\end{pmatrix}`$ and $h(0)=(0,1)^\top$. Both eigenvalues are $-1$. The second coordinate solves $\dot h_2=-h_2$ and is $e^{-t}$. The first solves $\dot h_1+h_1=8e^{-t}$. Multiplying by $e^t$ makes its left side the derivative of $e^t h_1$, which therefore has constant derivative 8. Its initial value is zero, so $h_1=8te^{-t}$. At $t=1$, the state norm has grown from 1 to $\sqrt{65}/e\approx2.97$, although both coordinates eventually vanish. This is transient growth. The matrix is *nonnormal*, meaning $AA^\top\ne A^\top A$ in this real example. Its modes need not occupy perpendicular directions. A diagonal transition with negative real entries does not have this amplification under the Euclidean norm.
 
 ### Discretization
 
 Sequences are discrete, so the system is sampled with step $\Delta$. Assuming the input is constant over each step (zero-order hold), integrating the solution from $t_{k-1}$ to $t_k=t_{k-1}+\Delta$ gives
 
-$$
+```math
 h_k=e^{A\Delta}h_{k-1}+\Big(\int_0^\Delta e^{A s}\thinspace ds\Big)Bu_k=\bar Ah_{k-1}+\bar Bu_k,
-$$
+```
 
 with
 
-$$
+```math
 \bar A=e^{A\Delta},\qquad\bar B=A^{-1}\big(e^{A\Delta}-I\big)B
-$$
+```
 
 when $A$ is invertible (the integral $\int_0^\Delta e^{As}ds=A^{-1}(e^{A\Delta}-I)$ follows by differentiating $A^{-1}e^{As}$). The integral formula works even when $A$ is singular. For a diagonal $A$, each state direction can be integrated separately. Its transition is $\bar a=e^{\lambda\Delta}$. Its input coefficient is $\bar b=b(e^{\lambda\Delta}-1)/\lambda$ for $\lambda\ne0$, and $\bar b=b\Delta$ for $\lambda=0$ because the integrand is then constant. For a very small nonzero $\lambda$, evaluate the numerator with an exponential-minus-one routine to avoid cancellation.
 
@@ -49,37 +55,51 @@ when $A$ is invertible (the integral $\int_0^\Delta e^{As}ds=A^{-1}(e^{A\Delta}-
 
 **Solution.** The decay factor is $e^{-1}$. The input coefficient is $(1-e^{-1})/2$, so $h_1=e^{-1}+3(1-e^{-1})/2=(3-e^{-1})/2$. For $A=0$ there is no decay. The derivative is the constant 3, so $h_1=1+3/2=5/2$.
 
- The bilinear (Tustin) transform, $\bar A=(I-\frac\Delta2A)^{-1}(I+\frac\Delta2A)$, is an alternative used by the original S4. Zero-order hold maps eigenvalues with negative real part to $|\bar a|<1$, so continuous stability becomes discrete stability, and parameterizing the continuous eigenvalues (for example $\lambda=-e^{\rho}+i\omega$, guaranteeing a negative real part) keeps the model stable throughout training.
+**The bilinear, or Tustin, update.** Hold the input at $u$ over the step and approximate the state integral using the average of its initial and final derivatives. The equation is
 
-The step $\Delta$ acts as a resolution or timescale parameter: a small $\Delta$ makes $\bar a$ close to 1, so the state changes slowly and remembers long; a large $\Delta$ makes it react quickly and forget. Making $\Delta$ learnable, and in selective models input-dependent, lets the model control its own memory.
+```math
+h_{\mathrm{next}}-h=\frac{\Delta}{2}
+\left[(Ah+Bu)+(Ah_{\mathrm{next}}+Bu)\right].
+```
+
+Move the unknown state to the left. The two constant input terms add to $\Delta Bu$, giving
+
+```math
+(I-\tfrac{\Delta}{2}A)h_{\mathrm{next}}
+=(I+\tfrac{\Delta}{2}A)h+\Delta Bu .
+```
+
+Solving this linear system gives the transition $\bar A=(I-\Delta A/2)^{-1}(I+\Delta A/2)$ and the input coefficient $\bar B=(I-\Delta A/2)^{-1}\Delta B$. For $A=-2$, $B=1$ and $\Delta=1/4$, the denominator is $1+1/4=1.25$. The transition is $0.75/1.25=0.6$ and the input coefficient is $0.25/1.25=0.2$. Under zero-order hold the corresponding values are $e^{-1/2}\approx0.60653$ and $(1-e^{-1/2})/2\approx0.19673$. Forward Euler instead uses $0.5$ and $0.25$ in this step. With a negative real scalar eigenvalue, both the exponential and Tustin transitions have magnitude less than one for every positive step.
+
+For an exponential transition with a real decay rate $a<0$, the old value is multiplied by $e^{\Delta a}$. A small step leaves this factor close to one, while a large step brings it closer to zero. A selective model can therefore adjust how much old state it retains. Tustin behaves differently at very large steps. Its factor tends to $-1$ as $\Delta|a|$ increases, so the computed values can alternate and decay slowly even though the exact solution decays quickly.
 
 ### The recurrence-convolution duality
 
 Unrolling the discrete recurrence from $h_0=0$:
 
-$$
+```math
 h_1=\bar Bu_1,\qquad h_2=\bar A\bar Bu_1+\bar Bu_2,\qquad\ldots,\qquad h_t=\sum_{k=0}^{t-1}\bar A^k\bar Bu_{t-k},
-$$
+```
 
 so
 
-$$
+```math
 y_t=Du_t+\sum_{k=0}^{t-1}\underbrace{C\bar A^k\bar B}_{K_k}u_{t-k}.
-$$
+```
 
 The output is a causal convolution of the input with the kernel $K=(C\bar B,\ C\bar A\bar B,\ C\bar A^2\bar B,\ldots)$. The same linear time-invariant system therefore has two computational forms. As a recurrence, it processes one input at a time with constant state and $O(N)$ (diagonal) work per step: ideal for autoregressive inference. As a convolution, it processes a whole training sequence of length $L$ at once by computing the kernel and convolving, in $O(L\log L)$ with the FFT: ideal for parallel training. This duality is the core idea of S4.
 
 ### Memory and HiPPO
 
-Why should a linear state of size $N$ be able to summarize a long history? The HiPPO framework (Gu et al., 2020) asks for the state to store the coefficients of the best polynomial approximation of the input's history under some measure. For the scaled Legendre measure, which weights the entire history uniformly, the optimal online update of the coefficients is exactly a linear ODE $\dot h=Ah+Bu$ with a specific structured matrix $A$ (lower triangular, with entries depending on $\sqrt{(2n+1)(2k+1)}$). Initializing an SSM with the HiPPO matrix gives it a principled long memory from the start, which was crucial to S4's success on long-range benchmarks where randomly initialized recurrences failed.
+The HiPPO framework (Gu et al., 2020) uses the state to store the coefficients of a polynomial fitted to a signal's history. A constant polynomial stores its running average. Higher-degree terms can describe a trend or curvature. For the scaled Legendre measure, each interval of history of the same length has the same weight. As time increases, the entire history is rescaled to fit in the same interval for the polynomial fit. This produces a linear differential equation whose coefficients depend on time. The derivation below shows how that rescaling produces a factor of $1/t$ and a lower-triangular matrix. S4 uses that matrix as the starting point for a time-invariant model.
 
 ### S4 and diagonal state spaces
 
-A dense $N\times N$ transition is expensive: computing the kernel needs powers $\bar A^k$ for $k<L$, which costs $O(N^2L)$ or more. S4 (Gu, Goel, and Ré, 2022) parameterizes $A$ as normal plus low rank, which can be diagonalized stably, and computes the kernel through its generating function in $O((N+L)\log)$-type complexity via Cauchy kernels. Subsequent work (S4D, DSS) showed that a purely diagonal $A$ with complex eigenvalues, initialized from the HiPPO spectrum, performs nearly as well and is far simpler. With $A=\mathrm{diag}(\lambda_1,\ldots,\lambda_N)$, each state evolves independently, $h_{t,n}=\bar a_nh_{t-1,n}+\bar b_nu_t$, and the kernel is
+A dense $N\times N$ transition is expensive: computing the kernel needs powers $\bar A^k$ for $k< L$, which costs $O(N^2L)$ or more. S4 (Gu, Goel, and Ré, 2022) parameterizes $A$ as normal plus low rank, which can be diagonalized stably, and computes the kernel through its generating function in $O((N+L)\log)$-type complexity via Cauchy kernels. Subsequent work (S4D, DSS) showed that a purely diagonal $A$ with complex eigenvalues, initialized from the HiPPO spectrum, performs nearly as well and is far simpler. With $A=\mathrm{diag}(\lambda_1,\ldots,\lambda_N)$, each state evolves independently, $h_{t,n}=\bar a_nh_{t-1,n}+\bar b_nu_t$, and the kernel is
 
-$$
+```math
 K_k=\sum_{n=1}^NC_n\bar a_n^k\bar b_n,
-$$
+```
 
 a sum of damped complex exponentials, computable as a Vandermonde product in $O(NL)$. An S4 layer applies $D$ independent such single-input single-output systems, one per channel, followed by a channel-mixing linear layer and nonlinearity, analogous to a depthwise convolution followed by a pointwise one.
 
@@ -93,17 +113,17 @@ Eigenvalues must keep negative real parts, which is why they are parameterized t
 
 Many modern layers reduce to an elementwise linear recurrence with input-dependent coefficients,
 
-$$
+```math
 h_t=a_t\odot h_{t-1}+b_t,
-$$
+```
 
 where $a_t$ and $b_t$ are computed from the input at time $t$. This is no longer time-invariant, so the convolution form is lost, but it can still be computed in parallel. Represent step $t$ as the affine map $T_t(h)=a_th+b_t$. Composition of two such maps is again affine:
 
-$$
+```math
 T_2(T_1(h))=a_2(a_1h+b_1)+b_2=(a_2a_1)h+(a_2b_1+b_2).
-$$
+```
 
-Define the binary operator on pairs $(a_1,b_1)\bullet(a_2,b_2)=(a_2a_1,\ a_2b_1+b_2)$, meaning "apply step 1, then step 2". It is associative, since function composition is associative, which can also be checked directly: both groupings of three pairs give $(a_3a_2a_1,\ a_3a_2b_1+a_3b_2+b_3)$. The state $h_t$ (from $h_0=0$) is the second component of $(a_1,b_1)\bullet\cdots\bullet(a_t,b_t)$, so all $h_t$ are the prefix "sums" of the sequence under $\bullet$. Any associative prefix computation can be performed by a parallel scan (Blelloch, 1990) in $O(L)$ total work and $O(\log L)$ sequential depth: combine adjacent pairs in a tree, then propagate prefixes back down. On GPUs, the scan runs within blocks in shared memory and across blocks in a second pass, like a parallel prefix sum (Chapter 39).
+Define the binary operator on pairs $(a_1,b_1)\bullet(a_2,b_2)=(a_2a_1,\ a_2b_1+b_2)$, meaning "apply step 1, then step 2". It is associative, since function composition is associative, which can also be checked directly: both groupings of three pairs give $(a_3a_2a_1,\ a_3a_2b_1+a_3b_2+b_3)$. For a particular prefix, let $(A_t,B_t)$ be its composed pair. It represents the map that sends $h_0$ to $A_th_0+B_t$. When $h_0=0$, the second entry alone is the state. With a nonzero initial state, keeping both matters. In ordinary prefix sums, the initial identity is 0. For the affine scan, the identity is $(1,0)$ because that pair returns the state unchanged. Any associative prefix computation can be performed by a parallel scan (Blelloch, 1990) in $O(L)$ total work and $O(\log L)$ sequential depth: combine adjacent pairs in a tree, then propagate prefixes back down. The laboratory uses a simpler algorithm. It doubles the prefix length in each round and updates all positions, costing $O(L\log L)$ work. Both methods have logarithmic depth. On GPUs, a work-efficient implementation can compute partial prefixes within blocks and combine them across blocks.
 
 **Gradients through the recurrence.** For the scalar case, $\partial h_T/\partial h_t=\prod_{s=t+1}^Ta_s$. Gradients therefore vanish or explode according to products of the gates, just as in RNNs (Chapter 15), but with no weight matrix and no squashing nonlinearity inside the recurrence; with $a_s\in(0,1)$ close to 1, information and gradients persist over long ranges. The backward pass is itself a linear recurrence running backward in time, so it is also computed by a scan.
 
@@ -111,13 +131,13 @@ Define the binary operator on pairs $(a_1,b_1)\bullet(a_2,b_2)=(a_2a_1,\ a_2b_1+
 
 A time-invariant SSM applies the same dynamics to every input, so it cannot decide, based on content, what to remember or forget: it cannot ignore filler tokens, or reset at a document boundary, or copy a specific earlier token on request. Mamba (Gu and Dao, 2023) makes the discretization step and the input and output projections functions of the current input:
 
-$$
+```math
 \Delta_t=\mathrm{softplus}(W_\Delta x_t+b_\Delta),\qquad B_t=W_Bx_t,\qquad C_t=W_Cx_t,
-$$
+```
 
-$$
+```math
 \bar A_t=\exp(\Delta_tA),\qquad\bar B_t=\Delta_tB_t\ \ \text{(a simplified Euler-style discretization)},\qquad h_t=\bar A_t\odot h_{t-1}+\bar B_tx_t,\qquad y_t=C_th_t.
-$$
+```
 
 For a real diagonal entry $a<0$, the old value is multiplied by $e^{a\Delta_t}$. As $\Delta_t$ grows, that factor shrinks toward zero. For small $\Delta_t$, it stays near one and the simplified input multiplier $\Delta_t B_t$ shrinks toward zero when $B_t$ is held fixed. This is how the step size can act as a forget gate. The coefficient on the input is a separate choice. Exact zero-order hold would inject $(e^{a\Delta_t}-1)B_tx_t/a$. The released reference scan uses the exponential transition and the simplified injection $\Delta_t B_tx_t$. For $a=-2$ and $\Delta_t=1$, the respective input multipliers are $(1-e^{-2})B_t/2\approx0.432B_t$ and $B_t$. Their leading terms agree for small $\Delta_t$. [Mamba paper](https://arxiv.org/abs/2312.00752) and [reference selective scan](https://github.com/state-spaces/mamba/blob/main/mamba_ssm/ops/selective_scan_interface.py#L1304).
 
@@ -127,9 +147,9 @@ A Mamba block contains an input projection that expands the width, a short causa
 
 **State-space duality.** Mamba-2 (Dao and Gu, 2024) showed that when $\bar A_t$ is a scalar times the identity, the selective SSM's input-output map is multiplication by a lower-triangular semiseparable matrix,
 
-$$
+```math
 y=Mx,\qquad M_{ij}=C_i^\top\Big(\prod_{k=j+1}^{i}a_k\Big)B_j\quad(j\le i),
-$$
+```
 
 which is the same as masked linear attention with queries $C$, keys $B$, and a decaying causal mask. The model can then be computed either as a recurrence or, in chunks, with matrix multiplications that use tensor cores, combining intra-chunk "attention-like" computation with inter-chunk recurrence. This duality connects SSMs and attention precisely.
 
@@ -137,9 +157,9 @@ which is the same as masked linear attention with queries $C$, keys $B$, and a d
 
 Softmax attention computes $y_i=\sum_{j\le i}\frac{\exp(q_i^\top k_j)}{\sum_{j'\le i}\exp(q_i^\top k_{j'})}v_j$. Replacing the exponential with a product of feature maps, $\mathrm{sim}(q,k)=\phi(q)^\top\phi(k)$, gives
 
-$$
+```math
 y_i=\frac{\phi(q_i)^\top\sum_{j\le i}\phi(k_j)v_j^\top}{\phi(q_i)^\top\sum_{j\le i}\phi(k_j)}=\frac{\phi(q_i)^\top S_i}{\phi(q_i)^\top z_i},\qquad S_i=S_{i-1}+\phi(k_i)v_i^\top,\quad z_i=z_{i-1}+\phi(k_i).
-$$
+```
 
 For causal attention, each query uses the prefix sums for its own position. With $d_\phi$ features per key and value width $d_v$, the numerator state $S_i$ has shape $d_\phi\times d_v$, while the denominator state $z_i$ has $d_\phi$ elements. Each grows by an update of fixed size. This gives linear total work in sequence length for fixed feature and value dimensions and constant-size persistent state for decoding. The normalized form assumes a nonzero denominator. A feature map with positive dot products gives positive mass on every nonempty prefix. An implementation with padding needs a convention for an empty prefix.
 
@@ -151,9 +171,9 @@ A delta-rule write uses the error in the value already returned by the state. In
 
 Griffin (De et al., 2024) combines a gated linear recurrence with local (sliding-window) attention. Its real-gated linear recurrent unit (RG-LRU) is, per channel,
 
-$$
+```math
 r_t=\sigma(W_rx_t),\qquad i_t=\sigma(W_ix_t),\qquad a_t=a^{c\thinspace r_t},\qquad h_t=a_t\odot h_{t-1}+\sqrt{1-a_t^2}\odot(i_t\odot x_t),
-$$
+```
 
 with a learned $a\in(0,1)$ parameterized through a sigmoid and a constant $c=8$. The recurrence gate $r_t$ controls how much the state decays, and the factor $\sqrt{1-a_t^2}$ normalizes the input so that, for unit-variance inputs, the state's variance stays bounded whatever $a_t$ is: if $h_{t-1}$ has variance 1 and the input term has variance 1, the new variance is $a_t^2+(1-a_t^2)=1$. Hawk uses only recurrent blocks; Griffin interleaves them with local attention layers that provide exact access to recent tokens. Recurrent layers keep a fixed state; local attention keeps a cache bounded by the window size, so total inference memory is constant in sequence length.
 
@@ -169,33 +189,35 @@ The recurrent layers of this chapter and the attention of Chapter 16 can be desc
 
 Given keys $k_1,\ldots,k_t\in\mathbb{R}^{d_k}$ and values $v_1,\ldots,v_t\in\mathbb{R}^{d_v}$, an ideal linear memory is the matrix $S_t\in\mathbb{R}^{d_v\times d_k}$ that solves
 
-$$
+```math
 S_t=\arg\min_S\sum_{i\le t}\gamma_{t,i}\thinspace\tfrac12\Vert Sk_i-v_i\Vert^2,
-$$
+```
 
 for weights $\gamma_{t,i}\ge0$ that may favour recent pairs, and the layer outputs $y_t=S_tq_t$. Different layers are different approximations to this problem.
 
 **The role of key covariance.** The derivative of the weighted loss is $\sum_i\gamma_{t,i}(Sk_i-v_i)k_i^\top$. Setting it to zero gives the normal equation $SG=C$ with
-$$
+
+```math
 G=\sum_i\gamma_{t,i}k_i k_i^\top,\qquad C=\sum_i\gamma_{t,i}v_i k_i^\top.
-$$
+```
+
 Here $G$ is a $d_k\times d_k$ matrix of uncentered key products and $C$ is $d_v\times d_k$. When the positively weighted keys span the key space, $G$ is invertible and $S=CG^{-1}$. If there are fewer independent keys than dimensions, $G$ is singular. The minimum-Frobenius-norm solution is $CG^+$, where $G^+$ takes the inverse on directions that have positive eigenvalues and sends zero-eigenvalue directions to zero. To see the freedom, work in an eigenbasis of $G$. On each positive-eigenvalue direction the normal equation fixes the corresponding column of $S$. On the null directions $C$ is zero because every positively weighted key is orthogonal to them. Setting the unconstrained columns to zero minimizes the squared norm.
 
 The unnormalized linear-attention memory stores $C$. With equally weighted orthonormal keys, $G$ acts as the identity on the span of those keys, so $C$ is already the minimum-norm fit. With correlated keys, querying $k_j$ returns $\sum_i\gamma_{t,i}v_i(k_i^\top k_j)$. Nonzero dot products with other keys introduce other values into that result. Decay changes the weights in the sum but still does not apply the covariance inverse.
 
 **The delta rule is online gradient descent on the regression.** One gradient step of size $\beta_t$ on the current pair's loss $\frac12\Vert Sk_t-v_t\Vert^2$ gives
 
-$$
+```math
 S_t=S_{t-1}-\beta_t(S_{t-1}k_t-v_t)k_t^\top=S_{t-1}\big(I-\beta_tk_tk_t^\top\big)+\beta_tv_tk_t^\top.
-$$
+```
 
-Querying the updated memory at $k_t$ gives $S_t k_t=(1-\beta_t\|k_t\|_2^2)S_{t-1}k_t+\beta_t\|k_t\|_2^2v_t$. The write interpolates toward the new value when the product $\beta_t\|k_t\|_2^2$ lies between zero and one, and is exact when that product is one. This is DeltaNet (Schlag, Irie and Schmidhuber, 2021, who observed that linear Transformers are fast-weight programmers; Yang et al., 2024, who made it trainable in parallel). With unit-norm keys and $\beta_t=1$, the transition $I-k_tk_t^\top$ projects out the key direction and the memory returns exactly $v_t$ for $k_t$ immediately after the write.
+Querying the updated memory at $k_t$ gives $S_t k_t=(1-\beta_t\Vert k_t\Vert_2^2)S_{t-1}k_t+\beta_t\Vert k_t\Vert_2^2v_t$. The write interpolates toward the new value when the product $\beta_t\Vert k_t\Vert_2^2$ lies between zero and one, and is exact when that product is one. This is DeltaNet (Schlag, Irie and Schmidhuber, 2021, who observed that linear Transformers are fast-weight programmers; Yang et al., 2024, who made it trainable in parallel). With unit-norm keys and $\beta_t=1$, the transition $I-k_tk_t^\top$ projects out the key direction and the memory returns exactly $v_t$ for $k_t$ immediately after the write.
 
 **Gating and the delta rule are complementary.** The gated delta rule (Yang, Kautz and Hatamizadeh, 2025) adds a scalar decay $\alpha_t\in(0,1)$,
 
-$$
+```math
 S_t=\alpha_tS_{t-1}\big(I-\beta_tk_tk_t^\top\big)+\beta_tv_tk_t^\top,
-$$
+```
 
 so the model can clear its memory quickly when the context changes (gating) and overwrite individual associations precisely (delta rule). The authors report that Gated DeltaNet outperforms both Mamba-2 and DeltaNet and that hybrids with sliding-window attention improve further.
 
@@ -207,9 +229,9 @@ so the model can clear its memory quickly when the context changes (gating) and 
 
 **Titans** (Behrouz, Zhong and Mirrokni, 2025) uses an MLP memory $\mathcal{M}$ updated with momentum and forgetting:
 
-$$
+```math
 S_t=\eta_tS_{t-1}-\theta_t\nabla\ell(\mathcal{M}_{t-1};x_t),\qquad \mathcal{M}_t=(1-\alpha_t)\mathcal{M}_{t-1}+S_t,\qquad \ell(\mathcal{M};x_t)=\Vert\mathcal{M}(k_t)-v_t\Vert^2.
-$$
+```
 
 The gradient is the "surprise" of the current token, momentum carries surprise forward to the tokens that follow a surprising one, and $\alpha_t$ is a data-dependent weight decay that forgets. The neural memory is combined with attention over a window in three ways (memory as context, as a gate, or as a layer). The authors report better language modelling than Transformers and linear recurrent models at matched size and needle-in-a-haystack retrieval at contexts above 2 million tokens; these are the authors' measurements.
 
@@ -225,9 +247,9 @@ State-space models and linear recurrences of fixed depth cannot solve state-trac
 
 A recurrence evaluated token by token is slow on accelerators. For linear attention with decay $\gamma$, write the state as $S=\sum_s\gamma^{t-s}k_sv_s^\top$ (the transpose of the memory above, so that $y_t=S^\top q_t$), split the sequence into chunks of length $C$, and carry the state between chunks. For the chunk with queries $Q_c$, keys $K_c$ and values $V_c$ (rows indexed by $r=0,\ldots,C-1$), row $r$ of the output is an inter-chunk term from the carried state plus an intra-chunk term computed like masked attention,
 
-$$
+```math
 y_r=\gamma^{r+1}\thinspace S^\top q_r+\sum_{s\le r}\gamma^{r-s}\big(q_r^\top k_s\big)v_s,\qquad\text{that is}\qquad Y_c=\Gamma Q_cS+\big((Q_cK_c^\top)\odot D\big)V_c,
-$$
+```
 
 with $\Gamma=\mathrm{diag}(\gamma^{r+1})$ and $D_{rs}=\gamma^{r-s}$ for $s\le r$ and 0 otherwise, after which the state advances by $S\leftarrow\gamma^CS+\sum_s\gamma^{C-1-s}k_sv_s^\top$. The intra-chunk work is dense matrix multiplication on tensor cores, the inter-chunk recurrence has only $L/C$ steps, and the result equals the token-by-token recurrence (verified to $6\times10^{-6}$ in the laboratory). The delta rule needs more care because its transitions are matrices: products of the form $\prod_s(I-\beta_sk_sk_s^\top)$ are represented compactly with the WY representation of products of Householder-like matrices, which is how DeltaNet and Gated DeltaNet are trained at speed (Yang et al., 2024).
 
@@ -322,23 +344,23 @@ print(f"MLP memory recall loss on 40 pairs: before {before:.3f}, after streaming
 
 The HiPPO section above stated that the optimal online polynomial summary of a signal's history obeys a linear ODE with a specific matrix. The derivation for the scaled Legendre measure (LegS), which weights the whole history $[0,t]$ uniformly, takes a few lines and explains where the matrix comes from.
 
-Let $g_n(u)=\sqrt{2n+1}\thinspace P_n(2u-1)$ be the Legendre polynomials shifted to $[0,1]$ and normalised so that $\int_0^1g_mg_n\thinspace du=\delta_{mn}$. The best degree-$(N-1)$ approximation of the history $f(s)$, $0\le s\le t$, in the uniform-weight least-squares sense has coefficients
+Let $g_n(u)=\sqrt{2n+1}\thinspace P_n(2u-1)$ be the Legendre polynomials shifted to $[0,1]$ and normalised so that $\int_0^1g_mg_n\thinspace du=\delta_{mn}$. The best degree-$`(N-1)`$ approximation of the history $f(s)$, $0\le s\le t$, in the uniform-weight least-squares sense has coefficients
 
-$$
-c_n(t)=\frac1t\int_0^tf(s)\thinspace g_n(s/t)\thinspace ds,\qquad f(s)\approx\sum_{n<N}c_n(t)\thinspace g_n(s/t).
-$$
+```math
+c_n(t)=\frac1t\int_0^tf(s)\thinspace g_n(s/t)\thinspace ds,\qquad f(s)\approx\sum_{n< N}c_n(t)\thinspace g_n(s/t).
+```
 
-Differentiating with respect to $t$ by the Leibniz rule gives three terms: $-c_n/t$ from the factor $1/t$, $f(t)g_n(1)/t$ from the upper limit, and $-t^{-2}\int_0^tf(s)\thinspace s\thinspace g_n'(s/t)\thinspace ds$ from the argument $s/t$. The Legendre identity $(1+x)P_n'(x)=nP_n(x)+\sum_{k<n}(2k+1)P_k(x)$, rewritten for the shifted, normalised polynomials, reads
+Differentiating with respect to $t$ by the Leibniz rule gives three terms: $-c_n/t$ from the factor $1/t$, $f(t)g_n(1)/t$ from the upper limit, and $-t^{-2}\int_0^tf(s)\thinspace s\thinspace g_n'(s/t)\thinspace ds$ from the argument $s/t$. The Legendre identity $(1+x)P_n'(x)=nP_n(x)+\sum_{k< n}(2k+1)P_k(x)$, rewritten for the shifted, normalised polynomials, reads
 
-$$
-u\thinspace g_n'(u)=n\thinspace g_n(u)+\sum_{k<n}\sqrt{(2n+1)(2k+1)}\thinspace g_k(u),
-$$
+```math
+u\thinspace g_n'(u)=n\thinspace g_n(u)+\sum_{k< n}\sqrt{(2n+1)(2k+1)}\thinspace g_k(u),
+```
 
-so the third term equals $-\frac1t\big(nc_n+\sum_{k<n}\sqrt{(2n+1)(2k+1)}\thinspace c_k\big)$. With $g_n(1)=\sqrt{2n+1}$, collecting terms yields
+so the third term equals $-\frac1t\big(nc_n+\sum_{k< n}\sqrt{(2n+1)(2k+1)}\thinspace c_k\big)$. With $g_n(1)=\sqrt{2n+1}$, collecting terms yields
 
-$$
-\frac{dc}{dt}=-\frac1tAc+\frac1tBf(t),\qquad A_{nk}=\begin{cases}\sqrt{(2n+1)(2k+1)},&n>k,\\ n+1,&n=k,\\ 0,&n<k,\end{cases}\qquad B_n=\sqrt{2n+1},
-$$
+```math
+\frac{dc}{dt}=-\frac1tAc+\frac1tBf(t),\qquad A_{nk}=\begin{cases}\sqrt{(2n+1)(2k+1)},&n>k,\\ n+1,&n=k,\\ 0,&n< k,\end{cases}\qquad B_n=\sqrt{2n+1},
+```
 
 the HiPPO-LegS system. The matrix is lower triangular because a polynomial of degree $n$ differentiated and multiplied by $u$ involves only degrees up to $n$, and the $1/t$ factor makes the system time-varying: the summary rescales itself so that the whole history is always compressed into the same $N$ coefficients, which is why HiPPO memory has no fixed horizon. S4 drops the $1/t$ and uses $A$ as a time-invariant transition with a learned step; Gu et al. later showed ("How to train your HiPPO", 2023) that this time-invariant system also performs an online projection, onto an exponentially warped family of Legendre polynomials, so the structure keeps its memory interpretation. The laboratory checks the Legendre identity to $10^{-13}$, integrates the LegS ODE with the bilinear method for $N=32$ on a test signal, and finds coefficients within $4\times10^{-5}$ of the direct projection of the history, which reconstructs the signal with RMS error $3\times10^{-6}$.
 
@@ -346,9 +368,9 @@ the HiPPO-LegS system. The matrix is lower triangular because a polynomial of de
 
 Mamba writes $\bar A_t=\exp(\Delta_tA)$ and $\bar B_t=\Delta_tB_t$. The second formula is not zero-order hold, whose input matrix for a diagonal entry $a$ is $(e^{\Delta a}-1)/a$ (equivalently $\Delta\thinspace(1-e^{-\Delta|a|})/(\Delta|a|)$ for $a<0$, which equals $\Delta$ only when $\Delta|a|$ is small). Lahoti et al. (2026, Mamba-3) placed both in one framework: solve the linear ODE exactly for the homogeneous part, which produces the factor $e^{\Delta A}$, and approximate only the input integral $\int_{t-1}^{t}e^{(t-s)A}B(s)x(s)\thinspace ds$. Approximating the integrand by its value at the right endpoint gives **exponential-Euler**, $h_t=e^{\Delta_tA_t}h_{t-1}+\Delta_tB_tx_t$, which is exactly Mamba-1 and Mamba-2's heuristic, now with a justification; its local error is $O(\Delta^2)$ and its global error $O(\Delta)$. Approximating it by a data-dependent convex combination of both endpoints gives **exponential-trapezoidal**,
 
-$$
+```math
 h_t=e^{\Delta_tA_t}h_{t-1}+(1-\lambda_t)\Delta_te^{\Delta_tA_t}B_{t-1}x_{t-1}+\lambda_t\Delta_tB_tx_t,
-$$
+```
 
 which is second-order accurate for $\lambda_t=\frac12$ and makes the update depend on two consecutive inputs, an implicit width-2 convolution on the SSM input. Mamba-3 uses it, with bias terms on $B$ and $C$, and reports that it can replace the short causal convolution that Mamba blocks previously needed. The laboratory integrates $\dot h=-2h+\sin3t$ to $t=2$: halving the step from 0.1 to 0.05 to 0.025 halves the error of zero-order hold and exponential-Euler (from about $1.3\times10^{-2}$ to $3\times10^{-3}$) but quarters that of exponential-trapezoidal ($1.9\times10^{-3}$, $4.7\times10^{-4}$, $1.2\times10^{-4}$). In a learned model the step $\Delta_t$ is a gate as much as a time step, so the accuracy argument is a motivation, not a guarantee of better language modelling; the paper's ablations are the evidence for that.
 
@@ -390,6 +412,10 @@ A sequence layer moves information between positions in one of several ways: rec
 | LTI SSM (S4) | $O(L\log L\cdot d)$ via FFT | full | $O(Nd)$ | $O(Nd)$ | weak |
 | Selective SSM / linear attention | $O(LNd)$ via scan or chunks | logarithmic depth / chunked | $O(Nd)$ | $O(Nd)$ | limited by state size |
 
+**Work out persistent state for a serving batch.** Four requests each have 32,768 cached tokens. An attention layer stores a key and a value for every token on each of eight KV heads. Each vector has 128 coordinates and each coordinate takes two bytes. Multiply the two tensors, four requests, 32,768 tokens, eight heads, 128 coordinates and two bytes to get 536,870,912 bytes, or 512 MiB for one layer. With a sliding window of 4,096 tokens, the same calculation gives 64 MiB if the cache holds only that window.
+
+A recurrent layer with 1,024 channels, 16 state values per channel and four bytes per state value stores $4\cdot1{,}024\cdot16\cdot4=262{,}144$ bytes, or 0.25 MiB. Appending another token leaves that state size unchanged. These are persistent state budgets. They exclude model weights, any short convolution history, masking metadata and temporary buffers. During training, saving the expanded recurrent state for every position would multiply its size by the sequence length. A tiled scan can recompute some states during backward and reduce how much data it writes to memory. Optimized attention also uses tiling. It can reduce writes of the score matrix during training while keeping the KV storage required for a later cached decode.
+
 Asymptotic counts are not the whole story on GPUs: attention's quadratic work runs on tensor cores at high utilization, while scans are memory-bound and harder to make fast, so for contexts of a few thousand tokens optimized attention is often faster in wall-clock time; SSMs win at long contexts and in inference memory. A decision framework for a design question: a streaming sensor with millisecond latency and unbounded duration favours a recurrent or SSM model with constant state; document question answering over 100,000 tokens with exact citations favours attention (or a hybrid with retrieval); a long audio or genomics sequence with mostly local structure and some long-range dependencies suits SSMs or hybrids.
 
 ## Neural ordinary differential equations
@@ -398,9 +424,9 @@ Asymptotic counts are not the whole story on GPUs: attention's quadratic work ru
 
 A residual block computes $h_{k+1}=h_k+f_\theta(h_k,t_k)$, which is one forward Euler step of size 1 for the ordinary differential equation
 
-$$
+```math
 \frac{dh}{dt}=f_\theta(h(t),t).
-$$
+```
 
 A neural ODE (Chen et al., 2018) takes this literally: it defines the hidden state as the solution of the ODE from $t_0$ to $t_1$, computed by a numerical solver, with a network $f_\theta$ as the vector field. Depth becomes continuous time, and the number of function evaluations is chosen by the solver to meet an error tolerance rather than fixed in advance.
 
@@ -408,63 +434,69 @@ A neural ODE (Chen et al., 2018) takes this literally: it defines the hidden sta
 
 ### Numerical solvers
 
-Forward Euler, $h_{n+1}=h_n+\Delta t\thinspace f(h_n,t_n)$, has local error $O(\Delta t^2)$ per step and global error $O(\Delta t)$ over a fixed interval, because $1/\Delta t$ steps each contribute $O(\Delta t^2)$. The midpoint method evaluates $f$ at a half-step estimate and has global error $O(\Delta t^2)$; the classical fourth-order Runge-Kutta method uses four evaluations per step and has global error $O(\Delta t^4)$:
+Forward Euler, $h_{n+1}=h_n+\Delta t\thinspace f(h_n,t_n)$, has local error $O(\Delta t^2)$ per step and global error $O(\Delta t)$ over a fixed interval, because $1/\Delta t$ steps each contribute $O(\Delta t^2)$. The explicit midpoint method first computes the slope $k_1=f(h_n,t_n)$. It estimates the halfway state as $h_n+\Delta t\thinspace k_1/2$. Evaluating the slope there gives $k_2=f(h_n+\Delta t\thinspace k_1/2,t_n+\Delta t/2)$. Use that slope across the whole step to get $h_{n+1}=h_n+\Delta t\thinspace k_2$. Under the usual smoothness and stability assumptions its global error is $O(\Delta t^2)$. Classical fourth-order Runge–Kutta uses four evaluations per step and has global error $O(\Delta t^4)$.
 
-$$
+```math
 k_1=f(h_n,t_n),\ k_2=f\big(h_n+\tfrac{\Delta t}{2}k_1,t_n+\tfrac{\Delta t}{2}\big),\ k_3=f\big(h_n+\tfrac{\Delta t}{2}k_2,t_n+\tfrac{\Delta t}{2}\big),\ k_4=f(h_n+\Delta t\thinspace k_3,t_n+\Delta t),
-$$
+```
 
-$$
+```math
 h_{n+1}=h_n+\tfrac{\Delta t}{6}(k_1+2k_2+2k_3+k_4).
-$$
+```
 
 Adaptive solvers (Dormand-Prince, the default in many libraries) compute two estimates of different orders from shared evaluations, use their difference as an error estimate, and shrink or grow the step to keep it below a tolerance. The cost of a neural ODE is the number of function evaluations (NFE), which can grow during training as the learned dynamics become more complex. A useful experiment plots accuracy against NFE across tolerances.
 
-**Stiffness.** A system with widely separated timescales (eigenvalues of the Jacobian with very different magnitudes) forces explicit solvers to take tiny steps to remain stable, even after the fast components have decayed. Explicit Euler is stable for $\dot h=\lambda h$ only if $|1+\lambda\Delta t|<1$, so $\Delta t<2/|\lambda|$ for real negative $\lambda$, the same condition as gradient descent's step limit (Chapter 5). Implicit methods such as backward Euler, $h_{n+1}=h_n+\Delta tf(h_{n+1})$, are stable for any step on decaying systems but require solving an equation at each step. Learned dynamics can become stiff during training, and regularizing the vector field keeps them cheap to solve.
+**Stiffness.** Suppose a system contains both a fast decaying component and a slow one. Once the fast component has decayed, the slow component may be smooth enough to track with large steps. A large explicit step can still amplify errors in the fast component. For the scalar equation $\dot h=\lambda h$ with a real negative $\lambda$, forward Euler multiplies the current state by $1+\lambda\Delta t$. To make its magnitude shrink on each step, require $-1<1+\lambda\Delta t<1$, or $0< \Delta t<2/|\lambda|$. Backward Euler instead solves $h_{n+1}=h_n+\Delta t\thinspace\lambda h_{n+1}$, so it multiplies the state by $1/(1-\lambda\Delta t)$. This factor lies between zero and one for any positive step on this scalar problem. Stability still leaves the question of accuracy, and for nonlinear dynamics the backward step generally requires solving a nonlinear equation.
 
 ### Backpropagating through a solver: the adjoint method
 
 There are two ways to differentiate. Discretize-then-optimize backpropagates through every operation of the solver: exact gradients of the computed solution, with memory proportional to the number of steps. Optimize-then-discretize derives a continuous-time equation for the gradient and solves it numerically: the adjoint method.
 
-**Derivation.** Let $L=L(h(t_1))$ and define the adjoint $a(t)=\partial L/\partial h(t)$. For a small step, $h(t+\epsilon)=h(t)+\epsilon f(h(t),t)+O(\epsilon^2)$, so by the chain rule
+**Derive the adjoint with column gradients.** Let $h(t)$ have $d$ coordinates, let the parameter vector $\theta$ have $p$ coordinates, and let the loss depend only on the final state $h(t_1)$. Write $a(t)=\nabla_{h(t)}L$ as a column of length $d$. Define $J_h=\partial f/\partial h$, a $d$ by $d$ matrix whose rows give output derivatives, and $J_\theta=\partial f/\partial\theta$, a $d$ by $p$ matrix. Evaluate both along the solved trajectory.
 
-$$
-a(t)=a(t+\epsilon)\frac{\partial h(t+\epsilon)}{\partial h(t)}=a(t+\epsilon)\Big(I+\epsilon\frac{\partial f}{\partial h}\Big)+O(\epsilon^2).
-$$
+A short forward step changes the state by $\Delta t\thinspace f$ to first order, so its state Jacobian is $I+\Delta t\thinspace J_h$ to first order. The chain rule sends a column gradient back through the transpose. Thus
 
-Rearranging and letting $\epsilon\to0$ gives the adjoint ODE, solved backward from $a(t_1)=\partial L/\partial h(t_1)$:
+```math
+a(t)=a(t+\Delta t)+\Delta t\,J_h^\top a(t+\Delta t)+O(\Delta t^2).
+```
 
-$$
-\frac{da}{dt}=-a(t)^\top\frac{\partial f(h(t),t,\theta)}{\partial h}.
-$$
+Move the first term to the left, divide by the step length, and take the limit. This gives $\dot a(t)=-J_h^\top a(t)$ with terminal value $a(t_1)=\nabla_{h(t_1)} L$. On that same short step, changing the parameters changes the next state by $\Delta t\thinspace J_\theta\thinspace d\theta$ to first order. Its contribution to the parameter gradient is $\Delta t\thinspace J_\theta^\top a(t+\Delta t)$. Summing those contributions and taking the limit gives
 
-The parameter gradient accumulates along the trajectory,
+```math
+\nabla_\theta L=\int_{t_0}^{t_1}J_\theta^\top a(t)\,dt.
+```
 
-$$
-\frac{dL}{d\theta}=\int_{t_1}^{t_0}-a(t)^\top\frac{\partial f(h(t),t,\theta)}{\partial\theta}\thinspace dt=\int_{t_0}^{t_1}a(t)^\top\frac{\partial f}{\partial\theta}\thinspace dt.
-$$
-
-Both integrands are vector-Jacobian products, computed by reverse-mode autodiff through $f$ at a single time point. The backward pass solves an augmented ODE for $(h(t),a(t),\partial L/\partial\theta)$ from $t_1$ back to $t_0$, recomputing $h(t)$ backward from $h(t_1)$ rather than storing the forward trajectory, so memory is constant in the number of steps.
+This formula assumes the initial state and terminal loss have no explicit parameter dependence. An explicitly parameterized initial state adds its Jacobian transposed times $a(t_0)$, and an explicitly parameterized terminal loss adds its direct gradient. In a backward-time solve, initialize the accumulated parameter gradient to zero at $t_1$ and integrate its derivative $-J_\theta^\top a$. The negative sign accounts for traversing the interval in reverse. Each transposed Jacobian times a vector is a reverse-mode derivative evaluation at one point on the trajectory. [Chen et al., Neural Ordinary Differential Equations, Section 2](https://proceedings.neurips.cc/paper_files/paper/2018/file/69386f6bb1dfed68692a24c8686939b9-Paper.pdf#page=2)
 
 **Caveats.** "Constant memory" holds only if $h(t)$ can be reconstructed accurately by integrating backward, which fails for dissipative or stiff dynamics, where backward integration amplifies errors; the adjoint gradient is then the gradient of a different trajectory and can be inaccurate. Checkpointing the forward trajectory at a few points, or interpolated adjoints, restore accuracy at modest memory cost. The adjoint gradient approximates the gradient of the true ODE solution, while discretize-then-optimize gives the exact gradient of the computed numerical solution; with loose tolerances they can differ substantially. The adjoint method is the continuous analogue of backpropagation, and the same equations underlie sensitivity analysis in scientific computing and differentiable simulation (Chapter 56).
 
 ### Continuous normalizing flows
 
-If $dz/dt=f(z,t)$, the log-density of $z(t)$ evolves by the instantaneous change of variables formula
+A continuous normalizing flow moves a random vector through an ODE and tracks how its density changes. Let $z(t)$ denote one trajectory in $d$ dimensions and $f(z,t)$ its velocity. Over a short step $\Delta t$, the position map is $z\mapsto z+\Delta t\thinspace f(z,t)$ to first order. Its derivative with respect to the starting position is $I+\Delta t\thinspace J+O(\Delta t^2)$, where $J=\partial f/\partial z$. The determinant in the volume change is $1+\Delta t\thinspace\mathrm{tr}(J)+O(\Delta t^2)$. In the determinant expansion, the diagonal contributes the sum of its first-order changes, and terms using off-diagonal entries need at least two such entries, so they contribute at order $\Delta t^2$ or higher.
 
-$$
-\frac{d\log p(z(t))}{dt}=-\mathrm{tr}\Big(\frac{\partial f}{\partial z}\Big),
-$$
+Probability mass is conserved as a small volume moves. If the determinant is greater than one, the same mass occupies a larger volume and its density decreases. The log-density change is the negative log of the volume factor. Use $\log(1+x)=x+O(x^2)$, divide by $\Delta t$, and let the step shrink:
 
-the continuous version of the log-determinant term in discrete normalizing flows (Chapter 23): the divergence of the vector field measures local volume expansion, and density decreases where volume expands. Integrating it along a trajectory gives the exact log-likelihood of a continuous normalizing flow (CNF), with no architectural restriction on $f$, because only a trace, not a determinant, is needed. Computing the trace exactly costs $d$ vector-Jacobian products; FFJORD (Grathwohl et al., 2019) uses Hutchinson's estimator, $\mathrm{tr}(J)=\mathbb{E}_\epsilon[\epsilon^\top J\epsilon]$ for $\epsilon$ with $\mathbb{E}[\epsilon\epsilon^\top]=I$, which needs one vector-Jacobian product per sample; Rademacher noise ($\pm1$ entries) has lower variance than Gaussian noise for this purpose. Training CNFs by maximum likelihood requires solving ODEs at every step, which is expensive; flow matching (Chapter 24) trains the same models by regressing the vector field directly, without simulation.
+```math
+\frac{d\log p(z(t))}{dt}=-\mathrm{tr}(J).
+```
+
+For example, the scalar ODE $\dot z=2z$ sends $z(0)$ to $e^{2t}z(0)$. A short segment stretches by that same factor, so its ending log-density is its initial log-density minus $2t$, just as the differential equation predicts. For a numerical solution the log-density is only as accurate as the solver and trace calculation.
+
+Computing the trace by summing exact diagonal entries generally takes $d$ vector-Jacobian products. With independent random signs $\epsilon_i\in\lbrace-1,1\rbrace$, expand $\epsilon^\top J\epsilon$ into terms $\epsilon_iJ_{ij}\epsilon_j$. Cross terms average to zero, while each diagonal term averages to $J_{ii}$ because $\epsilon_i^2=1$. This gives the unbiased trace estimate used in FFJORD. A sample requires one vector-Jacobian product. More samples can reduce variance. Flow matching trains the velocity field by regression, without integrating trajectories during the training loss calculation.
 
 ### Neural CDEs, latent ODEs, and neural SDEs
 
-Irregularly sampled time series fit naturally into continuous time. Latent ODEs (Rubanova et al., 2019) encode observations into a distribution over an initial latent state, evolve it with a neural ODE, and decode at the observation times, giving a generative model trained as a VAE. Neural controlled differential equations (Kidger et al., 2020) drive the state with a continuous interpolation $X(t)$ of the observations, $dh=f_\theta(h)\thinspace dX(t)$, the continuous analogue of an RNN whose input is the path's increments. Neural stochastic differential equations add a diffusion term, $dh=f(h,t)\thinspace dt+g(h,t)\thinspace dW_t$, modelling stochastic dynamics; score-based diffusion models are SDEs of this form (Chapter 24).
+An irregular time series contains observations at uneven times. A **latent ODE** first encodes those observations into a distribution over an unobserved starting state. Given a sampled start, it evolves the state with an ODE and decodes predictions at the requested times. The observation model and the initial-state distribution together make a generative model.
+
+A **controlled differential equation**, or CDE, changes its state in response to an input path. Form a continuous path $X(t)$ by joining observations with line segments, for instance. If $X$ has $m$ coordinates and the state has $d$, the model returns a $d$ by $m$ matrix $F_\theta(h(t))$. Between observations, where $\dot X$ exists, the ordinary derivative is $\dot h(t)=F_\theta(h(t))\dot X(t)$. The shorthand $dh=F_\theta(h)\thinspace dX$ means that the rates of change of the input coordinates drive the state.
+
+Suppose a sensor reads 3 at time 0, 7 at time 2 and 6 at time 5. Take $X(t)$ to contain time and the interpolated reading, and start with $h(0)=0$. With a constant matrix $F=(1/2,2)$, the hidden state changes by half the time increment plus twice the reading increment. On the first interval, $\Delta h=(1/2)\cdot2+2\cdot4=9$. On the second, $\Delta h=(1/2)\cdot3+2\cdot(-1)=-1/2$, so $h(5)=17/2$. This gives time a way to affect the state even when the reading stays flat. For a prediction at an intermediate time, straight-line interpolation between observations is available only if both endpoints have arrived.
+
+A **stochastic differential equation**, or SDE, also drives the state with noise. In $dh=f(h,t)\thinspace dt+g(h,t)\thinspace dW_t$, $f$ gives the drift and $g$ scales the noise. Here $W_t$ is Brownian motion. Its increment across an interval of length $\Delta t$ is a centered Gaussian of variance $\Delta t$ in each independent coordinate. Different noise draws can therefore produce different trajectories from the same start.
 
 ### Regularizing the dynamics
 
-Since cost is the number of function evaluations, regularizers that keep the learned dynamics simple reduce cost and often improve generalization: penalizing the kinetic energy $\int\Vert f\Vert^2dt$ (encouraging straight, constant-speed trajectories, related to optimal transport), the Frobenius norm of the Jacobian (encouraging smooth, non-stiff fields), or the NFE itself. Solver-aware training must also be evaluated with the same solver and tolerance used in deployment, since a model trained with one tolerance can behave differently with another.
+The solver pays for each evaluation of $f$. Penalizing the kinetic energy $\int\Vert f(h(t),t)\Vert^2\thinspace dt$ discourages unnecessarily fast motion. With endpoints and time fixed, a straight path at constant speed minimizes this energy. Penalizing the squared Frobenius norm of the state Jacobian discourages very large state derivatives, which can make the field easier to integrate. These penalties carry their own computational cost. Compare prediction error and solver evaluations at the tolerance you intend to use in deployment.
 
 ## Implementation laboratory
 
@@ -489,17 +521,47 @@ y_fft = torch.fft.irfft(torch.fft.rfft(K, n_fft) * torch.fft.rfft(u, n_fft), n_f
 print("recurrence = convolution = FFT:", torch.allclose(y_rec, y_conv, atol=1e-4), torch.allclose(y_rec, y_fft, atol=1e-4))
 
 # Associative scan for h_t = a_t h_{t-1} + b_t (Hillis-Steele, log2(L) rounds).
-def scan(a, b):
-    a, b = a.clone(), b.clone(); step = 1
+def scan(a, b, initial=0.0):
+    a, b = a.clone(), b.clone()
+    step = 1
     while step < len(a):
-        a_prev = torch.cat([torch.ones(step), a[:-step]]); b_prev = torch.cat([torch.zeros(step), b[:-step]])
-        a, b = a * a_prev, a * b_prev + b       # compose: earlier block, then current block
+        earlier_a = torch.cat([a.new_ones(a[:step].shape), a[:-step]])
+        earlier_b = torch.cat([b.new_zeros(b[:step].shape), b[:-step]])
+        a, b = a * earlier_a, a * earlier_b + b
         step *= 2
-    return b
-a = torch.rand(1000) * 0.2 + 0.8; b = torch.randn(1000)
-h, seq = torch.tensor(0.0), []
-for t in range(1000): h = a[t] * h + b[t]; seq.append(h)
-print("parallel scan matches sequential:", torch.allclose(scan(a, b), torch.stack(seq), atol=1e-4))
+    return a * initial + b
+
+
+def sequential_states(a, b, initial):
+    state = initial
+    states = []
+    for transition, update in zip(a, b):
+        state = transition * state + update
+        states.append(state)
+    return torch.stack(states)
+
+
+a = (torch.rand(1001, dtype=torch.float64) * 0.2 + 0.8).requires_grad_()
+b = torch.randn(1001, dtype=torch.float64, requires_grad=True)
+initial = torch.tensor(2.0, dtype=torch.float64, requires_grad=True)
+reference = sequential_states(a, b, initial)
+scanned = scan(a, b, initial)
+torch.testing.assert_close(scanned, reference)
+actual_grad = torch.autograd.grad(scanned.square().mean(), (a, b, initial))
+expected_grad = torch.autograd.grad(reference.square().mean(), (a, b, initial))
+for actual, expected in zip(actual_grad, expected_grad):
+    torch.testing.assert_close(actual, expected)
+
+# Hold input quantization fixed while changing accumulation precision.
+low_a, low_b, low_initial = (value.detach().bfloat16() for value in (a, b, initial))
+quantized_reference = sequential_states(low_a.double(), low_b.double(), low_initial.double())
+fp32_scan = scan(low_a.float(), low_b.float(), low_initial.float()).double()
+bf16_scan = scan(low_a, low_b, low_initial).double()
+torch.testing.assert_close(fp32_scan, quantized_reference, atol=4e-6, rtol=2e-6)
+assert (fp32_scan - quantized_reference).abs().max() < (bf16_scan - quantized_reference).abs().max()
+
+# Keep the recurrence test's RNG independent of subsequent examples.
+torch.manual_seed(0)
 
 # Causal linear attention: the recurrent form equals the masked parallel form.
 Lq, d = 16, 8
@@ -679,6 +741,45 @@ for p19_lab in (p19_lab_hippo, p19_lab_discretisation, p19_lab_complex_state, p1
     p19_lab()
 ```
 
+### Verify solver order before comparing gradients
+
+**Interview prompt.** Integrate $\dot h=-2h$ from $h(0)=1$ to time 1 using Euler, midpoint and fourth-order Runge–Kutta. How would you tell whether your solver has the expected convergence rate? Then change the equation to $\dot h=\theta h$ and check the gradient with respect to $\theta$. Finally, explain why a stable two-dimensional system with rates $-1$ and $-1000$ can still make an explicit solver fail.
+
+**Worked answer.** The exact first solution is $h(1)=e^{-2}$. Compare each numerical final state with this value. When a method's leading error has the form $c(\Delta t)^q$, halving the step should reduce the error by a factor near $2^q$. Euler, midpoint, and RK4 should approach factors 2, 4 and 16, respectively. Test several step sizes because a coarse grid may not show the asymptotic ratio, while a very fine one may be dominated by rounding. For the parameterized equation the exact solution at time 1 is $e^\theta$. Its derivative is also $e^\theta$. Autodiff through the numerical solver differentiates its discrete update. Compare that derivative as the step shrinks.
+
+With the two rates and a step of $0.01$, Euler multiplies the slow coordinate by $1-0.01=0.99$ and the fast coordinate by $1-10=-9$. The second coordinate grows in magnitude even though the exact solution decays. Reducing the step below $2/1000=0.002$ puts both factors inside the unit circle. Backward Euler at $0.01$ has fast factor $1/(1+10)=1/11$, which is stable. A stable update can still be inaccurate, so stability and error need separate checks.
+
+```python
+def scalar_step(h, scaled_rate, order):
+    factor = 1 + scaled_rate
+    if order >= 2:
+        factor = factor + scaled_rate**2 / 2
+    if order == 4:
+        factor = factor + scaled_rate**3 / 6 + scaled_rate**4 / 24
+    return h * factor
+
+
+def scalar_integrate(rate, count, order):
+    state = 1.0
+    for _ in range(count):
+        state = scalar_step(state, rate / count, order)
+    return state
+
+
+exact = math.exp(-2)
+for order in (1, 2, 4):
+    errors = [abs(scalar_integrate(-2, count, order) - exact) for count in (32, 64, 128)]
+    ratio = errors[1] / errors[2]
+    assert abs(ratio / 2**order - 1) < 0.08
+
+rate = torch.tensor(-2.0, dtype=torch.float64, requires_grad=True)
+terminal = scalar_integrate(rate, 128, 4)
+derivative, = torch.autograd.grad(terminal, rate)
+assert abs(derivative.item() - exact) < 1e-8
+assert scalar_step(1.0, -1000 * 0.01, 1) == -9.0
+assert abs(scalar_step(1.0, -1000 * 0.001, 1)) < 1
+```
+
 ## Interview questions with model answers
 
 **"How can an SSM be both a recurrence and a convolution?"** A linear time-invariant recurrence $h_t=\bar Ah_{t-1}+\bar Bu_t$, $y_t=Ch_t$, unrolls to $y_t=\sum_kC\bar A^k\bar Bu_{t-k}$, a causal convolution with kernel $C\bar A^k\bar B$; train with the FFT convolution in parallel, infer with the recurrence in constant memory.
@@ -689,7 +790,7 @@ for p19_lab in (p19_lab_hippo, p19_lab_discretisation, p19_lab_complex_state, p1
 
 **"Mamba or Transformer for a long-context assistant?"** Attention gives exact retrieval within its window at the cost of a growing KV cache; a fixed-state model is cheap per token but provably cannot copy or recall arbitrary long content. Hybrids with a few attention layers capture most of both.
 
-**“Derive the adjoint method.”** Let $a(t)=\nabla_{h(t)}L$ be a column, and let $J_h=\partial f/\partial h$ and $J_\theta=\partial f/\partial\theta$ be Jacobians with output coordinates in rows. A short forward step has derivative $I+dt\,J_h$, so backpropagation maps $a(t+dt)$ to $(I+dt\,J_h)^\top a(t+dt)$ to first order. Subtract $a(t)$, divide by $dt$, and take the limit to get $\dot a=-J_h^\top a$. A change in the fixed parameter vector contributes $J_\theta^\top a\,dt$ on that step. Integrate from the initial to final time to get the parameter gradient when the initial state and terminal loss have no explicit parameter dependence. The backward trajectory can be reconstructed or read from checkpoints, with different memory and numerical costs.
+**“Derive the adjoint method.”** Let $a(t)=\nabla_{h(t)}L$ be a column, and let $J_h=\partial f/\partial h$ and $J_\theta=\partial f/\partial\theta$ be Jacobians with output coordinates in rows. A short forward step has derivative $I+dt\thinspace J_h$, so backpropagation maps $a(t+dt)$ to $(I+dt\thinspace J_h)^\top a(t+dt)$ to first order. Subtract $a(t)$, divide by $dt$, and take the limit to get $\dot a=-J_h^\top a$. A change in the fixed parameter vector contributes $J_\theta^\top a\thinspace dt$ on that step. Integrate from the initial to final time to get the parameter gradient when the initial state and terminal loss have no explicit parameter dependence. The backward trajectory can be reconstructed or read from checkpoints, with different memory and numerical costs.
 
 **"Why can't a neural ODE represent $x\mapsto-x$ in one dimension?"** ODE flows are homeomorphisms whose trajectories cannot cross; mapping $1$ to $-1$ and $-1$ to $1$ requires crossing. Augmenting the state with extra dimensions removes the restriction.
 
@@ -790,7 +891,7 @@ print("Q12 gradient equals (W k - v) k^T:", torch.allclose(g, torch.outer(W.deta
 
 ### Worked chains on SSM theory and hybrid design
 
-**Q13 (math). "Where does the HiPPO matrix come from?"** From projecting the history $f$ on $[0,t]$ onto orthonormal shifted Legendre polynomials, $c_n(t)=\frac1t\int_0^tf(s)g_n(s/t)ds$, and differentiating: the upper limit contributes $\sqrt{2n+1}f(t)/t$, the $1/t$ factor $-c_n/t$, and the argument $s/t$ contributes, through the identity $ug_n'=ng_n+\sum_{k<n}\sqrt{(2n+1)(2k+1)}g_k$, the lower-triangular coupling. The result is $\dot c=-\frac1tAc+\frac1tBf$ with $A_{nk}=\sqrt{(2n+1)(2k+1)}$ below the diagonal, $n+1$ on it, and $B_n=\sqrt{2n+1}$. The laboratory integrates it and recovers the direct projection to $4\times10^{-5}$.
+**Q13 (math). "Where does the HiPPO matrix come from?"** From projecting the history $f$ on $[0,t]$ onto orthonormal shifted Legendre polynomials, $c_n(t)=\frac1t\int_0^tf(s)g_n(s/t)ds$, and differentiating: the upper limit contributes $\sqrt{2n+1}f(t)/t$, the $1/t$ factor $-c_n/t$, and the argument $s/t$ contributes, through the identity $ug_n'=ng_n+\sum_{k< n}\sqrt{(2n+1)(2k+1)}g_k$, the lower-triangular coupling. The result is $\dot c=-\frac1tAc+\frac1tBf$ with $A_{nk}=\sqrt{(2n+1)(2k+1)}$ below the diagonal, $n+1$ on it, and $B_n=\sqrt{2n+1}$. The laboratory integrates it and recovers the direct projection to $4\times10^{-5}$.
 
 **Q14 (depth). "Mamba uses $\bar B=\Delta B$, not zero-order hold. Is that a bug?"** No: it is exponential-Euler, exact for the homogeneous part and first-order for the input integral, which Mamba-3 formalised. Zero-order hold differs by the factor $(1-e^{-\Delta|a|})/(\Delta|a|)$, which matters only when $\Delta|a|$ is large, that is when the unit resets anyway. Mamba-3's exponential-trapezoidal rule averages the two endpoints of the input integral, is second order (errors fall fourfold per halving of the step in the laboratory, against twofold for the other two), and introduces an implicit width-2 input convolution that can replace Mamba's explicit short convolution.
 
@@ -835,7 +936,7 @@ print("Q12 gradient equals (W k - v) k^T:", torch.allclose(g, torch.outer(W.deta
 *Solution.* Per chunk, the scores $Q_cK_c^\top$ cost $2C^2d$ multiply-add operations counted as two each, and their product with $V_c$ another $2C^2d$; reading the state ($Q_cS$) and updating it ($K_c^\top V_c$) cost $2Cd^2$ each. Over $L/C$ chunks the total is about $4LCd+4Ld^2$. The terms balance at $C\approx d$: smaller chunks waste tensor-core efficiency on many small state updates, larger ones make the quadratic intra-chunk term dominate. In practice $C$ is a multiple of the tile size near $d$, for example 64 for $d=64$.
 
 
-**Exercise 19.9.** Verify the shifted Legendre identity $ug_n'(u)=ng_n(u)+\sum_{k<n}\sqrt{(2n+1)(2k+1)}g_k(u)$ for $n=1$.
+**Exercise 19.9.** Verify the shifted Legendre identity $ug_n'(u)=ng_n(u)+\sum_{k< n}\sqrt{(2n+1)(2k+1)}g_k(u)$ for $n=1$.
 
 *Solution.* $g_0=1$ and $g_1=\sqrt3(2u-1)$, so $ug_1'=2\sqrt3u$. The right side is $\sqrt3(2u-1)+\sqrt3\cdot1=2\sqrt3u$.
 

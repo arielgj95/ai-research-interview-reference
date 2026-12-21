@@ -46,9 +46,9 @@ Between a few thousand retrieved candidates and the few hundred the heavy ranker
 
 The pre-ranker's job can be stated as a number: the **stage recall** $R(N)$, the probability that an item the ranker would place in its top $k$ survives the pre-ranker's cut to $N$ candidates. A model of the two scores gives this number and shows what controls it. Transform each stage's scores to normal scores over the candidate set (a monotone transformation, which changes no ranking) and assume that the ranker's score $s$ and the pre-ranker's score $t$ are then jointly Gaussian with correlation $\rho$, so that $t=\rho s+\sqrt{1-\rho^2}\thinspace e$ with independent standard normal noise $e$. This is a Gaussian-copula assumption: it fixes how the two orderings disagree, and it is the only assumption made. Among $M$ candidates, the ranker's top $k$ are approximately the items with $s>s_k=\Phi^{-1}(1-k/M)$, and the pre-ranker keeps the items with $t>\tau_N=\Phi^{-1}(1-N/M)$, where $\Phi$ is the standard normal distribution function and $\varphi$ its density. Conditioning on $s$,
 
-$$
+```math
 R(N)=P(t>\tau_N\mid s>s_k)=\frac{M}{k}\int_{s_k}^{\infty}\varphi(s)\thinspace\Phi\negthinspace\left(\frac{\rho s-\tau_N}{\sqrt{1-\rho^2}}\right)ds .
-$$
+```
 
 Two consequences follow. First, recall depends on the pre-ranker only through $\rho$ and on the funnel only through the quantiles $k/M$ and $N/M$, so the same pre-ranker needs a deeper cut when the ranker selects a smaller top set from a larger pool. Second, the depth needed for a target recall grows quickly as $\rho$ falls, because a ranker's top items sit in the far tail of $s$, where the noise term must be overcome by a margin of order $(\tau_N-\rho s)/\sqrt{1-\rho^2}$. The laboratory evaluates the integral for $M=3{,}000$ and $k=10$ and checks it by simulation: at $\rho=0.9$, keeping $N=100$ gives a recall of 0.966 (simulated 0.966); at $\rho=0.8$ the same cut gives 0.818, and at $\rho=0.7$ only 0.639. The depth needed for 95% recall is 40 at $\rho=0.95$, 90 at $\rho=0.9$, 260 at $\rho=0.8$ and 560 at $\rho=0.7$. A pre-ranker that is a little less faithful to the ranker therefore costs several times more heavy-ranker computation for the same final quality.
 
@@ -88,9 +88,9 @@ The **ranker** predicts several outcomes for each candidate from rich features: 
 
 The heads are combined in a **value function**, for example
 
-$$
+```math
 V(u,i)=w_1\thinspace\hat p_{\text{click}}+w_2\thinspace\hat{\mathbb E}[\text{watch time}]+w_3\thinspace\hat p_{\text{like}}+w_4\thinspace\hat p_{\text{share}}+w_5\thinspace\hat p_{\text{follow}}-w_6\thinspace\hat p_{\text{hide}}-w_7\thinspace\hat p_{\text{report}},
-$$
+```
 
 and the slate is ranked by $V$ before re-ranking. The weights are product decisions tuned by online experiments against long-term metrics; they are among the most consequential parameters of the system. Because the heads are combined arithmetically, each must be **calibrated** (Chapter 74); otherwise a miscalibrated head silently acquires more or less weight than intended.
 
@@ -102,9 +102,9 @@ and the slate is ranked by $V$ before re-ranking. The weights are product decisi
 
 The weights of a value function are **exchange rates**: since multiplying all of them by a constant leaves the ranking unchanged, only their ratios matter, and $w_3/w_1$ says how many clicks one like is worth. This reading makes the effect of a miscalibrated head exact. Suppose head $j$ predicts $\hat p_j=a_j\thinspace p_j$ for every item, a **global** multiplicative error. Then
 
-$$
+```math
 \hat V(u,i)=\sum_j w_j\thinspace a_j\thinspace p_j(u,i),
-$$
+```
 
 which is the true value function with weights $w_ja_j$. The system ranks exactly as if someone had changed the exchange rate, and the loss is whatever that wrong exchange rate costs; an online weight search, or re-estimating the head's scale on fresh data, finds $w_j/a_j$ and recovers everything. If instead the error depends on a segment $g(i)$ of the item or user (new creators, a country, a device), $\hat p_j=a_j(g)\thinspace p_j$, the system ranks as if each segment had its own weights. No single weight vector reproduces the true ranking, because the comparison between an item of segment $A$ and one of segment $B$ uses different exchange rates, and the error **moves exposure between segments**. Retuning the global weights trades one segment's error against the other's and cannot remove it; only segment-wise calibration (per-segment correction factors or isotonic maps, monitored by predicted-to-observed ratios per segment) does.
 
@@ -145,9 +145,9 @@ The ranker scores items independently, but users experience slates. **Re-ranking
 
 **Diversity.** A slate of ten nearly identical items is worse than ten individually best items suggests, because their values overlap. **Maximal marginal relevance** selects items greedily by
 
-$$
+```math
 i^\star=\arg\max_{i\notin S}\Big[\lambda\thinspace\text{rel}(i)-(1-\lambda)\max_{j\in S}\text{sim}(i,j)\Big],
-$$
+```
 
 trading relevance against similarity to items already selected, with $\lambda$ tuned online. **Determinantal point processes** select sets whose kernel matrix (relevance on the diagonal, similarity off it) has a large determinant, which rewards relevant and mutually dissimilar items jointly. Simpler rules cap the number of items per creator, category or topic within a window.
 
@@ -159,15 +159,15 @@ trading relevance against similarity to items already selected, with $\lambda$ t
 
 MMR and per-creator caps are heuristics. A model of why diversity has value gives an objective and a guarantee. Suppose that on this request the user has one of several intents $j$ (cooking, football, a friend's posts), with probabilities $\pi_j$ inferred from history and session, and that item $i$ satisfies intent $j$ with probability $a_{ij}$, independently across items. The probability that the slate $S$ satisfies the user is
 
-$$
+```math
 f(S)=\sum_j\pi_j\Big(1-\prod_{i\in S}(1-a_{ij})\Big).
-$$
+```
 
-Ranking by each item's individual value $f(\{i\})=\sum_j\pi_ja_{ij}$ fills the slate with items for the most likely intent, and each additional item for that intent adds little, because the intent is probably already satisfied. The marginal gain of adding $i$ to $S$ is
+Ranking by each item's individual value $f(\lbrace i\rbrace)=\sum_j\pi_ja_{ij}$ fills the slate with items for the most likely intent, and each additional item for that intent adds little, because the intent is probably already satisfied. The marginal gain of adding $i$ to $S$ is
 
-$$
+```math
 \Delta_i(S)=f(S\cup\lbrace i\rbrace)-f(S)=\sum_j\pi_j\thinspace a_{ij}\prod_{l\in S}(1-a_{lj}),
-$$
+```
 
 which is non-negative, so $f$ is **monotone**, and which can only shrink when $S$ grows, since the product acquires more factors no larger than one, so $f$ is **submodular** (diminishing returns: $\Delta_i(S)\ge\Delta_i(T)$ whenever $S\subseteq T$). For a monotone submodular function under a cardinality constraint, the greedy algorithm that adds the item of largest marginal gain $k$ times achieves at least $1-1/e\approx0.632$ of the optimum (Nemhauser, Wolsey and Fisher, 1978). The proof is short. Let $S_t$ be the greedy set after $t$ steps and $O$ an optimal set of size $k$. By monotonicity and submodularity, $f(O)\le f(S_t\cup O)\le f(S_t)+\sum_{o\in O}\Delta_o(S_t)$, so some element of $O$ has marginal gain at least $(f(O)-f(S_t))/k$, and the greedy step gains at least that much. The gap $f(O)-f(S_t)$ therefore shrinks by a factor of at least $1-1/k$ per step, and after $k$ steps it is at most $(1-1/k)^kf(O)\le f(O)/e$.
 
@@ -220,11 +220,11 @@ Track the fraction of requests with any eligible new candidate after retrieval, 
 
 Product teams see the cost of exploration directly (exploratory impressions engage less) and its benefit only indirectly, so the budget needs a model. Consider a feed that exploits a set of $K$ slots with the items of highest estimated rate and spends a share $\beta$ of impressions showing new items to learn their rates. Exploring one new item for $n$ impressions costs about $n(\bar c_K-\bar c_{\text{new}})$ engagements, where $\bar c_K$ is the rate of the exploited item it displaces and $\bar c_{\text{new}}$ the mean rate of new items. It pays off if the item turns out to be better than the weakest exploited item, with rate $c_K$: then it is exploited for the rest of its life, earning a surplus of $(c_i-c_K)$ per exploited impression. The expected value of exploring it is therefore
 
-$$
+```math
 P(c_i>c_K)\thinspace\mathbb E[c_i-c_K\mid c_i>c_K]\thinspace E_{\text{remaining}}-n(\bar c_K-\bar c_{\text{new}}),
-$$
+```
 
-where $E_{\text{remaining}}$ is the exploitation exposure over its remaining life. Three design rules follow. The budget has an **interior optimum**: the cost per explored item is roughly constant, but the benefit falls as exploration succeeds, because the items it finds raise $c_K$, which lowers both the probability that the next item beats it and the surplus if it does. Exploration should go to **young** items, since $E_{\text{remaining}}$ is largest for them; an item about to expire is worthless to learn about. And the optimal budget **grows with turnover**: a catalogue whose items live longer or whose new items are more variable (a larger $P(c_i>c_K)$) deserves more exploration, which is why short-video feeds, where most content is new, explore more than catalogues of durable products.
+where $E_{\text{remaining}}$ is the exploitation exposure over its remaining life. Three design rules follow. The budget has an **interior optimum**: the cost per explored item is roughly constant, but the benefit falls as exploration succeeds, because the items it finds raise $c_K$, which lowers both the probability that the next item beats it and the surplus if it does. Exploration should go to **young** items, since $E_{\text{remaining}}$ is largest for them; an item about to expire is worthless to learn about. And the optimal budget **grows with turnover**: a catalogue whose items live longer or whose new items are more variable (a larger $`P(c_i>c_K)`$) deserves more exploration, which is why short-video feeds, where most content is new, explore more than catalogues of durable products.
 
 The laboratory simulates such a feed for 240 rounds of 10,000 impressions: ten established items with a known rate of 0.05, twenty new items per round with rates drawn from a Beta(2, 48) distribution (mean 0.04, so most new items are worse than the established ones), a life of 30 rounds, and exploration in blocks of 100 impressions to the least explored and then youngest new items. Without exploration no new item is ever shown and the realized rate stays at 0.0499. A budget of 1% raises it to 0.0685, 5% to 0.0959, 10% to 0.1094 and 20% to 0.1111, the best of the budgets tried (the difference from 10% is within the spread across the three seeds); 30% gives 0.1042 and 40% gives 0.0962, because exploration then displaces items already known to be good. The optimum is a property of this simulated catalogue, not a universal number, but the shape (a steep gain from the first percent, a flat region, then a decline) is what the formula predicts. The same runs measure the **concentration of exposure** among new items by the Gini coefficient: 0.990 at a budget of 1% (95% of new items never shown), 0.785 at 20% and 0.590 at 40%. Exposure concentration is an ecosystem guardrail in its own right, because creators who are never shown stop creating; constraints that make each item's expected exposure proportional to its estimated merit (Singh and Joachims, 2018) are one formal version of it, and a minimum exploration floor for new items is the simple one.
 
@@ -504,17 +504,17 @@ The first-edition handbook's chapter "Recommendation Systems" contained 40 furth
 
 **Start by Defining What “Recommendation” Means.** Suppose the interviewer says: “Design a recommendation system for Amazon.” That is still too vague. A homepage recommender is different from “customers also bought,” which is different from search ranking, which is different from product-detail recommendations, which is different from email recommendations. For this step, assume the goal is:
 
-$$
+```math
 \text{user/context} \rightarrow \text{top 20 personalized products}
-$$
+```
 
 Assume approximately 100M daily active users, 500M active products, and perhaps 100K peak recommendation requests per second. Suppose the end-to-end recommendation budget is 100 ms p99. We also assume session behavior should influence recommendations within seconds. These assumptions immediately imply that exhaustive full-catalog scoring is impossible.
 
 **Why Full-Catalog Ranking Is Impossible.** Suppose the ranking model takes only $10\mu s$ to score one user-item pair. That sounds extremely fast. But with 500M items: $500M\times10\mu s = 5000s$. That is about 83 minutes per request if done sequentially. Massive parallelism helps, but not remotely enough for a 100 ms endpoint. Therefore the problem must be decomposed. Instead of $500M\rightarrow20$, use something like:
 
-$$
+```math
 500M \rightarrow 10K \rightarrow 1K \rightarrow 100 \rightarrow 20
-$$
+```
 
 Different stages use different models because their computational constraints differ.
 
@@ -526,15 +526,15 @@ These are not the same task.
 
 **User-User Versus Item-Item Collaborative Filtering.** Classical collaborative filtering can compare users or items. User-user similarity: sim(u,v) identifies users with similar interaction profiles. Item-item similarity: sim(i,j) identifies items consumed by similar users. At huge scale, item-item approaches can be attractive because item relationships may be relatively stable and can be precomputed. For product-detail pages, item-to-item retrieval is especially natural. For example:
 
-$$
+```math
 \text{current item} \rightarrow \text{similar/co-purchased items}
-$$
+```
 
 **Why the Item Tower Must Be Independently Computable.** Suppose the model instead contains arbitrary cross-attention between user history and item description. Then $v_i$ depends on the current user. You cannot precompute it. Every request would require jointly evaluating: f(u,i) for 500M items. That destroys scalability. So the system requirement imposes a mathematical factorization:
 
-$$
+```math
 s(u,i) \approx F(u)^\top G(i)
-$$
+```
 
 for first-stage retrieval. This is one of the strongest examples of systems constraints determining model architecture.
 
@@ -544,9 +544,9 @@ for first-stage retrieval. This is one of the strongest examples of systems cons
 
 **Encoder and Index Version Coupling.** Suppose item embeddings were produced by encoder: $g_{\phi_1}$. Then query tower is updated to $f_{\theta_2}$. If $f_{\theta_2}$ was trained with new item tower $g_{\phi_2}$, using: $f_{\theta_2}$ against old $g_{\phi_1}$ vectors can destroy retrieval. Therefore deployment artifact should be something like:
 
-$$
+```math
 A= ( f_\theta, g_\phi, \mathrm{index}(g_\phi) )
-$$
+```
 
 These components should be versioned and deployed compatibly.
 
@@ -554,15 +554,15 @@ These components should be versioned and deployed compatibly.
 
 **Why a Neural Ranker May Win.** Suppose the ranker receives raw embeddings, session sequences, text representations, or other high-dimensional learned features. A neural model can jointly learn interactions. For example:
 
-$$
+```math
 u_{\text{session}} = \mathrm{Transformer}(i_1,\dots,i_T)
-$$
+```
 
 Then score:
 
-$$
+```math
 s_i = \mathrm{MLP}([ u_{\text{long}}, u_{\text{session}}, v_i, x_{\text{dense}} ])
-$$
+```
 
 This can capture complex nonlinear relationships that a conventional tree model may struggle to exploit efficiently.
 
@@ -572,9 +572,9 @@ This can capture complex nonlinear relationships that a conventional tree model 
 
 **Long-Term Plus Short-Term Representation.** A robust user state can combine: $u_{\text{long}}$ and $u_{\text{session}}$. For example:
 
-$$
+```math
 u_t = \mathrm{MLP}( [u_{\text{long}}; u_{\text{session}}] )
-$$
+```
 
 Long-term embedding may update daily. Session embedding updates every event. This gives freshness without recomputing the entire user history.
 
@@ -586,17 +586,17 @@ Long-term embedding may update daily. Session embedding updates every event. Thi
 
 **Capacity Estimation: Event Logging.** Suppose each recommendation shows 20 products. At 100K QPS, impression rate: 2M impressions/s. If each compact impression event is 200 bytes, raw log traffic: 400MB/s. Per day:
 
-$$
+```math
 400\mathrm{MB}/s\times86400 \approx34.6\mathrm{TB}/\mathrm{day}
-$$
+```
 
 This is why recommendation logging itself is a massive data system.
 
 **Why an LLM Should Not Replace ANN Retrieval at 500M Scale.** A generative model cannot practically enumerate and compare 500M products per request. The catalog is also constantly changing. A structured retrieval layer provides freshness and scalability. The LLM may operate after retrieval. This follows the same cascade principle:
 
-$$
+```math
 \text{cheap scalable retrieval} \rightarrow \text{expensive reasoning}
-$$
+```
 
 **Retriever-Ranker Co-Training.** One approach periodically retrains ranker on candidate sets generated by current retrieval policy. The ranker then sees production-like negatives. Similarly, retrieval can learn from downstream ranker or teacher scores. This creates tighter co-adaptation. The downside is increased training complexity and coupling. Again, better component integration versus system modularity.
 
@@ -640,9 +640,9 @@ The right architecture is usually both. This answer should become instinctive.
 
 **Follow-Up: “CTR Improved but Revenue Fell.”.** Then CTR was likely an insufficient objective or the new model shifted users toward low-conversion clicks. Inspect conversion funnel:
 
-$$
+```math
 \mathrm{impression} \rightarrow \mathrm{click} \rightarrow \mathrm{cart} \rightarrow \mathrm{purchase}
-$$
+```
 
 Check average order value, returns, and downstream outcomes. Potentially train multi-task purchase/conversion models or rank by expected business/customer value rather than CTR. This is an objective problem.
 

@@ -28,15 +28,15 @@ A **generalized additive model** (GAM) writes $g(\mathbb{E}[Y\mid x])=\beta_0+\s
 
 **Partial dependence.** The partial dependence of $f$ on a feature subset $S$, with complement $C$, is
 
-$$
+```math
 \mathrm{PD}_S(x_S)=\mathbb{E}_{X_C}\big[f(x_S,X_C)\big]\approx\frac1n\sum_{i=1}^nf\big(x_S,x^{(i)}_C\big).
-$$
+```
 
-It averages the model over the *marginal* distribution of the other features. When $X_S$ and $X_C$ are dependent, many of the averaged points $(x_S,x^{(i)}_C)$ lie outside the data distribution, where the model was never trained, and the curve reports extrapolation. **Individual conditional expectation** (ICE) curves plot $f(x_S,x^{(i)}_C)$ for each $i$ separately. If the curves cross, the feature interacts with others, and the average hides heterogeneity. **Accumulated local effects** (ALE; Apley and Zhu, 2020) avoid extrapolation by integrating local finite differences computed only for points whose $x_S$ falls in each small interval, so the model is evaluated only near the data:
+It averages the model over the *marginal* distribution of the other features. When $X_S$ and $X_C$ are dependent, many of the averaged points $`(x_S,x^{(i)}_C)`$ lie outside the data distribution, where the model was never trained, and the curve reports extrapolation. **Individual conditional expectation** (ICE) curves plot $`f(x_S,x^{(i)}_C)`$ for each $i$ separately. If the curves cross, the feature interacts with others, and the average hides heterogeneity. **Accumulated local effects** (ALE; Apley and Zhu, 2020) avoid extrapolation by integrating local finite differences computed only for points whose $x_S$ falls in each small interval, so the model is evaluated only near the data:
 
-$$
+```math
 \mathrm{ALE}_S(x_S)=\int_{z_0}^{x_S}\mathbb{E}\Big[\frac{\partial f(X)}{\partial x_S}\thinspace \Big\vert\thinspace X_S=z\Big]dz-\text{const}.
-$$
+```
 
 **Global surrogates** fit an interpretable model to the black box's predictions and report the fidelity (for example the $R^2$ between surrogate and model). A surrogate with fidelity 0.7 explains 70% of the variance of the model's outputs and nothing about the remaining 30%.
 
@@ -46,9 +46,9 @@ $$
 
 Shapley values come from cooperative game theory (Shapley, 1953). A game has $d$ players $N=\lbrace1,\dots,d\rbrace$ and a value function $v$ that assigns a payoff $v(S)$ to every coalition $S\subseteq N$, with $v(\emptyset)$ the payoff of no players. The task is to divide the total gain $v(N)-v(\emptyset)$ among the players. The Shapley value of player $i$ is its marginal contribution averaged over all orders in which players can join:
 
-$$
+```math
 \phi_i=\sum_{S\subseteq N\setminus\lbrace i\rbrace}\frac{\vert S\vert!\thinspace (d-\vert S\vert-1)!}{d!}\Big(v(S\cup\lbrace i\rbrace)-v(S)\Big).
-$$
+```
 
 The weight counts orderings. Of the $d!$ orderings of the players, those in which exactly the players of $S$ precede $i$ number $\vert S\vert!\thinspace (d-\vert S\vert-1)!$, since the players of $S$ can be ordered among themselves and the remaining ones after $i$ likewise. So $\phi_i$ is the expected marginal contribution of $i$ when the joining order is uniformly random.
 
@@ -60,9 +60,9 @@ To explain a prediction $f(x)$, the players are the features, and $v(S)$ must sa
 
 The **interventional** (marginal) value function replaces the unknown features with draws from a background distribution, independently of $x_S$:
 
-$$
+```math
 v(S)=\mathbb{E}_{B}\big[f(x_S,B_{\bar S})\big],
-$$
+```
 
 estimated with a background sample. It explains the model: a feature the model does not read gets zero, by the dummy axiom, even if it is correlated with features the model does read. Its weakness is the same as partial dependence: it evaluates the model off the data distribution.
 
@@ -70,11 +70,39 @@ The **observational** (conditional) value function uses $v(S)=\mathbb{E}[f(X)\mi
 
 **The linear case.** For $f(x)=w^\top x+b$ with the interventional value function, $v(S)=b+\sum_{j\in S}w_jx_j+\sum_{j\notin S}w_j\mathbb{E}[B_j]$. The marginal contribution of $i$ to any coalition is $v(S\cup\lbrace i\rbrace)-v(S)=w_i(x_i-\mathbb{E}[B_i])$, the same for every $S$. Since the Shapley weights sum to 1,
 
-$$
+```math
 \phi_i=w_i\big(x_i-\mathbb{E}[B_i]\big).
-$$
+```
 
 For linear models Shapley values are the coefficient times the feature's deviation from the background mean. The laboratory confirms this to $10^{-15}$.
+
+### Give correlated features two different games
+
+Let $X_1=X_2$ be a fair bit. The model returns $f(x_1,x_2)=x_1$. Explain $(1,1)$, whose prediction is 1. With neither feature known, the mean prediction is $1/2$. In the marginal game, giving feature 2 alone tells the model nothing because feature 1 is still drawn from the background. In the conditional game, knowing feature 2 is 1 tells us feature 1 is 1.
+
+| Known features | Marginal value | Conditional value |
+| --- | ---: | ---: |
+| Neither | $1/2$ | $1/2$ |
+| Only 1 | $1$ | $1$ |
+| Only 2 | $1/2$ | $1$ |
+| Both | $1$ | $1$ |
+
+For two features, average the contributions when feature 2 arrives first and when it arrives second. Its marginal-game contributions are $1/2-1/2=0$ and $1-1=0$. Its conditional-game contributions are $1-1/2=1/2$ and $1-1=0$, so it receives $1/4$. Feature 1 receives $1/2$ in the marginal game and $1/4$ in the conditional game. Both games explain the same total change, $1-1/2$. Only the meaning of revealing a feature has changed.
+
+```python
+from fractions import Fraction
+
+for marginal, expected in ((True, (Fraction(1, 2), 0)),
+                           (False, (Fraction(1, 4), Fraction(1, 4)))):
+    v_empty = v_2 = Fraction(1, 2)
+    v_1 = v_both = Fraction(1)
+    if not marginal:
+        v_2 = Fraction(1)
+    phi_1 = ((v_1 - v_empty) + (v_both - v_2)) / 2
+    phi_2 = ((v_2 - v_empty) + (v_both - v_1)) / 2
+    assert (phi_1, phi_2) == expected
+    assert phi_1 + phi_2 == v_both - v_empty
+```
 
 ### Computing them
 
@@ -82,9 +110,9 @@ Exact computation needs $v$ on all $2^d$ coalitions, and each evaluation of the 
 
 **KernelSHAP** (Lundberg and Lee, 2017) rewrites the Shapley values as the solution of a weighted least-squares problem. Represent coalitions by binary vectors $z\in\lbrace0,1\rbrace^d$ and fit an additive model $g(z)=\phi_0+\sum_i\phi_iz_i$ to $v$ by minimizing
 
-$$
+```math
 \sum_{z}\pi(z)\big(v(z)-g(z)\big)^2,\qquad\pi(z)=\frac{d-1}{\binom{d}{\vert z\vert}\thinspace \vert z\vert\thinspace (d-\vert z\vert)},
-$$
+```
 
 subject to $g(\mathbf 0)=v(\emptyset)$ and $g(\mathbf 1)=v(N)$, which the infinite weights at $\vert z\vert=0$ and $\vert z\vert=d$ enforce. With all coalitions included, the minimizer is exactly the Shapley vector; the laboratory reproduces the exact values to $2\times10^{-8}$ from all 62 proper coalitions of $d=6$ features. In practice one samples coalitions, choosing the size with probability proportional to the total kernel weight of that size, $\binom{d}{s}\pi(s)\propto1/(s(d-s))$, and a uniform subset of that size. The estimate is then an unweighted regression on the samples. Its error shrinks roughly as one over the square root of the number of coalitions, as the laboratory measures. The kernel puts most of its mass on very small and very large coalitions, because they identify individual effects best: a coalition of one feature measures that feature's effect alone, and a coalition missing one feature measures its effect given all the others.
 
@@ -98,9 +126,9 @@ subject to $g(\mathbf 0)=v(\emptyset)$ and $g(\mathbf 1)=v(N)$, which the infini
 
 LIME (Ribeiro, Singh, and Guestrin, 2016) explains $f$ at $x$ by sampling perturbations $x'$ near $x$, weighting them by a proximity kernel $\pi_x(x')=\exp(-D(x,x')^2/\sigma^2)$, and fitting a sparse linear surrogate:
 
-$$
+```math
 \hat g=\arg\min_{g\in\mathcal{G}}\sum_{x'}\pi_x(x')\big(f(x')-g(x')\big)^2+\Omega(g).
-$$
+```
 
 For images, the perturbations switch superpixels on and off; for text, words. KernelSHAP is LIME with a specific kernel, loss, and regularizer, which is what gives it the Shapley axioms. LIME's explanation depends on the kernel width $\sigma$, the perturbation scheme, and the random seed, and different reasonable settings can give different top features for the same input. Its fidelity, the weighted $R^2$ of the surrogate, should be reported with the explanation.
 
@@ -114,15 +142,15 @@ For a differentiable model with class score $f_c$, the **saliency map** is $\ver
 
 Gradients saturate: if a feature has already pushed a sigmoid unit to its plateau, its gradient is near zero although it determined the output. Integrated gradients (Sundararajan, Taly, and Yan, 2017) accumulate gradients along a path from a baseline $x'$ (an input meant to carry no signal, such as a black image) to $x$:
 
-$$
+```math
 \mathrm{IG}_i(x)=(x_i-x'_i)\int_0^1\frac{\partial f\big(x'+\alpha(x-x')\big)}{\partial x_i}\thinspace d\alpha.
-$$
+```
 
-**Completeness.** Let $\gamma(\alpha)=x'+\alpha(x-x')$, so $\gamma'(\alpha)=x-x'$. By the chain rule, $\frac{d}{d\alpha}f(\gamma(\alpha))=\nabla f(\gamma(\alpha))^\top(x-x')=\sum_i(x_i-x'_i)\thinspace \partial_if(\gamma(\alpha))$. Integrating from 0 to 1 and using the fundamental theorem of calculus,
+**Completeness.** Let $\gamma(\alpha)=x'+\alpha(x-x')$, so $\gamma'(\alpha)=x-x'$. By the chain rule, $`\frac{d}{d\alpha}f(\gamma(\alpha))=\nabla f(\gamma(\alpha))^\top(x-x')=\sum_i(x_i-x'_i)\thinspace \partial_if(\gamma(\alpha))`$. Integrating from 0 to 1 and using the fundamental theorem of calculus,
 
-$$
+```math
 \sum_i\mathrm{IG}_i(x)=\int_0^1\frac{d}{d\alpha}f(\gamma(\alpha))\thinspace d\alpha=f(x)-f(x').
-$$
+```
 
 The attributions add up to the difference between the output and the baseline output, exactly as Shapley values add up to $f(x)-\mathbb{E}f$. The pathwise output must be absolutely continuous, with the chain rule holding almost everywhere for the chosen gradients. A finite ReLU network is piecewise affine and hence absolutely continuous along a line. If the path lies on an activation boundary, state how gradients at the kink are chosen. IG also satisfies a *sensitivity* axiom (a feature that differs from the baseline and changes the output gets nonzero attribution when it is the only differing feature) and *implementation invariance* (two networks computing the same function get the same attributions, because only gradients of the function enter). Integrated gradients is the Aumann–Shapley value of the corresponding continuous game.
 
@@ -156,15 +184,15 @@ Which training examples are responsible for a prediction? The exact answer for e
 
 Let $\hat\theta$ minimize $J(\theta)=\sum_jL(z_j,\theta)+\frac\lambda2\Vert\theta\Vert^2$, and consider upweighting example $i$ by $\epsilon$: $\hat\theta(\epsilon)=\arg\min_\theta J(\theta)+\epsilon L(z_i,\theta)$. The optimality condition is $\nabla J(\hat\theta(\epsilon))+\epsilon\nabla L(z_i,\hat\theta(\epsilon))=0$. Differentiating with respect to $\epsilon$ at $\epsilon=0$ (the implicit function theorem, valid when the Hessian $H=\nabla^2J(\hat\theta)$ is invertible) gives $H\thinspace \frac{d\hat\theta}{d\epsilon}+\nabla L(z_i,\hat\theta)=0$, so
 
-$$
+```math
 \frac{d\hat\theta}{d\epsilon}\Big\vert_{\epsilon=0}=-H^{-1}\nabla_\theta L(z_i,\hat\theta).
-$$
+```
 
 Removing example $i$ is $\epsilon=-1$, so to first order $\hat\theta_{-i}-\hat\theta\approx H^{-1}\nabla L(z_i,\hat\theta)$, and by the chain rule the change in the loss on a test point $z$ is
 
-$$
+```math
 L(z,\hat\theta_{-i})-L(z,\hat\theta)\approx\nabla_\theta L(z,\hat\theta)^\top H^{-1}\nabla_\theta L(z_i,\hat\theta).
-$$
+```
 
 A large positive value means that example $i$ helped the model on $z$ (removing it increases the loss); a negative value means it hurt, which is how influence functions find mislabelled training points. For strictly convex losses such as L2-regularized logistic regression, the approximation is accurate, and the laboratory finds a Pearson correlation of 0.93 with exact leave-one-out retraining and the same ten most influential examples.
 
@@ -174,9 +202,9 @@ For deep networks the assumptions fail. The loss is not convex, training does no
 
 A counterfactual explanation answers "what is the smallest change to $x$ that would change the decision?" Wachter, Mittelstadt, and Russell (2017) find it by solving
 
-$$
+```math
 x^{\mathrm{cf}}=\arg\min_{x'}\ \lambda\big(f(x')-y^\ast\big)^2+d(x,x'),
-$$
+```
 
 with a distance $d$ such as an $\ell_1$ norm scaled by each feature's median absolute deviation, which encourages changing few features. A counterfactual is useful to an affected person only if it is *actionable* (it changes features the person can change, not age or past history), *plausible* (it lies on the data manifold), and *causally consistent* (raising income would also change debt-to-income ratio). **Algorithmic recourse** (Ustun, Spangher, and Liu, 2019; Karimi et al., 2021) formulates these constraints explicitly, often with a causal model of the features. Recourse can also be invalidated when the model is retrained, which is an argument for robust counterfactuals.
 
@@ -192,19 +220,19 @@ with a distance $d$ such as an $\ell_1$ norm scaled by each feature's median abs
 
 Mechanistic interpretability tries to reverse-engineer the algorithm a network implements, in terms of features (directions in activation space that represent something) and circuits (the weights and components that compute them). Much of the work is on Transformers, and the review in [B13](source:B13) surveys methods and open problems.
 
-**The residual stream view.** In a pre-norm Transformer (Chapter 16), each layer adds its output to a residual stream, $x_{l+1}=x_l+\mathrm{Attn}_l(x_l)+\mathrm{MLP}_l(\cdot)$, so the final logits are the unembedding of a sum of contributions from the embedding, every attention head, and every MLP. This additive structure lets one attribute logits to components directly (direct logit attribution) and read intermediate states by applying the final layer norm and unembedding early, the **logit lens**, or a learned affine map per layer, the **tuned lens**.
+**The residual stream view.** In a pre-norm Transformer (Chapter 16), each layer adds its output to a residual stream, $`x_{l+1}=x_l+\mathrm{Attn}_l(x_l)+\mathrm{MLP}_l(\cdot)`$, so the final logits are the unembedding of a sum of contributions from the embedding, every attention head, and every MLP. This additive structure lets one attribute logits to components directly (direct logit attribution) and read intermediate states by applying the final layer norm and unembedding early, the **logit lens**, or a learned affine map per layer, the **tuned lens**.
 
 **Activation patching.** To localize a behaviour, run the model on a clean prompt ("The Eiffel Tower is in" → Paris) and on a corrupted one (with the subject replaced or noised), and record a metric $m$ such as the logit difference between the correct and an alternative answer. Then rerun the corrupted input while replacing one activation (a head's output at one position, an MLP output, a residual stream state) with its value from the clean run. Components whose patching restores $m$ carry the information needed (causal tracing, Meng et al., 2022). Patching the other way, from corrupted into clean, finds components whose removal breaks the behaviour. The results depend on the corruption: zero ablation, mean ablation, and resampling from other inputs remove different information and can move the model off distribution. **Attribution patching** approximates the effect of every patch at once with a first-order expansion, $\Delta m\approx(a_{\mathrm{clean}}-a_{\mathrm{corr}})^\top\partial m/\partial a$, at the cost of one backward pass, and is accurate when the patched activations are close.
 
 **Circuits that have been found.** Induction heads (Olsson et al., 2022) implement in-context copying: a previous-token head in an earlier layer writes "the token before me was A" into each position, and a later head attends from the current token A to the position after an earlier A and copies the token found there. Their formation coincides with a sudden drop in in-context loss during training. The indirect-object-identification circuit in GPT-2 small (Wang et al., 2023) uses about 26 heads in identifiable roles. Modular addition networks were found to compute with discrete Fourier features and trigonometric identities (Nanda et al., 2023), a rare case where the full algorithm was recovered and checked.
 
-**Superposition.** If each neuron represented one feature, interpretation would be a matter of reading neurons. In practice, neurons are *polysemantic*, responding to unrelated inputs. Elhage et al. (2022) explained this with a toy model. Take $n$ features, each active rarely (with probability $p$) and with importance weight $I_i$, compress them into $m<n$ dimensions with $h=Wx$, and reconstruct with $\hat x=\mathrm{ReLU}(W^\top Wx+b)$, minimizing $\sum_iI_i(\hat x_i-x_i)^2$. A linear model would keep the $m$ most important features and drop the rest, as PCA does. With sparse features, the model stores more than $m$ features in nearly orthogonal directions. The interference between two features stored in non-orthogonal directions matters only when both are active, which is rare when $p$ is small, and the ReLU with a negative bias suppresses the small interference terms. The laboratory reproduces this: with 20 features of decaying importance, activation probability 0.05, and 5 dimensions, the model represents 12 features. In a real network, superposition means that features are directions, not neurons, and there are more of them than dimensions.
+**Superposition.** If each neuron represented one feature, interpretation would be a matter of reading neurons. In practice, neurons are *polysemantic*, responding to unrelated inputs. Elhage et al. (2022) explained this with a toy model. Take $n$ features, each active rarely (with probability $p$) and with importance weight $I_i$, compress them into $m< n$ dimensions with $h=Wx$, and reconstruct with $\hat x=\mathrm{ReLU}(W^\top Wx+b)$, minimizing $\sum_iI_i(\hat x_i-x_i)^2$. A linear model would keep the $m$ most important features and drop the rest, as PCA does. With sparse features, the model stores more than $m$ features in nearly orthogonal directions. The interference between two features stored in non-orthogonal directions matters only when both are active, which is rare when $p$ is small, and the ReLU with a negative bias suppresses the small interference terms. The laboratory reproduces this: with 20 features of decaying importance, activation probability 0.05, and 5 dimensions, the model represents 12 features. In a real network, superposition means that features are directions, not neurons, and there are more of them than dimensions.
 
 **Sparse autoencoders.** If activations are sparse combinations of many feature directions, dictionary learning can recover them. A sparse autoencoder (SAE) maps an activation $h\in\mathbb{R}^m$ to a wide nonnegative code and back,
 
-$$
+```math
 z=\mathrm{ReLU}(W_eh+b_e)\in\mathbb{R}^{M},\qquad\hat h=W_dz+b_d,\qquad\mathcal{L}=\Vert h-\hat h\Vert^2+\lambda\sum_jz_j\Vert W_{d,:j}\Vert,
-$$
+```
 
 with $M\gg m$. The penalty multiplies each code by its decoder column's norm so that the model cannot shrink codes by enlarging columns. Each decoder column is a candidate feature direction, interpreted by looking at the inputs that activate it most. Bricken et al. (2023) and Templeton et al. (2024) found SAE features in language models that respond to specific concepts (DNA sequences, code errors, the Golden Gate Bridge) and that steer the model when clamped. The laboratory trains an SAE on the toy model's 5-dimensional activations and recovers 11 of the 12 stored features with cosine similarity above 0.9. The method has known problems. The L1 penalty shrinks active codes toward zero, which TopK SAEs (keeping the $k$ largest codes), JumpReLU, and gated SAEs reduce. Some latents never activate (dead latents). Features split into finer ones as the dictionary grows, so there is no canonical set. The reconstruction error, when the SAE is spliced into the model, can raise the language-modelling loss noticeably, so part of the computation is unexplained. Transcoders, which approximate an MLP's input–output map with a sparse layer, and attribution graphs built from them, extend the approach from features to circuits.
 
@@ -220,25 +248,36 @@ Consider a binary decision (loan approved, candidate interviewed) based on featu
 
 **Separation**, $R\perp A\mid Y$. For a decision, this is *equalized odds* (Hardt, Price, and Srebro, 2016): equal true-positive rates $P(\hat Y=1\mid Y=1,A=a)$ and equal false-positive rates $P(\hat Y=1\mid Y=0,A=a)$ across groups. *Equal opportunity* requires only equal true-positive rates. Separation says that errors are equally distributed among people with the same true outcome.
 
-**Sufficiency**, $Y\perp A\mid R$. The score means the same thing in every group: $P(Y=1\mid R=r,A=a)$ does not depend on $a$. *Calibration within groups*, $P(Y=1\mid R=r,A=a)=r$, implies sufficiency, and for a decision sufficiency becomes equal positive and negative predictive values across groups (*predictive parity*). A model that fits $P(Y\mid X)$ well, with $A$ recoverable from $X$, is approximately sufficient automatically, which is why sufficiency is the criterion that unconstrained learning tends to satisfy.
+**Sufficiency**, $Y\perp A\mid R$. The score means the same thing in every group: $P(Y=1\mid R=r,A=a)$ does not depend on $a$. *Calibration within groups*, $P(Y=1\mid R=r,A=a)=r$, implies sufficiency, For a binary decision, sufficiency requires equal positive predictive value among positive decisions and equal negative predictive value among negative decisions across groups, whenever the corresponding conditional rates are defined. Predictive parity commonly refers only to the positive predictive value. A model that fits $P(Y\mid X)$ well, with $A$ recoverable from $X$, is approximately sufficient automatically, which is why sufficiency is the criterion that unconstrained learning tends to satisfy.
 
 ### The impossibility theorems
 
 The three criteria cannot generally hold together. Each pairwise conflict has a short proof.
 
 **Independence and sufficiency.** Suppose $A$ and $Y$ are dependent (base rates differ). If both $R\perp A$ and $Y\perp A\mid R$ held, then for every $a$,
-$P(Y=y\mid A=a)=\sum_rP(Y=y\mid R=r,A=a)P(R=r\mid A=a)=\sum_rP(Y=y\mid R=r)P(R=r)=P(Y=y)$,
-using sufficiency for the first factor and independence for the second. So $Y\perp A$, a contradiction.
+average $P(Y=y\mid R,A=a)$ over the score distribution within group $a$. By sufficiency the quantity being averaged equals $P(Y=y\mid R)$. By independence the score distribution within group $a$ equals the overall distribution. The average is therefore $P(Y=y)$ in every group. This implies equal base rates, contradicting the original assumption. The averaging step works for both discrete and continuous scores.
 
-**Independence and separation** (binary $Y$). Suppose $A$ and $Y$ are dependent and $R$ is informative, meaning that $R$ and $Y$ are dependent. With $p_a=P(Y=1\mid A=a)$, separation gives $P(R=r\mid A=a)=p_aP(R=r\mid Y=1)+(1-p_a)P(R=r\mid Y=0)$, with class-conditional distributions that do not depend on $a$. Independence requires this to be the same for two groups with $p_0\ne p_1$. Subtracting the two expressions gives $(p_0-p_1)\big(P(R=r\mid Y=1)-P(R=r\mid Y=0)\big)=0$ for every $r$, so $R\perp Y$, a contradiction.
+**Independence and separation** (binary $Y$). Suppose groups have different positive outcome rates but the score contains information about the outcome. Let $p_a=P(Y=1\mid A=a)$. For any set of scores $B$, separation lets us write the rate of scores in $B$ within group $a$ as
+
+```math
+p_aP(R\in B\mid Y=1)+(1-p_a)P(R\in B\mid Y=0).
+```
+
+Independence says this is the same in both groups. Subtract the group expressions to get
+
+```math
+(p_0-p_1)\big(P(R\in B\mid Y=1)-P(R\in B\mid Y=0)\big)=0.
+```
+
+Since $p_0\ne p_1$, the two conditional score probabilities agree for every $B$. The score then has the same distribution in both outcome classes, contrary to the assumption that it is informative.
 
 **Separation and sufficiency.** For a binary decision, write $p$ for a group's base rate, $\mathrm{TPR}$ and $\mathrm{FPR}$ for its rates, and $\mathrm{PPV}=P(Y=1\mid\hat Y=1)$. Bayes' rule gives $\mathrm{PPV}=p\thinspace \mathrm{TPR}/(p\thinspace \mathrm{TPR}+(1-p)\mathrm{FPR})$. Solving for the false-positive rate gives Chouldechova's (2017) identity
 
-$$
+```math
 \mathrm{FPR}=\frac{p}{1-p}\cdot\frac{1-\mathrm{PPV}}{\mathrm{PPV}}\cdot\mathrm{TPR}.
-$$
+```
 
-For groups with positive prevalence $0<p<1$ and common nonzero true- and false-positive rates, the precision ratio depends on $p$. This makes equalized odds and equal positive predictive value at an informative interior operating point incompatible with differing base rates. Boundary cases deserve their own check: if $\mathrm{FPR}=0$ and some positives are selected, precision is 1 even if the model misses some positives. If both positive and negative predictive values must match across groups, those missed positives make the negative decisions fail parity unless the applicable rates yield a perfect decision or the base rates match. If nobody is selected for a group, that group's precision is undefined. [Chouldechova, 2017](https://arxiv.org/abs/1610.07524).
+For groups with positive prevalence $0< p<1$ and common nonzero true- and false-positive rates, the precision ratio depends on $p$. This makes equalized odds and equal positive predictive value at an informative interior operating point incompatible with differing base rates. Boundary cases deserve their own check: if $\mathrm{FPR}=0$ and some positives are selected, precision is 1 even if the model misses some positives. If both positive and negative predictive values must match across groups, those missed positives make the negative decisions fail parity unless the applicable rates yield a perfect decision or the base rates match. If nobody is selected for a group, that group's precision is undefined. [Chouldechova, 2017](https://arxiv.org/abs/1610.07524).
 
 ### Work through what the denominators count
 
@@ -249,7 +288,7 @@ Take two groups of 1,000 people. In group A, 500 have the positive outcome. In g
 | A | 400 | 100 | 100 | 400 | 0.80 |
 | B | 80 | 180 | 20 | 720 | about 0.308 |
 
-A true-positive rate uses all people with a positive outcome as the denominator, so both rates are 0.8. Precision uses everyone selected, so it is $400/500$ in A and $80/260$ in B. The rates are internally consistent. Ask at what point the decision is taken and whether positive outcomes are actually observed for everyone. For example, if repayment is recorded only for people who received a loan, computing both rates on those observed rows changes the population. Report which denominators are measured, and use an appropriate labeled sample or state what remains unidentified. [Hardt, Price and Srebro, 2016](https://arxiv.org/abs/1610.02413).
+A true-positive rate uses all people with a positive outcome as the denominator, so both rates are 0.8. If a third group contains no people with a positive outcome, its true-positive rate is undefined. If a policy selects nobody in a group, that group's precision is undefined. Keep the two zero-count cases separate and report the counts alongside the rates. Precision uses everyone selected, so it is $400/500$ in A and $80/260$ in B. The rates are internally consistent. Ask at what point the decision is taken and whether positive outcomes are actually observed for everyone. For example, if repayment is recorded only for people who received a loan, computing both rates on those observed rows changes the population. Report which denominators are measured, and use an appropriate labeled sample or state what remains unidentified. [Hardt, Price and Srebro, 2016](https://arxiv.org/abs/1610.02413).
 
 Kleinberg, Mullainathan and Raghavan study a related conflict for calibrated scores and average scores within outcome classes. Their result concerns properties of a score, while this table concerns a thresholded decision. Decide what fairness property matches the use of the model and the available observations. [Kleinberg, Mullainathan and Raghavan, 2017](https://arxiv.org/abs/1609.05807).
 
@@ -269,9 +308,9 @@ Unfairness enters long before the loss function. *Historical bias* is in the wor
 
 **Pre-processing** changes the data. *Reweighing* (Kamiran and Calders, 2012) gives each example the weight $w(a,y)=P(A=a)P(Y=y)/P(A=a,Y=y)$, under which $A$ and $Y$ are independent in the weighted training distribution; a model trained on it moves toward demographic parity. Other methods resample, relabel near the decision boundary, or learn representations from which $A$ cannot be predicted while $Y$ can (learning fair representations, adversarial representation learning), which the domain-adversarial machinery of Chapter 58 implements.
 
-**In-processing** constrains training. Constrained empirical risk minimization minimizes the loss subject to bounds on rate differences, $\min_h\mathcal{L}(h)$ subject to $\vert\mathrm{TPR}_a(h)-\mathrm{TPR}_b(h)\vert\le\epsilon$. The rates are not differentiable, so methods use surrogate relaxations, or the *reductions approach* of Agarwal et al. (2018), which writes the Lagrangian $\mathcal{L}(h)+\mu^\top c(h)$ and finds a saddle point by a game between a learner, who fits a cost-sensitive classifier for the current multipliers, and an auditor, who updates the multipliers by exponentiated gradient. The result is a randomized mixture of classifiers with a guarantee on the constraint. *Adversarial debiasing* (Zhang, Lemoine, and Mitchell, 2018) trains an adversary to predict $A$ from the prediction (and from $Y$, for separation) and penalizes its success.
+**In-processing** constrains training. Constrained empirical risk minimization minimizes the loss subject to bounds on rate differences, $\min_h\mathcal{L}(h)$ subject to $`\vert\mathrm{TPR}_a(h)-\mathrm{TPR}_b(h)\vert\le\epsilon`$. The rates are not differentiable, so methods use surrogate relaxations, or the *reductions approach* of Agarwal et al. (2018), which writes the Lagrangian $\mathcal{L}(h)+\mu^\top c(h)$ and finds a saddle point by a game between a learner, who fits a cost-sensitive classifier for the current multipliers, and an auditor, who updates the multipliers by exponentiated gradient. The result is a randomized mixture of classifiers with a guarantee on the constraint. *Adversarial debiasing* (Zhang, Lemoine, and Mitchell, 2018) trains an adversary to predict $A$ from the prediction (and from $Y$, for separation) and penalizes its success.
 
-**Post-processing** changes the decision rule of a trained score. Hardt et al. (2016) showed that equalized odds can be achieved by group-specific thresholds, with randomization between two thresholds for a group when its ROC curve does not pass through the target point, and that the best such derived predictor is the solution of a linear program over the groups' ROC curves. Equal opportunity needs only one threshold per group, chosen to reach a common true-positive rate. Post-processing needs only scores and group labels at decision time, and it is easy to audit, but it uses the group attribute explicitly in the decision, which some jurisdictions and domains restrict as disparate treatment. That legal tension is one reason in-processing and pre-processing methods exist.
+**Post-processing** changes the decision rule of a trained score. Hardt et al. (2016) showed that equalized odds can be achieved by group-specific thresholds, with randomization between two thresholds for a group when its ROC curve does not pass through the target point, and that the best such derived predictor is the solution of a linear program over the groups' ROC curves. For equal opportunity, choose the group rules to reach a common true-positive rate. A single deterministic threshold works when it can attain the chosen rate. If every positive case in a group has score 0.8, a deterministic threshold selects either all or none of those cases. A target true-positive rate of one half is attainable in expectation by selecting tied cases with probability one half. Post-processing needs only scores and group labels at decision time, and it is easy to audit, but it uses the group attribute explicitly in the decision, which some jurisdictions and domains restrict as disparate treatment. That legal tension is one reason in-processing and pre-processing methods exist.
 
 **Costs.** Every constraint that the unconstrained optimum violates costs accuracy on the measured labels, though not necessarily on the outcome one cares about, if the labels are biased. The laboratory measures the costs on synthetic data: equal opportunity at a true-positive rate of 0.85 reduced accuracy from 0.829 to 0.810 and left very unequal false-positive rates, and demographic parity at a selection rate of 0.35 equalized selection while making true-positive rates very unequal (0.834 and 0.588). Each criterion moves the disparity somewhere else, as the theorems require.
 
@@ -309,9 +348,9 @@ The number of attempts matters quantitatively. If a model succeeds at a multi-st
 
 When models perform tasks that humans cannot easily judge, human feedback stops being a reliable training signal. Scalable-oversight proposals try to amplify weak judges: *debate* (Irving, Christiano and Amodei, 2018) has two models argue for opposing answers so that a judge only needs to evaluate the most contested step; recursive reward modelling and task decomposition break evaluation into parts a human can check. *Weak-to-strong generalization* (Burns et al., 2023) studies an analogy that can be run today: fine-tune a strong model on labels produced by a weak model and measure how much of the gap to the strong model's ceiling is recovered,
 
-$$
+```math
 \mathrm{PGR}=\frac{\text{weak-to-strong}-\text{weak}}{\text{strong ceiling}-\text{weak}}.
-$$
+```
 
 If a weak supervisor achieves 60 percent accuracy, the strong model trained on true labels achieves 90 percent, and the strong model trained on weak labels achieves 80 percent, the performance gap recovered is $20/30\approx0.67$. Positive PGR shows that a strong model can generalize beyond its supervisor's errors rather than imitating them, but values well below one show that naive training on weak labels leaves much of the capability untapped, and the analogy to supervising superhuman models is imperfect.
 
@@ -360,9 +399,9 @@ The chapter so far states what each method computes and how it fails. This part 
 
 ### What feature attribution can and cannot do
 
-**An impossibility result.** Bilodeau et al. (2024) consider attribution methods that are *complete* (attributions sum to $f(x)-f(\text{baseline})$) and *linear* (the attribution of a sum of models is the sum of attributions), a class that contains integrated gradients and SHAP. They prove that for model classes as rich as neural networks, such methods can fail to beat random guessing on end tasks that practitioners use them for: deciding whether the model is locally increasing in a feature, detecting whether a feature is spurious, and choosing recourse. The mechanism is that completeness and linearity force the attribution to summarise the model's behaviour along a whole path or over a whole distribution of coalitions. Two models that behave differently near $x$ can therefore have the same attribution. Their conclusion is that an attribution should be chosen for a concretely defined end task, and that for local questions, simple directly targeted tests (finite differences, local model fits) can do better. This is a theorem about worst cases over rich model classes, not a claim that SHAP fails on every model.
+**An impossibility result.** Bilodeau et al. (2024) consider attribution methods that are *complete* (attributions sum to $`f(x)-f(\text{baseline})`$) and *linear* (the attribution of a sum of models is the sum of attributions), a class that contains integrated gradients and SHAP. They prove that for model classes as rich as neural networks, such methods can fail to beat random guessing on end tasks that practitioners use them for: deciding whether the model is locally increasing in a feature, detecting whether a feature is spurious, and choosing recourse. The mechanism is that completeness and linearity force the attribution to summarise the model's behaviour along a whole path or over a whole distribution of coalitions. Two models that behave differently near $x$ can therefore have the same attribution. Their conclusion is that an attribution should be chosen for a concretely defined end task, and that for local questions, simple directly targeted tests (finite differences, local model fits) can do better. This is a theorem about worst cases over rich model classes, not a claim that SHAP fails on every model.
 
-**Estimating Shapley values by sampling.** Let $\pi$ be a uniformly random ordering of the features. The marginal contribution $\Delta_i(\pi)=v(\mathrm{pre}_i(\pi)\cup\lbrace i\rbrace)-v(\mathrm{pre}_i(\pi))$ then has expectation $\phi_i$, so averaging over $m$ sampled orderings gives an unbiased estimator with variance $\mathrm{Var}(\Delta_i)/m$. Each ordering costs $d$ evaluations of $v$ and gives all $d$ estimates at once. **Antithetic sampling** pairs each ordering with its reverse. For a pairwise interaction between $i$ and $j$, $i$ precedes $j$ in exactly one of the two orderings, so the pair splits the interaction evenly, as the exact Shapley value does. For a game with at most pairwise interactions, $v(S)=\sum_{i\in S}a_i+\sum_{i<j\in S}b_{ij}$, the contribution of $i$ is $a_i+\sum_{j\text{ before }i}b_{ij}$ in one ordering and $a_i+\sum_{j\text{ after }i}b_{ij}$ in its reverse, so their average is exactly $\phi_i=a_i+\frac12\sum_jb_{ij}$: antithetic pairs are exact for such games, and their remaining error comes only from higher-order interactions. Covert and Lee (2021) give an unbiased version of KernelSHAP with variance estimates and analyse its convergence. Amortised estimators (FastSHAP; Jethani et al., 2022) train a network to output Shapley values in one forward pass. Their accuracy must be checked against exact or sampled values on held-out inputs.
+**Estimating Shapley values by sampling.** Let $\pi$ be a uniformly random ordering of the features. The marginal contribution $`\Delta_i(\pi)=v(\mathrm{pre}_i(\pi)\cup\lbrace i\rbrace)-v(\mathrm{pre}_i(\pi))`$ then has expectation $\phi_i$, so averaging over $m$ sampled orderings gives an unbiased estimator with variance $\mathrm{Var}(\Delta_i)/m$. Each ordering costs $d$ evaluations of $v$ and gives all $d$ estimates at once. **Antithetic sampling** pairs each ordering with its reverse. For a pairwise interaction between $i$ and $j$, $i$ precedes $j$ in exactly one of the two orderings, so the pair splits the interaction evenly, as the exact Shapley value does. For a game with at most pairwise interactions, $v(S)=\sum_{i\in S}a_i+\sum_{i< j\in S}b_{ij}$, the contribution of $i$ is $a_i+\sum_{j\text{ before }i}b_{ij}$ in one ordering and $a_i+\sum_{j\text{ after }i}b_{ij}$ in its reverse, so their average is exactly $\phi_i=a_i+\frac12\sum_jb_{ij}$: antithetic pairs are exact for such games, and their remaining error comes only from higher-order interactions. Covert and Lee (2021) give an unbiased version of KernelSHAP with variance estimates and analyse its convergence. Amortised estimators (FastSHAP; Jethani et al., 2022) train a network to output Shapley values in one forward pass. Their accuracy must be checked against exact or sampled values on held-out inputs.
 
 In the laboratory, the game is a linear model with a pairwise and a triple interaction in eight features. The exact values satisfied efficiency to six decimals, with sum $-3.725923$. Plain permutation sampling had mean squared errors of $3.58\times10^{-3}$, $3.96\times10^{-4}$ and $3.60\times10^{-5}$ with 10, 100 and 1,000 orderings, the $1/m$ rate. Antithetic pairs reduced them to $8.38\times10^{-5}$, $6.67\times10^{-6}$ and $7.42\times10^{-7}$, about 50 times smaller. The remaining error comes from the triple interaction.
 
@@ -406,9 +445,9 @@ The influence approximation $\nabla L(z)^\top H^{-1}\nabla L(z_i)$ is derived at
 
 **Erasure.** Removing a concept $z$ from a representation $x$ tests whether a model uses it. A natural goal is **linear guardedness**: no linear predictor of $z$ from the erased representation does better than a constant, under any convex loss. Belrose et al. (2023) show that this holds exactly when the cross-covariance $\mathrm{Cov}(r(x),z)$ is zero. LEACE gives the closed-form affine map that achieves it while moving $x$ as little as possible, in a broad class of norms. With whitening $W=\Sigma^{-1/2}$ and $P$ the orthogonal projection onto the column space of $W\Sigma_{xz}$, the map is
 
-$$
+```math
 r(x)=x-W^{+}PW(x-\mu).
-$$
+```
 
 It removes, in whitened coordinates, exactly the directions that covary with the concept. **INLP** (Ravfogel et al., 2020) instead trains a linear probe, projects out its direction, and repeats until probes fail. It removes more directions than needed and can still leave the cross-covariance non-zero. Neither method removes nonlinearly decodable information. An erased representation that still lets a nonlinear probe recover $z$ is the expected outcome, not a failure of the method.
 
@@ -847,7 +886,7 @@ report("reweighing (Kamiran-Calders)", (lr_rw.predict_proba(Xa[half:])[:, 1] > 0
 
 *Shapley values.* For one test point, the exact interventional Shapley values of the six features were $(-0.966,-0.014,-0.308,-0.083,0.596,-0.001)$, and their sum, $-0.7762$, equalled $f(x)-\mathbb{E}f$ to four decimals, as efficiency requires. KernelSHAP on all 62 proper coalitions reproduced them to $1.7\times10^{-8}$, which confirms the regression characterization. With sampled coalitions, the median of the largest error over the six features was 0.160, 0.071, and 0.037 for 16, 64, and 256 samples, a factor of about two per fourfold increase, the $1/\sqrt n$ rate of a Monte Carlo estimate. For a linear model, the exact values matched $w_i(x_i-\mathbb{E}[B_i])$ to $1.1\times10^{-15}$. Averaged over 40 points, the mean absolute Shapley values were 0.504, 0.348, 0.339, and 0.441 for the four features in the target, 0.012 for feature 1, and 0.001 for the irrelevant feature 5. Feature 1 has correlation 0.9 with feature 0 but receives almost nothing, because the network learned to read feature 0. The interventional value function is true to the model, and a conditional one would have given feature 1 a share of feature 0's credit.
 
-*Gradient attributions.* The digits MLP had test accuracy 0.978. The median relative completeness error of integrated gradients, $\vert\sum_i\mathrm{IG}_i-(f(x)-f(x'))\vert/\vert f(x)-f(x')\vert$, was $9.9\times10^{-3}$, $2.5\times10^{-3}$, $5.2\times10^{-4}$, and $1.4\times10^{-4}$ with 4, 16, 64, and 256 midpoints. It fell by a factor of about four per fourfold increase, the $O(1/m)$ rate expected for the piecewise-constant integrand of a ReLU network, not the $O(1/m^2)$ rate of a smooth one. In the model randomization test, the rank correlation (over the nonzero pixels) between the magnitudes of gradient times input for the trained network and for a network with random weights was 0.39, and the correlation of the trained network's map with the input intensities themselves was 0.57. Much of what gradient times input shows is the input. Zeroing the 10 pixels ranked highest by integrated gradients reduced the probability of the true class by 0.973 on average, gradient times input by 0.972, gradient magnitude by 0.369, and random pixels by 0.078. Gradient magnitude did poorly because it often ranks background pixels, which are already zero, so deleting them changes nothing. The deletion test agrees with the zero baseline used by the two contribution methods, which favours them. A different "removal" value would test them differently.
+*Gradient attributions.* The digits MLP had test accuracy 0.978. The median relative completeness error of integrated gradients, $`\vert\sum_i\mathrm{IG}_i-(f(x)-f(x'))\vert/\vert f(x)-f(x')\vert`$, was $9.9\times10^{-3}$, $2.5\times10^{-3}$, $5.2\times10^{-4}$, and $1.4\times10^{-4}$ with 4, 16, 64, and 256 midpoints. It fell by a factor of about four per fourfold increase, the $O(1/m)$ rate expected for the piecewise-constant integrand of a ReLU network, not the $O(1/m^2)$ rate of a smooth one. In the model randomization test, the rank correlation (over the nonzero pixels) between the magnitudes of gradient times input for the trained network and for a network with random weights was 0.39, and the correlation of the trained network's map with the input intensities themselves was 0.57. Much of what gradient times input shows is the input. Zeroing the 10 pixels ranked highest by integrated gradients reduced the probability of the true class by 0.973 on average, gradient times input by 0.972, gradient magnitude by 0.369, and random pixels by 0.078. Gradient magnitude did poorly because it often ranks background pixels, which are already zero, so deleting them changes nothing. The deletion test agrees with the zero baseline used by the two contribution methods, which favours them. A different "removal" value would test them differently.
 
 *Influence functions.* For the test digit with the largest loss (2.680) under L2-regularized logistic regression on 3 versus 8, the influence predictions of the change in its loss from removing each of the 250 training examples had Pearson correlation 0.928 with exact leave-one-out retraining, and the ten examples predicted to be most helpful were exactly the ten found by retraining. The largest actual change was 1.246. For a convex, well-regularized model, one Hessian solve replaced 250 retrainings.
 
@@ -865,7 +904,7 @@ report("reweighing (Kamiran-Calders)", (lr_rw.predict_proba(Xa[half:])[:, 1] > 0
 
 **"Why did a saliency method produce a nice-looking map for a randomly initialized network?"** Because the map is dominated by the input, for example its edges, rather than by the model. That is the failure the model randomization test detects, and it means the method is not faithful.
 
-**"Derive the completeness property of integrated gradients."** Along the straight path $\gamma(\alpha)=x'+\alpha(x-x')$, the derivative of $f(\gamma(\alpha))$ is $\sum_i(x_i-x'_i)\partial_if(\gamma(\alpha))$. Integrating over $[0,1]$ gives $f(x)-f(x')$ on one side and $\sum_i\mathrm{IG}_i$ on the other.
+**"Derive the completeness property of integrated gradients."** Along the straight path $\gamma(\alpha)=x'+\alpha(x-x')$, the derivative of $f(\gamma(\alpha))$ is $`\sum_i(x_i-x'_i)\partial_if(\gamma(\alpha))`$. Integrating over $[0,1]$ gives $f(x)-f(x')$ on one side and $`\sum_i\mathrm{IG}_i`$ on the other.
 
 **"How would you find mislabelled training examples that hurt a test prediction?"** Compute influence scores $\nabla L_{\mathrm{test}}^\top H^{-1}\nabla L_i$, or TracIn scores, rank the training examples by negative influence, and inspect the top ones. Validate a few by actually removing them and retraining.
 
@@ -959,7 +998,7 @@ print("Q6 mean residual in group a", np.mean([res59q[("a", "b")], res59q[("a", "
 
 **Exercise 59.3.** A ReLU network with no bias terms is positively homogeneous: $f(cx)=cf(x)$ for $c>0$. Show that integrated gradients with the zero baseline equals gradient times input.
 
-*Solution.* Homogeneity implies that the gradient is constant along rays from the origin: differentiating $f(cx)=cf(x)$ with respect to $x$ gives $c\nabla f(cx)=c\nabla f(x)$, so $\nabla f(\alpha x)=\nabla f(x)$ for $\alpha>0$. Then $\mathrm{IG}_i=x_i\int_0^1\partial_if(\alpha x)d\alpha=x_i\partial_if(x)$. Completeness then says $\sum_ix_i\partial_if(x)=f(x)$, which is Euler's theorem for homogeneous functions of degree one.
+*Solution.* Homogeneity implies that the gradient is constant along rays from the origin: differentiating $f(cx)=cf(x)$ with respect to $x$ gives $c\nabla f(cx)=c\nabla f(x)$, so $\nabla f(\alpha x)=\nabla f(x)$ for $\alpha>0$. Then $`\mathrm{IG}_i=x_i\int_0^1\partial_if(\alpha x)d\alpha=x_i\partial_if(x)`$. Completeness then says $\sum_ix_i\partial_if(x)=f(x)$, which is Euler's theorem for homogeneous functions of degree one.
 
 **Exercise 59.4.** Derive the first-order change in the parameters of a regularized empirical risk minimizer when a training example is removed. When is the approximation exact?
 

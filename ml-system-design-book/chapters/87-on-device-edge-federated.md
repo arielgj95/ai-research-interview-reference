@@ -47,9 +47,9 @@ Disk space is separate from runtime memory. If the app briefly loads both models
 
 **Federated learning** trains a shared model across many devices without collecting their data. In **federated averaging** (FedAvg; McMahan et al., 2017), each round proceeds as follows. The server selects a subset of eligible clients (typically devices that are idle, charging and on unmetered networks), sends them the current model $w_t$; each selected client $k$ runs a few epochs of local stochastic gradient descent on its own data, producing $w_t^{(k)}$; clients send back their updates $\Delta_k=w_t^{(k)}-w_t$; and the server averages them, weighted by the number of local examples $n_k$:
 
-$$
+```math
 w_{t+1}=w_t+\sum_{k\in S_t}\frac{n_k}{\sum_{j\in S_t}n_j}\thinspace\Delta_k.
-$$
+```
 
 With one local step per round and all clients participating, this is ordinary large-batch gradient descent; multiple local steps reduce communication rounds, which is the point, since communication with phones is slow and expensive.
 
@@ -61,9 +61,9 @@ With one local step per round and all clients participating, this is ordinary la
 
 Client drift has an exact form on quadratic losses, and the form explains the general results. Let client $k$ minimize $f_k(w)=\tfrac12(w-c_k)^\top A_k(w-c_k)$, with its own optimum $c_k$ and curvature $A_k$, so that heterogeneity means different $c_k$ and $A_k$. The minimizer of the average loss is $w^\star=\big(\sum_kA_k\big)^{-1}\sum_kA_kc_k$. Starting from the global model $w$, $K$ local gradient steps of size $\eta$ return $c_k+(I-\eta A_k)^K(w-c_k)$, and averaging these is a linear map whose fixed point is
 
-$$
+```math
 w_{\mathrm{FA}}=\Big(\sum_kM_k\Big)^{-1}\sum_kM_kc_k,\qquad M_k=I-(I-\eta A_k)^K .
-$$
+```
 
 For $K=1$, $M_k=\eta A_k$ and $w_{\mathrm{FA}}=w^\star$: one local step is ordinary distributed gradient descent. For $K>1$ the weights $M_k$ are no longer proportional to the curvatures, since $(I-\eta A_k)^K$ shrinks faster for clients with large curvature, which pull the average toward their own optima. FedAvg with a fixed step therefore converges, quickly, to the **wrong point**, and the error grows with the number of local steps and with the heterogeneity of the $c_k$ and $A_k$; it vanishes if all clients are alike. This is the client drift that the general analyses bound: Li et al. (2019) prove an $O(1/T)$ rate for strongly convex, smooth losses on non-IID data with decaying step sizes, which drive $\eta K$ to zero and with it the bias, and show that heterogeneity slows convergence; Karimireddy et al. (2019) obtain tight rates exhibiting the drift term and propose **SCAFFOLD**, which estimates each client's gradient bias with a control variate $c_i$ (the client's average gradient in its last round) and a server variate $c$, and corrects each local step to $g_i(y)-c_i+c$. At a fixed point the correction cancels the difference between the client's and the global gradient, so local steps follow the global objective and the bias disappears.
 
@@ -137,7 +137,7 @@ print(f"population mean {value.mean():.4f}; heavy users are {heavy.mean():.0%} o
 
 Federated learning keeps raw data on devices, but **updates leak information**: gradients can reveal training examples, especially with few local examples. Two mechanisms strengthen privacy.
 
-**Secure aggregation** lets the server learn only the sum of client updates, not any individual update. In the classic protocol (Bonawitz et al., 2017), each pair of clients $i<j$ agrees on a random mask $m_{ij}$; client $i$ adds $m_{ij}$ and client $j$ subtracts it, so each submitted update is $\Delta_i+\sum_{j>i}m_{ij}-\sum_{j<i}m_{ji}$, which looks random, while the masks cancel in the sum. Secret sharing of the mask seeds handles clients that drop out mid-round. Secure aggregation protects against a curious server, though the server can still learn from the aggregate, and it prevents the server from inspecting individual updates for malicious content.
+**Secure aggregation** lets the server learn only the sum of client updates, not any individual update. In the classic protocol (Bonawitz et al., 2017), each pair of clients $i< j$ agrees on a random mask $m_{ij}$; client $i$ adds $m_{ij}$ and client $j$ subtracts it, so each submitted update is $\Delta_i+\sum_{j>i}m_{ij}-\sum_{j< i}m_{ji}$, which looks random, while the masks cancel in the sum. Secret sharing of the mask seeds handles clients that drop out mid-round. Secure aggregation protects against a curious server, though the server can still learn from the aggregate, and it prevents the server from inspecting individual updates for malicious content.
 
 **Differential privacy** bounds what the trained model reveals about any single user. In DP-FedAvg, each client's update is **clipped** to a maximum norm $C$, bounding any user's influence, and Gaussian noise with standard deviation $\sigma C$ is added to the sum (by the server, or in a distributed way under secure aggregation). The noise multiplier $\sigma$, the fraction of clients sampled per round, and the number of rounds determine the privacy guarantee $(\varepsilon,\delta)$ through a privacy accountant (Chapter 57). User-level privacy, protecting all of a user's data rather than individual examples, is the meaningful unit for on-device data. The cost is accuracy: noise and clipping slow convergence, which large numbers of clients per round mitigate, since the noise is added once to a sum over many clients. Production deployments (Google's Gboard models trained with DP-FedAvg) report formal user-level guarantees.
 
@@ -200,9 +200,9 @@ print(f"with t-1 = {t - 1} shares the reconstructed self-mask seed of client 1 i
 
 DP-FedAvg's noise is added once per round to the sum of clipped updates, so its effect on the averaged update shrinks with the number of clients in the round. With clip norm $C$, noise multiplier $z$ and $m$ clients per round, the averaged update is
 
-$$
+```math
 \frac1m\sum_{i=1}^m\mathrm{clip}_C(\Delta_i)+\mathcal N\Big(0,\big(zC/m\big)^2I\Big),
-$$
+```
 
 while its signal, the mean clipped update, does not shrink with $m$. The privacy guarantee per round depends on $z$ and on the sampling rate $m/N$, and the accountant (Rényi or exact privacy-loss distributions, Chapter 57 of the ML book) composes it over rounds; for a fixed target $\epsilon$ and population $N$, larger cohorts mean fewer, more accurate rounds. This is why production DP federated learning uses cohorts of thousands of devices per round (McMahan et al., 2017, trained user-level DP language models this way) and why it is hard for small populations: with few users the noise needed for a meaningful $\epsilon$ swamps the signal. Clipping also biases the update (Chapter 57 of the ML book derives the bias), so $C$ is set near a quantile of the update norms. In the laboratory, linear regression with ten examples per client, clip 0.5 and $z=1$ reaches a distance to the true weights of 0.2521 with DP noise against 0.1232 without at cohorts of 10 clients, 0.0563 against 0.0453 at 100, and 0.0114 against 0.0135 at 1,000, where the noise standard deviation on the mean update, $5\times10^{-4}$, is below the sampling noise of the clients' data and the difference is within run-to-run variation.
 
@@ -275,9 +275,9 @@ for attack in ["none", "scaled -10 g", "small shift"]:
 
 Model development needs measurements from devices: accuracy of on-device predictions, usage of features, distributions of inputs. **Federated analytics** computes aggregate statistics over devices with the same tools as federated learning (secure aggregation of counts and histograms, differential privacy). **Local differential privacy** randomizes each report on the device so that no single report is trustworthy, while aggregates remain estimable. The simplest scheme is **randomized response**: to report a binary attribute, a device reports the truth with probability $p$ and the opposite with probability $1-p$; if the observed fraction of "yes" reports is $\hat\lambda$, the true fraction is estimated by
 
-$$
+```math
 \hat\pi=\frac{\hat\lambda-(1-p)}{2p-1},
-$$
+```
 
 which is unbiased, with variance inflated by a factor $1/(2p-1)^2$ relative to direct reporting; the guarantee is $\varepsilon=\ln\big(p/(1-p)\big)$. Systems such as RAPPOR extend this to strings and categories. Local privacy needs many more users than central privacy for the same accuracy, which the laboratory illustrates. Telemetry is minimized to what decisions need and retained briefly.
 

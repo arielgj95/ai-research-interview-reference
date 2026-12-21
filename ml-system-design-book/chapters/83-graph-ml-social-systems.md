@@ -16,9 +16,9 @@ Link prediction at social scale has the same funnel as recommendation (Chapter 7
 
 **Neighbourhood heuristics.** For a user $u$, the friends of friends are natural candidates. Their scores can use the number of **common neighbours** $|N(u)\cap N(v)|$, the **Jaccard** coefficient $|N(u)\cap N(v)|/|N(u)\cup N(v)|$, or **Adamic–Adar**, which weights each common neighbour by the inverse logarithm of its degree,
 
-$$
+```math
 \text{AA}(u,v)=\sum_{w\in N(u)\cap N(v)}\frac{1}{\log|N(w)|},
-$$
+```
 
 because a mutual friend with few friends is stronger evidence of a real-world connection than a mutual friend who knows everyone. These heuristics are strong baselines. The laboratory compares them on a synthetic social graph; because its degrees are not heavy-tailed, the three perform almost identically there, and Adamic–Adar's advantage, which comes from discounting hubs, appears only on graphs with high-degree nodes, as real social graphs have.
 
@@ -81,11 +81,11 @@ for cap, weight in [(None, 'AA'), (None, 'RA'), (200, 'AA'), (50, 'AA'), (10, 'A
 
 Monte Carlo personalized PageRank has a simple error model. A walk from $u$ that stops with probability $\alpha$ at each step ends at node $v$ with probability exactly $\pi_u(v)$, the personalized PageRank score, so the share of $R$ independent walks ending at $v$ is a binomial proportion with relative standard error
 
-$$
+```math
 \frac{\mathrm{sd}(\hat\pi_u(v))}{\pi_u(v)}=\sqrt{\frac{1-\pi_u(v)}{R\thinspace\pi_u(v)}}\approx\frac{1}{\sqrt{R\thinspace\pi_u(v)}}.
-$$
+```
 
-Estimating a score of size $\pi$ to relative error $\epsilon$ therefore needs about $1/(\epsilon^2\pi)$ walks, which is cheap for the few nodes with large scores and hopeless for the many with tiny ones. Ranking needs less than accurate scores but suffers near ties: to order two candidates whose scores differ by $\Delta$ with confidence, $R$ must be of order $\pi/\Delta^2$, so the boundary of a top-$k$ list, where gaps are small, is always noisy. Fogaras et al. (2005) introduced the walk-sampling estimator; bidirectional estimators (Lofgren et al., 2015) combine short walks from the source with a local "reverse push" from the target, reducing the cost of estimating a single small score from order $1/\pi$ to about $1/\sqrt\pi$ for a target of typical degree, which matters when scoring given pairs rather than generating candidates.
+Estimating a score of size $\pi$ to relative error $\epsilon$ therefore needs about $1/(\epsilon^2\pi)$ walks, which is cheap for the few nodes with large scores and hopeless for the many with tiny ones. Ranking needs less than accurate scores but suffers near ties: to order two candidates whose scores differ by $\Delta$ with confidence, $R$ must be of order $\pi/\Delta^2$, so the boundary of a top-$`k`$ list, where gaps are small, is always noisy. Fogaras et al. (2005) introduced the walk-sampling estimator; bidirectional estimators (Lofgren et al., 2015) combine short walks from the source with a local "reverse push" from the target, reducing the cost of estimating a single small score from order $1/\pi$ to about $1/\sqrt\pi$ for a target of typical degree, which matters when scoring given pairs rather than generating candidates.
 
 On the graph above, with $\alpha=0.15$ and 20 sampled users, the laboratory compares walk estimates with power iteration. With 100 walks the mean relative error of the top-10 scores is 0.854 (binomial prediction 0.770) and only 42% of the estimated top 10 are in the true top 10; with 1,000 walks the error is 0.234 (prediction 0.244) and the overlap 77.5%; with 10,000 walks the error is 0.075 (prediction 0.077) and the overlap 86.5%, still not complete because the 10th and 11th scores are close. For candidate generation an overlap of this kind is acceptable, since a ranker re-scores the candidates; the walk budget should be set by the recall of later-accepted links, not by score accuracy, and walks for many users are batched over a shared in-memory graph as in Pixie.
 

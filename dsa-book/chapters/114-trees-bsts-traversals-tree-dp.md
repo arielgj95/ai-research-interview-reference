@@ -79,7 +79,7 @@ Three patterns cover almost all recursive tree algorithms.
 
 **Path Sum II** (all root-to-leaf paths with a given sum) uses backtracking on a shared path list: append the node, recurse, pop the node; when a valid leaf is reached, store a **copy** of the path (Chapter 106).
 
-**Path Sum III** (count downward paths, not necessarily from the root or to a leaf, with sum $k$) combines prefix sums (Chapter 111) with depth-first search: the sum of a downward path from an ancestor $u$ to a node $v$ is the difference of the root-to-$v$ and root-to-$u$ prefix sums, so at each node count earlier prefix sums on the current root path equal to `current - k`, using a dictionary of counts. The dictionary must contain only the prefixes on the **current path**, so after processing a node's subtrees, its prefix is removed (decrement its count); forgetting the decrement counts paths that jump between branches. $O(n)$ instead of $O(n^2)$.
+**Path Sum III** (count downward paths, not necessarily from the root or to a leaf, with sum $k$) combines prefix sums (Chapter 111) with depth-first search: the sum of a downward path from an ancestor $u$ to a node $v$ is the difference of the root-to-$`v`$ and root-to-$`u`$ prefix sums, so at each node count earlier prefix sums on the current root path equal to `current - k`, using a dictionary of counts. The dictionary must contain only the prefixes on the **current path**, so after processing a node's subtrees, its prefix is removed (decrement its count); forgetting the decrement counts paths that jump between branches. $O(n)$ instead of $O(n^2)$.
 
 **Lowest common ancestor in a binary tree.** The LCA of nodes $p$ and $q$ is the deepest node having both as descendants (a node is its own descendant). Recursively: if the current node is `None`, `p` or `q`, return it; otherwise search both subtrees; if both return non-null, the current node is the LCA (one target is on each side); otherwise return the non-null one. The returned value means "the LCA if both targets are in this subtree, otherwise whichever target was found, or `None`". The function assumes both nodes exist in the tree; if that is not guaranteed, count the targets found. $O(n)$. For many LCA queries on a static tree, binary lifting gives $O(\log n)$ per query after $O(n\log n)$ preprocessing (Chapter 125).
 
@@ -238,7 +238,7 @@ This section proves four results behind the techniques above that interviewers u
 
 ### Which traversals determine a tree
 
-**Theorem.** If the keys are distinct, the preorder and inorder sequences determine the binary tree. *Proof by induction on $n$.* The first preorder key is the root. Its position in the inorder sequence splits the inorder sequence into the keys of the left subtree and of the right subtree; let the left part have $k$ keys. In preorder, the root is followed by the whole left subtree and then the whole right subtree, so the next $k$ preorder keys are the left subtree's preorder and the rest are the right subtree's. Each part is a smaller instance with its preorder and inorder, so by induction both subtrees are determined, and so is the tree. $\square$ The same argument works for postorder and inorder (the root is last).
+**Theorem.** If the keys are distinct, the preorder and inorder sequences determine the binary tree. *Proof by induction on* $`n`$. The first preorder key is the root. Its position in the inorder sequence splits the inorder sequence into the keys of the left subtree and of the right subtree; let the left part have $k$ keys. In preorder, the root is followed by the whole left subtree and then the whole right subtree, so the next $k$ preorder keys are the left subtree's preorder and the rest are the right subtree's. Each part is a smaller instance with its preorder and inorder, so by induction both subtrees are determined, and so is the tree. $\square$ The same argument works for postorder and inorder (the root is last).
 
 **Preorder and postorder do not determine a tree.** A root with a single child has the same preorder (root, child) and postorder (child, root) whether the child is on the left or on the right. In general, the pair determines everything except the side of each only child: the preorder successor of a node with children is the root of its first child's subtree, its extent is found in the postorder, and the remaining keys form the second child's subtree if any remain, but when only one subtree exists nothing tells whether it is left or right. For **full** binary trees (every node has zero or two children) no node has an only child, so preorder and postorder determine the tree. With the preorder labels fixed, the number of distinct postorders on $n$ nodes is therefore the number of shapes in which each node has zero, one or two children and an only child has no side, which is the Motzkin number $M_{n-1}$ (1, 1, 2, 4, 9, 21, 51, 127, 323, ...). The serialisation of the earlier section avoids the problem by writing null markers, which record the side of every child.
 
@@ -289,15 +289,15 @@ For every shape with up to 9 nodes, labelled so that the preorder is $0,1,\dots,
 
 Insert the keys $1,\dots,n$ in a uniformly random order into an unbalanced BST. Key $j$ is an **ancestor** of key $i\ne j$ exactly when $j$ is inserted before every other key between $i$ and $j$ inclusive: if some key strictly between them came first, it would send $i$ and $j$ into different subtrees; if $i$ came first, $i$ would be an ancestor of $j$, not the reverse. Among those $|i-j|+1$ keys each is equally likely to come first, so $j$ is an ancestor of $i$ with probability $1/(|i-j|+1)$. By linearity of expectation, the expected depth of key $i$ (its number of ancestors) is
 
-$$
+```math
 D_i=\sum_{j\ne i}\frac{1}{\vert i-j\vert+1}=H_i+H_{n-i+1}-2,
-$$
+```
 
 and averaging over $i$ gives the expected depth of a random node,
 
-$$
+```math
 \bar D_n=\frac1n\sum_{i=1}^{n}D_i=2\Big(1+\frac1n\Big)H_n-4\approx2\ln n\approx1.386\log_2n.
-$$
+```
 
 This is the same computation as quicksort's: the sum of all depths is the number of comparisons made while building the tree, and a key's comparisons are with its ancestors, which play the role of pivots. A random BST is therefore balanced on average, about 39% deeper than a perfectly balanced tree, which is why treaps (Chapter 124), which make every BST look as if built from a random order, have logarithmic expected cost. The **height** (the deepest node) is larger: Devroye (1986) proved that it is asymptotic to $\alpha\ln n$ with $\alpha\approx4.311$, the root of $\alpha\ln(2e/\alpha)=1$, and Reed (2003) found the second-order term, $-\beta\ln\ln n$ with $\beta\approx1.95$, which is why measured heights at practical sizes are well below $4.311\ln n$.
 
@@ -383,7 +383,7 @@ Over 300 random trees with up to 300 nodes, the traversal produced the inorder s
 
 ### The double sweep finds the diameter
 
-In a tree with non-negative edge weights, pick any vertex $s$, find a vertex $u$ farthest from $s$, then a vertex $v$ farthest from $u$; the distance $d(u,v)$ is the diameter. *Proof.* It suffices to prove the lemma: *for any vertex $s$, a vertex $u$ farthest from $s$ is an endpoint of a longest path*; then the farthest vertex from $u$ is the other endpoint of such a path. Let $a$–$b$ be a longest path. Let $m'$ be the vertex of the $s$–$u$ path closest to the $a$–$b$ path and $m$ the vertex of the $a$–$b$ path closest to $m'$ (if the two paths meet, $m=m'$ is the first vertex of the $s$–$u$ path, starting from $s$, that lies on the $a$–$b$ path). The $m'$–$u$ part of the $s$–$u$ path can continue along the $a$–$b$ path towards at most one of its ends; name the ends so that it does not go towards $a$. Then the path from $a$ to $u$ is $a\to m\to m'\to u$, so $d(a,u)=d(a,m)+d(m,m')+d(m',u)$. The path from $s$ to $b$ is $s\to m'\to m\to b$, so $d(s,b)=d(s,m')+d(m',m)+d(m,b)$, while $d(s,u)=d(s,m')+d(m',u)$. Because $u$ is farthest from $s$, $d(s,u)\ge d(s,b)$, that is, $d(m',u)\ge d(m',m)+d(m,b)$. Substituting, $d(a,u)\ge d(a,m)+2d(m,m')+d(m,b)\ge d(a,b)$, so the path from $a$ to $u$ is also longest and $u$ is its endpoint. $\square$
+In a tree with non-negative edge weights, pick any vertex $s$, find a vertex $u$ farthest from $s$, then a vertex $v$ farthest from $u$; the distance $d(u,v)$ is the diameter. *Proof.* It suffices to prove the lemma: *for any vertex $`s`$, a vertex $`u`$ farthest from $`s`$ is an endpoint of a longest path*; then the farthest vertex from $u$ is the other endpoint of such a path. Let $a$–$`b`$ be a longest path. Let $m'$ be the vertex of the $s$–$`u`$ path closest to the $a$–$`b`$ path and $m$ the vertex of the $a$–$`b`$ path closest to $m'$ (if the two paths meet, $m=m'$ is the first vertex of the $s$–$`u`$ path, starting from $s$, that lies on the $a$–$`b`$ path). The $m'$–$`u`$ part of the $s$–$`u`$ path can continue along the $a$–$`b`$ path towards at most one of its ends; name the ends so that it does not go towards $a$. Then the path from $a$ to $u$ is $a\to m\to m'\to u$, so $d(a,u)=d(a,m)+d(m,m')+d(m',u)$. The path from $s$ to $b$ is $s\to m'\to m\to b$, so $d(s,b)=d(s,m')+d(m',m)+d(m,b)$, while $d(s,u)=d(s,m')+d(m',u)$. Because $u$ is farthest from $s$, $d(s,u)\ge d(s,b)$, that is, $d(m',u)\ge d(m',m)+d(m,b)$. Substituting, $d(a,u)\ge d(a,m)+2d(m,m')+d(m,b)\ge d(a,b)$, so the path from $a$ to $u$ is also longest and $u$ is its endpoint. $\square$
 
 The proof uses two properties: unique paths (a tree) and non-negative weights (so that adding the detour $2d(m,m')$ cannot decrease a length). The double sweep fails on graphs with cycles, where the longest *shortest* path is not found this way, and with negative weights. The single-DFS method of the earlier section, which combines the two deepest child heights at every node, needs only the tree property and works with negative weights if heights are clamped at zero.
 
@@ -1478,7 +1478,7 @@ def b_misc():
 run("serialize, subtree, distance-k, ...", 300, b_misc)
 ```
 
-The tests build 300 random trees per group and compare: iterative and Morris traversals with recursive ones (and check that Morris restores the tree); diameter and maximum path sum with an enumeration of all paths through every pair of nodes; BST operations with the sorted value list; serialization by round trip; subtree checks and distance-$k$ queries with direct enumeration; and node counting on complete trees of every size up to 40. All pass.
+The tests build 300 random trees per group and compare: iterative and Morris traversals with recursive ones (and check that Morris restores the tree); diameter and maximum path sum with an enumeration of all paths through every pair of nodes; BST operations with the sorted value list; serialization by round trip; subtree checks and distance-$`k`$ queries with direct enumeration; and node counting on complete trees of every size up to 40. All pass.
 
 ## Fundamentals and follow-up
 

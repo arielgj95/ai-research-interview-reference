@@ -61,9 +61,9 @@ Ordinary replicated data parallelism would put a full copy of those weights and 
 
 The most important logical decomposition is:
 
-$$
+```math
 \mathrm{TP} \times \mathrm{PP} \times \mathrm{CP} \times \mathrm{DP} = N_{\mathrm{accelerators}}
-$$
+```
 
 possibly with EP if the model is MoE. For a dense model we may initially consider: $\mathrm{TP}\times \mathrm{PP}\times \mathrm{CP}\times \mathrm{DP}$. Suppose $N=16,384$. An illustrative topology could be $\mathrm{TP}=8$, $\mathrm{PP}=16$, $\mathrm{CP}=4$, $\mathrm{DP}=32$.
 Check: $8\times16\times4\times32 = 16,384$. This is not automatically the optimum. The interviewer wants you to explain how you would choose it. Tensor parallelism should normally remain inside the highest-bandwidth domain because it communicates every layer. Pipeline parallelism tolerates slower links somewhat better because communication is concentrated at stage boundaries. Data parallelism can span larger network domains because gradient communication occurs at coarser granularity and can be overlapped. So I would map:
@@ -76,22 +76,22 @@ Check: $8\times16\times4\times32 = 16,384$. This is not automatically the optimu
 
 with context parallelism placed according to sequence-attention communication requirements. That physical/logical mapping is central. For a 1T model, TP alone is insufficient. At $\mathrm{TP}=8$, raw BF16 weights per TP rank would still be $\frac{2\mathrm{TB}}{8}=250\mathrm{GB}$. Pipeline parallelism divides layers. With $\mathrm{PP}=16$, weights per TP×PP rank become roughly:
 
-$$
+```math
 \frac{2\mathrm{TB}}{8\times16} \approx15.6\mathrm{GB}
-$$
+```
 
 Now weight storage becomes manageable. Optimizer states still need sharding across DP/FSDP groups. That is how you reason from memory to topology. Pipeline efficiency matters. For p pipeline stages and m microbatches:
 
-$$
+```math
 \eta_{\mathrm{pipeline}} \approx \frac{m} {m+p-1}
-$$
+```
 
-For $p=16,m=16$, $\eta = \frac{16}{31} \approx51.6\%$.
+For $p=16,m=16$, $`\eta = \frac{16}{31} \approx51.6\%`$.
 Terrible. At $m=128$,
 
-$$
+```math
 \eta = \frac{128}{143} \approx89.5\text{ percent}
-$$
+```
 
 Therefore PP degree and microbatch count must be designed jointly. But increasing microbatches affects: global batch, activation scheduling, optimizer dynamics. This is why a system-design answer cannot simply say: “Use pipeline parallelism.” You need to discuss the bubble. Sequence length creates another dimension. For long-context training: $S=64K$ or more. Attention memory and compute become substantial. Context parallelism partitions sequence across devices. Conceptually: $X= [X_1,X_2,\dots,X_C]$. Each rank owns part of sequence and participates in attention communication. That reduces per-device activation memory. But communication depends on attention implementation, so CP degree should be tuned carefully rather than maximized. A major DeepMind-style concern would be whether the system supports experimentation with topology. The training platform should not hard-code: $\mathrm{TP}=8,\mathrm{PP}=16$. Instead, model definition is separated from execution strategy. For example:
 
@@ -114,23 +114,23 @@ This lets researchers compare: TP8/PP16 versus: TP16/PP8 without rewriting the m
 
 **Compute estimate.** For dense Transformer pretraining: $F\approx6\mathrm{PT}$. Suppose $P=10^{12}$ and $T=10^{13}$ training tokens. Then $F \approx 6\times10^{25}$ FLOPs. At 16,384 accelerators, each sustaining an illustrative: 500TFLOP/s of useful training throughput:
 
-$$
+```math
 R = 16,384 \times5\times10^{14} \approx 8.19\times10^{18} \mathrm{FLOP}/s
-$$
+```
 
 Ideal training time:
 
-$$
+```math
 \frac{6\times10^{25}} {8.19\times10^{18}} \approx7.33\times10^6s
-$$
+```
 
-or roughly 84.8 days. That immediately tells us something important. Even tens of thousands of accelerators can require months at this scale. So: MFU matters enormously. If we improve useful efficiency from $40\% \rightarrow50\%$, wall-clock training time drops by roughly 20%. That is an enormous amount of accelerator time. At frontier scale, optimization work is economically equivalent to hardware.
+or roughly 84.8 days. That immediately tells us something important. Even tens of thousands of accelerators can require months at this scale. So: MFU matters enormously. If we improve useful efficiency from $`40\% \rightarrow50\%`$, wall-clock training time drops by roughly 20%. That is an enormous amount of accelerator time. At frontier scale, optimization work is economically equivalent to hardware.
 
 **Failure probability.** This is where 1T training becomes qualitatively different. Suppose each node has small probability: p of failure per day. Across thousands of nodes:
 
-$$
+```math
 P(\text{at least one failure}) = 1-(1-p)^N
-$$
+```
 
 Even tiny individual failure rates imply frequent job-level failures. Therefore:
 
@@ -196,9 +196,9 @@ Training workers should not pull tiny records from remote object storage synchro
 
 **“Would you use gradient accumulation?”** Yes, to achieve desired global batch without increasing per-device activation memory. For:
 
-$$
+```math
 B_{\mathrm{global}} = B_{\mathrm{micro}} \times A \times \mathrm{DP}
-$$
+```
 
 Gradient accumulation factor: A. But too much accumulation means fewer optimizer updates per token and may affect optimization. It is both a memory and optimization parameter. 
 
@@ -240,9 +240,9 @@ A strong system-design answer connects all six.
 
 **Start by clarifying the model objective.** I would begin: “I would first clarify whether we are building one autoregressive multimodal model, a shared backbone with modality-specific encoders, or a mixture of modality experts, because that choice strongly affects tokenization, batching, communication, and serving.” Assume the target is a general multimodal model capable of: text generation, image understanding, video understanding, speech/audio understanding, visual reasoning, robot-action prediction. A conceptual objective might be:
 
-$$
+```math
 p( x^{\mathrm{text}}, x^{\mathrm{vision}}, x^{\mathrm{audio}}, x^{\mathrm{action}} )
-$$
+```
 
 But in practice, not every modality must be generated in raw form. The architecture might consume multimodal tokens while autoregressively generating: text, actions, possibly discrete image/audio tokens.
 
@@ -256,9 +256,9 @@ rather than simply: sample count. Otherwise video can unexpectedly dominate acce
 
 **Example image tokenization.** Suppose image: $1024\times1024$. Patch size: $16\times16$. Number of patches:
 
-$$
+```math
 \left(\frac{1024}{16}\right)^2 = 64^2 = 4096
-$$
+```
 
 One image already contributes: 4096 visual tokens. Ten images: 40,960. This has immediate implications for sequence length and attention cost.
 
@@ -296,17 +296,17 @@ $d_{\mathrm{model}}$. Then shared Transformer processes them. This allows modali
 
 **Canonical sample representation.** Every sample should be converted into a structured sequence:
 
-$$
+```math
 S= [ \mathrm{metadata}, \mathrm{modality}~\mathrm{segments}, \mathrm{targets}, \mathrm{masks} ]
-$$
+```
 
 Example: <instruction> "place the cup in the tray" </instruction> <video>... </video> <proprioception>... </proprioception> <action>... </action> Internally this may become modality embeddings rather than textual tags, but explicit boundaries are useful.
 
 **Modality type embeddings.** For token $x_i$:
 
-$$
+```math
 h_i = \mathrm{embedding}(x_i) + \mathrm{position}_i + \mathrm{modality}_i
-$$
+```
 
 Modality embedding tells shared Transformer whether token came from: text, image, audio, robot state. For multiple cameras: additional source-camera embedding can be useful.
 
@@ -314,13 +314,13 @@ Modality embedding tells shared Transformer whether token came from: text, image
 
 **Modality ordering.** Suppose prompt includes: text, image, text. Sequence order should preserve relationship. For example: User text Image Question about image Flattening all modalities into one token stream is reasonable if boundary/position information is preserved. But giant images/videos may dominate context. Context budgeting becomes part of architecture.
 
-**Unified autoregressive objective.** One option: predict next token across unified sequence. For text: next text token. For image/audio discrete tokens: next modality token. For actions: next action token. Objective: $L = -\sum_t \log p(x_t|x_{<t})$. Elegant. But modalities have different entropy and token counts. A huge video might dominate loss.
+**Unified autoregressive objective.** One option: predict next token across unified sequence. For text: next text token. For image/audio discrete tokens: next modality token. For actions: next action token. Objective: $L = -\sum_t \log p(x_t|x_{< t})$. Elegant. But modalities have different entropy and token counts. A huge video might dominate loss.
 
 **Modality-weighted losses.** Use:
 
-$$
+```math
 L = \lambda_tL_{\mathrm{text}} + \lambda_vL_{\mathrm{vision}} + \lambda_aL_{\mathrm{audio}} + \lambda_rL_{\mathrm{robot}}
-$$
+```
 
 Weights determine optimization pressure. If video contributes 100× more tokens, naïve token averaging can swamp text. Mixture weighting is one of the hardest multimodal problems.
 
@@ -355,9 +355,9 @@ But this must be empirical. The platform should support it without rebuilding da
 
 **Mixture based on token count is dangerous.** Suppose: text sample: 2K tokens. Video sample: 32K. If sample scheduler chooses each 50% of batches: video consumes much more compute. You might instead target: fraction of compute per modality. For modality m:
 
-$$
+```math
 \mathrm{ComputeShare}_m = \frac{ \sum_{s\in m} C_s }{ \sum_s C_s }
-$$
+```
 
 This is often the more meaningful knob.
 
@@ -369,9 +369,9 @@ This is often the more meaningful knob.
 
 **Block-diagonal attention mask.** For packed samples:
 
-$$
+```math
 A= \begin{bmatrix} A_1 & 0 & 0\\ 0 & A_2 & 0\\ 0 & 0 & A_3 \end{bmatrix}
-$$
+```
 
 Tokens in sample 1 cannot attend to sample 2. Efficient attention kernels should exploit block structure rather than materializing giant dense masks.
 
@@ -383,9 +383,9 @@ not merely sample count. This is a major multimodal systems concern.
 
 **Compute-aware load balancing.** Estimate sample cost:
 
-$$
+```math
 C_s \approx \alpha S_sd^2 + \beta S_s^2d
-$$
+```
 
 for standard attention. Assign batches so total $\sum C_s$ is approximately equal across DP workers. For multimodal encoders, add encoder costs. This reduces stragglers.
 
@@ -462,15 +462,15 @@ The encoders could run asynchronously ahead of backbone. Use queues of encoded m
 
 **Mixed precision.** Visual/audio encoders and shared backbone may tolerate different precisions. Maybe: BF16 compute, FP8 matmuls, higher precision normalization. But heterogeneous kernels complicate performance. Benchmark each modality path. Numerical stability should be monitored separately.
 
-**Gradient scale by modality.** Text loss may produce gradient norm: $\|g_t\|$. Vision: $\|g_v\|$. If one is 10× larger, it can dominate shared backbone. Monitor: $\|g_m\|$ and pairwise gradient cosine similarity. This identifies objective conflicts.
+**Gradient scale by modality.** Text loss may produce gradient norm: $\Vert g_t\Vert$. Vision: $\Vert g_v\Vert$. If one is 10× larger, it can dominate shared backbone. Monitor: $\Vert g_m\Vert$ and pairwise gradient cosine similarity. This identifies objective conflicts.
 
 **Multitask gradient interference.** For modality losses: $g_i=\nabla_\theta L_i$. Measure: $\cos(g_i,g_j)$. Strong negative cosine can indicate conflict. Possible remedies: mixture tuning, loss scaling, specialist parameters, MoE. But start by measuring. This is research-system functionality: gradient diagnostics across data sources.
 
 **Mixture-of-experts.** A multimodal model may use MoE. Advantages: increase parameter capacity without proportional active FLOPs. Potential specialization by modality may emerge. But expert routing can become highly imbalanced. For example: video tokens route disproportionately to few experts. Then:
 
-$$
+```math
 \mathrm{load}~\mathrm{imbalance}\rightarrow \mathrm{throughput}~\mathrm{collapse}
-$$
+```
 
 Monitor expert utilization by modality.
 
@@ -550,15 +550,15 @@ Multimedia eval workers require specialized storage/decode hardware. Evaluation 
 
 **Multi-source data cursor.** If sampler chooses among 20 datasets, checkpoint should preserve: source RNG, shard positions, curriculum step. Otherwise resumed run may see a different data stream. At frontier scale that can complicate exact incident replay.
 
-**Dynamic dataset updates.** Research teams may add new data while long run continues. I would not silently mutate current dataset. Instead publish: $\mathrm{DatasetManifest}_{v2}$. Curriculum can explicitly switch at step: t. Log transition. Reproducibility requires immutable versions.
+**Dynamic dataset updates.** Research teams may add new data while long run continues. I would not silently mutate current dataset. Instead publish: $`\mathrm{DatasetManifest}_{v2}`$. Curriculum can explicitly switch at step: t. Log transition. Reproducibility requires immutable versions.
 
 **Online mixture changes.** If researchers want to increase robotics weight mid-run: record: $w_m(t)$. The training run manifest becomes a time series of mixture configs. Otherwise downstream capability changes are impossible to attribute.
 
 **Monitoring by modality.** Global loss can hide failures. Track:
 
-$$
+```math
 L_{\mathrm{text}}, L_{\mathrm{image}}, L_{\mathrm{video}}, L_{\mathrm{audio}}, L_{\mathrm{robot}}
-$$
+```
 
 Also: gradient norm, batch throughput, data wait, quality. If video loss stops improving while global loss falls, text may be dominating.
 
@@ -600,17 +600,17 @@ Also: gradient norm, batch throughput, data wait, quality. If video loss stops i
 
 **“How do you decide modality mixture?”.** I would not choose from intuition alone. Run scaling curves:
 
-$$
+```math
 \mathrm{Performance}_m = f( \mathrm{tokens}_{\mathrm{text}}, \mathrm{tokens}_{\mathrm{vision}}, \mathrm{tokens}_{\mathrm{video}}, \dots )
-$$
+```
 
 Estimate marginal capability gain per unit compute. Then allocate compute where marginal benefit is highest subject to capability goals. This is a resource-allocation problem.
 
 **Marginal utility of compute.** For modality m:
 
-$$
+```math
 \mathrm{MU}_m = \frac{ \partial \mathrm{Quality} }{ \partial \mathrm{Compute}_m }
-$$
+```
 
 At optimum under a scalar objective, marginal utilities tend to balance, subject to hard minimum capability requirements. In practice evaluate discretely. This is a sophisticated way to frame mixture optimization.
 
@@ -642,9 +642,9 @@ At optimum under a scalar objective, marginal utilities tend to balance, subject
 
 **Staged scale-up.** For example:
 
-$$
+```math
 32 \rightarrow 256 \rightarrow 2048 \rightarrow 16K
-$$
+```
 
 At each stage verify: MFU, network scaling, data throughput, loss equivalence. This catches topology bottlenecks early. A frontier run should have commissioning phases.
 
@@ -723,21 +723,21 @@ rollout production and learner consumption. The platform must keep them balanced
 
 **Capacity arithmetic.** Suppose $N_{\mathrm{env}}=500,000$. Each environment requests one policy action every 5s on average. Policy request rate:
 
-$$
+```math
 \mathrm{QPS}_{\mathrm{policy}} = \frac{500,000}{5} = 100,000~\mathrm{requests}/s
-$$
+```
 
 If average output is 200 tokens:
 
-$$
+```math
 R_{\mathrm{out}} = 100,000\times200 = 20M~\mathrm{output}~\mathrm{tokens}/s
-$$
+```
 
 Suppose average context presented at each action is 8K tokens. Input rate:
 
-$$
+```math
 R_{\mathrm{in}} = 100,000\times8000 = 800M~\mathrm{input}~\mathrm{tokens}/s
-$$
+```
 
 That immediately tells us inference can easily dominate RL infrastructure cost.
 
@@ -749,19 +749,19 @@ subject to environment starvation and policy freshness. Latency matters only bec
 
 **Continuous batching.** Thousands of actors send policy requests asynchronously. Use continuous batching: new sequences join decode as capacity becomes available. This improves GPU utilization. But actor contexts can be highly variable: 1K, 10K, 100K tokens. Therefore separate: short, medium, long-context queues. Otherwise giant contexts create head-of-line blocking.
 
-**Sticky routing and KV reuse.** Agent trajectory repeatedly queries same policy with growing context. If each step goes to different replica: the system repeatedly recomputes long prefix. Better: sticky route session to same inference worker where possible. Keep: $\mathrm{KV}_{\mathrm{session}}$. Then next action can reuse previous context. This can dramatically reduce prefill cost. But KV memory becomes a scheduling constraint.
+**Sticky routing and KV reuse.** Agent trajectory repeatedly queries same policy with growing context. If each step goes to different replica: the system repeatedly recomputes long prefix. Better: sticky route session to same inference worker where possible. Keep: $`\mathrm{KV}_{\mathrm{session}}`$. Then next action can reuse previous context. This can dramatically reduce prefill cost. But KV memory becomes a scheduling constraint.
 
 **Session KV economics.** Suppose average session context: 16K tokens. If model KV cache uses 320KiB/token as an illustrative large-GQA model figure: $16K\times320\mathrm{KiB} \approx5\mathrm{GiB}$ per active trajectory. Clearly impossible for hundreds of thousands of sessions simultaneously at full precision. So production rollout system likely needs combinations of: shorter representations, GQA, KV quantization, context compression, session eviction/recompute. This is why long-horizon agents are an infrastructure problem.
 
 **External agent state versus full transcript.** Do not necessarily feed entire trajectory every step. Maintain structured external state: task, plan, tool outputs, important observations, summaries. Then construct context:
 
-$$
+```math
 C_t = \mathrm{RecentHistory} + \mathrm{StructuredState} + \mathrm{RetrievedRelevantHistory}
-$$
+```
 
 This reduces context growth from O(T) to more manageable bounded memory. It also reduces rollout cost.
 
-**Environment workers should be CPU-heavy, not GPU-heavy.** Coding environment: container/VM, compiler, tests, filesystem. Browser environment: browser engine, network simulation, DOM. Game/simulation: CPU/GPU simulator. These resources are very different from policy GPUs. Therefore use heterogeneous pools. For example $\mathrm{CPU}_{\mathrm{env}}$ pool, $\mathrm{GPU}_{\mathrm{policy}}$ pool, $\mathrm{GPU}_{\mathrm{learner}}$ pool. Independent autoscaling is essential.
+**Environment workers should be CPU-heavy, not GPU-heavy.** Coding environment: container/VM, compiler, tests, filesystem. Browser environment: browser engine, network simulation, DOM. Game/simulation: CPU/GPU simulator. These resources are very different from policy GPUs. Therefore use heterogeneous pools. For example $`\mathrm{CPU}_{\mathrm{env}}`$ pool, $`\mathrm{GPU}_{\mathrm{policy}}`$ pool, $`\mathrm{GPU}_{\mathrm{learner}}`$ pool. Independent autoscaling is essential.
 
 **Why decoupling matters.** If every actor owns: one environment + one policy GPU, then when environment spends: 20s running tests, GPU sits idle. If every GPU serves many environments: environment delays from one actor are hidden by others. This is the actor–inference decoupling principle.
 
@@ -769,9 +769,9 @@ This reduces context growth from O(T) to more manageable bounded memory. It also
 
 **Rollout scheduler.** The scheduler assigns tasks based on: policy version, task difficulty, environment availability, curriculum, resource budget. For task i, metadata:
 
-$$
+```math
 (\mathrm{taskType}, \mathrm{difficulty}, \mathrm{maxSteps}, \mathrm{timeout}, \mathrm{rewardType}, \mathrm{resourceClass})
-$$
+```
 
 This enables capacity planning and curriculum control.
 
@@ -779,17 +779,17 @@ This enables capacity planning and curriculum control.
 
 **Policy freshness.** Suppose learner produces $\pi_{t}$. Actors may still generate trajectories from $\pi_{t-10}$. Define policy lag:
 
-$$
+```math
 L = \mathrm{version}_{\mathrm{learner}} - \mathrm{version}_{\mathrm{actor}}
-$$
+```
 
 For strongly on-policy methods: large L is problematic. For off-policy methods: more lag may be acceptable. Infrastructure design depends heavily on algorithm.
 
 **PPO-style freshness.** For PPO, policy ratio:
 
-$$
+```math
 r_t(\theta) = \frac{ \pi_\theta(a_t|s_t) }{ \pi_{\theta_{\mathrm{old}}}(a_t|s_t) }
-$$
+```
 
 If actor trajectories come from very old policy: ratio distribution broadens. Clipping discards much useful signal. Therefore:
 
@@ -822,21 +822,21 @@ Replicas load from nearest cache. Use: content-addressed shards. Potentially pub
 
 **PPO objective.** Simplified:
 
-$$
+```math
 L^{\mathrm{PPO}} = E_t [ \min( r_tA_t, \mathrm{clip}(r_t,1-\epsilon,1+\epsilon)A_t ) ]
-$$
+```
 
 Often plus: value loss, entropy bonus, KL penalty. System must preserve: $\pi_{\mathrm{old}}$ information. That is why trajectory provenance matters.
 
 **Advantage estimation.** With GAE:
 
-$$
+```math
 \delta_t = r_t + \gamma V(s_{t+1}) - V(s_t)
-$$
+```
 
-$$
+```math
 A_t = \delta_t + \gamma\lambda A_{t+1}
-$$
+```
 
 For long agent trajectories, advantage computation can span many steps. Trajectory assembler must reconstruct complete episodes or appropriately truncated fragments.
 
@@ -879,13 +879,13 @@ must be treated as system reliability. Examples: coding agent edits tests. Brows
 
 **Grader ensembles.** For open-ended tasks, use: multiple graders, possibly rule-based checks. If graders disagree: route to expensive/human evaluation. Reward can be:
 
-$$
+```math
 R = \mu_{\mathrm{grader}} - \lambda\sigma_{\mathrm{grader}}
-$$
+```
 
 to penalize uncertainty. But correlated judge biases remain.
 
-**Curriculum.** If tasks range: easy to impossible, sampling uniformly wastes compute. Too easy: no gradient signal. Too hard: all rewards zero. Best tasks often lie near learning frontier. Maintain success estimate $p_i$. Sample more where $p_i$ is intermediate. For example $0.2<p_i<0.8$. Exact strategy depends on objective.
+**Curriculum.** If tasks range: easy to impossible, sampling uniformly wastes compute. Too easy: no gradient signal. Too hard: all rewards zero. Best tasks often lie near learning frontier. Maintain success estimate $p_i$. Sample more where $p_i$ is intermediate. For example $0.2< p_i<0.8$. Exact strategy depends on objective.
 
 **Difficulty estimation.** Difficulty can come from: historical success rate, teacher model, task metadata, learned value model. Update dynamically as policy improves. Task scheduler becomes a curriculum-learning service.
 
@@ -907,9 +907,9 @@ This is a central agent-training pattern.
 
 **Replay ratio.** Define:
 
-$$
+```math
 \rho = \frac{ \mathrm{learner}~\mathrm{samples}~\mathrm{consumed} }{ \mathrm{new}~\mathrm{rollout}~\mathrm{samples} }
-$$
+```
 
 If $\rho\gg1$, compute efficient but data stale. If $\rho<1$, rollout generation may be wasted. Tune based on algorithm and learner capacity.
 
@@ -983,7 +983,7 @@ If $\rho\gg1$, compute efficient but data stale. If $\rho<1$, rollout generation
 
 **Policy evaluation.** At every model version: run fixed hidden environments. Metrics: pass@1, pass@k, cost/success, steps/success, tool errors, safety violations. Do not evaluate only training reward. Reward can be exploited. Hidden environment success remains critical.
 
-**Online-training reward versus hidden eval.** Plot: $R_{\mathrm{train}}(t)$ and $\mathrm{Success}_{\mathrm{hidden}}(t)$. If reward rises while hidden success plateaus/falls: grader overoptimization. Stop training. This is the RL equivalent of validation overfitting.
+**Online-training reward versus hidden eval.** Plot: $R_{\mathrm{train}}(t)$ and $`\mathrm{Success}_{\mathrm{hidden}}(t)`$. If reward rises while hidden success plateaus/falls: grader overoptimization. Stop training. This is the RL equivalent of validation overfitting.
 
 **Evaluation environments must be inaccessible.** If policy can access hidden tests or benchmark state through tools: evaluation is invalid. Strict isolation. This is especially important for agents because they can actively search environment.
 
@@ -1011,17 +1011,17 @@ If $\rho\gg1$, compute efficient but data stale. If $\rho<1$, rollout generation
 
 **KL as freshness signal.** Monitor:
 
-$$
+```math
 D_{\mathrm{KL}}(\pi_{\mathrm{new}}\|\pi_{\mathrm{behavior}})
-$$
+```
 
 High KL means trajectory relevance falling. Instead of only version count, actual policy divergence is more meaningful. Two versions may differ little; one update may differ greatly.
 
 **Off-policy correction.** Importance ratio:
 
-$$
+```math
 w = \frac{ \pi_{\mathrm{target}}(a|s) }{ \pi_{\mathrm{behavior}}(a|s) }
-$$
+```
 
 For long trajectories, products of ratios explode/vanish. Practical methods use clipping/truncation. But high staleness remains hard. Infrastructure should not assume arbitrarily old data can be corrected away.
 
@@ -1049,9 +1049,9 @@ For long trajectories, products of ratios explode/vanish. Practical methods use 
 
 **Cost accounting.** For task i:
 
-$$
+```math
 C_i = C_{\mathrm{env}} + C_{\mathrm{policy}} + C_{\mathrm{grader}} + C_{\mathrm{learner}~\mathrm{attribution}}
-$$
+```
 
 Measure: $\mathrm{SuccessGain} / \mathrm{USD}$. At frontier RL scale, environment and grader costs can rival learner. Optimize end-to-end economics.
 
@@ -1109,15 +1109,15 @@ The objective is broader:
 
 while satisfying:
 
-$$
+```math
 \text{fairness}, \text{utilization}, \text{reliability}, \text{reproducibility}, \text{cost}, \text{isolation}
-$$
+```
 
 A platform with 95% accelerator utilization can still be terrible if every researcher waits three days to run a 5-minute experiment. So the key distinction is:
 
-$$
+```math
 \text{cluster utilization} \neq \text{research productivity}.
-$$
+```
 
 **Start with workload classes.** I would first say: “I would explicitly separate interactive exploration, small experiments, medium distributed jobs, and frontier-scale gang-scheduled runs, because their scheduling objectives and tolerance for queueing are very different.” For example: Interactive 1-8 accelerators. Duration: minutes to hours. Goal: low queueing latency. Small experiments 1-64 accelerators. Duration: minutes to a day. Goal: high experiment throughput. Medium distributed training 64-1024 accelerators. Duration: hours to days. Goal: topology-aware placement and stable throughput. Frontier runs 1K-16K+ accelerators. Duration: days to months. Goal: gang scheduling, dedicated topology, fault tolerance. Trying to serve all four with one scheduling policy usually fails.
 
@@ -1212,7 +1212,7 @@ PP
 TP
 ```
 
-Then map: $\mathrm{TP} \rightarrow \mathrm{highest}~\mathrm{bandwidth}$ $\mathrm{PP} \rightarrow \mathrm{next}~\mathrm{level}$ $\mathrm{DP} \rightarrow \mathrm{broader}~\mathrm{network}$. We already used this for training design; here it becomes a scheduling-service requirement.
+Then map: $`\mathrm{TP} \rightarrow \mathrm{highest}~\mathrm{bandwidth}`$ $`\mathrm{PP} \rightarrow \mathrm{next}~\mathrm{level}`$ $`\mathrm{DP} \rightarrow \mathrm{broader}~\mathrm{network}`$. We already used this for training design; here it becomes a scheduling-service requirement.
 
 **Placement constraints.** A job may specify: $\mathrm{TP}=8, \mathrm{PP}=16, \mathrm{DP}=8$. Scheduler should place each TP group inside one high-bandwidth domain. Pipeline stages preferably nearby. DP groups can span racks. A topology-blind scheduler can make a correct training job 2× slower. Thus:
 
@@ -1220,7 +1220,7 @@ Then map: $\mathrm{TP} \rightarrow \mathrm{highest}~\mathrm{bandwidth}$ $\mathrm
 
 **Fragmentation.** Suppose cluster has 4096 GPUs. There are 800 free, but spread as: 10 here, 20 there, 32 elsewhere. A: 512 GPU gang cannot start. This is resource fragmentation. High utilization can paradoxically delay large jobs. The scheduler needs mechanisms like: reservation, backfilling, defragmentation.
 
-**Backfilling.** Suppose a 4096-GPU frontier job is waiting for 4h until enough resources free. Rather than leave current idle gaps unused, run short jobs that are expected to finish before reservation begins. This is backfilling. If job j has estimated duration: $T_j<T_{\mathrm{reservation}}$, it may safely use temporarily free resources. This can substantially increase utilization without delaying high-priority jobs.
+**Backfilling.** Suppose a 4096-GPU frontier job is waiting for 4h until enough resources free. Rather than leave current idle gaps unused, run short jobs that are expected to finish before reservation begins. This is backfilling. If job j has estimated duration: $T_j< T_{\mathrm{reservation}}$, it may safely use temporarily free resources. This can substantially increase utilization without delaying high-priority jobs.
 
 **Runtime estimates are imperfect.** Researchers may say $T=2h$ and job runs: 12h. Backfilling breaks. So platform should learn runtime estimates from: historical job data, model size, dataset, resource count. Use prediction intervals rather than point estimate. For risky jobs: require preemptibility/checkpointing.
 
@@ -1228,23 +1228,23 @@ Then map: $\mathrm{TP} \rightarrow \mathrm{highest}~\mathrm{bandwidth}$ $\mathrm
 
 **Preemption cost.** Preemption is not free. Cost: checkpoint I/O, lost work since last checkpoint, cache warming, compilation, model reload. Expected cost roughly:
 
-$$
+```math
 C_{\mathrm{preempt}} = C_{\mathrm{checkpoint}} + C_{\mathrm{restart}} + E[\mathrm{lost}~\mathrm{work}]
-$$
+```
 
 Do not preempt a 10K-GPU job casually to launch an 8-GPU notebook. Priority policy must account for disruption cost.
 
 **Priority classes.** Potential hierarchy: P0: production/security emergency. P1: critical frontier run. P2: scheduled milestone experiments. P3: normal research. P4: opportunistic/preemptible. But raw priority can be abused. If everyone marks work “critical,” priority is meaningless. Use project-level governance and quotas.
 
-**Quotas.** Each team/project has resource budget: $Q_i$ measured in: accelerator-hours, or normalized compute units. Example $\mathrm{GPU}~\mathrm{hours} \times \mathrm{hardware}~\mathrm{weight}$. Quota prevents one large team from monopolizing fleet. But rigid quota can waste capacity if team isn't using allocation. Use borrowable quotas.
+**Quotas.** Each team/project has resource budget: $Q_i$ measured in: accelerator-hours, or normalized compute units. Example $`\mathrm{GPU}~\mathrm{hours} \times \mathrm{hardware}~\mathrm{weight}`$. Quota prevents one large team from monopolizing fleet. But rigid quota can waste capacity if team isn't using allocation. Use borrowable quotas.
 
 **Elastic quota borrowing.** If team A owns: 20% share but only uses 10%, others can borrow idle capacity. When A needs it back: borrowed low-priority jobs can be preempted. This preserves fairness without wasting unused reservations.
 
 **Dominant Resource Fairness intuition.** Jobs consume multiple resources: GPU, CPU, RAM, network, storage bandwidth. A user might consume few GPUs but huge CPU preprocessing. Fairness should consider dominant normalized resource share. For user u:
 
-$$
+```math
 \mathrm{share}_u = \max_r \frac{\mathrm{usage}_{u,r}} {\mathrm{capacity}_r}
-$$
+```
 
 Scheduler can approximately balance dominant shares. This is useful beyond GPU-only quotas.
 
@@ -1274,9 +1274,9 @@ Scheduler can approximately balance dominant shares. This is useful beyond GPU-o
 
 **Data locality.** Suppose dataset is: 5PB in region A. Running job in region B may require enormous cross-region transfer. Scheduler should consider: DataLocalityCost. Potential score:
 
-$$
+```math
 \mathrm{PlacementScore} = \mathrm{ComputeFit} - \lambda \mathrm{NetworkTransferCost}
-$$
+```
 
 For giant datasets, moving compute to data is often cheaper.
 
@@ -1294,9 +1294,9 @@ For giant datasets, moving compute to data is often cheaper.
 
 **Health scoring.** For device/node h:
 
-$$
+```math
 \mathrm{Risk}(h) = f( \mathrm{recentFailures}, \mathrm{ECC}, \mathrm{network}, \mathrm{thermal}, \mathrm{age} )
-$$
+```
 
 Long high-priority jobs require low-risk nodes. Short opportunistic experiments can tolerate more uncertain hardware. Placement can be reliability-aware.
 
@@ -1368,9 +1368,9 @@ Long high-priority jobs require low-risk nodes. Short opportunistic experiments 
 
 **Straggler detection.** For step t: $T_i(t)$ per rank. Compute:
 
-$$
+```math
 z_i= \frac{ T_i-\text{median}(T) }{ \mathrm{MAD}(T) }
-$$
+```
 
 Ranks with large positive z are suspicious. Map them to hardware. This can identify flaky node before timeout.
 
@@ -1386,9 +1386,9 @@ Ranks with large positive z are suspicious. Map them to hardware. This can ident
 
 **Slowdown metric.** For job j:
 
-$$
+```math
 \mathrm{Slowdown}_j = \frac{ \mathrm{QueueTime}_j+\mathrm{Runtime}_j }{ \mathrm{Runtime}_j }
-$$
+```
 
 A 1-minute job waiting 1 hour: $61\times$ slowdown. A 7-day job waiting 1 hour: almost negligible. Scheduling should often care about slowdown, not raw wait. This strongly motivates protecting short jobs.
 
@@ -1396,9 +1396,9 @@ A 1-minute job waiting 1 hour: $61\times$ slowdown. A 7-day job waiting 1 hour: 
 
 **Fair-share scheduling.** A team's effective priority decreases when it has consumed above its fair allocation recently. This smooths usage over time. Example:
 
-$$
+```math
 \mathrm{Priority} = \mathrm{BasePriority} - \lambda \mathrm{UsageDebt}
-$$
+```
 
 But strategic jobs can override. Again, explicit policy beats ad hoc negotiations.
 
@@ -1410,9 +1410,9 @@ But strategic jobs can override. Again, explicit policy beats ad hoc negotiation
 
 **Scheduling objective.** Conceptually:
 
-$$
+```math
 \max \left[ \alpha U -\beta W -\gamma F +\delta V \right]
-$$
+```
 
 where:
 
@@ -1454,9 +1454,9 @@ No single scalar is perfect. But thinking in these terms prevents utilization tu
 
 **Scaling efficiency.** $E_N = \frac{ T_1 }{ N T_N }$. Or relative to baseline $N_0$:
 
-$$
+```math
 E = \frac{ \mathrm{Throughput}_N/\mathrm{Throughput}_{N_0} }{ N/N_0 }
-$$
+```
 
 Expose automatically. Researchers should see when distributed scaling is poor.
 
@@ -1486,9 +1486,9 @@ Expose automatically. Researchers should see when distributed scaling is poor.
 
 **Reproducibility score.** The platform can flag runs missing: dataset version, code commit, container hash. Maybe:
 
-$$
+```math
 \mathrm{Reproducibility}=\mathrm{complete}/\mathrm{incomplete}
-$$
+```
 
 Do not block every exploratory notebook, but require complete provenance before promoting checkpoint.
 
@@ -1605,17 +1605,17 @@ which evals, which examples, how many samples, which model configs, which hardwa
 
 **The evaluation registry.** Every evaluation should be a versioned object:
 
-$$
+```math
 E= ( \mathrm{dataset}, \mathrm{prompt}, \mathrm{environment}, \mathrm{scorer}, \mathrm{sampling}~\mathrm{policy}, \mathrm{metric} )
-$$
+```
 
 Version each component. For example $E_{\mathrm{math},v12}$. If prompt changes, that is a new evaluation version. If grader changes, new version. If test harness changes, new version. Otherwise longitudinal comparison becomes unreliable.
 
 **Model manifest.** Checkpoint evaluation must use an immutable manifest:
 
-$$
+```math
 M= ( \mathrm{weights}, \mathrm{tokenizer}, \mathrm{runtime}, \mathrm{quantization}, \mathrm{prompt}~\mathrm{template}, \mathrm{tool}~\mathrm{schema} )
-$$
+```
 
 Evaluating “the same checkpoint” under different tokenizer or runtime configurations may produce different behavior. The platform should never reduce model identity to a single checkpoint path.
 
@@ -1670,11 +1670,11 @@ This saves enormous inference cost.
 
 **Sequential evaluation.** Start with $n=500$. If difference clearly large: stop. If candidates close: sample more. This is sequential testing. It reduces evaluation cost without sacrificing statistical confidence. Need predefined stopping rules to avoid p-hacking.
 
-**Paired evaluation.** Compare two models on same prompts. Define: $d_i = \mathrm{score}_i(M_A)-\mathrm{score}_i(M_B)$. Estimate $\bar d$. Paired design removes item-difficulty variance. This is especially important for expensive evals.
+**Paired evaluation.** Compare two models on same prompts. Define: $`d_i = \mathrm{score}_i(M_A)-\mathrm{score}_i(M_B)`$. Estimate $\bar d$. Paired design removes item-difficulty variance. This is especially important for expensive evals.
 
-**Bootstrap confidence intervals.** For complex metrics: resample tasks. Compute $\Delta^{(b)}$. Report: $\mathrm{CI}_{95\%}$. For correlated tasks, resample at correct grouping level: repository, user, episode family. Do not treat each token/step as independent.
+**Bootstrap confidence intervals.** For complex metrics: resample tasks. Compute $\Delta^{(b)}$. Report: $`\mathrm{CI}_{95\%}`$. For correlated tasks, resample at correct grouping level: repository, user, episode family. Do not treat each token/step as independent.
 
-**Sample size planning.** Suppose we care about detecting: $\delta=2\%$ difference in success. Use power calculation before running evaluation. If the suite is too small to detect meaningful difference: do not overinterpret noise. Evaluation compute should be tied to decision resolution.
+**Sample size planning.** Suppose we care about detecting: $`\delta=2\%`$ difference in success. Use power calculation before running evaluation. If the suite is too small to detect meaningful difference: do not overinterpret noise. Evaluation compute should be tied to decision resolution.
 
 **Minimum detectable effect.** For each metric define: MDE. Example: coding success: 2%. Safety violation: perhaps much lower or hard zero for certain failures. This determines sample sizes. Not every metric deserves same precision.
 
@@ -1726,7 +1726,7 @@ This saves enormous inference cost.
 
 **Judge versioning.** If judge upgraded: scores shift. Do not compare historical scores directly unless re-score stored outputs. Store raw candidate outputs so you can re-evaluate with new judge. This is why output caching matters.
 
-**Judge ensemble.** Use multiple judges for ambiguous tasks. If they agree: cheap confidence. If disagree: human review. Could define: $\mathrm{Var}_{\mathrm{judge}}$ as uncertainty. This reduces reliance on one evaluator.
+**Judge ensemble.** Use multiple judges for ambiguous tasks. If they agree: cheap confidence. If disagree: human review. Could define: $`\mathrm{Var}_{\mathrm{judge}}`$ as uncertainty. This reduces reliance on one evaluator.
 
 **Deterministic grader override.** If judge says code is good but tests fail: tests win. If exact math verifier says wrong: judge prose confidence is irrelevant. Evaluator hierarchy should be explicit.
 
@@ -1743,9 +1743,9 @@ A model that succeeds by using 10× more compute may not be better. System-level
 
 **Success@Budget.** Define budget B.
 
-$$
+```math
 \mathrm{Success}@B = P(\mathrm{task}~\mathrm{solved}~\mathrm{within}~B)
-$$
+```
 
 Budget can be: tokens, tool calls, seconds, dollars. This gives a fair comparison between policies with different test-time compute.
 
@@ -1757,7 +1757,7 @@ Budget can be: tokens, tool calls, seconds, dollars. This gives a fair compariso
 
 **Robotics evaluation.** Physical robots are scarce. Use hierarchy: offline dataset, simulation, hardware-in-loop, real robot. Only promising checkpoints progress to expensive real-world runs. Same tiered-evaluation principle.
 
-**Simulation gap.** A model may improve in sim but regress physically. Track: $\mathrm{Gap} = \mathrm{Success}_{\mathrm{sim}} - \mathrm{Success}_{\mathrm{real}}$. If gap grows, simulator mismatch may be worsening. Do not treat simulation as ground truth.
+**Simulation gap.** A model may improve in sim but regress physically. Track: $`\mathrm{Gap} = \mathrm{Success}_{\mathrm{sim}} - \mathrm{Success}_{\mathrm{real}}`$. If gap grows, simulator mismatch may be worsening. Do not treat simulation as ground truth.
 
 **Robot task randomization.** Evaluate across: lighting, object position, camera variation, initial state. One fixed setup gives misleading stability. Need repeated physical trials. Human/robot lab scheduler becomes part of evaluation system.
 
@@ -1813,9 +1813,9 @@ Budget can be: tokens, tool calls, seconds, dollars. This gives a fair compariso
 
 **Task reliability score.** For evaluation task i:
 
-$$
+```math
 R_i=1-P(\text{infra-induced invalidity})
-$$
+```
 
 Downweight/remove very flaky tasks. High-quality eval data matters as much as quantity.
 
@@ -1868,7 +1868,7 @@ Only ambiguous examples reach stage 4. This can reduce human workload dramatical
 
 **Agent capacity example.** Suppose: 1M agent episodes/week. Average: 60s. Perfectly serial: 60M s. With 10K parallel environments: $6000s \approx1.7h$ ignoring policy inference and long-tail variance. This tells us environment concurrency requirements.
 
-**Human evaluation capacity.** Suppose: 20K comparisons/week. Average: 2min. $40K~\mathrm{minutes} = 667h$. At 30 effective reviewer hours/week: $\approx23$ full-time reviewers. Human capacity can be a major bottleneck. Use adaptive allocation.
+**Human evaluation capacity.** Suppose: 20K comparisons/week. Average: 2min. $`40K~\mathrm{minutes} = 667h`$. At 30 effective reviewer hours/week: $\approx23$ full-time reviewers. Human capacity can be a major bottleneck. Use adaptive allocation.
 
 **Robotics capacity.** If one real-robot trial: 2min and fleet: 100 robots. Max ideal: 3000 trials/hour. But reset/setup may dominate. Physical evaluation should use simulation screening first. Capacity arithmetic guides hierarchy.
 
@@ -1991,9 +1991,9 @@ They optimize different resources.
 
 **Simulator wrapper.** Every simulator should expose a stable contract:
 
-$$
+```math
 S(x,~\mathrm{config},~\mathrm{seed})\rightarrow \mathrm{artifact}
-$$
+```
 
 The wrapper handles: input generation, job submission, checkpointing, output validation, metadata capture. Researchers should not manually parse scheduler logs to discover whether a numerical solver succeeded.
 
@@ -2005,11 +2005,11 @@ The wrapper handles: input generation, job submission, checkpointing, output val
 
 **Multi-fidelity objective.** Let: $S_L(x),S_M(x),S_H(x)$. We want accurate approximation to $S_H(x)$. But can learn correlations between fidelities. For example $f_H(x) = f_L(x)+\Delta_\theta(x)$. This can drastically reduce high-fidelity simulation count. System needs to track fidelity as first-class metadata.
 
-**Acquisition should be cost-aware.** Standard uncertainty sampling chooses: $x^* = \arg\max_x U(x)$. But if one candidate costs: $100\times$ more to simulate than another, use:
+**Acquisition should be cost-aware.** Standard uncertainty sampling chooses: $`x^* = \arg\max_x U(x)`$. But if one candidate costs: $100\times$ more to simulate than another, use:
 
-$$
+```math
 x^* = \arg\max_x \frac{ \mathrm{ExpectedInformationGain}(x) }{ \mathrm{SimulationCost}(x) }
-$$
+```
 
 This is a central scientific-ML system-design idea.
 
@@ -2046,7 +2046,7 @@ Preserve enough raw data to regenerate derived formats when feasible.
 
 **Compression.** Scientific arrays can often compress well. Options: lossless. Lossy floating-point compression. But lossy compression may affect scientific targets. If used, quantify induced error: $\epsilon_{\mathrm{compression}}$. It should be substantially smaller than acceptable model error. Compression settings must be versioned.
 
-**Data validation.** A completed simulation is not automatically valid. Check: numerical convergence, physical constraints, NaNs, conservation, solver residual. For example $|M_{t+1}-M_t|<\epsilon$. Only validated outputs enter training registry. Otherwise surrogate learns numerical failures.
+**Data validation.** A completed simulation is not automatically valid. Check: numerical convergence, physical constraints, NaNs, conservation, solver residual. For example $|M_{t+1}-M_t|< \epsilon$. Only validated outputs enter training registry. Otherwise surrogate learns numerical failures.
 
 **Simulator failure taxonomy.** Failure may mean: invalid physics, solver non-convergence, hardware failure, timeout, numerical instability. These are different. Some non-convergences are scientifically informative. Others are infrastructure noise. Do not merge them into $\mathrm{label} = \mathrm{missing}$. 
 
@@ -2070,17 +2070,17 @@ Preserve enough raw data to regenerate derived formats when feasible.
 
 **Batch acquisition.** HPC scheduler may want 1000 simulations at once. If we pick top 1000 uncertainty points independently, they may cluster. Need diversity. For candidate set: maximize roughly:
 
-$$
+```math
 \sum_i U(x_i) - \lambda \sum_{i\neq j} \mathrm{Similarity}(x_i,x_j)
-$$
+```
 
 This spreads simulation budget.
 
 **Scheduler and acquisition should communicate.** Acquisition proposes ideal simulations. Scheduler knows resource reality. Some candidates require huge memory or special accelerator. Could solve:
 
-$$
+```math
 \max_{\mathcal B} \mathrm{InformationGain}(\mathcal B)
-$$
+```
 
 subject to $\mathrm{ResourceCost}(\mathcal B)\le B$. This combines scientific and systems planning.
 
@@ -2100,13 +2100,13 @@ subject to $\mathrm{ResourceCost}(\mathcal B)\le B$. This combines scientific an
 
 **Scientific provenance graph.** For trained checkpoint, answer: Which simulations contributed? Which solver versions? Which preprocessing? Which parameter ranges? Lineage:
 
-$$
+```math
 \mathrm{SimulatorRun} \rightarrow \mathrm{DatasetVersion} \rightarrow \mathrm{ModelCheckpoint}
-$$
+```
 
 This is essential for scientific claims.
 
-**Recomputability.** Given model prediction error at sample: $x^*$, you should retrieve exact ground-truth simulation and rerun if necessary. Scientific workflows need traceability beyond aggregate metrics.
+**Recomputability.** Given model prediction error at sample: $`x^*`$, you should retrieve exact ground-truth simulation and rerun if necessary. Scientific workflows need traceability beyond aggregate metrics.
 
 **Continuous retraining.** As new simulations complete: dataset grows. Possible retrain: from scratch periodically, warm-start existing surrogate continuously. Warm-start cheaper. But repeated active-learning rounds can bias optimization/history. Periodic clean retraining provides sanity check.
 
@@ -2120,11 +2120,11 @@ This is essential for scientific claims.
 
 **Spatial/temporal leakage.** If simulation generates neighboring timesteps/spatial cells, random split can leak heavily. Better split by: entire simulation runs, parameter regimes, time horizons. Scientific datasets often have strong correlation. Evaluation design must respect causal/structural grouping.
 
-**Extrapolation.** Scientific use may require predictions outside observed parameter range. Standard validation interpolation can hide weakness. Create extrapolation suites: $x\notin \mathrm{convex}~\mathrm{hull}(D)$ or domain-specific regime shifts. Measure uncertainty calibration there. A trustworthy surrogate should often become uncertain outside support.
+**Extrapolation.** Scientific use may require predictions outside observed parameter range. Standard validation interpolation can hide weakness. Create extrapolation suites: $`x\notin \mathrm{convex}~\mathrm{hull}(D)`$ or domain-specific regime shifts. Measure uncertainty calibration there. A trustworthy surrogate should often become uncertain outside support.
 
 **Uncertainty calibration.** If model reports: $\sigma(x)$, evaluate empirical coverage. For 95% interval: roughly 95% of true outcomes should fall inside under relevant assumptions. A surrogate with good RMSE but overconfident extrapolation can be dangerous scientifically.
 
-**Selective use of surrogate.** If uncertainty: $U(x)<\tau$, use surrogate. Otherwise: run full simulator. This hybrid serving mode gives speed while preserving accuracy. Architecture:
+**Selective use of surrogate.** If uncertainty: $U(x)< \tau$, use surrogate. Otherwise: run full simulator. This hybrid serving mode gives speed while preserving accuracy. Architecture:
 
 ```text
 query x
@@ -2148,17 +2148,17 @@ This is a production scientific decision system.
 
 **Scientific correctness constraints.** Suppose output should conserve: mass, energy, symmetry. Pure neural prediction may violate. Add: hard architectural constraints, post-processing projection, soft losses. If conservation is mandatory, prefer hard enforcement where feasible.
 
-**Constraint projection.** Model predicts $\hat y$. Project onto feasible manifold: $y^* = \arg\min_y \|y-\hat y\|^2$ subject to C(y)=0. This can guarantee physical constraints. But projection can be expensive. Benchmark overall system.
+**Constraint projection.** Model predicts $\hat y$. Project onto feasible manifold: $`y^* = \arg\min_y \Vert y-\hat y\Vert^2`$ subject to C(y)=0. This can guarantee physical constraints. But projection can be expensive. Benchmark overall system.
 
-**Residual-based evaluation.** For PDE: $\mathcal F(\hat y)=0$. Compute residual: $r=\|\mathcal F(\hat y)\|$. This provides physics-aware metric even where exact solution unavailable. But low residual does not always imply correct solution if problem ill-conditioned/multiple solutions. Use multiple metrics.
+**Residual-based evaluation.** For PDE: $\mathcal F(\hat y)=0$. Compute residual: $r=\Vert\mathcal F(\hat y)\Vert$. This provides physics-aware metric even where exact solution unavailable. But low residual does not always imply correct solution if problem ill-conditioned/multiple solutions. Use multiple metrics.
 
 **Simulator-as-verifier.** In some optimization tasks, ML proposes candidate. Full simulator verifies. Then we get deterministic quality. This is analogous to coding agents with unit tests. Use expensive verifier selectively. A strong verifier makes generative/search methods attractive.
 
 **Candidate generation at scale.** Suppose surrogate evaluates: $10^9$ candidates cheaply. Then select top: 1000 for expensive simulation. Pipeline becomes:
 
-$$
+```math
 10^9 \text{ surrogate evals} \rightarrow 10^3 \text{ simulations}
-$$
+```
 
 This requires high-throughput inference but tiny compared with simulation cost.
 
@@ -2166,9 +2166,9 @@ This requires high-throughput inference but tiny compared with simulation cost.
 
 **Bayesian optimization loop.** Conceptually:
 
-$$
+```math
 D_t \rightarrow p(f|D_t) \rightarrow \mathrm{acquisition} \rightarrow x_{t+1} \rightarrow S(x_{t+1}) \rightarrow D_{t+1}
-$$
+```
 
 The system must orchestrate this loop asynchronously at scale. Controller state should be checkpointed. Otherwise restart can choose inconsistent duplicate experiments.
 
@@ -2212,9 +2212,9 @@ The system must orchestrate this loop asynchronously at scale. Controller state 
 
 **Multi-model ensembles and amortization.** Train 5 surrogate models: $5\times$ training cost. If they reduce required simulations by 10%, enormous win. Again evaluate whole-system cost:
 
-$$
+```math
 C_{\mathrm{total}} = C_{\mathrm{simulation}} + C_{\mathrm{training}} + C_{\mathrm{storage}} + C_{\mathrm{inference}}
-$$
+```
 
 Optimize total, not one component.
 
@@ -2240,9 +2240,9 @@ Optimize total, not one component.
 
 **Expert-guided acquisition.** Combine model uncertainty with scientist constraints. For example:
 
-$$
+```math
 A(x) = U(x)+\lambda \mathrm{ExpertPriority}(x)
-$$
+```
 
 The system should support this. Scientific discovery is not fully automated optimization.
 
@@ -2256,7 +2256,7 @@ The system should support this. Scientific discovery is not fully automated opti
 
 **Active-learning stopping criterion.** When do we stop simulation campaign? Possible: validation error below threshold, uncertainty below threshold across domain, scientific objective converged, marginal information gain per cost too low. Do not run simulations indefinitely. Stopping is part of experiment controller.
 
-**Marginal return.** At round t: $\Delta Q_t = Q(D_{t+1})-Q(D_t)$. Cost: $C_t$. Stop when: $\frac{\Delta Q_t}{C_t} <\tau$. This is a principled way to express diminishing returns.
+**Marginal return.** At round t: $\Delta Q_t = Q(D_{t+1})-Q(D_t)$. Cost: $C_t$. Stop when: $\frac{\Delta Q_t}{C_t} < \tau$. This is a principled way to express diminishing returns.
 
 **Campaign budgeting.** Given fixed budget: B. Allocate between: low-fidelity simulations, high-fidelity simulations, surrogate training, exploration. This is a global optimization. A good platform should expose costs so researchers can make informed decisions.
 
@@ -2282,9 +2282,9 @@ The system should support this. Scientific discovery is not fully automated opti
 
 **Failure: GPU training idle despite many simulations.** Maybe validation/preprocessing backlog. Raw outputs not training-ready. Monitor:
 
-$$
+```math
 \mathrm{raw}\rightarrow \mathrm{validated}\rightarrow \mathrm{training}~\mathrm{ready}
-$$
+```
 
 queue stages. Do not only monitor completed simulations.
 

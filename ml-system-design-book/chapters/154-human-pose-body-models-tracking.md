@@ -23,12 +23,12 @@ rng = np.random.default_rng(154)
 
 Think of a joint rotation as a rule for moving the three unit axes of a local frame. With column vectors, the columns of the rotation matrix $R$ are the directions of those axes after the rotation. The axes remain unit length and perpendicular, so $R^\top R=I$. Requiring $\det R=1$ also keeps the frame right-handed. The name $SO(3)$ refers to the set of all such matrices and to their composition by matrix multiplication.
 
-An **axis–angle vector** $\omega$ stores an angle $\theta=\|\omega\|$ and, for nonzero angles, a unit axis $a=\omega/\theta$. For any vector $v$, split it into $v_\parallel=(a^\top v)a$ and $v_\perp=v-v_\parallel$. The parallel part stays fixed. The perpendicular part rotates in its plane into $\cos\theta\,v_\perp+\sin\theta\,(a\times v_\perp)$. Let $K$ be the skew-symmetric matrix that implements $Kv=a\times v$. Applying that cross product twice gives $K^2v=a(a^\top v)-v=-v_\perp$. Substitution gives Rodrigues' formula:
+An **axis–angle vector** $\omega$ stores an angle $\theta=\Vert\omega\Vert$ and, for nonzero angles, a unit axis $a=\omega/\theta$. For any vector $v$, split it into $v_\parallel=(a^\top v)a$ and $v_\perp=v-v_\parallel$. The parallel part stays fixed. The perpendicular part rotates in its plane into $\cos\theta\thinspace v_\perp+\sin\theta\thinspace(a\times v_\perp)$. Let $K$ be the skew-symmetric matrix that implements $Kv=a\times v$. Applying that cross product twice gives $K^2v=a(a^\top v)-v=-v_\perp$. Substitution gives Rodrigues' formula:
 
-$$
+```math
 Rv=v+\sin\theta\,Kv+(1-\cos\theta)K^2v,\qquad
 R=\exp([\omega]_\times)=I+\sin\theta\,K+(1-\cos\theta)K^2.
-$$
+```
 
 At zero angle the map returns the identity. The matrix exponential gives the same formula because $K^3=-K$ and the odd and even powers group into sine and cosine series. Euler angles store three successive turns about specified axes. The order matters, and two axes can align at some poses, causing gimbal lock. A unit quaternion stores four numbers with unit norm. Two opposite quaternions describe the same rotation, which matters when comparing or interpolating their coordinates.
 
@@ -40,7 +40,7 @@ for _ in range(5):
 print("Rodrigues = exp(skew(w)); rotations are orthonormal with det 1")
 ```
 
-Training a network to predict one numerical target per rotation raises a continuity problem. Nearby rotations can require far-apart coordinates, as happens when a chosen axis–angle target wraps at $\pi$. One useful target takes the first two columns of the rotation matrix and asks the network to predict their six entries. A predicted pair $(a_1,a_2)$ will rarely be orthonormal by itself. Recover the first direction as $b_1=a_1/\|a_1\|$. The projection of $a_2$ onto that direction is $(b_1^\top a_2)b_1$. Subtract it to get the perpendicular part and divide by its length to get $b_2$. In code we can normalize $a_2$ first, since its magnitude has no effect on the direction after subtraction. The third column is $b_1\times b_2$. It has unit length and completes the frame with determinant $+1$. [Zhou et al., On the Continuity of Rotation Representations in Neural Networks](https://arxiv.org/abs/1812.07035)
+Training a network to predict one numerical target per rotation raises a continuity problem. Nearby rotations can require far-apart coordinates, as happens when a chosen axis–angle target wraps at $\pi$. One useful target takes the first two columns of the rotation matrix and asks the network to predict their six entries. A predicted pair $(a_1,a_2)$ will rarely be orthonormal by itself. Recover the first direction as $b_1=a_1/\Vert a_1\Vert$. The projection of $a_2$ onto that direction is $(b_1^\top a_2)b_1$. Subtract it to get the perpendicular part and divide by its length to get $b_2$. In code we can normalize $a_2$ first, since its magnitude has no effect on the direction after subtraction. The third column is $b_1\times b_2$. It has unit length and completes the frame with determinant $+1$. [Zhou et al., On the Continuity of Rotation Representations in Neural Networks](https://arxiv.org/abs/1812.07035)
 
 If either input is zero, or if both inputs point along the same line, the perpendicular direction is undefined. Near-collinearity is a numerical problem too. A small change in the input can change the tiny perpendicular component by a large fraction. The implementation normalizes each direction after dividing by its largest component in magnitude to avoid overflow or underflow in the norm. It rejects a perpendicular component below its stated tolerance.
 
@@ -77,27 +77,27 @@ for degenerate in ([0, 0, 0, 1, 0, 0], [1, 1, 0, 2, 2, 0], [1, 0, 0, 1, 1e-14, 0
 print("independent input directions give an orthonormal rotation with determinant 1")
 ```
 
-Why three or four numbers cannot work is a topological fact, not an engineering accident. $SO(3)$ is homeomorphic to real projective space $\mathbb{RP}^3$, the three-sphere of unit quaternions with antipodal points identified, and $\mathbb{RP}^3$ cannot be embedded in $\mathbb{R}^3$ or $\mathbb{R}^4$; it can be embedded in $\mathbb{R}^5$. Any unique encoding of every rotation in three or four Euclidean coordinates, with a matching decoder, must therefore have a discontinuity somewhere: unit quaternions with the sign fixed ($w\ge0$) jump at 180-degree rotations, axis–angle wraps at $\pi$, and Euler angles are singular at gimbal lock. The six-dimensional representation is the first two columns of $R$, a continuous injective map into $\mathbb{R}^6$ whose inverse on network outputs (Gram–Schmidt) is continuous wherever the two vectors are independent; Zhou et al. also give a five-dimensional one. For local optimization it is often simpler to take a small three-number update $\delta$, turn it into the rotation $\exp([\delta]_\times)$ and compose it on the right, $R\leftarrow R\exp([\delta]_\times)$. Matrix multiplication keeps the result in $SO(3)$ even though the update was specified in an ordinary vector space.
+Why three or four numbers cannot work is a topological fact, not an engineering accident. $SO(3)$ is homeomorphic to real projective space $\mathbb{RP}^3$, the three-sphere of unit quaternions with antipodal points identified, and $\mathbb{RP}^3$ cannot be embedded in $\mathbb{R}^3$ or $\mathbb{R}^4$; it can be embedded in $\mathbb{R}^5$. Any unique encoding of every rotation in three or four Euclidean coordinates, with a matching decoder, must therefore have a discontinuity somewhere: unit quaternions with the sign fixed ($w\ge0$) jump at 180-degree rotations, axis–angle wraps at $\pi$, and Euler angles are singular at gimbal lock. The six-dimensional representation is the first two columns of $R$, a continuous injective map into $\mathbb{R}^6$ whose inverse on network outputs (Gram–Schmidt) is continuous wherever the two vectors are independent; Zhou et al. also give a five-dimensional one. For local optimization it is often simpler to take a small three-number update $\delta$, turn it into the rotation $`\exp([\delta]_\times)`$ and compose it on the right, $`R\leftarrow R\exp([\delta]_\times)`$. Matrix multiplication keeps the result in $SO(3)$ even though the update was specified in an ordinary vector space.
 
 ### Distances, interpolation and averaging on rotations
 
 Losses and metrics need a distance between rotations. The **geodesic distance** is the angle of the relative rotation,
 
-$$
+```math
 d(R_1,R_2)=\lVert\log(R_1^\top R_2)\rVert=\arccos\frac{\mathrm{tr}(R_1^\top R_2)-1}{2}\in[0,\pi],
-$$
+```
 
 and the **chordal distance** $\lVert R_1-R_2\rVert_F=2\sqrt2\sin(d/2)$ is a monotone function of it. As losses they differ numerically: the derivative of $\arccos$ is infinite at 1, so a geodesic loss evaluated by this formula has an undefined gradient exactly at the target (implementations clamp the argument or use the chordal form near zero), while the chordal loss is smooth everywhere but flattens near $\pi$. **Quaternions** $q=(\cos\frac\theta2,\sin\frac\theta2u)$ cover each rotation twice ($q$ and $-q$), so a naive $\lVert q-q'\rVert^2$ loss can be large for identical rotations: the laboratory finds a loss of 2.00 between $q$ and $-q$, while the sign-invariant $1-|\langle q,q'\rangle|$ and the geodesic distance are both 0. Composition is the Hamilton product, which costs 16 multiplications against 27 for 3 by 3 matrices.
 
 **Interpolation** between keyframes or for temporal upsampling should follow the geodesic at constant angular speed. Spherical linear interpolation,
 
-$$
+```math
 \mathrm{slerp}(q_0,q_1,t)=\frac{\sin((1-t)\Omega)}{\sin\Omega}q_0+\frac{\sin(t\Omega)}{\sin\Omega}q_1,\qquad\cos\Omega=\langle q_0,q_1\rangle,
-$$
+```
 
 after flipping $q_1$ if $\langle q_0,q_1\rangle<0$ so that the shorter arc is taken, does so exactly. Linearly interpolating quaternions and renormalising ("nlerp") follows the same path at non-uniform speed: interpolating a 2.6-radian rotation in ten steps, slerp takes ten steps of 0.260 radians, nlerp steps from 0.207 to 0.302. For small angles the difference vanishes, which is why nlerp is used inside skinning, where speed does not matter.
 
-**Averaging** rotations, needed to fuse estimates from several views or frames, has three standard answers. The **chordal mean** projects the arithmetic mean of the matrices back onto $SO(3)$ by the singular value decomposition, $\bar R=U\mathrm{diag}(1,1,\det(UV^\top))V^\top$ for $\sum_iR_i=U\Sigma V^\top$, in closed form. The **Karcher mean** minimises the sum of squared geodesic distances and is found by iterating $\bar R\leftarrow\bar R\exp\left(\frac1n\sum_i\log(\bar R^\top R_i)\right)$. The **geodesic median** minimises the sum of distances, by the same iteration with weights $1/d_i$ (Weiszfeld's algorithm). With 40 rotations scattered by 0.15 radians around a true centre and four outliers 2.8 radians away, the laboratory finds errors of 0.068 radians for the chordal mean, 0.273 for the Karcher mean and 0.055 for the median. The Karcher mean is the most sensitive because an outlier's pull grows with its geodesic distance, up to $\pi$; the chordal mean is more robust than its simplicity suggests because the chordal distance saturates (2.79 at 2.8 radians against 2.8), and the median bounds each sample's influence. Gradients for fitting use the perturbation $R\exp([\delta]_\times)$ introduced above, with $\partial(R\exp([\delta]_\times)v)/\partial\delta=-R[v]_\times$ at $\delta=0$; Chapter 155 derives the full Jacobian calculus on $SO(3)$.
+**Averaging** rotations, needed to fuse estimates from several views or frames, has three standard answers. The **chordal mean** projects the arithmetic mean of the matrices back onto $SO(3)$ by the singular value decomposition, $\bar R=U\mathrm{diag}(1,1,\det(UV^\top))V^\top$ for $\sum_iR_i=U\Sigma V^\top$, in closed form. The **Karcher mean** minimises the sum of squared geodesic distances and is found by iterating $\bar R\leftarrow\bar R\exp\left(\frac1n\sum_i\log(\bar R^\top R_i)\right)$. The **geodesic median** minimises the sum of distances, by the same iteration with weights $1/d_i$ (Weiszfeld's algorithm). With 40 rotations scattered by 0.15 radians around a true centre and four outliers 2.8 radians away, the laboratory finds errors of 0.068 radians for the chordal mean, 0.273 for the Karcher mean and 0.055 for the median. The Karcher mean is the most sensitive because an outlier's pull grows with its geodesic distance, up to $\pi$; the chordal mean is more robust than its simplicity suggests because the chordal distance saturates (2.79 at 2.8 radians against 2.8), and the median bounds each sample's influence. Gradients for fitting use the perturbation $`R\exp([\delta]_\times)`$ introduced above, with $`\partial(R\exp([\delta]_\times)v)/\partial\delta=-R[v]_\times`$ at $\delta=0$; Chapter 155 derives the full Jacobian calculus on $SO(3)$.
 
 ```python
 def geodesic(R1, R2):
@@ -147,13 +147,13 @@ print("rotation averaging, 40 inliers + 4 outliers at 2.8 rad: error vs true cen
 
 ## Kinematic trees and skinning
 
-A skeleton is a tree of joints. Each joint $j$ has a parent $p(j)$, a rest-pose offset $t_j$ from its parent, and a local rotation $R_j$. **Forward kinematics** composes rigid transforms from the root: the world transform of joint $j$ is $G_j=G_{p(j)}\begin{bmatrix}R_j&t_j\\0&1\end{bmatrix}$, so a joint's world position depends on all rotations along the path to the root, which is why errors at the pelvis or spine propagate to the hands and feet.
+A skeleton is a tree of joints. Each joint $j$ has a parent $p(j)$, a rest-pose offset $t_j$ from its parent, and a local rotation $R_j$. **Forward kinematics** composes rigid transforms from the root: the world transform of joint $j$ is $`G_j=G_{p(j)}\begin{bmatrix}R_j&t_j\cr 0&1\end{bmatrix}`$, so a joint's world position depends on all rotations along the path to the root, which is why errors at the pelvis or spine propagate to the hands and feet.
 
 A surface mesh follows the skeleton by **linear blend skinning** (LBS): each vertex $v$ has weights $w_j\ge0$ summing to 1 over joints, and its posed position is
 
-$$
+```math
 v'=\sum_jw_jG_j\bar G_j^{-1}v,
-$$
+```
 
 where $\bar G_j$ is the joint's rest-pose transform, so $G_j\bar G_j^{-1}$ moves a point rigidly with joint $j$. When all weight is on one joint, the vertex moves rigidly, which the laboratory checks. When weights are split, LBS averages rotation matrices, and the average of rotations is not a rotation: around a twisting joint the skin collapses toward the bone. In the laboratory, a ring of skin around a forearm weighted equally to elbow and wrist keeps its radius of 0.1 at no twist, shrinks to 0.071 at a 90-degree wrist twist, and collapses to zero at 180 degrees, the "candy-wrapper" artefact. Remedies include dual-quaternion skinning (Kavan et al., 2007), which blends rigid transforms without volume loss, additional twist bones, and the **pose-dependent corrective blend shapes** that SMPL learns from scans.
 
@@ -209,11 +209,11 @@ assert np.allclose(wrong, [1.0, 1.0, 0.0])
 
 ### Derivatives of the skinned mesh
 
-Fitting a body model to images or scans needs the derivative of every posed vertex with respect to every joint rotation. Automatic differentiation provides it, but the analytic form explains the cost and the structure. Write $A_j=G_j\bar G_j^{-1}$, so that $v'=\sum_jw_jA_jv$ and $p_j=A_jv$ is the vertex as carried rigidly by joint $j$. Perturb joint $k$'s local rotation on the right, $R_k\leftarrow R_k\exp([\delta]_\times)$. Every joint $j$ in the subtree of $k$ (including $k$) has its world transform premultiplied by a rotation about joint $k$'s world origin $o_k$ through the world-frame angle $R^w_k\delta$, where $R^w_k$ is the rotation part of $G_k$; joints outside the subtree are unaffected. To first order a point $p$ carried by such a joint moves by $(R^w_k\delta)\times(p-o_k)$, so
+Fitting a body model to images or scans needs the derivative of every posed vertex with respect to every joint rotation. Automatic differentiation provides it, but the analytic form explains the cost and the structure. Write $A_j=G_j\bar G_j^{-1}$, so that $v'=\sum_jw_jA_jv$ and $p_j=A_jv$ is the vertex as carried rigidly by joint $j$. Perturb joint $k$'s local rotation on the right, $`R_k\leftarrow R_k\exp([\delta]_\times)`$. Every joint $j$ in the subtree of $k$ (including $k$) has its world transform premultiplied by a rotation about joint $k$'s world origin $o_k$ through the world-frame angle $R^w_k\delta$, where $R^w_k$ is the rotation part of $G_k$; joints outside the subtree are unaffected. To first order a point $p$ carried by such a joint moves by $(R^w_k\delta)\times(p-o_k)$, so
 
-$$
+```math
 \frac{\partial v'}{\partial\delta_k}=-\sum_{j\in\mathrm{sub}(k)}w_j\left[p_j-o_k\right]_\times R^w_k .
-$$
+```
 
 The Jacobian is sparse: a vertex depends only on the joints that carry it and their ancestors, which for SMPL's skinning weights is a handful of joints per vertex, and the derivatives with respect to the pelvis involve every vertex. The laboratory implements this formula for a three-joint chain with 50 vertices and smoothly varying weights and compares it with finite differences: the largest relative discrepancy is $4.8\times10^{-7}$, consistent with first-order finite-difference error.
 
@@ -288,9 +288,9 @@ for tw in (90, 180):
 
 **SMPL** (Loper et al., 2015) is the most widely used parametric body model. It represents a body by a mesh of 6,890 vertices driven by 24 joints (a root and 23 body joints) with pose $\theta\in\mathbb{R}^{72}$ (an axis–angle rotation per joint) and shape $\beta$ (typically 10 coefficients of a principal-component shape space learned from thousands of registered scans). The model is
 
-$$
+```math
 M(\beta,\theta)=W\left(T(\beta,\theta),J(\beta),\theta,\mathcal W\right),\qquad T(\beta,\theta)=\bar T+B_S(\beta)+B_P(\theta),
-$$
+```
 
 where $\bar T$ is the mean template, $B_S(\beta)=\sum_k\beta_kS_k$ adds identity-dependent shape offsets, $B_P(\theta)$ adds pose-dependent corrective offsets that are linear in the elements of $(R_j(\theta)-I)$ over the 23 non-root joints (207 numbers), the rest joint locations are regressed from the shaped mesh, $J(\beta)=\mathcal J(\bar T+B_S(\beta))$, and $W$ is linear blend skinning with weights $\mathcal W$. Everything except skinning is linear, which makes the model fast and differentiable; the laboratory checks that the rest-pose joints are affine in $\beta$. The corrective blend shapes are learned so that LBS plus correction matches scans, fixing much of the candy-wrapper and elbow-collapse error.
 
@@ -353,9 +353,9 @@ print("PCA shape space: variance explained by 1, 3, 6, 10 components %.3f %.3f %
 
 **Inverse kinematics** (IK) finds joint angles that place end effectors (hands, feet, head) at targets, used to fit bodies to keypoints, to retarget motion between skeletons, and to control robots. Linearising forward kinematics $f(q)$ around the current angles gives $f(q+\Delta q)\approx f(q)+J\Delta q$, with $J$ the Jacobian. Gauss–Newton solves $J\Delta q=e$ for the error $e$ in the least-squares sense, $\Delta q=J^\top(JJ^\top)^{-1}e$ for a redundant arm; near a **singularity** (an arm fully stretched, so that no joint velocity moves the hand along the arm), $JJ^\top$ is nearly singular and the step explodes. **Damped least squares** (Levenberg–Marquardt) solves
 
-$$
+```math
 \Delta q=J^\top\left(JJ^\top+\lambda^2I\right)^{-1}e,
-$$
+```
 
 trading accuracy near singularities for bounded steps. The laboratory solves IK for a planar three-link arm: for a reachable target both versions converge, the damped one with smaller steps (largest step 1.19 radians against 2.59); for a target out of reach, the undamped solver takes steps up to 17 radians and ends with an error of 0.29, while the damped solver stays stable (largest step 0.37) and reaches the closest achievable point (error 0.23, the distance by which the target exceeds the arm's reach).
 
@@ -424,7 +424,7 @@ for noise in (0.0, 0.05):
 
 Video pipelines must keep each person's identity across frames, both to smooth estimates and to fit one body shape per person. The standard design is **tracking by detection**. Each track carries a motion model, usually a constant-velocity Kalman filter on the box or on keypoints (Chapter 155), which predicts its position in the next frame; a cost matrix between predicted tracks and new detections combines geometric distance (box IoU, or Mahalanobis distance under the filter's covariance) with appearance similarity from a re-identification embedding; an assignment step matches tracks to detections; unmatched detections start tracks and tracks unmatched for too long are deleted. The **Hungarian algorithm** finds the assignment of minimum total cost in $O(n^3)$; greedy matching, closest pair first, is cheaper and differs only when costs are ambiguous. **ByteTrack** (Zhang et al., ECCV 2022) observed that discarding low-confidence detections, standard practice to avoid false positives, throws away exactly the detections of partly occluded people; it associates high-score detections first and then matches the remaining tracks against the low-score detections, while letting only high-score detections start new tracks. **Re-identification** embeddings, trained with classification or triplet losses on person identities, recover identities after long occlusions or when people leave and re-enter, at the cost of failing on similar clothing.
 
-Tracking is scored by metrics that weight different errors. **MOTA** $=1-\sum_t(\mathrm{FN}_t+\mathrm{FP}_t+\mathrm{IDSW}_t)/\sum_t\mathrm{GT}_t$ counts misses, false positives and identity switches against the number of ground-truth objects; it is dominated by detection errors, since there are many more of those than switches. **IDF1** $=2\,\mathrm{IDTP}/(2\,\mathrm{IDTP}+\mathrm{IDFP}+\mathrm{IDFN})$ first finds the best one-to-one mapping between predicted and true identities over the whole sequence and then counts frames consistent with it, so it measures how long identities are kept. **HOTA** (Luiten et al., IJCV 2021) is the geometric mean of a detection accuracy and an association accuracy, averaged over localisation thresholds, which balances the two. The laboratory simulates eight people for 200 frames, in a sparse and a crowded scene, with a quarter of the detections at low confidence (partly occluded) and some clutter, averaged over five scenes. Greedy and Hungarian assignment give the same MOTA (0.717 sparse, 0.698 crowded) and nearly the same IDF1 (0.752 and 0.749 sparse, 0.724 and 0.727 crowded), because the motion predictions are good relative to the spacing of people. The second, low-score stage changes everything: misses fall from about 446 to 88 per scene, MOTA rises to 0.941 and 0.937 and IDF1 to 0.886 and 0.905, at the cost of a few false positives (0.6 and 2.0 per scene). Crowding roughly doubles identity switches (about 7 against 15 without the second stage). The lesson is that the choice of what evidence to associate matters more than the optimality of the assignment, until people are so close that predictions become ambiguous, where appearance features matter most.
+Tracking is scored by metrics that weight different errors. **MOTA** $`=1-\sum_t(\mathrm{FN}_t+\mathrm{FP}_t+\mathrm{IDSW}_t)/\sum_t\mathrm{GT}_t`$ counts misses, false positives and identity switches against the number of ground-truth objects; it is dominated by detection errors, since there are many more of those than switches. **IDF1** $=2\thinspace\mathrm{IDTP}/(2\thinspace\mathrm{IDTP}+\mathrm{IDFP}+\mathrm{IDFN})$ first finds the best one-to-one mapping between predicted and true identities over the whole sequence and then counts frames consistent with it, so it measures how long identities are kept. **HOTA** (Luiten et al., IJCV 2021) is the geometric mean of a detection accuracy and an association accuracy, averaged over localisation thresholds, which balances the two. The laboratory simulates eight people for 200 frames, in a sparse and a crowded scene, with a quarter of the detections at low confidence (partly occluded) and some clutter, averaged over five scenes. Greedy and Hungarian assignment give the same MOTA (0.717 sparse, 0.698 crowded) and nearly the same IDF1 (0.752 and 0.749 sparse, 0.724 and 0.727 crowded), because the motion predictions are good relative to the spacing of people. The second, low-score stage changes everything: misses fall from about 446 to 88 per scene, MOTA rises to 0.941 and 0.937 and IDF1 to 0.886 and 0.905, at the cost of a few false positives (0.6 and 2.0 per scene). Crowding roughly doubles identity switches (about 7 against 15 without the second stage). The lesson is that the choice of what evidence to associate matters more than the optimality of the assignment, until people are so close that predictions become ambiguous, where appearance features matter most.
 
 ```python
 from scipy.optimize import linear_sum_assignment
@@ -530,9 +530,9 @@ Recovering 3D from one image is ambiguous (depth, scale and some limb directions
 
 The fitting objective makes the trade-offs concrete. SMPLify minimises, over pose $\theta$, shape $\beta$ and camera translation $t$,
 
-$$
+```math
 E(\theta,\beta,t)=\sum_jc_j\rho\left(\Pi_K\left(J_j(\theta,\beta)+t\right)-x_j\right)+\lambda_\theta E_\theta(\theta)+\lambda_aE_a(\theta)+\lambda_\beta\lVert\beta\rVert^2+\lambda_{sp}E_{sp}(\theta,\beta),
-$$
+```
 
 where $x_j$ are detected 2D joints with confidences $c_j$, $\Pi_K$ is perspective projection with intrinsics $K$, $\rho$ is a robust penalty (Geman–McClure) against detection outliers, $E_\theta$ a learned pose prior, $E_a$ a penalty on unnatural bending of elbows and knees, and $E_{sp}$ an interpenetration penalty. The optimisation is non-convex, so it is run in stages (camera and torso first, then all joints, with decreasing prior weights) from several initial orientations, keeping the best. Its weaknesses are depth ambiguity (many 3D poses project to the same 2D joints, resolved only by the prior), sensitivity to initialisation, and speed (seconds per image). Regression is fast and robust but less precisely aligned with image evidence; this is why the best pipelines regress an initial estimate and refine it with a few optimisation steps (as SPIN does in training and many systems do at inference), and why pseudo-labels for training come from optimisation initialised by regression.
 
@@ -582,15 +582,15 @@ for a in (1.0, 0.5, 0.2):
 
 With a moving camera, the world-frame problem can be written as one optimisation over the whole sequence. The unknowns are the body's shape $\beta$ (one per person), its pose $\theta_t$, root orientation $\Phi_t$ and root translation $\tau_t$ in world coordinates, the camera poses $(R^c_t,c_t)$, the ground plane, and per-frame contact probabilities $p_{t,f}$ for each foot $f$. A typical objective is
 
-$$
+```math
 E=\sum_{t,j}w_{tj}\rho\left(\Pi\left(R_t^{c\top}(J_j(\beta,\theta_t,\Phi_t,\tau_t)-c_t)\right)-x_{tj}\right)+\lambda_m\sum_tE_\text{motion}(\theta_{t-1},\theta_t)+\lambda_c\sum_{t,f}p_{t,f}\lVert\dot X_{t,f}\rVert^2+\lambda_g\sum_{t,f}\max(0,-h_{t,f})+\lambda_s\sum_t\lVert\ddot c_t\rVert^2 ,
-$$
+```
 
 with a robust reprojection term over detected 2D joints, a motion prior, zero world velocity $\dot X$ for feet in contact, no penetration of the ground (height $h$), and smooth camera motion. The camera trajectory comes from SLAM or visual odometry (Chapter 155), which from a monocular camera is known only up to an unknown scale $s$, $c_t=s\hat c_t$. The human supplies what SLAM lacks: bodies have a known range of sizes, so their image size gives metric depth, and feet in contact are stationary in the world. The contact term alone determines the scale. If $p_t$ is a foot's position relative to the camera, its world position is $s\hat c_t+p_t$; zero velocity during contact means $s\Delta\hat c_t+\Delta p_t=0$, and least squares over contact frames gives
 
-$$
+```math
 \hat s=-\frac{\sum_t\Delta\hat c_t\cdot\Delta p_t}{\sum_t\lVert\Delta\hat c_t\rVert^2}.
-$$
+```
 
 The laboratory simulates a person walking with a following camera whose SLAM trajectory is scaled down by a factor 2.5, and recovers $\hat s=2.510$ from 176 contact frames. The estimate requires the camera to translate during contact; a camera that only rotates leaves the scale unobservable from contacts, and the body-size prior must provide it. Published systems use these ingredients in different ways: SLAHMR (Ye et al., 2023) optimises human and camera jointly with a learned motion prior; WHAM (Shin et al., 2024) regresses world-frame motion from 2D keypoint sequences and the camera's angular velocity and refines it with contact; TRAM (Wang et al., ECCV 2024) scales SLAM with metric depth; GVHMR (Shen et al., 2024) predicts motion in a per-frame "gravity-view" coordinate system defined by gravity and the camera's viewing direction, which avoids accumulating errors in the direction of gravity.
 
@@ -712,11 +712,11 @@ for com in ((0.02, 0.0), (0.25, 0.0)):
 
 ### Inverse dynamics, derived
 
-Inverse dynamics answers the question "what forces would produce this motion?", and its answer is the most sensitive test of whether an estimated motion is physical. For a serial chain, the **recursive Newton–Euler algorithm** computes joint torques in two passes, at cost linear in the number of links (Featherstone, 2008). The *forward pass* propagates angular velocities $\omega_i$, angular accelerations $\alpha_i$ and the linear accelerations $a_{c,i}$ of each link's centre of mass outward from the base; in the plane, with link $i$ of length $l_i$ along the unit vector $u_i$ and its normal $u_i^\perp$, the acceleration of a point at distance $r$ along the link is the acceleration of the link's proximal joint plus $\alpha_ir\,u_i^\perp-\omega_i^2r\,u_i$. Gravity is included by giving the base an upward acceleration $g$, which is equivalent to adding $-m_ig$ to every link. The *backward pass* propagates forces and moments inward from the free end: the force exerted on link $i$ by its parent is $f_i=m_ia_{c,i}+f_{i+1}$, and the torque at joint $i$ balances the link's angular momentum change and the moments of these forces,
+Inverse dynamics answers the question "what forces would produce this motion?", and its answer is the most sensitive test of whether an estimated motion is physical. For a serial chain, the **recursive Newton–Euler algorithm** computes joint torques in two passes, at cost linear in the number of links (Featherstone, 2008). The *forward pass* propagates angular velocities $\omega_i$, angular accelerations $\alpha_i$ and the linear accelerations $a_{c,i}$ of each link's centre of mass outward from the base; in the plane, with link $i$ of length $l_i$ along the unit vector $u_i$ and its normal $u_i^\perp$, the acceleration of a point at distance $r$ along the link is the acceleration of the link's proximal joint plus $\alpha_ir\thinspace u_i^\perp-\omega_i^2r\thinspace u_i$. Gravity is included by giving the base an upward acceleration $g$, which is equivalent to adding $-m_ig$ to every link. The *backward pass* propagates forces and moments inward from the free end: the force exerted on link $i$ by its parent is $f_i=m_ia_{c,i}+f_{i+1}$, and the torque at joint $i$ balances the link's angular momentum change and the moments of these forces,
 
-$$
+```math
 \tau_i=I_i\alpha_i+\tau_{i+1}+r_{c,i}\times m_ia_{c,i}+r_{i,i+1}\times f_{i+1},
-$$
+```
 
 with $r_{c,i}$ and $r_{i,i+1}$ the vectors from joint $i$ to the link's centre of mass and to the next joint. The laboratory implements both passes for a planar two-link leg and compares the result with the closed-form manipulator equation $M(q)\ddot q+C(q,\dot q)+G(q)=\tau$ derived by Lagrangian mechanics; over 100 random states they agree to $7.1\times10^{-15}$ N m.
 
@@ -724,9 +724,9 @@ A human is not a fixed-base manipulator: the pelvis is a **floating base** with 
 
 **Balance and the zero-moment point.** For flat ground and coplanar contacts, balance is summarised by one point. Model the body as point masses $m_i$ at $(x_i,z_i)$ with accelerations $(\ddot x_i,\ddot z_i)$. The ground reaction force must supply the total force $\sum_im_i(\ddot x_i,\ddot z_i+g)$ and, about any ground point $p$, the moment of the inertial and gravity forces, $\sum_im_i[(x_i-p)(\ddot z_i+g)-z_i\ddot x_i]$ (rotational inertia of the segments neglected). The **zero-moment point** is the $p$ at which this moment vanishes,
 
-$$
+```math
 p_\text{ZMP}=\frac{\sum_im_i\left[(\ddot z_i+g)x_i-\ddot x_iz_i\right]}{\sum_im_i(\ddot z_i+g)} .
-$$
+```
 
 Since the ground can only push, the centre of pressure must lie inside the support polygon, so a motion is dynamically feasible without the feet rotating only if $p_\text{ZMP}$ lies there. Accelerating forward moves the ZMP backward: with the centre of mass at 1 m height, the linear inverted pendulum gives $p=x-(z_c/g)\ddot x$, a shift of 0.2 m per 2 m/s². The laboratory computes the ZMP of a three-mass body standing on a support that extends from $-0.10$ to $+0.15$ m: it is at 0.022 m at rest, $-0.058$ m at 1 m/s² of forward acceleration (inside), and $-0.138$ m at 2 m/s² (outside, so the feet would roll back on their heels). For uneven ground or contacts at hands and feet, the ZMP is replaced by the more general test that the required contact wrench lies in the cone of wrenches the contacts can supply.
 
@@ -886,7 +886,7 @@ Two recent systems show the state of practice. GMR ("Retargeting matters", arXiv
 
 **Exercise 154.8.** Derive the expected argmax decoding error for a heatmap at stride $s$ when the true location is uniformly distributed within a cell.
 
-*Solution.* The error is $s(u,v)$ with $u,v$ independent and uniform on $[-\frac12,\frac12]$, and $E\sqrt{u^2+v^2}=4\int_0^{1/2}\int_0^{1/2}\sqrt{u^2+v^2}\,du\,dv=(\sqrt2+\ln(1+\sqrt2))/6\approx0.383$, so the expected error is $0.383s$, 1.53 pixels at $s=4$.
+*Solution.* The error is $s(u,v)$ with $u,v$ independent and uniform on $[-\frac12,\frac12]$, and $E\sqrt{u^2+v^2}=4\int_0^{1/2}\int_0^{1/2}\sqrt{u^2+v^2}\thinspace du\thinspace dv=(\sqrt2+\ln(1+\sqrt2))/6\approx0.383$, so the expected error is $0.383s$, 1.53 pixels at $s=4$.
 
 **Exercise 154.9.** For a planar point-mass body, derive the zero-moment point and show that for constant height $z_c$ it reduces to $p=x-(z_c/g)\ddot x$.
 

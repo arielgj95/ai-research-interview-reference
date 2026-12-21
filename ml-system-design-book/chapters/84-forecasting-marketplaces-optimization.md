@@ -8,15 +8,15 @@ The same distinction appears in delivery promises, dispatch and pricing. Start w
 
 A forecast answers a statistical question: what is the distribution of demand for this product in this warehouse next week? A decision answers an operational one: how many units should be moved there today? They are not equivalent, because decisions have asymmetric costs. The connection is cleanest in the single-period **newsvendor** problem. A retailer orders $q$ units before observing demand $D$ with distribution $F$. Each unit of unmet demand costs $C_u$ (lost margin, lost customer), each unsold unit costs $C_o$ (holding, markdown, disposal). The expected cost is
 
-$$
+```math
 \mathbb E[\text{cost}(q)]=C_u\thinspace\mathbb E[(D-q)^+]+C_o\thinspace\mathbb E[(q-D)^+].
-$$
+```
 
 Its derivative with respect to $q$ is $-C_u\thinspace P(D>q)+C_o\thinspace P(D\le q)$, which is zero when
 
-$$
+```math
 F(q^\star)=\frac{C_u}{C_u+C_o},
-$$
+```
 
 the **critical fractile**. If a stockout costs four times as much as an excess unit, the optimal order is the 80th percentile of demand, not the mean or median. The model must therefore supply quantiles or a full predictive distribution, and a forecast that improves mean error while worsening the upper tail can make decisions worse. The laboratory measures the cost of ordering at the median instead of the critical fractile.
 
@@ -61,13 +61,15 @@ Backtesting must be temporal, reconstructing exactly what was known at each hist
 ## Inventory decisions
 
 A **lead time** is the delay from placing an order to receiving it. For a fixed lead time of $L$ days, let $D_j$ be demand on day $j$ and let $D^{(L)}=\sum_{j=1}^L D_j$ be total demand before the delivery. Suppose the daily mean is $\mu$ and the daily variance is $\sigma^2$. Adding the means gives $\mathbb E[D^{(L)}]=L\mu$. The variance is
-$$
-\operatorname{Var}(D^{(L)})=L\sigma^2+
-2\sum_{1\le i<j\le L}\operatorname{Cov}(D_i,D_j).
-$$
+
+```math
+\mathop{\mathrm{Var}}\nolimits (D^{(L)})=L\sigma^2+
+2\sum_{1\le i< j\le L}\mathop{\mathrm{Cov}}\nolimits (D_i,D_j).
+```
+
 The second term comes from the two copies of each pairwise cross-product when the centered sum is squared. Independent demand makes these covariances zero, giving standard deviation $\sigma\sqrt L$. Choose a reorder level of $L\mu+z\sigma\sqrt L$, where $z=\Phi^{-1}(u)$ sets the target probability $u$ that demand fits in the available stock. Here $\Phi$ is the standard normal cumulative distribution function. The probability equals $u$ in the normal model with continuous stock and no other constraints. For a discrete inventory or nonnormal demand, estimate the appropriate demand quantile and account for rounding.
 
-For a random integer lead time $L$ independent of independent, identically distributed daily demand, first condition on $L$. The conditional demand variance is $L\sigma^2$ and its conditional mean is $L\mu$. The law of total variance gives $\sigma^2\mathbb E[L]+\mu^2\operatorname{Var}(L)$. If the same disruption increases both demand and delivery time, the independence assumption fails. Estimate their joint behavior before using that expression. Multi-echelon networks store goods at several levels. Their pooling benefit depends on how much the demands from distinct locations move together.
+For a random integer lead time $L$ independent of independent, identically distributed daily demand, first condition on $L$. The conditional demand variance is $L\sigma^2$ and its conditional mean is $L\mu$. The law of total variance gives $\sigma^2\mathbb E[L]+\mu^2\mathop{\mathrm{Var}}\nolimits (L)$. If the same disruption increases both demand and delivery time, the independence assumption fails. Estimate their joint behavior before using that expression. Multi-echelon networks store goods at several levels. Their pooling benefit depends on how much the demands from distinct locations move together.
 
 **Placement** decides how much of each product to hold in each warehouse to meet regional demand at low shipping cost and high delivery speed, subject to warehouse capacity, inbound and transfer capacity, and product handling constraints. It is a large linear or mixed-integer program whose inputs are demand distributions per region; scenario-based formulations sample demand scenarios from the forecast and optimize expected cost, and risk-averse formulations optimize a tail measure such as **conditional value at risk** to protect against bad scenarios. Service levels are differentiated: critical items (medical supplies, replacement parts) get higher targets than discretionary ones. Perishables and fashion items add obsolescence costs that shorten effective horizons.
 
@@ -75,9 +77,9 @@ For a random integer lead time $L$ independent of independent, identically distr
 
 Two results of inventory theory are asked about constantly. The first is **risk pooling** (Eppen, 1979). If $n$ locations each face demand with standard deviation $\sigma$ and pairwise correlation $\rho$, holding separate safety stocks for a cycle service level with normal quantile $z$ needs $nz\sigma$ in total, while one pooled stock (a central warehouse, or transshipment between locations) needs $z$ times the standard deviation of total demand,
 
-$$
+```math
 z\sigma\sqrt{n\big(1+(n-1)\rho\big)},
-$$
+```
 
 which is $z\sigma\sqrt n$ for independent demand (the "square-root law") and $nz\sigma$ when demand is perfectly correlated. The laboratory checks the formula by simulation: with $\sigma=30$ and a 95% target, pooling four independent locations needs 98.7 units instead of 197.4 (half), sixteen need 197.4 instead of 789.5 (a quarter); with correlation 0.3 the ratios are 0.69 and 0.59, and with correlation one pooling saves nothing; in every case the simulated service level of the pooled stock is 0.949 to 0.951. Pooling therefore pays most for products whose regional demands move independently (long-tail items, local tastes) and least for products driven by national events, which is why fulfilment networks centralize slow movers and distribute fast movers whose demand is large and predictable everywhere; the saving must be weighed against the longer delivery from a central location.
 
@@ -118,7 +120,7 @@ A shop sells either zero, one or two units tomorrow, with probabilities 0.2, 0.4
 
 Start at zero. Ordering the first unit avoids a 3-dollar shortage cost when demand is at least one, an event with probability 0.8. If no one buys, it costs 2 dollars, which happens with probability 0.2. The expected change in loss is $2(0.2)-3(0.8)=-2$ dollars. Now consider the second unit. It sells only when demand is two. The change is $2(0.6)-3(0.4)=0$. Both one and two units minimize the expected loss. A third unit would always go unsold.
 
-In general let $F(q)$ be the chance demand is at most the $q$ units already ordered. The change in loss from ordering one more is $c_oF(q)-c_u[1-F(q)]$, where $c_o$ is the cost of one surplus and $c_u$ is the cost of one missed sale. Add a unit while the change is negative, or equivalently while $F(q)<c_u/(c_o+c_u)$. Equality means the two adjacent orders tie. This is how the critical ratio gives an order in a discrete forecast. A service-level target such as “never stock out more than 5% of the time” adds a separate constraint.
+In general let $F(q)$ be the chance demand is at most the $q$ units already ordered. The change in loss from ordering one more is $c_oF(q)-c_u[1-F(q)]$, where $c_o$ is the cost of one surplus and $c_u$ is the cost of one missed sale. Add a unit while the change is negative, or equivalently while $F(q)< c_u/(c_o+c_u)$. Equality means the two adjacent orders tie. This is how the critical ratio gives an order in a discrete forecast. A service-level target such as “never stock out more than 5% of the time” adds a separate constraint.
 
 ```python
 from fractions import Fraction
@@ -160,9 +162,9 @@ Matching riders to drivers is an online bipartite matching problem in space, and
 
 The collapse of greedy dispatch is the **wild-goose chase** analysed by Castillo, Knoepfle and Weyl (2017). When idle drivers are scarce, each request is matched to a distant driver; the long pickup keeps that driver busy without carrying a passenger, which makes idle drivers scarcer still. A fluid model captures it. With $N$ drivers of whom $I$ are idle and spread over the city, the nearest idle driver is about $c/\sqrt I$ minutes away, so a trip occupies a driver for $c/\sqrt I+T$ minutes and the completion rate is
 
-$$
+```math
 Q(I)=\frac{N-I}{c/\sqrt I+T},
-$$
+```
 
 which is zero at both ends and peaks in between: too many idle drivers waste supply, too few waste it on pickups. With $N=60$, $c=10$ and $T=15$ the maximum is 2.83 trips per minute at 5.8 idle drivers (pickup 4.13 minutes); with one idle driver, pickup takes 10 minutes and throughput is 2.36 per minute, close to what the greedy simulation settled at. If demand $\lambda$ exceeds the maximum, no equilibrium exists: dispatch drains idle drivers and the system sits at long pickups. If demand is below it, there are two equilibria, and since idle drivers change at rate $Q(I)-\lambda$, the one with many idle drivers is stable and the one with few is unstable, a threshold below which the system falls into the chase. With demand $3.5\thinspace e^{-1.5(p-1)}$ per minute at price multiplier $p$, prices of 1.0 and 1.1 leave no equilibrium, the lowest multiplier with one is 1.142, and at 1.2 the stable equilibrium has 14.2 idle drivers and 2.65-minute pickups. This is the efficiency argument for surge pricing that is independent of revenue: raising the price when idle supply is scarce keeps the system out of the regime in which it completes fewer trips than it could, and capping pickup distance (refusing far matches) is the operational complement.
 
@@ -237,9 +239,9 @@ print(f"lowest price multiplier with an equilibrium: {1 + np.log(3.5 / q.max()) 
 
 Price optimization needs the **demand curve**: how quantity responds to price. With linear demand $q(p)=a-bp$ and unit cost $c$, profit $(p-c)(a-bp)$ is maximized at
 
-$$
+```math
 p^\star=\frac{a+bc}{2b};
-$$
+```
 
 with constant elasticity $\varepsilon$ ($q\propto p^{-\varepsilon}$, $\varepsilon>1$), the optimal markup over cost is $p^\star=c\thinspace\varepsilon/(\varepsilon-1)$. Estimating $b$ or $\varepsilon$ is the hard part, because **price is endogenous** in observational data: prices are raised when demand is high (holidays, popular products) and lowered when it is low (clearance), so a regression of quantity on price finds that high prices coincide with high sales and estimates elasticity with the wrong sign or magnitude. Valid estimation uses **randomized price experiments** (where legal and acceptable), natural experiments, instrumental variables (cost shocks that move prices without affecting demand), or careful controls; the laboratory shows naive regression reversing the sign of the price effect. Pricing systems also face constraints from regulation (price discrimination rules), fairness and customer perception, competitor responses, and the long-term effects of discounting on reference prices.
 
@@ -472,7 +474,7 @@ The newsvendor block confirms that the brute-force optimal order (55 units) equa
 
 **Fundamentals.** The magnitude of $20-15$ is 5 minutes. This score gives the same cost to a forecast that is five minutes too high.
 
-**Follow-up.** At promise $q$ and outcome $Y$, small increases in $q$ add cost 1 per unit when $Y<q$ and save cost 3 when $Y>q$. With continuous conditional distribution, the expected derivative is $P(Y<q)-3P(Y>q)$. Setting it to zero gives $P(Y\le q)=3/4$, so the 75th conditional percentile balances the two sides.
+**Follow-up.** At promise $q$ and outcome $Y$, small increases in $q$ add cost 1 per unit when $Y< q$ and save cost 3 when $Y>q$. With continuous conditional distribution, the expected derivative is $P(Y< q)-3P(Y>q)$. Setting it to zero gives $P(Y\le q)=3/4$, so the 75th conditional percentile balances the two sides.
 
 ## Further reading
 

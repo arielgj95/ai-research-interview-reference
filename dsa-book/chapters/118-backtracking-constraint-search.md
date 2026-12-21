@@ -48,7 +48,7 @@ Three implementation rules prevent most bugs. **Record a copy**: the state (a li
 
 ## Constraint search problems
 
-**Palindrome partitioning** (all ways to split a string into palindromic pieces): at position `start`, try every end `j` such that `s[start..j]` is a palindrome, recurse from `j + 1`. Precomputing a table `pal[i][j]` by dynamic programming ($O(n^2)$) makes each test $O(1)$. The number of partitions can be $2^{n-1}$ (a string of identical characters), so the output dominates.
+**Palindrome partitioning** (all ways to split a string into palindromic pieces): at position `start`, try every end `j` such that `s[start..j]` is a palindrome, recurse from `j + 1`. Precomputing a table `pal[i][j]` by dynamic programming ($`O(n^2)`$) makes each test $O(1)$. The number of partitions can be $2^{n-1}$ (a string of identical characters), so the output dominates.
 
 **Word search** (does a word exist in a grid as a path of adjacent cells, each used at most once?): DFS from each cell matching the first letter, marking cells on the current path as used (temporarily overwriting the cell and restoring it on return), and stopping at the first mismatch. Worst case $O(mn\cdot3^L)$ for a word of length $L$ (after the first step, at most three directions are new). For many words at once (Word Search II), a trie of the words lets one DFS search all of them together, pruning when the current path is not a prefix of any word (Chapter 122).
 
@@ -80,7 +80,7 @@ Take a one-row board containing A, B and A. The word ABA succeeds by moving from
 
 Keep a set of coordinates belonging to the current path. A call adds its square after checking bounds, membership and the next character, then removes the square when the call ends. On a successful branch the cleanup still runs before control returns to the caller. Keeping path membership outside the board also allows symbols such as the number sign to be searched as ordinary characters. Define the empty word as already matched, including on an empty board.
 
-For a word of length $L$ on an $m$-by-$n$ board, there are $mn$ possible starting squares and at most four choices for the first move. After that, the square just used to arrive is already part of the path, leaving at most three choices per move. The search can still have exponential time in $L$, with $O(L)$ space for the path and the recursive calls. A quick failure when $L>mn$ avoids searching for a path longer than the board can hold. The implementation and checks appear together in the laboratory.
+For a word of length $L$ on an $m$-by-$`n`$ board, there are $mn$ possible starting squares and at most four choices for the first move. After that, the square just used to arrive is already part of the path, leaving at most three choices per move. The search can still have exponential time in $L$, with $O(L)$ space for the path and the recursive calls. A quick failure when $L>mn$ avoids searching for a path longer than the board can hold. The implementation and checks appear together in the laboratory.
 
 ## Pruning, ordering, and memoization
 
@@ -114,9 +114,9 @@ Backtracking is exponential in the worst case, and an expert interviewer's follo
 
 Before running a long search, one would like to know how long it will take. **Knuth's estimator** (1975) samples the tree with random probes. Starting at the root, repeatedly move to a uniformly random child until a leaf is reached; if the nodes along the probe have $d_0,d_1,\dots,d_{k-1}$ children, the estimate is
 
-$$
+```math
 X=1+d_0+d_0d_1+d_0d_1d_2+\dots+d_0d_1\cdots d_{k-1}.
-$$
+```
 
 **Theorem.** $X$ is an unbiased estimator of the number of nodes in the tree. *Proof.* Write $X$ as a sum over the nodes of the tree: a node $v$ at depth $j$ contributes $d_0d_1\cdots d_{j-1}$ (the branching factors of its ancestors) if the probe passes through $v$, and 0 otherwise. The probe passes through $v$ with probability $1/(d_0d_1\cdots d_{j-1})$, because at each ancestor it chooses the correct child out of $d_i$. So each node contributes exactly 1 in expectation, and by linearity $\mathbb E[X]$ is the number of nodes. $\square$ The same argument estimates any additive cost (time per node, number of solutions at the leaves). The estimator's weakness is variance: in unbalanced trees, rare probes into large subtrees carry huge weights, so many probes may be needed. Averaging $p$ independent probes reduces the standard deviation by $\sqrt p$, and the spread across probes is itself a useful warning that the tree is irregular.
 
@@ -703,7 +703,7 @@ Without pruning, branches that cannot reach size $k$ (starting too late) are exp
 
 **Exercise 118.4.** Return all distinct permutations of a list that may contain duplicates, without generating duplicates and filtering them.
 
-*Solution.* Sort the list; at each depth, try each unused element, skipping an element equal to the previous one when the previous one is unused at this depth (its copy was already tried in this position). This choose-the-first-unused-copy rule makes equal elements appear in a fixed relative order, so each distinct permutation is produced exactly once. $O(n\cdot\#\text{permutations})$.
+*Solution.* Sort the list; at each depth, try each unused element, skipping an element equal to the previous one when the previous one is unused at this depth (its copy was already tried in this position). This choose-the-first-unused-copy rule makes equal elements appear in a fixed relative order, so each distinct permutation is produced exactly once. $`O(n\cdot\#\text{permutations})`$.
 
 ```python
 import random, itertools
@@ -872,7 +872,7 @@ Backtracking builds candidate solutions incrementally and abandons a partial can
 
 A trie stores strings as paths from a root, one character per edge; a node marks where a word ends and can carry counts. Insertion and lookup of a word of length $L$ cost $O(L)$, independent of the number of stored words, and every prefix query costs $O(|p|)$. A hash set gives $O(L)$ word lookup too (hashing reads the whole string), but cannot answer prefix queries without scanning. Children are stored in a dictionary (flexible) or a fixed array of 26 entries (faster, more memory). Each node in the code keeps the number of words passing through it, which answers "how many words start with $p$" and makes deletion straightforward: decrement counts along the path and remove the first node whose count drops to zero, since no other word uses the rest of that path. Enumerating children in sorted order lists words lexicographically. The first version of the trie in this chapter used the key `"$"` as the end marker and enumerated children by keys of length one, which made the marker look like a child; marker keys must not collide with alphabet symbols.
 
-**Applications.** *Replace words* with their shortest root: walk the trie along each word and stop at the first word end. *Word search II*, finding all dictionary words on a board: one DFS from every cell, guided by a trie of all words, abandons a path as soon as its prefix is not in the trie, instead of searching for each word separately; storing the full word at its terminal node avoids rebuilding it, and deleting exhausted branches prunes later searches. *Autocomplete* combines a trie with per-node top-$k$ lists. A bitwise trie over the binary digits of integers finds the maximum XOR pair in $O(n\cdot\text{bits})$ (Chapter 124). The Aho–Corasick automaton adds failure links to a trie so that all occurrences of many patterns are found in one pass over a text.
+**Applications.** *Replace words* with their shortest root: walk the trie along each word and stop at the first word end. *Word search II*, finding all dictionary words on a board: one DFS from every cell, guided by a trie of all words, abandons a path as soon as its prefix is not in the trie, instead of searching for each word separately; storing the full word at its terminal node avoids rebuilding it, and deleting exhausted branches prunes later searches. *Autocomplete* combines a trie with per-node top-$`k`$ lists. A bitwise trie over the binary digits of integers finds the maximum XOR pair in $O(n\cdot\text{bits})$ (Chapter 124). The Aho–Corasick automaton adds failure links to a trie so that all occurrences of many patterns are found in one pass over a text.
 
 ```python
 import random, itertools, math
@@ -1127,7 +1127,7 @@ The enumeration functions match `itertools` and brute-force enumeration; combina
 
 **Fundamentals.** How many bit strings have length three if each position can independently be zero or one?
 
-**Follow-up.** Generate all size-two subsets of $\{1,2,3,4\}$ without duplicates. Explain how your recursive state ensures uniqueness.
+**Follow-up.** Generate all size-two subsets of $\lbrace1,2,3,4\rbrace$ without duplicates. Explain how your recursive state ensures uniqueness.
 
 ### Worked solutions
 
