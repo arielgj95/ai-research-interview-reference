@@ -4130,17 +4130,17 @@
  },
  {
   "file": "chapters/154-human-pose-body-models-tracking.md",
-  "python_fences": 20,
+  "python_fences": 24,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "6fb31528c28c623f62d00033d41d39f8f03aae3b58786c7a43737f9f8f4faa7e",
+  "python_code_sha256": "f7bdb8aaf70f782c97d322a9880664c3d99d349a8feb332ce502057dd917570b",
   "execution": {
    "status": "pass",
-   "seconds": 1.2,
+   "seconds": 1.3,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.07,
+     "seconds": 0.1,
      "stdout": ""
     },
     {
@@ -4158,7 +4158,7 @@
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.1,
+     "seconds": 0.11,
      "stdout": "q and -q: same rotation True; naive L2 quaternion loss 2.00, sign-invariant loss 1-|<q,q'>| 0.00, geodesic 0.00 rad\ninterpolating 2.6 rad in 10 steps: slerp step 0.260-0.260 rad, normalised lerp step 0.207-0.302 rad\nrotation averaging, 40 inliers + 4 outliers at 2.8 rad: error vs true centre: chordal 0.068, Karcher mean 0.273, geodesic median 0.055 rad\n"
     },
     {
@@ -4188,25 +4188,25 @@
     {
      "block": 9,
      "status": "pass",
-     "seconds": 0.05,
+     "seconds": 0.07,
      "stdout": "held-out twists: LBS max vertex error 0.0090, with linear pose correctives in (R - I) 0.0013 (corrective at rest: 0.0e+00)\nPCA shape space: variance explained by 1, 3, 6, 10 components 0.551 0.848 0.893 0.896\n"
     },
     {
      "block": 10,
      "status": "pass",
-     "seconds": 0.02,
+     "seconds": 0.04,
      "stdout": "reachable    lambda=1e-06  final error 0.0000, largest joint step 2.59 rad\nreachable    lambda=0.3    final error 0.0000, largest joint step 1.19 rad\nout of reach lambda=1e-06  final error 0.2897, largest joint step 17.33 rad\nout of reach lambda=0.3    final error 0.2306, largest joint step 0.37 rad\n"
     },
     {
      "block": 11,
      "status": "pass",
-     "seconds": 0.12,
+     "seconds": 0.13,
      "stdout": "heatmap noise 0.00: mean error in input pixels (stride 4): argmax 1.53, quarter 0.77, DARK 0.00, soft-argmax 0.17\nheatmap noise 0.05: mean error in input pixels (stride 4): argmax 2.05, quarter 1.31, DARK 1.05, soft-argmax 0.90\n"
     },
     {
      "block": 12,
      "status": "pass",
-     "seconds": 0.64,
+     "seconds": 0.62,
      "stdout": "sparse  greedy                       MOTA 0.717, IDF1 0.752, ID switches   7.2, misses   446, false positives  0.0\nsparse  Hungarian                    MOTA 0.717, IDF1 0.749, ID switches   6.2, misses   446, false positives  0.0\nsparse  Hungarian + low-score stage  MOTA 0.941, IDF1 0.886, ID switches   6.2, misses    88, false positives  0.6\ncrowded greedy                       MOTA 0.698, IDF1 0.724, ID switches  14.8, misses   468, false positives  0.0\ncrowded Hungarian                    MOTA 0.698, IDF1 0.727, ID switches  15.0, misses   468, false positives  0.0\ncrowded Hungarian + low-score stage  MOTA 0.937, IDF1 0.905, ID switches  10.8, misses    88, false positives  2.0\n"
     },
     {
@@ -4218,48 +4218,72 @@
     {
      "block": 14,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "person   0 px from image centre, crop treated as centred: global orientation error 0.0 deg\nperson 300 px from image centre, crop treated as centred: global orientation error 16.7 deg\nperson 600 px from image centre, crop treated as centred: global orientation error 31.0 deg\ndistance  2.0 m: weak-perspective reprojection error max 36.9 px (body depth extent 0.50 m)\ndistance  5.0 m: weak-perspective reprojection error max 5.8 px (body depth extent 0.50 m)\ndistance 10.0 m: weak-perspective reprojection error max 1.4 px (body depth extent 0.50 m)\n"
+     "seconds": 0.01,
+     "stdout": "prior weight 0\n  start +1+1: depth angles +0.61 +0.59, pixel error 0.00, 3D error   17 mm, objective 0.00\n  start +1-1: depth angles +0.61 -0.28, pixel error 0.00, 3D error   99 mm, objective 0.00\n  start -1+1: depth angles -0.44 +0.15, pixel error 0.06, 3D error  341 mm, objective 0.00\n  start -1-1: depth angles -0.44 +0.15, pixel error 0.06, 3D error  341 mm, objective 0.00\nprior weight 1\n  start +1+1: depth angles +0.61 +0.59, pixel error 0.04, 3D error   17 mm, objective 0.52\n  start +1-1: depth angles +0.62 -0.27, pixel error 0.18, 3D error   97 mm, objective 2.20\n  start -1+1: depth angles -0.43 +0.27, pixel error 0.27, 3D error  324 mm, objective 3.10\n  start -1-1: depth angles -0.43 +0.27, pixel error 0.27, 3D error  324 mm, objective 3.10\n"
     },
     {
      "block": 15,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "EMA alpha 1.0: static jitter 16.50 m/s^2, lag to 90% of step 0 ms\nEMA alpha 0.5: static jitter 6.14 m/s^2, lag to 90% of step 100 ms\nEMA alpha 0.2: static jitter 2.13 m/s^2, lag to 90% of step 333 ms\n"
+     "stdout": "person   0 px from image centre, crop treated as centred: global orientation error 0.0 deg\nperson 300 px from image centre, crop treated as centred: global orientation error 16.7 deg\nperson 600 px from image centre, crop treated as centred: global orientation error 31.0 deg\ndistance  2.0 m: weak-perspective reprojection error max 36.9 px (body depth extent 0.50 m)\ndistance  5.0 m: weak-perspective reprojection error max 5.8 px (body depth extent 0.50 m)\ndistance 10.0 m: weak-perspective reprojection error max 1.4 px (body depth extent 0.50 m)\n"
     },
     {
      "block": 16,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "scale from foot contacts: estimated 2.510 (true 2.5) from 176 contact frames\ndrifting trajectory: first-frame-aligned error 850 mm, whole-sequence-aligned error 484 mm, end-point error after alignment 9.2% of distance\n"
+     "stdout": "EMA alpha 1.0: static jitter 16.50 m/s^2, lag to 90% of step 0 ms\nEMA alpha 0.5: static jitter 6.14 m/s^2, lag to 90% of step 100 ms\nEMA alpha 0.2: static jitter 2.13 m/s^2, lag to 90% of step 333 ms\n"
     },
     {
      "block": 17,
+     "status": "pass",
+     "seconds": 0.09,
+     "stdout": "no filter                error while still 11.3 mm, jitter 20.79 m/s^2, largest error while moving  21 mm\nexponential, alpha 0.17  error while still 3.2 mm, jitter  2.22 m/s^2, largest error while moving 134 mm\nexponential, alpha 0.5   error while still 6.4 mm, jitter  7.78 m/s^2, largest error while moving  46 mm\nOne-Euro, beta 10        error while still 4.7 mm, jitter  3.53 m/s^2, largest error while moving  31 mm\noffline, 9 frames        error while still 5.3 mm, jitter  3.33 m/s^2, largest error while moving  18 mm\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "scale from foot contacts: estimated 2.510 (true 2.5) from 176 contact frames\ndrifting trajectory: first-frame-aligned error 850 mm, whole-sequence-aligned error 484 mm, end-point error after alignment 9.2% of distance\n"
+    },
+    {
+     "block": 19,
      "status": "pass",
      "seconds": 0.03,
      "stdout": "2 views, 2 px noise: 3D error 61.2 mm\n4 views, 2 px noise: 3D error 19.9 mm\n8 views, 2 px noise: 3D error 8.8 mm\n"
     },
     {
-     "block": 18,
+     "block": 20,
      "status": "pass",
-     "seconds": 0.03,
+     "seconds": 0.02,
      "stdout": "6 views, one occluded (60 px error): DLT error 114.7 mm, confidence-weighted 11.5 mm\n"
     },
     {
-     "block": 19,
+     "block": 21,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "MPJPE 170.2 mm, PA-MPJPE 12.9 mm (prediction rotated 23 deg, scaled 1.1, shifted 5 cm)\nfoot slides 11.3 cm while in contact (should be ~0)\nCoM projection (0.02, 0.0) statically balanced: True\nCoM projection (0.25, 0.0) statically balanced: False\n"
     },
     {
-     "block": 20,
+     "block": 22,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "recursive Newton-Euler vs closed-form two-link dynamics: max torque difference 7.1e-15 N m\nwhole-body forward acceleration 0.0 m/s^2: ZMP at x = 0.022 m (support from -0.10 to +0.15 m): inside\nwhole-body forward acceleration 1.0 m/s^2: ZMP at x = -0.058 m (support from -0.10 to +0.15 m): inside\nwhole-body forward acceleration 2.0 m/s^2: ZMP at x = -0.138 m (support from -0.10 to +0.15 m): OUTSIDE - the feet would roll\nwhole-body forward acceleration 3.0 m/s^2: ZMP at x = -0.218 m (support from -0.10 to +0.15 m): OUTSIDE - the feet would roll\n"
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "naive 24.0 degrees, corrected 24.0 degrees\n"
+    },
+    {
+     "block": 24,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "small examples: all hand calculations confirmed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "error in input pixels (stride 4): argmax 2.05, quarter 1.31, DARK 1.05, soft-argmax 0.90\nsparse  greedy                       MOTA 0.717, IDF1 0.752, ID switches   7.2, misses   446, false positives  0.0\nsparse  Hungarian                    MOTA 0.717, IDF1 0.749, ID switches   6.2, misses   446, false positives  0.0\nsparse  Hungarian + low-score stage  MOTA 0.941, IDF1 0.886, ID switches   6.2, misses    88, false positives  0.6\ncrowded greedy                       MOTA 0.698, IDF1 0.724, ID switches  14.8, misses   468, false positives  0.0\ncrowded Hungarian                    MOTA 0.698, IDF1 0.727, ID switches  15.0, misses   468, false positives  0.0\ncrowded Hungarian + low-score stage  MOTA 0.937, IDF1 0.905, ID switches  10.8, misses    88, false positives  2.0\n16 bones: 2^16 = 65536 poses with identical orthographic projection and bone lengths\nrandom flips: mean MPJPE between flipped and true pose 188 mm; perspective reprojection difference at 5 m: median 7.0 px, max 16.4 px\n  (the person is about 340 px tall at 5 m)\nperson   0 px from image centre, crop treated as centred: global orientation error 0.0 deg\nperson 300 px from image centre, crop treated as centred: global orientation error 16.7 deg\nperson 600 px from image centre, crop treated as centred: global orientation error 31.0 deg\ndistance  2.0 m: weak-perspective reprojection error max 36.9 px (body depth extent 0.50 m)\ndistance  5.0 m: weak-perspective reprojection error max 5.8 px (body depth extent 0.50 m)\ndistance 10.0 m: weak-perspective reprojection error max 1.4 px (body depth extent 0.50 m)\nEMA alpha 1.0: static jitter 16.50 m/s^2, lag to 90% of step 0 ms\nEMA alpha 0.5: static jitter 6.14 m/s^2, lag to 90% of step 100 ms\nEMA alpha 0.2: static jitter 2.13 m/s^2, lag to 90% of step 333 ms\nscale from foot contacts: estimated 2.510 (true 2.5) from 176 contact frames\ndrifting trajectory: first-frame-aligned error 850 mm, whole-sequence-aligned error 484 mm, end-point error after alignment 9.2% of distance\n2 views, 2 px noise: 3D error 61.2 mm\n4 views, 2 px noise: 3D error 19.9 mm\n8 views, 2 px noise: 3D error 8.8 mm\n6 views, one occluded (60 px error): DLT error 114.7 mm, confidence-weighted 11.5 mm\nMPJPE 170.2 mm, PA-MPJPE 12.9 mm (prediction rotated 23 deg, scaled 1.1, shifted 5 cm)\nfoot slides 11.3 cm while in contact (should be ~0)\nCoM projection (0.02, 0.0) statically balanced: True\nCoM projection (0.25, 0.0) statically balanced: False\nrecursive Newton-Euler vs closed-form two-link dynamics: max torque difference 7.1e-15 N m\nwhole-body forward acceleration 0.0 m/s^2: ZMP at x = 0.022 m (support from -0.10 to +0.15 m): inside\nwhole-body forward acceleration 1.0 m/s^2: ZMP at x = -0.058 m (support from -0.10 to +0.15 m): inside\nwhole-body forward acceleration 2.0 m/s^2: ZMP at x = -0.138 m (support from -0.10 to +0.15 m): OUTSIDE - the feet would roll\nwhole-body forward acceleration 3.0 m/s^2: ZMP at x = -0.218 m (support from -0.10 to +0.15 m): OUTSIDE - the feet would roll\n",
+   "stdout_tail": "error 0.06, 3D error  341 mm, objective 0.00\nprior weight 1\n  start +1+1: depth angles +0.61 +0.59, pixel error 0.04, 3D error   17 mm, objective 0.52\n  start +1-1: depth angles +0.62 -0.27, pixel error 0.18, 3D error   97 mm, objective 2.20\n  start -1+1: depth angles -0.43 +0.27, pixel error 0.27, 3D error  324 mm, objective 3.10\n  start -1-1: depth angles -0.43 +0.27, pixel error 0.27, 3D error  324 mm, objective 3.10\nperson   0 px from image centre, crop treated as centred: global orientation error 0.0 deg\nperson 300 px from image centre, crop treated as centred: global orientation error 16.7 deg\nperson 600 px from image centre, crop treated as centred: global orientation error 31.0 deg\ndistance  2.0 m: weak-perspective reprojection error max 36.9 px (body depth extent 0.50 m)\ndistance  5.0 m: weak-perspective reprojection error max 5.8 px (body depth extent 0.50 m)\ndistance 10.0 m: weak-perspective reprojection error max 1.4 px (body depth extent 0.50 m)\nEMA alpha 1.0: static jitter 16.50 m/s^2, lag to 90% of step 0 ms\nEMA alpha 0.5: static jitter 6.14 m/s^2, lag to 90% of step 100 ms\nEMA alpha 0.2: static jitter 2.13 m/s^2, lag to 90% of step 333 ms\nno filter                error while still 11.3 mm, jitter 20.79 m/s^2, largest error while moving  21 mm\nexponential, alpha 0.17  error while still 3.2 mm, jitter  2.22 m/s^2, largest error while moving 134 mm\nexponential, alpha 0.5   error while still 6.4 mm, jitter  7.78 m/s^2, largest error while moving  46 mm\nOne-Euro, beta 10        error while still 4.7 mm, jitter  3.53 m/s^2, largest error while moving  31 mm\noffline, 9 frames        error while still 5.3 mm, jitter  3.33 m/s^2, largest error while moving  18 mm\nscale from foot contacts: estimated 2.510 (true 2.5) from 176 contact frames\ndrifting trajectory: first-frame-aligned error 850 mm, whole-sequence-aligned error 484 mm, end-point error after alignment 9.2% of distance\n2 views, 2 px noise: 3D error 61.2 mm\n4 views, 2 px noise: 3D error 19.9 mm\n8 views, 2 px noise: 3D error 8.8 mm\n6 views, one occluded (60 px error): DLT error 114.7 mm, confidence-weighted 11.5 mm\nMPJPE 170.2 mm, PA-MPJPE 12.9 mm (prediction rotated 23 deg, scaled 1.1, shifted 5 cm)\nfoot slides 11.3 cm while in contact (should be ~0)\nCoM projection (0.02, 0.0) statically balanced: True\nCoM projection (0.25, 0.0) statically balanced: False\nrecursive Newton-Euler vs closed-form two-link dynamics: max torque difference 7.1e-15 N m\nwhole-body forward acceleration 0.0 m/s^2: ZMP at x = 0.022 m (support from -0.10 to +0.15 m): inside\nwhole-body forward acceleration 1.0 m/s^2: ZMP at x = -0.058 m (support from -0.10 to +0.15 m): inside\nwhole-body forward acceleration 2.0 m/s^2: ZMP at x = -0.138 m (support from -0.10 to +0.15 m): OUTSIDE - the feet would roll\nwhole-body forward acceleration 3.0 m/s^2: ZMP at x = -0.218 m (support from -0.10 to +0.15 m): OUTSIDE - the feet would roll\nnaive 24.0 degrees, corrected 24.0 degrees\nsmall examples: all hand calculations confirmed\n",
    "stderr_tail": ""
   }
  },
