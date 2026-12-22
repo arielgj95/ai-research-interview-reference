@@ -2722,23 +2722,23 @@
  },
  {
   "file": "chapters/35-sft-reward-models-rlhf.md",
-  "python_fences": 7,
+  "python_fences": 10,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "276f6d331c494915d6149adb708e70b92679006cb73b61c06e25a5fcd74fcef9",
+  "python_code_sha256": "bf4bfc34d860ea85f6de7a40646155e5bd61ad007cea15c1a6136803bb04b43a",
   "execution": {
    "status": "pass",
-   "seconds": 5.4,
+   "seconds": 5.7,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.08,
+     "seconds": 0.1,
      "stdout": "post-training depth: exact KL, fixed-index gradients, token weighting passed\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 1.81,
+     "seconds": 1.77,
      "stdout": "1. off-track steps per episode: simulated 37.25, exact 37.24, eps T^2/2 = 50.0, recoverable learner eps T = 1.0\n2. |dA| = 0.0  dB matches formula: True\n3. within-component differences (fit 1, fit 2): 0.991 0.991  cross-component difference r3 - r0: 0.827 5.827\n3b. zero eigenvalues of the comparison-graph Laplacian: 2\n4. BT slope fitted on labels flipped with prob 0.2: 0.418 (1 without noise); best achievable accuracy 0.666 vs 0.777 noise-free\n5. Gaussian, n=  4: true gain 0.726, proxy gain 1.448, ratio 0.501 (reliability 0.5)\n5. Gaussian, n= 64: true gain 1.638, proxy gain 3.316, ratio 0.494 (reliability 0.5)\n5b. Student-t(1.5) error, n=    1: true reward of selected +0.010, proxy     0.00\n5b. Student-t(1.5) error, n=    4: true reward of selected +0.730, proxy     2.28\n5b. Student-t(1.5) error, n=   16: true reward of selected +0.932, proxy     4.70\n5b. Student-t(1.5) error, n=   64: true reward of selected +0.604, proxy    10.89\n5b. Student-t(1.5) error, n=  256: true reward of selected +0.248, proxy    25.20\n5b. Student-t(1.5) error, n= 1024: true reward of selected +0.094, proxy    61.71\n5b. Student-t(1.5) error, n= 4096: true reward of selected +0.059, proxy   170.68\n6. n=2: E[log F] -0.4987 vs -0.5000; KL 0.1944 vs 0.1931\n6. n=16: E[log F] -0.0626 vs -0.0625; KL 1.8338 vs 1.8351\n7. adaptive KL: initial KL 4.21, KL after 50 / 300 updates 3.894 / 1.0000 (target 1.0), final beta 1.141\n8. KL(p||ref) 1.0569 = CE(p, ref) 4.3462 - H(p) 3.2892\n9. share of FLOPs per response token: {'generation (policy)': 0.059, 'reference scoring': 0.059, 'reward scoring': 0.059, 'old log-probs and values': 0.118, 'policy training': 0.353, 'critic training': 0.353}\n"
     },
     {
@@ -2750,13 +2750,13 @@
     {
      "block": 4,
      "status": "pass",
-     "seconds": 2.62,
+     "seconds": 2.58,
      "stdout": "razor: base success 0.492; KL to base at success 0.9: SFT 2.912, RL 0.407, minimum possible 0.381\nLoRA+ width   256: change of the feature a.x, equal rates 1.91, eta_a = 1/n 0.747; |b| 0.02\nLoRA+ width  1024: change of the feature a.x, equal rates 8.06, eta_a = 1/n 0.787; |b| 0.02\nLoRA+ width  4096: change of the feature a.x, equal rates 32.50, eta_a = 1/n 0.793; |b| 0.02\ndistillation: forward-KL student mu +0.00 sd 2.86; reverse-KL student mu +2.50 sd 0.60\n  teacher log-likelihood of student samples: forward -8.24, reverse -5.51; on-policy gradient -1.93480 vs finite difference -1.93480\npessimism: true rewards [1.   0.8  1.08 0.7 ]; regret greedy MLE 0.186, pessimistic 0.133; MLE picks the rare response 0.44\nensembles, best of   4: true reward selected by single RM +0.555, mean of 8 sharing errors +0.643, mean of 8 independent +0.853\nensembles, best of  16: true reward selected by single RM +0.634, mean of 8 sharing errors +0.747, mean of 8 independent +1.267\nensembles, best of  64: true reward selected by single RM +0.360, mean of 8 sharing errors +0.474, mean of 8 independent +1.102\nensembles, best of 256: true reward selected by single RM +0.137, mean of 8 sharing errors +0.193, mean of 8 independent +0.559\npolicy-gradient estimator error (mean squared, per prompt block): {'no baseline': 0.57, 'constant': 0.56, 'leave-one-out': 0.18}\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.5,
+     "seconds": 0.81,
      "stdout": "SFT loss and gradients match microbatches with mask sentinels and an empty shard\nzero update at init: True\nmerge matches: True  trainable: 768 of 2048\nheld-out pairwise accuracy 0.883 (Bayes-optimal 0.885); cosine(w, w_true) 1.000; bias (unidentified) 0.023\noptimized policy equals closed form: True\nimplied reward beta*log(pi*/pi_ref) differs from r by a constant: True\nbest-of-2: KL = 0.193 nats\nbest-of-4: KL = 0.636 nats\nbest-of-16: KL = 1.835 nats\nbest-of-64: KL = 3.175 nats\nshaped per-token rewards: [ 0.02 -0.02 -0.05  1.7 ]\n"
     },
     {
@@ -2770,10 +2770,28 @@
      "status": "pass",
      "seconds": 0.13,
      "stdout": "Q1 n=  4: Monte Carlo KL 0.6371, formula 0.6363\nQ1 n= 16: Monte Carlo KL 1.8368, formula 1.8351\nQ1 n=256: Monte Carlo KL 4.5463, formula 4.5491\nQ2 true KL 0.0466; k1 mean 0.0464 sd 0.3084 (negative 0.50); k3 mean 0.0467 sd 0.0721 (min 9.70e-05)\nQ4 BT probability, shifted by 5: 0.6899744868278503 0.6899744868278503\nQ6 attention links from example 2 to example 1, plain causal vs block mask: 20 0\nQ7 NF4 base weights 33.5 GB; full 16-bit fine-tuning state 1040 GB\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "packing: targets [-100, 13, 2, -100, 22, 23, 2, -100]\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "reward head reads positions [2, 4, 4]\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "worked numbers agree; penalized separable pair has margin 1.178\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "\n5b. Student-t(1.5) error, n= 4096: true reward of selected +0.059, proxy   170.68\n6. n=2: E[log F] -0.4987 vs -0.5000; KL 0.1944 vs 0.1931\n6. n=16: E[log F] -0.0626 vs -0.0625; KL 1.8338 vs 1.8351\n7. adaptive KL: initial KL 4.21, KL after 50 / 300 updates 3.894 / 1.0000 (target 1.0), final beta 1.141\n8. KL(p||ref) 1.0569 = CE(p, ref) 4.3462 - H(p) 3.2892\n9. share of FLOPs per response token: {'generation (policy)': 0.059, 'reference scoring': 0.059, 'reward scoring': 0.059, 'old log-probs and values': 0.118, 'policy training': 0.353, 'critic training': 0.353}\nMerging: permuted-average error 2.7852606657615797 TIES merge [0.4 0.6 0. ]\nrazor: base success 0.492; KL to base at success 0.9: SFT 2.912, RL 0.407, minimum possible 0.381\nLoRA+ width   256: change of the feature a.x, equal rates 1.91, eta_a = 1/n 0.747; |b| 0.02\nLoRA+ width  1024: change of the feature a.x, equal rates 8.06, eta_a = 1/n 0.787; |b| 0.02\nLoRA+ width  4096: change of the feature a.x, equal rates 32.50, eta_a = 1/n 0.793; |b| 0.02\ndistillation: forward-KL student mu +0.00 sd 2.86; reverse-KL student mu +2.50 sd 0.60\n  teacher log-likelihood of student samples: forward -8.24, reverse -5.51; on-policy gradient -1.93480 vs finite difference -1.93480\npessimism: true rewards [1.   0.8  1.08 0.7 ]; regret greedy MLE 0.186, pessimistic 0.133; MLE picks the rare response 0.44\nensembles, best of   4: true reward selected by single RM +0.555, mean of 8 sharing errors +0.643, mean of 8 independent +0.853\nensembles, best of  16: true reward selected by single RM +0.634, mean of 8 sharing errors +0.747, mean of 8 independent +1.267\nensembles, best of  64: true reward selected by single RM +0.360, mean of 8 sharing errors +0.474, mean of 8 independent +1.102\nensembles, best of 256: true reward selected by single RM +0.137, mean of 8 sharing errors +0.193, mean of 8 independent +0.559\npolicy-gradient estimator error (mean squared, per prompt block): {'no baseline': 0.57, 'constant': 0.56, 'leave-one-out': 0.18}\nSFT loss and gradients match microbatches with mask sentinels and an empty shard\nzero update at init: True\nmerge matches: True  trainable: 768 of 2048\nheld-out pairwise accuracy 0.883 (Bayes-optimal 0.885); cosine(w, w_true) 1.000; bias (unidentified) 0.023\noptimized policy equals closed form: True\nimplied reward beta*log(pi*/pi_ref) differs from r by a constant: True\nbest-of-2: KL = 0.193 nats\nbest-of-4: KL = 0.636 nats\nbest-of-16: KL = 1.835 nats\nbest-of-64: KL = 3.175 nats\nshaped per-token rewards: [ 0.02 -0.02 -0.05  1.7 ]\nQ1 n=  4: Monte Carlo KL 0.6371, formula 0.6363\nQ1 n= 16: Monte Carlo KL 1.8368, formula 1.8351\nQ1 n=256: Monte Carlo KL 4.5463, formula 4.5491\nQ2 true KL 0.0466; k1 mean 0.0464 sd 0.3084 (negative 0.50); k3 mean 0.0467 sd 0.0721 (min 9.70e-05)\nQ4 BT probability, shifted by 5: 0.6899744868278503 0.6899744868278503\nQ6 attention links from example 2 to example 1, plain causal vs block mask: 20 0\nQ7 NF4 base weights 33.5 GB; full 16-bit fine-tuning state 1040 GB\n",
+   "stdout_tail": "] -0.0626 vs -0.0625; KL 1.8338 vs 1.8351\n7. adaptive KL: initial KL 4.21, KL after 50 / 300 updates 3.894 / 1.0000 (target 1.0), final beta 1.141\n8. KL(p||ref) 1.0569 = CE(p, ref) 4.3462 - H(p) 3.2892\n9. share of FLOPs per response token: {'generation (policy)': 0.059, 'reference scoring': 0.059, 'reward scoring': 0.059, 'old log-probs and values': 0.118, 'policy training': 0.353, 'critic training': 0.353}\nMerging: permuted-average error 2.7852606657615797 TIES merge [0.4 0.6 0. ]\nrazor: base success 0.492; KL to base at success 0.9: SFT 2.912, RL 0.407, minimum possible 0.381\nLoRA+ width   256: change of the feature a.x, equal rates 1.91, eta_a = 1/n 0.747; |b| 0.02\nLoRA+ width  1024: change of the feature a.x, equal rates 8.06, eta_a = 1/n 0.787; |b| 0.02\nLoRA+ width  4096: change of the feature a.x, equal rates 32.50, eta_a = 1/n 0.793; |b| 0.02\ndistillation: forward-KL student mu +0.00 sd 2.86; reverse-KL student mu +2.50 sd 0.60\n  teacher log-likelihood of student samples: forward -8.24, reverse -5.51; on-policy gradient -1.93480 vs finite difference -1.93480\npessimism: true rewards [1.   0.8  1.08 0.7 ]; regret greedy MLE 0.186, pessimistic 0.133; MLE picks the rare response 0.44\nensembles, best of   4: true reward selected by single RM +0.555, mean of 8 sharing errors +0.643, mean of 8 independent +0.853\nensembles, best of  16: true reward selected by single RM +0.634, mean of 8 sharing errors +0.747, mean of 8 independent +1.267\nensembles, best of  64: true reward selected by single RM +0.360, mean of 8 sharing errors +0.474, mean of 8 independent +1.102\nensembles, best of 256: true reward selected by single RM +0.137, mean of 8 sharing errors +0.193, mean of 8 independent +0.559\npolicy-gradient estimator error (mean squared, per prompt block): {'no baseline': 0.57, 'constant': 0.56, 'leave-one-out': 0.18}\nSFT loss and gradients match microbatches with mask sentinels and an empty shard\nzero update at init: True\nmerge matches: True  trainable: 768 of 2048\nheld-out pairwise accuracy 0.883 (Bayes-optimal 0.885); cosine(w, w_true) 1.000; bias (unidentified) 0.023\noptimized policy equals closed form: True\nimplied reward beta*log(pi*/pi_ref) differs from r by a constant: True\nbest-of-2: KL = 0.193 nats\nbest-of-4: KL = 0.636 nats\nbest-of-16: KL = 1.835 nats\nbest-of-64: KL = 3.175 nats\nshaped per-token rewards: [ 0.02 -0.02 -0.05  1.7 ]\nQ1 n=  4: Monte Carlo KL 0.6371, formula 0.6363\nQ1 n= 16: Monte Carlo KL 1.8368, formula 1.8351\nQ1 n=256: Monte Carlo KL 4.5463, formula 4.5491\nQ2 true KL 0.0466; k1 mean 0.0464 sd 0.3084 (negative 0.50); k3 mean 0.0467 sd 0.0721 (min 9.70e-05)\nQ4 BT probability, shifted by 5: 0.6899744868278503 0.6899744868278503\nQ6 attention links from example 2 to example 1, plain causal vs block mask: 20 0\nQ7 NF4 base weights 33.5 GB; full 16-bit fine-tuning state 1040 GB\npacking: targets [-100, 13, 2, -100, 22, 23, 2, -100]\nreward head reads positions [2, 4, 4]\nworked numbers agree; penalized separable pair has margin 1.178\n",
    "stderr_tail": ""
   }
  },

@@ -12,9 +12,13 @@ A supervised fine-tuning (SFT) example contains a prompt $x$ and a desired respo
 \ell(x,y;\theta)=-\sum_{t=1}^T\log\pi_\theta(y_t\mid x,y_{< t}).
 ```
 
+Take a response of two tokens. The model gives the first a probability of 0.5, and the second, once the first is in place, a probability of 0.25. The whole answer has probability $0.5\times0.25=0.125$. The loss is $-\log0.5-\log0.25=0.693+1.386=2.079$, which is also $-\log0.125$. Divided by the two tokens, it is 1.040 per token. Training lowers this number by raising the two probabilities.
+
 During training we supply the ground-truth earlier response tokens to each position. This is called teacher forcing. A causal Transformer can compute the logits for all response positions in one forward pass because it already has every target prefix in the batch. At generation time, each new position sees the model's own earlier predictions, so a mistake can change the context for every later prediction.
 
 **Assistant-only loss.** Suppose the serialized token sequence is $[\mathrm{user},\mathrm{question},\mathrm{assistant},\mathrm{yes},\mathrm{end}]$. We want the assistant role marker to predict “yes” and the token “yes” to predict the end of the answer. In a loss where logit position $i$ predicts the input at position $i+1$, the aligned targets are $[\mathrm{ignore},\mathrm{ignore},\mathrm{yes},\mathrm{end}]$. These are the targets aligned to the first four logit positions. The final input token is the end marker and its logit has no target in this example. The prompt tokens are still available as context. The mask only says which targets contribute loss. If the training library shifts labels internally, supply labels aligned to the input sequence and mask the prompt at those input positions. If you implement the shift yourself, shift the labels and their mask together. Check the first response token and the end marker explicitly when testing a chat template.
+
+**Conversations with several turns.** Suppose a conversation has a question, an answer, a second question and a second answer. Both answers can be trained in one pass. The mask keeps the tokens of the two answers and drops the tokens of the two questions. The first answer cannot see the second question, because attention is causal, so nothing leaks from the future. Two cases need a decision. If an early assistant turn is poor and the user then corrects it, training on every assistant turn teaches the poor turn too, and it is better to keep only the last one. If the same conversation is stored once per turn, the first answer appears in every copy and is counted several times.
 
 **Choosing how to average.** Let $T_i$ be the number of unmasked tokens in example $i$, and let $L_i$ be the sum of their individual negative log probabilities. Averaging $L_i/T_i$ over examples with $T_i>0$ gives every example equal weight. Using $\sum_i L_i/\sum_i T_i$ gives every unmasked token equal weight. Suppose one example has one token of loss $2$ and another has three tokens of loss $0.5$ each. The example average is $(2+0.5)/2=1.25$. The token average is $(2+1.5)/4=0.875$. With gradient accumulation or data-parallel training, a true token average divides the sum across all relevant microbatches and devices by the corresponding total count. If the count is zero, the mean is undefined and there is no response gradient from that batch.
 
@@ -56,13 +60,45 @@ Tool-use SFT teaches the model to emit structured calls in an exact format (a JS
 h=W_0x+\frac{\alpha}{r}BAx,\qquad A\in\mathbb{R}^{r\times k},\ B\in\mathbb{R}^{d\times r},\ r\ll\min(d,k).
 ```
 
-$A$ is initialized randomly (Kaiming-uniform or Gaussian) and $B$ to zero, so the update is exactly zero at the start and training begins from the pretrained model; if both were random, the model would start perturbed, and if both were zero, the gradients of both would be zero (since $\partial/\partial A$ involves $B$ and vice versa), and nothing would learn. The scaling $\alpha/r$ keeps the update's magnitude roughly independent of the rank, so learning rates transfer across ranks (rsLoRA argues for $\alpha/\sqrt r$ at large ranks). Only $A$ and $B$ receive gradients and optimizer states: for $d=k=8192$ and $r=16$, $2\cdot8192\cdot16=262{,}144$ parameters per matrix against 67 million. After training, $W_0+\frac\alpha rBA$ can be merged into one matrix, so inference has no extra cost; or several adapters can be kept separately and swapped per request on a shared base model.
+$A$ is initialized randomly (Kaiming-uniform or Gaussian) and $B$ to zero, so the update is exactly zero at the start and training begins from the pretrained model; if both were random, the model would start perturbed, and if both were zero, the gradients of both would be zero (since $\partial/\partial A$ involves $B$ and vice versa), and nothing would learn. The factor $\alpha/r$ is meant to reduce how much the learning rate must be retuned when the rank changes. It does not guarantee it, and rsLoRA argues for $\alpha/\sqrt r$ at large ranks. The section on LoRA's gradients below explains why. Only $A$ and $B$ receive gradients and optimizer states: for $d=k=8192$ and $r=16$, $2\cdot8192\cdot16=262{,}144$ parameters per matrix against 67 million. After training, $W_0+\frac\alpha rBA$ can be merged into one matrix, so inference has no extra cost; or several adapters can be kept separately and swapped per request on a shared base model.
 
 LoRA is applied to attention projections and often to MLP matrices; applying it to all linear layers usually works best. Rank selection trades capacity against cost: ranks of 8 to 64 suffice for many instruction-tuning tasks, while tasks that require new knowledge or large behaviour changes benefit from higher ranks or full fine-tuning. LoRA learns less and forgets less than full fine-tuning (Biderman et al., 2024).
 
 **QLoRA** (Dettmers et al., 2023) stores the frozen base model in 4-bit NF4 format (a quantization grid matched to normally distributed weights, Chapter 45), applies double quantization to the quantization constants, dequantizes to bf16 on the fly for each matrix multiplication, trains LoRA adapters in bf16, and uses paged optimizers to absorb memory spikes. A 65B model can then be fine-tuned on a single 48 GB GPU. Gradients flow through the frozen quantized weights into the adapters; the base model's quantization error is fixed and the adapters partly compensate for it.
 
-Other methods include prefix and prompt tuning (learning continuous vectors prepended to the input or to each layer's keys and values), adapters (small bottleneck MLPs inserted into each block), and $\mathrm{IA}^3$ (learned scaling vectors on activations). LoRA dominates because it adds no inference latency after merging.
+**What freezing saves.** Freezing the base weights removes their gradients and their optimizer states. It does not remove the forward pass, the backward pass or the stored activations, because the loss gradient still has to travel through the frozen layers to reach the adapters. This is why a long context can run out of memory even with LoRA, and why gradient checkpointing (Chapter 40) is still used with it.
+
+### Prompt tuning, prefix tuning and bottleneck adapters
+
+LoRA changes the weights by a small amount. Three older families leave the weights alone and add something else. Interviewers ask about them to see whether you know what is being trained in each one and what it costs when the model is served.
+
+**Prompt tuning** (Lester et al., 2021) learns a prompt that is not made of words. A model turns every input token into a vector of $d$ numbers. Prompt tuning puts $P$ extra vectors in front of these, and trains those vectors by gradient descent while every weight stays fixed. The vectors need not match any word in the vocabulary, so they are called a soft prompt. The number of trained parameters is $P\times d$. For the largest T5 model in the paper, $d=4096$ and a prompt of 5 vectors has $5\times4096=20{,}480$ parameters per task, against 11 billion for a full copy of the model. The paper found that the gap to full fine-tuning closed as the model became larger. On small models the gap was clear.
+
+**Prefix tuning** (Li and Liang, 2021) acts inside every layer. In attention, each position compares its query with a list of keys and averages the matching values (Chapter 16). Prefix tuning adds $P$ trained keys and $P$ trained values to that list in each layer. The rest of the network is unchanged, and it now has $P$ more things to look at.
+
+Here is the effect on one attention output. A query compares itself with two tokens and gives both a score of 0. Their values are 1 and 3, so the weights are equal and the output is 2. Now add one prefix entry with score $\log2$ and value 10. The exponentials of the three scores are 1, 1 and 2, so the weights are $1/4$, $1/4$ and $1/2$. The output becomes $(1+3)/4+10/2=6$. The output moved from 2 to 6, and no weight of the model changed. The prefix also takes attention away from the real tokens, whose total weight fell from 1 to $1/2$.
+
+With $L$ layers, and keys and values of total width $d$ per layer, the prefix has $2LPd$ parameters: a factor 2 for keys and values, and $P$ of each in every layer. The authors found that training the prefix directly was unstable. They generated it from a smaller matrix through a small network during training, then kept only the resulting prefix. They also tested vectors placed only at the input, which is close to prompt tuning. On their table-to-text task that reached a BLEU score of 62.2 with 10 vectors, against 69.7 for the full prefix. BLEU measures the overlap with reference texts, and higher is better. With the full training set, the prefix was comparable to full fine-tuning on table-to-text generation while training about 0.1% of the parameters.
+
+**Bottleneck adapters** (Houlsby et al., 2019) insert a small network after a sublayer. It reduces the $d$ features to $m$, applies a nonlinearity, expands back to $d$ and adds the result to its input. The added part starts close to zero, so the adapted model starts close to the original, for the same reason that LoRA starts with $B=0$. With two adapters per layer, the count including biases is $2(2md+m+d)$ per layer. On the GLUE benchmark, their method came close to a fully fine-tuned BERT with about 3% extra parameters.
+
+A fourth method, $\mathrm{IA}^3$, learns only vectors that rescale the keys, the values and the hidden features of the feed-forward layer, one multiplier per feature.
+
+**Compare them on one model.** Take $L=32$ layers of width $d=4096$. A soft prompt of 20 vectors has $20\times4096=81{,}920$ parameters. A prefix of length 20 has $2\times32\times20\times4096=5{,}242{,}880$. If the model shares key and value heads between queries (Chapter 16), its keys and values are narrower and the prefix is smaller. Bottleneck adapters with $m=64$ have $32\times1{,}056{,}896\approx33.8$ million. LoRA with rank 16 on the seven matrices of Exercise 35.2 has about 40 million.
+
+The count is only part of the choice. LoRA can be merged into the weights, and then serving costs the same as for the original model. A soft prompt or a prefix cannot be merged. It occupies cache memory and is attended to in every request, and it uses up part of the usable context. An adapter adds a small computation in every layer. In return, all of these methods let one copy of the base model serve many tasks, because each task only needs its own small file. LoRA gives the same advantage when it is left unmerged. A soft prompt also has the least freedom to change the model, so it is a poor choice when the task needs behaviour far from what the base model can already do.
+
+### Noise on the embeddings: NEFTune
+
+NEFTune (Jain et al., 2024) is a one-line change to SFT. During training it adds random noise to the input embeddings. At inference there is no noise. For a sequence of $L$ tokens with embeddings of width $d$, every entry receives
+
+```math
+\frac{\alpha}{\sqrt{Ld}}\thinspace\epsilon,\qquad\epsilon\sim\mathrm{Uniform}(-1,1),
+```
+
+where $\alpha$ is a chosen strength, unrelated to LoRA's $\alpha$. The square root keeps the total amount of noise fixed. A uniform variable on $(-1,1)$ has variance $1/3$. There are $Ld$ entries, so the expected squared length of the whole noise vector is $Ld\cdot\frac13\cdot\frac{\alpha^2}{Ld}=\frac{\alpha^2}{3}$, and its length is about $\alpha/\sqrt3$ for a sequence of any size. With $\alpha=5$, $L=100$ and $d=4096$, the factor is $5/640=0.0078$ and the total length is about 2.89.
+
+The authors fine-tuned Llama 2 7B on the Alpaca data and reported that its win rate on AlpacaEval rose from 29.79% to 64.69%. AlpacaEval asks a model judge which of two answers is better. On standard knowledge and reasoning benchmarks the scores did not change. Read this result with care. The authors propose that the noise acts as a regularizer, which makes it harder to memorize the exact wording of a small dataset. The fine-tuned models also wrote longer answers, and model judges tend to favour length. The authors examined this and argued that length alone did not explain the gain, but they also state that they do not have a full explanation of why the method works. In your own project, compare with and without noise on a length-controlled evaluation.
 
 ### Dataset construction and monitoring
 
@@ -84,6 +120,8 @@ A reward model $r_\phi$, typically the SFT model with its language-model head re
 \mathcal{L}_{\text{RM}}(\phi)=-\mathbb{E}_{(x,y_w,y_l)}\Big[\log\sigma\big(r_\phi(x,y_w)-r_\phi(x,y_l)\big)\Big].
 ```
 
+Try it on one pair. The model gives the preferred response a score of 1.5 and the other a score of 0.5. The margin is 1, so the predicted probability of the observed choice is $\sigma(1)=0.731$ and the loss is $-\log0.731=0.313$. Suppose instead that the scores were the other way round. The margin is $-1$, the probability is 0.269, and the loss is 1.313. The step taken by gradient descent also differs. The gradient with respect to the margin is $-(1-\sigma(\Delta r))$, where $\Delta r$ is the margin. Its size is 0.269 in the first case and 0.731 in the second. The pair that the model gets wrong pushes the scores apart almost three times as hard.
+
 It is logistic regression on reward differences. Only differences matter: adding a constant to every reward for a prompt leaves the likelihood unchanged, so absolute reward values are not identified, and rewards for different prompts are on arbitrary relative scales. With $K$ responses ranked per prompt, all $\binom K2$ pairs can be used (counting each prompt once to avoid overweighting), or a Plackett-Luce listwise likelihood. Soft labels (the fraction of annotators preferring $y_w$, or a strength rating) replace hard labels in the cross-entropy.
 
 The gradient pushes $r(y_w)$ up and $r(y_l)$ down with weight $1-\sigma(\Delta r)$, the model's current probability of getting the pair wrong, so confidently correct pairs contribute little. Both responses are processed by the same network, usually in one batch.
@@ -100,7 +138,7 @@ Pairwise accuracy on held-out preference data measures ranking; the observed sco
 
 ### Overoptimization
 
-A reward model is a learned proxy. Optimizing a policy against it first improves true quality, then, as the policy moves into regions where the proxy is wrong, true quality peaks and declines while the proxy reward keeps rising. Gao, Schulman, and Hilton (2023) measured this with a large "gold" reward model standing in for humans: gold reward as a function of the KL divergence $d=\sqrt{D_{\mathrm{KL}}(\pi\Vert\pi_{\text{ref}})}$ followed approximately $d(\alpha-\beta\log d)$ for RL and $d(\alpha-\beta d)$ for best-of-$`n`$, rising then falling, with larger reward models overoptimized more slowly. The mechanism is the optimizer's curse: selecting the outputs with the highest estimated reward selects those whose estimation error is most positive. This is Goodhart's law (Chapter 30), and it is expected, not a sign of a bug.
+A reward model is a learned proxy. Optimizing a policy against it first improves true quality, then, as the policy moves into regions where the proxy is wrong, true quality peaks and declines while the proxy reward keeps rising. Gao, Schulman, and Hilton (2023) measured this with a large "gold" reward model standing in for humans: gold reward as a function of the square root of the KL divergence, $d=\sqrt{D_{\mathrm{KL}}(\pi\Vert\pi_{\text{ref}})}$ followed approximately $d(\alpha-\beta\log d)$ for RL and $d(\alpha-\beta d)$ for best-of-$`n`$, rising then falling, with larger reward models overoptimized more slowly. The mechanism is the optimizer's curse: selecting the outputs with the highest estimated reward selects those whose estimation error is most positive. This is Goodhart's law (Chapter 30), and it is expected, not a sign of a bug.
 
 **Best-of-$`n`$ as policy improvement.** Sample $n$ responses and return the one with the highest reward. For independent draws and a continuous reward distribution, its KL divergence from the base policy is $\log n-\frac{n-1}{n}$. With a discrete output distribution the same expression is generally an upper bound under the standard selection rule. For example, if all responses tie and ties are resolved by returning the first sample, the selected distribution equals the base distribution and the KL is zero. [Beirami et al., Theoretical Guarantees on the Best-of-$`n`$ Alignment Policy](https://arxiv.org/abs/2401.01879). Best-of-$`n`$ needs no training, is robust, and is a strong baseline; distilling best-of-$`n`$ outputs into the policy by SFT (rejection sampling) amortizes its inference cost.
 
@@ -136,6 +174,8 @@ The KL term keeps the policy close to the reference: it prevents the policy from
 \pi^\ast(y\mid x)=\frac{1}{Z(x)}\pi_{\text{ref}}(y\mid x)\exp\big(r(x,y)/\beta\big),\qquad Z(x)=\sum_y\pi_{\text{ref}}(y\mid x)e^{r(x,y)/\beta}.
 ```
 
+**A small example.** A prompt has three possible responses. The reference gives them probabilities 0.7, 0.2 and 0.1, and their rewards are 0, 1 and 2. Take $\beta=1$. Multiply each probability by $e^{r}$: $0.7\times1=0.7$, $0.2\times2.718=0.544$ and $0.1\times7.389=0.739$. They add up to $Z=1.983$. Dividing by $Z$ gives the best policy, $(0.353,0.274,0.373)$. The best response has grown from 0.1 to 0.373, and the reference's favourite is still common. With a weak penalty, $\beta=0.1$, the best response gets more than 0.999 of the probability. With a strong one, $\beta=10$, the policy is $(0.671,0.212,0.117)$, which is close to the reference. So $\beta$ is the price of moving away from the reference, measured in units of reward.
+
 *Derivation.* $`\mathbb{E}_\pi[r]-\beta\mathbb{E}_\pi[\log\frac{\pi}{\pi_{\text{ref}}}]=-\beta\thinspace \mathbb{E}_\pi\big[\log\frac{\pi}{\pi_{\text{ref}}e^{r/\beta}}\big]=-\beta D_{\mathrm{KL}}(\pi\Vert\pi^\ast)+\beta\log Z`$, maximized by $\pi=\pi^\ast$. $\square$ The optimal policy reweights the reference by exponentiated reward, a tempered Bayesian posterior with the reference as prior and $e^{r/\beta}$ as likelihood. It cannot be sampled directly, because $Z(x)$ sums over all possible responses, which is why RL is used. Taking logs and rearranging, $r(x,y)=\beta\log\frac{\pi^\ast(y\mid x)}{\pi_{\text{ref}}(y\mid x)}+\beta\log Z(x)$, which is the starting point of DPO (Chapter 36). The KL regularization explains why RLHF preserves fluency: the optimal policy changes the reference's probabilities only by factors depending on reward, never introducing text the reference finds impossible.
 
 ### Token-level formulation
@@ -153,6 +193,20 @@ with the reward model's score added only at the final token, and then runs PPO w
 ### The four models and the PPO loop
 
 Classical RLHF holds four large networks: the policy (trained), the value model or critic (trained, often initialized from the reward model), the reference model (frozen), and the reward model (frozen). Each iteration: sample a batch of prompts; generate responses with the policy (inference with a KV cache, often the bottleneck); compute rewards with the reward model, reference log-probabilities with the reference model, and old log-probabilities and values with the policy and critic (forward passes only, so frozen models can be quantized and their outputs precomputed per rollout as per-token scalars); compute shaped rewards, advantages with GAE over response tokens, and returns; then run a few PPO epochs over the batch, recomputing current log-probabilities and values with forward and backward passes over full sequences. Memory pressure from four models motivated LoRA-based RLHF (sharing a frozen base among policy, reference, and value with separate adapters), offloading, and critic-free methods.
+
+### One PPO update by hand
+
+The loop is easier to remember after following two tokens through it. The shaped rewards are $-0.2$ for the first token and $2.6$ for the second. The second contains the reward model's score. The laboratory section "Keep the old policy and the reference separate" shows where these two numbers come from. The critic predicted a total future reward of $V_1=1.0$ before the first token and $V_2=2.0$ before the second. After the last token the episode is over, so the value there is 0. Use $\gamma=1$ and $\lambda=0.95$.
+
+*Step 1: surprises.* The TD error compares what happened with what the critic expected, $\delta_t=r_t+\gamma V_{t+1}-V_t$. For the second token, $\delta_2=2.6+0-2.0=0.6$. For the first, $\delta_1=-0.2+2.0-1.0=0.8$.
+
+*Step 2: advantages.* GAE adds later surprises with a discount, working backwards. The second token has advantage $A_2=0.6$. The first has $A_1=0.8+0.95\times0.6=1.37$. Both are positive, so both tokens turned out better than expected.
+
+*Step 3: targets for the critic.* The return used to train the critic is the advantage plus the old value: $1.37+1.0=2.37$ and $0.6+2.0=2.6$.
+
+*Step 4: the policy loss.* After some gradient steps on this batch, suppose that the first token has become more likely by a factor of 1.35 and the second less likely, by a factor of 0.9. These factors are the ratios $\rho_t$ between the current and the old policy. PPO's objective for a token is $\min(\rho A,\mathrm{clip}(\rho,0.8,1.2)A)$. For the first token it is $\min(1.35\times1.37,\ 1.2\times1.37)=1.644$. The clipped value is the smaller one and it is constant, so this token gives no further gradient. It has already moved far enough on this batch. For the second token the ratio 0.9 lies inside the range and the objective is $0.9\times0.6=0.54$. Its gradient still pushes the probability up. The loss is minus the average, $-(1.644+0.54)/2=-1.092$.
+
+Notice which model is used at each point. The reference enters only through the rewards. The old policy enters only through the ratio. The critic enters through the surprises. The reward model enters once, at the last token.
 
 ### Implementation details that matter
 
@@ -198,7 +252,7 @@ The token mean gives longer responses proportionally more influence; the sequenc
 
 ### An unbiased KL estimate can have the wrong autodiff gradient
 
-Consider one fixed context and a finite action distribution $p_\theta$ compared with a frozen reference $q$, with common positive support. The forward KL is
+Consider one fixed context and a finite action distribution $p_\theta$ compared with a frozen reference $q$, with common positive support. The KL divergence with the policy in the first place, the one that RLHF penalizes, is
 
 ```math
 K(\theta)=\sum_ap_\theta(a)\log\frac{p_\theta(a)}{q(a)},\qquad
@@ -208,6 +262,8 @@ K(\theta)=\sum_ap_\theta(a)\log\frac{p_\theta(a)}{q(a)},\qquad
 
 The omitted constant-one term has zero expectation because the score has mean zero. If an action is sampled and then treated as a fixed index by autodiff, differentiating only $\log(p_\theta(a)/q(a))$ gives the score itself, whose expectation is zero. The scalar estimator is unbiased for KL, while that naive gradient is not its full derivative: it ignores the derivative of the sampling distribution.
 
+Two actions are enough to see the problem. Let $p=(0.5,0.5)$ and $q=(0.8,0.2)$. The KL is $0.5\log(0.5/0.8)+0.5\log(0.5/0.2)=-0.235+0.458=0.223$. Now ask how it changes with the logit of the first action. The score of an action with respect to that logit is $1-0.5=0.5$ if the first action was sampled, and $-0.5$ if the second was. The correct gradient weights each score by the log ratio: $0.5(0.5)(-0.470)+0.5(-0.5)(0.916)=-0.347$. It is negative, so descent raises the first logit, as it should, because the reference prefers the first action. The naive version forgets the weights and gives $0.5(0.5)+0.5(-0.5)=0$. It would log the right KL and never reduce it.
+
 For $r=q/p_\theta$, $k_3=r-1-\log r$ is a nonnegative unbiased scalar estimator. Its derivative at a fixed sampled action is $(1-r)\nabla\log p_\theta(a)$. Averaging under the current policy gives
 
 ```math
@@ -216,9 +272,9 @@ For $r=q/p_\theta$, $k_3=r-1-\log r$ is a nonnegative unbiased scalar estimator.
 =\nabla\mathrm{KL}(q\Vert p_\theta).
 ```
 
-Thus the naive fixed-sample gradient corresponds to the opposite KL in this particular setup. A complete gradient of the expectation includes the score contribution as well as the derivative of the sampled function. If samples come from a frozen old policy, the optimized surrogate is different again; appropriate importance weights and detach conventions must be derived for that objective. Do not choose a KL implementation merely because its logged values match an exact scalar calculation.
+In the two-action example this is $p_1-q_1=0.5-0.8=-0.3$, close to $-0.347$ but a different number. Thus the naive fixed-sample gradient corresponds to the opposite KL in this particular setup. A complete gradient of the expectation includes the score contribution as well as the derivative of the sampled function. If samples come from a frozen old policy, the optimized surrogate is different again; appropriate importance weights and detach conventions must be derived for that objective. Do not choose a KL implementation merely because its logged values match an exact scalar calculation.
 
-In a score-function actor update, using a detached per-action reward penalty $-\beta\log(p/q)$ supplies the forward-KL score term at the sampling policy for the fixed-context objective. In sequential language generation, contexts are also policy-induced, so distinguish an exact trajectory objective from a tokenwise surrogate evaluated on collected contexts. A frozen reference, old-policy denominator, and current actor perform different mathematical jobs even when their tensors have identical shapes.
+In a score-function actor update, using a detached per-action reward penalty $-\beta\log(p/q)$ supplies the score term of this same KL at the sampling policy for the fixed-context objective. In sequential language generation, contexts are also policy-induced, so distinguish an exact trajectory objective from a tokenwise surrogate evaluated on collected contexts. A frozen reference, old-policy denominator, and current actor perform different mathematical jobs even when their tensors have identical shapes.
 
 ### Reward models identify differences, not an absolute scale
 
@@ -262,7 +318,7 @@ posttraining_depth_checks()
 
 ## Mechanisms in depth: imitation, adapters, preference likelihoods, and optimization pressure
 
-This section derives the quantitative facts behind the practices described above: how errors compound under imitation, what LoRA's gradients are at initialization, what a Bradley–Terry reward model can and cannot identify, how label noise limits it, why optimizing a learned reward eventually stops improving true quality, where the best-of-$`n`$ KL formula comes from, how adaptive KL control behaves, and where the compute of an RLHF iteration goes. The code at the end of the section reproduces every number.
+This section derives the quantitative facts behind the practices described above: how errors compound under imitation, what LoRA's gradients are at initialization, what a Bradley–Terry reward model can and cannot identify, how label noise limits it, why optimizing a learned reward eventually stops improving true quality, where the best-of-$`n`$ KL formula comes from, how adaptive KL control behaves, and where the compute of an RLHF iteration goes. The code at the end of the section reproduces the laboratory numbers, and the check in the graded practice reproduces the small worked examples.
 
 ### Why imitation errors compound
 
@@ -278,7 +334,13 @@ Two caveats keep this from being overstated for language models. The absorbing a
 
 ### LoRA's gradients and the reason for its initialization
 
-For a LoRA layer $h=W_0x+\frac\alpha rBAx$ with upstream gradient $G=\partial\mathcal{L}/\partial h$ (one row per example, stacked over the batch), the chain rule gives
+Follow two steps with numbers small enough for paper. Let $W_0$ be the $2\times2$ identity, the input $x=(1,2)$ and the desired output $(2,2)$. Use rank 1 with $\alpha/r=1$, $A=(0.5,0.5)$ and $B=(0,0)$. A model this small has nothing to gain from a low rank. It only shows how the pieces move.
+
+The adapter is zero at first, so the output is $h=(1,2)$. With the squared loss $\frac12\Vert h-(2,2)\Vert^2$, the loss is 0.5 and its gradient with respect to $h$ is $g=(-1,0)$. The input as seen by the adapter is $Ax=0.5\times1+0.5\times2=1.5$. The gradient for $B$ is $g$ times this number, $(-1.5,0)$. The gradient for $A$ is $(B\cdot g)x$, which is zero because $B$ is zero. With a learning rate of 0.2, $B$ becomes $(0.3,0)$ and $A$ stays where it was.
+
+At the second step the output is $(1+0.3\times1.5,\ 2)=(1.45,2)$, and the loss has fallen to 0.151. The gradient at the output is $(-0.55,0)$. Now $B\cdot g=0.3\times(-0.55)=-0.165$, so the gradient for $A$ is $-0.165\times(1,2)=(-0.165,-0.33)$. From here on, both factors learn. If $A$ had also started at zero, $Ax$ would be zero, both gradients would be zero, and the adapter would never move.
+
+The same steps hold for any size. For a LoRA layer $h=W_0x+\frac\alpha rBAx$ with upstream gradient $G=\partial\mathcal{L}/\partial h$ (one row per example, stacked over the batch), the chain rule gives
 
 ```math
 \frac{\partial\mathcal{L}}{\partial B}=\frac\alpha rG^\top(XA^\top),\qquad\frac{\partial\mathcal{L}}{\partial A}=\frac\alpha r(GB)^\top X,
@@ -290,21 +352,31 @@ The original LoRA parameterization uses $\alpha/r$, but it does not guarantee le
 
 ### What a Bradley–Terry reward model identifies
 
+Suppose response A beats response B in three out of four comparisons. The model sets $\sigma(r_A-r_B)=3/4$, so $r_A-r_B=\log3=1.10$. The data fix this difference. They do not say whether the two rewards are 1.10 and 0 or 101.10 and 100. Now add two more responses, C and D, compared only with each other. Their difference is also fixed. Yet no comparison links the first pair to the second, so the data cannot say whether A is better than C. One batch of comparisons between B and C would settle it, because the differences would then add up along the chain from A to B to C.
+
 The Bradley–Terry likelihood depends on rewards only through differences $r_i-r_j$ of compared responses. Collect the comparisons into a graph whose vertices are responses and whose edges join compared pairs. The negative log-likelihood is convex in the rewards, and its Hessian is a weighted graph Laplacian, $\sum_{(i,j)}\sigma(\Delta_{ij})\sigma(-\Delta_{ij})(e_i-e_j)(e_i-e_j)^\top$, whose null space is spanned by the indicator vectors of the connected components. Rewards are therefore identified up to one additive constant per connected component, not one constant overall: differences between responses that are never linked by any chain of comparisons are not determined by the data at all. In the laboratory, two groups of three responses compared only within groups give a Laplacian with two zero eigenvalues; maximum-likelihood fits from two initializations agree on within-group differences (0.991 against a true value of 1) and disagree arbitrarily across groups (0.83 and 5.83).
 
 A neural reward model shares parameters across prompts, so its outputs are always defined, but cross-prompt comparisons of its scores rest on its inductive bias rather than on data, since annotators compare responses only within a prompt. Per-prompt or per-group normalization is one design choice, used in GRPO; it changes relative prompt weighting and is not required by every RLHF method. In particular, a reward model's absolute scores should not be used to rank prompts by difficulty or to compare answers to different questions without separate validation.
 
 ### Label noise limits accuracy and shrinks margins
 
-If each label is flipped independently with probability $e<1/2$, a pair with true margin $\Delta$ is observed as a win with probability $e+(1-2e)\sigma(\Delta)$. Two consequences follow. A model that knows the true margins exactly reaches an expected accuracy of $e+(1-2e)\thinspace\mathbb{E}[\sigma(\vert\Delta\vert)]$ on the noisy labels, which is the ceiling against which reward-model accuracy should be judged; in the laboratory, margins drawn from a normal distribution with standard deviation 2 give a noise-free ceiling of 0.777 and a ceiling of 0.666 with $e=0.2$. And a Bradley–Terry fit to noisy labels learns compressed margins, because the logistic link cannot represent the floor and ceiling at $e$ and $1-e$: regressing noisy outcomes on the true margin gives a fitted slope of 0.418 instead of 1. The ranking of responses is preserved, so pairwise accuracy is unaffected, but the reward scale shrinks, which changes the effective value of the KL coefficient $\beta$ in RLHF and the implicit temperature in DPO. Repeated annotations per pair, gold questions to estimate annotator error rates, and noise-aware likelihoods that model $e$ explicitly address it.
+Take a pair where the first response is truly preferred 90% of the time, and suppose that 20% of the labels are recorded the wrong way round. The first response is recorded as the winner in two ways: it won and the label was kept, $0.9\times0.8=0.72$, or it lost and the label was flipped, $0.1\times0.2=0.02$. The total is 0.74. A model that knows the truth is right on only 74% of these labels. If the reward model fits the recorded labels of this pair, its margin is $\log(0.74/0.26)=1.05$ instead of the true $\log(0.9/0.1)=2.20$. The order is still right, and the margin is less than half as large.
+
+In general, if each label is flipped independently with probability $e<1/2$, a pair with true margin $\Delta$ is observed as a win with probability $e+(1-2e)\sigma(\Delta)$. Two consequences follow. A model that knows the true margins exactly reaches an expected accuracy of $e+(1-2e)\thinspace\mathbb{E}[\sigma(\vert\Delta\vert)]$ on the noisy labels, which is the ceiling against which reward-model accuracy should be judged; in the laboratory, margins drawn from a normal distribution with standard deviation 2 give a noise-free ceiling of 0.777 and a ceiling of 0.666 with $e=0.2$. And a Bradley–Terry fit to noisy labels learns compressed margins, because the logistic link cannot represent the floor and ceiling at $e$ and $1-e$: regressing noisy outcomes on the true margin gives a fitted slope of 0.418 instead of 1. The ranking of responses is preserved, so pairwise accuracy is unaffected, but the reward scale shrinks, which changes the effective value of the KL coefficient $\beta$ in RLHF and the implicit temperature in DPO. Repeated annotations per pair, gold questions to estimate annotator error rates, and noise-aware likelihoods that model $e$ explicitly address it.
 
 ### Why optimizing a learned reward stops improving true quality
 
-Let a response have true reward $r$ and proxy reward $\hat r=r+\varepsilon$, with independent error $\varepsilon$, and select the best of $n$ samples by the proxy. If $r$ and $\varepsilon$ are centred Gaussian variables with variances $\sigma_r^2$ and $\sigma_\varepsilon^2$, the conditional expectation is linear, $\mathbb{E}[r\mid\hat r]=\rho\thinspace\hat r$ with reliability $\rho=\sigma_r^2/(\sigma_r^2+\sigma_\varepsilon^2)$, so the true gain of selection is exactly $\rho$ times the proxy gain at every $n$. In the laboratory with $\rho=0.5$, the ratio is 0.501 at $n=4$ and 0.494 at $n=64$. Under Gaussian errors, then, more optimization always helps the true reward, only at a discount.
+An example with a few outcomes shows the whole effect. Of the responses that a model generates, 49.5% are good, with true reward 1, and 49.5% are bad, with true reward 0. The reward model scores both correctly. The last 1% are broken outputs with true reward 0 that happen to fool the reward model and get a score of 5. Draw $n$ responses and keep the one with the highest score.
+
+The result is truly good only when no broken response was drawn and at least one good one was. The chance that no draw is broken is $0.99^n$. The chance that every draw is bad is $0.495^n$. The true reward of the selected response is therefore $0.99^n-0.495^n$. For $n=1$ it is 0.495. For $n=4$ it is 0.901, for $n=16$ it is 0.851, for $n=64$ it is 0.526, and for $n=256$ it is 0.076. The proxy score only goes up. A little selection finds good answers, and a lot of selection finds the reward model's rare mistakes.
+
+The general analysis asks how the errors are distributed. Let a response have true reward $r$ and proxy reward $\hat r=r+\varepsilon$, with independent error $\varepsilon$, and select the best of $n$ samples by the proxy. If $r$ and $\varepsilon$ are centred Gaussian variables with variances $\sigma_r^2$ and $\sigma_\varepsilon^2$, the conditional expectation is linear, $\mathbb{E}[r\mid\hat r]=\rho\thinspace\hat r$ with reliability $\rho=\sigma_r^2/(\sigma_r^2+\sigma_\varepsilon^2)$, so the true gain of selection is exactly $\rho$ times the proxy gain at every $n$. In the laboratory with $\rho=0.5$, the ratio is 0.501 at $n=4$ and 0.494 at $n=64$. Under Gaussian errors, then, more optimization always helps the true reward, only at a discount.
 
 Heavy-tailed errors change the picture. If occasional responses have very large positive errors, the maximum over many samples is eventually decided by the error rather than by the true reward, and the selected response's true reward returns toward the average. With Student-$`t`$ errors with 1.5 degrees of freedom (scale 0.5) and standard normal true rewards, the true reward of the selected response is $+0.73$ at $n=4$, peaks at $+0.93$ at $n=16$, and falls to $+0.25$ at $n=256$ and $+0.06$ at $n=4096$, while the proxy reward of the selected response keeps rising, to 171. This is the overoptimization curve of Gao, Schulman, and Hilton (2023) in its simplest form, and it shows that the decline needs no adversary: it is a property of selection under heavy-tailed proxy error. Kwa, Thomas, and Garriga-Alonso (2024) analyse the RLHF case and argue that a KL penalty alone does not prevent this failure when the reward error is heavy-tailed. Learned reward models plausibly have such tails on inputs far from their training data, such as degenerate text or exploits.
 
 ### Deriving the best-of-$`n`$ KL
+
+Begin with four equally likely responses ranked from worst to best, and keep the better of two draws. The kept response is among the lowest $k$ ranks only if both draws are, which has probability $(k/4)^2$. The probabilities of the four ranks are the differences between these, $1/16$, $3/16$, $5/16$ and $7/16$. The KL from the uniform base is the sum of $\pi\log(\pi/\frac14)$, which is $0.174$. The formula below gives $\log2-\frac12=0.193$. It is slightly larger because, with only four responses, the two draws can be the same one and then there is nothing to choose. With a continuous reward this never happens and the formula is exact.
 
 Let the reward of a sample from the base policy $p$ have a continuous distribution with CDF $F$, and let $u=F(r(y))$, which is uniform on $[0,1]$ under $p$. The best of $n$ samples has the largest $u$, whose density is $nu^{n-1}$ (the probability that all $n$ fall below $u$ is $u^n$). The best-of-$`n`$ policy is therefore $\pi_n(y)=n\thinspace F(r(y))^{n-1}p(y)$, and
 
@@ -490,6 +562,8 @@ The section on forgetting listed mitigations. A sharper account explains *why* s
 \pi^\star(y)=\pi_0(y)\cdot\begin{cases}c/s_0,&y\in C,\\(1-c)/(1-s_0),&y\notin C,\end{cases}\qquad\mathrm{KL}(\pi^\star\Vert\pi_0)=c\log\frac c{s_0}+(1-c)\log\frac{1-c}{1-s_0}.
 ```
 
+For example, the base gives probability 0.3 to one correct answer, 0.1 to another correct answer and 0.6 to a wrong one. We want 0.8 on correct answers. The closest policy doubles both correct answers, to 0.6 and 0.2, and cuts the wrong one to 0.2. Its KL from the base is $0.8\log2+0.2\log\frac13=0.335$. Suppose instead that the demonstrations use mostly the second answer and the policy becomes $(0.1,0.7,0.2)$. It has the same success rate, and its KL is $1.033$, about three times as large. It learned the task and also gave up its own way of solving it.
+
 *Proof.* For any $\pi$ with $\pi(C)=c$, the chain rule of KL splits $\mathrm{KL}(\pi\Vert\pi_0)$ into the divergence between the two-point distributions $(c,1-c)$ and $(s_0,1-s_0)$ plus the average divergence of the conditional distributions inside $C$ and outside it. The first term is fixed by $c$; the second is zero exactly when the conditionals equal the base's, which is $\pi^\star$. Larger $c$ only increases the first term, so the constraint is active. This is the same exponential-tilt structure as the KL-regularised optimum of the RLHF section above, with a reward that is the indicator of $C$.
 
 **What each method converges to.** SFT on demonstrations minimises $\mathrm{KL}(p_{\mathrm{demo}}\Vert\pi)$, so it moves the policy toward the *demonstrator's* distribution, whatever its distance from the base: if the demonstrations solve the task in a way the base rarely uses, SFT must travel far. On-policy policy gradient changes the logits in proportion to $\pi(y)(r(y)-\bar r)$: it raises responses the policy already produces in proportion to how often it produces them, so among the many policies that solve the task it drifts toward those that preserve the base's relative preferences, close to the information projection. Shenfeld, Pari and Agrawal (2025) call this RL's razor. They report that, across LLM and robotics experiments, the amount of forgetting of prior capabilities was predicted by the KL between fine-tuned and base policy *on the new task*, that on-policy RL reached the same new-task performance with smaller KL than SFT, and they give a theoretical argument for the bias of on-policy updates; Chu et al. (2025) report the related finding that outcome-reward RL generalised to rule and visual variants of their tasks where SFT memorised, while SFT remained needed to stabilise the output format before RL.
@@ -497,6 +571,8 @@ The section on forgetting listed mitigations. A sharper account explains *why* s
 The laboratory makes the argument exact on a categorical policy over 50 responses, of which ten are correct; the base gives the correct set probability 0.492, mostly through five likely responses, and the demonstrations use the five rare correct ones. Training to a success rate of 0.9, SFT ends at a KL of 2.912 nats from the base, the exact policy gradient at 0.407, and the information projection, the minimum possible, is 0.381. Two caveats bound the claim. The argument concerns the divergence on the new task's inputs; forgetting on unrelated inputs depends on how the parameters that produce the change are shared, which a categorical model does not have. And SFT on *self-generated* filtered samples (rejection sampling) inherits much of RL's property, because its targets come from the policy's own distribution.
 
 ## LoRA beyond the basics: learning rates, decomposition and capacity
+
+A feature inside LoRA is a sum over the inputs, and sums grow with the number of terms. Take an input whose entries are all 1. If every weight of $a$ moves by 0.01 in the same direction, the feature $a^\top x$ moves by $4\times0.01=0.04$ when there are 4 inputs, and by $40.96$ when there are 4,096. The single number $b$ that multiplies the feature moves by 0.01 in both cases. The same learning rate therefore means a small step for $b$ and a very large one for the feature. The analysis below makes this precise.
 
 **LoRA+: the two factors need different learning rates.** Hayou, Ghosh and Yu (2024) analysed LoRA in the limit of large width $n$. Take the scalar model $f(x)=b\thinspace(a^\top x)$ with $x\in\mathbb R^n$, $a$ initialised with variance $1/n$ (so $`a^\top x=\Theta(1)`$) and $b=0$, the LoRA initialisation. With Adam-like updates, every coordinate moves by about the learning rate in magnitude, so after a step the feature changes by
 
@@ -513,6 +589,8 @@ because the update direction aligns with $x$, while the change of $b$ is $\Theta
 ## Distillation: forward KL, reverse KL and on-policy distillation
 
 Distilling a teacher $t$ into a smaller student $s$ is a choice of divergence. **Word-level (forward-KL) distillation** minimises $\mathbb E_{x\sim\text{data}}\sum_t\mathrm{KL}(t(\cdot\mid x_{< t})\Vert s(\cdot\mid x_{< t}))$ on teacher-forced prefixes; its population optimum within a restricted family is **mode-covering**: the student spreads mass to cover every region where the teacher has mass, because missing teacher mass costs $\log(t/s)\to\infty$. **Sequence-level distillation** fine-tunes the student on teacher samples, which is forward KL at the sequence level. **Reverse KL**, $\mathrm{KL}(s\Vert t)$, is **mode-seeking**: putting student mass where the teacher has little is expensive, but ignoring a teacher mode costs nothing, so a small student concentrates on what it can represent well. For generation, reverse KL is usually preferable, because a student that covers all teacher modes poorly produces samples between modes that the teacher would never produce.
+
+Compare two weak students on three possible outputs. The teacher gives them 0.49, 0.02 and 0.49: two good answers and a poor one between them. Student A spreads evenly, one third each. Student B commits to the first answer, with 0.98, 0.01 and 0.01. The forward KL is 0.321 for A and 1.581 for B, so forward KL prefers the student that covers both answers, even though it gives the poor one a probability of 0.333. The reverse KL is 0.681 for A and 0.633 for B, so reverse KL prefers the student that commits. Neither is wrong. The first asks "did you miss something the teacher says?", and the second asks "would the teacher say what you say?"
 
 Reverse KL must be estimated on the student's own samples, which makes it a reinforcement-learning problem. Its gradient is
 
@@ -532,7 +610,7 @@ The laboratory distils a bimodal teacher (two Gaussian modes at $\pm2.5$ with st
 P(\text{ordering})=\prod_{i=1}^{K}\frac{e^{r(y_{(i)})}}{\sum_{j\ge i}e^{r(y_{(j)})}},
 ```
 
-the probability that the first-ranked item is chosen from all $K$, the second from the remaining $K-1$, and so on. For $K=2$ it is Bradley–Terry. Zhu, Jiao and Jordan (2023) show that both the full Plackett–Luce MLE and the simpler estimator that splits a ranking into all its pairs are consistent for a linear reward, and that the full MLE is asymptotically more efficient; splitting into pairs is convenient but treats dependent comparisons as independent.
+the probability that the first-ranked item is chosen from all $K$, the second from the remaining $K-1$, and so on. For $K=2$ it is Bradley–Terry. With three responses of weights $e^{r}$ equal to 4, 2 and 1, the ranking that follows the rewards has probability $\frac47\cdot\frac23=0.381$: choose the first out of a total weight of 7, then the second out of the remaining 3. The opposite ranking has probability $\frac17\cdot\frac26=0.048$. The six possible rankings add up to 1. Zhu, Jiao and Jordan (2023) show that both the full Plackett–Luce MLE and the simpler estimator that splits a ranking into all its pairs are consistent for a linear reward, and that the full MLE is asymptotically more efficient; splitting into pairs is convenient but treats dependent comparisons as independent.
 
 **Check whether the choice set changes preferences.** Assign each option $i$ a fixed positive weight $w_i=\exp(r_i)$, where $r_i$ is its reward. In the first ranking step, the model chooses $i$ from the set $S$ with probability $w_i/\sum_{j\in S}w_j$. If two options $a$ and $b$ both belong to $S$, the ratio of their choice probabilities is $w_a/w_b$ because the denominators are identical. Adding a third option can lower both probabilities but cannot change that ratio under the fixed-weight model. With weights 2 and 1, the probabilities start at $2/3$ and $1/3$. Adding an option of weight 10 changes them to $2/13$ and $1/13$. Conditional on choosing one of the first two, the first is still chosen with probability $2/3$.
 
@@ -545,6 +623,8 @@ This assumption is often called **independence of irrelevant alternatives**. In 
 ```
 
 for a reference feature vector $v$, achieves near-optimal reward under a coverage assumption on the comparison data. The KL penalty of RLHF is a softer relative of the same idea: it keeps the policy where the data are.
+
+A two-response case shows the rule at work. Response A has an estimated reward of 0.9 with an uncertainty of 0.05. Response B has an estimate of 1.1 with an uncertainty of 0.6, because it was hardly ever compared. The greedy rule picks B. The pessimistic rule compares $0.9-0.05=0.85$ with $1.1-0.6=0.5$ and picks A. It gives up a possible gain in exchange for not trusting an estimate that has little data behind it.
 
 The laboratory has four responses with linear rewards 1.00, 0.80, 1.08 and 0.70; the last is compared only three times among about 200 comparisons. Over 400 simulated datasets, the greedy MLE policy picks the rarely compared response in 44 percent of them and has an average regret of 0.186; the pessimistic policy, penalising the confidence width, has regret 0.133.
 
@@ -563,6 +643,8 @@ The laboratory selects the best of $n$ responses under heavy-tailed errors (Stud
 Chapter 29 derives the policy-gradient theorem; three facts specific to language models decide which estimator to use. First, the reward is per sequence and the horizon is the response length, so with $\gamma=\lambda=1$ in GAE the advantage of every token is the final reward minus the critic's value at that token, and a learned critic is only useful if it predicts the outcome from partial responses better than a per-prompt average does. Second, most reward variance is *between prompts* (some prompts are easy for every response), so a baseline must depend on the prompt. Third, sampling several responses per prompt is cheap relative to training a critic of the policy's size.
 
 These facts favour sample-based baselines. REINFORCE with a constant baseline is unbiased but leaves the prompt-level variance in place. The leave-one-out baseline of RLOO (Ahmadian et al., 2024), $b_i=\frac1{G-1}\sum_{j\ne i}R_j$ over $G$ responses to the same prompt, is independent of response $i$, so the estimator stays unbiased, and it removes the prompt's offset exactly. ReMax uses the reward of the greedy response as the baseline. GRPO (Chapter 36) uses the group mean, which differs from leave-one-out by the factor $G/(G-1)$, and divides by the group standard deviation. Ahmadian et al. report that REINFORCE-style estimators with such baselines outperformed PPO in their RLHF experiments at lower cost, because PPO's clipping and critic address variance problems that are small when each update is close to on-policy.
+
+With four responses to one prompt and rewards 1, 1, 0 and 0, the baseline for the first response is the mean of the other three, $\frac13$, and its advantage is $+\frac23$. For the third response the baseline is also a mean of the others, $\frac23$, and its advantage is $-\frac23$. Now suppose the prompt is easier and every reward is 5 higher. The advantages do not change, because the baseline rises by 5 too. The group mean gives $\pm\frac12$ instead of $\pm\frac23$, which is the same signal multiplied by $\frac34$.
 
 The laboratory compares the three unbiased estimators on 200 prompts with reward offsets uniform on $[-3,3]$ and four responses per prompt. The mean squared error of the estimated logit gradient for a sampled prompt is 0.57 without a baseline, 0.56 with the best *constant* baseline (it cannot remove per-prompt offsets) and 0.18 with leave-one-out.
 
@@ -871,7 +953,7 @@ These questions follow the conventions of Chapter 1's question section. Post-tra
 
 **Q3 (depth). "How does reward overoptimization scale with the distance from the initial policy?"** Gao, Schulman, and Hilton (2023) trained a large "gold" reward model as ground truth, trained smaller proxy reward models on its labels, and optimized policies against the proxies, measuring gold reward as a function of $d=\sqrt{\mathrm{KL}(\pi\Vert\pi_{\text{init}})}$. The gold reward first rises and then falls, while proxy reward keeps rising. For best-of-$`n`$ the gold reward fitted $d(\alpha-\beta d)$, and for RL $d(\alpha-\beta\log d)$, with coefficients that improved smoothly with proxy reward-model size and data. The practical lessons are that more optimization is not monotonically better, that the KL from the initial policy is a natural axis for comparing runs, that a larger and better reward model delays the peak, and that early stopping or a KL penalty should be tuned by evaluations independent of the proxy reward, such as human preference or a held-out judge.
 
-**Q4 (stats). "Annotators agree on preference labels about 65–75% of the time. What does that imply for reward-model accuracy and training?"** If two annotators agree on 70% of pairs, the labels contain substantial noise or genuine disagreement, and a reward model cannot be expected to agree with held-out human labels much more often than humans agree with each other; held-out reward-model accuracies around 65–75% are typical for this reason. Interpreting reward-model accuracy therefore requires the inter-annotator agreement as a reference. With symmetric label noise at rate $\eta$, the Bradley–Terry loss is biased towards smaller reward differences, but the ranking of responses is preserved in expectation, so noise mostly reduces the effective signal. Remedies include collecting several labels per pair and modelling disagreement, filtering pairs with low agreement or small quality differences, margin-aware losses that use annotators' confidence ratings, and ensembles of reward models whose disagreement flags uncertain regions where the policy should not be optimized hard.
+**Q4 (stats). "Annotators agree on preference labels about 65–75% of the time. What does that imply for reward-model accuracy and training?"** If two annotators agree on 70% of pairs, the labels contain substantial noise or genuine disagreement. Agreement is a reference point for the reward model's accuracy, and it is not the maximum. Suppose every pair has the same probability $p$ that an annotator prefers the better response. Two annotators agree with probability $p^2+(1-p)^2$, and setting this to 0.70 gives $p=0.816$. A reward model that always picks the majority response would then match a new annotator 81.6% of the time, more often than two annotators match each other, because its choice carries no noise of its own. Real pairs differ in difficulty, so the ceiling must be estimated from several labels per pair. A held-out accuracy of 65–75% is therefore common, and it can still leave room for improvement. With symmetric label noise at rate $\eta$, the Bradley–Terry loss is biased towards smaller reward differences, but the ranking of responses is preserved in expectation, so noise mostly reduces the effective signal. Remedies include collecting several labels per pair and modelling disagreement, filtering pairs with low agreement or small quality differences, margin-aware losses that use annotators' confidence ratings, and ensembles of reward models whose disagreement flags uncertain regions where the policy should not be optimized hard.
 
 **Q5 (depth). "Why do RLHF-trained models produce longer answers, and how do you control it?"** Human raters and reward models trained on their labels tend to prefer longer, more detailed responses, partly for real quality reasons and partly as a bias. RL then finds that length increases reward cheaply: Singhal et al. (2023) found that a large share of RLHF's reward improvement could be explained by length alone. Controls include length penalties in the reward, length-normalized or length-controlled evaluation (for example length-controlled AlpacaEval, which regresses out length), reward models trained with length-balanced data or with a separate head that absorbs length, and constraints on response length during RL. The broader lesson is that every proxy reward has cheap correlates, such as length, formatting, confident tone, or agreeing with the user (sycophancy), which optimization will exploit, so evaluations must specifically check for them.
 
@@ -964,6 +1046,211 @@ print(f"Q7 NF4 base weights {65e9 * 4.127 / 8 / 1e9:.1f} GB; full 16-bit fine-tu
 
 *Solution.* $\mathbb E[(R_i-b_i)\nabla\log\pi(y_i)]=\mathbb E[R_i\nabla\log\pi(y_i)]-\mathbb E[b_i]\mathbb E[\nabla\log\pi(y_i)]$ when $b_i$ is independent of $y_i$, and the score has mean zero. With $b_i=\frac1G\sum_jR_j$, the term $\frac1GR_i$ is not independent and contributes $-\frac1G\mathbb E[R_i\nabla\log\pi(y_i)]$, leaving a factor $1-\frac1G$.
 
+## Graded practice: supervised fine-tuning to RLHF
+
+The first six exercises need only the definitions and a calculator. The next seven are at interview level. Their themes, such as the memory needed by PPO, LoRA falling behind full fine-tuning, and a reward that rises while quality falls, appear in published lists of interview questions. We found no first-person report that ties any of them to a particular company, so none is presented as one. Try each exercise before reading its solution.
+
+### Warm-up
+
+**Exercise 35.10.** The input tokens are `[user, hi, assistant, hello, there, end]`. Your code shifts the labels itself, so the logit at each position is compared with the next token. Write the target for each of the first five positions, using `ignore` where there is no loss. How many tokens are in the denominator of a token mean?
+
+*Solution.* The positions predict the tokens `hi`, `assistant`, `hello`, `there` and `end`. The first two belong to the prompt, so the targets are `[ignore, ignore, hello, there, end]`. The position that holds `assistant` predicts `hello`, so it does contribute. The denominator is 3. Forgetting `end` would leave the model without practice in stopping.
+
+**Exercise 35.11.** Response 1 has one token with probability 0.5. Response 2 has two tokens, each with probability 0.8. Compute the token mean and the sequence mean of the loss.
+
+*Solution.* The token losses are $-\log0.5=0.693$ and $-\log0.8=0.223$ twice. The token mean is $(0.693+0.446)/3=0.380$. The sequence mean is $(0.693+0.223)/2=0.458$. The second is larger because the short, poorly predicted response counts as much as the long one.
+
+**Exercise 35.12.** Annotators prefer response A to response B 80% of the time. What reward difference does the Bradley–Terry model assign? If B has the same advantage over C, how often does the model expect A to beat C?
+
+*Solution.* $\sigma(\Delta)=0.8$ gives $\Delta=\log(0.8/0.2)=\log4=1.386$. The differences add, so A leads C by $2\log4=\log16$, and $\sigma(\log16)=16/17=0.941$. This last number is a prediction that can be checked by comparing A with C directly. If it fails, one score per response is not enough to describe the preferences.
+
+**Exercise 35.13.** Let $W_0$ be the $2\times2$ identity, $B$ the column $(1,2)$, $A$ the row $(3,-1)$, $r=1$ and $\alpha=0.5$. Merge the adapter, and check the merged matrix on $x=(1,1)$.
+
+*Solution.* Each entry of $BA$ is an entry of $B$ times an entry of $A$. Half of the result is added to $W_0$:
+
+```math
+BA=\begin{pmatrix}3&-1\\6&-2\end{pmatrix},\qquad W=W_0+0.5BA=\begin{pmatrix}2.5&-0.5\\3&0\end{pmatrix}.
+```
+
+Applied to $(1,1)$ it gives $(2,3)$. The unmerged path agrees: $Ax=2$, then $0.5\times2\times(1,2)=(1,2)$, and adding $W_0x=(1,1)$ gives $(2,3)$.
+
+**Exercise 35.14.** The reference gives two responses probabilities 0.9 and 0.1, and their rewards are 0 and 2. Find the best KL-regularized policy for $\beta=1$. For which $\beta$ are the two responses equally likely?
+
+*Solution.* The weights are $0.9$ and $0.1e^{2}=0.739$, so the policy is $(0.549,0.451)$. They are equal when $0.1e^{2/\beta}=0.9$, which gives $\beta=2/\log9=0.910$. Lower values of $\beta$ make the better response the more common one.
+
+**Exercise 35.15.** A response has three tokens. The shaped rewards are $(0,0,1)$ and the critic predicts $0.5$ before each token. With $\gamma=1$, compute the advantages for $\lambda=0$ and for $\lambda=1$, and explain the difference.
+
+*Solution.* The surprises are $\delta_1=0+0.5-0.5=0$, $\delta_2=0$ and $\delta_3=1+0-0.5=0.5$. With $\lambda=0$ each advantage is its own surprise, $(0,0,0.5)$, and only the last token gets credit. With $\lambda=1$ each advantage is the sum of all later surprises, $(0.5,0.5,0.5)$, which is the final reward minus the critic's prediction. The first choice trusts the critic to notice progress in the middle of the answer. The second does not need that, but every token shares the same noisy signal.
+
+### Interview level
+
+**Exercise 35.16 (coding).** Write a function that packs several conversations into one row. Each conversation is a list of `(role, token_ids)` turns, and only assistant turns are trained. Return the tokens, the targets already shifted by one position, the position numbers and the attention mask. Say which mistakes your function must avoid.
+
+*Solution.* There are three mistakes to avoid. A conversation must not attend to an earlier one. The last token of one conversation must not be trained to predict the first token of the next. Positions must restart at zero.
+
+```python
+import torch
+
+def pack_conversations(conversations, ignore=-100):
+    tokens, targets, positions, segment = [], [], [], []
+    for number, turns in enumerate(conversations):
+        ids = [i for _, turn in turns for i in turn]
+        trained = [role == "assistant" for role, turn in turns for _ in turn]
+        # Position i predicts token i + 1 of the same conversation. The last position predicts nothing.
+        shifted = [ids[i + 1] if trained[i + 1] else ignore for i in range(len(ids) - 1)] + [ignore]
+        tokens += ids; targets += shifted
+        positions += list(range(len(ids))); segment += [number] * len(ids)
+    segment = torch.tensor(segment)
+    same = segment[:, None] == segment[None, :]
+    causal = torch.ones(len(tokens), len(tokens), dtype=torch.bool).tril()
+    return torch.tensor(tokens), torch.tensor(targets), torch.tensor(positions), same & causal
+
+pack_tok, pack_tgt, pack_pos, pack_mask = pack_conversations([
+    [("user", [11, 12]), ("assistant", [13, 2])],
+    [("user", [21]), ("assistant", [22, 23, 2])],
+])
+assert pack_tgt.tolist() == [-100, 13, 2, -100, 22, 23, 2, -100]
+assert pack_pos.tolist() == [0, 1, 2, 3, 0, 1, 2, 3]
+assert not pack_mask[4, :4].any() and pack_mask[5, 4] and not pack_mask[4, 5]
+print("packing: targets", pack_tgt.tolist())
+```
+
+The role markers are left out for brevity. In a real template they are tokens of the turn, and the marker that opens the assistant turn belongs to the prompt. A good test compares the loss of the packed row with the losses of the conversations computed one at a time. They must agree up to rounding.
+
+**Exercise 35.17 (coding and debugging).** A reward model scores a batch of responses padded on the right. It takes the hidden state at position `-1`. Validation accuracy is close to 50%. Find the bug and write the correct index.
+
+*Solution.* For every response shorter than the longest one, position `-1` is padding. The score is read from a padding token instead of the end of the answer. The correct position is the last one where the attention mask is 1.
+
+```python
+import torch
+
+def last_real_position(mask):
+    # mask: batch x length, with 1 for real tokens. Works for padding on either side.
+    where = torch.arange(mask.shape[1], device=mask.device)
+    if not mask.bool().any(1).all():
+        raise ValueError("a row contains no real token")
+    return (mask * where).argmax(1)
+
+rm_mask = torch.tensor([[1, 1, 1, 0, 0], [1, 1, 1, 1, 1], [0, 0, 1, 1, 1]])
+rm_hidden = torch.arange(15.).reshape(3, 5)
+rm_last = last_real_position(rm_mask)
+assert rm_last.tolist() == [2, 4, 4]
+assert rm_hidden[torch.arange(3), rm_last].tolist() == [2., 9., 14.]
+print("reward head reads positions", rm_last.tolist())
+```
+
+Also check that the final real token is the same kind of token for all responses. If some responses were cut at the length limit, their last token is ordinary text while the others end with the end marker, and the model can learn to score the marker.
+
+**Exercise 35.18.** LoRA ends four points below full fine-tuning on your benchmark. How do you find out why?
+
+*Solution.* Separate three explanations: the adapter is wrong, it is not trained well, or it is too small. First check the implementation. Merged and unmerged outputs must agree, the adapter must change the output after training, and the evaluation must load it. Then compare the training losses. If LoRA's training loss is clearly higher, it is fitting less. Tune its learning rate before anything else, because the best value is usually different from the one for full fine-tuning. Next, apply it to all linear layers, including the feed-forward ones, and raise the rank, keeping in mind that with the factor $\alpha/r$ a higher rank also changes the size of the update. If the gap shrinks steadily with rank, capacity was the limit, which is plausible when the data contain much new knowledge. If the training losses are equal and only the benchmark differs, look at overfitting, the number of epochs and the variation between seeds. Four points may be within that variation, so repeat both runs. Finally, ask whether the four points are worth the cost, and compare the two on the abilities that fine-tuning was not meant to change. LoRA often forgets less.
+
+**Exercise 35.19.** During RLHF the reward model's score rises every day, while human ratings rose for a while and now fall. What do you look at, and what do you change?
+
+*Solution.* This is the pattern of overoptimization, but check for a bug first. Confirm that the human evaluation uses the same template, sampling settings and prompts as before. Then plot both ratings against the KL from the SFT model, together with response length, entropy and the share of answers without an end token. Read the highest-scoring samples of the last checkpoint. They often show the trick directly: long lists, repeated praise, or confident text with no content. Test the suspicion by scoring edited pairs, for example the same answer with and without padding text.
+
+For the current release, go back to the checkpoint where human ratings peaked. For the next run, collect fresh comparisons on the current policy's outputs and retrain the reward model, since its errors are largest where it has no data. Add a target for the KL or a larger $\beta$, handle length explicitly, and stop on an evaluation that the reward model does not control. A larger $\beta$ alone slows the drift and does not repair the reward model.
+
+**Exercise 35.20.** A response wins all of its comparisons. Show that the Bradley–Terry maximum likelihood estimate does not exist, and say what to do.
+
+*Solution.* Suppose A beats B in all $m$ comparisons and nothing else is observed. The log-likelihood is $m\log\sigma(\Delta)$ with $\Delta=r_A-r_B$. Its derivative is $m(1-\sigma(\Delta))$, which is positive for every finite $\Delta$. The likelihood keeps growing as $\Delta$ grows and never reaches its upper limit of 0, so no finite value is best. This is the separation problem of logistic regression (Chapter 7). A penalty $\frac\kappa2\Delta^2$ fixes it. The condition becomes $m(1-\sigma(\Delta))=\kappa\Delta$. The left side falls from $m/2$ towards 0 and the right side rises from 0, so they cross exactly once. With $m=5$ and $\kappa=1$ the solution is $\Delta\approx1.18$. In a neural reward model, weight decay and early stopping play this role. Without them the scores keep growing during training, even after the accuracy has stopped improving, and this changes the balance between reward and KL in RLHF.
+
+**Exercise 35.21.** Let $\pi_\eta(y)\propto\pi_{\text{ref}}(y)e^{\eta r(y)}$ with $\eta=1/\beta$. Prove that the expected reward never decreases as the penalty $\beta$ is reduced, and find the slope.
+
+*Solution.* Let $`Z(\eta)=\sum_y\pi_{\text{ref}}(y)e^{\eta r(y)}`$. Differentiate its logarithm:
+
+```math
+\frac{d}{d\eta}\log Z=\frac1Z\sum_y\pi_{\text{ref}}(y)\thinspace r(y)\thinspace e^{\eta r(y)}=\mathbb{E}_{\pi_\eta}[r].
+```
+
+Differentiate once more with the quotient rule:
+
+```math
+\frac{d}{d\eta}\mathbb{E}_{\pi_\eta}[r]=\mathbb{E}_{\pi_\eta}[r^2]-\big(\mathbb{E}_{\pi_\eta}[r]\big)^2.
+```
+
+This is the variance of the reward under $\pi_\eta$. A variance is never negative, so the expected reward grows with $\eta$, and it stops growing only when all responses that still have probability share the same reward. In the three-response example of the RLHF section, the slope with respect to $\eta$ at $\beta=1$ is 0.725. The statement concerns the reward model's score. Exercise 35.19 shows why true quality need not follow it.
+
+**Exercise 35.22.** Estimate the memory for the model states of PPO with four separate 7B models, the policy and the critic being trained with Adam at 16 bytes per parameter and the other two stored in 16-bit. Then redo it with LoRA, where the policy, the critic and the reference share one frozen 16-bit base and each trained model has 40 million adapter parameters at 16 bytes.
+
+*Solution.* Each trained model needs $7\times10^9\times16=112$ GB. Each frozen one needs $7\times10^9\times2=14$ GB. The total is $2\times112+2\times14=252$ GB. With LoRA, the shared base takes 14 GB and the separate reward model another 14 GB. The two adapters take $2\times40\times10^6\times16=1.28$ GB. The total is about 29.3 GB. The reference costs nothing extra, because it is the base with the adapters switched off. Both numbers leave out activations and the cache used while generating, which can be larger than 29 GB for long responses and large batches. This also assumes that SFT has been merged into the base. If SFT itself is an adapter, the reference needs that adapter.
+
+**Exercise 35.23.** A company wants an assistant that answers in its house style, always returns valid JSON, and knows product prices that change daily. It has 3,000 good example answers. What do you train, and what do you not train?
+
+*Solution.* Treat the three needs separately. Prices that change daily should not be stored in weights. Retrieve them at request time and put them in the context (Chapter 88). Valid JSON is best guaranteed by constrained decoding (Chapter 33), since training only makes errors rare. Style is what SFT teaches well, and 3,000 good examples are enough to try LoRA. Before training, test a careful prompt with a few examples. It may be sufficient and it is the baseline to beat.
+
+If you do train, build the examples with retrieved prices in the prompt, so that the model learns to copy from the context instead of memorizing old prices. Include cases where the price is missing and the right answer is to say so. Hold out examples by product and by date. Measure style, format, factual agreement with the context, and general abilities before and after. Preference training comes later, and only if raters can reliably tell better answers from acceptable ones that SFT already produces.
+
+### Check the worked numbers
+
+The code recomputes the numbers used in the small examples and in the exercises.
+
+```python
+def posttraining_worked_numbers():
+    import math
+    from itertools import permutations
+    import numpy as np
+    sig = lambda z: 1 / (1 + math.exp(-z))
+    close = lambda a, b, tol=6e-4: np.allclose(a, b, atol=tol, rtol=0)
+    kl = lambda a, b: float(np.sum(np.array(a) * np.log(np.array(a) / np.array(b))))
+    # SFT loss, reward pairs, optimal policies.
+    assert close(-math.log(.5) - math.log(.25), 2.079) and close(2.0794 / 2, 1.040)
+    assert close([-math.log(sig(1)), -math.log(sig(-1)), 1 - sig(1), 1 - sig(-1)], [.313, 1.313, .269, .731])
+    ref3, rew3 = np.array([.7, .2, .1]), np.array([0., 1., 2.])
+    def best(beta, q=ref3, r=rew3):
+        w = q * np.exp((r - r.max()) / beta); return w / w.sum()
+    assert close(best(1), [.353, .274, .373]) and best(.1)[2] > .999 and close(best(10), [.671, .212, .117])
+    slope = (best(1 / (1 + 1e-5)) @ rew3 - best(1 / (1 - 1e-5)) @ rew3) / 2e-5
+    variance = best(1) @ rew3 ** 2 - (best(1) @ rew3) ** 2
+    assert close(slope, variance) and close(variance, .725)
+    # Attention with one prefix entry, parameter counts, NEFTune noise.
+    w = np.exp([0., 0., math.log(2)]); w /= w.sum(); assert close(w @ [1, 3, 10], 6)
+    assert 5 * 4096 == 20480 and 2 * 32 * 20 * 4096 == 5242880
+    assert 2 * (2 * 64 * 4096 + 64 + 4096) == 1056896
+    noise = np.random.default_rng(0).uniform(-1, 1, (100, 4096)) * 5 / math.sqrt(100 * 4096)
+    assert close(np.linalg.norm(noise), 5 / math.sqrt(3), .01)
+    # PPO by hand.
+    d2 = 2.6 - 2.0; d1 = -.2 + 2.0 - 1.0; a1 = d1 + .95 * d2
+    objective = [min(1.35 * a1, 1.2 * a1), min(.9 * d2, .9 * d2)]
+    assert close([a1, a1 + 1, d2 + 2, objective[0], -sum(objective) / 2], [1.37, 2.37, 2.6, 1.644, -1.092])
+    # KL estimators on two actions.
+    p, q = np.array([.5, .5]), np.array([.8, .2]); score = np.array([.5, -.5])
+    assert close([kl(p, q), p @ (score * np.log(p / q)), p @ score, p @ (score * (1 - q / p))], [.223, -.347, 0, -.3])
+    # Two LoRA steps.
+    x, goal = np.array([1., 2.]), np.array([2., 2.]); A, B = np.array([.5, .5]), np.zeros(2)
+    g = x + B * (A @ x) - goal; B = B - .2 * g * (A @ x); assert close(B, [.3, 0])
+    out = x + B * (A @ x); g = out - goal
+    assert close(out, [1.45, 2]) and close(g @ g / 2, .151) and close((B @ g) * x, [-.165, -.33])
+    # Identification, label noise, selection with rare exploits, best of two.
+    assert close(math.log(3), 1.10, .005) and close([.9 * .8 + .1 * .2, math.log(.74 / .26), math.log(9)], [.74, 1.05, 2.20], .005)
+    assert close([.99 ** n - .495 ** n for n in (1, 4, 16, 64, 256)], [.495, .901, .851, .526, .076])
+    assert close(kl(np.array([1, 3, 5, 7]) / 16, np.full(4, .25)), .174) and close(math.log(2) - .5, .193)
+    # Forgetting, distillation, rankings, baselines.
+    base = [.3, .1, .6]; assert close([kl([.6, .2, .2], base), kl([.1, .7, .2], base)], [.335, 1.033])
+    teacher, spread, commit = [.49, .02, .49], [1 / 3] * 3, [.98, .01, .01]
+    assert close([kl(teacher, spread), kl(teacher, commit), kl(spread, teacher), kl(commit, teacher)], [.321, 1.581, .681, .633])
+    rank = lambda o: np.prod([o[i] / sum(o[i:]) for i in range(3)])
+    assert close([rank((4, 2, 1)), rank((1, 2, 4)), sum(rank(o) for o in permutations((4, 2, 1)))], [.381, .048, 1])
+    R = np.array([1., 1., 0., 0.]); loo = R - (R.sum() - R) / 3
+    assert close(loo, [2 / 3, 2 / 3, -2 / 3, -2 / 3]) and close(R - R.mean(), .75 * loo)
+    # Annotator agreement and exercises.
+    pa = (1 + math.sqrt(.4)) / 2; assert close(pa, .816) and close(pa ** 2 + (1 - pa) ** 2, .7)
+    assert close([(-math.log(.5) - 2 * math.log(.8)) / 3, (-math.log(.5) - math.log(.8)) / 2], [.380, .458])
+    assert close(sig(2 * math.log(4)), 16 / 17)
+    merged = np.eye(2) + .5 * np.outer([1, 2], [3, -1]); assert close(merged, [[2.5, -.5], [3, 0]]) and close(merged.sum(1), [2, 3])
+    q2, r2 = np.array([.9, .1]), np.array([0., 2.])
+    assert close(best(1, q2, r2), [.549, .451]) and close(best(2 / math.log(9), q2, r2), [.5, .5])
+    lo, hi = 0., 5.
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        if 5 * (1 - sig(mid)) > mid: lo = mid
+        else: hi = mid
+    assert close(lo, 1.18, .005)
+    assert close((2 * 112 + 2 * 14, 14 + 14 + 1.28), (252, 29.28))
+    print(f"worked numbers agree; penalized separable pair has margin {lo:.3f}")
+posttraining_worked_numbers()
+```
+
 ## Fundamentals and follow-up
 
 ### Masked supervised losses
@@ -983,5 +1270,7 @@ print(f"Q7 NF4 base weights {65e9 * 4.127 / 8 / 1e9:.1f} GB; full 16-bit fine-tu
 Current course PDFs (verified 1 November 2026): [Stanford CS229 (2026)](source:C01); [Stanford CS336 (Spring 2026)](source:C05); [Stanford CS234 (Winter 2026)](source:C06). The source guide distinguishes posted course PDFs from executable-only lectures and current web notes.
 
 *Foundations of Large Language Models* ([B09](source:B09)) covers instruction tuning and alignment; *Reinforcement Learning: An Overview* ([B08](source:B08)) treats RLHF as RL. Lambert, *Reinforcement Learning from Human Feedback* (2025, freely available online), is a book-length treatment. Primary sources: Christiano et al., "Deep reinforcement learning from human preferences" (2017); Ziegler et al., "Fine-tuning language models from human preferences" (2019); Stiennon et al., "Learning to summarize from human feedback" (2020); Ouyang et al., "Training language models to follow instructions with human feedback" (InstructGPT, 2022); Bai et al., "Training a helpful and harmless assistant with RLHF" and "Constitutional AI" (2022); Wei et al., "FLAN" (2022); Zhou et al., "LIMA" (2023); Hu et al., "LoRA" (2022); Dettmers et al., "QLoRA" (2023); Biderman et al., "LoRA learns less and forgets less" (2024); Gao, Schulman, and Hilton, "Scaling laws for reward model overoptimization" (2023); Lambert et al., "RewardBench" (2024); Huang et al., "The N+ implementation details of RLHF with PPO" (2024).
+
+For the parameter-efficient methods and NEFTune: Houlsby et al., "Parameter-efficient transfer learning for NLP" (2019, arXiv:1902.00751); Li and Liang, "Prefix-tuning" (2021, arXiv:2101.00190); Lester, Al-Rfou and Constant, "The power of scale for parameter-efficient prompt tuning" (2021, arXiv:2104.08691); Jain et al., "NEFTune" (2024, arXiv:2310.05914). The quoted figures and methods were checked in the HTML versions.
 
 For the theory sections added in November 2026: Shenfeld, Pari and Agrawal, "RL's razor: why online reinforcement learning forgets less" (2025, arXiv:2509.04259); Chu et al., "SFT memorizes, RL generalizes" (2025, arXiv:2501.17161); Hayou, Ghosh and Yu, "LoRA+" (2024, arXiv:2402.12354); Liu et al., "DoRA" (2024, arXiv:2402.09353); Biderman et al., "LoRA learns less and forgets less" (2024, arXiv:2405.09673); Agarwal et al., "On-policy distillation of language models" (GKD, 2024, arXiv:2306.13649); Gu et al., "MiniLLM" (2024, arXiv:2306.08543); Zhu, Jiao and Jordan, "Principled reinforcement learning with human feedback from pairwise or K-wise comparisons" (2023, arXiv:2301.11270); Zhang et al., "Generative verifiers" (2024, arXiv:2408.15240); Mahan et al., "Generative reward models" (2024, arXiv:2410.12832); Gunjal et al., "Rubrics as rewards" (2025, arXiv:2507.17746); Eisenstein et al., "Helping or herding?" (2023, arXiv:2312.09244); Ramé et al., "WARM" (2024, arXiv:2401.12187); Ahmadian et al., "Back to basics: revisiting REINFORCE-style optimization" (2024, arXiv:2402.14740); Lambert et al., "Tülu 3" (2024, arXiv:2411.15124); Guan et al., "Deliberative alignment" (2024, arXiv:2412.16339). The 2023–2025 papers were read in their abstracts and, for the LoRA+ scaling argument and reported ratios, in the HTML version.
