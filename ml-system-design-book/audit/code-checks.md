@@ -15,7 +15,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 76-serving-deployment.md | 7 | 0 | pass | 2.0 |
 | 77-monitoring-reliability-incidents.md | 10 | 0 | pass | 2.1 |
 | 78-recommendation-feed-systems.md | 15 | 1 | pass | 5.0 |
-| 79-search-ranking-systems.md | 6 | 0 | pass | 10.3 |
+| 79-search-ranking-systems.md | 22 | 2 | pass | 10.8 |
 | 80-ads-auctions-pacing.md | 8 | 0 | pass | 1.1 |
 | 81-fraud-abuse-trust-safety.md | 10 | 0 | pass | 1.7 |
 | 82-vector-search-ann.md | 10 | 0 | pass | 34.5 |

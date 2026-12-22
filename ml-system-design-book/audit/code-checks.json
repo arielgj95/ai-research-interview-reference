@@ -868,52 +868,144 @@
  },
  {
   "file": "chapters/79-search-ranking-systems.md",
-  "python_fences": 6,
+  "python_fences": 22,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "26f336339e3bbe54ab138c5b75b55ec228841d3fdf028beca91a489ececb45bf",
+  "python_code_sha256": "c9b4194f14eab042aee390224393797f3c449a79e9310d7082e5fdee13f4d22b",
   "execution": {
    "status": "pass",
-   "seconds": 10.3,
+   "seconds": 10.8,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.08,
-     "stdout": "df=    100: entropy 14.73  Elias-Fano 16.00  gamma 24.58  varbyte 17.60 bits per posting\ndf=   1000: entropy 11.41  Elias-Fano 12.00  gamma 18.37  varbyte 15.18 bits per posting\ndf=  10000: entropy  8.08  Elias-Fano  9.00  gamma 11.74  varbyte 10.22 bits per posting\ndf= 100000: entropy  4.69  Elias-Fano  6.00  gamma  5.71  varbyte  8.00 bits per posting\ndf= 500000: entropy  2.00  Elias-Fano  3.00  gamma  2.26  varbyte  8.00 bits per posting\nclustered df=8847: gamma 4.27  varbyte 8.18 bits per posting (random IDs at this df: entropy 8.26)\n"
+     "seconds": 0.0,
+     "stdout": "mouse: {1: [3], 4: [2, 4], 5: [1]}  phrase 'mouse pad': [4, 5]\n[(4, 1.352), (2, 0.898), (5, 0.637), (1, 0.553)]\n"
     },
     {
      "block": 2,
+     "status": "pass",
+     "seconds": 0.1,
+     "stdout": "df=    100: entropy 14.73  Elias-Fano 16.00  gamma 24.58  varbyte 17.60 bits per posting\ndf=   1000: entropy 11.41  Elias-Fano 12.00  gamma 18.37  varbyte 15.18 bits per posting\ndf=  10000: entropy  8.08  Elias-Fano  9.00  gamma 11.74  varbyte 10.22 bits per posting\ndf= 100000: entropy  4.69  Elias-Fano  6.00  gamma  5.71  varbyte  8.00 bits per posting\ndf= 500000: entropy  2.00  Elias-Fano  3.00  gamma  2.26  varbyte  8.00 bits per posting\nclustered df=8847: gamma 4.27  varbyte 8.18 bits per posting (random IDs at this df: entropy 8.26)\n"
+    },
+    {
+     "block": 3,
      "status": "pass",
      "seconds": 0.15,
      "stdout": "A/B: effect 0.0220; per-query variance 0.2274 = between-query 0.0735 + within 0.1539\nqueries needed: A/B 14,697; same-query pairing of both rankers 5,245; team-draft interleaving 3,123 (preference 0.0469, sd 0.936)\n"
     },
     {
-     "block": 3,
-     "status": "pass",
-     "seconds": 1.71,
-     "stdout": "k'= 3: P(incomplete top-100) simulated 0.8734, union bound 1.0000; mean items missing 2.2361; merged candidates 300\nk'= 5: P(incomplete top-100) simulated 0.0522, union bound 0.0535; mean items missing 0.0612; merged candidates 500\nk'= 7: P(incomplete top-100) simulated 0.0009, union bound 0.0008; mean items missing 0.0010; merged candidates 700\nk'=10: P(incomplete top-100) simulated 0.0000, union bound 0.0000; mean items missing 0.0000; merged candidates 1000\nZipf exponent 0.8: cache 1% of 10^7 queries -> hit rate 0.376; 0.1% -> 0.224\nZipf exponent 1.0: cache 1% of 10^7 queries -> hit rate 0.724; 0.1% -> 0.586\n"
-    },
-    {
      "block": 4,
      "status": "pass",
-     "seconds": 1.55,
-     "stdout": "bm25         recall@10: identifier queries 1.00, paraphrases 0.00, overall 0.50\nsemantic     recall@10: identifier queries 0.10, paraphrases 1.00, overall 0.55\nrrf full     recall@10: identifier queries 0.17, paraphrases 0.00, overall 0.09\nrrf top-100  recall@10: identifier queries 0.17, paraphrases 0.00, overall 0.09\nquota 5+5    recall@10: identifier queries 1.00, paraphrases 1.00, overall 1.00\n"
+     "seconds": 1.73,
+     "stdout": "k'= 3: P(incomplete top-100) simulated 0.8734, union bound 1.0000; mean items missing 2.2361; merged candidates 300\nk'= 5: P(incomplete top-100) simulated 0.0522, union bound 0.0535; mean items missing 0.0612; merged candidates 500\nk'= 7: P(incomplete top-100) simulated 0.0009, union bound 0.0008; mean items missing 0.0010; merged candidates 700\nk'=10: P(incomplete top-100) simulated 0.0000, union bound 0.0000; mean items missing 0.0000; merged candidates 1000\nZipf exponent 0.8: cache 1% of 10^7 queries -> hit rate 0.376; 0.1% -> 0.224\nZipf exponent 1.0: cache 1% of 10^7 queries -> hit rate 0.724; 0.1% -> 0.586\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.37,
-     "stdout": "'headphnes'          -> 'headphones'\n'iphnoe'             -> 'iphone'\n'blutooth speaker'   -> 'bluetooth speaker'\n'ipad'               -> 'ipad'\n'phone cse'          -> 'phone case'\n'zzqx'               -> 'zzqx'\n"
+     "seconds": 1.53,
+     "stdout": "bm25         recall@10: identifier queries 1.00, paraphrases 0.00, overall 0.50\nsemantic     recall@10: identifier queries 0.10, paraphrases 1.00, overall 0.55\nrrf full     recall@10: identifier queries 0.17, paraphrases 0.00, overall 0.09\nrrf top-100  recall@10: identifier queries 0.17, paraphrases 0.00, overall 0.09\nquota 5+5    recall@10: identifier queries 1.00, paraphrases 1.00, overall 1.00\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 6.34,
+     "seconds": 0.35,
+     "stdout": "'headphnes'          -> 'headphones'\n'iphnoe'             -> 'iphone'\n'blutooth speaker'   -> 'bluetooth speaker'\n'ipad'               -> 'ipad'\n'phone cse'          -> 'phone case'\n'zzqx'               -> 'zzqx'\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 6.24,
      "stdout": "200 queries: power interleaving 0.32, A/B 0.10\n800 queries: power interleaving 0.65, A/B 0.14\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "index confirmed\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "comparisons: 2472 instead of about 1000000\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "BM25 confirmed\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "scored 28% of the candidates, same top 3\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "codes confirmed\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.12,
+     "stdout": "second round needed in 6% of the queries\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.26,
+     "stdout": "spelling index confirmed\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "fair at every position; blind to the better place of c\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "{'A': 0.5, 'B': 0.3, 'C': 0.4}  simple rate of C: 0.19\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "worst greedy result in 300 cases: 96.7% of the best\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "offers confirmed\n"
+    },
+    {
+     "block": 19,
+     "status": "fragment"
+    },
+    {
+     "block": 20,
+     "status": "fragment"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "wrong: 1.0  right: 0.11\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "small examples confirmed\n"
     }
    ],
-   "fragments": 0,
-   "stdout_tail": "df=    100: entropy 14.73  Elias-Fano 16.00  gamma 24.58  varbyte 17.60 bits per posting\ndf=   1000: entropy 11.41  Elias-Fano 12.00  gamma 18.37  varbyte 15.18 bits per posting\ndf=  10000: entropy  8.08  Elias-Fano  9.00  gamma 11.74  varbyte 10.22 bits per posting\ndf= 100000: entropy  4.69  Elias-Fano  6.00  gamma  5.71  varbyte  8.00 bits per posting\ndf= 500000: entropy  2.00  Elias-Fano  3.00  gamma  2.26  varbyte  8.00 bits per posting\nclustered df=8847: gamma 4.27  varbyte 8.18 bits per posting (random IDs at this df: entropy 8.26)\nA/B: effect 0.0220; per-query variance 0.2274 = between-query 0.0735 + within 0.1539\nqueries needed: A/B 14,697; same-query pairing of both rankers 5,245; team-draft interleaving 3,123 (preference 0.0469, sd 0.936)\nk'= 3: P(incomplete top-100) simulated 0.8734, union bound 1.0000; mean items missing 2.2361; merged candidates 300\nk'= 5: P(incomplete top-100) simulated 0.0522, union bound 0.0535; mean items missing 0.0612; merged candidates 500\nk'= 7: P(incomplete top-100) simulated 0.0009, union bound 0.0008; mean items missing 0.0010; merged candidates 700\nk'=10: P(incomplete top-100) simulated 0.0000, union bound 0.0000; mean items missing 0.0000; merged candidates 1000\nZipf exponent 0.8: cache 1% of 10^7 queries -> hit rate 0.376; 0.1% -> 0.224\nZipf exponent 1.0: cache 1% of 10^7 queries -> hit rate 0.724; 0.1% -> 0.586\nbm25         recall@10: identifier queries 1.00, paraphrases 0.00, overall 0.50\nsemantic     recall@10: identifier queries 0.10, paraphrases 1.00, overall 0.55\nrrf full     recall@10: identifier queries 0.17, paraphrases 0.00, overall 0.09\nrrf top-100  recall@10: identifier queries 0.17, paraphrases 0.00, overall 0.09\nquota 5+5    recall@10: identifier queries 1.00, paraphrases 1.00, overall 1.00\n'headphnes'          -> 'headphones'\n'iphnoe'             -> 'iphone'\n'blutooth speaker'   -> 'bluetooth speaker'\n'ipad'               -> 'ipad'\n'phone cse'          -> 'phone case'\n'zzqx'               -> 'zzqx'\n200 queries: power interleaving 0.32, A/B 0.10\n800 queries: power interleaving 0.65, A/B 0.14\n",
+   "fragments": 2,
+   "stdout_tail": "mouse: {1: [3], 4: [2, 4], 5: [1]}  phrase 'mouse pad': [4, 5]\n[(4, 1.352), (2, 0.898), (5, 0.637), (1, 0.553)]\ndf=    100: entropy 14.73  Elias-Fano 16.00  gamma 24.58  varbyte 17.60 bits per posting\ndf=   1000: entropy 11.41  Elias-Fano 12.00  gamma 18.37  varbyte 15.18 bits per posting\ndf=  10000: entropy  8.08  Elias-Fano  9.00  gamma 11.74  varbyte 10.22 bits per posting\ndf= 100000: entropy  4.69  Elias-Fano  6.00  gamma  5.71  varbyte  8.00 bits per posting\ndf= 500000: entropy  2.00  Elias-Fano  3.00  gamma  2.26  varbyte  8.00 bits per posting\nclustered df=8847: gamma 4.27  varbyte 8.18 bits per posting (random IDs at this df: entropy 8.26)\nA/B: effect 0.0220; per-query variance 0.2274 = between-query 0.0735 + within 0.1539\nqueries needed: A/B 14,697; same-query pairing of both rankers 5,245; team-draft interleaving 3,123 (preference 0.0469, sd 0.936)\nk'= 3: P(incomplete top-100) simulated 0.8734, union bound 1.0000; mean items missing 2.2361; merged candidates 300\nk'= 5: P(incomplete top-100) simulated 0.0522, union bound 0.0535; mean items missing 0.0612; merged candidates 500\nk'= 7: P(incomplete top-100) simulated 0.0009, union bound 0.0008; mean items missing 0.0010; merged candidates 700\nk'=10: P(incomplete top-100) simulated 0.0000, union bound 0.0000; mean items missing 0.0000; merged candidates 1000\nZipf exponent 0.8: cache 1% of 10^7 queries -> hit rate 0.376; 0.1% -> 0.224\nZipf exponent 1.0: cache 1% of 10^7 queries -> hit rate 0.724; 0.1% -> 0.586\nbm25         recall@10: identifier queries 1.00, paraphrases 0.00, overall 0.50\nsemantic     recall@10: identifier queries 0.10, paraphrases 1.00, overall 0.55\nrrf full     recall@10: identifier queries 0.17, paraphrases 0.00, overall 0.09\nrrf top-100  recall@10: identifier queries 0.17, paraphrases 0.00, overall 0.09\nquota 5+5    recall@10: identifier queries 1.00, paraphrases 1.00, overall 1.00\n'headphnes'          -> 'headphones'\n'iphnoe'             -> 'iphone'\n'blutooth speaker'   -> 'bluetooth speaker'\n'ipad'               -> 'ipad'\n'phone cse'          -> 'phone case'\n'zzqx'               -> 'zzqx'\n200 queries: power interleaving 0.32, A/B 0.10\n800 queries: power interleaving 0.65, A/B 0.14\nindex confirmed\ncomparisons: 2472 instead of about 1000000\nBM25 confirmed\nscored 28% of the candidates, same top 3\ncodes confirmed\nsecond round needed in 6% of the queries\nspelling index confirmed\nfair at every position; blind to the better place of c\n{'A': 0.5, 'B': 0.3, 'C': 0.4}  simple rate of C: 0.19\nworst greedy result in 300 cases: 96.7% of the best\noffers confirmed\nwrong: 1.0  right: 0.11\nsmall examples confirmed\n",
    "stderr_tail": ""
   }
  },
