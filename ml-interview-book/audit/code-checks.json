@@ -1,17 +1,17 @@
 [
  {
   "file": "chapters/01-linear-algebra.md",
-  "python_fences": 17,
+  "python_fences": 18,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "c552994f68795f0b017ba8b560f6a3dbb4600af9c158e71692bdd2614662ba10",
+  "python_code_sha256": "5ec1b19377c64e36a7f8403cfcf21c95251b8787c9def4da30a2865c03ce8644",
   "execution": {
    "status": "pass",
-   "seconds": 1.6,
+   "seconds": 1.7,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.73,
+     "seconds": 0.75,
      "stdout": "torch.Size([8, 1024, 4096])\n33554432\n"
     },
     {
@@ -22,13 +22,13 @@
     },
     {
      "block": 3,
-     "status": "fragment"
-    },
-    {
-     "block": 4,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "Tiny-pivot failure and permuted LU factor/solve checks: pass\n"
+    },
+    {
+     "block": 4,
+     "status": "fragment"
     },
     {
      "block": 5,
@@ -39,14 +39,14 @@
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.01,
      "stdout": "True\nTrue\n"
     },
     {
      "block": 7,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "CG updates 3 true relative residual 4.63680622876121e-15 worst-case iteration bounds 726 69078\n"
+     "stdout": "CG updates 3 true relative residual 4.612080362104834e-15 worst-case iteration bounds 726 69078\n"
     },
     {
      "block": 8,
@@ -57,7 +57,7 @@
     {
      "block": 9,
      "status": "pass",
-     "seconds": 0.02,
+     "seconds": 0.04,
      "stdout": "Squared singular value 0.01 early filter 0.09538951972538245 ridge filter 0.09090909090909091\nSquared singular value 1.0 early filter 0.9999990463256836 ridge filter 0.9090909090909091\n"
     },
     {
@@ -70,7 +70,7 @@
      "block": 11,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "Best rank-eight relative Frobenius errors: isotropic 0.8889744596103714 constructed low rank plus noise 0.007056927383697755\n"
+     "stdout": "Best rank-eight relative Frobenius errors: isotropic 0.8889744596103714 constructed low rank plus noise 0.0070569273836977526\n"
     },
     {
      "block": 12,
@@ -81,7 +81,7 @@
     {
      "block": 13,
      "status": "pass",
-     "seconds": 0.01,
+     "seconds": 0.02,
      "stdout": "nearest orthonormal: ||A-UV^T||_F=12.2707, formula 12.2707, best of 200 random orthonormal Q 15.7075\ncubic Newton-Schulz: smallest normalised singular value 3.44e-03; spectral error after 5,10,15,20 its: 9.7e-01 8.0e-01 6.2e-02 1.0e-14\nsteps the scalar map needs to bring that value above 0.5: 13 ; log(1/s_min)/log(1.5) = 14.0\nquintic map, 5 steps from [0.001, 1]: singular values in [0.471, 1.201]\nquintic map, 5 steps from [0.01, 1]: singular values in [0.682, 1.134]\n"
     },
     {
@@ -105,12 +105,18 @@
     {
      "block": 17,
      "status": "pass",
-     "seconds": 0.61,
-     "stdout": "Q1 rank A, rank A^T A: 8 8\nQ1 cond(B)^2 / cond(B^T B): 1.0000000481416107\nQ2 eigenvalues: [1.       1.       1.       1.       1.       1.476073]  1 + v.u = 1.476073\nQ2 Sherman-Morrison error: 6.661338147750939e-16\nQ3 Monte Carlo vs formula: -14.287765356043966 -14.215868817884271\nQ3 Rademacher var: 11.546454568491763 theory 11.577752129700748\nQ3 Gaussian var:   17.09298421533415 theory 16.940201937121113\nQ4 eigenvalues: [0. 0.]  ||N e2|| = 100.0  N^2 = [0. 0. 0. 0.]\nQ5 primal vs dual ridge: 1.8540724511240114e-14\nQ6 tr(H) = 5.0  ridge df: 4.643327 4.643327\nQ6 LOO residual shortcut vs refit: 1.9670826002353237 1.9670826002353234\nQ7 d=16: var of cosine 6.21e-02, 1/d = 6.25e-02\nQ7 d=256: var of cosine 3.84e-03, 1/d = 3.91e-03\nQ7 d=4096: var of cosine 2.44e-04, 1/d = 2.44e-04\nQ8 SVD variances vs covariance eigenvalues: True\nQ9 d logdet: finite difference -0.19360546632540832  tr(P^-1 E) = -0.19360546622698593\nQ10 associativity error: 5.684341886080801e-13\nQ11 jitter 0: Cholesky failed\nQ11 jitter 1e-10: Cholesky succeeded\nQ12 spectral, Frobenius, sqrt(r)*spectral: 40.96972628652022 67.97431340259483 108.3957070365183\nQ13 parameters full vs LoRA r=8: 16777216 65536 256.0\nQ13 grads at A=B=0: 0.0 0.0\nQ14 max |V^T V - I|: 6.661338147750939e-16\n"
+     "seconds": 0.65,
+     "stdout": "Q1 rank A, rank A^T A: 8 8\nQ1 cond(B)^2 / cond(B^T B): 1.0000000481416107\nQ2 eigenvalues: [1.       1.       1.       1.       1.       1.476073]  1 + v.u = 1.476073\nQ2 Sherman-Morrison error: 6.661338147750939e-16\nQ3 Monte Carlo vs formula: -14.287765356043966 -14.215868817884271\nQ3 Rademacher var: 11.546454568491763 theory 11.577752129700748\nQ3 Gaussian var:   17.09298421533415 theory 16.940201937121113\nQ4 eigenvalues: [0. 0.]  ||N e2|| = 100.0  N^2 = [0. 0. 0. 0.]\nQ5 primal vs dual ridge: 1.8953588698522594e-14\nQ6 tr(H) = 5.0  ridge df: 4.643327 4.643327\nQ6 LOO residual shortcut vs refit: 1.9670826002353237 1.9670826002353234\nQ7 d=16: var of cosine 6.21e-02, 1/d = 6.25e-02\nQ7 d=256: var of cosine 3.84e-03, 1/d = 3.91e-03\nQ7 d=4096: var of cosine 2.44e-04, 1/d = 2.44e-04\nQ8 SVD variances vs covariance eigenvalues: True\nQ9 d logdet: finite difference -0.19360546632540832  tr(P^-1 E) = -0.19360546622698593\nQ10 associativity error: 5.684341886080801e-13\nQ11 jitter 0: Cholesky failed\nQ11 jitter 1e-10: Cholesky succeeded\nQ12 spectral, Frobenius, sqrt(r)*spectral: 40.96972628652022 67.97431340259483 108.3957070365183\nQ13 parameters full vs LoRA r=8: 16777216 65536 256.0\nQ13 grads at A=B=0: 0.0 0.0\nQ14 max |V^T V - I|: 6.661338147750939e-16\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all hand calculations agree\n"
     }
    ],
    "fragments": 1,
-   "stdout_tail": "torch.Size([8, 1024, 4096])\n33554432\ntorch.Size([4, 4])\nTiny-pivot failure and permuted LU factor/solve checks: pass\nclassical orthogonality error 0.5000000000000001 relative reconstruction error 8.344633622451288e-26\nmodified orthogonality error 8.1649658479355e-09 relative reconstruction error 1.4312792795082552e-25\nHouseholder library orthogonality error 2.377265377286799e-16 relative reconstruction error 3.2062697364072643e-24\nTrue\nTrue\nCG updates 3 true relative residual 4.63680622876121e-15 worst-case iteration bounds 726 69078\nLanczos Ritz residuals and a restarted-GMRES stagnation example: pass\nSquared singular value 0.01 early filter 0.09538951972538245 ridge filter 0.09090909090909091\nSquared singular value 1.0 early filter 0.9999990463256836 ridge filter 0.9090909090909091\nSpectral gap 0.001 eigenvector angle 0.09869777992495038\nSpectral gap 1e-06 eigenvector angle 0.7828981842306747\nBest rank-eight relative Frobenius errors: isotropic 0.8889744596103714 constructed low rank plus noise 0.007056927383697755\ninterlacing holds: True  smallest slack: 0.0112\nnearest orthonormal: ||A-UV^T||_F=12.2707, formula 12.2707, best of 200 random orthonormal Q 15.7075\ncubic Newton-Schulz: smallest normalised singular value 3.44e-03; spectral error after 5,10,15,20 its: 9.7e-01 8.0e-01 6.2e-02 1.0e-14\nsteps the scalar map needs to bring that value above 0.5: 13 ; log(1/s_min)/log(1.5) = 14.0\nquintic map, 5 steps from [0.001, 1]: singular values in [0.471, 1.201]\nquintic map, 5 steps from [0.01, 1]: singular values in [0.682, 1.134]\n1.665929894679343e-15\n1.763516848288246e-14\nTrue True\nTrue\nTrue\n20\nTrue 2.26404262196801e-06\n16518090.586443376 276578443008733.84\n0.06918239155723338 2.7455449025381995e-09\nTrue\nQ1 rank A, rank A^T A: 8 8\nQ1 cond(B)^2 / cond(B^T B): 1.0000000481416107\nQ2 eigenvalues: [1.       1.       1.       1.       1.       1.476073]  1 + v.u = 1.476073\nQ2 Sherman-Morrison error: 6.661338147750939e-16\nQ3 Monte Carlo vs formula: -14.287765356043966 -14.215868817884271\nQ3 Rademacher var: 11.546454568491763 theory 11.577752129700748\nQ3 Gaussian var:   17.09298421533415 theory 16.940201937121113\nQ4 eigenvalues: [0. 0.]  ||N e2|| = 100.0  N^2 = [0. 0. 0. 0.]\nQ5 primal vs dual ridge: 1.8540724511240114e-14\nQ6 tr(H) = 5.0  ridge df: 4.643327 4.643327\nQ6 LOO residual shortcut vs refit: 1.9670826002353237 1.9670826002353234\nQ7 d=16: var of cosine 6.21e-02, 1/d = 6.25e-02\nQ7 d=256: var of cosine 3.84e-03, 1/d = 3.91e-03\nQ7 d=4096: var of cosine 2.44e-04, 1/d = 2.44e-04\nQ8 SVD variances vs covariance eigenvalues: True\nQ9 d logdet: finite difference -0.19360546632540832  tr(P^-1 E) = -0.19360546622698593\nQ10 associativity error: 5.684341886080801e-13\nQ11 jitter 0: Cholesky failed\nQ11 jitter 1e-10: Cholesky succeeded\nQ12 spectral, Frobenius, sqrt(r)*spectral: 40.96972628652022 67.97431340259483 108.3957070365183\nQ13 parameters full vs LoRA r=8: 16777216 65536 256.0\nQ13 grads at A=B=0: 0.0 0.0\nQ14 max |V^T V - I|: 6.661338147750939e-16\n",
+   "stdout_tail": "24, 4096])\n33554432\ntorch.Size([4, 4])\nTiny-pivot failure and permuted LU factor/solve checks: pass\nclassical orthogonality error 0.5000000000000001 relative reconstruction error 8.344633622451288e-26\nmodified orthogonality error 8.1649658479355e-09 relative reconstruction error 1.4312792795082552e-25\nHouseholder library orthogonality error 2.377265377286799e-16 relative reconstruction error 3.2062697364072643e-24\nTrue\nTrue\nCG updates 3 true relative residual 4.612080362104834e-15 worst-case iteration bounds 726 69078\nLanczos Ritz residuals and a restarted-GMRES stagnation example: pass\nSquared singular value 0.01 early filter 0.09538951972538245 ridge filter 0.09090909090909091\nSquared singular value 1.0 early filter 0.9999990463256836 ridge filter 0.9090909090909091\nSpectral gap 0.001 eigenvector angle 0.09869777992495038\nSpectral gap 1e-06 eigenvector angle 0.7828981842306747\nBest rank-eight relative Frobenius errors: isotropic 0.8889744596103714 constructed low rank plus noise 0.0070569273836977526\ninterlacing holds: True  smallest slack: 0.0112\nnearest orthonormal: ||A-UV^T||_F=12.2707, formula 12.2707, best of 200 random orthonormal Q 15.7075\ncubic Newton-Schulz: smallest normalised singular value 3.44e-03; spectral error after 5,10,15,20 its: 9.7e-01 8.0e-01 6.2e-02 1.0e-14\nsteps the scalar map needs to bring that value above 0.5: 13 ; log(1/s_min)/log(1.5) = 14.0\nquintic map, 5 steps from [0.001, 1]: singular values in [0.471, 1.201]\nquintic map, 5 steps from [0.01, 1]: singular values in [0.682, 1.134]\n1.665929894679343e-15\n1.763516848288246e-14\nTrue True\nTrue\nTrue\n20\nTrue 2.26404262196801e-06\n16518090.586443376 276578443008733.84\n0.06918239155723338 2.7455449025381995e-09\nTrue\nQ1 rank A, rank A^T A: 8 8\nQ1 cond(B)^2 / cond(B^T B): 1.0000000481416107\nQ2 eigenvalues: [1.       1.       1.       1.       1.       1.476073]  1 + v.u = 1.476073\nQ2 Sherman-Morrison error: 6.661338147750939e-16\nQ3 Monte Carlo vs formula: -14.287765356043966 -14.215868817884271\nQ3 Rademacher var: 11.546454568491763 theory 11.577752129700748\nQ3 Gaussian var:   17.09298421533415 theory 16.940201937121113\nQ4 eigenvalues: [0. 0.]  ||N e2|| = 100.0  N^2 = [0. 0. 0. 0.]\nQ5 primal vs dual ridge: 1.8953588698522594e-14\nQ6 tr(H) = 5.0  ridge df: 4.643327 4.643327\nQ6 LOO residual shortcut vs refit: 1.9670826002353237 1.9670826002353234\nQ7 d=16: var of cosine 6.21e-02, 1/d = 6.25e-02\nQ7 d=256: var of cosine 3.84e-03, 1/d = 3.91e-03\nQ7 d=4096: var of cosine 2.44e-04, 1/d = 2.44e-04\nQ8 SVD variances vs covariance eigenvalues: True\nQ9 d logdet: finite difference -0.19360546632540832  tr(P^-1 E) = -0.19360546622698593\nQ10 associativity error: 5.684341886080801e-13\nQ11 jitter 0: Cholesky failed\nQ11 jitter 1e-10: Cholesky succeeded\nQ12 spectral, Frobenius, sqrt(r)*spectral: 40.96972628652022 67.97431340259483 108.3957070365183\nQ13 parameters full vs LoRA r=8: 16777216 65536 256.0\nQ13 grads at A=B=0: 0.0 0.0\nQ14 max |V^T V - I|: 6.661338147750939e-16\nall hand calculations agree\n",
    "stderr_tail": ""
   }
  },

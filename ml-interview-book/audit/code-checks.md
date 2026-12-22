@@ -4,7 +4,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 
 | Chapter | Fences | Fragments | Status | Seconds |
 |---|---|---|---|---|
-| 01-linear-algebra.md | 17 | 1 | pass | 1.6 |
+| 01-linear-algebra.md | 18 | 1 | pass | 1.7 |
 | 02-calculus-backpropagation.md | 25 | 2 | pass | 1.7 |
 | 03-probability-information.md | 11 | 0 | pass | 5.3 |
 | 04-statistics-experiments-causality.md | 30 | 0 | pass | 10.4 |
