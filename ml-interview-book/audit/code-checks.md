@@ -39,7 +39,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 33-language-modelling-tokenization-decoding.md | 11 | 0 | pass | 3.6 |
 | 34-retrieval-ranking-rag.md | 6 | 0 | pass | 18.0 |
 | 35-sft-reward-models-rlhf.md | 10 | 0 | pass | 5.7 |
-| 36-preference-optimization-reasoning-rl.md | 5 | 0 | pass | 6.6 |
+| 36-preference-optimization-reasoning-rl.md | 9 | 0 | pass | 6.6 |
 | 37-nlp-evaluation-multilingual-safety.md | 6 | 0 | pass | 4.5 |
 | 38-gpu-architecture-cuda.md | 3 | 0 | pass | 1.7 |
 | 39-ml-kernels-cuda-triton.md | 6 | 0 | pass | 1.7 |

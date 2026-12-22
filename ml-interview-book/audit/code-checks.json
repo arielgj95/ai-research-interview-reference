@@ -2797,9 +2797,9 @@
  },
  {
   "file": "chapters/36-preference-optimization-reasoning-rl.md",
-  "python_fences": 5,
+  "python_fences": 9,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "1fdfc00fe62f2d29f7c09a33d27c8b52df73fb6adb6c3aba15d7ff10661f2ec0",
+  "python_code_sha256": "a651dd7f99659e37b5946eb1dc0ca97f49057acf83608484ebffffb7a1476766",
   "execution": {
    "status": "pass",
    "seconds": 6.6,
@@ -2807,36 +2807,60 @@
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.09,
+     "seconds": 0.12,
      "stdout": "preference depth: KL optimum, group self-baseline bias, leave-one-out passed\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 1.8,
+     "seconds": 1.69,
      "stdout": "1. p=0.6: DPO optimum h     4.05 (logit(p)/beta = 4.05), IPO optimum h 1.000 (formula 1.000)\n1. p=0.9: DPO optimum h    21.97 (logit(p)/beta = 21.97), IPO optimum h 4.000 (formula 4.000)\n1. p=0.99: DPO optimum h    45.95 (logit(p)/beta = 45.95), IPO optimum h 4.900 (formula 4.900)\n1. p=1.0: DPO optimum h   355.82 (logit(p)/beta = inf), IPO optimum h 5.000 (formula 5.000)\n2. p=0.4, spread errors [0.1, 0.1, 0.1, 0.1, 0.1, 0.1]: {1: 0.4, 5: 0.595, 25: 0.954, 101: 1.0}\n2. p=0.4, concentrated errors [0.5, 0.1]: {1: 0.397, 5: 0.393, 25: 0.296, 101: 0.143}\n3. n=  1: accuracy 0.304 (formula 0.300); limit p a / (p a + (1 - p) b) = 0.659\n3. n=  4: accuracy 0.580 (formula 0.585); limit p a / (p a + (1 - p) b) = 0.659\n3. n= 16: accuracy 0.660 (formula 0.658); limit p a / (p a + (1 - p) b) = 0.659\n3. n=256: accuracy 0.661 (formula 0.659); limit p a / (p a + (1 - p) b) = 0.659\n4. chain of  5 steps: sum of per-step rewards 0.5, sum of potential differences 0.80\n4. chain of 20 steps: sum of per-step rewards 2.0, sum of potential differences 0.80\n4b. varying terminal potentials can reverse the optimal action; zero terminal potentials preserve it\n4c. same pair margins: [2.0, 2.0] different full-policy KL: [0.35402213259234855, 27.595817472699974]\n5. m=8: std of the estimate 0.1625 (formula 0.1620), P(estimate = 0) 0.0582\n5. m=64: std of the estimate 0.0572 (formula 0.0573), P(estimate = 0) 0.0000\n6. success rate 0.05: P(mixed group) {4: 0.185, 8: 0.337, 16: 0.56, 64: 0.962}  informative prompts per 1024 samples {4: 47.5, 8: 43.1, 16: 35.8, 64: 15.4}\n6. success rate 0.5: P(mixed group) {4: 0.875, 8: 0.992, 16: 1.0, 64: 1.0}  informative prompts per 1024 samples {4: 224.0, 8: 127.0, 16: 64.0, 64: 16.0}\n6. success rate 0.95: P(mixed group) {4: 0.185, 8: 0.337, 16: 0.56, 64: 0.962}  informative prompts per 1024 samples {4: 47.5, 8: 43.1, 16: 35.8, 64: 15.4}\n7. prompts for half-width 0.02: 2401\n7b. fitted length coefficient 0.785 (true 0.8); raw win rate 0.579; length-controlled win rate 0.506 (true quality advantage 0)\n8. KV bytes per token 327680 (0.3125 MiB); group without prefix sharing 45.0 GiB, with 40.3 GiB\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.57,
+     "seconds": 0.6,
      "stdout": "squeezing: top token 0.193 -> 0.324, pushed-down token 0.0054 -> 0.0000; other tokens that also lost mass 17 of 19 (first-order prediction 16)\ndisplacement: corr(centred similarity, change in log p(chosen)) -0.887; chosen falls in 0.00 of low-similarity pairs, 1.00 of high\ncoverage, reference   : true reward -1.450, mean response position -1.45, mass where the reference has no data 0.027\ncoverage, offline DPO : true reward -0.109, mean response position -0.11, mass where the reference has no data 0.334\ncoverage, online DPO  : true reward +0.519, mean response position +0.57, mass where the reference has no data 0.911\nNash: BT rewards [ 0.549  0.549  0.549 -1.648], BT-greedy response 0 worst-case win rate 0.20; Nash policy [0.333 0.333 0.333 0.001] worst-case win rate 0.500\nclip-higher: token at p=0.02, eps_high=0.2: probability after one round 0.0243\nclip-higher: token at p=0.02, eps_high=0.28: probability after one round 0.0258\nclip-higher: token at p=0.02, eps_high=None: probability after one round 0.9979\nclip-higher: token at p=0.5, eps_high=0.2: probability after one round 0.6006\nclip-higher: token at p=0.5, eps_high=0.28: probability after one round 0.6419\nclip-higher: token at p=0.5, eps_high=None: probability after one round 0.9408\ncoverage law: fitted slope -0.368 (theory -0.4); pass@1024 forecast from k<=64 0.918, measured 0.917, Beta formula 0.922\nallocation at 8 samples per problem: uniform pass rate 0.497, adaptive 0.561; problems given no samples 293\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 1.19,
+     "seconds": 1.24,
      "stdout": "margin with shared prefix 0.11999998241662979  without it 0.12000000476837158\nchosen logp -1.33 -> -9.29; rejected -0.97 -> -10.80; margin +1.87\n 1/16 correct: advantage(correct) +3.873, advantage(wrong) -0.258\n 4/16 correct: advantage(correct) +1.732, advantage(wrong) -0.577\n 8/16 correct: advantage(correct) +1.000, advantage(wrong) -1.000\n16/16 correct: advantage(correct) +0.000, advantage(wrong) +0.000\nsolve rate 0.02: probability a group of 16 is informative 0.276\nsolve rate 0.2: probability a group of 16 is informative 0.972\nsolve rate 0.5: probability a group of 16 is informative 1.000\nsolve rate 0.9: probability a group of 16 is informative 0.815\nleave-one-out = G/(G-1) x group-mean advantage: True\nsingle sample 0.40 -> {1: 0.398, 5: 0.695, 15: 0.883}\n{1: 0.3, 4: 0.76, 16: 0.997, 64: 1.0}\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 2.6,
+     "seconds": 2.66,
      "stdout": "Q1 dL/dlogpi_w autograd vs analytic: -0.046257 -0.046257  dL/dlogpi_l: 0.046257 0.046257\nQ2 DPO: log-ratio margin after 1000 steps = 21.78\nQ2 DPO: log-ratio margin after 20000 steps = 52.77\nQ2 IPO: log-ratio margin after 1000 steps = 5.00\nQ2 IPO: log-ratio margin after 20000 steps = 5.00\nQ4 success rate 0.05: 1/std = 4.59, relative to p=0.5: 2.29\nQ4 success rate 0.5: 1/std = 2.00, relative to p=0.5: 1.00\nQ4 success rate 0.95: 1/std = 4.59, relative to p=0.5: 2.29\nQ5 true pass@10 0.6513; unbiased estimator mean 0.6515; plug-in mean 0.5683\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "DPO from logits: starts at log 2, uses only response targets, no gradient into the reference\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "per-response average True: gradient on a token of the short wrong answer 0.01443, of the long one 0.00144\nper-response average False: gradient on a token of the short wrong answer 0.00144, of the long one 0.00144\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "strict checker: one marked answer, compared by value\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "worked numbers agree; standardization boost of p=0.05 over p=0.5 for G = 2, 3, 4, 16: [1.0, 1.0, 1.06, 1.69]\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "579; length-controlled win rate 0.506 (true quality advantage 0)\n8. KV bytes per token 327680 (0.3125 MiB); group without prefix sharing 45.0 GiB, with 40.3 GiB\nsqueezing: top token 0.193 -> 0.324, pushed-down token 0.0054 -> 0.0000; other tokens that also lost mass 17 of 19 (first-order prediction 16)\ndisplacement: corr(centred similarity, change in log p(chosen)) -0.887; chosen falls in 0.00 of low-similarity pairs, 1.00 of high\ncoverage, reference   : true reward -1.450, mean response position -1.45, mass where the reference has no data 0.027\ncoverage, offline DPO : true reward -0.109, mean response position -0.11, mass where the reference has no data 0.334\ncoverage, online DPO  : true reward +0.519, mean response position +0.57, mass where the reference has no data 0.911\nNash: BT rewards [ 0.549  0.549  0.549 -1.648], BT-greedy response 0 worst-case win rate 0.20; Nash policy [0.333 0.333 0.333 0.001] worst-case win rate 0.500\nclip-higher: token at p=0.02, eps_high=0.2: probability after one round 0.0243\nclip-higher: token at p=0.02, eps_high=0.28: probability after one round 0.0258\nclip-higher: token at p=0.02, eps_high=None: probability after one round 0.9979\nclip-higher: token at p=0.5, eps_high=0.2: probability after one round 0.6006\nclip-higher: token at p=0.5, eps_high=0.28: probability after one round 0.6419\nclip-higher: token at p=0.5, eps_high=None: probability after one round 0.9408\ncoverage law: fitted slope -0.368 (theory -0.4); pass@1024 forecast from k<=64 0.918, measured 0.917, Beta formula 0.922\nallocation at 8 samples per problem: uniform pass rate 0.497, adaptive 0.561; problems given no samples 293\nmargin with shared prefix 0.11999998241662979  without it 0.12000000476837158\nchosen logp -1.33 -> -9.29; rejected -0.97 -> -10.80; margin +1.87\n 1/16 correct: advantage(correct) +3.873, advantage(wrong) -0.258\n 4/16 correct: advantage(correct) +1.732, advantage(wrong) -0.577\n 8/16 correct: advantage(correct) +1.000, advantage(wrong) -1.000\n16/16 correct: advantage(correct) +0.000, advantage(wrong) +0.000\nsolve rate 0.02: probability a group of 16 is informative 0.276\nsolve rate 0.2: probability a group of 16 is informative 0.972\nsolve rate 0.5: probability a group of 16 is informative 1.000\nsolve rate 0.9: probability a group of 16 is informative 0.815\nleave-one-out = G/(G-1) x group-mean advantage: True\nsingle sample 0.40 -> {1: 0.398, 5: 0.695, 15: 0.883}\n{1: 0.3, 4: 0.76, 16: 0.997, 64: 1.0}\nQ1 dL/dlogpi_w autograd vs analytic: -0.046257 -0.046257  dL/dlogpi_l: 0.046257 0.046257\nQ2 DPO: log-ratio margin after 1000 steps = 21.78\nQ2 DPO: log-ratio margin after 20000 steps = 52.77\nQ2 IPO: log-ratio margin after 1000 steps = 5.00\nQ2 IPO: log-ratio margin after 20000 steps = 5.00\nQ4 success rate 0.05: 1/std = 4.59, relative to p=0.5: 2.29\nQ4 success rate 0.5: 1/std = 2.00, relative to p=0.5: 1.00\nQ4 success rate 0.95: 1/std = 4.59, relative to p=0.5: 2.29\nQ5 true pass@10 0.6513; unbiased estimator mean 0.6515; plug-in mean 0.5683\n",
+   "stdout_tail": "rd -1.450, mean response position -1.45, mass where the reference has no data 0.027\ncoverage, offline DPO : true reward -0.109, mean response position -0.11, mass where the reference has no data 0.334\ncoverage, online DPO  : true reward +0.519, mean response position +0.57, mass where the reference has no data 0.911\nNash: BT rewards [ 0.549  0.549  0.549 -1.648], BT-greedy response 0 worst-case win rate 0.20; Nash policy [0.333 0.333 0.333 0.001] worst-case win rate 0.500\nclip-higher: token at p=0.02, eps_high=0.2: probability after one round 0.0243\nclip-higher: token at p=0.02, eps_high=0.28: probability after one round 0.0258\nclip-higher: token at p=0.02, eps_high=None: probability after one round 0.9979\nclip-higher: token at p=0.5, eps_high=0.2: probability after one round 0.6006\nclip-higher: token at p=0.5, eps_high=0.28: probability after one round 0.6419\nclip-higher: token at p=0.5, eps_high=None: probability after one round 0.9408\ncoverage law: fitted slope -0.368 (theory -0.4); pass@1024 forecast from k<=64 0.918, measured 0.917, Beta formula 0.922\nallocation at 8 samples per problem: uniform pass rate 0.497, adaptive 0.561; problems given no samples 293\nmargin with shared prefix 0.11999998241662979  without it 0.12000000476837158\nchosen logp -1.33 -> -9.29; rejected -0.97 -> -10.80; margin +1.87\n 1/16 correct: advantage(correct) +3.873, advantage(wrong) -0.258\n 4/16 correct: advantage(correct) +1.732, advantage(wrong) -0.577\n 8/16 correct: advantage(correct) +1.000, advantage(wrong) -1.000\n16/16 correct: advantage(correct) +0.000, advantage(wrong) +0.000\nsolve rate 0.02: probability a group of 16 is informative 0.276\nsolve rate 0.2: probability a group of 16 is informative 0.972\nsolve rate 0.5: probability a group of 16 is informative 1.000\nsolve rate 0.9: probability a group of 16 is informative 0.815\nleave-one-out = G/(G-1) x group-mean advantage: True\nsingle sample 0.40 -> {1: 0.398, 5: 0.695, 15: 0.883}\n{1: 0.3, 4: 0.76, 16: 0.997, 64: 1.0}\nQ1 dL/dlogpi_w autograd vs analytic: -0.046257 -0.046257  dL/dlogpi_l: 0.046257 0.046257\nQ2 DPO: log-ratio margin after 1000 steps = 21.78\nQ2 DPO: log-ratio margin after 20000 steps = 52.77\nQ2 IPO: log-ratio margin after 1000 steps = 5.00\nQ2 IPO: log-ratio margin after 20000 steps = 5.00\nQ4 success rate 0.05: 1/std = 4.59, relative to p=0.5: 2.29\nQ4 success rate 0.5: 1/std = 2.00, relative to p=0.5: 1.00\nQ4 success rate 0.95: 1/std = 4.59, relative to p=0.5: 2.29\nQ5 true pass@10 0.6513; unbiased estimator mean 0.6515; plug-in mean 0.5683\nDPO from logits: starts at log 2, uses only response targets, no gradient into the reference\nper-response average True: gradient on a token of the short wrong answer 0.01443, of the long one 0.00144\nper-response average False: gradient on a token of the short wrong answer 0.00144, of the long one 0.00144\nstrict checker: one marked answer, compared by value\nworked numbers agree; standardization boost of p=0.05 over p=0.5 for G = 2, 3, 4, 16: [1.0, 1.0, 1.06, 1.69]\n",
    "stderr_tail": ""
   }
  },
