@@ -3802,70 +3802,94 @@
  },
  {
   "file": "chapters/51-3d-vision-neural-rendering.md",
-  "python_fences": 9,
+  "python_fences": 13,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "406041fc16c4b39b61403db02e4429289d9909f53fd487cc53ca289b6d90bdab",
+  "python_code_sha256": "7de82abfca49ac6f8dc6f0a5e4c5a509269a06e08b11f4d327c9b673dad24eff",
   "execution": {
    "status": "pass",
-   "seconds": 5.6,
+   "seconds": 9.8,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.08,
-     "stdout": ""
+     "seconds": 0.06,
+     "stdout": "line through p and q contains both: True | meet of two parallel lines: [-3. -3.  0.] (last coordinate 0: a point at infinity)\nprojections of points far along d approach the vanishing point: [8.2628, 0.0841, 0.0008]\nhomography DLT from 12 exact correspondences: max entry error 0.0\nZhang closed form, 6 views, pixel noise 0.0: fx 820.0, fy 790.0, cx 330.0, cy 250.0, skew 0.00 (true 820, 790, 330, 250, 0)\nZhang closed form, 6 views, pixel noise 0.3: fx 816.0, fy 787.1, cx 333.3, cy 253.2, skew -1.46 (true 820, 790, 330, 250, 0)\n"
     },
     {
      "block": 2,
+     "status": "pass",
+     "seconds": 2.49,
+     "stdout": "baseline 0.1 m (parallax 0.57 deg): predicted depth sd Z^2 sqrt(2) sigma/(f b) = 1.179 m (median |error| of a Gaussian = 0.674 sd = 0.794 m); DLT median error 0.800 m, mean reprojection SSE 0.247 px^2; midpoint median error 0.809 m, mean reprojection SSE 0.258 px^2; reprojection (GN) median error 0.800 m, mean reprojection SSE 0.247 px^2\nbaseline 0.5 m (parallax 2.86 deg): predicted depth sd Z^2 sqrt(2) sigma/(f b) = 0.236 m (median |error| of a Gaussian = 0.674 sd = 0.159 m); DLT median error 0.154 m, mean reprojection SSE 0.244 px^2; midpoint median error 0.155 m, mean reprojection SSE 0.244 px^2; reprojection (GN) median error 0.154 m, mean reprojection SSE 0.244 px^2\nbaseline 2.0 m (parallax 11.31 deg): predicted depth sd Z^2 sqrt(2) sigma/(f b) = 0.059 m (median |error| of a Gaussian = 0.674 sd = 0.040 m); DLT median error 0.042 m, mean reprojection SSE 0.245 px^2; midpoint median error 0.042 m, mean reprojection SSE 0.245 px^2; reprojection (GN) median error 0.042 m, mean reprojection SSE 0.245 px^2\nsecond camera matrix scaled by 1000: DLT median error 0.164 m (SSE 0.475 px^2); after Gauss-Newton 0.164 m (SSE 0.237 px^2)\nwinner-take-all: bad-pixel rate (|error| > 1) 0.037\nsemi-global (4 paths): bad-pixel rate (|error| > 1) 0.003\nbimodal cost with minima at 6 and 22: argmin 6, soft-argmin 10.30\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.15,
+     "stdout": "angle between fitted and true road: least squares on all points 7.52 deg, RANSAC 0.01 deg\nroad points kept as obstacles: fixed height 90.0%, plane 0.0%\n10520 points, 4520 above the road, 2384 after 0.2 m voxels\ncluster radius 0.3 m: 31 clusters, sizes [433, 125, 110, 109, 103, 70]\ncluster radius 0.7 m: 4 clusters, sizes [1581, 434, 299, 70]\ncluster radius 4.0 m: 3 clusters, sizes [1581, 504, 299]\nfarthest point sampling from 0, 1, 2, 6, 10: [ 0. 10.  6.]\n20 of 1000 points, 50 of them on a far object: random keeps 0 far points, farthest point sampling 7\nIoU of a 2 m square with itself turned by 45 deg: 0.7071\nIoU of a 4 m x 2 m car, 0.5 m sideways: 0.600\nIoU of a 4 m x 2 m car, 0.5 m forward: 0.778\nIoU of a 4 m x 2 m car, turned by 10 deg: 0.825\nclipping against a random-point estimate of the same IoU: 0.539 and 0.538\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.14,
+     "stdout": "affine alignment in disparity: s=2.6688, t=-2.1337; relative error 0.0405; after transforming the prediction by 5p-3: 0.0405\nlog-depth MSE 1.7195; scale-invariant loss 0.010166 = mean (d - c)^2 at the best log-scale c: 0.010166 (c = 1.307, log 3.7 = 1.308)\nsame pixels for (f=500, Z=4) and (f=1000, Z=8): True\ns=  10, cos=1.0: weight peak naive at t=1.952, NeuS at t=2.000 (surface 2.000)\ns=  10, cos=0.4: weight peak naive at t=1.738, NeuS at t=2.000 (surface 2.000)\ns=  40, cos=0.4: weight peak naive at t=1.935, NeuS at t=2.000 (surface 2.000)\nFourier features, scale     1: train PSNR   12.6 dB, test PSNR  12.6 dB\nFourier features, scale    10: train PSNR  118.7 dB, test PSNR  59.4 dB\nFourier features, scale    25: train PSNR  123.5 dB, test PSNR  18.5 dB\nFourier features, scale   200: train PSNR  123.5 dB, test PSNR   4.9 dB\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": ""
+    },
+    {
+     "block": 6,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "Projection Jacobian, scale ambiguity, covariance and complete rendering gradient: pass\nPose round trip, sampling boundaries, background and Schur elimination passed.\n"
     },
     {
-     "block": 3,
+     "block": 7,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "line through p and q contains both: True | meet of two parallel lines: [-3. -3.  0.] (last coordinate 0: a point at infinity)\nprojections of points far along d approach the vanishing point: [8.2628, 0.0841, 0.0008]\nhomography DLT from 12 exact correspondences: max entry error 0.0\nZhang closed form, 6 views, pixel noise 0.0: fx 820.0, fy 790.0, cx 330.0, cy 250.0, skew 0.00 (true 820, 790, 330, 250, 0)\nZhang closed form, 6 views, pixel noise 0.3: fx 816.0, fy 787.1, cx 333.3, cy 253.2, skew -1.46 (true 820, 790, 330, 250, 0)\n"
-    },
-    {
-     "block": 4,
-     "status": "pass",
-     "seconds": 2.56,
-     "stdout": "baseline 0.1 m (parallax 0.57 deg): predicted depth sd Z^2 sqrt(2) sigma/(f b) = 1.179 m (median |error| of a Gaussian = 0.674 sd = 0.794 m); DLT median error 0.800 m, mean reprojection SSE 0.247 px^2; midpoint median error 0.809 m, mean reprojection SSE 0.258 px^2; reprojection (GN) median error 0.800 m, mean reprojection SSE 0.247 px^2\nbaseline 0.5 m (parallax 2.86 deg): predicted depth sd Z^2 sqrt(2) sigma/(f b) = 0.236 m (median |error| of a Gaussian = 0.674 sd = 0.159 m); DLT median error 0.154 m, mean reprojection SSE 0.244 px^2; midpoint median error 0.155 m, mean reprojection SSE 0.244 px^2; reprojection (GN) median error 0.154 m, mean reprojection SSE 0.244 px^2\nbaseline 2.0 m (parallax 11.31 deg): predicted depth sd Z^2 sqrt(2) sigma/(f b) = 0.059 m (median |error| of a Gaussian = 0.674 sd = 0.040 m); DLT median error 0.042 m, mean reprojection SSE 0.245 px^2; midpoint median error 0.042 m, mean reprojection SSE 0.245 px^2; reprojection (GN) median error 0.042 m, mean reprojection SSE 0.245 px^2\nsecond camera matrix scaled by 1000: DLT median error 0.164 m (SSE 0.475 px^2); after Gauss-Newton 0.164 m (SSE 0.237 px^2)\nwinner-take-all: bad-pixel rate (|error| > 1) 0.037\nsemi-global (4 paths): bad-pixel rate (|error| > 1) 0.003\nbimodal cost with minima at 6 and 22: argmin 6, soft-argmin 10.30\n"
-    },
-    {
-     "block": 5,
-     "status": "pass",
-     "seconds": 0.11,
-     "stdout": "affine alignment in disparity: s=2.6688, t=-2.1337; relative error 0.0405; after transforming the prediction by 5p-3: 0.0405\nlog-depth MSE 1.7195; scale-invariant loss 0.010166 = mean (d - c)^2 at the best log-scale c: 0.010166 (c = 1.307, log 3.7 = 1.308)\nsame pixels for (f=500, Z=4) and (f=1000, Z=8): True\ns=  10, cos=1.0: weight peak naive at t=1.952, NeuS at t=2.000 (surface 2.000)\ns=  10, cos=0.4: weight peak naive at t=1.738, NeuS at t=2.000 (surface 2.000)\ns=  40, cos=0.4: weight peak naive at t=1.935, NeuS at t=2.000 (surface 2.000)\nFourier features, scale     1: train PSNR   12.6 dB, test PSNR  12.6 dB\nFourier features, scale    10: train PSNR  118.7 dB, test PSNR  59.4 dB\nFourier features, scale    25: train PSNR  123.5 dB, test PSNR  18.5 dB\nFourier features, scale   200: train PSNR  123.5 dB, test PSNR   4.9 dB\n"
-    },
-    {
-     "block": 6,
-     "status": "pass",
-     "seconds": 0.29,
+     "seconds": 0.37,
      "stdout": "frequency 2^0 pi: Monte Carlo E[sin] +0.8074, closed form +0.8074, attenuation 0.9980\nfrequency 2^4 pi: Monte Carlo E[sin] +0.3544, closed form +0.3546, attenuation 0.6033\nfrequency 2^8 pi: Monte Carlo E[sin] +0.0003, closed form +0.0000, attenuation 0.0000\n3D filter: smallest scale 0.020 -> 0.028; opacity 0.8 -> 0.514; integrated density 0.002254 -> 0.002254\ndepth 3.0, std x1.0: EWA: mean error   0.04 px, covariance error 0.001; unscented: mean error   0.03 px, covariance error 0.001\ndepth 1.0, std x1.0: EWA: mean error   0.52 px, covariance error 0.004; unscented: mean error   0.03 px, covariance error 0.004\ndepth 1.0, std x2.5: EWA: mean error   3.28 px, covariance error 0.021; unscented: mean error   0.08 px, covariance error 0.019\n"
     },
     {
-     "block": 7,
+     "block": 8,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "Umeyama: recovered scale 2.7034 (true 2.7027); rotation error 8.7e-04; aligned RMSE 0.0467\n"
     },
     {
-     "block": 8,
+     "block": 9,
      "status": "pass",
-     "seconds": 2.2,
-     "stdout": "unprojection with true depth error: 8.881784197001252e-16\n8-point with 0.5 px noise: mean Sampson error on clean points 0.031 px^2 (true F: 1.4e-27); rank 2\nDLT triangulation RMS error with 0.5 px noise: 0.05209361080120697\naccepted stereo fraction 1.0\nstereo Z=   5 m: depth std 0.084 m, predicted Z^2 sd/(f b) = 0.083 m\naccepted stereo fraction 1.0\nstereo Z=  10 m: depth std 0.335 m, predicted Z^2 sd/(f b) = 0.333 m\naccepted stereo fraction 1.0\nstereo Z=  20 m: depth std 1.357 m, predicted Z^2 sd/(f b) = 1.333 m\nconstant density 0.5 over [2,6]: opacity sum(w) = 0.864665, analytic 1 - exp(-0.5*4) = 0.864665\ngradcheck of the renderer w.r.t. density: True\ninverse-CDF sampling, fraction in [0.4, 0.6]: 0.8335 expected 0.8333\ndepth 3.0, floor 0.25: accepted 1.0000, local/finite projected covariance discrepancy 0.003\ndepth 3.0, floor 0.5: accepted 1.0000, local/finite projected covariance discrepancy 0.003\ndepth 1.0, floor 0.25: accepted 1.0000, local/finite projected covariance discrepancy 0.026\ndepth 1.0, floor 0.5: accepted 1.0000, local/finite projected covariance discrepancy 0.026\ndepth 0.3, floor 0.25: accepted 0.7605, local/finite projected covariance discrepancy 0.028\ntoo few accepted points for this cutoff 0.3 0.5\ncpu, 32x32, 700 steps, raw coordinates: training PSNR 13.8 dB\ncpu, 32x32, 700 steps, Fourier features L=8: training PSNR 37.6 dB\n"
+     "seconds": 6.17,
+     "stdout": "unprojection with true depth error: 8.881784197001252e-16\n8-point with 0.5 px noise: mean Sampson error on clean points 0.031 px^2 (true F: 1.4e-27); rank 2\nDLT triangulation RMS error with 0.5 px noise: 0.05209361080120697\naccepted stereo fraction 1.0\nstereo Z=   5 m: depth std 0.084 m, predicted Z^2 sd/(f b) = 0.083 m\naccepted stereo fraction 1.0\nstereo Z=  10 m: depth std 0.335 m, predicted Z^2 sd/(f b) = 0.333 m\naccepted stereo fraction 1.0\nstereo Z=  20 m: depth std 1.357 m, predicted Z^2 sd/(f b) = 1.333 m\nconstant density 0.5 over [2,6]: opacity sum(w) = 0.864665, analytic 1 - exp(-0.5*4) = 0.864665\ngradcheck of the renderer w.r.t. density: True\ninverse-CDF sampling, fraction in [0.4, 0.6]: 0.8335 expected 0.8333\ndepth 3.0, floor 0.25: accepted 1.0000, local/finite projected covariance discrepancy 0.003\ndepth 3.0, floor 0.5: accepted 1.0000, local/finite projected covariance discrepancy 0.003\ndepth 1.0, floor 0.25: accepted 1.0000, local/finite projected covariance discrepancy 0.026\ndepth 1.0, floor 0.5: accepted 1.0000, local/finite projected covariance discrepancy 0.026\ndepth 0.3, floor 0.25: accepted 0.7605, local/finite projected covariance discrepancy 0.028\ntoo few accepted points for this cutoff 0.3 0.5\ncuda, 128x128, 2000 steps, raw coordinates: training PSNR 14.5 dB\ncuda, 128x128, 2000 steps, Fourier features L=8: training PSNR 40.2 dB\n"
     },
     {
-     "block": 9,
+     "block": 10,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "Q1 fx = 960.0 px, u = 1152.0; lateral size of one pixel at 10 m and 100 m: 1.04 cm, 10.4 cm\nQ2 max |x2^T E x1|: 4.163336342344337e-17  singular values: [0.6547 0.6547 0.    ]\nQ2 pixels    : sigma_1 / sigma_8 = 3.8e+06\nQ2 normalized: sigma_1 / sigma_8 = 9.3e+01\nQ4 6D -> R: orthogonality error 4.440892098500626e-16  det 1.0\nQ4 q and -q give the same matrix: True\nQ5 sum of weights: 0.99585  1 - T_{N+1}: 0.99585\nQ6 scale-invariant loss, prediction x1 vs x3: 0.010373 0.010373\nQ7 permutation changes the global feature: False\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "[[-0.1  0.1  0. ]\n [ 0.2  0.1  0. ]\n [ 0.9  0.1  0. ]]\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "[-1.e-04 -0.e+00  1.e+00] 300\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "small examples: all hand calculations confirmed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "s, scale     1: train PSNR   12.6 dB, test PSNR  12.6 dB\nFourier features, scale    10: train PSNR  118.7 dB, test PSNR  59.4 dB\nFourier features, scale    25: train PSNR  123.5 dB, test PSNR  18.5 dB\nFourier features, scale   200: train PSNR  123.5 dB, test PSNR   4.9 dB\nfrequency 2^0 pi: Monte Carlo E[sin] +0.8074, closed form +0.8074, attenuation 0.9980\nfrequency 2^4 pi: Monte Carlo E[sin] +0.3544, closed form +0.3546, attenuation 0.6033\nfrequency 2^8 pi: Monte Carlo E[sin] +0.0003, closed form +0.0000, attenuation 0.0000\n3D filter: smallest scale 0.020 -> 0.028; opacity 0.8 -> 0.514; integrated density 0.002254 -> 0.002254\ndepth 3.0, std x1.0: EWA: mean error   0.04 px, covariance error 0.001; unscented: mean error   0.03 px, covariance error 0.001\ndepth 1.0, std x1.0: EWA: mean error   0.52 px, covariance error 0.004; unscented: mean error   0.03 px, covariance error 0.004\ndepth 1.0, std x2.5: EWA: mean error   3.28 px, covariance error 0.021; unscented: mean error   0.08 px, covariance error 0.019\nUmeyama: recovered scale 2.7034 (true 2.7027); rotation error 8.7e-04; aligned RMSE 0.0467\nunprojection with true depth error: 8.881784197001252e-16\n8-point with 0.5 px noise: mean Sampson error on clean points 0.031 px^2 (true F: 1.4e-27); rank 2\nDLT triangulation RMS error with 0.5 px noise: 0.05209361080120697\naccepted stereo fraction 1.0\nstereo Z=   5 m: depth std 0.084 m, predicted Z^2 sd/(f b) = 0.083 m\naccepted stereo fraction 1.0\nstereo Z=  10 m: depth std 0.335 m, predicted Z^2 sd/(f b) = 0.333 m\naccepted stereo fraction 1.0\nstereo Z=  20 m: depth std 1.357 m, predicted Z^2 sd/(f b) = 1.333 m\nconstant density 0.5 over [2,6]: opacity sum(w) = 0.864665, analytic 1 - exp(-0.5*4) = 0.864665\ngradcheck of the renderer w.r.t. density: True\ninverse-CDF sampling, fraction in [0.4, 0.6]: 0.8335 expected 0.8333\ndepth 3.0, floor 0.25: accepted 1.0000, local/finite projected covariance discrepancy 0.003\ndepth 3.0, floor 0.5: accepted 1.0000, local/finite projected covariance discrepancy 0.003\ndepth 1.0, floor 0.25: accepted 1.0000, local/finite projected covariance discrepancy 0.026\ndepth 1.0, floor 0.5: accepted 1.0000, local/finite projected covariance discrepancy 0.026\ndepth 0.3, floor 0.25: accepted 0.7605, local/finite projected covariance discrepancy 0.028\ntoo few accepted points for this cutoff 0.3 0.5\ncpu, 32x32, 700 steps, raw coordinates: training PSNR 13.8 dB\ncpu, 32x32, 700 steps, Fourier features L=8: training PSNR 37.6 dB\nQ1 fx = 960.0 px, u = 1152.0; lateral size of one pixel at 10 m and 100 m: 1.04 cm, 10.4 cm\nQ2 max |x2^T E x1|: 4.163336342344337e-17  singular values: [0.6547 0.6547 0.    ]\nQ2 pixels    : sigma_1 / sigma_8 = 3.8e+06\nQ2 normalized: sigma_1 / sigma_8 = 9.3e+01\nQ4 6D -> R: orthogonality error 4.440892098500626e-16  det 1.0\nQ4 q and -q give the same matrix: True\nQ5 sum of weights: 0.99585  1 - T_{N+1}: 0.99585\nQ6 scale-invariant loss, prediction x1 vs x3: 0.010373 0.010373\nQ7 permutation changes the global feature: False\n",
+   "stdout_tail": "ty, covariance and complete rendering gradient: pass\nPose round trip, sampling boundaries, background and Schur elimination passed.\nfrequency 2^0 pi: Monte Carlo E[sin] +0.8074, closed form +0.8074, attenuation 0.9980\nfrequency 2^4 pi: Monte Carlo E[sin] +0.3544, closed form +0.3546, attenuation 0.6033\nfrequency 2^8 pi: Monte Carlo E[sin] +0.0003, closed form +0.0000, attenuation 0.0000\n3D filter: smallest scale 0.020 -> 0.028; opacity 0.8 -> 0.514; integrated density 0.002254 -> 0.002254\ndepth 3.0, std x1.0: EWA: mean error   0.04 px, covariance error 0.001; unscented: mean error   0.03 px, covariance error 0.001\ndepth 1.0, std x1.0: EWA: mean error   0.52 px, covariance error 0.004; unscented: mean error   0.03 px, covariance error 0.004\ndepth 1.0, std x2.5: EWA: mean error   3.28 px, covariance error 0.021; unscented: mean error   0.08 px, covariance error 0.019\nUmeyama: recovered scale 2.7034 (true 2.7027); rotation error 8.7e-04; aligned RMSE 0.0467\nunprojection with true depth error: 8.881784197001252e-16\n8-point with 0.5 px noise: mean Sampson error on clean points 0.031 px^2 (true F: 1.4e-27); rank 2\nDLT triangulation RMS error with 0.5 px noise: 0.05209361080120697\naccepted stereo fraction 1.0\nstereo Z=   5 m: depth std 0.084 m, predicted Z^2 sd/(f b) = 0.083 m\naccepted stereo fraction 1.0\nstereo Z=  10 m: depth std 0.335 m, predicted Z^2 sd/(f b) = 0.333 m\naccepted stereo fraction 1.0\nstereo Z=  20 m: depth std 1.357 m, predicted Z^2 sd/(f b) = 1.333 m\nconstant density 0.5 over [2,6]: opacity sum(w) = 0.864665, analytic 1 - exp(-0.5*4) = 0.864665\ngradcheck of the renderer w.r.t. density: True\ninverse-CDF sampling, fraction in [0.4, 0.6]: 0.8335 expected 0.8333\ndepth 3.0, floor 0.25: accepted 1.0000, local/finite projected covariance discrepancy 0.003\ndepth 3.0, floor 0.5: accepted 1.0000, local/finite projected covariance discrepancy 0.003\ndepth 1.0, floor 0.25: accepted 1.0000, local/finite projected covariance discrepancy 0.026\ndepth 1.0, floor 0.5: accepted 1.0000, local/finite projected covariance discrepancy 0.026\ndepth 0.3, floor 0.25: accepted 0.7605, local/finite projected covariance discrepancy 0.028\ntoo few accepted points for this cutoff 0.3 0.5\ncuda, 128x128, 2000 steps, raw coordinates: training PSNR 14.5 dB\ncuda, 128x128, 2000 steps, Fourier features L=8: training PSNR 40.2 dB\nQ1 fx = 960.0 px, u = 1152.0; lateral size of one pixel at 10 m and 100 m: 1.04 cm, 10.4 cm\nQ2 max |x2^T E x1|: 4.163336342344337e-17  singular values: [0.6547 0.6547 0.    ]\nQ2 pixels    : sigma_1 / sigma_8 = 3.8e+06\nQ2 normalized: sigma_1 / sigma_8 = 9.3e+01\nQ4 6D -> R: orthogonality error 4.440892098500626e-16  det 1.0\nQ4 q and -q give the same matrix: True\nQ5 sum of weights: 0.99585  1 - T_{N+1}: 0.99585\nQ6 scale-invariant loss, prediction x1 vs x3: 0.010373 0.010373\nQ7 permutation changes the global feature: False\n[[-0.1  0.1  0. ]\n [ 0.2  0.1  0. ]\n [ 0.9  0.1  0. ]]\n[-1.e-04 -0.e+00  1.e+00] 300\nsmall examples: all hand calculations confirmed\n",
    "stderr_tail": ""
   }
  },
