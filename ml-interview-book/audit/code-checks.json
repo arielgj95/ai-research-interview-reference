@@ -1040,94 +1040,146 @@
  },
  {
   "file": "chapters/10-clustering-mixtures-dimensionality.md",
-  "python_fences": 13,
+  "python_fences": 23,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "665792677ec90f4de79517e3d1bd3a028e9af24259edae54b6c861119f832e8c",
+  "python_code_sha256": "6c450c8a03d3bad1d55cdec92c39b280f18012f50ca52ec74b3ef81b4dd86d8d",
   "execution": {
    "status": "pass",
-   "seconds": 13.2,
+   "seconds": 14.2,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 1.04,
-     "stdout": "SOM 20x3: quantisation error 0.082, topographic error 0.000\nk-means 60: quantisation error 0.081, topographic error with arbitrary grid 0.938\nSpearman correlation of map coordinate with position along the strip: 0.998\ninitial sigma 5.0: quantisation 0.083, topographic 0.028, rank correlation 0.411\ninitial sigma 0.3: quantisation 0.085, topographic 0.936, rank correlation 0.123\n"
+     "seconds": 1.1,
+     "stdout": "K=1: log W 8.366, reference 8.517, gap 0.151, s 0.038\nK=2: log W 7.722, reference 8.002, gap 0.280, s 0.041\nK=3: log W 5.869, reference 7.516, gap 1.647, s 0.058\nK=4: log W 5.683, reference 7.102, gap 1.418, s 0.041\nK=5: log W 5.537, reference 6.880, gap 1.343, s 0.049\nDBSCAN radius 0.30: clusters 2, noise 0.333\nbest DBSCAN radius 0.30: ARI 0.728; HDBSCAN: ARI 1.000, clusters 3, noise 0.000\naffinity propagation, preference -0.5 exemplars [0. 1. 2. 8. 9.]\naffinity propagation, preference -20 exemplars [1. 8.]\naffinity propagation, preference -200 exemplars [2.]\nring of cliques: Q(single) 0.8758, Q(pairs) 0.8879, Louvain finds 18 groups\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.23,
-     "stdout": "anomaly depth: reconstruction blind spot and three scoring conventions passed\n"
+     "seconds": 0.89,
+     "stdout": "SOM 20x3: quantisation error 0.082, topographic error 0.000\nk-means 60: quantisation error 0.081, topographic error with arbitrary grid 0.938\nSpearman correlation of map coordinate with position along the strip: 0.998\ninitial sigma 5.0: quantisation 0.083, topographic 0.028, rank correlation 0.411\ninitial sigma 0.3: quantisation 0.085, topographic 0.936, rank correlation 0.123\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 5.36,
-     "stdout": "Unsupervised: MISE by bandwidth multiple [0.002322 0.00113  0.000694 0.002161 0.017138] active queries 10\n"
+     "seconds": 0.07,
+     "stdout": "anomaly depth: reconstruction blind spot and three scoring conventions passed\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 2.27,
-     "stdout": "k-means++ seeding, K=25: seed cost / reference mean 2.38; after Lloyd mean 1.237, worst 1.664\nuniform   seeding, K=25: seed cost / reference mean 6.09; after Lloyd mean 1.813, worst 3.009\n  8(ln K + 2) = 41.8\n"
+     "seconds": 5.28,
+     "stdout": "Unsupervised: MISE by bandwidth multiple [0.002322 0.00113  0.000694 0.002161 0.017138] active queries 10\n"
     },
     {
      "block": 5,
+     "status": "pass",
+     "seconds": 2.25,
+     "stdout": "k-means++ seeding, K=25: seed cost / reference mean 2.38; after Lloyd mean 1.237, worst 1.664\nuniform   seeding, K=25: seed cost / reference mean 6.09; after Lloyd mean 1.813, worst 3.009\n  8(ln K + 2) = 41.8\n"
+    },
+    {
+     "block": 6,
      "status": "pass",
      "seconds": 0.04,
      "stdout": "bridge prob 0.002: lambda_2 0.0158; sweep conductance 0.0085; Cheeger lambda_2/2 <= phi <= sqrt(2 lambda_2): 0.0079 <= 0.0085 <= 0.1775; split accuracy 1.000\nbridge prob 0.02: lambda_2 0.1815; sweep conductance 0.0988; Cheeger lambda_2/2 <= phi <= sqrt(2 lambda_2): 0.0907 <= 0.0988 <= 0.6024; split accuracy 1.000\nbridge prob 0.2: lambda_2 0.7777; sweep conductance 0.4301; Cheeger lambda_2/2 <= phi <= sqrt(2 lambda_2): 0.3888 <= 0.4301 <= 1.2471; split accuracy 0.547\n"
     },
     {
-     "block": 6,
+     "block": 7,
      "status": "pass",
-     "seconds": 1.42,
+     "seconds": 1.24,
      "stdout": "MP gamma=0.25: edges predicted 0.2500, 2.2500; observed 0.2573, 2.2184\nMP moments: mean 1.0017 (1), second 1.2521 (1.2500)\nsemicircle: range -1.979..1.992; mass in [-1,1] 0.6090 vs 0.6090\nspike ell=1.25: top eig 2.2303 (pred 2.2500), overlap^2 0.0045 (pred 0.0000); sd of top eig 0.0154\nspike ell=3.0: top eig 3.3715 (pred 3.3750), overlap^2 0.8321 (pred 0.8333); sd of top eig 0.0823\n"
     },
     {
-     "block": 7,
+     "block": 8,
      "status": "pass",
      "seconds": 0.28,
      "stdout": "JL: k=814 for n=200, eps=0.25; squared-distance ratios 0.8271..1.2435\nrange finder: optimal 0.3030, mean error 0.3907, max 0.4412, bound on the expected error 0.5670\nsketch preconditioning: cond(A) 1.03e+08, cond(A R^-1) 2.752, edge prediction 3.000\nHutchinson: trace 174.207; Gaussian mean 174.146 var 1552.0 (pred 1541.2); Rademacher mean 174.271 var 100.4 (pred 99.6)\n"
     },
     {
-     "block": 8,
+     "block": 9,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "t-SNE gradient: analytic -0.00155944, finite difference -0.00155944\n"
     },
     {
-     "block": 9,
+     "block": 10,
      "status": "pass",
      "seconds": 0.01,
      "stdout": "FastICA on uniform + Laplace: Amari error of the unmixing 0.0090 (0 is perfect)\nFastICA on two Gaussians    : Amari error of the unmixing 0.6379 (0 is perfect)\n"
     },
     {
-     "block": 10,
+     "block": 11,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "eps=0.1: relative error 2.12e-01, norm of the first rank-one term 16.4\neps=0.01: relative error 2.01e-02, norm of the first rank-one term 127.3\neps=0.001: relative error 2.00e-03, norm of the first rank-one term 1244.1\n"
     },
     {
-     "block": 11,
+     "block": 12,
      "status": "pass",
      "seconds": 0.32,
      "stdout": "stuck objective: 104.0 centroids: [ 0.  2. 16.]\nEM iterations: 9  log-likelihood: -1952.3  means:\n [[ 0.02 -0.08]\n [-0.02  4.97]\n [ 4.    3.97]]\nexplained: [5.368e-01 3.440e-01 1.171e-01 4.000e-04]  recon error per point: 0.07089 = tail eigenvalues: 0.07089\nspectral accuracy: 1.0  k-means accuracy: 0.5175\nJL distance ratios: min 0.88 max 1.119\n"
     },
     {
-     "block": 12,
+     "block": 13,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
-     "block": 13,
+     "block": 14,
      "status": "pass",
-     "seconds": 1.9,
+     "seconds": 2.15,
      "stdout": "Q1 manual vs sklearn means after one EM step: 6.661338147750939e-16\nQ2 sigma=1.0: responsibilities [0.525 0.475]\nQ2 sigma=0.3: responsibilities [0.7523 0.2477]\nQ2 sigma=0.1: responsibilities [1. 0.]\nQ2 sigma=0.03: responsibilities [1. 0.]\nQ3 sigma=0.001: log-likelihood -92.0\nQ3 sigma=1e-10: log-likelihood -75.9\nQ3 sigma=1e-100: log-likelihood 131.3\nQ6 largest noise eigenvalue: 2.868  MP edge: 2.914  smallest: 0.089  lower edge: 0.086\nQ7 distance between learned and PCA projections: 0.0  cosine of learned columns: 0.331\nQ9 eigenvalues near zero: 3\nQ9 ARI on moons, k-means vs spectral: 0.257 1.0\nQ11 |corr(true, recovered)|, best match per source: [1.     0.9999]\nQ11 rotated Gaussians still have identity covariance: [[1.0, -0.0], [-0.0, 1.02]]\nQ12 ARI random: -0.0025  ARI singletons: 0.0\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.08,
+     "stdout": "k-means from scratch checked\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "EM from scratch checked\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "PCA from blocks checked\n"
+    },
+    {
+     "block": 18,
+     "status": "fragment"
+    },
+    {
+     "block": 19,
+     "status": "fragment"
+    },
+    {
+     "block": 20,
+     "status": "fragment"
+    },
+    {
+     "block": 21,
+     "status": "fragment"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "only the wrong divisor lowers the likelihood\n"
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "small examples of Chapter 10 checked\n"
     }
    ],
-   "fragments": 0,
-   "stdout_tail": "seed cost / reference mean 2.38; after Lloyd mean 1.237, worst 1.664\nuniform   seeding, K=25: seed cost / reference mean 6.09; after Lloyd mean 1.813, worst 3.009\n  8(ln K + 2) = 41.8\nbridge prob 0.002: lambda_2 0.0158; sweep conductance 0.0085; Cheeger lambda_2/2 <= phi <= sqrt(2 lambda_2): 0.0079 <= 0.0085 <= 0.1775; split accuracy 1.000\nbridge prob 0.02: lambda_2 0.1815; sweep conductance 0.0988; Cheeger lambda_2/2 <= phi <= sqrt(2 lambda_2): 0.0907 <= 0.0988 <= 0.6024; split accuracy 1.000\nbridge prob 0.2: lambda_2 0.7777; sweep conductance 0.4301; Cheeger lambda_2/2 <= phi <= sqrt(2 lambda_2): 0.3888 <= 0.4301 <= 1.2471; split accuracy 0.547\nMP gamma=0.25: edges predicted 0.2500, 2.2500; observed 0.2573, 2.2184\nMP moments: mean 1.0017 (1), second 1.2521 (1.2500)\nsemicircle: range -1.979..1.992; mass in [-1,1] 0.6090 vs 0.6090\nspike ell=1.25: top eig 2.2303 (pred 2.2500), overlap^2 0.0045 (pred 0.0000); sd of top eig 0.0154\nspike ell=3.0: top eig 3.3715 (pred 3.3750), overlap^2 0.8321 (pred 0.8333); sd of top eig 0.0823\nJL: k=814 for n=200, eps=0.25; squared-distance ratios 0.8271..1.2435\nrange finder: optimal 0.3030, mean error 0.3907, max 0.4412, bound on the expected error 0.5670\nsketch preconditioning: cond(A) 1.03e+08, cond(A R^-1) 2.752, edge prediction 3.000\nHutchinson: trace 174.207; Gaussian mean 174.146 var 1552.0 (pred 1541.2); Rademacher mean 174.271 var 100.4 (pred 99.6)\nt-SNE gradient: analytic -0.00155944, finite difference -0.00155944\nFastICA on uniform + Laplace: Amari error of the unmixing 0.0090 (0 is perfect)\nFastICA on two Gaussians    : Amari error of the unmixing 0.6379 (0 is perfect)\neps=0.1: relative error 2.12e-01, norm of the first rank-one term 16.4\neps=0.01: relative error 2.01e-02, norm of the first rank-one term 127.3\neps=0.001: relative error 2.00e-03, norm of the first rank-one term 1244.1\nstuck objective: 104.0 centroids: [ 0.  2. 16.]\nEM iterations: 9  log-likelihood: -1952.3  means:\n [[ 0.02 -0.08]\n [-0.02  4.97]\n [ 4.    3.97]]\nexplained: [5.368e-01 3.440e-01 1.171e-01 4.000e-04]  recon error per point: 0.07089 = tail eigenvalues: 0.07089\nspectral accuracy: 1.0  k-means accuracy: 0.5175\nJL distance ratios: min 0.88 max 1.119\nQ1 manual vs sklearn means after one EM step: 6.661338147750939e-16\nQ2 sigma=1.0: responsibilities [0.525 0.475]\nQ2 sigma=0.3: responsibilities [0.7523 0.2477]\nQ2 sigma=0.1: responsibilities [1. 0.]\nQ2 sigma=0.03: responsibilities [1. 0.]\nQ3 sigma=0.001: log-likelihood -92.0\nQ3 sigma=1e-10: log-likelihood -75.9\nQ3 sigma=1e-100: log-likelihood 131.3\nQ6 largest noise eigenvalue: 2.868  MP edge: 2.914  smallest: 0.089  lower edge: 0.086\nQ7 distance between learned and PCA projections: 0.0  cosine of learned columns: 0.331\nQ9 eigenvalues near zero: 3\nQ9 ARI on moons, k-means vs spectral: 0.257 1.0\nQ11 |corr(true, recovered)|, best match per source: [1.     0.9999]\nQ11 rotated Gaussians still have identity covariance: [[1.0, -0.0], [-0.0, 1.02]]\nQ12 ARI random: -0.0025  ARI singletons: 0.0\n",
+   "fragments": 4,
+   "stdout_tail": "009\n  8(ln K + 2) = 41.8\nbridge prob 0.002: lambda_2 0.0158; sweep conductance 0.0085; Cheeger lambda_2/2 <= phi <= sqrt(2 lambda_2): 0.0079 <= 0.0085 <= 0.1775; split accuracy 1.000\nbridge prob 0.02: lambda_2 0.1815; sweep conductance 0.0988; Cheeger lambda_2/2 <= phi <= sqrt(2 lambda_2): 0.0907 <= 0.0988 <= 0.6024; split accuracy 1.000\nbridge prob 0.2: lambda_2 0.7777; sweep conductance 0.4301; Cheeger lambda_2/2 <= phi <= sqrt(2 lambda_2): 0.3888 <= 0.4301 <= 1.2471; split accuracy 0.547\nMP gamma=0.25: edges predicted 0.2500, 2.2500; observed 0.2573, 2.2184\nMP moments: mean 1.0017 (1), second 1.2521 (1.2500)\nsemicircle: range -1.979..1.992; mass in [-1,1] 0.6090 vs 0.6090\nspike ell=1.25: top eig 2.2303 (pred 2.2500), overlap^2 0.0045 (pred 0.0000); sd of top eig 0.0154\nspike ell=3.0: top eig 3.3715 (pred 3.3750), overlap^2 0.8321 (pred 0.8333); sd of top eig 0.0823\nJL: k=814 for n=200, eps=0.25; squared-distance ratios 0.8271..1.2435\nrange finder: optimal 0.3030, mean error 0.3907, max 0.4412, bound on the expected error 0.5670\nsketch preconditioning: cond(A) 1.03e+08, cond(A R^-1) 2.752, edge prediction 3.000\nHutchinson: trace 174.207; Gaussian mean 174.146 var 1552.0 (pred 1541.2); Rademacher mean 174.271 var 100.4 (pred 99.6)\nt-SNE gradient: analytic -0.00155944, finite difference -0.00155944\nFastICA on uniform + Laplace: Amari error of the unmixing 0.0090 (0 is perfect)\nFastICA on two Gaussians    : Amari error of the unmixing 0.6379 (0 is perfect)\neps=0.1: relative error 2.12e-01, norm of the first rank-one term 16.4\neps=0.01: relative error 2.01e-02, norm of the first rank-one term 127.3\neps=0.001: relative error 2.00e-03, norm of the first rank-one term 1244.1\nstuck objective: 104.0 centroids: [ 0.  2. 16.]\nEM iterations: 9  log-likelihood: -1952.3  means:\n [[ 0.02 -0.08]\n [-0.02  4.97]\n [ 4.    3.97]]\nexplained: [5.368e-01 3.440e-01 1.171e-01 4.000e-04]  recon error per point: 0.07089 = tail eigenvalues: 0.07089\nspectral accuracy: 1.0  k-means accuracy: 0.5175\nJL distance ratios: min 0.88 max 1.119\nQ1 manual vs sklearn means after one EM step: 6.661338147750939e-16\nQ2 sigma=1.0: responsibilities [0.525 0.475]\nQ2 sigma=0.3: responsibilities [0.7523 0.2477]\nQ2 sigma=0.1: responsibilities [1. 0.]\nQ2 sigma=0.03: responsibilities [1. 0.]\nQ3 sigma=0.001: log-likelihood -92.0\nQ3 sigma=1e-10: log-likelihood -75.9\nQ3 sigma=1e-100: log-likelihood 131.3\nQ6 largest noise eigenvalue: 2.868  MP edge: 2.914  smallest: 0.089  lower edge: 0.086\nQ7 distance between learned and PCA projections: 0.0  cosine of learned columns: 0.331\nQ9 eigenvalues near zero: 3\nQ9 ARI on moons, k-means vs spectral: 0.257 1.0\nQ11 |corr(true, recovered)|, best match per source: [1.     0.9999]\nQ11 rotated Gaussians still have identity covariance: [[1.0, -0.0], [-0.0, 1.02]]\nQ12 ARI random: -0.0025  ARI singletons: 0.0\nk-means from scratch checked\nEM from scratch checked\nPCA from blocks checked\nonly the wrong divisor lowers the likelihood\nsmall examples of Chapter 10 checked\n",
    "stderr_tail": "/home/agjaci-iit.local/miniconda3/envs/ss/lib/python3.9/site-packages/sklearn/mixture/_base.py:269: ConvergenceWarning: Best performing initialization did not converge. Try different init parameters, or increase max_iter, tol, or check for degenerate data.\n  warnings.warn(\n/home/agjaci-iit.local/miniconda3/envs/ss/lib/python3.9/site-packages/sklearn/manifold/_spectral_embedding.py:329: UserWarning: Graph is not fully connected, spectral embedding may not work as expected.\n  warnings.warn(\n"
   }
  },

@@ -13,7 +13,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 07-linear-models.md | 14 | 0 | pass | 4.7 |
 | 08-kernels-svm-knn-bayes.md | 9 | 0 | pass | 2.4 |
 | 09-trees-ensembles.md | 17 | 2 | pass | 24.8 |
-| 10-clustering-mixtures-dimensionality.md | 13 | 0 | pass | 13.2 |
+| 10-clustering-mixtures-dimensionality.md | 23 | 4 | pass | 14.2 |
 | 11-evaluation-calibration.md | 13 | 0 | pass | 7.5 |
 | 12-learning-theory-scaling.md | 7 | 0 | pass | 15.6 |
 | 13-mlps-initialization-normalization.md | 14 | 0 | pass | 6.3 |
