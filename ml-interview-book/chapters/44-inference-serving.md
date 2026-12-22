@@ -44,11 +44,25 @@ A decode query may attend to the keys of earlier tokens and its own key. It has 
 
 Static batching waits for a batch of requests, runs them together until the longest finishes, and only then admits new ones. Short requests idle, and slots are wasted. **Continuous (iteration-level) batching** (Orca, Yu et al., 2022) makes scheduling decisions at every decode step: finished sequences leave the batch immediately and waiting requests join. The batch then stays full, which raises throughput several-fold when output lengths vary. The forward pass for such a batch operates on ragged inputs: each sequence contributes one decode token or several prefill tokens, flattened into a single token dimension with per-sequence offsets, and attention kernels take per-sequence lengths and cache locations.
 
+**Four requests on two slots.** The server can decode two sequences at a time. Four requests are waiting and need 2, 6, 3 and 3 output tokens. Static batching runs the first two together for 6 steps, because the longer one needs 6, and then the last two for 3 steps. That is 9 steps. The two slots offered $2\times9=18$ token positions and 14 were useful, or 78%.
+
+With continuous batching, the third request takes the first slot as soon as the 2-token request leaves. It runs in steps 3 to 5, and the fourth request follows in steps 6 to 8. Everything is done in 8 steps. The third request finishes at step 5 instead of step 9. The gain grows when lengths vary more: one 1,000-token answer in a static batch of 32 can hold 31 empty slots for hundreds of steps.
+
 ### Paged KV memory
 
-Reserving a contiguous cache region of the maximum length per request wastes most of it, because most requests are shorter than the maximum and their final length is unknown. vLLM's **PagedAttention** (Kwon et al., 2023) stores the cache in fixed-size blocks (for example 16 tokens) drawn from a global pool, with a per-sequence block table mapping logical token positions to physical blocks, like virtual memory pages. Blocks are allocated on demand as sequences grow. Waste is limited to the unfilled part of each sequence's last block (internal fragmentation of at most one block per sequence), and there is no external fragmentation. Attention kernels gather keys and values through the block table. Small blocks reduce waste but make gathers less efficient and enlarge the tables. When the pool is exhausted, the scheduler preempts sequences, either swapping their blocks to CPU memory or discarding them and recomputing later. Admission control must therefore account for the KV memory a request will need, not just the number of requests.
+Reserving a contiguous cache region of the maximum length per request wastes most of it, because most requests are shorter than the maximum and their final length is unknown. vLLM's **PagedAttention** (Kwon et al., 2023) stores the cache in fixed-size blocks (for example 16 tokens) drawn from a global pool, with a per-sequence block table mapping logical token positions to physical blocks, like virtual memory pages. Blocks are allocated on demand as sequences grow.
+
+**What this saves for one request.** Suppose the maximum length is 4,096 tokens, a request ends with 300, and a cached token takes 320 KiB as above. Reserving the maximum holds 1.25 GiB. Blocks of 16 tokens need $\lceil300/16\rceil=19$ blocks, or 304 slots, which is 95 MiB. Four slots are wasted instead of 3,796.
+
+Waste is limited to the unfilled part of each sequence's last block (internal fragmentation of at most one block per sequence), and there is no external fragmentation. Attention kernels gather keys and values through the block table. Small blocks reduce waste but make gathers less efficient and enlarge the tables. When the pool is exhausted, the scheduler preempts sequences, either swapping their blocks to CPU memory or discarding them and recomputing later. Admission control must therefore account for the KV memory a request will need, not just the number of requests.
 
 **Prefix caching.** Requests that share a prefix (a system prompt, few-shot examples, a long document, or earlier turns of a conversation) can share its KV blocks. Blocks are hashed by their token contents and the content of all previous blocks, or organized in a radix tree of token sequences (SGLang's RadixAttention). They are reference-counted and evicted with a least-recently-used policy when no request uses them. A cache hit skips that part of prefill, cutting TTFT and compute. Copy-on-write handles the first divergent token. Prefix sharing across tenants can leak information through timing (a cache hit is faster), so multi-tenant services scope prefix caches per tenant or per trust domain.
+
+**How a hash finds a prefix.** Use blocks of four tokens and a prompt of ten tokens. The first block's hash is computed from its four tokens. The second block's hash is computed from the first hash together with tokens 5 to 8. Tokens 9 and 10 do not fill a block. In an engine that caches only full blocks, such as the design vLLM documents, they are not stored for reuse. A new request that shares the first six tokens matches the first block and reuses four tokens. Its second block differs, so the search stops there.
+
+The previous hash must be included because the same four tokens after a different beginning have different keys and values: every layer above the first has already mixed in the earlier tokens. This also explains why one changed token at the start of a prompt, such as a date, loses the whole cache. Other inputs that change the cached values, such as an image or an adapter, go into the hash too. A per-tenant secret in the first block's hash separates the tenants, since every later hash depends on it. [vLLM, prefix caching design](https://docs.vllm.ai/en/latest/design/prefix_caching/).
+
+Two details are often asked. When unused blocks are evicted, the later blocks of a prefix should go before the earlier ones, because a later block cannot be reached once an earlier one is missing. And when a whole prompt is already cached, the model must still process at least its last token. The cache holds keys and values, and the server needs the output distribution at the last position to choose the first new token.
 
 ### Trace a shared cache through divergence
 
@@ -56,18 +70,23 @@ Use four-token pages and two requests that share a six-token prefix. Both block 
 
 If A is then cancelled, release the private page when its outstanding kernels are finished and decrement the reference count on the full shared page. B can still read its entire prefix. To see the lifetime rule, compare the token-visible contents of B before and after the append and after cancellation. A test that checks only the number of free blocks would miss a write into B's last page. [PagedAttention, §4.4](https://arxiv.org/abs/2309.06180).
 
-
 **Apply admission to the same block table.** With five physical pages, the two seven-token contexts above use three pages and leave two free. An unrelated request with a five-token prompt fits in two pages on its own. If the service promises to reserve room for five extra output tokens, it must budget $\lceil(5+5)/4\rceil=3$ pages. It cannot admit this request under that reservation policy until another page is free. The two original contexts together use 14 logical token positions, but physically store only eight distinct tokens across 12 slots. The copied partial pages each contain the same two old entries, so the valid entries in those 12 slots total ten. Budget occupancy using physical pages. Test reuse by comparing the token-visible contents and lifetimes of the two requests.
 
 ### Chunked prefill and disaggregation
 
 A decoder that shares an iteration with a long prompt has to wait for the full iteration before it can return its next token. Chunked prefill splits that prompt into smaller pieces and lets the scheduler interleave them with ongoing decodes. Each chunk still attends to the allowed tokens in earlier chunks. The scheduler can budget the newly added prompt tokens, then check elapsed iteration time under a realistic mix of decode lengths. A small chunk can improve streaming gaps while making the long prompt's first token take longer. [Sarathi-Serve, §3](https://www.usenix.org/conference/osdi24/presentation/agrawal).
 
+**Choosing a chunk size.** Suppose an iteration with 32 decoding sequences takes 36 ms, each added prompt token costs 0.05 ms, and the gap between tokens must stay below 50 ms. There are 14 ms to spare, so a chunk can have at most $14/0.05=280$ tokens. A prompt of 2,800 tokens then needs ten iterations of 50 ms, and its first token arrives after about 500 ms. Processing the prompt alone would take 140 ms, but every decoding user would see a pause of at least that length. The chunk size decides who waits. These times are invented for the calculation. On a real server, measure the iteration time for several chunk sizes and batch sizes.
+
 Disaggregation gives prefill and decode their own replica pools. The prefill pool can choose a layout for arithmetic efficiency and the decode pool can choose one for cache and token latency. The two pools need a handoff for each request. The prefill worker publishes a description of its completed cache, the decode worker reserves memory, receives the matching tensors and validates the model and position layout, and only then takes ownership. The prefill worker releases its copy after the handoff is committed or the request is cancelled. If the parties retry, use the same request and cache version so that a late acknowledgement cannot attach an old cache to a new request. For a prompt with $S$ tokens, one complete transfer moves $Sc$ bytes before compression, prefix sharing or replication across destinations. A saturated transfer link or a full decode pool can make the split slower than running both phases together. [DistServe, §3–4](https://arxiv.org/abs/2401.09670).
 
 ### CUDA graphs and the host
 
-At small batch sizes, a decode step's GPU time can be a few milliseconds while the Python and launch overhead for hundreds of kernels is comparable. Engines capture the decode step as a CUDA graph (Chapter 38) for a set of batch-size buckets and pad each batch to the nearest bucket. Graphs fix tensor addresses and shapes, so inputs are copied into static buffers, and per-request sampling parameters are passed as tensors. Sampling (temperature, top-$`k`$, top-$`p`$, repetition penalties, and grammar constraints; Chapter 33) runs on the GPU to avoid transferring logits to the host.
+A decode step runs hundreds of small GPU programs, called kernels, and the CPU has to launch each one. Suppose a step has 800 kernels and each launch costs 5 microseconds of CPU time. Launching takes 4 ms. If the GPU needs only 3 ms to run them, it spends part of the step waiting for the CPU, and a faster GPU would not help.
+
+A CUDA graph (Chapter 38) records the sequence of launches once and then replays all of it with a single call. The recording fixes the memory addresses and the tensor shapes, which has three consequences. Inputs are copied into the same buffers at every step. Engines record one graph for each of several batch sizes, and a batch of 13 is padded to the graph for 16. Values that differ between requests, such as the temperature, are passed as tensors.
+
+Choosing the next token also belongs on the GPU. Temperature, top-$`k`$, top-$`p`$, repetition penalties and grammar constraints (Chapter 33) all act on the logits. Doing this work on the CPU would mean copying one number per vocabulary entry for every sequence at every step.
 
 ## Speculative decoding
 
@@ -97,13 +116,95 @@ If the probability of accepting the next draft is always $\alpha$ conditional on
 
 ## Quantization and other accelerations
 
-Weight-only quantization (INT8, INT4 with group scales, FP8) shrinks weight traffic and memory and so directly reduces bandwidth-bound TPOT at small batch sizes (Chapters 39 and 45). KV-cache quantization (FP8 or INT8 per head or per channel) doubles the context or concurrency that fits and halves KV traffic. Activation quantization (W8A8, FP8) speeds up compute-bound prefill and large-batch decode. Quality must be validated on the target tasks, including long-context retrieval, which is sensitive to KV quantization. Other accelerations include early exit (stopping at an intermediate layer when a classifier is confident, at the cost of KV entries missing for skipped layers), token pruning and merging for vision and multimodal inputs, and sparse or local attention variants for very long contexts.
+Quantization stores numbers with fewer bits (Chapter 45). What it speeds up depends on which numbers are made smaller.
+
+**Weights.** Going from 16 to 4 bits makes the weights about four times smaller, apart from the scale factors. At batch one, a decode step mostly waits for the weights to be read, so it can become almost four times faster. With many long sequences the step also reads the cache, and the gain is smaller. The roofline section below puts numbers on this.
+
+**The KV cache.** Storing keys and values in 8 bits instead of 16 halves the cache traffic and lets twice as many tokens fit in the same memory. Test it on long prompts in particular, since a small error in the keys can move attention away from the one passage that holds the answer.
+
+**Activations.** When both weights and activations have 8 bits, the matrix products can use faster 8-bit arithmetic. This helps when arithmetic is the limit, which is the case in prefill and in decoding with large batches.
+
+In every case, measure quality on the tasks the service is used for. A good average score can hide a loss on long documents or on code.
+
+**Doing less work per token.** Early exit stops at an intermediate layer when the prediction already looks certain. The skipped layers then have no keys and values for that token, and a later token that uses all layers will need them, so the engine must compute them afterwards or do without. Images often contain many similar patches, and merging or dropping some of them shortens the prompt. Local or sparse attention limits how many earlier tokens each new token reads.
+
+## Serving many adapters on one base model
+
+A company fine-tunes the same base model for 1,000 customers. Giving each customer a full copy of the model would need 1,000 sets of weights, most of them idle most of the time. If each fine-tuned version is a LoRA adapter (Chapter 35), one copy of the base model can serve all of them.
+
+### One batch, different adapters
+
+LoRA leaves the base weight $W$ unchanged and adds a product of two thin matrices. For an input $x$ and adapter $i$, the layer computes
+
+```math
+y=Wx+s_iB_i(A_ix),
+```
+
+where $A_i$ has $r$ rows, $B_i$ has $r$ columns, and $s_i=\alpha_i/r$ is the adapter's scale. The rank $r$ is small, for example 16. The first term is the same operation for every request, so the whole batch can share it. Only the second term depends on the customer.
+
+**By hand.** Let $W$ have rows $(1,2)$ and $(0,1)$, and use scale 1. Two requests in the same batch have the same input $x=(1,2)$ and different adapters of rank 1. The shared product is $Wx=(5,2)$ for both. The first adapter has $A_1=(1,0)$ and $B_1$ equal to the column $(0,1)$. It gives $A_1x=1$, adds $(0,1)$, and the output is $(5,3)$. The second has $A_2=(0,1)$ and $B_2$ equal to the column $(2,0)$. It gives $A_2x=2$, adds $(4,0)$, and the output is $(9,2)$. The order matters for the cost: computing $A_ix$ first and then multiplying by $B_i$ never builds the full matrix $B_iA_i$.
+
+In a real batch, the engine keeps the $A$ matrices of the loaded adapters in one array and the $B$ matrices in another. Each request carries an index, and the kernel uses it to pick the right pair for each row. Without such a kernel, the engine would have to run one adapter at a time. With 32 requests spread over 8 adapters, it would make eight small passes over the base weights instead of one, and lose most of the benefit of batching.
+
+### Merged or separate
+
+An adapter can also be **merged**: compute $W+s_iB_iA_i$ once and store the result. The merged model has no extra work per token. It serves only one adapter, though, and needs its own full copy of the weights. Adding and subtracting adapters in place avoids the copies, but then all requests in a batch must use the same adapter, and repeated rounding can slowly change the base weights.
+
+Take a 7B model in BF16, which has 14 GB of weights, 32 layers and width 4,096. Each adapter has rank 16 and changes four $4096\times4096$ matrices per layer. One matrix needs $2\times4096\times16=131{,}072$ adapter parameters. The adapter has $131{,}072\times4\times32=16{,}777{,}216$ parameters and takes 33.6 MB. For 1,000 customers, merged copies need 14 TB. One base model plus all the adapters needs $14+33.6=47.6$ GB, and the adapters that are not in use can stay in CPU memory.
+
+The extra cost per token has two parts. In arithmetic, the adapter adds $2r/d=32/4096=0.008$, or 0.8%, to each adapted matrix. In memory traffic it can cost more. The base weights are read once for the whole batch, while an adapter used by one request is read for that request alone. If 32 requests use 32 different adapters, the step reads $32\times33.6$ MB, or 1.07 GB, on top of 14 GB. That is 7.7%. Counting only the arithmetic would miss this, so benchmark with as many different adapters per batch as the real traffic has.
+
+Merge when one adapter receives enough traffic to fill its own replicas. Keep adapters separate when there are many of them with little traffic each.
+
+### Memory, loading and waiting
+
+Adapters and the KV cache compete for the same GPU memory. In the example model, with 32 key-value heads of size 128, one cached token takes $2\times32\times32\times128\times2=524{,}288$ bytes. One adapter takes as much memory as 64 cached tokens. That is little for one adapter and a lot for a thousand. The usual arrangement keeps all adapters in CPU memory or on disk and only the needed ones on the GPU. Over a 25 GB/s link, loading one takes about 1.3 ms.
+
+The rules for the GPU copies resemble those for cache blocks. An adapter used by a running request must not be removed. Among the unused ones, the least recently used is a natural choice to evict. While the current step runs, the scheduler can look at the waiting requests and start loading the adapters they need.
+
+Engines limit how many different adapters can be in one batch, and this creates a new way to wait. If the limit is 8 and the eight adapters are busy with long answers, a request for a ninth waits even when there is free cache memory. A scheduler that skips it and admits later requests keeps the GPU full, but it can leave the ninth customer waiting forever. Add a maximum waiting time after which that request gets the next free place.
+
+### What else the adapter changes
+
+**The prefix cache.** Adapters change the hidden states, and so the keys and values. A prefix computed with one adapter is wrong for another, even when the tokens are identical. The cache key must include the adapter and its version. This has a price. If 100 adapters use the same 2,000-token system prompt, the server may hold 100 versions of it. At 524,288 bytes per token that is 105 GB, compared with 1.05 GB for a single model.
+
+**The base model.** An adapter was trained as a correction to one specific set of weights. If the base model is updated, the shapes still match and nothing crashes, but the outputs can get worse. Store the base version with each adapter and refuse a mismatch. After an upgrade, retrain and test the adapters again.
+
+**Speculative decoding.** The output is still exact if the target's probabilities include the adapter. The draft model does not know about the customer's fine-tuning, so its proposals may be accepted less often. Measure acceptance per adapter.
+
+**Safety.** An adapter can change any behaviour of the model, including its refusals. Treat a customer's upload like a model release: check its shapes and rank, limit its size and run the safety tests. The vLLM documentation warns against allowing adapters to be loaded at run time outside a trusted environment.
+
+Two systems are the standard references. Punica batches requests for different adapters with a special kernel, and reports 12 times the throughput of the serving systems it compared with, while adding 2 ms per token. S-LoRA keeps all adapters in main memory, places the active ones in the same paged pool as the KV cache, and serves 2,000 adapters on one GPU in its experiments. It reports up to 4 times the throughput of vLLM with the simple LoRA support available then. These are the authors' own measurements against 2023 systems. [Punica](https://arxiv.org/abs/2310.18547); [S-LoRA, §4–7](https://arxiv.org/abs/2311.03285); [vLLM, LoRA adapters](https://docs.vllm.ai/en/latest/features/lora/).
 
 ## Capacity planning and system design
 
-To size a deployment: estimate the request mix (input and output length distributions, arrival rate, and burstiness); compute KV memory per request from the per-token size; subtract weights and workspace from GPU memory to find the KV pool and hence maximum concurrency; find the decode batch that meets the TPOT objective from the bandwidth model, and the prefill capacity that meets TTFT; then choose the parallel degree and replica count to serve the peak arrival rate with headroom, using Little's law to relate concurrency, latency, and throughput. Measure with realistic traces, because averages hide the tail. Queueing delay grows sharply as utilization approaches one: in an M/M/1 queue, the mean waiting time is $\rho/(1-\rho)$ times the service time.
+Capacity planning answers one question: how many replicas are needed to serve the expected traffic within the latency targets? A replica runs out of one of three things first: cache memory, time for the next token, or prefill capacity. Work through them in that order.
 
-**Robustness and isolation.** Admission control based on token budgets (prompt plus maximum output) prevents a few huge requests from exhausting KV memory. Per-request limits on prompt and output length, cancellation of abandoned requests, and timeouts protect capacity. Load balancers should route conversations to replicas that hold their prefix cache (session affinity). For regulated or multi-tenant settings (a bank, for example), dedicated pools per tenant give physical isolation at the cost of batching efficiency. Logical isolation shares GPUs but must partition prefix caches and logs. Model artifacts need provenance and integrity checks, audit logs must avoid storing sensitive prompts in plain text, and a draft model in speculative decoding is part of the trusted computing base, since it sees all prompts.
+**Start with the traffic and the targets.** Suppose the peak is 60 requests per second, the average prompt has 2,000 tokens and the average answer 500. No answer may exceed 1,000 tokens. The mean gap between tokens must be at most 30 ms. The model is the 70B example on a replica of eight 80 GB GPUs.
+
+**How many sequences fit?** The GPUs have 640 GB in total. Subtract 140 GB of weights and, say, 64 GB of working memory. The remaining 436 GB is the cache pool. If every request reserves space for 3,000 tokens, it needs $3000\times327{,}680$ bytes, or 0.983 GB, and 443 sequences fit.
+
+**How many can run within the gap target?** This needs a measurement. Suppose a decode step with $n$ sequences takes $12+0.15n$ ms. If the replica did nothing but decode, the limit would be $12+0.15n=30$, which gives $n=120$. This is far below 443, so time is the limit here and not memory.
+
+**What does prefill take away?** Suppose the replica can process 40,000 prompt tokens per second when it does only prefill. Each request then needs $2000/40000=0.05$ s of prefill. If $\lambda$ requests arrive per second, prefill uses a fraction $0.05\lambda$ of the time, and decoding slows down by the remaining fraction $1-0.05\lambda$. A request stays in decode for $500\times0.03=15$ s, so Little's law gives $n=15\lambda$. Put both facts into the gap target:
+
+```math
+\frac{12+0.15n}{1-0.05\lambda}=30,\qquad n=15\lambda.
+```
+
+The solution is $n=72$ and $\lambda=4.8$ requests per second. To check it, a decode step takes $12+10.8=22.8$ ms, prefill uses 24% of the time, and $22.8/0.76=30$ ms. Forgetting prefill would have given $120/15=8$ requests per second, 67% too many.
+
+**How many replicas?** At full load, $60/4.8=12.5$. A server at full load has no room for random bursts, so plan for 80% of that rate, or 3.84 requests per second. That gives $\lceil60/3.84\rceil=16$ replicas, or 128 GPUs.
+
+**Why leave 20% free?** Queues grow quickly near full load. In the simplest queueing model (one server, random arrivals and random service times, called M/M/1), the mean wait is $\rho/(1-\rho)$ service times at utilization $\rho$. That is 1 service time at 50%, 4 at 80%, 9 at 90% and 19 at 95%.
+
+This calculation uses averages and gives a first estimate. Then replay real traffic, with its long prompts and bursts, and look at the slowest 1% of requests. Test with one replica switched off as well.
+
+**Protect the service from a few large requests.** A limit on the number of requests is not enough. One hundred chats of 1,000 tokens need 33 GB of cache in this example, and one hundred documents of 100,000 tokens need 3.3 TB. Admit requests by tokens, counting the prompt plus the maximum output. Limit the length of a single request, stop work for users who have disconnected, and set timeouts.
+
+**Route by cache and by load.** A conversation should return to the replica that already holds its cache, unless that replica is overloaded. This is called session affinity.
+
+**Separate customers.** A bank may ask for its own GPUs. That gives physical separation, and it costs efficiency because its quiet hours cannot be used by others. When customers share GPUs, keep their prefix caches and logs apart. Do not write private prompts to logs in plain text. Check where model files come from and that they have not been changed. A draft model for speculative decoding sees every prompt, so it needs the same protection as the main model.
 
 ## Deriving a service that meets its latency budget
 
@@ -123,6 +224,8 @@ This omits cache writes, attention score/value FLOPs, routing, collective latenc
 For the 70B BF16 example with $c=327{,}680$ bytes, eight devices each sustaining 3.35 TB/s give an ideal aggregate 26.8 TB/s. At $B=64$ and $S=8192$, weights contribute 140 GB and cache reads 171.8 GB, for a bandwidth bound of 11.63 ms per iteration. Ignoring the cache would predict 5.22 ms, more than twice as optimistic. These are decimal bandwidth units; the same 327,680 bytes is 320 KiB, not 320 kB. A tensor-parallel group that replicates KV heads or crosses a slow link will not achieve the assumed ideal partition or aggregate bandwidth.
 
 The projection arithmetic intensity is now $2PB/(W+BSc)$, not simply $B$. For BF16 $W=2P$, it tends to $2P/(Sc)$ as $B$ grows. At $S=8192$ this limit is only 52.2 FLOPs per byte for the example. If the machine balance is higher, increasing $B$ alone cannot make the projection-plus-cache model compute-bound. The attention FLOPs omitted here also grow with context, so use the complete kernel mix when applying a roofline to very long sequences. Weight quantization reduces $W$ but leaves cache traffic unchanged unless the cache is quantized too; the latency gain can therefore be much smaller than the reduction in weight size.
+
+**The same example with 4-bit weights.** Stored in 4 bits, the weights take about 35 GB. At batch one with a short context, the bandwidth bound falls from 5.22 to 1.31 ms, four times lower. At $B=64$ and $S=8192$ it falls from 11.63 to $(35+171.8)/26{,}800=7.72$ ms, only 1.5 times lower, because the cache is now the larger part. Storing the cache in 8 bits and leaving the weights alone would give $(140+85.9)/26{,}800=8.43$ ms.
 
 ### Memory capacity, prefix sharing, and admission
 
@@ -159,7 +262,6 @@ For arrival rate $\lambda$, a stable handoff link needs average payload demand $
 A four-GPU replica reaches 600 output tokens per second within its latency budget at a candidate workload. At a peak of 6,000 output tokens per second, the throughput ratio gives ten replicas. If you provision 25% more capacity than the forecast demand, that becomes $\lceil1.25\cdot10\rceil=13$. If the requirement instead says demand should use no more than 75% of total capacity, you need $\lceil10/0.75\rceil=14$. State which meaning of headroom you are using.
 
 The prompt workload is 1.5 million input tokens per second. An isolated prefill benchmark gives 100,000 input tokens per second on each replica, so it takes 15 replicas to meet the prefill rate even with no decode work. Neither 13 nor 15 predicts the fleet size with both phases on the same replicas. Replay the prompt and decode work together at the expected mix. With 25% headroom above forecast, the combined test must sustain at least 1.875 million input tokens and 7,500 output tokens per second fleet-wide under the latency targets. For example, if in the realistic mix one replica sustains 90,000 input and 360 output tokens per second, both ratios call for $\lceil20.83\rceil=21$ replicas, or 84 GPUs. Test that point with representative bursts, active context growth and a replica out of service before deciding how much failover capacity to reserve.
-
 
 ### Tail latency depends on the second moment
 
@@ -312,6 +414,8 @@ If first-token latency rises at peak traffic while an isolated prefill benchmark
 
 The waiting time depends on the second moment of the service time, and it diverges as $1/(1-\rho)$. Deterministic service has $\mathbb E[X^2]=\mathbb E[X]^2$ and exponential service $2\mathbb E[X]^2$, so at equal mean an exponential server queues twice as long, and a heavy-tailed mixture longer still.
 
+**Why a few long jobs hurt.** Compare two servers whose jobs take one unit of time on average. On the first, every job takes exactly 1. Someone who arrives while it is busy finds half a unit left on average. On the second, 90% of the jobs take 0.5 and 10% take 5.5. The mean square is $0.9\times0.25+0.1\times30.25=3.25$, so the average remaining time is $3.25/2=1.625$. This is more than a whole average job. The reason is that a long job occupies the server for longer, so a new arrival is more likely to find a long job running than a short one.
+
 **Tails.** For exponential service (M/M/1), the response time $T=W_q+X$ is exactly exponential with rate $\mu-\lambda$, where $\mu=1/\mathbb E[X]$. Its $q$-quantile is $-\ln(1-q)/(\mu-\lambda)$, so the 99th percentile is $\ln100/(\mu-\lambda)\approx4.6/(\mu(1-\rho))$: 23 service times at $\rho=0.8$ and 46 at $\rho=0.9$. A service-level objective on a high percentile therefore forces utilization well below one even when the mean looks comfortable. For general service times, the tail of the waiting time is governed by the tail of $X$; with heavy-tailed service the waiting-time tail is heavier still, which is the queueing reason to bound output lengths and to separate long requests.
 
 **Bursty arrivals.** When arrivals are not Poisson, Kingman's approximation for a G/G/1 queue is
@@ -320,7 +424,7 @@ The waiting time depends on the second moment of the service time, and it diverg
 \mathbb E[W_q]\approx\frac{\rho}{1-\rho}\cdot\frac{c_a^2+c_s^2}{2}\cdot\mathbb E[X],
 ```
 
-with $c_a^2$ and $c_s^2$ the squared coefficients of variation of inter-arrival and service times. It is exact for M/M/1 ($c_a^2=c_s^2=1$) and becomes accurate in heavy traffic. Bursts ($c_a^2>1$) multiply waiting in the same way as variable service, which is why load tests must use realistic arrival processes rather than Poisson streams or closed loops.
+with $c_a^2$ and $c_s^2$ the squared coefficients of variation of inter-arrival and service times. It is exact for M/M/1 ($c_a^2=c_s^2=1$) and becomes accurate in heavy traffic. At $\rho=0.8$ with exponential service, Poisson arrivals wait 4 service times on average. With burstier arrivals, $c_a^2=4$, the approximation gives $4\times(4+1)/2=10$. Bursts ($c_a^2>1$) multiply waiting in the same way as variable service, which is why load tests must use realistic arrival processes rather than Poisson streams or closed loops.
 
 ### Why pooling changes the wait
 
@@ -370,7 +474,7 @@ Real output lengths are not geometric, and arrivals join only at iteration bound
 
 ### Scheduling: what to admit and what to preempt
 
-When memory caps the batch, the scheduler decides which waiting request to admit next. For a single server and a set of jobs available together, ordering by shortest processing time minimizes the mean completion time: if a longer job $i$ immediately precedes a shorter job $j$, exchanging them shortens $j$'s completion by $x_i$ and lengthens $i$'s by $x_j< x_i$, so the sum falls. With arrivals, known job lengths, and preemption without overhead on one server, shortest remaining processing time minimizes mean response time. [Schrage, 1968](https://doi.org/10.1287/opre.16.3.687). An LLM server does not know output lengths in advance, so it can only order by a *predicted* length, from a classifier on the prompt or the request's declared limit. Ordering by prediction reduces the mean and median latency, degrades gracefully with prediction noise, and penalizes long requests, whose tail latency grows and which can starve under sustained load without an aging rule. A fairness policy such as the virtual-token counter of Sheng et al. (2023, abstract) instead equalizes service across clients rather than minimizing the mean. The objective (mean, tail, per-client fairness) decides the policy; none is best for all three.
+When memory caps the batch, the scheduler decides which waiting request to admit next. For a single server and a set of jobs available together, ordering by shortest processing time minimizes the mean completion time: if a longer job $i$ immediately precedes a shorter job $j$, exchanging them shortens $j$'s completion by $x_i$ and lengthens $i$'s by $x_j< x_i$, so the sum falls. For example, a job of 6 followed by a job of 1 finish at times 6 and 7, with mean 6.5. In the other order they finish at 1 and 7, with mean 4. With arrivals, known job lengths, and preemption without overhead on one server, shortest remaining processing time minimizes mean response time. [Schrage, 1968](https://doi.org/10.1287/opre.16.3.687). An LLM server does not know output lengths in advance, so it can only order by a *predicted* length, from a classifier on the prompt or the request's declared limit. Ordering by prediction reduces the mean and median latency, degrades gracefully with prediction noise, and penalizes long requests, whose tail latency grows and which can starve under sustained load without an aging rule. A fairness policy such as the virtual-token counter of Sheng et al. (2023, abstract) instead equalizes service across clients rather than minimizing the mean. The objective (mean, tail, per-client fairness) decides the policy; none is best for all three.
 
 **Preemption: swap or recompute.** When the cache pool is exhausted, a running sequence of $S$ tokens can be preempted by copying its cache to host memory and back, which costs about $`2Sc/\mathrm{BW}_{\mathrm{host}}`$, or by discarding the cache and recomputing it by prefill later, which costs about $2PS/F_{\mathrm{eff}}$ plus attention. The ratio
 
@@ -512,6 +616,8 @@ h(K)=\sum_iq_i\big(1-e^{-q_iT_C}\big).
 
 The approximation is accurate for large catalogues and is easy to evaluate for any popularity law. For Zipf-like popularity, $h$ grows sublinearly in $K$: doubling the cache gives less than double the hits, and the marginal value of capacity falls as the tail of rarely used prefixes is reached. Prefix caches hold blocks of different sizes, so in practice $K$ is a byte budget and items are weighted by their size; the same characteristic-time reasoning applies with bytes.
 
+**A small case that can be checked.** Three prefixes are requested with probabilities 0.7, 0.2 and 0.1, and the cache holds one. With LRU it always holds the last prefix requested, so a hit happens when two requests in a row are the same. The exact hit rate is $0.49+0.04+0.01=0.54$. The approximation solves $\sum_i(1-e^{-q_iT_C})=1$, which gives $T_C=1.40$, and predicts 0.50. With only three prefixes the error is visible. The laboratory below uses 10,000 prefixes, where the prediction is much closer.
+
 Routing changes the effective capacity. With $R$ replicas each holding $K$ items, random routing sends every prefix to every replica, so each cache sees the full popularity distribution and the hit rate is $h(K)$. Routing by a hash of the prefix sends each prefix to one replica, so the replicas partition the catalogue and the system behaves like one cache of $RK$ items, with hit rate close to $h(RK)$. The price is load imbalance: the replica that owns the most popular prefixes receives more than its share of the traffic, and a single prefix with probability $q_1>1/R$ cannot be balanced at all. Practical routers ([SGLang's cache-aware dispatcher](https://arxiv.org/abs/2312.07104), [Preble's prompt scheduler](https://arxiv.org/abs/2407.00023) and [Mooncake's cache-aware architecture](https://arxiv.org/abs/2407.00079)) combine the two, routing by prefix while the target replica's load is within a bound and falling back to the least-loaded replica otherwise, and replicate very popular prefixes. Exact prefix matching also requires every input that affects the cache (model version, adapter, position convention, multimodal content) to be part of the key, as derived earlier.
 
 ### When disaggregation raises goodput
@@ -522,7 +628,7 @@ The consequence is that the benefit depends on the service-level objective. When
 
 ### Speculation with several drafts, and under batching
 
-**Several drafts.** A single draft is accepted with probability $1-\mathrm{TV}(p,q)$. Proposing $k$ independent drafts from $q$ and verifying them in turn with *recursive* rejection keeps exactness and raises acceptance. Let $r_1=p$. At round $j$, draw $x\sim q$ and accept it with probability $\min(1,r_j(x)/q(x))$; on rejection set $r_{j+1}=\max(r_j-q,0)/\beta_j$, where $\beta_j=\sum_x\max(r_j(x)-q(x),0)$ is the rejection probability; after $k$ rejections, sample from $r_{k+1}$. Each round is an ordinary speculative step whose target is $r_j$, so by the single-draft identity it outputs $x$ with probability $\min(q,r_j)(x)$ and otherwise passes to round $j+1$ with total mass $\beta_jr_{j+1}(x)=\max(r_j(x)-q(x),0)$. Since $\min(q,r_j)+\max(r_j-q,0)=r_j$, induction from the last round shows the output distribution is $r_1=p$. The acceptance probability after $k$ rounds is $1-\prod_j\beta_j$. [SpecInfer, §4.3](https://arxiv.org/html/2305.09781v4) describes a multi-step sampling rule for draft trees. [SpecTr](https://arxiv.org/abs/2310.15141) frames verification as an optimal transport problem. Hu et al. (2025, abstract) study the optimal acceptance rate for multiple drafts. Block verification (Sun et al., 2024, abstract) instead verifies a single block of $\gamma$ drafts jointly and proves that its expected number of accepted tokens is optimal among valid verification rules and never worse than token-by-token verification, with reported wall-clock gains of 5% to 8%.
+**Several drafts.** A single draft is accepted with probability $1-\mathrm{TV}(p,q)$. Proposing $k$ independent drafts from $q$ and verifying them in turn with *recursive* rejection keeps exactness and raises acceptance. Let $r_1=p$. At round $j$, draw $x\sim q$ and accept it with probability $\min(1,r_j(x)/q(x))$; on rejection set $r_{j+1}=\max(r_j-q,0)/\beta_j$, where $\beta_j=\sum_x\max(r_j(x)-q(x),0)$ is the rejection probability; after $k$ rejections, sample from $r_{k+1}$. Each round is an ordinary speculative step whose target is $r_j$, so by the single-draft identity it outputs $x$ with probability $\min(q,r_j)(x)$ and otherwise passes to round $j+1$ with total mass $\beta_jr_{j+1}(x)=\max(r_j(x)-q(x),0)$. Since $\min(q,r_j)+\max(r_j-q,0)=r_j$, induction from the last round shows the output distribution is $r_1=p$. The acceptance probability after $k$ rounds is $1-\prod_j\beta_j$. More drafts do not always help. Return to the example with $p=(0.3,0.4,0.3)$ and $q=(0.6,0.4,0)$. The first draft is rejected with probability 0.3, and the residual then puts all its mass on C. The draft model never proposes C, so $\beta_2=1$ and a second draft from the same model is always rejected. [SpecInfer, §4.3](https://arxiv.org/html/2305.09781v4) describes a multi-step sampling rule for draft trees. [SpecTr](https://arxiv.org/abs/2310.15141) frames verification as an optimal transport problem. Hu et al. (2025, abstract) study the optimal acceptance rate for multiple drafts. Block verification (Sun et al., 2024, abstract) instead verifies a single block of $\gamma$ drafts jointly and proves that its expected number of accepted tokens is optimal among valid verification rules and never worse than token-by-token verification, with reported wall-clock gains of 5% to 8%.
 
 **Batching limits speculation.** Speculation trades extra arithmetic for fewer weight reads, so it pays only while verification is memory-bound. With the roofline step time $t(m)=\max(W/\mathrm{BW},\thinspace2Pm/F)$ for $m$ tokens in a forward pass, a batch of $B$ sequences each verifying $\gamma+1$ tokens costs $t(B(\gamma+1))$, and the drafts cost $\gamma t_q(B)$. The speedup over ordinary decoding is
 
@@ -530,7 +636,7 @@ The consequence is that the benefit depends on the service-level objective. When
 \frac{\mathbb E[N]\thinspace t(B)}{t(B(\gamma+1))+\gamma t_q(B)},
 ```
 
-with $\mathbb E[N]$ the expected tokens per verification. While $B(\gamma+1)$ is below the ridge $m^\star=WF/(2P\thinspace\mathrm{BW})$, the verification costs the same as one step and the speedup is $\mathbb E[N]/(1+\gamma t_q/t)$; once $B(\gamma+1)$ exceeds the ridge, verification cost grows linearly and the speedup falls below one at a batch size near $m^\star\mathbb E[N]/(\gamma+1)$, ignoring the draft cost. Engines therefore disable or shorten speculation at high load, and drafts that reuse the target's features (EAGLE, EAGLE-2's dynamic draft trees, EAGLE-3's multi-layer feature fusion with "training-time test") aim to raise $\mathbb E[N]$ enough to keep a gain at moderate batch sizes; EAGLE-3 reports up to 6.5 times speedup and a 1.38 times throughput gain at batch 64 in SGLang (abstract).
+with $\mathbb E[N]$ the expected tokens per verification. While $B(\gamma+1)$ is below the ridge $m^\star=WF/(2P\thinspace\mathrm{BW})$, the verification costs the same as one step and the speedup is $\mathbb E[N]/(1+\gamma t_q/t)$; once $B(\gamma+1)$ exceeds the ridge, verification cost grows linearly and the speedup falls below one at a batch size near $m^\star\mathbb E[N]/(\gamma+1)$, ignoring the draft cost. For the 70B example at 60% of peak arithmetic, the ridge is 177 tokens per pass. Take $\gamma=4$, 3.36 expected tokens per pass and a draft step that costs 5% of a target step. At batch 32, verification processes 160 tokens, still below the ridge, and the speedup is $3.36/1.2=2.8$. At batch 64 it processes 320 tokens and costs $320/177=1.81$ ordinary steps, so the speedup drops to $3.36/2.01=1.67$. Engines therefore disable or shorten speculation at high load, and drafts that reuse the target's features (EAGLE, EAGLE-2's dynamic draft trees, EAGLE-3's multi-layer feature fusion with "training-time test") aim to raise $\mathbb E[N]$ enough to keep a gain at moderate batch sizes; EAGLE-3 reports up to 6.5 times speedup and a 1.38 times throughput gain at batch 64 in SGLang (abstract).
 
 ### KV-cache compression
 
@@ -542,7 +648,7 @@ with $\mathbb E[N]$ the expected tokens per verification. While $B(\gamma+1)$ is
 \Vert o-\hat o\Vert=\Big\Vert\sum_{i\notin S}a_iv_i-(1-A_S)\hat o\Big\Vert\le2(1-A_S)\max_i\Vert v_i\Vert.
 ```
 
-The error is controlled by the evicted attention mass, so a good eviction policy keeps the tokens with the largest attention. Attention sinks (Xiao et al., 2023, abstract), early tokens that receive large attention regardless of content, explain why a pure sliding window fails and keeping the first few tokens plus a window works; heavy-hitter policies such as H2O (abstract) keep tokens with large accumulated attention. The bound uses the attention of the current query, which an online policy does not know in advance; policies estimate it from past queries, and tokens that become important later (a fact needed at the end of a long document) are the failure case.
+The error is controlled by the evicted attention mass, so a good eviction policy keeps the tokens with the largest attention. For example, three cached tokens have attention weights 0.6, 0.3 and 0.1 and values 1, 2 and 10. The full output is 2.2. Without the third token the output is $(0.6+0.6)/0.9=1.33$. The error of 0.87 is below the bound of $2\times0.1\times10=2$. It is large because the token with the least attention had the largest value: attention alone does not tell the whole story. Attention sinks (Xiao et al., 2023, abstract), early tokens that receive large attention regardless of content, explain why a pure sliding window fails and keeping the first few tokens plus a window works; heavy-hitter policies such as H2O (abstract) keep tokens with large accumulated attention. The bound uses the attention of the current query, which an online policy does not know in advance; policies estimate it from past queries, and tokens that become important later (a fact needed at the end of a long document) are the failure case.
 
 ### Laboratory: caches, goodput, multi-draft speculation and KV compression
 
@@ -879,6 +985,10 @@ print(f"KV bytes/token for Llama-2-70B-like GQA (L=80, n_kv=8, d=128, bf16): {2 
 
 **"When does speculative decoding not help?"** It does not help when the batch is already large enough to be compute-bound, when draft acceptance is low, or when the draft model's cost is not small relative to the target's.
 
+**"How would you serve 1,000 fine-tuned versions of one model?"** Train them as LoRA adapters, keep one copy of the base weights, and compute the adapter term separately for each request so that different adapters share a batch. Keep the inactive adapters in CPU memory. Include the adapter in the prefix-cache key. Merge an adapter into its own copy only when its traffic fills a replica.
+
+**"Two requests have the same prompt. Why might the second one miss the prefix cache?"** The first may not have finished its prefill, its blocks may have been evicted, the requests may have reached different replicas, or something else in the key differs, such as the adapter, the tenant or an image. In a cache of full blocks, the last incomplete block always misses.
+
 ## Hard interview questions with worked answers
 
 These questions follow the conventions of Chapter 1's question section. Inference questions are increasingly common for research engineers, because serving cost and latency now constrain model design. The answers use nominal hardware figures for arithmetic only.
@@ -965,6 +1075,250 @@ print(f"Q3 static batching slot utilization {useful / (static_steps * B):.2f}; c
 
 *Solution.* $\beta_1\beta_2$. Each round's rejection probability is the total variation between the current residual and the draft distribution, so acceptance is $1-\beta_1\beta_2$; for the laboratory's distributions the measured acceptance rose from 0.701 with one draft to 0.745 with two.
 
+## Graded practice: serving a large model
+
+The first five exercises need only the definitions and a calculator. The others are at interview level. Their themes appear in published collections of serving questions: first-token and per-token latency, cache size, paging, admission control, troubleshooting, autoscaling and disaggregation. The collections we read do not tie any of these questions to a candidate's report from a named company, so none is presented that way here. Try each exercise before reading its solution.
+
+### Warm-up
+
+**Exercise 44.8.** A client receives four tokens at 300, 340, 360 and 460 ms after sending its request. Compute TTFT, the mean gap and the largest gap. Which of them does a user notice?
+
+*Solution.* TTFT is 300 ms. The gaps are 40, 20 and 100 ms, with mean $160/3=53.3$ ms and maximum 100 ms. The user notices the first wait and may notice the 100 ms pause. The mean hides the pause, which is why gaps are also reported as percentiles.
+
+**Exercise 44.9.** A 7B model has 32 layers and 32 key-value heads of size 128, all in BF16. How much cache does a 32,768-token context need? What changes if the model has 8 key-value heads?
+
+*Solution.* One token needs $2\times32\times32\times128\times2=524{,}288$ bytes, or 512 KiB. The context needs $32{,}768\times512$ KiB $=16$ GiB, more than the 14 GB of weights. With 8 key-value heads it needs a quarter of that, 4 GiB.
+
+**Exercise 44.10.** Requests of 1, 5, 2 and 4 output tokens wait for a server with two slots. How many steps do static and continuous batching need, and what fraction of the slots is useful?
+
+*Solution.* Static batching needs $5+4=9$ steps. With continuous batching, one slot runs the 5-token request. The other runs the requests of 1, 2 and 4 tokens one after another, which takes 7 steps. There are 12 useful tokens, so the fractions are $12/18=0.67$ and $12/14=0.86$. The last two steps still have an empty slot because no request is waiting.
+
+**Exercise 44.11.** A prefix cache stores full blocks of 16 tokens. A new prompt of 100 tokens shares its first 50 tokens with a cached prompt. How many tokens must be processed? What if every prompt starts with the current time?
+
+*Solution.* Three full blocks match, so 48 tokens are reused and 52 are processed. The two extra shared tokens are in a block that differs. If the time comes first, the first block differs in every request. All later hashes depend on it, so nothing is reused. Put the time after the shared text.
+
+**Exercise 44.12.** The target distribution is $p=(0.5,0.3,0.2)$ and the draft distribution is $q=(0.7,0.2,0.1)$. Find the acceptance probability and the distribution used after a rejection. Then assume this acceptance at every position and compute the expected tokens per round for three drafts.
+
+*Solution.* The acceptance probability is $0.5+0.2+0.1=0.8$. The remaining mass is $(0,0.1,0.1)$, so after a rejection the server samples from $(0,0.5,0.5)$. The expected number of tokens is $1+0.8+0.64+0.512=2.952$.
+
+### Interview level
+
+**Exercise 44.13.** "TTFT has tripled since yesterday. Time per output token is unchanged. How do you find the cause?"
+
+*Solution.* First split TTFT into its parts for the slow requests: waiting in the queue, tokenization, loading (for example an adapter), prefill, and sending the first token. Decoding is healthy, so do not start with the decode kernels.
+
+If the time is in the queue, compare arrivals and prompt lengths with yesterday, and check whether a replica is missing or the cache pool is full. A full pool blocks new requests while the running ones continue normally. If the time is in prefill, compare the number of processed prompt tokens per request. A lower prefix-cache hit rate is a common reason, for example after someone added a date at the start of the system prompt. A smaller prefill chunk also slows the first token and leaves decoding unchanged or faster.
+
+Test the explanation before calling it the cause: restore the old prompt template on a small share of the traffic and see whether TTFT recovers. If users are suffering now, limit long requests or add replicas while you look.
+
+**Exercise 44.14.** A replica has room for 40 GB of cache, and one token takes 327,680 bytes. A decode step with $n$ sequences takes $10+0.2n$ ms. Prefill runs at 50,000 tokens per second. Every request has a 1,000-token prompt and 400 output tokens, and the scheduler reserves all 1,400. The mean token gap must stay below 40 ms. How many requests per second can one replica serve? How many replicas are needed for 45 requests per second if each may be loaded to 75%?
+
+*Solution.* Start with the time limit. At a gap of 40 ms a request decodes for 16 s, so $n=16\lambda$. Prefill uses a fraction $0.02\lambda=n/800$ of the time. The condition $10+0.2n=40(1-n/800)$ gives $n=120$ and $\lambda=7.5$.
+
+Now check the memory. The pool holds $40\times10^9/327{,}680=122{,}070$ tokens, which is 87 reservations of 1,400. Memory is the tighter limit, so $n=87$. With fewer sequences the gap is shorter. A decode step takes 27.4 ms. If the gap is $g$ seconds, then $\lambda=87/(400g)$ and $g(1-0.02\lambda)=0.0274$. Since $g\lambda=0.2175$, we get $g=0.0274+0.02\times0.2175=0.03175$ s and $\lambda=6.85$ requests per second.
+
+The fleet needs $\lceil45/(0.75\times6.85)\rceil=\lceil8.76\rceil=9$ replicas. Stopping after the time calculation would have given 8. Improving the decode kernels alone would not raise the number of sequences that fit. A smaller cache per token, a tighter output limit or a policy that reserves less would.
+
+**Exercise 44.15 (coding).** Write a block allocator with a prefix cache. It should reuse full blocks, count references, evict the least recently used unused blocks, and keep adapters separate. State when a request must be refused.
+
+*Solution.* The key of a block contains the previous key, so it identifies the whole prefix. This version uses the tokens themselves inside the key and cannot confuse two prefixes. A real engine uses a strong hash to keep the key short. The function returns `None` when there are not enough free or evictable blocks, and it checks this before changing anything.
+
+```python
+from collections import OrderedDict
+
+class PrefixBlockPool:
+    def __init__(self, blocks, size):
+        self.size, self.free = size, list(range(blocks))
+        self.refs, self.by_key, self.key_of = {}, {}, {}
+        self.idle = OrderedDict()                  # cached, unused blocks; oldest first
+
+    def keys(self, tokens, adapter):
+        key, out = ("root", adapter), []
+        for i in range(0, len(tokens) - len(tokens) % self.size, self.size):
+            key = (key, tuple(tokens[i:i + self.size])); out.append(key)
+        return out
+
+    def admit(self, tokens, adapter=None):
+        keys, hits = self.keys(tokens, adapter), []
+        # Leave at least one token to process, because its logits are needed.
+        for key in keys[:(len(tokens) - 1) // self.size]:
+            if key not in self.by_key: break
+            hits.append(self.by_key[key])
+        need = -(-len(tokens) // self.size) - len(hits)
+        evictable = len(self.idle) - sum(b in self.idle for b in hits)
+        if need > len(self.free) + evictable: return None
+        for b in hits:
+            self.idle.pop(b, None); self.refs[b] = self.refs.get(b, 0) + 1
+        table = list(hits)
+        for j in range(len(hits), len(hits) + need):
+            if self.free: b = self.free.pop()
+            else:
+                b, _ = self.idle.popitem(last=False)
+                del self.by_key[self.key_of.pop(b)]
+            self.refs[b] = 1; table.append(b)
+            # A real engine publishes a block only after its prefill has finished.
+            if j < len(keys) and keys[j] not in self.by_key:
+                self.by_key[keys[j]] = b; self.key_of[b] = keys[j]
+        return table, len(hits) * self.size
+
+    def release(self, table):
+        for b in reversed(table):                  # later blocks become evictable first
+            self.refs[b] -= 1
+            if self.refs[b] == 0:
+                del self.refs[b]
+                if b in self.key_of: self.idle[b] = None
+                else: self.free.append(b)
+
+pbp = PrefixBlockPool(blocks=6, size=4)
+pbp_a, pbp_hit_a = pbp.admit(list(range(10)))                 # 3 blocks, nothing cached
+pbp_b, pbp_hit_b = pbp.admit(list(range(6)) + [90, 91, 92])   # shares one full block
+assert (pbp_hit_a, pbp_hit_b) == (0, 4) and pbp_a[0] == pbp_b[0] and pbp.refs[pbp_a[0]] == 2
+assert pbp.admit(list(range(8)), adapter="x") is None         # one free block, two needed
+pbp.release(pbp_a)
+assert pbp.refs[pbp_b[0]] == 1                                # still used by the second request
+pbp_c, pbp_hit_c = pbp.admit(list(range(8)), adapter="x")
+assert pbp_hit_c == 0 and not set(pbp_c) & set(pbp_b)         # same tokens, different adapter
+pbp.release(pbp_b); pbp.release(pbp_c)
+assert not pbp.refs and len(pbp.free) + len(pbp.idle) == 6    # no block is lost
+pbp_d, pbp_hit_d = pbp.admit(list(range(8)), adapter="x")
+assert pbp_hit_d == 4                                         # whole prompt cached: last block runs again
+print("prefix block pool: sharing, separation, refusal and release checked")
+```
+
+A request is refused when the blocks it needs exceed the free blocks plus the unused cached blocks that it is not going to reuse itself. The caller then leaves it in the queue. The class covers only prompts. A full engine also allocates blocks for generated tokens and copies a shared partial block before writing to it. Good follow-up tests cancel requests in random order and check after each step that every block is in exactly one place.
+
+**Exercise 44.16 (coding).** Implement the LoRA term for a batch in which every request uses a different adapter. Check it against merged weights.
+
+*Solution.* Store the adapters in two arrays and index them with the adapter number of each request. For batch size $b$, the selected $A$ has shape $b\times r\times d$ and the selected $B$ has shape $b\times d\times r$.
+
+```python
+import numpy as np
+
+def multi_lora_forward(W, A, B, scale, x, adapter):
+    """x: (batch, d_in); A: (adapters, r, d_in); B: (adapters, d_out, r)."""
+    down = np.einsum("bri,bi->br", A[adapter], x)          # A x, one adapter per row
+    up = np.einsum("bor,br->bo", B[adapter], down)         # B (A x)
+    return x @ W.T + scale[adapter][:, None] * up
+
+ml_rng = np.random.default_rng(44)
+ml_W = ml_rng.normal(size=(6, 8)); ml_A = ml_rng.normal(size=(5, 2, 8)); ml_B = ml_rng.normal(size=(5, 6, 2))
+ml_scale = np.array([0.5, 1.0, 2.0, 1.0, 0.0]); ml_x = ml_rng.normal(size=(7, 8))
+ml_ids = np.array([3, 0, 0, 4, 2, 1, 3])
+ml_out = multi_lora_forward(ml_W, ml_A, ml_B, ml_scale, ml_x, ml_ids)
+ml_ref = np.stack([(ml_W + ml_scale[i] * ml_B[i] @ ml_A[i]) @ v for i, v in zip(ml_ids, ml_x)])
+assert np.allclose(ml_out, ml_ref) and np.allclose(ml_out[3], ml_W @ ml_x[3])
+print("mixed-adapter batch matches merged weights; largest error", f"{abs(ml_out - ml_ref).max():.1e}")
+```
+
+Adapter 4 has scale zero and stands for the plain base model, so base requests can share the batch too. This version copies the selected adapters, once per request. Grouping the rows that use the same adapter avoids repeated copies, which is one of the ideas in Punica. Adapters of different ranks can be padded with zeros to the largest rank, at the cost of wasted work.
+
+**Exercise 44.17.** A 13B model (40 layers, width 5,120, 40 key-value heads of size 128, BF16) serves 500 adapters of rank 8. Each changes two $5120\times5120$ matrices per layer. Compare the memory with 500 merged copies. How many cached tokens take as much memory as one adapter? Which design would you choose if a single adapter had 60% of the traffic?
+
+*Solution.* One adapter has $2\times5120\times8\times2\times40=6{,}553{,}600$ parameters, or 13.1 MB. All 500 take 6.55 GB, next to 26 GB of base weights. Merged copies would take 13 TB. One cached token needs $2\times40\times40\times128\times2=819{,}200$ bytes, so an adapter is worth 16 cached tokens.
+
+For the popular adapter, merge it into its own replicas if its traffic can fill them, and serve the other 499 from a shared pool. If the whole service fits on one or two replicas, keep one shared pool, because splitting it would leave both parts less full. Compare the two at the same latency target, with a second replica of the popular model included for failures.
+
+**Exercise 44.18.** A server decodes 40 sequences. An iteration takes $15+0.5n+0.04m$ ms with $n$ sequences and $m$ prompt tokens. Gaps must stay below 45 ms. What is the largest prefill chunk, and how long does a 4,000-token prompt take? Someone proposes a chunk of 2,000 because it doubles prefill throughput. What do you answer?
+
+*Solution.* Decoding takes 35 ms and leaves 10 ms, so the chunk is at most $10/0.04=250$ tokens. The prompt needs 16 iterations of 45 ms, or 720 ms, compared with $4000\times0.04=160$ ms alone. With 2,000 tokens the iteration takes $35+80=115$ ms. Prefill then processes $2000/115=17.4$ tokens per millisecond instead of $250/45=5.6$, which is about three times faster and not two. But all 40 users see gaps of 115 ms, far beyond the target. A chunk of 2,000 could suit batch jobs. If interactive users need both a short TTFT and short gaps, consider separate prefill workers.
+
+**Exercise 44.19.** Prompts of 4,000 tokens arrive at 30 per second. A token needs 327,680 bytes of cache. The link between the prefill and decode workers delivers 25 GB/s. Does disaggregation work?
+
+*Solution.* One prompt's cache has 1.31 GB and takes 52 ms to send. That may look acceptable. At 30 per second, however, the traffic is $30\times1.31=39.3$ GB/s, more than the link can carry. The queue for the link would grow without limit. The link can sustain at most 19 such prompts per second, and fewer with bursts. Possible remedies are more links, 8-bit cache values, which halve the traffic to 19.7 GB/s, or not sending prefixes that the decode worker already has. Check the average load before the time for one request.
+
+**Exercise 44.20.** "Which signal would you use to scale an LLM service up and down?"
+
+*Solution.* GPU utilization is a poor signal. It usually reports whether some kernel was running, so it is close to 100% with one active sequence and with one hundred. Requests per second are also misleading, because one request can hold a hundred times more tokens than another.
+
+Better signals describe the resource that runs out: tokens waiting for prefill, queue time, the share of the cache pool in use, and the number of active sequences compared with the tested limit. Use queue time to protect the latency target and the other signals to see it coming.
+
+The start-up time decides how early to act. If a new replica needs five minutes to load its weights and warm up, a rise in queue time comes too late. Follow the daily pattern in advance and keep some spare replicas. When scaling down, stop sending new requests to a replica, let the running ones finish, and remember that its prefix cache disappears with it.
+
+**Exercise 44.21.** Verifying a block costs the same as one ordinary target step, and one draft step costs 0.1 of that. Every reached draft token is accepted with probability 0.8. Which block length gives the largest speedup? Find a rule that says when one more draft token is worth it.
+
+*Solution.* With $\gamma$ drafts, the expected number of tokens is $E(\gamma)=1+0.8+\cdots+0.8^\gamma$ and the cost is $1+0.1\gamma$. The speedup is $S(\gamma)=E(\gamma)/(1+0.1\gamma)$. For $\gamma=4,5,6,7$ it is 2.401, 2.460, 2.470 and 2.448, so six drafts are best.
+
+One more draft adds $0.8^{\gamma+1}$ tokens and 0.1 of a step. It improves the ratio when the added tokens per added cost exceed the present ratio:
+
+```math
+\frac{0.8^{\gamma+1}}{0.1}>S(\gamma).
+```
+
+From 5 to 6 the left side is $0.262/0.1=2.62$, above 2.460. From 6 to 7 it is 2.10, below 2.470. The curve is flat around the best value, so the exact choice matters little here. On a busy server, verification costs more than one step and the best length is shorter. A real draft model is also more certain about some tokens than others. Stopping the draft when its own confidence is low can use this, provided that the decision to stop does not depend on the token that would then be discarded. If it does, the exactness argument no longer applies as written.
+
+**Exercise 44.22.** "Design a service for 20,000 customers with their own adapters. Most send a few requests per day. The largest 50 send most of the traffic."
+
+*Solution.* Begin with the requirements: latency targets, prompt lengths, whether customers accept a slower first request, and whether any need separate hardware. Assume the 7B example, where an adapter takes 33.6 MB. All adapters together take 671 GB. They fit on local disks or in shared storage, and the active ones in CPU memory.
+
+Use one shared pool of base-model replicas. Route each request to a replica that already has the adapter, and its cached prefix if there is one, unless that replica is too busy. Put the 50 large customers on several replicas each. For the others, load the adapter from disk on first use and accept a slower first token. At 2 GB/s, reading 33.6 MB takes about 17 ms, so the wait in the queue is likely to matter more.
+
+Limit how much one customer can use, counted in tokens, so that a large customer cannot fill all adapter places or the whole cache. Prefix-cache keys contain the customer, the adapter version and the base version. Every upload is checked for shape, rank and base version and goes through quality and safety tests before it receives traffic.
+
+Measure TTFT separately for requests that found their adapter on the GPU, in CPU memory and on disk. Watch the number of different adapters per batch, the time spent waiting for an adapter place and the hit rate of the prefix cache. The hardest event is a new base version, because every adapter must be retrained and tested. Run the old and the new base side by side and move customers in groups. This needs extra GPUs for a while, so include it in the plan.
+
+This block checks the small examples of the chapter and of these exercises.
+
+```python
+import math
+import numpy as np
+
+def check_serving_examples():
+    close = lambda a, b, tol=6e-4: np.allclose(a, b, atol=tol, rtol=0)
+    def static(n, slots): return sum(max(n[i:i + slots]) for i in range(0, len(n), slots))
+    def continuous(n, slots):
+        free, ends = [0] * slots, []
+        for k in n:
+            i = free.index(min(free)); free[i] += k; ends.append(free[i])
+        return max(free), ends
+    assert static([2, 6, 3, 3], 2) == 9 and continuous([2, 6, 3, 3], 2) == (8, [2, 6, 5, 8]) and close(14 / 18, .778)
+    assert static([1, 5, 2, 4], 2) == 9 and continuous([1, 5, 2, 4], 2)[0] == 7 and close([12 / 18, 12 / 14], [.667, .857])
+    # Paging, cache sizes and chunks.
+    c70, c7 = 2 * 80 * 8 * 128 * 2, 2 * 32 * 32 * 128 * 2
+    assert c70 == 327680 and c7 == 524288 and 4096 * c70 == 1.25 * 2**30 and math.ceil(300 / 16) * 16 * c70 == 95 * 2**20
+    assert 32768 * c7 == 16 * 2**30 and close([(50 - 36) / .05, 2800 / 280 * 50, 2800 * .05], [280, 500, 140])
+    # Adapters.
+    W, x = np.array([[1, 2], [0, 1]]), np.array([1, 2])
+    a1, a2 = np.outer([0, 1], [1, 0]), np.outer([2, 0], [0, 1])
+    assert (W @ x).tolist() == [5, 2] and ((W + a1) @ x).tolist() == [5, 3] and ((W + a2) @ x).tolist() == [9, 2]
+    lora = 2 * 4096 * 16 * 4 * 32 * 2
+    assert lora == 33554432 and lora / c7 == 64 and close(14 + 1000 * lora / 1e9, 47.6, .05)
+    assert close([32 * lora / 1e9, 32 * lora / 14e9, 32 / 4096, lora / 25e9 * 1e3, lora / 2e9 * 1e3], [1.07, .077, .008, 1.34, 16.8], .03)
+    assert close([100 * 2000 * c7 / 1e9, 2000 * c7 / 1e9, 20000 * lora / 1e9], [104.9, 1.05, 671.1], .05)
+    l13, c13 = 2 * 5120 * 8 * 2 * 40, 2 * 40 * 40 * 128 * 2
+    assert l13 == 6553600 and 2 * l13 / c13 == 16 and close([2 * l13 / 1e6, 1000 * l13 / 1e9], [13.1, 6.55], .01)
+    # Capacity: decode and prefill share one replica.
+    assert int((640 - 140 - 64) * 1e9 // (3000 * c70)) == 443 and close((30 - 12) / .15, 120)
+    n = (30 - 12) / (.15 + 30 * .05 / 15)
+    assert close([n, n / 15, 12 + .15 * n, (12 + .15 * n) / (1 - .05 * n / 15)], [72, 4.8, 22.8, 30])
+    assert math.ceil(60 / (.8 * 4.8)) == 16 and close([r / (1 - r) for r in (.5, .8, .9, .95)], [1, 4, 9, 19])
+    assert close([100 * 1000 * c70 / 1e9, 100 * 100000 * c70 / 1e12], [32.8, 3.28], .05)
+    n = 30 / (.2 + 40 / 800); assert close([n, n / 16], [120, 7.5])
+    n = int(40e9 // c70) // 1400; g = (10 + .2 * n) / 1e3 + .02 * n / 400
+    assert int(40e9 // c70) == 122070 and n == 87 and close([g, n / 400 / g], [.03175, 6.85], .001)
+    assert close(45 / (.75 * n / 400 / g), 8.76, .01)
+    # Roofline with quantized weights or cache.
+    cache = 64 * 8192 * c70 / 1e9
+    assert close([140 / 26.8, 35 / 26.8, (140 + cache) / 26.8, (35 + cache) / 26.8, (140 + cache / 2) / 26.8], [5.22, 1.31, 11.63, 7.72, 8.43], .006)
+    # Queues, LRU, drafts and eviction.
+    second = .9 * .5**2 + .1 * 5.5**2; assert close([.9 * .5 + .1 * 5.5, second, second / 2], [1, 3.25, 1.625])
+    q = np.array([.7, .2, .1]); T = 1.4009
+    assert close([(1 - np.exp(-q * T)).sum(), (q * q).sum()], [1, .54]) and close((q * (1 - np.exp(-q * T))).sum(), .5, .001)
+    p, d = np.array([.3, .4, .3]), np.array([.6, .4, 0]); r = np.maximum(p - d, 0)
+    assert close(r.sum(), .3) and close(np.minimum(r / r.sum(), d).sum(), 0)
+    ridge = 8 * .6 * 989e12 / (8 * 3.35e12); E = sum(.8**i for i in range(5))
+    assert close(ridge, 177.1, .1) and close([E / 1.2, 320 / ridge, E / (320 / ridge + .2)], [2.80, 1.81, 1.67], .006)
+    assert close([.6 + .6 + 1, 1.2 / .9, 2.2 - 1.2 / .9], [2.2, 1.333, .867])
+    # Exercises.
+    assert close(np.minimum([.5, .3, .2], [.7, .2, .1]).sum(), .8) and close(sum(.8**i for i in range(4)), 2.952)
+    assert close([10 / .04, 4000 / 250 * 45, 2000 / 115, 250 / 45], [250, 720, 17.4, 5.6], .05)
+    size = 4000 * c70 / 1e9; assert close([size, size / 25 * 1e3, 30 * size, 25 / size], [1.31, 52.4, 39.3, 19.07], .05)
+    S = [sum(.8**i for i in range(k + 1)) / (1 + .1 * k) for k in range(12)]
+    assert close(S[4:8], [2.401, 2.460, 2.470, 2.448]) and int(np.argmax(S)) == 6 and close([.8**6 / .1, .8**7 / .1], [2.62, 2.10], .005)
+    print("serving examples: all numbers agree")
+
+check_serving_examples()
+```
+
 ## Fundamentals and follow-up
 
 ### Serving and cache growth
@@ -983,7 +1337,7 @@ print(f"Q3 static batching slot utilization {useful / (static_steps * B):.2f}; c
 
 Current course PDFs (verified 1 November 2026): [Stanford CS336 (Spring 2026)](source:C05). The source guide distinguishes posted course PDFs from executable-only lectures and current web notes.
 
-Kwon et al., "Efficient memory management for LLM serving with PagedAttention" (SOSP 2023). Yu et al., "Orca" (OSDI 2022), for iteration-level scheduling. Leviathan, Kalman, and Matias, "Fast inference from Transformers via speculative decoding" (ICML 2023), and Chen et al., "Accelerating LLM decoding with speculative sampling" (2023). Cai et al., "Medusa" (2024), and Li et al., "EAGLE" (2024). Agrawal et al., "Sarathi-Serve" (OSDI 2024), for chunked prefill. Zhong et al., "DistServe" (OSDI 2024), and Patel et al., "Splitwise" (ISCA 2024), for disaggregation. Zheng et al., "SGLang" (2024), for RadixAttention. Pope et al., "Efficiently scaling Transformer inference" (MLSys 2023), for the partitioning analysis. Dao et al., "Flash-Decoding" (2023). Chapters 18 (KV-efficient attention), 39 (kernels), and 45 (quantization) give the components.
+Kwon et al., "Efficient memory management for LLM serving with PagedAttention" (SOSP 2023). Yu et al., "Orca" (OSDI 2022), for iteration-level scheduling. Leviathan, Kalman, and Matias, "Fast inference from Transformers via speculative decoding" (ICML 2023), and Chen et al., "Accelerating LLM decoding with speculative sampling" (2023). Cai et al., "Medusa" (2024), and Li et al., "EAGLE" (2024). Agrawal et al., "Sarathi-Serve" (OSDI 2024), for chunked prefill. Chen et al., "Punica" (MLSys 2024), and Sheng et al., "S-LoRA" (MLSys 2024), for serving many adapters. Zhong et al., "DistServe" (OSDI 2024), and Patel et al., "Splitwise" (ISCA 2024), for disaggregation. Zheng et al., "SGLang" (2024), for RadixAttention. Pope et al., "Efficiently scaling Transformer inference" (MLSys 2023), for the partitioning analysis. Dao et al., "Flash-Decoding" (2023). Chapters 18 (KV-efficient attention), 39 (kernels), and 45 (quantization) give the components.
 
 For the theory sections: Harchol-Balter, *Performance Modeling and Design of Computer Systems* (2013), for Pollaczek–Khinchine, Erlang C and SRPT; Dai et al., "Throughput-optimal scheduling algorithms for LLM inference and AI agents" ([arXiv:2504.07347](https://arxiv.org/abs/2504.07347)); Jaillet et al. ([2502.07115](https://arxiv.org/abs/2502.07115)); Ao et al. ([2504.11320](https://arxiv.org/abs/2504.11320)); Li et al. ([2611.04807](https://arxiv.org/abs/2611.04807)); Sheng et al., "Fairness in serving large language models" ([2401.00588](https://arxiv.org/abs/2401.00588)); Che, Tung and Wang (*IEEE JSAC*, 2002) for the LRU approximation; Srivatsa et al., "Preble" ([2407.00023](https://arxiv.org/abs/2407.00023)); Qin et al., "Mooncake" ([2407.00079](https://arxiv.org/abs/2407.00079)); Agrawal et al., "Sarathi-Serve" ([2403.02310](https://arxiv.org/abs/2403.02310)); DeepSeek-AI, "DeepSeek-V3" ([2412.19437](https://arxiv.org/abs/2412.19437)), Section 3.4; Miao et al., "SpecInfer" ([2305.09781](https://arxiv.org/abs/2305.09781)); Sun et al., "SpecTr" ([2310.15141](https://arxiv.org/abs/2310.15141)) and "Block verification" ([2403.10444](https://arxiv.org/abs/2403.10444)); Hu et al. ([2502.18779](https://arxiv.org/abs/2502.18779)); Li et al., EAGLE-2 and EAGLE-3 ([2406.16858](https://arxiv.org/abs/2406.16858), [2503.01840](https://arxiv.org/abs/2503.01840)); Sharma ([2606.30265](https://arxiv.org/abs/2606.30265)); Liu et al., "KIVI" ([2402.02750](https://arxiv.org/abs/2402.02750)); Hooper et al., "KVQuant" ([2401.18079](https://arxiv.org/abs/2401.18079)); Xiao et al., attention sinks ([2309.17453](https://arxiv.org/abs/2309.17453)); Zhang et al., "H2O" ([2306.14048](https://arxiv.org/abs/2306.14048)); Ye et al., "FlashInfer" ([2501.01005](https://arxiv.org/abs/2501.01005)); Zhu et al., "NanoFlow" ([2408.12757](https://arxiv.org/abs/2408.12757)); Sun et al., "Llumnix" ([2406.03243](https://arxiv.org/abs/2406.03243)); Prabhu et al., "vAttention" ([2405.04437](https://arxiv.org/abs/2405.04437)).
 

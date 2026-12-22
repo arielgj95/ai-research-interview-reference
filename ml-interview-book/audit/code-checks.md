@@ -47,7 +47,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 41-data-parallelism-zero-fsdp.md | 5 | 0 | pass | 1.4 |
 | 42-tensor-pipeline-context-expert-parallelism.md | 5 | 0 | pass | 1.0 |
 | 43-large-scale-training-practice.md | 5 | 0 | pass | 8.0 |
-| 44-inference-serving.md | 5 | 0 | pass | 22.6 |
+| 44-inference-serving.md | 8 | 0 | pass | 23.4 |
 | 45-model-compression.md | 7 | 0 | pass | 10.7 |
 | 46-efficiency-hardware-aware-design.md | 7 | 0 | pass | 7.1 |
 | 47-frameworks-pytorch-jax-tensorflow.md | 12 | 0 | pass | 12.3 |
