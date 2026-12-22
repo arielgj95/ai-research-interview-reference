@@ -133,13 +133,15 @@ Each coordinate of $Wh+b$ entering an activation is called its pre-activation, d
 
 Both slopes approach zero as $|z|$ grows. Even at its best the sigmoid slope is 1/4, so through the activations alone a chain of 10 sigmoid layers multiplies a gradient by at most $0.25^{10}\approx9.5\times10^{-7}$, and a chain of 20 by at most $9.1\times10^{-13}$. Repeated multiplication by small activation derivatives can attenuate gradients through a stack, although the weight matrices also affect the result. Sigmoid remains useful for per-label probabilities and gates, and tanh can keep a recurrent state bounded.
 
-**ReLU**, $\max(0,z)$, has derivative 1 on the positive side, does not saturate there, is cheap, and produces sparse activations. Units whose pre-activation is negative for all inputs are "dead": they output zero and receive zero gradient. Dying is promoted by large learning rates, large negative biases, and poor initialization. Leaky ReLU ($\max(\alpha z,z)$, $\alpha\approx0.01$) and parametric ReLU keep a small negative slope. ELU and SELU are smooth on the negative side; SELU, with specific constants, makes activations self-normalizing toward zero mean and unit variance under particular initialization assumptions.
+**ReLU**, $\max(0,z)$, has derivative 1 on the positive side, does not saturate there, is cheap, and produces sparse activations. Units whose pre-activation is negative for all inputs are "dead": they output zero and receive zero gradient. Dying is promoted by large learning rates, large negative biases, and poor initialization. Leaky ReLU ($\max(\alpha z,z)$, $\alpha\approx0.01$) and parametric ReLU keep a small negative slope. The exponential linear unit (ELU) equals $z$ for $z>0$ and $\alpha(e^z-1)$ for $z\le0$. Its negative side levels off at $-\alpha$, so outputs can average near zero, and with $\alpha=1$ the slope is continuous at the origin. SELU multiplies ELU by a constant: $1.0507\cdot\mathrm{ELU}(z)$ with $\alpha=1.6733$. The two constants are chosen so that, if $z$ is standard normal, the output again has mean 0 and variance 1. With weights initialized at variance $1/n_{\text{in}}$, a deep fully connected network then tends to keep its activations normalized without a normalization layer.
 
 **GELU and SiLU.** $\mathrm{GELU}(z)=z\thinspace \Phi(z)$ weights the input by the probability that a standard normal variable is below it, and $\mathrm{SiLU}(z)=z\thinspace \sigma(z)$ (Swish) is similar; GELU is often computed with the tanh approximation $0.5z\big(1+\tanh(\sqrt{2/\pi}(z+0.044715z^3))\big)$. The product rule gives slopes $\Phi(z)+z\varphi(z)$ for GELU and $\sigma(z)+z\sigma(z)(1-\sigma(z))$ for SiLU, where $\varphi(z)=e^{-z^2/2}/\sqrt{2\pi}$ is the standard normal density and the derivative of $\Phi$. Both pass some signal through negative inputs and have no entire negative half-line with zero derivative, although their slopes can be very small. GELU became the default in BERT and GPT-2; SiLU is used in gated form (SwiGLU) in most current language models.
 
 **Gated linear units.** A GLU computes $(W_1x)\odot\phi(W_2x)$: one projection, passed through an activation, gates another elementwise. Multiplicative interactions let the network modulate features by context. Variants are named by the gate's activation: ReGLU, GEGLU, SwiGLU. Shazeer (2020) found they improve Transformer language-modelling quality at equal parameters.
 
 **Softplus**, $\log(1+e^z)$, is a smooth ReLU whose output is positive; it is used to parameterize standard deviations and rates, where positivity is required.
+
+**Maxout** (Goodfellow et al., 2013) learns the shape of the activation. A maxout unit computes $k$ linear functions of its input and returns the largest, $\max_j(w_j^\top x+b_j)$. ReLU is the case $k=2$ with one of the two functions fixed at zero, and $|z|=\max(z,-z)$ is another. A maximum of linear functions is always convex and piecewise linear, and enough pieces approximate any convex function on a bounded interval. The active piece passes its gradient unchanged, so the unit cannot die as a ReLU can. The cost is $k$ times the parameters, which is why gated units became more common.
 
 ## Initialization
 
@@ -403,6 +405,44 @@ Dropout interacts badly with BatchNorm: the variance of an activation differs be
 A residual block computes $y=x+F(x)$, with Jacobian $I+J_F$, so the gradient $\bar x=\bar y+J_F^\top\bar y$ always contains the upstream gradient unchanged (Chapter 2). Residual connections made networks with hundreds of layers trainable (He et al., 2016). They also change what each block learns: a block need only learn a correction to the identity, and an unnecessary block can learn $F\approx0$. In Transformers, the residual stream view treats the stream as a shared communication channel into which each attention and MLP sublayer reads and writes additively.
 
 Residual connections do not by themselves prevent explosion. For example, if every branch is $F_l(x)=ax$ with $a>0$, the full derivative multiplies by $(1+a)^L$ after $L$ blocks. More general branches can stretch different directions, so an eigenvalue from one block does not identify a direction that keeps expanding through all the blocks. An identity path can even be canceled by the branch derivative. If $F(x)=-x$ near the evaluation point, the block derivative is zero.
+
+**Highway networks** (Srivastava et al., 2015) came just before residual networks and used a learned gate on the skip path:
+
+```math
+y=T(x)\odot H(x)+(1-T(x))\odot x,\qquad T(x)=\sigma(W_Tx+b_T).
+```
+
+Here $H$ is an ordinary layer and $T$ lies between 0 and 1. The gate bias starts negative. With $b_T=-2$ and small weights, $T\approx\sigma(-2)\approx0.12$, so each layer begins by copying 88% of its input. A residual block removes the gate: the skip path always has weight 1. This saves parameters, and a gate can no longer close the path that carries the gradient. The gate survives in LSTMs (Chapter 15), where the same argument protects gradients through time.
+
+**Stochastic depth** (Huang et al., 2016), also called DropPath, is dropout applied to whole residual branches. During training, each block keeps its branch with probability $p$ and otherwise passes $x$ through unchanged. Dividing a kept branch by $p$ makes the average correct:
+
+```math
+y=x+\frac{B}{p}F(x),\qquad P(B=1)=p,\qquad \mathbb{E}[y]=x+F(x).
+```
+
+At inference the block computes $x+F(x)$. For example, let $x=10$, $F(x)=5$ and $p=0.8$. In training the output is $10+5/0.8=16.25$ with probability 0.8 and 10 with probability 0.2. The average is $0.8(16.25)+0.2(10)=15$, which matches inference.
+
+This works only because of the skip path: dropping a layer from a plain network would cut the signal completely. Deeper blocks are usually dropped more often. If the keep probability falls linearly from 1 at the input to $p_L$ at block $L$, block $l$ has $p_l=1-\frac lL(1-p_L)$. With $L=54$ and $p_L=0.5$, the expected number of active blocks is $54-0.5(55/2)=40.25$, so a training step is also cheaper when dropped branches are skipped. In practice the decision is drawn separately for each example, which regularizes more smoothly but saves no computation unless the batch is regrouped. Vision Transformers and ConvNeXt use it as a main regularizer (Chapter 50).
+
+```python
+import numpy as np, torch
+r13_rng = np.random.default_rng(131)
+r13_z = np.linspace(-12, 12, 200001); r13_w = np.exp(-r13_z**2 / 2) / np.sqrt(2 * np.pi) * (r13_z[1] - r13_z[0])
+r13_selu = 1.0507 * np.where(r13_z > 0, r13_z, 1.6733 * np.expm1(r13_z))
+r13_mean = (r13_w * r13_selu).sum(); r13_var = (r13_w * r13_selu**2).sum() - r13_mean**2
+assert abs(r13_mean) < 1e-3 and abs(r13_var - 1) < 1e-3                          # SELU keeps mean 0, variance 1
+assert np.allclose(np.maximum(r13_z, -r13_z), np.abs(r13_z))                     # maxout with two pieces
+r13_L, r13_pL = 54, 0.5; r13_keep = 1 - np.arange(1, r13_L + 1) / r13_L * (1 - r13_pL)
+assert np.isclose(r13_keep.sum(), 40.25)
+def drop_path(branch, p, training):                                              # one decision per example
+    if not training or p == 1: return branch
+    keep = (torch.rand(branch.shape[0], *[1] * (branch.dim() - 1)) < p).to(branch.dtype)
+    return branch * keep / p
+torch.manual_seed(13); r13_F = torch.full((200000, 1), 5.)
+r13_y = 10 + drop_path(r13_F, 0.8, True)
+print("outputs", sorted(set(r13_y.flatten().tolist())), f"mean {r13_y.mean():.3f}, variance {r13_y.var():.3f} (theory 15 and {25 * 0.2 / 0.8})")
+assert torch.equal(10 + drop_path(r13_F, 0.8, False), torch.full((200000, 1), 15.))
+```
 
 ## Invariance, equivariance, and weight sharing
 
@@ -1132,6 +1172,14 @@ assert torch.isinf(torch.exp(torch.tensor(11.1, dtype=torch.float16))) and torch
 assert not torch.isinf(torch.tensor(255., dtype=torch.float16)**2)
 print('Graded practice 13.11-13.23 checks: pass')
 ```
+
+**Exercise 13.24 (coding).** Implement stochastic depth for a residual branch of shape `(batch, tokens, width)`. State what must be true of the output in training and in evaluation, and name two bugs you would test for.
+
+*Solution.* Draw one Bernoulli value per example, with shape `(batch, 1, 1)`, multiply the branch by it and divide by the keep probability, as `drop_path` does above. In evaluation the function returns the branch unchanged. In training its mean over many draws equals the branch, and its variance per entry is $F^2(1-p)/p$. The first bug is a mask with one value per entry, which is ordinary dropout. Test that each example's branch is either entirely zero or entirely scaled. The second is passing the drop probability where the keep probability is expected; with a rate of 0.1 this keeps 10% of branches and multiplies them by 10. The mean is still correct, so test the fraction kept as well.
+
+**Exercise 13.25 (hard).** A residual network of $L$ blocks is trained with keep probability $p$ in every block. How many different sub-networks can a training step use, and how many blocks are active on average? Why can one block be deleted from a trained residual network with little loss, when the same deletion ruins a plain network?
+
+*Solution.* Each block is present or absent, so there are $2^L$ sub-networks, and the number of active blocks has mean $pL$ and variance $Lp(1-p)$. For $L=50$ and $p=0.8$ that is 40 with a standard deviation of 2.8. In a residual network, deleting block $l$ changes its output from $x+F_l(x)$ to $x$. Later blocks still receive an input close to what they expect if $F_l(x)$ is small compared with $x$, which is common in the later blocks of a stage. In a plain network the block's output is its only signal, and the next layer receives features in a representation it was never trained on. Stochastic depth strengthens this tolerance by training for it. It is a tendency and not a guarantee: blocks that change resolution or width have no identity path and cannot be removed this way.
 
 ## Fundamentals and follow-up
 

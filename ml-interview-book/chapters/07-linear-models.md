@@ -598,6 +598,10 @@ Interactions also change interpretation. In $\hat y=\beta_0+\beta_1x+\beta_2z+\b
 
 Filter methods rank features by a marginal statistic, wrapper methods evaluate subsets through a fitted model, and embedded methods select during fitting, as with lasso. A feature that is useless marginally can be essential through an interaction, while two individually strong correlated features can be redundant. Choosing the top feature among thousands using the full dataset and then cross-validating the selected feature gives optimistic results even if the final regression never sees a validation label directly. The choice already used that label.
 
+**Stepwise selection** is the classical wrapper method. Forward selection starts with no features and repeatedly adds the one that most reduces the training error. Backward elimination starts with all of them and removes the least useful. For $p=20$ features, forward selection fits $20+19+\dots+1=210$ models, while trying every subset would need $2^{20}=1{,}048{,}576$. The saving comes from never revisiting a choice, and that is also the weakness.
+
+Suppose $x_1=a+0.1b$ and $x_2=a-0.1b$, where $a$ and $b$ are independent with variance 1, and the target is $y=b$. Together the two features are perfect, since $y=5(x_1-x_2)$. Separately each has a correlation of only about 0.1 with $y$. A third feature $x_3$ is $y$ plus noise of variance 1. Forward selection picks $x_3$ first and, with two features allowed, reaches $R^2\approx0.5$, while the pair it never considers has $R^2=1$. Backward elimination finds the pair here, but it needs more rows than features and can fail in other cases. Choose the number of steps by cross-validation with the whole selection repeated inside each fold.
+
 Use domain constraints and training-only selection, compare against an appropriate no-selection baseline, and assess stability across resamples. An unstable selected set can coexist with stable predictions when correlated features substitute for each other. Interpret selection stability and predictive performance separately. If inference about a coefficient follows data-dependent selection, ordinary pre-selection p-values need not be valid for that selected coefficient; either reserve confirmation data or use a justified selective-inference procedure.
 
 ### Rare classes: sampling changes probabilities and precision
@@ -664,6 +668,61 @@ lm_gauss_markov()
 ```
 
 With a 60-point design and unit noise, the least-squares slope has sampling variance 0.05409 over 20,000 replications, against the theoretical 0.05380; a weighted least-squares estimator with arbitrary weights is also unbiased (mean 1.9993 against the true 2) but has variance 0.07451.
+
+### Regression diagnostics: collinearity, leverage and influence
+
+Two questions come up whenever a fitted coefficient looks strange. Is it poorly determined because the features overlap? Or is it decided by one unusual row?
+
+**Collinearity.** Two features that move together leave little evidence about which one matters. To see the cost, regress feature $j$ on all the other columns, including the intercept, and call the residual $r_j$. It is the part of feature $j$ that the others cannot reproduce. The least-squares coefficient depends on nothing else:
+
+```math
+\hat\beta_j=\frac{r_j^\top y}{\Vert r_j\Vert^2}.
+```
+
+To check this, write $y=X\hat\beta+e$ and multiply by $r_j^\top$. The fit residual $e$ is orthogonal to every column, and $r_j$ is a combination of columns, so $r_j^\top e=0$. Also, $r_j$ is orthogonal to every column except $j$. Only $\hat\beta_jr_j^\top x_j$ remains, and $r_j^\top x_j=\Vert r_j\Vert^2$ because $x_j$ is $r_j$ plus a combination of the other columns.
+
+With independent noise of variance $\sigma^2$, the variance of this ratio is $\sigma^2/\Vert r_j\Vert^2$. Let $S_j$ be the sum of squares of feature $j$ around its mean, and let $R_j^2$ be the fraction of it that the other features explain. Then $\Vert r_j\Vert^2=S_j(1-R_j^2)$, and
+
+```math
+\mathrm{Var}(\hat\beta_j)=\frac{\sigma^2}{S_j}\cdot\mathrm{VIF}_j,\qquad \mathrm{VIF}_j=\frac1{1-R_j^2}.
+```
+
+The **variance inflation factor** (VIF) is the price of overlap. For two features with correlation 0.9, $R^2=0.81$ and the VIF is $1/0.19\approx5.26$, so the standard error is 2.29 times larger than with uncorrelated features. At correlation 0.99 the VIF is about 50.3 and the standard error is 7.1 times larger. This is how a regression can have a high $R^2$ while no single coefficient is significant, and how signs can flip when a few rows change.
+
+Collinearity harms the interpretation of single coefficients. It does little harm to predictions at points that follow the same feature pattern, because the errors in the two coefficients cancel there. It does harm predictions where the pattern breaks. The responses are to collect data in which the features vary separately, to combine or drop features when their separate effects are not the question, or to use ridge, which accepts bias in return for lower variance. Common cutoffs of 5 or 10 for the VIF are conventions, not theorems.
+
+**Leverage.** The fitted values are $\hat y=Hy$ with $H=X(X^\top X)^{-1}X^\top$. The diagonal entry $h_i$ is the leverage of row $i$: how much the fitted value at $i$ moves when $y_i$ moves by one unit. It depends only on the features and lies between 0 and 1. The leverages add up to $p$, the number of coefficients, because the trace of $H$ equals the trace of the $p\times p$ identity matrix. With one feature and an intercept, $h_i=1/n+(x_i-\bar x)^2/S$, so rows far from the mean have high leverage.
+
+**Influence.** A row changes the fit only if it has leverage and also disagrees with the others. **Cook's distance** combines the two:
+
+```math
+D_i=\frac{e_i^2}{p\thinspace s^2}\cdot\frac{h_i}{(1-h_i)^2},\qquad s^2=\frac{\Vert e\Vert^2}{n-p}.
+```
+
+It equals the total squared change in all fitted values when row $i$ is removed, divided by $ps^2$.
+
+**Example.** Take $x=0,1,2,3,10$ and $y=1,2,3,4,2$. The first four points lie exactly on $y=1+x$. The fitted slope on all five is 0.025, and without the last point it is 1. The leverages are 0.363, 0.277, 0.223, 0.201 and 0.936, with sum 2. The last point's residual is only $-0.57$, smaller in size than three of the other four, because the line has been pulled toward it. Its Cook's distance is about 22, where values above 1 already call for a look.
+
+Looking only at residuals would therefore miss the row that decides the answer. A high-influence row is not automatically an error. Check how it was recorded, report the fit with and without it, and consider a robust loss. A Huber loss limits large residuals, but it does not protect against high leverage, since such a point can have a small residual.
+
+```python
+import numpy as np
+def ols_diagnostics(X, y):
+    n, p = X.shape; Q, R = np.linalg.qr(X); beta = np.linalg.solve(R, Q.T @ y)
+    h = (Q**2).sum(1); e = y - X @ beta; s2 = e @ e / (n - p)
+    return beta, h, e, e**2 * h / (p * s2 * (1 - h)**2)
+d7_x = np.array([0., 1, 2, 3, 10]); d7_y = np.array([1., 2, 3, 4, 2]); d7_X = np.column_stack([np.ones(5), d7_x])
+d7_b, d7_h, d7_e, d7_D = ols_diagnostics(d7_X, d7_y)
+print("slope", d7_b[1].round(3), "leverage", d7_h.round(3), "residuals", d7_e.round(2), "Cook", d7_D.round(2))
+d7_out = np.linalg.lstsq(d7_X[:4], d7_y[:4], rcond=None)[0]; d7_change = d7_X @ (d7_b - d7_out)
+assert np.isclose(d7_change @ d7_change / (2 * (d7_e @ d7_e / 3)), d7_D[4]) and np.isclose(d7_h.sum(), 2)
+d7_rng = np.random.default_rng(71); d7_Z = d7_rng.normal(size=(200, 2))
+d7_Z -= d7_Z.mean(0); d7_Z = np.linalg.qr(d7_Z)[0]                         # two centered orthonormal columns
+for rho in (0.9, 0.99):
+    d7_A = np.column_stack([np.ones(200), d7_Z[:, 0], rho * d7_Z[:, 0] + np.sqrt(1 - rho**2) * d7_Z[:, 1]])
+    d7_v = np.linalg.inv(d7_A.T @ d7_A)[1, 1]                              # S = 1 and sigma = 1, so this is the VIF
+    assert np.isclose(d7_v, 1 / (1 - rho**2)); print(f"correlation {rho}: VIF {d7_v:.2f}, standard error x{np.sqrt(d7_v):.2f}")
+```
 
 ### Where Akaike's penalty comes from
 
@@ -1079,6 +1138,34 @@ print("Q13 softmax change:", np.abs(sm(W @ xv) - sm((W + c) @ xv)).max())
 **Exercise 7.6.** You standardize features using the mean and standard deviation of the full dataset, then run 5-fold cross-validation. Is the estimate biased, and in which direction?
 
 *Solution.* Yes. The validation fold influenced a transformation that was supposed to be learned from the training fold. That changes the procedure being evaluated. The direction of the resulting error in the reported score depends on the data and the procedure. Put preprocessing inside the cross-validation pipeline.
+
+**Exercise 7.7 (very common).** A linear regression of house price on 12 features has $R^2=0.85$. The coefficient of "number of rooms" is negative, its standard error is large, and it changes sign when you refit on a different month. The model's test error is stable. Explain and say what you would do.
+
+*Solution.* Rooms and floor area are strongly correlated, so the coefficient of rooms answers a specific question: how does price change with one more room at the same area? More rooms in the same area means smaller rooms, so a negative value is possible. The large standard error and the changing sign suggest the data hardly determine it. Compute the VIF of each feature. If rooms has $R_j^2=0.95$ on the others, the VIF is 20 and the standard error is $\sqrt{20}\approx4.5$ times what it would be without overlap. Predictions stay stable because errors in the rooms and area coefficients offset each other for ordinary houses.
+
+If only prediction matters, keep both features and use ridge. If the coefficient matters, state the question first. Dropping area gives the total association of price with rooms, which is a different quantity and not a corrected version of the first. Do not remove a feature only because its sign looks wrong.
+
+**Exercise 7.8 (hard).** Show that the residual of row $i$ when the model is fitted without it equals $e_i/(1-h_i)$. Then compute it for the last point of the leverage example.
+
+*Solution.* Let $\hat y_{(i)}$ be the prediction for row $i$ from the fit without it. Now refit on all rows, but with $y_i$ replaced by $\hat y_{(i)}$. The fit without row $i$ is still optimal: it minimizes the error on the other rows and has zero error on row $i$. So the fitted value at $i$ for this altered target is $\hat y_{(i)}$. Fitted values are linear in the targets, and changing $y_i$ by $\hat y_{(i)}-y_i$ moves the fitted value at $i$ by $h_i$ times that change:
+
+```math
+\hat y_{(i)}=\hat y_i+h_i(\hat y_{(i)}-y_i).
+```
+
+Subtract both sides from $y_i$ and write $d=y_i-\hat y_{(i)}$. Then $d=e_i+h_id$, so $d=e_i/(1-h_i)$. For the last point, $e=-0.573$ and $h=0.936$ give $d\approx-9$. Directly, the line $1+x$ predicts 11 at $x=10$, and $2-11=-9$. The formula also gives leave-one-out cross-validation from a single fit.
+
+```python
+import numpy as np
+assert np.isclose(d7_e[4] / (1 - d7_h[4]), -9)
+d7_a, d7_t = np.linalg.qr(d7_rng.normal(size=(5000, 3)))[0][:, :2].T * np.sqrt(5000)          # variance 1, orthogonal
+d7_F = np.column_stack([d7_a + 0.1 * d7_t, d7_a - 0.1 * d7_t, d7_t + d7_rng.normal(size=5000)])
+def d7_r2(cols): r = d7_t - d7_F[:, cols] @ np.linalg.lstsq(d7_F[:, cols], d7_t, rcond=None)[0]; return 1 - r @ r / (d7_t @ d7_t)
+d7_pick = []
+for _ in range(2): d7_pick.append(max((j for j in range(3) if j not in d7_pick), key=lambda j: d7_r2(d7_pick + [j])))
+print("forward selection picks", d7_pick, f"R2 {d7_r2(d7_pick):.3f}; the pair (0, 1) has R2 {d7_r2([0, 1]):.3f}")
+assert d7_pick[0] == 2 and d7_r2([0, 1]) > 1 - 1e-9
+```
 
 ## Fundamentals and follow-up
 

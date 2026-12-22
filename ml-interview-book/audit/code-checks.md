@@ -5,18 +5,18 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | Chapter | Fences | Fragments | Status | Seconds |
 |---|---|---|---|---|
 | 01-linear-algebra.md | 17 | 1 | pass | 1.6 |
-| 02-calculus-backpropagation.md | 24 | 2 | pass | 1.7 |
+| 02-calculus-backpropagation.md | 25 | 2 | pass | 1.6 |
 | 03-probability-information.md | 11 | 0 | pass | 5.3 |
-| 04-statistics-experiments-causality.md | 28 | 0 | pass | 9.8 |
-| 05-optimization.md | 12 | 0 | pass | 4.3 |
+| 04-statistics-experiments-causality.md | 30 | 0 | pass | 10.4 |
+| 05-optimization.md | 20 | 0 | pass | 5.8 |
 | 06-floating-point-numerics.md | 10 | 2 | pass | 1.4 |
-| 07-linear-models.md | 11 | 0 | pass | 4.7 |
+| 07-linear-models.md | 13 | 0 | pass | 4.7 |
 | 08-kernels-svm-knn-bayes.md | 9 | 0 | pass | 2.4 |
 | 09-trees-ensembles.md | 11 | 0 | pass | 157.7 |
 | 10-clustering-mixtures-dimensionality.md | 13 | 0 | pass | 13.2 |
-| 11-evaluation-calibration.md | 11 | 0 | pass | 7.5 |
+| 11-evaluation-calibration.md | 13 | 0 | pass | 7.5 |
 | 12-learning-theory-scaling.md | 7 | 0 | pass | 15.6 |
-| 13-mlps-initialization-normalization.md | 13 | 0 | pass | 6.8 |
+| 13-mlps-initialization-normalization.md | 14 | 0 | pass | 7.1 |
 | 14-convolutional-networks.md | 5 | 0 | pass | 3.8 |
 | 15-recurrent-networks.md | 6 | 0 | pass | 6.7 |
 | 16-attention-transformers.md | 9 | 0 | pass | 2.0 |

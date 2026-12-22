@@ -761,6 +761,20 @@ assert round(1 - 0.99 ** 20, 2) == 0.18                                         
 print(f"graded practice checks pass; simulated design effect {p4_design_effect:.2f} (theory 5.9)")
 ```
 
+**Exercise 4.24 (monitoring, common).** A drift monitor runs a KS test on each of 300 features every day, comparing yesterday's 2 million rows with the training data, also 2 million rows. It raises an alarm when $p<0.01$, and nearly every feature alarms daily. The model's accuracy is stable. What is happening, and what do you change?
+
+*Solution.* The 1% large-sample critical value is about $1.628\sqrt{(n+m)/(nm)}$. With $n=m=2\times10^6$ this is $1.628\times0.001=0.0016$. Real data change by more than 0.16 percentage points from day to day through weekday effects and changes in the mix of users, so the null of identical distributions is false and the test correctly detects it. It answers a question nobody asked. The multiple-testing correction is not the main fix either: a Bonferroni threshold of $0.01/300$ raises the critical value only to about 0.0023.
+
+Instead, compare each day with a baseline of ordinary variation: compute $D$ between pairs of normal days, matched by weekday, and alarm above a high quantile of those values. Weight features by their importance to the model, and monitor the distribution of the model's score and, when labels arrive, its accuracy. Investigate when an input alarm and a score or accuracy alarm coincide.
+
+```python
+import numpy as np
+s4_scale = np.sqrt(2 / 2e6)                                          # from p = 2 exp(-2 c^2), c = sqrt(ln(2 / p) / 2)
+s4_crit = {p: np.sqrt(np.log(2 / p) / 2) * s4_scale for p in (0.01, 0.01 / 300)}
+print("critical values", {f"{p:.1e}": round(v, 4) for p, v in s4_crit.items()})
+assert np.allclose(list(s4_crit.values()), [0.0016, 0.0023], atol=5e-5)
+```
+
 ## Fundamentals and follow-up
 
 ### Paired effects and experimental units

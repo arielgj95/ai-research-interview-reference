@@ -552,6 +552,55 @@ The four terms correspond to taking the direct path at both blocks, taking just 
 
 **Where normalization sits.** If normalization is applied to the sum, $y=\mathrm{LN}(x+F(x))$, every path passes through its derivative and the local Jacobian is $J_{\mathrm{LN}}(I+J_F)$. If normalization is applied only inside the branch, $y=x+F(\mathrm{LN}(x))$, the branch derivative is $J_FJ_{\mathrm{LN}}$ and the total is $I+J_FJ_{\mathrm{LN}}$. These are post-norm and pre-norm blocks, respectively. If the branch is locally flat, a pre-norm block sends the incoming gradient straight back. A post-norm block still transforms it through the normalization. This explains the different paths through deep stacks. The size of an actual training update also depends on the branch derivatives, initialization, and optimizer.
 
+### Broadcasting, lookup and max
+
+These three rules are easy to forget, and they are where a hand-written autograd engine usually breaks. All follow from one fact already used above: if a value is used in several places, its gradient is the sum of the gradients from those places.
+
+**Broadcasting.** Let `X` have shape `(2, 3)` and let `b` have shape `(3,)`. In `Y = X + b`, the same `b` is added to both rows. Suppose the gradient arriving at `Y` is
+
+```text
+G = [[1, 2, 3],
+     [4, 5, 6]]
+```
+
+The entry `b[0]` was used in `Y[0,0]` and in `Y[1,0]`, so its gradient is 1 + 4 = 5. The full gradient of `b` is `[5, 7, 9]`: the sum of `G` over the rows, which is the axis that was broadcast. The gradient of `X` is `G` itself, since each entry of `X` is used once.
+
+For a product, first multiply by the other factor and then sum. If `s` has shape `(2, 1)` and `Y = s * X`, the gradient of `s` is the sum of `G * X` along each row, kept in shape `(2, 1)`.
+
+The general rule has two steps. Compute the gradient as if no broadcasting had happened. Then sum it back to the original shape: add over any leading axes that were created, and add over any axis that had length 1, keeping that axis. A gradient must always have the shape of its variable, so checking the shape catches this bug at once.
+
+**Lookup.** An embedding layer returns rows of a table: `Y = E[ids]`. With `ids = [2, 0, 2]`, row 2 is used twice. Its gradient is the sum of the gradients of output rows 0 and 2. Row 0 receives the gradient of output row 1, and row 1 of the table, which was never used, receives zero. In NumPy, `grad_E[ids] += G` is wrong here: with a repeated index it keeps only one of the contributions. `np.add.at(grad_E, ids, G)` adds them all. This operation is called *scatter-add*.
+
+**Max.** The maximum copies one input to the output, so that input receives the whole gradient and the others receive zero. For `[2, 5, 1]` the gradient is `[0, 1, 0]`. When two inputs tie, the maximum has no unique derivative, and libraries choose a convention. In PyTorch, `torch.max(x, dim=0)` sends the gradient to one of the tied positions, and `torch.amax` divides it equally among them.
+
+```python
+import numpy as np, torch
+def unbroadcast(grad, shape):
+    grad = grad.sum(axis=tuple(range(grad.ndim - len(shape))))              # leading axes that were created
+    ones = tuple(i for i, n in enumerate(shape) if n == 1 and grad.shape[i] != 1)
+    return grad.sum(axis=ones, keepdims=True)                               # axes of length 1 that were stretched
+
+g2_rng = np.random.default_rng(210)
+g2_G = np.array([[1., 2, 3], [4, 5, 6]]); g2_X = g2_rng.normal(size=(2, 3))
+print("gradient of b:", unbroadcast(g2_G, (3,)))
+for g2_shape in ((3,), (2, 1), (1, 3), (1,), ()):                          # compare the product rule with autograd
+    g2_s = torch.tensor(g2_rng.normal(size=g2_shape), requires_grad=True)
+    (torch.tensor(g2_G) * (g2_s * torch.tensor(g2_X))).sum().backward()
+    assert np.allclose(unbroadcast(g2_G * g2_X, g2_shape), g2_s.grad.numpy()) and unbroadcast(g2_G * g2_X, g2_shape).shape == g2_shape
+
+g2_ids = np.array([2, 0, 2]); g2_R = np.array([[1., 1], [2, 2], [10, 10]])
+g2_wrong, g2_right = np.zeros((3, 2)), np.zeros((3, 2))
+g2_wrong[g2_ids] += g2_R; np.add.at(g2_right, g2_ids, g2_R)
+g2_E = torch.zeros(3, 2, dtype=torch.float64, requires_grad=True)
+(torch.nn.functional.embedding(torch.tensor(g2_ids), g2_E) * torch.tensor(g2_R)).sum().backward()
+assert np.allclose(g2_right, g2_E.grad.numpy())
+print("row 2 of the table: fancy-index += gives", g2_wrong[2], ", scatter-add gives", g2_right[2])
+
+for g2_name, g2_f in (("max over a dimension", lambda v: torch.max(v, 0).values), ("amax", lambda v: torch.amax(v, 0))):
+    g2_v = torch.tensor([2., 5., 5.], requires_grad=True); g2_f(g2_v).backward()
+    print("tie,", g2_name, "->", g2_v.grad.tolist())
+```
+
 ### Fit one feature without automatic differentiation
 
 Use a model $\hat y_i=w x_i+b$ and mean squared loss. The residual for row $i$ is $e_i=w x_i+b-y_i$. Its squared error has derivative $2e_i x_i$ with respect to the slope and $2e_i$ with respect to the intercept. Average those terms over the rows, then update both parameters from that same pair of derivatives. The training sample contains 100 noisy points generated from a slope of 3 and an intercept of 2. Compare the result against a least-squares fit to the actual observations, since the finite sample with noise need not have exactly the generating parameters.
@@ -1449,6 +1498,14 @@ for name, den in (("buggy: divide by all B*T positions", B * T), ("fixed: divide
 # Token mean versus sequence mean: how much weight does the lone real token of sequence 2 get?
 print("weight of each real token: token mean", 1 / mask.sum(), "| sequence mean, seq 1:", 1 / (2 * 3), "seq 2:", 1 / (2 * 1))
 ```
+
+**Exercise 2.10 (coding, common).** Extend the scalar engine idea to arrays: write the backward rule of the elementwise product `A * B` when the two shapes broadcast. What single test would you write first?
+
+*Solution.* With incoming gradient `G`, return `unbroadcast(G * B, A.shape)` and `unbroadcast(G * A, B.shape)`. The first test is that each gradient has the same shape as its variable, for shape pairs such as `(4, 3)` with `(3,)`, `(4, 1)` and `()`. The second is a finite-difference check on the same pairs. If `A` and `B` are the same object, as in `x * x`, the two results must be *added* to the same gradient buffer, not assigned; otherwise the derivative comes out as `x` where it should be `2x`.
+
+**Exercise 2.11 (debugging).** A NumPy language model trains, but slowly, and its embedding gradients fail a finite-difference check only on some batches. The output layer passes. What do you suspect?
+
+*Solution.* A batch with a repeated token. If the code uses `grad_E[ids] += G`, only one occurrence of each repeated token contributes, so frequent tokens get gradients that are too small. The check passes on batches where all tokens are distinct, which explains why the failure is intermittent. Replace it with `np.add.at`, and add a test with a repeated token. If input embeddings and output weights are tied, both contributions must also be summed.
 
 ## Fundamentals and follow-up
 

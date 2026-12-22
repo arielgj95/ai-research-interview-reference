@@ -16,7 +16,7 @@ At a **stationary point**, $g=0$. Take a unit eigenvector $v$ of the symmetric H
 
 ### Gradient descent on a quadratic
 
-Take $L(\theta)=\frac12(\theta-\theta^\ast)^\top H(\theta-\theta^\ast)$ with $H\succ0$. The update $\theta_{t+1}=\theta_t-\eta H(\theta_t-\theta^\ast)$ gives the error recursion $e_{t+1}=(I-\eta H)e_t$. In the eigenbasis of $H$, each coordinate evolves independently:
+Take $L(\theta)=\frac12(\theta-\theta^\ast)^\top H(\theta-\theta^\ast)$ with $H\succ0$. The update $\theta_{t+1}=\theta_t-\eta H(\theta_t-\theta^\ast)$ gives the error recursion $e_{t+1}=(I-\eta H)e_t$ for the error $e_t=\theta_t-\theta^\ast$. Because $H$ is symmetric, it has orthonormal eigenvectors $v_1,\ldots,v_d$ with $Hv_i=\lambda_iv_i$, and any error can be written as $e_t=\sum_ie_{t,i}v_i$, where $e_{t,i}=v_i^\top e_t$ is its coordinate along $v_i$. Applying $I-\eta H$ to $v_i$ returns $(1-\eta\lambda_i)v_i$, a multiple of the same vector. The coordinates therefore never mix, and each one evolves independently:
 
 ```math
 e_{t+1,i}=(1-\eta\lambda_i)\thinspace e_{t,i},\qquad e_{t,i}=(1-\eta\lambda_i)^te_{0,i}.
@@ -29,6 +29,17 @@ Three regimes follow. If $0< \eta\lambda_i<1$, the coordinate decays monotonical
 ```
 
 A single sharp direction limits the step size for all directions.
+
+**A two-weight example.** Let $L(x,y)=\tfrac12(x^2+10y^2)$. The gradient is $(x,10y)$, the Hessian is diagonal with eigenvalues 1 and 10, and the stability limit is $2/10=0.2$. Each step multiplies $x$ by $1-\eta$ and $y$ by $1-10\eta$. Start at $(1,1)$, where the loss is 5.5, and compare four step sizes.
+
+| $\eta$ | Multiplier of $x$ | Multiplier of $y$ | $(x,y)$ after 10 steps | Loss after 10 steps |
+|---|---|---|---|---|
+| 0.05 | 0.95 | 0.5 | (0.599, 0.001) | 0.179 |
+| 0.10 | 0.90 | 0 | (0.349, 0) | 0.061 |
+| 0.19 | 0.81 | −0.9 | (0.122, 0.349) | 0.615 |
+| 0.21 | 0.79 | −1.1 | (0.095, 2.594) | 33.6 |
+
+The first row is too cautious: $y$ is solved but $x$ still has 60% of its error. In the second row the step $1/10$ removes $y$ in a single update. In the third row $x$ improves fastest, but $y$ changes sign at every step and shrinks slowly. In the last row $y$ grows by 10% per step, and it dominates the loss even though $x$ is still converging. Raising $\eta$ always helps the flat direction here, and the steep direction decides how far you may raise it.
 
 ### Conditioning determines the speed
 
@@ -43,6 +54,20 @@ $\rho(\eta)=\max\lbrace|1-\eta m|,|1-\eta M|\rbrace$. The endpoints suffice beca
 If $M=m$, the two bounds coincide and the resulting step reaches the minimizer in one update.
 
 For $M>m$, the error norm after $t$ steps is at most $\rho^t$ times its starting value, by applying the contraction at each step. For a reduction by a factor $\epsilon\in(0,1)$, solve $\rho^t\le\epsilon$ to get $t\ge\log(1/\epsilon)/\log(1/\rho)$. For $L(x,y)=x^2+100y^2$, the eigenvalues are 2 and 200, so $\rho=99/101$ and reducing the worst-case error by a factor of ten takes 116 steps when rounded up. This is the cost of using one step size for directions with very different curvature.
+
+In the two-weight example above, $m=1$, $M=10$ and $\kappa=10$, so the best fixed step is $2/11\approx0.182$ and the worst contraction factor is $9/11\approx0.818$. At that step the multipliers are $+9/11$ for $x$ and $-9/11$ for $y$: both directions shrink at the same speed.
+
+```python
+import numpy as np
+p5n_h = np.array([1., 10.])
+for p5n_eta, p5n_loss in [(.05, .179), (.10, .061), (.19, .615), (.21, 33.6)]:
+    p5n_w = np.ones(2)
+    for _ in range(10): p5n_w = p5n_w - p5n_eta * p5n_h * p5n_w
+    p5n_val = .5 * p5n_h @ p5n_w**2
+    assert abs(p5n_val / p5n_loss - 1) < .01
+    print(f'eta {p5n_eta}: (x, y) after 10 steps {np.round(p5n_w, 3)}, loss {p5n_val:.3f}')
+assert np.allclose(1 - 2/11 * p5n_h, [9/11, -9/11])
+```
 
 ### Curvature changes during training
 
@@ -89,13 +114,19 @@ With $\eta=1/\beta$ the decrease is at least $\frac{1}{2\beta}\Vert\nabla L\Vert
 
 so the gradient norm reaches $\epsilon$ within $O(1/\epsilon^2)$ iterations. This holds without convexity. It is the basic guarantee for nonconvex smooth optimization, a guarantee of approximate stationarity, not of a minimum.
 
-**Rates.** With $\eta=1/\beta$, gradient descent achieves $L(x_T)-L^\ast\le\frac{\beta\Vert x_0-x^\ast\Vert^2}{2T}$ for convex smooth functions, and $L(x_T)-L^\ast\le(1-\mu/\beta)^T(L(x_0)-L^\ast)$ for strongly convex smooth ones, a linear (geometric) rate governed by $\kappa=\beta/\mu$. The Polyak-Łojasiewicz condition $\frac12\Vert\nabla L\Vert^2\ge\mu(L-L^\ast)$ suffices for the linear rate without convexity. Wide overparameterized networks satisfy versions of it locally, one explanation for why their training loss goes to zero.
+**Rates.** With $\eta=1/\beta$, gradient descent achieves $L(x_T)-L^\ast\le\frac{\beta\Vert x_0-x^\ast\Vert^2}{2T}$ for convex smooth functions, and $L(x_T)-L^\ast\le(1-\mu/\beta)^T(L(x_0)-L^\ast)$ for strongly convex smooth ones, a linear (geometric) rate governed by $\kappa=\beta/\mu$. The section "Proofs behind the rates" below proves the first rate. The second takes three lines. Strong convexity says $L(y)\ge L(x)+\nabla L(x)^\top(y-x)+\frac\mu2\Vert y-x\Vert^2$ for every $y$. Minimize both sides over $y$: the left side becomes $L^\ast$, and the right side is smallest at $y=x-\nabla L(x)/\mu$, where it equals $L(x)-\frac1{2\mu}\Vert\nabla L(x)\Vert^2$. Rearranging gives the **Polyak-Łojasiewicz (PL) condition** $\frac12\Vert\nabla L\Vert^2\ge\mu(L-L^\ast)$: far above the minimum value, the gradient cannot be small. Insert it into the one-step decrease $\frac1{2\beta}\Vert\nabla L\Vert^2$ to get
+
+```math
+L(x_{t+1})-L^\ast\le L(x_t)-L^\ast-\frac{\mu}{\beta}\big(L(x_t)-L^\ast\big)=\Big(1-\frac\mu\beta\Big)\big(L(x_t)-L^\ast\big).
+```
+
+The argument used convexity only to obtain the PL condition, so any smooth function that satisfies PL has the same linear rate, convex or not. Wide overparameterized networks satisfy versions of it locally, one explanation for why their training loss goes to zero.
 
 **Acceleration.** Nesterov's accelerated gradient attains $O(1/T^2)$ for convex smooth functions and a contraction of about $1-1/\sqrt\kappa$ per step for strongly convex ones, replacing $\kappa$ by $\sqrt\kappa$ in the iteration count. For $\kappa=10^4$, that is roughly 100 times fewer iterations. These rates are optimal among first-order methods for those function classes.
 
 ### Line search and step-size selection
 
-Classical optimization chooses step sizes adaptively. Backtracking line search starts with a large $\eta$ and shrinks it until the Armijo condition $L(x-\eta g)\le L(x)-c\thinspace \eta\Vert g\Vert^2$ holds, which guarantees sufficient decrease without knowing $\beta$. Deep learning rarely uses line searches, because each trial costs a forward pass on the minibatch and the noise of minibatch losses makes the test unreliable. Instead the step size follows a schedule, and adaptive methods rescale it per coordinate.
+Classical optimization chooses step sizes adaptively. Backtracking line search starts with a large $\eta$ and shrinks it until the Armijo condition $L(x-\eta g)\le L(x)-c\thinspace \eta\Vert g\Vert^2$ holds, which guarantees sufficient decrease without knowing $\beta$. For $L(w)=w^2$ at $w=1$ the gradient is 2. With $c=1/2$ the condition reads $L(1-2\eta)\le1-2\eta$. Trying $\eta=1$ lands at $w=-1$ with loss 1, which is not below $-1$, so the step is rejected. Halving to $\eta=1/2$ lands at $w=0$ with loss 0, which meets the bound 0, so the step is accepted. Deep learning rarely uses line searches, because each trial costs a forward pass on the minibatch and the noise of minibatch losses makes the test unreliable. Instead the step size follows a schedule, and adaptive methods rescale it per coordinate.
 
 ## Stochastic gradient descent
 
@@ -136,6 +167,34 @@ With $B=1$ the result is $\Sigma$. With $B=N$ the gradient is exactly the full g
 
 If $\xi_t=g_t-\nabla L(\theta_t)$, the actual update is $\theta_{t+1}=\theta_t-\eta\nabla L(\theta_t)-\eta\xi_t$. For independent uniform sampling with replacement, the noise contribution has covariance $\eta^2\Sigma/B$ at fixed parameters. Larger step sizes amplify this term, and larger batches reduce it. Continuous-time approximations describe the noise differently because they also rescale the amount of time represented by one update.
 
+### Stochastic gradients by hand
+
+Fit $\hat y=wx$ to three examples $(x,y)$: $(1,1)$, $(1,3)$ and $(2,4)$. The loss on one example is $\ell_i(w)=\tfrac12(wx_i-y_i)^2$, with derivative $(wx_i-y_i)x_i$. At $w=0$ the three derivatives are $-1$, $-3$ and $-8$. Their mean, the full gradient, is $-4$.
+
+A minibatch of two, drawn without replacement, is one of three equally likely pairs. The pair means are $-2$, $-4.5$ and $-5.5$. None of them equals $-4$, but their average does, which is what unbiased means. Their variance is $(2^2+0.5^2+1.5^2)/3=13/6\approx2.17$. The formula above gives the same number: $\Sigma=(3^2+1^2+4^2)/3=26/3$, and $\frac{26/3}{2}\cdot\frac{3-2}{3-1}=13/6$.
+
+With $\eta=0.25$ the full-gradient step goes from $w=0$ to $w=1$, and the average loss falls from $13/3\approx4.33$ to $4/3\approx1.33$. A minibatch step would go to 0.5, 1.125 or 1.375 instead. Every one of these steps goes the right way, because the signal is large compared with the noise.
+
+Now stand at the minimizer. The full gradient is zero where $w\sum x_i^2=\sum x_iy_i$, that is $6w=12$, so $w=2$. The three derivatives there are $1$, $-1$ and $0$. Their mean is zero but they are not zero individually, because no single $w$ fits both $(1,1)$ and $(1,3)$. A minibatch step from the exact minimizer therefore usually moves away from it. This is why SGD with a constant step does not settle, and why it would settle if every example could be fitted exactly.
+
+```python
+import numpy as np
+from itertools import combinations
+p5n_x, p5n_y = np.array([1., 1., 2.]), np.array([1., 3., 4.])
+p5n_grads = lambda w: (w * p5n_x - p5n_y) * p5n_x
+p5n_mean_loss = lambda w: .5 * np.mean((w * p5n_x - p5n_y)**2)
+p5n_a = p5n_grads(0.)
+p5n_pairs = np.array([p5n_a[list(c)].mean() for c in combinations(range(3), 2)])
+assert np.allclose(p5n_a, [-1, -3, -8]) and np.allclose(p5n_pairs, [-2, -4.5, -5.5])
+assert np.isclose(p5n_pairs.mean(), -4) and np.isclose(p5n_pairs.var(), 13/6)
+assert np.isclose(p5n_a.var() / 2 * (3 - 2) / (3 - 1), 13/6)
+assert np.allclose([p5n_mean_loss(0.), p5n_mean_loss(1.)], [13/3, 4/3])
+assert np.allclose(p5n_grads(2.), [1, -1, 0])
+print('SGD by hand: batch means', p5n_pairs, 'variance', p5n_pairs.var(), 'gradients at the minimizer', p5n_grads(2.))
+```
+
+Three words describe the bookkeeping. A **step** (or iteration) is one parameter update, a **minibatch** is the set of examples used for it, and an **epoch** is one pass over the training set. With $N$ examples and batch size $B$, an epoch has $\lceil N/B\rceil$ steps, or $\lfloor N/B\rfloor$ if the last incomplete batch is dropped.
+
 ### Convergence with noise
 
 A constant step size can leave a noisy iterate fluctuating around the optimum. The scale of the fluctuation depends on what you measure. For example, take $L(w)=\lambda(w-w_\ast)^2/2$ with $\lambda>0$. Suppose each batch reports gradient $\lambda(w_t-w_\ast)+\xi_t$, with independent mean-zero noise $\xi_t$ of variance $\sigma^2/B$. The error $e_t=w_t-w_\ast$ then follows $e_{t+1}=(1-\eta\lambda)e_t-\eta\xi_t$. Squaring and taking expectations removes the cross term because the new noise is independent of the current error:
@@ -156,7 +215,37 @@ B_{\text{noise}}\approx\frac{\mathrm{tr}(\Sigma)}{\Vert\nabla L\Vert^2},
 
 the ratio of total gradient variance to squared gradient norm. Below it, doubling the batch nearly halves the number of steps; far above it, steps barely decrease and compute is wasted. The noise scale grows during training as the gradient signal shrinks, so larger batches become useful later, which motivates batch-size warmup in large language-model training.
 
-Two heuristics relate the learning rate to the batch size. The linear scaling rule multiplies $\eta$ by $k$ when the batch is multiplied by $k$, keeping the expected update per example roughly constant (Goyal et al., 2017, trained ResNet-50 with batch 8,192 this way, using warmup). It fails beyond the critical batch size, and when $k\eta$ exceeds the curvature limit $2/\lambda_{\max}$. Square-root scaling, $\eta\propto\sqrt B$, keeps the noise amplitude per step constant and is often closer to optimal for adaptive optimizers. Neither is a law; measure.
+**Where the formula comes from.** Write $G=\nabla L$ and suppose the loss is $\beta$-smooth. The squared length of a minibatch gradient has expectation $\mathbb E\Vert g\Vert^2=\Vert G\Vert^2+\mathrm{tr}(\Sigma)/B$: the signal plus the total variance. Put this into the descent lemma for the step $-\eta g$:
+
+```math
+\mathbb E[\text{decrease}]\ge\eta\Vert G\Vert^2-\frac{\beta\eta^2}2\Big(\Vert G\Vert^2+\frac{\mathrm{tr}(\Sigma)}B\Big)
+=\Vert G\Vert^2\Big(\eta-\frac{\beta\eta^2}2\Big(1+\frac{B_{\text{noise}}}B\Big)\Big).
+```
+
+The right side is a parabola in $\eta$. It is largest at
+
+```math
+\eta^\ast=\frac1\beta\cdot\frac1{1+B_{\text{noise}}/B},\qquad
+\text{guaranteed decrease}=\frac{\Vert G\Vert^2}{2\beta}\cdot\frac1{1+B_{\text{noise}}/B}.
+```
+
+In this model the number of steps for a given progress is proportional to $1+B_{\text{noise}}/B$, and the number of examples processed, steps times $B$, is proportional to $B+B_{\text{noise}}$. The table counts steps relative to the full-batch limit and examples relative to the small-batch limit.
+
+| $B/B_{\text{noise}}$ | Relative steps | Relative examples |
+|---|---|---|
+| 1/4 | 5 | 1.25 |
+| 1/2 | 3 | 1.5 |
+| 1 | 2 | 2 |
+| 2 | 1.5 | 3 |
+| 4 | 1.25 | 5 |
+
+Going from $1/4$ to $1/2$ cuts the steps by 40% for 20% more examples. Going from 2 to 4 cuts the steps by only 17% and uses 67% more examples. The best step also follows a familiar rule: when $B\ll B_{\text{noise}}$, $\eta^\ast\approx B/(\beta B_{\text{noise}})$, which is proportional to $B$, and when $B\gg B_{\text{noise}}$ it saturates at $1/\beta$. This is a one-step argument with a fixed gradient and curvature, so it explains the shape of the trade-off and does not predict exact step counts.
+
+In the three-example fit, $\mathrm{tr}(\Sigma)/\Vert G\Vert^2=(26/3)/16\approx0.54$ at $w=0$, so even one example per step is a reasonable batch. At the minimizer $G=0$ while $\Sigma=2/3$, and the ratio is infinite: only larger batches or smaller steps give further progress.
+
+Two heuristics relate the learning rate to the batch size. The linear scaling rule multiplies $\eta$ by $k$ when the batch is multiplied by $k$, keeping the expected update per example roughly constant (Goyal et al., 2017, trained ResNet-50 with batch 8,192 this way, using warmup). It fails beyond the critical batch size, and when $k\eta$ exceeds the curvature limit $2/\lambda_{\max}$. Square-root scaling, $\eta\propto\sqrt B$, keeps the noise amplitude per step constant and is often closer to optimal for adaptive optimizers.
+
+The reason for the square root is Adam's normalization. When noise dominates, the root-mean-square of a gradient coordinate is about $\sigma/\sqrt B$, where $\sigma$ is the per-example standard deviation. Adam divides by it, so the useful part of a step is about $\eta G/(\sigma/\sqrt B)=\eta\sqrt B\thinspace G/\sigma$. A batch $k$ times larger should make the progress of $k$ old steps, which requires $\eta'\sqrt{kB}=k\eta\sqrt B$ and gives $\eta'=\sqrt k\thinspace\eta$. SGD has no such division, so the same requirement gives $\eta'=k\eta$, the linear rule. For a batch four times larger, start from $2\eta$ with Adam and $4\eta$ with SGD. Neither is a law; measure.
 
 ### Gradient accumulation
 
@@ -190,7 +279,41 @@ v_{t}=\beta v_{t-1}+g_t,\qquad\theta_{t+1}=\theta_t-\eta v_t.
 
 Some libraries use the variant $v_t=\beta v_{t-1}+(1-\beta)g_t$; the two differ by a factor $1/(1-\beta)$ in the effective learning rate, so hyperparameters do not transfer between conventions. PyTorch's `SGD(momentum=0.9)` uses the first form.
 
-**Why it helps.** Expanding the recursion, $v_t=\sum_{k\ge0}\beta^kg_{t-k}$, an exponentially weighted sum of past gradients. Components that keep their sign accumulate: for a constant gradient $g$, $v_t\to g/(1-\beta)$, so the effective step is $\eta/(1-\beta)$, ten times larger for $\beta=0.9$. Components that alternate in sign, such as the oscillation across a narrow valley, partially cancel. Momentum is therefore a low-pass filter on the gradient sequence: it accelerates along consistent directions and damps oscillations. On a quadratic with optimally tuned $\eta$ and $\beta=\big(\frac{\sqrt\kappa-1}{\sqrt\kappa+1}\big)^2$, heavy ball contracts at rate $\frac{\sqrt\kappa-1}{\sqrt\kappa+1}$ per step, the accelerated rate. For general convex functions, heavy ball lacks that guarantee, and Nesterov's method provides it.
+**Why it helps.** Expanding the recursion, $v_t=\sum_{k\ge0}\beta^kg_{t-k}$, an exponentially weighted sum of past gradients. Components that keep their sign accumulate: for a constant gradient $g$, $v_t\to g/(1-\beta)$, so the effective step is $\eta/(1-\beta)$, ten times larger for $\beta=0.9$. Components that alternate in sign, such as the oscillation across a narrow valley, partially cancel. Momentum is therefore a low-pass filter on the gradient sequence: it accelerates along consistent directions and damps oscillations. Numbers make the asymmetry visible. With $\beta=0.9$ and gradients $1,1,1,\ldots$, the velocity is $1$, $1.9$, $2.71$ and tends to $10$. With gradients $1,-1,1,\ldots$ it tends to an alternation between $+1/1.9$ and $-1/1.9$, about $0.53$ in magnitude. The same rule amplifies the consistent direction by 10 and halves the oscillating one, a ratio of 19. On a quadratic with optimally tuned $\eta$ and $\beta=\big(\frac{\sqrt\kappa-1}{\sqrt\kappa+1}\big)^2$, heavy ball contracts at rate $\frac{\sqrt\kappa-1}{\sqrt\kappa+1}$ per step, the accelerated rate. For general convex functions, heavy ball lacks that guarantee, and Nesterov's method provides it.
+
+**Where the square root comes from.** On a quadratic, take one eigendirection with curvature $\lambda$ and error $e_t$. Since $\theta_t-\theta_{t-1}=-\eta v_{t-1}$, the two update lines combine into $e_{t+1}=e_t-\eta\lambda e_t+\beta(e_t-e_{t-1})$. Try a solution of the form $e_t=z^t$ and divide by $z^{t-1}$:
+
+```math
+z^2-(1+\beta-\eta\lambda)z+\beta=0.
+```
+
+The two roots multiply to $\beta$. If they are complex, they are conjugates of equal modulus, so each has modulus $\sqrt\beta$, whatever $\lambda$ is. That is the key fact: inside the complex regime every direction shrinks at the same rate $\sqrt\beta$, steep or flat. The roots are complex or equal when $(1+\beta-\eta\lambda)^2\le4\beta$, which rearranges to
+
+```math
+(1-\sqrt\beta)^2\le\eta\lambda\le(1+\sqrt\beta)^2.
+```
+
+All curvatures from $m$ to $M$ must fit in this window, and we want the smallest $\beta$ for which they do. Then $\eta m=(1-\sqrt\beta)^2$ and $\eta M=(1+\sqrt\beta)^2$. Divide the second by the first and take square roots to get $\sqrt\kappa=(1+\sqrt\beta)/(1-\sqrt\beta)$, so
+
+```math
+\sqrt\beta=\frac{\sqrt\kappa-1}{\sqrt\kappa+1},\qquad\eta=\frac4{(\sqrt M+\sqrt m)^2}.
+```
+
+For $\kappa=100$ this gives $\sqrt\beta=9/11$ and $\beta\approx0.669$. The error shrinks by $0.818$ per step, compared with $99/101\approx0.980$ for plain gradient descent. At the two ends of the window the roots coincide, which adds a factor growing linearly in $t$ but does not change the exponential rate.
+
+```python
+import numpy as np, cmath
+p5n_v = p5n_u = 0.
+for t in range(400): p5n_v, p5n_u = .9 * p5n_v + 1, .9 * p5n_u + (-1)**t
+assert np.isclose(p5n_v, 10) and np.isclose(abs(p5n_u), 1/1.9)
+p5n_m, p5n_M = 1., 100.
+p5n_sb = (np.sqrt(p5n_M/p5n_m) - 1) / (np.sqrt(p5n_M/p5n_m) + 1)
+p5n_step = 4 / (np.sqrt(p5n_M) + np.sqrt(p5n_m))**2
+for lam in [1., 3., 10., 40., 100.]:                       # the same modulus for every curvature
+    roots = np.roots([1, -(1 + p5n_sb**2 - p5n_step * lam), p5n_sb**2])
+    assert np.allclose(np.abs(roots), 9/11, atol=1e-6)
+print('Momentum: steady velocities', p5n_v, round(abs(p5n_u), 3), 'root modulus', round(p5n_sb, 4), 'beta', round(p5n_sb**2, 3))
+```
 
 **Nesterov momentum** evaluates the gradient at a look-ahead point:
 
@@ -230,6 +353,24 @@ Defaults are $\beta_1=0.9$, $\beta_2=0.999$ (often $0.95$ for large Transformers
 
 **Bias correction.** Both moments start at zero. With a constant gradient $g$, $m_1=(1-\beta_1)g$, too small by the factor $1-\beta_1$. In general $m_t=(1-\beta_1)\sum_{s=1}^t\beta_1^{t-s}g_s$, and if the $g_s$ have a common mean $\bar g$, $\mathbb{E}[m_t]=(1-\beta_1^t)\bar g$, because $(1-\beta_1)\sum_{s=1}^t\beta_1^{t-s}=1-\beta_1^t$. Dividing by $1-\beta_1^t$ removes the bias. The correction matters most for $v_t$: with $\beta_2=0.999$, $1-\beta_2^t$ is only about $0.1$ after 100 steps, so without correction $\sqrt{v_t}$ would be about three times too small and early steps about three times too large.
 
+**Two steps by hand.** One weight receives the gradients $g_1=2$ and $g_2=1$. Use $\beta_1=0.9$, $\beta_2=0.999$ and ignore $\epsilon$.
+
+At step 1, $m_1=0.1\cdot2=0.2$ and $v_1=0.001\cdot4=0.004$. The corrections divide by $0.1$ and $0.001$, giving $\hat m_1=2$ and $\hat v_1=4$. The step is $\eta\cdot2/\sqrt4=\eta$. The size of the gradient has cancelled: with corrections, Adam's first step is $\eta$ in every coordinate with a nonzero gradient, whether that gradient is 2 or 0.0002.
+
+At step 2, $m_2=0.9\cdot0.2+0.1\cdot1=0.28$ and $v_2=0.999\cdot0.004+0.001\cdot1=0.004996$. The corrections divide by $1-0.81=0.19$ and $1-0.998001=0.001999$, giving $\hat m_2=1.474$ and $\hat v_2=2.499$. The step is $1.474/1.581\approx0.932$ times $\eta$.
+
+Without any correction the first step would be $0.2/\sqrt{0.004}\approx3.16$ times $\eta$ and the second $0.28/\sqrt{0.004996}\approx3.96$ times $\eta$. The uncorrected $v$ is too small by a larger factor than $m$, so the early steps are too large.
+
+```python
+import numpy as np
+p5n_m1 = p5n_v1 = 0.; p5n_out = []
+for t, g in enumerate([2., 1.], 1):
+    p5n_m1 = .9 * p5n_m1 + .1 * g; p5n_v1 = .999 * p5n_v1 + .001 * g * g
+    p5n_out.append((p5n_m1/(1-.9**t) / np.sqrt(p5n_v1/(1-.999**t)), p5n_m1/np.sqrt(p5n_v1)))
+assert np.allclose(p5n_out, [(1, 3.162), (.932, 3.961)], atol=1e-3)
+print('Adam by hand, steps in units of eta (corrected, uncorrected):', np.round(p5n_out, 3).tolist())
+```
+
 **Adam as diagonal preconditioning.** The update is $-\eta D_t^{-1}\hat m_t$ with $D_t=\mathrm{diag}(\sqrt{\hat v_t}+\epsilon)$, a diagonal preconditioner. It is not an approximation of the inverse Hessian: $\hat v$ is the second moment of the gradient, which near a minimum is dominated by noise and relates to the empirical Fisher (Chapter 3), not to curvature; and it enters through a square root. The update has a characteristic size: when the gradient is consistent, $|\hat m_i/\sqrt{\hat v_i}|\approx1$, so each coordinate moves by about $\eta$ regardless of its gradient scale, close to sign descent. When the gradient is pure noise with mean zero, $|\hat m_i|\ll\sqrt{\hat v_i}$ and the step is small. Ignoring $\epsilon$, fixed positive rescaling of a coordinate's entire gradient history cancels between Adam's first moment and square-root second moment when states are initialized consistently. Time-varying scaling, negative scaling and parameter reparameterization are different statements.
 
 **The role of $\epsilon$.** It prevents division by zero, and it also sets a floor below which the method behaves like SGD with step $\eta/\epsilon$: for coordinates with $\sqrt{\hat v_i}\ll\epsilon$, the update is $\eta\hat m_i/\epsilon$. Its value matters when gradients are small, as in large models trained in reduced precision, where values of $10^{-6}$ to $10^{-15}$ have been used.
@@ -254,7 +395,7 @@ so the L2 penalty is exactly multiplicative weight decay. With Adam, the penalty
 \theta_{t+1}=\theta_t-\eta\Big(\frac{\hat m_t}{\sqrt{\hat v_t}+\epsilon}+\lambda\theta_t\Big),
 ```
 
-where $\hat m$ and $\hat v$ are computed from the loss gradient alone. Every weight then decays at the same relative rate $\eta\lambda$ per step. AdamW generalizes better than Adam with L2 in practice and is the default for Transformers, with $\lambda$ around 0.1 for pretraining. In PyTorch's `AdamW` the decay is multiplied by the current learning rate, so it follows the schedule.
+where $\hat m$ and $\hat v$ are computed from the loss gradient alone. Every weight then decays at the same relative rate $\eta\lambda$ per step. For example, let two weights both equal 1 with $\lambda=0.1$, so that the penalty gradient is $0.1$ for each. Suppose the gradients are mostly noise, with root-mean-square 10 for the first weight and 0.5 for the second. Adam with L2 shrinks them by about $0.1/10=0.01$ and $0.1/0.5=0.2$ times $\eta$, a twentyfold difference that has nothing to do with the weights. AdamW shrinks both by $0.1\eta$. AdamW generalizes better than Adam with L2 in practice and is the default for Transformers, with $\lambda$ around 0.1 for pretraining. In PyTorch's `AdamW` the decay is multiplied by the current learning rate, so it follows the schedule.
 
 **What to decay.** Biases, normalization gains, and often embeddings are usually excluded. Decaying a LayerNorm gain toward zero shrinks the normalized activations and fights the purpose of the layer. To see one effect of weight decay on normalized weights, suppose ideally that $L(c\theta)=L(\theta)$ for every $c>0$ and every $\theta\ne0$. Differentiate with respect to $c$ and set $c=1$. The right side is constant in $c$, so $\nabla L(\theta)^\top\theta=0$. The gradient points perpendicular to the weight vector. Next hold $c$ fixed and differentiate with respect to $\theta$. The chain rule gives $c\nabla L(c\theta)=\nabla L(\theta)$, so doubling the weight length halves the gradient at the same direction. If $\theta=r u$ with $r=\lVert\theta\rVert_2$ and $u$ unit length, an SGD step changes the direction by approximately $-\eta\nabla L(u)/r^2$ for a small step. One factor of $1/r$ comes from the smaller gradient, and the other divides the displacement by the original weight length. Under this model, decay can change how fast the direction learns even if rescaling the weights leaves the predictions fixed. A numerical constant inside a normalization denominator can break exact invariance, and adaptive optimizers need a separate update calculation (van Laarhoven, 2017; Li and Arora, 2020).
 
@@ -272,7 +413,7 @@ Minimizing the quadratic model $g^\top\delta+\frac12\delta^\top H\delta$ by sett
 \delta=-H^{-1}g.
 ```
 
-In one dimension, $x_{t+1}=x_t-f'(x_t)/f''(x_t)$. Newton's method rescales each eigendirection by its curvature, so on a quadratic it converges in one step whatever $\kappa$ is, and near a nondegenerate minimum it converges quadratically (the number of correct digits roughly doubles per step). Its problems for deep learning are cost and nonconvexity. A model with $P=10^9$ parameters has a Hessian with $10^{18}$ entries, impossible to store, let alone invert at $O(P^3)$ cost. Where $H$ has negative eigenvalues, $-H^{-1}g$ moves uphill along those directions, toward saddles and maxima; damped Newton ($H+\lambda I$), trust regions, and saddle-free Newton (using $|H|$) address this.
+In one dimension, $x_{t+1}=x_t-f'(x_t)/f''(x_t)$. Newton's method rescales each eigendirection by its curvature, so on a quadratic it converges in one step whatever $\kappa$ is, and near a nondegenerate minimum it converges quadratically (the number of correct digits roughly doubles per step). For $L(x,y)=x^2+100y^2$ at $(1,1)$, the gradient is $(2,200)$ and the Hessian is diagonal with entries 2 and 200, so the Newton step is $-(2/2,200/200)=(-1,-1)$ and lands on the minimum. Gradient descent needed 116 steps to reduce the error tenfold on this function. Its problems for deep learning are cost and nonconvexity. A model with $P=10^9$ parameters has a Hessian with $10^{18}$ entries, impossible to store, let alone invert at $O(P^3)$ cost. Where $H$ has negative eigenvalues, $-H^{-1}g$ moves uphill along those directions, toward saddles and maxima. For $L(x,y)=\tfrac12(x^2-y^2)$, the Newton step from $(1,1)$ is $-(1/1,-1/{-1})=(-1,-1)$: it lands exactly on the saddle at the origin, although the loss decreases without bound along $y$. Several modifications address this: damped Newton ($H+\lambda I$), trust regions, and saddle-free Newton (using $|H|$).
 
 ### Why Newton convergence is local and quadratic
 
@@ -371,6 +512,10 @@ The dual function $d(\lambda,\nu)=\min_x\mathcal{L}(x,\lambda,\nu)$ is concave, 
 
 The last condition, complementary slackness, says that a multiplier is zero unless its constraint is active. In an SVM it identifies the support vectors: only training points on or inside the margin have nonzero multipliers (Chapter 8).
 
+**Example: one constraint, worked fully.** Minimize $f(x)=(x-3)^2$ subject to $x\le1$, that is $g(x)=x-1\le0$. The Lagrangian is $(x-3)^2+\lambda(x-1)$, and stationarity gives $2(x-3)+\lambda=0$. Complementary slackness leaves two cases. If $\lambda=0$, then $x=3$, which violates the constraint. So the constraint must be active: $x=1$ and $\lambda=4\ge0$. All conditions hold, and the minimum is $f(1)=4$.
+
+The dual tells the same story. For fixed $\lambda$ the Lagrangian is smallest at $x=3-\lambda/2$, which gives $d(\lambda)=2\lambda-\lambda^2/4$. This is at most 4 for every $\lambda$ (weak duality), and equals 4 at $\lambda=4$ (strong duality). The multiplier also has a meaning: relax the constraint to $x\le1+s$ and the minimum becomes $(s-2)^2\approx4-4s$, so $\lambda$ is the rate at which the optimal value improves when the constraint is loosened. If the constraint were $x\le5$ instead, the unconstrained solution $x=3$ would be feasible and $\lambda=0$: loosening a constraint that does not bind is worth nothing.
+
 **Example: maximum entropy.** Maximize $-\sum_ip_i\log p_i$ subject to $\sum_ip_i=1$ and $\sum_ip_if_i=c$. Setting the derivative of the Lagrangian with respect to $p_i$ to zero gives $-\log p_i-1+\nu+\mu f_i=0$, so $p_i\propto e^{\mu f_i}$: the maximum-entropy distribution under a moment constraint is a softmax (an exponential family), with the multiplier $\mu$ acting as an inverse temperature.
 
 **Example: entropy-regularized policy improvement.** Maximizing $`\mathbb{E}_\pi[r]-\beta D_{\mathrm{KL}}(\pi\Vert\pi_{\text{ref}})`$ over distributions $\pi$ gives $\pi^\ast\propto\pi_{\text{ref}}e^{r/\beta}$ by the same computation; this closed form underlies DPO (Chapter 36).
@@ -387,6 +532,20 @@ x\leftarrow\mathrm{prox}_{\eta h}\big(x-\eta\nabla f(x)\big),\qquad\mathrm{prox}
 
 For $h=\lambda\Vert\cdot\Vert_1$, the proximal operator is soft thresholding, $\mathrm{sign}(z_i)\max(|z_i|-\eta\lambda,0)$, which sets small coordinates exactly to zero. This is ISTA, and with Nesterov acceleration FISTA; Chapter 7 derives soft thresholding for the lasso. Coordinate descent, which minimizes over one coordinate at a time exactly, is the method of choice for the lasso and elastic net in practice (glmnet).
 
+### Splitting a problem: ADMM
+
+Some objectives are a sum of two parts that are each easy to minimize alone but hard together. The **alternating direction method of multipliers** (ADMM) gives each part its own copy of the variable and forces the copies to agree. Write the problem as minimizing $f(x)+h(z)$ subject to $x=z$. With a penalty weight $\rho>0$ and a running correction $u$ that starts at zero, repeat three steps:
+
+```math
+x\leftarrow\arg\min_xf(x)+\tfrac\rho2\Vert x-z+u\Vert^2,\qquad z\leftarrow\arg\min_zh(z)+\tfrac\rho2\Vert x+u-z\Vert^2,\qquad u\leftarrow u+x-z.
+```
+
+The first step uses only $f$ and the second only $h$; the second is the proximal operator defined above. The third adds up the disagreement, and $\rho u$ converges to the Lagrange multiplier of the constraint. Without $u$ this would be a plain quadratic penalty, and the copies would agree exactly only as $\rho\to\infty$.
+
+**One number by hand.** Minimize $\frac12(x-3)^2+|z|$ with $x=z$ and $\rho=1$. The first step is $x=(3+z-u)/2$, and the second is soft thresholding of $x+u$ by 1. From $z=u=0$, the first round gives $x=1.5$, $z=0.5$, $u=1$. The second gives $x=1.25$, $z=1.25$, $u=1$. After that the two copies stay equal, and their distance to 2 halves each round: 1.625, 1.8125, and so on. The answer agrees with soft thresholding 3 by 1. The correction $u=1$ is the slope of the absolute value at the solution.
+
+For convex $f$ and $h$, under mild conditions, ADMM converges for every fixed $\rho>0$, but slowly if $\rho$ is badly chosen. It is useful when data sit on several machines: each machine solves its own $x$ step, and the $z$ step averages the results. For the lasso it factorizes one matrix once and reuses it. For neural networks there is no such guarantee, and stochastic gradients are the default.
+
 ## Learning-rate schedules
 
 ### Warmup
@@ -398,6 +557,35 @@ A typical Transformer schedule increases the learning rate linearly from near ze
 Near an optimum, the noise in a constant-learning-rate update prevents settling. Decaying the learning rate reduces the noise level and lets the iterate descend into the basin, which is why loss curves drop sharply during the decay phase. Cosine decay, $\eta_t=\eta_{\min}+\frac12(\eta_{\max}-\eta_{\min})(1+\cos(\pi t/T))$, and linear decay to a small value are the common choices and perform similarly when tuned. The inverse-square-root schedule of the original Transformer, $\eta_t\propto\min(t^{-1/2},t\cdot t_w^{-3/2})$, decays forever and never fully anneals. Step decay (dividing by 10 at fixed epochs) is traditional for ResNets.
 
 A cosine schedule is tied to its horizon $T$: stopping early leaves the model under-annealed, and extending training requires a new schedule. Warmup-stable-decay (WSD, or trapezoidal) schedules hold a constant learning rate after warmup and decay only at the end, over roughly 10 to 20% of training. Intermediate checkpoints from the stable phase can be annealed quickly to produce evaluable models at any compute budget, which is convenient for scaling-law studies and continued pretraining. Continued pretraining from an annealed checkpoint needs a re-warmup to a moderate learning rate; jumping back to the peak can erase much of what was learned.
+
+### Warm restarts, the range test and weight averaging
+
+**Warm restarts** (SGDR; Loshchilov and Hutter, 2017) run several cosine decays in a row and jump back to the peak rate at the start of each. With a first cycle of 10 epochs and each cycle twice as long as the last, restarts fall at epochs 10, 30 and 70. The model is well annealed at the end of every cycle, so there is a usable checkpoint at each of those points, and averaging the predictions of these checkpoints gives a cheap ensemble. The loss rises after each restart, so never compare a model just after a restart with one at the end of a cycle.
+
+**The learning-rate range test** (Smith, 2017) finds a sensible scale for the peak rate in one short run. Start from a tiny rate, multiply it by a constant after every step, and plot the loss against the rate. The loss is flat at first, then falls, then rises sharply when the rate becomes unstable. Choose a rate several times below that rise. Going from $10^{-6}$ to 1 in 300 steps means multiplying by $10^{6/300}\approx1.047$ each step. On a quadratic with curvature 10, gradient descent is unstable above $2/10=0.2$, and the loss in the test starts to rise just past that rate. The test sees only the first few hundred steps and depends on batch size and optimizer, so it narrows a search and does not replace one. Chapter 55 covers random and Bayesian search.
+
+**An exponential moving average of the weights** (EMA) keeps a second copy, updated after each step by $\bar\theta\leftarrow\beta\bar\theta+(1-\beta)\theta$. Training uses $\theta$; evaluation uses $\bar\theta$. The reason is noise. Near a minimum the weights bounce around it, and averaging cancels part of the bounce. If the deviations were independent from step to step, the average would have $(1-\beta)/(1+\beta)$ of their variance: about 5% for $\beta=0.9$ and 0.05% for $\beta=0.999$. Real deviations are correlated, so the gain is smaller. The average also lags, by roughly $1/(1-\beta)$ steps, so a large $\beta$ is harmful while the weights are still moving quickly.
+
+The common bug is a large $\beta$ in a short run. After 1,000 steps with $\beta=0.9999$, the initial random weights still have weight $0.9999^{1000}\approx0.90$, and the averaged model looks broken. A remedy is to start with a small $\beta$ and raise it over time. BatchNorm statistics must be averaged too, or recomputed for the averaged weights. Diffusion models (Chapter 24) and self-supervised teachers (Chapter 58) rely on weight averaging.
+
+```python
+import numpy as np
+s5_z = s5_u = 0.; s5_xs = []
+for _ in range(40):                                                 # scalar ADMM with rho = 1
+    s5_x = (3 + s5_z - s5_u) / 2
+    s5_z = np.sign(s5_x + s5_u) * max(abs(s5_x + s5_u) - 1, 0); s5_u += s5_x - s5_z; s5_xs.append(s5_x)
+assert np.allclose(s5_xs[:4], [1.5, 1.25, 1.625, 1.8125]) and np.isclose(s5_z, 2) and np.isclose(s5_u, 1)
+s5_w, s5_lr, s5_loss = 1., 1e-6, []                                 # range test on 5 w^2, curvature 10
+for _ in range(300):
+    s5_loss.append((s5_lr, 5 * s5_w**2)); s5_w -= s5_lr * 10 * s5_w; s5_lr *= 10 ** (6 / 300)
+s5_low = min(range(300), key=lambda i: s5_loss[i][1]); print(f"range test: loss is lowest at rate {s5_loss[s5_low][0]:.3f}; stability limit 0.2")
+s5_rng = np.random.default_rng(5)
+for s5_b in (0.9, 0.99):                                            # EMA of independent noise
+    s5_avg = np.zeros(20000)
+    for _ in range(int(12 / (1 - s5_b))): s5_avg = s5_b * s5_avg + (1 - s5_b) * s5_rng.normal(size=20000)
+    print(f"beta {s5_b}: variance of the average {s5_avg.var():.5f}, theory {(1 - s5_b) / (1 + s5_b):.5f}")
+print(f"weight of the initial value after 1,000 steps at beta 0.9999: {0.9999**1000:.3f}")
+```
 
 ### Hyperparameter transfer across scale
 
@@ -429,7 +617,7 @@ Separate three classes of problem: optimization instability (the update is too l
 
 **The loss decreases and then explodes.** Look for gradient-norm spikes preceding the explosion, attention-logit growth (the maximum of $QK^\top/\sqrt{d}$ rising steadily), output-logit growth, a corrupted data batch, or an fp16 overflow. Remedies include gradient clipping, QK-layernorm or logit soft-capping, z-loss on the output log-normalizer (adding $10^{-4}\log^2Z$ to the loss), lowering $\beta_2$ so the second moment adapts faster, skipping bad batches, and restarting from an earlier checkpoint with the offending data skipped.
 
-**Gradient-norm spikes without NaN.** An early warning. A spike also inflates Adam's $v_t$ for that coordinate, damping its updates for roughly $1/(1-\beta_2)$ steps afterward; conversely, when gradients suddenly grow after a quiet period, a stale small $v_t$ produces a huge step. Log the gradient norm, the update-to-weight ratio $\Vert\Delta W_l\Vert/\Vert W_l\Vert$ per layer (typically around $10^{-3}$ per step), activation and logit statistics, and the loss per data source.
+**Gradient-norm spikes without NaN.** An early warning. A spike also inflates Adam's $v_t$ for that coordinate, damping its updates for roughly $1/(1-\beta_2)$ steps afterward; conversely, when gradients suddenly grow after a quiet period, a stale small $v_t$ produces a much larger step than usual: with $\beta_1=0.9$ and $\beta_2=0.999$, one isolated gradient after a long quiet period moves the weight by about 3 times $\eta$ at once and about 32 times $\eta$ in total, because the momentum it leaves behind keeps acting (Exercise 5.13). Log the gradient norm, the update-to-weight ratio $\Vert\Delta W_l\Vert/\Vert W_l\Vert$ per layer (typically around $10^{-3}$ per step), activation and logit statistics, and the loss per data source.
 
 **Adam state matters.** Resetting or not loading optimizer state on resume changes the trajectory materially; checkpoint and restore $m$, $v$, the step count used for bias correction, the scheduler, and the data-loader position. Fine-tuning normally starts with fresh optimizer state and a small learning rate with short warmup; a large learning rate can quickly erase pretrained features (catastrophic forgetting), which is why linear probing followed by fine-tuning, discriminative per-layer learning rates, or low-rank adapters are used.
 
@@ -872,7 +1060,7 @@ print("top Hessian eigenvalue ~", lam, "-> GD is stable for lr <", 2 / lam)
 
 **"Why does Adam need bias correction?"** The moment estimates start at zero, so early on they equal $(1-\beta^t)$ times the true moving average; dividing by $1-\beta^t$ removes that factor. Without correcting $v$, early steps would be several times too large.
 
-**"Is AdamW the same as Adam with L2?"** No. With SGD they coincide; with Adam the L2 gradient is divided by $\sqrt{\hat v}$, so the shrinkage per coordinate depends on its gradient history. AdamW applies a uniform proportional decay outside the adaptive normalization.
+**"Is AdamW the same as Adam with L2?"** No. With plain SGD they coincide; with Adam the L2 gradient is divided by $\sqrt{\hat v}$, so the shrinkage per coordinate depends on its gradient history. AdamW applies a uniform proportional decay outside the adaptive normalization.
 
 **"Why not use Newton's method for a large network?"** The Hessian has $P^2$ entries and costs $O(P^3)$ to invert; it is indefinite in nonconvex regions, where the Newton step can move toward saddles; and minibatch curvature estimates are noisy. Structured approximations (K-FAC, Shampoo) or Hessian-vector products capture some of the benefit.
 
@@ -1036,6 +1224,195 @@ for p5_spike_beta in [.999, .95]:
 **Exercise 5.8.** Show that with $\beta=0$ schedule-free SGD returns the uniform average of the SGD iterates, and explain why plain uniform averaging converges slowly in practice when the initial point is far from the optimum.
 
 *Solution.* With $\beta=0$, $y_t=z_t$, so $z$ follows plain SGD, and $x_{t+1}=\frac{t}{t+1}x_t+\frac{1}{t+1}z_{t+1}$ is the running mean of $z_1,\ldots,z_{t+1}$. The mean weights the early, far-away iterates as much as the recent ones, so the average lags behind the iterates by an amount that decays only like $1/t$. Evaluating gradients at a point between $z$ and the average ($\beta>0$) lets the average itself drive the trajectory, which removes most of this lag.
+
+### Graded practice
+
+The first questions need only the definitions. The later ones ask for a derivation, an implementation, or a diagnosis, and are close to what interviewers ask. Try each one before reading its solution.
+
+**Exercise 5.9 (warm-up).** For $L(x,y)=x^2+4y^2$, take two gradient descent steps from $(2,1)$ with $\eta=0.1$. Give the largest stable step size, the best fixed step size, and its contraction factor.
+
+*Solution.* The gradient is $(2x,8y)$, so each step multiplies $x$ by $1-0.2=0.8$ and $y$ by $1-0.8=0.2$. The iterates are $(1.6,0.2)$ and $(1.28,0.04)$, and the loss goes from 8 to 2.72 to 1.645. The curvatures are 2 and 8, so the stability limit is $2/8=0.25$, the best fixed step is $2/(2+8)=0.2$, and the factor is $(8-2)/(8+2)=0.6$.
+
+**Exercise 5.10 (warm-up).** A dataset has 50,000 examples and the batch size is 128. How many updates are there in 10 epochs, with and without dropping the last incomplete batch? What is wrong with reporting the epoch loss as the plain average of the batch losses?
+
+*Solution.* $50{,}000/128=390.6$. Dropping the last batch gives 390 updates per epoch and 3,900 in total; keeping it gives 391 and 3,910. The last batch has only $50{,}000-390\cdot128=80$ examples, so a plain average over batches gives each of its examples a weight $128/80=1.6$ times larger than the others. Multiply each batch mean by its number of examples, add, and divide by 50,000.
+
+**Exercise 5.11 (reading curves).** Four runs of the same model differ only in learning rate. Run A becomes NaN within 100 steps. Run B falls quickly, then flattens at a high, jittery loss. Run C falls slowly and is still falling smoothly at the end. Run D falls quickly and ends lowest. Order the learning rates, and say what you would try next with B and with C.
+
+*Solution.* The likely order is A, B, D, C from largest to smallest. A is beyond the stability limit. B is stable but large enough for the noise floor to dominate, so decay its learning rate: if the loss drops when the rate is lowered, noise was the limit. C is limited by the number of steps, so raise its rate or train longer. The curves suggest this ordering and do not prove it. B could also be a model too small for the data, which decay would not fix, so the decay test separates the two explanations.
+
+**Exercise 5.12 (common interview question).** SGD without momentum works well at learning rate 0.1. You switch on momentum 0.9 in PyTorch. Which learning rate gives a comparable long-run step? What if momentum then goes from 0.9 to 0.99? What if the library uses $v\leftarrow\beta v+(1-\beta)g$?
+
+*Solution.* PyTorch's velocity tends to $g/(1-\beta)$ for a steady gradient, so the effective step is $\eta/(1-\beta)$. Matching 0.1 at $\beta=0.9$ requires $\eta=0.01$. At $\beta=0.99$ the factor is 100, so $\eta=0.001$. In the averaging convention the velocity tends to $g$ itself, and $\eta$ stays at 0.1 in both cases. The match concerns the steady state only: momentum also changes the response to noise and curvature, so a small sweep is still needed.
+
+**Exercise 5.13 (Adam after a quiet period).** A weight has received zero gradients for a very long time, so $m=v=0$ and the bias corrections equal one. It then receives a single gradient $g>0$, followed by zeros. Ignoring $\epsilon$, find the first step and the total displacement, for $\beta_1=0.9$ and $\beta_2=0.999$. Compare $\beta_2=0.95$.
+
+*Solution.* At the first step $m=0.1g$ and $v=0.001g^2$, so the step is $0.1/\sqrt{0.001}\approx3.16$ times $\eta$, whatever $g$ is. After $j$ more zero gradients, $m$ has been multiplied by $0.9^j$ and $\sqrt v$ by $\sqrt{0.999}^{\thinspace j}$, so the steps form a geometric series with ratio $r=0.9/\sqrt{0.999}$. The total is $3.16/(1-r)\approx31.8$ times $\eta$. With $\beta_2=0.95$ the first step is $0.1/\sqrt{0.05}\approx0.447$ and the total is about 5.8 times $\eta$. This is one reason why a rare token's embedding can jump under Adam, and why lowering $\beta_2$ calms such jumps. A real run rarely has exact zeros, and $\epsilon$ limits the effect when $g$ is tiny.
+
+**Exercise 5.14 (weight-decay half-life).** AdamW runs with $\eta=3\times10^{-4}$ and $\lambda=0.1$. If a weight receives no gradient, after how many steps has it halved? What fraction remains after 100,000 steps?
+
+*Solution.* Each step multiplies the weight by $1-\eta\lambda=1-3\times10^{-5}$. The half-life is $\ln2/(3\times10^{-5})\approx23{,}100$ steps, and after 100,000 steps $e^{-3}\approx0.050$ remains. With a schedule, replace $\eta t$ by the sum of the learning rates, because the decay follows the schedule.
+
+**Exercise 5.15 (write the schedule).** Write a function for linear warmup over 2,000 steps to a peak of $3\times10^{-4}$ followed by cosine decay to zero at step 100,000. Give the learning rate at steps 1,000, 51,000 and 75,500.
+
+*Solution.* The code below defines `p5g_lr`. Step 1,000 is halfway through warmup: $1.5\times10^{-4}$. The decay phase lasts 98,000 steps, so step 51,000 is halfway through it, the cosine is zero, and the rate is again $1.5\times10^{-4}$. Step 75,500 is three quarters through: $\tfrac12(1+\cos(0.75\pi))\approx0.146$ of the peak, about $4.4\times10^{-5}$. Two common mistakes are measuring the cosine from step 0 rather than from the end of warmup, and starting at a rate of exactly zero, which wastes the first update.
+
+**Exercise 5.16 (coding interview).** Without a deep-learning library, implement SGD with momentum and AdamW, and train a logistic regression with both. Check your implementation against PyTorch.
+
+*Solution.* The gradient of the mean cross-entropy is $X^\top(\sigma(Xw)-y)/n$. The two classes below keep their state between calls, which is the point the exercise tests, and the check compares 200 steps with `torch.optim`.
+
+```python
+import math, numpy as np, torch
+def p5g_lr(step, peak=3e-4, warmup=2000, total=100000):
+    if step < warmup: return peak * step / warmup
+    progress = min(1., (step - warmup) / (total - warmup))
+    return peak * .5 * (1 + math.cos(math.pi * progress))
+assert np.allclose([p5g_lr(s) for s in (1000, 51000, 75500)], [1.5e-4, 1.5e-4, 4.393e-5], rtol=1e-3)
+
+class P5gMomentum:
+    def __init__(self, lr, beta=.9): self.lr, self.beta, self.v = lr, beta, 0.
+    def step(self, w, g):
+        self.v = self.beta * self.v + g
+        return w - self.lr * self.v
+class P5gAdamW:
+    def __init__(self, lr, b1=.9, b2=.999, eps=1e-8, wd=.01):
+        self.lr, self.b1, self.b2, self.eps, self.wd = lr, b1, b2, eps, wd
+        self.m = self.v = 0.; self.t = 0
+    def step(self, w, g):
+        self.t += 1
+        self.m = self.b1 * self.m + (1 - self.b1) * g
+        self.v = self.b2 * self.v + (1 - self.b2) * g * g
+        mhat, vhat = self.m / (1 - self.b1**self.t), self.v / (1 - self.b2**self.t)
+        return w - self.lr * (mhat / (np.sqrt(vhat) + self.eps) + self.wd * w)
+
+p5g_rng = np.random.default_rng(5)
+p5g_X = p5g_rng.normal(size=(400, 5)) * np.array([1., 3., .3, 1., 1.])
+p5g_true = np.array([1., -.5, 2., 0., .5])
+p5g_y = (p5g_rng.random(400) < 1 / (1 + np.exp(-p5g_X @ p5g_true))).astype(float)
+def p5g_loss_grad(w):
+    z = p5g_X @ w; p = 1 / (1 + np.exp(-z))
+    return np.mean(np.logaddexp(0, z) - p5g_y * z), p5g_X.T @ (p - p5g_y) / len(p5g_y)
+for name, mine, make in [('momentum', P5gMomentum(.1), lambda w: torch.optim.SGD([w], lr=.1, momentum=.9)),
+                         ('AdamW', P5gAdamW(.05), lambda w: torch.optim.AdamW([w], lr=.05, weight_decay=.01))]:
+    w = np.zeros(5); tw = torch.zeros(5, dtype=torch.float64, requires_grad=True); opt = make(tw)
+    tX, ty = torch.tensor(p5g_X), torch.tensor(p5g_y)
+    for _ in range(200):
+        w = mine.step(w, p5g_loss_grad(w)[1])
+        opt.zero_grad(); torch.nn.functional.binary_cross_entropy_with_logits(tX @ tw, ty).backward(); opt.step()
+    assert np.allclose(w, tw.detach().numpy(), atol=1e-8)
+    print(f'{name}: loss {p5g_loss_grad(np.zeros(5))[0]:.4f} -> {p5g_loss_grad(w)[0]:.4f}, matches torch')
+```
+
+**Exercise 5.17 (batch size and money).** The gradient noise scale of a run is about 4,096. You can move from batch 1,024 to batch 4,096 by using four times as many devices. In the one-step model of this chapter, how much faster does training finish, and how much more compute does it use? What happens with another factor of four?
+
+*Solution.* Steps are proportional to $1+B_{\text{noise}}/B$, which goes from 5 to 2: training finishes 2.5 times faster if the time per step stays the same. Examples are proportional to $B+B_{\text{noise}}$, which goes from 5,120 to 8,192: 1.6 times more compute. At batch 16,384 the step factor is 1.25, another 1.6 times faster, while compute grows from 8,192 to 20,480, another 2.5 times. The choice depends on the price of time. The noise scale should be measured again later in training, because it usually grows.
+
+**Exercise 5.18 (hard: how large can an Adam step be?).** Show that without bias correction and $\epsilon$, $|m_t|/\sqrt{v_t}\le\frac{1-\beta_1}{\sqrt{1-\beta_2}}\cdot\frac1{\sqrt{1-\beta_1^2/\beta_2}}$ whenever $\beta_1^2<\beta_2$, for every gradient history. Evaluate it for the default values, and describe a history that attains it.
+
+*Solution.* Starting from zero states, $m_t=(1-\beta_1)\sum_k\beta_1^kg_{t-k}$ and $v_t=(1-\beta_2)\sum_k\beta_2^kg_{t-k}^2$. Write each term of $m_t$ as $(\beta_1/\sqrt{\beta_2})^k\cdot\sqrt{\beta_2}^{\thinspace k}g_{t-k}$ and apply the Cauchy-Schwarz inequality:
+
+```math
+\Big|\sum_k\beta_1^kg_{t-k}\Big|\le\sqrt{\sum_k\Big(\frac{\beta_1^2}{\beta_2}\Big)^k}\thinspace\sqrt{\sum_k\beta_2^kg_{t-k}^2}
+\le\frac1{\sqrt{1-\beta_1^2/\beta_2}}\sqrt{\frac{v_t}{1-\beta_2}}.
+```
+
+Multiply by $1-\beta_1$ to finish. For $\beta_1=0.9$ and $\beta_2=0.999$ the bound is $3.162\times2.299\approx7.27$. Equality in Cauchy-Schwarz needs $g_{t-k}$ proportional to $(\beta_1/\beta_2)^k$: gradients that grow by the factor $\beta_2/\beta_1=1.11$ at every step, which is what the start of a divergence looks like. With $\beta_2=0.95$ the bound falls to 1.16. So "Adam's step is about $\eta$" is a statement about typical histories. The guaranteed limit is several times larger.
+
+**Exercise 5.19 (hard: interpolation).** Suppose $Aw^\ast=b$ has an exact solution, and every row $a_i$ of the $N\times d$ matrix $A$ has unit length. SGD picks a random row and updates $w\leftarrow w-(a_i^\top w-b_i)a_i$. Show that the error shrinks linearly in expectation, with no decay of the step size.
+
+*Solution.* Let $e=w-w^\ast$. Because $b_i=a_i^\top w^\ast$, the new error is $e-(a_i^\top e)a_i$, the projection of $e$ orthogonal to $a_i$. By Pythagoras its squared length is $\Vert e\Vert^2-(a_i^\top e)^2$. Averaging over the $N$ rows,
+
+```math
+\mathbb E\Vert e_{\text{new}}\Vert^2=\Vert e\Vert^2-\frac{\Vert Ae\Vert^2}N\le\Big(1-\frac{\sigma_{\min}(A)^2}N\Big)\Vert e\Vert^2 .
+```
+
+If $A$ has full column rank the factor is below one, so the error decreases geometrically. (This is the randomized Kaczmarz method.) The noise vanishes at the solution because every example has zero residual there. If the system were inconsistent, the residuals at the best $w$ would not all be zero, and the noise floor of this chapter would return.
+
+**Exercise 5.20 (hard: escaping a saddle).** On $L(x,y)=\tfrac12(x^2-y^2)$, start gradient descent at $(1,10^{-6})$ with $\eta=0.1$. How many steps pass until $|y|\ge1$? What happens from $(1,0)$? What does Newton's method do?
+
+*Solution.* The updates are $x\leftarrow0.9x$ and $y\leftarrow1.1y$. We need $1.1^t\ge10^6$, so $t\ge\ln10^6/\ln1.1=144.95$, that is 145 steps. For most of them the loss curve looks flat, close to zero, and the run seems to have converged. Starting with $y$ exactly zero, gradient descent converges to the saddle; any perturbation, including gradient noise, breaks this, and the escape time grows only with the logarithm of how small the perturbation is. Newton's method jumps to the saddle in one step from any starting point, because it looks for a stationary point of any kind.
+
+**Exercise 5.21 (hard: project onto the simplex).** Use the KKT conditions to derive the Euclidean projection of $v$ onto the probability simplex, and project $v=(0.8,0.6,-0.2)$.
+
+*Solution.* Minimize $\tfrac12\Vert p-v\Vert^2$ subject to $\sum_ip_i=1$ and $p_i\ge0$. With multipliers $\theta$ for the sum and $\lambda_i\ge0$ for $-p_i\le0$, stationarity gives $p_i-v_i+\theta-\lambda_i=0$. If $p_i>0$, then $\lambda_i=0$ and $p_i=v_i-\theta$. If $p_i=0$, then $\lambda_i=\theta-v_i\ge0$, so $v_i\le\theta$. Both cases read $p_i=\max(v_i-\theta,0)$, and $\theta$ is fixed by the sum. Suppose the two largest entries stay positive: $0.8+0.6-2\theta=1$ gives $\theta=0.2$ and $p=(0.6,0.4,0)$. The guess is consistent, because $-0.2\le\theta$. Unlike softmax, this projection produces exact zeros.
+
+**Exercise 5.22 (hard: why natural gradient ignores the parameterization).** A Bernoulli model with probability $p$ can be parameterized by $p$ or by the logit $z$, where $p=\sigma(z)$. Let $g_p$ be the derivative of the loss with respect to $p$. Compare the first-order change of $p$ caused by a small step $\eta$ of ordinary and of natural gradient descent in the two parameterizations.
+
+*Solution.* By the chain rule $g_z=p(1-p)g_p$, since $dp/dz=p(1-p)$. An ordinary step in $p$ changes $p$ by $-\eta g_p$. An ordinary step in $z$ changes $z$ by $-\eta g_z$, and hence $p$ by $-\eta p^2(1-p)^2g_p$. At $p=0.01$ these differ by a factor of about 10,000. The Fisher information is $F_p=1/(p(1-p))$ in the first parameterization and $F_z=p(1-p)$ in the second. A natural step in $p$ changes $p$ by $-\eta p(1-p)g_p$. A natural step in $z$ changes $z$ by $-\eta g_z/F_z=-\eta g_p$, and hence $p$ by $-\eta p(1-p)g_p$. The two agree to first order in $\eta$.
+
+**Exercise 5.23 (debugging).** A team moves from batch 256 on one large GPU to gradient accumulation over 8 microbatches of 32 on a small one. They call `backward()` on each microbatch's mean loss and never divide by 8. With SGD the run diverges. With AdamW it looks almost normal, but gradient-norm clipping at 1.0 now triggers on nearly every step. Explain all three observations.
+
+*Solution.* PyTorch adds gradients across `backward()` calls, so the accumulated gradient is the sum of 8 means, 8 times the intended average. SGD's step is proportional to the gradient, so its learning rate is effectively 8 times larger and can cross the stability limit. AdamW divides by the root of the second moment, which also grew by 8, so the constant factor cancels except for $\epsilon$. Clipping looks at the gradient before that normalization: a threshold of 1.0 on a gradient 8 times too long acts like a threshold of 0.125 on the correct one. The fix is to divide each microbatch loss by 8, or by the global token count when the counts differ. The lesson is that an optimizer that hides a scale bug does not remove it.
+
+The next block checks the numbers used in these solutions.
+
+```python
+import math, numpy as np
+# 5.9 and 5.10
+p5g_w = np.array([2., 1.]); p5g_losses = []
+for _ in range(3): p5g_losses.append(p5g_w[0]**2 + 4*p5g_w[1]**2); p5g_w = p5g_w * np.array([.8, .2])
+assert np.allclose(p5g_losses, [8, 2.72, 1.6448])
+assert 50000 // 128 == 390 and math.ceil(50000 / 128) == 391 and 50000 - 390 * 128 == 80
+# 5.13: one gradient after a long quiet period
+for b2, first, total in [(.999, 3.162, 31.8), (.95, .447, 5.84)]:
+    m, v, steps = 0., 0., []
+    for t in range(2000):
+        g = 7. if t == 0 else 0.
+        m, v = .9*m + .1*g, b2*v + (1 - b2)*g*g; steps.append(m / math.sqrt(v))
+    assert abs(steps[0] - first) < 1e-3 and abs(sum(steps) - total) < .05
+# 5.14, 5.17
+assert round(math.log(2) / 3e-5) == 23105 and abs((1 - 3e-5)**100000 - .0498) < 1e-4
+assert [1 + 4096 / B for B in (1024, 4096, 16384)] == [5, 2, 1.25]
+# 5.18: the bound holds for random histories and is approached by growing gradients
+p5g_bound = lambda b1, b2: (1 - b1) / math.sqrt(1 - b2) / math.sqrt(1 - b1*b1/b2)
+def p5g_ratio(gs, b1=.9, b2=.999):
+    m = v = 0.
+    for g in gs: m, v = b1*m + (1 - b1)*g, b2*v + (1 - b2)*g*g
+    return abs(m) / math.sqrt(v)
+p5g_r = np.random.default_rng(0)
+assert max(p5g_ratio(p5g_r.standard_t(1.5, size=60)) for _ in range(5000)) <= p5g_bound(.9, .999)
+p5g_worst = p5g_ratio([(.999/.9)**k for k in range(300)])
+assert abs(p5g_bound(.9, .999) - 7.27) < .01 and abs(p5g_worst - 7.27) < .01 and abs(p5g_bound(.9, .95) - 1.165) < .01
+# 5.19: exact expectation over rows, and its bound
+p5g_A = p5g_r.normal(size=(30, 4)); p5g_A /= np.linalg.norm(p5g_A, axis=1, keepdims=True)
+p5g_e = p5g_r.normal(size=4)
+p5g_new = np.mean([np.sum((p5g_e - (a @ p5g_e) * a)**2) for a in p5g_A])
+p5g_fac = 1 - np.linalg.svd(p5g_A, compute_uv=False)[-1]**2 / 30
+assert np.isclose(p5g_new, p5g_e @ p5g_e - np.sum((p5g_A @ p5g_e)**2) / 30) and p5g_new <= p5g_fac * (p5g_e @ p5g_e)
+# 5.20, 5.21
+assert math.ceil(math.log(1e6) / math.log(1.1)) == 145
+assert np.allclose(np.maximum(np.array([.8, .6, -.2]) - .2, 0), [.6, .4, 0])
+# 5.22: a small natural step changes p equally in both parameterizations
+p5g_p, p5g_gp, p5g_eta = .01, 3., 1e-6
+p5g_sig = lambda z: 1 / (1 + math.exp(-z)); p5g_z = math.log(p5g_p / (1 - p5g_p))
+p5g_dp = -p5g_eta * p5g_p * (1 - p5g_p) * p5g_gp
+assert math.isclose(p5g_sig(p5g_z - p5g_eta * p5g_gp) - p5g_p, p5g_dp, rel_tol=1e-4)
+assert abs(1 / (p5g_p * (1 - p5g_p))**2 - 10203) < 1
+print('Practice checks pass: Adam bound', round(p5g_bound(.9, .999), 3), 'attained', round(p5g_worst, 3), 'Kaczmarz factor', round(p5g_fac, 3))
+```
+
+**Exercise 5.24 (debugging, common).** You add an EMA of the weights with $\beta=0.9999$ to a 2,000-step fine-tuning run. The live weights reach 91% validation accuracy, and the averaged weights reach 74%, close to the model before fine-tuning. Is the EMA code wrong?
+
+*Solution.* Probably not. After 2,000 steps the starting weights still have weight $0.9999^{2000}\approx0.82$, so the average is mostly the original model. Choose $\beta$ from the length of the run. An average over about the last 5% of steps, 100 of them, needs $1/(1-\beta)=100$, so $\beta=0.99$, for which the initial weight is $0.99^{2000}\approx2\times10^{-9}$. To rule out a bug, set $\beta=0$ and check that the averaged model equals the live one, then check that buffers such as BatchNorm statistics are copied.
+
+**Exercise 5.25 (hard).** Derive the variance factor $(1-\beta)/(1+\beta)$ for an exponential average of independent noise with variance $v$. What does it become when the noise follows $e_t=ae_{t-1}+\xi_t$, with correlation $a$ between consecutive steps?
+
+*Solution.* In the long run the average is the sum of $(1-\beta)\beta^ke_{t-k}$ over $k\ge0$. For independent terms the variances add:
+
+```math
+v(1-\beta)^2\sum_{k\ge0}\beta^{2k}=v\frac{(1-\beta)^2}{1-\beta^2}=v\frac{1-\beta}{1+\beta}.
+```
+
+With correlated noise, the covariance at distance $j$ is $va^j$. Each pair of terms $j$ steps apart contributes twice, so the factor is multiplied by $1+2\sum_{j\ge1}(a\beta)^j=(1+a\beta)/(1-a\beta)$. For $\beta=0.99$ and $a=0.9$ this multiplier is $1.891/0.109\approx17.3$. The variance is then 8.7% of $v$, not 0.5%. This is why averaging weights that move slowly helps less than the independent formula suggests.
+
+```python
+import numpy as np
+assert round(0.9999**2000, 2) == 0.82 and 0.99**2000 < 2e-9                                     # 5.24
+s5_beta, s5_a = 0.99, 0.9; s5_k = np.arange(6000); s5_wt = (1 - s5_beta) * s5_beta**s5_k         # 5.25
+s5_var = s5_wt @ (s5_a ** np.abs(s5_k[:, None] - s5_k)) @ s5_wt
+s5_formula = (1 - s5_beta) / (1 + s5_beta) * (1 + s5_a * s5_beta) / (1 - s5_a * s5_beta)
+assert np.isclose(s5_var, s5_formula); print(f"correlated noise: variance factor {s5_formula:.3f}")
+```
 
 ## Fundamentals and follow-up
 

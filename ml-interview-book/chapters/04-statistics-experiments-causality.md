@@ -764,6 +764,8 @@ P(Y\mid\mathrm{do}(X=x))=\sum_zP(Y\mid X=x,Z=z)\thinspace P(Z=z),
 
 the adjustment formula: compute the effect within each stratum of $Z$ and average with the population weights of $Z$, not the weights among the treated. "Control for everything" is wrong: adjusting for mediators, colliders, or post-treatment variables introduces bias.
 
+**Survivorship bias** is a collider in disguise. Suppose the data contain only funds that still exist, and a fund survives if its skill plus its luck was high enough. Survival is caused by both, so among survivors the two are negatively correlated even if they were independent at the start, and the average past return is inflated by the funds that were removed. The repair is to define the population at the start of the period and follow every member, including those that later disappear. Chapter 72 covers the same problem in logged production data.
+
 ### Simpson's paradox
 
 An association can reverse when data are stratified. Suppose model A is evaluated on 100 easy examples (90 correct) and 20 hard ones (6 correct), and model B on 20 easy (19 correct) and 100 hard (40 correct). Overall, A scores $`96/120=80\%`$ and B scores $`59/120\approx49\%`$. Yet B is better within each stratum: $`95\%`$ versus $`90\%`$ on easy examples, and $`40\%`$ versus $`30\%`$ on hard ones. The aggregate reverses because the two models were evaluated on different mixtures of difficulty. Nothing is paradoxical; aggregation changes the weights. The causal question decides which comparison is right: here difficulty is a confounder of the "which model" comparison, so the stratified comparison (weighted by a common difficulty mix) answers the question "which model is better". This is the adjustment formula above, with difficulty as $Z$. Fix a common mix, say half easy and half hard examples. Model A then scores $0.5\cdot0.90+0.5\cdot0.30=0.600$, and model B scores $0.5\cdot0.95+0.5\cdot0.40=0.675$. B wins under any common mix, because it wins in every stratum. The size of its advantage depends on the mix, so the mix should match the population that matters, such as the deployment traffic. Always ask whether metrics differ by segment, such as context length, class, language, device, or user group.
@@ -937,6 +939,46 @@ P(A=a\mid m)=\frac{\binom{n_1}{a}\binom{n_2}{m-a}}
 Fisher's exact test sums the appropriate tail, or, for a common two-sided convention, the probabilities of tables no more likely than the observed one. The convention should be stated because different two-sided definitions need not agree. Unlike a Pearson chi-squared approximation, it does not require large expected cell counts. Conditioning trades away information and can make a test conservative; "exact" means its reference calculation is finite-sample valid under its model, not that it is uniformly best.
 
 The Mann–Whitney statistic counts cross-sample wins, assigning half a win to ties, so it also estimates the probability that a random member of one group exceeds a random member of the other. It is a test of equal distributions under its usual exchangeability null; interpreting it solely as a test of equal medians needs extra shape assumptions. A sign test discards magnitudes and counts positive paired differences, giving a binomial null under independent continuous differences with median zero. Wilcoxon's signed-rank test uses magnitudes through ranks and requires symmetry for its usual location interpretation. Spearman correlation is Pearson correlation of ranks; it detects monotone association and does not establish independence when it is zero. Kendall's tau counts concordant minus discordant pairs. These methods change the question or the assumptions; they are not universal repairs for data that failed a normality check.
+
+### The two-sample Kolmogorov–Smirnov test
+
+The Mann–Whitney test looks for one sample tending to be larger than the other. Two samples can have the same center and still differ in spread or shape. The **Kolmogorov–Smirnov (KS) test** compares the whole distributions. For each value $x$, let $\hat F_A(x)$ be the fraction of sample $A$ that is at most $x$, and define $\hat F_B(x)$ in the same way. The statistic is the largest vertical gap between these two step functions:
+
+```math
+D=\max_x|\hat F_A(x)-\hat F_B(x)|.
+```
+
+**By hand.** Take $A=1,2,3,5$ and $B=4,6,7,8$. The gap can change only at an observed value, so check those. At $x=3$, three of four values in $A$ are at most 3 and none in $B$ are, a gap of 0.75. At $x=4$ it is $0.75-0.25=0.5$, at 5 it is $1-0.25=0.75$, and then it shrinks to zero. So $D=0.75$.
+
+**Is 0.75 surprising?** If both samples come from the same continuous distribution, every way of choosing which four of the eight ordered values belong to $A$ is equally likely. There are $\binom84=70$ choices, and 16 of them give a gap of at least 0.75. The exact p-value is $16/70\approx0.229$. A gap that looks large is unremarkable with four points per group. Only the order of the values was used, so the null distribution is the same for every continuous distribution.
+
+For large samples of sizes $n$ and $m$, the 5% critical value is approximately
+
+```math
+D_{0.05}\approx1.358\sqrt{\frac{n+m}{nm}}.
+```
+
+With 1,000 values per sample it is 0.0607. With a million it is 0.0019. This matters in drift monitoring, where the KS test is often run on each feature every day. At a million rows, a shift in the distribution function of a fifth of one percentage point raises an alarm, although it rarely changes a model's accuracy. With 200 features tested at 5%, about ten alarms a day are expected when nothing has changed. Set the alarm on the size of $D$, judged by its effect on the model, and use the p-value only to rule out noise.
+
+Three limits come up in interviews. The test is least sensitive in the tails, where both functions are near 0 or 1. The usual p-value assumes independent values, and repeated rows from the same user break that. With many ties or discrete data the standard p-value is conservative, and a permutation test is the simple alternative.
+
+```python
+import numpy as np
+from itertools import combinations
+def ks_statistic(a, b):
+    a, b = np.sort(a), np.sort(b); points = np.concatenate([a, b])
+    return np.abs(np.searchsorted(a, points, side="right") / len(a) - np.searchsorted(b, points, side="right") / len(b)).max()
+s4_ks = ks_statistic([1, 2, 3, 5], [4, 6, 7, 8]); assert s4_ks == 0.75
+s4_all = [ks_statistic([v for v in range(8) if v in pick], [v for v in range(8) if v not in pick]) for pick in combinations(range(8), 4)]
+s4_hits = sum(d >= 0.75 for d in s4_all); assert (s4_hits, len(s4_all)) == (16, 70)
+print(f"KS: D = {s4_ks}, exact p = {s4_hits / 70:.4f}")
+for s4_n in (1000, 10**6): print(f"critical value with {s4_n} per sample: {1.358 * np.sqrt(2 / s4_n):.4f}")
+s4_rng = np.random.default_rng(41)
+s4_rate = np.mean([ks_statistic(s4_rng.normal(size=1000), s4_rng.normal(size=1000)) > 0.0607 for _ in range(4000)])
+print(f"false alarms with equal distributions: {s4_rate:.3f}"); assert 0.03 < s4_rate < 0.06
+s4_skill, s4_luck = s4_rng.normal(size=(2, 200000)); s4_kept = s4_skill + s4_luck > 1        # survivorship
+print(f"correlation of skill and luck: all {np.corrcoef(s4_skill, s4_luck)[0, 1]:.2f}, survivors {np.corrcoef(s4_skill[s4_kept], s4_luck[s4_kept])[0, 1]:.2f}")
+```
 
 ### Partial pooling and uncertainty in many groups
 
@@ -1993,6 +2035,20 @@ p4_design_effect = p4_sessions.mean((1, 2)).var() / (1 / (p4_k * p4_m))
 assert abs(p4_design_effect - 5.9) < 0.4
 assert round(1 - 0.99 ** 20, 2) == 0.18                                                                      # 4.22
 print(f"graded practice checks pass; simulated design effect {p4_design_effect:.2f} (theory 5.9)")
+```
+
+**Exercise 4.24 (monitoring, common).** A drift monitor runs a KS test on each of 300 features every day, comparing yesterday's 2 million rows with the training data, also 2 million rows. It raises an alarm when $p<0.01$, and nearly every feature alarms daily. The model's accuracy is stable. What is happening, and what do you change?
+
+*Solution.* The 1% large-sample critical value is about $1.628\sqrt{(n+m)/(nm)}$. With $n=m=2\times10^6$ this is $1.628\times0.001=0.0016$. Real data change by more than 0.16 percentage points from day to day through weekday effects and changes in the mix of users, so the null of identical distributions is false and the test correctly detects it. It answers a question nobody asked. The multiple-testing correction is not the main fix either: a Bonferroni threshold of $0.01/300$ raises the critical value only to about 0.0023.
+
+Instead, compare each day with a baseline of ordinary variation: compute $D$ between pairs of normal days, matched by weekday, and alarm above a high quantile of those values. Weight features by their importance to the model, and monitor the distribution of the model's score and, when labels arrive, its accuracy. Investigate when an input alarm and a score or accuracy alarm coincide.
+
+```python
+import numpy as np
+s4_scale = np.sqrt(2 / 2e6)                                          # from p = 2 exp(-2 c^2), c = sqrt(ln(2 / p) / 2)
+s4_crit = {p: np.sqrt(np.log(2 / p) / 2) * s4_scale for p in (0.01, 0.01 / 300)}
+print("critical values", {f"{p:.1e}": round(v, 4) for p, v in s4_crit.items()})
+assert np.allclose(list(s4_crit.values()), [0.0016, 0.0023], atol=5e-5)
 ```
 
 ## Fundamentals and follow-up

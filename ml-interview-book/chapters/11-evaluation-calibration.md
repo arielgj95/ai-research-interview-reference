@@ -153,6 +153,122 @@ print(f"narrow target scores: EER {eer_and_threshold(tgt2, non):.4f} vs {eer_and
 
 With 5,000 genuine and 50,000 impostor scores, the empirical EERs (0.3110, 0.1600, 0.0664 for $d'=1,2,3$) agree with $\Phi(-d'/2)$ (0.3085, 0.1587, 0.0668) to within sampling error. At $d'=2$, the minimum normalised DCF is 0.310 at $P_{\mathrm{target}}=0.5$, close to $2\times\mathrm{EER}$ as expected for symmetric costs, but 0.961 at $P_{\mathrm{target}}=0.01$: when targets are rare, the operating point lies far out on the false-accept side, and the system is only slightly better than rejecting every trial. Narrowing the genuine-score distribution to standard deviation 0.5 lowers the EER from 0.1552 to 0.0899, yet the minimum DCF at $P_{\mathrm{target}}=0.01$ rises from 0.961 to 1.000, because the operating point at this prior requires accepting only very high scores, and narrow genuine scores rarely reach the impostor tail where the threshold sits. The lesson for interviews: report the EER for comparability, but choose and report the operating point the product requires.
 
+## More classification metrics that interviews ask about
+
+The metrics above cover most questions. A few others come up regularly in credit scoring, marketing, recommendation and tagging. Each answers a question that accuracy, $F_1$ or AUC leaves open. One small example serves for the first three.
+
+**The example.** Ten customers are sorted by a model's score, highest first. The true labels, in that order, are 1, 1, 0, 1, 0, 0, 1, 0, 0, 0, so there are 4 positives and 6 negatives. Suppose the four highest-scoring customers are predicted positive. Three of them are positive, so $TP=3$ and $FP=1$. One positive was left out, so $FN=1$, and the remaining five are correct rejections, so $TN=5$.
+
+### Matthews correlation coefficient
+
+$F_1$ ignores true negatives, and it changes if the two classes swap names. The **Matthews correlation coefficient** (MCC) uses all four cells and treats the two classes symmetrically. It is the ordinary Pearson correlation between two columns of zeros and ones: the true label $y$ and the predicted label $\hat y$.
+
+To derive it, let $n$ be the number of examples. The average of $y\hat y$ is $TP/n$, because the product is 1 only for true positives. The average of $y$ is $(TP+FN)/n$ and the average of $\hat y$ is $(TP+FP)/n$. The covariance is the average of the product minus the product of the averages. Put both over $n^2$ and use $n=TP+FP+FN+TN$:
+
+```math
+\frac{TP(TP+FP+FN+TN)-(TP+FN)(TP+FP)}{n^2}=\frac{TP\cdot TN-FP\cdot FN}{n^2}.
+```
+
+A zero-one variable with mean $m$ has variance $m(1-m)$. For $y$ this is $(TP+FN)(TN+FP)/n^2$, and for $\hat y$ it is $(TP+FP)(TN+FN)/n^2$. Dividing the covariance by the square root of the product of the variances cancels $n^2$:
+
+```math
+\mathrm{MCC}=\frac{TP\cdot TN-FP\cdot FN}{\sqrt{(TP+FP)(TP+FN)(TN+FP)(TN+FN)}}.
+```
+
+It is 1 for perfect predictions, 0 when prediction and label are uncorrelated, and $-1$ when every prediction is wrong. If the model predicts a single class for everything, the denominator is zero and the correlation is undefined; libraries commonly return 0. In the example, $\mathrm{MCC}=(3\cdot5-1\cdot1)/\sqrt{4\cdot4\cdot6\cdot6}=14/24\approx0.583$.
+
+**Why it is asked.** Take 95 positives and 5 negatives, and a model with $TP=90$, $FN=5$, $FP=4$, $TN=1$. Accuracy is 0.91 and $F_1$ is 0.952, which look excellent. But the model recognizes only one of the five negatives. MCC is $(90-20)/\sqrt{94\cdot95\cdot5\cdot6}\approx0.135$, which exposes the problem. Computing $F_1$ for the rare class instead gives 0.18, which exposes it too. So the first repair for a misleading $F_1$ is to make the rare class the positive one. MCC still depends on prevalence, so a value from one dataset should not be compared with a value from another that has a different class mix.
+
+### The Kolmogorov–Smirnov statistic
+
+Credit-risk teams often report **KS**. Lower the threshold one example at a time and record the true-positive rate minus the false-positive rate. KS is the largest value of that difference:
+
+```math
+\mathrm{KS}=\max_\tau\big(\mathrm{TPR}(\tau)-\mathrm{FPR}(\tau)\big).
+```
+
+In the example, each positive adds $1/4$ and each negative subtracts $1/6$. The differences after each customer are 0.25, 0.50, 0.33, 0.58, 0.42, 0.25, 0.50, 0.33, 0.17 and 0. The maximum is $3/4-1/6\approx0.583$, reached after four customers. On the ROC plot, KS is the largest vertical distance between the curve and the diagonal. It equals the two-sample Kolmogorov–Smirnov statistic of Chapter 4, applied to the scores of the positives and the scores of the negatives.
+
+KS describes one threshold, and that threshold maximizes the average of recall and specificity. It is therefore the right operating point only when a missed positive, weighted by how common positives are, costs the same as a false alarm weighted by how common negatives are. AUC averages over all thresholds. The two can rank models differently, so choose the operating threshold from costs (see "Decisions and thresholds" below) and use KS as a summary of separation.
+
+### Cumulative gains and lift
+
+A marketing team can call only some customers. It asks: if we call the top 40% by score, what share of all the buyers do we reach? The **cumulative gain** at depth $q$ is that share. It is recall when the fraction $q$ with the highest scores is predicted positive. **Lift** divides it by $q$, the share that random calling would reach. Since recall is $TP/(n\pi)$, where $\pi$ is the prevalence, and $qn$ customers are called,
+
+```math
+\mathrm{lift}(q)=\frac{\mathrm{recall}(q)}{q}=\frac{TP}{qn\pi}=\frac{\mathrm{precision}(q)}{\pi}.
+```
+
+In the example, calling the top 4 of 10 reaches 3 of the 4 buyers. The gain is 75% and the lift is $0.75/0.4=1.875$: the calls are 1.875 times as productive as random ones. For the top 2 the lift is $1/0.4=2.5$. No lift can exceed $1/\pi$, because precision cannot exceed 1, nor $1/q$, because recall cannot. A lift of 2.5 is therefore perfect at 40% prevalence and modest at 1% prevalence. Always report the depth and the prevalence with a lift.
+
+### Partial AUC
+
+If a service can never run above a 1% false-positive rate, the rest of the ROC curve is irrelevant. **Partial AUC** is the area under the ROC curve from a false-positive rate of 0 up to a limit $a$. In the example take $a=1/3$, which covers the first two of the six negatives. When the first negative is accepted, 2 of 4 positives have already been accepted, and when the second is accepted, 3 of 4 have. The area is $\frac16\cdot\frac24+\frac16\cdot\frac34\approx0.208$.
+
+The largest possible value is $a\approx0.333$ and a random ranking gives $a^2/2\approx0.056$, so the raw area is hard to read. The standardized version (McClish, 1989) maps random to 0.5 and perfect to 1:
+
+```math
+\frac12\left(1+\frac{0.208-0.056}{0.333-0.056}\right)\approx0.775.
+```
+
+Some libraries return this standardized value under the name AUC with a maximum false-positive rate, so state which version you report. When there are few negatives below the limit, the estimate is noisy: here it rests on two of them.
+
+### Grouped AUC for ranking within a user
+
+A recommender ranks items *for one user*. A global AUC also compares an item shown to one user with an item shown to another, a comparison the product never makes. **Grouped AUC** (GAUC) computes AUC separately for each user $u$ and averages, usually weighted by the number of impressions $w_u$:
+
+```math
+\mathrm{GAUC}=\frac{\sum_uw_u\mathrm{AUC}_u}{\sum_uw_u}.
+```
+
+**Example.** Ana clicks often. Her four items have scores 0.9, 0.8, 0.7 and 0.6, with labels 0, 1, 1, 1. Ben clicks rarely. His scores are 0.4, 0.3, 0.2 and 0.1, with labels 0, 0, 0, 1. For both users every clicked item scores below every item that was not clicked, so both AUCs are 0, and GAUC is 0. The global AUC is $9/16\approx0.56$, because Ana's three clicked items beat Ben's three unclicked ones. The model has learned who clicks, not what each person prefers.
+
+A user with only clicks, or no clicks, has no positive-negative pair and no AUC. Such users are left out, and their share should be reported. GAUC is the metric to check when offline AUC rises after adding user features but the online click rate does not move. NDCG per user (below) adds position weights.
+
+### Multi-label metrics
+
+In multi-label classification an example can have several labels at once, or none: a photo may show a beach *and* a dog. Each label gets its own yes-or-no prediction. Take three labels (beach, dog, person) and four photos.
+
+| photo | true labels | predicted labels | label errors |
+|---|---|---|---:|
+| 1 | beach, person | beach | 1 |
+| 2 | dog | dog | 0 |
+| 3 | beach, dog, person | beach, person | 1 |
+| 4 | none | person | 1 |
+
+**Hamming loss** is the fraction of wrong yes-or-no decisions: $3/12=0.25$. With thousands of possible labels and a few per example it is close to zero even for a model that predicts nothing, so it needs that baseline beside it. **Subset accuracy** counts an example only if all its labels are right: $1/4=0.25$. It is strict, and it falls quickly as the number of labels grows.
+
+The averages of $F_1$ behave differently from the single-label case. Beach has $TP=2$ and no errors, so its $F_1$ is 1. Dog has one hit and one miss, so $F_1=2/3$. Person has one hit, one false alarm and one miss, so $F_1=2/(2+1+1)=1/2$. Macro $F_1$ is their mean, 0.722. Micro $F_1$ pools the counts: $TP=4$, $FP=1$, $FN=2$, giving $8/11\approx0.727$. Micro $F_1$ no longer equals accuracy, because a missed label need not create a false positive somewhere else.
+
+**Metrics taught where they are used.** Cohen's kappa, which corrects agreement between annotators for chance, is in Chapters 37 and 72. Entity-level $F_1$ for sequence labelling is in Chapter 33, and word error rate for speech is in Chapter 52.
+
+### Checks for these metrics
+
+```python
+import numpy as np
+from sklearn.metrics import matthews_corrcoef, roc_auc_score, hamming_loss, accuracy_score, f1_score
+from scipy.stats import ks_2samp
+m11_y = np.array([1, 1, 0, 1, 0, 0, 1, 0, 0, 0]); m11_s = np.arange(10, 0, -1) / 10
+m11_tpr, m11_fpr = np.cumsum(m11_y) / 4, np.cumsum(1 - m11_y) / 6
+m11_ks = (m11_tpr - m11_fpr).max()
+assert np.isclose(m11_ks, 7 / 12) and np.isclose(m11_ks, ks_2samp(m11_s[m11_y == 1], m11_s[m11_y == 0]).statistic)
+assert np.isclose(matthews_corrcoef(m11_y, m11_s > 0.65), 14 / 24)
+assert np.isclose(np.corrcoef(m11_y, m11_s > 0.65)[0, 1], 14 / 24)               # MCC is a Pearson correlation
+m11_lift = lambda q: m11_y[:int(q * 10)].mean() / m11_y.mean()
+assert np.isclose(m11_lift(0.4), 1.875) and np.isclose(m11_lift(0.2), 2.5)
+m11_pauc = (2 / 4 + 3 / 4) / 6                                                   # area up to FPR = 1/3
+m11_std = 0.5 * (1 + (m11_pauc - 1 / 18) / (1 / 3 - 1 / 18))
+assert np.isclose(m11_std, roc_auc_score(m11_y, m11_s, max_fpr=1 / 3))
+m11_true = np.r_[np.ones(95), np.zeros(5)]; m11_pred = np.r_[np.ones(90), np.zeros(5), np.ones(4), 0]
+print(f"95/5 example: accuracy {accuracy_score(m11_true, m11_pred):.2f}, F1 {f1_score(m11_true, m11_pred):.3f}, "
+      f"F1 of the rare class {f1_score(1 - m11_true, 1 - m11_pred):.2f}, MCC {matthews_corrcoef(m11_true, m11_pred):.3f}")
+m11_gl, m11_gs = np.array([0, 1, 1, 1, 0, 0, 0, 1]), np.array([.9, .8, .7, .6, .4, .3, .2, .1])
+print("global AUC", roc_auc_score(m11_gl, m11_gs), "per user", [float(roc_auc_score(m11_gl[k], m11_gs[k])) for k in (slice(0, 4), slice(4, 8))])
+m11_Y = np.array([[1, 0, 1], [0, 1, 0], [1, 1, 1], [0, 0, 0]]); m11_P = np.array([[1, 0, 0], [0, 1, 0], [1, 0, 1], [0, 0, 1]])
+print(f"multi-label: Hamming {hamming_loss(m11_Y, m11_P):.2f}, subset accuracy {accuracy_score(m11_Y, m11_P):.2f}, "
+      f"macro F1 {f1_score(m11_Y, m11_P, average='macro'):.3f}, micro F1 {f1_score(m11_Y, m11_P, average='micro'):.3f}")
+```
+
 ## Proper scoring rules
 
 A scoring rule $S(q,y)$ assigns a loss to a predictive distribution $q$ when outcome $y$ occurs. It is proper if the expected loss under the true distribution $p$, $`\mathbb{E}_{y\sim p}[S(q,y)]`$, is minimized by reporting $q=p$, and strictly proper if $p$ is the unique minimizer. Proper scoring rules reward honest probabilities.
@@ -930,6 +1046,41 @@ naive = prob["B"] > thr
 print(f"without the prior correction: false-positive rate {naive[yt==0].mean():.3f}, alerts per 10,000 {10000*(pi_new*naive[yt==1].mean()+(1-pi_new)*naive[yt==0].mean()):.0f}")
 cost = lambda f: c_fn * pi_new * (1 - f[yt == 1].mean()) + c_fp * (1 - pi_new) * f[yt == 0].mean()
 print(f"expected cost per transaction at 2% prevalence: corrected {cost(flag):.4f}, uncorrected {cost(naive):.4f}")
+```
+
+**Exercise 11.9 (simple).** A churn model is evaluated on 10,000 customers, of whom 5% churn. The top tenth by score contains 200 churners. Compute the precision, recall and lift of the top tenth. What is the largest lift any model could reach at this depth?
+
+*Solution.* There are 500 churners. The top tenth has 1,000 customers, so precision is $200/1000=0.20$, recall is $200/500=0.40$ and lift is $0.20/0.05=4$. A perfect model would put all 500 churners in the top tenth. Precision would be 0.5 and lift 10, which is the $1/q$ limit. The other limit, $1/\pi=20$, cannot be reached at this depth because there are not enough churners to fill it.
+
+**Exercise 11.10 (common interview question).** "We added user-level features to our click model. Offline AUC went from 0.74 to 0.78, but the online click rate did not change. Why?"
+
+*Solution.* A feature that is constant for a user, such as past click rate, shifts all of that user's scores together. In a model where it does not interact with item features, it cannot change the order of items shown to that user. It does help separate clicks by active users from non-clicks by inactive users, so global AUC rises. Compute GAUC or per-user NDCG for both models. If those did not move, the offline gain was between users. If they did move, look for other causes: position bias in the logged clicks, a difference between training and serving features, a later stage that reorders the results, or a test too small to detect the expected effect. The feature may still be useful where calibrated probabilities matter, as in an advertising auction, or if it is allowed to interact with item features.
+
+**Exercise 11.11 (hard).** Let $J=\mathrm{TPR}-\mathrm{FPR}$ and $\Delta=\mathrm{PPV}+\mathrm{NPV}-1$, where PPV is precision and NPV is the fraction of negative predictions that are correct. Show that $\mathrm{MCC}^2=J\Delta$. Explain why MCC and KS were both 0.583 in the example.
+
+*Solution.* Write $D=TP\cdot TN-FP\cdot FN$. Putting the two rates over a common denominator gives
+
+```math
+J=\frac{TP}{TP+FN}-\frac{FP}{FP+TN}=\frac{D}{(TP+FN)(TN+FP)}.
+```
+
+In the same way, $\Delta=\frac{TP}{TP+FP}-\frac{FN}{TN+FN}=\frac{D}{(TP+FP)(TN+FN)}$. The product is $D^2$ over the four margins, which is $\mathrm{MCC}^2$. In the example the model predicted 4 positives and there were 4 positives, so the two denominators are equal and $J=\Delta=\mathrm{MCC}$. KS is $J$ at its best threshold, which was the threshold used. The formula also shows how prevalence enters: $J$ does not depend on it, but $\Delta$ does.
+
+**Exercise 11.12 (design).** You must evaluate a model that assigns any of 5,000 topics to news articles. Articles have three topics on average. Which metrics do you report?
+
+*Solution.* Hamming loss alone would mislead: predicting nothing gives $3/5000=0.0006$. Report micro $F_1$ for overall quality, which is dominated by common topics, and macro $F_1$ for rare ones. State how topics with no test example are handled, since their $F_1$ is undefined. If the product shows a short list of suggested topics, add precision and recall at 3 or 5, because that is what a reader sees. Choose each topic's threshold on validation data, pooling rare topics, since a separate threshold fitted on five examples is mostly noise. Check whether the labels are complete. If annotators often omit a correct topic, some measured false positives are correct, and a sample of them should be judged by hand.
+
+```python
+import numpy as np
+assert np.isclose((200 / 1000) / 0.05, 4) and np.isclose((500 / 1000) / 0.05, 10)          # 11.9
+m11_rng = np.random.default_rng(1111)                                                      # 11.11 on random tables
+for m11_tp, m11_fp, m11_fn, m11_tn in m11_rng.integers(1, 50, size=(200, 4)):
+    m11_D = m11_tp * m11_tn - m11_fp * m11_fn
+    m11_J = m11_tp / (m11_tp + m11_fn) - m11_fp / (m11_fp + m11_tn)
+    m11_delta = m11_tp / (m11_tp + m11_fp) + m11_tn / (m11_tn + m11_fn) - 1
+    m11_margins = (m11_tp + m11_fp) * (m11_tp + m11_fn) * (m11_tn + m11_fp) * (m11_tn + m11_fn)
+    assert np.isclose(m11_J * m11_delta, m11_D ** 2 / m11_margins)
+print("exercise checks 11.9 and 11.11 pass")
 ```
 
 ## Fundamentals and follow-up
