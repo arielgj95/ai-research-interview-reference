@@ -11,7 +11,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 05-optimization.md | 20 | 0 | pass | 5.8 |
 | 06-floating-point-numerics.md | 10 | 2 | pass | 1.4 |
 | 07-linear-models.md | 14 | 0 | pass | 4.7 |
-| 08-kernels-svm-knn-bayes.md | 9 | 0 | pass | 2.4 |
+| 08-kernels-svm-knn-bayes.md | 12 | 0 | pass | 3.3 |
 | 09-trees-ensembles.md | 17 | 2 | pass | 24.8 |
 | 10-clustering-mixtures-dimensionality.md | 23 | 4 | pass | 14.2 |
 | 11-evaluation-calibration.md | 13 | 0 | pass | 7.5 |

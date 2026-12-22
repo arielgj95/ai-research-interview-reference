@@ -864,70 +864,88 @@
  },
  {
   "file": "chapters/08-kernels-svm-knn-bayes.md",
-  "python_fences": 9,
+  "python_fences": 12,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "e8b8f54e7bb6c5e0e6e302b60a519bfbab7c97d48ef7865fcc53cc2a5c4011dd",
+  "python_code_sha256": "b4e4cd7fe390cb655eec026da3959a28d3968928d2974878c000b6de11fc75be",
   "execution": {
    "status": "pass",
-   "seconds": 2.4,
+   "seconds": 3.3,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.05,
-     "stdout": ""
+     "seconds": 0.65,
+     "stdout": "gamma=0.01  0.780 / 0.788 / 400   0.840 / 0.837 / 238   0.860 / 0.850 / 144\ngamma=0.1   0.835 / 0.833 / 251   0.865 / 0.849 / 165   0.900 / 0.901 / 118\ngamma=1     0.890 / 0.893 / 193   0.910 / 0.912 / 116   0.905 / 0.910 / 100\ngamma=10    0.907 / 0.911 / 314   0.910 / 0.912 / 170   0.932 / 0.872 / 120\ngamma=100   0.932 / 0.859 / 400   0.955 / 0.876 / 356   0.995 / 0.853 / 310\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.07,
-     "stdout": "RBF (gamma=10)    : eigenvalues 1,5,20,80: 4.8e-01, 1.5e-02, 1.5e-16, 7.0e-18; effective dimension at lambda=1e-2,1e-3,1e-4: 4.7, 6.3, 7.6\nLaplace (gamma=10): eigenvalues 1,5,20,80: 1.9e-01, 6.7e-02, 5.6e-03, 3.2e-04; effective dimension at lambda=1e-2,1e-3,1e-4: 21.8, 67.7, 193.4\n"
+     "seconds": 0.01,
+     "stdout": ""
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.67,
-     "stdout": "D=  10: mean 0.1292 (k=0.1302), sd 0.3109, predicted sd 0.3136\nD= 100: mean 0.1311 (k=0.1302), sd 0.0992, predicted sd 0.0992\nD=1000: mean 0.1301 (k=0.1302), sd 0.0320, predicted sd 0.0314\n"
+     "seconds": 0.08,
+     "stdout": "RBF (gamma=10)    : eigenvalues 1,5,20,80: 4.8e-01, 1.5e-02, 1.5e-16, 7.0e-18; effective dimension at lambda=1e-2,1e-3,1e-4: 4.7, 6.3, 7.6\nLaplace (gamma=10): eigenvalues 1,5,20,80: 1.9e-01, 6.7e-02, 5.6e-03, 3.2e-04; effective dimension at lambda=1e-2,1e-3,1e-4: 21.8, 67.7, 193.4\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.05,
-     "stdout": "eta=0.6: hinge +1.0000, logistic +0.4055, exponential +0.2027, squared hinge +0.2000; logit +0.4055, half-logit +0.2027, 2eta-1 +0.2000\neta=0.75: hinge +1.0000, logistic +1.0986, exponential +0.5493, squared hinge +0.5000; logit +1.0986, half-logit +0.5493, 2eta-1 +0.5000\neta=0.9: hinge +1.0000, logistic +2.1972, exponential +1.0986, squared hinge +0.8000; logit +2.1972, half-logit +1.0986, 2eta-1 +0.8000\n"
+     "seconds": 0.65,
+     "stdout": "D=  10: mean 0.1292 (k=0.1302), sd 0.3109, predicted sd 0.3136\nD= 100: mean 0.1311 (k=0.1302), sd 0.0992, predicted sd 0.0992\nD=1000: mean 0.1301 (k=0.1302), sd 0.0320, predicted sd 0.0314\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.81,
-     "stdout": "1-NN, n=   100: error 0.3108; limit E[2 eta(1-eta)] 0.3326; Bayes 0.2348; Cover-Hart bound 2R*(1-R*) 0.3593\n1-NN, n=  1000: error 0.3341; limit E[2 eta(1-eta)] 0.3326; Bayes 0.2348; Cover-Hart bound 2R*(1-R*) 0.3593\n1-NN, n= 10000: error 0.3374; limit E[2 eta(1-eta)] 0.3326; Bayes 0.2348; Cover-Hart bound 2R*(1-R*) 0.3593\n1-NN, n=100000: error 0.3330; limit E[2 eta(1-eta)] 0.3326; Bayes 0.2348; Cover-Hart bound 2R*(1-R*) 0.3593\nkNN regression, d=1: MSE at n=1000,8000,64000: 0.00141, 0.00017, 0.00005; fitted exponent -0.791 (theory -2/(d+2) = -0.667)\nkNN regression, d=8: MSE at n=1000,8000,64000: 0.04700, 0.02532, 0.01505; fitted exponent -0.274 (theory -2/(d+2) = -0.200)\n"
+     "seconds": 0.0,
+     "stdout": "eta=0.6: hinge +1.0000, logistic +0.4055, exponential +0.2027, squared hinge +0.2000; logit +0.4055, half-logit +0.2027, 2eta-1 +0.2000\neta=0.75: hinge +1.0000, logistic +1.0986, exponential +0.5493, squared hinge +0.5000; logit +1.0986, half-logit +0.5493, 2eta-1 +0.5000\neta=0.9: hinge +1.0000, logistic +2.1972, exponential +1.0986, squared hinge +0.8000; logit +2.1972, half-logit +1.0986, 2eta-1 +0.8000\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.21,
-     "stdout": "train accuracy: 0.9975  margin width 2/||w||: 1.8449309094037571\nmax |exact - RFF| = 0.010689156655978277  kernel approx error = 0.02596863540620949\n2 0.4634 41.14\n10 0.1753 3.098\n100 0.0549 1.34\n1000 0.0181 1.12\nclass scores: [-4.03128643 -5.19573078] -> predicted 0\n"
+     "seconds": 0.76,
+     "stdout": "1-NN, n=   100: error 0.3108; limit E[2 eta(1-eta)] 0.3326; Bayes 0.2348; Cover-Hart bound 2R*(1-R*) 0.3593\n1-NN, n=  1000: error 0.3341; limit E[2 eta(1-eta)] 0.3326; Bayes 0.2348; Cover-Hart bound 2R*(1-R*) 0.3593\n1-NN, n= 10000: error 0.3374; limit E[2 eta(1-eta)] 0.3326; Bayes 0.2348; Cover-Hart bound 2R*(1-R*) 0.3593\n1-NN, n=100000: error 0.3330; limit E[2 eta(1-eta)] 0.3326; Bayes 0.2348; Cover-Hart bound 2R*(1-R*) 0.3593\nkNN regression, d=1: MSE at n=1000,8000,64000: 0.00141, 0.00017, 0.00005; fitted exponent -0.791 (theory -2/(d+2) = -0.667)\nkNN regression, d=8: MSE at n=1000,8000,64000: 0.04700, 0.02532, 0.01505; fitted exponent -0.274 (theory -2/(d+2) = -0.200)\n"
     },
     {
      "block": 7,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": ""
+     "seconds": 0.88,
+     "stdout": "train accuracy: 0.9975  margin width 2/||w||: 1.8449309094037571\nmax |exact - RFF| = 0.010689156655963178  kernel approx error = 0.02596863540620949\n2 0.4634 41.14\n10 0.1753 3.098\n100 0.0549 1.34\n1000 0.0181 1.12\nclass scores: [-4.03128643 -5.19573078] -> predicted 0\n"
     },
     {
      "block": 8,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.01,
      "stdout": ""
     },
     {
      "block": 9,
      "status": "pass",
-     "seconds": 0.44,
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.19,
      "stdout": "Q2 min eigenvalue of K1*K2: 0.01756591380765397\nQ2 tanh kernel: min diagonal -0.522  min eigenvalue -12.903\nQ3 feature-map inner product vs kernel: 0.5460744266397092 0.5460744266397094\nQ5 D=  100: max |K - ZZ^T| = 0.403\nQ5 D= 1000: max |K - ZZ^T| = 0.119\nQ5 D=10000: max |K - ZZ^T| = 0.033\nQ6 1-NN error: 0.321  2 eta (1-eta) = 0.32000000000000006  Bayes error: 0.2\nQ7 1 - 0.99^d for d = 10, 500: 0.096 0.9934\nQ7 d=2: max/min distance ratio = 47.33\nQ7 d=1000: max/min distance ratio = 1.11\nQ8 NB log-odds equals linear function: 2.930988785010413e-14\nQ11 LOO error: 0.15  fraction of SVs: 0.525\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "knn_batch: [0 1]\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "small examples: all recomputed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "RBF (gamma=10)    : eigenvalues 1,5,20,80: 4.8e-01, 1.5e-02, 1.5e-16, 7.0e-18; effective dimension at lambda=1e-2,1e-3,1e-4: 4.7, 6.3, 7.6\nLaplace (gamma=10): eigenvalues 1,5,20,80: 1.9e-01, 6.7e-02, 5.6e-03, 3.2e-04; effective dimension at lambda=1e-2,1e-3,1e-4: 21.8, 67.7, 193.4\nD=  10: mean 0.1292 (k=0.1302), sd 0.3109, predicted sd 0.3136\nD= 100: mean 0.1311 (k=0.1302), sd 0.0992, predicted sd 0.0992\nD=1000: mean 0.1301 (k=0.1302), sd 0.0320, predicted sd 0.0314\neta=0.6: hinge +1.0000, logistic +0.4055, exponential +0.2027, squared hinge +0.2000; logit +0.4055, half-logit +0.2027, 2eta-1 +0.2000\neta=0.75: hinge +1.0000, logistic +1.0986, exponential +0.5493, squared hinge +0.5000; logit +1.0986, half-logit +0.5493, 2eta-1 +0.5000\neta=0.9: hinge +1.0000, logistic +2.1972, exponential +1.0986, squared hinge +0.8000; logit +2.1972, half-logit +1.0986, 2eta-1 +0.8000\n1-NN, n=   100: error 0.3108; limit E[2 eta(1-eta)] 0.3326; Bayes 0.2348; Cover-Hart bound 2R*(1-R*) 0.3593\n1-NN, n=  1000: error 0.3341; limit E[2 eta(1-eta)] 0.3326; Bayes 0.2348; Cover-Hart bound 2R*(1-R*) 0.3593\n1-NN, n= 10000: error 0.3374; limit E[2 eta(1-eta)] 0.3326; Bayes 0.2348; Cover-Hart bound 2R*(1-R*) 0.3593\n1-NN, n=100000: error 0.3330; limit E[2 eta(1-eta)] 0.3326; Bayes 0.2348; Cover-Hart bound 2R*(1-R*) 0.3593\nkNN regression, d=1: MSE at n=1000,8000,64000: 0.00141, 0.00017, 0.00005; fitted exponent -0.791 (theory -2/(d+2) = -0.667)\nkNN regression, d=8: MSE at n=1000,8000,64000: 0.04700, 0.02532, 0.01505; fitted exponent -0.274 (theory -2/(d+2) = -0.200)\ntrain accuracy: 0.9975  margin width 2/||w||: 1.8449309094037571\nmax |exact - RFF| = 0.010689156655978277  kernel approx error = 0.02596863540620949\n2 0.4634 41.14\n10 0.1753 3.098\n100 0.0549 1.34\n1000 0.0181 1.12\nclass scores: [-4.03128643 -5.19573078] -> predicted 0\nQ2 min eigenvalue of K1*K2: 0.01756591380765397\nQ2 tanh kernel: min diagonal -0.522  min eigenvalue -12.903\nQ3 feature-map inner product vs kernel: 0.5460744266397092 0.5460744266397094\nQ5 D=  100: max |K - ZZ^T| = 0.403\nQ5 D= 1000: max |K - ZZ^T| = 0.119\nQ5 D=10000: max |K - ZZ^T| = 0.033\nQ6 1-NN error: 0.321  2 eta (1-eta) = 0.32000000000000006  Bayes error: 0.2\nQ7 1 - 0.99^d for d = 10, 500: 0.096 0.9934\nQ7 d=2: max/min distance ratio = 47.33\nQ7 d=1000: max/min distance ratio = 1.11\nQ8 NB log-odds equals linear function: 2.930988785010413e-14\nQ11 LOO error: 0.15  fraction of SVs: 0.525\n",
+   "stdout_tail": "gamma=0.01  0.780 / 0.788 / 400   0.840 / 0.837 / 238   0.860 / 0.850 / 144\ngamma=0.1   0.835 / 0.833 / 251   0.865 / 0.849 / 165   0.900 / 0.901 / 118\ngamma=1     0.890 / 0.893 / 193   0.910 / 0.912 / 116   0.905 / 0.910 / 100\ngamma=10    0.907 / 0.911 / 314   0.910 / 0.912 / 170   0.932 / 0.872 / 120\ngamma=100   0.932 / 0.859 / 400   0.955 / 0.876 / 356   0.995 / 0.853 / 310\nRBF (gamma=10)    : eigenvalues 1,5,20,80: 4.8e-01, 1.5e-02, 1.5e-16, 7.0e-18; effective dimension at lambda=1e-2,1e-3,1e-4: 4.7, 6.3, 7.6\nLaplace (gamma=10): eigenvalues 1,5,20,80: 1.9e-01, 6.7e-02, 5.6e-03, 3.2e-04; effective dimension at lambda=1e-2,1e-3,1e-4: 21.8, 67.7, 193.4\nD=  10: mean 0.1292 (k=0.1302), sd 0.3109, predicted sd 0.3136\nD= 100: mean 0.1311 (k=0.1302), sd 0.0992, predicted sd 0.0992\nD=1000: mean 0.1301 (k=0.1302), sd 0.0320, predicted sd 0.0314\neta=0.6: hinge +1.0000, logistic +0.4055, exponential +0.2027, squared hinge +0.2000; logit +0.4055, half-logit +0.2027, 2eta-1 +0.2000\neta=0.75: hinge +1.0000, logistic +1.0986, exponential +0.5493, squared hinge +0.5000; logit +1.0986, half-logit +0.5493, 2eta-1 +0.5000\neta=0.9: hinge +1.0000, logistic +2.1972, exponential +1.0986, squared hinge +0.8000; logit +2.1972, half-logit +1.0986, 2eta-1 +0.8000\n1-NN, n=   100: error 0.3108; limit E[2 eta(1-eta)] 0.3326; Bayes 0.2348; Cover-Hart bound 2R*(1-R*) 0.3593\n1-NN, n=  1000: error 0.3341; limit E[2 eta(1-eta)] 0.3326; Bayes 0.2348; Cover-Hart bound 2R*(1-R*) 0.3593\n1-NN, n= 10000: error 0.3374; limit E[2 eta(1-eta)] 0.3326; Bayes 0.2348; Cover-Hart bound 2R*(1-R*) 0.3593\n1-NN, n=100000: error 0.3330; limit E[2 eta(1-eta)] 0.3326; Bayes 0.2348; Cover-Hart bound 2R*(1-R*) 0.3593\nkNN regression, d=1: MSE at n=1000,8000,64000: 0.00141, 0.00017, 0.00005; fitted exponent -0.791 (theory -2/(d+2) = -0.667)\nkNN regression, d=8: MSE at n=1000,8000,64000: 0.04700, 0.02532, 0.01505; fitted exponent -0.274 (theory -2/(d+2) = -0.200)\ntrain accuracy: 0.9975  margin width 2/||w||: 1.8449309094037571\nmax |exact - RFF| = 0.010689156655963178  kernel approx error = 0.02596863540620949\n2 0.4634 41.14\n10 0.1753 3.098\n100 0.0549 1.34\n1000 0.0181 1.12\nclass scores: [-4.03128643 -5.19573078] -> predicted 0\nQ2 min eigenvalue of K1*K2: 0.01756591380765397\nQ2 tanh kernel: min diagonal -0.522  min eigenvalue -12.903\nQ3 feature-map inner product vs kernel: 0.5460744266397092 0.5460744266397094\nQ5 D=  100: max |K - ZZ^T| = 0.403\nQ5 D= 1000: max |K - ZZ^T| = 0.119\nQ5 D=10000: max |K - ZZ^T| = 0.033\nQ6 1-NN error: 0.321  2 eta (1-eta) = 0.32000000000000006  Bayes error: 0.2\nQ7 1 - 0.99^d for d = 10, 500: 0.096 0.9934\nQ7 d=2: max/min distance ratio = 47.33\nQ7 d=1000: max/min distance ratio = 1.11\nQ8 NB log-odds equals linear function: 2.930988785010413e-14\nQ11 LOO error: 0.15  fraction of SVs: 0.525\nknn_batch: [0 1]\nsmall examples: all recomputed\n",
    "stderr_tail": ""
   }
  },
