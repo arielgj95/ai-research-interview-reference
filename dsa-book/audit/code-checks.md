@@ -1,6 +1,6 @@
 # Laboratory execution report
 
-Each record names its interpreter. Selected chapters may use different local interpreters. The laboratories execute the Python fences in chapter order and skip fragments.
+Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapter's Python fences run in order in one namespace; fences marked `# fragment` are illustrative snippets and are not executed.
 
 | Chapter | Fences | Fragments | Status | Seconds |
 |---|---|---|---|---|
@@ -10,15 +10,15 @@ Each record names its interpreter. Selected chapters may use different local int
 | 108-analysis-recurrences-correctness.md | 11 | 1 | pass | 0.4 |
 | 109-discrete-math-number-theory.md | 14 | 0 | pass | 2.6 |
 | 110-testing-debugging-code-review.md | 18 | 6 | pass | 0.1 |
-| 111-arrays-hashing-two-pointers-windows.md | 17 | 1 | pass | 0.4 |
+| 111-arrays-hashing-two-pointers-windows.md | 27 | 2 | pass | 0.6 |
 | 112-linked-lists-stacks-queues-monotonic.md | 22 | 5 | pass | 0.4 |
-| 113-binary-search-sorting-selection-intervals.md | 17 | 1 | pass | 1.6 |
-| 114-trees-bsts-traversals-tree-dp.md | 19 | 1 | pass | 1.4 |
+| 113-binary-search-sorting-selection-intervals.md | 27 | 3 | pass | 1.7 |
+| 114-trees-bsts-traversals-tree-dp.md | 29 | 3 | pass | 1.5 |
 | 115-heaps-priority-queues-topk-streaming.md | 16 | 0 | pass | 3.6 |
-| 116-graphs-traversal-topological-shortest-paths.md | 20 | 1 | pass | 0.4 |
+| 116-graphs-traversal-topological-shortest-paths.md | 36 | 2 | pass | 0.4 |
 | 117-union-find-mst-connectivity.md | 11 | 1 | pass | 11.9 |
 | 118-backtracking-constraint-search.md | 12 | 1 | pass | 5.5 |
-| 119-dynamic-programming-foundations.md | 14 | 1 | pass | 2.1 |
+| 119-dynamic-programming-foundations.md | 35 | 3 | pass | 2.2 |
 | 120-dynamic-programming-advanced.md | 14 | 1 | pass | 1.2 |
 | 121-greedy-exchange-arguments.md | 12 | 0 | pass | 1.3 |
 | 122-tries-string-algorithms.md | 11 | 0 | pass | 0.6 |

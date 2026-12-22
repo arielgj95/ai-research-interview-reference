@@ -10,6 +10,20 @@ A **tree** is a connected acyclic graph; a **rooted tree** designates one node a
 
 A tree with $n$ nodes has exactly $n-1$ edges (every node except the root has one edge to its parent). A binary tree of height $h$ has at most $2^{h+1}-1$ nodes, so a binary tree with $n$ nodes has height at least $\lfloor\log_2 n\rfloor$; the height can be as large as $n-1$ (a path, called **skewed** or degenerate).
 
+To see where $2^{h+1}-1$ comes from, count level by level. The root level has at most 1 node, the next at most 2, the next at most 4, because each node has at most two children. Down to depth $h$ the total is $1+2+4+\cdots+2^h=2^{h+1}-1$. A tree of height 2 therefore has at most 7 nodes. Conversely, 6 nodes cannot fit in height 1, which holds only 3, so 6 nodes need height at least 2, and $\lfloor\log_26\rfloor=2$.
+
+Most examples in this chapter use the same small tree, with six nodes and height 2:
+
+```text
+        4
+      /   \
+     2     6
+    / \   /
+   1   3 5
+```
+
+Its leaves are 1, 3 and 5. Node 6 has one child, on the left. The five edges are one fewer than the six nodes. The tree is complete, because the last level is filled from the left, but it is neither perfect nor full.
+
 A **full** binary tree has every node with zero or two children. A **perfect** binary tree has all leaves at the same depth (and $2^{h+1}-1$ nodes). A **complete** binary tree fills every level except possibly the last, which is filled from the left; complete trees are stored compactly in arrays, with the children of index $i$ at $2i+1$ and $2i+2$ and the parent at $\lfloor(i-1)/2\rfloor$, which is how heaps are stored (Chapter 115). A **balanced** binary tree has height $O(\log n)$; a common specific definition (used in the "balanced binary tree" problem) requires that at every node the heights of the two subtrees differ by at most one.
 
 Throughout the chapter, nodes are:
@@ -25,17 +39,98 @@ class TreeNode:
 
 A depth-first traversal visits a node and recursively its subtrees; the three orders differ in when the node itself is processed. **Preorder** (node, left, right) processes a node before its descendants: used to copy or serialize a tree, and whenever information flows from the root down. **Inorder** (left, node, right) processes a binary search tree's keys in sorted order. **Postorder** (left, right, node) processes a node after its descendants: used whenever a node's result depends on its subtrees' results (heights, sizes, deletion, evaluation of expression trees). Every node is visited once: $O(n)$ time, and $O(h)$ space for the recursion stack, where $h$ is the height.
 
+On the six-node tree, the three orders are as follows. Try to write each one before reading it.
+
+| order | rule | result |
+|---|---|---|
+| preorder | node, left, right | 4, 2, 1, 3, 6, 5 |
+| inorder | left, node, right | 1, 2, 3, 4, 5, 6 |
+| postorder | left, right, node | 1, 3, 2, 5, 6, 4 |
+
+The rule applies again inside every subtree. For preorder, write 4, then the *whole* preorder of the left subtree (2, 1, 3), then the whole preorder of the right one (6, 5). The usual error by hand is to apply the rule only at the root. The stack holds only the nodes whose work is unfinished, which are the ancestors of the current node, and there are never more than $h+1$ of these.
+
 **Iterative traversals** replace the call stack by an explicit stack, which avoids Python's recursion limit on deep trees and is a frequent interview request. Preorder: push the root; pop a node, process it, push its right child then its left child (so the left is processed first). Inorder: walk left pushing nodes; when no left child remains, pop a node, process it, and move to its right child; repeat. Postorder: either run a modified preorder (node, right, left) and reverse the output, or track the last visited node to know whether the right subtree has been processed.
 
+Follow the iterative inorder traversal on the same tree. The stack holds nodes whose left side is being handled and that still have to be written.
+
+| step | stack after the step | written |
+|---|---|---|
+| walk left from 4 | 4, 2, 1 | none |
+| pop 1, no right child | 4, 2 | 1 |
+| pop 2, walk left from 3 | 4, 3 | 2 |
+| pop 3, no right child | 4 | 3 |
+| pop 4, walk left from 6 | 6, 5 | 4 |
+| pop 5, no right child | 6 | 5 |
+| pop 6, no right child | empty | 6 |
+
+Every node is pushed once and popped once, so the time is $O(n)$ although one loop is nested in another. In preorder the right child is pushed first because a stack returns the *last* thing pushed. For postorder by reversal, the order node, right, left gives 4, 6, 5, 2, 3, 1, and reading it backwards gives 1, 3, 2, 5, 6, 4, as in the table above.
+
 **Morris traversal** performs an inorder traversal in $O(1)$ extra space by temporarily threading the tree: for a node with a left subtree, find its inorder predecessor (the rightmost node of the left subtree); if the predecessor's right pointer is empty, point it to the current node (a thread) and descend left; if it already points to the current node, the left subtree is finished: remove the thread, process the node and go right. Each edge is traversed a constant number of times, so the time is $O(n)$. It modifies the tree temporarily, which is unacceptable if other threads read it concurrently.
+
+The difficulty that Morris traversal solves is getting back up. After finishing the subtree of 2 we must return to 4, and with no stack nothing remembers it. The last node written before 4 is 3, and its right pointer is unused. So we store the way back there.
+
+In the example, start at 4. Its predecessor is 3 (from 2, go right as far as possible), so set `3.right = 4` and go to 2. The predecessor of 2 is 1, so set `1.right = 2` and go to 1. Node 1 has no left child: write 1 and follow its right pointer, the thread, back to 2. Look for the predecessor of 2 again, and find that `1.right` is already 2. This tells us that the left side is done. Remove the thread, write 2 and go to 3. Write 3, follow its thread to 4, remove it, write 4, and continue with 6 in the same way. The second visit is recognised by the thread itself, so no extra marks are needed.
 
 ## Breadth-first traversal
 
 A **level-order traversal** visits nodes by depth, using a queue: dequeue a node, process it, enqueue its children. To process the tree **level by level** (return a list per level, the right side view, zigzag order, averages per level), record the queue's length at the start of each level and dequeue exactly that many nodes; the children enqueued meanwhile form the next level. BFS uses $O(w)$ space where $w$ is the maximum width, up to about $n/2$ for a complete tree, while DFS uses $O(h)$; for a balanced tree DFS uses less memory, for a skewed tree BFS does.
 
+For the six-node tree, the queue first holds 4. Its length is 1, so take one node and add its children: the queue is 2, 6. Its length is now 2, so take exactly two nodes and add 1, 3 and 5. The next level takes three. The levels are $[4]$, $[2,6]$, $[1,3,5]$, and the right side view is their last elements, 4, 6, 5. Note that the length must be read *before* the loop over the level, because the queue grows while the loop runs. A zigzag order reverses every second level when it is reported. The queue itself keeps its normal order.
+
 **Minimum depth** illustrates when BFS is preferable: the first leaf dequeued is at minimum depth, so BFS stops early on a tree with a shallow leaf and a deep subtree. A recursive solution must be careful: the minimum depth of a node with only one child is not $1+\min(\text{left},\text{right})$, because the missing child does not lead to a leaf; it is one plus the depth of the existing child.
 
 **Vertical order** assigns each node a column (root 0, left child column $-1$, right child $+1$) and a row, and groups nodes by column, ordered by row and then value; a BFS with coordinates and a sort produces it. **Maximum width** (counting gaps between the leftmost and rightmost nodes of a level) assigns heap-style indices ($2i+1$, $2i+2$) and takes the difference per level; normalizing indices per level avoids huge numbers in deep skewed trees.
+
+In the six-node tree, node 1 has column $-2$, node 2 column $-1$, node 6 column 1, and nodes 4, 3 and 5 all have column 0. Node 4 is in row 0, and 3 and 5 are both in row 2, so value decides between them. The answer is $[1],[2],[4,3,5],[6]$. A depth-first search that appends nodes to their column as it meets them can put a deep node before a shallow one, so it needs the row for sorting.
+
+### Connect the nodes of each level
+
+**Problem.** Give every node an extra pointer `next` that leads to its right neighbour on the same level, or to `None` for the last one. With a queue this is a level-order traversal that links each node to the following one. The harder form asks for $O(1)$ extra space.
+
+The idea is to use the links that have already been made. When a level is linked, it is a linked list, and we can walk along it from left to right without a queue. During this walk we meet the children of the next level in exactly the right order, so we can link them.
+
+In the six-node tree, the root is a linked level on its own. Its children are 2 and 6: link 2 to 6. Now walk along 2 and then 6. Their children, in order, are 1, 3 and 5: link 1 to 3 and 3 to 5. The last link goes between children of *different* parents, and it is found with no special case.
+
+The code keeps `tail`, the last child linked so far. A **dummy node** in front of each new level avoids a special case for the first child: `dummy.next` always becomes the first node of the next level.
+
+```python
+import random as _cnr
+
+class LinkedNode:
+    def __init__(self, val, left=None, right=None):
+        self.val, self.left, self.right, self.next = val, left, right, None
+
+def connect(root):
+    level = root
+    while level is not None:
+        dummy = tail = LinkedNode(None)
+        node = level
+        while node is not None:                 # walk along the linked level
+            for child in (node.left, node.right):
+                if child is not None:
+                    tail.next = child
+                    tail = child
+            node = node.next
+        level = dummy.next
+    return root
+
+def linked_random(n, rng):
+    if n == 0:
+        return None
+    k = rng.randrange(n)
+    return LinkedNode(rng.randint(0, 9), linked_random(k, rng), linked_random(n - 1 - k, rng))
+
+_cn_rng = _cnr.Random(1140)
+for _ in range(400):
+    root = connect(linked_random(_cn_rng.randint(0, 14), _cn_rng))
+    level = [root] if root else []
+    while level:                                # an ordinary level-by-level check
+        for a, b in zip(level, level[1:] + [None]):
+            assert a.next is b
+        level = [c for x in level for c in (x.left, x.right) if c]
+```
+
+Each node is visited once in its level and touched once as a child, so the time is $O(n)$. Only a few variables are kept. The `next` pointers are part of the requested output and are not counted as extra space.
 
 ### Find the nearest actual leaf
 
@@ -67,13 +162,23 @@ Each node is visited once, so the worst-case time is $O(n)$ and the call stack g
 
 Three patterns cover almost all recursive tree algorithms.
 
-**Bottom-up: return the answer for the subtree.** The function returns a value computed from its children's values. Height: `1 + max(h(left), h(right))` with the empty tree at $-1$ (edges) or 0 (nodes). Size, sum, whether two trees are the same (`p.val == q.val and same(p.left, q.left) and same(p.right, q.right)`, with both empty being equal and exactly one empty being different), whether a tree is symmetric (a helper comparing the left subtree with the mirror of the right), inverting a tree (swap the children recursively).
+**Bottom-up: return the answer for the subtree.** The function returns a value computed from its children's values. When writing it, *assume* that the two recursive calls already return the right answers, and ask only how to combine them. This assumption is justified by induction: the empty tree is handled directly, and each larger tree relies on smaller ones.
+
+Take the height in edges. The empty tree has height $-1$, so that a leaf gets $1+\max(-1,-1)=0$, as it should. In the six-node tree, the leaves 1, 3 and 5 return 0, node 2 returns $1+\max(0,0)=1$, node 6 returns $1+\max(0,-1)=1$, and the root returns 2. If heights count nodes, the empty tree returns 0 and all these answers are larger by one.
+
+Other functions of the same form are the size (one plus the two sizes) and the sum of the values. Two trees are the same if both are empty, or if both are nonempty, the root values are equal, the left subtrees are the same and the right subtrees are the same. A tree is symmetric if its left subtree is the mirror image of its right one, which needs a helper with two arguments: the left child of one is compared with the right child of the other. To invert a tree, invert the two subtrees and swap them.
 
 **Top-down: pass state from the parent.** The function receives information accumulated on the path from the root (current depth, current path sum, bounds for BST validation, the path itself) and uses it at the node. Path sum: does a root-to-leaf path sum to a target? Pass the remaining target; at a leaf, check whether it equals the leaf's value.
 
+Does the six-node tree have a root-to-leaf path with sum 9? At 4, the amount still needed from the children is $9-4=5$. At 2, it is $5-2=3$. The leaf 1 has value 1 and fails, and the leaf 3 has value 3 and succeeds: $4+2+3=9$. For the target 6 the path 4, 2 has the right sum but does not end at a leaf, so the answer is no. This is why the test must be made at a leaf and not at an empty child.
+
 **Return one thing, record another.** When the answer for the whole tree is not the quantity the parent needs, the function returns the composable quantity and updates a global (or `nonlocal`) best. The **diameter** (the longest path between any two nodes, in edges) passes through some highest node $v$ and consists of the longest downward path in $v$'s left subtree, the edges to both children, and the longest downward path in the right subtree. So the function returns the height (what the parent needs to extend a downward path), and at each node updates `best` with `left_height + right_height + 2` (with empty subtrees at height $-1$). Returning the diameter instead of the height is the classic mistake: the parent cannot extend a path that already bends through a child.
 
+In the six-node tree, the leaves have height 0. At node 2 the longest path through the node has $0+0+2=2$ edges (1, 2, 3), and at node 6 it has $0+(-1)+2=1$. At the root it has $1+1+2=4$ edges, the path 1, 2, 4, 6, 5. The recorded maximum is 4, while the root *returns* 2. With empty heights of $-1$, a missing child cancels its own edge, so no special case is needed.
+
 **Binary tree maximum path sum** (a path between any two nodes, values possibly negative) follows the same pattern. The function returns the maximum sum of a downward path starting at the node, called its *gain*; a child's gain is used only if positive (`max(gain(child), 0)`), because a negative gain would only decrease the sum; at each node, the best path bending there is `node.val + left_gain + right_gain`, recorded in `best`. Initializing `best` to $-\infty$ (not 0) handles trees whose values are all negative, where the best path is the single largest node.
+
+Take the root $-10$ with children 9 and 20, where 20 has the children 15 and 7. The leaves return their values. At 20, the best path bending there is $20+15+7=42$, which is recorded, and the function returns $20+15=35$, because a path going up to the parent can use only one side. At the root, the candidate is $-10+9+35=34$. The answer is 42, and it does not contain the root. The two quantities differ in one point only: the recorded one may use both children, the returned one at most one.
 
 **Balanced binary tree.** Checking the height condition at every node by calling a height function separately costs $O(n^2)$ on a skewed tree. Instead, return the height when the subtree is balanced and a sentinel ($-2$, or `None`) when it is not, so a single postorder pass decides in $O(n)$.
 
@@ -81,7 +186,11 @@ Three patterns cover almost all recursive tree algorithms.
 
 **Path Sum III** (count downward paths, not necessarily from the root or to a leaf, with sum $k$) combines prefix sums (Chapter 111) with depth-first search: the sum of a downward path from an ancestor $u$ to a node $v$ is the difference of the root-to-$`v`$ and root-to-$`u`$ prefix sums, so at each node count earlier prefix sums on the current root path equal to `current - k`, using a dictionary of counts. The dictionary must contain only the prefixes on the **current path**, so after processing a node's subtrees, its prefix is removed (decrement its count); forgetting the decrement counts paths that jump between branches. $O(n)$ instead of $O(n^2)$.
 
+Take the root 10 with children 5 and 13, let 3 be the left child of 5, and let $k=8$. Going down the left branch, the prefix sums are 10, 15 and 18. At 18 we look for $18-8=10$, which is there: the values after it, 5 and 3, sum to 8. Now go back up, removing 18 and 15. At node 13 the prefix sum is 23, and we look for 15. It is no longer in the dictionary, so nothing is counted. Had 15 been left there, we would have counted a "path" from below node 5 to node 13, which does not exist. The dictionary starts with the count one for the sum 0, which represents the empty prefix and allows paths that begin at the root.
+
 **Lowest common ancestor in a binary tree.** The LCA of nodes $p$ and $q$ is the deepest node having both as descendants (a node is its own descendant). Recursively: if the current node is `None`, `p` or `q`, return it; otherwise search both subtrees; if both return non-null, the current node is the LCA (one target is on each side); otherwise return the non-null one. The returned value means "the LCA if both targets are in this subtree, otherwise whichever target was found, or `None`". The function assumes both nodes exist in the tree; if that is not guaranteed, count the targets found. $O(n)$. For many LCA queries on a static tree, binary lifting gives $O(\log n)$ per query after $O(n\log n)$ preprocessing (Chapter 125).
+
+Look for the LCA of 1 and 5 in the six-node tree. Node 1 returns itself. Node 3 returns `None`, so node 2 passes up the 1. Node 6 passes up the 5. At the root both sides are non-null, so the root is the answer. Now take 2 and 3. The call at node 2 returns 2 at once, without looking below. The right side returns `None`, and the root passes up 2. This is correct only because we know that 3 exists: it was not found anywhere else, so it must be below 2.
 
 ## Binary search trees
 
@@ -89,7 +198,13 @@ A **binary search tree** (BST) stores keys so that for every node, all keys in i
 
 **Search and insertion** compare the key with the node and go left or right. **Deletion** has three cases: a leaf is removed; a node with one child is replaced by that child; a node with two children takes the key of its inorder successor (the minimum of its right subtree), which is then deleted from the right subtree (it has at most one child, so this is one of the easy cases).
 
+In the six-node tree, search for 3: it is smaller than 4, so go left; larger than 2, so go right; found. Each comparison excludes a whole subtree. Inserting 7 goes right at 4 and right at 6, and finds an empty place there. A new key always becomes a leaf.
+
+Now delete 4, the root, which has two children. Some other key must take its place, larger than everything on the left (1, 2, 3) and smaller than everything else on the right (5, 6). The smallest key on the right, 5, has both properties. Copy 5 into the root and remove the old node 5 from the right subtree. The inorder sequence becomes 1, 2, 3, 5, 6. The successor can never have a left child, since that child would be smaller and so would itself have been the minimum. That is why the second deletion is easy.
+
 **Validating a BST** is a famous trap: checking only that each node's children are on the correct side of it is wrong, because the BST property concerns all descendants (a tree with root 5, left child 3, and 3's right child 6 passes the local check but 6 is in 5's left subtree). Correct methods pass down an open interval of allowed values, `(low, high)`, narrowing it at each step; or check that the inorder traversal is strictly increasing.
+
+Follow the bounds on the faulty tree. The root 5 may be anything. Moving left, node 3 must lie in $(-\infty,5)$, and it does. Moving right from 3, the lower bound rises to 3 and the upper bound *stays* 5, so the next node must lie in $(3,5)$. The value 6 does not, and the tree is rejected. The inorder method finds the same fault: the sequence 3, 6, 5 is not increasing.
 
 **$k$-th smallest**: an inorder traversal stopped after $k$ nodes, $O(h+k)$; with subtree sizes stored in nodes (an order-statistic tree, Chapter 124), $O(h)$.
 
@@ -97,19 +212,33 @@ A **binary search tree** (BST) stores keys so that for every node, all keys in i
 
 **Inorder successor**: if the node has a right subtree, the successor is its minimum; otherwise it is the nearest ancestor of which the node is in the left subtree, found from the root by remembering the last node at which the search went left.
 
-**Constructing a height-balanced BST from a sorted array**: the middle element is the root, the halves are built recursively: $T(n)=2T(n/2)+O(1)=O(n)$ when indices are passed rather than slices.
+In the six-node tree, the successor of 4 is the minimum of its right subtree, 5. Node 3 has no right subtree. On the way to it from the root we went left at 4 and right at 2, so the last left turn was at 4, and 4 is the successor. A left turn at a node means that the node is larger than what we look for, and the last such node is the smallest of the larger ones.
+
+**Constructing a height-balanced BST from a sorted array.** The middle element is the root, and the two halves are built recursively. From $[1,2,3,4,5,6]$, taking position $\lfloor6/2\rfloor=3$ gives the root 4. The left part $[1,2,3]$ gives 2 with children 1 and 3, and the right part $[5,6]$ gives 6 with the left child 5: this is our six-node tree. Every element becomes a root exactly once, so the time is $O(n)$ if we pass two indices. Copying slices adds up to $O(n\log n)$. The tree is balanced because the sizes of the two parts differ by at most one at every node.
 
 **Two Sum in a BST**, **range sum of a BST** (prune subtrees outside the range), **trimming a BST** and **recovering a BST in which two nodes were swapped** (the inorder sequence has one or two descents; the swapped nodes are the first element of the first descent and the second element of the last descent) are common variants.
+
+Recovering the tree deserves an example. Suppose 2 and 5 were swapped, so that the inorder sequence is 1, 5, 3, 4, 2, 6. A **descent** is a place where the next value is smaller. There are two, $5\to3$ and $4\to2$. A misplaced large value shows up as the first element of the first descent, 5, and a misplaced small value as the second element of the last descent, 2. If the swapped values are neighbours, as in 1, 2, 4, 3, 5, 6, there is one descent, and the same rule takes both values from it: 4 and 3.
 
 ## Constructing and serializing trees
 
 **From preorder and inorder traversals.** The first preorder element is the root. Its position in the inorder sequence splits the inorder sequence into the left and right subtrees' elements, whose sizes tell how the rest of the preorder sequence splits. Recursing gives the tree; with a dictionary from value to inorder index (values must be distinct) and an index into the preorder sequence that advances as nodes are created, the construction is $O(n)$. The same works with postorder and inorder (the root is the last postorder element; build the right subtree first when consuming postorder from the end). Preorder and postorder alone do not determine a binary tree uniquely (a node with one child: left or right?), unless the tree is full.
 
+Rebuild the tree from preorder 4, 2, 1, 3, 6, 5 and inorder 1, 2, 3, 4, 5, 6. The root is 4. In inorder, the three keys 1, 2, 3 stand before it and form the left subtree. The next three keys of the preorder, 2, 1, 3, are therefore the left subtree's preorder, and 6, 5 is the right subtree's. Repeat for each part. For the right one, the root is 6, and 5 stands before it in inorder, so 5 is a *left* child. The preorder alone, 6, 5, could not tell us that.
+
+Searching the inorder list for each root costs $O(n)$ per node and $O(n^2)$ on a skewed tree, which is why a dictionary of positions is prepared first.
+
 **Serialization** converts a tree to a string from which it can be rebuilt. A preorder traversal with explicit null markers (`"1,2,#,#,3,4,#,#,5,#,#"`) determines the tree uniquely: during deserialization, each value creates a node whose left and right subtrees are read recursively, and each marker returns `None`. Null markers are necessary, because a preorder sequence of values alone cannot distinguish a left child from a right child. A level-order format (as used by many practice sites: `[1, 2, 3, null, null, 4, 5]`) works equally well with a queue.
+
+Read the string `1,2,#,#,3,4,#,#,5,#,#` as the program does. Token 1 creates the root, whose left subtree comes next. Token 2 creates the left child, and the two markers after it say that it has no children. Now the left subtree of 1 is complete, so the next token, 3, starts its right subtree. Token 4 and two markers form the left child of 3, and token 5 with two markers the right child. Nothing tells the reader in advance how long the left subtree is; the markers reveal when it has ended. The six-node tree becomes `4,2,1,#,#,3,#,#,6,5,#,#,#`.
 
 **Subtree of another tree.** At each node of the larger tree, try matching the smaller tree recursively. This costs up to $O(mn)$ for trees with $m$ and $n$ nodes. To search in linear time, serialize both trees in preorder as sequences of value tokens and null tokens. Search for the smaller sequence as a contiguous sequence of tokens, using a linear-time pattern matcher such as KMP. Starting from a value token starts at a node. The subtree there occupies exactly the tokens consumed by its recursive parse, because every node declares two child slots and the null tokens close them. Thus a complete matched serialization represents a whole subtree. Delimiters must protect both token boundaries if you search a string: the text for key 2 alone must never match the final digit of key 12. A hash can filter candidates, followed by exact comparison if collisions are unacceptable.
 
 **Counting nodes of a complete tree in $O(\log^2 n)$.** Compare the height along the leftmost path and the rightmost path; if equal, the tree is perfect with $2^{h+1}-1$ nodes; otherwise recurse on both children. Only one of the two recursive calls can be on a non-perfect subtree, so there are $O(\log n)$ levels with $O(\log n)$ height computations each.
+
+In the six-node tree, going only left from the root gives height 2, and going only right gives height 1 (4, then 6). They differ, so count one for the root and recurse. At node 2, both heights are 1, so the subtree is perfect and has $2^2-1=3$ nodes, without visiting them all. At node 6 the heights are 1 and 0, so count one and recurse: the left child gives 1 and the empty right side 0. The total is $1+3+(1+1+0)=6$.
+
+Why is one side always perfect? The last level is filled from the left. If its last node lies in the left half, the right subtree has no nodes on that level and is perfect. If it lies in the right half, the left subtree is completely filled.
 
 ### Rebuild from inorder and postorder
 
@@ -228,7 +357,13 @@ When the problem asks for an optimal choice over the nodes of a tree with constr
 
 **House Robber III.** Choose nodes to maximize the sum of values with no two chosen nodes adjacent (parent and child). Each node returns `(with_node, without_node)`: `with_node = val + without(left) + without(right)`; `without_node = max(left) + max(right)` where `max(child)` is the larger of the child's two values. The answer is the larger value at the root. $O(n)$. Memoizing a function of the node alone, with the recursion "rob this node and its grandchildren, or its children", also works but recomputes more and is less clear; the returned tuple is the standard technique.
 
+Take the root 3 with children 2 and 3. Node 2 has a right child 3, and the other child has a right child 1. Leaves return $(3,0)$ and $(1,0)$. Node 2 returns $(2+0,\ 3)=(2,3)$: with it, its child is excluded; without it, we take the better option of the child. The right child 3 returns $(3+0,\ 1)=(3,1)$. The root returns $3+3+1=7$ if chosen, using the "without" values of both children, and $\max(2,3)+\max(3,1)=6$ if not. The answer is 7. Without the root, a child *may* be chosen but does not have to be, which is why the maximum is needed there.
+
 **Binary tree cameras.** Place the fewest cameras on nodes so that every node is monitored (a camera monitors its node, parent and children). A greedy postorder works: each node returns one of three states, *not covered*, *covered without a camera*, *has a camera*; a node whose child is not covered must hold a camera; a node with a child camera is covered; otherwise it is not covered and leaves the decision to its parent; the root, if not covered, needs a camera. The greedy places cameras as high as possible, at parents of leaves, which an exchange argument justifies. A three-state dynamic program gives the same answer without relying on the greedy argument.
+
+On a chain of four nodes, a leaf at the bottom has no children to rely on. It reports *not covered*. Its parent must therefore hold a camera, which covers the leaf, itself and the third node from the bottom. That node reports *covered without a camera*. The top node has no camera below it, so it is not covered, and as the root it has no parent to help. It gets a camera. The total is two, and one camera cannot cover four nodes of a chain, since it covers at most three.
+
+The exchange argument in words: some camera must cover each deepest leaf, so it is on the leaf or on its parent. Moving it from the leaf to the parent loses nothing, because everything the leaf's camera covers, the leaf and the parent, is still covered. So there is always an optimal solution with the camera on the parent.
 
 **The general pattern.** Define what each node returns (a tuple indexed by the node's state), the combination rule from children, the base case for empty subtrees, and how the root's tuple gives the answer. Rerooting techniques extend this to compute the answer for every node as a root in $O(n)$ total (Chapter 125).
 
@@ -241,6 +376,14 @@ This section proves four results behind the techniques above that interviewers u
 **Theorem.** If the keys are distinct, the preorder and inorder sequences determine the binary tree. *Proof by induction on* $`n`$. The first preorder key is the root. Its position in the inorder sequence splits the inorder sequence into the keys of the left subtree and of the right subtree; let the left part have $k$ keys. In preorder, the root is followed by the whole left subtree and then the whole right subtree, so the next $k$ preorder keys are the left subtree's preorder and the rest are the right subtree's. Each part is a smaller instance with its preorder and inorder, so by induction both subtrees are determined, and so is the tree. $\square$ The same argument works for postorder and inorder (the root is last).
 
 **Preorder and postorder do not determine a tree.** A root with a single child has the same preorder (root, child) and postorder (child, root) whether the child is on the left or on the right. In general, the pair determines everything except the side of each only child: the preorder successor of a node with children is the root of its first child's subtree, its extent is found in the postorder, and the remaining keys form the second child's subtree if any remain, but when only one subtree exists nothing tells whether it is left or right. For **full** binary trees (every node has zero or two children) no node has an only child, so preorder and postorder determine the tree. With the preorder labels fixed, the number of distinct postorders on $n$ nodes is therefore the number of shapes in which each node has zero, one or two children and an only child has no side, which is the Motzkin number $M_{n-1}$ (1, 1, 2, 4, 9, 21, 51, 127, 323, ...). The serialisation of the earlier section avoids the problem by writing null markers, which record the side of every child.
+
+The Motzkin numbers follow from a simple count. Let $S_n$ be the number of such shapes with $n$ nodes. The root has either one child, with $S_{n-1}$ shapes below it, or two children of sizes $k$ and $n-1-k$. So $S_1=1$ and
+
+```math
+S_n=S_{n-1}+\sum_{k=1}^{n-2}S_k\thinspace S_{n-1-k}.
+```
+
+This gives $S_2=1$, $S_3=1+1\cdot1=2$, $S_4=2+(1\cdot1+1\cdot1)=4$ and $S_5=4+(1\cdot2+1\cdot1+2\cdot1)=9$. For comparison, there are 5 binary trees with three nodes. Four of them are chains, which all have the same preorder and postorder. The fifth has two children, and its postorder is different.
 
 ```python
 import math, random
@@ -293,13 +436,23 @@ Insert the keys $1,\dots,n$ in a uniformly random order into an unbalanced BST. 
 D_i=\sum_{j\ne i}\frac{1}{\vert i-j\vert+1}=H_i+H_{n-i+1}-2,
 ```
 
-and averaging over $i$ gives the expected depth of a random node,
+The formula is a sum of two groups. For the keys below $i$, the distances are $1,2,\dots,i-1$, which contribute $\frac12+\frac13+\cdots+\frac1i=H_i-1$. For the keys above $i$, the distances are $1,\dots,n-i$, which contribute $H_{n-i+1}-1$. Here $H_m=1+\frac12+\cdots+\frac1m$.
+
+To average over $i$, we need $H_1+H_2+\cdots+H_n$. The fraction $\frac1j$ appears in $H_j,H_{j+1},\dots,H_n$, that is, $n-j+1$ times, so
+
+```math
+\sum_{i=1}^{n}H_i=\sum_{j=1}^{n}\frac{n+1-j}{j}=(n+1)H_n-n.
+```
+
+The second group contains the same numbers in the opposite order and has the same sum. Together, $\sum_iD_i=2\big((n+1)H_n-n\big)-2n$, and dividing by $n$ gives the expected depth of a random node,
 
 ```math
 \bar D_n=\frac1n\sum_{i=1}^{n}D_i=2\Big(1+\frac1n\Big)H_n-4\approx2\ln n\approx1.386\log_2n.
 ```
 
 This is the same computation as quicksort's: the sum of all depths is the number of comparisons made while building the tree, and a key's comparisons are with its ancestors, which play the role of pivots. A random BST is therefore balanced on average, about 39% deeper than a perfectly balanced tree, which is why treaps (Chapter 124), which make every BST look as if built from a random order, have logarithmic expected cost. The **height** (the deepest node) is larger: Devroye (1986) proved that it is asymptotic to $\alpha\ln n$ with $\alpha\approx4.311$, the root of $\alpha\ln(2e/\alpha)=1$, and Reed (2003) found the second-order term, $-\beta\ln\ln n$ with $\beta\approx1.95$, which is why measured heights at practical sizes are well below $4.311\ln n$.
+
+Check it for $n=3$. There are six insertion orders. The two that start with 2 give a root with two children, with depths 0, 1, 1 and sum 2. The other four give chains, with depths 0, 1, 2 and sum 3. The average sum is $(2\cdot2+4\cdot3)/6=\frac83$, or $\frac89$ per node. The formula gives $2\cdot\frac43\cdot\frac{11}6-4=\frac{44}9-4=\frac89$.
 
 ```python
 def t114_random_bst_depths(keys):
@@ -382,6 +535,8 @@ print(f'Morris traversal: largest pointer moves per node over 300 random trees {
 Over 300 random trees with up to 300 nodes, the traversal produced the inorder sequence, left the tree unchanged, and used at most 3.55 pointer moves per node, below the bound of 4 just proved.
 
 ### The double sweep finds the diameter
+
+The algorithm is short. Start anywhere, go to the farthest vertex, and from there go to the farthest vertex again. The second distance is the diameter. For example, take the path A, B, C, D, E with one more vertex F attached to C, all edges of length 1. From F the farthest vertices are A and E, at distance 3. Choose A. From A the farthest is E, at distance 4, and this is the diameter. The first sweep did not find a longest path, but it did find an *end* of one. The proof shows that this always happens. Draw two paths when reading it: the longest path, from $a$ to $b$, and the first sweep, from $s$ to $u$.
 
 In a tree with non-negative edge weights, pick any vertex $s$, find a vertex $u$ farthest from $s$, then a vertex $v$ farthest from $u$; the distance $d(u,v)$ is the diameter. *Proof.* It suffices to prove the lemma: *for any vertex $`s`$, a vertex $`u`$ farthest from $`s`$ is an endpoint of a longest path*; then the farthest vertex from $u$ is the other endpoint of such a path. Let $a$–$`b`$ be a longest path. Let $m'$ be the vertex of the $s$–$`u`$ path closest to the $a$–$`b`$ path and $m$ the vertex of the $a$–$`b`$ path closest to $m'$ (if the two paths meet, $m=m'$ is the first vertex of the $s$–$`u`$ path, starting from $s$, that lies on the $a$–$`b`$ path). The $m'$–$`u`$ part of the $s$–$`u`$ path can continue along the $a$–$`b`$ path towards at most one of its ends; name the ends so that it does not go towards $a$. Then the path from $a$ to $u$ is $a\to m\to m'\to u$, so $d(a,u)=d(a,m)+d(m,m')+d(m',u)$. The path from $s$ to $b$ is $s\to m'\to m\to b$, so $d(s,b)=d(s,m')+d(m',m)+d(m,b)$, while $d(s,u)=d(s,m')+d(m',u)$. Because $u$ is farthest from $s$, $d(s,u)\ge d(s,b)$, that is, $d(m',u)\ge d(m',m)+d(m,b)$. Substituting, $d(a,u)\ge d(a,m)+2d(m,m')+d(m,b)\ge d(a,b)$, so the path from $a$ to $u$ is also longest and $u$ is its endpoint. $\square$
 
@@ -1146,7 +1301,7 @@ for _ in range(300):
 
 ## Reference problem bank: trees
 
-The following worked problems retain the earlier ML reference's algorithm examples in their DSA subject chapter. Use them as additional implementation and proof practice after the main treatment. Their complete executable block uses its own seeded checks.
+This section collects further worked problems, with one long program that implements and tests them all. Use it for more practice after the main treatment. Some topics return here in a shorter form, so that you can check whether you remember them.
 
 #### Traversals
 
@@ -1479,6 +1634,324 @@ run("serialize, subtree, distance-k, ...", 300, b_misc)
 ```
 
 The tests build 300 random trees per group and compare: iterative and Morris traversals with recursive ones (and check that Morris restores the tree); diameter and maximum path sum with an enumeration of all paths through every pair of nodes; BST operations with the sorted value list; serialization by round trip; subtree checks and distance-$`k`$ queries with direct enumeration; and node counting on complete trees of every size up to 40. All pass.
+
+## Graded practice: trees
+
+The first exercises need only the definitions and a pencil. The later ones are at interview level. Their themes are common in published question collections, but no company is named because we have not confirmed where a given question was asked. Before writing code, say in one sentence what your function returns for a subtree, and what it returns for an empty tree.
+
+### Warm-up
+
+**Exercise 114.9.** A tree has root 8, children 3 and 10, where 3 has children 1 and 6, and 10 has only a right child 14. Write the preorder, inorder, postorder and level order. Is it a binary search tree?
+
+*Solution.* Preorder: 8, 3, 1, 6, 10, 14. Inorder: 1, 3, 6, 8, 10, 14. Postorder: 1, 6, 3, 14, 10, 8. Level order: 8; 3, 10; 1, 6, 14. The inorder sequence is increasing, so it is a BST. It is not complete, because 14 is a right child and the place to its left is empty.
+
+**Exercise 114.10.** Insert 1, 2, 3, 4, 5, 6, 7 into an empty BST in this order. What is the height? Find an order that gives height 2.
+
+*Solution.* Each key is larger than all before it and goes to the far right, so the tree is a chain of height 6. The order 4, 2, 6, 1, 3, 5, 7 puts the middle first and gives a perfect tree of height 2. No order does better, because height 1 holds only three nodes.
+
+**Exercise 114.11.** Draw the tree encoded by `7,#,2,9,#,#,#`. Is `7,#,2,9,#,#` a valid encoding?
+
+*Solution.* The root 7 has no left child. Its right child is 2, whose left child is the leaf 9, and whose right child is missing. The second string is not valid: it has three values and three markers, and a tree with three nodes needs four markers. The right child of 2 is unspecified.
+
+**Exercise 114.12.** For each task, say what the function returns for a subtree and what else it needs: the number of leaves; whether every root-to-leaf path has the same length; the number of nodes whose value is at least that of all their ancestors.
+
+*Solution.* The number of leaves is the sum over the two children, with 1 for a leaf and 0 for the empty tree. For equal path lengths, return the common depth, or a special value when the two sides disagree; an only child needs care, since the missing side is not a path. For the last task, information flows downwards: pass the largest value seen above, and return the count below. The node is counted when its value is at least the passed maximum.
+
+**Exercise 114.13 (debugging).** The function should return all root-to-leaf paths, but it returns a list of empty lists. Why?
+
+```python
+# fragment
+def paths(root):
+    out, path = [], []
+    def go(t):
+        if t is None: return
+        path.append(t.val)
+        if t.left is None and t.right is None: out.append(path)
+        go(t.left); go(t.right)
+        path.pop()
+    go(root)
+    return out
+```
+
+*Solution.* `out.append(path)` stores a reference to the one working list. After the traversal that list has been emptied, and every stored entry shows the same empty list. Store a copy, `path[:]`. The append and the pop are right.
+
+### Interview level
+
+**Exercise 114.14 (coding).** Write an iterator over a BST that returns the keys in increasing order. `next` should take constant time on average, and the memory should be $O(h)$.
+
+*Solution.* Listing all keys first would need $O(n)$ memory. Instead, stop the iterative inorder traversal between two outputs. The stack holds the nodes whose key is still to be returned and whose left subtree is finished or in progress. One call to `next` may push many nodes, but over the whole iteration each node is pushed once and popped once. So $n$ calls cost $O(n)$ in total, which is constant on average (**amortized**).
+
+```python
+import random as _g114r
+_g114rng = _g114r.Random(114)
+
+class G114Node:
+    def __init__(self, val, left=None, right=None):
+        self.val, self.left, self.right = val, left, right
+
+class G114Iterator:
+    def __init__(self, root):
+        self.stack = []
+        self._push_left(root)
+    def _push_left(self, node):
+        while node:
+            self.stack.append(node); node = node.left
+    def has_next(self):
+        return bool(self.stack)
+    def next(self):
+        node = self.stack.pop()
+        self._push_left(node.right)
+        return node.val
+
+def g114_insert(t, v):
+    if t is None: return G114Node(v)
+    if v < t.val: t.left = g114_insert(t.left, v)
+    else: t.right = g114_insert(t.right, v)
+    return t
+
+def g114_random(n, lo=0, hi=9):
+    if n == 0: return None
+    k = _g114rng.randrange(n)
+    return G114Node(_g114rng.randint(lo, hi), g114_random(k, lo, hi), g114_random(n - 1 - k, lo, hi))
+
+def g114_nodes(t):
+    return [] if t is None else g114_nodes(t.left) + [t] + g114_nodes(t.right)
+
+for _ in range(300):
+    keys = _g114rng.sample(range(100), _g114rng.randint(0, 15)); root = None
+    for k in keys: root = g114_insert(root, k)
+    it, got = G114Iterator(root), []
+    while it.has_next(): got.append(it.next())
+    assert got == sorted(keys)
+```
+
+**Exercise 114.15 (coding).** Return the vertical order of a tree: columns from left to right, and inside each column by row and then by value.
+
+*Solution.* Record the triple (column, row, value) for each node and sort. Tuples are compared from left to right, so the sort applies the three rules in the required order. The time is $O(n\log n)$. If the interviewer instead asks that nodes in the same row and column keep their left-to-right order, a breadth-first search with one list per column is enough and takes $O(n)$; ask which rule applies.
+
+```python
+def g114_vertical(root):
+    items, stack = [], [(root, 0, 0)] if root else []
+    while stack:
+        t, col, row = stack.pop()
+        items.append((col, row, t.val))
+        if t.left: stack.append((t.left, col - 1, row + 1))
+        if t.right: stack.append((t.right, col + 1, row + 1))
+    columns = {}
+    for col, _, val in sorted(items):
+        columns.setdefault(col, []).append(val)
+    return list(columns.values())
+
+g114_six = G114Node(4, G114Node(2, G114Node(1), G114Node(3)), G114Node(6, G114Node(5)))
+assert g114_vertical(g114_six) == [[1], [2], [4, 3, 5], [6]] and g114_vertical(None) == []
+```
+
+**Exercise 114.16 (coding).** Find the lowest common ancestor of two nodes when one or both may be missing from the tree. Return `None` in that case.
+
+*Solution.* The short standard function returns a target as soon as it meets it, and so never learns whether the other one exists. Here each call returns two things: how many of the targets its subtree contains, and the LCA if it has been found. The traversal must not stop early. The first node, from the bottom, whose count reaches the number of targets is the answer.
+
+```python
+def g114_lca(root, p, q):
+    need = 1 if p is q else 2
+    def go(t):
+        if t is None: return 0, None
+        nl, al = go(t.left)
+        if al: return nl, al
+        nr, ar = go(t.right)
+        if ar: return nr, ar
+        n = nl + nr + (t is p or t is q)
+        return n, (t if n == need else None)
+    return go(root)[1]
+
+for _ in range(600):
+    root = g114_random(_g114rng.randint(1, 10)); ns = g114_nodes(root); stranger = G114Node(0)
+    p, q = _g114rng.choice(ns + [stranger]), _g114rng.choice(ns + [stranger])
+    holding = [t for t in ns if {p, q} <= set(g114_nodes(t))]
+    slow = min(holding, key=lambda t: len(g114_nodes(t))) if holding else None
+    assert g114_lca(root, p, q) is slow
+```
+
+**Exercise 114.17 (coding).** Return the number of nodes in the largest subtree that is a BST with distinct keys. A subtree means a node with *all* its descendants.
+
+*Solution.* Testing every node separately costs $O(n^2)$ on a chain. Ask what a parent needs to know about a child's subtree: whether it is a BST, its smallest key, its largest key, and its size. The node is the root of a BST if both children are and the largest key on the left is smaller than the node's key, which is smaller than the smallest key on the right. For the empty tree, use smallest $=+\infty$ and largest $=-\infty$, so that both comparisons succeed.
+
+```python
+def g114_largest_bst(root):
+    best, inf = 0, float('inf')
+    def go(t):
+        nonlocal best
+        if t is None: return True, inf, -inf, 0
+        okl, lol, hil, nl = go(t.left)
+        okr, lor, hir, nr = go(t.right)
+        ok, n = okl and okr and hil < t.val < lor, nl + nr + 1
+        if ok: best = max(best, n)
+        return ok, min(lol, t.val), max(hir, t.val), n
+    go(root)
+    return best
+
+for _ in range(800):
+    root = g114_random(_g114rng.randint(0, 9))
+    slow = 0
+    for t in g114_nodes(root):
+        vals = [x.val for x in g114_nodes(t)]
+        if all(a < b for a, b in zip(vals, vals[1:])): slow = max(slow, len(vals))
+    assert g114_largest_bst(root) == slow
+```
+
+The two returned bounds are used only when both subtrees are valid. In that case the smallest key of the subtree is the smallest on the left, or the node's own key when there is no left child, which is what the two expressions give.
+
+**Exercise 114.18 (coding).** A tree with $n$ nodes holds $n$ coins in total, node $v$ holding $c_v\ge0$ of them. In one move a coin goes along one edge. What is the smallest number of moves after which every node has exactly one coin?
+
+*Solution.* Look at a single edge. If the subtree below it has $m$ nodes and $C$ coins, then $C-m$ coins must cross upwards, or $m-C$ downwards when that is negative. So the edge needs at least $|C-m|$ moves, whatever is done elsewhere. This number is also enough, because coins never need to cross an edge in both directions. The answer is the sum of $|C-m|$ over all edges. Return the surplus $C-m$ and record the moves: "return one thing, record another" again. For a root with 0 coins and children with 3 and 0 coins, the surpluses are 2 and $-1$, and the answer is 3.
+
+```python
+def g114_coins(root):
+    moves = 0
+    def surplus(t):
+        nonlocal moves
+        if t is None: return 0
+        left, right = surplus(t.left), surplus(t.right)
+        moves += abs(left) + abs(right)
+        return t.val + left + right - 1
+    assert surplus(root) == 0
+    return moves
+
+def g114_coins_slow(root):                        # breadth-first search over all coin placements
+    ns = g114_nodes(root); index = {t: i for i, t in enumerate(ns)}
+    edges = [(index[t], index[c]) for t in ns for c in (t.left, t.right) if c]
+    start, goal = tuple(t.val for t in ns), (1,) * len(ns)
+    dist, frontier = {start: 0}, [start]
+    while goal not in dist:
+        new = []
+        for s in frontier:
+            for a, b in edges:
+                for x, y in ((a, b), (b, a)):
+                    if s[x] > 0:
+                        t = list(s); t[x] -= 1; t[y] += 1; t = tuple(t)
+                        if t not in dist: dist[t] = dist[s] + 1; new.append(t)
+        frontier = new
+    return dist[goal]
+
+assert g114_coins(G114Node(0, G114Node(3), G114Node(0))) == 3
+for _ in range(200):
+    n = _g114rng.randint(1, 5); root = g114_random(n, 0, 0)
+    for _ in range(n): _g114rng.choice(g114_nodes(root)).val += 1
+    assert g114_coins(root) == g114_coins_slow(root)
+```
+
+**Exercise 114.19 (coding).** Solve House Robber III and also return *which* nodes are chosen.
+
+*Solution.* Compute the pair of values for each node from the bottom, and keep them. Then walk from the top and repeat each decision. If the parent was chosen, the node is excluded. Otherwise choose it when its "with" value is larger. Storing complete lists of nodes in every pair would also work but copies long lists. The usual mistake is to decide for each node on its own, without regard to what was decided for its parent.
+
+```python
+from itertools import combinations as _g114comb
+
+def g114_rob(root):
+    pair = {None: (0, 0)}
+    def go(t):
+        if t is None: return
+        go(t.left); go(t.right)
+        (wl, ol), (wr, or_) = pair[t.left], pair[t.right]
+        pair[t] = (t.val + ol + or_, max(wl, ol) + max(wr, or_))
+    go(root)
+    chosen, stack = [], [(root, False)]
+    while stack:
+        t, parent_chosen = stack.pop()
+        if t is None: continue
+        take = not parent_chosen and pair[t][0] > pair[t][1]
+        if take: chosen.append(t)
+        stack += [(t.left, take), (t.right, take)]
+    return max(pair[root]), chosen
+
+for _ in range(300):
+    root = g114_random(_g114rng.randint(0, 9)); ns = g114_nodes(root)
+    edges = [(t, c) for t in ns for c in (t.left, t.right) if c]
+    legal = lambda s: not any(a in s and b in s for a, b in edges)
+    slow = max(sum(t.val for t in s) for k in range(len(ns) + 1) for s in _g114comb(ns, k) if legal(s))
+    value, chosen = g114_rob(root)
+    assert value == slow == sum(t.val for t in chosen) and legal(chosen)
+```
+
+**Exercise 114.20.** "Your tree has $10^6$ nodes. When would you choose breadth-first and when depth-first search, thinking only of memory?" Compute the numbers for a perfect tree with $2^{20}-1$ nodes and for a chain.
+
+*Solution.* The perfect tree has height 19. Its last level has $2^{19}=524{,}288$ nodes, which the queue must hold at the end. A depth-first search holds the 20 nodes of one path, or about twice that with waiting siblings. On a chain the queue never holds more than one node, while the recursion is a million calls deep and exceeds Python's limit. An explicit stack avoids the limit, although its memory still grows with the height. If the task needs neither the levels nor the nearest node, depth-first search is usually the choice for balanced trees.
+
+**Exercise 114.21 (debugging).** A colleague computes the minimum depth as follows and gets 1 for a root with one child. What is wrong? The repaired version is then used on a tree with a leaf right below the root and $10^5$ nodes on the other side. What would you change?
+
+```python
+# fragment
+def min_depth(t):
+    if t is None: return 0
+    return 1 + min(min_depth(t.left), min_depth(t.right))
+```
+
+*Solution.* The missing child returns 0, and the minimum takes it, as if an empty place were a leaf. When one child is missing, the depth is one plus that of the other child. The repaired version still visits all nodes, although the answer is 2. A level-order search stops at the first leaf it takes out of the queue, after about three nodes.
+
+The next block recomputes the small examples of this chapter, so that a wrong digit in the text would stop it.
+
+```python
+def g114_check_examples():
+    N = G114Node
+    pre = lambda t: [] if t is None else [t.val] + pre(t.left) + pre(t.right)
+    ino = lambda t: [x.val for x in g114_nodes(t)]
+    post = lambda t: [] if t is None else post(t.left) + post(t.right) + [t.val]
+    rnl = lambda t: [] if t is None else [t.val] + rnl(t.right) + rnl(t.left)
+    six = g114_six
+    assert (pre(six), ino(six), post(six)) == ([4, 2, 1, 3, 6, 5], [1, 2, 3, 4, 5, 6], [1, 3, 2, 5, 6, 4])
+    assert rnl(six) == [4, 6, 5, 2, 3, 1]
+    stack, node, rows = [], six, []
+    while stack or node:
+        while node: stack.append(node); node = node.left
+        rows.append([x.val for x in stack])
+        node = stack.pop().right
+    assert rows == [[4, 2, 1], [4, 2], [4, 3], [4], [6, 5], [6]]
+    code = lambda t: ['#'] if t is None else [str(t.val)] + code(t.left) + code(t.right)
+    assert ','.join(code(six)) == '4,2,1,#,#,3,#,#,6,5,#,#,#'
+    assert ','.join(code(N(7, None, N(2, N(9))))) == '7,#,2,9,#,#,#'
+    build = lambda a: N(a[len(a) // 2], build(a[:len(a) // 2]), build(a[len(a) // 2 + 1:])) if a else None
+    assert code(build([1, 2, 3, 4, 5, 6])) == code(six)
+    log = []
+    def height(t):
+        if t is None: return -1
+        l, r = height(t.left), height(t.right); log.append((t.val, l + r + 2)); return 1 + max(l, r)
+    assert height(six) == 2 and dict(log) == {1: 0, 3: 0, 2: 2, 5: 0, 6: 1, 4: 4}
+    seen = []
+    def gain(t):
+        if t is None: return 0
+        l, r = max(gain(t.left), 0), max(gain(t.right), 0); seen.append(t.val + l + r); return t.val + max(l, r)
+    gain(N(-10, N(9), N(20, N(15), N(7)))); assert seen == [9, 15, 7, 42, 34]
+    def paths_with(t, k, above, count, clean):
+        if t is None: return 0
+        s = above + t.val; found = count.get(s - k, 0); count[s] = count.get(s, 0) + 1
+        found += paths_with(t.left, k, s, count, clean) + paths_with(t.right, k, s, count, clean)
+        if clean: count[s] -= 1
+        return found
+    tree = N(10, N(5, N(3)), N(13))
+    assert paths_with(tree, 8, 0, {0: 1}, True) == 1 and paths_with(tree, 8, 0, {0: 1}, False) == 2
+    descents = lambda a: [(x, y) for x, y in zip(a, a[1:]) if x > y]
+    assert descents([1, 5, 3, 4, 2, 6]) == [(5, 3), (4, 2)] and descents([1, 2, 4, 3, 5, 6]) == [(4, 3)]
+    assert g114_rob(N(3, N(2, None, N(3)), N(3, None, N(1))))[0] == 7
+    S = [0, 1]
+    for n in range(2, 9): S.append(S[n - 1] + sum(S[k] * S[n - 1 - k] for k in range(1, n - 1)))
+    assert S[1:] == [1, 1, 2, 4, 9, 21, 51, 127]
+    from itertools import permutations
+    def depth_sum(order):
+        t = None
+        for v in order: t = g114_insert(t, v)
+        go = lambda t, d: 0 if t is None else d + go(t.left, d + 1) + go(t.right, d + 1)
+        return go(t, 0)
+    sums = [depth_sum(p) for p in permutations((1, 2, 3))]
+    assert sorted(sums) == [2, 2, 3, 3, 3, 3] and abs(sum(sums) / 18 - 8 / 9) < 1e-12
+    assert abs(2 * (4 / 3) * (11 / 6) - 4 - 8 / 9) < 1e-12
+    ex = N(8, N(3, N(1), N(6)), N(10, None, N(14)))
+    assert (pre(ex), ino(ex), post(ex)) == ([8, 3, 1, 6, 10, 14], [1, 3, 6, 8, 10, 14], [1, 6, 3, 14, 10, 8])
+    t = None
+    for v in (4, 2, 6, 1, 3, 5, 7): t = g114_insert(t, v)
+    log.clear(); assert height(t) == 2
+    return 'small examples confirmed'
+
+print(g114_check_examples())
+```
 
 ## Fundamentals and follow-up
 

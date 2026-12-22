@@ -10,19 +10,82 @@ An array stores elements contiguously, so element $i$ is found by address arithm
 
 Strings in Python are immutable arrays of characters (Chapter 106). Problems that "modify a string in place" are solved on a list of characters, joined at the end.
 
+Three words will be used all the time and must not be confused. Take the array $[4,7,1]$. A **subarray** (for text, a substring) is a block of neighbouring elements, such as $[4,7]$ or $[7,1]$. A **subsequence** keeps the original order but may skip elements, so $[4,1]$ is a subsequence and not a subarray. A **subset** ignores order altogether. This chapter is mostly about subarrays.
+
+How many nonempty subarrays does an array of length $n$ have? A subarray starting at the first element can end at any of $n$ places, one starting at the second element at any of $n-1$ places, and so on down to 1. The total is $n+(n-1)+\cdots+1=n(n+1)/2$. For $n=3$ this gives 6: three of length one, two of length two, one of length three. A solution that examines every subarray therefore takes at least on the order of $n^2$ steps, and one that also sums each subarray from scratch takes about $n^3$. With $n=100{,}000$ there are about five billion subarrays. The techniques below avoid looking at most of them, and for each one the question to ask is the same: how do we know that the ones we skipped cannot matter?
+
 ## Hashing: from search to lookup
 
-The **complement pattern** is the single most frequent idea in array problems: when the brute force, for each element, searches the rest of the array for a partner that satisfies a condition, store the elements seen so far in a hash map or set keyed by what a future partner will look for. The search becomes an $O(1)$ expected lookup and the algorithm becomes linear.
+Suppose someone gives you a list of names and asks whether "Ada" is on it. With a plain list you read names until you find it. A **hash set** instead computes a number from the name (its **hash**), uses that number to choose a storage slot, and looks only there. A **hash map** (a Python dictionary) stores a value next to each key, such as the position where the name was seen. On average, finding, adding or removing a key takes a constant number of steps, however many keys are stored; Chapter 106 explains the mechanism and the rare bad cases. "Expected $O(n)$" below refers to that average.
+
+The **complement pattern** uses this to remove an inner loop. The brute force takes each element and searches the rest of the array for a partner. If the current element tells you exactly which partner it needs, there is nothing to search: remember the elements already read in a hash map, and ask whether the needed partner is among them.
 
 **Two Sum.** Given `nums` and `target`, return indices $i< j$ with `nums[i] + nums[j] == target`. For each $j$, the partner must equal `target - nums[j]`; a dictionary from value to index over the elements before $j$ finds it. The invariant "the dictionary contains exactly the elements at indices less than $j$" requires checking before inserting (Chapter 105 traced this). $O(n)$ expected time, $O(n)$ space. If the array is sorted, two pointers give $O(1)$ space (below).
 
+Take `nums = [5, 2, 8, 4]` and target 6. The scan goes as follows.
+
+| $j$ | `nums[j]` | partner needed | dictionary before the check | result |
+|---|---|---|---|---|
+| 0 | 5 | 1 | empty | store 5 at index 0 |
+| 1 | 2 | 4 | {5: 0} | store 2 at index 1 |
+| 2 | 8 | −2 | {5: 0, 2: 1} | store 8 at index 2 |
+| 3 | 4 | 2 | {5: 0, 2: 1, 8: 2} | 2 was seen at index 1: return (1, 3) |
+
+The pair was found when its second member was read. That is always the case, so looking only backwards misses nothing: when we stand on the later of the two elements, the earlier one is already stored. The order of the two operations also matters. With `nums = [3, 5]` and target 6, storing 3 before checking would make 3 find itself and return the same index twice. Checking first avoids this, and still handles `[3, 3]` correctly, because the second 3 finds the first.
+
 **Contains duplicate** uses a set: return true as soon as an element is already in it. **Frequency maps** (`Counter`) answer counting questions: whether two strings are anagrams (equal counters, $`O(n)`$), the first unique character (count, then scan for count 1), whether a ransom note can be built from a magazine (counter subtraction).
+
+For the anagram question, count the letters of the first word and subtract those of the second. For "listen" and "silent" every count returns to zero. For "aab" and "abb" the letter `a` ends at $+1$ and `b` at $-1$, so they are not anagrams, although they use the same set of letters. For the first unique character of "level", the counts are l: 2, e: 2, v: 1, and a second pass over the word stops at `v`. The second pass is needed because, when `l` is first read, nothing yet says that another `l` will come.
 
 **Group anagrams.** Words are anagrams if their sorted letters are equal, so group by the key `tuple(sorted(word))` ($O(L\log L)$ per word) or, for lowercase letters, by the tuple of 26 counts ($O(L)$ per word). The key choice is the problem: a key must be equal for exactly the words that belong together, and hashable.
 
+For the words "eat", "tan", "ate", "nat", "bat", sorting the letters gives "aet", "ant", "aet", "ant", "abt". A dictionary from sorted word to list of words then contains three groups: eat and ate, tan and nat, and bat alone. No word was compared with another one. The count key does the same without sorting: "eat" becomes a tuple with 1 in the positions of `a`, `e` and `t` and 0 elsewhere.
+
 **Longest consecutive sequence.** Given unsorted integers, find the length of the longest run of consecutive values (in any positions). Sorting gives $O(n\log n)$. With a set, start counting only from values $v$ whose predecessor $v-1$ is absent (the starts of runs), and count upwards while $v+1,v+2,\dots$ are present. Each value is visited at most twice (once as a candidate start, once while counting up from its run's start), so the algorithm is $O(n)$ expected. The "only start from run starts" condition is what prevents quadratic behaviour; without it, counting up from every element costs $O(n^2)$ on a single long run.
 
+Take $[100,4,200,1,3,2]$. The value 100 has no 99 in the set, so a run starts there; 101 is absent and the run has length 1. The value 4 has a 3 in the set, so it is not a start and is skipped at once. The value 200 starts another run of length 1. The value 1 has no 0, so it is a start, and we count 2, 3, 4 before 5 fails: length 4. The values 3 and 2 are skipped. The inner loop did real work only from 1. The elements 2, 3 and 4 were counted from there and from nowhere else, which is why two nested loops still take linear time. Loop over the set rather than the list, so that repeated starts are not counted again.
+
 **Designing keys.** Many hashing problems reduce to choosing a canonical key: sorted letters for anagrams; the tuple of differences between consecutive characters for "shifted strings" (groups like `abc`, `bcd`); a pair `(row // 3, col // 3)` for the box of a Sudoku cell; the normalized slope `(dy // g, dx // g)` with a sign convention for points on a line through a given point (avoid floating-point slopes, Chapter 106). A good key is canonical (all equivalent inputs map to it), discriminating (non-equivalent inputs do not) and hashable.
+
+Two of these keys deserve an example. For shifted strings, take each letter's position in the alphabet and record the steps between neighbours, wrapping around after `z`. Both "abc" and "xyz" give the steps (1, 1), and "za" gives (1), the same as "ab", because one step after `z` is `a`: in code, `(ord(b) - ord(a)) % 26`. The word "abd" gives (1, 2) and belongs to another group.
+
+For points on a line, consider the point (0, 0) and the others (2, 4), (3, 6), (−1, −2) and (1, 3). The first three are on one line, so their keys must agree. Divide the differences by their greatest common divisor: (2, 4) becomes (1, 2), and (3, 6) becomes (1, 2). The third becomes (−1, −2), which describes the same line in the opposite direction, so we fix a sign rule: make the horizontal difference positive, and if it is zero, make the vertical one positive. Now it is (1, 2) as well. The last point gives (1, 3), a different line. The largest group has three points, so with the starting point the line contains four. Repeating this from each point solves "maximum points on a line" in $O(n^2)$ dictionary operations, plus the cost of the divisors.
+
+### Reading Roman numerals
+
+Roman numerals are a common first question because they test a small table and one comparison. The symbols are I = 1, V = 5, X = 10, L = 50, C = 100, D = 500 and M = 1000. Values are normally written from large to small and added: XVI is $10+5+1=16$. When a smaller symbol stands immediately before a larger one, it is subtracted: IV is $5-1=4$.
+
+So each symbol can be decided by looking at its right neighbour. Subtract it if the neighbour is larger, and otherwise add it. For MCMXCIV the signs are $+1000$, $-100$, $+1000$, $-10$, $+100$, $-1$, $+5$, and the total is 1994.
+
+The other direction, from an integer to a numeral, is a greedy choice from a table that also contains the six subtractive pairs, CM, CD, XC, XL, IX and IV. Take the largest table entry that fits, write it, subtract it, and repeat. For 58: L leaves 8, V leaves 3, and I three times gives LVIII. Without the subtractive pairs, 4 would come out as IIII.
+
+```python
+ROMAN = {'I': 1, 'V': 5, 'X': 10, 'L': 50, 'C': 100, 'D': 500, 'M': 1000}
+ROMAN_TABLE = [(1000, 'M'), (900, 'CM'), (500, 'D'), (400, 'CD'), (100, 'C'), (90, 'XC'),
+               (50, 'L'), (40, 'XL'), (10, 'X'), (9, 'IX'), (5, 'V'), (4, 'IV'), (1, 'I')]
+
+def roman_to_int(s):
+    total = 0
+    for i, ch in enumerate(s):
+        value = ROMAN[ch]
+        if i + 1 < len(s) and value < ROMAN[s[i + 1]]:
+            total -= value
+        else:
+            total += value
+    return total
+
+def int_to_roman(n):
+    out = []
+    for value, symbol in ROMAN_TABLE:
+        out.append(symbol * (n // value))
+        n %= value
+    return ''.join(out)
+
+assert roman_to_int('MCMXCIV') == 1994 and int_to_roman(58) == 'LVIII'
+assert all(roman_to_int(int_to_roman(n)) == n for n in range(1, 4000))
+```
+
+The final check converts every number from 1 to 3999 in both directions. The reader accepts any string of these symbols, including malformed ones such as IIX. If invalid input is possible, ask what to do with it; converting the result back and comparing it with the input is a simple test of validity for this range.
 
 ## Two pointers
 
@@ -30,26 +93,43 @@ Two pointers maintain two indices that move monotonically, so that the total mov
 
 **Valid palindrome.** Compare characters from both ends, skipping non-alphanumeric characters and ignoring case, moving inwards; $O(n)$ time, $O(1)$ space.
 
+For "No lemon, no melon", the pointers compare n with n, o with o, skip the space on the left, compare l with l, and continue to the middle. A frequent mistake is to write the skipping loops without the condition `left < right`: on a string made only of punctuation the pointer then runs off the end. A follow-up allows one deletion. At the first mismatch, one of the two characters must be the deleted one, so test the two remaining ranges, without the left character and without the right one. For "abca", the mismatch is b against c, and the range left after dropping either is a palindrome. There is at most one such branch, so the time stays linear.
+
 **Two Sum on a sorted array.** Start with `left = 0`, `right = n - 1`. If the sum is too small, increase `left`; if too large, decrease `right`; if equal, done. Why is it safe to discard `left` when the sum is too small? Because `nums[left] + nums[right]` is the largest sum available for `left` (all other partners are at most `nums[right]`), so if it is below the target, `left` cannot be part of any solution with the remaining elements. Symmetrically for `right`. The invariant is: **if a solution exists, it lies within `[left, right]`**. Each step discards one index, so at most $n-1$ steps.
+
+Take $[1,3,4,7,11]$ and target 10. First $1+11=12$ is too large. The 11 was tried with the smallest remaining value, so no other partner can bring its sum down, and it is discarded. Next $1+7=8$ is too small. The 1 was tried with the largest remaining value, so nothing can bring its sum up, and it is discarded. Then $3+7=10$ is the answer. Three sums were enough, out of ten possible pairs.
 
 **3Sum.** Find all unique triples summing to zero. Sort, fix the first element `nums[i]` (skipping repeated values of `i` to avoid duplicate triples), and solve two-sum for `-nums[i]` on the suffix with two pointers, skipping repeated values after each found pair. $O(n^2)$ time, which is believed optimal up to subpolynomial factors for 3Sum in general (the 3SUM conjecture). The duplicate-skipping logic is where most bugs occur; the laboratory tests it against a brute force.
 
+Take $[-1,0,1,2,-1,-4]$, which sorted is $[-4,-1,-1,0,1,2]$. With the first element $-4$ the other two must sum to 4, and the largest available sum is $1+2=3$, so there is nothing. With the first $-1$ the other two must sum to 1. The pointers start at the second $-1$ and at 2, and $-1+2=1$ gives the triple $(-1,-1,2)$. Moving both inwards, $0+1=1$ gives $(-1,0,1)$. The next first element is $-1$ again. Anything it could produce has already been found from the earlier $-1$, which had more elements available to its right, so it is skipped. With first element 0 the others must sum to 0, and $1+2$ is too large. The result has two triples.
+
+Note which copy is skipped: the second one, by comparing with the element *before* it. Comparing with the element after it would skip the first $-1$, and the triple $(-1,-1,2)$, which needs both copies, would be lost. A useful early stop is to end the outer loop when the first element is positive, since three positive numbers cannot sum to zero.
+
+Two variations use the same scan. For **3Sum closest**, keep the best sum seen and move the pointers by comparing with the target. For **4Sum**, fix two elements with two loops and scan for the other two, in $O(n^3)$.
+
 **Container with most water.** Choose two lines maximizing `min(h[i], h[j]) * (j - i)`. Start at both ends; move the pointer at the shorter line inwards. Justification: the area of the shorter line with any line between the pointers is at most its current area, because the width shrinks and the height is capped by the shorter line; so the shorter line can be discarded. $O(n)$.
 
-**Trapping rain water** has a two-pointer solution that combines these ideas (Chapter 112 gives it with the monotonic-stack alternative).
+With heights $[1,8,6,2,5,4,8,3,7]$, the outer lines give width 8 and height $\min(1,7)=1$, an area of 8. The line of height 1 can never do better, since any other partner is closer and the height stays at most 1, so discard it. Now heights 8 and 7 with width 7 give 49. The 7 is shorter and is discarded, then 8 and 3 with width 6 give 18, and the 3 is discarded. Then 8 and 8 with width 5 give 40. When the lines are equal, either may be moved: the argument applies to both. The remaining areas are smaller, and the answer is 49.
+
+**Trapping rain water** looks similar but asks for something else: the bars stay where they are, and we want the total water that rests on top of them after rain. Above bar $i$, the water rises to the lower of two walls, the highest bar to its left and the highest bar to its right (each including bar $i$ itself). The amount there is that level minus the bar's own height. For $[3,0,2,0,4]$ the highest to the left is $3,3,3,3,4$ and the highest to the right is $4,4,4,4,4$. The levels are $3,3,3,3,4$, and the water is $0+3+1+3+0=7$. Two passes that store both maxima solve it in $O(n)$ time and space. Chapter 112 develops the version with two pointers and constant space, and the one with a stack.
 
 **In-place filtering with read and write pointers.** To remove all occurrences of a value, remove duplicates from a sorted array, or move zeros to the end while keeping order, keep a `write` index of the next free position of the output and a `read` index scanning the input: whenever `nums[read]` should be kept, copy it to `nums[write]` and advance `write`. Invariant: `nums[:write]` is the correct output for `nums[:read]`. $O(n)$ time, $O(1)$ space, stable. For "remove duplicates allowing at most two", keep `nums[read]` if `write < 2` or `nums[read] != nums[write - 2]`.
 
+To remove duplicates from the sorted array $[1,1,2,3,3]$, start with `write = 1`, since the first element is always kept. The second 1 equals the last kept value and is ignored. The 2 is new: copy it to index 1 and set `write = 2`. The 3 goes to index 2 and `write = 3`. The last 3 is ignored. The first three positions now hold $[1,2,3]$. The rest of the array still holds old values, $[1,2,3,3,3]$, and the caller must use only the returned length. Copying forward is safe because `write` never gets ahead of `read`, so a value is overwritten only after it has been read.
+
 **Merging two sorted arrays** in place into the first array, which has room at its end: fill from the back, comparing the largest remaining elements, so that writes never overwrite unread elements of the first array.
+
+For `a = [1, 4, 6, _, _]` and `b = [2, 5]`, compare the last real elements, 6 and 5, and write 6 in the last position. Then 4 against 5 writes 5, 4 against 2 writes 4, and 1 against 2 writes 2, which gives $[1,2,4,5,6]$. When `b` is used up, the remaining elements of `a` are already in place. When `a` is used up first, the rest of `b` must still be copied. Filling from the front would overwrite 4 with 2 before the 4 had been read.
 
 ## Sliding windows
 
 ![A window update on abcabcbb preserves uniqueness and a monotone left boundary.](../diagrams/dsa-window-invariant.pdf)
 
-
 A sliding window is a contiguous range `[left, right]` of an array or string whose aggregate (sum, counts, number of distinct elements) is maintained incrementally as `right` advances and `left` advances to restore a condition. It applies when the question concerns contiguous subarrays and the condition is **monotone in the window**: if a window is valid, every smaller window inside it is valid (for "at most" constraints), or if a window is valid, every larger window containing it is valid (for "at least" constraints). Monotonicity is what allows `left` to move only forward.
 
 **Fixed-size windows.** For the maximum sum of $k$ consecutive elements, add `nums[right]` and subtract `nums[right - k]` at each step: $O(n)$ instead of $O(nk)$. Fixed windows also detect permutations: "does `s2` contain a permutation of `s1`?" slides a window of length `len(s1)` over `s2` and compares character counts; maintaining the number of characters whose counts match makes each step $O(1)$ rather than $O(26)$.
+
+For $[2,1,5,1,3]$ and $k=3$, the first window sums to 8. Moving one step adds 1 and removes 2, giving 7. The next step adds 3 and removes 1, giving 9, the maximum. Each step costs two operations however large $k$ is, because neighbouring windows share all but two elements.
 
 **Variable-size windows: longest valid window.** The template:
 
@@ -80,13 +160,21 @@ That proof explains the failure on signed data. For $[5,-4]$ with a limit of 2, 
 
 Without the `max`, the last step would set `left = 1`, giving the window `"bba"` with a repeated character and a wrong answer of 3.
 
-*Longest repeating character replacement.* Given `s` and `k`, find the longest substring that can be made of one repeated character by replacing at most `k` characters. A window is valid if `length - max_count <= k`, where `max_count` is the count of its most frequent character. A subtle optimization keeps `max_count` as the maximum count ever seen, without decreasing it when the window shrinks: the answer only grows when a window with a larger `max_count` appears, so a stale (too large) `max_count` can only keep the window from shrinking, never make the reported best too large. This is a good example of an invariant weaker than "the window is valid" that still yields the right answer, and of the need to argue such optimizations carefully.
+*Longest repeating character replacement.* Given `s` and `k`, find the longest substring that can be made of one repeated character by replacing at most `k` characters. A window is valid if `length - max_count <= k`, where `max_count` is the count of its most frequent character. For "AABABBA" and $k=1$, the window "AABA" has length 4 and three copies of A, so one replacement is enough. Adding the next B gives length 5 with three A's: two replacements would be needed, and the window must shrink. The answer is 4.
+
+There is a known shortcut in this problem. Keep `max_count` as the largest count seen in *any* window so far, and do not lower it when characters leave. Its value may then be out of date and too large for the current window. Why is the answer still right? Suppose the best length so far is $L$, reached when `max_count` was $m$, so $L\le m+k$. A longer valid window needs a most frequent character that appears more than $m$ times, and at that moment `max_count` is updated from the current counts. Until then the test `length - max_count <= k` allows no length above $m+k$, which has already been reached. The out-of-date value can therefore keep the window at the best length, but cannot make it longer. The window is no longer guaranteed to be valid. What is guaranteed is weaker: no length is reported that was not reached by a valid window. If you use this shortcut in an interview, give this argument; recomputing the maximum over 26 counts at each step is also linear and easier to defend.
 
 **Variable-size windows: shortest valid window.** For "at least" conditions, shrink while the window remains valid, recording the length before each shrink:
 
 *Minimum size subarray sum* (positive numbers, sum at least `target`): add `nums[right]`; while the sum is at least `target`, record the length and remove `nums[left]`. $O(n)$.
 
+For $[2,3,1,2,4,3]$ and target 7, the window first reaches the target at $[2,3,1,2]$, with sum 8 and length 4. Removing the 2 leaves 6, too small. Adding 4 gives $[3,1,2,4]$ with sum 10; record 4, remove 3 to get 7 and record 3, remove 1 to get 6 and stop. Adding 3 gives $[2,4,3]$ with sum 9; record 3, remove 2 to get 7 and record 2, remove 4 to get 3 and stop. The answer is 2. The length is recorded *before* each removal, because the window is valid then and may not be valid afterwards.
+
 *Minimum window substring* (the shortest substring of `s` containing all characters of `t` with multiplicity): maintain counts of needed characters and the number of distinct characters whose requirement is satisfied (`formed`); when all are satisfied, shrink from the left while they remain satisfied, recording the shortest window. Each character enters and leaves the window once: $O(|s|+|t|)$.
+
+Let `s = "ADOBECODEBANC"` and `t = "ABC"`. Reading up to the first C gives the window "ADOBEC", which has all three letters: length 6. Dropping the A breaks it. The window must then grow until the next A, "DOBECODEBA", and can shrink from the left to "CODEBA", again length 6. Dropping that C breaks it once more. Reading N and C gives "ODEBANC", which shrinks to "BANC", of length 4. That is the answer.
+
+The counter `formed` avoids comparing two complete dictionaries at every step. When a character enters and its count becomes *equal* to the required count, one more requirement is met. When a character leaves and its count falls *below* the required count, one is lost. If `t = "AAB"`, a window with one A does not yet meet the requirement for A, and a third A changes nothing.
 
 **Counting windows: "exactly $k$" as a difference of "at most".** The number of subarrays with exactly $k$ distinct values is not monotone in the window, but "at most $k$ distinct" is: for each `right`, all windows ending at `right` and starting at or after the smallest valid `left` qualify, which is `right - left + 1` windows. Hence
 
@@ -96,7 +184,11 @@ N_{\text{exactly }k}=N_{\text{at most }k}-N_{\text{at most }k-1},
 
 where $N$ denotes the number of subarrays with the stated number of distinct values. The same identity counts subarrays with exactly $k$ odd numbers, or binary subarrays with sum exactly $k$ (Exercise 105.3 used it for sums of non-negative integers).
 
-**When windows fail.** With negative numbers, a sum condition is not monotone (adding an element can decrease the sum), so the sliding window is invalid for "longest subarray with sum at most $k$" or "subarray sum equals $k$" over arbitrary integers; prefix sums with hashing or with a monotonic deque are needed. Saying this when asked to apply a window to signed data is a strong signal; the original edition highlighted the question "can the values be negative?" for this reason.
+Take $[1,2,1,3]$ and $k=2$. For at most 2 distinct values, the numbers of valid windows ending at each position are 1, 2, 3 and 2. At the last position the only valid windows are $[3]$ and $[1,3]$. The total is 8. For at most 1 distinct value only the single elements qualify, which gives 4. The difference is $8-4=4$, and the four windows are $[1,2]$, $[2,1]$, $[1,2,1]$ and $[1,3]$.
+
+Why is each number of windows `right - left + 1`? The start can be any index from `left` to `right`, and counting both ends gives that many. Every one of these windows is valid because it lies inside the longest one.
+
+**When windows fail.** With negative numbers, a sum condition is not monotone (adding an element can decrease the sum), so the sliding window is invalid for "longest subarray with sum at most $k$" or "subarray sum equals $k$" over arbitrary integers; prefix sums with hashing or with a monotonic deque are needed. This is why "can the values be negative?" is one of the first questions to ask about any problem with a subarray sum.
 
 ### Jump directly over the previous occurrence
 
@@ -130,15 +222,34 @@ Define $P_0=0$ and $P_{i+1}=P_i+a_i$, so $P_j=\sum_{t< j}a_t$ is the sum of the 
 
 for every $0\le l\le r< n$, including $l=0$, which is why the extra leading zero is used: it makes the formula uniform with no special case for subarrays starting at the beginning. After $O(n)$ preprocessing, any range sum is $O(1)$. Python's `itertools.accumulate(a, initial=0)` builds the array.
 
+For $a=[3,1,-2,5]$ the prefix sums are $P=[0,3,4,2,7]$, five numbers for four elements. The sum of the elements at indices 1 to 3 is $P_4-P_1=7-3=4$, and indeed $1-2+5=4$. The subtraction works because $P_4$ contains everything up to index 3, $P_1$ contains what comes before index 1, and the common part cancels.
+
 **Prefix sums plus hashing.** Questions about subarrays with a given sum become questions about pairs of prefix sums: a subarray from $l$ to $r$ has sum $k$ if and only if $P_{r+1}-P_l=k$, so counting such subarrays means counting, for each $j$, earlier prefix sums equal to $P_j-k$ (the worked interview of Chapter 105). Variants:
+
+Count the subarrays of $[1,2,-1,2]$ with sum 3. The dictionary starts with prefix sum 0 seen once, for the empty prefix.
+
+| element | running sum $P$ | needed, $P-3$ | times seen before | total found | then store |
+|---|---|---|---|---|---|
+| 1 | 1 | −2 | 0 | 0 | 1 |
+| 2 | 3 | 0 | 1 | 1 | 3 |
+| −1 | 2 | −1 | 0 | 1 | 2 |
+| 2 | 4 | 1 | 1 | 2 | 4 |
+
+The two subarrays are $[1,2]$ and $[2,-1,2]$. Without the initial entry for 0, the first one would be missed, because it begins at the start of the array and has nothing before it to subtract.
 
 *Longest subarray with sum* $`k`$: store the earliest index of each prefix sum; for each $j$, if $P_j-k$ was seen at index $i$, the subarray from $i$ to $j-1$ has sum $k$ and length $j-i$.
 
 *Subarray sum divisible by* $`k`$ or *continuous subarray sum* (a subarray of length at least two whose sum is a multiple of $k$): two prefix sums with equal residues modulo $k$ bound a subarray whose sum is divisible by $k$; count residues, or store the earliest index of each residue and check the length. In Python, `%` returns non-negative residues for positive $k$ even for negative sums, which avoids a common bug in other languages.
 
+Why do equal remainders matter? If $P_i=3k+2$ and $P_j=7k+2$, the difference is $4k$, and the two remainders have cancelled. Conversely, if the difference is a multiple of $k$, the remainders must have been equal. For $[4,5,0,-2,-3,1]$ and $k=5$, the prefix sums are $0,4,9,9,7,4,5$ and their remainders are $0,4,4,4,2,4,0$. Remainder 0 appears twice, which gives one pair. Remainder 4 appears four times, which gives $4\cdot3/2=6$ pairs. Remainder 2 appears once and gives none. The answer is 7.
+
 *Contiguous array* (longest subarray with equal numbers of 0s and 1s): map 0 to $-1$ and look for the longest subarray with sum 0.
 
+For the bits $[0,1,1,1,0,0]$ the running sums, with the initial 0, are $0,-1,0,1,2,1,0$. The sum 0 occurs first at the beginning and last at the end, so the entire array is balanced, with length 6. Keeping the *first* position of each sum gives the longest stretch; a dictionary that overwrote it would report shorter ones.
+
 **Product of array except self.** Without division, the product of all elements except $a_i$ is (product of the prefix before $i$) times (product of the suffix after $i$). Compute prefix products left to right into the output array, then multiply by suffix products right to left with a running variable: $O(n)$ time, $O(1)$ extra space besides the output. Division would fail with zeros and is usually forbidden.
+
+For $[2,3,4,5]$ the products of everything before each position are $[1,2,6,24]$, where the product of nothing is 1. Going back from the right with a running product of $1,5,20,60$, multiply position by position: $24\cdot1=24$, $6\cdot5=30$, $2\cdot20=40$, $1\cdot60=60$. The result is $[60,40,30,24]$. With one zero, only the position of the zero has a nonzero result; with two or more, all are zero. The two passes give this without any special case.
 
 **Two-dimensional prefix sums.** For a matrix, $S_{i,j}$ is the sum of the submatrix with rows below $i$ and columns below $j$:
 
@@ -147,6 +258,8 @@ S_{i+1,j+1}=a_{i,j}+S_{i,j+1}+S_{i+1,j}-S_{i,j},
 ```
 
 by inclusion–exclusion (the top-left block is counted twice and subtracted once). The sum of the submatrix with rows $r_1..r_2$ and columns $c_1..c_2$ is $S_{r_2+1,c_2+1}-S_{r_1,c_2+1}-S_{r_2+1,c_1}+S_{r_1,c_1}$. Counting submatrices with sum $k$ reduces to the one-dimensional problem by fixing a pair of rows and treating column sums between them as an array: $O(m^2n)$.
+
+Take the matrix with rows $[1,2,3]$, $[4,5,6]$ and $[7,8,9]$, and ask for the lower right block with 5, 6, 8 and 9. The table gives 45 for the complete matrix, 6 for the row above the block, 12 for the column to its left ($1+4+7$), and 1 for the corner that belongs to both. The answer is $45-6-12+1=28$, and $5+6+8+9=28$. The corner is added back because it was removed twice, once with the row and once with the column.
 
 **Difference arrays: range updates.** The inverse operation of the prefix sum is the difference. To add $x$ to every element in $[l,r]$ for many updates and read the final array once, record `diff[l] += x` and `diff[r + 1] -= x`, then take the prefix sum of `diff`. Each update is $O(1)$, the final reconstruction $O(n)$. Applications: "car pooling" (passengers board and alight at positions; check capacity), "corporate flight bookings", counting how many intervals cover each point (the sweep-line idea of Chapter 113), and in two dimensions, adding to rectangles with four corner updates.
 
@@ -183,27 +296,55 @@ With $u$ updates and $n$ output positions, this takes $O(u+n)$ time and $O(n)$ s
 
 This is a one-dimensional dynamic program (the state is "the best sum of a subarray ending exactly at $i$") compressed to one variable because only the previous state is needed; Chapter 108 proved it with a loop invariant, and Chapter 119 returns to it as the prototype of state compression. Returning the subarray itself requires tracking where the current run started. When all numbers are negative, the answer is the largest element, which the recurrence handles if `best` and `cur` are initialized with $a_0$ rather than 0 (initializing with 0 returns the empty subarray, which is correct only if the problem allows it).
 
+For $[-2,1,-3,4,-1,2,1,-5,4]$ the values of `cur` are $-2,1,-2,4,3,5,6,1,5$, and the largest is 6, from $[4,-1,2,1]$. At the element 4, the best sum ending just before it is $-2$. Any subarray that includes that part would do better without it, so the sum restarts at 4. At the element $-1$ the value drops from 4 to 3, but 3 is still positive and useful to what follows, so the run continues. A negative *element* is therefore not a reason to restart; a negative *running sum* is.
+
 **Maximum product subarray.** Multiplying by a negative number turns the smallest product into the largest, so track both the maximum and the minimum product ending at $i$: $`\text{hi}_i=\max(a_i,\ a_i\thinspace\text{hi}_{i-1},\ a_i\thinspace\text{lo}_{i-1})`$ and symmetrically for $`\text{lo}_i`$, computed from the previous values simultaneously (a tuple assignment, to avoid using the updated `hi` when computing `lo`). Zeros reset both.
+
+For $[2,3,-2,4,-1]$ the pairs (hi, lo) are as follows: $(2,2)$, then $(6,3)$. At $-2$ the candidates are $-2$, $-12$ and $-6$, so the pair is $(-2,-12)$. At 4 they are 4, $-8$ and $-48$, giving $(4,-48)$. At $-1$ they are $-1$, $-4$ and $48$, giving $(48,-4)$. The answer 48 came from the lowest value, $-48$. A program that kept only the maximum would have thrown it away one step earlier.
 
 **Maximum circular subarray.** A circular subarray either does not wrap (ordinary Kadane) or wraps, in which case it is the total sum minus a minimum non-wrapping subarray. The answer is the larger of the two, except when all elements are negative, where the "wrapping" candidate would be the empty array and must be excluded.
 
+For $[5,-3,5]$ ordinary Kadane gives $5-3+5=7$. The total is also 7 and the minimum subarray is $[-3]$, so the wrapping candidate is $7-(-3)=10$: the last 5 followed by the first 5. The elements that a wrapping subarray leaves out form an ordinary block in the middle, and leaving out the smallest possible block keeps the largest sum. For $[-3,-1,-2]$ the minimum subarray is the entire array, so the wrapping candidate is 0, the sum of nothing. It is not allowed, and the answer is $-1$.
+
 **Best time to buy and sell a stock once** is Kadane's algorithm on price differences, or equivalently: track the minimum price so far and the best profit `price - min_so_far`.
+
+With prices $[7,1,5,3,6,4]$, the lowest price so far is $7,1,1,1,1,1$ and the profit from selling today is $0,0,4,2,5,3$. The best is 5. The minimum must be taken over earlier days only, because one cannot sell before buying. If the prices only fall, the answer is 0, which means that no trade is made; confirm that this is allowed.
 
 ## Using the array as its own storage
 
 **Cyclic placement (cycle sort).** When an array of length $n$ contains values in a known range such as $1..n$, each value has a "home" index (value $v$ at index $v-1$). Swapping each element towards its home places all values in $O(n)$ swaps, because each swap puts at least one value home permanently. Then scanning for indices whose value is wrong reveals missing and duplicated values. **First missing positive** (the smallest positive integer not in an unsorted array, in $O(n)$ time and $O(1)$ extra space) uses this: values outside $1..n$ are ignored (by pigeonhole the answer is at most $n+1$, Chapter 109), values in range are swapped home, and the first index $i$ with `nums[i] != i + 1` gives the answer $i+1$. The swap loop must guard against infinite swapping when the home already holds the same value (`while 1 <= v <= n and nums[v - 1] != v`).
 
+Take $[3,4,-1,1]$ for the first missing positive. At index 0 the value 3 belongs at index 2: swap to get $[-1,4,3,1]$. The value $-1$ has no home, so move on. At index 1 the value 4 belongs at index 3: swap to get $[-1,1,3,4]$. The new value 1 belongs at index 0: swap to get $[1,-1,3,4]$. The rest are at home. Index 1 does not hold 2, so the answer is 2. Notice that after a swap the same index is examined again, because a new value has arrived there. The code needs a `while`, not an `if`.
+
 **Sign marking.** To find all duplicates in an array with values in $1..n$ without extra space, negate `nums[abs(v) - 1]` when visiting `v`; finding it already negative means `v` was seen before. The array's original values remain recoverable by absolute value.
+
+For $[2,3,2,1]$, reading 2 makes the entry at index 1 negative: $[2,-3,2,1]$. Reading the second entry gives $|-3|=3$ and marks index 2: $[2,-3,-2,1]$. The third entry is $|-2|=2$, and index 1 is already negative, so 2 is a duplicate. The absolute value is necessary because an entry may have been marked before it is read.
 
 **Boyer–Moore majority vote.** To find the element occurring more than $n/2$ times, keep a candidate and a counter: if the counter is zero, take the current element as candidate; increment the counter for matches, decrement otherwise. Proof idea: pair each occurrence of the majority element with a different element that cancels it; since the majority element occurs more than all others combined, it survives. If a majority is not guaranteed, verify the candidate with a second pass. The generalization keeps $k-1$ candidates to find all elements occurring more than $n/k$ times (the Misra–Gries summary, also a streaming algorithm, Chapter 127).
 
+On $[2,2,1,1,1,2,2]$ the pair (candidate, counter) goes through $(2,1)$, $(2,2)$, $(2,1)$, $(2,0)$. The counter is zero, so the next 1 becomes the candidate: $(1,1)$. The next 2 cancels it, $(1,0)$, and the last 2 becomes the candidate, $(2,1)$. The value 2 occurs four times out of seven and is the majority. On $[1,2,3]$ the method ends with candidate 3, which is not a majority: the vote says only who *could* be the majority.
+
 **Rotation by reversal.** Rotating an array right by $k$ is three reversals: reverse all, reverse the first $k$, reverse the rest ($k$ taken modulo $n$). $O(n)$ time, $O(1)$ space.
+
+For $[1,2,3,4,5]$ and $k=2$, reversing everything gives $[5,4,3,2,1]$. The last two elements are now at the front, as required, but backwards. Reversing the first two gives $[4,5,3,2,1]$ and reversing the rest gives $[4,5,1,2,3]$. For $k=7$ the result is the same, since five rotations bring the array back to the beginning and $7\bmod5=2$.
 
 **Next permutation.** Find the rightmost index $i$ with `a[i] < a[i + 1]` (the suffix after it is non-increasing, so it is the last permutation of its elements); if none, the array is the last permutation: reverse it. Otherwise swap `a[i]` with the rightmost element greater than it in the suffix, and reverse the suffix. $O(n)$.
 
+For $[1,3,5,4,2]$, look from the right for the first place where a number is smaller than its right neighbour: 3 before 5. The end $5,4,2$ is in decreasing order, so it cannot be made any larger by itself, and the 3 must change. Replace it with the smallest larger number to its right, the 4, which gives $[1,4,5,3,2]$. The end should now be as small as possible, so reverse it: $[1,4,2,3,5]$. It is the same as the odometer of a car: increase the rightmost digit that can still grow, and reset all the digits after it.
+
 ## Matrices
 
-Matrix problems are array problems in two dimensions. **Spiral order** traverses layers by maintaining four boundaries (top, bottom, left, right) and shrinking them after each side, checking that the boundaries have not crossed before traversing the bottom row and left column of a layer (the bug in most first attempts appears on single-row or single-column remainders). **Rotating a square matrix by 90 degrees in place** is a transpose followed by reversing each row (clockwise). **Set matrix zeroes** in $O(1)$ extra space uses the first row and first column as markers, with two flags recording whether they themselves contained zeros. **Search in a matrix sorted by rows and columns** starts at the top-right corner and moves left or down, discarding a row or column per step: $O(m+n)$ (Chapter 113).
+Matrix problems are array problems in two dimensions, and most errors come from the boundaries. Use the matrix with rows $[1,2,3]$, $[4,5,6]$ and $[7,8,9]$ throughout this section.
+
+**Spiral order** keeps four boundaries, top, bottom, left and right. Read the top row, 1, 2, 3, and move top down. Read the right column, 6, 9, and move right inwards. Read the bottom row backwards, 8, 7, and move bottom up. Read the left column upwards, 4, and move left inwards. The next layer is the single element 5. Before reading the bottom row, check that top has not passed bottom, and before reading the left column, check that left has not passed right. With a matrix of one row, omitting this check reads the row a second time backwards.
+
+**Rotating a square matrix by 90 degrees clockwise in place** takes two simple steps. The transpose exchanges the entry at row $i$, column $j$ with the one at row $j$, column $i$, and gives $[1,4,7]$, $[2,5,8]$, $[3,6,9]$. Reversing each row gives $[7,4,1]$, $[8,5,2]$, $[9,6,3]$, the rotated matrix. To see that this is right in general, follow one entry: transposing moves it from $(i,j)$ to $(j,i)$, and reversing moves it to $(j,n-1-i)$. Row $i$ from the top becomes column $i$ from the right, which is what a clockwise rotation does. In the transpose, visit only the entries above the diagonal, or each exchange will be made twice and undone.
+
+**Set matrix zeroes** asks to clear the full row and column of every zero. Clearing at once is wrong, since the new zeros would be mistaken for original ones. Recording the affected rows and columns in two sets takes $O(m+n)$ extra space. To use $O(1)$, store the marks inside the matrix, in its first row and first column: for a zero at $(i,j)$, write 0 at $(i,0)$ and at $(0,j)$. Before doing so, record in two flags whether the first row and first column contained zeros of their own, and clear them last. If they were cleared first, their marks would spread to the entire matrix.
+
+**Search in a matrix sorted by rows and by columns** starts at the top right corner. To look for 8, compare it with 3: everything to the left in that row is smaller still, so the row is discarded. Compare it with 6 and discard that row too. Compare with 9: everything below it in the column would be larger, so the column is discarded. Then 8 is found. Each comparison removes a row or a column, which gives $O(m+n)$ (Chapter 113). The top left corner would not work as a starting point, because both available moves increase the value and no comparison tells you which one to take.
+
+**Valid Sudoku** needs three sets for each of the nine rows, columns and boxes. The entry in row 4, column 7 belongs to box $(4\div3,7\div3)=(1,2)$ with integer division. If the digit is already in any of its three sets, the board is invalid. An invalid board is one with a repetition; a valid board need not have a solution.
 
 ## Theory of the array techniques
 
@@ -211,7 +352,19 @@ The sections above justify each technique by an informal argument. An expert int
 
 ### Two pointers as elimination in a sorted matrix
 
-For a sorted array $a_0\le\dots\le a_{n-1}$ and a target $T$, picture the matrix $M_{ij}=a_i+a_j$ for $i< j$. Its entries increase along each row (as $j$ grows) and along each column (as $i$ grows). The two-pointer scan maintains the invariant that every pair outside the square $\lbrace\text{left},\dots,\text{right}\rbrace^2$ has been ruled out. If $a_\text{left}+a_\text{right}< T$, then every entry in row left with $j\le\text{right}$ is at most $a_\text{left}+a_\text{right}< T$, so the whole remaining row is ruled out and left increases; symmetrically, a sum above $T$ rules out column right. Each step removes a row or a column, so the scan ends within $n-1$ steps, and it cannot skip a solution because it only removes rows and columns that contain none. The same argument, called **saddleback search**, finds a value in a matrix sorted by rows and columns in $O(m+n)$ steps, and counts the pairs with sum at most $T$ in $O(n)$ (when $a_\text{left}+a_\text{right}\le T$, all $\text{right}-\text{left}$ pairs in row left qualify).
+The scan for a pair in a sorted array has a picture that makes its proof clear. Take the array $[1,3,4,7]$ and write every sum of two different elements in a table, with the smaller index choosing the row and the larger one the column.
+
+| | 3 | 4 | 7 |
+|---|---|---|---|
+| **1** | 4 | 5 | 8 |
+| **3** | | 7 | 10 |
+| **4** | | | 11 |
+
+Sums grow from left to right and from top to bottom, because the array is sorted. The scan starts at the top right corner, $1+7=8$. If the target is 10, the value 8 is the largest in its row, so the whole row is too small and can be crossed out: this is the step `left += 1`. If the target were 6, the value 8 would be the smallest in its column, and the column could be crossed out: this is `right -= 1`.
+
+Now in general. Let the sorted array be $a_0\le\dots\le a_{n-1}$, let the target be $T$, and let the table entry in row $i$ and column $j$, for $i< j$, be $M_{ij}=a_i+a_j$. Let $p$ and $q$ be the current left and right positions. The invariant is that every pair outside the positions $p$ to $q$ has been ruled out. If $a_p+a_q< T$, then for every remaining column $j\le q$ we have $a_p+a_j\le a_p+a_q< T$, so all of row $p$ is ruled out and $p$ increases. If the sum is above $T$, then for every remaining row $i\ge p$ we have $a_i+a_q\ge a_p+a_q> T$, so all of column $q$ is ruled out and $q$ decreases. Each step removes a row or a column, so the scan ends within $n-1$ steps. It cannot skip a solution, because it only removes rows and columns that contain none.
+
+This is called **saddleback search**. It also finds a value in a matrix sorted by rows and by columns in $O(m+n)$ steps. And it counts the pairs with sum at most $T$ in $O(n)$: when $a_p+a_q\le T$, every pair in row $p$ up to column $q$ qualifies, so add $q-p$ and move to the next row. In the example with $T=8$, the first row contributes 3 pairs (4, 5 and 8), the second contributes 1 (the sum 7), and the total is 4.
 
 ### When a sliding window is correct
 
@@ -1278,6 +1431,291 @@ assert not are_anagrams("", "a")
 ```
 
 With a hash table, the two frequency maps take expected linear time and space proportional to the number of distinct characters. If the task defines anagrams after normalization, normalize both strings before applying the length and count checks.
+
+## Graded practice: arrays, hashing, windows and prefix sums
+
+The first exercises need only the definitions and a pencil. The later ones are at interview level. Their themes are common in published question collections, but no company is named because we have not confirmed where a given question was asked. Try each one before reading its solution, and say the invariant aloud before writing code.
+
+### Warm-up
+
+**Exercise 111.11.** An array has five elements. How many nonempty subarrays does it have? How many of them contain the element at index 2?
+
+*Solution.* There are $5\cdot6/2=15$. A subarray that contains index 2 can start at 0, 1 or 2 and end at 2, 3 or 4, so there are $3\cdot3=9$. The same count is useful in general: the element at index $i$ appears in $(i+1)(n-i)$ subarrays. For example, the sum of the sums of all subarrays is $\sum_i a_i(i+1)(n-i)$, which takes one pass.
+
+**Exercise 111.12.** For `nums = [4, 1, 9, 4]` and target 8, trace the one-pass Two Sum. Then explain what goes wrong if all elements are first stored in a dictionary from value to index and the lookup is done afterwards.
+
+*Solution.* Read 4 (need 4, not there, store index 0), read 1 (need 7), read 9 (need −1), read 4 (need 4, found at index 0). The answer is (0, 3). If everything is stored first, the second 4 overwrites the first and the dictionary contains `4: 3`. The lookup for index 0 then finds index 3, which is right. But the lookup for index 3 finds itself, and for an array such as `[4, 1, 9]` the lookup at index 0 also finds itself. The two-pass version must check that the two indices differ.
+
+**Exercise 111.13.** Write the prefix sums of $[2,-1,3,-2]$. Use them to find the sum of the elements at indices 1 to 2 and the number of subarrays with sum 2.
+
+*Solution.* $P=[0,2,1,4,2]$. The requested sum is $P_3-P_1=4-2=2$. A subarray with sum 2 is a pair $i< j$ with $P_j-P_i=2$. The pairs are $(0,1)$, $(0,4)$ and $(1,3)$, so there are three: $[2]$, the complete array, and $[-1,3]$.
+
+**Exercise 111.14.** What integers are XLIX and CDXLIV? Why does the rule "look at the next symbol" never need to look two symbols ahead?
+
+*Solution.* XLIX is $-10+50-1+10=49$. CDXLIV is $-100+500-10+50-1+5=444$. In a valid numeral only a single smaller symbol is subtracted, and it stands directly before the larger one, so the neighbour contains all the information.
+
+**Exercise 111.15.** Someone uses a sliding window to find the longest subarray with sum at most 3 in $[4,-2,1]$. What does it return, and what is the right answer?
+
+*Solution.* Reading 4 makes the sum 4, and the window drops it. The remaining window $[-2,1]$ has length 2, which is returned. The complete array has sum 3 and length 3. The 4 was thrown away because the window was invalid with it, but a later negative number would have repaired that window.
+
+### Interview level
+
+**Exercise 111.16 (coding).** Given positive integers and a number $x$, you may repeatedly remove an element from either end of the array and subtract it from $x$. Return the smallest number of removals that bring $x$ to exactly 0, or −1 if it is impossible.
+
+*Solution.* Trying both ends at each step doubles the possibilities each time. Look at what *remains* instead: a middle block whose sum is the total minus $x$. Removing the fewest elements means keeping the longest such block. The numbers are positive, so a sliding window finds it. For $[1,1,4,2,3]$ and $x=5$ the total is 11, the longest block with sum 6 is $[1,1,4]$, and the answer is $5-3=2$. The case where the total equals $x$ needs an empty block, which the code below allows.
+
+```python
+import random as _g111r
+_g111rng = _g111r.Random(111)
+
+def g111_min_removals(nums, x):
+    keep = sum(nums) - x
+    if keep < 0:
+        return -1
+    best, left, total = -1, 0, 0
+    if keep == 0:
+        best = 0
+    for right, v in enumerate(nums):
+        total += v
+        while total > keep:
+            total -= nums[left]; left += 1
+        if total == keep:
+            best = max(best, right - left + 1)
+    return -1 if best < 0 else len(nums) - best
+
+def g111_min_removals_slow(nums, x):
+    n = len(nums)
+    ways = [i + j for i in range(n + 1) for j in range(n + 1 - i)
+            if sum(nums[:i]) + sum(nums[n - j:]) == x]
+    return min(ways, default=-1)
+
+assert g111_min_removals([1, 1, 4, 2, 3], 5) == 2
+for _ in range(1500):
+    a = [_g111rng.randint(1, 6) for _ in range(_g111rng.randint(0, 9))]; x = _g111rng.randint(0, 25)
+    assert g111_min_removals(a, x) == g111_min_removals_slow(a, x)
+```
+
+**Exercise 111.17 (coding).** Return every starting index in `s` where an anagram of `p` begins. The alphabet is lowercase letters. Can you make each step cost less than comparing two complete tables of counts?
+
+*Solution.* Slide a window of length `len(p)`. Keep `diff[c]`, the count of `c` in the window minus its count in `p`, and the number of letters whose difference is not zero. Only the entering and the leaving letter change, so each step takes a constant number of operations. An anagram is found when no letter differs. For `s = "cbaebabacd"` and `p = "abc"` the answer is `[0, 6]`.
+
+```python
+from collections import Counter as _g111C
+
+def g111_anagram_starts(s, p):
+    diff, wrong, out = _g111C(), 0, []
+    def change(c, step):
+        before = diff[c]; diff[c] += step
+        return (diff[c] != 0) - (before != 0)      # +1, 0 or -1 letters that differ
+    for c in p:
+        wrong += change(c, -1)
+    for i, c in enumerate(s):
+        wrong += change(c, 1)
+        if i >= len(p):
+            wrong += change(s[i - len(p)], -1)
+        if i >= len(p) - 1 and wrong == 0:
+            out.append(i - len(p) + 1)
+    return out
+
+assert g111_anagram_starts("cbaebabacd", "abc") == [0, 6]
+for _ in range(1500):
+    s = ''.join(_g111rng.choice('abc') for _ in range(_g111rng.randint(0, 12)))
+    p = ''.join(_g111rng.choice('abc') for _ in range(_g111rng.randint(1, 4)))
+    assert g111_anagram_starts(s, p) == [i for i in range(len(s) - len(p) + 1)
+                                        if sorted(s[i:i + len(p)]) == sorted(p)]
+```
+
+**Exercise 111.18 (coding).** Given distinct points with integer coordinates, return the largest number of them on one straight line. Do not use floating-point slopes.
+
+*Solution.* Use the direction key of the section on designing keys. For each point, count the directions to the points after it; the largest count plus one is the best line whose first point is this one. The greatest common divisor makes the direction as short as possible, and the sign rule makes opposite directions equal.
+
+```python
+from math import gcd as _g111gcd
+
+def g111_max_points(points):
+    best = min(len(points), 1)
+    for i, (x0, y0) in enumerate(points):
+        count = _g111C()
+        for x1, y1 in points[i + 1:]:
+            dx, dy = x1 - x0, y1 - y0
+            g = _g111gcd(dx, dy); dx //= g; dy //= g
+            if dx < 0 or (dx == 0 and dy < 0):
+                dx, dy = -dx, -dy
+            count[dx, dy] += 1
+        if count:
+            best = max(best, 1 + max(count.values()))
+    return best
+
+def g111_max_points_slow(pts):
+    best = min(len(pts), 2)
+    for i in range(len(pts)):
+        for j in range(i):
+            (a, b), (c, d) = pts[i], pts[j]
+            best = max(best, sum((c - a) * (y - b) == (d - b) * (x - a) for x, y in pts))
+    return best
+
+for _ in range(500):
+    pts = list({(_g111rng.randint(-3, 3), _g111rng.randint(-3, 3)) for _ in range(_g111rng.randint(0, 9))})
+    assert g111_max_points(pts) == g111_max_points_slow(pts)
+```
+
+**Exercise 111.19 (coding).** Implement the constant-space version of set matrix zeroes, and test it against the version that records rows and columns in sets.
+
+```python
+def g111_set_zeroes(m):
+    rows, cols = len(m), len(m[0])
+    first_row = any(v == 0 for v in m[0])
+    first_col = any(m[i][0] == 0 for i in range(rows))
+    for i in range(1, rows):
+        for j in range(1, cols):
+            if m[i][j] == 0:
+                m[i][0] = m[0][j] = 0
+    for i in range(1, rows):
+        for j in range(1, cols):
+            if m[i][0] == 0 or m[0][j] == 0:
+                m[i][j] = 0
+    if first_row:
+        m[0] = [0] * cols
+    if first_col:
+        for i in range(rows):
+            m[i][0] = 0
+
+for _ in range(1000):
+    R, C = _g111rng.randint(1, 4), _g111rng.randint(1, 4)
+    m = [[_g111rng.randint(0, 5) for _ in range(C)] for _ in range(R)]
+    zr = {i for i in range(R) if 0 in m[i]}; zc = {j for j in range(C) for i in range(R) if m[i][j] == 0}
+    want = [[0 if i in zr or j in zc else m[i][j] for j in range(C)] for i in range(R)]
+    g111_set_zeroes(m)
+    assert m == want
+```
+
+*Solution.* The two flags are read before anything is written, the marks are used while the first row and column still hold only marks and original values, and the first row and column are cleared at the end. Moving the last two steps earlier is the usual bug. With the rows $[1,0,1]$ and $[1,1,1]$, clearing the first row first would put a zero above column 2 as well, and the entry in row 1, column 2 would be lost.
+
+**Exercise 111.20 (coding).** Are there two different indices at most $k$ apart whose values differ by at most $t$? Aim for expected linear time.
+
+*Solution.* Checking the last $k$ elements each time costs $O(nk)$. Divide the number line into boxes of width $t+1$, so that box $b$ contains the integers from $b(t+1)$ to $b(t+1)+t$. Two integers in the same box differ by at most $t$. Two integers that differ by at most $t$ are in the same box or in neighbouring ones. So look only in the box of the new value and in the two next to it. Keep the boxes of the last $k$ elements. Each box holds at most one element, because a second one would already have been the answer.
+
+```python
+def g111_nearby(nums, k, t):
+    if k <= 0 or t < 0:
+        return False
+    box = {}
+    for i, v in enumerate(nums):
+        b = v // (t + 1)
+        if b in box or any(c in box and abs(box[c] - v) <= t for c in (b - 1, b + 1)):
+            return True
+        box[b] = v
+        if i >= k:
+            del box[nums[i - k] // (t + 1)]
+    return False
+
+for _ in range(3000):
+    a = [_g111rng.randint(-15, 15) for _ in range(_g111rng.randint(0, 8))]
+    k, t = _g111rng.randint(0, 4), _g111rng.randint(0, 4)
+    assert g111_nearby(a, k, t) == any(abs(a[i] - a[j]) <= t for i in range(len(a))
+                                       for j in range(max(0, i - k), i))
+```
+
+Python's `//` rounds down for negative numbers too. In a language that rounds towards zero, the box around 0 would be almost twice as wide and would give false answers.
+
+**Exercise 111.21 (coding).** You need the mean of a grey image inside many axis-aligned boxes of different sizes. Compute each mean in constant time after one pass, and use no loop over pixels.
+
+*Solution.* This is the two-dimensional prefix sum, called an **integral image** in computer vision. Pad with a row and a column of zeros and take cumulative sums along both axes. For the matrix with rows $[1,2,3]$, $[4,5,6]$, $[7,8,9]$, the block of 5, 6, 8 and 9 has mean $28/4=7$. Use 64-bit integers for the sums: a 4000 by 4000 image with values up to 255 can reach $4.08\times10^9$, which does not fit in a signed 32-bit integer. For floating-point images, subtracting two large sums can lose precision in small boxes.
+
+```python
+import numpy as np
+
+def g111_box_means(img, boxes):          # boxes: rows (r1, c1, r2, c2), ends excluded
+    S = np.pad(np.asarray(img, dtype=np.int64), ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+    r1, c1, r2, c2 = np.asarray(boxes).T
+    total = S[r2, c2] - S[r1, c2] - S[r2, c1] + S[r1, c1]
+    return total / ((r2 - r1) * (c2 - c1))
+
+assert g111_box_means([[1, 2, 3], [4, 5, 6], [7, 8, 9]], [(1, 1, 3, 3)])[0] == 7
+_im = np.random.default_rng(0).integers(0, 256, (30, 40))
+_bx = [(r, c, r + h, c + w) for r, c, h, w in [(0, 0, 30, 40), (3, 5, 1, 1), (10, 20, 7, 9)]]
+assert np.allclose(g111_box_means(_im, _bx), [_im[a:c, b:d].mean() for a, b, c, d in _bx])
+```
+
+**Exercise 111.22 (debugging).** A candidate writes this function for the longest subarray with sum exactly $k$. It passes on positive inputs. Find an input on which it fails and correct it.
+
+```python
+# fragment
+seen = {0: -1}; total = best = 0
+for i, v in enumerate(nums):
+    total += v
+    seen[total] = i
+    if total - k in seen:
+        best = max(best, i - seen[total - k])
+```
+
+*Solution.* The line `seen[total] = i` overwrites the first position of a prefix sum. With positive numbers no prefix sum repeats, so nothing shows. Take $[1,-1,3]$ and $k=3$. The sums are 1, 0, 3. After the second element, `seen[0]` changes from −1 to 1, and the answer becomes 1, although the complete array has sum 3. Store the position only if the sum is new. There is a second fault: storing before checking makes $k=0$ match the current position itself with length 0. That is harmless for a maximum but wrong for a count, so check first.
+
+**Exercise 111.23 (coding, hard).** Find the largest average over all subarrays of length at least $k$, to a precision of $10^{-6}$.
+
+*Solution.* Ask an easier question: is there such a subarray with average at least $x$? The average is at least $x$ exactly when the sum of the elements, each reduced by $x$, is at least 0. Take prefix sums of the reduced values. For each end $j$, the best start is the smallest prefix sum among positions up to $j-k$, which one running minimum maintains. The answer to the question changes only once, from yes to no, as $x$ grows, so bisect on $x$ (Chapter 113). For $[1,12,-5,-6,50,3]$ and $k=4$ the answer is $12.75$, from $[12,-5,-6,50]$. The running time is $O(n\log(R/\epsilon))$, where $R$ is the range of the values and $\epsilon$ the precision.
+
+```python
+def g111_max_average(nums, k):
+    def reachable(x):
+        P, lowest = [0.0], 0.0
+        for j, v in enumerate(nums, 1):
+            P.append(P[-1] + v - x)
+            if j >= k:
+                lowest = min(lowest, P[j - k])
+                if P[j] >= lowest:
+                    return True
+        return False
+    lo, hi = min(nums), max(nums)
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        if reachable(mid): lo = mid
+        else: hi = mid
+    return lo
+
+assert abs(g111_max_average([1, 12, -5, -6, 50, 3], 4) - 12.75) < 1e-6
+for _ in range(300):
+    a = [_g111rng.randint(-9, 9) for _ in range(_g111rng.randint(1, 9))]; k = _g111rng.randint(1, len(a))
+    slow = max(sum(a[i:j]) / (j - i) for i in range(len(a)) for j in range(i + k, len(a) + 1))
+    assert abs(g111_max_average(a, k) - slow) < 1e-6
+```
+
+The next block recomputes the small examples of this chapter, so that a wrong digit in the text would stop it.
+
+```python
+def g111_check_examples():
+    from itertools import accumulate as acc
+    assert roman_to_int('XLIX') == 49 and roman_to_int('CDXLIV') == 444
+    steps = lambda w: tuple((ord(b) - ord(a)) % 26 for a, b in zip(w, w[1:]))
+    assert steps('abc') == steps('xyz') == (1, 1) and steps('za') == (1,) and steps('abd') == (1, 2)
+    h = [3, 0, 2, 0, 4]
+    lm, rm = list(acc(h, max)), list(acc(h[::-1], max))[::-1]
+    assert [min(a, b) - x for a, b, x in zip(lm, rm, h)] == [0, 3, 1, 3, 0]
+    a = [1, 8, 6, 2, 5, 4, 8, 3, 7]
+    assert max(min(a[i], a[j]) * (j - i) for j in range(9) for i in range(j)) == 49
+    P = list(acc([3, 1, -2, 5], initial=0)); assert P == [0, 3, 4, 2, 7] and P[4] - P[1] == 4
+    P = list(acc([4, 5, 0, -2, -3, 1], initial=0)); assert [p % 5 for p in P] == [0, 4, 4, 4, 2, 4, 0]
+    assert sum(P[i] % 5 == P[j] % 5 for j in range(7) for i in range(j)) == 7
+    subs = lambda a: [a[i:j] for i in range(len(a)) for j in range(i + 1, len(a) + 1)]
+    assert sum(sum(s) == 3 for s in subs([1, 2, -1, 2])) == 2 and sum(sum(s) == 2 for s in subs([2, -1, 3, -2])) == 3
+    k_most = lambda a, k: sum(len(set(s)) <= k for s in subs(a))
+    assert (k_most([1, 2, 1, 3], 2), k_most([1, 2, 1, 3], 1)) == (8, 4)
+    cur, run = [], 0
+    for v in [-2, 1, -3, 4, -1, 2, 1, -5, 4]: run = max(v, run + v); cur.append(run)
+    assert cur == [-2, 1, -2, 4, 3, 5, 6, 1, 5]
+    hi = lo = 2; pairs = [(2, 2)]
+    for v in [3, -2, 4, -1]:
+        c = (v, hi * v, lo * v); hi, lo = max(c), min(c); pairs.append((hi, lo))
+    assert pairs == [(2, 2), (6, 3), (-2, -12), (4, -48), (48, -4)]
+    M = np.arange(1, 10).reshape(3, 3)
+    assert M.sum() == 45 and M[1:, 1:].sum() == 28 and M.T[:, ::-1].tolist() == [[7, 4, 1], [8, 5, 2], [9, 6, 3]]
+    b = [1, 3, 4, 7]; s = [b[i] + b[j] for j in range(4) for i in range(j)]
+    assert sorted(s) == [4, 5, 7, 8, 10, 11] and sum(x <= 8 for x in s) == 4
+    assert 4000 * 4000 * 255 == 4080000000 > 2**31 - 1
+    return 'small examples confirmed'
+
+print(g111_check_examples())
+```
 
 ## Fundamentals and follow-up
 
