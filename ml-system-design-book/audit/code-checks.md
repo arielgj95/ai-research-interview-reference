@@ -1,11 +1,11 @@
 # Laboratory execution report
 
-Each record names its interpreter. Selected chapters may use different local interpreters. The laboratories execute the Python fences in chapter order and skip fragments.
+Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapter's Python fences run in order in one namespace; fences marked `# fragment` are illustrative snippets and are not executed.
 
 | Chapter | Fences | Fragments | Status | Seconds |
 |---|---|---|---|---|
-| 68-system-design-method.md | 8 | 0 | pass | 9.1 |
-| 69-requirements-estimation-latency.md | 9 | 0 | pass | 6.8 |
+| 68-system-design-method.md | 13 | 1 | pass | 9.4 |
+| 69-requirements-estimation-latency.md | 15 | 1 | pass | 6.9 |
 | 70-distributed-systems-building-blocks.md | 12 | 0 | pass | 6.6 |
 | 71-classic-system-design-problems.md | 11 | 0 | pass | 4.0 |
 | 72-data-logging-training-data.md | 9 | 0 | pass | 6.1 |
@@ -14,7 +14,7 @@ Each record names its interpreter. Selected chapters may use different local int
 | 75-training-pipelines-distributed-training.md | 8 | 0 | pass | 1.1 |
 | 76-serving-deployment.md | 7 | 0 | pass | 2.0 |
 | 77-monitoring-reliability-incidents.md | 10 | 0 | pass | 2.1 |
-| 78-recommendation-feed-systems.md | 7 | 0 | pass | 5.1 |
+| 78-recommendation-feed-systems.md | 15 | 1 | pass | 5.0 |
 | 79-search-ranking-systems.md | 6 | 0 | pass | 10.3 |
 | 80-ads-auctions-pacing.md | 8 | 0 | pass | 1.1 |
 | 81-fraud-abuse-trust-safety.md | 10 | 0 | pass | 1.7 |

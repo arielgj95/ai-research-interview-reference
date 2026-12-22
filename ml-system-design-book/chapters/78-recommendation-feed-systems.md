@@ -12,6 +12,12 @@ A recommendation system chooses a **slate**, an ordered set of items, for a user
 
 **Scale** shapes everything. A short-video platform might have 500 million daily users, each loading 30 batches of feed per day, so $1.5\times10^{10}$ requests per day, about 175,000 per second on average and 350,000 at peak; a catalogue of billions of videos of which hundreds of millions are recent enough to matter; and billions of interaction events per hour. Scoring every item for every request is impossible, which forces the cascade.
 
+Work out what "impossible" means. Suppose a small model needs only 10 microseconds to score one video for one user, and the catalogue has 500 million videos. Scoring all of them takes $5\times10^8\times10^{-5}=5{,}000$ seconds, or 83 minutes, for a single request. A thousand cores working together would still need 5 seconds. The answer has to arrive in about a tenth of a second.
+
+The way out is to spend little on most items and much on a few. A typical sequence goes from 500 million items to 3,000 with a very cheap search, to 500 with a small model, and to the final 10 with a large model and the page rules. Such a sequence of filters is called a **cascade** or a **funnel**.
+
+The cheap search in the first step works only for a special kind of model. If the score mixes user and item in an arbitrary way, nothing can be computed before the user arrives. If the score is a dot product $F(u)^\top G(i)$ of a user vector and an item vector, all the item vectors $G(i)$ can be computed in advance and organized in an index. When a request arrives, only $F(u)$ is computed, and the index finds the items with the largest products without visiting all of them. So the size of the catalogue leads to the two-tower model of Chapter 54, and not the other way round.
+
 ## The architecture
 
 Figure 78.1 shows the standard architecture. On the **online path**, a request arrives with the user, context and session; **candidate generation** queries many sources in parallel, each returning hundreds to thousands of items; the candidates are merged, deduplicated and filtered for eligibility; a **pre-ranker** reduces thousands to hundreds; the **ranker** scores the remaining few hundred with a heavy multi-task model; a **re-ranker** composes the final slate under diversity, freshness, integrity and business constraints, inserting exploration slots; and the response is logged with full context. On the **streaming path**, interaction events update session state, real-time counters and fresh-item indexes within seconds. On the **offline path**, training data is assembled from impression logs and matured outcomes, models are retrained, item embeddings recomputed and indexes rebuilt.
@@ -19,6 +25,8 @@ Figure 78.1 shows the standard architecture. On the **online path**, a request a
 ![Figure 78.1. A recommendation system. Many retrieval sources feed a cascade of increasingly expensive models; a re-ranker composes the slate; impression and outcome logs feed both real-time state and offline training.](../diagrams/sd-recsys-architecture.pdf)
 
 Each stage optimizes something different. Retrieval maximizes **recall** of items the final ranker would choose, within a compute budget; ranking optimizes **ordering** within the retrieved set; re-ranking optimizes the **slate** as a whole. The stages are trained on different distributions: retrieval learns to separate relevant items from the whole catalogue, ranking learns to order the kind of candidates retrieval returns. Keeping them consistent, and diagnosing which stage is responsible when quality falls, is a central skill.
+
+The order of the stages sets a hard limit. Suppose five products in the catalogue would really suit this shopper, and retrieval returns four of them among its 1,000 candidates. The recall is $4/5=0.8$. The best ranker in the world can now show at most four of the five. An item lost early cannot be recovered later, while an irrelevant item that gets through can still be removed. This is why the first stages are judged by what they lose, and the last ones by the order they produce.
 
 ## Candidate generation
 
@@ -32,19 +40,75 @@ No single retriever captures everything, so production systems use many **candid
 - **Topic or interest sources.** Items from categories the user has engaged with, from explicit interests chosen at onboarding, or from search history.
 - **Exploration.** Items deliberately outside the user's established interests, to learn about them.
 
+### Item-to-item from a purchase table
+
+The second source in this list, item-to-item retrieval, needs no neural network, and it is often the first thing worth building. The idea is called **collaborative filtering**: use what many people did together to guess what one person may want, without looking at what the items are. Here is a small shop with five customers.
+
+| Customer | Bought |
+|---|---|
+| 1 | phone, case, book |
+| 2 | phone, case |
+| 3 | phone, charger, book |
+| 4 | book, lamp |
+| 5 | book |
+
+What goes with a phone? Count the customers who bought both items: the case shares 2 customers with the phone, the book 2, and the charger 1. The case and the book are tied, but the book was bought by almost everybody. It would share customers with any product. We correct for this by dividing by the popularity of the two items. If $C_{ij}$ customers bought both, $C_i$ bought $i$ and $C_j$ bought $j$, use
+
+```math
+\text{sim}(i,j)=\frac{C_{ij}}{\sqrt{C_i\thinspace C_j}} .
+```
+
+This is the cosine between the two columns of the purchase table, when each purchase is written as 1 and each absence as 0. The dot product of two such columns counts the shared customers, and the length of a column is the square root of its number of ones. The phone has 3 buyers, the case 2, the book 4 and the charger 1. The case gets $2/\sqrt6\approx0.816$, the book $2/\sqrt{12}\approx0.577$ and the charger $1/\sqrt3\approx0.577$. The case now wins.
+
+The charger's score rests on one customer, so it should be trusted less. A common repair multiplies by $C_{ij}/(C_{ij}+m)$, where $m$ is chosen on validation data. With $m=1$ the three scores become 0.544, 0.385 and 0.289. For a customer with several purchases, add the similarities to each of them. Customer 2 owns a phone and a case. The book gets 0.577 from the phone and $1/\sqrt8\approx0.354$ from the case, 0.931 in total before the repair, and the charger gets 0.577.
+
+The table of similarities is computed overnight, and only the best 100 or so neighbours of each item are stored. At request time the service looks up a few short lists. The overnight job does not compare all pairs of products. It goes through the customers and adds one to each pair that a customer bought: a history of 20 products gives $20\times19/2=190$ pairs. A history of 10,000 products, probably a reseller or a robot, would give 50 million pairs, so long histories are cut or sampled.
+
+One could compare customers instead: find people with similar purchases and recommend what they bought. This is user-to-user filtering. Large services usually prefer items, because an item's neighbours change slowly and can be stored, while a customer's neighbours change with every purchase.
+
+**Matrix factorization** goes one step further. It learns a short vector for every customer and every item so that their dot product is high where there was an interaction (Chapter 54 derives it, also for clicks and purchases, where an empty cell does not mean dislike). It can connect two items that were never bought by the same person, through other items. But it has a vector only for the customers and items present in training. A **two-tower** model computes the vectors from features, such as the title and the image, so a product added this morning has one too. If nearly all items are old and have many interactions, matrix factorization may be just as good and is simpler. If items are new all the time, the towers earn their cost.
+
+Methods that compare descriptions of items are called **content-based**. They handle new items, but they find what looks similar: for a phone, other phones. Purchases reveal that a phone goes with a case, which looks nothing like it. Most systems use both.
+
+### Merging and filtering the sources
+
 Each source returns its candidates with a score and a source label. **Fusion** merges them. Simple systems allocate quotas per source; more refined systems learn source weights per user or context, or let the pre-ranker decide. Deduplication removes repeats across sources and near-duplicate content (re-uploads, reposts) using content hashes and embedding similarity. **Eligibility filtering** removes items the user has already seen (a seen-items Bloom filter, Chapter 70), blocked creators, policy-violating or age-restricted content, out-of-stock products, and items unavailable in the user's region. Filtering can happen inside retrieval (filtered ANN search, which avoids wasting candidate slots but complicates indexes) or after it (simple, but if a filter removes most of a source's candidates, the source must over-fetch).
+
+Here is why raw scores from two sources must not be sorted together. The embedding source returns A, B and C with dot products 12.4, 11.9 and 11.1. The item-to-item source returns D, A and E with cosines 0.82, 0.80 and 0.40. Sorted by score, all of the first source comes before D, although D is the best answer of its own source and C is only the third of the other. The numbers have different units. Three repairs are common. Fixed quotas take the best few from each source. **Reciprocal rank fusion** uses only positions: an item receives $1/(60+r)$ from every source in which it has rank $r$. Then A gets $1/61+1/62\approx0.0325$ for being found twice, D gets 0.0164 and B 0.0161. The third repair lets the pre-ranker score all candidates with one model, which gives them a common unit. It is the most accurate and the most expensive.
+
+Filtering after retrieval has a cost that is easy to compute. If 60% of the retrieved videos were already seen by a very active user, then 500 retrieved items leave only 200. To keep 500, the source must return $500/0.4=1{,}250$.
 
 **Budgets.** The total number of candidates trades recall against the cost of downstream stages. The budget per source can be tuned by measuring each source's marginal contribution to final slates and engagement, and can be dynamic: a user with rich history gets more embedding candidates; a new user gets more popular and exploration candidates.
 
 **Two-tower specifics in production.** Item embeddings are recomputed in batch and incrementally for new and updated items; the index is rebuilt periodically and updated incrementally with a fresh delta (Chapter 82). The query encoder and the index must come from the same model version and be switched atomically (Chapter 73). Training uses in-batch negatives with the logQ correction plus mined hard negatives (Chapter 72). Because retrieval scores from different sources are not comparable, fusion should not sort by raw retrieval scores across sources.
 
+**Two different recalls.** An approximate index is fast because it does not check everything, so it sometimes misses. Keep this error apart from another one. Suppose the five items with the highest dot products are A, B, C, D and E, and the index returns A, B, C, D and F. The **index recall** is $4/5$, measured against exact search. Now suppose the user went on to buy D and G. The **recommendation recall** is $1/2$ for the index, and it would also be $1/2$ for exact search, because G does not have a high dot product at all. A better index cannot repair that. It takes better embeddings or another source. When somebody says "recall is only 80%", ask first: against exact search, or against what users wanted?
+
+Chapter 82 explains how the indexes work. In one sentence each: IVF divides the vectors into groups and searches only the groups nearest to the query; HNSW links each vector to its neighbours and walks along the links towards the query; product quantization stores each vector in compressed form. All of them have a setting that trades time or memory for index recall.
+
 ## Pre-ranking
 
 Between a few thousand retrieved candidates and the few hundred the heavy ranker can afford sits a **pre-ranker**: a light model, often a small two-tower or MLP model distilled from the heavy ranker, using cheap features. Its job is to keep the items the ranker would rank highly, so it is evaluated by the recall of the ranker's top items among its top outputs, not by its own accuracy. Distillation from the ranker's scores on the pre-ranker's candidate distribution keeps the two stages consistent.
 
+A small example fixes the measure. The heavy ranker, if it could score everything, would choose A, B and C. The pre-ranker keeps A, C, D and E. Two of the three survive, so the recall of this stage is $2/3$. It does not matter that D and E are useless, because the ranker will discard them. It matters that B is gone. To measure this in production, let the heavy ranker score all the candidates for a small random share of requests, outside the live path.
+
 ### How much the pre-ranker must keep, derived
 
-The pre-ranker's job can be stated as a number: the **stage recall** $R(N)$, the probability that an item the ranker would place in its top $k$ survives the pre-ranker's cut to $N$ candidates. A model of the two scores gives this number and shows what controls it. Transform each stage's scores to normal scores over the candidate set (a monotone transformation, which changes no ranking) and assume that the ranker's score $s$ and the pre-ranker's score $t$ are then jointly Gaussian with correlation $\rho$, so that $t=\rho s+\sqrt{1-\rho^2}\thinspace e$ with independent standard normal noise $e$. This is a Gaussian-copula assumption: it fixes how the two orderings disagree, and it is the only assumption made. Among $M$ candidates, the ranker's top $k$ are approximately the items with $s>s_k=\Phi^{-1}(1-k/M)$, and the pre-ranker keeps the items with $t>\tau_N=\Phi^{-1}(1-N/M)$, where $\Phi$ is the standard normal distribution function and $\varphi$ its density. Conditioning on $s$,
+The pre-ranker's job can be stated as a number: the **stage recall** $R(N)$, the probability that an item the ranker would place in its top $k$ survives the pre-ranker's cut to $N$ candidates. A simple model of the two scores shows what controls it.
+
+Only the order of the scores matters, so we may rescale each stage's scores without changing any ranking. Rescale them so that, over the candidates, each follows the standard normal distribution: mean 0, standard deviation 1. Call the ranker's score $s$ and the pre-ranker's score $t$. If the pre-ranker were perfect, $t$ would equal $s$. We describe an imperfect one by
+
+```math
+t=\rho s+\sqrt{1-\rho^2}\thinspace e ,
+```
+
+where $e$ is independent standard normal noise and $\rho$, between 0 and 1, is the correlation of the two scores. The factor on the noise keeps the variance of $t$ at $\rho^2+(1-\rho^2)=1$. This is the only assumption made. It is called a **Gaussian copula**: whatever the original scores looked like, their disagreement after rescaling has this shape.
+
+Let $\Phi(x)$ be the probability that a standard normal number is below $x$, and $\varphi$ its density. Among $M$ candidates, the ranker's top $k$ are about the share $k/M$ with the highest $s$. They are the items above the threshold $s_k=\Phi^{-1}(1-k/M)$. In the same way the pre-ranker keeps the items with $t$ above $\tau_N=\Phi^{-1}(1-N/M)$. With $M=3{,}000$, $k=10$ and $N=100$, the thresholds are $s_k\approx2.71$ and $\tau_N\approx1.83$.
+
+Take one item with ranker score $s=3$, clearly one of the best. With $\rho=0.9$ its pre-ranker score has mean $2.7$ and standard deviation $\sqrt{1-0.81}\approx0.436$. The cut at 1.83 is almost exactly 2 standard deviations below the mean, so the item survives with probability about 0.976. With $\rho=0.7$ the mean is 2.1 and the standard deviation 0.714. The cut is only 0.37 standard deviations below, and the item survives with probability about 0.65. In general the survival probability of an item with score $s$ is $\Phi\big((\rho s-\tau_N)/\sqrt{1-\rho^2}\big)$.
+
+The stage recall is the average of this probability over the items above $s_k$. The integral below adds up the contributions, weighted by how common each $s$ is, and the factor $M/k$ divides by the share of items above the threshold, to make it an average:
 
 ```math
 R(N)=P(t>\tau_N\mid s>s_k)=\frac{M}{k}\int_{s_k}^{\infty}\varphi(s)\thinspace\Phi\negthinspace\left(\frac{\rho s-\tau_N}{\sqrt{1-\rho^2}}\right)ds .
@@ -94,9 +158,29 @@ V(u,i)=w_1\thinspace\hat p_{\text{click}}+w_2\thinspace\hat{\mathbb E}[\text{wat
 
 and the slate is ranked by $V$ before re-ranking. The weights are product decisions tuned by online experiments against long-term metrics; they are among the most consequential parameters of the system. Because the heads are combined arithmetically, each must be **calibrated** (Chapter 74); otherwise a miscalibrated head silently acquires more or less weight than intended.
 
+Three videos show the effect. Let $V=p_{\text{click}}+0.02\times(\text{expected seconds})+5\thinspace p_{\text{like}}-20\thinspace p_{\text{hide}}$.
+
+| Video | Click | Seconds | Like | Hide | $V$ |
+|---|---:|---:|---:|---:|---:|
+| X | 0.30 | 6 | 0.01 | 0.010 | $0.30+0.12+0.05-0.20=0.27$ |
+| Y | 0.20 | 15 | 0.03 | 0.002 | $0.20+0.30+0.15-0.04=0.61$ |
+| Z | 0.25 | 5 | 0.02 | 0.004 | $0.25+0.10+0.10-0.08=0.37$ |
+
+By clicks the order is X, Z, Y. By value it is Y, Z, X, exactly the reverse. X attracts clicks but is hidden five times as often as Y.
+
+**Follow the whole chain.** In a shop, a click is worth something only if a purchase follows. Product A is clicked in 20% of impressions, and 1% of the clicks lead to a purchase. Product B is clicked in 10%, and 8% of the clicks lead to a purchase. Per impression the purchase probabilities are $0.20\times0.01=0.002$ and $0.10\times0.08=0.008$. Ranking by clicks chooses A, and B sells four times as much. The chain does not end there. If B earns 20 USD per sale and half of the buyers return it, while a third product C has purchase probability 0.006, the same profit and 10% returns, then B is worth $0.008\times20\times0.5=0.08$ USD per impression and C is worth $0.006\times20\times0.9=0.108$. This leaves out the cost of handling a return, which makes B look even worse.
+
+**How the heads are trained.** A **pointwise** loss looks at one impression at a time and asks for the right probability, for example with cross-entropy. A **pairwise** loss looks at two items shown to the same user and asks that the better one get the higher score. A **listwise** loss looks at the whole list. The last two are closer to the goal of a good order. But they care only about differences between scores: adding 10 to every score changes nothing for them, so their output is not a probability. A sum such as $V$ needs probabilities, and for this reason the heads of a feed ranker are usually trained pointwise, sometimes with a pairwise term added.
+
+**Trees or a neural network?** If the inputs are a few hundred numbers, such as counts, prices and similarities computed elsewhere, gradient-boosted trees (Chapter 9) are strong, cheap on a CPU and quick to retrain. A neural network is worth its cost when it has to learn from raw sequences, texts, images or identifiers. Retrieval with embeddings does not force the ranker to be neural. Try both on the same data.
+
 **Watch time** deserves special treatment. Regressing raw watch time is dominated by long videos and outliers; options include regressing log watch time, predicting completion probability, or the weighted logistic regression of YouTube's 2016 system, in which positive (clicked) impressions are weighted by their watch time and negatives by one. The learned odds then approximate the expected watch time per impression when the click rate is small: if $N$ impressions include $k$ clicks with watch times $T_j$, the weighted odds are $\sum_jT_j/(N-k)\approx\mathbb E[T]$, as the laboratory verifies. Duration bias (longer videos accumulate more watch time) is countered by normalizing watch time by duration or by predicting completion quantiles.
 
+Check the approximation with counts. A video has 100 impressions and 4 clicks, with watch times 30, 60, 10 and 20 seconds. The sum is 120 seconds, so the mean watch time per impression is $120/100=1.2$. Weighted logistic regression with no features learns the odds "weight of the positives divided by weight of the negatives", which is $120/96=1.25$. The two differ by the factor $100/96$, that is $1/(1-0.04)$, where 0.04 is the click rate. With 4% clicks this is a small error. With 50% clicks the odds would be twice too large.
+
 **Position bias** in training data is handled as in Chapters 54 and 72. A practical technique is a **shallow position tower**: during training, a small sub-network takes position (and device) as input and adds its output to the main logit, absorbing the effect of position; at serving, it is omitted or set to a fixed position, so the main model's score reflects relevance (Zhao et al., 2019).
+
+A count shows what is being corrected. A was shown first 1,000 times and received 100 clicks. B was shown fifth 1,000 times and received 40. A looks better, 10% against 4%. But suppose earlier randomized swaps showed that only 30% of users look at the fifth place, and nearly all look at the first. Then B received 40 clicks from about 300 people who saw it, or 13%. B is the more attractive item. A model trained on the raw clicks would keep B low, collect more of the same data, and become surer of its mistake.
 
 ### Miscalibration as a reweighting, and when no reweighting repairs it
 
@@ -107,6 +191,10 @@ The weights of a value function are **exchange rates**: since multiplying all of
 ```
 
 which is the true value function with weights $w_ja_j$. The system ranks exactly as if someone had changed the exchange rate, and the loss is whatever that wrong exchange rate costs; an online weight search, or re-estimating the head's scale on fresh data, finds $w_j/a_j$ and recovers everything. If instead the error depends on a segment $g(i)$ of the item or user (new creators, a country, a device), $\hat p_j=a_j(g)\thinspace p_j$, the system ranks as if each segment had its own weights. No single weight vector reproduces the true ranking, because the comparison between an item of segment $A$ and one of segment $B$ uses different exchange rates, and the error **moves exposure between segments**. Retuning the global weights trades one segment's error against the other's and cannot remove it; only segment-wise calibration (per-segment correction factors or isotonic maps, monitored by predicted-to-observed ratios per segment) does.
+
+Two items make this visible. Let $V=p_{\text{click}}+2\thinspace p_{\text{like}}$. X, from segment A, has click 0.10 and like 0.05, so its true value is 0.20. Y, from segment B, has click 0.12 and like 0.03, with true value 0.18. X should win. Now let the like head be 1.5 times too high for everybody. Dividing the weight by 1.5, from 2 to $4/3$, gives exactly the true values back. Next let it be too high only in segment B. The system computes $0.12+2\times0.045=0.21$ for Y, and Y wins wrongly.
+
+Can another weight $w$ repair it? X wins when $0.10+0.05w>0.12+0.045w$, which means $w>4$. But a weight above 4 breaks other comparisons. Take two items of segment A, where nothing was wrong: one with click 0.20 and like 0.02, true value 0.24, and one with click 0.10 and like 0.06, true value 0.22. With $w=4$ they get 0.28 and 0.34, and the wrong one wins. The repair has to be made where the error is, in segment B.
 
 The laboratory makes the distinction concrete. Each of 20,000 requests picks the best of 50 candidates by $V=p_{\text{click}}+2\thinspace p_{\text{like}}$; half the candidates belong to segment B. With a calibrated like head the realized true value per request is 0.68066 and segment B wins 49.6% of slots. Inflating the like head by 1.5 for every item costs only 0.14% at the original weight, and the best retuned weight, 1.325 (close to $2/1.5$), recovers the full value. Inflating it by 1.5 only for segment B costs 4.06%, and even the best global weight (1.35) still loses 3.87%, with segment B winning 78% of slots instead of 50%. Aggregate calibration was nearly correct in the second case (half the items were well calibrated), which is why calibration must be checked by segment and why a ranker change that merely shifts a head's calibration on one slice can look like a ranking change in an experiment.
 
@@ -151,6 +239,16 @@ i^\star=\arg\max_{i\notin S}\Big[\lambda\thinspace\text{rel}(i)-(1-\lambda)\max_
 
 trading relevance against similarity to items already selected, with $\lambda$ tuned online. **Determinantal point processes** select sets whose kernel matrix (relevance on the diagonal, similarity off it) has a large determinant, which rewards relevant and mutually dissimilar items jointly. Simpler rules cap the number of items per creator, category or topic within a window.
 
+Follow it once by hand, with $\lambda=0.7$. Four items have relevance A 0.90, B 0.85, C 0.60 and D 0.50. A and B are nearly the same (similarity 0.9), C and D are close to each other (0.8), B and C have similarity 0.2, A and C 0.1, and D is unlike A and B (0).
+
+1. Nothing is selected yet, so the most relevant item, A, is taken.
+2. B scores $0.7\times0.85-0.3\times0.9=0.325$, C scores $0.42-0.03=0.39$, and D scores $0.35-0=0.35$. C is taken, although B is much more relevant.
+3. Now each remaining item is compared with the closest of A and C. B still has 0.9 to A and scores 0.325. D has 0.8 to C and scores $0.35-0.24=0.11$. B is taken.
+
+The slate is A, C, B. The penalty of D appeared only after C was chosen, which is why the scores must be recomputed at every step. Also note that relevance and similarity need comparable scales. If relevance ranges from 0 to 100, the penalty has no effect.
+
+Three words are often mixed up. **Diversity** means that the items on a page differ from each other. **Novelty** means that they are new to this user. **Serendipity** means that they are useful and also unexpected. Ten different old favourites are diverse and not novel.
+
 **Repetition and fatigue.** Users tire of seeing the same creator, topic, or item repeatedly; fatigue features (how many items from this creator were shown in the last hour) enter the ranker, and hard caps enter the re-ranker. **Purchase suppression** in e-commerce removes items just bought (unless consumable) and their close substitutes.
 
 **Business and integrity rules.** Sponsored content slots (Chapter 80), legal and policy constraints, regional availability and age gating apply here, as constraints rather than score penalties (Chapter 68). **Exploration slots** reserve positions for exploration candidates. **Slate-level optimization** treats the slate as the decision, with models of how items interact (a strong item at the top raises engagement with the next); it is promising and hard to train and evaluate because the space of slates is enormous.
@@ -169,7 +267,21 @@ Ranking by each item's individual value $f(\lbrace i\rbrace)=\sum_j\pi_ja_{ij}$ 
 \Delta_i(S)=f(S\cup\lbrace i\rbrace)-f(S)=\sum_j\pi_j\thinspace a_{ij}\prod_{l\in S}(1-a_{lj}),
 ```
 
-which is non-negative, so $f$ is **monotone**, and which can only shrink when $S$ grows, since the product acquires more factors no larger than one, so $f$ is **submodular** (diminishing returns: $\Delta_i(S)\ge\Delta_i(T)$ whenever $S\subseteq T$). For a monotone submodular function under a cardinality constraint, the greedy algorithm that adds the item of largest marginal gain $k$ times achieves at least $1-1/e\approx0.632$ of the optimum (Nemhauser, Wolsey and Fisher, 1978). The proof is short. Let $S_t$ be the greedy set after $t$ steps and $O$ an optimal set of size $k$. By monotonicity and submodularity, $f(O)\le f(S_t\cup O)\le f(S_t)+\sum_{o\in O}\Delta_o(S_t)$, so some element of $O$ has marginal gain at least $(f(O)-f(S_t))/k$, and the greedy step gains at least that much. The gap $f(O)-f(S_t)$ therefore shrinks by a factor of at least $1-1/k$ per step, and after $k$ steps it is at most $(1-1/k)^kf(O)\le f(O)/e$.
+which is non-negative, so adding an item never lowers $f$: the function is **monotone**. The gain can only shrink when $S$ grows, since the product acquires more factors no larger than one. Such a function is called **submodular**, the mathematical name for diminishing returns: $\Delta_i(S)\ge\Delta_i(T)$ whenever $S\subseteq T$.
+
+Try it with two intents, cooking with probability 0.6 and football with 0.4. A and B are cooking videos that satisfy the first intent with probability 0.5 each. C is a football video that satisfies the second with probability 0.6. Alone they are worth 0.30, 0.30 and 0.24. After A is chosen, B adds $0.6\times0.5\times(1-0.5)=0.15$, because half of the time A has already satisfied the cook. C still adds its full 0.24. The slate A and C satisfies the user with probability 0.54, against 0.45 for A and B.
+
+How good is it to add the item with the largest gain, one at a time? For a monotone submodular function that starts at zero, this **greedy** algorithm reaches at least $1-1/e\approx0.632$ of the best possible value for the same number of items $k$ (Nemhauser, Wolsey and Fisher, 1978). The proof has three steps. Let $S_t$ be the greedy set after $t$ steps and $O$ a best set of size $k$.
+
+First, imagine adding all of $O$ to $S_t$. The result is worth at least $f(O)$, by monotonicity. By diminishing returns, adding the items of $O$ together gains at most the sum of their separate gains:
+
+```math
+f(O)\le f(S_t\cup O)\le f(S_t)+\sum_{o\in O}\Delta_o(S_t).
+```
+
+Second, the sum has at most $k$ terms and is at least the gap $f(O)-f(S_t)$. So at least one item of $O$ has a gain of at least one $k$-th of the gap. Greedy takes the largest gain of all, so it gains at least as much. Each step therefore leaves at most $1-1/k$ of the gap.
+
+Third, repeat. The gap starts at $f(O)$ and after $k$ steps is at most $(1-1/k)^kf(O)$. For $k=2$ this is $1/4$, for $k=4$ it is about 0.316, and it approaches $1/e\approx0.368$ from below as $k$ grows. Greedy therefore has at least $1-1/e$ of the best value for every $k$.
 
 The model explains what MMR approximates (subtracting a similarity penalty is a crude stand-in for the shrinking product) and when diversity does not pay: if one intent is certain ($\pi_j=1$) and items are strong ($a_{ij}$ near one), the first relevant item already satisfies it and the objective cares about little else, so the slate should then be ranked by other criteria. It also shows why the same greedy structure appears in intent-aware search diversification (Chapter 79) and why the determinantal point process of Chapter 54, whose log-determinant is submodular but not monotone, needs different guarantees. The laboratory draws 300 small instances (14 items, 5 intents, slates of 4) and compares with the brute-force optimum: greedy reaches on average 1.0000 of the optimum, never less than 0.9974, and finds the exact optimum in 96% of instances; ranking by individual value reaches 0.8845 on average and as little as 0.5509, below the greedy worst-case bound. The bound is a floor, not a forecast: on realistic instances greedy is usually near-optimal.
 
@@ -210,9 +322,15 @@ Track the fraction of requests with any eligible new candidate after retrieval, 
 
 **Feedback loops.** The system learns only from what it showed. Items it ranks highly get impressions, interactions and better estimates; items it ranks low get none and stay underestimated. Without intervention, exposure concentrates on a shrinking set of items and creators, new items cannot break through, and offline metrics computed on logged data cannot detect the loss (Chapter 72). The laboratory simulates this.
 
+A two-item example shows how easily this happens. A and B both have a true click rate of 5%. In its first 20 impressions A happens to get 2 clicks and B none. The system estimates 10% and 0%, and from now on shows only A. A's estimate falls towards 5% as data arrive, but it stays above zero, so B is never shown again and its estimate is never corrected. No amount of further data repairs the mistake, because none of the data concern B. For one user the same process narrows the topics on the page, often called a **filter bubble** (Chapters 54 and 137).
+
 **Exploration** deliberately shows items with uncertain value. An exploration budget (a few percent of impressions) is allocated to candidates whose value is uncertain, chosen by Thompson sampling or upper-confidence bounds on their predicted engagement (Chapter 31), with **propensities logged** so that the data can be used for unbiased learning and evaluation. Exploration has a cost (some exploratory items disappoint) and a value (discovering good items, keeping estimates calibrated, reducing feedback-loop bias), and the budget is tuned by measuring both. **Safe exploration** restricts it to items that pass integrity filters and to users and contexts where a miss costs little.
 
 **Cold-start items** have no interactions. They are represented by content embeddings (text, image, video and audio encoders), creator features, and the early engagement of a small exploration audience; **Bayesian smoothing** of their early rates (Chapter 73) prevents a few lucky impressions from promoting a poor item or a few unlucky ones from burying a good one. A dedicated fresh-content source and exploration budget ensure exposure. **Cold-start users** have no history: the system uses context (locale, device, time, referral source), onboarding interest selection, popular and trending content by segment, and learns quickly from the first session through real-time session features; exploration is especially valuable for them because each early interaction is very informative.
+
+The smoothing is simple arithmetic. If items of this kind usually have a rate of 4%, start every new item as if it had already received 2 clicks in 50 impressions. After one impression with one click the estimate is $(2+1)/(50+1)\approx0.059$, not 100%. After 20 impressions without a click it is $2/70\approx0.029$, not 0. After 10,000 impressions the 50 imaginary ones no longer matter. The number 50 says how much evidence is needed to move away from the usual rate, and it is estimated from the past data of many items (Chapter 73).
+
+Cold start is two problems. An item without a vector cannot be retrieved: this is a problem of representation, and content embeddings solve it. An item that can be retrieved but always loses against known items gathers no evidence: this is a problem of exploration, and only reserved impressions solve it.
 
 **Long-term value.** Short-term engagement and long-term satisfaction can conflict: sensational content raises immediate engagement and may reduce return visits. Approaches include adding long-term predicted outcomes (probability of returning tomorrow, of unsubscribing) to the value function; using **surrogate metrics**, short-term signals validated as predictors of long-term outcomes; weighting explicit satisfaction signals (surveys, "show less") heavily; running **long-term holdout** experiments (Chapter 96); and, cautiously, reinforcement learning formulations that optimize discounted future engagement (for example, REINFORCE-based slate recommendation with off-policy correction, Chen et al., 2019). **Ecosystem health** is part of long-term value: if new creators never receive exposure, supply dries up, so guardrails track exposure concentration (for example, the Gini coefficient of impressions across creators) and the share of impressions given to new creators.
 
@@ -225,6 +343,20 @@ P(c_i>c_K)\thinspace\mathbb E[c_i-c_K\mid c_i>c_K]\thinspace E_{\text{remaining}
 ```
 
 where $E_{\text{remaining}}$ is the exploitation exposure over its remaining life. Three design rules follow. The budget has an **interior optimum**: the cost per explored item is roughly constant, but the benefit falls as exploration succeeds, because the items it finds raise $c_K$, which lowers both the probability that the next item beats it and the surplus if it does. Exploration should go to **young** items, since $E_{\text{remaining}}$ is largest for them; an item about to expire is worthless to learn about. And the optimal budget **grows with turnover**: a catalogue whose items live longer or whose new items are more variable (a larger $`P(c_i>c_K)`$) deserves more exploration, which is why short-video feeds, where most content is new, explore more than catalogues of durable products.
+
+Put numbers in. The items now shown have a rate of 5%, and new items have 4% on average. Testing one new item with 1,000 impressions costs $1{,}000\times0.01=10$ clicks. Suppose 20% of new items are better than the weakest shown item, by 0.02 on average, and a successful item will still receive 100,000 impressions. The expected benefit is $0.2\times0.02\times100{,}000=400$ clicks, and the net value is 390. If the item expires soon and only 1,000 impressions remain, the benefit is 4 and the net value is $-6$. The test pays for itself from 2,500 remaining impressions.
+
+Now suppose exploration has gone on for months and the shown items have reached 8%. Testing costs $1{,}000\times0.04=40$ clicks. Only 3% of new items beat 8%, by 0.01 on average, so the benefit is $0.03\times0.01\times100{,}000=30$. The net value is $-10$. The same test that was excellent is now a loss, which is what the first rule says.
+
+The formula assumes that the test identifies the good items. With 1,000 impressions at a 5% rate, the standard error is $\sqrt{0.05\times0.95/1000}\approx0.007$. A surplus of 0.02 is seen clearly, and one of 0.005 is not. Methods such as Thompson sampling (Chapter 31) stop testing clearly bad items early, which lowers the cost.
+
+The laboratory below also reports the **Gini coefficient**, which measures how unequally exposure is divided. Sort the $n$ items by impressions from smallest to largest, $x_1\le\cdots\le x_n$, and compute
+
+```math
+G=\frac{\sum_{i=1}^{n}(2i-n-1)\thinspace x_i}{n\sum_{i=1}^{n}x_i} .
+```
+
+With four items the multipliers are $-3,-1,1,3$. Equal exposure, 25 each, gives 0. Exposure 0, 0, 10, 90 gives $(10+270)/400=0.70$. If one item gets everything the result is $3/4$, and it approaches 1 when there are many items.
 
 The laboratory simulates such a feed for 240 rounds of 10,000 impressions: ten established items with a known rate of 0.05, twenty new items per round with rates drawn from a Beta(2, 48) distribution (mean 0.04, so most new items are worse than the established ones), a life of 30 rounds, and exploration in blocks of 100 impressions to the least explored and then youngest new items. Without exploration no new item is ever shown and the realized rate stays at 0.0499. A budget of 1% raises it to 0.0685, 5% to 0.0959, 10% to 0.1094 and 20% to 0.1111, the best of the budgets tried (the difference from 10% is within the spread across the three seeds); 30% gives 0.1042 and 40% gives 0.0962, because exploration then displaces items already known to be good. The optimum is a property of this simulated catalogue, not a universal number, but the shape (a steep gain from the first percent, a flat region, then a decline) is what the formula predicts. The same runs measure the **concentration of exposure** among new items by the Gini coefficient: 0.990 at a budget of 1% (95% of new items never shown), 0.785 at 20% and 0.590 at 40%. Exposure concentration is an ecosystem guardrail in its own right, because creators who are never shown stop creating; constraints that make each item's expected exposure proportional to its estimated merit (Singh and Joachims, 2018) are one formal version of it, and a minimum exploration floor for new items is the simple one.
 
@@ -273,15 +405,23 @@ for beta in [0.0, 0.01, 0.03, 0.05, 0.1, 0.2, 0.3, 0.4]:
 
 Users' intent changes within a session: someone who starts watching cooking videos wants more cooking now, regardless of their long-term profile. Real-time personalization separates **time scales** (Chapter 68). **Session state** updates within seconds of each event: the sequence of recent interactions, short-window counters, and a session interest vector, all read by the ranker as features. Positive and negative events update state differently (a skip after one second is a strong negative), and state **decays**, so that an accidental click does not dominate. The **read-your-own-interaction** problem, where the user's last action has not reached the state store when the next request arrives, is solved by having the client send recent actions with the request or by routing a session's requests to a replica that holds its state. **Nearline updates** of selected parameters (new items' embeddings, per-item bias terms, calibration) happen every few minutes. **Full model retraining** happens daily, with periodic from-scratch rebasing (Chapter 75).
 
+The decay is one line of arithmetic. Keep a number for the user's current interest in cooking. Halve it every 10 minutes, add 1 for a video watched to the end, and subtract 1 for a quick skip. A finished video gives 1. Ten minutes later that has decayed to 0.5, and a second finished video makes it 1.5. After ten more minutes it is 0.75, and a skip brings it to $-0.25$. The user has just said "enough cooking", and the next page can react at once, although the long-term profile still says that this person likes cooking. The state is one number and one timestamp per topic, so the update costs almost nothing. The model itself has not changed: only its input has.
+
+The ranker receives both kinds of memory: a long-term vector, recomputed perhaps once a day, and the session state. A visitor without an account has only the second one. That is often enough to be useful after two or three clicks.
+
 Continual learning needs guards against instability and manipulation. Parameter updates are **clipped**; prediction changes between versions are bounded and monitored; each update is validated on a fresh holdout and on a fixed **anchor dataset** that detects regressions on stable behaviour; **replay** of older data prevents forgetting. Bad data must not propagate: suspicious event streams (bot bursts, coordinated engagement) are **quarantined** before they reach training; contributions are **trust-weighted** by account reputation. Rollback must restore model weights, optimizer state, online parameters and caches together (Chapter 77). Notably, real-time personalization through state and features, without any real-time model updates, already captures most of the benefit in many systems.
 
 ## Social feeds
 
 A social feed ranks content from accounts the user follows, plus recommended content from accounts they do not. The **follow graph** is the primary candidate source, assembled by fan-out on write for ordinary accounts and fan-out on read for very popular ones (Chapter 71). Ranking emphasizes social signals: closeness to the author (interaction history, messaging), engagement by friends, and the likelihood of meaningful interaction (comments and shares among friends). **Network effects** complicate experiments, because a change that alters what one user posts or comments affects their friends' feeds (Chapter 96). Integrity (misinformation, harassment, spam) is filtered and down-ranked in re-ranking with classifiers from Chapter 81.
 
+Suggesting accounts, "people you may know", is a separate problem with its own candidates: friends of friends. If Ana and Ben are not connected but share three friends, Ben is a candidate for Ana, and the number of common friends is the simplest score. A shared friend with 20 contacts says more than one with 5,000, so each common friend is often weighted by one over the logarithm of its number of contacts. An exercise below builds this, and Chapter 83 treats learning on graphs. The suggestion must also respect blocks and privacy settings, because the list itself can reveal who knows whom.
+
 ## E-commerce recommendations
 
 Product recommendation adds commerce-specific structure. **Complementary versus substitute**: on a product page, "frequently bought together" should suggest complements (a case for the phone), while "similar items" suggests substitutes; the two relations are learned from different signals (co-purchase versus co-view, with directionality). **Purchase suppression** avoids recommending what was just bought, except consumables with predictable repurchase cycles. **Inventory, delivery and price** are fresh constraints and features: recommending out-of-stock or slow-to-deliver items wastes the slot. **Returns** make purchase an imperfect label; purchases net of returns, available weeks later, are the better objective. **Seller fairness** in marketplaces means monitoring and sometimes guaranteeing exposure for smaller sellers. **Agentic and conversational recommendation**, where a language-model assistant helps a shopper choose, uses the retrieval and ranking stack as a tool rather than replacing it.
+
+The purchase table shows why direction matters. Of 1,000 people who bought the phone, 300 also bought the case, so $P(\text{case}\mid\text{phone})=0.30$. If the case had 400 buyers in all, $P(\text{phone}\mid\text{case})=0.75$. The second number is larger, yet showing a phone worth 800 USD to someone who is buying a case is usually pointless, because that person already has the phone. Use the order of the purchases and not only the fact that both happened.
 
 ## Language models in recommendation
 
@@ -297,11 +437,47 @@ For a system designer the new question is cost. A generative recommender reads a
 
 **Offline evaluation** uses temporally held-out interaction logs. Retrieval is measured by recall at $K$ of later-engaged items; ranking by NDCG, AUC and log loss per head, and calibration. Offline metrics have known limitations: logs contain only items the old policy showed, so a model that would surface different items cannot be evaluated on them; sampled metrics (ranking the positive among a few random negatives) can reverse model comparisons (Chapter 54); and per-item accuracy does not measure slate quality or long-term effects. **Counterfactual evaluation** with logged propensities estimates how a new policy would have performed on logged traffic using inverse propensity scoring or doubly robust estimators (Chapter 96); for slates it is much harder, since the probability of a whole slate under the logging policy is tiny, so estimators assume per-position or per-item independence (pseudo-inverse estimators) at the cost of bias. **Replay** evaluation of candidate generators asks how often the items users later engaged with appear in each source's output.
 
+**Inverse propensity scoring by hand.** The old policy showed A with probability 0.75 and B with 0.25. We want to know how a new policy that shows A with 0.25 and B with 0.75 would have done. There are four logged requests.
+
+| Shown | Old probability | New probability | Weight | Click |
+|---|---:|---:|---:|---:|
+| A | 0.75 | 0.25 | 1/3 | 1 |
+| A | 0.75 | 0.25 | 1/3 | 0 |
+| A | 0.75 | 0.25 | 1/3 | 0 |
+| B | 0.25 | 0.75 | 3 | 1 |
+
+The weight is the new probability divided by the old one. The estimate is the mean of weight times click, $(1/3+0+0+3)/4\approx0.833$. It is easy to see why this is sensible. In these data A was clicked one time in three and B every time, and $0.25\times\frac13+0.75\times1=0.833$. The weights rebuild the mixture that the new policy would have produced.
+
+The weakness is visible too. A single row contributes nine tenths of the result, so with little data the estimate is very unstable. And if the old policy never showed B, there is no row to weight. The method needs a logging policy that gave every relevant item some chance, and a log that stored the probability at the time of the decision.
+
 **Online evaluation** remains decisive. Experiments randomize by **user**, not by request, because a user's experience accumulates across requests and request-level randomization would mix policies within a session. Metrics include engagement, satisfaction surveys, retention and guardrails, measured long enough to pass **novelty effects** (users react to change itself) and to capture delayed outcomes. **Long-term holdouts** keep a small population on an older system for months to measure cumulative effects. **Interference** arises when treatment affects control: a ranking change that boosts certain creators changes what those creators post, which every user sees; creator-side or cluster randomization addresses it (Chapter 96). Interleaving compares rankers quickly for preference.
+
+Here is what goes wrong with randomization by request. A user opens the feed ten times, and each time a coin chooses the old or the new ranker. The new one shows a series on photography. The user follows two photographers, and afterwards the old ranker also shows photography, because it uses the same user history. The improvement caused by the new ranker appears in both groups, and the measured difference is too small. With randomization by user, each history belongs to one ranker only.
+
+A novelty effect also has a recognizable shape. If the gain is 4% in the first week, 2% in the second and 1% in the third, the average of 2.3% describes no week and is not a forecast. Look at the curve over time since the user first saw the change, and continue until it is flat.
 
 ## Serving, capacity, and cost
 
+Divide the time first. The following is one possible plan for a limit of 150 ms at the server.
+
+| Step | Time | Remark |
+|---|---:|---|
+| Read the request and the user state | 10 ms | |
+| Retrieval, all sources in parallel | 35 ms | sources that are late are dropped |
+| Merge, remove duplicates, filter | 10 ms | |
+| Read item features | 25 ms | many items per call |
+| Pre-ranker | 10 ms | 3,000 candidates |
+| Ranker | 40 ms | 500 candidates, in batches |
+| Compose the page and send | 10 ms | |
+| Reserve | 10 ms | |
+
+The steps follow one another, so the times add to 150. Ten sources of 35 ms each still count as 35, because they run at the same time. If the ranker becomes slower and takes 60 ms, the plan is broken, and the choice is between fewer candidates, a smaller model, and a faster machine. Chapter 69 explains why 99th percentiles of single steps do not simply add up, so a plan of this kind is a starting point and must be measured.
+
 The latency budget for a feed request of perhaps 150 ms at p99 is divided among parallel retrieval (tens of milliseconds, with per-source timeouts so that a slow source is dropped rather than delaying the request), merging and feature fetch, pre-ranking, ranking and re-ranking. Capacity estimates follow Chapter 69. For 350,000 requests per second at peak, each ranking 500 candidates, the ranker performs $1.75\times10^8$ candidate evaluations per second; at $10^8$ FLOPs per candidate that is $1.75\times10^{16}$ FLOP/s, about 60 accelerators at 30% utilization of $10^{15}$, before redundancy. An index of 500 million items with 128-dimensional 8-bit embeddings takes 64 GB per replica before index overhead. Feature traffic is the product of candidates and per-candidate features, served by co-located rows and caches (Chapter 73). Impression logging at 10 items per request and 300 bytes per item produces $1.5\times10^{10}\times10\times300\approx45$ TB per day.
+
+Each of these numbers is a product, and it is worth doing them slowly once. The ranker scores $350{,}000\times500=1.75\times10^8$ candidates per second. At $10^8$ operations each, that is $1.75\times10^{16}$ operations per second. An accelerator with a peak of $10^{15}$ that is really used at 30% delivers $3\times10^{14}$, and $1.75\times10^{16}/(3\times10^{14})\approx58$. If each candidate needs 1 kB of features, the feature traffic is $1.75\times10^8$ kB, or 175 GB per second. This is the largest number on the page, and it explains why popular items' features are kept in memory next to the ranker. Writes count too. If 10 million active users each have their long-term vector recomputed once per hour, that is only about 2,800 updates per second. If the vector were recomputed after every event and there were 2 million events per second, it would be 700 times more.
+
+**When something fails, serve something simpler.** Decide the order in advance. If the session state is missing, use the long-term profile. If that is missing as well, use what is popular in the region. If the ranker does not answer in time, show the order of the pre-ranker. If the vector index is down, use the stored item-to-item lists and followed accounts. If everything fails, show a list prepared an hour ago. The rules about blocked, illegal and age-restricted items are the exception: they apply to every fallback, also to the last one. A prepared list that skips the safety filter is a common mistake.
 
 Cost is reduced by caching candidate pools for users who return within minutes, caching user embeddings within sessions, **dynamic candidate budgets** (fewer candidates for low-engagement requests, more where marginal value is high), early-exit ranking, and distillation. Precomputing recommendations offline for inactive users (for email or notifications) avoids online cost entirely.
 
@@ -500,161 +676,425 @@ The weighted logistic regression's log-odds track the log of expected watch time
 
 ## Supplementary cases from the first-edition handbook
 
-The first-edition handbook's chapter "Recommendation Systems" contained 40 further points, follow-up questions and failure cases whose key terms do not occur together elsewhere in this book. They are kept here in the handbook's wording, converted from its source by `tools/build_handbook_supplements.py`, as compact notes and drills; some restate ideas developed above in other words. Figures are illustrative assumptions, as everywhere in Parts XII to XVI.
+This section collects short answers to questions that interviewers often add, and advice for organizing the conversation. The figures are assumptions made for the example.
 
-**Start by Defining What “Recommendation” Means.** Suppose the interviewer says: “Design a recommendation system for Amazon.” That is still too vague. A homepage recommender is different from “customers also bought,” which is different from search ranking, which is different from product-detail recommendations, which is different from email recommendations. For this step, assume the goal is:
+**"Design a recommendation system for a large shop."** Ask first which one. The home page, "customers also bought" on a product page, the ranking of search results and the weekly email are four different products. The home page starts from the person, "also bought" starts from an item, search starts from a query, and the email can be computed at night. If the interviewer leaves the choice to you, take the home page and fix the numbers aloud: 100 million daily users, 500 million active products, 100,000 requests per second at the peak, 20 products per page, 100 ms at the 99th percentile, and an effect of the session within seconds.
 
-```math
-\text{user/context} \rightarrow \text{top 20 personalized products}
+**Two storage numbers for this shop.** An index of 500 million vectors with 256 numbers of 2 bytes takes $5\times10^8\times512=256$ GB before links and tables, and three copies take 768 GB. It has to be spread over several machines. The log of what was shown is larger than most people expect: 100,000 requests with 20 products are 2 million impressions per second, and at 200 bytes each this is 400 MB per second, or 34.6 TB per day.
+
+**"Why not one huge transformer for everything?"** A model that reads user and product together must run once for each pair, and 500 million pairs do not fit in 100 ms. Large models are still useful at two points: to turn the user's history into a vector, once per request, and to compare the last few hundred candidates carefully. The question is where the cost is spent, not whether large models are good.
+
+**"Why not let a language model choose?"** For the same reason, and one more: the catalogue changes every minute, and prices and stock must be right. Let retrieval supply a short list of products that exist and are available. A language model can then compare them, explain the choice or ask the shopper a question.
+
+**"Why not show the most popular products?"** Build this first. It is cheap, it works for new visitors, and it is the fallback when personalization fails. If a personalized system does not beat it in an experiment, the personalized system has a problem. Its weakness is that everybody sees the same page, and that items already on it keep their advantage.
+
+**"Why not update the user's vector after every click?"** Ask what it brings. Updating a small session state is nearly free and carries most of the immediate information. Running a large user model after each click may cost more than the ranking itself. Measure whether hourly, by session or by click makes a difference in an experiment, and pay for freshness only where users notice it.
+
+**"Why must the encoders and the index be released together?"** The user encoder and the item encoder were trained as a pair. Another training run may give a space in which the axes mean something else. If a new user encoder searches vectors made by the old item encoder, the dot products are still numbers, the service returns results without any error, and the results are close to random. Treat the two encoders and the index as one release with one version, and check the version when a query arrives.
+
+**"Index recall is only 80%."** Say against what, as above. If it is exact search, increase the search effort of the index until the time limit is reached, and look at which items are missed. If exact search also misses what users wanted, the vectors are the problem, or a source is missing. Measure exact search on a sample of a few thousand requests to tell the two cases apart.
+
+**"Click rate went up, revenue went down."** Follow the chain from impression to click, cart, purchase and return, and find the first step that got worse. Often the new model shows cheaper or more curious products: more clicks, fewer or smaller purchases. The model did what it was asked, so change what it is asked: predict purchases net of returns, or profit, as in the example of products A, B and C.
+
+**"Recommendation latency doubled overnight."** Compare the time of each step before and after, at the 99th percentile. Then check what changed: the number of candidates, the version of the model, the hit rate of the caches, the number of index parts asked per request. Making the ranker faster does not help if the time was lost in reading features.
+
+**"It recommends only popular products."** Several causes are possible. The training data contain what the old system showed. If negatives are drawn from all products equally, popular items appear mostly as positives, and the model learns popularity itself. The personal features may be weak or missing. Or popular products are simply what sells. Measure how impressions are divided and how often less popular products are found for people who later wanted them, then decide whether this is a problem for the product. Exercise 78.23 works through it.
+
+**"Retrieval looks unchanged but the page is worse."** An equal average can hide different candidates. Compare the overlap of old and new candidate sets, look at segments, and then check the ranker: missing features, a wrong version, or probabilities that are no longer calibrated.
+
+**"Traffic grows ten times in a few minutes."** New machines need minutes to start, so first do less per request: serve the stored candidates of the last visit, reduce the candidates for the heavy ranker, skip the most expensive step, and give background work the lowest priority. Exercise 78.24 puts numbers on this.
+
+**Should ranker and retrieval be trained together?** The ranker should at least be trained on the candidates that the current retrieval returns, and be updated when retrieval changes. In the other direction, retrieval can learn from the ranker's scores as well as from clicks. The price is dependence: a change in one part now requires a test of both.
+
+**Bandit or ordinary supervised ranking?** The log contains only the outcome of what was shown. In this sense every recommender works with **bandit feedback**. A supervised ranker is stable and easy to operate, and with a small share of exploration it is enough for most surfaces. A full bandit is worth the effort when items are new all the time and the result is known quickly, as in news. If the outcome is a purchase two weeks later, it learns too slowly.
+
+**Using the 45 minutes.** Spend about five minutes on the surface, the goal and the numbers. Draw the cascade in another five and explain why the size of the catalogue requires it. Spend ten on data and retrieval, ten on the ranker and its objective, five on capacity and latency, and the rest on evaluation, feedback loops, new items and failures. If the interviewer wants to stay longer on one part, follow. A recital of index algorithms is a poor use of the time.
+
+**What is really being tested.** Many candidates say "two-tower model" in the first minute. A stronger answer derives it: there are 500 million products, so not everything can be scored; so there must be a cheap first search; so the item side must be computable in advance; so the score must be a product of a user vector and an item vector. The interviewer can then change an assumption, for example a catalogue of 3,000 films, and you can see which parts of the design are no longer needed.
+
+## Graded practice: from candidates to a page
+
+The first exercises need only the definitions and a pencil. The later ones are at interview level. Their themes are common in published question collections, but no company is named because we have not confirmed where a given question was asked. For the design questions, say your answer aloud before reading the solution.
+
+### Warm-up
+
+**Exercise 78.8.** A tent was bought by 9 customers, a sleeping bag by 4 and a water bottle by 100. Three customers bought the tent and the sleeping bag, and six bought the tent and the bottle. Which product goes better with the tent by the cosine? What changes with the repair factor $C_{ij}/(C_{ij}+m)$ and $m=3$?
+
+*Solution.* Sleeping bag: $3/\sqrt{9\times4}=0.5$. Bottle: $6/\sqrt{9\times100}=0.2$. The bag wins, although the bottle shares more customers. With the factor, the bag gets $0.5\times3/6=0.25$ and the bottle $0.2\times6/9\approx0.133$. The order stays, but the lead shrinks, because the evidence for the bag comes from fewer people.
+
+**Exercise 78.9.** Retrieval keeps 90% of the items a user would really like. Of those, the pre-ranker keeps 95%. Of those, the ranker puts 80% on the page. What share reaches the page? What would a perfect ranker reach, and what would perfect retrieval reach?
+
+*Solution.* $0.9\times0.95\times0.8=0.684$. With a perfect ranker it is $0.855$, and with perfect retrieval $0.95\times0.8=0.76$. The ranker is the better place to work here. The second answer assumes that the additional items pass the later stages as often as the old ones, which is optimistic: items that were hard to retrieve are often hard to rank too.
+
+**Exercise 78.10.** An offer P has click probability 0.08, and 5% of clicks end in a purchase with a profit of 10 USD. Offer Q has 0.03, 10% and 15 USD. Which should be shown if profit is the goal?
+
+*Solution.* P: $0.08\times0.05\times10=0.04$ USD per impression. Q: $0.03\times0.10\times15=0.045$. Q is slightly better, with less than half of the clicks. The difference is small enough that errors in the three predictions could reverse it.
+
+**Exercise 78.11.** A video has 50 impressions, 5 clicks and 200 seconds of total watch time. What odds does weighted logistic regression learn without features? What is the mean watch time per impression?
+
+*Solution.* The odds are $200/45\approx4.44$ and the mean is $200/50=4$. The ratio is $1/(1-0.1)\approx1.11$, because the click rate is 10%. If all videos had the same click rate, the order would not be affected.
+
+**Exercise 78.12.** Items start with 3 imaginary clicks in 60 impressions. Item P has 4 clicks in 20 impressions and item Q has 45 in 500. Compare the raw and the smoothed rates.
+
+*Solution.* Raw: 0.20 and 0.09. Smoothed: $7/80=0.0875$ and $48/560\approx0.0857$. They are nearly equal. The estimate of P will still move a lot with more data, so an exploration method would show P more often.
+
+**Exercise 78.13.** An index holds 200 million vectors with 128 numbers of one byte, in four copies. A ranker scores 400 candidates for each of 50,000 requests per second, with $2\times10^7$ operations per candidate, on machines that really deliver $2.5\times10^{13}$ operations per second. How much memory and how many machines?
+
+*Solution.* One copy takes $2\times10^8\times128=25.6$ GB and four take 102.4 GB, before the links of the index. The ranker needs $50{,}000\times400\times2\times10^7=4\times10^{14}$ operations per second, so 16 machines, plus spares.
+
+### Interview level
+
+**Exercise 78.14 (coding).** Given the purchases of each customer, build an item-to-item recommender with the cosine and the repair factor. Do not compare all pairs of items. Recommend for a customer by adding the similarities to the items they own.
+
+*Solution.* Go through the customers and count each pair they bought. Pairs never bought together are never touched. The work is the sum over customers of $n(n-1)/2$ for a history of $n$ items. Histories longer than `cap` are cut to their most recent items. The popularity counts must come from the same cut histories, otherwise the cosine is wrong. The check compares the result with the direct formula on the full table for random data.
+
+```python
+import math, random, heapq
+from collections import defaultdict, deque
+from itertools import combinations, permutations
+
+def g78_item_item(histories, m=0.0, cap=1000):
+    count, both = defaultdict(int), defaultdict(int)
+    for items in histories:
+        items = sorted(set(items[-cap:]))
+        for i in items:
+            count[i] += 1
+        for i, j in combinations(items, 2):
+            both[i, j] += 1
+    sim = defaultdict(dict)
+    for (i, j), c in both.items():
+        sim[i][j] = sim[j][i] = c / math.sqrt(count[i] * count[j]) * c / (c + m)
+    return sim
+
+def g78_recommend(sim, owned, k):
+    score = defaultdict(float)
+    for i in owned:
+        for j, s in sim.get(i, {}).items():
+            if j not in owned:
+                score[j] += s
+    return sorted(score, key=lambda j: (-score[j], j))[:k]
+
+g78_shop = [["phone", "case", "book"], ["phone", "case"], ["phone", "charger", "book"],
+            ["book", "lamp"], ["book"]]
+g78_sim = g78_item_item(g78_shop)
+print({j: round(s, 3) for j, s in g78_sim["phone"].items()})
+print(g78_recommend(g78_sim, {"phone", "case"}, 2))
+
+_g78rng = random.Random(78)
+for _ in range(200):
+    hist = [[i for i in range(6) if _g78rng.random() < 0.4] for _ in range(8)]
+    sim = g78_item_item(hist, m=2)
+    for i, j in combinations(range(6), 2):
+        ci, cj = sum(i in h for h in hist), sum(j in h for h in hist)
+        c = sum(i in h and j in h for h in hist)
+        want = c / math.sqrt(ci * cj) * c / (c + 2) if c else 0.0
+        assert abs(sim.get(i, {}).get(j, 0.0) - want) < 1e-12
 ```
 
-Assume approximately 100M daily active users, 500M active products, and perhaps 100K peak recommendation requests per second. Suppose the end-to-end recommendation budget is 100 ms p99. We also assume session behavior should influence recommendations within seconds. These assumptions immediately imply that exhaustive full-catalog scoring is impossible.
+Good follow-up questions are what happens with a new item (it has no neighbours, so use content), with a gift bought once (use several signals and let old purchases fade), and with the direction of the relation (count pairs in time order).
 
-**Why Full-Catalog Ranking Is Impossible.** Suppose the ranking model takes only $10\mu s$ to score one user-item pair. That sounds extremely fast. But with 500M items: $500M\times10\mu s = 5000s$. That is about 83 minutes per request if done sequentially. Massive parallelism helps, but not remotely enough for a 100 ms endpoint. Therefore the problem must be decomposed. Instead of $500M\rightarrow20$, use something like:
+**Exercise 78.15 (coding).** Merge ranked lists from several sources. Items the user has seen are removed, duplicates are merged, and at least `quota[s]` items must come from source `s` if it has that many eligible ones. Fill the remaining places by reciprocal rank fusion. Return at most `n` items.
 
-```math
-500M \rightarrow 10K \rightarrow 1K \rightarrow 100 \rightarrow 20
+*Solution.* Filter first. Otherwise a quota could be filled with items that are removed afterwards. Give each item the sum of $1/(60+r)$ over its sources. Then reserve the best eligible items of each source with a quota, and fill the rest by score. An item reserved for one source may also appear in another list, and counts for both. If the quotas alone exceed `n`, the request is contradictory and an error is better than silently ignoring a rule.
+
+```python
+def g78_merge(sources, seen, quota, n):
+    if sum(quota.values()) > n:
+        raise ValueError("quotas exceed the page")
+    clean = {s: list(dict.fromkeys(i for i in items if i not in seen))
+             for s, items in sources.items()}
+    score = defaultdict(float)
+    for items in clean.values():
+        for r, i in enumerate(items, start=1):
+            score[i] += 1 / (60 + r)
+    chosen = set()
+    for s, q in quota.items():
+        chosen.update(clean[s][:q])
+    for i in sorted(score, key=lambda i: (-score[i], i)):
+        if len(chosen) >= n:
+            break
+        chosen.add(i)
+    return sorted(chosen, key=lambda i: (-score[i], i))
+
+g78_src = {"embedding": ["A", "B", "C", "S"], "item": ["D", "A", "E"], "fresh": ["S", "N1", "N2"]}
+print(g78_merge(g78_src, seen={"S"}, quota={"fresh": 1}, n=4))
+for _ in range(300):
+    src = {s: _g78rng.sample(range(15), _g78rng.randint(0, 6)) for s in "xyz"}
+    seen, quota = set(_g78rng.sample(range(15), 4)), {"x": 1, "z": 2}
+    out = g78_merge(src, seen, quota, 6)
+    eligible = set().union(*src.values()) - seen
+    assert len(out) == len(set(out)) == min(6, len(eligible)) and set(out) <= eligible
+    for s, q in quota.items():
+        assert len(set(src[s]) & set(out)) >= min(q, len(set(src[s]) - seen))
 ```
 
-Different stages use different models because their computational constraints differ.
+The final order comes from the ranker, not from this score. The function only decides who is allowed to compete.
 
-**Candidate Generation Is a Recall Problem.** Suppose the ideal product for a user is not retrieved. No downstream model can recover it. Therefore first-stage retrieval cares heavily about $\mathrm{Recall}@K$. Suppose there are five truly relevant products and the candidate generator returns four among its top 1000. Then $\mathrm{Recall}@1000 = \frac45 = 0.8$. Even a perfect ranker now has a ceiling of 80% relative to that relevant set. This leads to a critical design principle:
+**Exercise 78.16 (coding).** Each video has a score and a creator. Build a page of `k` videos, always taking the best remaining video whose creator did not appear in the previous `w` positions. Make it efficient. Can this rule fail to fill a page that could be filled?
 
-**retrieval optimizes inclusion; ranking optimizes ordering.**
+*Solution.* Keep the videos of each creator in descending order, and a heap with the best remaining video of each creator who is allowed now. After a creator is used, put them into a waiting line, and return them to the heap after `w` further positions. Each position costs one removal and at most one insertion, so the work is $O(n\log n)$ for sorting and $O(k\log n)$ for building.
 
-These are not the same task.
+```python
+def g78_space_creators(videos, k, w):            # videos: (score, creator)
+    queues = defaultdict(list)
+    for v in sorted(videos):
+        queues[v[1]].append(v)                   # best video last
+    heap = [(-q[-1][0], c) for c, q in queues.items()]
+    heapq.heapify(heap)
+    waiting, page = deque(), []                  # waiting: (first allowed position, creator)
+    while len(page) < k:
+        if waiting and waiting[0][0] <= len(page):
+            c = waiting.popleft()[1]
+            heapq.heappush(heap, (-queues[c][-1][0], c))
+        if not heap:
+            break
+        c = heapq.heappop(heap)[1]
+        page.append(queues[c].pop())
+        if queues[c]:
+            waiting.append((len(page) + w, c))
+    return page
 
-**User-User Versus Item-Item Collaborative Filtering.** Classical collaborative filtering can compare users or items. User-user similarity: sim(u,v) identifies users with similar interaction profiles. Item-item similarity: sim(i,j) identifies items consumed by similar users. At huge scale, item-item approaches can be attractive because item relationships may be relatively stable and can be precomputed. For product-detail pages, item-to-item retrieval is especially natural. For example:
+def _g78_valid(page, w):
+    return all(page[a][1] != page[b][1] for a in range(len(page))
+               for b in range(a + 1, min(len(page), a + w + 1)))
 
-```math
-\text{current item} \rightarrow \text{similar/co-purchased items}
+print(g78_space_creators([(10, "b"), (9, "a"), (8, "a")], 3, 1))
+for _ in range(300):
+    n, k, w = _g78rng.randint(1, 6), _g78rng.randint(1, 5), _g78rng.randint(0, 2)
+    vids = [(s, _g78rng.choice("abc")) for s in _g78rng.sample(range(100), n)]
+    every = [p for r in range(min(n, k) + 1) for p in permutations(vids, r) if _g78_valid(p, w)]
+    assert tuple(g78_space_creators(vids, k, w)) == max(every)
 ```
 
-**Why the Item Tower Must Be Independently Computable.** Suppose the model instead contains arbitrary cross-attention between user history and item description. Then $v_i$ depends on the current user. You cannot precompute it. Every request would require jointly evaluating: f(u,i) for 500M items. That destroys scalability. So the system requirement imposes a mathematical factorization:
+The check confirms, on small random cases, that the page is the best one when pages are compared position by position from the top. The printed example shows the failure: b with score 10, then a with 9, and the last video is again by a and is not allowed. The order a, b, a would have filled the page. A feed with thousands of candidates rarely meets this. A small module may, and then the usual choice is to relax the distance rather than leave a hole.
 
-```math
-s(u,i) \approx F(u)^\top G(i)
+**Exercise 78.17 (coding).** For "people you may know", rank the people who are not yet connected to a user by their common friends, giving each common friend the weight $1/\log d$, where $d$ is that friend's number of contacts. Exclude blocked pairs. What is the cost?
+
+*Solution.* Walk from the user to each friend, and from the friend to their friends. A common friend has at least two contacts, so the logarithm is positive. The cost is the sum of the numbers of contacts of the user's friends. One friend with a million contacts would dominate it, and has the smallest weight, so such accounts are skipped or sampled.
+
+```python
+def g78_people(friends, user, blocked=frozenset(), k=10):
+    score = defaultdict(float)
+    for f in friends[user]:
+        for p in friends[f]:
+            if p != user and p not in friends[user] and frozenset((user, p)) not in blocked:
+                score[p] += 1 / math.log(len(friends[f]))
+    return sorted(((round(s, 6), p) for p, s in score.items()), key=lambda x: (-x[0], x[1]))[:k]
+
+for _ in range(200):
+    g = {v: set() for v in range(8)}
+    for a, b in combinations(range(8), 2):
+        if _g78rng.random() < 0.35:
+            g[a].add(b); g[b].add(a)
+    want = []
+    for p in range(1, 8):
+        common = g[0] & g[p]
+        if common and p not in g[0] and p != 1:
+            want.append((round(sum(1 / math.log(len(g[c])) for c in common), 6), p))
+    got = g78_people(g, 0, blocked={frozenset((0, 1))})
+    assert got == sorted(want, key=lambda x: (-x[0], x[1]))
+print("friends of friends agree with the direct formula")
 ```
 
-for first-stage retrieval. This is one of the strongest examples of systems constraints determining model architecture.
+The usual follow-up is about harm. The list can reveal a contact somebody wanted to keep private, such as a doctor or a former partner. Blocks must work in both directions, contacts uploaded from an address book need consent, and people must be able to say that they do not want to be suggested.
 
-**HNSW Intuition.** Hierarchical Navigable Small World graphs are a common ANN family. Items form a graph where nearby vectors are linked. Search starts from higher sparse layers, navigates toward the query, then refines in denser lower layers. The idea is analogous to navigating a road network rather than comparing the destination against every point on Earth. Important tuning parameters control graph connectivity and search breadth. Increasing search breadth usually improves recall but increases latency. HNSW tends to provide strong recall-latency trade-offs but can require substantial memory because of graph edges.
+**Exercise 78.18 (coding).** A log stores the item shown, the probability with which it was shown, and the outcome. Estimate the click rate of a new policy. Show by enumeration, not by simulation, that the estimate is right on average, and compute how variable it is.
 
-**IVF Intuition.** Inverted File indexing first clusters vectors. Suppose we have C coarse centroids. Each item is assigned to a cluster. At query time, compare query against centroids, select a small number of clusters, and search only within those. Instead of searching all: N vectors, search perhaps $n_{\text{probe}}\ll C$ partitions. Increasing: $n_{\text{probe}}$ raises recall but also cost. IVF gives a natural partitioning structure for massive indexes.
+*Solution.* With one logged request there are only a few possible cases: each item, clicked or not. Multiply each case's probability by its estimate and add. This gives the exact mean and variance of one term, and the average of $n$ independent requests has the same mean and a variance $n$ times smaller.
 
-**Encoder and Index Version Coupling.** Suppose item embeddings were produced by encoder: $g_{\phi_1}$. Then query tower is updated to $f_{\theta_2}$. If $f_{\theta_2}$ was trained with new item tower $g_{\phi_2}$, using: $f_{\theta_2}$ against old $g_{\phi_1}$ vectors can destroy retrieval. Therefore deployment artifact should be something like:
+```python
+def g78_ips(rows, new):                          # rows: (item, logged probability, outcome)
+    for item, p, _ in rows:
+        if p <= 0:
+            raise ValueError("a logged probability must be positive")
+    return sum(new.get(item, 0.0) / p * y for item, p, y in rows) / len(rows)
 
-```math
-A= ( f_\theta, g_\phi, \mathrm{index}(g_\phi) )
+def g78_exact(old, new, rate):
+    if any(new[i] > 0 and old.get(i, 0) == 0 for i in new):
+        raise ValueError("the old policy never shows an item that the new one needs")
+    cases = [(old[i] * (rate[i] if y else 1 - rate[i]), g78_ips([(i, old[i], y)], new))
+             for i in old if old[i] > 0 for y in (0, 1)]
+    mean = sum(p * v for p, v in cases)
+    return mean, sum(p * (v - mean) ** 2 for p, v in cases)
+
+g78_log = [("A", .75, 1), ("A", .75, 0), ("A", .75, 0), ("B", .25, 1)]
+print(round(g78_ips(g78_log, {"A": .25, "B": .75}), 3))
+g78_rate = {"A": 0.04, "B": 0.06}
+for old_b in (0.5, 0.25, 0.01):
+    m, v = g78_exact({"A": 1 - old_b, "B": old_b}, {"A": .25, "B": .75}, g78_rate)
+    assert abs(m - (0.25 * 0.04 + 0.75 * 0.06)) < 1e-12
+    print(f"old share of B {old_b}: mean {m:.3f}, requests for a standard error of 0.001: {v / 1e-6:,.0f}")
 ```
 
-These components should be versioned and deployed compatibly.
+The mean is the true value, 0.055, in all three cases. The number of requests needed grows from about 70,000 to more than 3 million when B was rarely shown. Being right on average is not enough: the old policy must also have tried the new policy's favourites often enough.
 
-**Why a Tree Ranker Can Still Be Excellent.** Suppose most features are already computed scalar features and embeddings are summarized by dot products. Then gradient-boosted trees can provide outstanding quality and very cheap CPU inference. They naturally learn nonlinear thresholds. They are easy to retrain. If a neural ranker improves little, the tree may be preferable. Do not assume neural retrieval implies neural ranking. Different stages can use different model families.
+**Exercise 78.19 (coding).** For each request you know which items users later wanted, and which candidates left each stage. Report for each stage the share of the wanted items that entered it and were lost there.
 
-**Why a Neural Ranker May Win.** Suppose the ranker receives raw embeddings, session sequences, text representations, or other high-dimensional learned features. A neural model can jointly learn interactions. For example:
+*Solution.* Follow the set of wanted items through the stages. The denominator of each stage is what arrived, not the original number, so that a late stage is not blamed for an early loss. An item that appears in a later stage without having been in the earlier one points to a logging error or a hidden side path, and should raise an error.
 
-```math
-u_{\text{session}} = \mathrm{Transformer}(i_1,\dots,i_T)
+```python
+def g78_losses(requests, stages):
+    entered, lost = [0] * len(stages), [0] * len(stages)
+    for wanted, sets in requests:
+        alive, previous = set(wanted), None
+        for s, name in enumerate(stages):
+            if previous is not None and not sets[name] <= previous:
+                raise ValueError(f"{name} contains items that the stage before did not return")
+            entered[s] += len(alive)
+            survivors = alive & sets[name]
+            lost[s] += len(alive) - len(survivors)
+            alive, previous = survivors, sets[name]
+    return {name: (lost[s], entered[s]) for s, name in enumerate(stages)}
+
+g78_requests = [({1, 2, 3}, {"retrieval": {1, 2, 7, 8, 9}, "pre-ranker": {1, 7, 8}, "page": {1, 7}}),
+                ({4, 5}, {"retrieval": {4, 5, 6, 7}, "pre-ranker": {4, 5}, "page": {4}})]
+print(g78_losses(g78_requests, ["retrieval", "pre-ranker", "page"]))
 ```
 
-Then score:
+Retrieval lost 1 of 5, the pre-ranker 1 of 4 and the page rules 1 of 3. Remember the limit of this measurement: "wanted" items are known only if the user met them somehow. Run the same report separately for new items, new users and each country, because the total hides them.
 
-```math
-s_i = \mathrm{MLP}([ u_{\text{long}}, u_{\text{session}}, v_i, x_{\text{dense}} ])
+**Exercise 78.20 (debugging).** The offline AUC of a new ranker is 0.93, far above the 0.78 of the old one. In the online test nothing improves. Find the problems in this code.
+
+```python
+# fragment
+stats = log.groupby("item").agg(clicks=("click", "sum"), views=("click", "size"))
+rows = log.merge(stats, on="item")
+rows["item_ctr"] = rows.clicks / rows.views
+extra = random_items(users, per_user=4).assign(click=0)
+train, test = train_test_split(concat([rows, extra]), test_size=0.2)
+# at serving time
+page = [i for i in index.search(user, 100) if i not in seen[user]][:20]
 ```
 
-This can capture complex nonlinear relationships that a conventional tree model may struggle to exploit efficiently.
+*Solution.* There are four problems. First, `item_ctr` is computed over the whole log. It contains clicks that happened after the impression, even the very click to be predicted. For an item with few views, the feature almost gives away the label. Compute it from events before the impression, and also delay it by as much as the online counters are delayed.
 
-**Logged Bandit Feedback.** For each request, the serving policy chooses ranking: $a_t$. Only outcomes for displayed items are observed. We do not observe: Y(i) for items never shown. This is partial-feedback data. A recommendation system is therefore fundamentally closer to a contextual bandit than ordinary supervised learning. Supervised rankers approximate the problem using logged interactions, but policy bias remains.
+Second, the split is random. The same user, and even the same session, is in both parts, and the model is tested on moments that lie before some of its training data. Split by time.
 
-**Cold Start Is Also an Exploration Problem.** Even if content features make a good estimate, new items need exposure to collect behavioral evidence. If the system always prefers mature items with known high scores, new items can remain permanently underexposed. Thus cold start requires both representation and exploration. This distinction is important.
+Third, random items are added as negatives, also to the test set. A cooking fan is easily separated from a random video about tractors, so the AUC rises without any better ordering of the items that really compete. A ranker should be trained and tested mainly on impressions. Random negatives belong to the training of retrieval, and they need a correction (Chapter 54). It may be that the AUC on impressions alone did not improve at all.
 
-**Long-Term Plus Short-Term Representation.** A robust user state can combine: $u_{\text{long}}$ and $u_{\text{session}}$. For example:
+Fourth, the index returns 100 items and the seen ones are removed afterwards. For an active user, 90 of them may be seen, and then the page has 10 items instead of 20. Ask for more items when the user has seen much, or filter inside the search. Chapter 72 treats the first three errors in detail.
 
-```math
-u_t = \mathrm{MLP}( [u_{\text{long}}; u_{\text{session}}] )
+**Exercise 78.21.** After a new ranker, the click rate rises from 4% to 5%, and revenue falls. For one million impressions, the old system had 5% purchases per click and 50 USD per order, and the new one has 3.6% and 48 USD. Explain the change step by step and say what you would do.
+
+*Solution.* The old system gave 40,000 clicks, 2,000 orders and 100,000 USD. The new one gives 50,000 clicks, 1,800 orders and 86,400 USD. As factors: clicks $\times1.25$, purchases per click $\times0.72$, order value $\times0.96$, and the product is $0.864$, a loss of 13.6%. The conversion of clicks is the main cause.
+
+There are two different explanations for the lower conversion. The new model may bring additional curious clicks, while the old buyers still buy. Then the number of orders would not fall. Here it falls by 10%, so products that people would have bought were replaced on the page. Look at which product types gained and lost impressions, at price, availability and returns. Do not release the model. Add a purchase head and a return head, rank by expected profit per impression, and keep the click only as a small term or a feature. Before this, check the uncertainty: with 2,000 orders the random variation is about 45, so a difference of 200 is large, but revenue varies more than the number of orders because a few orders are very large.
+
+**Exercise 78.22.** "The user has just skipped five cooking videos in a row, but the feed keeps showing cooking. Why, and what do you change?"
+
+*Solution.* Follow the signal along its path. Was the skip recorded and sent at once, or in a batch every minute? Did it reach the session state before the next page was requested? The client may also have loaded the next ten videos in advance, chosen before the skips. Is a skip a negative event for the state, or is only watching counted? Does the ranker give the session any weight against a long-term profile full of cooking? And do several candidate sources return cooking, so that lowering one score is not enough?
+
+The changes follow in the same order. The client sends its last actions with each request and drops preloaded videos when the state has changed strongly. The state counts quick skips as negative, with decay. The ranker is trained with session features as they were at the time, so that it learns to use them. The page rules limit the number of videos on one topic. Do not conclude too much from five skips: the user may be tired of this style of cooking video, or in a hurry. Reduce the topic for this session, keep the long-term profile, and try cooking again later with one video. Test it by looking at sessions with several quick skips and comparing how long they continue.
+
+**Exercise 78.23.** "Your recommender shows only popular products. Is it a problem, and how do you find the cause?"
+
+*Solution.* First measure it. Compute the share of impressions that go to the top 1% of products, the Gini coefficient, and the overlap between the pages of different users. Compare with the share of purchases that these products have when people search by themselves. If popular products receive 60% of impressions and 58% of such purchases, the page only reflects demand. If they receive 90%, it narrows it.
+
+Then look for the stage. If the candidates are already popular items, the problem is in retrieval. A frequent cause is the training of the two towers with uniformly drawn negatives: then popular items are positives far more often than they are negatives, and popularity alone separates the two. (Using the other items of the batch as negatives without a correction has the opposite effect. Popular items are then negatives too often and are pushed down.) If the candidates are varied and the ranker removes the variety, test the ranker without the user features. If nothing changes, the personal features are missing, late or broken at serving time. If the ranker is good, look at missing exploration: less popular items have uncertain estimates that never improve.
+
+Repair the cause that was found. Broken features need a fix, not a diversity rule. For the rest, mix in negatives from the batch with the correction of Chapter 72, add an item-to-item source that divides by popularity, reserve some impressions for uncertain items, and limit repetition on the page. In the experiment, look at purchases and return visits as well as at the distribution of impressions. A flatter distribution alone is not a success.
+
+**Exercise 78.24.** The normal peak is 50,000 requests per second, and each request ranks 500 candidates. The ranker has capacity for one and a half times that. During a live event the traffic is ten times the normal peak for 20 minutes. New machines need 15 minutes to start. What does the system do?
+
+*Solution.* The ranker can score $75{,}000\times500=3.75\times10^7$ candidates per second. At 500,000 requests per second this is 75 candidates each. Suppose 60% of the requests come from people whose list was computed in the last 10 minutes. Serve the next part of that stored list to them, after a fresh check of blocked and unavailable items. The remaining 200,000 requests can then have about 187 candidates each, chosen by the pre-ranker, which is a much smaller loss of quality.
+
+Now check the other parts, because the ranker is only one of them. Feature reads fall with the number of candidates. Retrieval does not: it runs once per request that is not served from storage, so 200,000 times per second, four times its normal load. Turn off the most expensive sources and keep item-to-item lists and popular items, for which the answers can be cached. Many users will look at the same event, so its items must be stored on many machines. The log grows ten times, so its queue needs room for 20 minutes, and training jobs should pause. Start the new machines immediately anyway, since the event may last longer. All these switches must be prepared, automatic and tested under load. Finally, mark the data of this period: the pages were made by a simpler system, and a model trained on them should know it.
+
+**Exercise 78.25.** Shown items have a click rate of 6%, and new items have 4% on average. One new item in ten is better than the weakest shown item, by 0.015 on average. You test each new item with 500 impressions. How long must an item still live for the test to be worthwhile, if a successful item gets 2,000 impressions per day? What is wrong with this plan?
+
+*Solution.* The test costs $500\times0.02=10$ clicks. The benefit is $0.1\times0.015=0.0015$ clicks per remaining impression. The two are equal at 6,667 impressions, or about 3.3 days. An item that lives for a week is worth testing.
+
+The weakness is the size of the test. With 500 impressions at 6%, the standard error is $\sqrt{0.06\times0.94/500}\approx0.011$. The surplus we hope to see is only 0.015, about 1.4 standard errors. Since nine of ten new items are worse, many items that look good after 500 impressions are lucky ones, and some good ones are discarded. The calculation counted all good items as found, so the true benefit is smaller. Continue testing the promising items and stop the clearly bad ones early, use the content of the item as prior information, and use watch time or completion as well, which carry more information per impression than a click.
+
+**Exercise 78.26 (design).** Design the home page of an online shop: 100 million daily users, 500 million products, 100,000 requests per second at the peak, 20 products, 100 ms. Give the answer you would give in the first fifteen minutes, before the interviewer chooses a part.
+
+*Solution.* *Goal.* Help people find products they buy and keep. I optimize the expected profit after returns per visit, and watch how often people come back, the share of impressions for small sellers and new products, and latency. A click is only a signal.
+
+*Why several stages.* Even 10 microseconds per product would be 83 minutes per request. So: retrieval to about 1,500 candidates, a small model to 300, a large model for those, then the page rules.
+
+*Candidates.* Vector search with the long-term profile and with the session; item-to-item from the last viewed and bought products; categories the person visits; products bought repeatedly, such as coffee, at the right time; new products by content; popular ones by region. Remove what is out of stock, cannot be delivered, or was just bought and is not bought repeatedly.
+
+*Ranker.* One row per product shown. Heads for click, purchase after click, and return after purchase. Features about the person, the product, the price compared with what the person usually pays, delivery time, and the session. The purchase label is complete only after some days and the return label after weeks, so I train the click head on fresh data, and correct for purchases and returns that have not arrived yet (Chapter 80 treats delayed conversions). The probabilities must be calibrated by product type, because they are multiplied by prices.
+
+*Page.* The best 20 single products may be 20 pairs of shoes. I choose one at a time with a penalty for similarity, limit products per brand, and reserve one or two places for exploration, with the probability stored.
+
+*Capacity.* 100,000 requests with 300 candidates are 30 million scores per second. The vectors, 256 numbers of one byte each, take 128 GB per copy. The time limit is split into 5 ms for the user state, 25 for retrieval, 20 for features, 5 for the small model, 25 for the ranker and 5 for the page, with 15 in reserve.
+
+*Evaluation and failure.* Offline: recall by source on later purchases, calibration and log loss of each head, all on later days than the training data. Online: an experiment by user for several weeks, long enough to see returns. If a stage fails: stored list, then popular products by region, always with the check of stock and rules.
+
+*Offer a choice.* "I could now go deeper into the training data for returns, the first page of a new visitor, or the capacity of the feature store. Which is most useful to you?"
+
+**Exercise 78.27 (design).** The interviewer changes one thing: "Now it is a film service with 3,000 titles and 5 million users, and recommendations may be a day old." Which parts of your design disappear?
+
+*Solution.* Retrieval disappears first. With 10 microseconds per title, all 3,000 titles take 30 ms on one core, so there is nothing to approximate, no vector index, and no problem of matching index versions. All pages can be computed at night: 5 million users with 3,000 titles are $1.5\times10^{10}$ scores, and at 10 microseconds each this is 150,000 core-seconds, about 42 core-hours, or less than an hour on 50 cores. Serving becomes a lookup by user. Matrix factorization is a sensible first model, since the titles are few and each has many views.
+
+Other parts become more important. A film takes two hours, so a bad suggestion costs more than a bad short video. People watch few titles, so the data per user are few. The same titles are suggested for weeks, and repetition must be handled. Several people may use one account. New titles are rare and important, so their first position can be decided by content and by a planned exposure instead of a general exploration system. The daily update also has a cost: somebody who finished a film this evening should not see it suggested. A small filter at request time solves that, without making the whole system real-time. If the interviewer asks which row of films to show first, this is a ranking problem again, with rows as items.
+
+The next block recomputes the small examples of this chapter, so that a wrong digit in the text would stop it.
+
+```python
+def g78_check_examples():
+    from statistics import NormalDist
+    near = lambda a, b, tol=6e-4: abs(a - b) <= tol
+    N = NormalDist()
+    # scale and the purchase table
+    assert near(5e8 * 1e-5, 5000) and near(5000 / 60, 83.3, 0.1)
+    ph = g78_sim["phone"]
+    assert near(ph["case"], .816) and near(ph["book"], .577) and near(ph["charger"], .577)
+    rep = g78_item_item(g78_shop, m=1)["phone"]
+    assert near(rep["case"], .544) and near(rep["book"], .385) and near(rep["charger"], .289)
+    assert near(ph["book"] + g78_sim["case"]["book"], .931) and g78_sim["case"].get("charger") is None
+    assert 10_000 * 9_999 // 2 == 49_995_000
+    assert near(1 / 61 + 1 / 62, .0325, 6e-5) and near(1 / 61, .0164, 6e-5) and near(1 / 62, .0161, 6e-5)
+    # pre-ranker thresholds and survival of one item
+    s, t = N.inv_cdf(1 - 10 / 3000), N.inv_cdf(1 - 100 / 3000)
+    assert near(s, 2.71, .005) and near(t, 1.83, .005)
+    assert near(N.cdf((2.7 - t) / .19 ** .5), .976) and near(N.cdf((2.1 - t) / .51 ** .5), .65, .006)
+    # value function, funnel, watch time
+    V = lambda c, sec, l, h: c + .02 * sec + 5 * l - 20 * h
+    assert near(V(.3, 6, .01, .01), .27) and near(V(.2, 15, .03, .002), .61) and near(V(.25, 5, .02, .004), .37)
+    assert near(.008 * 20 * .5, .08) and near(.006 * 20 * .9, .108)
+    assert near((30 + 60 + 10 + 20) / 96, 1.25) and near(1.25 / 1.2, 100 / 96)
+    # calibration by segment
+    assert near(.12 + 2 * .045, .21) and near(.10 + 4 * .05, .12 + 4 * .045)
+    assert near(.2 + 4 * .02, .28) and near(.1 + 4 * .06, .34)
+    # maximal marginal relevance
+    rel = {"A": .9, "B": .85, "C": .6, "D": .5}
+    sm = {"AB": .9, "AC": .1, "AD": 0, "BC": .2, "BD": 0, "CD": .8}
+    S = []
+    while len(S) < 3:
+        S.append(max((i for i in rel if i not in S), key=lambda i: .7 * rel[i] - .3 * max(
+            (sm["".join(sorted(i + j))] for j in S), default=0)))
+    assert S == ["A", "C", "B"]
+    # coverage, greedy bound
+    assert near(.6 * .5 + .4 * .6, .54) and near(.6 * .75, .45) and near(.75 ** 4, .316)
+    # smoothing, exploration, Gini
+    assert near(3 / 51, .059) and near(2 / 70, .029) and near((.05 * .95 / 1000) ** .5, .007)
+    assert near(.2 * .02 * 1e5 - 10, 390) and near(.2 * .02 * 1e3 - 10, -6) and near(10 / (.2 * .02), 2500)
+    assert near(.03 * .01 * 1e5 - 1000 * .04, -10)
+    gini = lambda x: sum((2 * i - len(x) - 1) * v for i, v in enumerate(sorted(x), 1)) / (len(x) * sum(x))
+    assert near(gini([25] * 4), 0) and near(gini([0, 0, 10, 90]), .7) and near(gini([0, 0, 0, 1]), .75)
+    # session state, off-policy estimate
+    st = 1.0
+    st = st / 2 + 1; assert near(st, 1.5)
+    st = st / 2 - 1; assert near(st, -.25)
+    assert near(g78_ips(g78_log, {"A": .25, "B": .75}), .833)
+    # capacity
+    assert 10 + 35 + 10 + 25 + 10 + 40 + 10 + 10 == 150
+    assert near(1.75e16 / 3e14, 58.3, .1) and near(1e7 / 3600, 2778, 1) and near(2e6 / 2778, 720, 1)
+    assert 5e8 * 512 == 256e9 and near(2e6 * 200 * 86400 / 1e12, 34.56)
+    # exercises
+    assert near(3 / 6, .5) and near(6 / 30, .2) and near(.2 * 6 / 9, .133)
+    assert near(.9 * .95 * .8, .684) and near(48 / 560, .0857) and near(2e8 * 128, 25.6e9)
+    assert near(50_000 * 400 * 2e7 / 2.5e13, 16) and near(1.25 * .72 * .96, .864)
+    assert near(50_000 * .036, 1800) and near(1800 * 48, 86_400)
+    assert near(75_000 * 500 / 500_000, 75) and near(75_000 * 500 / 200_000, 187.5)
+    assert near(10 / .0015, 6667, .5) and near((.06 * .94 / 500) ** .5, .011) and near(.015 / .0106, 1.4, .02)
+    assert 5 + 25 + 20 + 5 + 25 + 5 + 15 == 100 and near(5e6 * 3000 * 1e-5 / 3600, 41.7, .1)
+    return "small examples confirmed"
+
+print(g78_check_examples())
 ```
-
-Long-term embedding may update daily. Session embedding updates every event. This gives freshness without recomputing the entire user history.
-
-**Business Rules After Ranking.** Suppose ranker outputs: $[i_1,i_2,\dots]$. Before presentation, policy may enforce category diversity, seller constraints, sponsored-product placement, legal restrictions, availability, duplicate suppression, or delivery constraints. The final recommendation list is therefore: model score + system constraints. Do not claim the model alone controls final ordering.
-
-**Why Request-Level Randomization Can Be Wrong.** Suppose one request uses model A. Next request from same user uses B. Model A changes what user clicks. That changes user state seen by B. The treatment arms interfere. This violates the clean experimental separation we want. User-level or session-level assignment can be more appropriate. This is an important experimentation detail.
-
-**Capacity Estimation: ANN Index Memory.** Suppose 500M items. Dimension: 256. FP16 vectors: $256\times2 = 512\text{ bytes/item}$. Raw vectors: $500M\times512 = 256\mathrm{GB}$. With index overhead, perhaps substantially more. With 3 replicas, maybe approaching or exceeding: 1TB depending on ANN structure. That immediately suggests a distributed in-memory retrieval cluster.
-
-**Capacity Estimation: Event Logging.** Suppose each recommendation shows 20 products. At 100K QPS, impression rate: 2M impressions/s. If each compact impression event is 200 bytes, raw log traffic: 400MB/s. Per day:
-
-```math
-400\mathrm{MB}/s\times86400 \approx34.6\mathrm{TB}/\mathrm{day}
-```
-
-This is why recommendation logging itself is a massive data system.
-
-**Why an LLM Should Not Replace ANN Retrieval at 500M Scale.** A generative model cannot practically enumerate and compare 500M products per request. The catalog is also constantly changing. A structured retrieval layer provides freshness and scalability. The LLM may operate after retrieval. This follows the same cascade principle:
-
-```math
-\text{cheap scalable retrieval} \rightarrow \text{expensive reasoning}
-```
-
-**Retriever-Ranker Co-Training.** One approach periodically retrains ranker on candidate sets generated by current retrieval policy. The ranker then sees production-like negatives. Similarly, retrieval can learn from downstream ranker or teacher scores. This creates tighter co-adaptation. The downside is increased training complexity and coupling. Again, better component integration versus system modularity.
-
-**User-Embedding Update Traffic.** Suppose 10M active users/hour each update embedding once. That is 2778 updates/s on average. Reasonable. If every interaction updates embedding and there are 2M events/s, write load becomes enormous. This may motivate incremental session state separate from long-term embedding. Capacity estimation should include write rate.
-
-**Retrieval Healthy, Ranking Bad.** Suppose offline candidate recall is unchanged. But final recommendations degrade. Then inspect ranker inputs, feature skew, model version, calibration, and candidate distribution. Perhaps retrieval changed in subtle ways despite similar aggregate recall. Segment-level analysis can reveal distribution shift.
-
-**Ranking Healthy, Business Metric Bad.** Suppose NDCG and click rate improve but purchases decline. Your training/evaluation objective is misaligned. Maybe model promotes curiosity-driving products. Revisit labels and business metric. This is an objective-design problem, not necessarily an architecture bug.
-
-**Two-Tower Versus Cross-Encoder Summary.** For retrieval:
-
-**two-tower wins because item embeddings are independently precomputable.**
-
-For small-candidate reranking:
-
-**cross-encoder can win because rich interactions become affordable.**
-
-The right architecture is usually both. This answer should become instinctive.
-
-**Matrix Factorization Versus Two-Tower Summary.** Matrix factorization is cheaper, simpler, and excellent for mature ID-based collaborative behavior. Two-tower supports rich user/item features and cold start. If side information adds little, matrix factorization may be sufficient. If new items and content matter, two-tower is more flexible. Again, baseline first.
-
-**Content-Based Versus Collaborative Summary.** Content-based recommendation handles new items and semantic similarity. Collaborative recommendation captures behaviorally learned relationships and complements. Content may recommend two products that look alike but are substitutes. Collaborative may discover that seemingly unrelated products are commonly bought together. Strong systems often combine them.
-
-**Pointwise Versus Pairwise Summary.** Pointwise is simple, scalable, calibrated, and often surprisingly strong. Pairwise aligns more directly with relative order. Use pairwise when ranking quality materially benefits and pair construction is manageable. Do not switch purely because the task is called ranking.
-
-**Supervised Ranking Versus Bandits Summary.** Supervised ranking is stable and easy to operate. Bandits explicitly address exploration and partial feedback. Use bandits when exploration is valuable and reward is observable quickly enough. Do not introduce bandits without a real exploration problem.
-
-**GBDT Versus Neural Ranker Summary.** GBDT is an excellent choice for structured scalar features and low-latency CPU serving. Neural models become more valuable for embeddings, sequences, multimodal features, and representation learning. Benchmark both when the problem is genuinely tabular-plus-embedding. There is no universal winner.
-
-**The 45-Minute Recommendation Interview Structure.** In an actual interview, do not spend 30 minutes describing every ANN algorithm. You need a disciplined progression. In the opening minutes, clarify objective, surface, latency, catalog scale, user scale, freshness, and primary metric. Then propose multi-stage architecture. Spend the next portion on data and candidate generation. Then ranking and training objectives. Then serving/capacity. Finally evaluation, feedback loops, cold start, failure modes, and one or two key trade-offs. If the interviewer wants depth in one area, follow them. System design is interactive, not a memorized monologue.
-
-**Follow-Up: “Why Not Use One Huge Transformer?”.** Because the full catalog contains hundreds of millions of items. A cross-interaction Transformer cannot score all user-item pairs within the latency budget. A large Transformer could still be used for user/session encoding or final reranking after retrieval. The right question is where its expressiveness justifies its cost. A single huge model is not automatically an end-to-end solution when the output space itself is enormous.
-
-**Follow-Up: “Why Not Recommend the Most Popular Products?”.** Popularity is a very strong baseline. For new users, it may be the right fallback. But it ignores individual preference and session intent. It can also amplify winner-take-all exposure. A personalized system should outperform popularity enough to justify its complexity. Never dismiss popularity as “too simple”; it is an important baseline and fallback.
-
-**Follow-Up: “Why Not Update Every User Embedding After Every Click?”.** If update is cheap and immediate intent matters, that may be worthwhile. But if user tower is large, recomputation after every click may be expensive. A hybrid session representation can update cheaply while long-term embedding stays stable. Use event-driven updates only where freshness has measurable value.
-
-**Follow-Up: “What if ANN Recall Is Only 80%?”.** Determine whether increasing search breadth can recover recall within latency budget. If not, perhaps embeddings are poor rather than ANN configuration. Compare against exact nearest-neighbor recall. Add multiple candidate sources. Potentially increase candidate count. The important distinction is ANN approximation recall versus: semantic/recommendation recall. Do not conflate them.
-
-**Follow-Up: “New Items Get No Traffic. What Do You Do?”.** Use content embeddings so they can be retrieved before collaborative interactions exist. Allocate controlled exploration traffic so we can collect behavioral evidence. Use priors or smoothed statistics instead of zero-history engagement rates. Monitor new-item exposure separately. This addresses both representation cold start and data cold start.
-
-**Follow-Up: “CTR Improved but Revenue Fell.”.** Then CTR was likely an insufficient objective or the new model shifted users toward low-conversion clicks. Inspect conversion funnel:
-
-```math
-\mathrm{impression} \rightarrow \mathrm{click} \rightarrow \mathrm{cart} \rightarrow \mathrm{purchase}
-```
-
-Check average order value, returns, and downstream outcomes. Potentially train multi-task purchase/conversion models or rank by expected business/customer value rather than CTR. This is an objective problem.
-
-**Follow-Up: “Recommendation Latency Doubled.”.** Decompose by stage. Check feature service, ANN, pre-ranker, ranker, reranker, and orchestration. Look at p99, not just mean. Check whether candidate count increased. Check cache hit rates. Check model version computational cost. Check index fan-out and network. Do not immediately optimize the model. First identify the critical-path regression.
-
-**Follow-Up: “The Model Recommends Only Popular Products.”.** Potential causes include exposure bias, popularity-heavy negative sampling, insufficient exploration, user features weaker than item popularity, or objective optimization that genuinely rewards high-volume items. Measure exposure concentration and long-tail recall. Then decide whether this is undesirable under product goals. Potential mitigations include debiasing, diversity reranking, exploration, reweighting, and improving personalized signals.
-
-**Follow-Up: “How Do You Handle Anonymous Users?”.** Use contextual/session signals. Current page, query, recent clicks, country, device, and trending/popular content can drive recommendations. As session grows, build a temporary session embedding. When authenticated history becomes available, combine it with session state. Avoid requiring a long-term user ID for basic relevance.
-
-**Follow-Up: “How Do You Handle a 10× Traffic Spike?”.** Autoscale if startup time permits. Use cached candidates or precomputed recommendations. Reduce candidate counts. Skip expensive reranking. Load shed low-priority traffic. Preserve the core retrieval/ranking path. Ensure feature and ANN layers can scale independently. A mature recommender should have a degraded mode rather than fail completely.
-
-**What the Interviewer Is Really Testing.** A recommendation question is rarely testing whether you remember the phrase “two-tower model.” It is testing whether you understand why it exists. The chain should be 500M catalog implies: cannot score everything which implies: retrieval stage which implies: indexable representation which suggests: independently computed item vectors which leads naturally to two-tower / matrix-factorization-style architecture. That reasoning is much stronger than naming the architecture first.
 
 ## Fundamentals and follow-up
 

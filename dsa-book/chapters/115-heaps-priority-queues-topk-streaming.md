@@ -4,15 +4,48 @@ A scheduler needs the next task to run. A score stream needs the largest few val
 
 Start by deciding what should come out first, including ties. Then ask how updates are represented and whether the physical entries still in the heap agree with the live items the caller expects.
 
+A **priority queue** is the job: add items, and always take out the most urgent one. An ordinary queue takes out the *oldest* item instead. A **heap** is the usual way to do the job. The two words are often used as if they meant the same, but a priority queue could also be built from a sorted list or a search tree. The chapter first builds the heap by hand, then uses it in five patterns: keeping the best $k$ items, merging sorted lists, following a median, simulating time, and undoing a choice that turned out badly.
+
 ## The binary heap
 
 A **binary min-heap** is a complete binary tree (every level full except possibly the last, which is filled from the left) satisfying the **heap property**: every node's key is at most its children's keys. Consequently the minimum is at the root. The heap property says nothing about the order between siblings or between different subtrees, so a heap is **not sorted**: the second smallest element is one of the root's children, but the third could be anywhere in the top three levels.
 
 A complete tree is stored in an array without pointers: the root at index 0, the children of index $i$ at $2i+1$ and $2i+2$, the parent of $i$ at $\lfloor(i-1)/2\rfloor$. Completeness guarantees that the array has no holes and that the height is $\lfloor\log_2 n\rfloor$.
 
+Here is a heap with six keys, first as a tree and then as a list.
+
+```text
+            2                 index:  0  1  2  3  4  5
+          /   \               key:    2  5  3  9  6  8
+         5     3
+        / \   /
+       9   6 8
+```
+
+Reading the tree level by level gives the list. Check the index rule on the key 5 at index 1: its children are at $2\cdot1+1=3$ and $2\cdot1+2=4$, which hold 9 and 6. The key 6 at index 4 has its parent at $\lfloor3/2\rfloor=1$, which is right. The list is not sorted: 5 comes before 3, and 9 before 6. That is allowed, because 5 and 3 are siblings and no rule relates them.
+
 **Insertion** (push) appends the new key at the end of the array, which keeps the tree complete but may violate the heap property between the new node and its parent; **sift up** swaps it with its parent while it is smaller. Only the path from the new leaf to the root is affected, so push costs $O(\log n)$.
 
+Push 1 into the heap above. It goes to the end, at index 6. Its parent is at $\lfloor5/2\rfloor=2$ and holds 3, which is larger, so they change places. The key 1 is now at index 2. Its parent is the root, 2, which is also larger, so they change places too. The list went through these states:
+
+```text
+[2, 5, 3, 9, 6, 8, 1]     appended
+[2, 5, 1, 9, 6, 8, 3]     swapped with parent 3
+[1, 5, 2, 9, 6, 8, 3]     swapped with parent 2, now at the root
+```
+
+Why is the other child of a changed node still in order? When 1 replaces 2 at the root, the root becomes *smaller*. Its other child, 5, was at least 2, so it is certainly at least 1. A sift up can therefore never damage a neighbouring subtree.
+
 **Removing the minimum** (pop) takes the root's key, moves the last element of the array to the root, shrinks the array, and **sifts down**: swap the node with its smaller child while it is larger than that child. Choosing the *smaller* child is essential: swapping with the larger one would place the larger child above the smaller, violating the property. Pop costs $O(\log n)$.
+
+Pop from the heap we just built. The answer is 1. The last key, 3, moves to the root:
+
+```text
+[3, 5, 2, 9, 6, 8]        last key moved to the root
+[2, 5, 3, 9, 6, 8]        swapped with the smaller child, 2
+```
+
+The children of the root are 5 and 2. The smaller one, 2, moves up. If we had moved 5 up instead, it would now be the parent of 2, and the heap would be broken. At index 2 the key 3 has only one child, 8, and 3 is smaller, so the process stops. Why move the *last* key? Removing any other position would leave a hole, and the array would no longer describe a complete tree.
 
 **Peek** returns `heap[0]` in $O(1)$. **Searching** for an arbitrary key costs $O(n)$, because the heap property gives no guidance about which subtree contains it; a heap is not a search structure. **Decreasing a key** costs $O(\log n)$ by sifting up, provided the element's position is known (requiring an auxiliary position map); `heapq` does not support it, which is why Dijkstra's algorithm in Python uses lazy deletion instead (below and Chapter 116).
 
@@ -24,17 +57,67 @@ A complete tree is stored in an array without pointers: the root at index 0, the
 
 because $\sum_{h\ge0}h/2^h=2$. The intuition: most nodes are near the bottom and sift down only a little; the few nodes near the top that can sift far are few. Inserting one by one does the opposite (most insertions are at the bottom and may sift all the way up), which is why it is slower.
 
+Let us go through this step by step. The **height** of a node here is the number of edges down to the deepest leaf below it, so a leaf has height 0 and the root has the largest height.
+
+Take a full tree with 15 nodes. It has 8 leaves, 4 nodes of height 1, 2 nodes of height 2 and 1 root of height 3. Heapify moves each node down by at most its height, so it needs at most $8\cdot0+4\cdot1+2\cdot2+1\cdot3=11$ swaps. Inserting one by one moves each node *up* by at most its depth. The 8 nodes of the last level have depth 3, so the bound is $1\cdot0+2\cdot1+4\cdot2+8\cdot3=34$. The large group of nodes at the bottom is cheap in the first method and expensive in the second. This is the whole difference.
+
+For the infinite sum, write $S=\frac12+\frac24+\frac38+\frac4{16}+\cdots$. Half of it is $\frac S2=\frac14+\frac28+\frac3{16}+\cdots$. Subtract term by term, matching equal denominators: $S-\frac S2=\frac12+\frac14+\frac18+\cdots=1$. So $S=2$. The rounding up in the formula adds at most one node per height, and therefore at most $1+2+\cdots+\lfloor\log_2n\rfloor$ extra work. That grows like $(\log n)^2$, which is far below $n$.
+
+Here is heapify on the list 9, 4, 7, 1, 2, 6. The last node with a child is at index $\lfloor6/2\rfloor-1=2$, so we start there and go back to index 0.
+
+| index | what happens | list afterwards |
+|---|---|---|
+| 2 | 7 is larger than its child 6: swap | 9, 4, 6, 1, 2, 7 |
+| 1 | 4 is larger than its smaller child 1: swap | 9, 1, 6, 4, 2, 7 |
+| 0 | 9 swaps with 1, then with 2 | 1, 2, 6, 4, 9, 7 |
+
+Starting from the bottom matters. A sift down is correct only when both subtrees below the node are already heaps. Going backwards guarantees this. Going forwards does not: the first step would repair the root using children that may still change.
+
 **Heapsort** builds a max-heap and repeatedly swaps the root with the last element of the heap region and sifts down: $O(n\log n)$ worst case, in place, not stable. Its scattered memory accesses make it slower than quicksort and merge sort in practice, so it is used where the worst-case guarantee and constant memory matter (as introsort's fallback, Chapter 113).
+
+As an example, the list 9, 4, 7, 1, 2, 6 is already a max-heap. Swap the root 9 with the last key 6, and close off the last place: 6, 4, 7, 1, 2 | 9. Sift 6 down, and the heap part becomes 7, 4, 6, 1, 2. Swap 7 with 2 and close off another place: 2, 4, 6, 1 | 7, 9. Sift down to get 6, 4, 2, 1 | 7, 9. The sorted part on the right grows by one key per round. A *max*-heap is used because the largest remaining key belongs in the last open place.
 
 ## Python's `heapq`
 
 `heapq` operates on a plain list kept in heap order: `heappush(h, x)`, `heappop(h)`, `heapify(h)` (in place, linear time), `heappushpop(h, x)` (push then pop, faster than the two calls and returns `x` immediately if it is smaller than the root), `heapreplace(h, x)` (pop then push: the returned value may be smaller than `x`), `nsmallest(k, it)` and `nlargest(k, it)` (which use a bounded heap internally and are $`O(n\log k)`$), and `merge(*sorted_iterables)` (a lazy $k$-way merge).
 
+The two combined operations are easy to confuse. The difference shows when the new value is the smallest of all. In this block the heap holds 3, 5 and 4, and the new value is 1.
+
+```python
+import heapq
+h = [3, 5, 4]
+assert heapq.heappushpop(h, 1) == 1 and h == [3, 5, 4]      # push first: 1 comes straight back
+h = [3, 5, 4]
+assert heapq.heapreplace(h, 1) == 3 and h == [1, 5, 4]      # pop first: 3 leaves, 1 stays
+```
+
+Use `heappushpop` when the new value has to compete with the old ones, as in top-$`k`$. Use `heapreplace` when the old root must leave in any case, for example when a list in a merge moves on to its next element.
+
 Pitfalls, each a common interview bug:
 
 **Min-heap only.** For a max-heap, push negated keys: `heappush(h, -x)`, and negate on pop. For tuples, negate the priority field: `(-count, item)`.
 
+For example, pushing $-4$, $-9$ and $-7$ and then popping gives $-9$. Negate it again to get 9, the largest value. A common slip is to negate when pushing and to forget it when *comparing*: with negated keys, "the new value is larger than the root" reads `x > -h[0]`. From Python 3.14, `heapq` also has separate max-heap functions such as `heappush_max`. In an interview, negation is safer, because it works in every version.
+
 **Tuples compare lexicographically.** `(priority, item)` compares `item` when priorities are equal. If items are not comparable (dictionaries, custom objects without `__lt__`, `None` mixed with numbers), Python raises `TypeError` at the first tie. Insert a tie-breaking counter: `(priority, next(counter), item)`, which also makes the order among equal priorities first-in-first-out (stable).
+
+The error appears only when two priorities are equal, so a quick test with different priorities passes. This is what makes it dangerous.
+
+```python
+from itertools import count
+h = [(2, {"job": "a"})]
+heapq.heappush(h, (1, {"job": "b"}))              # fine: 1 and 2 already decide
+try:
+    heapq.heappush(h, (1, {"job": "c"})); failed = False
+except TypeError:                                 # 1 == 1, so Python compares two dictionaries
+    failed = True
+assert failed
+
+ticket, h = count(), []
+for priority, job in ((1, "b"), (1, "c"), (0, "d")):
+    heapq.heappush(h, (priority, next(ticket), {"job": job}))
+assert [heapq.heappop(h)[2]["job"] for _ in range(3)] == ["d", "b", "c"]
+```
 
 **The list is not sorted.** Iterating over the heap list or reading `h[1]` as "the second smallest" is wrong; only `h[0]` is meaningful.
 
@@ -52,9 +135,22 @@ Cost: $O(n\log k)$ time and $O(k)$ memory, and it works on **streams** (the inpu
 
 **Top $k$ frequent elements**: count with a `Counter` in $O(n)$, then select the $k$ most frequent of the $u$ distinct values with a size-$`k`$ heap ($`O(u\log k)`$), or with **bucket sort** by frequency (frequencies are between 1 and $n$, so an array of $n+1$ buckets, read from the highest, gives $`O(n)`$). Ties need a stated rule.
 
+Take the list 4, 4, 4, 6, 6, 9 and $k=2$. The counts are 3 for the value 4, 2 for 6 and 1 for 9. With buckets, position 3 holds the value 4, position 2 holds 6 and position 1 holds 9. Read from the highest position and stop after two values: 4, 6. No sorting is needed, because a count is a small integer and can be used directly as a position.
+
 **$K$ closest points to the origin**: compare squared distances (no square root, Chapter 106), keep a size-$`k`$ max-heap by squared distance (push negated distances), or use quickselect.
 
 **Find $k$ pairs with the smallest sums** from two sorted arrays: the pair $(i,j)$'s successors in sum order are $(i+1,j)$ and $(i,j+1)$, so a heap initialized with $(a_i+b_0,i,0)$ for the first $k$ values of $i$, expanding $(i,j)$ to $(i,j+1)$ when popped, generates pairs in increasing order of sum with $O(k\log k)$ work. This "frontier expansion" pattern also finds the $k$-th smallest element of a sorted matrix (Chapter 113 gave the binary-search alternative).
+
+Take $a=[1,7]$ and $b=[2,4,6]$. Think of one sorted row of sums for each element of $a$: $1+2$, $1+4$, $1+6$ in the first row and $7+2$, $7+4$, $7+6$ in the second. The heap holds one sum from each row, the first that has not been used.
+
+| popped | pushed | heap afterwards |
+|---|---|---|
+| start | 3 and 9 | 3, 9 |
+| 3 | 5, from the same row | 5, 9 |
+| 5 | 7, from the same row | 7, 9 |
+| 7 | nothing, the row is finished | 9 |
+
+The three smallest sums are 3, 5, 7. Why can nothing be missed? Each row is sorted, so every unused sum is at least the entry of its row in the heap, and the root is the smallest of these entries. Why are $k$ rows enough? The first $k$ rows begin with $k$ sums that are at most every sum in row $k+1$. This is merging sorted lists, the next section, with rows that are computed when needed.
 
 ### Practice with a heap of size two
 
@@ -64,7 +160,21 @@ Read the stream 4, 1, 4, 3. Keep the two largest observations, including repeats
 
 **Merging $k$ sorted lists** with $N$ elements in total: a heap holds the current head of each list, keyed by value (with the list index as a tie-breaker, since list nodes are not comparable). Pop the smallest, append it to the output, push the next element of the same list. Each element is pushed and popped once: $O(N\log k)$. Scanning all $k$ heads at each step would cost $O(Nk)$. An alternative is divide and conquer: merge the lists in pairs, then the results in pairs, for $\log k$ rounds each touching all $N$ elements, also $O(N\log k)$, without a heap.
 
+Merge the lists 1, 4 and 1, 3 and 2, 6, which we number 0, 1 and 2. A heap entry is (value, list number).
+
+| popped | next from that list | heap afterwards |
+|---|---|---|
+| start | | (1, 0), (1, 1), (2, 2) |
+| (1, 0) | 4 | (1, 1), (2, 2), (4, 0) |
+| (1, 1) | 3 | (2, 2), (3, 1), (4, 0) |
+| (2, 2) | 6 | (3, 1), (4, 0), (6, 2) |
+| (3, 1) | none | (4, 0), (6, 2) |
+
+Then 4 and 6 follow. The output is 1, 1, 2, 3, 4, 6. The heap never holds more than three entries, however long the lists are. This is why the method also works for files that are too large for memory.
+
 Applications: **external sorting** (sort chunks that fit in memory, write them to disk, and merge them with a heap; each pass reads and writes every element once), merging sorted log files by timestamp, merging posting lists in search engines, and the "smallest range covering at least one element from each of $k$ lists" problem: keep one pointer per list in a heap of current values along with the current maximum; the range $[\text{heap minimum},\text{current maximum}]$ covers all lists; advance the list holding the minimum, updating the maximum, until some list is exhausted; the smallest range seen is the answer, in $O(N\log k)$.
+
+Try the smallest range on the lists 1, 5 and 4, 8 and 3, 9. At the start the pointers are at 1, 4 and 3. The smallest is 1 and the largest is 4, so the first range is $[1,4]$ with width 3. Only moving the pointer at the *smallest* value can help: if any other pointer moves, 1 stays the lower end and the upper end cannot fall. Move from 1 to 5. The values are 5, 4, 3 and the range is $[3,5]$ with width 2. Move from 3 to 9: the range is $[4,9]$. Move from 4 to 8: the range is $[5,9]$. The first list has now no next element, so stop. The answer is $[3,5]$. The current maximum needs no second heap, because values only ever increase as the pointers move.
 
 ### Merge linked lists in pairs
 
@@ -112,9 +222,24 @@ assert merge_linked_lists([]) is None
 
 To maintain the median of a stream, keep the smaller half of the elements in a **max-heap** (`low`) and the larger half in a **min-heap** (`high`), with the invariants that every element of `low` is at most every element of `high` and that the sizes differ by at most one (with `low` allowed one more). The median is the top of `low` (odd count) or the average of both tops (even count). To add $x$: push it into `low`, then move `low`'s maximum to `high` (this restores the ordering invariant, since the moved element is the largest of `low`), then, if `high` has become larger than `low`, move `high`'s minimum back. Each insertion costs $O(\log n)$, each median query $O(1)$.
 
+Read the values 5, 2, 8, 1. The two halves after each step are:
+
+| new value | `low` | `high` | median |
+|---|---|---|---|
+| 5 | 5 | empty | 5 |
+| 2 | 2 | 5 | $(2+5)/2=3.5$ |
+| 8 | 2, 5 | 8 | 5 |
+| 1 | 1, 2 | 5, 8 | $(2+5)/2=3.5$ |
+
+Look at the third step in detail. The value 8 is first pushed into `low`, which then holds 2 and 8. Its maximum, 8, moves to `high`, which then holds 5 and 8. Now `high` is larger than `low`, so its minimum, 5, moves back. The detour through `low` looks wasteful, but it removes a decision. We never ask to which half the new value belongs, so there is no comparison with an empty heap to get wrong.
+
 Why it works: the ordering invariant means `low`'s maximum and `high`'s minimum are the two middle elements of the sorted order; the size invariant places them at the median positions.
 
 **Sliding-window median** requires deleting the element that leaves the window, which heaps do not support directly. **Lazy deletion** records elements to delete in a dictionary of counts and discards them only when they reach the top of a heap; the size bookkeeping must count only valid elements. Each window step costs $O(\log n)$ amortized. A balanced tree or `SortedList` with $O(\log n)$ deletion is simpler where available (Chapter 124).
+
+Here is a case where the leaving element cannot be removed at once. The values are 1, 5, 9, 6 and the window has length 3. After three values, `low` holds 1, 5 and `high` holds 9, so the median is 5. Now 6 arrives and 1 leaves. The value 6 is larger than the top of `low`, so it goes to `high`, which holds 6, 9. The value 1 is in `low`, but it is not at the top. We cannot reach it. So we write "delete one copy of 1" in the dictionary and reduce the *live* size of `low` from 2 to 1.
+
+The live sizes are now 1 and 2, so 6 moves from `high` to `low`. The list for `low` contains three entries, 1, 5, 6, of which two are live, and the median of 5, 9, 6 is its top, 6. If we had balanced with `len(low)`, we would have seen two entries on each side, moved nothing, and reported 5. This is the usual bug in this problem.
 
 ## Lazy deletion and stale entries
 
@@ -157,17 +282,57 @@ Simulations process events in time order; a heap of (time, sequence number, even
 
 **Meeting Rooms II with a heap**: sort meetings by start; keep a min-heap of end times of meetings in progress; for each meeting, if the earliest end is at or before its start, reuse that room (`heapreplace`); otherwise allocate a new room (push). The heap's size at the end is the number of rooms (Chapter 113 gave the sweep-line alternative). Whether a meeting ending at $t$ frees its room for one starting at $t$ is decided by `<=` versus `<`.
 
+For the meetings 1–4, 2–5 and 4–6, the first gets a new room and the heap is 4. At time 2 the earliest end is 4, which is later, so a second room is needed and the heap is 4, 5. At time 4 the earliest end is 4, so that room is reused and its end becomes 6. Two rooms are enough. Notice that only the *earliest* end has to be examined. If the room that frees first is still busy, all others are busy too.
+
 **Single-threaded CPU**: tasks have arrival times and durations; the CPU, when idle, takes the available task with the shortest duration (ties by index). Sort tasks by arrival; keep a heap of available tasks by (duration, index); advance time to the next arrival if the heap is empty. This is the shortest-processing-time scheduling rule, which minimizes average completion time for tasks available together (an exchange argument, Chapter 121).
+
+```python
+def cpu_order(tasks):
+    """tasks[i] = (arrival, duration); returns the order in which the tasks run."""
+    arrivals = sorted((a, d, i) for i, (a, d) in enumerate(tasks))
+    available, order, now, p = [], [], 0, 0
+    while p < len(arrivals) or available:
+        if not available: now = max(now, arrivals[p][0])       # idle: jump to the next arrival
+        while p < len(arrivals) and arrivals[p][0] <= now:
+            _, d, i = arrivals[p]; heapq.heappush(available, (d, i)); p += 1
+        d, i = heapq.heappop(available)
+        now += d; order.append(i)
+    return order
+
+assert cpu_order([(1, 2), (2, 4), (3, 2), (4, 1)]) == [0, 2, 3, 1]
+```
+
+Follow the example. At time 1 only task 0 is available, and it runs until 3. By then tasks 1 and 2 have arrived, with durations 4 and 2. Task 2 is shorter and runs until 5. Meanwhile task 3 has arrived, with duration 1, so it runs next, and task 1 is last. There are two orders at work: tasks *enter* the heap by arrival time and *leave* it by duration. Putting all tasks into one heap at the start is a common mistake, because it could run a task that has not arrived yet. The program jumps over idle time. Adding 1 to the clock in a loop would be correct but slow when arrivals are far apart.
 
 **Task scheduler** (tasks with a cooldown $n$ between identical tasks; minimize total time including idle slots): the heap simulation repeatedly runs the most frequent available tasks, putting each into a cooldown queue with its next available time. The closed form, derived from the most frequent task: if the maximum frequency is $f$ and $m$ tasks have that frequency, the answer is $\max(\text{number of tasks},\ (f-1)(n+1)+m)$, because the most frequent tasks define $f-1$ frames of length $n+1$ plus a final partial frame of length $m$, and other tasks fill idle slots or extend frames. The formula is a good example of replacing a simulation with a counting argument; the laboratory checks it against the simulation.
 
+Two examples show the two cases. For `AAABBB` with cooldown 2, both tasks occur $f=3$ times, so $m=2$. The schedule is `A B _ A B _ A B`: two frames of length 3 and a last frame with 2 tasks, $2\cdot3+2=8$ units, two of them idle. For `AAABBBCCDD` with the same cooldown, the formula's second part is still 8, but there are 10 tasks, so the answer is 10. The extra tasks fill the idle places and then make the frames longer. For instance, `A B C D A B C D A B` has no idle place, and equal letters are four apart, which is more than enough.
+
 **Reorganize string** (rearrange so that no two adjacent characters are equal): repeatedly place the most frequent remaining character that differs from the previous one, using a max-heap of counts and holding back the last used character for one step. It is impossible exactly when the most frequent character occurs more than $\lceil n/2\rceil$ times.
 
+The limit $\lceil n/2\rceil$ comes from drawing the places. In a string of length 5, letters that must not touch can use at most the places 1, 3 and 5, which is three places. In `aaab` the letter `a` occurs 3 times and only 2 places are allowed, so it is impossible. For `aab`, place `a` and hold it back, place `b`, release `a` and place it: `aba`. Holding back the last letter for one step is what keeps equal letters apart.
+
 **Huffman coding** builds an optimal prefix code: repeatedly merge the two least frequent symbols (or subtrees) into a new node with the sum of their frequencies, until one tree remains. A min-heap makes each merge $O(\log n)$, so the construction is $O(n\log n)$. Optimality follows from an exchange argument: in some optimal tree, the two least frequent symbols are siblings at the deepest level. **Connecting ropes with minimum cost** (merging costs the sum of lengths) is the same greedy.
+
+Take four symbols that occur 5, 2, 1 and 1 times. Merge the two smallest: $1+1=2$. The weights are now 5, 2, 2. Merge $2+2=4$, which leaves 5 and 4. Merge $5+4=9$. The first symbol was merged once, so its code has one bit. The second was merged twice, and the last two three times. The codes can be `0`, `10`, `110` and `111`. The message needs $5\cdot1+2\cdot2+1\cdot3+1\cdot3=15$ bits. This is also the sum of the merged weights, $2+4+9$, because each merge adds one bit to every occurrence of the symbols below it. A code with two bits for every symbol would need 18.
+
+In a **prefix code** no codeword is the beginning of another one. So the bits can be read from left to right without separators: `110100` can only mean `110`, `10`, `0`.
 
 ### Build a skyline when two buildings meet
 
 A building of height $h>0$ occupies $[l,r)$. At coordinate $x$, the skyline height is the greatest height among buildings with $l\le x< r$, or zero if none are active. Sort the distinct start and end coordinates. At each coordinate, insert all starting buildings into a heap ordered by height, then remove expired buildings from the top until the remaining top is active. Expired entries farther down can stay there because they do not influence the maximum. Emit a point only when the height changes. Processing all starts and expirations at the same coordinate before emitting avoids a fictitious vertical drop between adjacent buildings of equal height.
+
+Take the buildings $(1,5,3)$, $(3,7,5)$ and $(7,8,5)$, written as left, right, height.
+
+| coordinate | heap, highest first | highest active | emitted |
+|---|---|---|---|
+| 1 | 3 until 5 | 3 | (1, 3) |
+| 3 | 5 until 7; 3 until 5 | 5 | (3, 5) |
+| 5 | 5 until 7; 3 until 5 (expired, but below the top) | 5 | nothing |
+| 7 | 5 until 8 | 5 | nothing |
+| 8 | empty | 0 | (8, 0) |
+
+At coordinate 7 one building ends and another of the same height begins. If we removed the old one and reported before adding the new one, the output would contain a false drop to zero. At coordinate 5 an expired entry stays in the heap and does no harm.
 
 Every building enters and leaves the heap at most once. With $n$ buildings, sorting the event coordinates and maintaining the heap take $O(n\log n)$ time and $O(n)$ space. The final right edge emits the return to ground height.
 
@@ -202,6 +367,52 @@ assert skyline([(0, 2, 4), (1, 3, 5), (1, 4, 2)]) == [(0, 4), (1, 5), (3, 2), (4
 assert skyline([]) == []
 ```
 
+## Two heaps that pass items along: waiting and available
+
+Many scheduling problems have two orders at the same time. An item first has to *become possible*, and only then do we want the *best possible* one. One heap, or a sorted list, orders the waiting items by the moment at which they become possible. A second heap orders the available items by value. Items move from the first to the second and never back. The CPU problem above was the first example. This section gives a second one, and then a different idea that also uses a heap: taking back a choice.
+
+**Choosing projects with limited capital.** You start with a capital of $w$ and may finish at most $k$ projects, one after the other. Project $i$ needs a capital of $c_i$ to start and then adds a profit of $p_i\ge0$. The capital is not spent, only required. What is the largest final capital?
+
+Let $w=1$, $k=2$, and let the projects be $(c,p)=(1,2)$, $(1,3)$, $(4,6)$ and $(9,20)$. With capital 1, the first two are possible. Take the larger profit, 3, and the capital becomes 4. Now the third project is possible as well. The available profits are 2 and 6. Take 6, and the capital becomes 10. The two projects are used up, so the answer is 10. The last project would now be possible, but there is no turn left.
+
+```python
+def final_capital(k, w, projects):
+    waiting = sorted(projects)                    # by required capital
+    available, p = [], 0                          # max-heap of profits (negated)
+    for _ in range(k):
+        while p < len(waiting) and waiting[p][0] <= w:
+            heapq.heappush(available, -waiting[p][1]); p += 1
+        if not available: break                   # nothing can be started, now or later
+        w -= heapq.heappop(available)
+    return w
+
+assert final_capital(2, 1, [(1, 2), (1, 3), (4, 6), (9, 20)]) == 10
+assert final_capital(3, 0, [(1, 5)]) == 0
+```
+
+*Why taking the largest available profit is right.* Suppose an optimal plan starts with another project $q$, whose profit is not larger than that of the greedy choice $g$. If $g$ is not in the plan at all, replace $q$ by $g$. If $g$ comes later in the plan, exchange the two. In both cases the first step gives at least as much capital as before. From then on the capital is never lower than in the old plan, so every later project can still be started. The final result is at least as good. Repeat the argument for the next step. Each project enters and leaves the heap at most once, so the time is $O(n\log n)$.
+
+**Taking back a choice.** Sometimes it is not clear when a choice is made whether it was a good one. A heap can remember the choices so that the worst of them can be exchanged later. Suppose you walk along a row of buildings. To climb to a higher building you need either one ladder, which works for any height, or as many bricks as the height difference. How far can you get? Ladders should be used for the largest climbs, but we do not know which climbs are the largest until we have seen them all.
+
+So use a ladder for every climb at first, and keep these climbs in a min-heap. When there are more climbs than ladders, take the *smallest* climb out of the heap and pay for it with bricks instead. At every moment the ladders cover the largest climbs seen so far, which is the best use for exactly this prefix of the row. When the bricks run out, no assignment could have gone further.
+
+```python
+def furthest_building(heights, bricks, ladders):
+    by_ladder = []                                # min-heap: climbs covered by ladders
+    for i in range(len(heights) - 1):
+        climb = heights[i + 1] - heights[i]
+        if climb > 0:
+            heapq.heappush(by_ladder, climb)
+            if len(by_ladder) > ladders:
+                bricks -= heapq.heappop(by_ladder)
+                if bricks < 0: return i
+    return len(heights) - 1
+
+assert furthest_building([4, 2, 7, 6, 9, 14], bricks=5, ladders=1) == 4
+```
+
+In the example the climbs are 5, 3 and 5. The first gets the ladder. At the second, the heap holds 3 and 5, so 3 is paid with bricks and 2 bricks remain. At the third, the heap holds 5 and 5. One of them must be paid with 5 bricks, which is impossible, so the walk ends at index 4. This is the bounded top-$`k`$ heap in a new role: the heap holds the $k$ largest climbs, and whatever falls out of it is paid for in another way.
+
 ## Theory of priority queues
 
 The binary heap's bounds are proved above. An expert interviewer goes further: what the heap's arity buys, why no priority queue can make both insertion and deletion of the minimum constant time, what Fibonacci heaps achieve and why, how often a bounded top-$`k`$ heap actually changes, and why Huffman's algorithm is optimal and how close it comes to the entropy. This section answers each, with a laboratory per result.
@@ -209,6 +420,8 @@ The binary heap's bounds are proved above. An expert interviewer goes further: w
 ### The arity of a heap
 
 In a $d$-ary heap each node has $d$ children, the height is $\lceil\log_d n\rceil$, and the two sifts have different costs: sifting up compares a node only with its parent, at most $\log_dn$ comparisons, while sifting down must find the smallest of $d$ children at each level, $d-1$ comparisons, plus one with the node itself, at most $d\log_dn$ in total. Larger $d$ therefore makes insertion and decrease-key cheaper and extraction more expensive. Dijkstra's algorithm performs up to $E$ decrease-keys (or pushes) and $V$ extractions, so with a $d$-ary heap it costs $O(E\log_dV+Vd\log_dV)$, and choosing $d\approx\max(2,E/V)$ balances the terms at $O(E\log_{E/V}V)$, which is linear for dense graphs where $E=V^{1+\varepsilon}$. Four-ary heaps are also faster than binary heaps on real hardware for a different reason: the children of a node sit in one cache line.
+
+The children of index $i$ are at $di+1,\dots,di+d$, which for $d=2$ gives the familiar rule. To see where $d\approx E/V$ comes from, set the two costs equal: $E\log_dV=Vd\log_dV$. The logarithm cancels, and $d=E/V$ remains, the average number of edges per vertex. With a million keys, a binary heap has about 20 levels and a 4-ary heap about 10. A sift up in the 4-ary heap makes at most 10 comparisons instead of 20. A sift down makes at most $4\cdot10=40$, the same as $2\cdot20$ in the binary heap. So $d=4$ gains on pushes and loses nothing on pops, at least when we count comparisons.
 
 ```python
 import heapq, itertools, math, random
@@ -268,6 +481,8 @@ With equal numbers of pushes and pops of random keys, comparisons per operation 
 
 Any comparison-based priority queue can sort: insert the $n$ elements, then extract the minimum $n$ times. Sorting needs $\Omega(n\log n)$ comparisons in the worst case and on average (Chapter 108), so $n$ insertions plus $n$ extractions must cost $\Omega(n\log n)$, and the amortised cost of insert plus extract-min is $\Omega(\log n)$. A priority queue can make one of the two constant time (Fibonacci heaps make insertion $O(1)$ amortised), but not both. The same argument rules out "find the minimum and delete any element, both in constant time" for comparison-based structures, a common false claim in design interviews.
 
+Put in numbers: sorting a million keys by comparisons needs at least $\log_2(10^6!)\approx18.5$ million comparisons in the worst case. If both operations took, say, at most 5 comparisons, a million insertions and extractions would sort with 10 million, which is impossible. The argument does not say *which* operation must be slow. An unsorted list has constant insertion and slow extraction, and a sorted list the opposite.
+
 ### Fibonacci heaps: what they achieve and why
 
 A **Fibonacci heap** (Fredman and Tarjan, 1987) supports insertion, finding the minimum, merging two heaps and decreasing a key in $O(1)$ amortised time, and extraction of the minimum in $O(\log n)$ amortised time. With it, Dijkstra's algorithm runs in $O(E+V\log V)$ and Prim's algorithm likewise, the best comparison-based bounds for those algorithms on general graphs.
@@ -276,7 +491,13 @@ The structure is a list of heap-ordered trees, and the design is lazy. Insertion
 
 *Amortised analysis.* Take the potential $\Phi=t+2m$, with $t$ the number of trees and $m$ the number of marked nodes. Insertion costs $O(1)$ and raises $\Phi$ by 1. A decrease-key that triggers $c$ cascading cuts does $O(c+1)$ work; it adds $c+1$ trees and unmarks at least $c-1$ nodes while marking at most one, so $\Delta\Phi\le(c+1)+2(2-c)=5-c$, and the amortised cost is $O(1)$, because the potential released by unmarking pays for the cascade. Extraction with $D$ the maximum degree adds at most $D$ children to the root list and then performs one link per tree that disappears; the actual cost is $O(D+t)$ and afterwards at most $D+1$ trees remain, so the amortised cost is $O(D)$.
 
+If potentials are new to you, think of $\Phi$ as a savings account. An operation that creates a tree or a mark also pays a coin or two into the account. A later expensive operation removes trees or marks and is paid from these coins. The **amortised cost** is the actual cost plus the change of the account. Since the account starts at zero and never becomes negative, the total amortised cost is at least the total actual cost.
+
+A marked node is worth two coins for a reason. When it is cut in a cascade, one coin pays for the work of the cut, and the other is the coin that every tree in the root list must carry.
+
 *Why the degree is logarithmic.* Let $x$ be any node and $y_1,\dots,y_k$ its children in the order they were linked to it. When $y_i$ was linked, $x$ had at least $i-1$ children, and linking only joins equal degrees, so $y_i$ had degree at least $i-1$; since then $y_i$ has lost at most one child (a second loss would have cut it), so its degree is at least $i-2$. By induction, a node of degree $k$ has a subtree of at least $F_{k+2}\ge\varphi^k$ nodes, where $F$ are the Fibonacci numbers and $\varphi=(1+\sqrt5)/2$: the subtree contains $x$, $y_1$, and subtrees of sizes at least $F_i$ for $i=2,\dots,k$, and $1+1+\sum_{i=2}^{k}F_i=F_{k+2}$. Hence $D\le\log_\varphi n\approx1.44\log_2n$, which gives the structure its name.
+
+Write the smallest possible subtree sizes as a table. A node without children has size 1. For degree 1, the child may have degree 0, so the size is 2. For degree 2, the second child had degree at least 1 when it was linked, but may have lost one child since, so it may have size 1, and the total is 3. For degree 3, the third child still has degree at least 1, hence size at least 2: the total is $1+1+1+2=5$. For degree 4 we add a child of degree at least 2, hence size at least 3: 8. The sizes 1, 2, 3, 5, 8 are Fibonacci numbers, and they grow by a factor of about 1.618 per degree. So a node with a large degree needs exponentially many nodes below it.
 
 *In practice.* Fibonacci heaps have large constant factors (several pointers per node, poor locality), and binary or four-ary heaps with lazy deletion are faster for Dijkstra on most real graphs. **Pairing heaps** (Fredman, Sedgewick, Sleator and Tarjan, 1986), a single heap-ordered tree with a simple two-pass merging rule, are fast in practice and achieve $O(\log n)$ amortised extraction; the exact amortised cost of their decrease-key has resisted analysis, with a lower bound of $\Omega(\log\log n)$ (Fredman, 1999) showing that it cannot be constant. A 2024 result connects the theory to practice in a different way: Haeupler, Hladík, Rozhoň, Tarjan and Tětek showed that Dijkstra's algorithm with a heap that has a "working-set" property is universally optimal, that is, optimal on every graph structure, not only in the worst case (Chapter 116).
 
@@ -381,11 +602,13 @@ The Fibonacci-heap Dijkstra agrees with a `heapq` implementation on both random 
 
 The bounded heap of the earlier section costs $O(n\log k)$ in the worst case. On input in random order it is much cheaper, because late elements rarely enter. The $t$-th element ($t>k$) replaces the heap's minimum exactly when it is among the $k$ largest of the first $t$ elements, which for a uniformly random order has probability $k/t$. By linearity of expectation, the expected number of replacements is
 
+Why $k/t$? In a random order, every one of the first $t$ elements is equally likely to be the one that came last. Exactly $k$ of these $t$ elements belong to the $k$ largest. So the last one belongs to them with probability $k/t$. For $k=1$ and four elements, the expected number of new records after the first element is $\frac12+\frac13+\frac14=\frac{13}{12}$, about one. For $k=10$ and $n=10^6$, the sum is about $10\ln(10^5)\approx115$. Only about 115 of a million elements touch the heap. All others are rejected after one comparison with the root.
+
 ```math
 \sum_{t=k+1}^{n}\frac kt=k(H_n-H_k)\approx k\ln\frac nk,
 ```
 
-so the expected running time is $O(n+k\log k\cdot\log(n/k))$: linear in $n$ for fixed $k$. On increasing input every element replaces the minimum and the worst case is reached; on decreasing input none does. The same calculation (with $k=1$) gives the expected number of times the running maximum changes, $H_n-1\approx\ln n$, the "records" of Chapter 109.
+where $H_m=1+\frac12+\cdots+\frac1m\approx\ln m+0.577$ is the harmonic number. So the expected running time is $O(n+k\log k\cdot\log(n/k))$: linear in $n$ for fixed $k$. On increasing input every element replaces the minimum and the worst case is reached; on decreasing input none does. The same calculation (with $k=1$) gives the expected number of times the running maximum changes, $H_n-1\approx\ln n$, the "records" of Chapter 109.
 
 ```python
 def t115_topk_replacements(stream, k):
@@ -418,7 +641,11 @@ On 100,000 random values, the mean replacement counts (91, 704 and 4,641 for $k=
 
 Huffman's algorithm merges the two least frequent symbols and recurses on the reduced alphabet, so by induction on $n$ it is optimal. $\square$
 
+The first lemma can be read as a trade. Suppose a symbol that occurs 10 times sits at depth 3, and one that occurs 2 times at depth 1. Together they cost $30+2=32$ bits. After exchanging them, they cost $10+6=16$. Moving the frequent symbol up never costs more than moving the rare one down.
+
 **Entropy bounds.** With probabilities $p_i=f_i/\sum_jf_j$ and entropy $H=-\sum_ip_i\log_2p_i$, every prefix code has average length $\bar L=\sum_ip_i\ell_i\ge H$, and Huffman's code has $\bar L< H+1$. The lower bound: the lengths of a prefix code satisfy Kraft's inequality $\sum_i2^{-\ell_i}\le1$ (Chapter 108), and Gibbs' inequality, $\sum_ip_i\log_2(p_i/q_i)\ge0$ for any sub-probability vector $q$, applied to $q_i=2^{-\ell_i}$, gives $\sum_ip_i\ell_i\ge-\sum_ip_i\log_2p_i$. The upper bound: the lengths $\ell_i=\lceil\log_2(1/p_i)\rceil$ satisfy Kraft's inequality (since $2^{-\ell_i}\le p_i$), so a prefix code with these lengths exists (the Shannon code), and its average length is less than $\sum_ip_i(\log_2(1/p_i)+1)=H+1$; Huffman's code is optimal, so it is no longer. The extra bit per symbol is unavoidable for single-symbol codes on skewed distributions (a two-symbol alphabet needs one bit per symbol however small $H$ is), which is why arithmetic coding and asymmetric numeral systems, which code sequences rather than symbols, approach $H$ arbitrarily closely.
+
+Check the bounds on the example with frequencies 5, 2, 1, 1. The average length is $15/9\approx1.667$ bits. The entropy is $H=\frac59\log_2\frac95+\frac29\log_2\frac92+2\cdot\frac19\log_29\approx0.471+0.482+0.704=1.658$ bits. So Huffman's code is above the entropy by less than 0.01 bit. Kraft's sum for the lengths 1, 2, 3, 3 is $\frac12+\frac14+\frac18+\frac18=1$, so no codeword could be made shorter without lengthening another. Now take two symbols with probabilities 0.99 and 0.01. The entropy is about 0.08 bits, but each symbol needs at least one whole bit. This is the case in which coding single symbols is wasteful.
 
 ```python
 def t115_huffman_lengths(freqs):
@@ -918,7 +1145,7 @@ for n in (2 ** 10, 2 ** 14):
 
 ## Reference problem bank: heaps, intervals, and greedy algorithms
 
-The following worked problems retain the earlier ML reference's algorithm examples in their DSA subject chapter. Use them as additional implementation and proof practice after the main treatment. Their complete executable block uses its own seeded checks.
+This section collects further worked problems, with one long program that implements and tests them all. Use it for more practice after the main treatment. Some topics return here in a shorter form, so that you can check whether you remember them.
 
 #### Heaps
 
@@ -1236,6 +1463,393 @@ check("job_sequencing (deadline heap)", job_sequencing, job_ref, lambda: ([(R.ra
 ```
 
 All functions match brute force on random inputs: exhaustive search over subsets for interval scheduling, arrows, job sequencing, and boats; dynamic programming for jumps and ropes; enumeration of partitions for partition labels. The task-scheduler formula matches a greedy simulation. The coin-change example confirms that the greedy algorithm uses three coins where two suffice.
+
+## Graded practice: heaps and priority queues
+
+The first exercises need only the definitions and a pencil. The later ones are at interview level. Their themes are common in published question collections, but no company is named because we have not confirmed where a given question was asked. For every problem, first say what the heap contains, which item is at the root, and why the other items can wait.
+
+### Warm-up
+
+**Exercise 115.10.** Which of these lists are min-heaps: (a) 1, 3, 2, 7, 4, 5, 6; (b) 2, 3, 4, 1; (c) 5, 5, 5? For the first one that is, push 0 and write the list after each swap.
+
+*Solution.* (a) is a heap: 3 has the children 7 and 4, and 2 has the children 5 and 6. (b) is not: 1 is at index 3, and its parent at index 1 is 3. (c) is, since equal keys are allowed. Pushing 0 into (a) puts it at index 7. The parent at index 3 is 7: swap. The parent at index 1 is 3: swap. The root is 1: swap. The lists are 1, 3, 2, 0, 4, 5, 6, 7, then 1, 0, 2, 3, 4, 5, 6, 7, and finally 0, 1, 2, 3, 4, 5, 6, 7. This heap happens to be sorted, but that is a coincidence.
+
+**Exercise 115.11.** Where can the *largest* key of a min-heap with 7 different keys be? How would you find it?
+
+*Solution.* It has no children, because a child would have to be larger. So it is a leaf, at one of the indices 3 to 6. In general the leaves are the positions from $\lfloor n/2\rfloor$ on, and finding the maximum means looking at all of them, which is $O(n)$ work. A heap answers only one of the two questions, smallest or largest.
+
+**Exercise 115.12.** Follow a size-3 heap for the 3 largest values on the stream 4, 5, 8, 2, 3, 10, 9. Give the third largest after each value once it exists.
+
+*Solution.* After 4, 5, 8 the heap holds these three and the root is 4. The values 2 and 3 are not larger than 4 and are rejected. The value 10 replaces 4, and the root becomes 5. The value 9 replaces 5, and the root becomes 8. The answers are 4, 4, 4, 5, 8. The answer never falls, because removing nothing from a set and adding values cannot make its third largest smaller.
+
+**Exercise 115.13.** Choose a structure for each task and give a reason: (a) the median of a finished list of a million numbers, once; (b) the 10 largest of a stream that cannot be stored; (c) the maximum of every window of length $k$; (d) the next event of a simulation in which new events appear while it runs; (e) the smallest key above a given $x$, with insertions and deletions.
+
+*Solution.* (a) Quickselect, or simply sorting; two heaps are for medians *during* a stream. (b) A min-heap of size 10. (c) A monotonic deque, which is linear. (d) A min-heap by time. (e) A balanced search tree or sorted list. A heap cannot search for "the first above $x$".
+
+**Exercise 115.14 (debugging).** This function should return the $k$ largest values. What does it return for 5, 1, 4 and $k=2$, and why?
+
+```python
+# fragment
+def k_largest(a, k):
+    h = []
+    for x in a:
+        heapq.heappush(h, -x)
+        if len(h) > k: heapq.heappop(h)
+    return sorted(-x for x in h)
+```
+
+*Solution.* It returns 1 and 4, the two *smallest*. With negated keys the root is the largest value, and this is what the function throws away. The item to discard is the worst of the kept ones. For the $k$ largest that is the smallest, so the heap must be an ordinary min-heap without negation. A useful check before coding is the sentence "the root is the one I am ready to lose".
+
+**Exercise 115.15 (debugging).** To delete a key, a candidate writes `h.remove(x)`. The list `[0, 10, 1, 11, 12, 2, 3]` is a heap. What is wrong after `h.remove(1)`?
+
+*Solution.* The list becomes `[0, 10, 11, 12, 2, 3]`. All later keys have moved one place to the left, so they have new parents. The key 2 is now at index 4 below the key 10 at index 1, and the heap property is broken. Later pops can return keys in the wrong order, without any error message. Correct choices are lazy deletion, or replacing the key by the *last* one and sifting that key up or down, as in Exercise 115.21. In both cases, finding the position without a map costs $O(n)$.
+
+### Interview level
+
+**Exercise 115.16 (coding).** Every element of an array is at most $k$ places away from its position in sorted order. Sort the array in $O(n\log k)$ time.
+
+*Solution.* The smallest element is among the first $k+1$ elements. Put these into a heap and pop the smallest: it belongs in the first place. Then add the next element, and the same argument holds for the second place. The heap never has more than $k+1$ elements. For $k=2$ and 3, 1, 2, 5, 4, the first heap holds 1, 2, 3 and gives 1.
+
+```python
+import random as _g115r, itertools as _g115it, heapq, math as _g115m
+from fractions import Fraction
+_g115rng = _g115r.Random(115)
+
+def g115_sort_nearly(a, k):
+    h, out = a[:k + 1], []
+    heapq.heapify(h)
+    for x in a[k + 1:]: out.append(heapq.heappushpop(h, x))
+    while h: out.append(heapq.heappop(h))
+    return out
+
+assert g115_sort_nearly([3, 1, 2, 5, 4], 2) == [1, 2, 3, 4, 5]
+for n in range(1, 7):
+    for p in _g115it.permutations(range(n)):
+        k = max(abs(i - x) for i, x in enumerate(p))
+        assert g115_sort_nearly(list(p), k) == list(range(n))
+```
+
+Here `heappushpop` is right although the element should leave *before* the new one enters. The new element is more than $k$ places after the place being filled, so it cannot be smaller than what belongs there.
+
+**Exercise 115.17 (coding).** There are $n$ rooms, numbered from 0. Meetings are given as (start, end) with different start times. Each meeting takes the free room with the smallest number. If no room is free, the meeting waits, keeps its length, and takes the room that becomes free first, with the smaller number in a tie. Waiting meetings are served in order of their original start. Which room holds the most meetings?
+
+*Solution.* There are two orders again. Free rooms are ordered by number, and busy rooms by (end time, number). For each meeting, first move all rooms that have ended by its start from `busy` to `free`. If a room is free, take the smallest number. Otherwise pop the busy room that ends first. The meeting then starts at that end time and finishes its own length later.
+
+```python
+def g115_most_booked(n, meetings):
+    free, busy, used = list(range(n)), [], [0] * n
+    for start, end in sorted(meetings):
+        while busy and busy[0][0] <= start:
+            heapq.heappush(free, heapq.heappop(busy)[1])
+        if free: room = heapq.heappop(free)
+        else:
+            start_late, room = heapq.heappop(busy)
+            end = start_late + end - start
+        heapq.heappush(busy, (end, room)); used[room] += 1
+    return used.index(max(used)), used
+
+def g115_most_booked_slow(n, meetings):
+    until, used = [0] * n, [0] * n
+    for start, end in sorted(meetings):
+        begin = max(start, min(until))
+        room = next(i for i in range(n) if until[i] <= begin)
+        until[room] = begin + end - start; used[room] += 1
+    return used.index(max(used)), used
+
+assert g115_most_booked(2, [(0, 10), (1, 5), (2, 7), (3, 4)]) == (0, [2, 2])
+for _ in range(500):
+    starts = _g115rng.sample(range(20), _g115rng.randint(1, 9))
+    meetings = [(s, s + _g115rng.randint(1, 8)) for s in starts]
+    n = _g115rng.randint(1, 4)
+    assert g115_most_booked(n, meetings) == g115_most_booked_slow(n, meetings)
+```
+
+In the example, the meetings 0–10 and 1–5 take rooms 0 and 1. The meeting 2–7 waits until 5 and runs in room 1 until 10. The meeting 3–4 waits until 10. Both rooms end at 10, so it takes room 0. Each room has two meetings, and the smaller number wins. The simple version looks at all rooms for every meeting, $O(mn)$. The heaps need $O((m+n)\log n)$ after sorting.
+
+**Exercise 115.18 (coding).** Worker $i$ has a quality $q_i$ and asks for at least $w_i$. Hire exactly $k$ workers. Within the group, pay must be proportional to quality. Find the smallest total pay.
+
+*Solution.* Proportional pay means that there is one rate $r$, and worker $i$ receives $rq_i$. The worker accepts when $rq_i\ge w_i$, that is, when $r\ge w_i/q_i$. So the group's rate is the largest ratio $w_i/q_i$ in it, and the total is this rate times the sum of the qualities.
+
+Sort the workers by ratio. When we reach worker $i$, assume that its ratio is the rate of the group. All workers before it accept this rate. From them we want the $k$ smallest qualities, which is a bounded heap. If worker $i$ itself falls out of the heap, the computed value is larger than what the remaining group needs, but that group was already examined at its own lower rate, so nothing wrong is reported.
+
+For qualities 10, 20, 5 and wages 70, 50, 30, the ratios are 7, 2.5 and 6. With $k=2$, the first two in sorted order have qualities 20 and 5 and the rate 6: $6\cdot25=150$. Adding the worker with ratio 7 removes quality 20 and leaves 10 and 5: $7\cdot15=105$. The answer is 105.
+
+```python
+def g115_hire(quality, wage, k):
+    order = sorted(range(len(wage)), key=lambda i: Fraction(wage[i], quality[i]))
+    kept, total, best = [], 0, None                 # kept: max-heap of qualities (negated)
+    for i in order:
+        heapq.heappush(kept, -quality[i]); total += quality[i]
+        if len(kept) > k: total += heapq.heappop(kept)
+        if len(kept) == k:
+            pay = total * Fraction(wage[i], quality[i])
+            best = pay if best is None else min(best, pay)
+    return best
+
+assert g115_hire([10, 20, 5], [70, 50, 30], 2) == 105
+for _ in range(300):
+    n = _g115rng.randint(1, 6); k = _g115rng.randint(1, n)
+    q, w = ([_g115rng.randint(1, 9) for _ in range(n)] for _ in range(2))
+    assert g115_hire(q, w, k) == min(sum(q[i] for i in g) * max(Fraction(w[i], q[i]) for i in g)
+                                     for g in _g115it.combinations(range(n), k))
+```
+
+**Exercise 115.19 (coding).** Return the $n$-th positive integer whose only prime factors are 2, 3 and 5. The sequence starts 1, 2, 3, 4, 5, 6, 8.
+
+*Solution.* Every number of the sequence except 1 is 2, 3 or 5 times an earlier one. Pop the smallest number and push its three multiples. This is a frontier, as in the smallest pairs. But 6 is reached twice, from 2 and from 3, so a set must prevent double entries. The cost is $O(n\log n)$. Three pointers into the finished list give $O(n)$: each remembers the first number whose multiple by 2, 3 or 5 has not been used yet. All pointers that produce the new number must move, which removes the double entries.
+
+```python
+def g115_ugly_heap(n):
+    h, seen = [1], {1}
+    for _ in range(n):
+        x = heapq.heappop(h)
+        for p in (2, 3, 5):
+            if x * p not in seen: seen.add(x * p); heapq.heappush(h, x * p)
+    return x
+
+def g115_ugly(n):
+    out, at = [1], {2: 0, 3: 0, 5: 0}
+    while len(out) < n:
+        x = min(out[i] * p for p, i in at.items())
+        out.append(x)
+        for p in at: at[p] += out[at[p]] * p == x
+    return out[-1]
+
+assert [g115_ugly(i) for i in range(1, 8)] == [1, 2, 3, 4, 5, 6, 8]
+assert all(g115_ugly(i) == g115_ugly_heap(i) for i in range(1, 300))
+```
+
+**Exercise 115.20 (coding).** A grid gives the height of the ground in each cell. After heavy rain, water stands wherever it cannot flow over neighbouring cells and out at the border. Find the total amount of water.
+
+*Solution.* Water leaves a cell along a path to the border, and the highest cell of the path decides how high the water stands. So the level of a cell is the smallest possible *highest cell* over all paths to the border. This is a shortest-path problem in which the length of a path is its maximum instead of its sum.
+
+Start with all border cells in a min-heap. Always process the cell with the lowest level. This is the lowest point of the wall around the unvisited cells, so water behind it can never stand higher than this through this cell, and every other way out is at least as high. A new neighbour gets the level $\max(\text{level of the current cell},\ \text{own height})$, and holds the difference between its level and its height.
+
+```python
+def g115_rain(grid):
+    R, C = len(grid), len(grid[0])
+    seen = {(r, c) for r in range(R) for c in range(C) if r in (0, R - 1) or c in (0, C - 1)}
+    h = [(grid[r][c], r, c) for r, c in seen]
+    heapq.heapify(h); water = 0
+    while h:
+        level, r, c = heapq.heappop(h)
+        for i, j in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+            if 0 <= i < R and 0 <= j < C and (i, j) not in seen:
+                seen.add((i, j)); water += max(0, level - grid[i][j])
+                heapq.heappush(h, (max(level, grid[i][j]), i, j))
+    return water
+
+def g115_rain_slow(grid):                          # lower the levels until nothing changes
+    R, C = len(grid), len(grid[0])
+    level = [[x if r in (0, R - 1) or c in (0, C - 1) else 99 for c, x in enumerate(row)] for r, row in enumerate(grid)]
+    changed = True
+    while changed:
+        changed = False
+        for r in range(1, R - 1):
+            for c in range(1, C - 1):
+                low = max(grid[r][c], min(level[r + 1][c], level[r - 1][c], level[r][c + 1], level[r][c - 1]))
+                if low < level[r][c]: level[r][c] = low; changed = True
+    return sum(map(sum, level)) - sum(map(sum, grid))
+
+assert g115_rain([[5, 5, 5], [5, 1, 3], [5, 5, 5]]) == 2
+for _ in range(300):
+    R, C = _g115rng.randint(1, 5), _g115rng.randint(1, 5)
+    grid = [[_g115rng.randint(0, 6) for _ in range(C)] for _ in range(R)]
+    assert g115_rain(grid) == g115_rain_slow(grid)
+```
+
+In the small example, the middle cell has height 1 and the lowest neighbour has height 3, so it holds 2 units.
+
+**Exercise 115.21 (coding).** Build a heap that can change or delete the priority of any item in $O(\log n)$ time. When would you prefer it to lazy deletion?
+
+*Solution.* Keep, beside the heap list, a dictionary from each item to its index. Every swap must update two entries of the dictionary. To change a priority, write the new value and sift the item up and then down; at most one of the two moves it. To delete, move the last item into the place and sift that one in the same way. It may have to go *up*, because it comes from a different branch of the tree. Forgetting this is the usual mistake.
+
+```python
+class G115IndexedHeap:
+    def __init__(self): self.h, self.at = [], {}               # h holds [priority, item]
+    def _swap(self, i, j):
+        h = self.h; h[i], h[j] = h[j], h[i]
+        self.at[h[i][1]], self.at[h[j][1]] = i, j
+    def _fix(self, i):
+        h = self.h
+        while i and h[i] < h[(i - 1) // 2]:
+            self._swap(i, (i - 1) // 2); i = (i - 1) // 2
+        while True:
+            c = min((j for j in (2 * i + 1, 2 * i + 2) if j < len(h)), key=h.__getitem__, default=None)
+            if c is None or h[i] <= h[c]: return
+            self._swap(i, c); i = c
+    def set(self, item, priority):                              # insert or change
+        if item in self.at: self.h[self.at[item]][0] = priority
+        else: self.at[item] = len(self.h); self.h.append([priority, item])
+        self._fix(self.at[item])
+    def delete(self, item):
+        i = self.at[item]
+        self._swap(i, len(self.h) - 1)
+        self.h.pop(); del self.at[item]
+        if i < len(self.h): self._fix(i)
+    def pop(self):
+        priority, item = self.h[0]
+        self.delete(item)
+        return priority, item
+
+indexed, reference = G115IndexedHeap(), {}
+for _ in range(20_000):
+    action, item = _g115rng.random(), _g115rng.randrange(30)
+    if action < .6: p = _g115rng.randrange(50); indexed.set(item, p); reference[item] = p
+    elif action < .8 and item in reference: indexed.delete(item); del reference[item]
+    elif reference:
+        assert indexed.pop() == min((p, i) for i, p in reference.items())
+        del reference[min(reference, key=lambda i: (reference[i], i))]
+    assert len(indexed.h) == len(reference)
+```
+
+Lazy deletion is shorter and usually fast enough. The indexed heap is better when priorities change very often and the memory for old entries matters, because its size is always the number of live items.
+
+**Exercise 115.22 (coding).** The array `nums` changes by exact updates, "position $i$ now has value $v$". After each update, report the largest value. A candidate keeps a max-heap and a copy of the array. Write it, and give the total cost of $m$ updates.
+
+*Solution.* Push $(v,i)$ for every update. Before answering, remove the root while its value is not the current value of its position. Each entry is pushed once and removed at most once, so $m$ updates cost $O((n+m)\log(n+m))$ in total. A single answer may have to remove many old entries, so the bound is amortized. Comparing values is enough here: an old entry whose value is again the current one is not wrong. In the scheduler of this chapter it was wrong, because there the *order of arrival* also mattered.
+
+```python
+class G115ChangingMax:
+    def __init__(self, a):
+        self.a = list(a); self.h = [(-x, i) for i, x in enumerate(a)]; heapq.heapify(self.h)
+    def update(self, i, v):
+        self.a[i] = v; heapq.heappush(self.h, (-v, i))
+        while -self.h[0][0] != self.a[self.h[0][1]]: heapq.heappop(self.h)
+        return -self.h[0][0]
+
+a = [3, 9, 4]; m = G115ChangingMax(a)
+for _ in range(3000):
+    i, v = _g115rng.randrange(3), _g115rng.randint(0, 20)
+    a[i] = v; assert m.update(i, v) == max(a)
+```
+
+**Exercise 115.23 (coding, machine learning).** A vector index is divided over several machines. Each machine returns its $k$ best items with their scores. Prove that this is enough to find the $k$ best items overall, and merge the answers without sorting all of them. What if each machine returns fewer than $k$?
+
+*Solution.* Take an item among the $k$ best overall, stored on machine $A$. Fewer than $k$ items in the whole index are better than it, so fewer than $k$ items on $A$ are better. So $A$ returns it. (Equal scores need one fixed rule on all machines, for example the smaller identifier first.) Now merge the sorted answers with a heap and stop after $k$ items. With $s$ machines, this costs $O(s+k\log s)$.
+
+If each machine returns only $k'< k$ items, the result can be wrong, because all $k$ best items might be on one machine. For items that were distributed at random, each machine holds about $k/s$ of the best ones, so a somewhat larger $k'$ is almost always enough. This saves traffic, but it is a trade between cost and recall, and must be measured.
+
+```python
+def g115_merge_shards(shards, k):
+    h = [(-items[0][0], items[0][1], s, 0) for s, items in enumerate(shards) if items]
+    heapq.heapify(h); out = []
+    while h and len(out) < k:
+        score, item, s, j = heapq.heappop(h); out.append((-score, item))
+        if j + 1 < len(shards[s]):
+            score, item = shards[s][j + 1]; heapq.heappush(h, (-score, item, s, j + 1))
+    return out
+
+best_first = lambda pair: (-pair[0], pair[1])
+for _ in range(300):
+    items = [(_g115rng.randint(0, 9), i) for i in range(_g115rng.randint(1, 25))]
+    k, parts = _g115rng.randint(1, 6), [[] for _ in range(4)]
+    for pair in items: parts[_g115rng.randrange(4)].append(pair)
+    local = [sorted(part, key=best_first)[:k] for part in parts]
+    assert g115_merge_shards(local, k) == sorted(items, key=best_first)[:k]
+```
+
+**Exercise 115.24 (follow-up).** You have a running median with two heaps. What changes if (a) all values are integers from 0 to 100; (b) 99% of the values are in that range; (c) you need the 95th percentile instead?
+
+*Solution.* (a) Keep 101 counters. An insertion adds one to a counter, and the median is found by adding counters until half of the total is reached, at most 101 steps. Memory no longer grows with the stream. (b) Keep the same counters, and also count the values below 0 and above 100. As long as fewer than half of the values are on either side, the median lies inside the range and the counters are enough. For the case that this fails, the outside values must be stored or approximated. (c) Keep the two heaps, but with other sizes: `low` holds the smallest $\lceil0.95n\rceil$ values and its top is the answer. As $n$ grows, the target size changes by at most one per insertion, so one insertion still moves only a constant number of values. State which definition of the percentile you use, since there are several.
+
+**Exercise 115.25 (design).** A search engine wants the 100 most frequent queries of the last hour, at every moment. About $10^9$ queries arrive per hour, on many machines. Start with the exact solution on one machine, say what fails, and improve it.
+
+*Solution.* *Exact, on one machine.* Keep a dictionary of counts and a queue of the last hour's queries with their times. When a query leaves the hour, reduce its count. For the top 100, a bounded heap does not work directly. When a count *falls*, a query outside the heap may have to come in, and the heap does not know which one. A structure sorted by count does this, at $O(\log n)$ per change.
+
+*What fails.* The queue holds $10^9$ entries. With 20 bytes each this is 20 GB, only to know when to subtract. First coarsen the time. Keep one dictionary of counts per minute, 60 of them, and drop the oldest as a whole. The answer is then wrong by at most one minute of data at the edge, which is almost certainly acceptable. Ask whether it is.
+
+*Many machines.* The same query arrives on different machines, so the local top 100 lists cannot simply be merged. A query that is 101st on every machine might be first overall. This differs from Exercise 115.23, where each item was on *one* machine. Send each query to a machine chosen by a hash of its text. Then every query has a single home with its full count, and the local top lists can be merged. A very popular query can overload its machine. Add up counts locally for a few seconds before sending, which reduces a million equal messages to one per machine.
+
+*Approximate.* If exact counts are not needed, a count–min sketch or the Space-Saving method uses fixed memory and finds the frequent queries with a known error (Chapter 125). The final question is about the product: how fresh must the list be, and does a mistake near rank 100 matter? These answers decide between the versions.
+
+The next block recomputes the small examples of this chapter, so that a wrong digit in the text would stop it.
+
+```python
+def g115_check_examples():
+    h = [2, 5, 3, 9, 6, 8]
+    heapq.heappush(h, 1); assert h == [1, 5, 2, 9, 6, 8, 3]
+    assert heapq.heappop(h) == 1 and h == [2, 5, 3, 9, 6, 8]
+    def down(a, i, n, sign=1):
+        while 2 * i + 1 < n:
+            c = min((j for j in (2 * i + 1, 2 * i + 2) if j < n), key=lambda j: sign * a[j])
+            if sign * a[i] <= sign * a[c]: return
+            a[i], a[c] = a[c], a[i]; i = c
+    a, log = [9, 4, 7, 1, 2, 6], []
+    for i in (2, 1, 0): down(a, i, 6); log.append(list(a))
+    assert log == [[9, 4, 6, 1, 2, 7], [9, 1, 6, 4, 2, 7], [1, 2, 6, 4, 9, 7]]
+    a, log = [9, 4, 7, 1, 2, 6], []
+    for n in (5, 4): a[0], a[n] = a[n], a[0]; log.append(list(a)); down(a, 0, n, -1); log.append(list(a))
+    assert log == [[6, 4, 7, 1, 2, 9], [7, 4, 6, 1, 2, 9], [2, 4, 6, 1, 7, 9], [6, 4, 2, 1, 7, 9]]
+    assert 4 + 2 * 2 + 3 == 11 and 2 + 4 * 2 + 8 * 3 == 34
+    assert abs(sum(k / 2 ** k for k in range(60)) - 2) < 1e-12
+    rows, log = [[1 + b for b in (2, 4, 6)], [7 + b for b in (2, 4, 6)]], []
+    assert sorted(sum(rows, []))[:3] == [3, 5, 7]
+    lists, h, log = [[1, 4], [1, 3], [2, 6]], [(1, 0), (1, 1), (2, 2)], []
+    at = [0, 0, 0]
+    while h:
+        v, i = heapq.heappop(h); at[i] += 1
+        if at[i] < 2: heapq.heappush(h, (lists[i][at[i]], i))
+        log.append(sorted(h))
+    assert log[:4] == [[(1, 1), (2, 2), (4, 0)], [(2, 2), (3, 1), (4, 0)], [(3, 1), (4, 0), (6, 2)], [(4, 0), (6, 2)]]
+    triples = [(max(c) - min(c), min(c), max(c)) for c in _g115it.product([1, 5], [4, 8], [3, 9])]
+    assert min(triples) == (2, 3, 5)
+    low, high, log = [], [], []
+    for x in (5, 2, 8, 1):
+        heapq.heappush(low, -x); heapq.heappush(high, -heapq.heappop(low))
+        if len(high) > len(low): heapq.heappush(low, -heapq.heappop(high))
+        log.append((sorted(-v for v in low), sorted(high)))
+    assert log == [([5], []), ([2], [5]), ([2, 5], [8]), ([1, 2], [5, 8])]
+    assert sliding_median([1, 5, 9, 6], 3) == [5, 6]
+    assert [task_scheduler(t, 2) for t in ("AAABBB", "AAABBBCCDD")] == [8, 10]
+    order = "ABCDABCDAB"
+    assert sorted(order) == sorted("AAABBBCCDD") and all(order[i] != order[i + d] for d in (1, 2) for i in range(10 - d))
+    assert huffman_cost([5, 2, 1, 1]) == 15 == 2 + 4 + 9
+    parts = [5 / 9 * _g115m.log2(9 / 5), 2 / 9 * _g115m.log2(9 / 2), 2 / 9 * _g115m.log2(9)]
+    assert [round(x, 3) for x in parts] == [.471, .482, .704] and 0 < 15 / 9 - sum(parts) < .01
+    assert round(sum(parts), 3) == 1.658 and round(-.99 * _g115m.log2(.99) - .01 * _g115m.log2(.01), 2) == .08
+    assert skyline([(1, 5, 3), (3, 7, 5), (7, 8, 5)]) == [(1, 3), (3, 5), (8, 0)]
+    assert round(_g115m.lgamma(10 ** 6 + 1) / _g115m.log(2) / 1e6, 1) == 18.5
+    assert Fraction(1, 2) + Fraction(1, 3) + Fraction(1, 4) == Fraction(13, 12)
+    assert round(10 * _g115m.log(10 ** 5)) == 115
+    size = [1, 2]
+    for k in range(2, 5): size.append(2 + sum(size[i - 2] for i in range(2, k + 1)))
+    assert size == [1, 2, 3, 5, 8]
+    h, seen = [], []
+    for x in (4, 5, 8, 2, 3, 10, 9):
+        heapq.heappush(h, x)
+        if len(h) > 3: heapq.heappop(h)
+        if len(h) == 3: seen.append(h[0])
+    assert seen == [4, 4, 4, 5, 8]
+    h = [1, 3, 2, 7, 4, 5, 6]; heapq.heappush(h, 0); assert h == list(range(8))
+    h = []
+    for x in (5, 1, 4):
+        heapq.heappush(h, -x)
+        if len(h) > 2: heapq.heappop(h)
+    assert sorted(-x for x in h) == [1, 4]
+    for _ in range(200):                             # the two greedy methods against exhaustive search
+        ps = [(_g115rng.randint(0, 6), _g115rng.randint(0, 5)) for _ in range(5)]; k, w = _g115rng.randint(0, 4), _g115rng.randint(0, 3)
+        def plan(w, k, left):
+            return max([w] + [plan(w + p, k - 1, left - {i}) for i in left for c, p in [ps[i]] if c <= w]) if k else w
+        assert final_capital(k, w, ps) == plan(w, k, frozenset(range(5)))
+        hs, b, l = [_g115rng.randint(0, 9) for _ in range(7)], _g115rng.randint(0, 8), _g115rng.randint(0, 3)
+        def reach(i, b, l):
+            if i == len(hs) - 1: return i
+            d = hs[i + 1] - hs[i]
+            if d <= 0: return reach(i + 1, b, l)
+            return max(i, reach(i + 1, b - d, l) if b >= d else i, reach(i + 1, b, l - 1) if l else i)
+        assert furthest_building(hs, b, l) == reach(0, b, l)
+        ts = [(_g115rng.randint(0, 12), _g115rng.randint(1, 5)) for _ in range(6)]
+        now, left, slow = 0, set(range(6)), []
+        while left:
+            ready = [(ts[i][1], i) for i in left if ts[i][0] <= now]
+            if not ready: now += 1; continue
+            d, i = min(ready); now += d; left.remove(i); slow.append(i)
+        assert cpu_order(ts) == slow
+    return 'small examples confirmed'
+
+print(g115_check_examples())
+```
 
 ## Fundamentals and follow-up
 

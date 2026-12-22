@@ -33,6 +33,20 @@ The following table lists the decision structure of common prompts. It is worth 
 | Agent | Next tool call or message | Tools the user authorized | Probability that the action advances the task | Task success minus cost and risk |
 | Model routing | Which model answers a request | Models available in the region within capacity | Quality of each model on this request | Quality minus cost, subject to latency |
 
+### From the decision to a machine-learning problem
+
+Once the decision is known, one more step is needed before a model can be trained: say exactly what is predicted, from which examples, and with which label. The table does this for three prompts. The last column is a simple baseline, that is, the cheapest system that could plausibly work. A baseline shows whether the data and the metric make sense, and it is the reference that a more complex model must beat.
+
+| Request in words | One training example | Label | Baseline |
+|---|---|---|---|
+| "Show products people will buy" | One product shown to one user at one time | 1 if the user bought it within 7 days, otherwise 0 | Best sellers in the user's favourite category |
+| "Stop fraudulent payments" | One payment attempt | 1 if a chargeback was confirmed within 90 days, otherwise 0 | A few rules on amount, country and device age |
+| "Warn customers about late parcels" | One order, at dispatch time | 1 if it arrived after the promised date, otherwise 0 | Late rate of the same route last month |
+
+The same request can lead to different training losses. Suppose a user saw products A and B and bought only A, and the model gives them scores $s_A=2$ and $s_B=1$, which a sigmoid would turn into probabilities. A **pointwise** loss, such as binary cross-entropy, treats the two products as separate examples. It asks that the probability of A be near 1 and the probability of B near 0. A **pairwise** loss looks only at the difference. It is $\ln(1+e^{-(s_A-s_B)})=\ln(1+e^{-1})\approx0.313$, and it falls when A moves further above B.
+
+Now add 5 to both scores. The difference is still 1, so the pairwise loss is unchanged, but the sigmoid of $s_B$ jumps from 0.73 to 0.998. A model trained only with the pairwise loss can therefore order products well while its scores mean nothing as probabilities. Choose the pairwise form when only the order matters. Choose the pointwise form when the number itself is used afterwards, for example multiplied by a price or compared with a cost threshold.
+
 ### Worked example: a proxy that ranks the wrong system first
 
 Suppose two recommendation systems are compared on click-through rate (CTR). System A has CTR 10%, system B has CTR 8%. If CTR were the objective, A would win. Suppose the real objective is purchases, and the purchase rate among clicks is 3% for A and 8% for B. The purchase probability per impression is the product of the two,
@@ -53,15 +67,33 @@ pL > (1-p)c \quad\Longleftrightarrow\quad p > p^\star = \frac{c}{c+L}.
 
 With $L=200$ USD and $c=10$ USD, $p^\star=10/210\approx0.048$: the system should decline a transaction whose fraud probability exceeds about 5%, even though such a transaction is 95% likely to be legitimate. The threshold depends on the amount, so a 5,000 USD transaction with the same $c$ has $p^\star\approx0.002$. Three consequences follow. First, the threshold is a property of the decision layer, not of the model; changing $c$ after a customer-experience review requires no retraining. Second, the rule is only correct if $p$ is a calibrated probability (Chapter 11): a model whose scores are twice the true probabilities would decline legitimate customers at true fraud probabilities above 2.4%. Ranking metrics such as AUC are blind to this error, which is why systems that feed probabilities into economic decisions must monitor calibration. Third, adding actions changes the structure. A "challenge" action (step-up authentication) with friction cost $f$ for legitimate users that stops a fraction $r$ of fraud has expected cost $p(1-r)L+(1-p)f$, and the policy becomes a partition of the probability axis into approve, challenge and decline regions. The laboratory at the end of the chapter computes these regions.
 
+It helps to see the three regions with numbers before trusting the formulas. Keep $L=200$ and $c=10$, and let a challenge cost $f=1$ and stop a fraction $r=0.8$ of fraud. A fraudster passes the challenge with probability $1-r=0.2$, so the challenge still loses $0.2\times200=40$ on a fraudulent payment.
+
+| True fraud probability | Approve: $200p$ | Challenge: $40p+(1-p)$ | Decline: $10(1-p)$ | Cheapest |
+|---:|---:|---:|---:|---|
+| 0.003 | 0.60 | 1.117 | 9.97 | Approve |
+| 0.05 | 10.00 | 2.95 | 9.50 | Challenge |
+| 0.30 | 60.00 | 12.70 | 7.00 | Decline |
+
+To find where the first change happens, set the first two costs equal: $200p=40p+1-p$. Moving the terms in $p$ to the left gives $161p=1$, so $p=1/161\approx0.0062$. For the second change, set $40p+1-p=10-10p$. This gives $49p=9$, so $p=9/49\approx0.184$. With letters instead of numbers, the same two lines of algebra give $f/(rL+f)$ and $(c-f)/((1-r)L+c-f)$. Notice that at $p=0.05$ the two-action system would decline, while the three-action system asks for a confirmation and pays less than a third of the cost.
+
 ### The cost of a miscalibrated threshold
 
-How much does a miscalibrated score cost? Write the two expected costs at true fraud probability $p$ as $pL$ for approving and $(1-p)c$ for declining. Their difference is $pL-(1-p)c=(L+c)(p-p^\star)$, a straight line through zero at the correct threshold $p^\star$. Suppose the deployed rule effectively declines above some other probability $p'$, because the scores are miscalibrated or the threshold was set on the wrong population. Transactions with $p$ between $p'$ and $p^\star$ receive the wrong action, and each costs $(L+c)\lvert p-p^\star\rvert$ more than the right one. With $f$ the density of true probabilities over the traffic, the expected excess cost per transaction is
+How much does a wrong threshold cost? Start with one transaction. With $L=200$ and $c=10$ the correct threshold is $p^\star=10/210\approx0.0476$. Take a payment with $p=0.03$. Approving it costs $0.03\times200=6$, and declining it costs $0.97\times10=9.70$. If the system declines it, the mistake costs 3.70. In general the difference between the two costs is
 
 ```math
-R(p')=(L+c)\int_{\min(p',p^\star)}^{\max(p',p^\star)}\lvert p-p^\star\rvert\thinspace f(p)\thinspace dp\approx\tfrac12(L+c)\thinspace f(p^\star)\thinspace(p'-p^\star)^2 .
+pL-(1-p)c=p(L+c)-c=(L+c)(p-p^\star),
 ```
 
-Two facts follow. The regret is **second order** in the threshold error: transactions near the threshold are nearly indifferent, so a small calibration error costs little. And it is weighted by $f(p^\star)$, the amount of traffic near the threshold, so the same calibration error is cheap for a model whose scores are bimodal and expensive for one that piles traffic around the decision point. A score twice too large moves the effective threshold from 4.8% to 2.4%, a first-order shift; on the synthetic population of the laboratory at the end of the chapter it raises the expected cost per transaction from 0.8821 to 0.9373, about 6%. The same integral applies to any decision with a linear utility in a probability, which is why calibration should be monitored most carefully in the region of the operating threshold (Chapters 11 and 77).
+because $c=(L+c)\thinspace p^\star$. For our payment it is $210\times(0.03-0.0476)=-3.70$, as found by hand. The sign says which action is cheaper, and the size says how much the wrong action wastes. The size is zero exactly at the threshold and grows in a straight line on both sides.
+
+Now suppose the deployed rule declines above some other probability $p'$, because the scores are miscalibrated or the threshold was chosen on the wrong population. Only transactions between $p'$ and $p^\star$ get the wrong action. Take scores that are twice too large, so $p'=0.0238$. A payment right at $p'$ wastes $210\times0.0238=5$, and a payment right at $p^\star$ wastes nothing. If payments are spread evenly over this short interval, the waste as a function of $p$ is a triangle of base 0.0238 and height 5, whose area is $\tfrac12\times0.0238\times5\approx0.0595$. Multiply by the density of traffic there. A density of 2, for example, means that about $2\times0.0238\approx0.048$, or 4.8%, of payments fall in the interval, and the average waste is $2\times0.0595=0.119$ per payment, counting all payments. With $h(p)$ the density of true probabilities over the traffic, the same steps in general form are
+
+```math
+R(p')=(L+c)\int_{\min(p',p^\star)}^{\max(p',p^\star)}\lvert p-p^\star\rvert\thinspace h(p)\thinspace dp\approx\tfrac12(L+c)\thinspace h(p^\star)\thinspace(p'-p^\star)^2 .
+```
+
+The integral adds up the waste over the interval, and the approximation is the area of the triangle, valid when $h$ changes little between the two thresholds. Two facts follow. The regret, meaning the extra cost compared with the correct rule, is **second order** in the threshold error: base and height of the triangle both shrink with the error, so halving the error divides the regret by four. And it is weighted by $h(p^\star)$, the amount of traffic near the threshold, so the same calibration error is cheap for a model whose scores are bimodal and expensive for one that piles traffic around the decision point. A score twice too large moves the effective threshold from 4.8% to 2.4%, a first-order shift; on the synthetic population of the laboratory at the end of the chapter it raises the expected cost per transaction from 0.8821 to 0.9373, about 6%. The same integral applies to any decision with a linear utility in a probability, which is why calibration should be monitored most carefully in the region of the operating threshold (Chapters 11 and 77).
 
 ## Objectives, proxies, and guardrails
 
@@ -77,19 +109,31 @@ Goodhart's law can be made quantitative, and the quantitative version tells a de
 
 **Gaussian errors.** Let $V\sim\mathcal N(0,1)$ and $\varepsilon\sim\mathcal N(0,\sigma^2)$. Then $(V,U)$ is jointly Gaussian with correlation $\rho=1/\sqrt{1+\sigma^2}$, and the regression of $V$ on $U$ is linear:
 
+Before the formula, here is a version that can be counted. Let the true value be $-1$ or $+1$ with equal chance, and let the error also be $-1$ or $+1$ with equal chance, so $\sigma^2=1$. The four equally likely cases give scores $-2$, 0, 0 and 2. A score of 2 occurs only when the true value is 1 and the error is 1. The best estimate of the true value is therefore half of the score. The other half was luck. The Gaussian formula says the same thing: with $\sigma^2=1$, divide the score by $1+\sigma^2=2$.
+
 ```math
 \mathbb E[V\mid U=u]=\frac{\mathrm{Cov}(V,U)}{\mathrm{Var}(U)}\thinspace u=\frac{u}{1+\sigma^2}=\rho^2u .
 ```
 
-The winner has $U=U_{(n)}$, the largest of $n$ draws with standard deviation $\sqrt{1+\sigma^2}$, so $\mathbb E[U_{(n)}]=\sqrt{1+\sigma^2}\thinspace m_n$, where $m_n$ is the expected maximum of $n$ standard normals ($m_n\approx\sqrt{2\ln n}$ for large $n$). By the tower property the winner's true value is
+Now find the winner. Its score $U_{(n)}$ is the largest of $n$ scores. Scores have standard deviation $\sqrt{1+\sigma^2}$, so $\mathbb E[U_{(n)}]=\sqrt{1+\sigma^2}\thinspace m_n$, where $m_n$ is the expected maximum of $n$ standard normals ($m_n\approx\sqrt{2\ln n}$ for large $n$). For $n=10$, $m_{10}\approx1.54$ and with $\sigma^2=1$ the winning score is about $1.414\times1.54\approx2.18$ on average. The formula above applies to the winner too, because the winner was chosen using scores only: once its score is known, the other scores say nothing more about its true value. So we first average the true value for a fixed score, which gives $\rho^2u$, and then average over the possible winning scores. This two-step averaging is called the tower property. It gives a true value of about $2.18/2=1.09$, and in general
 
 ```math
 \mathbb E[V_{\text{selected}}]=\rho^2\thinspace\mathbb E[U_{(n)}]=\rho\thinspace m_n,
 ```
 
-against $m_n$ for an oracle that sees $V$. Two lessons follow. The optimizer still gains as $n$ grows, at a fraction $\rho$ of the oracle's rate. And the proxy overstates the gain: the winner's measured score is $1/\rho^2=1+\sigma^2$ times its expected true value. This is the **optimizer's curse** (Smith and Winkler, 2006), the same phenomenon as the winner's curse in auctions and the optimism of the best of many offline evaluations (Chapter 74). The remedy in a design review is to shrink: report the expected improvement of a selected launch as $\rho^2$ times its measured improvement, with $\rho$ estimated from how well past proxy gains predicted realized ones.
+where the last step uses $\rho\sqrt{1+\sigma^2}=1$. An oracle, a selector that sees $V$ itself, would get $m_n$. Two lessons follow. The optimizer still gains as $n$ grows, at a fraction $\rho$ of the oracle's rate. And the proxy overstates the gain: the winner's measured score is $1/\rho^2=1+\sigma^2$ times its expected true value. This is the **optimizer's curse** (Smith and Winkler, 2006), the same phenomenon as the winner's curse in auctions and the optimism of the best of many offline evaluations (Chapter 74). The remedy in a design review is to shrink: report the expected improvement of a selected launch as $\rho^2$ times its measured improvement, with $\rho$ estimated from how well past proxy gains predicted realized ones.
 
 **Heavy-tailed errors.** If the proxy's error has a heavier tail than the true value, more optimization can make things worse. The posterior of $V$ given $U=u$ is proportional to $\varphi(v)\thinspace f_\varepsilon(u-v)$. When $f_\varepsilon$ decays polynomially, $f_\varepsilon(u-v)/f_\varepsilon(u)\to1$ for every fixed $v$ as $u\to\infty$, so the posterior tends to the prior and $\mathbb E[V\mid U=u]\to\mathbb E[V]$: an extreme proxy score is most likely an extreme error. Selecting the maximum of more and more candidates pushes the winner into that region, and its true value first rises and then falls back to the population mean. Kwa et al. (2024) prove a version of this for policies optimized against a learned reward under a KL penalty ("catastrophic Goodhart"), and Gao et al. (2022) measured the rise-then-fall of true reward as policies are optimized against reward models. For a recommender, the heavy-tailed errors are clickbait and logging artefacts; for a fraud model, adversarial inputs; for a language model, reward-model exploits.
+
+A counting example again shows why. Let the true value be 0 or 1 with equal chance. In 99% of cases the score equals the true value. In the remaining 1% a logging glitch, unrelated to the true value, replaces the score with a random number between 100 and 1,000. We choose the candidate with the highest score.
+
+| Candidates $n$ | Chance of no glitch, $0.99^n$ | True value of the winner, on average |
+|---:|---:|---:|
+| 2 | 0.980 | 0.745 |
+| 10 | 0.904 | 0.951 |
+| 500 | 0.007 | 0.503 |
+
+With no glitch, the winner has value 1 unless all $n$ values are 0, so its average is $1-0.5^n$. With at least one glitch, the winner is a glitch, and its true value is a coin flip with average 0.5. For $n=10$ the total is $0.904\times0.999+0.096\times0.5\approx0.951$. More candidates help at first, because a good one is more likely to be present. Later they hurt, because a glitch is almost certain to be present and it always wins.
 
 The laboratory selects the best of $n$ candidates by a proxy with Gaussian error ($\sigma=1$, so $\rho=0.71$) and by a proxy with Student-$`t`$ error on two degrees of freedom (scaled by $1/\sqrt2$, so its interquartile range of 1.15 is close to the Gaussian's 1.35, but its variance is infinite). With Gaussian error the selected candidate's true value is 1.103, 1.756, 2.305 and 2.745 for $n=10$, 100, 1,000 and 10,000, matching $\rho\thinspace m_n$ (1.092, 1.770, 2.290, 2.729) within Monte Carlo error, while the oracle reaches 1.554 to 3.853. With heavy-tailed error the selected value falls as optimization pressure grows: 0.857, 0.547, 0.142 and $-0.045$. In design terms: cap optimization pressure against a single proxy, combine several proxies whose errors are not shared, audit the top of the proxy's ranking (where errors concentrate), and validate with the primary objective in an experiment.
 
@@ -124,7 +168,23 @@ A guardrail is a constraint, and constraints have prices. Let a policy $\pi$ hav
 \max_\pi R(\pi)\quad\text{subject to}\quad G(\pi)\le g .
 ```
 
-The Lagrangian $R(\pi)-\lambda\big(G(\pi)-g\big)$ turns this into an unconstrained problem for each $\lambda\ge0$: maximize the scalarized objective $R-\lambda G$. If the set of achievable pairs $(G,R)$ is convex, which holds when the system may randomize between policies, strong duality holds: some $\lambda^\star$ makes the scalarized optimum satisfy the constraint, with $\lambda^\star=0$ if the constraint is slack and $G=g$ otherwise (complementary slackness). Moreover $\lambda^\star=dR^\star/dg$, the rate at which the best achievable primary value rises as the guardrail is loosened. Three practical consequences follow. Tuning the weights of a value function in online experiments is a search for $\lambda^\star$, and reporting the implied multiplier ("we are paying 0.4% of revenue per 0.1 point of unsubscribe rate") makes the trade-off explicit to the people who own it. A guardrail whose multiplier is zero does not bind, and tightening it is free. And when the frontier is not convex, a weighted sum cannot reach some constrained optima, which is one reason to keep guardrails as explicit constraints in launch criteria rather than folding them into a single score. Because guardrails are measured with noise, a launch rule tests non-inferiority with a margin (Chapter 96), not the absence of a significant regression.
+An example with three policies shows what the constraint does. Revenue $R$ is an index, and $G$ is unsubscribes per thousand users. The limit is $g=3$.
+
+| Policy | $R$ | $G$ | $R-1\cdot G$ | $R-1.5\thinspace G$ | $R-2\thinspace G$ |
+|---|---:|---:|---:|---:|---:|
+| A | 100 | 1 | 99 | 98.5 | 98 |
+| B | 106 | 2 | 104 | 103 | 102 |
+| C | 109 | 4 | 105 | 103 | 101 |
+
+Policy C breaks the limit. Policy B respects it but leaves some room. If half of the users, chosen at random, receive B and half receive C, then $G=3$ exactly and $R=107.5$, which is better than B alone.
+
+The last three columns subtract a price for each unsubscribe. At price 1, C has the best score. At price 2, B has the best score. At price 1.5 they tie, and this is the price at which mixing them is optimal. The same number is the exchange rate between the two policies: going from B to C gains 3 units of revenue for 2 units of unsubscribes, so 1.5 per unit. Loosening the limit from 3 to 3.1 would therefore gain about 0.15.
+
+In general notation, the price is the **Lagrange multiplier** $\lambda\ge0$. For each $\lambda$ we maximize the single score $R-\lambda G$. If the set of achievable pairs $(G,R)$ is convex, which holds when the system may randomize between policies, some $\lambda^\star$ gives the constrained optimum. Either the limit is not reached and $\lambda^\star=0$, or the limit is reached exactly, $G=g$. This either-or rule is called complementary slackness. Where the best achievable value $R^\star$ is a smooth function of the limit, $\lambda^\star=dR^\star/dg$, the exchange rate of the example.
+
+Three practical consequences follow. Tuning the weights of a value function in online experiments is a search for $\lambda^\star$, and reporting the implied price ("we are paying 0.4% of revenue per 0.1 point of unsubscribe rate") makes the trade-off explicit to the people who own it. A guardrail with multiplier zero does not bind, and tightening it slightly is free.
+
+The third consequence concerns policies that cannot be mixed. Add policy D with $R=107$ and $G=3$. Without mixing, D is the best policy that respects the limit. Yet no price selects it: D beats B only when $107-3\lambda>106-2\lambda$, that is $\lambda<1$, and it beats C only when $107-3\lambda>109-4\lambda$, that is $\lambda>2$. A weighted sum can miss the right answer, which is one reason to keep guardrails as explicit limits in launch criteria. Because guardrails are measured with noise, a launch rule should ask whether the harm is shown to be below a stated margin (Chapter 96). "No significant harm was found" is weaker, since a small experiment finds nothing.
 
 ## A universal sequence of questions
 
@@ -154,6 +214,14 @@ For infrastructure prompts (a training platform, an inference service, an evalua
 
 The sequence is a checklist of questions, not a fixed order of presentation. Some prompts invert it. "Design a distributed environment-generation system for training a robot policy" has no feature store and no request path. Its core is a loop: a policy acts in many environments, trajectories flow to storage, a learner updates the policy, and the policy is published back to the actors. The sequence still tells you what to ask (what the learner consumes per step, how stale actor policies may be, what happens when an environment hangs), but the architecture is built around the loop, not around a ranking funnel.
 
+### Functional and non-functional requirements
+
+Requirements come in two kinds, and interviewers often ask for both by name. A **functional requirement** says what the system does: "return 50 products for the home page", "let a user hide an item". A **non-functional requirement** says how well it must do it: how fast, how often available, how fresh, how private, at what cost. Two products with the same functional requirements can need very different designs. A list of products that may be one day old can be computed at night and looked up. The same list, required to react to a click made ten seconds ago, needs an online path.
+
+You do not have time to ask everything. A useful test is to imagine two different answers to your question. If both answers lead to the same design, skip the question and state an assumption. "Must results change within the session?" passes the test, because yes adds a stream processor and online features, and no removes them. "Which cloud provider do you use?" usually fails it.
+
+**A small example.** The prompt is "warn customers when a parcel will be late". Ask when the warning is useful. If the answer is "at least a day before", a nightly job over all open orders is enough, and the hard part is the data. If the answer is "as soon as the van is delayed", the system must process location events all day. One question separated two architectures. Then ask how many warnings may be sent, because a daily limit turns the problem from "decide for each order" into "choose the best 500 orders".
+
 ## Two worlds and the feedback loop
 
 Nearly every production system divides into two worlds with different constraints (Figure 68.1). The **offline world** collects logs, builds datasets, trains and evaluates models, and publishes versioned artifacts. It is throughput-bound: its jobs run for minutes to days, process terabytes, and can be retried. The **online world** answers requests: it reads fresh state, generates candidates, scores them, applies the decision policy, and returns a response, typically within tens to hundreds of milliseconds. It is latency-bound and must degrade gracefully when a dependency fails. Between them sit two interfaces that cause most production incidents: the **release** of artifacts from offline to online, and the **logging** of what the online system did and what happened afterwards.
@@ -176,7 +244,11 @@ Two simple models explain what the loop does and why exploration and propensity 
 
 **Retraining against a moving target.** Let the data distribution depend on the deployed parameters, $z\sim\mathcal D(\theta)$, as when prices change demand, risk scores change who applies, or rankings change what is clicked. Retraining on the data produced by the current model is the iteration $\theta_{t+1}=\arg\min_\theta\mathbb E_{z\sim\mathcal D(\theta_t)}\ell(z;\theta)$, and its fixed points, models that are optimal for the data they themselves induce, are called **performatively stable** (Perdomo et al., 2020). Perdomo et al. prove that if the loss is $\gamma$-strongly convex in $\theta$ and $\beta$-smooth, and the distribution map is $\epsilon$-sensitive (moving $\theta$ by $\delta$ moves $\mathcal D(\theta)$ by at most $\epsilon\delta$ in Wasserstein distance), repeated retraining converges at a linear rate to a unique stable point when $\epsilon< \gamma/\beta$, and that it can diverge when $\epsilon\ge\gamma/\beta$. They also show that a stable point need not minimize the loss the model actually incurs once its own effect is taken into account. The smallest example is a squared loss with $z\sim\mathcal N(\mu_0+e\theta,1)$, for which retraining sets $\theta_{t+1}=\mu_0+e\theta_t$: it converges to $\mu_0/(1-e)$ when $\lvert e\rvert<1$ and diverges otherwise, and convergence slows as $e$ approaches 1. In a design review this is the question "does retraining settle down?", and the answer depends on how strongly the deployed model shifts its own data.
 
+The iteration can be followed by hand. With $\mu_0=1$ and $e=0.5$, start from $\theta=0$ and apply $\theta\leftarrow1+0.5\thinspace\theta$ repeatedly: 0, 1, 1.5, 1.75, 1.875. The distance to 2 is 2, 1, 0.5, 0.25, 0.125, so each retraining halves it. The stable point is the value that does not move, found from $\theta=1+0.5\thinspace\theta$, which gives $\theta=2$. With $e=1.1$ the same steps give 0, 1, 2.1, 3.31, and the increments grow. In words: the change caused by one deployment produces a response larger than itself, so retraining never catches up. The formal condition above says when this can happen for general losses. **Wasserstein distance** measures how far probability mass must be moved to turn one distribution into another. **Strong convexity** means that the loss curves upward at least as much as a parabola with curvature $\gamma$. **Smoothness** bounds how fast its gradient can change. For the squared loss $\tfrac12(z-\theta)^2$ both constants are 1, so the condition reads $\epsilon<1$, in agreement with $\lvert e\rvert<1$.
+
 **Learning only from what is shown.** The second model is the selective-labels loop of a recommender. A policy shows one of $K$ items per request, observes a click or not, and updates the click-rate estimate of the shown item only. A **greedy** policy always shows the item with the highest estimate. The leader's estimate converges to its true rate, while every other item keeps the estimate it had when it was last shown. If the truly best item happened to start with an estimate below the leader's true rate, it is never shown again, and the error is permanent: no amount of further data corrects it, because the data are generated by the policy (Jiang et al., 2019, analyse such degenerate loops). Randomized exploration with logged propensities breaks the lock-in, and Thompson sampling, which shows each item with the posterior probability that it is the best, explores in proportion to remaining uncertainty.
+
+Two items are enough to see it. Item A has a true click rate of 5% and item B of 8%, so B is better. At launch each is shown 20 times. A happens to get 2 clicks, an estimate of 10%. B happens to get none, an estimate of 0%, which occurs with probability $0.92^{20}\approx0.19$. The greedy policy shows A. As data accumulate, the estimate for A falls towards its true value of 5%, but this is still above 0%, so B is never tried again. The system loses 3 clicks in every 100 impressions for ever, and its own logs look healthy, because the estimate for A is accurate. A small rate of random exploration would show B again, and its estimate would move towards 8%.
 
 The laboratory runs 20 items with true click rates drawn from a Beta(2, 38) distribution (mean 5%), each starting from 20 logged impressions, for 10,000 requests and 60 independent runs. The greedy policy loses 7.7% of the clicks the best item would have produced during those requests, and ends on a worse item in 40% of runs, so that its loss per request afterwards remains 7.6%. Epsilon-greedy with 5% uniform exploration spends 11.4% during learning, still ends on a worse item in 40% of runs, and keeps a 5.2% loss: 5% spread over 20 items is too little exploration per item. Thompson sampling spends the most while learning (12.6%) and ends on a worse item in only 15% of runs, with a remaining loss of 0.9%. Over a short horizon greedy looks best; over the life of a system the lock-in dominates. The same code shows retraining converging for sensitivities 0.5 and 0.9 (to 2 and 9.95, against stable points 2 and 10) and diverging for 1.1.
 
@@ -248,6 +320,17 @@ How many candidates should each stage pass on? Let $V(N_1,\dots,N_K)$ be the exp
 
 so at the optimum the marginal value per unit of compute is equal across stages. Spending more on a stage whose marginal value per unit cost is below the others' is waste; this is the quantitative form of "find the binding stage". The condition is useful because $V$ is typically concave in each $N_k$: recall rises quickly and then saturates.
 
+A table makes the rule concrete. Values are in cents per request, and scoring one candidate costs 0.004 cents.
+
+| Candidates kept | Value | Ranking cost | Value minus cost | Extra value per extra candidate |
+|---:|---:|---:|---:|---:|
+| 100 | 5.0 | 0.4 | 4.6 | |
+| 200 | 6.0 | 0.8 | 5.2 | 0.010 |
+| 400 | 6.6 | 1.6 | 5.0 | 0.003 |
+| 800 | 6.9 | 3.2 | 3.7 | 0.00075 |
+
+Going from 100 to 200 candidates gains 0.010 cents per candidate and costs 0.004, so it pays. Going from 200 to 400 gains only 0.003 and costs 0.004, so it does not. On this grid 200 is best, although 800 candidates have the highest value and would win any comparison that ignores cost.
+
 The saturation can be derived in a simple model. Let relevance be $r\sim\mathcal N(0,1)$ over $N_0$ items, let the retriever observe $s_1=r+\sigma_1Z$, and let it keep the $N_1$ items with the highest $s_1$. The most relevant item has relevance near $r^\ast\approx m_{N_0}$, the expected maximum of $N_0$ normals. It survives retrieval if its score exceeds the cut-off $t(N_1)$, the $1-N_1/N_0$ quantile of $s_1\sim\mathcal N(0,1+\sigma_1^2)$, so its recall is
 
 ```math
@@ -255,6 +338,8 @@ The saturation can be derived in a simple model. Let relevance be $r\sim\mathcal
 ```
 
 Because the Gaussian quantile changes only logarithmically with $N_1/N_0$, each tenfold increase of $N_1$ buys a roughly constant increment of recall while multiplying ranking cost by ten, which is why the marginal value per candidate falls by roughly an order of magnitude per decade of $N_1$.
+
+Here is the formula with numbers, for $N_0=100{,}000$, $\sigma_1=1$ and $N_1=100$. Step one: the kept fraction is $100/100{,}000=0.001$, and a standard normal exceeds 3.090 with this probability. Step two: retriever scores have standard deviation $\sqrt{1+1}\approx1.414$, so the cut-off is $t=1.414\times3.090\approx4.370$. Step three: the best of 100,000 items has relevance about $r^\ast\approx4.38$ on average. Its retriever score is 4.38 plus standard normal noise, so it passes the cut-off a little more than half of the time: the formula gives 0.51. Keeping 1,000 items lowers the cut-off to $1.414\times2.326\approx3.290$. The best item now fails only if its noise is below $3.29-4.38=-1.09$, and recall rises to 0.86. (The laboratory reports 0.518 and 0.870 for the formula, because it estimates $r^\ast$ from 200 simulated maxima and obtains a slightly larger value.)
 
 The laboratory simulates 100,000 items, a retriever with $\sigma_1=1$ and a ranker with $\sigma_2=0.3$, over 200 trials. The measured recall of the single best item is 0.155, 0.305, 0.490, 0.680, 0.830 and 0.950 for $N_1=10$, 30, 100, 300, 1,000 and 3,000, against the formula's 0.199, 0.331, 0.518, 0.702, 0.870 and 0.960; the formula overstates recall by 0.01 to 0.04 because it replaces the best item's relevance by its mean. The relevance of the item finally shown rises from 3.731 to 4.249, and at $N_1=3{,}000$ it matches the 4.241 of running the ranker on every item, within Monte Carlo error. The slope of value against $N_1$ falls from $1.0\times10^{-2}$ per candidate between 10 and 30 to $3.9\times10^{-4}$ between 100 and 300, $6.9\times10^{-5}$ between 300 and 1,000 and $1.0\times10^{-5}$ beyond. With a ranking cost of $10^{-4}$ per candidate the best grid point is $N_1=300$, and with $10^{-3}$ it is 100, exactly where the slope crosses the cost, as the marginal condition predicts.
 
@@ -543,7 +628,6 @@ The first block shows that ranking by predicted CTR fills the slate entirely wit
 
 *Solution.* The stable point is $\theta^\ast=10$, and the error shrinks by the factor $e$ each retraining: $\lvert\theta_t-\theta^\ast\rvert=10\times0.9^t$. Requiring $10\times0.9^t\le0.1$ gives $t\ge\ln100/\ln(1/0.9)\approx43.7$, so 44 retrainings. A model that changes its own data strongly takes many cycles to settle, and every cycle in between is a different model in production.
 
-
 ## Worked decision, capacity, and release contracts
 
 ### Turn an ambiguous request into a decision contract
@@ -562,7 +646,11 @@ Suppose a search product receives 20 million queries daily. The average rate is 
 
 Now define an end-to-end deadline, for example 120 ms. Allocate budgets to request validation, retrieval, features, ranking, policy checks and network overhead. Independent parallel work contributes the maximum of its branch times; sequential work contributes a sum. The 99th percentile of a sum is not generally the sum of component 99th percentiles. One conservative allocation is to require each of four sequential stages to meet its budget with failure probability at most .0025. A union bound then limits any stage-budget violation to .01, without independence. This is sufficient, often conservative, and different from measuring the actual combined latency distribution.
 
+The warning about percentiles is easy to check. Let each of two stages take 10 ms in 99% of requests and 100 ms in 1%. Each stage has a 99th percentile of 10 ms, so adding them suggests 20 ms. But at least one stage is slow in $1-0.99^2=0.0199$, or 1.99%, of requests, if the stages are independent. This is more than 1%, so the 99th percentile of the total is 110 ms. The **union bound** is the safe way to combine such statements: the chance that at least one bad event happens is at most the sum of their separate chances. Four stages that each exceed their budget in at most 0.25% of requests give at most 1% in total, whether or not slow stages occur together.
+
 Fanout changes tails. If 16 independently required shards each meet a deadline with probability .99, all meet it with probability $.99^{16}\approx.851$. Correlated failures can be worse or have a different shape. Decide whether partial retrieval can produce a useful result, whether a redundant replica can answer, and how a late branch is cancelled. Hedging can improve some tails but multiplies work during overload unless bounded. A shard timeout should not turn an otherwise usable result into an empty response by accident.
+
+**Hedging** means sending a second copy of a slow request to another replica and using whichever answer comes first. Suppose the second copy is sent at once and the two replicas are late independently, each with probability 0.01. Both are late with probability $0.01^2=0.0001$, and all 16 shards answer in time with probability $0.9999^{16}\approx0.998$ instead of 0.851. The price is twice the work, which is why the second copy is normally sent only after a short wait, and only for a small share of requests. If both replicas are slow for a common reason, such as an overloaded network, the independence assumption fails and the gain disappears.
 
 Queue stability requires offered work below sustainable service capacity. A worker processing one request in a mean 20 ms has nominal rate 50/s under that model. At 2,000/s, 40 workers is the saturation boundary, not a safe deployment. At target utilization .6, the arithmetic gives $\lceil2000/(50\cdot.6)\rceil=67$ workers, before failure reserve and workload variability. Benchmark the real batching and service-time distribution; mean latency alone cannot establish a tail target. Little's law $L=\lambda W$ relates steady-state mean in-flight work, arrival rate and time in system, with consistent population and units. It is not a formula for p99.
 
@@ -697,146 +785,266 @@ print('Scale, worker and fanout arithmetic; two release incompatibilities: pass'
 
 ## Supplementary cases from the first-edition handbook
 
-The first-edition handbook's chapter "The Universal ML System Design Method" contained 8 further points, follow-up questions and failure cases whose key terms do not occur together elsewhere in this book. They are kept here in the handbook's wording, converted from its source by `tools/build_handbook_supplements.py`, as compact notes and drills; some restate ideas developed above in other words. Figures are illustrative assumptions, as everywhere in Parts XII to XVI.
+The first-edition handbook made several points about the method that are worth having in one place. They are rewritten here. Figures are illustrative assumptions.
 
-**Think About Labels Before Models.** Consider recommendation logs:
-
-```math
-(\text{user},\text{item},\text{shown},\text{clicked},\text{purchased})
-```
-
-It may seem obvious to train clicked items as positives and unclicked items as negatives. But there is a serious problem. Your dataset was produced by the previous recommendation policy. If an item was never shown, you do not know whether the user would have liked it. Thus the training dataset is not an unbiased sample from P(user preference). It is closer to
+**Ask where the labels came from before choosing a model.** A recommendation log contains rows of the form (user, item, shown, clicked, purchased). It is tempting to call clicked items positive and all others negative. Two problems hide in that choice. First, an item that was never shown has no label at all: the user did not reject it. The log describes behaviour under the previous serving policy, and it is not a fair sample of what users like. This is exposure bias. Second, an item in position 1 is seen by more people than an item in position 20, so it receives more clicks even if both are equally relevant:
 
 ```math
-P(\text{observed behavior}\mid\text{previous serving policy})
+P(\text{click}\mid\text{position}=1) \neq P(\text{click}\mid\text{position}=20).
 ```
 
-This produces exposure bias. And position matters too. An item appearing at position 1 may receive more clicks merely because it was visible. Therefore:
+This is position bias. If 90% of users look at position 1 and 30% look at position 20, and both items are clicked by 10% of the people who look at them, the log shows click rates of 9% and 3%. Dividing each by its probability of being looked at recovers 10% for both. That is the idea of propensity weighting. Its numbers must come from an experiment, for example from showing the same items in random positions. Chapters 78 and 79 develop it.
 
-```math
-P(\text{click}\mid\text{position}=1) \neq P(\text{click}\mid\text{position}=20)
+**Draw two paths and the arrow that joins them.** The offline path runs from the event log to a data warehouse, label generation, features, training, evaluation, a model registry, and deployment. The online path runs from the request to user and context features, candidate generation, ranking, re-ranking under constraints, and the response. The response produces interaction logs, which feed the offline path again. Many candidates draw the two paths and forget the last arrow. It is the reason why the system influences its own training data.
+
+**Fresh features need a second computation path.** A user's age can be computed once a day. The products viewed in the last 30 seconds cannot. A system that needs both has offline features (purchases in the last year, long-term user embedding, conversion rate of a category over 30 days) and online features (last query, last few clicks, current inventory). Two paths can disagree. Suppose training computes "clicks in the last hour" from complete logs, while the online counter lags by five minutes. The model learned from one quantity and receives another. This is **training–serving skew**, and it can produce an excellent offline AUC with poor online results. The simplest protection is to log the feature values that were actually served and train on those.
+
+**Retrieval, ranking and re-ranking solve different problems.** With 500 million products, retrieval might return 1,000, ranking keep 100, and re-ranking choose 50. Retrieval is judged by recall, because later stages cannot recover a lost item. Ranking is judged by order, or by the expected value of what is placed first. Re-ranking handles properties of the whole list, such as diversity, duplicates, inventory and policy rules, which no single item's score can express.
+
+**The interviewer will attack the design.** After the first sketch, expect a sequence of changes. The table gives the first thing to discuss for each. In every case, name the part that breaks before proposing a remedy.
+
+| The interviewer says | First thing to discuss |
+|---|---|
+| "Traffic increases ten times." | Which resource saturates first; then batching, caching, more replicas, load shedding |
+| "A feature service goes down." | The fallback: default values, a simpler model, or a cached result, and what quality remains |
+| "The embedding service is stale." | How stale is acceptable, how staleness is detected, and what is served meanwhile |
+| "CTR rises and purchases fall." | The objective: the model optimizes the wrong quantity |
+| "New products have no history." | Content features and a small exploration budget |
+| "The model keeps showing similar items." | Diversity in re-ranking |
+| "Popular products dominate." | Popularity bias and exposure in the training data |
+| "It behaves differently in Italy and Japan." | Slices: data volume, language, calibration by country |
+| "Training AUC is 0.95 and production is poor." | Leakage, skew, shift, wrong labels, logging errors, wrong metric |
+
+**The emphasis differs between employers.** Product companies tend to start from a customer problem and ask how it becomes a metric, then a learning problem, then a system. Research laboratories often choose a prompt close to the team's own work, such as distributed training, evaluation infrastructure or simulation for robotics. These are tendencies reported by candidates, not rules, and we have not verified any particular report. Read the job description, and prepare one product prompt and one infrastructure prompt in depth.
+
+**Expect requirements to change halfway.** Useful changes to practise on are: "support 100 times more users", "labels arrive six months late", "answer within 30 ms", "user data cannot leave the country", "the model has 500 billion parameters", and "half of the accelerators are behind a slow network". For each, say which earlier assumption is no longer true. The exercises below work through several of them.
+
+A short mental list for any prompt is goal, requirements, scale, metrics, data, baseline, model, training, serving, evaluation and monitoring, with reliability, latency, cost, privacy and safety checked at each step. It is a list of questions, and a prompt such as "generate experience for a robot policy" will need them in a different order. The sentence to remember is this one: do not design the model; design the system that solves the objective.
+
+## Graded practice: turning a prompt into a design
+
+The first exercises need only the definitions and a pencil. The later ones are at interview level. Their themes are common in published question collections, but no company is named because we have not confirmed where a given question was asked. For the open design questions, speak your answer aloud for five minutes before reading the solution. The solution is one good answer, not the only one.
+
+### Warm-up
+
+**Exercise 68.9.** Classify each requirement of a photo-search product as functional or non-functional: (a) the user can search by text; (b) 99% of searches finish within 300 ms; (c) a deleted photo never appears in results; (d) the user can filter by year; (e) the service costs less than 0.01 cents per search.
+
+*Solution.* (a) and (d) are functional, because they say what the product does. (b) and (e) are non-functional, because they say how fast and how cheaply. (c) is a rule about behaviour, so it is functional, but it is also a hard constraint: it must hold for every result, so it belongs in a filter and not in the ranking score. The labels matter less than noticing which requirements allow a trade-off, here (b) and (e), and which do not, here (c).
+
+**Exercise 68.10.** Approving a fraudulent payment costs 90 and declining a legitimate one costs 10. Find the decline threshold. Then compute both costs for a payment with fraud probability 0.3 and say what to do.
+
+*Solution.* The threshold is $10/(10+90)=0.1$. At 0.3, approving costs $0.3\times90=27$ and declining costs $0.7\times10=7$, so decline. The difference is 20, and the formula $(L+c)(p-p^\star)=100\times0.2$ gives the same number.
+
+**Exercise 68.11.** A true value has variance 1 and the error of its proxy has variance 3, both Gaussian with mean zero. The winning candidate has a proxy score of 4. What is your best estimate of its true value?
+
+*Solution.* Divide by $1+\sigma^2=4$, which gives 1. Only a quarter of the score's variance comes from the true value, so only a quarter of an extreme score should be believed.
+
+**Exercise 68.12.** Two independent stages take 5 ms in 99.5% of requests and 60 ms otherwise. What is the 99th percentile of each stage, and what is that of the total?
+
+*Solution.* Each stage is slow in 0.5% of requests, less than 1%, so each 99th percentile is 5 ms. The total is slow in $1-0.995^2=0.009975$, or 0.9975%, of requests, which is still just below 1%, so the 99th percentile of the total is 10 ms. With a third stage of the same kind the slow share is about 1.49%, and the 99th percentile of the total jumps from 15 to 70 ms. Percentiles do not add, and they can change suddenly.
+
+**Exercise 68.13.** For each change, say whether it needs a new model or only a change of the decision rule: (a) the cost of a wrongly declined payment doubles; (b) fraudsters start using a new kind of card; (c) a new law forbids declining without human review.
+
+*Solution.* (a) Only the rule: with $c$ doubled the threshold $c/(c+L)$ rises, and the probability estimates stay the same. (b) The model or its features: the relation between inputs and fraud has changed, so the probabilities are wrong. (c) The set of allowed actions: replace "decline" with "send to review", then recompute the regions with the cost and the daily capacity of reviewers.
+
+### Interview level
+
+**Exercise 68.14 (coding).** Write a function that chooses among actions. It receives the fraud probability, a table with the cost of each action when the payment is fraudulent and when it is not, and the set of allowed actions. It must never return a forbidden action. If nothing is allowed, it must fail clearly.
+
+*Solution.* Filter first, then compare expected costs. The test compares the function with the analytic boundaries of the chapter.
+
+```python
+def g68_decide(p, costs, allowed):
+    """costs[action] = (cost if fraud, cost if legitimate); returns the cheapest allowed action."""
+    if not 0 <= p <= 1:
+        raise ValueError("p must be a probability")
+    feasible = [a for a in costs if a in allowed]
+    if not feasible:
+        raise ValueError("no allowed action")
+    return min(feasible, key=lambda a: p * costs[a][0] + (1 - p) * costs[a][1])
+
+g68_costs = {"approve": (200, 0), "challenge": (40, 1), "decline": (0, 10)}
+g68_all = set(g68_costs)
+for g68_i in range(1001):
+    g68_p = g68_i / 1000
+    g68_want = "approve" if g68_p < 1 / 161 else "challenge" if g68_p < 9 / 49 else "decline"
+    assert g68_decide(g68_p, g68_costs, g68_all) == g68_want
+assert g68_decide(0.9, g68_costs, {"approve", "challenge"}) == "challenge"
+try:
+    g68_decide(0.5, g68_costs, set())
+except ValueError as g68_err:
+    print("refused:", g68_err)
 ```
 
-even if underlying relevance is equal. An experienced interviewer may now ask: “How will you correct position bias?” Possible directions include randomized exploration, propensity weighting, counterfactual learning-to-rank methods or explicit exposure models. The key point for today is simpler: A strong ML system designer asks: “Where did the labels come from?” before asking: “Which neural network should I train?”
+**Exercise 68.15 (debugging).** A colleague wrote the version below. All its tests pass in a country where every action is allowed. What goes wrong elsewhere, and why might nobody notice?
 
-**Build the Architecture in Two Worlds.** Almost every production ML architecture should initially be divided into an offline/training world and an online/serving world. Conceptually:
-
-```text
-                    OFFLINE / TRAINING
-User events
-    |
-    v
-Event log
-    |
-    v
-Data warehouse / data lake
-    |
-    v
-Data cleaning + label generation
-    |
-    v
-Feature / dataset pipeline
-    |
-    v
-Training
-    |
-    v
-Evaluation
-    |
-    v
-Model registry
-    |
-    v
-Deployment
-                    ONLINE / SERVING
-Request
-    |
-    v
-User/context features
-    |
-    v
-Candidate generation
-    |
-    v
-Ranking
-    |
-    v
-Re-ranking / constraints
-    |
-    v
-Response
-    |
-    v
-Interaction logs
-    |
-    +---------------------> training data
+```python
+# fragment
+best = min(costs, key=expected_cost)
+if best not in allowed:
+    best = "decline"
 ```
 
-That final feedback arrow is extremely important. Machine-learning systems are usually loops.
+*Solution.* The code takes the minimum over all actions and repairs the result afterwards. When the cheapest action is forbidden, the right answer is the cheapest action among the allowed ones, not a fixed fallback. In a country where challenges are unavailable, a payment with fraud probability 0.02 has costs 4 for approval and 9.8 for decline. The best action overall is the challenge, at $0.02\times40+0.98\times1=1.78$. The code then declines, although approving is less than half as expensive. The fallback "decline" may itself be forbidden. Nobody notices because the program does not fail and no fraud gets through; only good customers are lost, and they appear in no error log. The remedy is to filter before minimizing, and to monitor the share of each action by country.
 
-```math
-\text{model} \rightarrow \text{predictions} \rightarrow \text{user behavior} \rightarrow \text{data} \rightarrow \text{next model}
+**Exercise 68.16 (coding).** You may send at most $k$ warnings per day. For order $i$, a warning avoids a loss of $v_i$ with probability $q_i$ and costs $c$ to send. Which orders do you warn? Prove that your rule is best, and check it against brute force.
+
+*Solution.* The expected net benefit of warning order $i$ is $b_i=q_iv_i-c$. The total is the sum of the $b_i$ of the chosen orders. Drop the orders with $b_i\le0$, because removing one from any plan never lowers the total. Among the others take the $k$ largest. If a plan leaves out an order with larger benefit than one it includes, exchanging the two raises the total, so no other plan can be better. Sorting by $q_i$ alone, the usual mistake, ignores that a likely delay may be harmless.
+
+```python
+from itertools import combinations
+def g68_warn(q, v, c, k):
+    gains = sorted(((qi * vi - c, i) for i, (qi, vi) in enumerate(zip(q, v))), reverse=True)
+    return [i for b, i in gains[:k] if b > 0]
+
+_g68rng = np.random.default_rng(6814)
+for _ in range(300):
+    n, k = int(_g68rng.integers(1, 9)), int(_g68rng.integers(0, 5))
+    q, v = _g68rng.random(n), _g68rng.uniform(0, 20, n)
+    total = lambda chosen: sum(q[i] * v[i] - 2 for i in chosen)
+    best = max(total(s) for m in range(min(k, n) + 1) for s in combinations(range(n), m))
+    assert abs(total(g68_warn(q, v, 2, k)) - best) < 1e-9
+q, v = [0.9, 0.3], [5, 40]
+assert g68_warn(q, v, 2, 1) == [1]        # net 10.0 beats net 2.5, although 0.9 > 0.3
+print("warning rule equals brute force on 300 random cases")
 ```
 
-Therefore the deployed model influences its own future training distribution. That can create feedback loops.
+**Exercise 68.17 (coding).** You have several policies, each with a revenue and a guardrail cost, and you may mix them at random across users. Find the best mixture whose average guardrail cost is at most $g$.
 
-**Feature Freshness Changes the Architecture.** Consider two features: $x_1=\text{user age}$ and
+*Solution.* A mixture of many policies can be replaced by a mixture of at most two without losing anything. The reason is geometric: the points reachable by mixing form a convex polygon in the plane of cost and revenue, and the best allowed point lies on its boundary, which is made of segments between two policies. So try every single policy within the limit, and every pair with one policy on each side of the limit, mixed so that the average cost is exactly $g$.
 
-```math
-x_2=\text{products viewed in the previous 30 seconds}
+```python
+def g68_mix(policies, g):
+    """policies: list of (R, G). Returns (best R, (i, j, share of j))."""
+    options = [(R, (i, i, 0.0)) for i, (R, G) in enumerate(policies) if G <= g]
+    for i, (Ri, Gi) in enumerate(policies):
+        for j, (Rj, Gj) in enumerate(policies):
+            if Gi < g < Gj:
+                w = (g - Gi) / (Gj - Gi)
+                options.append(((1 - w) * Ri + w * Rj, (i, j, w)))
+    if not options:
+        raise ValueError("no mixture satisfies the guardrail")
+    return max(options)
+
+assert g68_mix([(100, 1), (106, 2), (109, 4)], 3) == (107.5, (1, 2, 0.5))
+for _ in range(200):                       # compare with random mixtures: none may do better
+    pol = [(float(a), float(b)) for a, b in _g68rng.uniform(0, 10, (4, 2))]
+    g = float(_g68rng.uniform(min(b for _, b in pol), 10))
+    W = _g68rng.dirichlet(np.full(4, 0.4), 4000)
+    R, G = W @ np.array(pol).T[0], W @ np.array(pol).T[1]
+    best = g68_mix(pol, g)[0]
+    if (G <= g).any():
+        assert R[G <= g].max() <= best + 1e-9
+print("no random mixture beats the pair solution")
 ```
 
-The first changes extremely slowly. The second changes continuously. You should not necessarily compute and store them in the same way. A system may therefore contain offline features and online features. Offline: historical purchase count long-term user embedding product category 30-day conversion rate.
-Online: last query current session last several clicks current inventory.
-This creates one of the classic ML-production problems: training-serving skew. If training computes a feature one way and production computes it another way, then
+The random search supports the argument but does not prove it. The proof is the geometric statement above.
 
-```math
-P_{\text{train}}(x) \neq P_{\text{serve}}(x)
+**Exercise 68.18.** A new ranking model raises click-through rate by 6% in an A/B test, while purchases fall by 2%. The product manager asks whether the experiment is broken. What do you answer, and what do you do next?
+
+*Solution.* The two numbers can both be right. Purchases per impression equal clicks per impression times purchases per click. If clicks rise by a factor of 1.06 and purchases fall by a factor of 0.98, purchases per click changed by $0.98/1.06\approx0.925$, a drop of about 7.5%. The model probably moved attractive but disappointing items up.
+
+First check that both changes are larger than their uncertainty, computed per user, and that the assignment of users is balanced. Then compare which items gained impressions, and their purchase rate per click and return rate. If the explanation holds, do not launch. Change the ranking score from the click probability to an estimate of purchase value, for example the product of click probability, purchase probability after a click, and margin. Keep clicks as a diagnostic. The general lesson is that the model did what it was asked to do, and the request was wrong.
+
+**Exercise 68.19.** You designed a system for 1,000 requests per second. One index server holds all item embeddings, one key–value store holds features, and four ranking servers are at 50% load. The interviewer says traffic is now 100 times larger. What changes?
+
+*Solution.* Go through the resources one at a time and separate the load per request from the size of the data. Ranking servers hold no state, so their number grows with traffic: from 4 to about 400 at the same load, which makes cost the new problem and justifies batching, a smaller model for the first cut, and caching.
+
+The index has not grown, because the catalogue is the same. It needs more **replicas** (complete copies that share the reads), not more **shards** (pieces that divide the data). Sharding would be the answer if the catalogue had grown, and it would make every request wait for all shards. The feature store reads user and item features for each request, so it needs partitioning by key, a cache for popular items, and batched reads. Logging also grows 100 times and may need sampling, with the sampling rate recorded.
+
+Then ask about the shape of the traffic. If one item or one user receives a large share, adding partitions does not help, because a single key lives in one partition. The answer that says "we scale everything horizontally" misses the difference between these cases.
+
+**Exercise 68.20.** A fraud system was designed with labels that arrive after a week. Now the interviewer says that confirmed labels arrive after six months. Which parts of the design survive?
+
+*Solution.* Serving survives unchanged. Training, evaluation and monitoring do not. Training only on mature labels means that the newest usable example is six months old, while fraud patterns change in weeks. Use earlier signals as extra targets, such as customer complaints, manual reviews and card-issuer alerts, and check on old data how well they predict the final label. Do not count a recent payment without a chargeback as legitimate. Either exclude it or model the delay: if 40% of eventual chargebacks have arrived after one month, a month-old payment without one is still uncertain.
+
+Put fast reactions outside the slowly trained model: rules, blocklists, and features such as the number of attempts from a device in the last hour. Monitor input distributions, score distributions and reviewer decisions daily, because the true loss will be known too late to raise an alarm. Finally, send a small random sample of payments, including low scores, to human review. This costs money and gives an unbiased early estimate.
+
+**Exercise 68.21.** The ranking service must now answer in 30 ms at the 99th percentile. Today it takes 110: 15 for retrieval, 40 for reading features, 45 for the model, and 10 for policy and network. Assume that these values are typical times of slow requests, so adding them is a fair first estimate. What do you do?
+
+*Solution.* No single repair is enough. Even with an instantaneous model, 65 ms remain. The structure must change. Ask first whether the whole answer must be fresh. If the page can show a precomputed list, compute the expensive ranking after each user action and store the result. The request then reads the list (perhaps 5 ms), checks availability, and re-orders the top 50 with a small model that uses session features (perhaps 10 ms).
+
+If everything must be computed at request time, run retrieval and user-feature reading in parallel, keep item features in the memory of the ranking server instead of a remote store, score fewer candidates, and train a smaller model to imitate the large one (distillation, Chapter 27). Measure the loss of quality of each step separately. State the remaining risk: at 30 ms, a single slow remote read uses the whole budget, so every remote call needs a timeout and a default value.
+
+**Exercise 68.22.** Offline AUC is 0.95. In production the model performs little better than chance. In what order do you check the possible causes?
+
+*Solution.* Order the checks by how cheap they are and how much they exclude. First, replay: take a few hundred production requests, rebuild their features with the training code, and score them offline. If the features differ, the cause is skew. If the features agree and the scores differ, the wrong model version, preprocessing or calibration is deployed. Both checks take hours, not weeks.
+
+Second, suspect the 0.95 itself. Look for a feature that is only known after the outcome, such as "account closed for fraud", and for the same user in training and test data. Repeat the evaluation with a split by time. A large fall reveals leakage or drift.
+
+Third, compare populations. The offline test may contain only cases that the old system let through, or easy negatives chosen at random. Fourth, check the production label and metric: the delay, the join between predictions and outcomes, and the denominator. Retraining comes last, because it repairs none of these.
+
+**Exercise 68.23 (design).** Design a system that finds abusive comments on a platform with 500 million daily users.
+
+*Solution.* Start from the decision. For each comment the system may publish it, hide it, limit its distribution, or send it to a human. The questions that change the design are whether a comment must be checked before it appears, which kinds of abuse matter and how severe each is, how many languages are needed, and whether users can appeal. Assume checking before publication for the most severe kinds, with 100 ms available, and checking within minutes for the others.
+
+*Scale.* If one user in five writes one comment a day, there are $10^8$ comments per day, about 1,160 per second on average and perhaps 6,000 at a peak of five times the average. This is modest traffic. The difficulty is elsewhere: abuse is rare, its form changes, and errors harm people in both directions. If 0.5% of comments are abusive, that is 500,000 per day. If a reviewer handles 500 cases a day, sending even 1% of all comments to review needs $10^6/500=2{,}000$ reviewers. Review capacity, not computing, is the scarce resource.
+
+*Model path.* Use a cascade. Exact rules catch known illegal content and repeated spam. A small multilingual text classifier scores every comment and outputs a calibrated probability for each kind of abuse. Comments with an uncertain score go to a larger model that also reads the conversation, because "you are dead" is a threat in one context and a joke in a game. What remains uncertain and could be severe goes to humans, ordered by expected harm: probability times severity times expected number of views.
+
+*Thresholds.* Hiding a harmless comment and leaving a threat visible have different costs, and the ratio differs by kind of abuse, so each kind has its own threshold, computed as in this chapter.
+
+*Data.* User reports are plentiful but biased: some groups are reported unfairly, and abuse that nobody reports stays invisible. Human labels need a written policy, several annotators for difficult cases, and measured agreement. Label a random sample of all comments every day. It is the only way to estimate how much abuse the system misses.
+
+*Evaluation.* Offline, report precision and recall for each kind and language at the chosen thresholds, never accuracy: a system that publishes everything has 99.5% accuracy. Check false-positive rates across dialects and groups. Online, measure views of abusive comments per 10,000 comment views, estimated from the random sample, together with the rate of successful appeals.
+
+*Failure.* If the large model is unavailable, the small one decides with more cautious thresholds and the review queue grows, so the queue needs a priority and a limit. Attackers will misspell words and test the system, so keep the rules quick to update, watch for sudden changes in the text distribution, and add discovered evasions to training. Close with the main trade-off: checking before publication prevents harm and delays everyone's comments; checking afterwards is cheaper and lets some harm through.
+
+**Exercise 68.24 (design).** Design a shopping assistant that recommends products through a conversation and can place orders. How do you structure it, and how do you evaluate quality and safety?
+
+*Solution.* Separate three jobs. The *language model* understands the request, asks a clarifying question when two readings would lead to different products, and explains the results. The *recommendation services* (search, retrieval, ranking, stock and price lookup) supply facts. The *order service* carries out transactions. The model proposes a tool call such as `search(category, max_price, size)`. A deterministic gateway checks that the call is well formed and permitted for this user, and a purchase needs an explicit confirmation showing the item, total price and address. The model never states a price or stock level from memory; it may only repeat what a tool returned in this conversation.
+
+*A typical request.* "I need running shoes for wet weather, under 100 euros." The model extracts the constraints, search returns 200 candidates that satisfy the price limit as a hard filter, the ranker orders them with the user's size and history, and the model presents three with reasons taken from product data. If the user says "the second one", the state of the conversation, stored outside the model, resolves which product that is.
+
+*Quality.* Test the pieces separately before the whole. For retrieval, use recall on requests with known suitable products. For the constraints, compare extracted values with labelled conversations. For the explanations, check that each claim is supported by the product data. For whole conversations, use simulated and human-written tasks and count how often the right item ends in the basket and how many turns this takes. Online, run a randomized experiment on purchases net of returns, with the ordinary search page as the baseline. The conversation must beat the simpler product, not only look impressive.
+
+*Safety.* List what must never happen: an order without confirmation, one user's data shown to another, an instruction hidden in a product description that the model obeys. Each has a control outside the model: the confirmation step, access checks in the tools, and treating retrieved text as data with no permission to trigger purchases. Test each with adversarial cases, and report the count of violations separately from average quality. After zero violations in 1,000 independent tests, the true rate can still be about 0.3% (Chapter 4, rule of three), so passing a test does not prove safety.
+
+*Failure.* A payment request that times out may have succeeded. The order carries a unique key, so that a retry cannot create a second order, and the assistant says that the status is being checked.
+
+**Exercise 68.25.** Here is the first minute of a candidate's answer to "design notifications for a social network". Say what is wrong and give a better opening. "I would use a transformer with user and post embeddings, trained on Spark and served on Kubernetes. Notifications go into Kafka. We store features in Redis. We optimize click-through rate."
+
+*Solution.* Every noun may be a reasonable choice, but none has been justified, because the answer never says what is being decided. It optimizes clicks, although sending too many notifications makes people switch them off for good, a cost that clicks do not show. It gives no scale and no limit.
+
+A better opening: "The decision is, for each user and each event, whether to send a notification now, later, or never. The goal is that people find the notifications useful and keep them on, so I will predict the probability that the user opens it and the probability that they disable notifications, and send when the expected benefit exceeds the expected cost. A daily cap per user is a hard limit. I assume 500 million users and 20 candidate events per user per day, so $10^{10}$ candidates a day, about 116,000 per second on average. A delay of a minute is acceptable for most events, so this can be a stream-processing system instead of a request path. I would start with a simple rule, messages from close friends only, as the baseline. Shall I go into the data first, or the decision rule?" It names no product, and the listener already knows what will be built and why.
+
+The next block recomputes the small examples of this chapter, so that a wrong digit in the text would stop it.
+
+```python
+from statistics import NormalDist as _g68N
+def g68_check_examples():
+    close = lambda a, b, tol: abs(a - b) <= tol
+    # losses, thresholds and the regret triangle
+    assert close(math.log(1 + math.exp(-1)), 0.313, 5e-4)
+    sig = lambda s: 1 / (1 + math.exp(-s))
+    assert close(sig(1), 0.73, 0.002) and close(sig(6), 0.998, 5e-4)
+    ps = 10 / 210
+    assert close(210 * (0.03 - ps), -3.70, 1e-9) and close(210 * ps / 2, 5, 1e-9)
+    assert close(0.5 * (ps / 2) * 5, 0.0595, 5e-5) and close(1 / 161, 0.0062, 5e-5) and close(9 / 49, 0.184, 5e-4)
+    # proxies
+    assert close(math.sqrt(2) * 1.539, 2.18, 0.005)
+    wins = {n: (0.99 ** n) * (1 - 0.5 ** n) + (1 - 0.99 ** n) * 0.5 for n in (2, 10, 500)}
+    assert [round(wins[n], 3) for n in (2, 10, 500)] == [0.745, 0.951, 0.503]
+    # retraining, lock-in, funnel
+    th = [0.0]
+    for _ in range(4): th.append(1 + 0.5 * th[-1])
+    assert th == [0, 1, 1.5, 1.75, 1.875]
+    assert close(0.92 ** 20, 0.19, 0.002)
+    val = {100: 5.0, 200: 6.0, 400: 6.6, 800: 6.9}
+    assert max(val, key=lambda n: val[n] - 0.004 * n) == 200
+    r_star, z = 4.384, _g68N()
+    for n1, want in ((100, 0.51), (1000, 0.86)):
+        cut = math.sqrt(2) * z.inv_cdf(1 - n1 / 100_000)
+        assert close(1 - z.cdf(cut - r_star), want, 0.005)
+    # latency and fanout
+    assert close(1 - 0.99 ** 2, 0.0199, 1e-9) and close(0.9999 ** 16, 0.998, 5e-4) and close(0.99 ** 16, 0.851, 5e-4)
+    assert 1 - 0.995 ** 2 < 0.01 < 1 - 0.995 ** 3
+    # exercises
+    assert close(0.98 / 1.06, 0.925, 5e-4) and close(1e8 / 86400, 1160, 5) and close(1e10 / 86400, 116_000, 300)
+    assert close(0.02 * 40 + 0.98, 1.78, 1e-9)
+    return "small examples confirmed"
+print(g68_check_examples())
 ```
-
-Your offline AUC can look excellent while your production model performs poorly. We will later study feature stores, event-time semantics, point-in-time joins and how to prevent leakage.
-
-**Candidate Generation and Ranking Are Different Problems.** Suppose you have 500M products. A sophisticated ranking model cannot realistically score all of them for every request. So retrieval solves: $500M \rightarrow 1,000$. Ranking solves: $1,000 \rightarrow 100$. Re-ranking might solve: $100 \rightarrow 50$. The goals are different. Retrieval emphasizes recall. If the truly relevant item never enters the candidate set, the downstream ranker cannot recover it. Therefore retrieval may optimize something like Recall@K. Ranking emphasizes ordering quality. It may optimize NDCG, pairwise objectives, expected conversion, revenue or other target metrics. Re-ranking may incorporate constraints such as diversity, inventory, safety, policy constraints, deduplication or business rules. Thus:
-
-```math
-\text{retrieval} \neq \text{ranking} \neq \text{reranking}
-```
-
-even though all three participate in recommendation.
-
-**The Interviewer Will Attack the Design.** After you establish the architecture, the interview often becomes a sequence of perturbations. For example: “Traffic suddenly increases 10×.” Now discuss autoscaling, batching, caching, load shedding and capacity. “A feature service goes down.” Now discuss fallbacks. “The embedding service becomes stale.” Now discuss freshness guarantees and graceful degradation. “The new model improves CTR but reduces purchases.” Now question the objective. “New products have no historical interactions.” Now solve cold start. “New users have no history.” Another cold-start problem. “The model keeps recommending similar items.” Now discuss diversity. “Popular products dominate.” Now discuss popularity bias. “The model behaves differently in Italy and Japan.” Now investigate distribution differences, calibration, localization or data imbalance. “Training says AUC = 0.95, production performance is awful.” Now investigate leakage, serving skew, distribution shift, incorrect labels, logging errors, calibration and evaluation mismatch. Your job is not merely to draw boxes. Your job is to defend the system when those boxes start failing.
-
-**DeepMind and Amazon Do Not Emphasize Exactly the Same Things.** There is substantial overlap, but preparing identically for both would be a mistake. Amazon Amazon system-design reasoning is particularly product- and constraint-driven. Amazon’s official SDE system-design material explicitly calls out practicality, accuracy, efficiency, reliability, optimization and scalability. Its Applied Scientist guide emphasizes practical problems, careful modeling assumptions, experimentation and scalable implementation. This means you should expect questions to connect model choices to measurable customer or business effects. A useful Amazon way of thinking is:
-
-```math
-\text{customer problem} \rightarrow \text{metric} \rightarrow \text{ML formulation} \rightarrow \text{system}
-```
-
-Starting with an exotic model before identifying the customer objective is usually a poor approach. Recent publicly reported Amazon questions reinforce the breadth. One July 2026 Applied Scientist II report gives the question: “Design an agentic recommendation system. How would you structure the system, what models or components would you use, and how would you evaluate its quality and safety?” That is candidate-reported rather than an official Amazon question bank, so it should be treated as evidence of the style, not a guarantee that you will receive that exact prompt. Another recent candidate-reported question asks about the differences among data, tensor and pipeline parallelism, indicating that scalable ML infrastructure can also surface in Applied Scientist interviews. There are also candidate reports of Amazon MLE questions involving designing a ranking structure whose sales-based ranking must support operations around $O(\log n)$, showing that ML-oriented roles can blend ML system reasoning with classical data-structure/system reasoning. So for Amazon we need to be strong in both ML and conventional production engineering.
-
-**The Framework You Should Eventually Internalize.** At the start of almost any interview, your mental sequence should become:
-
-**Goal → Requirements → Scale → Metrics → Data → Baseline → Model → Training → Serving → Evaluation → Monitoring**
-
-And surrounding everything:
-
-**reliability + latency + cost + privacy + safety + scalability**
-
-This is not intended to become a rigid script. That is important. A DeepMind interviewer may give you a question where “features → training → serving” is not the right abstraction at all. For example: “Design a distributed environment-generation system for training a robotics policy.” Then the architecture might instead revolve around:
-
-```math
-\text{policy} \rightarrow \text{actors} \rightarrow \text{environments} \rightarrow \text{trajectories} \rightarrow \text{replay/data storage} \rightarrow \text{learner} \rightarrow \text{policy}
-```
-
-The framework tells you what kinds of questions to ask. It should not prevent you from adapting.
-
-**Realistic Question Bank We Will Eventually Solve.** Public candidate reports already give us useful signals about current interview content. For Amazon, recent reports include agentic recommendation-system design and questions about distributed model parallelism. Older public candidate reports also repeatedly mention recommender-system design or improvement. For DeepMind, current reports suggest that Research Engineer ML-system-design rounds can be strongly team-specific rather than only standard product-recommendation cases. We will therefore practice both categories. At the product level, we will solve recommendation, search, ads ranking, fraud detection, spam, anomaly detection, forecasting, churn, notification ranking and marketplace systems. At the frontier-ML level, we will solve LLM pretraining, distributed training, LLM inference, RAG, agentic systems, post-training, RL, robotics, multimodal learning, massive embedding systems, evaluation infrastructure and large-scale experiment platforms. And I will deliberately modify the requirements halfway through designs, because real interviewers do this. For example: “Everything works, but now we need to support 100× more users.” or “Now assume labels arrive six months late.” or “Now the model must operate in 30 ms.” or “Now user data cannot leave a particular country.” or “Now the model is 500B parameters.” or “Now half of your accelerators are connected through a slow inter-node network.” That is where actual understanding becomes visible.
-
-The single most important idea is:
-
-**Do not design the model. Design the system that solves the objective.**
-
-A good answer therefore does not begin with “Transformer,” “XGBoost,” “two-tower model,” “Kafka,” “Redis,” “Kubernetes,” or “SageMaker.” It begins with something approximately like: “Before choosing the model, I want to clarify what success means, what the serving constraints are, the scale of the system, how fresh predictions must be, and what training signal is available.” Only after those constraints are known should architecture emerge. In the next step, we should go deeply into requirements, metrics and capacity estimation, because this is where the first five to ten minutes of a system-design interview are won or lost. We will cover how to derive QPS, storage, bandwidth, compute and latency budgets; how to distinguish business, ML and system metrics; how to select p50/p95/p99 SLOs; and how interviewers deliberately use ambiguous requirements to test whether you identify the right constraints.
 
 ## Fundamentals and follow-up
 

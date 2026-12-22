@@ -26,6 +26,8 @@ node.next = new_node          # then: the old node points to the new node
 
 and the order matters: performing the second assignment first loses the reference to the rest of the list. Finding the position, if not already known, still costs $O(n)$. A **doubly linked list** adds a `prev` reference, so a known node can be removed in $O(1)$ without access to its predecessor: `node.prev.next = node.next; node.next.prev = node.prev`. Doubly linked lists underlie LRU caches and `collections.deque`'s blocks.
 
+Try it on `A -> B` with a new node `N` to be placed after `A`. In the right order, `N` first points to `B`, and then `A` points to `N`: the list is `A -> N -> B`. In the wrong order, `A` points to `N` first. The only reference to `B` was in `A.next`, and it has just been overwritten. The next line, `N.next = A.next`, now makes `N` point to itself. The list has become a loop, and a program that walks through it never stops. A simple rule prevents this: *first connect the new node to the old ones, then let the old ones point to it.*
+
 **Identity, not value.** Two different nodes can hold equal values. Algorithms that ask whether a node has been seen before (cycle detection, intersection) must compare node objects (`a is b`, or store nodes in a set, which for objects without a custom `__eq__` uses identity), never `a.val == b.val`. Even two nodes with equal values and the same successor are separate objects.
 
 **Pointer invariants.** Nearly every linked-list algorithm maintains named references with precise meanings, for example "`prev` is the head of the already-reversed part; `curr` is the first node not yet processed". Stating these before coding prevents most bugs, which are of three kinds: losing the rest of the list by overwriting a `next` before saving it; updating references in the wrong order; and failing to handle a change of the head.
@@ -78,11 +80,25 @@ If step 2 is done before step 1, `curr.next` is overwritten and the reference to
 
 **Reversing a sublist** (positions $m$ to $n$) uses a dummy and **head insertion**: walk `prev` to the node before position $m$; then, $n-m$ times, take the node after the current sublist tail and move it to the front of the sublist. **Reversing in groups of $k$** checks that $k$ nodes remain, reverses them, and connects the reversed group to the previous group's tail; groups shorter than $k$ at the end are left as they are.
 
+Take the list 1, 2, 3, 4, 5 and reverse the positions 2 to 4. The node before the part is 1. The first node of the part, 2, will end up as its last one, so we call it the tail. We need $n-m=4-2=2$ moves.
+
+| move | node taken from behind the tail | list afterwards |
+|---|---|---|
+| start | | 1, **2**, 3, 4, 5 |
+| 1 | 3 goes directly after node 1 | 1, 3, **2**, 4, 5 |
+| 2 | 4 goes directly after node 1 | 1, 4, 3, **2**, 5 |
+
+The tail, printed in bold, never changes. It only moves back as other nodes are put in front of it. Each move is three assignments: the tail skips the moved node, the moved node points to the current first node of the part, and node 1 points to the moved node.
+
+For groups of size $k=2$, the same list becomes 2, 1, 4, 3, 5. The last node stays alone. Counting $k$ nodes *before* reversing is important: if you find out in the middle of a group that nodes are missing, you have to reverse it back.
+
 ### Fast and slow pointers
 
 Two pointers moving through the list at different speeds solve several problems in $O(1)$ space.
 
 **Middle of the list.** `slow` moves one step, `fast` two; when `fast` reaches the end, `slow` is at the middle. With the loop condition `while fast and fast.next`, an even-length list returns the second of the two middle nodes; starting `fast` at `head.next` returns the first, which is what merge sort needs to split evenly.
+
+With four nodes 1, 2, 3, 4, both pointers start at 1. After one round they are at 2 and 3. After the second, `slow` is at 3 and `fast` has gone past the end. The result is 3, the second middle. If `fast` starts at node 2, the loop runs only once and `slow` stops at 2. Merge sort needs this version. With two nodes, the first version returns the second node, the "first half" would be the whole list again, and the recursion would never end.
 
 **Floyd's cycle detection.** Start both pointers at the head. In each round move the slow pointer by one link and the fast pointer by two, provided the fast pointer and its next node both exist. The two-step move may land on `None` if the next node is the last one. Compare node identities after the move. Comparing before the first move would report a false match at the head. In a finite list with no cycle, the fast pointer eventually reaches the last node or goes past it. Two different positive distances cannot reach the same node along an acyclic chain.
 
@@ -102,9 +118,13 @@ For example, let node 5 point back to node 3 in the path $1\to2\to3\to4\to5$. Th
 
 **Merging two sorted lists** with a dummy and a `tail` pointer: repeatedly attach the smaller head to `tail`, then attach the remainder of the non-empty list. No new nodes are allocated: lists merge by rewiring pointers, which arrays cannot do without auxiliary storage. This makes linked lists well suited to **merge sort**: find the middle, split, sort each half recursively, merge: $O(n\log n)$ time and $O(\log n)$ stack space (or $O(1)$ with a bottom-up iterative version).
 
+Merge 1, 4 and 2, 3, 6. The tail starts at the dummy. Compare 1 and 2, attach 1. Compare 4 and 2, attach 2. Compare 4 and 3, attach 3. Compare 4 and 6, attach 4. The first list is empty, and the rest of the second one, the node 6, is attached with a *single* assignment, however long it is. After each step, everything up to the tail is sorted and at most as large as everything that remains.
+
 **Palindrome check in $O(1)$ space**: find the middle, reverse the second half, compare the halves node by node, and (politely) reverse the second half back to restore the input.
 
 **Intersection of two lists**: two pointers walk their lists and, on reaching the end, switch to the other list's head; they meet at the intersection node after at most $m+n$ steps, because both have then walked the same total distance (the lengths of the two private prefixes plus the shared suffix), or both reach `None` together if the lists do not intersect.
+
+Suppose the first list is 1, 2, 8, 9 and the second is 5, 8, 9, and that they share the nodes 8 and 9. The first pointer visits 1, 2, 8, 9, then 5, 8. The second visits 5, 8, 9, then 1, 2, 8. Both are at the shared node 8 after five moves. The reason is a sum that does not depend on the order: private part, shared part, other private part is $2+2+1$ for one pointer and $1+2+2$ for the other. Remember to compare nodes and not values. A list may contain another 8 that is not shared.
 
 **Copying a list with random pointers**: a dictionary from original nodes to copies (two passes: create copies, then set `next` and `random` through the map); an $O(1)$-extra-space version interleaves copies with originals.
 
@@ -112,19 +132,82 @@ For example, let node 5 point back to node 3 in the path $1\to2\to3\to4\to5$. Th
 
 A least-recently-used cache supports `get(key)` and `put(key, value)` in $O(1)$, evicting the least recently used entry when capacity is exceeded. A hash map alone gives fast lookup but cannot tell which entry is least recently used; a linked list alone tracks recency but cannot find keys quickly. Combining them, a dictionary maps keys to nodes of a doubly linked list ordered by recency, with dummy head and tail nodes: `get` moves the node to the front; `put` inserts or updates and moves to the front, evicting the node before the tail when over capacity. Every operation is a dictionary access plus a constant number of pointer updates. In Python, `collections.OrderedDict` with `move_to_end` and `popitem(last=False)` provides the same in a few lines, but interviewers usually want the explicit structure, which also generalizes (an LFU cache keeps one doubly linked list per frequency and a pointer to the minimum frequency).
 
+Follow a cache with capacity 2. The most recently used key is written on the left.
+
+| operation | order afterwards | remark |
+|---|---|---|
+| put A | A | |
+| put B | B, A | |
+| get A | A, B | a read also counts as a use |
+| put C | C, A | B was the oldest and is removed |
+| get B | C, A | not found, the order does not change |
+
+Without the read in the third row, A would have been removed instead of B. Forgetting to move a key on `get` is the most common mistake. The second most common concerns the node's content. When the oldest node is removed from the list, its key must also be deleted from the dictionary. We reach this node through the list, not through the dictionary, so the node must store its *key* as well as its value. The complete code is in the laboratory below.
+
 ## Stacks
 
 A stack is a last-in, first-out collection: `push` adds on top, `pop` removes from the top, both $O(1)$ (a Python list's `append` and `pop`). Stacks appear whenever **the most recently opened, unresolved item must be handled first**: matching brackets, nested expressions, function calls (the call stack), undo, depth-first search, backtracking, and parsing.
 
 **Valid parentheses.** Push each opening bracket; on a closing bracket, the stack's top must be the matching opening bracket, which is popped. At the end the stack must be empty. The invariant: the stack holds the unmatched opening brackets in the order they were opened.
 
+Two inputs show why each part of the rule is needed. For `{[]}` the stack is `{`, then `{[`, then `{`, then empty, so the string is valid. For `([)]` the stack after two characters is `([`. The next character is `)`, but the top is `[`, so the string is invalid at once, although it contains the right number of every bracket. There are three ways to fail: the wrong bracket is on top, the stack is empty when a closing bracket arrives, as in `)(`, or something remains at the end, as in `((`. Many first attempts forget one of the last two.
+
 **Min stack.** Support `getMin` in $O(1)$ by storing, with each element, the minimum of the stack up to and including it (or a second stack of minima).
+
+Push 5, 3 and 4. The stored minima are 5, 3, 3. After popping 4 the minimum is still 3, and after popping 3 it is 5 again. One variable for the minimum would not be enough: when 3 leaves, we would have to search for the next smallest value. Storing the minimum beside each element works because of the order of a stack. The elements below a given one cannot change while it is there.
 
 **Queues from stacks and stacks from queues.** A queue from two stacks has $O(1)$ amortized operations (Chapter 108). A stack from one queue rotates the queue after each push so that the newest element is at the front: $O(n)$ per push.
 
 **Expression evaluation.** Reverse Polish notation is evaluated with one stack of operands. Infix expressions with `+`, `-`, `*`, `/` and parentheses are evaluated by Dijkstra's shunting-yard algorithm (an operator stack and an operand stack, with precedence deciding when to apply pending operators) or, for the "basic calculator" problems, by a running sign and a stack that saves the current result and sign when a parenthesis opens. Integer division in these problems usually truncates towards zero, which in Python is `int(a / b)` for moderate values, not `a // b` (Chapter 106).
 
+Let us take the three forms one at a time.
+
+*Reverse Polish notation* writes an operator after its two numbers. The expression `2 3 4 * +` means $2+3\cdot4$. Push 2, 3 and 4. The operator `*` takes the top two numbers and pushes 12. The operator `+` takes 2 and 12 and pushes 14. The first number popped is the *right* operand. This does not matter for addition, but for `8 3 -` it decides between 5 and $-5$.
+
+*Only `+`, `-` and parentheses.* Keep a running result and the sign of the next number. For $8-(3-1)$, the result is 8 and the sign is minus when the parenthesis opens. Save both on the stack and start again from 0. Inside, the result becomes $3-1=2$. When the parenthesis closes, combine: $8+(-1)\cdot2=6$.
+
+*All four operators.* The difficulty is that `*` must be done before a `+` that was read earlier. The **shunting-yard** algorithm lets operators wait on a stack. Before a new operator is added, all waiting operators that bind at least as strongly are carried out. For $2+3\cdot4-5$, the operators `+` and `*` wait while 2, 3 and 4 are read. When `-` arrives, `*` is stronger, so $3\cdot4=12$ is computed. Then `+` binds equally strongly and stands further left, so $2+12=14$ is computed. Finally $14-5=9$.
+
+```python
+def shunting_yard(s):
+    rank = {"+": 1, "-": 1, "*": 2, "/": 2}
+    numbers, waiting, i = [], [], 0
+    def apply():
+        op, b, a = waiting.pop(), numbers.pop(), numbers.pop()       # b was read last
+        if op == "+": numbers.append(a + b)
+        elif op == "-": numbers.append(a - b)
+        elif op == "*": numbers.append(a * b)
+        else:
+            q = abs(a) // abs(b)                                      # truncate towards zero, exactly
+            numbers.append(q if (a < 0) == (b < 0) else -q)
+    while i < len(s):
+        if s[i].isdigit():
+            j = i
+            while j < len(s) and s[j].isdigit(): j += 1
+            numbers.append(int(s[i:j])); i = j; continue
+        if s[i] == "(": waiting.append("(")
+        elif s[i] == ")":
+            while waiting[-1] != "(": apply()
+            waiting.pop()                                             # discard the opening one
+        elif s[i] in rank:
+            while waiting and waiting[-1] != "(" and rank[waiting[-1]] >= rank[s[i]]: apply()
+            waiting.append(s[i])
+        i += 1
+    while waiting: apply()
+    return numbers[0]
+
+assert shunting_yard("2+3*4-5") == 9
+assert shunting_yard("8-(3-1)") == 6 and shunting_yard("8-3-1") == 4
+assert shunting_yard("2*(3+4)") == 14 and shunting_yard("(0-7)/2") == -3
+```
+
+The comparison is `>=` and not `>`. With `>`, the expression $8-3-1$ would be computed as $8-(3-1)=6$. This version assumes a correct expression without a minus sign in front of a number. In an interview, ask whether such signs can occur before you start.
+
 **Decode string** (`3[a2[c]]` becomes `accaccacc`): on `[`, push the current string and repeat count and start fresh; on `]`, pop and combine. **Simplify a Unix path**: split on `/`, push directory names, pop on `..`, ignore `.` and empty parts. **Asteroid collision**: a stack of surviving asteroids, where a left-moving asteroid destroys right-moving ones on top of the stack while it is larger.
+
+For `3[a2[c]]`, the program holds a current string and a number. After `3[` it has saved the pair (empty, 3) and starts with an empty string. It reads `a`. After `2[` it has also saved (`a`, 2) and starts again. It reads `c`. The first `]` restores (`a`, 2) and gives `a` + `cc` = `acc`. The second restores (empty, 3) and gives `accaccacc`. A number may have several digits, so multiply the old number by 10 before adding a digit.
+
+For the path `/a/./b/../c`, the parts are `a`, `.`, `b`, `..`, `c`. The stack is a, then a and b, then a, then a and c, so the result is `/a/c`. A `..` at the top directory does nothing.
 
 ## Queues and deques
 
@@ -166,6 +249,68 @@ else:
 
 After rotating the old items, their relative order is preserved and the new item is in front, so the invariant holds by induction over pushes and pops. Push takes $O(n)$ time for $n$ old items. Pop takes $O(1)$. The code uses only tail insertion and head removal from the deque.
 
+## Two small designs: a cursor and a ring buffer
+
+**A text editor with a cursor.** We want to type at a cursor, delete to its left, and move it. With one long string, each insertion in the middle moves all characters after it. Two stacks avoid this. The left stack holds the text before the cursor, with the nearest character on top. The right stack holds the text after it, again with the nearest character on top. Moving the cursor by one place moves one character from one stack to the other. Typing pushes to the left stack, and deleting pops from it.
+
+```python
+class CursorText:
+    def __init__(self): self.left, self.right = [], []
+    def type(self, text): self.left.extend(text)
+    def delete(self, k):
+        for _ in range(min(k, len(self.left))): self.left.pop()
+    def move(self, k):                               # negative k moves to the left
+        source, target = (self.left, self.right) if k < 0 else (self.right, self.left)
+        for _ in range(min(abs(k), len(source))): target.append(source.pop())
+    def text(self): return "".join(self.left) + "|" + "".join(reversed(self.right))
+
+t = CursorText()
+t.type("model"); t.move(-2); t.type("r")
+assert t.text() == "modr|el"
+t.delete(2); t.move(9)
+assert t.text() == "moel|"
+```
+
+Every operation costs time in proportion to the characters it types, deletes or passes, whatever the length of the document. The *back* and *forward* buttons of a browser are the same structure with pages instead of characters. There is one extra rule: visiting a new page empties the forward stack.
+
+**A ring buffer.** A queue of limited size can live in a fixed array. Keep the index of the oldest element and the number of elements. The next free place is `(start + size) % capacity`, where the remainder makes the index continue at 0 after the end of the array.
+
+Take a capacity of 3. After adding A, B and C the array is A, B, C with start 0. Removing A moves the start to 1. Adding D writes to place $(1+2)\bmod3=0$. The array now reads D, B, C, while the queue in order is B, C, D. Nothing was shifted.
+
+```python
+class RingBuffer:
+    def __init__(self, capacity): self.a, self.start, self.size = [None] * capacity, 0, 0
+    def push(self, x):
+        if self.size == len(self.a): raise OverflowError("full")
+        self.a[(self.start + self.size) % len(self.a)] = x; self.size += 1
+    def pop(self):
+        if not self.size: raise IndexError("empty")
+        x = self.a[self.start]; self.a[self.start] = None
+        self.start = (self.start + 1) % len(self.a); self.size -= 1
+        return x
+
+q = RingBuffer(3)
+for x in "ABC": q.push(x)
+assert q.pop() == "A"
+q.push("D")
+assert q.a == ["D", "B", "C"] and [q.pop() for _ in range(3)] == ["B", "C", "D"]
+```
+
+Storing the size avoids a known trap. If only the start and end indices are kept, they are equal both when the buffer is empty and when it is full. The other usual solution leaves one place unused. Ask what should happen when the buffer is full. A logger may overwrite the oldest entry, a job queue must not.
+
+## Which structure does the problem need?
+
+| what the problem asks | structure | reason |
+|---|---|---|
+| the item opened last must be closed first | stack | nesting |
+| items are served in order of arrival | queue | fairness, or distance in breadth-first search |
+| for every element, the nearest larger or smaller one | monotonic stack | useless candidates are removed from the end |
+| the largest or smallest in a moving window | monotonic deque | candidates also become too old, at the front |
+| the best of all remaining items | heap (Chapter 115) | no position, only a priority |
+| remove a known item from the middle | doubly linked list with a dictionary | constant-time removal and search |
+
+The step from a stack to a monotonic stack is a question about the items that are waiting: *can a new item make an old one useless for ever?* If yes, remove the old one at once. The step from a monotonic stack to a deque is a second question: *can an item become too old?* If yes, items also leave at the other end.
+
 ## Monotonic stacks
 
 A monotonic stack keeps its elements in sorted order from bottom to top by popping, before each push, every element that the new element **dominates** (makes useless for all future queries). The canonical problem is the **next greater element**: for each index, the first index to its right with a strictly larger value.
@@ -184,17 +329,52 @@ def next_greater(nums):
 
 *Why popping is safe.* When `x` arrives and `nums[j] < x` for the index `j` on top, `x` is the first greater element to the right of `j` (every element between them was smaller than or equal to `nums[j]`, otherwise `j` would already have been popped), so `j`'s answer is final and `j` is no longer needed. *Why it is linear.* Each index is pushed once and popped at most once, so the total work is $O(n)$ despite the nested `while` (the amortized argument of Chapter 108).
 
+Here is the trace for the values 4, 2, 3, 1, 5. For readability the stack shows values, while the program stores their indices.
+
+| new value | removed, with answer | stack afterwards |
+|---|---|---|
+| 4 | | 4 |
+| 2 | | 4, 2 |
+| 3 | 2 gets the answer 3 | 4, 3 |
+| 1 | | 4, 3, 1 |
+| 5 | 1, 3 and 4 get the answer 5 | 5 |
+
+The answers in the original order are 5, 3, 5, 5 and none. The stack is a waiting room. Everyone in it is waiting for somebody larger. The smallest one stands nearest to the door, so a newcomer has to look only at that one: if the newcomer is not larger than the smallest, it is not larger than anybody.
+
 *Choosing the direction and strictness.* For "next greater", keep a decreasing stack and pop smaller elements; for "next smaller", keep an increasing stack and pop larger ones. Whether to pop on `<` or `<=` decides how equal values are treated: popping on `<` leaves equal values on the stack, so an element's "next greater" skips over equal values (strictly greater); popping on `<=` would make an equal element count as resolving. Many bugs are a wrong choice here, which only shows on inputs with duplicates.
 
 **Daily temperatures** is next greater with distances (`i - j`). **Circular next greater** iterates over the array twice (indices modulo $n$), pushing only during the first pass. **Stock span** (the number of consecutive previous days with price at most today's) is the previous-greater query.
 
 **Largest rectangle in a histogram.** For each bar, the largest rectangle using its full height extends left and right until the first lower bars. With an increasing stack of indices, when a lower bar arrives at index `i`, each popped bar of height $h$ has its right boundary at `i` (the first lower bar to the right) and its left boundary just after the new stack top (the first lower bar to the left, since bars between them were popped earlier by lower-or-equal bars), so its width is `i - stack[-1] - 1`, or `i` if the stack is empty. A sentinel bar of height 0 at the end flushes the stack. $O(n)$. The width formula is the step that readers most often derive incorrectly; the laboratory checks the algorithm against brute force. The **maximal rectangle of 1s in a binary matrix** applies the histogram algorithm to each row's column heights: $O(mn)$.
 
+Work through the heights 3, 5, 4, 2, with indices 0 to 3 and the additional bar of height 0 at index 4.
+
+| index, height | bar removed | stack top after removal | width | area |
+|---|---|---|---|---|
+| 0, 3 | | | | |
+| 1, 5 | | | | |
+| 2, 4 | height 5 | index 0 | $2-0-1=1$ | 5 |
+| 3, 2 | height 4 | index 0 | $3-0-1=2$ | 8 |
+| 3, 2 | height 3 | none | 3 | 9 |
+| 4, 0 | height 2 | none | 4 | 8 |
+
+The answer is 9, the first three bars at height 3. Look at the fourth row. The removed bar has height 4 and stands at index 2, but its rectangle has width 2, because the bar of height 5 at index 1 is also high enough. That bar left the stack earlier, and the only trace of it is the *gap* between index 0 and index 2. This is why the width uses the new top of the stack and not the index of the removed bar. The bars strictly between the lower neighbours at indices 0 and 3 are the bars 1 and 2, and $3-0-1=2$ counts them.
+
 **Trapping rain water.** The water above index $i$ is $`\min(\text{maxLeft}_i,\text{maxRight}_i)-h_i`$ (if positive). Three solutions: prefix and suffix maxima arrays ($O(n)$ time and space); a monotonic stack that fills water layer by layer between a bar and the previous higher bar; and two pointers in $O(1)$ space. The two-pointer version moves the side with the smaller running maximum: if `left_max <= right_max`, the water at `left` is determined by `left_max`, because the true right maximum for `left` is at least `right_max`, which is at least `left_max`; so the left side's answer is final, and `left` advances.
+
+Take the heights 4, 1, 3, 0, 2. Above index 1, the highest bar to the left is 4 and to the right 3, so the water rises to 3 and its depth is $3-1=2$. Above index 3 the two maxima are 4 and 2, and the depth is $2-0=2$. The total is 4.
+
+The two-pointer version starts with `left` at height 4 and `right` at height 2. The right side has the smaller maximum, so its water can be decided now. There is certainly a bar of height 4 on the left, and what lies between does not matter, because the smaller side limits the level. Moving inwards from the right, the running maximum is 2, 2, 3, 3, and the depths are 0, 2, 0, 2. The sum is again 4, without any extra array.
 
 **Sum of subarray minimums.** Each element `a[i]` is the minimum of the subarrays that start after the previous smaller element and end before the next smaller element; with $L_i$ and $R_i$ the distances to those, it contributes $a_i L_i R_i$. Equal values must be counted once: use "previous strictly smaller" on one side and "next smaller or equal" on the other. Two monotonic stack passes give $O(n)$. This "contribution technique" (count how many subarrays each element dominates) recurs in many hard problems.
 
+For 3, 1, 2 there are six subarrays. Their minima are 3, 1, 2 for the single elements, 1 and 1 for the pairs, and 1 for the whole array. The sum is 9. Now count from the other side. The value 1 may start at index 0 or 1, two choices, and end at index 1 or 2, two choices. It is the minimum of $2\cdot2=4$ subarrays and contributes 4. The values 3 and 2 are the minimum only of themselves. The sum is $3+4+2=9$.
+
+With the equal values 2, 2, the subarray that contains both must be given to exactly one of them. The rule above lets the *second* one extend to the left over the first, since only a strictly smaller value stops it. The counts are 1 and 2, and the sum is $2\cdot1+2\cdot2=6$, the correct result for minima 2, 2, 2. With strict comparisons on both sides, the pair would be counted twice and the result would be 8.
+
 **Remove $k$ digits to make the smallest number** keeps an increasing stack of digits, popping larger previous digits while removals remain: a greedy algorithm (Chapter 121) implemented with a monotonic stack.
+
+Take 5293 and $k=2$. Read 5. Read 2: it is smaller, so remove 5. Read 9. Read 3: it is smaller than 9, so remove 9. The result is 23. Removing a digit that is followed by a smaller one always helps, because the first position at which two numbers of equal length differ decides which is smaller. Two special cases are easy to forget. If the digits never fall, as in 1234, nothing is removed during the scan, and the last $k$ digits must be cut off at the end. And zeros at the front must be dropped: 1002 with $k=1$ gives 002, which is 2.
 
 ### The same histogram with start positions
 
@@ -265,6 +445,18 @@ Each index is pushed once and popped at most once in each pass, so both scans to
 
 **Shortest subarray with sum at least $k$, with negative numbers.** With prefix sums $P$, we need for each $j$ the largest $i< j$ with $P_j-P_i\ge k$. Keep a deque of indices with increasing prefix sums: pop from the front while $P_j-P_{\text{front}}\ge k$ (recording lengths; such an `i` will never give a shorter subarray for a later `j`); pop from the back while $P_{\text{back}}\ge P_j$ (a later, smaller prefix sum is a better start for all future `j`). $O(n)$. This is the problem where the sliding window of Chapter 111 fails because of negative values.
 
+Let the array be 4, $-3$, 2, 3 and let $k=5$. The prefix sums are $P=0,4,1,3,6$, for the indices 0 to 4. A subarray from $i$ to $j$ has the sum $P_j-P_i$.
+
+| $j$ | $P_j$ | removed at the back | removed at the front | deque of indices |
+|---|---|---|---|---|
+| 0 | 0 | | | 0 |
+| 1 | 4 | | | 0, 1 |
+| 2 | 1 | 1, because $4\ge1$ | | 0, 2 |
+| 3 | 3 | | | 0, 2, 3 |
+| 4 | 6 | | 0 (length 4), then 2 (length 2) | 3, 4 |
+
+The answer is 2, the last two elements with the sum 5. Why was index 1 useless after index 2 arrived? For any later end $j$, starting at 2 gives a sum that is larger by 3 and a subarray that is shorter by 1. It is better in both respects. And why may index 0 leave after it has been used with $j=4$? Any later end would only give a longer subarray from the same start.
+
 **Constrained subsequence sum** and other dynamic programs whose transition takes a maximum over a sliding window of previous states use the same deque to make each transition $O(1)$ amortized (Chapter 120).
 
 ### Follow equal maxima past the edge of a window
@@ -307,6 +499,8 @@ The sections above give the mechanics and the key correctness arguments. This se
 Let the sequence $x_0,x_1=f(x_0),\dots$ have a tail of length $\mu$ (the index of the cycle's entrance) and a cycle of length $\lambda$. In Floyd's algorithm the slow pointer enters the cycle after $\mu$ steps; at that moment the fast pointer is already in the cycle, at some distance behind the slow one along the cycle, which is less than $\lambda$. Each further step closes that distance by one, so they meet within $\lambda-1$ more steps: the meeting happens after at most $\mu+\lambda$ steps of the slow pointer, that is, at most $3(\mu+\lambda)$ evaluations of $f$ (one for the slow pointer, two for the fast). Finding $\mu$ then costs $2\mu$ more evaluations and finding $\lambda$ another $\lambda$.
 
 **Brent's algorithm** (1980) saves evaluations by moving only one pointer. The hare advances one step at a time; the tortoise stays put and is teleported to the hare's position whenever the number of steps since the last teleport reaches a power of two. Once the window length $2^j$ is at least $\lambda$ and the tortoise is inside the cycle, the hare returns to the tortoise within $\lambda$ steps, and the number of steps since the teleport *is* $\lambda$, read off directly. The tortoise sits at position $2^j-1$ during the window of length $2^j$, so both conditions hold once $2^j>\max(\mu,\lambda)$, and the total number of hare steps is at most about $2\max(\mu,\lambda)+\lambda$; and finding $\mu$ afterwards takes two pointers $\lambda$ apart moving together. Both algorithms use $O(1)$ memory, which is their point: storing visited values in a hash set finds $\mu$ and $\lambda$ with $\mu+\lambda$ evaluations but $O(\mu+\lambda)$ memory. Pollard's rho factorisation and the analysis of pseudo-random generators use these algorithms on implicit sequences that cannot be stored.
+
+Use the earlier list, whose sequence is 1, 2, 3, 4, 5, 3, 4, 5, and so on, with $\mu=2$ and $\lambda=3$. Number the positions from 0. The tortoise waits at position 0 for one step, at position 1 for two steps, and at position 3 for up to four steps. At position 3 the value is 4. The hare reads 5, 3, 4 and is back at the value 4 after three steps, so $\lambda=3$. To find $\mu$, put one pointer at position 0 and one at position 3 and move them together: the pairs are $(1,4)$, $(2,5)$, $(3,3)$. They agree after two moves, so $\mu=2$.
 
 ```python
 import random
@@ -377,11 +571,15 @@ On 300 random mappings of sizes up to 5,000, both algorithms recover the same $\
 
 For an array of distinct values, the **Cartesian tree** is the binary tree whose root is the position of the minimum, whose left subtree is the Cartesian tree of the elements to its left, and whose right subtree is that of the elements to its right. It is a heap in values and a binary search tree in positions (its inorder traversal lists positions $0,1,\dots,n-1$). A monotonic stack builds it in $O(n)$ time. The stack holds the **right spine** of the tree built so far, the path from the root following right children, which is increasing in value. When $a_i$ arrives, every spine element larger than $a_i$ must lie in the left subtree of $a_i$ (they are to its left and larger), so they are popped, and the last one popped, the root of that chain, becomes the left child of $a_i$; $a_i$ becomes the right child of the new top of the stack, the nearest smaller element to its left; and $a_i$ is pushed as the new end of the spine. Each position is pushed and popped once, so the construction is linear.
 
+For the values 3, 1, 2, the root is 1, its left child is 3 and its right child is 2. The stack method finds the same tree. It pushes 3. The value 1 arrives and removes 3, which becomes the left child of 1. The value 2 arrives, removes nothing, and becomes the right child of 1.
+
 This explains why so many monotonic-stack problems work. In the Cartesian tree, the parent of $i$ is the larger of its previous-smaller and next-smaller elements; the subtree of $i$ spans exactly the range between them, so the "contribution" counts of the earlier section (the number of subarrays in which $a_i$ is the minimum) are the subtree's left and right extents; and the minimum of any range $a_l,\dots,a_r$ is at the lowest common ancestor of $l$ and $r$. That last fact, combined with an $O(n)$-preprocessing, $O(1)$-query LCA structure, gives the optimal range-minimum structure of Bender and Farach-Colton (Chapter 124).
 
 ### Aggregates over a queue: two stacks for any associative operation
 
 A sliding-window maximum uses a monotonic deque, which depends on the operation being a maximum. When the window aggregate is some other **associative** operation, such as a sum without an inverse (a minimum over floating-point keys, a gcd, a product of matrices, a composition of functions), the two-stack queue of Chapter 108 extends to it. Each stack entry stores a value and an aggregate. The back stack's entries store the aggregate of all back elements from the oldest of them up to that entry; the front stack, filled by transferring the back stack when the front is empty, stores at each entry the aggregate from that entry to the newest element of the front. The aggregate of the whole queue in order is the front top's aggregate combined with the back top's aggregate, in that order, so no commutativity is needed. A pop takes the front top; when the front is empty, it transfers all back elements, recomputing aggregates as they are pushed. Every element is transferred at most once, so with the potential "number of elements in the back stack", every operation costs $O(1)$ amortised.
+
+As an example, keep the greatest common divisor of a queue with 12, 18 and 27. A sum could be corrected by subtracting the element that leaves. A greatest common divisor cannot. After the transfer, the front stack stores three aggregates: 27 for the newest element alone, $\gcd(18,27)=9$, and $\gcd(12,18,27)=3$ on top. When 12 leaves, the new top already says 9. Nothing has to be computed again. If 4 is then added at the back, the whole queue has $\gcd(9,4)=1$.
 
 ```python
 def t112_cartesian_tree(a):
@@ -472,6 +670,8 @@ The stack-built trees match the recursive definition on 300 random arrays, and t
 A cache of $k$ pages serves a sequence of requests; a **miss** occurs when the requested page is absent and must be loaded, evicting another if the cache is full. Online policies (LRU, FIFO) decide without seeing future requests. **Belady's rule** (1966), evicting the page whose next request is farthest in the future, minimises misses among all policies, including offline ones. *Proof sketch by exchange.* Take an optimal schedule that agrees with Belady's for the first $t$ evictions and evicts page $q$ at step $t+1$ where Belady evicts $p$, whose next request is later than that of $q$. Modify the schedule to evict $p$ instead and keep $q$, and from then on mirror the original schedule with $p$ and $q$ exchanged until the original first requests $p$ or evicts $q$; since $q$ is requested before $p$, the modified schedule never misses where the original hit, and it agrees with Belady's for one more eviction. Induction completes the proof.
 
 An online algorithm is **$c$-competitive** if its misses on every sequence are at most $c$ times the optimal offline number plus a constant. Sleator and Tarjan (1985) proved two theorems.
+
+A small sequence shows the difference between the policies. Let the cache hold 2 pages and let the requests be 1, 2, 3, 1, 2, 3. LRU always throws out exactly the page that is needed next, and all 6 requests are misses. Belady's rule loads 1 and 2. When 3 is requested it removes 2, because 1 is needed sooner. Then 1 is a hit. When 2 is requested it removes 1, which is not needed again, and 3 is a hit. That is 4 misses. The word **online** means that the decision must be taken without knowing the future, so no real cache can use Belady's rule. It serves as a yardstick.
 
 **LRU is $k$-competitive.** Partition the request sequence into **phases**: each phase is a maximal stretch containing at most $k$ distinct pages, so each phase after the first starts with the $(k+1)$-th distinct page since the previous phase began. Within a phase, LRU misses at most once per distinct page: once a page is loaded during the phase, the pages requested since then are among the phase's at most $k$ distinct pages, so the page stays among the $k$ most recently used until the phase ends. So LRU misses at most $k$ times per phase. Any algorithm, including the optimal one, misses at least once in each window consisting of a phase after its first request together with the first request of the next phase: that window requests $k$ pages distinct from the phase's first page (which is in the cache at the window's start), and only $k-1$ other pages fit. Hence LRU's misses are at most $k$ times the optimum plus $k$.
 
@@ -1106,7 +1306,7 @@ for _ in range(400):
 
 ## Reference problem bank: linked lists, stacks, queues, and monotonic structures
 
-The following worked problems retain the earlier ML reference's algorithm examples in their DSA subject chapter. Use them as additional implementation and proof practice after the main treatment. Their complete executable block uses its own seeded checks.
+This section collects further worked problems, with one long program that implements and tests them all. Use it for more practice after the main treatment. Some topics return here in a shorter form, so that you can check whether you remember them.
 
 #### Linked lists
 
@@ -1407,6 +1607,462 @@ check("calculator (+ - * and parentheses)", calculate, lambda s: eval(s), expr_c
 ```
 
 All functions pass the randomized tests: list functions against Python lists, Floyd's algorithm and intersection against the planted structure, the LRU cache against `OrderedDict` on random operation sequences, and the stack and deque algorithms against quadratic brute force.
+
+## Graded practice: lists, stacks and queues
+
+The first exercises need only the definitions and a pencil. The later ones are at interview level. Their themes are common in published question collections, but no company is named because we have not confirmed where a given question was asked. For linked lists, draw three nodes and move the arrows before you write code. For stacks and deques, say in one sentence what the waiting items are waiting for.
+
+### Warm-up
+
+**Exercise 112.10.** The operations add 1, add 2, remove, add 3, remove, remove are carried out on an empty stack and on an empty queue. In which order do the numbers come out?
+
+*Solution.* From the stack: 2, 3, 1. From the queue: 1, 2, 3. A queue always returns the order of arrival. A stack can return different orders, depending on when the removals happen. Exercise 112.17 asks which orders are possible.
+
+**Exercise 112.11.** In a doubly linked list, insert the node `n` between the neighbours `a` and `b`. How many references change? Which mistake is possible if you have only a variable for `a`?
+
+*Solution.* Four references: `n.prev = a`, `n.next = b`, `a.next = n`, `b.prev = n`. If `b` is only known as `a.next`, it must be read before `a.next` is overwritten. After `a.next = n`, the statement `a.next.prev = n` would make `n` its own predecessor. Either save `b = a.next` first, or set the two references of `n` first and then write `a.next.prev = n` *before* `a.next = n`.
+
+**Exercise 112.12.** Find the next strictly greater element for 2, 1, 2, 4, 3 by hand, and write the stack after each value.
+
+*Solution.* The stacks, as values, are: 2; then 2, 1; then 2, 2, because the new 2 removes 1 but not the equal 2; then 4, because 4 removes both; then 4, 3. The answers are 4, 2, 4, none, none.
+
+**Exercise 112.13 (debugging).** The function should delete all nodes with the value `val`. For which lists does it fail?
+
+```python
+# fragment
+def remove_value(head, val):
+    dummy = Node(0, head); prev = dummy
+    while prev.next:
+        if prev.next.val == val: prev.next = prev.next.next
+        prev = prev.next
+    return dummy.next
+```
+
+*Solution.* After a deletion it moves on without looking at the new neighbour. For 7, 7 and the value 7, the first 7 is removed, and then `prev` moves onto the second 7, which survives. If the deleted node is the last one, `prev` becomes `None`, and the test `prev.next` raises an error. One missing `else` causes both problems. A list with two equal neighbours and a list whose last node is deleted belong in every test of such a function.
+
+**Exercise 112.14 (debugging).** To save memory, a candidate stores values instead of indices in the deque for the sliding-window maximum. What does the function return for 4, 4, 1 and windows of length 2?
+
+```python
+# fragment
+def window_max_values(a, k):
+    dq, out = deque(), []
+    for i, x in enumerate(a):
+        while dq and dq[-1] <= x: dq.pop()
+        dq.append(x)
+        if i >= k and dq[0] == a[i - k]: dq.popleft()      # the old value leaves the window
+        if i >= k - 1: out.append(dq[0])
+    return out
+```
+
+*Solution.* It returns 4, 1, but the second window is 4, 1 with the maximum 4. The second 4 removed the first one from the deque. When the first 4 leaves the window, the program sees an equal value at the front and removes the *second* 4. There are two repairs. Store indices, or pop only strictly smaller values, `dq[-1] < x`, so that the deque holds one copy for every occurrence. Both are correct, and the version with indices is easier to explain.
+
+### Interview level
+
+The code in this section uses the class `Node` and the helpers `build` and `to_list` from the program above.
+
+**Exercise 112.15 (coding).** Two numbers are stored as lists of digits, with the *last* digit first, so 2, 4, 3 means 342. Return their sum in the same form.
+
+*Solution.* This is addition as learned at school, and the digits are already in the convenient order. Add the two digits and the carry, write the last digit of the result, and carry the rest. Example: 2, 4, 3 plus 5, 6, 4 is $342+465=807$, stored as 7, 0, 8. The loop continues while *any* of three things remains: digits in the first list, digits in the second, or a carry. Forgetting the last one loses the leading 1 of $5+5=10$.
+
+```python
+import random as _g112r, itertools as _g112it
+from collections import deque, OrderedDict
+_g112rng = _g112r.Random(112)
+
+def g112_add(a, b):
+    dummy = tail = Node(0); carry = 0
+    while a or b or carry:
+        carry += (a.val if a else 0) + (b.val if b else 0)
+        tail.next = tail = Node(carry % 10); carry //= 10
+        a, b = a and a.next, b and b.next
+    return dummy.next
+
+digits = lambda n: [int(c) for c in reversed(str(n))]
+assert to_list(g112_add(build([2, 4, 3]), build([5, 6, 4]))) == [7, 0, 8]
+for _ in range(300):
+    x, y = _g112rng.randrange(10 ** _g112rng.randint(1, 6)), _g112rng.randrange(10 ** _g112rng.randint(1, 6))
+    assert to_list(g112_add(build(digits(x)), build(digits(y)))) == digits(x + y)
+```
+
+The line `tail.next = tail = Node(...)` works in Python because the targets are assigned from left to right: first the old tail gets its successor, then `tail` moves. Write two lines if you are not sure of this in another language.
+
+**Exercise 112.16 (coding).** (a) Rotate a list to the right by $k$ places, where $k$ may be larger than the length. (b) Rearrange a list so that the nodes at positions 1, 3, 5, … come first, followed by those at positions 2, 4, 6, ….
+
+*Solution.* (a) Rotating by the full length changes nothing, so use $k \bmod L$. Connect the last node to the head, which gives a ring. Then cut the ring after node $L-k$. For 1, 2, 3, 4, 5 and $k=2$, cut after node 3, and the list is 4, 5, 1, 2, 3. (b) Build two chains in one pass, one for odd and one for even positions, and join them at the end.
+
+```python
+def g112_rotate(head, k):
+    if not head: return head
+    length, last = 1, head
+    while last.next: last = last.next; length += 1
+    last.next = head                                   # close the ring
+    for _ in range(length - k % length): last = last.next
+    head, last.next = last.next, None                  # cut it
+    return head
+
+def g112_odd_even(head):
+    if not head: return head
+    odd, even, first_even = head, head.next, head.next
+    while even and even.next:
+        odd.next = odd = even.next
+        even.next = even = odd.next
+    odd.next = first_even
+    return head
+
+for n in range(9):
+    a = list(range(n))
+    assert to_list(g112_odd_even(build(a))) == a[::2] + a[1::2]
+    for k in range(12):
+        s = n - k % n if n else 0
+        assert to_list(g112_rotate(build(a), k)) == a[s:] + a[:s]
+```
+
+**Exercise 112.17 (coding).** The numbers in `pushed` are all different and are pushed in this order. Pops may happen at any time. Can the numbers leave the stack in the order `popped`?
+
+*Solution.* Simulate. After each push, pop as long as the top is the next number wanted. Popping at once is never a mistake: the wanted number must leave before anything else can, and if we pushed another number first, that one would lie on top of it and would have to leave earlier. The order is possible if the stack is empty at the end. For the pushes 1, 2, 3, the order 3, 1, 2 is impossible: when 3 leaves first, 2 lies above 1.
+
+```python
+def g112_valid_sequences(pushed, popped):
+    stack, wanted = [], iter(popped)
+    target = next(wanted, None)
+    for x in pushed:
+        stack.append(x)
+        while stack and stack[-1] == target: stack.pop(); target = next(wanted, None)
+    return not stack
+
+def g112_all_orders(items, stack=(), out=()):
+    if not items and not stack: yield out; return
+    if items: yield from g112_all_orders(items[1:], stack + (items[0],), out)
+    if stack: yield from g112_all_orders(items, stack[:-1], out + (stack[-1],))
+
+for n in range(1, 7):
+    possible = set(g112_all_orders(tuple(range(n))))
+    assert all(g112_valid_sequences(range(n), p) == (p in possible) for p in _g112it.permutations(range(n)))
+assert len(set(g112_all_orders((1, 2, 3)))) == 5
+```
+
+For three numbers, 5 of the 6 orders are possible. The counts 1, 2, 5, 14, … are the Catalan numbers.
+
+**Exercise 112.18 (coding).** A processor runs one function at a time. A log contains entries (function, "start" or "end", time). An entry "end" at time $t$ means the end of time unit $t$. Functions can call each other and themselves. How long does each function run, without the time of the functions it calls?
+
+*Solution.* Calls are nested, so a stack holds the open calls, and the top one is running. At every event, the time since the last event belongs to the function on top. The only difficulty is the one unit between the two kinds of entries: "start at 5" means the beginning of unit 5, and "end at 5" means the beginning of unit 6. Converting every end to $t+1$ at once removes all special cases.
+
+```python
+def g112_exclusive_time(n, log):
+    total, stack, last = [0] * n, [], 0
+    for f, kind, t in log:
+        now = t if kind == "start" else t + 1
+        if stack: total[stack[-1]] += now - last
+        last = now
+        if kind == "start": stack.append(f)
+        else: stack.pop()
+    return total
+
+assert g112_exclusive_time(2, [(0, "start", 0), (1, "start", 2), (1, "end", 5), (0, "end", 6)]) == [3, 4]
+for _ in range(300):                                   # build a random run unit by unit, then compare
+    log, true, stack, t = [], [0] * 3, [], 0
+    for _ in range(12):
+        if not stack or _g112rng.random() < .4:
+            stack.append(_g112rng.randrange(3)); log.append((stack[-1], "start", t))
+        true[stack[-1]] += 1
+        if _g112rng.random() < .4: log.append((stack.pop(), "end", t))
+        t += 1
+    while stack:
+        true[stack[-1]] += 1; log.append((stack.pop(), "end", t)); t += 1
+    assert g112_exclusive_time(3, log) == true
+```
+
+In the example, function 0 runs in the units 0, 1 and 6, and function 1 in the units 2 to 5. A profiler that reports "self time" does the same calculation.
+
+**Exercise 112.19 (coding).** Remove letters from a string so that every letter that occurs remains exactly once, and the result is the first possible one in alphabetical order. For `cbacdcbc` the answer is `acdb`.
+
+*Solution.* This is the idea of "remove $k$ digits" with an extra condition. Build the result as a stack. A new letter that is already in the result is skipped. Otherwise, remove the top while it is larger than the new letter *and occurs again later*. A letter that does not occur again must stay. Without this condition we would lose it for ever.
+
+For `cbacdcbc`: `c`; then `b` removes `c`, which occurs again; `a` removes `b`; then `c` and `d` are added; the next `c` is skipped; `b` cannot remove `d`, because no other `d` follows; the last `c` is skipped. The result is `acdb`.
+
+```python
+def g112_unique_letters(s):
+    last = {ch: i for i, ch in enumerate(s)}
+    stack = []
+    for i, ch in enumerate(s):
+        if ch in stack: continue
+        while stack and stack[-1] > ch and last[stack[-1]] > i: stack.pop()
+        stack.append(ch)
+    return "".join(stack)
+
+assert g112_unique_letters("cbacdcbc") == "acdb"
+for _ in range(500):
+    s = "".join(_g112rng.choice("abcd") for _ in range(_g112rng.randint(0, 8)))
+    k = len(set(s))
+    assert g112_unique_letters(s) == min(t for t in map("".join, _g112it.combinations(s, k)) if len(set(t)) == k)
+```
+
+The stack holds at most 26 different letters, so `ch in stack` costs constant time. For a larger alphabet, keep a set beside the stack.
+
+**Exercise 112.20 (coding).** Does an array contain positions $i< j< k$ with $a_i< a_k< a_j$? This is called a 132 pattern: small, large, middle.
+
+*Solution.* Scan from the right, and look for the small value last. While scanning, keep `middle`, the largest value that can be the *middle* of a pair (large, middle), which means that a larger value stands somewhere to its left among those already seen. If the current value is smaller than `middle`, we have all three.
+
+How is `middle` found? Keep a stack of values that have not yet found a larger one to their left. A new value removes all smaller ones from the stack, and each removed value can now be the middle, with the new value as the large one. Values leave the stack in increasing order, so the last one removed is the largest. For 3, 1, 4, 2, from the right: 2 is pushed; 4 removes 2, so `middle` is 2; 1 is smaller than 2, and the pattern is 1, 4, 2.
+
+```python
+def g112_has_132(a):
+    stack, middle = [], float("-inf")
+    for x in reversed(a):
+        if x < middle: return True
+        while stack and stack[-1] < x: middle = stack.pop()
+        stack.append(x)
+    return False
+
+assert g112_has_132([3, 1, 4, 2]) and not g112_has_132([1, 2, 3, 4])
+for _ in range(1500):
+    a = [_g112rng.randint(0, 6) for _ in range(_g112rng.randint(0, 7))]
+    assert g112_has_132(a) == any(x < z < y for x, y, z in _g112it.combinations(a, 3))
+```
+
+Why does `middle` never fall? If $x$ is not smaller than `middle`, only values smaller than $x$ are removed. A value still on the stack is at least as large as everything that was removed before, because removing stopped there.
+
+**Exercise 112.21 (coding).** People with different heights stand in a line and look to the right. Person $i$ can see person $j$ if everyone between them is shorter than both. How many people does each person see?
+
+*Solution.* Person $i$ sees a rising sequence to the right, up to and including the first person who is taller than $i$. Scan from the right with a stack of candidates. Everybody shorter than $i$ on the stack is seen, and is removed, because $i$ now hides them from everybody further left. If somebody remains on the stack, this is the first taller person, who is seen as well. For 5, 1, 2, 3, 6: person 5 sees 1, 2, 3 and 6, four people. Person 1 sees only 2.
+
+```python
+def g112_visible(h):
+    out, stack = [0] * len(h), []
+    for i in range(len(h) - 1, -1, -1):
+        while stack and stack[-1] < h[i]: stack.pop(); out[i] += 1
+        out[i] += bool(stack)
+        stack.append(h[i])
+    return out
+
+assert g112_visible([5, 1, 2, 3, 6]) == [4, 1, 1, 1, 0]
+for _ in range(500):
+    h = _g112rng.sample(range(20), _g112rng.randint(0, 8))
+    assert g112_visible(h) == [sum(max(h[i + 1:j], default=-1) < min(h[i], h[j]) for j in range(i + 1, len(h)))
+                               for i in range(len(h))]
+```
+
+This shows a third way to use a monotonic stack. Earlier, the answer was the element that causes the removal, or the element left on top. Here it is the *number* of removals.
+
+**Exercise 112.22 (coding).** Cars at different positions drive in the same direction towards a goal at position $T$, each with its own speed. A car that catches up with a slower one stays behind it. Cars that arrive together form a fleet. How many fleets arrive?
+
+*Solution.* Compute for each car the time it would need alone, $(T-\text{position})/\text{speed}$. Go through the cars from the one nearest to the goal backwards. If a car needs no more time than the fleet in front of it, it catches up and joins, and the time of the fleet does not change. If it needs more time, it starts a new fleet. So we count how often the largest time so far is exceeded. For $T=12$, positions 10, 8, 5 and speeds 2, 4, 1, the times are 1, 1 and 7. There are two fleets.
+
+```python
+from fractions import Fraction
+
+def g112_fleets(target, cars):
+    fleets, slowest = 0, -1
+    for position, speed in sorted(cars, reverse=True):
+        time = Fraction(target - position, speed)
+        if time > slowest: fleets += 1; slowest = time
+    return fleets
+
+assert g112_fleets(12, [(10, 2), (8, 4), (5, 1)]) == 2
+assert g112_fleets(12, [(10, 2), (8, 4), (0, 1), (5, 1), (3, 3)]) == 3
+```
+
+The usual solution keeps a stack of times. Only its top is ever used, so one variable is enough. Noticing this is a good sign in an interview. Exact fractions avoid a wrong result when two times are equal but rounded differently.
+
+**Exercise 112.23 (coding).** Design a counter for page views with `hit(t)` and `count(t)`, the number of hits in the last 300 seconds. Times are whole seconds and never decrease. Then change it so that the memory does not grow with the number of hits.
+
+*Solution.* The direct version is a queue of times. Remove times that are at most $t-300$ from the front. It is exact, but a million hits per second mean 300 million entries. The second version uses 300 buckets, one for each value of $t \bmod 300$. A bucket stores the second it belongs to and a count. If the second is not the current one, the bucket is old, so reset it to zero before adding.
+
+```python
+class G112HitCounter:
+    def __init__(self, window=300):
+        self.window, self.second, self.hits = window, [None] * window, [0] * window
+    def hit(self, t):
+        i = t % self.window
+        if self.second[i] != t: self.second[i], self.hits[i] = t, 0
+        self.hits[i] += 1
+    def count(self, t):
+        return sum(h for s, h in zip(self.second, self.hits) if s is not None and t - self.window < s <= t)
+
+for _ in range(100):
+    c, times, t = G112HitCounter(10), [], 0
+    for _ in range(80):
+        t += _g112rng.choice([0, 0, 1, 1, 2, 15])
+        if _g112rng.random() < .7: c.hit(t); times.append(t)
+        assert c.count(t) == sum(t - 10 < x <= t for x in times)
+```
+
+Now `hit` is constant time and `count` reads 300 buckets, whatever the traffic. Follow-up questions are likely. With times in milliseconds, wider buckets give an approximate answer, wrong by at most one bucket. With several servers, each keeps its own buckets, and the counts for the same second are added.
+
+**Exercise 112.24 (coding).** Design tic-tac-toe on an $n\times n$ board. `move(row, col, player)` returns the player if this move wins, and 0 otherwise. All moves are legal. A move should cost $O(1)$.
+
+*Solution.* Checking the row, the column and the diagonals after each move costs $O(n)$. But the cells themselves are never needed. A line is won when one player has filled all $n$ places of it. Let player 1 add $+1$ and player 2 add $-1$ to the sum of the row, the column, and a diagonal if the cell lies on it. The sum of a line reaches $+n$ or $-n$ only if all $n$ cells belong to the same player, since every other filling has a smaller absolute value.
+
+```python
+class G112TicTacToe:
+    def __init__(self, n): self.n, self.rows, self.cols, self.diag, self.anti = n, [0] * n, [0] * n, 0, 0
+    def move(self, r, c, player):
+        step = 1 if player == 1 else -1
+        self.rows[r] += step; self.cols[c] += step
+        self.diag += step * (r == c)
+        self.anti += step * (r + c == self.n - 1)
+        won = max(map(abs, (self.rows[r], self.cols[c], self.diag, self.anti))) == self.n
+        return player if won else 0
+
+for _ in range(500):
+    n = _g112rng.randint(1, 4); game = G112TicTacToe(n); board = [[0] * n for _ in range(n)]
+    cells = _g112rng.sample([(r, c) for r in range(n) for c in range(n)], n * n)
+    for turn, (r, c) in enumerate(cells):
+        p = turn % 2 + 1; board[r][c] = p
+        lines = board + list(zip(*board)) + [[board[i][i] for i in range(n)], [board[i][n - 1 - i] for i in range(n)]]
+        won = any(all(x == p for x in line) for line in lines)
+        assert game.move(r, c, p) == (p if won else 0)
+        if won: break
+```
+
+If moves could be illegal, the board would have to be stored after all, to detect that a cell is occupied.
+
+**Exercise 112.25 (coding).** Design the game *snake*. The snake starts with length 1 in the corner $(0,0)$ and moves one cell per step. Food appears in a given order, and the next piece appears after the previous one is eaten. Eating makes the snake one cell longer. Return the score after each move, or $-1$ if the snake leaves the board or hits itself.
+
+*Solution.* The body is a queue of cells. The head enters at one end, and the tail leaves at the other. To test for a collision in constant time, keep the same cells in a set as well. The order of the steps matters. If nothing is eaten, the tail leaves *before* the collision test, because the head may move into the cell that the tail is just leaving.
+
+```python
+class G112Snake:
+    def __init__(self, rows, cols, food):
+        self.rows, self.cols, self.food, self.score = rows, cols, deque(food), 0
+        self.body, self.cells = deque([(0, 0)]), {(0, 0)}
+    def move(self, direction):
+        dr, dc = {"U": (-1, 0), "D": (1, 0), "L": (0, -1), "R": (0, 1)}[direction]
+        head = (self.body[0][0] + dr, self.body[0][1] + dc)
+        if self.food and self.food[0] == head: self.food.popleft(); self.score += 1
+        else: self.cells.remove(self.body.pop())                 # the tail leaves first
+        if not (0 <= head[0] < self.rows and 0 <= head[1] < self.cols) or head in self.cells: return -1
+        self.body.appendleft(head); self.cells.add(head)
+        return self.score
+
+g = G112Snake(2, 2, [(0, 1), (1, 1), (1, 0)])
+assert [g.move(d) for d in "RDLU"] == [1, 2, 3, 3]          # the head follows the tail around the square
+g = G112Snake(2, 3, [(0, 1)])
+assert [g.move(d) for d in "RRR"] == [1, 1, -1]             # out of the board
+```
+
+In the first test, the snake fills all four cells, and its fourth move enters the cell that the tail leaves. With the two steps exchanged, the game would end there wrongly.
+
+**Exercise 112.26 (coding, machine learning).** A reinforcement-learning agent stores its last $N$ transitions in a ring buffer that overwrites the oldest ones. For training we need random sequences of $L$ consecutive transitions. Which start positions are allowed?
+
+*Solution.* Let the buffer be full and let `next` be the place that will be written next. This place holds the *oldest* transition, and the place before it the newest. A sequence that passes over this border would join the newest transition to the oldest, two moments that are $N$ steps apart. The program would run without an error, and the training data would be wrong. So count from the oldest: the start may have age position $0,1,\dots,N-L$, and the place in the array is that number plus `next`, modulo $N$.
+
+```python
+class G112Replay:
+    def __init__(self, capacity): self.data, self.next, self.size = [None] * capacity, 0, 0
+    def add(self, x):
+        self.data[self.next] = x
+        self.next = (self.next + 1) % len(self.data); self.size = min(self.size + 1, len(self.data))
+    def sample(self, length, rng):
+        if length > self.size: raise ValueError("not enough data")
+        oldest = (self.next - self.size) % len(self.data)
+        start = oldest + rng.randrange(self.size - length + 1)
+        return [self.data[(start + i) % len(self.data)] for i in range(length)]
+
+buffer = G112Replay(7); starts = set()
+for t in range(40):
+    buffer.add(t)
+    if t >= 2:
+        s = buffer.sample(3, _g112rng); assert s == [s[0], s[0] + 1, s[0] + 2] and s[0] > t - 7
+for _ in range(500): starts.add(buffer.sample(3, _g112rng)[0])
+assert starts == set(range(33, 38))
+```
+
+A second border is the end of an episode. A sequence must not join the last step of one episode to the first step of the next, unless the model receives a flag and resets its state there.
+
+**Exercise 112.27 (design).** Your LRU cache works in one thread. It will now store feature vectors for a prediction service with many threads. What do you change, and how do you find out whether LRU is the right policy?
+
+*Solution.* *Correctness first.* Even `get` changes the list, so two threads that only read can damage the links. A single lock around every operation is correct and simple. Measure it before doing anything more complicated.
+
+*Then contention.* If threads wait for the lock too often, divide the keys by their hash over, say, 16 independent caches with a lock each. Each part removes its own oldest entry, so the policy is only approximately LRU for the whole. Another method does not move an entry on every read, but sets a "recently used" bit. The entry gets a second chance when it would be removed. This is the CLOCK policy.
+
+*Freshness.* Features change. Give each entry an expiry time, and treat an expired entry as missing. Decide what happens when many requests miss the same key at the same moment. One of them should fetch the value while the others wait. Otherwise the database receives a burst of equal requests.
+
+*Size.* Limit the cache by bytes and not by the number of entries if vectors have different sizes.
+
+*Is LRU right?* Record a sample of real requests, and replay it through LRU, a frequency-based policy such as LFU (Chapter 129), and Belady's rule. Belady's rule shows the best hit rate that any policy could reach with this capacity when all entries have the same size. If LRU is close to it, a better policy cannot help, and only more memory can. A weakness of LRU to look for is a long scan, for example a nightly job that reads every user once. It pushes out all the popular entries.
+
+The next block recomputes the small examples of this chapter, so that a wrong digit in the text would stop it.
+
+```python
+def g112_check_examples():
+    vals = lambda h: to_list(h)
+    assert vals(reverse_between(build([1, 2, 3, 4, 5]), 2, 4)) == [1, 4, 3, 2, 5]
+    assert vals(reverse_k_group(build([1, 2, 3, 4, 5]), 2)) == [2, 1, 4, 3, 5]
+    assert middle(build([1, 2, 3, 4])).val == 3
+    assert vals(merge_sorted(build([1, 4]), build([2, 3, 6]))) == [1, 2, 3, 4, 6]
+    shared = build([8, 9]); a, b = build([1, 2]), build([5]); a.next.next = shared; b.next = shared
+    p, q, moves = a, b, 0
+    while p is not q: p, q, moves = p.next if p else b, q.next if q else a, moves + 1
+    assert moves == 6 and p is shared                       # five links and one switch of lists
+    cache, order = OrderedDict(), []
+    def use(k):
+        cache[k] = 1; cache.move_to_end(k)
+        if len(cache) > 2: cache.popitem(last=False)
+        order.append("".join(reversed(cache)))
+    for k in "ABAC": use(k)
+    assert order == ["A", "BA", "AB", "CA"]
+    assert decode_string("3[a2[c]]") == "accaccacc"
+    assert next_greater([4, 2, 3, 1, 5]) in ([5, 3, 5, 5, -1], [5, 3, 5, 5, None])
+    st, seen = [], []
+    for x in [2, 1, 2, 4, 3]:
+        while st and st[-1] < x: st.pop()
+        st.append(x); seen.append(list(st))
+    assert seen == [[2], [2, 1], [2, 2], [4], [4, 3]]
+    st, rows, h = [], [], [3, 5, 4, 2, 0]
+    for i, x in enumerate(h):
+        while st and h[st[-1]] >= x:
+            y = h[st.pop()]; w = i - st[-1] - 1 if st else i; rows.append((i, y, w, y * w))
+        st.append(i)
+    assert rows == [(2, 5, 1, 5), (3, 4, 2, 8), (3, 3, 3, 9), (4, 2, 4, 8)]
+    h = [4, 1, 3, 0, 2]; assert trap(h) == 4
+    run = list(_g112it.accumulate(h[:0:-1], max)); assert run == [2, 2, 3, 3] and [m - x for m, x in zip(run, h[:0:-1])] == [0, 2, 0, 2]
+    assert sum_subarray_mins([3, 1, 2]) == 9 and sum_subarray_mins([2, 2]) == 6
+    keep = lambda s, k: min(int("".join(c)) for c in _g112it.combinations(s, len(s) - k))
+    assert keep("5293", 2) == 23 and keep("1002", 1) == 2
+    P = [0] + list(_g112it.accumulate([4, -3, 2, 3])); assert P == [0, 4, 1, 3, 6]
+    dq, rows = deque(), []
+    for j, x in enumerate(P):
+        cut = []
+        while dq and x - P[dq[0]] >= 5: cut.append(j - dq.popleft())
+        while dq and P[dq[-1]] >= x: dq.pop()
+        dq.append(j); rows.append((cut, list(dq)))
+    assert rows == [([], [0]), ([], [0, 1]), ([], [0, 2]), ([], [0, 2, 3]), ([4, 2], [3, 4])]
+    seq = [1, 2, 3, 4, 5, 3, 4, 5]; assert seq[3] == seq[6] == 4 and seq[4:7] == [5, 3, 4] and seq[2] == seq[5]
+    from math import gcd
+    assert (gcd(18, 27), gcd(12, 9), gcd(9, 4)) == (9, 3, 1)
+    req = [1, 2, 3, 1, 2, 3]
+    def misses(belady):
+        c, m = [], 0
+        for i, x in enumerate(req):
+            if x in c: c.remove(x)
+            else:
+                m += 1
+                if len(c) == 2:
+                    nxt = lambda y: req.index(y, i) if y in req[i:] else 99
+                    c.remove(max(c, key=nxt) if belady else c[0])
+            c.append(x)
+        return m
+    assert (misses(False), misses(True)) == (6, 4)
+    def window_max_values(a, k):
+        dq, out = deque(), []
+        for i, x in enumerate(a):
+            while dq and dq[-1] <= x: dq.pop()
+            dq.append(x)
+            if i >= k and dq[0] == a[i - k]: dq.popleft()
+            if i >= k - 1: out.append(dq[0])
+        return out
+    assert window_max_values([4, 4, 1], 2) == [4, 1]
+    s = []; [s.append(x) for x in (1, 2)]; got = [s.pop()]; s.append(3); got += [s.pop(), s.pop()]; assert got == [2, 3, 1]
+    for _ in range(500):                                    # shunting-yard against exact evaluation
+        def expr(d):
+            if d == 0: return str(_g112rng.randint(0, 9))
+            return "(" + expr(d - 1) + _g112rng.choice("+-*") + expr(d - 1) + ")" if _g112rng.random() < .5 else expr(d - 1) + _g112rng.choice("+-*") + expr(d - 1)
+        e = expr(3); assert shunting_yard(e) == eval(e)
+    return 'small examples confirmed'
+
+print(g112_check_examples())
+```
 
 ## Fundamentals and follow-up
 
