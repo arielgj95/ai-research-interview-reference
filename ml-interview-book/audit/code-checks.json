@@ -1302,29 +1302,29 @@
  },
  {
   "file": "chapters/12-learning-theory-scaling.md",
-  "python_fences": 7,
+  "python_fences": 9,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "996380d5804c2c9db7166f266c58f2e37fbb1fed25567654888f1d82d9585fcc",
+  "python_code_sha256": "1840cceef3291bb3d8bb45bbe916005035838181d46b66b63fe921fcaaba1b4f",
   "execution": {
    "status": "pass",
-   "seconds": 15.6,
+   "seconds": 22.4,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.05,
+     "seconds": 0.08,
      "stdout": "m= 4: dichotomies found    14; Cover count m^2-m+2 =    14; Sauer bound (d=3)    15; 2^m = 16\nm= 8: dichotomies found    58; Cover count m^2-m+2 =    58; Sauer bound (d=3)    93; 2^m = 256\nm=16: dichotomies found   242; Cover count m^2-m+2 =   242; Sauer bound (d=3)   697; 2^m = 65536\nm=32: dichotomies found   994; Cover count m^2-m+2 =   994; Sauer bound (d=3)  5489; 2^m = 4294967296\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 1.76,
+     "seconds": 1.77,
      "stdout": "eta=0.1: mean ||w - w'|| after 5 epochs 0.0963; bound 2 rho eta T / m = 1.0\neta=0.5: mean ||w - w'|| after 5 epochs 0.3427; bound 2 rho eta T / m = 5.0\neta=1.0: mean ||w - w'|| after 5 epochs 0.4464; bound 2 rho eta T / m = 10.0\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.16,
+     "seconds": 0.15,
      "stdout": "posterior sd 0.05: KL   57.15; train error of Q 0.1292; test error of Q 0.1377; PAC-Bayes bound 0.2607\nposterior sd 0.1: KL   43.36; train error of Q 0.1330; test error of Q 0.1408; PAC-Bayes bound 0.2506\nposterior sd 0.2: KL   29.80; train error of Q 0.1457; test error of Q 0.1531; PAC-Bayes bound 0.2479\nposterior sd 0.4: KL   17.13; train error of Q 0.1858; test error of Q 0.1904; PAC-Bayes bound 0.2712\n  deterministic fit: test error 0.1366\n"
     },
     {
@@ -1336,24 +1336,36 @@
     {
      "block": 5,
      "status": "pass",
-     "seconds": 2.67,
+     "seconds": 2.61,
      "stdout": "fit: alpha 0.278 (true 0.34), beta 0.227 (true 0.28), E 1.423 (true 1.69); N* exponent beta/(alpha+beta) 0.450 (true 0.452); bootstrap 90% interval [0.447, 0.455]\n  extrapolating 1000x in compute, that interval changes N* by a factor of 1.06\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 2.67,
+     "seconds": 6.12,
      "stdout": "20 0.062 0.063\n50 0.253 0.255\n80 1.067 1.053\n95 5.926 5.938\n105 6.843 6.298\n120 1.535 1.482\n200 0.76 0.753\n400 0.834 0.834\n1000 0.928 0.928\ndistance to pinv solution: 5.791867674791722e-16\nRademacher estimate: 0.0704  bound: 0.07071067811865475\nN = 9.13e+10 parameters, D = 1.83e+12 tokens, GPU-days at 4e14 FLOP/s: 2.89e+04\n[[5.000e-01 0.000e+00]\n [5.700e-01 0.000e+00]\n [6.400e-01 1.000e-04]\n [7.100e-01 1.100e-03]\n [7.800e-01 6.900e-03]\n [8.500e-01 3.880e-02]\n [9.200e-01 1.887e-01]\n [9.900e-01 8.179e-01]]\n"
     },
     {
      "block": 7,
      "status": "pass",
-     "seconds": 4.45,
+     "seconds": 5.2,
      "stdout": "Q1 gap bound for |H|=1e6, delta=0.05, n=1e4: 0.029\nQ2 E||sum sigma x||: 19.9  R sqrt(n) = 20.0\nQ3 D = 1.40e+12 tokens, C = 5.88e+23 FLOPs, accelerator-days = 17014\nQ6 d= 10: mean excess risk     0.086  median    0.078  OLS theory for the mean (d<n-1) 0.086\nQ6 d= 30: mean excess risk     0.824  median    0.698  OLS theory for the mean (d<n-1) 0.833\nQ6 d= 38: mean excess risk     9.612  median    3.995  OLS theory for the mean (d<n-1) 9.500\nQ6 d= 40: mean excess risk  9359.870  median   22.332  OLS theory for the mean (d<n-1) nan\nQ6 d= 42: mean excess risk     9.696  median    4.301  OLS theory for the mean (d<n-1) nan\nQ6 d= 60: mean excess risk     0.856  median    0.815  OLS theory for the mean (d<n-1) nan\nQ6 d=200: mean excess risk     0.864  median    0.857  OLS theory for the mean (d<n-1) nan\nQ7 step 100: |w| = 1.73, angle to the max-margin direction = 25.343 degrees\nQ7 step 10000: |w| = 4.19, angle to the max-margin direction = 22.380 degrees\nQ7 step 200000: |w| = 6.32, angle to the max-margin direction = 18.056 degrees\nQ8 c=1.0: loss 4.83726, top Hessian eigenvalue wrt W1 10.1803\nQ8 c=10.0: loss 4.83726, top Hessian eigenvalue wrt W1 0.1018\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 2.27,
+     "stdout": "width  train(0)  test(0)  test(ridge)\n   10     0.314    0.143    0.133\n   50     0.131    0.424    0.091\n   80     0.043    1.300    0.084\n  100     0.000   59.817    0.085\n  120     0.000    2.306    0.089\n  200     0.000    0.833    0.085\n  500     0.000    0.458    0.086\n 2000     0.000    0.334    0.085\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.39,
+     "stdout": "small examples: all hand calculations confirmed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "2-m+2 =   242; Sauer bound (d=3)   697; 2^m = 65536\nm=32: dichotomies found   994; Cover count m^2-m+2 =   994; Sauer bound (d=3)  5489; 2^m = 4294967296\neta=0.1: mean ||w - w'|| after 5 epochs 0.0963; bound 2 rho eta T / m = 1.0\neta=0.5: mean ||w - w'|| after 5 epochs 0.3427; bound 2 rho eta T / m = 5.0\neta=1.0: mean ||w - w'|| after 5 epochs 0.4464; bound 2 rho eta T / m = 10.0\nposterior sd 0.05: KL   57.15; train error of Q 0.1292; test error of Q 0.1377; PAC-Bayes bound 0.2607\nposterior sd 0.1: KL   43.36; train error of Q 0.1330; test error of Q 0.1408; PAC-Bayes bound 0.2506\nposterior sd 0.2: KL   29.80; train error of Q 0.1457; test error of Q 0.1531; PAC-Bayes bound 0.2479\nposterior sd 0.4: KL   17.13; train error of Q 0.1858; test error of Q 0.1904; PAC-Bayes bound 0.2712\n  deterministic fit: test error 0.1366\napproximation error at N=10,40,160,640: 9.49e-02, 2.44e-02, 5.98e-03, 1.31e-03; fitted exponent -1.028 (theory -b = -1.0)\ntest excess loss at n=100,400,1600,6400 (N=n/4): 4.84e-02, 1.29e-02, 2.96e-03, 5.38e-04; fitted exponent -1.080 (theory -b = -1.0)\nfit: alpha 0.278 (true 0.34), beta 0.227 (true 0.28), E 1.423 (true 1.69); N* exponent beta/(alpha+beta) 0.450 (true 0.452); bootstrap 90% interval [0.447, 0.455]\n  extrapolating 1000x in compute, that interval changes N* by a factor of 1.06\n20 0.062 0.063\n50 0.253 0.255\n80 1.067 1.053\n95 5.926 5.938\n105 6.843 6.298\n120 1.535 1.482\n200 0.76 0.753\n400 0.834 0.834\n1000 0.928 0.928\ndistance to pinv solution: 5.791867674791722e-16\nRademacher estimate: 0.0704  bound: 0.07071067811865475\nN = 9.13e+10 parameters, D = 1.83e+12 tokens, GPU-days at 4e14 FLOP/s: 2.89e+04\n[[5.000e-01 0.000e+00]\n [5.700e-01 0.000e+00]\n [6.400e-01 1.000e-04]\n [7.100e-01 1.100e-03]\n [7.800e-01 6.900e-03]\n [8.500e-01 3.880e-02]\n [9.200e-01 1.887e-01]\n [9.900e-01 8.179e-01]]\nQ1 gap bound for |H|=1e6, delta=0.05, n=1e4: 0.029\nQ2 E||sum sigma x||: 19.9  R sqrt(n) = 20.0\nQ3 D = 1.40e+12 tokens, C = 5.88e+23 FLOPs, accelerator-days = 17014\nQ6 d= 10: mean excess risk     0.086  median    0.078  OLS theory for the mean (d<n-1) 0.086\nQ6 d= 30: mean excess risk     0.824  median    0.698  OLS theory for the mean (d<n-1) 0.833\nQ6 d= 38: mean excess risk     9.612  median    3.995  OLS theory for the mean (d<n-1) 9.500\nQ6 d= 40: mean excess risk  9359.870  median   22.332  OLS theory for the mean (d<n-1) nan\nQ6 d= 42: mean excess risk     9.696  median    4.301  OLS theory for the mean (d<n-1) nan\nQ6 d= 60: mean excess risk     0.856  median    0.815  OLS theory for the mean (d<n-1) nan\nQ6 d=200: mean excess risk     0.864  median    0.857  OLS theory for the mean (d<n-1) nan\nQ7 step 100: |w| = 1.73, angle to the max-margin direction = 25.343 degrees\nQ7 step 10000: |w| = 4.19, angle to the max-margin direction = 22.380 degrees\nQ7 step 200000: |w| = 6.32, angle to the max-margin direction = 18.056 degrees\nQ8 c=1.0: loss 4.83726, top Hessian eigenvalue wrt W1 10.1803\nQ8 c=10.0: loss 4.83726, top Hessian eigenvalue wrt W1 0.1018\n",
+   "stdout_tail": "d 2 rho eta T / m = 10.0\nposterior sd 0.05: KL   57.15; train error of Q 0.1292; test error of Q 0.1377; PAC-Bayes bound 0.2607\nposterior sd 0.1: KL   43.36; train error of Q 0.1330; test error of Q 0.1408; PAC-Bayes bound 0.2506\nposterior sd 0.2: KL   29.80; train error of Q 0.1457; test error of Q 0.1531; PAC-Bayes bound 0.2479\nposterior sd 0.4: KL   17.13; train error of Q 0.1858; test error of Q 0.1904; PAC-Bayes bound 0.2712\n  deterministic fit: test error 0.1366\napproximation error at N=10,40,160,640: 9.49e-02, 2.44e-02, 5.98e-03, 1.31e-03; fitted exponent -1.028 (theory -b = -1.0)\ntest excess loss at n=100,400,1600,6400 (N=n/4): 4.84e-02, 1.29e-02, 2.96e-03, 5.38e-04; fitted exponent -1.080 (theory -b = -1.0)\nfit: alpha 0.278 (true 0.34), beta 0.227 (true 0.28), E 1.423 (true 1.69); N* exponent beta/(alpha+beta) 0.450 (true 0.452); bootstrap 90% interval [0.447, 0.455]\n  extrapolating 1000x in compute, that interval changes N* by a factor of 1.06\n20 0.062 0.063\n50 0.253 0.255\n80 1.067 1.053\n95 5.926 5.938\n105 6.843 6.298\n120 1.535 1.482\n200 0.76 0.753\n400 0.834 0.834\n1000 0.928 0.928\ndistance to pinv solution: 5.791867674791722e-16\nRademacher estimate: 0.0704  bound: 0.07071067811865475\nN = 9.13e+10 parameters, D = 1.83e+12 tokens, GPU-days at 4e14 FLOP/s: 2.89e+04\n[[5.000e-01 0.000e+00]\n [5.700e-01 0.000e+00]\n [6.400e-01 1.000e-04]\n [7.100e-01 1.100e-03]\n [7.800e-01 6.900e-03]\n [8.500e-01 3.880e-02]\n [9.200e-01 1.887e-01]\n [9.900e-01 8.179e-01]]\nQ1 gap bound for |H|=1e6, delta=0.05, n=1e4: 0.029\nQ2 E||sum sigma x||: 19.9  R sqrt(n) = 20.0\nQ3 D = 1.40e+12 tokens, C = 5.88e+23 FLOPs, accelerator-days = 17014\nQ6 d= 10: mean excess risk     0.086  median    0.078  OLS theory for the mean (d<n-1) 0.086\nQ6 d= 30: mean excess risk     0.824  median    0.698  OLS theory for the mean (d<n-1) 0.833\nQ6 d= 38: mean excess risk     9.612  median    3.995  OLS theory for the mean (d<n-1) 9.500\nQ6 d= 40: mean excess risk  9359.870  median   22.332  OLS theory for the mean (d<n-1) nan\nQ6 d= 42: mean excess risk     9.696  median    4.301  OLS theory for the mean (d<n-1) nan\nQ6 d= 60: mean excess risk     0.856  median    0.815  OLS theory for the mean (d<n-1) nan\nQ6 d=200: mean excess risk     0.864  median    0.857  OLS theory for the mean (d<n-1) nan\nQ7 step 100: |w| = 1.73, angle to the max-margin direction = 25.343 degrees\nQ7 step 10000: |w| = 4.19, angle to the max-margin direction = 22.380 degrees\nQ7 step 200000: |w| = 6.32, angle to the max-margin direction = 18.056 degrees\nQ8 c=1.0: loss 4.83726, top Hessian eigenvalue wrt W1 10.1803\nQ8 c=10.0: loss 4.83726, top Hessian eigenvalue wrt W1 0.1018\nwidth  train(0)  test(0)  test(ridge)\n   10     0.314    0.143    0.133\n   50     0.131    0.424    0.091\n   80     0.043    1.300    0.084\n  100     0.000   59.817    0.085\n  120     0.000    2.306    0.089\n  200     0.000    0.833    0.085\n  500     0.000    0.458    0.086\n 2000     0.000    0.334    0.085\nsmall examples: all hand calculations confirmed\n",
    "stderr_tail": ""
   }
  },

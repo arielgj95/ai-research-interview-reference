@@ -21,7 +21,7 @@ CHAPTERS = ROOT / 'ml-interview-book' / 'chapters'
 READING = ROOT / 'ml-interview-book' / 'reading'
 SPLIT = ['01-linear-algebra', '03-probability-information', '04-statistics-experiments-causality',
          '08-kernels-svm-knn-bayes', '10-clustering-mixtures-dimensionality',
-         '61-probability-logic-estimation']
+         '12-learning-theory-scaling', '61-probability-logic-estimation']
 # GitHub stopped rendering mathematics on pages near 2,000 units of this measure in October 2026 tests,
 # and the repository checker fails pages above 1,900. The pages aim well below both, so that a later
 # edit can add equations without breaking a page.
