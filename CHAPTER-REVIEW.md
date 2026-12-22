@@ -1,5 +1,11 @@
 # Chapter-by-chapter release check
 
+## Interim reading edition · 22 December 2026
+
+This edition was published while the book is being rewritten for clarity. In 36 of the 166 chapters the rewrite is finished: 1–5, 7–13, 16, 33, 35, 36, 44, 50, 51, 58, 68, 69, 76, 78, 79, 94, 111–116, 119, 152, 154 and 155. They introduce each idea with small numbers, show the steps of the mathematics, and contain more graded exercises with solutions. The other 130 chapters keep the text of the 20 December edition with smaller corrections.
+
+The [verification record](verification.json) gives the page count (5,981), the checksum and the chapter navigation counts. It lists the twelve pages that were looked at in the finished PDF. The [build report](build-report.json) records the source files. The rewritten chapters have not yet been read by an independent human expert.
+
 ## Revised reading edition · 20 December 2026
 
 All 166 chapters received a detailed rewrite. Each chapter contains a fundamentals question and a worked follow-up. The [verification record](verification.json) gives the PDF page count, checksum and chapter navigation counts. The [build report](build-report.json) records the source files used to typeset the edition.

@@ -187,7 +187,8 @@ treat company-specific rounds: assessments, practical and ML coding, quizzes, th
 '''
 
 EDITION_DATE = '18 November 2026'
-READING_EDITION_DATE = '20 December 2026'
+READING_EDITION_DATE = '22 December 2026'
+REWRITTEN = '1--5, 7--13, 16, 33, 35, 36, 44, 50, 51, 58, 68, 69, 76, 78, 79, 94, 111--116, 119, 152, 154 and 155'
 
 def preamble(title_page, header, pdf_title, right_header, variant_note='', contents=CONTENTS,
              edition_date=EDITION_DATE):
@@ -325,12 +326,14 @@ def manuscript(part, page_map, chapters=None, appendices=True, attached_sources=
         edition = 'Complete edition'
         date = EDITION_DATE
         if public_draft:
-            edition = 'Revised reading edition'
+            edition = 'Interim reading edition'
             date = READING_EDITION_DATE
             cover = cover.replace('Complete edition', edition)
             cover = cover.replace('company-style mocks, and attributed course appendices',
                                   'company-style mocks, and worked exercises')
-            note = 'Reader feedback and detailed human review are welcome.'
+            note = ('This interim edition appears while the book is being rewritten for clarity. '
+                    'Chapters ' + REWRITTEN + ' have been rewritten; the others keep the text of the '
+                    '20 December edition with smaller corrections. Reader feedback and detailed human review are welcome.')
         head = preamble(cover, 'ML, System Design and Coding Interview Reference',
                         'Machine Learning, System Design, and Coding Interview Reference', edition, note,
                         contents='', edition_date=date)
