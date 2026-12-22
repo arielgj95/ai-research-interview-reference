@@ -65,7 +65,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 152-reinforcement-learning-vision-multimodal.md | 28 | 0 | pass | 77.5 |
 | 153-long-video-understanding-memory.md | 22 | 0 | pass | 7.5 |
 | 154-human-pose-body-models-tracking.md | 20 | 0 | pass | 1.2 |
-| 155-state-estimation-slam-vio.md | 24 | 0 | pass | 36.6 |
+| 155-state-estimation-slam-vio.md | 28 | 0 | pass | 39.4 |
 | 156-real-time-vision-systems-cpp-gpu.md | 15 | 0 | pass | 1.2 |
 | 157-video-3d-generation-world-models.md | 18 | 0 | pass | 17.3 |
 | 158-multimodal-llms-data-infrastructure.md | 15 | 0 | pass | 8.3 |
