@@ -2495,7 +2495,7 @@
     {
      "block": 1,
      "status": "pass",
-     "seconds": 4.3,
+     "seconds": 4.28,
      "stdout": "information gain per hour : mean hours 13.59, correct diagnosis 0.759\nfixed order               : mean hours 15.68, correct diagnosis 0.756\nfirst check by gain per hour: metric recomputation from raw logs | expected gains (bits): {'time-split re-evaluation': 0.406, 'replay serving features into the offline scorer': 0.399, 'exploration-slice comparison': 0.239, 'metric recomputation from raw logs': 0.358, 'covariate-shift test on recent traffic': 0.164}\n"
     },
     {

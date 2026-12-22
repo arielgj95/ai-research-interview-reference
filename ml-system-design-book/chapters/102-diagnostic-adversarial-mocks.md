@@ -128,7 +128,7 @@ Give the interviewer's operations team a decision rule. If the new version excee
 
 *Discriminating measurements.* Reliability diagrams by region and by time; base rates by region over time; label maturity curves by region; checks of the sampling correction.
 
-*Fix.* Per-region (or per-segment) **recalibration** on recent, mature labels (Platt scaling or isotonic regression on a held-out calibration set per region, Chapter 9), with a hierarchical approach for small regions (shrinking regional calibration towards the global one); prior-shift correction when only base rates change, $p'=\frac{\pi' p/\pi}{\pi' p/\pi+(1-\pi')(1-p)/(1-\pi)}$, where $\pi$ is the training base rate and $\pi'$ the current one; calibration monitoring by region with alerts. The laboratory demonstrates prior shift and its correction. Ranking metrics like AUC are invariant to monotone transformations of the score and therefore blind to calibration, which is why calibration needs its own monitoring.
+*Fix.* Per-region (or per-segment) **recalibration** on recent, mature labels (Platt scaling or isotonic regression on a held-out calibration set per region, Chapter 11), with a hierarchical approach for small regions (shrinking regional calibration towards the global one); prior-shift correction when only base rates change, $p'=\frac{\pi' p/\pi}{\pi' p/\pi+(1-\pi')(1-p)/(1-\pi)}$, where $\pi$ is the training base rate and $\pi'$ the current one; calibration monitoring by region with alerts. The laboratory demonstrates prior shift and its correction. Ranking metrics like AUC are invariant to monotone transformations of the score and therefore blind to calibration, which is why calibration needs its own monitoring.
 
 ## Mock 7: a sudden drop after a holiday
 

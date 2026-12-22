@@ -927,47 +927,47 @@
  },
  {
   "file": "chapters/09-trees-ensembles.md",
-  "python_fences": 11,
+  "python_fences": 17,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "998c20fce55e2a12a2b4617fee687de2e56408912f04d02a712a1d094367038c",
+  "python_code_sha256": "8c53703baf07f3fc1c2a151c8b55dd097bbcad671c88712b75205817587c240a",
   "execution": {
    "status": "pass",
-   "seconds": 157.7,
+   "seconds": 24.8,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 2.61,
+     "seconds": 3.0,
      "stdout": "stacking AUC: in-sample meta-features 0.929, out-of-fold 0.938; weights [7.14 0.87 2.74] [1.07 1.09 4.99]\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 142.38,
-     "stdout": "PFN vs exact posterior predictive: mean |difference of means| 0.055 (spread of exact means 1.48); NLL PFN 0.469, exact 0.447\n"
+     "seconds": 7.69,
+     "stdout": "PFN vs exact posterior predictive: mean |difference of means| 0.055 (spread of exact means 1.51); NLL PFN 0.464, exact 0.444\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 6.17,
+     "seconds": 6.57,
      "stdout": "max_features=10: single-tree variance 0.3778, correlation 0.126; ensemble variance 0.0581, formula 0.0586\nmax_features= 3: single-tree variance 0.6844, correlation 0.053; ensemble variance 0.0574, formula 0.0578\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.58,
+     "seconds": 0.62,
      "stdout": "T= 10: train error 0.0575 (bound 0.6508); test error 0.0738; normalised margins: min -0.1618, 5th percentile -0.0669\nT=100: train error 0.0125 (bound 0.1315); test error 0.0382; normalised margins: min -0.0254, 5th percentile +0.0349\nT=200: train error 0.0025 (bound 0.0634); test error 0.0330; normalised margins: min -0.0008, 5th percentile +0.0401\nT=400: train error 0.0000 (bound 0.0207); test error 0.0252; normalised margins: min +0.0178, 5th percentile +0.0424\nT=1000: train error 0.0000 (bound 0.0023); test error 0.0262; normalised margins: min +0.0297, 5th percentile +0.0452\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.86,
+     "seconds": 0.95,
      "stdout": "signal (2 values)   : impurity importance 0.457; held-out permutation importance +0.3472\nnoise, 2 values     : impurity importance 0.019; held-out permutation importance +0.0024\nnoise, 10 values    : impurity importance 0.083; held-out permutation importance -0.0013\nnoise, 100 values   : impurity importance 0.196; held-out permutation importance +0.0008\nnoise, 2000 values  : impurity importance 0.245; held-out permutation importance +0.0028\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.86,
+     "seconds": 0.9,
      "stdout": "gradient boosting, original axes   : test accuracy 0.9973\ngradient boosting, randomly rotated: test accuracy 0.6567\n"
     },
     {
@@ -997,12 +997,44 @@
     {
      "block": 11,
      "status": "pass",
-     "seconds": 3.9,
+     "seconds": 4.14,
      "stdout": "Q1 variance of the average: 0.3126  formula: 0.314\nQ2 OOB fraction: 0.3674  e^-1 = 0.3679\nQ3 training MSE, manual vs sklearn: 0.0236 0.0236\nQ4 gain formula vs objective difference: 0.2047 0.2047\nQ5 lr=1.0: best test MSE 0.1119 at 6 trees\nQ5 lr=0.3: best test MSE 0.0579 at 25 trees\nQ5 lr=0.05: best test MSE 0.0561 at 161 trees\nQ7 impurity importance (x0, x1, x2 noise, ID): [0.722 0.197 0.04  0.041]\nQ7 permutation importance on test: [ 1.231  0.303  0.002 -0.005]\nQ8 exponential weights: [  2.7  20.1 403.4]  logistic gradient magnitudes: [0.731 0.953 0.998]\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "own tree 1.000, scikit-learn 1.000\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.16,
+     "stdout": "forest: out-of-bag accuracy 0.910, test accuracy 0.927\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.25,
+     "stdout": "validation log loss: start 0.693, best 0.547 after 139 trees; stopped at 169\n"
+    },
+    {
+     "block": 15,
+     "status": "fragment"
+    },
+    {
+     "block": 16,
+     "status": "fragment"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "small examples of Chapter 9 checked\n"
     }
    ],
-   "fragments": 0,
-   "stdout_tail": "stacking AUC: in-sample meta-features 0.929, out-of-fold 0.938; weights [7.14 0.87 2.74] [1.07 1.09 4.99]\nPFN vs exact posterior predictive: mean |difference of means| 0.055 (spread of exact means 1.48); NLL PFN 0.469, exact 0.447\nmax_features=10: single-tree variance 0.3778, correlation 0.126; ensemble variance 0.0581, formula 0.0586\nmax_features= 3: single-tree variance 0.6844, correlation 0.053; ensemble variance 0.0574, formula 0.0578\nT= 10: train error 0.0575 (bound 0.6508); test error 0.0738; normalised margins: min -0.1618, 5th percentile -0.0669\nT=100: train error 0.0125 (bound 0.1315); test error 0.0382; normalised margins: min -0.0254, 5th percentile +0.0349\nT=200: train error 0.0025 (bound 0.0634); test error 0.0330; normalised margins: min -0.0008, 5th percentile +0.0401\nT=400: train error 0.0000 (bound 0.0207); test error 0.0252; normalised margins: min +0.0178, 5th percentile +0.0424\nT=1000: train error 0.0000 (bound 0.0023); test error 0.0262; normalised margins: min +0.0297, 5th percentile +0.0452\nsignal (2 values)   : impurity importance 0.457; held-out permutation importance +0.3472\nnoise, 2 values     : impurity importance 0.019; held-out permutation importance +0.0024\nnoise, 10 values    : impurity importance 0.083; held-out permutation importance -0.0013\nnoise, 100 values   : impurity importance 0.196; held-out permutation importance +0.0008\nnoise, 2000 values  : impurity importance 0.245; held-out permutation importance +0.0028\ngradient boosting, original axes   : test accuracy 0.9973\ngradient boosting, randomly rotated: test accuracy 0.6567\n(0.48, 0, 5.0)\n1 train MSE 0.4582 val MSE 0.4846\n10 train MSE 0.1506 val MSE 0.1715\n50 train MSE 0.0563 val MSE 0.0715\n300 train MSE 0.0291 val MSE 0.0455\nleaf values: 0.6666666666666666 -0.6666666666666666  gain: 0.6666666666666666\nOOB fraction: 0.372 vs 0.36787944117144233\nQ1 variance of the average: 0.3126  formula: 0.314\nQ2 OOB fraction: 0.3674  e^-1 = 0.3679\nQ3 training MSE, manual vs sklearn: 0.0236 0.0236\nQ4 gain formula vs objective difference: 0.2047 0.2047\nQ5 lr=1.0: best test MSE 0.1119 at 6 trees\nQ5 lr=0.3: best test MSE 0.0579 at 25 trees\nQ5 lr=0.05: best test MSE 0.0561 at 161 trees\nQ7 impurity importance (x0, x1, x2 noise, ID): [0.722 0.197 0.04  0.041]\nQ7 permutation importance on test: [ 1.231  0.303  0.002 -0.005]\nQ8 exponential weights: [  2.7  20.1 403.4]  logistic gradient magnitudes: [0.731 0.953 0.998]\n",
+   "fragments": 2,
+   "stdout_tail": "stacking AUC: in-sample meta-features 0.929, out-of-fold 0.938; weights [7.14 0.87 2.74] [1.07 1.09 4.99]\nPFN vs exact posterior predictive: mean |difference of means| 0.055 (spread of exact means 1.51); NLL PFN 0.464, exact 0.444\nmax_features=10: single-tree variance 0.3778, correlation 0.126; ensemble variance 0.0581, formula 0.0586\nmax_features= 3: single-tree variance 0.6844, correlation 0.053; ensemble variance 0.0574, formula 0.0578\nT= 10: train error 0.0575 (bound 0.6508); test error 0.0738; normalised margins: min -0.1618, 5th percentile -0.0669\nT=100: train error 0.0125 (bound 0.1315); test error 0.0382; normalised margins: min -0.0254, 5th percentile +0.0349\nT=200: train error 0.0025 (bound 0.0634); test error 0.0330; normalised margins: min -0.0008, 5th percentile +0.0401\nT=400: train error 0.0000 (bound 0.0207); test error 0.0252; normalised margins: min +0.0178, 5th percentile +0.0424\nT=1000: train error 0.0000 (bound 0.0023); test error 0.0262; normalised margins: min +0.0297, 5th percentile +0.0452\nsignal (2 values)   : impurity importance 0.457; held-out permutation importance +0.3472\nnoise, 2 values     : impurity importance 0.019; held-out permutation importance +0.0024\nnoise, 10 values    : impurity importance 0.083; held-out permutation importance -0.0013\nnoise, 100 values   : impurity importance 0.196; held-out permutation importance +0.0008\nnoise, 2000 values  : impurity importance 0.245; held-out permutation importance +0.0028\ngradient boosting, original axes   : test accuracy 0.9973\ngradient boosting, randomly rotated: test accuracy 0.6567\n(0.48, 0, 5.0)\n1 train MSE 0.4582 val MSE 0.4846\n10 train MSE 0.1506 val MSE 0.1715\n50 train MSE 0.0563 val MSE 0.0715\n300 train MSE 0.0291 val MSE 0.0455\nleaf values: 0.6666666666666666 -0.6666666666666666  gain: 0.6666666666666666\nOOB fraction: 0.372 vs 0.36787944117144233\nQ1 variance of the average: 0.3126  formula: 0.314\nQ2 OOB fraction: 0.3674  e^-1 = 0.3679\nQ3 training MSE, manual vs sklearn: 0.0236 0.0236\nQ4 gain formula vs objective difference: 0.2047 0.2047\nQ5 lr=1.0: best test MSE 0.1119 at 6 trees\nQ5 lr=0.3: best test MSE 0.0579 at 25 trees\nQ5 lr=0.05: best test MSE 0.0561 at 161 trees\nQ7 impurity importance (x0, x1, x2 noise, ID): [0.722 0.197 0.04  0.041]\nQ7 permutation importance on test: [ 1.231  0.303  0.002 -0.005]\nQ8 exponential weights: [  2.7  20.1 403.4]  logistic gradient magnitudes: [0.731 0.953 0.998]\nown tree 1.000, scikit-learn 1.000\nforest: out-of-bag accuracy 0.910, test accuracy 0.927\nvalidation log loss: start 0.693, best 0.547 after 139 trees; stopped at 169\nsmall examples of Chapter 9 checked\n",
    "stderr_tail": ""
   }
  },
