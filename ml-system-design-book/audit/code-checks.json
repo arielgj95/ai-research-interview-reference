@@ -3665,9 +3665,9 @@
  },
  {
   "file": "chapters/151-agentic-ai-engineering-production.md",
-  "python_fences": 20,
+  "python_fences": 23,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "15f140fc3656b277a34584da074f96fa4d77bf27e59d202aa104d32aa9ada5f2",
+  "python_code_sha256": "62f989f1021693ba594411dc6eb7d704577caf8c0b2f23c0fd5235ab3f54d07f",
   "execution": {
    "status": "pass",
    "seconds": 5.6,
@@ -3675,13 +3675,13 @@
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.03,
+     "seconds": 0.05,
      "stdout": ""
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.04,
+     "seconds": 0.05,
      "stdout": "p=0.99 n=30: plain 0.740, detect 0.9 repair 0.8: 0.919\np=0.97 n=30: plain 0.401, detect 0.9 repair 0.8: 0.776\n"
     },
     {
@@ -3693,7 +3693,7 @@
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.15,
+     "seconds": 0.19,
      "stdout": "P(success) 0.8027 (simulated 0.8041); expected steps 16.77 (simulated 16.80); P(success within 20 steps) 0.5911 (simulated 0.5891)\nwithout repair (p_fix=0): P(success) 0.2860\n"
     },
     {
@@ -3711,7 +3711,7 @@
     {
      "block": 7,
      "status": "pass",
-     "seconds": 2.59,
+     "seconds": 2.5,
      "stdout": "plug-in                        P(true risk > 0.03) = 0.600; mean automation rate 0.200; mean true risk 0.0306\nfixed-sequence binomial test   P(true risk > 0.03) = 0.017; mean automation rate 0.066; mean true risk 0.0106\noracle: most lenient safe threshold 0.962 automates 0.192\nreviewers 5: P(wait) 1.000, mean wait unbounded\nreviewers 6: P(wait) 0.588, mean wait 3.5 min\nreviewers 7: P(wait) 0.324, mean wait 1.0 min\nreviewers 8: P(wait) 0.167, mean wait 0.3 min\n"
     },
     {
@@ -3741,7 +3741,7 @@
     {
      "block": 12,
      "status": "pass",
-     "seconds": 0.22,
+     "seconds": 0.21,
      "stdout": "bottom failure rate 0.01, 3 layers x 3 attempts: bottom load x1.01, end-to-end success 1.0000\nbottom failure rate 0.50, 3 layers x 3 attempts: bottom load x2.00, end-to-end success 1.0000\nbottom failure rate 0.90, 3 layers x 3 attempts: bottom load x9.42, end-to-end success 0.9419\nbottom failure rate 1.00, 3 layers x 3 attempts: bottom load x27.00, end-to-end success 0.0000\nsimulated f=0.01: no budget load x1.01 success 1.0000; 10% retry budget load x1.01 success 1.0000\nsimulated f=1.00: no budget load x27.00 success 0.0000; 10% retry budget load x1.30 success 0.0000\n"
     },
     {
@@ -3753,13 +3753,13 @@
     {
      "block": 14,
      "status": "pass",
-     "seconds": 0.07,
+     "seconds": 0.06,
      "stdout": "single call: p50 812 p95 1801 p99 7473 ms\nhedge at p90 (1434 ms): p50 812, p99 2427 ms, extra load 10.0%\nhedge at p95 (1801 ms): p50 812, p99 2763 ms, extra load 5.0%\nhedge at p99 (7473 ms): p50 812, p99 7473 ms, extra load 1.0%\nhedge at p95 when slowness is caused by the request itself: p99 7472 ms\n"
     },
     {
      "block": 15,
      "status": "pass",
-     "seconds": 0.03,
+     "seconds": 0.02,
      "stdout": "mean task success 0.493, pass@5 0.886 (estimated 0.886), pass^5 0.107\n"
     },
     {
@@ -3771,13 +3771,13 @@
     {
      "block": 17,
      "status": "pass",
-     "seconds": 0.03,
+     "seconds": 0.02,
      "stdout": "A 0.483 B 0.493 diff -0.010; paired 95% CI [-0.080, 0.060]; unpaired SE 0.041, paired SE 0.036\ntrue mean difference in success probability 0.050\n"
     },
     {
      "block": 18,
      "status": "pass",
-     "seconds": 0.26,
+     "seconds": 0.25,
      "stdout": "true failure rate 0.120; judge-only estimate 0.1400 (expected 0.1400)\nhuman labels only: mean 0.1203, half-width 0.0367, coverage 0.947\nprediction-powered: mean 0.1202, half-width 0.0301, coverage 0.946\nRogan-Gladen: mean 0.1210, sd 0.0207\nlabels needed for a 95% half-width of 0.05 at p=0.12: 163\nlabels needed for a 95% half-width of 0.02 at p=0.12: 1015\nlabels needed for a 95% half-width of 0.01 at p=0.12: 4057\n"
     },
     {
@@ -3791,10 +3791,28 @@
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "agent loop: all cases behave as expected\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "worker pool: peak 3 calls 14\n"
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "all hand calculations of the small examples are confirmed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": " 0.167, mean wait 0.3 min\n40-step session input cost: uncached 1490000, cached 225475 token-equivalents (ratio 0.15)\nuncached best interval  4 steps, cost/step 16250; never compacting 54250; every 5 steps 16500\ncached   best interval  7 steps, cost/step 3750; never compacting 7160; every 5 steps 3835\nuncached closed form m* = sqrt(2(P+s)/g) = 3.65\nn= 1: P(some proposal accepted) 0.307 (formula 0.305); P(correct | accepted) 0.892 (precision 0.885); P(correct) 0.273\nn= 4: P(some proposal accepted) 0.767 (formula 0.767); P(correct | accepted) 0.886 (precision 0.885); P(correct) 0.679\nn=16: P(some proposal accepted) 0.997 (formula 0.997); P(correct | accepted) 0.884 (precision 0.885); P(correct) 0.882\nn=64: P(some proposal accepted) 1.000 (formula 1.000); P(correct | accepted) 0.887 (precision 0.885); P(correct) 0.887\n5 voters at 0.70, rho=0.0: majority accuracy 0.836\n5 voters at 0.70, rho=0.3: majority accuracy 0.795\n5 voters at 0.70, rho=0.6: majority accuracy 0.754\nbottom failure rate 0.01, 3 layers x 3 attempts: bottom load x1.01, end-to-end success 1.0000\nbottom failure rate 0.50, 3 layers x 3 attempts: bottom load x2.00, end-to-end success 1.0000\nbottom failure rate 0.90, 3 layers x 3 attempts: bottom load x9.42, end-to-end success 0.9419\nbottom failure rate 1.00, 3 layers x 3 attempts: bottom load x27.00, end-to-end success 0.0000\nsimulated f=0.01: no budget load x1.01 success 1.0000; 10% retry budget load x1.01 success 1.0000\nsimulated f=1.00: no budget load x27.00 success 0.0000; 10% retry budget load x1.30 success 0.0000\nsingle call p50 798 ms p99 2560 ms; slowest of 10: p50 1693 ms p99 3758 ms\nsingle call: p50 812 p95 1801 p99 7473 ms\nhedge at p90 (1434 ms): p50 812, p99 2427 ms, extra load 10.0%\nhedge at p95 (1801 ms): p50 812, p99 2763 ms, extra load 5.0%\nhedge at p99 (7473 ms): p50 812, p99 7473 ms, extra load 1.0%\nhedge at p95 when slowness is caused by the request itself: p99 7472 ms\nmean task success 0.493, pass@5 0.886 (estimated 0.886), pass^5 0.107\njudge raw agreement 0.914, Cohen's kappa 0.263, recall of bad answers 0.166\nA 0.483 B 0.493 diff -0.010; paired 95% CI [-0.080, 0.060]; unpaired SE 0.041, paired SE 0.036\ntrue mean difference in success probability 0.050\ntrue failure rate 0.120; judge-only estimate 0.1400 (expected 0.1400)\nhuman labels only: mean 0.1203, half-width 0.0367, coverage 0.947\nprediction-powered: mean 0.1202, half-width 0.0301, coverage 0.946\nRogan-Gladen: mean 0.1210, sd 0.0207\nlabels needed for a 95% half-width of 0.05 at p=0.12: 163\nlabels needed for a 95% half-width of 0.02 at p=0.12: 1015\nlabels needed for a 95% half-width of 0.01 at p=0.12: 4057\nfailure rate: population 0.0402, raw share in kept traces 0.806, reweighted 0.0398\nslow-trace rate: population 0.0597, raw share in kept traces 0.248, reweighted 0.0613\nCUSUM threshold 4: mean items to a false alarm at 5% 5765; mean items to detect a rise to 8% 391\nCUSUM threshold 6: mean items to a false alarm at 5% 62322; mean items to detect a rise to 8% 644\n",
+   "stdout_tail": "st interval  4 steps, cost/step 16250; never compacting 54250; every 5 steps 16500\ncached   best interval  7 steps, cost/step 3750; never compacting 7160; every 5 steps 3835\nuncached closed form m* = sqrt(2(P+s)/g) = 3.65\nn= 1: P(some proposal accepted) 0.307 (formula 0.305); P(correct | accepted) 0.892 (precision 0.885); P(correct) 0.273\nn= 4: P(some proposal accepted) 0.767 (formula 0.767); P(correct | accepted) 0.886 (precision 0.885); P(correct) 0.679\nn=16: P(some proposal accepted) 0.997 (formula 0.997); P(correct | accepted) 0.884 (precision 0.885); P(correct) 0.882\nn=64: P(some proposal accepted) 1.000 (formula 1.000); P(correct | accepted) 0.887 (precision 0.885); P(correct) 0.887\n5 voters at 0.70, rho=0.0: majority accuracy 0.836\n5 voters at 0.70, rho=0.3: majority accuracy 0.795\n5 voters at 0.70, rho=0.6: majority accuracy 0.754\nbottom failure rate 0.01, 3 layers x 3 attempts: bottom load x1.01, end-to-end success 1.0000\nbottom failure rate 0.50, 3 layers x 3 attempts: bottom load x2.00, end-to-end success 1.0000\nbottom failure rate 0.90, 3 layers x 3 attempts: bottom load x9.42, end-to-end success 0.9419\nbottom failure rate 1.00, 3 layers x 3 attempts: bottom load x27.00, end-to-end success 0.0000\nsimulated f=0.01: no budget load x1.01 success 1.0000; 10% retry budget load x1.01 success 1.0000\nsimulated f=1.00: no budget load x27.00 success 0.0000; 10% retry budget load x1.30 success 0.0000\nsingle call p50 798 ms p99 2560 ms; slowest of 10: p50 1693 ms p99 3758 ms\nsingle call: p50 812 p95 1801 p99 7473 ms\nhedge at p90 (1434 ms): p50 812, p99 2427 ms, extra load 10.0%\nhedge at p95 (1801 ms): p50 812, p99 2763 ms, extra load 5.0%\nhedge at p99 (7473 ms): p50 812, p99 7473 ms, extra load 1.0%\nhedge at p95 when slowness is caused by the request itself: p99 7472 ms\nmean task success 0.493, pass@5 0.886 (estimated 0.886), pass^5 0.107\njudge raw agreement 0.914, Cohen's kappa 0.263, recall of bad answers 0.166\nA 0.483 B 0.493 diff -0.010; paired 95% CI [-0.080, 0.060]; unpaired SE 0.041, paired SE 0.036\ntrue mean difference in success probability 0.050\ntrue failure rate 0.120; judge-only estimate 0.1400 (expected 0.1400)\nhuman labels only: mean 0.1203, half-width 0.0367, coverage 0.947\nprediction-powered: mean 0.1202, half-width 0.0301, coverage 0.946\nRogan-Gladen: mean 0.1210, sd 0.0207\nlabels needed for a 95% half-width of 0.05 at p=0.12: 163\nlabels needed for a 95% half-width of 0.02 at p=0.12: 1015\nlabels needed for a 95% half-width of 0.01 at p=0.12: 4057\nfailure rate: population 0.0402, raw share in kept traces 0.806, reweighted 0.0398\nslow-trace rate: population 0.0597, raw share in kept traces 0.248, reweighted 0.0613\nCUSUM threshold 4: mean items to a false alarm at 5% 5765; mean items to detect a rise to 8% 391\nCUSUM threshold 6: mean items to a false alarm at 5% 62322; mean items to detect a rise to 8% 644\nagent loop: all cases behave as expected\nworker pool: peak 3 calls 14\nall hand calculations of the small examples are confirmed\n",
    "stderr_tail": ""
   }
  },
