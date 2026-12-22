@@ -2011,70 +2011,106 @@
  },
  {
   "file": "chapters/94-robotics-autonomous-driving.md",
-  "python_fences": 9,
+  "python_fences": 15,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "f8b5d86c619318c3a087d86a3a43479db0e1b1761ebdda49a962ab62746e0768",
+  "python_code_sha256": "4ea8395cf80a62ab455f9f328eeb0ee71596c5208b5f598a566f3bd94735d330",
   "execution": {
    "status": "pass",
-   "seconds": 2.6,
+   "seconds": 11.8,
    "blocks": [
     {
      "block": 1,
-     "status": "pass",
-     "seconds": 0.09,
-     "stdout": "crossover 3.244 rad/s, phase margin 67.7 deg, delay margin 0.364 s\ncontinuous control, delay 0.20 s: late/early amplitude ratio  2.84e-17\ncontinuous control, delay 0.30 s: late/early amplitude ratio  0.000102\ncontinuous control, delay 0.34 s: late/early amplitude ratio    0.0626\ncontinuous control, delay 0.38 s: late/early amplitude ratio       5.3\ncontinuous control, delay 0.42 s: late/early amplitude ratio       146\nsampled at 50 Hz with 0.20 s compute delay (effective delay about 0.21 s): ratio  1.09e-15\nsampled at 10 Hz with 0.20 s compute delay (effective delay about 0.25 s): ratio  7.14e-10\nsampled at  5 Hz with 0.20 s compute delay (effective delay about 0.30 s): ratio  7.76e-05\n"
-    },
-    {
-     "block": 2,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.19,
+     "stdout": "P,  kp = 0.4                   speed at 60 s  16.00, at 120 s (hill)  15.20, highest  16.00 m/s\nP,  kp = 1.9                   speed at 60 s  19.00, at 120 s (hill)  18.80, highest  19.00 m/s\nPI, kp = 0.4, ki = 0.05        speed at 60 s  20.00, at 120 s (hill)  20.00, highest  20.35 m/s\nPI, limit 2.5, no anti-windup  speed at 60 s  20.13, at 120 s (hill)  20.00, highest  23.96 m/s\nPI, limit 2.5, anti-windup     speed at 60 s  20.00, at 120 s (hill)  20.00, highest  20.00 m/s\n"
+    },
+    {
      "block": 3,
      "status": "pass",
-     "seconds": 1.99,
-     "stdout": "true fleet rate 0.00477\nfloor 0.00: 39777 uploads; naive mean of uploads 0.01005; Horvitz-Thompson 0.00374 (sd 0.00021); Hajek 0.00691 (sd 0.00038)\nfloor 0.01: 39981 uploads; naive mean of uploads 0.00987; Horvitz-Thompson 0.00480 (sd 0.00065); Hajek 0.00480 (sd 0.00064)\nfloor 0.05: 39828 uploads; naive mean of uploads 0.00868; Horvitz-Thompson 0.00467 (sd 0.00042); Hajek 0.00467 (sd 0.00041)\n"
+     "seconds": 0.04,
+     "stdout": "crossover 3.244 rad/s, phase margin 67.7 deg, delay margin 0.364 s\ncontinuous control, delay 0.20 s: late/early amplitude ratio  2.84e-17\ncontinuous control, delay 0.30 s: late/early amplitude ratio  0.000102\ncontinuous control, delay 0.34 s: late/early amplitude ratio    0.0626\ncontinuous control, delay 0.38 s: late/early amplitude ratio       5.3\ncontinuous control, delay 0.42 s: late/early amplitude ratio       146\nsampled at 50 Hz with 0.20 s compute delay (effective delay about 0.21 s): ratio  1.09e-15\nsampled at 10 Hz with 0.20 s compute delay (effective delay about 0.25 s): ratio  7.14e-10\nsampled at  5 Hz with 0.20 s compute delay (effective delay about 0.30 s): ratio  7.76e-05\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.04,
-     "stdout": "no filter                          final position 456.02 m (line at 50); min h = -667.351; VIOLATION\nfilter, exact model, no margin     final position  50.01 m (line at 50); min h =  -0.010; VIOLATION\nfilter, exact model, 0.1 m margin  final position  49.91 m (line at 50); min h =   0.090; safe\nfilter, road gives only 4.5 m/s^2  final position  56.94 m (line at 50); min h =  -6.941; VIOLATION\nfilter, 0.3 s actuation delay      final position  53.61 m (line at 50); min h =  -3.609; VIOLATION\n"
+     "seconds": 0.52,
+     "stdout": "pure pursuit, 4 m               largest error  0.03 m, error at the end  0.00 m, total steering movement   0.14 rad\npure pursuit, 8 m               largest error  0.14 m, error at the end  0.00 m, total steering movement   0.10 rad\npure pursuit, 20 m              largest error  0.54 m, error at the end  0.05 m, total steering movement   0.04 rad\nStanley, gain 2                 largest error  0.04 m, error at the end  0.00 m, total steering movement   0.13 rad\npure pursuit, 4 m, 0.3 s late   largest error  3.53 m, error at the end  3.53 m, total steering movement   8.17 rad\npure pursuit, 8 m, 0.3 s late   largest error  0.06 m, error at the end  0.00 m, total steering movement   0.18 rad\npure pursuit, 20 m, 0.3 s late  largest error  0.44 m, error at the end  0.01 m, total steering movement   0.05 rad\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.2,
-     "stdout": " 0 events in 3e+06 miles: two-sided 95% interval 0.000 .. 1.230 per million miles\n 2 events in 3e+06 miles: two-sided 95% interval 0.081 .. 2.408 per million miles\n10 events in 3e+07 miles: two-sided 95% interval 0.160 .. 0.613 per million miles\nzero events in 3e6 miles, one-sided 95% bound: 0.999 per million miles (rule of three: 1.000)\nrate ratio 0.540, one-sided p-value for 'new is lower' 0.0180\nevents needed 124; miles needed 1.41e+10\nexact collision probability per encounter 8.855e-07\nnaive Monte Carlo, n = 100000: 0.000e+00 (0 collisions seen)\ndesign point: gap 20.1 m, lead braking 8.80 m/s^2\nimportance sampling, n = 10000: mean 8.904e-07, relative error 0.022 (naive Monte Carlo with the same n: 10.6); samples saved for equal error: 225707x\n"
+     "seconds": 0.14,
+     "stdout": "LQR gains [2.789 2.362]\nLQR with clipping  furthest position 12.827 m, final position  0.756 m, hardest braking -3.00 m/s^2\nMPC                furthest position  0.000 m, final position -0.000 m, hardest braking -3.00 m/s^2\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.18,
-     "stdout": "MSE policy: mean |steer| 0.02, collision rate 1.00\ndiscretized policy: mean |steer| 1.11, collision rate 0.00\n"
+     "seconds": 8.63,
+     "stdout": "shortest possible path 18.73 m\nDijkstra, 8 moves  length  20.02 m, cells expanded 2389\nA*, 8 moves        length  20.02 m, cells expanded 1641\nA*, 4 moves        length  24.00 m, cells expanded 1825\nRRT, 20 seeds: first path after 444 samples (median), length 26.78 m on average, from 24.23 to 33.16\nRRT*, 500 samples, 5 seeds: lengths [20.11 20.53 20.64 20.9  21.02]\nRRT*, 2000 samples, 5 seeds: lengths [19.11 19.12 19.15 19.2  19.28]\n"
     },
     {
      "block": 7,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "1 per 100M miles : 299,573,227 failure-free miles for 95% confidence\n1 per 1M miles   : 2,995,732 failure-free miles for 95% confidence\n1 per 100k miles : 299,573 failure-free miles for 95% confidence\n0 failures in 10M miles: 95% upper bound 0.30 per million miles\n1 failures in 10M miles: 95% upper bound 0.47 per million miles\n5 failures in 10M miles: 95% upper bound 1.05 per million miles\n"
+     "seconds": 0.26,
+     "stdout": "MSE policy: mean |steer| 0.02, collision rate 1.00\ndiscretized policy: mean |steer| 1.11, collision rate 0.00\n"
     },
     {
      "block": 8,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.01,
      "stdout": "tracking error: chunked open-loop 0.132, ensembled 0.032\nmean |second difference| (jerkiness): chunked 0.107, ensembled 0.034\n"
     },
     {
      "block": 9,
      "status": "pass",
+     "seconds": 1.88,
+     "stdout": "true fleet rate 0.00477\nfloor 0.00: 39777 uploads; naive mean of uploads 0.01005; Horvitz-Thompson 0.00374 (sd 0.00021); Hajek 0.00691 (sd 0.00038)\nfloor 0.01: 39981 uploads; naive mean of uploads 0.00987; Horvitz-Thompson 0.00480 (sd 0.00065); Hajek 0.00480 (sd 0.00064)\nfloor 0.05: 39828 uploads; naive mean of uploads 0.00868; Horvitz-Thompson 0.00467 (sd 0.00042); Hajek 0.00467 (sd 0.00041)\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
      "seconds": 0.0,
      "stdout": "Fleet volume, holdout identities and causal sensor-availability checks passed\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "no filter                          final position 456.02 m (line at 50); min h = -667.351; VIOLATION\nfilter, exact model, no margin     final position  50.01 m (line at 50); min h =  -0.010; VIOLATION\nfilter, exact model, 0.1 m margin  final position  49.91 m (line at 50); min h =   0.090; safe\nfilter, road gives only 4.5 m/s^2  final position  56.94 m (line at 50); min h =  -6.941; VIOLATION\nfilter, 0.3 s actuation delay      final position  53.61 m (line at 50); min h =  -3.609; VIOLATION\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "1 per 100M miles : 299,573,227 failure-free miles for 95% confidence\n1 per 1M miles   : 2,995,732 failure-free miles for 95% confidence\n1 per 100k miles : 299,573 failure-free miles for 95% confidence\n0 failures in 10M miles: 95% upper bound 0.30 per million miles\n1 failures in 10M miles: 95% upper bound 0.47 per million miles\n5 failures in 10M miles: 95% upper bound 1.05 per million miles\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": " 0 events in 3e+06 miles: two-sided 95% interval 0.000 .. 1.230 per million miles\n 2 events in 3e+06 miles: two-sided 95% interval 0.081 .. 2.408 per million miles\n10 events in 3e+07 miles: two-sided 95% interval 0.160 .. 0.613 per million miles\nzero events in 3e6 miles, one-sided 95% bound: 0.999 per million miles (rule of three: 1.000)\nrate ratio 0.540, one-sided p-value for 'new is lower' 0.0180\nevents needed 124; miles needed 1.41e+10\nexact collision probability per encounter 8.855e-07\nnaive Monte Carlo, n = 100000: 0.000e+00 (0 collisions seen)\ndesign point: gap 20.1 m, lead braking 8.80 m/s^2\nimportance sampling, n = 10000: mean 8.904e-07, relative error 0.022 (naive Monte Carlo with the same n: 10.6); samples saved for equal error: 225707x\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "cross-track error: checks passed\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "small examples: all hand calculations confirmed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": " margin 0.364 s\ncontinuous control, delay 0.20 s: late/early amplitude ratio  2.84e-17\ncontinuous control, delay 0.30 s: late/early amplitude ratio  0.000102\ncontinuous control, delay 0.34 s: late/early amplitude ratio    0.0626\ncontinuous control, delay 0.38 s: late/early amplitude ratio       5.3\ncontinuous control, delay 0.42 s: late/early amplitude ratio       146\nsampled at 50 Hz with 0.20 s compute delay (effective delay about 0.21 s): ratio  1.09e-15\nsampled at 10 Hz with 0.20 s compute delay (effective delay about 0.25 s): ratio  7.14e-10\nsampled at  5 Hz with 0.20 s compute delay (effective delay about 0.30 s): ratio  7.76e-05\ntrue fleet rate 0.00477\nfloor 0.00: 39777 uploads; naive mean of uploads 0.01005; Horvitz-Thompson 0.00374 (sd 0.00021); Hajek 0.00691 (sd 0.00038)\nfloor 0.01: 39981 uploads; naive mean of uploads 0.00987; Horvitz-Thompson 0.00480 (sd 0.00065); Hajek 0.00480 (sd 0.00064)\nfloor 0.05: 39828 uploads; naive mean of uploads 0.00868; Horvitz-Thompson 0.00467 (sd 0.00042); Hajek 0.00467 (sd 0.00041)\nno filter                          final position 456.02 m (line at 50); min h = -667.351; VIOLATION\nfilter, exact model, no margin     final position  50.01 m (line at 50); min h =  -0.010; VIOLATION\nfilter, exact model, 0.1 m margin  final position  49.91 m (line at 50); min h =   0.090; safe\nfilter, road gives only 4.5 m/s^2  final position  56.94 m (line at 50); min h =  -6.941; VIOLATION\nfilter, 0.3 s actuation delay      final position  53.61 m (line at 50); min h =  -3.609; VIOLATION\n 0 events in 3e+06 miles: two-sided 95% interval 0.000 .. 1.230 per million miles\n 2 events in 3e+06 miles: two-sided 95% interval 0.081 .. 2.408 per million miles\n10 events in 3e+07 miles: two-sided 95% interval 0.160 .. 0.613 per million miles\nzero events in 3e6 miles, one-sided 95% bound: 0.999 per million miles (rule of three: 1.000)\nrate ratio 0.540, one-sided p-value for 'new is lower' 0.0180\nevents needed 124; miles needed 1.41e+10\nexact collision probability per encounter 8.855e-07\nnaive Monte Carlo, n = 100000: 0.000e+00 (0 collisions seen)\ndesign point: gap 20.1 m, lead braking 8.80 m/s^2\nimportance sampling, n = 10000: mean 8.904e-07, relative error 0.022 (naive Monte Carlo with the same n: 10.6); samples saved for equal error: 225707x\nMSE policy: mean |steer| 0.02, collision rate 1.00\ndiscretized policy: mean |steer| 1.11, collision rate 0.00\n1 per 100M miles : 299,573,227 failure-free miles for 95% confidence\n1 per 1M miles   : 2,995,732 failure-free miles for 95% confidence\n1 per 100k miles : 299,573 failure-free miles for 95% confidence\n0 failures in 10M miles: 95% upper bound 0.30 per million miles\n1 failures in 10M miles: 95% upper bound 0.47 per million miles\n5 failures in 10M miles: 95% upper bound 1.05 per million miles\ntracking error: chunked open-loop 0.132, ensembled 0.032\nmean |second difference| (jerkiness): chunked 0.107, ensembled 0.034\nFleet volume, holdout identities and causal sensor-availability checks passed\n",
+   "stdout_tail": "rdest braking -3.00 m/s^2\nMPC                furthest position  0.000 m, final position -0.000 m, hardest braking -3.00 m/s^2\nshortest possible path 18.73 m\nDijkstra, 8 moves  length  20.02 m, cells expanded 2389\nA*, 8 moves        length  20.02 m, cells expanded 1641\nA*, 4 moves        length  24.00 m, cells expanded 1825\nRRT, 20 seeds: first path after 444 samples (median), length 26.78 m on average, from 24.23 to 33.16\nRRT*, 500 samples, 5 seeds: lengths [20.11 20.53 20.64 20.9  21.02]\nRRT*, 2000 samples, 5 seeds: lengths [19.11 19.12 19.15 19.2  19.28]\nMSE policy: mean |steer| 0.02, collision rate 1.00\ndiscretized policy: mean |steer| 1.11, collision rate 0.00\ntracking error: chunked open-loop 0.132, ensembled 0.032\nmean |second difference| (jerkiness): chunked 0.107, ensembled 0.034\ntrue fleet rate 0.00477\nfloor 0.00: 39777 uploads; naive mean of uploads 0.01005; Horvitz-Thompson 0.00374 (sd 0.00021); Hajek 0.00691 (sd 0.00038)\nfloor 0.01: 39981 uploads; naive mean of uploads 0.00987; Horvitz-Thompson 0.00480 (sd 0.00065); Hajek 0.00480 (sd 0.00064)\nfloor 0.05: 39828 uploads; naive mean of uploads 0.00868; Horvitz-Thompson 0.00467 (sd 0.00042); Hajek 0.00467 (sd 0.00041)\nFleet volume, holdout identities and causal sensor-availability checks passed\nno filter                          final position 456.02 m (line at 50); min h = -667.351; VIOLATION\nfilter, exact model, no margin     final position  50.01 m (line at 50); min h =  -0.010; VIOLATION\nfilter, exact model, 0.1 m margin  final position  49.91 m (line at 50); min h =   0.090; safe\nfilter, road gives only 4.5 m/s^2  final position  56.94 m (line at 50); min h =  -6.941; VIOLATION\nfilter, 0.3 s actuation delay      final position  53.61 m (line at 50); min h =  -3.609; VIOLATION\n1 per 100M miles : 299,573,227 failure-free miles for 95% confidence\n1 per 1M miles   : 2,995,732 failure-free miles for 95% confidence\n1 per 100k miles : 299,573 failure-free miles for 95% confidence\n0 failures in 10M miles: 95% upper bound 0.30 per million miles\n1 failures in 10M miles: 95% upper bound 0.47 per million miles\n5 failures in 10M miles: 95% upper bound 1.05 per million miles\n 0 events in 3e+06 miles: two-sided 95% interval 0.000 .. 1.230 per million miles\n 2 events in 3e+06 miles: two-sided 95% interval 0.081 .. 2.408 per million miles\n10 events in 3e+07 miles: two-sided 95% interval 0.160 .. 0.613 per million miles\nzero events in 3e6 miles, one-sided 95% bound: 0.999 per million miles (rule of three: 1.000)\nrate ratio 0.540, one-sided p-value for 'new is lower' 0.0180\nevents needed 124; miles needed 1.41e+10\nexact collision probability per encounter 8.855e-07\nnaive Monte Carlo, n = 100000: 0.000e+00 (0 collisions seen)\ndesign point: gap 20.1 m, lead braking 8.80 m/s^2\nimportance sampling, n = 10000: mean 8.904e-07, relative error 0.022 (naive Monte Carlo with the same n: 10.6); samples saved for equal error: 225707x\ncross-track error: checks passed\nsmall examples: all hand calculations confirmed\n",
    "stderr_tail": ""
   }
  },
