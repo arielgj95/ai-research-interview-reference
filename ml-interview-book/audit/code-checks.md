@@ -53,7 +53,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 47-frameworks-pytorch-jax-tensorflow.md | 12 | 0 | pass | 12.3 |
 | 48-graphical-models-hmm-crf.md | 12 | 0 | pass | 25.7 |
 | 49-graph-neural-networks-geometric.md | 8 | 0 | pass | 3.1 |
-| 50-computer-vision.md | 9 | 0 | pass | 77.5 |
+| 50-computer-vision.md | 13 | 0 | pass | 11.6 |
 | 51-3d-vision-neural-rendering.md | 9 | 0 | pass | 5.6 |
 | 52-speech-audio.md | 9 | 0 | pass | 7.6 |
 | 53-time-series-forecasting.md | 10 | 0 | pass | 20.4 |

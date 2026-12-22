@@ -3709,70 +3709,94 @@
  },
  {
   "file": "chapters/50-computer-vision.md",
-  "python_fences": 9,
+  "python_fences": 13,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "3fd976921d23712bd0d6d4f21227083756cfb76bc1dfa85e85059afd3c845e50",
+  "python_code_sha256": "650eb79a84ba3c691b62bb03dd7428327b071958c10501b52f3673a03ec793d8",
   "execution": {
    "status": "pass",
-   "seconds": 77.5,
+   "seconds": 11.6,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.05,
-     "stdout": "vision depth: interpolated AP and nonlinear metric averaging passed\n"
+     "seconds": 0.32,
+     "stdout": "Gaussian noise: RMS error noisy 20.1, Gaussian filter 8.9, median 5x5 6.6, bilateral 5.7\nsalt and pepper: RMS error noisy 31.3, Gaussian filter 10.8, median 5x5 4.3, bilateral 29.3\nraw Sobel threshold: 3137 edge pixels, 2662 far from the true boundary, 100% of the boundary found\nCanny: 174 edge pixels, 0 far from the true boundary, 100% of the boundary found\nflat: eigenvalues 0.0, 0.0; Harris response 0\nedge: eigenvalues 0.0, 651.2; Harris response -21206\ncorner: eigenvalues 239.1, 438.3; Harris response 81846\nHarris corners (row, column): [(31, 41), (31, 88), (68, 41), (68, 88)]\nblob of width 3.0: strongest response at sigma 3.0\nblob of width 6.0: strongest response at sigma 6.0\nLucas-Kanade, true shift (0.6, -0.4): one step [ 0.61 -0.41]  five steps [ 0.6 -0.4]\ntrue shift (12, -8): ten steps at full size [ 2.97 -0.25]  coarse level [ 9.29 -5.22]  then full size [12. -8.]\nvertical stripes: structure tensor eigenvalues [ 0.   48.86]\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.33,
+     "seconds": 0.29,
      "stdout": "logit adjustment tau=0.0: balanced accuracy 0.426, recall per class [0.987, 0.269, 0.022]\nlogit adjustment tau=0.5: balanced accuracy 0.575, recall per class [0.921, 0.537, 0.267]\nlogit adjustment tau=1.0: balanced accuracy 0.704, recall per class [0.623, 0.749, 0.74]\nlogit adjustment tau=1.5: balanced accuracy 0.609, recall per class [0.154, 0.736, 0.936]\nBayes-optimal balanced accuracy (true class-conditionals): 0.704\nlabel smoothing eps=0.1, K=10: learned logit gap 4.5109, formula 4.5109\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.15,
-     "stdout": "Sinkhorn (eps=0.01) rounds to the Hungarian assignment: True | transported cost 1.2182 vs optimum 1.2177\nOTA-style assignment: positives per object [3, 4, 5] | background anchors 18\nATSS on 9 candidates: IoU threshold 0.478, positives 1\nfraction of steps whose matching changes under a small perturbation: noise 0.02 -> 0.50, 0.1 -> 0.69\ndense encoder attention score entries 2.25e+08 per head; deformable sampled points 2.40e+05 per head\n"
+     "seconds": 0.01,
+     "stdout": "vision depth: interpolated AP and nonlinear metric averaging passed\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.01,
-     "stdout": "contained box: IoU 0.040, GIoU 0.040, DIoU -0.0050; d(1-metric)/dx: IoU 0.0e+00, GIoU 0.0e+00, DIoU -0.0300\ndistribution focal loss: expectation of the learned distribution 5.3025 for target 5.3; mass on bins 5,6: 0.700, 0.300\np=0.5: focal gradient -2.983e-01 (formula -2.983e-01), cross-entropy gradient -5.000e-01, ratio 0.5966\np=0.9: focal gradient -2.896e-03 (formula -2.896e-03), cross-entropy gradient -1.000e-01, ratio 0.0290\np=0.99: focal gradient -2.990e-06 (formula -2.990e-06), cross-entropy gradient -1.000e-02, ratio 0.0003\ninitial foreground probability 0.50: summed cross-entropy 69,315 (negatives contribute 100.0%)\ninitial foreground probability 0.01: summed cross-entropy 1,051 (negatives contribute 95.6%)\n"
+     "seconds": 0.15,
+     "stdout": "Sinkhorn (eps=0.01) rounds to the Hungarian assignment: True | transported cost 1.2182 vs optimum 1.2177\nOTA-style assignment: positives per object [3, 4, 5] | background anchors 18\nATSS on 9 candidates: IoU threshold 0.478, positives 1\nfraction of steps whose matching changes under a small perturbation: noise 0.02 -> 0.50, 0.1 -> 0.69\ndense encoder attention score entries 2.25e+08 per head; deformable sampled points 2.40e+05 per head\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 6.28,
-     "stdout": "soft Dice loss 0.2105 -> 0.2105 after adding 10,000 easy negatives; mean cross-entropy 0.2362 -> 0.000094\nsoft Dice gradient (formula vs finite difference): [-0.3186 -0.3186  0.2078  0.2078] [-0.3186 -0.3186  0.2078  0.2078]\nsmall, uncertain object: expected Dice at threshold 0.5 0.185 (13 pixels); best top-k 0.290 (56 pixels, implied threshold 0.14)\nlarge, confident object: expected Dice at threshold 0.5 0.819 (395 pixels); best top-k 0.818 (396 pixels, implied threshold 0.49)\n"
+     "seconds": 0.02,
+     "stdout": "contained box: IoU 0.040, GIoU 0.040, DIoU -0.0050; d(1-metric)/dx: IoU 0.0e+00, GIoU 0.0e+00, DIoU -0.0300\ndistribution focal loss: expectation of the learned distribution 5.3025 for target 5.3; mass on bins 5,6: 0.700, 0.300\np=0.5: focal gradient -2.983e-01 (formula -2.983e-01), cross-entropy gradient -5.000e-01, ratio 0.5966\np=0.9: focal gradient -2.896e-03 (formula -2.896e-03), cross-entropy gradient -1.000e-01, ratio 0.0290\np=0.99: focal gradient -2.990e-06 (formula -2.990e-06), cross-entropy gradient -1.000e-02, ratio 0.0003\ninitial foreground probability 0.50: summed cross-entropy 69,315 (negatives contribute 100.0%)\ninitial foreground probability 0.01: summed cross-entropy 1,051 (negatives contribute 95.6%)\n"
     },
     {
      "block": 6,
+     "status": "pass",
+     "seconds": 6.21,
+     "stdout": "soft Dice loss 0.2105 -> 0.2105 after adding 10,000 easy negatives; mean cross-entropy 0.2362 -> 0.000094\nsoft Dice gradient (formula vs finite difference): [-0.3186 -0.3186  0.2078  0.2078] [-0.3186 -0.3186  0.2078  0.2078]\nsmall, uncertain object: expected Dice at threshold 0.5 0.185 (13 pixels); best top-k 0.290 (56 pixels, implied threshold 0.14)\nlarge, confident object: expected Dice at threshold 0.5 0.819 (395 pixels); best top-k 0.818 (396 pixels, implied threshold 0.49)\n"
+    },
+    {
+     "block": 7,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "one identity switch, no misses: MOTA 0.950 (ID switches 2); DetA 1.000, AssA 0.333, HOTA 0.577\n30% misses, no switches: MOTA 0.650 (ID switches 0); DetA 0.650, AssA 0.665, HOTA 0.658\n"
     },
     {
-     "block": 7,
-     "status": "pass",
-     "seconds": 70.35,
-     "stdout": "vision laboratory device: cpu\nIoU vs torchvision 0.0e+00; GIoU vs torchvision 0.0e+00\ndisjoint boxes: IoU [[0.0, 0.0]] GIoU [[-0.3333333432674408, -0.7142857313156128]] (GIoU decreases with distance)\nbox encode/decode round-trip error: 7.62939453125e-06\ngreedy NMS equals torchvision.ops.nms: True\np_t=0.99: CE 0.0101, focal(gamma=2) 0.000001, ratio 0.0001\np_t=0.90: CE 0.1054, focal(gamma=2) 0.001054, ratio 0.0100\np_t=0.50: CE 0.6931, focal(gamma=2) 0.173287, ratio 0.2500\np_t=0.10: CE 2.3026, focal(gamma=2) 1.865094, ratio 0.8100\nHungarian: [1, 0, 4] brute force: [1, 0, 4] | cost 0.7476041316986084 vs 0.7476041316986084\nAP with 5 ground-truth objects: 0.6333 (hand computation: 1*0.2 + 0.75*0.2 + 0.75*0.2 + 0.667*0.2 = 0.6333)\npatchify+linear vs conv: 1.0728836059570312e-06\nU-Net CE     : foreground IoU 0.856 (foreground fraction 0.019)\nU-Net CE+Dice: foreground IoU 0.854 (foreground fraction 0.019)\n"
-    },
-    {
      "block": 8,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": ""
+     "seconds": 4.13,
+     "stdout": "vision laboratory device: cuda\nIoU vs torchvision 0.0e+00; GIoU vs torchvision 0.0e+00\ndisjoint boxes: IoU [[0.0, 0.0]] GIoU [[-0.3333333432674408, -0.7142857313156128]] (GIoU decreases with distance)\nbox encode/decode round-trip error: 7.62939453125e-06\ngreedy NMS equals torchvision.ops.nms: True\np_t=0.99: CE 0.0101, focal(gamma=2) 0.000001, ratio 0.0001\np_t=0.90: CE 0.1054, focal(gamma=2) 0.001054, ratio 0.0100\np_t=0.50: CE 0.6931, focal(gamma=2) 0.173287, ratio 0.2500\np_t=0.10: CE 2.3026, focal(gamma=2) 1.865094, ratio 0.8100\nHungarian: [1, 0, 4] brute force: [1, 0, 4] | cost 0.7476041316986084 vs 0.7476041316986084\nAP with 5 ground-truth objects: 0.6333 (hand computation: 1*0.2 + 0.75*0.2 + 0.75*0.2 + 0.667*0.2 = 0.6333)\npatchify+linear vs conv: 1.0728836059570312e-06\nU-Net CE     : foreground IoU 0.855 (foreground fraction 0.019)\nU-Net CE+Dice: foreground IoU 0.850 (foreground fraction 0.019)\n"
     },
     {
      "block": 9,
      "status": "pass",
      "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
      "stdout": "Q1 IoU of boxes 3 and 4: 0.667  kept by NMS at 0.5: [3, 0, 2]\nQ2 shift 2.0: IoU 0.00, GIoU -0.333, gradient on x1 +0.333\nQ2 shift 5.0: IoU 0.00, GIoU -0.667, gradient on x1 +0.167\nQ4 224px, patch 16: 196 tokens\nQ4 384px, patch 16: 576 tokens\nQ4 cost ratios 384 vs 224: linear 2.94  attention 8.64\nQ5 flipped box: [70, 20, 90, 40]  width stays positive: True\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "integral image: 500 random rectangles agree with direct sums\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "IoU per class [0.96 0.2   nan] mean over classes that occur 0.58\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "small examples: all hand calculations confirmed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "1.2177\nOTA-style assignment: positives per object [3, 4, 5] | background anchors 18\nATSS on 9 candidates: IoU threshold 0.478, positives 1\nfraction of steps whose matching changes under a small perturbation: noise 0.02 -> 0.50, 0.1 -> 0.69\ndense encoder attention score entries 2.25e+08 per head; deformable sampled points 2.40e+05 per head\ncontained box: IoU 0.040, GIoU 0.040, DIoU -0.0050; d(1-metric)/dx: IoU 0.0e+00, GIoU 0.0e+00, DIoU -0.0300\ndistribution focal loss: expectation of the learned distribution 5.3025 for target 5.3; mass on bins 5,6: 0.700, 0.300\np=0.5: focal gradient -2.983e-01 (formula -2.983e-01), cross-entropy gradient -5.000e-01, ratio 0.5966\np=0.9: focal gradient -2.896e-03 (formula -2.896e-03), cross-entropy gradient -1.000e-01, ratio 0.0290\np=0.99: focal gradient -2.990e-06 (formula -2.990e-06), cross-entropy gradient -1.000e-02, ratio 0.0003\ninitial foreground probability 0.50: summed cross-entropy 69,315 (negatives contribute 100.0%)\ninitial foreground probability 0.01: summed cross-entropy 1,051 (negatives contribute 95.6%)\nsoft Dice loss 0.2105 -> 0.2105 after adding 10,000 easy negatives; mean cross-entropy 0.2362 -> 0.000094\nsoft Dice gradient (formula vs finite difference): [-0.3186 -0.3186  0.2078  0.2078] [-0.3186 -0.3186  0.2078  0.2078]\nsmall, uncertain object: expected Dice at threshold 0.5 0.185 (13 pixels); best top-k 0.290 (56 pixels, implied threshold 0.14)\nlarge, confident object: expected Dice at threshold 0.5 0.819 (395 pixels); best top-k 0.818 (396 pixels, implied threshold 0.49)\none identity switch, no misses: MOTA 0.950 (ID switches 2); DetA 1.000, AssA 0.333, HOTA 0.577\n30% misses, no switches: MOTA 0.650 (ID switches 0); DetA 0.650, AssA 0.665, HOTA 0.658\nvision laboratory device: cpu\nIoU vs torchvision 0.0e+00; GIoU vs torchvision 0.0e+00\ndisjoint boxes: IoU [[0.0, 0.0]] GIoU [[-0.3333333432674408, -0.7142857313156128]] (GIoU decreases with distance)\nbox encode/decode round-trip error: 7.62939453125e-06\ngreedy NMS equals torchvision.ops.nms: True\np_t=0.99: CE 0.0101, focal(gamma=2) 0.000001, ratio 0.0001\np_t=0.90: CE 0.1054, focal(gamma=2) 0.001054, ratio 0.0100\np_t=0.50: CE 0.6931, focal(gamma=2) 0.173287, ratio 0.2500\np_t=0.10: CE 2.3026, focal(gamma=2) 1.865094, ratio 0.8100\nHungarian: [1, 0, 4] brute force: [1, 0, 4] | cost 0.7476041316986084 vs 0.7476041316986084\nAP with 5 ground-truth objects: 0.6333 (hand computation: 1*0.2 + 0.75*0.2 + 0.75*0.2 + 0.667*0.2 = 0.6333)\npatchify+linear vs conv: 1.0728836059570312e-06\nU-Net CE     : foreground IoU 0.856 (foreground fraction 0.019)\nU-Net CE+Dice: foreground IoU 0.854 (foreground fraction 0.019)\nQ1 IoU of boxes 3 and 4: 0.667  kept by NMS at 0.5: [3, 0, 2]\nQ2 shift 2.0: IoU 0.00, GIoU -0.333, gradient on x1 +0.333\nQ2 shift 5.0: IoU 0.00, GIoU -0.667, gradient on x1 +0.167\nQ4 224px, patch 16: 196 tokens\nQ4 384px, patch 16: 576 tokens\nQ4 cost ratios 384 vs 224: linear 2.94  attention 8.64\nQ5 flipped box: [70, 20, 90, 40]  width stays positive: True\n",
+   "stdout_tail": "nges under a small perturbation: noise 0.02 -> 0.50, 0.1 -> 0.69\ndense encoder attention score entries 2.25e+08 per head; deformable sampled points 2.40e+05 per head\ncontained box: IoU 0.040, GIoU 0.040, DIoU -0.0050; d(1-metric)/dx: IoU 0.0e+00, GIoU 0.0e+00, DIoU -0.0300\ndistribution focal loss: expectation of the learned distribution 5.3025 for target 5.3; mass on bins 5,6: 0.700, 0.300\np=0.5: focal gradient -2.983e-01 (formula -2.983e-01), cross-entropy gradient -5.000e-01, ratio 0.5966\np=0.9: focal gradient -2.896e-03 (formula -2.896e-03), cross-entropy gradient -1.000e-01, ratio 0.0290\np=0.99: focal gradient -2.990e-06 (formula -2.990e-06), cross-entropy gradient -1.000e-02, ratio 0.0003\ninitial foreground probability 0.50: summed cross-entropy 69,315 (negatives contribute 100.0%)\ninitial foreground probability 0.01: summed cross-entropy 1,051 (negatives contribute 95.6%)\nsoft Dice loss 0.2105 -> 0.2105 after adding 10,000 easy negatives; mean cross-entropy 0.2362 -> 0.000094\nsoft Dice gradient (formula vs finite difference): [-0.3186 -0.3186  0.2078  0.2078] [-0.3186 -0.3186  0.2078  0.2078]\nsmall, uncertain object: expected Dice at threshold 0.5 0.185 (13 pixels); best top-k 0.290 (56 pixels, implied threshold 0.14)\nlarge, confident object: expected Dice at threshold 0.5 0.819 (395 pixels); best top-k 0.818 (396 pixels, implied threshold 0.49)\none identity switch, no misses: MOTA 0.950 (ID switches 2); DetA 1.000, AssA 0.333, HOTA 0.577\n30% misses, no switches: MOTA 0.650 (ID switches 0); DetA 0.650, AssA 0.665, HOTA 0.658\nvision laboratory device: cuda\nIoU vs torchvision 0.0e+00; GIoU vs torchvision 0.0e+00\ndisjoint boxes: IoU [[0.0, 0.0]] GIoU [[-0.3333333432674408, -0.7142857313156128]] (GIoU decreases with distance)\nbox encode/decode round-trip error: 7.62939453125e-06\ngreedy NMS equals torchvision.ops.nms: True\np_t=0.99: CE 0.0101, focal(gamma=2) 0.000001, ratio 0.0001\np_t=0.90: CE 0.1054, focal(gamma=2) 0.001054, ratio 0.0100\np_t=0.50: CE 0.6931, focal(gamma=2) 0.173287, ratio 0.2500\np_t=0.10: CE 2.3026, focal(gamma=2) 1.865094, ratio 0.8100\nHungarian: [1, 0, 4] brute force: [1, 0, 4] | cost 0.7476041316986084 vs 0.7476041316986084\nAP with 5 ground-truth objects: 0.6333 (hand computation: 1*0.2 + 0.75*0.2 + 0.75*0.2 + 0.667*0.2 = 0.6333)\npatchify+linear vs conv: 1.0728836059570312e-06\nU-Net CE     : foreground IoU 0.855 (foreground fraction 0.019)\nU-Net CE+Dice: foreground IoU 0.850 (foreground fraction 0.019)\nQ1 IoU of boxes 3 and 4: 0.667  kept by NMS at 0.5: [3, 0, 2]\nQ2 shift 2.0: IoU 0.00, GIoU -0.333, gradient on x1 +0.333\nQ2 shift 5.0: IoU 0.00, GIoU -0.667, gradient on x1 +0.167\nQ4 224px, patch 16: 196 tokens\nQ4 384px, patch 16: 576 tokens\nQ4 cost ratios 384 vs 224: linear 2.94  attention 8.64\nQ5 flipped box: [70, 20, 90, 40]  width stays positive: True\nintegral image: 500 random rectangles agree with direct sums\nIoU per class [0.96 0.2   nan] mean over classes that occur 0.58\nsmall examples: all hand calculations confirmed\n",
    "stderr_tail": ""
   }
  },
