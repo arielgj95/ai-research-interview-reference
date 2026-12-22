@@ -8,9 +8,26 @@ The numbers above are useful as a sketch. Before promising a latency target, ask
 
 **Functional requirements** describe what the system does: given a user and a context, return 50 ranked products; given a transaction, return approve, challenge or decline; given a conversation and documents, return an answer with citations. They define inputs, outputs and the decision. They are usually stated in the prompt, though often loosely.
 
-**Non-functional requirements** describe how well the system must do it, and they shape the architecture far more than the functional ones. They include **latency** (often as a percentile, such as p99 under 100 ms), **throughput** (peak requests or tokens per second), **availability** (the fraction of time or of requests served correctly), **freshness** (how quickly new information must influence decisions), **consistency** (whether all replicas must agree), **durability** (what data must never be lost), **cost**, **privacy and compliance** (what data may be stored, where, for how long), **safety** (which actions must never be taken), and **explainability or auditability**. Two systems with the same functional requirement, "recommend items", may have entirely different architectures because one must respond in 30 ms on a mobile feed and the other can precompute an email digest overnight.
+**Non-functional requirements** describe how well the system must do it. They shape the architecture far more than the functional ones. The most common are these.
 
-The questions that elicit requirements are few, and they should be asked in the first minutes. Who uses the system, and how many of them? How many requests per day, and how peaky is the traffic? What latency is acceptable, at which percentile, measured where? How fresh must the information be? What happens if the system is unavailable: is there a fallback? What labels or feedback exist, and when do they arrive? Are there regulatory, privacy or safety constraints? What does a mistake cost, and are the costs asymmetric? When the interviewer leaves a number open, propose one and state it as an assumption: "I'll assume about 100 million daily users and a peak of 100,000 requests per second; the design changes if that's off by an order of magnitude, and I'll point out where." Repeatedly asking for every number signals an inability to move forward under uncertainty.
+| Requirement | The question it answers |
+|---|---|
+| Latency | How long may one request take? Often a percentile: "p99 under 100 ms" means that 99% of the requests take less than 100 ms |
+| Throughput | How many requests or tokens per second must be handled at the busiest time? |
+| Availability | What fraction of the time, or of the requests, must be served correctly? |
+| Freshness | How quickly must new information influence the answer? |
+| Consistency | May two copies of the data disagree for a moment? |
+| Durability | Which data must never be lost? |
+| Cost | How much may one request, or one month, cost? |
+| Privacy and compliance | Which data may be stored, where, and for how long? |
+| Safety | Which actions must never be taken? |
+| Auditability | Must we be able to explain a decision later? |
+
+Two systems can have the same functional requirement, "recommend items", and look entirely different inside. One must answer in 30 ms on a mobile phone. The other writes an email that can be prepared overnight.
+
+The questions that bring out the requirements are few. Ask them in the first minutes. Who uses the system, and how many people are they? How many requests come per day, and how uneven is the traffic? What latency is acceptable, at which percentile, and measured where? How fresh must the information be? What happens if the system is down: is there a fallback? Which labels or feedback exist, and when do they arrive? Are there legal, privacy or safety limits? What does a mistake cost, and is one kind of mistake worse than the other?
+
+When the interviewer leaves a number open, propose one and call it an assumption: "I'll assume about 100 million daily users and a peak of 100,000 requests per second. The design changes if that is wrong by a factor of ten, and I'll point out where." Asking the interviewer for every number suggests that you cannot continue without certainty.
 
 It helps to connect each answer to a design choice, because a question whose answer changes nothing is not worth asking.
 
@@ -43,7 +60,15 @@ Estimates need anchors. The following values are orders of magnitude, adequate f
 | Forward-pass cost of a dense transformer | about $2P$ FLOPs per token for $P$ parameters |
 | Training cost of a dense transformer | about $6P$ FLOPs per token |
 
-A few ratios are worth deriving rather than memorizing. The H100's ratio of compute to memory bandwidth is about $989\times10^{12}/3.35\times10^{12}\approx300$ floating-point operations per byte. A computation that performs fewer operations per byte loaded from memory is limited by bandwidth, not by arithmetic; this is the **roofline** argument (Chapters 38 and 98). Autoregressive decoding of a language model at batch size one performs about two operations per parameter, that is, one per byte of 16-bit weights, so it is limited by memory bandwidth by a factor of hundreds. Batching $b$ sequences reuses each loaded weight $b$ times and raises the intensity to about $b$ operations per byte, which is why serving engines batch aggressively (Chapter 89).
+One ratio is worth deriving instead of memorizing. An H100 can compute $989\times10^{12}$ operations per second, and it can load $3.35\times10^{12}$ bytes per second from its memory. So in the time in which it loads one byte, it can compute
+
+```math
+\frac{989\times10^{12}}{3.35\times10^{12}}\approx300\ \text{operations}.
+```
+
+Compare this with what a program needs. If the program performs only one operation for each byte it loads, the arithmetic units are finished long before the next byte arrives, and they wait. Its speed is limited by the memory. If it performs 1,000 operations per byte, the memory waits and the arithmetic is the limit. The border is at about 300. This way of reasoning is called the **roofline** argument (Chapters 38 and 98).
+
+A language model that writes one token at a time, for one user, is far on the memory side. For each token it uses every weight once, with one multiplication and one addition. A 16-bit weight has two bytes, so this is about one operation per byte, 300 times less than the chip could do. If $b$ sequences are processed together, each loaded weight is used $b$ times, which gives about $b$ operations per byte. The memory traffic for the weights stays the same, and $b$ times as many tokens come out. This is why serving engines process many sequences in one batch (Chapter 89).
 
 A small calculation shows what this ratio means. Take a model with 8 billion parameters stored in 16 bits, that is 16 GB. To produce one token for one user, every weight must be read once. Reading takes $16/3350\approx0.0048$ s, or 4.8 ms. The arithmetic needs $2\times8\times10^9=1.6\times10^{10}$ operations and takes $1.6\times10^{10}/10^{15}=0.016$ ms. The arithmetic units therefore wait for memory about 300 times longer than they work. This also gives a quick upper limit for one user on one such GPU: $1/0.0048\approx210$ tokens per second, no matter how fast the arithmetic is. With 32 users in one batch, the weights are still read once per step, so the 4.8 ms are shared by 32 tokens instead of one. Real systems are slower than these limits, because they also read the cache and do other work.
 
@@ -110,7 +135,17 @@ The share $s_k^2/\sum_j s_j^2$ says how much of the total uncertainty comes from
 
 For correlated factors, suppose their logarithms are **jointly** normal. The variance of the log product is $\sum_k s_k^2+2\sum_{i< j}\mathop{\mathrm{Cov}}\nolimits (\log X_i,\log X_j)$. Positive covariance widens the interval and negative covariance can narrow it. For example, if the number of users and uploads per user both rise during popular events, begin by measuring their joint variation at a common time resolution. Independent estimates made on mismatched periods can miss the shared peak.
 
-The laboratory estimates one year of photo storage from five factors: 20–100 million daily users, 0.5–4 uploads per user per day, 1–5 MB per upload, 365 days, and a replication factor of 2–3. The median is 126 PB with an analytic 90% interval of 27 to 599 PB; a Monte Carlo simulation gives 27 to 596 PB. Multiplying the range ends gives 7 to 2,190 PB, more than three times wider on each side. The number of uploads per user carries 45% of the log-variance, the user count and the upload size 27% each, and replication 2%, so the first question to ask is how often people upload.
+The laboratory estimates one year of photo storage. It multiplies five factors:
+
+| Factor | Range | Share of the uncertainty |
+|---|---|---:|
+| Daily users | 20–100 million | 27% |
+| Uploads per user per day | 0.5–4 | 45% |
+| Size of an upload | 1–5 MB | 27% |
+| Days | 365 | 0% |
+| Copies kept | 2–3 | 2% |
+
+The median is 126 PB. The formula gives a 90% interval from 27 to 599 PB, and a simulation with random factors gives 27 to 596 PB. Multiplying all the lower ends and all the upper ends would give 7 to 2,190 PB. This range is more than three times too wide on each side, because it is very unlikely that all factors are extreme in the same direction. The last column says what to ask first: how often do people upload?
 
 ```python
 import numpy as np, math
@@ -185,13 +220,29 @@ W_q=\frac{\lambda\thinspace\mathbb E[S^2]}{2(1-\rho)} .
 
 Compare two services, both with mean service time 10 ms and arrivals of 0.08 per ms, so $\rho=0.8$. In the first, every request takes exactly 10 ms, so $\mathbb E[S^2]=100$ and $W_q=0.08\times100/0.4=20$ ms. In the second, 90% of requests take 1 ms and 10% take 91 ms. The mean is $0.9+9.1=10$ ms again, but $\mathbb E[S^2]=0.9\times1+0.1\times8281=829$, and $W_q\approx166$ ms. The waiting time is eight times longer at the same utilization, because many short requests are stuck behind a long one. A mixture of short and very long prompts behaves in this way. Separating requests by size, or limiting their size, reduces the queue without adding a machine.
 
-**Load balancing.** Assigning each request to a uniformly random server leads to imbalance; assigning it to the shortest queue is better but requires global state. A classic result (Mitzenmacher, "the power of two choices") shows that sampling two servers at random and choosing the less loaded reduces the maximum queue length exponentially compared with one random choice. Many production load balancers use this idea, or least-outstanding-requests routing.
+**Load balancing.** With several servers, something must decide which server gets the next request. Choosing at random is simple, but by chance some servers get several requests while others have none. Choosing the server with the fewest waiting requests is better, but the router must then know the state of all servers at every moment. There is a good middle way: look at **two** servers chosen at random, and send the request to the less busy one. This makes long queues extremely rare compared with one random choice. The next section shows why. Many load balancers use this idea, or a related one: they send the request to the server with the fewest unanswered requests that they know of.
 
 ### The power of two choices, derived
 
-The single-server formulas above extend to pools, and two results carry most of the reasoning. For a single queue with general service times, the Pollaczek–Khinchine formula and Kingman's approximation for general arrivals, and for $c$ servers sharing one queue, the Erlang C formula with square-root staffing, are derived and checked by simulation in Chapter 44; this section derives the result for the opposite architecture, $N$ servers with separate queues and a router that sees only a few of them.
+There are two ways to use $N$ servers. All requests can wait in one common queue, and a server takes the next request when it is free. Chapter 44 treats this case. Or each server can have its own queue, and a router sends each request to one of them. This section studies the second case, with a router that looks at only a few servers.
 
-Consider $N$ servers, each serving one job at a time in first-come order with exponential service of rate 1, and Poisson arrivals of total rate $\lambda N$ with $\lambda<1$. Each arrival samples $d$ servers uniformly at random and joins the one with the fewest jobs. Let $s_i$ be the fraction of servers with at least $i$ jobs, so $s_0=1$ and $s_1=\lambda$ (the fraction busy equals the load). In the limit of many servers the fractions evolve deterministically (a mean-field limit, proved by Mitzenmacher and by Vvedenskaya, Dobrushin and Karpelevich). The number of servers with at least $i$ jobs grows when an arrival joins a server that has exactly $i-1$ jobs. That happens when the least loaded of the $d$ sampled servers has exactly $i-1$ jobs, that is, when all $d$ samples have at least $i-1$ jobs but not all have at least $i$, which has probability $s_{i-1}^d-s_i^d$. It falls when a server with exactly $i$ jobs completes one, at rate $s_i-s_{i+1}$ per server. Hence
+We need a few assumptions. There are $N$ servers, and each works on one request at a time, in the order of arrival. The mean service time is our unit of time, so a busy server finishes on average one request per unit of time. Service times are exponential, and requests arrive independently of each other (a Poisson process), on average $\lambda N$ per unit of time. This means $\lambda$ per server, with $\lambda<1$; otherwise the servers could not keep up. For each request the router looks at $d$ servers chosen at random and takes the one with the fewest requests.
+
+We do not follow each server. We follow only the fractions
+
+```math
+s_i=\text{fraction of servers that have at least }i\text{ requests}.
+```
+
+So $s_0=1$, because every server has at least zero. And $s_1$ is the fraction of busy servers. In the long run, the work that is done must equal the work that arrives, so $s_1=\lambda$. The fraction with *exactly* $i$ requests is $s_i-s_{i+1}$.
+
+How does $s_i$ change?
+
+**It goes up** when a request joins a server that has exactly $i-1$ requests, because this server then has $i$. When does the router choose such a server? The least busy of the $d$ servers must have exactly $i-1$. This means that all $d$ have at least $i-1$, but not all have at least $i$. The probability that all have at least $i-1$ is $s_{i-1}^d$, and the probability that all have at least $i$ is $s_i^d$. The difference, $s_{i-1}^d-s_i^d$, is what we want. Requests arrive at rate $\lambda$ per server, so the upward rate is $\lambda(s_{i-1}^d-s_i^d)$.
+
+**It goes down** when a server with exactly $i$ requests finishes one. There is a fraction $s_i-s_{i+1}$ of such servers, and each finishes at rate 1.
+
+For a very large number of servers the random fluctuations cancel, and the fractions follow the average rates. (Mitzenmacher, and Vvedenskaya, Dobrushin and Karpelevich, proved this step; we use it without proof.) So
 
 ```math
 \frac{ds_i}{dt}=\lambda\big(s_{i-1}^d-s_i^d\big)-\big(s_i-s_{i+1}\big),
@@ -219,7 +270,23 @@ With one random choice the fractions decrease by the same factor at each step. W
 
 Most of the gain comes from the second sample, and a third helps much less. Load balancers that compare two servers, or a few, therefore come close to choosing the shortest queue of all, without knowing the state of every server. Two cautions apply. The information must be fresh: if many routers see the same old queue lengths, they all send work to the same server, which is called herding. And when jobs differ greatly in size, the number of jobs says little about the amount of work waiting.
 
-The laboratory simulates 100 servers at load 0.9. Random routing gives a mean response time of 10.34 (theory 10.00; heavy load converges slowly) and a p99 of 44.46; two choices give 2.67 (mean-field 2.61) and a p99 of 8.96; three choices 2.09 (2.03) and 7.57; joining the shortest of all 100 queues gives 1.07 and 4.91. The measured fractions of servers holding at least two, three and four jobs are 0.731, 0.485 and 0.2235 for two choices against the mean-field 0.729, 0.478 and 0.2059. The deeper tail deviates more at $d=3$ (0.0328 measured against 0.0148), because 100 servers is far from the infinite-server limit for events that rare.
+The laboratory simulates 100 servers at load 0.9. Times are in units of the mean service time.
+
+| Policy | Mean time | Theory | p99 |
+|---|---:|---:|---:|
+| One random server | 10.34 | 10.00 | 44.46 |
+| Better of two | 2.67 | 2.61 | 8.96 |
+| Best of three | 2.09 | 2.03 | 7.57 |
+| Best of all 100 | 1.07 | – | 4.91 |
+
+Looking at two servers instead of one reduces the p99 from 44 to 9. The fractions for two choices also agree with the formula:
+
+| At least this many requests | 2 | 3 | 4 |
+|---|---:|---:|---:|
+| Measured | 0.731 | 0.485 | 0.2235 |
+| Formula | 0.729 | 0.478 | 0.2059 |
+
+For very long queues the agreement is worse. With three choices, 0.0328 is measured where the formula says 0.0148. The formula is for infinitely many servers, and 100 servers are too few for such rare events.
 
 ```python
 import heapq
@@ -271,33 +338,68 @@ for d in [1, 2, 3, pd_N]:
 
 ## Tail latency and fan-out
 
-Users experience the slow requests, and systems that fan out to many backends amplify slowness. Suppose a request is served by calling $n$ backends in parallel and waiting for all of them, and each backend independently exceeds latency $t$ with probability $p$. The request exceeds $t$ unless all backends are fast:
+One user request is often answered by many machines. A search index, for example, may be divided into 100 parts, called **shards**, and each query must ask all of them. This is called **fan-out**. The request is complete only when the last answer has arrived, so one slow machine is enough to make it slow.
+
+Let a request ask $n$ machines at the same time, and let each be slower than $t$ with probability $p$, independently of the others. The request is fast only if all $n$ are fast, which has probability $(1-p)^n$. Therefore
 
 ```math
 P(\text{request} > t) = 1-(1-p)^n.
 ```
 
-With $p=0.01$ (each backend's p99) and $n=100$ shards, $1-0.99^{100}\approx0.63$: almost two-thirds of requests wait for at least one backend's 99th-percentile response. To keep the request's p99 at a target, each backend must meet a much stricter percentile, here about its 99.99th. This is the "tail at scale" problem (Dean and Barroso, 2013), and it matters for sharded indexes, feature fan-outs and distributed inference.
+Take $p=0.01$ and let $t$ be the p99 of one machine. With $n=100$ shards, $1-0.99^{100}\approx0.63$. Almost two thirds of the requests wait for an answer that is as slow as the slowest 1% of one machine.
+
+Turn the question around: how good must each machine be, so that only 1% of the *requests* are slow? We need $(1-p)^{100}=0.99$, which gives $p\approx0.0001$. Each machine must meet the target in 99.99% of its answers. This is the problem of "the tail at scale" (Dean and Barroso, 2013). It appears in divided indexes, in features read from many stores, and in models that run on many machines.
 
 The same formula for smaller fan-outs shows how early the problem starts. With 10 backends, $0.99^{10}\approx0.904$, so 9.6% of requests meet at least one slow answer. With 50 backends it is 39.5%. For small $np$ a good shortcut is $np$ itself: 10 backends at 1% give about 10%. The shortcut overstates the result as $np$ grows, and at $n=100$ it would say 100%.
 
-Remedies follow from the formula. **Reduce fan-out**: fewer, larger shards, or route each request to the subset of shards likely to matter. **Hedged requests**: send a request to one replica and, if it has not answered by, say, the 95th-percentile latency, send a second copy to another replica and use whichever answers first; this cuts the tail at the cost of a few percent extra load. **Tied requests**: send to two replicas at once and cancel the slower when one starts. **Partial results**: for ranking and retrieval, return results from the shards that answered within the deadline, accepting a small loss of recall rather than waiting for stragglers. **Reduce variance at the source**: avoid garbage-collection pauses, background compactions and noisy neighbours on the serving path.
+The formula also shows what can be done.
+
+**Ask fewer machines.** Use fewer and larger shards, or send each request only to the shards that probably matter.
+
+**Hedged requests.** Send the request to one machine. If it has not answered after some time, for example its p95, send a second copy to another machine that has the same data, and use the first answer. Only about 5% of the requests are sent twice.
+
+**Tied requests.** Send two copies at once, and let the machine that starts first cancel the other copy.
+
+**Partial results.** For search and ranking, answer with what has arrived before the deadline. Losing one shard out of 100 costs a little recall, which is often better than a late answer.
+
+**Remove the causes.** Avoid pauses for memory cleaning (garbage collection), heavy background work, and other programs that share the machine.
 
 ### Order statistics, shared slowness and percentiles of sums
 
-The fan-out formula is a statement about the maximum of $n$ latencies. If the backends are independent with distribution function $F$, the request latency $M=\max_iT_i$ has $P(M\le t)=F(t)^n$, so the request's $q$-quantile is the backends' $q^{1/n}$-quantile:
+We can ask a more general question: which percentile of one machine decides a percentile of the request? Let $T_1,\ldots,T_n$ be the times of the $n$ machines, and let $F(t)=P(T_i\le t)$ be the probability that one machine answers within $t$. The function $F$ is called the **distribution function**. The $q$-**quantile** is the time $t$ with $F(t)=q$; for $q=0.99$ it is the p99. We write it as $F^{-1}(q)$.
+
+The request takes the time of the slowest machine, $M=\max_iT_i$. It is at most $t$ exactly when all machines are, so for independent machines $P(M\le t)=F(t)^n$. We want this to equal $q$. Taking the $n$-th root gives $F(t)=q^{1/n}$, and so
 
 ```math
 t_q(M)=F^{-1}\big(q^{1/n}\big).
 ```
 
-For a request p99 with fan-out 100, each backend must meet its $0.99^{1/100}=0.9999$ quantile, its p99.99. Independence is the pessimistic case for the median and typical requests. Real slowness is often **shared**: a garbage-collection pause on a host serving several shards, a hot rack, a slow network path, a burst of load that slows every backend at once. If a common factor multiplies all backends' latencies for some requests, those requests are slow everywhere and the others are fast everywhere, so the maximum is much less inflated for most requests, while the slow requests remain slow. The tail is then governed by how often the shared event happens, not by $1-(1-p)^n$. The laboratory gives each of 100 backends a log-normal latency and a 2% chance of a threefold slowdown, either independently per backend or shared by all backends of a request. The backends' own p99 is 15 ms in both cases. With independent slowdowns 63.2% of requests exceed it and the request median is 16.8 ms; with a shared slowdown only 3.0% exceed it and the median is 10.5 ms, while the request p99 is similar (32.6 and 31.7 ms). Measuring whether slowness is independent or shared tells you which remedy helps: hedging and replication help against independent stragglers and do little against a shared cause.
+For the p99 of a request and $n=100$, $q^{1/n}=0.99^{1/100}\approx0.9999$. This is again the p99.99 of one machine.
 
-For sequential stages, let $T_j$ be the time spent in stage $j$ for the same request. The total is $\sum_j T_j$. The sum of the individual p99 values need not bound the p99 of that total, even if the stages are independent. Suppose two stages each take 10 ms most of the time and 110 ms with probability $0.006$. Each p99 is 10 ms because 99.4 percent of its requests finish in 10 ms. Yet the total is 20 ms only if neither has a slowdown. Under independence that happens with probability $0.994^2\approx0.988$. The total p99 is 120 ms, much larger than the sum of the stage p99s.
+All of this assumes that the machines are slow **independently** of each other. In practice, slowness is often **shared**. A host that contains several shards pauses, a network connection is overloaded, or a burst of traffic slows every machine at once. Then the slow answers arrive together, in the same few requests, and all other requests are fast.
 
-For a conservative bound that does not require independence, choose a budget $b_j$ for each stage and a failure allowance $\alpha_j$ such that $P(T_j>b_j)\le\alpha_j$. If the total exceeds $\sum_j b_j$, at least one stage must exceed its budget. The probability of that union is at most $\sum_j\alpha_j$. To make the total miss probability at most one percent, choose allowances that sum to at most $0.01$. For two stages, using a p99.5 budget for each is one possibility. This gives a guarantee under the measured or assumed stage distributions. It may be conservative because multiple stages can exceed their budgets on the same request. Measuring the total per request is the direct way to learn its actual distribution.
+The laboratory compares the two cases with 100 machines. Each answer is three times slower with probability 2%. In the first case, this is decided separately for every machine. In the second, it is decided once per request, for all machines together. One machine alone looks the same in both cases: its p99 is 15 ms.
 
-In the laboratory's four independent log-normal stages, the measured sum of individual p99s is 240.4 ms and the p99 of the total is 159.7 ms. The two examples give opposite orderings. Knowing that the stages are independent does not establish a general inequality between these quantities.
+| | Requests slower than 15 ms | Median request | p99 of the request |
+|---|---:|---:|---:|
+| Independent slowness | 63.2% | 16.8 ms | 32.6 ms |
+| Shared slowness | 3.0% | 10.5 ms | 31.7 ms |
+
+So the measurements of one machine cannot tell you which case you have. You must look at the machines of the same request together. It matters, because the remedies differ. A second copy on another machine helps if one machine was slow by bad luck. It does not help if all are slow for the same reason.
+
+Stages that follow one another raise a different question. Let $T_j$ be the time in stage $j$, so the request takes $\sum_jT_j$. May we add the p99 values of the stages to get a safe upper limit for the p99 of the total? Surprisingly, no, not even if the stages are independent.
+
+Here is a counterexample. Each of two stages takes 10 ms with probability 0.994, and 110 ms with probability 0.006. The p99 of each stage is 10 ms, since more than 99% of its requests need only 10 ms. The sum of the two p99 values is 20 ms. But the total is 20 ms only if *both* stages are fast, which has probability $0.994^2\approx0.988$. This is less than 0.99. So more than 1% of the requests take at least 120 ms, and the p99 of the total is 120 ms, six times the sum.
+
+There is a safe way, which does not even need independence. Give each stage $j$ a time limit $b_j$, and let $\alpha_j$ be the probability that the stage exceeds it. If the total is above $\sum_jb_j$, at least one stage must have exceeded its limit. The probability that at least one of several events happens is at most the sum of their probabilities (the **union bound**). Hence
+
+```math
+P\Big(\sum_jT_j>\sum_jb_j\Big)\le\sum_j\alpha_j .
+```
+
+For a p99 target, the allowances $\alpha_j$ must add up to at most 0.01. With two stages we can use 0.005 for each, that is, the p99.5 of each stage. The limits $b_1$ and $b_2$ may then be added. The result is safe but often too careful, because one request that is slow in both stages is counted twice. The direct way is to measure the total of each request.
+
+In the laboratory there are four independent stages with a more ordinary distribution. The sum of their p99 values is 240.4 ms, and the p99 of the total is only 159.7 ms. Here the sum is too large; in the example with two stages it was too small. So the sum of the p99 values is neither an upper nor a lower limit in general.
 
 ```python
 # Fan-out order statistics: the request waits for the slowest of n backends.
@@ -323,19 +425,32 @@ print(f"sum of stage p99s {sum(np.quantile(s, 0.99) for s in stages):.1f} ms, p9
 
 ### What hedging buys, and what it costs under load
 
-A hedged request sends a second copy to another replica if the first has not answered after a delay $h$, and uses whichever answers first. If the two copies' latencies $T_1,T_2$ are independent with survival function $\bar F(t)=P(T>t)$, the hedged latency $T_h$ satisfies
+Let us compute what a hedged request gains. The first copy is sent at time 0. If there is no answer after the delay $h$, a second copy goes to another machine, and we use whichever answer comes first. Let $T_1$ and $T_2$ be the times that the two copies need, independent of each other, and let $\bar F(t)=P(T>t)$ be the probability that one copy needs longer than $t$.
+
+When is the hedged request still not answered at time $t$? Before $h$ there is only one copy, so the probability is $\bar F(t)$. After $h$, both copies must be late. The first has needed longer than $t$. The second started $h$ later, so it has needed longer than $t-h$. The two are independent, so we multiply. With $T_h$ for the time of the hedged request,
 
 ```math
 P(T_h>t)=\begin{cases}\bar F(t), & t< h,\\[2pt] \bar F(t)\thinspace\bar F(t-h), & t\ge h,\end{cases}
 ```
 
-so beyond the hedge delay the tail is squared, shifted by $h$. The cost is the extra work: a fraction $\bar F(h)$ of requests is sent twice. Choosing $h$ at the p95 adds about 5% load and, when the slow tail is caused by independent stragglers, removes most of it; this is the result Dean and Barroso (2013) reported for the tail at scale, and it is what the laboratory at the end of the chapter shows without queueing.
+After the delay, a small probability is multiplied by another small probability, and slow requests become very rare. The price is extra work: a second copy is sent for the fraction $\bar F(h)$ of the requests. If $h$ is the p95, this is 5%. Dean and Barroso (2013) reported large gains from this method, and the laboratory at the end of the chapter shows them for a system without queues.
 
 Small numbers make the two lines concrete. A request takes 10 ms with probability 0.98 and 100 ms with probability 0.02. Send a second copy after 12 ms. In 98% of cases the first copy has already answered. In the other 2%, the second copy answers at $12+10=22$ ms with probability 0.98. Only if both copies are slow, with probability $0.02\times0.02=0.0004$, does the user wait 100 ms. The 99th percentile falls from 100 to 22 ms, and the extra load is 2% of the requests. The whole gain depends on the two copies being slow independently. If both go to machines that wait for the same overloaded disk, the second copy is slow too.
 
-The formula ignores that the extra copies are themselves load. In a pool at utilization $\rho$, uncancelled copies raise utilization to about $\rho\big(1+\bar F(h)\big)$, which raises queueing delay, which raises $\bar F(h)$, which sends more copies. Hedging therefore has a feedback loop with the same structure as retries (Chapter 70): at low load the loop is weak and hedging pays; near saturation the loop can push the pool past capacity. Remedies are to cancel the slower copy when the first starts (tied requests) or finishes, to cap hedges to a small fraction of traffic (a hedge budget), and to disable hedging when the pool is busy.
+The formula leaves something out: the second copies are themselves work for the servers. Let $\rho$ be the utilization, the fraction of the time that a server is busy. If the slower copy is not cancelled, the utilization rises to about $\rho(1+\bar F(h))$. Queues get longer, so more requests are late at time $h$, so more second copies are sent, and so on. The loop is harmless when the servers have much free time. Near full load it can push them beyond their capacity. Retries have the same danger (Chapter 70).
 
-The laboratory simulates 20 servers with random routing, each request taking 1 ms with probability 0.98 and 20 ms otherwise, and hedges after the unhedged p95 without cancelling the slower copy. At utilization 0.3 the p99 falls from 20.83 to 18.28 ms with 5.9% extra copies; at 0.5 from 32.90 to 24.46 ms with 6.1%. At 0.7 the extra copies rise to 14.3% and the p99 rises from 64.72 to 162.79 ms; at 0.8 the pool is overloaded, with 61.3% extra copies and a p99 of 1,735 ms. A fixed 2 ms delay at utilization 0.5, shorter than ordinary queueing delays, duplicates 82% of requests and raises the p99 to 92 ms. Hedging is a tool for a lightly loaded pool with independent stragglers, and its delay should follow the measured latency distribution, not a constant.
+Three measures keep the loop under control. Cancel the other copy as soon as one of them starts or finishes. Allow second copies only for a small fixed share of the traffic, a **hedge budget**. And switch hedging off when the servers are busy.
+
+The laboratory simulates 20 servers with random routing. A request takes 1 ms with probability 0.98 and 20 ms otherwise. The second copy is sent after the p95 of the system without hedging, and nothing is cancelled.
+
+| Utilization | p99 without hedging | p99 with hedging | Second copies |
+|---:|---:|---:|---:|
+| 0.3 | 20.83 ms | 18.28 ms | 5.9% |
+| 0.5 | 32.90 ms | 24.46 ms | 6.1% |
+| 0.7 | 64.72 ms | 162.79 ms | 14.3% |
+| 0.8 | – | 1,735 ms | 61.3% |
+
+At low load hedging helps. At 0.7 it makes the p99 more than twice as long, and at 0.8 the servers are overloaded. The delay matters too. With a fixed delay of 2 ms at utilization 0.5, which is shorter than the usual waiting time in the queue, 82% of the requests are sent twice and the p99 rises to 92 ms. So use hedging when the servers have free capacity and when machines are slow independently of each other, and take the delay from measured latencies.
 
 ```python
 import heapq
@@ -377,7 +492,20 @@ print(f"utilization 0.5, hedge after a fixed 2 ms: p99 {f99:.0f} ms, extra copie
 
 ### Dividing a latency budget
 
-A latency **budget** allocates the end-to-end target among stages. Sequential stages add; parallel stages contribute their maximum. A ranking request with a 150 ms p99 target might allocate 10 ms to query understanding, 30 ms to parallel retrieval from several sources, 20 ms to candidate merging and feature fetching, 15 ms to a pre-ranker, 40 ms to the main ranker, 10 ms to re-ranking and 25 ms to network and serialization overhead. Two cautions apply. Percentiles do not add. Treat the displayed allocations as time budgets and use a joint measurement or a stated total failure allowance to decide whether they support a p99 target. And the budget must include everything on the critical path, including network hops, serialization, and authentication, which are often larger than the model.
+A latency **budget** divides the time allowed for a request among its stages. Times of stages that follow one another add up. Of stages that run at the same time, only the longest counts. A ranking request with a target of 150 ms could be divided like this:
+
+| Stage | Budget |
+|---|---:|
+| Understand the query | 10 ms |
+| Retrieve from several sources in parallel | 30 ms |
+| Merge candidates and fetch features | 20 ms |
+| First, cheap ranking | 15 ms |
+| Main ranking | 40 ms |
+| Final ordering | 10 ms |
+| Network and data conversion | 25 ms |
+| **Total** | **150 ms** |
+
+Two warnings. First, these are time limits, not percentiles, and we have just seen that p99 values cannot be added. If the target is a p99, either measure the total or divide the allowed 1% among the stages. Second, the budget must contain everything the request waits for. Network, data conversion and access checks together often take longer than the model.
 
 When some steps run in parallel, the total is the longest chain of steps that must wait for each other. This chain is called the **critical path**. Take the following request.
 
@@ -416,9 +544,17 @@ b\ \ge\ \frac{\lambda t_0}{1-\lambda k} .
 
 Here $\lambda=2$ requests per ms, so $\lambda t_0=8$, $\lambda k=0.5$ and $b\ge16$. The case $\lambda k\ge1$ has a clear meaning too: even without any setup time, one worker needs $k$ ms per request, so it can never exceed $1/k=4$ requests per ms. Beyond this limit no batch size helps, and more workers are needed.
 
-For a separate fill-time estimate, assume consecutive requests arrive on average every $1/\lambda$ seconds. The first request waits for $b-1$ more arrivals, the second waits for $b-2$, and the last waits for none. Averaging over positions gives $(b-1)/(2\lambda)$ seconds of fill delay, assuming batches fill before dispatch and ignoring competing work. For a batch of 16 and $\lambda=2{,}000$ per second, that is 3.75 ms averaged over the requests. The first request's mean fill delay is 7.5 ms. Neither mean gives a latency percentile.
+How long does a request wait until its batch is full? Requests arrive on average every $1/\lambda$ seconds. In a batch of $b$, the first request must wait for $b-1$ others, the second for $b-2$, and the last for none. The average of $0,1,\ldots,b-1$ is $(b-1)/2$, so the average waiting time is
 
-A dynamic batcher dispatches when it reaches the size limit or when the oldest queued request reaches the batching timeout. At low traffic it can send a smaller batch. A batching timeout bounds the wait for more requests when a worker can take the batch at dispatch. A busy worker or an upstream queue can still add waiting time. For a model that generates a sequence one token at a time, continuous batching can refill active slots between decoding steps. It can reuse a slot when its current sequence completes.
+```math
+\frac{b-1}{2\lambda} .
+```
+
+For $b=16$ and 2,000 requests per second, this is $15/4000$ s, or 3.75 ms. The first request of a batch waits twice as long on average, 7.5 ms. This counts only the time to fill the batch, not the time until a worker is free. Both numbers are averages and say nothing about a percentile.
+
+At night few requests come, and a batch of 16 might never fill. A **dynamic batcher** therefore has two rules: it sends the batch when it is full, *or* when the oldest request has waited for a fixed time, the **timeout**. The timeout limits the waiting for other requests. It does not limit the waiting for a busy worker.
+
+Models that write one token at a time allow something better. The sequences in a batch end at different times. **Continuous batching** puts a new request into the free place after any decoding step, and does not wait until the whole batch is finished.
 
 ## Measuring latency correctly
 
@@ -432,11 +568,26 @@ An interval with observed endpoints $[X_{(\ell)},X_{(u)}]$ covers $\xi_q$ when $
 
 Try it with $n=10$ measurements and the median, $q=0.5$. Each measurement falls below the true median like a fair coin toss. The chance of at most one such result among ten is $(1+10)/1024\approx0.011$, and the chance of at most two is $(1+10+45)/1024\approx0.055$. The first is below 0.025 and the second is not, so the lower endpoint is the second smallest value. By symmetry the upper endpoint is the ninth. The interval from the second to the ninth value covers the true median with probability $1-2\times0.0107\approx0.979$. No assumption about the shape of the latency distribution was needed. We only counted how many values fall on each side.
 
-For $n=1{,}000$ and $q=0.999$, even the sample maximum is below the true p99.9 whenever all requests fall below it. That happens with probability $0.999^{1000}\approx0.368$. The equal-tail interval needs an unbounded upper end. Substituting the sample maximum for infinity would lose about 37% coverage at that end alone. In this example, a sample maximum first qualifies when $0.999^n\le0.025$, which requires at least 3,688 independent observations. A finite bound can still be wide. Its usefulness depends on how quickly the latency distribution rises near the quantile and on whether the requests represent the traffic you want to measure.
+Now take $n=1{,}000$ measurements and ask for the p99.9, so $q=0.999$. How likely is it that *all* measurements lie below the true p99.9? The probability is $0.999^{1000}\approx0.368$. In more than a third of all such experiments, even the largest measurement is too small. So no observed value can serve as a reliable upper end, and the honest interval has no upper limit.
 
-**Percentiles do not average.** The p99 of a fleet is not the mean of the hosts' p99s. If one host of ten is overloaded, it supplies most of the fleet's slow requests, and the fleet p99 is set by that host. In the laboratory nine hosts with exponential latencies of mean 10 ms and one with mean 60 ms have a mean per-host p99 of 69 ms and a fleet p99 of 138 ms. Monitoring systems must therefore store **mergeable** summaries, histograms or quantile sketches whose union is the summary of the union, and compute percentiles from the merged summary. Fixed histograms with logarithmically spaced buckets give a bounded relative error; Chapter 71 derives the guarantee of one such sketch.
+How many measurements are needed until the largest one can be used? For a 95% interval, each end may fail with probability 0.025. So we need $0.999^n\le0.025$. Taking logarithms gives $n\ge\ln0.025/\ln0.999$, which is 3,688 measurements. They must be independent, and they must come from the traffic you are interested in. Even then the interval can be wide, because latencies near the p99.9 are often far apart.
 
-**Closed-loop load generators hide stalls (coordinated omission).** A load generator that sends a request, waits for the reply and only then sends the next is a closed system: when the server stalls, the generator stops sending, so the stall delays one recorded request instead of every request that real users would have sent during it. Real traffic is open: users arrive whether or not the server is slow (Schroeder, Wierman and Harchol-Balter, 2006, contrast the two). The bias is not small. The laboratory uses a server that answers in 1 ms but stalls for 2 s once every 10 s. A closed-loop client with 9 ms think time records 48,000 samples whose p99 is 1.0 ms (only its p99.9 reveals the stall); an open-loop schedule of one request every 10 ms records 60,000 samples with a p99 of 1,901 ms and a mean of 202 ms instead of 3.5 ms. Load tests must schedule requests by intended send time and record latency from that time, and benchmarks reported as "requests per second at p99" should state whether the generator was open or closed.
+**Percentiles do not average.** Suppose that ten servers each report their own p99. The mean of these ten numbers is not the p99 of all requests. In the laboratory, nine servers have a mean latency of 10 ms and one overloaded server has 60 ms. The mean of the ten p99 values is 69 ms. The true p99 of all requests together is 138 ms, since most of the slow requests come from the one bad server.
+
+The correct way is to combine the *counts*. Each server counts how many requests fell into each range of latencies, such as 10–11 ms and 11–12 ms. Such a table is a **histogram**. Histograms of several servers can be added range by range, and the percentile is then computed from the sum. If each range is a fixed percentage wider than the one before, the relative error is limited; Chapter 71 derives this.
+
+**Some load tests hide pauses (coordinated omission).** Imagine a test program that sends a request, waits for the answer, and only then sends the next one. This is a **closed loop**. Now the server pauses for two seconds. The program waits, and records *one* slow request. Real users would have continued to arrive, and all of them would have waited. The test does not see them, because it stopped sending. An **open** test sends requests at planned times, whether or not the earlier ones were answered (Schroeder, Wierman and Harchol-Balter, 2006, compare the two).
+
+The laboratory uses a server that answers in 1 ms, but pauses for 2 s in every 10 s:
+
+| Test | Requests recorded | Mean | p99 |
+|---|---:|---:|---:|
+| Closed: wait for the answer, then 9 ms pause | 48,000 | 3.5 ms | 1.0 ms |
+| Open: one request every 10 ms | 60,000 | 202 ms | 1,901 ms |
+
+It is the same server. The closed test shows the problem only at the p99.9. A rough check of the open result: one fifth of the requests arrive during a pause, and they wait 1 s on average, so the mean is about $0.2\times1000=200$ ms.
+
+So plan the sending times in advance, and measure each latency from the *planned* time. When you read a benchmark, ask whether its test was open or closed.
 
 ```python
 import math
@@ -489,11 +640,13 @@ for name, lat in [("closed-loop generator", closed), ("open-loop generator", ope
 
 The following estimates show how the numbers point to the hard part of each design.
 
-**A recommendation service.** With 100 million daily users making 20 requests each, the system receives $2\times10^9$ requests per day, about 23,000 per second on average. With a peak factor of 5, the peak is about 115,000 per second. Provisioning for 60% utilization requires capacity for about 190,000 per second; if one ranking server sustains 1,500 per second at the latency target, about 130 servers are needed, before redundancy across zones. If each request scores 500 candidates, the ranker performs $5.75\times10^7$ candidate evaluations per second at peak, and feature fetches multiply that by the number of candidate-side features read per candidate, which is why candidate features are batched and cached.
+**A recommendation service.** There are 100 million daily users, and each makes 20 requests. That is $2\times10^9$ requests per day, or about 23,000 per second. With a peak factor of 5, the peak is about 115,000 per second. The servers should be at most 60% busy, so we need capacity for $115{,}000/0.6\approx190{,}000$ per second. If one ranking server handles 1,500 per second, that is about 130 servers, before we add reserves for a failed zone.
+
+Now look inside a request. If each scores 500 candidates, the peak is $115{,}000\times500\approx5.75\times10^7$ scored candidates per second. Each candidate needs its features. This is why the features of candidates are read in groups and kept in a cache.
 
 **A language-model service.** One million requests per day averages about 11.6 requests per second. At 1,000 generated tokens per request on average, that is about 11,600 output tokens per second. A fivefold peak with the same length mix takes about 57,900 output tokens per second. If an accelerator sustains 1,000 output tokens per second at the required streaming latency and every accelerator contributes equally, 58 is a decoding capacity estimate before headroom. It does not include prompt processing or failover.
 
-Prefill reads the prompt and builds the state used for decoding. It processes many prompt positions in parallel and can be compute-bound. Decode produces one token at a time for each active sequence and often spends much of its time moving weights and cached state. Large batches or long contexts can change those bottlenecks. Measure input-token demand and output-token demand separately at the intended request mix.
+A language model works in two phases. **Prefill** reads the prompt. All its tokens are known, so they are processed together, and the arithmetic is usually the limit. **Decode** writes the answer, one token after another. As we saw above, its limit is usually the speed at which weights and stored state can be loaded from memory. Large batches and long contexts can change this. So estimate the input tokens and the output tokens separately.
 
 The two demands can be very different. Suppose the million daily requests above have prompts of 3,000 tokens and answers of 1,000. The average input rate is then about 34,700 tokens per second, three times the output rate. If the same accelerator can read 10,000 input tokens per second, reading needs $34{,}700\times5/10{,}000\approx17$ accelerators at the peak, in addition to the 58 for generation. A plan that counts only the output is too small by almost a third. If half of each prompt is a common introduction whose state can be reused, the reading demand is halved.
 
@@ -507,39 +660,81 @@ If the gaps are roughly equal, use their mean times $N_{\rm out}-1$. State the m
 
 For example, with a TTFT of 0.5 s, gaps of 20 ms and 300 tokens, the last token arrives after $0.5+299\times0.02=6.48$ s. The user begins to read after half a second, so the first number decides whether the service feels responsive, while the gap only has to be shorter than reading speed. Reducing the gap to 10 ms saves 3 s in total. Reducing TTFT to 0.25 s saves only 0.25 s in total, but halves the time during which the screen is empty.
 
-The key–value cache usually limits concurrency. A transformer with $L$ layers, $n_{kv}$ key–value heads of dimension $d_h$, and $b$ bytes per element stores
+How many users can one machine serve at the same time? The limit is usually memory. For each token that it has read or written, the model keeps two lists of numbers, a **key** and a **value**, in every layer. It needs them when it writes later tokens, and storing them is cheaper than computing them again. This store is the **key–value cache**. Let the model have $L$ layers. In each layer there are $n_{kv}$ parts, called key–value heads, and each has vectors of $d_h$ numbers. One number takes $b$ bytes. Then the cache needs
 
 ```math
 M_{\text{KV}} = 2\thinspace L\thinspace n_{kv}\thinspace d_h\thinspace b \quad\text{bytes per token}
 ```
 
-(the factor 2 for keys and values). For $L=80$, $n_{kv}=8$, $d_h=128$ and BF16 ($b=2$), that is 327,680 bytes, about 320 KiB per token, so a single 8,000-token context occupies 2.6 GB. With 140 GB of weights for a 70-billion-parameter model on four 80 GB accelerators, about 180 GB remain for caches and activations, enough for roughly 70 such contexts. Grouped-query attention, which shares each key–value head among several query heads, is what makes this feasible: with 64 key–value heads instead of 8, the cache would be eight times larger. Chapter 44 derives these quantities, and Chapter 89 designs the serving system around them.
+where the factor 2 stands for one key and one value. Take $L=80$, $n_{kv}=8$, $d_h=128$ and $b=2$ bytes:
+
+```math
+2\times80\times8\times128\times2=327{,}680\ \text{bytes per token}.
+```
+
+A conversation with 8,000 tokens needs 8,000 times as much, 2.6 GB. Now the machine: four accelerators with 80 GB each have 320 GB. A model with 70 billion parameters of 2 bytes takes 140 GB. About 180 GB remain, and $180/2.6\approx70$. So about 70 such conversations fit, a little fewer in practice because other temporary data need space too.
+
+In this model, 64 heads that ask share only 8 key–value heads (**grouped-query attention**). Without sharing there would be 64 key–value heads, a cache eight times larger, and room for only 8 conversations. Chapter 44 derives these quantities, and Chapter 89 designs the serving system around them.
 
 **An embedding index.** One billion documents with 768-dimensional FP16 embeddings occupy $10^9\times768\times2\approx1.5$ TB, and three replicas 4.6 TB. If the index must be in memory on machines with 256 GB usable, at least 18 machines are needed, more with index overhead. Compressing vectors with product quantization to 64 bytes each reduces the raw size to 64 GB per replica, which changes the design from a sharded cluster to a few machines, at a cost in recall that must be measured (Chapter 82).
 
 **A training-data pipeline.** If the product logs $5\times10^9$ events per day of 500 bytes each, it produces 2.5 TB per day; 180 days of retention with three-fold replication is 1.35 PB, and derived datasets multiply that. The pipeline needs distributed batch processing and columnar storage, and incremental computation becomes important.
 
-**An evaluation platform.** If research teams produce 10,000 checkpoints per month, each evaluated on 200 tasks of 10,000 examples, the platform performs $2\times10^{10}$ model evaluations per month. At 500 generated tokens each, that is $10^{13}$ tokens per month, about $3.9\times10^6$ tokens per second on average. Evaluation is then a major consumer of accelerators, and the design must include scheduling, caching of results by checkpoint and dataset version, deduplication, and prioritization (Chapter 95).
+**An evaluation platform.** Research teams produce 10,000 model versions per month. Each is tested on 200 tasks with 10,000 examples. That is $10^4\times200\times10^4=2\times10^{10}$ answers per month. With 500 tokens per answer, it is $10^{13}$ tokens per month. A month has about $2.6\times10^6$ seconds, so this is about $3.9\times10^6$ tokens per second, all the time. Evaluation is therefore a large user of accelerators. The design needs a queue with priorities, must recognize tests that were already run, and must store results together with the versions of model and data (Chapter 95).
 
 **A fraud system.** With 50 million transactions per day, the average load is about 580 per second and a tenfold peak is under 6,000 per second, modest by internet standards. The estimate shows that throughput is not the hard part. The difficulty lies in the 50 ms decision latency with real-time features, the highly asymmetric error costs, delayed and censored labels, and adversaries who adapt. The scale profile tells you which parts of the design deserve the most time.
 
-**Training compute.** A dense transformer with $P$ parameters trained on $T$ tokens costs about $6PT$ floating-point operations. For $P=7\times10^{10}$ and $T=1.5\times10^{13}$, that is $6.3\times10^{24}$. An H100 sustaining 40% of its $10^{15}$ FLOP/s peak delivers $4\times10^{14}$, so the run needs about $1.6\times10^{10}$ GPU-seconds, or $4.4\times10^6$ GPU-hours: 22 days on 8,192 GPUs. At that scale, failures occur daily, and checkpointing and restart time become first-order design concerns (Chapters 43 and 90).
+**Training compute.** Training a dense transformer with $P$ parameters on $T$ tokens costs about $6PT$ operations. For $P=7\times10^{10}$ and $T=1.5\times10^{13}$ this is $6.3\times10^{24}$. An H100 can do $10^{15}$ operations per second. Suppose that it reaches 40% of this in practice, $4\times10^{14}$. Then
+
+```math
+\frac{6.3\times10^{24}}{4\times10^{14}}\approx1.6\times10^{10}\ \text{seconds on one GPU},
+```
+
+or $4.4\times10^6$ GPU-hours. Divided among 8,192 GPUs, that is about 530 hours, or 22 days. With so many machines something fails nearly every day. How often the state is saved, and how quickly the run starts again, then become important questions (Chapters 43 and 90).
 
 The factor 6 comes from counting. In the forward pass each parameter is used in one multiplication and one addition per token, which gives 2. The backward pass does two computations of the same size, one for the gradient with respect to the inputs of each layer and one for the gradient with respect to its weights, which gives 4 more. The count leaves out attention between positions and smaller terms, so it is a first estimate. Then divide step by step: $6.3\times10^{24}/(4\times10^{14})\approx1.6\times10^{10}$ seconds on one GPU, divided by 3,600 gives $4.4\times10^6$ hours, divided by 8,192 GPUs gives 534 hours, and divided by 24 gives 22 days.
 
 ## Metrics: business, model, and system
 
-A design has three layers of metrics, and a strong answer names all three and explains how they connect. **Business or product metrics** measure the outcome the organization cares about: revenue, retention, purchases net of returns, fraud losses, task completion, customer satisfaction. **Model metrics** measure predictive quality offline: log loss, AUC, precision and recall at an operating point, NDCG, recall at $K$, calibration error, pinball loss for quantiles. **System metrics** measure the service: latency percentiles, throughput, error rate, availability, freshness, cost per request. Model metrics are used to select models before launch; business metrics, measured in online experiments, decide whether to launch; system metrics are guardrails and service-level objectives. A model metric is useful to the extent that it predicts the business metric, and that correlation must be checked, not assumed.
+A design has three layers of metrics. A strong answer names all three and says how they are connected.
+
+| Layer | What it measures | Examples | What it is used for |
+|---|---|---|---|
+| Business | What the organization wants | Revenue, users who return, fraud losses, tasks completed | Decides in an online experiment whether to launch |
+| Model | Quality of the predictions, on stored data | Log loss, AUC, precision and recall, NDCG, calibration error | Selects a model before the experiment |
+| System | The service itself | Latency percentiles, errors, availability, freshness, cost | Limits that must not be exceeded |
+
+A model metric is useful only if a better value also gives a better business result. Do not assume this. Compare the two over several past launches.
 
 **Accuracy is usually a poor metric.** With a fraud rate of 0.1%, a million payments contain 1,000 fraudulent ones. A model that approves everything is right 999,000 times. Its accuracy is 99.9%, and it is useless. Use instead the two questions that the product asks. Of the payments we flagged, how many were fraud? This is **precision**, $\mathrm{TP}/(\mathrm{TP}+\mathrm{FP})$, where TP counts the correct alarms and FP the false ones. Of the fraud that happened, how much did we catch? This is **recall**, $\mathrm{TP}/(\mathrm{TP}+\mathrm{FN})$, where FN counts the missed cases. Suppose the model flags 2,800 payments, of which 800 are fraud. Precision is $800/2800\approx0.286$, and recall is $800/1000=0.8$. Whether this is good depends on costs. If a flagged payment only triggers a confirmation on the phone, 2.5 false alarms per caught fraud may be fine. If it blocks the card, it may not be. Notice that the accuracy of this model is $(1{,}000{,}000-2{,}000-200)/1{,}000{,}000=0.9978$, lower than that of the useless one. When the costs are known, the expected cost of the decisions is better than any of these numbers. To compare models before a threshold is chosen, draw precision against recall for all thresholds; the area under this curve summarizes it.
 
-**Cost-sensitive thresholds.** Let $p$ be the conditional probability of a positive case. Acting costs $C_{FP}$ only if the case is negative, so its expected cost is $(1-p)C_{FP}$. Declining costs $C_{FN}$ only if the case is positive, so its expected cost is $pC_{FN}$. Acting is cheaper when the first expression is smaller. With positive total cost $C_{FP}+C_{FN}$, rearranging gives $p>C_{FP}/(C_{FP}+C_{FN})$. At equality the two decisions have equal expected cost under this model. When probabilities are not calibrated, or the costs are uncertain, choose the threshold on a validation set by minimizing empirical cost, or by meeting a constraint such as "precision at least 90%" or "review queue at most 5,000 cases per day". Thresholds should be chosen on data that reflect deployment, and revisited when the base rate changes.
+**Thresholds from costs.** Let $p$ be the probability that a case is positive, for example that a payment is fraudulent. We can act on it, for example by blocking it, or leave it. If we act and the case is negative, this false alarm costs $C_{FP}$. On average, acting costs $(1-p)C_{FP}$. If we leave it and the case is positive, the miss costs $C_{FN}$. On average, leaving it costs $pC_{FN}$. Acting is better when
 
-**Ranking and retrieval metrics.** For retrieval stages, **recall at $K$** (the fraction of relevant items in the top $K$) is the primary metric, since later stages cannot recover missing items. For ranking, metrics weight positions: the discounted cumulative gain of a ranked list with graded relevance $r_i$ at position $i$ is $\text{DCG@}K=\sum_{i=1}^K(2^{r_i}-1)/\log_2(i+1)$, normalized by the ideal ordering's DCG to give **NDCG**. **Mean reciprocal rank** averages $1/\text{rank}$ of the first relevant item, appropriate when one answer suffices. **Mean average precision** averages precision at each relevant position. Offline ranking metrics computed on logged data inherit the logging policy's biases (Chapter 78).
+```math
+(1-p)C_{FP}<pC_{FN}\quad\Longleftrightarrow\quad C_{FP}<p(C_{FP}+C_{FN})\quad\Longleftrightarrow\quad p>\frac{C_{FP}}{C_{FP}+C_{FN}} .
+```
+
+This needs true probabilities and known costs. If one of them is missing, try several thresholds on a validation set and take the one with the lowest measured cost, or one that satisfies a rule such as "precision at least 90%" or "at most 5,000 cases per day for the reviewers". The validation data must resemble the real traffic. Check the threshold again when the share of positive cases changes.
+
+**Ranking and retrieval metrics.** For the first stage, use **recall at $`K`$**: the fraction of all relevant items that appear among the first $K$. A missing item cannot be brought back later.
+
+For the final list, the order matters. Let $r_i$ be a grade of relevance for the result at position $i$, for example from 0 (useless) to 3 (perfect). The **discounted cumulative gain** adds a value for each result and gives lower positions less weight:
+
+```math
+\text{DCG@}K=\sum_{i=1}^K\frac{2^{r_i}-1}{\log_2(i+1)} .
+```
+
+The numerator is the value of the result: 0, 1, 3 or 7 for the grades 0 to 3. The denominator is the discount: 1 at the first position, 1.58 at the second, 2 at the third. The size of DCG depends on how many good results exist for this query. We therefore divide it by the DCG of the best possible order. The quotient is **NDCG**, and it is 1 for a perfect list.
+
+Two others are common. The **mean reciprocal rank** takes $1/\text{rank}$ of the first relevant result and averages it over the queries. It fits when one good answer is enough. **Mean average precision** computes, for each query, the precision at the position of every relevant result, averages these values, and then averages over the queries.
+
+All of them depend on which results were judged. If the judgments come from clicks, results that the old system never showed have no chance (Chapter 78).
 
 A list of three results shows how these are computed. The first result is very relevant (grade 3), the second is irrelevant (0) and the third is relevant (2). The gains $2^r-1$ are 7, 0 and 3. The discounts $\log_2(i+1)$ for positions 1, 2 and 3 are 1, 1.585 and 2. So DCG is $7/1+0/1.585+3/2=8.5$. The best possible order is 3, 2, 0, with DCG $7+3/1.585\approx8.89$. Therefore NDCG is $8.5/8.89\approx0.956$. For the metrics with yes-or-no relevance, results 1 and 3 are relevant. The reciprocal rank is $1/1=1$, because the first result is relevant. The average precision takes the precision at each relevant position, $1/1$ and $2/3$, and averages them: 0.833. If there were a third relevant document that the system did not return, average precision would divide by 3 instead of 2 and give 0.556, while the reciprocal rank would not notice.
 
-**Calibration.** A model is calibrated if, among cases where it predicts probability $p$, the event occurs with frequency $p$. The **expected calibration error** bins predictions and averages the absolute gap between predicted and observed frequencies; reliability diagrams plot them. Log loss and the Brier score are proper scoring rules that reward calibration and discrimination together (Chapter 11). Calibration matters whenever probabilities are consumed as probabilities: in thresholds derived from costs, in auctions where bids are multiplied by predicted click rates, in expected-value combinations of several models, and in forecasts used for inventory.
+**Calibration.** A model is calibrated if its probabilities can be taken literally: among all cases with the prediction 0.2, about 20% are positive. To check it, sort the predictions into groups, for example 0–0.1, 0.1–0.2 and so on. In each group compare the mean prediction with the observed frequency. The average gap, with each group weighted by its size, is the **expected calibration error**. A **reliability diagram** plots the same comparison. The log loss and the Brier score also react to poor calibration, but they measure at the same time how well the model separates the cases (Chapter 11).
+
+Calibration matters whenever the probability enters a calculation: in thresholds from costs, in auctions where a bid is multiplied by a click probability, when several predictions are combined, and in forecasts for the stock of a shop. If you only sort by the score, it does not matter.
 
 **Online metrics and guardrails.** Online experiments (Chapter 96) measure the primary metric over a duration long enough to capture novelty effects and delayed outcomes, plus guardrails: latency, errors, complaints, unsubscribes, and metrics for groups that might be harmed. A launch usually requires a significant improvement in the primary metric and no significant degradation of any guardrail.
 
@@ -551,7 +746,13 @@ U=\alpha\thinspace P(\text{click})+\beta\thinspace\mathbb E[\text{watch time}]+\
 
 The weights $\alpha,\beta,\gamma,\delta$ express what the product values, and online experiments on a slower outcome, such as whether users return after a month, decide between settings. In an interview, name the signal, say how it can be won without helping the user, and say what you would measure to notice.
 
-**Multiple objectives.** Most systems trade off several objectives: engagement and satisfaction, revenue and user experience, quality and cost. Three approaches are common. **Scalarization** combines objectives into one, $\sum_k w_k m_k$, with weights tuned by online experiments; it is simple but the weights encode value judgments that must be revisited. **Constrained optimization** maximizes the primary objective subject to bounds on the others, for example maximize revenue subject to user satisfaction above a floor; Lagrange multipliers then act as learned weights. **Pareto analysis** presents the frontier of non-dominated options for a human decision. In ranking, the value function $\sum_k w_k\hat p_k$ over several predicted engagement types is a scalarization, and its weights are among the most consequential parameters in the system.
+**Several objectives.** Most systems want several things at once: engagement and satisfaction, revenue and a pleasant experience, quality and low cost. Let $m_k$ be the measured value of objective $k$. There are three common approaches.
+
+The first is a **weighted sum**, $\sum_kw_km_k$. It is simple. The weights $w_k$ say how much of one objective we give up for another. That is a decision about values, not a technical detail, and it should be reviewed from time to time. A ranker that adds several predicted probabilities, such as click, purchase and complaint, uses exactly this approach.
+
+The second is a **constraint**: maximize revenue, but keep satisfaction above a fixed level. This is easier to discuss with the people responsible, since a limit is easier to understand than a weight.
+
+The third is to show the **Pareto frontier**. An option is on it if no other option is better in one objective without being worse in another. All other options can be discarded, and people choose among those that remain.
 
 ## Availability, service-level objectives, and error budgets
 
@@ -564,19 +765,39 @@ The weights $\alpha,\beta,\gamma,\delta$ express what the product values, and on
 | 99.99% | 52.6 minutes | 4.3 minutes |
 | 99.999% | 5.3 minutes | 26 seconds |
 
-Components compose. If a request requires $n$ components in series, each independently available with probability $A_i$, the request succeeds with probability $\prod_iA_i$: ten dependencies at 99.9% each give 99.0%. Redundant replicas in parallel, any one of which suffices, fail only if all fail, giving availability $1-\prod_i(1-A_i)$: two independent replicas at 99% give 99.99%. Independence is the critical assumption, and correlated failures (a shared power supply, a bad configuration pushed everywhere, a dependency common to all replicas) break it. This arithmetic explains two design rules: reduce the number of hard dependencies on the critical path, and make dependencies soft, so that a failure degrades the response rather than failing it.
+What is the availability of a system that is built from parts? Let part $i$ work with probability $A_i$, independently of the others. There are two basic cases.
+
+If the request needs **all** $n$ parts, the probabilities are multiplied:
+
+```math
+A_{\text{all needed}}=\prod_{i=1}^nA_i .
+```
+
+Ten parts with 99.9% each give $0.999^{10}\approx0.990$. The system is down ten times as much as a single part.
+
+If **any one** of the parts is enough, the system fails only when all of them fail:
+
+```math
+A_{\text{one enough}}=1-\prod_{i=1}^n(1-A_i) .
+```
+
+Two copies with 99% each give $1-0.01^2=0.9999$.
+
+The weak point is the word "independently". A shared power supply, or a wrong setting that is sent to all copies at once, makes them fail together, and the second formula is then far too optimistic. Still, the formulas teach two rules. Let a request depend on as few parts as possible. And make parts optional where you can, so that a failure gives a weaker answer and not an error.
 
 The value of a soft dependency can be computed. Four services in series at 99.9% each succeed together in $0.999^4\approx0.996$ of requests, so 4 in 1,000 fail. Now add a fallback that shows a stored popular list and works 99% of the time, independently of the main path. A request fails only if both fail: $0.004\times0.01=0.00004$, or 4 in 100,000. A simple fallback of modest quality did more than making any single service excellent. The users in those 0.4% of cases receive a poorer page, so count them separately.
 
 ### Availability from failure and repair, redundancy, and common-mode failures
 
-Availability is a consequence of how often things fail and how fast they are repaired. If a component alternates between up periods with mean $\mathrm{MTTF}$ and down periods with mean $\mathrm{MTTR}$, the renewal-reward theorem gives the long-run fraction of time it is up as
+Availability has two causes: how rarely something fails, and how quickly it is repaired. Imagine a component that works for some time, fails, is repaired, works again, and so on. Let $\mathrm{MTTF}$, the *mean time to failure*, be the average length of a working period, and $\mathrm{MTTR}$, the *mean time to repair*, the average length of an outage. One cycle consists of one of each. On average it lasts $\mathrm{MTTF}+\mathrm{MTTR}$, and the component works during $\mathrm{MTTF}$ of it. Over many cycles, the fraction of time in which it works is therefore
 
 ```math
 A=\frac{\mathrm{MTTF}}{\mathrm{MTTF}+\mathrm{MTTR}},
 ```
 
-whatever the distributions of the two periods. Unavailability is approximately $\mathrm{MTTR}/\mathrm{MTTF}$ when repairs are short, so halving the time to detect and repair is worth as much as halving the failure rate, and is usually cheaper. One failure a month with two hours to repair gives $A=0.99723$; halving the repair time gives 0.99861.
+Only the averages matter, not how the lengths vary. If repairs are short compared with the working periods, the fraction of time *not* working is about $\mathrm{MTTR}/\mathrm{MTTF}$. So halving the repair time helps as much as halving the number of failures, and it is usually cheaper.
+
+For example, one failure in 30 days, that is in 720 hours, with two hours of repair gives $720/722=0.99723$. With one hour of repair it is $720/721=0.99861$. The outage time is halved.
 
 **Redundancy of the N+k kind.** A service that needs $m$ healthy replicas and runs $n=m+k$, each independently unavailable with probability $u$, is available when at most $k$ are down:
 
@@ -588,13 +809,23 @@ The formula adds the probabilities of exactly 0, 1, up to $k$ replicas being dow
 
 With $u=0.00277$ (the replica above) and $m=8$, the laboratory finds 0.978 with no spare, 0.99973 with one, 0.9999975 with two and 0.99999998 with three. Each added spare multiplies the unavailability by roughly $(n+1)u/(k+2)$, a factor of about $10^{-2}$ here. This is why one or two spares per failure domain are usually enough, provided failures are independent.
 
-**Common-mode failures.** They are not independent. A configuration push, a shared dependency, a bad model release or a region-wide network event takes out every replica at once. The simplest model that captures this, the beta-factor model from reliability engineering, attributes a fraction $\beta$ of each replica's unavailability to causes shared by all replicas. For two replicas either of which suffices, the unavailability is then
+**Common failures.** The formula assumed that replicas fail independently. Often they do not. A wrong setting, a bad model version, a service that all replicas need, or a failure of the whole region stops all of them at once.
+
+A simple model, called the **beta-factor model**, describes this. A single replica is unavailable a fraction $u$ of the time. A part $\beta$ of this has causes that hit all replicas together, and the rest has causes that hit only this replica. Take two replicas, one of which is enough. The service is down if the common cause is present, with probability $\beta u$, or if both replicas fail separately, with probability $((1-\beta)u)^2$. Added together,
 
 ```math
 1-A\approx\beta u+(1-\beta)^2u^2 .
 ```
 
-When $u$ is small, the shared term dominates as soon as $\beta$ exceeds about $u$: with $u=0.00277$, independence predicts $7.67\times10^{-6}$, while $\beta=0.01$ gives $3.52\times10^{-5}$ and $\beta=0.1$ gives $2.83\times10^{-4}$, close to the simulated $3.26\times10^{-5}$ and $2.84\times10^{-4}$. In practice the achievable availability of a replicated service is set by its common-mode failures, so the levers are those that reduce $\beta$: staged rollouts of configuration and models across failure domains (Chapter 76), independent dependencies per region, and fallbacks that do not share the failed component.
+Compare the two terms for $u=0.00277$. The second is at most $u^2$, about $7.7\times10^{-6}$. The first is $\beta u$, which is larger than that as soon as $\beta>u$, so already when 0.3% of the failures are common.
+
+| Common part $\beta$ | Unavailability, formula | Simulation |
+|---:|---:|---:|
+| 0 | $7.67\times10^{-6}$ | – |
+| 0.01 | $3.52\times10^{-5}$ | $3.26\times10^{-5}$ |
+| 0.1 | $2.83\times10^{-4}$ | $2.84\times10^{-4}$ |
+
+If one failure in ten is common, the second replica gives an unavailability 37 times worse than the independent calculation promises. More replicas would not help, since the common part does not become smaller. What helps is reducing $\beta$: send new settings and models to a few places first (Chapter 76), let regions use separate services, and use a fallback that does not need the part that failed.
 
 ```python
 # Availability from failure and repair: A = MTTF / (MTTF + MTTR).
@@ -619,21 +850,46 @@ for beta in [0.0, 0.01, 0.1]:
     print(f"beta={beta:4.2f}: two-replica unavailability {pair:.2e} (simulated {sim:.2e}); independence predicts {u**2:.2e}")
 ```
 
-A **service-level indicator** (SLI) is a measured quantity, such as the fraction of requests answered successfully within 200 ms. A **service-level objective** (SLO) is a target for an SLI over a window, such as 99.9% over 30 days. A **service-level agreement** (SLA) is a contractual commitment, usually looser than the internal SLO, with consequences if missed. The complement of the SLO is the **error budget**: a 99.9% SLO over 30 days permits 43 minutes of full outage, or 0.1% of requests failing. The budget turns reliability into a resource that can be spent deliberately. While budget remains, teams can ship changes and run risky experiments; when it is exhausted, they slow releases and prioritize reliability. For machine-learning systems, SLIs should include model-specific signals beyond uptime: the fraction of requests served by the primary model rather than a fallback, feature freshness, and prediction-distribution stability, because a system can be available and silently wrong.
+Three terms are used when a team promises reliability. A **service-level indicator** (SLI) is something you measure, such as the fraction of requests answered correctly within 200 ms. A **service-level objective** (SLO) is your target for it, such as 99.9% over 30 days. A **service-level agreement** (SLA) is a contract with a customer. It is usually less strict than the internal target, and breaking it has a price.
+
+What the objective still permits is the **error budget**. With 99.9%, 0.1% of the requests may fail. Over 30 days this corresponds to a complete outage of 43 minutes. The budget helps to decide how much risk to take. If much of it is left, the team can release changes and try experiments. If it is used up, the team stops risky changes and works on reliability.
+
+For machine learning, uptime is not enough, because a system can answer every request and still give poor answers. Add indicators for this: how many requests were answered by the main model and not by a fallback, how old the features are, and whether the distribution of the predictions has changed.
 
 The speed at which the budget is used is called the **burn rate**. With a 99.9% objective, an error rate of 0.1% uses the budget exactly over the 30 days, a burn rate of 1. If a bad release causes 1% errors, the burn rate is 10 and the whole month is spent in 3 days. If everything fails, the rate is 1,000 and the budget lasts 43 minutes. Alerts are therefore set on the burn rate over a time window instead of on single failures: a fast burn wakes somebody up, and a slow one opens a ticket. Chapter 77 designs such alerts.
 
-**Graceful degradation** defines what the service does when parts fail. A ranking service whose feature store is down can rank with default feature values or a simpler model trained without those features; if the ranker is down, it can serve cached or popularity-based results; if everything fails, it can return a static list. Each fallback should be designed, tested, and monitored, because a fallback that has never run in production will not work when needed. Under overload, **load shedding** (rejecting low-priority requests early) protects the latency of the rest, and **backpressure** (bounded queues that push back on producers) prevents queues from growing without bound.
+**Graceful degradation** means that a failure makes the answer weaker instead of making it disappear. Consider a ranking service. If the feature store fails, rank with default values, or with a simpler model that was trained without these features. If the ranker fails, show stored results or popular items. If everything fails, show a fixed list. Each of these fallbacks must be built, tested and monitored. A fallback that has never run in production will probably not work on the day you need it.
+
+Too much traffic is another kind of failure. **Load shedding** rejects unimportant requests early, so that the others stay fast. **Backpressure** limits the length of each queue and tells the sender to slow down when the queue is full. Without a limit, a queue can become so long that every answer arrives too late to be useful.
 
 ## Freshness and consistency
 
-Freshness has several meanings, and confusing them leads to wrong designs. **Feature freshness** is the delay between an event and its effect on features used at serving time; real-time counters may be seconds fresh, batch aggregates a day old. **Model freshness** is the age of the weights; a ranker may be retrained daily while its features update in seconds. **Data freshness for training** is the delay before events are available in training datasets. **Label delay** is the time until the outcome is known: a click is known in seconds, a purchase in hours, a return in weeks, a fraud chargeback in up to months. A model cannot be fresher than its labels allow, which is why fast adaptation must come through features and state.
+The word "fresh" has several meanings, and mixing them leads to wrong designs.
 
-**Consistency** in distributed storage describes what readers may observe after writes (Chapter 70). Machine-learning systems tolerate inconsistency in some places and not others. A feature counter that is a few seconds stale or slightly different between replicas usually changes predictions negligibly, so eventually consistent stores are fine. A permission revocation, a budget that must not be overspent, an inventory reservation, or a deletion request must be applied exactly, so those paths need strong consistency or transactional guarantees. Read and write availability also differ: a recommendation service can keep reading a slightly stale replica while writes are failing, but an ad-budget service cannot keep accepting spend if it cannot record it. The design choice is made per data item, according to the cost of acting on stale data.
+| Kind | What it measures | Typical size |
+|---|---|---|
+| Feature freshness | From an event to its effect on the features | Seconds for live counters, a day for nightly tables |
+| Model freshness | Age of the weights | Hours to weeks |
+| Training-data freshness | From an event until it can be used for training | Hours to a day |
+| Label delay | Until the true outcome is known | Seconds for a click, weeks for a return, months for a disputed payment |
+
+The last row limits the second. If it takes two months to learn which payments were fraudulent, training every hour does not teach the model about this morning's fraud. A quick reaction must come from the features, which can change within seconds.
+
+**Consistency** describes what a reader may see after someone has written new data (Chapter 70). If the data are kept in several copies, one copy may still have the old value for a moment. With **eventual consistency** this is allowed, and the copies agree after some time. With **strong consistency** every reader sees the latest value, but writing is slower and can become impossible during a failure.
+
+Choose for each kind of data separately, by asking what happens if an old value is used. A counter of views that is three seconds old changes a prediction by almost nothing, so eventual consistency is fine. A withdrawn permission, an advertising budget that must not be exceeded, the last piece in stock, or a request to delete data must be respected at once, so these need strong consistency.
+
+The same question decides what to do when writing fails. A recommender can continue with old data. An advertising system must stop showing an advertisement if it cannot record what has been spent.
 
 ## Estimating cost
 
-Cost is a requirement, and interviewers increasingly ask for it. The basic unit is the price of compute per hour. If an accelerator costs 3 USD per hour (an assumption; market prices vary widely) and serves 2,000 output tokens per second at the required latency, it produces $7.2\times10^6$ tokens per hour, so generation costs about 0.42 USD per million tokens before overheads. Doubling throughput through larger batches halves cost per token but may raise per-token latency, so cost and latency must be optimized together. For a recommender, cost per thousand requests follows from servers needed at peak times hours per month, divided by requests per month. Storage costs follow from bytes stored, replication and tier. A useful habit is to state the cost of the dominant component and to compare it with the value per request: a ranking model that costs 0.0001 USD per request is cheap for a store whose average order is worth tens of dollars, and expensive for a feed that earns a fraction of a cent per impression.
+Cost is a requirement too, and interviewers ask about it more and more often. Start from the price of one machine for one hour. Suppose that an accelerator costs 3 USD per hour (an assumption, since prices vary widely) and writes 2,000 tokens per second. In an hour it writes $2{,}000\times3{,}600=7.2$ million tokens, so a million tokens cost $3/7.2\approx0.42$ USD. This assumes that it is always busy. At 50% utilization, the cost is twice as high.
+
+Larger batches produce more tokens per second and so reduce this cost, but each user then waits longer for a token. Cost and latency must be decided together.
+
+For a recommender, multiply the number of servers by their price per hour and by the hours of a month, and divide by the number of requests in a month. For storage, multiply bytes, copies and price per byte.
+
+Finally, compare the cost with the value of a request. A model that costs 0.0001 USD per request is cheap for a shop where an order brings tens of dollars. It is expensive for a feed that earns a small part of a cent per item shown.
 
 Compare the cost of a better model with its value. A ranking service needs 200 servers at 3 USD per hour. That is 600 USD per hour, 14,400 per day and about 5.26 million USD per year. A new model improves NDCG by 0.2% and needs twice as many servers. Is it worth it? The metric cannot answer. The question is whether 0.2% of NDCG brings more than 5.26 million USD per year. If an online experiment shows that profit rises by 0.1% on a business with 10 billion USD of yearly profit, the answer is clearly yes, 10 million against 5.26. With 100 million USD of yearly profit the same relative gain is worth 0.1 million, and the answer is no. The same model can be right for one company and wrong for another. The experiment must also be able to detect an effect of this size, which Chapter 96 discusses.
 
@@ -641,7 +897,7 @@ Compare the cost of a better model with its value. A ranking service needs 200 s
 
 Several recurring choices can be decided with the numbers above.
 
-**Latency against accuracy.** A larger model may improve quality and miss the latency budget. Compare the marginal quality gain, measured online, with the latency cost, which itself has a measurable effect on engagement in most products. Alternatives that relax the trade-off include distillation into a smaller model, applying the large model only to the top candidates, caching its outputs, or computing it asynchronously.
+**Latency against accuracy.** A larger model may be better but too slow. Compare the gain in quality, measured online, with the loss from slower answers, which can be measured online as well. Often you can avoid the choice. Train a small model to imitate the large one (**distillation**). Use the large model only for the best candidates. Store its results. Or compute them before the request arrives.
 
 Applying the large model only to the top candidates often settles the question. Suppose the small model scores 500 candidates in 10 ms, and the large one needs 0.4 ms per candidate. Scoring all 500 with the large model takes 200 ms, too slow for a budget of 60 ms. Scoring the best 100 of the small model takes $10+40=50$ ms. The price is that an excellent candidate which the small model places below rank 100 is lost. Measure how often the large model's favourite items are outside this set before choosing the cut.
 
@@ -721,7 +977,19 @@ for slo in [0.99, 0.999, 0.9999]:
     print(f"SLO {slo}: error budget {minutes * (1 - slo):.1f} minutes per 30 days")
 ```
 
-The simulation reproduces the M/M/1 means within sampling error (the heavy-load cases converge slowly) and shows the p99 tracking $\ln100/(\mu-\lambda)$, rising from about 9 ms at half load to about 100 ms at 95% load. With fan-out 100, 63% of requests encounter at least one backend's 99th percentile; hedging slow backend calls after the 95th percentile cut the request p99 from about 100 ms to about 23 ms for 5% additional backend calls. The batching block shows the trade a dynamic batcher manages: at 2,000 requests per second a batch of one has a capacity of only 235 per second, a batch of 16 has a capacity of exactly 2,000 and would therefore queue without bound, and a batch of 64 has headroom (3,200 per second) at the price of about 16 ms of mean fill delay plus 20 ms of compute. A batcher with both a size limit and a timeout moves between these regimes as traffic changes.
+**Queues.** The simulation agrees with the M/M/1 formulas within its random error; at heavy load, the averages settle slowly. The p99 follows $\ln100/(\mu-\lambda)$. It rises from about 9 ms at half load to about 100 ms at 95% load.
+
+**Fan-out and hedging.** With 100 parallel calls, 63% of the requests meet at least one answer beyond the p99 of a single call. Sending a second copy after the p95 reduces the p99 of the request from about 100 ms to about 23 ms, for 5% more calls. This simulation has no queues, so it does not show the danger under heavy load.
+
+**Batching.** At 2,000 requests per second:
+
+| Batch size | Capacity per second | Result |
+|---:|---:|---|
+| 1 | 235 | Far too slow |
+| 16 | 2,000 | Exactly the arrival rate, so the queue grows without limit |
+| 64 | 3,200 | Enough, with about 16 ms of mean filling time and 20 ms of computing |
+
+A batcher with a size limit and a timeout moves between such cases by itself when the traffic changes.
 
 ## Interview questions with model answers
 
@@ -1057,6 +1325,20 @@ def g69_check_examples():
     assert close(peak, 92.6, 0.05) and close(read, 23.1, 0.1) and close(write, 30.9, 0.1) and math.ceil((read + write) / 0.7) == 78
     assert close(peak * 12, 1111, 1) and close(peak * 12 * 2500 * 0.3 / 1000, 833, 1)
     assert close(80e6 * 1536 / 1e9, 123, 0.2) and close(1e5 / 28_800, 3.5, 0.05)
+    # repaired passages
+    assert close(989 / 3.35, 300, 6) and close(0.994 ** 2, 0.988, 1e-4)
+    assert close(1 - 0.99 ** 100, 0.634, 1e-3) and close(1 - 0.99 ** (1 / 100), 1e-4, 1e-6)
+    assert math.ceil(math.log(0.025) / math.log(0.999)) == 3688 and close(0.999 ** 1000, 0.368, 5e-4)
+    assert 10 + 30 + 20 + 15 + 40 + 10 + 25 == 150 and close(15 / (2 * 2000) * 1000, 3.75, 1e-9)
+    assert 2 * 80 * 8 * 128 * 2 == 327_680 and close(327_680 * 8000 / 1e9, 2.6, 0.03) and close(180 / 2.62, 69, 0.5)
+    assert close(180 / (8 * 2.62), 8.6, 0.05)
+    assert close(1e13 / (30 * day) / 1e6, 3.9, 0.05) and close(6.3e24 / 4e14 / 3600 / 8192 / 24, 22, 0.4)
+    assert close(720 / 722, 0.99723, 1e-5) and close(720 / 721, 0.99861, 1e-5)
+    u = 2 / 722
+    for beta, un in ((0, 7.67e-6), (0.01, 3.52e-5), (0.1, 2.83e-4)):
+        assert close(beta * u + ((1 - beta) * u) ** 2, un, 0.01 * un)
+    assert close(2.83e-4 / 7.67e-6, 37, 0.2) and close(3 / 7.2, 0.42, 0.004)
+    assert close(1 / (0.004 + 0.00025), 235, 1) and close(64 / 0.020, 3200, 1e-6)
     return "small examples confirmed"
 print(g69_check_examples())
 ```

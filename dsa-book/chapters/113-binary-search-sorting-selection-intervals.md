@@ -40,7 +40,9 @@ Follow the search for the first element at least 5 in $[1,3,3,5,8,9]$. Here $n=6
 
 The first probe already found a 5, but the loop did not stop, because an earlier element could also have been a 5. Notice the difference between the two updates. A "yes" at position 3 leaves 3 as a possible answer, so `hi` becomes 3. A "no" at position 1 excludes 1, so `lo` becomes 2.
 
-For a range with $n$ probe positions, the difference between endpoints starts at $n$. If it is $d>0$ just before a probe, the true branch leaves difference $\lfloor d/2\rfloor$, and the false branch leaves $d-\lfloor d/2\rfloor-1\le\lfloor d/2\rfloor$. After $k$ probes it is at most $\lfloor n/2^k\rfloor$. Taking $k$ so that $2^k>n$ gives at most $\lceil\log_2(n+1)\rceil$ probes, including zero when $n=0$.
+How many probes are needed? Let $d=\mathrm{hi}-\mathrm{lo}$ be the number of positions that can still be probed. The midpoint is $\lfloor d/2\rfloor$ places after `lo`, where $\lfloor z\rfloor$ means rounding $z$ down. If the answer to the probe is yes, `hi` moves to `mid` and $\lfloor d/2\rfloor$ positions remain. If the answer is no, `lo` moves to `mid + 1`. The positions before `mid` and `mid` itself are gone, so $d-\lfloor d/2\rfloor-1$ remain, which is never more than $\lfloor d/2\rfloor$. For $d=6$, yes leaves 3 positions and no leaves 2. For $d=7$, both leave 3.
+
+So every probe at least halves $d$. From 1,000 positions the largest possible remainders are 500, 250, 125, 62, 31, 15, 7, 3, 1 and 0, which is ten probes. In general, after $k$ probes at most $\lfloor n/2^k\rfloor$ positions remain, and this is zero as soon as $2^k>n$, that is, $2^k\ge n+1$. The smallest such $k$ is $\lceil\log_2(n+1)\rceil$, where $\lceil z\rceil$ means rounding up. For $n=0$ the formula correctly gives zero probes.
 
 In words, each probe leaves at most half of the remaining distance. A list of 1,000 elements goes from 1,000 to at most 500, 250, 125, 62, 31, 15, 7, 3, 1 and 0: ten probes. A list of one million needs 20, and doubling a list adds only one probe. The function $\log_2 n$ is exactly the answer to "how many times can $n$ be halved before reaching 1?".
 
@@ -77,9 +79,11 @@ assert binary_search_recursive([1, 3, 5], 4) == -1
 
 ### When equal neighbors hide the peak
 
-A search for the first index at which $a_i\ge a_{i+1}$ works for a sequence that rises strictly before its maximum and then falls, with a possible plateau only at the maximum. With weak monotonicity on either side, the search can stop too early. In $(1,1,2,2,1)$ the first pair stays flat even though the value rises later. The flags for adjacent non-increase are true, false, true, true, so there is no single transition for binary search.
+The method above compares two neighbors and moves uphill. It says nothing when the two neighbors are equal, because equal values do not show which way is up. Take $(1,1,2,2,1)$ and suppose we look for the first index $i$ with $a_i\ge a_{i+1}$, which means "the values stop rising here". The answers for the four neighboring pairs are yes, no, yes, yes. The first pair answers yes only because it is flat; the values rise later. Binary search needs all the no answers to come before all the yes answers, and here they do not.
 
-Without a stronger input promise, finding the maximum can require a full scan. An array containing zeros except for a single one is weakly unimodal regardless of where the one appears. On the all-zero array a deterministic algorithm must inspect every position, because an unseen position could hold that one. If the task explicitly rules out nonmaximum plateaus, state the stronger promise and prove the adjacent comparison eliminates one side.
+The search is still correct if equal neighbors can occur only at the maximum. In $(1,2,4,4,3)$ the answers are no, no, yes, yes, and the first yes is at index 2, where the maximum begins.
+
+If flat stretches may occur anywhere, no clever algorithm can avoid looking at everything. Imagine a list of zeros that may contain a single 1. If an algorithm has seen zeros at all positions except one, the last position could still hold the 1, so it must look there too. That is $n$ probes. In an interview, ask whether neighboring values can be equal. If they can be equal only at the maximum, say so, and explain why one comparison then rules out one side.
 
 ### Rotated sorted arrays
 
@@ -97,7 +101,7 @@ For target 0 in the example, `lo = 0`, `hi = 6` and `mid = 3`. The left half goe
 
 For $[1,3,2,5,6,4]$ and `lo = 0`, `hi = 5`, `mid = 2`: 2 is followed by 5, so go right, to positions 3 to 5. At `mid = 4`, 6 is followed by 4, so keep positions 3 to 4. At `mid = 3`, 5 is followed by 6, so position 4 remains, and 6 is a peak. The element 3 at position 1 is also a peak that we never saw. The method promises *some* peak and not the highest one. The predicate "`a[i] > a[i + 1]`" is not of the false-then-true kind here. What stays true is a different statement, "the range contains a peak", and that is all the argument needs.
 
-**A sorted matrix.** If each row is sorted and each row's first element exceeds the previous row's last, the matrix is a sorted array of length $mn$ viewed in row-major order: index $k$ maps to `(k // n, k % n)`, and binary search runs in $O(\log mn)$. If rows and columns are sorted independently, start at the top-right corner: if the value is too large, discard its column (everything below in that column is larger); if too small, discard its row; $O(m+n)$. Counting elements at most $x$ in such a matrix uses the same staircase walk, which enables "the $k$-th smallest element in a sorted matrix" by binary search on the value.
+**A sorted matrix.** There are two versions of this question. If each row continues where the previous one stopped, as in $[1,3,5]$ followed by $[7,8,9]$, the matrix is one long sorted list cut into pieces, and ordinary binary search works. If the rows and the columns are each sorted but the rows overlap, as in $[1,4,7]$ followed by $[2,5,9]$, it does not work, and a walk that starts at the top-right corner replaces it. Both methods have their own sections below, with code. The first thing to ask is therefore which of the two promises holds.
 
 ### Binary search on the answer
 
@@ -105,7 +109,13 @@ So far the search ran over positions of an array. It can also run over *possible
 
 Three questions prepare such a solution. What is the smallest and largest value the answer could have? Why can a yes never be followed by a no? How is one candidate checked, and at what cost? If there are $R$ candidates and a check costs $O(n)$, the total is $O(n\log R)$.
 
-*Koko eating bananas.* Piles $p_i$, $h$ hours; at speed $s$, pile $i$ takes $\lceil p_i/s\rceil$ hours. Feasibility: $\sum_i\lceil p_i/s\rceil\le h$, monotone in $s$ (faster never takes longer). Search $s$ in $[1,\max p_i]$: $O(n\log\max p)$.
+*Koko eating bananas.* There are piles of $p_1,\dots,p_n$ bananas and $h$ hours. At speed $s$, meaning $s$ bananas per hour, pile $i$ takes $\lceil p_i/s\rceil$ hours. Find the smallest speed that finishes in time. A speed $s$ is feasible when the hours of all piles fit:
+
+```math
+\sum_{i=1}^{n}\Big\lceil\frac{p_i}{s}\Big\rceil\le h.
+```
+
+Eating faster never makes a pile take longer, so a feasible speed stays feasible when it is increased. We can therefore search among the speeds from 1 to the largest pile. Each check adds $n$ numbers, so the time is $O(n\log\max_ip_i)$.
 
 In the story, Koko eats from one pile per hour and does not start another pile in the same hour. $\lceil z\rceil$ means rounding $z$ up to the next integer. With piles 3, 6, 7 and 11 and 8 hours, speed 3 needs $1+2+3+4=10$ hours, which is too slow, and speed 4 needs $1+2+2+3=8$. The answer is 4. Eating faster than the largest pile gains nothing, since each pile takes at least an hour, which gives the upper end of the range. In integer code, $\lceil p/s\rceil$ is `(p + s - 1) // s`.
 
@@ -115,7 +125,7 @@ Why is loading as much as possible safe? Compare the greedy plan with any other 
 
 *Split array largest sum* (split into $k$ contiguous parts minimizing the largest part sum) is the same problem with $k=D$.
 
-*Maximize the minimum distance* (place $k$ objects at given positions so that the smallest pairwise gap is as large as possible): $C(d)$ = "we can place $k$ objects with all gaps at least $d$", checked greedily by placing each object at the first position at least $d$ after the previous; $C$ is monotone decreasing in $d$, so search for the **last** true, which is the first true of the negated predicate minus one.
+*Maximize the minimum distance.* Place $k$ objects on some of the given positions so that the smallest gap between two objects is as large as possible. Turn it into a yes-or-no question: can we place $k$ objects with every gap at least $d$? To check one $d$, put the first object at the first position, and put each next object at the first position that is at least $d$ further on. Placing objects as early as possible leaves the most room for the later ones, so if this fails, every placement fails.
 
 Here the answers run the other way: small gaps are possible and large ones are not. For the positions 1, 2, 4, 8, 9 and three objects, gap 3 works with objects at 1, 4 and 8. Gap 4 gives 1 and 8 and then nothing. So the answers for gaps 1, 2, 3, 4 are yes, yes, yes, no, and we want the last yes. Searching for the first no with the usual code and subtracting one avoids writing a second version of binary search with new boundary rules.
 
@@ -123,7 +133,7 @@ Here the answers run the other way: small gaps are possible and large ones are n
 
 In the $3\times3$ multiplication table, the values in order are 1, 2, 2, 3, 3, 4, 6, 6, 9. Row $i$ contains $i,2i,3i$, so it has $\min(3,\lfloor v/i\rfloor)$ values at most $v$. For $v=3$ the count is $3+1+1=5$, and for $v=2$ it is $2+1+0=3$. The fifth smallest is therefore 3: it is the first value with at least five elements at or below it. The search may propose numbers that are not in the table, such as 5. That does no harm, because the count for 5 equals the count for 4, so 5 can never be the *first* value to reach a given count.
 
-*Real-valued answers.* For continuous monotone conditions (the maximum average subarray of length at least $k$, Chapter 111; the smallest radius covering points), iterate a fixed number of times (about 50–100 iterations reach double precision) or until `hi - lo` is below the required tolerance.
+*Real-valued answers.* Sometimes the answer is a real number, for example the largest average of a subarray of length at least $k$ (Chapter 111). There is then no "next candidate" `mid + 1`. Set `lo = mid` or `hi = mid` and stop when the interval is short enough. Every step halves the interval, so an interval of length 1 has length $2^{-50}\approx10^{-15}$ after 50 steps, about the precision of ordinary floating-point numbers near 1. Running a fixed number of steps, such as 100, is safer than looping until `hi - lo` is below a tolerance. If the tolerance is finer than the spacing between neighboring floating-point numbers, `mid` becomes equal to one of the endpoints and the loop never ends.
 
 The recognition clue for binary search on the answer: "minimize the maximum" or "maximize the minimum", a numeric answer in a bounded range, and a condition that is easy to check for a given candidate but hard to optimize directly.
 
@@ -231,23 +241,27 @@ A sort is **in place** if it uses $O(1)$ (or $`O(\log n)`$) extra memory instead
 | Radix sort (LSD) | $d(n+b)$ | $d(n+b)$ | $d(n+b)$ | $n+b$ | yes |
 | Timsort (Python) | $n$ | $n\log n$ | $n\log n$ | $n$ | yes |
 
-**Selection sort** repeatedly selects the minimum of the unsorted suffix and swaps it into place: invariant, the prefix holds the smallest elements in order. Always $\Theta(n^2)$ comparisons but only $n-1$ swaps, which matters when writes are expensive.
+**Selection sort** finds the smallest element and swaps it to position 0, then finds the smallest of the rest and swaps it to position 1, and so on. After $i$ steps, the first $i$ positions hold the $i$ smallest elements in order, and they are never touched again. The first step makes $n-1$ comparisons, the next $n-2$, down to 1. The total is $n(n-1)/2$, which is $\Theta(n^2)$ even if the list is already sorted. It makes at most $n-1$ swaps, however, which can matter when moving an element is expensive.
 
 On $[4,1,3,1]$ it swaps the 4 with the first 1, giving $[1,4,3,1]$, then the 4 with the other 1, giving $[1,1,3,4]$. The third step finds the 3 already in place. The number of comparisons is $3+2+1=6$, whatever the input. It is not stable because the long-distance swap can carry an element past an equal one: in $[2_a,2_b,1]$ the first swap moves $`2_a`$ behind $`2_b`$.
 
-**Insertion sort** inserts each element into the sorted prefix by shifting larger elements right: invariant, the prefix of length $i$ is sorted (a permutation of the original prefix). Its running time is $\Theta(n+I)$ where $I$ is the number of **inversions** (pairs out of order), so it is linear on nearly sorted input, and for small arrays its low overhead makes it the fastest; hybrid sorts use it for short runs.
+**Insertion sort** keeps the beginning of the list sorted. It takes the next element, shifts the larger elements of the sorted part one place to the right, and puts the element into the gap. After $i$ steps, the first $i$ elements are in sorted order among themselves, although later insertions may still move them.
 
 This is how most people sort playing cards in the hand. On $[4,1,3,1]$: insert 1 before 4, giving $[1,4,3,1]$; insert 3 between them, giving $[1,3,4,1]$; insert the last 1 after the first, giving $[1,1,3,4]$. The numbers of shifts were 1, 1 and 2, four in total. The inversions of the input are the pairs (4,1), (4,3), (4,1) and (3,1), also four. This is no accident: every shift moves one larger element past the smaller one being inserted and so repairs exactly one inversion.
 
-**Bubble sort** swaps adjacent out-of-order pairs; each pass bubbles the maximum of the unsorted part to the end. It is mostly of historical interest; with an early exit when no swap occurs, it detects sorted input in one pass.
+A pair of elements in the wrong order, the larger before the smaller, is called an **inversion**. If the list has $I$ inversions, insertion sort takes $\Theta(n+I)$ time: $n$ for looking at each element once, and one shift per inversion. A sorted list has $I=0$, so the time is linear. A reversed list has every pair inverted, $I=n(n-1)/2$, so the time is quadratic. Lists that are almost sorted are therefore cheap. The method also has very little overhead per step, which is why many library sorts switch to it for pieces of a few dozen elements.
 
-**Merge sort** divides the array in halves, sorts each recursively and merges: $T(n)=2T(n/2)+\Theta(n)=\Theta(n\log n)$ always (Chapter 108). Merging takes from the left half on ties, which makes it stable. It needs $O(n)$ extra memory for arrays (not for linked lists, Chapter 112), parallelizes well, and its merge step solves related problems: **counting inversions** (when an element from the right half is merged before $r$ remaining left elements, it forms $r$ inversions with them; total $`O(n\log n)`$), and **external sorting** of data larger than memory (sort chunks that fit in memory, then merge them with a heap, Chapter 115).
+**Bubble sort** walks through the list and swaps two neighbors whenever they are in the wrong order. On $[4,1,3,1]$ the first pass moves the 4 to the end: $[1,4,3,1]$, $[1,3,4,1]$, $[1,3,1,4]$. In general, pass number $i$ puts the $i$-th largest element in its final place. If a pass makes no swap, all neighbors are in order, the list is sorted, and we can stop. The method is rarely used in practice, but the stopping rule is a common question.
+
+**Merge sort** cuts the array into two halves, sorts each half by the same method, and merges the two sorted halves. A list of one element is already sorted, and that is where the recursion stops. With $T(n)$ for the time on $n$ elements, there are two problems of half the size and a merge that takes linear time, so $T(n)=2T(n/2)+\Theta(n)$, which gives $\Theta(n\log n)$ on every input.
 
 The important step is merging two sorted lists. Take $[2,5,8]$ and $[1,3,9]$. Compare the two front elements, move the smaller one to the output, and repeat: 1, 2, 3, 5, 8, 9. Each comparison outputs one element, so merging costs at most the total length. A front element is the smallest of its own list, so the smaller of the two fronts is the smallest of everything left, which is why the output is sorted.
 
 To see the total cost, imagine 8 elements. They split into two lists of 4, four of 2, and eight of 1. Building the four lists of 2 handles all 8 elements once, building the two lists of 4 handles all 8 again, and the last merge again. That is $\log_2 8=3$ levels with $n$ work each, which gives $n\log_2n$. The merge above also counts the inversions between the two lists. When 1 is output, three elements (2, 5, 8) remain on the left, and all are larger, which gives 3 inversions. When 3 is output, 5 and 8 remain, which gives 2. The output of 9 adds none. The total is 5.
 
-**Quicksort** chooses a pivot, partitions the array into elements less than the pivot, (equal,) and greater, and sorts the parts recursively. With a uniformly random pivot, the expected number of comparisons is about $2n\ln n$ on every input (Chapter 108), and the in-place partition makes it fast in practice. A bad pivot rule (always the first element) degrades to $\Theta(n^2)$ on sorted input, and many equal elements degrade two-way partitioning; three-way partitioning (below) handles duplicates. **Lomuto's partition** keeps a boundary `i` such that `a[lo..i-1] < pivot`, scanning `j` and swapping smaller elements to the boundary; it is easy to get right. **Hoare's partition** moves two indices towards each other, swapping out-of-place pairs; it does fewer swaps but its boundary conventions are subtle. Recursing into the smaller part first and looping on the larger keeps the stack depth $O(\log n)$ in the worst case. **Introsort** (used by C++'s `std::sort`) switches to heapsort if recursion depth exceeds $2\log n$, guaranteeing $O(n\log n)$.
+Three facts about merge sort come up often. It is stable if a tie takes the element from the left half first. It needs $O(n)$ extra memory for the merged output when the data are in an array, although a linked list can be merged by changing links alone (Chapter 112). And merging reads its inputs from front to back, so it works for data that do not fit in memory. This is **external sorting**: read a piece that fits, sort it, write it to disk, and at the end merge all sorted pieces, reading only the front of each. A heap finds the smallest of many fronts quickly (Chapter 115).
+
+**Quicksort** picks one element, the **pivot**. It moves the smaller elements to the left of the pivot and the larger ones to the right. This step is called **partitioning**. Then it sorts the two sides by the same method.
 
 Merge sort does its work after the recursive calls and quicksort does it before. With pivot 4, the array $[5,2,8,4,1]$ becomes the smaller elements $[2,1]$, the pivot 4, and the larger ones $[5,8]$. The pivot is now in its final place, and the two sides never need to be compared with each other again. When the parts are sorted, the entire array is sorted, with no merging.
 
@@ -255,19 +269,27 @@ Everything depends on how even the split is. If each pivot falls near the middle
 
 Lomuto's partition on $[5,2,8,1,4]$, with the last element 4 as pivot, scans from the left and keeps a boundary after the elements known to be smaller. The 5 is not smaller. The 2 is, so it is swapped with the 5: $[2,5,8,1,4]$. The 8 is not. The 1 is, so it is swapped with the 5 just after the boundary: $[2,1,8,5,4]$. Finally the pivot is swapped with the first element after the boundary: $[2,1,4,5,8]$.
 
-**Heapsort** builds a max-heap in $O(n)$ and repeatedly swaps the maximum to the end and sifts down: $O(n\log n)$ worst case, in place, not stable. Its memory access pattern is cache-unfriendly, so it is slower than quicksort in practice (Chapter 115).
+**Hoare's partition** works from both ends instead. Take the same list $[5,2,8,1,4]$ with the first element 5 as pivot. An index from the left stops at an element that is at least 5, and one from the right stops at an element that is at most 5. They stop at the 5 and the 4, which are swapped: $[4,2,8,1,5]$. They continue and stop at the 8 and the 1, which are swapped: $[4,2,1,8,5]$. Now the indices cross, and the two sides are $[4,2,1]$ and $[8,5]$. It usually makes fewer swaps than Lomuto's method. The price is that the pivot is not necessarily in its final place afterwards, so the recursion must include all elements of both sides. Getting these boundaries wrong is the usual bug, so Lomuto's version is easier to write under pressure.
 
-**The comparison lower bound.** Any comparison sort makes $\Omega(n\log n)$ comparisons in the worst case: a decision tree that distinguishes all $n!$ orders has height at least $\log_2 n!=\Theta(n\log n)$ (Chapter 108).
+Two protections are used in practice. The first concerns memory. With very uneven splits, the recursion can become $n$ calls deep. If the code calls itself only for the *smaller* side and handles the larger side in a loop, each nested call has at most half as many elements as its caller, so at most about $\log_2n$ calls are open at once. The second concerns time. **Introsort**, used by common C++ implementations of `std::sort`, counts the depth of the recursion. If the depth passes a limit of about $2\log_2n$, the pivots have been bad, and it finishes with heapsort, which never needs more than $O(n\log n)$.
+
+**Heapsort** uses a max-heap, a way of arranging the array so that the largest element is always at the front (Chapter 115). Swap the front element with the last one, and the largest is in its final place. Restore the heap among the remaining elements, which takes $O(\log n)$, and repeat. Building the first heap takes $O(n)$ and the $n$ repetitions take $O(n\log n)$, on every input and without a second array. It is not stable. In practice it is usually slower than quicksort, because restoring the heap jumps between distant positions, while partitioning reads neighbors one after another.
+
+**The comparison lower bound.** Merge sort needs about $n\log_2n$ comparisons. Could another method need far fewer? Not if it learns about the elements only by comparing two of them at a time. Every such method makes at least $\log_2n!$ comparisons on some input, and this number grows like $n\log n$.
 
 Consider three different numbers. They can be in $3!=6$ orders, and the algorithm must behave differently for each. One comparison has two outcomes, so two comparisons separate at most $2\cdot2=4$ cases, fewer than 6. Three comparisons are needed in the worst case. In general, $h$ comparisons separate at most $2^h$ cases, so $2^h\ge n!$, that is, $h\ge\log_2n!$. To see that this is about $n\log_2n$, note that the largest $n/2$ factors of $n!=1\cdot2\cdots n$ are each at least $n/2$. Therefore $n!\ge(n/2)^{n/2}$ and $\log_2n!\ge\frac n2\log_2\frac n2$. In the other direction, $n!\le n^n$ gives at most $n\log_2n$.
 
-**Counting sort** sorts integers in a range of size $k$ by counting occurrences and computing, by prefix sums of counts, the output position of each element; placing elements from the end of the input backwards into their positions makes it stable. $O(n+k)$, so linear when $k=O(n)$; it escapes the lower bound because it indexes by value rather than comparing. **Radix sort** sorts by digits from least to most significant with a stable sort per digit (counting sort): $d$ passes over $n$ numbers in base $b$ cost $O(d(n+b))$; for 32-bit integers with $b=2^{16}$, two passes. Stability of the per-digit sort is essential: it preserves the order established by less significant digits. **Bucket sort** distributes uniformly distributed real numbers into $n$ buckets and sorts each, $O(n)$ expected.
+**Sorting without comparisons.** The bound does not apply to a method that looks at the values themselves. There are three classical ones.
+
+**Counting sort** is for integers between 0 and $k-1$. Count how often each value occurs. The counts say where each group must go in the output, and one more pass puts the elements there. The time is $O(n+k)$: $n$ for reading the elements and $k$ for the array of counts. This is linear if $k$ is not much larger than $n$. It would be a poor choice for sorting ten numbers of nine digits, because $k$ would be a billion.
 
 Sort the items $(2,a),(0,b),(2,c),(1,d)$ by their number. The counts of 0, 1 and 2 are 1, 1 and 2. Their running totals are 1, 2 and 4, which say where each group *ends*: the 0s fill output position 0, the 1s position 1, and the 2s positions 2 and 3. Read the input from the end. The item $(1,d)$ goes to position 1, $(2,c)$ to position 3, $(0,b)$ to position 0, and $(2,a)$ to position 2. The output is $b,d,a,c$, and $a$ still precedes $c$. No two items were ever compared.
 
-For radix sort, take 31, 12, 21, 32. Sorting by the last digit gives 31, 21, 12, 32. Sorting stably by the first digit gives 12, 21, 31, 32. In the second pass, 31 and 32 have the same digit 3, and they are in the right order only because stability preserved the order made by the first pass.
+**Radix sort** handles large numbers by sorting them one digit at a time, starting with the last digit, and using counting sort for each digit. Take 31, 12, 21, 32. Sorting by the last digit gives 31, 21, 12, 32. Sorting stably by the first digit gives 12, 21, 31, 32. In the second pass, 31 and 32 have the same digit 3, and they are in the right order only because stability preserved the order made by the first pass. If the numbers have $d$ digits and each digit has $b$ possible values, there are $d$ passes of cost $n+b$, in total $O(d(n+b))$. The digits do not have to be decimal. A 32-bit integer can be read as two digits of 16 bits, so $d=2$ passes with $b=2^{16}=65{,}536$ are enough.
 
-**Python's sort** is Timsort (Chapter 106): adaptive, stable, $O(n)$ on sorted input. In interviews, use the built-in sort unless asked to implement one; say so, and know its complexity and stability.
+**Bucket sort** is for real numbers spread evenly over a range such as 0 to 1. Make $n$ buckets, where bucket $j$ takes the numbers from $j/n$ to $(j+1)/n$. Each bucket then receives about one number, so sorting inside the buckets is cheap, and the total is $O(n)$ on average. For 0.42, 0.11, 0.87 and 0.13 with four buckets, the buckets hold $[0.11,0.13]$, $[0.42]$, nothing, and $[0.87]$, and reading them in order gives the sorted list. If all numbers fall into one bucket, the advantage is lost.
+
+**Python's sort** is called Timsort (Chapter 106). Real data often contain stretches that are already in order. Timsort finds these stretches, called **runs**, and merges them as merge sort does. The list $[1,4,9,2,3,7]$ consists of two runs, $[1,4,9]$ and $[2,3,7]$. A sorted list is a single run, so nothing needs merging, and the time is $O(n)$. In the worst case it is $O(n\log n)$. (Very short runs are first extended with insertion sort, so a list of six elements would in fact not be split.) Timsort is stable. In an interview, use the built-in sort unless you are asked to write one, and state its cost and that it is stable.
 
 **Custom orders.** Some problems need a comparison that is not a simple key. For the *largest number formed by concatenating numbers*, take 3 and 30. Joining them gives 330 or 303, so 3 must come first, although 30 is the larger number. The rule is: put $a$ before $b$ if the string $ab$ is larger than $ba$. In Python, `functools.cmp_to_key` turns such a two-argument comparison into something `sorted` accepts.
 
@@ -342,19 +364,29 @@ for values in ([], [4], [2, 2, 1], [-1, 0, 3], [3, 2, 1]):
 
 ## Selection
 
-Finding the $k$-th smallest element does not require sorting. **Quickselect** partitions around a random pivot and recurses only into the side containing rank $k$: expected $O(n)$, worst case $O(n^2)$ (Chapter 108 analysed the expectation, about $2n$ to $3.4n$ comparisons). Interviewers often ask for the $k$-th largest element: quickselect for rank $n-k$, or a size-$`k`$ min-heap in $O(n\log k)$ (Chapter 115), which is better for streams and small $k$.
+Finding the $k$-th smallest element does not require sorting everything. **Quickselect** partitions around a random pivot, as quicksort does. After that we know how many elements are smaller than the pivot, and so we know which side contains the element we want. We continue only in that side. The expected time is $O(n)$. If the pivots are always bad, the time is $O(n^2)$, but with random pivots this is extremely unlikely on long lists.
+
+Interviewers often ask for the $k$-th *largest* element. If positions are counted from 0, the largest is at position $n-1$ of the sorted order and the $k$-th largest at position $n-k$. The alternative is a heap that keeps the $k$ largest elements seen so far, with time $O(n\log k)$ (Chapter 115). It is the better choice when the elements arrive one at a time, because it does not need to hold all of them.
 
 Find the third smallest element of $[7,2,9,4,1]$. With pivot 4 the parts are $[2,1]$, 4, $[7,9]$. Two elements are smaller than 4, so 4 is itself the third smallest, and we stop. Had we wanted the fourth smallest, we would continue in $[7,9]$ and look for its first smallest, because three elements (2, 1 and 4) have been set aside. Forgetting this adjustment of the rank is the usual bug when the parts are copied into new lists. When partitioning in place, compare absolute positions and no adjustment is needed.
 
 Why linear and not $n\log n$? Sorting continues in *both* parts, so each level costs about $n$. Selection continues in one part. If each split were exactly in half, the cost would be $n+n/2+n/4+\cdots$, which is less than $2n$. Random splits are less even, and the constant is larger, but the sizes still shrink by a constant factor on average, so the sum still behaves like a geometric series.
 
-**Median of medians** makes selection deterministic $O(n)$: split into groups of 5, take each group's median, recursively find the median of those medians, and use it as the pivot. At least about $3n/10$ elements are guaranteed on each side of this pivot, giving $T(n)\le T(n/5)+T(7n/10)+O(n)$, which is linear because $1/5+7/10<1$. Its constant is large, so randomized quickselect is preferred in practice; the deterministic version answers the follow-up "can you guarantee linear time?".
+**Median of medians** answers the follow-up question "can you *guarantee* linear time?". The idea is to choose a pivot that cannot be bad. Split the elements into groups of five. Sort each group and take its middle element. Then find the median of these $n/5$ middle elements, by calling the same selection method on them, and use it as the pivot. At least about $3n/10$ of the elements lie on each side of this pivot, so at most about $7n/10$ remain after the partition. With $T(n)$ for the time,
+
+```math
+T(n)\le\underbrace{T(n/5)}_{\text{find the pivot}}+\underbrace{T(7n/10)}_{\text{continue in one side}}+\underbrace{O(n)}_{\text{groups and partition}}.
+```
+
+The next two paragraphs explain where $3n/10$ comes from and why the sum is linear. The constant hidden in $O(n)$ is large, so random pivots are preferred in practice.
 
 Where does $3n/10$ come from? Picture 25 elements in five groups of five, each sorted, and the groups ordered by their medians. The pivot is the third of the five medians. The first two groups have medians no larger than it, and in each of those groups the two elements below the median are no larger either. Together with the pivot's own group, that is $3\cdot3=9$ elements at most the pivot, and by symmetry 9 at least the pivot. In general half of the $n/5$ groups contribute three elements each, which gives $3\cdot n/10$. So at most $7n/10$ elements go into the next call.
 
 Why is the total linear? One call does $cn$ work and passes on two problems whose sizes sum to $n/5+7n/10=9n/10$. The next level therefore does at most $0.9\thinspace cn$, the following $0.81\thinspace cn$, and so on. The sum $cn(1+0.9+0.81+\cdots)$ equals $cn/(1-0.9)=10cn$.
 
-**Three-way partitioning (Dutch national flag).** Partition an array into elements less than, equal to, and greater than a pivot in one pass with three indices: `lt` (end of the "less" region), `i` (the current element) and `gt` (start of the "greater" region). If `a[i] < pivot`, swap it to `lt` and advance both; if greater, swap it with `a[gt - 1]` and shrink `gt` without advancing `i` (the swapped-in element has not been examined); if equal, advance `i`. Invariant: `a[:lt] < pivot`, `a[lt:i] == pivot`, `a[gt:] > pivot`, and `a[i:gt]` is unexamined. It sorts an array of 0s, 1s and 2s in one pass ("sort colors") and makes quicksort and quickselect efficient with many duplicates.
+**Three-way partitioning (Dutch national flag).** Rearrange a list so that the elements smaller than the pivot come first, then those equal to it, then the larger ones, in a single pass. Three indices divide the list into four regions. Everything before `lt` is smaller than the pivot. From `lt` up to just before `i`, everything is equal to it. From `i` up to just before `gt`, nothing has been examined yet. From `gt` on, everything is larger.
+
+Look at the first unexamined element `a[i]`. If it equals the pivot, it is already in the right region, so advance `i`. If it is smaller, swap it with `a[lt]` and advance both `lt` and `i`. If it is larger, swap it with `a[gt - 1]` and reduce `gt` by one, but leave `i` where it is, because the element that came from the right has not been examined. With 1 as the pivot, this sorts a list of 0s, 1s and 2s, a question known as "sort colors". In quicksort and quickselect, it sets all copies of the pivot aside at once, which helps when many elements are equal.
 
 Sort $[2,0,2,1,0]$ with 1 as the pivot. The indices start at `lt = 0`, `i = 0`, `gt = 5`.
 
@@ -378,23 +410,27 @@ The first question to settle (Exercise 105.4) is whether touching intervals, suc
 
 Why compare only with the last merged interval? All earlier merged intervals end before the last one starts, and the new interval starts no earlier than the last one, so it cannot reach back to them. Sorting costs $O(n\log n)$ and the scan $O(n)$.
 
-**Insert interval** into a sorted, disjoint list: copy intervals ending before the new one starts, merge all that overlap it, copy the rest: $O(n)$.
+**Insert interval.** A list of intervals is sorted and no two overlap. Add one more and merge where necessary. The list falls into three parts: intervals that end before the new one starts, intervals that overlap it, and intervals that start after it ends. Copy the first part. For each interval of the second part, let the new interval grow to cover it, by taking the smaller start and the larger end. Then output the new interval and copy the third part. Each interval is looked at once, so the time is $O(n)$.
 
 Insert $[4,8]$ into $[1,2],[3,5],[6,7],[9,10]$. The first interval ends before 4 and is copied. The next two overlap the new one, which grows to $[3,8]$. The last starts after 8 and is copied. The result is $[1,2],[3,8],[9,10]$.
 
-**Interval list intersections** of two sorted disjoint lists: two pointers; the intersection of the current pair is $[\max(s_1,s_2),\min(e_1,e_2)]$ if non-empty; advance the pointer whose interval ends first.
+**Interval list intersections.** Two lists are given, each sorted and without overlaps, and we want all the parts that they have in common. Keep one pointer in each list. Two intervals $[s_1,e_1]$ and $[s_2,e_2]$ have in common everything from the later start to the earlier end, $[\max(s_1,s_2),\min(e_1,e_2)]$. If that start is after that end, they have nothing in common. Then move the pointer of the interval that ends first.
 
 For $[1,5],[8,12]$ and $[2,3],[4,10]$, the pairs give $[2,3]$, then $[4,5]$, then $[8,10]$. After the first pair we drop $[2,3]$, which ends first. This is safe because every later interval of the other list starts after 5, so nothing else can meet $[2,3]$.
 
-**Non-overlapping intervals** (remove the fewest intervals to make the rest non-overlapping) is the complement of **interval scheduling** (keep the most non-overlapping intervals): sort by **end** and greedily keep each interval that starts at or after the end of the last kept one. The exchange argument (Chapter 108, Chapter 121) proves it optimal; sorting by start, or by length, fails, with simple counterexamples. **Minimum arrows to burst balloons** is the same greedy: an arrow at the end of the earliest-ending balloon bursts all balloons that start before it.
+**Non-overlapping intervals.** Remove as few intervals as possible so that the rest do not overlap. Removing the fewest is the same as keeping the most, and the second form is easier to think about. Sort the intervals by their **end**. Go through them, and keep an interval if it starts at or after the end of the last one kept. An interval that ends early leaves the most room for the others. For $[1,2],[2,3],[1,3],[3,4]$, already sorted by end, we keep $[1,2]$ and $[2,3]$, reject $[1,3]$ because it starts before 3, and keep $[3,4]$. One interval is removed.
+
+*Minimum arrows to burst balloons* uses the same idea. Each balloon is an interval, and an arrow shot at position $x$ bursts every balloon that contains $x$. The balloon that ends first must be hit by some arrow. Shooting at its end is the best place, because every other balloon that contains any point of it also contains its end. Remove the burst balloons and repeat.
 
 Two small cases show why the other orders fail. Sorting by start would choose $[1,10]$ first and lose both $[2,3]$ and $[4,5]$. Sorting by length would choose $[4,6]$ among $[1,5],[4,6],[5,9]$ and lose the other two, which are compatible when touching is allowed. Choosing the earliest end works because, whatever else an optimal plan contains, its first interval can be exchanged for the one that ends earliest: that one ends no later, so it conflicts with nothing that follows. Repeating the exchange for the rest turns the optimal plan into the greedy one without losing an interval.
 
-**Meeting rooms.** Whether one person can attend all meetings: sort by start and check adjacent pairs. The minimum number of rooms (**Meeting Rooms II**) equals the maximum number of meetings in progress at any time. Two methods: a min-heap of end times of ongoing meetings, popping those that ended before the current start (Chapter 115); or a **sweep line**: sort all starts and all ends separately and walk through them, incrementing at a start and decrementing at an end, with ends processed before starts at equal times when a meeting ending at $t$ frees its room for one starting at $t$. The maximum counter value is the answer.
+**Meeting rooms.** Can one person attend all meetings? Sort them by start. If any two overlap, then two neighbors in this order overlap, so comparing neighbors is enough.
+
+How many rooms are needed for all meetings (*Meeting Rooms II*)? The answer is the largest number of meetings in progress at the same moment. One way to find it is a min-heap with the end times of the meetings in progress (Chapter 115). The other is a **sweep line**. Imagine moving through the day from left to right with a counter. Add 1 when a meeting starts and subtract 1 when one ends. The largest value of the counter is the answer. If a room is free again at the moment a meeting ends, an end must be processed before a start at the same time.
 
 Take meetings $[0,30]$, $[5,10]$, $[10,20]$ and $[15,25]$, where a room is free again at the ending time. The events in order are: start 0 (count 1), start 5 (2), end 10 (1), start 10 (2), start 15 (3), end 20 (2), end 25 (1), end 30 (0). The maximum is 3, so three rooms are needed. They are needed because three meetings really are in progress at time 15. They are enough because a new room is opened only when all opened rooms are busy. The order at equal times matters. For $[5,10]$ and $[10,20]$ alone, processing the start at 10 before the end at 10 would count two rooms, although one is enough.
 
-**Sweep lines in general** turn a set of intervals or geometric objects into **events** sorted by coordinate, processed with a running state: the number of active intervals, the set of active intervals in a balanced tree or heap (the skyline problem, Chapter 115), or a count per position via a difference array (Chapter 111). The tie-breaking order of events at equal coordinates encodes the open/closed semantics and is where bugs hide.
+**Sweep lines in general.** The same idea solves many questions about intervals. Replace every interval by two **events**, a start and an end, sort all events by position, and go through them while updating a small summary. For meeting rooms the summary is a counter. For the outline of a row of buildings, it is the collection of heights that are currently open, kept in a heap so that the tallest can be read at once (the skyline problem, Chapter 115). Between two events nothing changes, which is why it is enough to look at the events. The usual bug is the order of events at the same position. Decide first whether intervals that only touch count as overlapping, and let that decide which event comes first.
 
 ## Theory of searching, sorting and selection
 
@@ -402,13 +438,27 @@ The earlier sections prove the invariants and quote the costs. This section deri
 
 ### Searching: optimality and two alternatives
 
-**Binary search is optimal among comparison-based methods.** A search for the insertion point of $x$ in a sorted array of $n$ elements has $n+1$ possible answers, and each comparison of $x$ with an element has two outcomes, so a decision tree with fewer than $\lceil\log_2(n+1)\rceil$ levels cannot distinguish all answers (Chapter 108). Binary search halves the candidate interval at each step and attains the bound.
+**Binary search cannot be beaten by another method that only compares.** Suppose we look for the place to insert $x$ in a sorted list of three elements. There are four possible answers: before all of them, in either gap, or after all of them. One comparison of $x$ with an element has two outcomes, so it can separate two answers, and two comparisons can separate $2\cdot2=4$. One comparison is therefore not enough, and two are.
 
-**Exponential (galloping) search** finds the insertion point $k$ without knowing $n$, or faster when $k$ is small: probe positions $1,2,4,8,\dots$ until $a_{2^j-1}\ge x$, then binary-search the last doubling interval. The first phase takes $\lceil\log_2(k+1)\rceil+1$ probes and the second at most $\lceil\log_2(k+1)\rceil$, so about $2\log_2k$ comparisons in total, independent of $n$. It is the right search for unbounded or streamed sorted data, and it is how Timsort's galloping merges a short run into a long one (Chapter 106).
+For $n$ elements there are $n+1$ answers, and $h$ comparisons separate at most $2^h$ of them. A correct method needs $2^h\ge n+1$, that is, $h\ge\lceil\log_2(n+1)\rceil$ in the worst case. This is exactly the number of probes we counted for binary search at the beginning of the chapter, so binary search is optimal.
+
+**Exponential search**, also called galloping search, is for a list whose length is unknown or very large, when the answer is probably near the front. First find a range that contains the answer: look at the first element, then the second, the fourth, the eighth and so on, doubling the position until the value is at least $x$. Then run binary search between the last two positions examined.
+
+If the answer is at position $k$, about $\log_2k$ doublings are needed to pass it. The last range is no longer than $k$, so the binary search needs about $\log_2k$ comparisons more. The total is about $2\log_2k$, and the length of the list does not appear in it. Timsort uses this method when one of the two runs it is merging keeps winning (Chapter 106).
 
 For example, search for 13 in a very long list $1,3,5,7,9,11,13,15,\dots$. Probe the first, second, fourth and eighth elements: 1, 3, 7 and 15. The value 15 is large enough, so the answer lies between the fifth and the eighth, and a binary search over those finishes. Nothing beyond the eighth element was read, although the list could contain a billion.
 
-**Interpolation search** guesses the position from the values, $\text{pos}=\text{lo}+\frac{x-a_\text{lo}}{a_\text{hi}-a_\text{lo}}(\text{hi}-\text{lo})$, as one opens a dictionary near the right letter. If the keys are drawn independently from a uniform distribution, the expected number of probes is $\log_2\log_2n+O(1)$ (Perl, Itai and Avni, 1978; Yao and Yao, 1976): each probe reduces the expected uncertainty from $m$ positions to about $\sqrt m$. It escapes the $\log_2n$ lower bound because it uses arithmetic on the keys, not only comparisons. The price is the worst case: on keys that grow exponentially, each probe advances by a single position and the search is linear.
+**Interpolation search** uses the value of $x$ to guess where it is, as a person opens a dictionary near the end to look for "wolf". Let $a_\text{lo}$ and $a_\text{hi}$ be the values at the two ends of the current range. If the values grow evenly, $x$ should lie the same fraction of the way along the positions as it does along the values:
+
+```math
+\text{pos}=\text{lo}+\frac{x-a_\text{lo}}{a_\text{hi}-a_\text{lo}}\thinspace(\text{hi}-\text{lo}).
+```
+
+With values from 0 to 1,000 at positions 0 to 100 and $x=250$, the fraction is $\frac{250}{1000}=0.25$ and the guess is position 25.
+
+If the keys are drawn independently and evenly from a range, the expected number of probes is only about $\log_2\log_2n$ (Yao and Yao, 1976; Perl, Itai and Avni, 1978). The reason, in outline, is that the guess among $m$ positions is wrong by about $\sqrt m$. The number of random keys below $x$ behaves like the number of heads in $m$ coin tosses, whose typical deviation from its average is of the order of $\sqrt m$. So a range of 65,536 positions shrinks to about 256, then 16, then 4, then 2. Taking a square root halves the logarithm, and $\log_2n$ can be halved only about $\log_2\log_2n$ times before it reaches 1. For $n=65{,}536$ that is $\log_216=4$.
+
+This does not contradict the bound above, which was for methods that only compare; here we compute with the values. The weakness is uneven data. For the values $1,2,4,8,\dots,2^{n-1}$ and $x$ near the middle, the largest value is so big that the guess is always next to the left end. The range then shrinks by one position at a time, and the search takes linear time.
 
 The formula is a proportion. If the values run from 0 to 1,000 over 100 positions and we look for 300, we expect it about 30% of the way, near position 30. The strange-looking $\log_2\log_2n$ comes from taking square roots repeatedly. With $n=2^{32}$ positions, the uncertainty goes to $2^{16}$, $2^8$, $2^4$, $2^2$ and $2$: each square root halves the exponent. The exponent is $\log_2n=32$, and it can be halved $\log_2 32=5$ times. Halving the *number* of positions instead, as binary search does, takes 32 steps.
 
@@ -515,9 +565,13 @@ As a check, $n=2$ gives $C_2=3\big(3+\frac43-4\big)=1$: two elements need one co
 C_n=2(n+1)H_n-4n=2n\ln n-(4-2\gamma)n+O(\log n)\approx1.386\thinspace n\log_2n-2.85n,
 ```
 
-with $\gamma\approx0.577$ Euler's constant. Quicksort therefore makes about 39% more comparisons than the information-theoretic minimum $\log_2n!\approx n\log_2n-1.44n$, and is nevertheless faster in practice than merge sort because its inner loop is a sequential scan with few writes. The variance is $\Theta(n^2)$ (the standard deviation is about $0.65n$), so the number of comparisons concentrates: the relative spread shrinks like $1/\log n$.
+with $\gamma\approx0.577$, a number known as Euler's constant. How good is this? No comparison sort can need fewer than $\log_2n!\approx n\log_2n-1.44n$ comparisons on average, so the leading term of quicksort is about 39% above the minimum. It is still faster in practice than merge sort in many implementations, because partitioning reads the array in order and moves few elements.
 
-**Equal keys.** The analysis assumes distinct keys. With many equal keys, the partition scheme matters. Lomuto's partition puts all elements equal to the pivot on one side, so an array of $n$ equal keys produces the split $(n-1,0)$ at every level and $\Theta(n^2)$ comparisons. Hoare's partition, whose two scans stop on keys equal to the pivot and swap them, splits equal keys evenly and costs $\Theta(n\log n)$. Three-way partitioning (the Dutch-flag scheme of the earlier section) removes all keys equal to the pivot in one pass, so an array with $d$ distinct values costs $O(n\log d)$ expected comparisons, and $O(n)$ when all keys are equal. Library sorts that use quicksort use one of the latter two.
+The formula is an average, and it is natural to ask how far a single run can be from it. The standard deviation of the number of comparisons is about $0.65n$. For $n=1{,}000$, the average is about 10,986 and the standard deviation about 650, which is 6% of it. For $n=10^6$, it is about 2.6%. The average grows like $n\log n$ and the spread only like $n$, so long inputs are more predictable than short ones.
+
+**Equal keys.** The analysis assumed that all elements are different. Suppose instead that they are all equal, as in $[7,7,7,7]$. Lomuto's partition moves an element to the left only if it is *smaller* than the pivot. No element is, so the left side is empty and the right side keeps three elements. The next call removes one more, and so on: $3+2+1=6$ comparisons here, and $n(n-1)/2$ in general. An input with nothing to sort is a worst case.
+
+Hoare's partition stops on elements equal to the pivot and swaps them. The swaps look useless, but they make the two indices meet in the middle, so the split is even and the cost is $\Theta(n\log n)$. Three-way partitioning sets all four 7s aside in one pass and has nothing left to sort. If the list has only $d$ different values, each pivot removes one value completely, and the expected number of comparisons is $O(n\log d)$ (for $d\ge2$).
 
 ```python
 def t113_quicksort_comparisons(a, rng):
@@ -577,7 +631,15 @@ Averaged over 40 random permutations, the counts (647, 10,887 and 154,997 for $n
 
 ### Selection: median of medians, counted
 
-**The counting argument.** Split the $n$ elements into $\lceil n/5\rceil$ groups of five (the last possibly smaller) and let $p$ be the median of the group medians. At least half of the groups, $\lceil\frac12\lceil n/5\rceil\rceil$ of them, have a median at least $p$, and each such group contributes three elements at least $p$ (its median and the two above it), except possibly the last, partial group and the group of $p$ itself. So at least $3\big(\lceil\frac12\lceil n/5\rceil\rceil-2\big)\ge\frac{3n}{10}-6$ elements are at least $p$, and symmetrically at least that many are at most $p$. Either side of the partition therefore has at most $\frac{7n}{10}+6$ elements, and the running time satisfies
+**The counting argument.** The picture with 25 elements gave 9 elements on each side of the pivot. Now do the same count for any $n$, including the rounding. Call the pivot $p$.
+
+There are $\lceil n/5\rceil$ groups of five, where the last group may be smaller. The pivot is the median of the group medians, so at least half of the groups, $\lceil\frac12\lceil n/5\rceil\rceil$, have a median that is at least $p$. In each of these groups, the median and the two elements above it are at least $p$, which makes three elements. Two groups may contribute fewer: the last one, because it may be incomplete, and the group that contains $p$ itself. We leave both out to be safe. The number of elements that are at least $p$ is therefore at least
+
+```math
+3\Big(\Big\lceil\frac12\Big\lceil\frac n5\Big\rceil\Big\rceil-2\Big)\ge3\Big(\frac n{10}-2\Big)=\frac{3n}{10}-6.
+```
+
+By the same count from the other side, at least $\frac{3n}{10}-6$ elements are at most $p$. Whichever side we continue in, those of the other side are gone, so at most $n-(\frac{3n}{10}-6)=\frac{7n}{10}+6$ elements remain. With $cn$ for the work of forming the groups and partitioning,
 
 The rounding makes this look heavier than it is. The main term $\frac{3n}{10}$ is the picture of the 25 elements above. The $-6$ pays for at most two groups that contribute fewer than three elements.
 
@@ -595,7 +657,9 @@ D\Big(\frac n5+1\Big)+D\Big(\frac{7n}{10}+6\Big)+cn
 
 This is at most $Dn$ if the bracket is not negative. For $n\ge140$, $7D\le\frac{Dn}{20}$, so the bracket is at least $\frac{Dn}{20}-cn$, which is not negative once $D\ge20c$. For $n<140$ the time is bounded by a constant, and $D$ is chosen large enough to cover it too. The proof works because $\frac15+\frac7{10}=\frac9{10}$ is below one, which leaves $\frac{Dn}{10}$ to pay for everything else. With groups of three, the sizes are $\frac13$ and $\frac23$, their sum is 1, nothing is left over, and the recurrence gives $\Theta(n\log n)$ (Chapter 108's uneven split).
 
-**How many comparisons selection needs.** The minimum needs $n-1$ comparisons and the minimum and maximum together $\lceil3n/2\rceil-2$ (Chapter 108). For the median, the best known lower bound is about $(2+\varepsilon)n$ comparisons for a small $\varepsilon>0$ (Dor and Zwick, 2001; earlier $2n-o(n)$ by Bent and John, 1985), and the best known deterministic algorithm uses about $2.95n$ (Dor and Zwick, 1999). Median of medians as written uses far more, which is why randomised quickselect (about $3.4n$ expected comparisons for the median) is used in practice, and why Floyd and Rivest's sampling refinement, which needs only $1.5n+o(n)$ comparisons in expectation, is the theoretically best randomised method.
+**How many comparisons selection needs.** The minimum needs exactly $n-1$ comparisons: every element except the minimum must lose at least once, and each comparison has one loser. For the minimum and the maximum together, two separate passes would use about $2n$, but it can be done with less. Compare the elements in pairs, which takes $n/2$ comparisons for even $n$. Only the smaller of each pair can be the minimum and only the larger can be the maximum, and each of the two searches needs $n/2-1$ more. The total is $\frac{3n}2-2$, for example 13 instead of 18 for ten elements.
+
+The median is harder, and the exact number is not known. Every deterministic method needs slightly more than $2n$ comparisons (Dor and Zwick, 2001), and the best known one uses about $2.95n$ (Dor and Zwick, 1999). Randomness helps. Quickselect uses about $3.4n$ on average. Floyd and Rivest's method first takes a random sample, uses it to choose two pivots that lie just below and just above the median, and so discards almost everything in one pass. It needs only $1.5n$ plus lower-order terms on average. You are not expected to know these constants. What is worth remembering is that the question has a linear answer and that the best practical methods are random.
 
 ```python
 def t113_select(a, k, counter):
@@ -630,9 +694,13 @@ The recursion-size assertion (each side at most $\frac{7n}{10}+6$) held on every
 
 ### Radix sort's correctness and sorting beyond comparisons
 
-**Least-significant-digit radix sort is correct.** Claim: after the pass on digit $t$ (counting from the least significant), the keys are sorted by their last $t$ digits. For $t=1$ this is the correctness of the per-digit sort. Suppose it holds after pass $t$ and consider two keys after pass $t+1$. If their digits $t+1$ differ, the pass orders them by that digit, which is the most significant of the last $t+1$ digits. If the digits are equal, the per-digit sort is **stable**, so it keeps their order from pass $t$, which by induction is the order of their last $t$ digits. In both cases they are in the order of their last $t+1$ digits. The proof shows exactly where stability is needed; an unstable per-digit sort breaks the induction.
+**Why radix sort is correct.** It may look strange to begin with the *least* important digit. The claim that makes it work is this: after pass $t$, the numbers are sorted by their last $t$ digits. We show it by induction, which means that we check the first pass and then show that each pass keeps the claim true.
 
-**Integer sorting.** On the word RAM, where keys are $w$-bit integers and arithmetic on words is constant time, sorting is not bound by $n\log n$: Han (2004) sorts in $O(n\log\log n)$ deterministic time and Han and Thorup (2002) in $O(n\sqrt{\log\log n})$ expected time, and whether $O(n)$ is possible for all $w$ is a long-standing open problem. These algorithms are not used in practice; the practical consequence is radix sort, linear for fixed-width keys, and the interview consequence is that the $\Omega(n\log n)$ bound must always be stated together with its model.
+After the first pass, the numbers are sorted by their last digit, because that is what the pass does. Now suppose the claim holds after pass $t$, and take two numbers after pass $t+1$, which sorts by the next digit to the left. There are two cases. If the two numbers differ in that digit, the pass puts them in the order of that digit. This is right, because it is the most important of the last $t+1$ digits: 21 comes before 32 whatever the last digits are. If they agree in that digit, as 31 and 32 do, a stable pass leaves them in the order they already had. By the claim for $t$, that is the order of their last $t$ digits, which is again right. So the claim holds after pass $t+1$. After the last pass, the numbers are sorted by all their digits.
+
+The second case shows where stability is needed. With an unstable pass, 32 could end up before 31, and nothing later would repair it.
+
+**How fast can integers be sorted?** The bound $n\log n$ is for methods that only compare. For integers that fit into one machine word, a computer can also shift, mask and use a number as an index, each in constant time. The theoretical model with these operations is called the **word RAM**. In it, sorting $n$ integers takes $O(n\log\log n)$ time (Han, 2004) or $O(n\sqrt{\log\log n})$ expected time with randomness (Han and Thorup, 2002). Whether linear time is always possible is an open problem. These methods are of theoretical interest; in practice one uses radix sort, which is linear when the number of digits is fixed. For the interview, remember to say "for comparison sorts" whenever you state the $n\log n$ lower bound.
 
 ## Implementation laboratory
 
@@ -1632,6 +1700,35 @@ def g113_check_examples():
     assert peak([(5, 10), (10, 20)], True) == 1 and peak([(5, 10), (10, 20)], False) == 2
     H = lambda n: sum(1 / j for j in range(1, n + 1))
     assert abs(3 * (2 * H(2) + 4 / 3 - 4) - 1) < 1e-12
+    d, seq = 1000, []
+    while d: d //= 2; seq.append(d)
+    assert seq == [500, 250, 125, 62, 31, 15, 7, 3, 1, 0]
+    ge = lambda x: [x[i] >= x[i + 1] for i in range(len(x) - 1)]
+    assert ge([1, 1, 2, 2, 1]) == [True, False, True, True] and ge([1, 2, 4, 4, 3]) == [False, False, True, True]
+    def hoare(x):
+        x, pv, i, j, out = x[:], x[0], -1, len(x), []
+        while True:
+            i += 1; j -= 1
+            while x[i] < pv: i += 1
+            while x[j] > pv: j -= 1
+            if i >= j: return out, x[:j + 1], x[j + 1:]
+            x[i], x[j] = x[j], x[i]; out.append(x[:])
+    assert hoare([5, 2, 8, 1, 4]) == ([[4, 2, 8, 1, 5], [4, 2, 1, 8, 5]], [4, 2, 1], [8, 5])
+    assert hoare([7] * 4)[1:] == ([7, 7], [7, 7])
+    x, passes = [4, 1, 3, 1], []
+    for j in range(3):
+        if x[j] > x[j + 1]: x[j], x[j + 1] = x[j + 1], x[j]
+        passes.append(x[:])
+    assert passes == [[1, 4, 3, 1], [1, 3, 4, 1], [1, 3, 1, 4]]
+    assert [int(4 * v) for v in (0.42, 0.11, 0.87, 0.13)] == [1, 0, 3, 0]
+    kept, removed, end = [], 0, float("-inf")
+    for s, t in [(1, 2), (2, 3), (1, 3), (3, 4)]:
+        if s >= end: kept.append((s, t)); end = t
+        else: removed += 1
+    assert kept == [(1, 2), (2, 3), (3, 4)] and removed == 1
+    C = lambda n: 2 * (n + 1) * sum(1 / i for i in range(1, n + 1)) - 4 * n
+    assert round(C(1000)) == 10986 and round(650 / C(1000), 2) == 0.06 and round(0.648e6 / C(10**6), 3) == 0.026
+    assert 5 + 2 * 4 == 3 * 10 // 2 - 2 == 13 and 9 + 9 == 18
     return 'small examples confirmed'
 
 print(g113_check_examples())

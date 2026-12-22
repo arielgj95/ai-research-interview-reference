@@ -6,7 +6,13 @@ When you draw a small graph, also write down the question the search must answer
 
 ## Vocabulary
 
-A graph $G=(V,E)$ is **directed** if edges have a direction ($u\to v$) and **undirected** otherwise. It is **weighted** if edges carry numbers (lengths, costs, capacities). A **path** is a sequence of vertices joined by edges; it is **simple** if no vertex repeats. A **cycle** is a path that returns to its start. An undirected graph is **connected** if every pair of vertices is joined by a path; its maximal connected subgraphs are its **connected components**. A directed graph is **strongly connected** if every vertex can reach every other; it is a **DAG** (directed acyclic graph) if it has no directed cycle. The **degree** of a vertex is its number of incident edges (in-degree and out-degree for directed graphs). In a graph with $n$ vertices, $m\le n(n-1)/2$ (undirected, simple); a graph is **sparse** if $m$ is close to $n$ and **dense** if $m$ is close to $n^2$. Complexity is always expressed in both $V$ and $E$ (Chapter 108).
+A **graph** consists of **vertices** (also called nodes) and **edges**, each of which joins two vertices. We write $G=(V,E)$. In an **undirected** graph an edge can be used in both directions, like an ordinary road. In a **directed** graph an edge $u\to v$ leads only from $u$ to $v$, like a one-way road. In a **weighted** graph each edge carries a number, for example a length or a price.
+
+A **path** is a sequence of vertices in which each is joined to the next by an edge. It is **simple** if no vertex occurs twice. A **cycle** is a path that returns to its start without using an edge twice. The **degree** of a vertex is its number of edges. In a directed graph we count separately the edges that arrive, the **in-degree**, and those that leave, the **out-degree**.
+
+An undirected graph is **connected** if there is a path between any two vertices. Otherwise it falls into separate pieces, its **connected components**. A directed graph is **strongly connected** if every vertex can reach every other along the directions of the edges. A directed graph without a directed cycle is called a **DAG**, for *directed acyclic graph*.
+
+A graph with $n$ vertices, no repeated edges and no edge from a vertex to itself has $m\le n(n-1)/2$ edges if it is undirected. It is **dense** if $m$ is of the order of $n^2$ and **sparse** if $m$ is of the order of $n$. A road map is sparse, since a junction has only a few roads however large the country is.
 
 Here $V$ is the set of vertices and $E$ the set of edges. Inside a complexity bound, the same letters stand for how many there are, so $O(V+E)$ means "proportional to the number of vertices plus the number of edges". The bound $m\le n(n-1)/2$ is a count of pairs: each of the $n$ vertices can be joined to $n-1$ others, and this counts every edge twice, once from each end.
 
@@ -22,11 +28,11 @@ The degrees of vertices 0 to 5 are 2, 2, 2, 3, 1, 0. They add up to 10, twice th
 
 ## Representations
 
-An **adjacency list** stores, for each vertex, the list of its neighbours (with weights if any): $O(V+E)$ memory, iteration over a vertex's neighbours in time proportional to its degree, and an edge-existence test in $O(\deg)$ (or $O(1)$ expected with sets). In Python, a `defaultdict(list)` built from an edge list, or a list of lists when vertices are $0..n-1$. For an undirected graph, add each edge in both directions; forgetting the reverse edge is a common bug.
+There are three ways to give a graph to a program. An **adjacency list** stores, for each vertex, the list of its neighbours, with the weights if there are any. It needs $O(V+E)$ memory. Going through the neighbours of a vertex takes time proportional to their number, which is what a traversal needs. To test whether a certain edge exists, we have to search a list, or store sets instead of lists. In Python, use a list of lists if the vertices are numbered from 0, and a `defaultdict(list)` otherwise. In an undirected graph, enter every edge twice, once for each end. Forgetting the second entry is a common mistake.
 
-An **adjacency matrix** stores an $n\times n$ table of edge indicators or weights: $O(V^2)$ memory, $O(1)$ edge tests, $O(V)$ to list a vertex's neighbours. It suits dense graphs and algorithms that are naturally cubic (Floyd–Warshall).
+An **adjacency matrix** is a table with one row and one column per vertex. The entry in row $u$ and column $v$ says whether the edge from $u$ to $v$ exists, or gives its weight. Testing an edge takes $O(1)$. The table needs $O(V^2)$ memory, and listing the neighbours of a vertex means reading a whole row, even if it has only one neighbour. The matrix is a good choice for dense graphs and for the Floyd–Warshall algorithm below.
 
-**Implicit graphs** are never stored: the neighbours of a state are generated on demand. Grids (neighbours are adjacent cells), puzzles (neighbours are states one move away), and word ladders (neighbours are words differing in one letter) are implicit graphs, often too large to build but small enough to explore partially.
+An **implicit graph** is not stored at all. A function produces the neighbours of a vertex when they are needed. In a grid, the neighbours are the adjacent cells. In a puzzle, they are the positions that one move leads to. In a word game, they are the words that differ in one letter. Such graphs are often far too large to store, but a search may need to see only a small part.
 
 For the undirected example, the adjacency list and the first rows of the matrix are:
 
@@ -43,9 +49,13 @@ The list has ten entries, two for each edge. The matrix has 36, most of them zer
 
 ## Depth-first search
 
-DFS explores as far as possible along each branch before backtracking: from a vertex, visit an unvisited neighbour, recursively, and return when no unvisited neighbour remains. A `visited` set ensures each vertex is processed once, so DFS runs in $O(V+E)$: each vertex is entered once and each adjacency list scanned once (each undirected edge twice). It uses $O(V)$ memory for the visited set and up to $O(V)$ for the stack.
+**Depth-first search** (DFS) goes forward as long as it can and turns back only when it has to. At a vertex, it looks for a neighbour not yet visited and continues from there. When there is none, it returns to the vertex it came from and looks for the next unvisited neighbour. A set `visited` makes sure that no vertex is processed twice, which would otherwise happen forever on a cycle.
 
-The recursive form is natural; the iterative form uses an explicit stack, which is necessary in Python when the graph can have long paths (a path of $10^5$ vertices exceeds the recursion limit, Chapter 106). The two forms can visit vertices in different orders: the recursive version processes the first neighbour's entire subtree before looking at the second neighbour, while a simple iterative version that pushes all neighbours at once does not reproduce the recursive pre- and postorder exactly. When the order matters (topological sorting by finishing times, low-link computations in Chapter 125), the iterative version must emulate the recursion by keeping, for each vertex on the stack, an iterator over its remaining neighbours.
+Each vertex is entered once, and its list of neighbours is read once. All lists together have $E$ entries in a directed graph and $2E$ in an undirected one. The total time is therefore $O(V+E)$. The memory is $O(V)$ for the visited set and for the vertices on the current path.
+
+DFS can be written with recursion or with a stack of our own. The second is needed in Python when a path can be long, because the recursion limit is about 1,000 calls (Chapter 106).
+
+There is a trap in the second form. A short version often seen takes a vertex from the stack and puts *all* its unvisited neighbours on it at once. This visits every reachable vertex, and it is fine for questions such as "is $t$ reachable?". But it does not finish the vertices in the same order as the recursion does, and topological sorting relies on this order. To imitate the recursion exactly, keep for each vertex on the stack the place reached in its list of neighbours, and continue from that place when the search returns to it.
 
 Both forms are short. In the iterative one below, each stack entry is an iterator that remembers which neighbours are still to be tried.
 
@@ -80,11 +90,11 @@ assert dfs_iterative(six_graph, 0) == ([0, 1, 3, 2, 4], [2, 4, 3, 1, 0])
 
 Follow it by hand from vertex 0. Go to 1, the first neighbour. From 1, vertex 0 is already visited, so go to 3. From 3, vertex 1 is visited, so go to 2. Vertex 2 has only visited neighbours: it is finished, and we return to 3. From 3 go to 4, which is finished at once. Then 3, 1 and 0 finish in that order. The search reached vertex 2 by the route 0, 1, 3, 2 with three edges, although 0 and 2 are neighbours. This is a concrete case of DFS not finding a shortest path.
 
-DFS answers reachability (is $t$ reachable from $s$?), finds connected components, detects cycles, produces topological orders and solves many backtracking problems on implicit graphs. It does **not** find shortest paths in general: it may reach a vertex by a long detour first.
+DFS answers whether one vertex can be reached from another. It finds connected components and cycles, and it gives topological orders. Backtracking (Chapter 118) is DFS on an implicit graph. It does **not** find shortest paths in general, as the example has just shown.
 
 ## Breadth-first search
 
-BFS explores vertices in order of their distance (in edges) from the source, using a FIFO queue. It visits all vertices at distance 1, then all at distance 2, and so on.
+**Breadth-first search** (BFS) visits the vertices in order of their distance from the start, where distance means the number of edges. First come all vertices at distance 1, then all at distance 2, and so on, like a wave spreading on water. The tool is a **queue**: vertices leave it in the order in which they entered. So all vertices found from distance 1 wait behind all vertices at distance 1.
 
 ```python
 # fragment
@@ -115,11 +125,19 @@ Here is the queue on the six-vertex example, starting from vertex 0.
 
 When 2 is dequeued, its neighbour 3 already has a distance and is left alone. The distances in the queue are always sorted, and never more than one apart. Vertex 5 never appears, so it is unreachable from 0. The proof below shows that these two observations hold for every graph.
 
-**Correctness: BFS computes shortest path lengths in unweighted graphs.** Claim: vertices are dequeued in non-decreasing order of `dist`, the queue holds at most two distinct distance values ($d$ and $d+1$) at any time, and when a vertex is first discovered, `dist` equals its true distance $\delta$. By induction on $k$, assume every vertex at true distance at most $k$ is discovered with the correct value, and that all of them are dequeued before any vertex with `dist` larger than $k$. Take $v$ with $\delta(v)=k+1$. A vertex adjacent to $v$ has true distance at least $k$ (otherwise $\delta(v)$ would be at most $k$), so no vertex dequeued while vertices at distance less than $k$ are being processed can discover $v$. Some neighbour $u$ of $v$ has $\delta(u)=k$ (its predecessor on a shortest path), so $v$ is discovered while the vertices at distance $k$ are being dequeued, by one of them, and receives `dist[v]` $=k+1$. Vertices discovered then are appended after all vertices at distance $k$, which keeps the dequeue order non-decreasing.
+**Why the distances are correct.** Let $\delta(v)$ be the true distance of $v$ from the start, that is, the smallest number of edges on any path. We want to show that BFS records exactly this number. We go through the distances one after another, by induction. The statement for $k$ is: *all vertices with true distance at most $`k`$ get the right value, and they leave the queue before any vertex farther away.*
+
+For $k=0$ this is clear, because only the start has distance 0, and it leaves the queue first. Now suppose that the statement holds for $k$, and take a vertex $v$ with $\delta(v)=k+1$.
+
+*It is not found too early.* If a neighbour of $v$ had distance less than $k$, then $v$ would have distance at most $k$. So no vertex processed before distance $k$ has an edge to $v$.
+
+*It is found at the right time.* A shortest path to $v$ has a last vertex $u$ before $v$, and $\delta(u)=k$. By assumption, $u$ is taken from the queue with the right value. If $v$ has not been found by another vertex at distance $k$ already, it is found now. In both cases it receives $k+1$.
+
+*The order continues.* All vertices at distance $k+1$ are added while vertices at distance $k$ are being processed. They are therefore in the queue before any vertex at distance $k+2$, which can be found only later. This proves the statement for $k+1$. $\square$
 
 In plain words: the search finishes everything at distance 0, then everything at distance 1, and so on. A vertex at distance $k+1$ has a neighbour at distance $k$ and none closer than that. So it cannot be found early, and it cannot be missed once distance $k$ is processed. In the example, vertex 3 has distance 2 because its neighbours at distance 1 are 1 and 2 and it is not a neighbour of 0. The proof fails if edges have different lengths, because then "one more edge" no longer means "one more unit of distance".
 
-**Marking when enqueued** (rather than when dequeued) ensures each vertex enters the queue once. Marking on dequeue lets a vertex be enqueued once per discovering neighbour, which is still correct for distances but can multiply the queue size by the degree and, on dense graphs, turn $O(V+E)$ into much worse memory use.
+**Mark a vertex when it enters the queue**, not when it leaves. Otherwise a vertex can enter several times. Suppose that the start is joined to 100 vertices, and each of these is joined to $t$. When the first of them is processed, $t$ enters the queue. If $t$ is not marked, the second puts it there again, and in the end $t$ is in the queue 100 times. The distances stay correct, but the queue can grow to the number of edges and not only the number of vertices.
 
 **Reconstructing a path**: record `parent[v] = u` when $v$ is discovered, then follow parents back from the target and reverse.
 
@@ -127,7 +145,11 @@ In the example, `parent` is 0 for vertices 1 and 2, 1 for vertex 3, and 3 for ve
 
 ### Check two search frontiers in a word ladder
 
-Words are adjacent when they have the same length and differ in exactly one character. Shortest path length here counts words, including both endpoints. Start a breadth-first frontier at each endpoint and expand one whole level at a time, choosing the smaller current frontier. Store the number of edges from the appropriate endpoint for each visited word. An edge that reaches a word visited from the other side gives a complete path. Take the smallest candidate total among meetings in the current expansion. Every shorter complete path would already have connected the two explored depth ranges, so the first level that meets suffices. For directed graphs, expansion from the goal needs predecessor edges. Word transformations are symmetric.
+In a word ladder, one letter is changed at a time, and every intermediate word must be in a given list. Two words are neighbours if they have the same length and differ in exactly one position. The task is the length of the shortest ladder, counted here in words including both ends.
+
+An ordinary BFS from the start works. A faster way searches from both ends. Keep two groups of words, the *frontiers*: the words reached last from the start and the words reached last from the target. In each round, take the smaller frontier and extend all its words by one step. If a new word has already been reached from the other side, the two parts together form a complete ladder.
+
+Finish the round before answering and take the smallest total found, because the first meeting is not always the best one within the round. A later round cannot give a shorter ladder. Before this round, all words up to some distance $p$ from the start and up to $q$ from the target were known without meeting, so every ladder has more than $p+q$ steps, and the round finds one with $p+q+1$ if it exists. In a directed graph, the search from the target must follow the edges backwards. Changing a letter can be undone, so words need no such care.
 
 Return zero if there is no path. A word equal to the starting word needs no transformation and yields length one. In other cases the target must be among the permitted words.
 
@@ -177,7 +199,9 @@ assert word_ladder_bidirectional("aaa", "bbb", ["bbb"]) == 0
 
 ### Return every shortest word ladder
 
-For the length-only problem, it is enough to remember the distance to each word. To list all shortest paths, also remember every predecessor from the previous layer. If one path first reaches a word from a vertex at distance $d$, assign the new word distance $d+1$. If another vertex at distance $d$ reaches the same word, keep that predecessor too. A later edge from a greater distance cannot be part of a shortest path to the word. When the target is first discovered, finish processing its predecessor layer, then stop expanding deeper paths. Backtrack from the target along the predecessor links. Each link reduces distance by one, so even if the original graph has cycles, the predecessor links cannot loop.
+To list *all* shortest ladders, it is not enough to remember one way of reaching each word. Remember every **predecessor** that lies on a shortest path. Suppose that a word is first reached from a word at distance $d$, so it gets the distance $d+1$. If later another word at distance $d$ also leads to it, store that one as a second predecessor. An edge from a word at distance $d+1$ or more belongs to a longer route and is ignored.
+
+When the target appears for the first time, finish the current layer, since other words of this layer may also lead to it. Then stop. Now walk back from the target through the stored predecessors, and at each word try all of them. Every step back lowers the distance by one, so the walk cannot run in a circle, even if the original graph has cycles.
 
 For hit to cog, a dictionary containing hot, dot, dog, lot, log and cog gives two shortest ladders. They share hot, diverge at the next step, and meet again at cog. Recording only the first predecessor of cog loses one answer. A target equal to the start gives one path containing just that word.
 
@@ -235,7 +259,7 @@ assert all_shortest_word_ladders("a", "a", []) == [["a"]]
 assert all_shortest_word_ladders("aa", "bb", ["bb"]) == []
 ```
 
-The work includes building and scanning the neighbor buckets and storing the qualifying predecessor edges. It also includes listing the paths themselves. Their number can be exponential in the shortest-path length, so returning them all needs output-sensitive time and space. This small reference uses recursive reconstruction and list copies. A streaming interface with an explicit stack and a reusable path buffer is appropriate when paths are deep or the caller cannot store them all.
+The number of shortest ladders can grow exponentially with their length. If each of ten steps offers two independent choices, there are $2^{10}=1{,}024$ ladders. No algorithm can list them without spending time on each, so the time is measured relative to the size of the output. The search itself remains cheap. If the ladders are long or numerous, it is better to produce them one by one than to store all of them.
 
 ### Count shortest paths without counting longer routes
 
@@ -271,11 +295,13 @@ The queue processes every distance-$`d`$ vertex before any distance-$`(d+1)`$ ve
 
 ## Connected components and cycles
 
-**Counting components** in an undirected graph: run DFS or BFS from each unvisited vertex; each run discovers one component. $O(V+E)$. Union–find (Chapter 117) does the same incrementally as edges arrive.
+**Counting components.** Go through all vertices of an undirected graph. Whenever one is not yet visited, start a DFS or BFS from it and add one to the count. The traversal marks exactly the component of that vertex, so each component is counted once. The total time is $O(V+E)$, because the traversals share the visited set. If edges arrive one by one and the count is needed after each, use union–find (Chapter 117).
 
-**Cycle detection in an undirected graph**: during DFS, an edge to an already-visited vertex that is not the parent of the current vertex closes a cycle. (Parallel edges between the same pair count as a cycle; handle them by tracking the edge used rather than the parent vertex, if they can occur.) Alternatively, union–find reports a cycle when an edge joins two vertices already in the same component.
+**Cycles in an undirected graph.** During a DFS, look at each neighbour of the current vertex. If it was visited before and is not the vertex we just came from, there are two different ways to reach it, and together they form a cycle. If two vertices may be joined by two separate edges, those two edges form a cycle too. In that case, remember the *edge* by which we came and not the vertex. Union–find offers another method: if a new edge joins two vertices that are already connected, it closes a cycle.
 
-**Cycle detection in a directed graph** needs more than a visited set: reaching an already-visited vertex does not imply a cycle, because the vertex may have been fully explored through another branch (in the graph $a\to b$, $a\to c$, $c\to b$, DFS from $a$ visits $b$, then via $c$ reaches $b$ again, without any cycle). The standard method colours vertices: **white** (unvisited), **grey** (on the current DFS path, still being explored), **black** (finished). An edge to a **grey** vertex is a back edge to an ancestor on the current path, which closes a cycle; an edge to a black vertex does not. Kahn's algorithm (below) detects cycles too: a directed graph is acyclic if and only if repeatedly removing vertices of in-degree zero removes all vertices.
+**Cycles in a directed graph.** Here a visited vertex is not yet a sign of a cycle. Two roads can lead to the same place without any way back. What matters is whether the vertex we have met is still *being explored*. Give each vertex one of three colours. **White** means not visited. **Grey** means that its exploration has started but not finished, so it lies on the path from the start of the search to the current vertex. **Black** means finished. An edge to a grey vertex closes a cycle: the path leads from that vertex to us, and the edge leads back. An edge to a black vertex does not.
+
+Kahn's algorithm below gives a second test. It removes vertices without incoming edges again and again. The graph has no cycle exactly when everything can be removed.
 
 Trace the graph $a\to b$, $a\to c$, $c\to b$. Start at $a$ (grey). Visit $b$ (grey); it has no outgoing edge, so it becomes black. Visit $c$ (grey) and look at $c\to b$: $b$ is black, so there is no cycle through this edge. Then $c$ and $a$ become black. Now add $b\to c$. Start at $a$, go to $b$, then to $c$, and look at $c\to b$: this time $b$ is grey, which means that we came to $c$ *from* $b$ and are now going back to it. The cycle is $b,c,b$. Grey means "we are still inside this vertex's call", and that is the information a single visited mark lacks.
 
@@ -283,9 +309,11 @@ For an undirected graph the parent test is needed for a similar reason. On a sin
 
 ## Grids as graphs
 
-A grid of $m\times n$ cells is a graph whose vertices are cells and whose edges join cells sharing a side (4-connectivity) or also a corner (8-connectivity). It has $O(mn)$ vertices and edges, so traversals cost $O(mn)$. Neighbours are generated with a list of direction offsets and bounds checks. A visited set of `(row, col)` pairs, a boolean matrix, or overwriting the grid itself (marking land as water once visited) prevents revisiting; overwriting saves memory but destroys the input, so ask whether that is allowed.
+A grid with $m$ rows and $n$ columns is a graph with $mn$ vertices, the cells. Two cells are neighbours if they share a side, and in some problems also if they share only a corner. Each cell has at most 4 or 8 neighbours, so the number of edges is $O(mn)$, and a traversal takes $O(mn)$ time. The graph is not stored. From a cell $(r,c)$ we go to $(r+1,c)$, $(r-1,c)$, $(r,c+1)$ and $(r,c-1)$ and skip those outside the grid.
 
-**Number of islands**: each DFS or BFS from an unvisited land cell marks one island. **Max area of island**: the DFS returns the count. **Flood fill**: recolour the component of the start cell (if the new colour equals the old colour, return immediately, otherwise the traversal never terminates when it uses the colour itself as the visited marker).
+To remember the visited cells, use a set or a second table. Some solutions save this memory by overwriting the grid, for example turning land into water once it has been counted. This destroys the input, so ask first whether that is allowed.
+
+**Number of islands** asks for the number of connected components of land cells. Scan the grid, and start a traversal at every land cell not yet marked. For the **largest island**, let the traversal return the number of cells it marked. **Flood fill** gives a new colour to all cells connected to a start cell that have the same colour. It has one trap. If the new colour equals the old one, a cell looks unvisited even after it was painted, and the traversal never ends. Check for this case first.
 
 Take this grid, where 1 is land:
 
@@ -297,7 +325,18 @@ Take this grid, where 1 is land:
 
 Scan it row by row. The first land cell, (0,0), starts a traversal that marks (0,0), (0,1) and (1,1). Later (2,0) and (2,2) are still unmarked, and each starts a traversal of its own. So there are 3 islands, of areas 3, 1 and 1. If diagonal contact also counted, (1,1) would touch both corner cells, and there would be a single island. Ask which rule applies before coding.
 
-**Surrounded regions** (capture regions of `O` not connected to the border) inverts the question: instead of testing each region for border contact, start a traversal from every border `O`, marking the safe cells; everything else unmarked is captured. **Pacific Atlantic water flow** similarly starts from each ocean's border cells and traverses "uphill" (to neighbours of equal or greater height), and the answer is the intersection of the two reachable sets. Reversing the direction of the search, from the targets rather than from each source, turns many quadratic solutions into linear ones.
+**Surrounded regions.** Some cells contain `O` and others `X`. Every group of `O` that does not touch the border is captured and turned into `X`. Consider
+
+```text
+X X X X
+X O O X
+X X O X
+X O X X
+```
+
+We could examine each group and ask whether it touches the border. It is simpler to ask the opposite question: which cells are safe? Start a traversal from every `O` on the border and mark what it reaches. Here the only such cell is the one in the last row, and it has no neighbour `O`, so it alone is safe. All unmarked `O`, the group of three in the middle, are captured. Each cell is visited once.
+
+This is a useful habit. When many starting points ask the same question about a few targets, search backwards from the targets.
 
 **Multi-source BFS.** When the question is the distance from each cell to the nearest of several sources (rotting oranges spreading minute by minute, distance to the nearest zero in a binary matrix, distance to the nearest gate), put **all** sources in the queue initially with distance 0. The BFS then expands in layers of increasing distance from the set of sources, and each cell is reached first from its nearest source. Correctness follows from the single-source proof applied to a virtual super-source connected to all sources by zero-length edges. Running a separate BFS from each source would cost $O(k\thinspace mn)$.
 
@@ -305,7 +344,9 @@ A single row shows the effect. The cells are `0 1 1 1 1 0`, and we want the dist
 
 ### Two grid directions and a shared queue
 
-Water can travel from a cell to an adjacent cell of no greater height. To find the cells that can reach both oceans, run the search backward. Start one search on the top and left edges, the other at the bottom and right edges. Each traversal can move uphill or stay at the same height, because that is the reverse of an allowed water step. Take the intersection of the two visited sets. Each ocean needs a separate visited set. If they share one, reaching a cell from the first ocean can prevent it from being marked for the second.
+In the problem **Pacific Atlantic water flow**, each cell has a height. Water flows from a cell to a neighbour that is not higher. The Pacific touches the top and left edges, and the Atlantic the bottom and right edges. Which cells can send water to both? A search from every cell would repeat the same work many times. So search backwards from each ocean, and move only to cells that are at least as high. The answer consists of the cells reached by both searches.
+
+A single row shows the idea. Let the heights be 1, 2, 4, 3, 2, with one ocean at the left end and the other at the right end. From the left we climb over 1, 2, 4 and stop, since 3 is lower than 4. From the right we climb over 2, 3, 4 and stop. Only the cell with height 4, the summit, is in both sets. The two searches need separate visited sets. With a shared one, the second search would find the summit already marked and would not count it.
 
 For a grid of rooms, walls and gates, put every gate into one BFS queue at distance zero. Update only unvisited rooms. The first time a room is reached, the layer number is its minimum distance to any gate. Walls are blocked and rooms unreachable from all gates keep the initial infinity value.
 
@@ -360,7 +401,7 @@ Both algorithms take time linear in the number of grid cells and may store a que
 
 ### Count island shapes under translation
 
-Two islands have the same shape when translating one makes its land cells coincide with the other. Rotation and reflection are different unless the problem explicitly allows them. For each four-neighbor component, choose its lexicographically first cell as an anchor. Subtract that cell's row and column from each occupied position. A translation changes every position and the anchor by the same amount, so the set of offsets is unchanged. Equal offset sets also imply that aligning the anchors makes every cell coincide. Store each offset set once.
+When do two islands have the same shape? The usual rule is that one can be shifted onto the other, without turning or mirroring it. We need a description of an island that does not change under a shift. Take its first cell in reading order (top row first, then left to right) as the **anchor**, and write down for every cell how many rows and columns it is away from the anchor. An island with the cells (2,3), (2,4), (3,3) becomes (0,0), (0,1), (1,0). The same island at (5,1), (5,2), (6,1) gives the same list. If the lists are equal, putting one anchor on the other makes all cells match, so the shapes are equal. Store each list in a set, and count its members.
 
 ```python
 def distinct_islands_translation(grid):
@@ -394,7 +435,11 @@ assert distinct_islands_translation([]) == 0
 
 ## Bipartite graphs
 
-A graph is **bipartite** if its vertices can be split into two sets with every edge between the sets; equivalently, if it can be 2-coloured. Test it by BFS or DFS colouring each component: give the start colour 0, each neighbour the opposite colour, and report failure if an edge joins two vertices of the same colour. A graph is bipartite **if and only if it has no odd cycle**: an odd cycle cannot be 2-coloured (colours alternate around the cycle and an odd length returns to the start with the wrong colour), and conversely, if BFS colouring fails on an edge $(u,v)$ with $u$ and $v$ at the same BFS depth parity, the two BFS-tree paths to their lowest common ancestor plus the edge form an odd cycle. "Possible bipartition" (split people into two groups so that no pair of people who dislike each other is together) is exactly this test.
+A graph is **bipartite** if its vertices can be divided into two groups so that every edge goes from one group to the other and none stays inside a group. An example is a graph of applicants and jobs, with an edge for each application. We can also say that the vertices can be painted in two colours so that neighbours always differ.
+
+To test this, start at any vertex and give it colour 0. Its neighbours must have colour 1, their neighbours colour 0, and so on. Each colour is forced, so there is nothing to try out. If an edge joins two vertices of the same colour, the graph is not bipartite. Repeat this for every component. The problem *possible bipartition* is exactly this test: divide people into two groups so that no two who dislike each other are together.
+
+**Theorem.** A graph is bipartite if and only if it has no cycle with an odd number of edges. One direction is easy. Going around a cycle, the colours alternate, and after an odd number of steps we return to the start with the wrong colour. For the other direction we show that a failed test always reveals an odd cycle. The example and the short argument after it do this.
 
 On the six-vertex example, colour 0 with colour 0, then 1 and 2 with colour 1, then 3 with colour 0, then 4 with colour 1. No edge joins equal colours, so this component is bipartite with groups $\lbrace0,3\rbrace$ and $\lbrace1,2,4\rbrace$. Now add the edge 1–2. Both ends have colour 1, so the test fails. The two tree paths from 1 and from 2 up to their common ancestor 0 have one edge each, and with the new edge they form the cycle 0, 1, 2 of length $1+1+1=3$.
 
@@ -402,7 +447,9 @@ The length is odd in general, for the following reason. Let $p$ and $q$ be the l
 
 ### Clone a graph with cycles
 
-A graph clone must preserve which references point to the same vertex. Memoize by the identity of the original node, not by its label, because two nodes may have the same label. Record a vertex's clone before exploring its neighbors. That lets an edge back to a visited vertex reuse the clone instead of starting another traversal. Preserve neighbor order and repeated edges if they are part of the interface. In this example, a node can also have an edge to itself.
+To clone a graph means to build a copy with new vertices that are connected in the same way. The difficulty is that a vertex can be reached along several paths, but must be copied only once. Keep a dictionary from each original vertex to its copy. Use the vertex object itself as the key and not its label, since two vertices may have the same label.
+
+The order of two steps is important: enter the copy in the dictionary *before* going to the neighbours. Take two vertices A and B that are joined to each other. We copy A and go to B, and from B we see A again. If the copy of A is in the dictionary, B uses it, and we are done. If not, we would copy A again, then B again, without end.
 
 ```python
 class GraphVertex:
@@ -438,9 +485,13 @@ assert copied.neighbors[1] is copied
 
 ## Topological sorting
 
-A **topological order** of a directed graph lists its vertices so that every edge goes from an earlier vertex to a later one: an order of tasks that respects dependencies. It exists if and only if the graph is a DAG: a cycle forces each of its vertices to come before the next, which is impossible, and every DAG has a vertex of in-degree zero (otherwise following incoming edges backwards forever would revisit a vertex, giving a cycle), which can be placed first and removed, by induction.
+Suppose that an edge $u\to v$ means that $u$ must be done before $v$. A **topological order** is a list of all vertices in which every edge points from an earlier to a later one. It is an order in which the tasks can be done.
 
-**Kahn's algorithm** turns that proof into code: compute in-degrees; put all vertices of in-degree zero in a queue; repeatedly remove one, append it to the order, and decrement the in-degrees of its successors, enqueueing those that reach zero. If the order contains all vertices, it is a topological order; otherwise the remaining vertices contain a cycle. $O(V+E)$. Using a min-heap instead of a queue gives the lexicographically smallest order.
+**A topological order exists if and only if the graph has no directed cycle.** If there is a cycle, each of its vertices would have to come before the next, and so finally before itself, which is impossible. Now suppose that there is no cycle. Then some vertex has no incoming edge. To see this, start anywhere and walk backwards along incoming edges. If every vertex had one, we could walk forever. But there are only finitely many vertices, so we would meet one a second time, and that would be a cycle. Put the vertex without incoming edges first in the list and remove it. The remaining graph has no cycle either, so we can repeat the step until nothing is left.
+
+**Kahn's algorithm** carries out this proof. Count the incoming edges of every vertex, and put all vertices with count zero in a queue. Take a vertex from the queue and append it to the order. For each of its outgoing edges, lower the count of the vertex at the other end by one. If a count becomes zero, that vertex enters the queue. Every edge is handled once, so the time is $O(V+E)$.
+
+At the end, compare the length of the order with the number of vertices. If some are missing, each of them still has an incoming edge from another missing one, so there is a cycle among them. If several orders are possible and the alphabetically smallest is wanted, replace the queue by a min-heap.
 
 ```python
 from collections import deque
@@ -464,15 +515,17 @@ assert kahn_order(3, [(0, 1), (1, 2), (2, 1)]) is None
 
 Read the in-degree as "number of unfinished prerequisites". For the directed six-vertex example the counts of vertices 0 to 5 start at 0, 1, 1, 2, 1, 0. The queue starts with 0 and 5. Removing 0 lowers the counts of 1 and 2 to zero, so both enter the queue. Removing 5 changes nothing. Removing 1 lowers the count of 3 from 2 to 1: it must still wait. Removing 2 lowers it to 0, then 3 is removed, and then 4. In the second call, 1 and 2 wait for each other, neither count reaches zero, and only one of the three vertices is output.
 
-**DFS-based topological sort**: a vertex is finished (coloured black) only after all its successors are finished, so listing vertices in **reverse order of finishing time** gives a topological order, while grey-vertex detection reports cycles.
+**Topological sort with DFS.** DFS finishes a vertex only after everything reachable from it has been finished. So if we write down each vertex at the moment it finishes, a vertex always comes after its successors. Reversing the list puts it before them, as required. If the search meets a grey vertex, there is a cycle and no order exists.
 
 On the same directed graph, DFS from 0 goes to 1, 3 and 4. The finishing order begins 4, 3, 1. Then 2 is visited from 0; its successor 3 is already finished, so 2 finishes, and then 0. Finally 5 is visited and finishes. The finishing order is 4, 3, 1, 2, 0, 5, and the reversed order 5, 0, 2, 1, 3, 4 is valid: every edge points to the right. It differs from Kahn's order, and both are correct. Listing the vertices in the order they are *discovered* would be wrong in general. In the graph with edges $0\to1$, $0\to2$, $2\to1$, the discovery order is 0, 1, 2, which breaks $2\to1$.
 
-**Course schedule** problems are topological sorting: can all courses be taken (is the prerequisite graph acyclic?), and in which order. **Alien dictionary** (recover the letter order from a sorted list of words in an unknown alphabet) builds edges from the first differing letter of each adjacent pair of words, then sorts topologically; the trap is a word followed by its own proper prefix (`"abc"` before `"ab"`), which makes the input invalid.
+**Course schedule** problems ask whether all courses can be taken, given their prerequisites, and in which order. The first question is whether the graph has a cycle, and the second is topological sorting.
+
+**Alien dictionary** hides the graph. We get a list of words sorted according to an unknown alphabet, and we must find the order of the letters. Compare each word with the next one. The first position at which they differ gives one edge between two letters. Then sort topologically. There is one trap: if a word is followed by its own beginning, such as "abc" before "ab", no alphabet can produce this list, because a shorter word always comes first. The input is then invalid.
 
 As an example of the second problem, take the sorted words "wrt", "wrf", "er", "ett", "rftt". Compare neighbours and stop at the first difference. "wrt" and "wrf" give t before f. "wrf" and "er" give w before e. "er" and "ett" give r before t. "ett" and "rftt" give e before r. The edges $w\to e\to r\to t\to f$ form a chain, so the alphabet order is w, e, r, t, f. Letters after the first difference say nothing, exactly as in an ordinary dictionary. Letters that occur in some word but in no edge must still be added as vertices.
 
-**Dynamic programming on DAGs.** Because a topological order processes every vertex after all its predecessors, any recurrence over predecessors can be evaluated in that order: longest path in a DAG (which is NP-hard in general graphs but linear in DAGs), number of paths from $s$ to $t$, earliest completion time of tasks with durations (the critical path), shortest paths with negative weights in a DAG. Memoized DFS computes the same quantities in reverse topological order. Chapter 119 notes that every dynamic program is a DAG of subproblems.
+**Computing values along a DAG.** Many quantities at a vertex can be computed from the same quantities at the vertices with an edge to it. If we go through the vertices in topological order, these are always ready. In this way we can count the paths from $s$ to every vertex, find shortest paths even with negative weights, and find the *longest* path. The last is remarkable, because in graphs with cycles no efficient algorithm for the longest simple path is known (the problem is NP-hard, Chapter 127). Chapter 119 shows that every dynamic program can be seen in this way.
 
 Suppose that the vertices 0 to 4 of the directed example are tasks that take 3, 2, 4, 1 and 2 days, and that any number of tasks can run at the same time. A task starts when its last prerequisite ends. The finishing days are therefore 3 for task 0, $3+2=5$ for task 1, $3+4=7$ for task 2, $\max(5,7)+1=8$ for task 3, and $8+2=10$ for task 4. The path 0, 2, 3, 4 determines the total: a delay of one day on any of its tasks delays the project, while task 1 can slip by two days without effect. That path is the critical path. For the number of paths from 0 to 4, replace the maximum by a sum: 1, 1, 1, $1+1=2$, 2.
 
@@ -489,7 +542,7 @@ The shortest-path algorithm depends on the edge weights:
 | any, possibly negative, single source | Bellman–Ford | $O(VE)$ |
 | any, all pairs | Floyd–Warshall | $O(V^3)$ |
 
-**0–1 BFS.** With weights 0 and 1, use a deque: when relaxing an edge of weight 0, push the neighbour to the front; of weight 1, to the back. The deque then holds at most two distance values in order, as BFS's queue does, and each vertex is finalized when first popped with its final distance (it may be pushed more than once; skip outdated entries). Problems with "free" and "costly" moves (minimum obstacles to remove, minimum cost to make a path valid by changing arrow directions) are 0–1 BFS.
+**0–1 BFS.** Suppose that every edge costs 0 or 1, for example because some moves are free. BFS is not correct any more, since a path with more edges can be cheaper. But a small change repairs it. Use a **deque**, a queue that accepts entries at both ends. When an edge of cost 0 improves a neighbour, the neighbour has the same distance as the current vertex, so put it at the *front*. After an edge of cost 1, put it at the *back*. The entries stay sorted by distance, with at most two different values, just as in ordinary BFS. So no heap is needed, and the time is $O(V+E)$. A vertex may be entered twice, and an entry that is out of date is skipped. Typical problems ask for the smallest number of walls to remove on the way, or the smallest number of arrows to turn.
 
 **Dijkstra's algorithm.** Maintain tentative distances; repeatedly take the unfinalized vertex with the smallest tentative distance, finalize it, and relax its outgoing edges ($`\text{dist}[v]\leftarrow\min(\text{dist}[v],\text{dist}[u]+w(u,v))`$). With a binary heap and lazy deletion (push a new entry on every improvement; skip popped entries whose distance is larger than the recorded one), each edge causes at most one push: $O((V+E)\log V)$.
 
@@ -525,11 +578,29 @@ To **relax** an edge $u\to v$ means to ask whether going to $u$ first and then a
 
 The best route to $c$ is $s,b,a,c$ with length 4. It has the most edges of the three routes. The first distance recorded for $a$ was 4, so a tentative value can still change; only a value that has been *popped* is final.
 
-*Correctness (for non-negative weights).* Invariant: when a vertex $u$ is popped with a non-stale entry, $\text{dist}[u]=\delta(u)$. Suppose not, and let $u$ be the first vertex popped with $\text{dist}[u]>\delta(u)$. Consider a shortest path from $s$ to $u$ and the first vertex $y$ on it that is not yet finalized, with predecessor $x$ on the path finalized (correctly, by minimality of $u$). When $x$ was finalized, the edge $(x,y)$ was relaxed, so $\text{dist}[y]=\delta(y)$. Since weights are non-negative, $\delta(y)\le\delta(u)< \text{dist}[u]$, so $y$ would have been popped before $u$: a contradiction. The argument uses non-negativity in $\delta(y)\le\delta(u)$; with a negative edge after $y$ the inequality fails, and Dijkstra can finalize a vertex too early. Example: edges $s\to a$ (2), $s\to b$ (3), $b\to a$ ($-2$); Dijkstra finalizes $a$ at distance 2, but the path through $b$ has length 1. A subtlety: the lazy-deletion implementation, which skips only entries whose distance is outdated and never marks vertices as finished, re-pushes $a$ when its distance improves and returns the correct value on this example. It has then stopped being Dijkstra's algorithm. With negative edges it becomes a label-correcting method that can reprocess vertices exponentially many times in the worst case, so correctness with negative weights still requires Bellman–Ford, or Johnson's reweighting for all pairs.
+**Why it is correct.** Let $\delta(v)$ be the true shortest distance of $v$ from the source $s$. We claim that when a vertex is finalized, its recorded distance is the true one. Suppose that this fails, and let $u$ be the *first* vertex for which it fails. Its recorded distance is then too large, $\text{dist}[u]>\delta(u)$.
+
+Take a true shortest path from $s$ to $u$. Follow it from $s$ and stop at the first vertex $y$ that is not yet finalized when $u$ is popped. The vertex $x$ just before $y$ on the path is finalized. It was finalized before $u$, so its distance is right. When it was finalized, its edge to $y$ was relaxed, and this gave $y$ the distance along the shortest path. So $\text{dist}[y]=\delta(y)$.
+
+Now compare $y$ with $u$. On the path, $y$ comes before $u$ or is equal to it, and the edges between them have non-negative weight. So
+
+```math
+\text{dist}[y]=\delta(y)\le\delta(u)<\text{dist}[u].
+```
+
+The vertex $y$ therefore had a smaller entry in the heap than $u$, and it would have been popped first. This contradicts the choice of $u$. $\square$
+
+**Where negative weights break it.** The step $\delta(y)\le\delta(u)$ is false if an edge after $y$ is negative. Take the edges $s\to a$ of weight 2, $s\to b$ of weight 3 and $b\to a$ of weight $-2$. Dijkstra finalizes $a$ at distance 2, but the route through $b$ has length 1.
+
+A detail that interviewers like: the code above does not mark vertices as finished. It only skips entries that are out of date. On this example it puts $a$ in the heap again when $b$ improves it, and it ends with the right value 1. But then a vertex is no longer finished when it is popped, and the time bound is lost: with negative edges, vertices can be processed exponentially many times. Use Bellman–Ford if negative weights can occur.
 
 The idea of the proof in the example: when $a$ is popped with distance 3, could a cheaper route exist? Any other route has to leave the finished set $\lbrace s,b\rbrace$ by some edge, and the first vertex it reaches outside has a tentative distance of at least 3, because 3 was the smallest entry in the heap. The rest of the route costs at least 0. So the route costs at least 3. Both steps are needed, and the second is the one that a negative edge destroys.
 
-**Bellman–Ford** relaxes every edge $V-1$ times. After iteration $i$, $\text{dist}[v]$ is at most the length of the shortest path to $v$ using at most $i$ edges; since a shortest path without negative cycles has at most $V-1$ edges, $V-1$ iterations suffice. A further iteration that still improves some distance proves a **negative cycle** reachable from the source (in which case shortest paths are undefined). $O(VE)$. **Cheapest flights within $k$ stops** is Bellman–Ford limited to $k+1$ iterations, where each iteration must relax from a **copy** of the previous iteration's distances; otherwise a distance updated in the current iteration propagates further in the same iteration, allowing paths with more edges than allowed.
+**Bellman–Ford** also works with negative weights. It does not choose a clever order. It relaxes *every* edge once, and repeats this $V-1$ times. After $i$ rounds, every shortest path with at most $i$ edges has been found, and possibly some longer ones. A shortest path never needs more than $V-1$ edges if there is no negative cycle, as shown below. The time is $O(VE)$.
+
+A **negative cycle** is a cycle whose weights have a negative sum. Going round it again and again makes the route cheaper without limit, so no shortest path exists. To detect one, run one more round. If some distance still improves, there is a negative cycle that can be reached from the source.
+
+**Cheapest flight with at most $`k`$ stops** is the same method with $k+1$ rounds, because $k$ stops mean $k+1$ flights. Here each round must read the distances from a *copy* made before the round. Otherwise a value improved in this round is used again in the same round, and a route can become longer than allowed.
 
 Take $s\to a$ of weight 2, $s\to b$ of weight 3, $b\to a$ of weight $-2$ and $a\to t$ of weight 4, and suppose that the edge list happens to be in the worst order: $a\to t$, $b\to a$, $s\to a$, $s\to b$.
 
@@ -546,11 +617,19 @@ Why at most $V-1$ edges? A path with $V$ edges visits $V+1$ vertices, so some ve
 
 The copy in the flights problem matters even in a tiny case. The flights are $s\to a$ for 1, $a\to t$ for 1 and $s\to t$ for 5, with no stops allowed, which means one round. Relaxing in place, in this order, sets $a$ to 1 and then immediately $t$ to 2. That is a route with one stop. With a copy, the second relaxation still sees $a=\infty$, and the answer is 5.
 
-**Floyd–Warshall** computes all-pairs distances with a dynamic program over intermediate vertices: $d_k(i,j)=\min(d_{k-1}(i,j),\ d_{k-1}(i,k)+d_{k-1}(k,j))$, where $d_k$ allows intermediate vertices among the first $k$. The three nested loops must have $k$ outermost; the table can be updated in place. $O(V^3)$ time, $O(V^2)$ memory; a negative diagonal entry reveals a negative cycle. For sparse graphs with non-negative weights, running Dijkstra from every vertex is faster, $O(V(V+E)\log V)$.
+**Floyd–Warshall** finds the shortest distances between *all* pairs of vertices. Number the vertices $1,\dots,V$. Let $d_k(i,j)$ be the length of the shortest path from $i$ to $j$ whose *intermediate* vertices, those between the two ends, all have numbers at most $k$. For $k=0$ no intermediate vertex is allowed, so $d_0(i,j)$ is the weight of the direct edge, or $\infty$ if there is none. When vertex $k$ becomes available, there are two possibilities. Either the best path does not use it, or it goes from $i$ to $k$ and then from $k$ to $j$:
+
+```math
+d_k(i,j)=\min\bigl(d_{k-1}(i,j),\ d_{k-1}(i,k)+d_{k-1}(k,j)\bigr).
+```
+
+After $k=V$, all vertices are allowed and the distances are final. The code has three nested loops, and $k$ must be the outermost, because $d_k$ needs the complete table $d_{k-1}$. One table is enough, as shown in the theory section. The time is $O(V^3)$ and the memory $O(V^2)$. If a diagonal entry becomes negative, that vertex lies on a negative cycle. For a sparse graph with non-negative weights, it is faster to run Dijkstra once from every vertex.
 
 Take three vertices with edges $0\to1$ of weight 3, $1\to2$ of weight 2, $0\to2$ of weight 10 and $2\to0$ of weight 1. Allowing vertex 0 in the middle gives $2\to1$ by way of 0, at cost $1+3=4$. Allowing also vertex 1 improves $0\to2$ from 10 to $3+2=5$. Allowing also vertex 2 gives $1\to0$ at cost $2+1=3$. The recurrence says only this: a best route either avoids vertex $k$, or goes to $k$ once and leaves it once, and both halves use only earlier intermediate vertices. It passes $k$ once because, without negative cycles, returning to $k$ never helps.
 
-**Variants of the objective.** Dijkstra's argument works for any path cost that is monotone along paths: the **minimax path** (minimize the maximum edge weight along the path, as in "path with minimum effort" or "swim in rising water") uses $\max(\text{dist}[u],w)$ instead of $\text{dist}[u]+w$; the **maximum-probability path** multiplies probabilities in $[0,1]$ and maximizes (or adds negative logarithms and minimizes). Minimax paths can also be found by binary search on the threshold with a BFS, or by adding edges in increasing weight order with union–find until source and target connect (the minimax path lies in the minimum spanning tree, Chapter 117).
+**Other ways to measure a path.** Dijkstra's proof needs only one property: making a path longer never makes its value better. So the sum can be replaced. In a **minimax** problem, the value of a path is its *largest* step, and we want this to be small. An example is a hike on which the steepest single step should be as small as possible. Replace `dist[u] + w` by `max(dist[u], w)`. For the **most reliable path**, each edge works with some probability, and the value of a path is the product. Always pop the largest value first.
+
+Minimax problems have two other solutions, and an interviewer may ask for them. One is to binary search on the allowed step and test with BFS whether the target can be reached (Chapter 113). The other adds edges in order of increasing weight, with union–find, until start and target are connected (Chapter 117).
 
 Two small cases make this concrete. For the minimax path, one route has steps 5, 1, 1 and another has steps 3, 3, 3. The sums are 7 and 9, so the ordinary shortest path is the first. The largest steps are 5 and 3, so the minimax path is the second. For probabilities, two links that work with probability 0.9 each give $0.9\cdot0.9=0.81$, which is better than a direct link with 0.8. Multiplying by a number of at most 1 can never increase a probability, just as adding a non-negative length can never shorten a route. This is the property that the proof uses.
 
@@ -558,13 +637,13 @@ Two small cases make this concrete. For the minimax path, one route has steps 5,
 
 A corridor shows why this helps. The cells are numbered $-3$ to 3, the start is 0, the goal is 3, and each step costs 1. Dijkstra treats both directions alike and visits $-1$ and $-2$ as well as 1 and 2 before it reaches the goal. A* uses $h(v)=3-v$, the number of steps still needed. Going right, $\text{dist}+h$ stays at 3: it is $1+2$ at cell 1 and $2+1$ at cell 2. Going left, it is already $1+4=5$ at cell $-1$. So the left side waits in the heap and is never expanded.
 
-**Bidirectional BFS** searches from the source and the target simultaneously and stops when the frontiers meet; with branching factor $b$ and distance $d$, it explores about $2b^{d/2}$ states instead of $b^d$, which matters for word ladders and puzzles. Always expand the smaller frontier.
+**Bidirectional BFS** searches from the start and from the target at the same time, until the two searches meet. Suppose that every vertex has $b$ new neighbours and that the target is $d$ steps away. A single search looks at about $b^d$ vertices. Two searches of depth $d/2$ look at about $2b^{d/2}$. For $b=10$ and $d=6$ that is 2,000 instead of 1,000,000. Extend the smaller side first. The target must be known in advance, and we must be able to walk the edges backwards from it.
 
 ### Why the weight condition changes the algorithm
 
 Start with edges from $s$ to $a$ of weight 2, from $s$ to $b$ of weight 3, and from $b$ to $a$ of weight $-2$. A tentative distance is the total cost of the best path found so far. Immediately after processing $s$, the two tentative distances are 2 and 3. If an algorithm accepts the first popped distance to $a$ as final, it returns 2. Yet the path through $b$ costs $3-2=1$.
 
-With nonnegative edge weights, the cost along a path is nondecreasing. To see the consequence, suppose a still-unexplored path could reach $a$ at less than 2. Its first unprocessed vertex would have path cost at most the path's final cost, hence less than 2. Its predecessor has already been processed, so this cheaper prefix would already have supplied a heap entry with priority below 2. The negative edge in the example invalidates precisely that step. The prefix to $b$ is more expensive than the complete improvement to $a$.
+With weights that are not negative, this cannot happen. Every other route to $a$ first has to reach some vertex outside the finished ones, and the heap says that this alone costs at least 2. The rest of the route costs at least 0. In the example the second step fails. Reaching $b$ costs 3, more than 2, but the rest of the route costs $-2$, and the total is only 1.
 
 ### Practice with a free edge and a paid edge
 
@@ -594,17 +673,23 @@ assert dijkstra_scan([[(1, 5), (2, 0)], [], [(1, 2)], []], 0) == [0, 2, 0, float
 
 ## State-space search
 
-Many problems are shortest-path problems on a graph of **states** that the problem never mentions. *Open the lock* (four wheels, deadends, minimum turns to reach a target code): states are the $10^4$ codes, edges are single-wheel turns, BFS. *Word ladder*: states are words; generating neighbours by trying all one-letter substitutions and checking a set costs $O(L\cdot26)$ per word, better than comparing against all words; intermediate "wildcard" patterns (`h*t`) group words as an alternative. *Sliding puzzle*: states are board configurations encoded as strings or tuples. *Shortest path to collect all keys*: the state must include which keys have been collected, so it is (cell, bitmask of keys), and BFS runs over $mn\cdot2^k$ states. The general lesson: **the state must contain everything that determines the future**; if two situations with the same position but different keys are merged into one state, the search becomes wrong.
+Many problems are shortest-path problems although they do not mention a graph. The vertices are the possible **states** of a situation, and the edges are the allowed moves.
+
+In *Open the lock*, a lock has four wheels with ten digits each. A state is a code such as 0129, so there are $10^4$ states. A move turns one wheel by one step, which gives eight neighbours. Forbidden codes are removed, and BFS finds the smallest number of moves. In *Word ladder*, the states are words. To find the neighbours of a word with $L$ letters, replace each letter by each of the 26 letters and look up the result in a set. That is $26L$ lookups, usually far fewer than comparing the word with every other. In a *sliding puzzle*, a state is the arrangement of all tiles, stored as a string or a tuple so that it can be put in a set.
+
+**The state must contain everything that matters for the future.** Consider the corridor `a . @ . A`. We start at `@`, the key `a` is at the left end, and the locked door `A` at the right end is the goal. The solution is to go two steps left, take the key, and go four steps right, six moves in all. A search that marks only cells as visited fails: on the way back, all cells are already marked. The cell alone is not a complete state. The state is the cell together with the set of keys we hold, and coming back to the same cell with a new key is a new state. With $k$ keys there are $2^k$ possible sets, usually stored as the bits of a number (Chapter 123), and at most $mn\cdot2^k$ states in a grid.
 
 ### Practice with a shortest path and a limited resource
 
 A graph has unit-length moves from $s$ to $a$ and $s$ to $b$, and from $b$ to $a$. The direct move from $s$ to $a$ consumes one battery charge. The route through $b$ consumes none. The only exit from $a$ to $t$ consumes one charge, and the traveler starts with one. If the search marks only vertex $a$ as visited, the direct route can prevent it from considering the later arrival through $b$. The direct route cannot reach $t$.
 
-A BFS state is the pair of current vertex and remaining charge. Start from $(s,1)$. The direct move reaches $(a,0)$ and the route through $b$ reaches $(a,1)$. The first state cannot use the exit, while the second reaches $(t,0)$ in three moves. With initial integer budget $B$, there are at most $V(B+1)$ states for a graph of $V$ vertices. Mark states when enqueuing them and stop when the first target state is dequeued, since every move costs one in the shortest-path objective. If edges have different travel times, use a weighted shortest-path algorithm on the same expanded state space.
+So take as the state the pair of the vertex and the remaining charge. Start from $(s,1)$. The direct move leads to $(a,0)$, and the route through $b$ leads to $(a,1)$. From $(a,0)$ the exit cannot be used. From $(a,1)$ it leads to $(t,0)$, after three moves in total. If we start with $B$ charges, the charge has $B+1$ possible values, and there are at most $V(B+1)$ states. Every move counts as one, so BFS on the states gives the smallest number of moves. If the moves had different durations, we would run Dijkstra on the same states.
 
 ### Practice with one half-price edge
 
-A directed graph has nonnegative integer travel prices. You can pay half price on at most one edge. To keep half units exact, scale all costs by two. A full-price traversal of an edge of price $w$ then adds $2w$, and a discounted traversal adds $w$. A state is $(v,u)$, where $v$ is the current vertex and $u$ records whether the coupon has already been used. Normal transitions keep $u$ unchanged. A discount transition moves from unused to used. All transition costs are nonnegative, so Dijkstra can stop at the first state that reaches the destination. If the coupon must be used, only destination states with $u=1$ qualify. If the rules round prices, specify how that rounding works before choosing units.
+A coupon halves the price of one flight of your choice. What is the cheapest journey? The future depends on two things: where we are, and whether the coupon is still available. So a state is $(v,u)$, where $v$ is the vertex and $u$ is 0 before the coupon is used and 1 afterwards. From $(v,0)$ we can take a flight at full price and stay at $u=0$, or at half price and move to $u=1$. From $(v,1)$ only the full price is possible.
+
+Half of an odd price is not a whole number. To avoid rounding errors, count in half units: a flight of price $w$ costs $2w$ at full price and $w$ with the coupon. Divide the result by two at the end. All costs are non-negative, so Dijkstra applies, and the answer is the cheaper of the two states at the destination. If the coupon *must* be used, only the state with $u=1$ counts.
 
 Choosing the cheapest full-price route first and then applying the coupon to it is wrong. Suppose that one route costs $3+3+3=9$ and a direct edge costs 10. With the coupon, the first route costs $1.5+3+3=7.5$, and the direct edge costs 5. In the doubled units, these are 15 and 10. The coupon changes which route is best, so its use has to be part of the search.
 
@@ -642,13 +727,19 @@ assert cheapest_with_coupon([[]], 0, 0) == 0
 
 ## Euler paths
 
-An **Euler path** uses every edge exactly once. In an undirected connected graph, it exists if and only if zero or two vertices have odd degree (an Euler circuit, returning to the start, requires zero); in a directed graph, if and only if at most one vertex has out-degree one more than in-degree (the start), at most one has in-degree one more than out-degree (the end), all others are balanced, and the edges are connected. **Hierholzer's algorithm** builds it in $O(E)$: walk from the start, always taking an unused edge, until stuck; the vertex where one gets stuck is appended to the path in post-order, and the walk backtracks to the most recent vertex with unused edges. **Reconstruct itinerary** (use all airline tickets once, lexicographically smallest itinerary) is Hierholzer's algorithm with neighbours visited in sorted order, using a min-heap or reverse-sorted lists as stacks.
+An **Euler path** uses every *edge* of a graph exactly once; vertices may be visited repeatedly. If it ends where it began, it is an **Euler circuit**. The task of drawing a figure without lifting the pen is an example.
+
+Whether one exists can be read from the degrees. Every time the path passes through a vertex, it uses two of its edges, one to arrive and one to leave. Only at the start and at the end can a single edge be left over. So a connected undirected graph has an Euler path exactly when zero or two vertices have odd degree. With zero, the path is a circuit. With two, it starts at one of them and ends at the other. Take the triangle 0, 1, 2 with an additional edge from 2 to 3. The degrees are 2, 2, 3, 1. The path must start or end at 2 and 3, for example 2, 0, 1, 2, 3.
+
+In a directed graph, arrivals and departures must balance. For a circuit, every vertex has as many incoming as outgoing edges. For a path that is not a circuit, the start has one more outgoing edge, the end has one more incoming edge, and all others are balanced.
+
+**Hierholzer's algorithm** finds the path in $O(E)$ time. Walk along unused edges until you are stuck. Write down the vertex where you are stuck, go one step back, and if there are unused edges there, walk on. In the end, reverse what was written down. **Reconstruct itinerary** asks for a journey that uses all flight tickets, and among several possible ones for the alphabetically smallest. It is the same algorithm, where the next destination is always the alphabetically smallest one left.
 
 Take the tickets JFK→KUL, JFK→NRT and NRT→JFK. The greedy walk takes KUL first because it is alphabetically smaller, and it is stuck with two tickets unused. Hierholzer's algorithm does not discard this. KUL has no unused ticket, so it is the *end* of the journey: write it down and go back to JFK. From JFK go to NRT and then to JFK, where no ticket is left. Write JFK, NRT, JFK while going back. The written list is KUL, JFK, NRT, JFK, and reversed it is the itinerary JFK, NRT, JFK, KUL. Writing vertices when they are *left for the last time*, and not when they are reached, is what makes the dead end harmless.
 
 ## Theory of graph search
 
-BFS and Dijkstra's algorithm are proved above. This section proves the structural theorems of depth-first search that cycle detection and topological sorting rely on, Johnson's reweighting for all-pairs shortest paths with negative edges, the optimality conditions of A*, the in-place correctness of Floyd–Warshall, and Euler's theorem with Hierholzer's algorithm, and it closes with what is known about the complexity of single-source shortest paths, which changed in 2024 and 2025.
+This section explains why the algorithms work. It starts with the times at which DFS enters and leaves the vertices, which justify the cycle test and topological sorting. Then come Johnson's method for all pairs with negative edges, the conditions under which A* is correct, the reason why Floyd–Warshall needs only one table, and Euler's theorem. The last part says what is known about the fastest possible shortest-path algorithm.
 
 ### The structure of depth-first search
 
@@ -663,13 +754,19 @@ On the directed six-vertex example the clock gives these times. Each start or fi
 
 The interval of 4, $[4,5]$, lies inside that of 3, $[3,6]$, which lies inside $[2,7]$ and $[1,10]$. This nesting is the chain 0, 1, 3, 4 of the search. The intervals of 1 and 2, $[2,7]$ and $[8,9]$, are disjoint, because neither was reached from the other. The edge $2\to3$ goes from $[8,9]$ to the earlier interval $[3,6]$: it is a cross edge in the classification below. The other four edges are tree edges. On every edge the finishing time decreases, for example from 9 to 6 on $2\to3$.
 
-**Parenthesis theorem.** For any two vertices $u$ and $v$, the intervals $[d(u),f(u)]$ and $[d(v),f(v)]$ are either disjoint or nested, and they are nested exactly when one vertex is a descendant of the other in the DFS forest. *Proof.* Suppose $d(u)< d(v)$. If $d(v)< f(u)$, then $v$ was discovered while $u$ was on the stack (grey), so $v$ is a descendant of $u$, and DFS finishes $v$ before returning to $u$: $f(v)< f(u)$, nested. Otherwise $d(v)>f(u)$, and the intervals are disjoint. $\square$
+**Parenthesis theorem.** The intervals $[d(u),f(u)]$ and $[d(v),f(v)]$ of two vertices either lie apart, or one lies inside the other. The second happens exactly when one vertex is a descendant of the other in the tree formed by the search. The name comes from brackets in a formula, which behave in the same way.
 
-**White-path theorem.** $v$ is a descendant of $u$ if and only if, at time $d(u)$, there is a path from $u$ to $v$ consisting entirely of undiscovered (white) vertices. *Proof.* Descendants are discovered after $u$ and before $u$ finishes, so the tree path from $u$ to $v$ is white at $d(u)$. Conversely, suppose a white path exists but some vertex on it does not become a descendant; take the first such vertex $w$ and its predecessor $x$ on the path, which is a descendant (or $u$ itself). DFS scans the edge $x\to w$ before finishing $x$; at that moment $w$ is either still white, so it becomes a child of $x$, or it was discovered after $d(u)$ and before $f(x)\le f(u)$, so by the parenthesis theorem it is a descendant of $u$. Either way, a contradiction. $\square$
+*Proof.* Let $u$ be the vertex discovered first. There are two cases. If $u$ is already finished when $v$ is discovered, the intervals lie apart. If $u$ is not finished, then $v$ is discovered during the call of $u$, directly or inside other calls that $u$ has started. So $v$ is a descendant of $u$. All calls started inside a call end before it does, so $f(v)< f(u)$, and the interval of $v$ lies inside that of $u$. $\square$
+
+**White-path theorem.** A vertex $v$ becomes a descendant of $u$ if and only if, at the moment $u$ is discovered, there is a path from $u$ to $v$ on which all vertices are still undiscovered (white), apart from $u$ itself.
+
+*If $`v`$ is a descendant*, look at the path in the search tree from $u$ to $v$. All vertices on it are discovered after $u$, so at the time $d(u)$ they were white.
+
+*If there is a white path*, suppose that some vertex on it does not become a descendant of $u$, and let $w$ be the first one. The vertex $x$ before $w$ on the path is a descendant of $u$ or $u$ itself. Before $x$ is finished, DFS looks at the edge $x\to w$. If $w$ is still white at that time, it becomes a child of $x$, and so a descendant of $u$. If $w$ is no longer white, it was discovered after $u$, since it was white at $d(u)$, and before $x$ finished. So it was discovered while $u$ was not finished, and by the parenthesis theorem it is a descendant of $u$. Both cases contradict the choice of $w$. $\square$
 
 **Edge classification.** Each edge $u\to v$ is a *tree* edge (it discovered $v$), a *back* edge ($v$ is an ancestor of $u$, grey when scanned), a *forward* edge ($v$ is a non-child descendant, black, with $`d(u)< d(v)`$) or a *cross* edge ($v$ is black and $d(v)< d(u)$, in another subtree or tree). Two consequences are the basis of this chapter's algorithms. *A directed graph has a cycle if and only if DFS finds a back edge*: a back edge closes a cycle with the tree path; conversely, if a cycle exists, let $v$ be its first vertex discovered and $u$ its predecessor on the cycle; by the white-path theorem $u$ becomes a descendant of $v$, so the edge $u\to v$ goes to an ancestor, a back edge. *In a DAG, every edge $`u\to v`$ has* $`f(v)<f(u)`$: for tree, forward and cross edges this follows from the interval relations, and there are no back edges; hence listing vertices by decreasing finishing time is a topological order. In undirected graphs, DFS produces only tree and back edges, because an edge to a finished vertex would have been explored from that vertex while it was on the stack.
 
-A related fact answers a standard follow-up: a DAG has a **unique** topological order if and only if consecutive vertices of its order are joined by edges, that is, it has a Hamiltonian path. If two consecutive vertices $x,y$ of an order are not adjacent, swapping them gives another valid order; if all consecutive pairs are adjacent, those edges force the order.
+A common follow-up is: when is the topological order **unique**? The answer is: exactly when each vertex of the order has an edge to the next one. If two neighbours $x,y$ in the order are not joined by an edge, we can exchange them, and the order is still valid, so there are at least two. If every neighbouring pair is joined, each edge forces its two vertices into this order, and nothing can be moved. With the edges $0\to1$, $1\to2$, $0\to2$ the only order is 0, 1, 2. Without the edge $1\to2$, the order 0, 2, 1 is valid too. In Kahn's algorithm, the order is unique if the queue never holds more than one vertex.
 
 ```python
 import heapq, itertools, math, random
@@ -743,17 +840,33 @@ for _ in range(500):
 print('parenthesis theorem and edge classification hold on 500 random digraphs; edge kinds:', dict(t116_counts))
 ```
 
-On 500 random directed graphs, every pair of intervals is nested or disjoint, every edge satisfies the interval relation of its class (1,563 tree, 828 back, 252 forward and 1,017 cross edges), and a back edge is found exactly when Kahn's algorithm reports a cycle.
+The laboratory tested these statements on 500 random directed graphs. Every pair of intervals was nested or apart, and every edge satisfied the relation of its class. There were 1,563 tree edges, 828 back edges, 252 forward edges and 1,017 cross edges. A back edge was found exactly when Kahn's algorithm reported a cycle. Such a test does not replace the proof, but it would have revealed a mistake in the code or in the statement.
 
 ### All pairs with negative edges: Johnson's reweighting
 
-Dijkstra's algorithm fails with negative edges: with edges $s\to a$ of weight 2, $s\to b$ of weight 3 and $b\to a$ of weight $-2$, it finalises $a$ at distance 2 before discovering the path of length 1 through $b$. Bellman–Ford handles negative edges but costs $O(VE)$ per source. **Johnson's algorithm** (1977) computes all-pairs distances with one Bellman–Ford run and $V$ Dijkstra runs. Add a new vertex $q$ with zero-weight edges to every vertex, run Bellman–Ford from $q$ to get $h(v)=\delta(q,v)$ (and detect negative cycles), and reweight every edge as
+We want the distances between all pairs of vertices in a sparse graph that has some negative edges but no negative cycle. Bellman–Ford from every vertex takes $O(V^2E)$. Dijkstra from every vertex would be faster, but negative edges are not allowed. **Johnson's algorithm** (1977) first changes the weights so that none is negative, in a way that does not change which paths are shortest. Then it runs Dijkstra.
+
+The idea is to give each vertex $v$ a number $h(v)$, like a height above sea level. Add a new vertex $q$ with an edge of weight 0 to every other vertex, and run Bellman–Ford once from $q$. Let $h(v)$ be the resulting distance from $q$ to $v$. Because of the direct edge of weight 0, $h(v)$ is at most 0. If there is a negative cycle, Bellman–Ford reports it here, and we stop. Now give every edge the new weight
 
 ```math
 w'(u,v)=w(u,v)+h(u)-h(v).
 ```
 
-Two facts make this work. *The new weights are non-negative*: by the triangle inequality for shortest distances, $h(v)\le h(u)+w(u,v)$. *Shortest paths are unchanged*: for any path $s=v_0,\dots,v_k=t$, the new length telescopes, $\sum_iw'(v_{i-1},v_i)=\sum_iw(v_{i-1},v_i)+h(s)-h(t)$, so every $s$–$`t`$ path changes by the same constant $h(s)-h(t)$, and the order of path lengths is preserved. Dijkstra on $w'$ from each source then gives $\delta(s,t)=\delta'(s,t)-h(s)+h(t)$. The total cost is $O(VE+VE\log V)$ with a binary heap, better than Floyd–Warshall's $O(V^3)$ on sparse graphs. The function $h$ is a **potential**, the same object as the dual variables of the Hungarian algorithm and the reduced costs of min-cost flow (Chapter 125), and the same telescoping argument appears there.
+*The new weights are not negative.* One way to go from $q$ to $v$ is to go to $u$ first and then along the edge. The shortest way cannot be longer than this, so $h(v)\le h(u)+w(u,v)$. Bringing $h(v)$ to the other side gives $w'(u,v)\ge0$.
+
+*The shortest paths stay the same.* Take a path $v_0,v_1,\dots,v_k$ and add up its new weights:
+
+```math
+\begin{aligned}
+\sum_{i=1}^{k}w'(v_{i-1},v_i)
+&=\sum_{i=1}^{k}\bigl[w(v_{i-1},v_i)+h(v_{i-1})-h(v_i)\bigr]\\
+&=\sum_{i=1}^{k}w(v_{i-1},v_i)+h(v_0)-h(v_k).
+\end{aligned}
+```
+
+In the sum, each $h$ of a vertex inside the path appears once with a plus and once with a minus, so they cancel. Only the two ends remain. All paths from $v_0$ to $v_k$ therefore change by the *same* amount, and the shortest one is still the shortest. After Dijkstra, we subtract $h(v_0)-h(v_k)$ to get the true distance.
+
+The total time is $O(VE)$ for Bellman–Ford and $O(V(V+E)\log V)$ for the $V$ runs of Dijkstra. On sparse graphs this is better than the $O(V^3)$ of Floyd–Warshall. A function $h$ used in this way is called a **potential**. The same idea appears in the algorithms for matching and for flows with costs (Chapter 125).
 
 Check it on the negative-edge example: $s\to a$ of weight 2, $s\to b$ of weight 3, $b\to a$ of weight $-2$. From $q$, all vertices are at distance 0 except $a$, which is reached through $b$ at $0-2=-2$. So $h(s)=h(b)=0$ and $h(a)=-2$. The new weights are $2+0+2=4$ for $s\to a$, $3+0-0=3$ for $s\to b$, and $-2+0+2=0$ for $b\to a$. All are non-negative, so Dijkstra may be used. It finds distance $3+0=3$ to $a$. Undo the shift: $3-h(s)+h(a)=3-0-2=1$, the true distance.
 
@@ -761,11 +874,41 @@ The word *telescopes* means that neighbouring terms cancel. On the path $s,b,a$ 
 
 ### A* search: when it is optimal
 
-A* orders the frontier by $f(v)=g(v)+h(v)$, where $g$ is the best known distance from the source and $h$ estimates the remaining distance to the goal. A heuristic is **admissible** if $h(v)\le\delta(v,\text{goal})$ for all $v$, and **consistent** if $h(u)\le w(u,v)+h(v)$ for every edge and $h(\text{goal})=0$; consistency implies admissibility (sum along a shortest path).
+A* always continues with the vertex that has the smallest value
 
-*Admissible implies optimal* (when A* may reopen closed vertices and stops when it pops the goal). Suppose A* pops the goal with cost $C>\delta^\ast$, the optimum. At that moment some vertex $v$ on an optimal path is on the frontier with $g(v)=\delta(s,v)$ (the first not-yet-closed vertex of the path; its predecessor was closed with its exact distance, by induction along the path). Then $f(v)=\delta(s,v)+h(v)\le\delta(s,v)+\delta(v,\text{goal})=\delta^\ast< C$, so $v$ would have been popped before the goal, a contradiction.
+```math
+f(v)=g(v)+h(v),
+```
 
-*Consistent implies no reopening.* Along any edge, $f(v)=g(u)+w(u,v)+h(v)\ge g(u)+h(u)=f(u)$, so $f$ never decreases along paths, and the values popped are non-decreasing. This is Dijkstra's algorithm on the reweighted graph $w'(u,v)=w(u,v)-h(u)+h(v)\ge0$, Johnson's reweighting with $-h$ as potential, so each vertex is popped once with its exact distance. With an admissible but inconsistent heuristic, A* remains optimal but may pop a vertex before its distance is final and must reopen it, which can cost more expansions than Dijkstra; with an inadmissible heuristic (for example, an overestimate used to speed up search), A* may return a suboptimal path, and weighted A* with $h$ multiplied by $1+\varepsilon$ guarantees a cost at most $(1+\varepsilon)$ times the optimum.
+where $g(v)$ is the best known distance from the start to $v$ and $h(v)$ is an estimate of the distance that is still ahead, from $v$ to the goal. So $f(v)$ estimates the length of a whole route through $v$. How good must the estimate be? Two conditions are used. Let $\delta(v,\text{goal})$ be the true remaining distance.
+
+The estimate is **admissible** if it is never too large: $h(v)\le\delta(v,\text{goal})$ for every $v$. It is **consistent** if it is 0 at the goal and never drops along an edge by more than the edge's length:
+
+```math
+h(u)\le w(u,v)+h(v)\qquad\text{for every edge }u\to v.
+```
+
+For moves on a grid, the Manhattan distance (rows plus columns still to go) has both properties. A single step costs 1 and changes it by at most 1.
+
+Consistency is the stronger condition. Follow a shortest path from $v$ to the goal, with the edge lengths $w_1,\dots,w_k$. Each edge lowers $h$ by at most its length, and at the end $h$ is 0. So $h(v)\le w_1+\cdots+w_k=\delta(v,\text{goal})$, which is admissibility.
+
+**An admissible estimate gives a shortest path**, provided that A* stops when it pops the goal, and that it may return to a vertex if it finds a better way to it. Suppose that A* pops the goal with a cost $C$ larger than the true optimum $\delta^\ast$. Take a shortest path from the start to the goal. Some vertex on it is still waiting in the heap; let $v$ be the first one. All vertices before it have been processed with their true distances, so $g(v)$ is the true distance $\delta(s,v)$. Then
+
+```math
+f(v)=\delta(s,v)+h(v)\le\delta(s,v)+\delta(v,\text{goal})=\delta^\ast<C.
+```
+
+The first inequality is admissibility, and the equality holds because $v$ lies on a shortest path. So $v$ has a smaller value than the goal and would have been popped before it, a contradiction.
+
+**A consistent estimate means that no vertex is processed twice.** Go from $u$ along an edge to $v$. The new value is
+
+```math
+f(v)=g(u)+w(u,v)+h(v)\ge g(u)+h(u)=f(u),
+```
+
+where the inequality is exactly consistency. So $f$ never decreases along a path. There is another way to see this. Define new weights $w'(u,v)=w(u,v)-h(u)+h(v)$. Consistency says that they are not negative, and by the cancellation argument above they do not change which paths are shortest. A* with $h$ is nothing else than Dijkstra with the weights $w'$, so each vertex has its true distance when it is popped.
+
+If the estimate is admissible but not consistent, the result is still optimal, but a vertex may have to be processed again, as in the example below. If the estimate is sometimes too large, the result may be longer than necessary. This can be a deliberate choice. **Weighted A\*** multiplies an admissible $h$ by a factor $1+\varepsilon$. It usually looks at fewer vertices, and the path it finds is at most $1+\varepsilon$ times as long as the shortest.
 
 Here is a case where reopening is needed. The edges are $s\to a$ of weight 1, $a\to b$ of weight 1, $s\to b$ of weight 3 and $b\to g$ of weight 3, and the goal is $g$. The best route is $s,a,b,g$ with cost 5. Take $h(a)=4$ and $h=0$ elsewhere. This is admissible, since the true remaining distance from $a$ is 4. It is not consistent on $a\to b$, because $4>1+0$. A* pops $s$, and then sees $f(a)=1+4=5$ and $f(b)=3+0=3$. It pops $b$ with cost 3, although the best cost of $b$ is 2, and gives $g$ the cost 6. Then it pops $a$ and finds the better route to $b$. If $b$ may be reopened, the result is 5. If closed vertices are never revisited, the result is 6, which is wrong.
 
@@ -861,7 +1004,18 @@ for t116_name, t116_h in (('Dijkstra (h = 0)', lambda u: 0), ('A*, Manhattan', t
     print(f'{t116_name:34s} cost {cost}, expansions {expansions}, reopened {reopen}')
 ```
 
-Johnson's algorithm agrees with Floyd–Warshall on 200 random graphs containing 749 negative edges (generated as non-negative costs shifted by random potentials, which guarantees no negative cycles), and every reweighted edge is non-negative. On a 60 by 60 grid where most cells cost 1 and some cost 6, Dijkstra expanded 2,863 cells; A* with the consistent Manhattan heuristic found the same optimal cost (137) with 1,487 expansions and no reopening; an admissible but inconsistent heuristic (Manhattan on half the cells, zero on the others) found the optimum with 1,635 expansions and 12 reopenings; and three times the Manhattan distance expanded only 179 cells but returned a path of cost 161, 18% above optimal, within the factor 3 that weighted A* guarantees.
+The laboratory compared Johnson's algorithm with Floyd–Warshall on 200 random graphs with 749 negative edges in total. The distances agreed, and no new weight was negative. The graphs were made by shifting non-negative weights with random potentials, which guarantees that there is no negative cycle.
+
+It also ran four searches on a grid of 60 by 60 cells, where most cells cost 1 to enter and some cost 6:
+
+| Search | Cells processed | Processed again | Cost of the path |
+|---|---:|---:|---:|
+| Dijkstra | 2,863 | 0 | 137 |
+| A* with the Manhattan distance (consistent) | 1,487 | 0 | 137 |
+| A* with an admissible but inconsistent estimate | 1,635 | 12 | 137 |
+| A* with three times the Manhattan distance | 179 | – | 161 |
+
+The inconsistent estimate uses the Manhattan distance on half of the cells and 0 on the others. The last search is much faster, but its path is 18% longer than the shortest. The theory guarantees only that it is at most three times as long. These are results for one grid, not general factors.
 
 ### Floyd–Warshall in place
 
@@ -871,7 +1025,15 @@ To see the damage from a wrong loop order, take four vertices and the edges $0\t
 
 ### Euler's theorem and Hierholzer's algorithm
 
-**Theorem.** A connected undirected graph (ignoring isolated vertices) has an Euler circuit if and only if every vertex has even degree; a connected directed graph has one if and only if every vertex has equal in-degree and out-degree. *Necessity:* a circuit enters and leaves each vertex the same number of times. *Sufficiency, by Hierholzer's algorithm (1873):* start at any vertex and follow unused edges until stuck. With even degrees, the walk can only get stuck at its start (every other vertex entered still has an unused edge to leave by), so it is a closed trail. If edges remain, some vertex on the trail has an unused edge (by connectivity); start a new closed trail there and splice it into the first. Repeating uses every edge. The stack-based implementation performs the splicing implicitly: it walks forward pushing vertices, and when a vertex has no unused edges it pops it onto the output; the output, reversed, is the circuit. Each edge is pushed and popped once, so the algorithm runs in $O(V+E)$. For an Euler path with two odd-degree vertices, start at one of them; the "reconstruct itinerary" interview problem is the directed case with a lexicographic tie-breaking rule.
+**Theorem.** A connected undirected graph has an Euler circuit if and only if every vertex has even degree. A connected directed graph has one if and only if every vertex has as many incoming as outgoing edges. (Vertices without any edge are ignored.)
+
+*The condition is necessary.* Each time the circuit visits a vertex, it arrives on one edge and leaves on another. All edges are used, so they are grouped in pairs.
+
+*The condition is sufficient.* We build the circuit, following Hierholzer (1873). First, start at any vertex and follow unused edges until there is none to continue. Where can we get stuck? Suppose we have just arrived at a vertex $x$ that is not the start. Every earlier visit to $x$ used two edges, and the arrival has used one more, so an odd number of its edges is used. Its degree is even, so at least one is left, and we can go on. We can therefore only get stuck at the start, and the walk is closed.
+
+Second, suppose that some edges are still unused. Because the graph is connected, one of them touches a vertex $y$ of the walk. In the part of the graph that is left, all degrees are still even, since the walk used an even number of edges at every vertex. So we can start a second closed walk at $y$ and insert it into the first one at that place. Repeat this until no edge is left. For directed graphs the argument is the same, with arrivals and departures counted separately. $\square$
+
+The version with a stack does the inserting automatically. It walks forward and puts vertices on the stack. A vertex without unused edges is taken off and written to the output. When the walk continues from a vertex further down in the stack, the second closed walk is written between the parts of the first. Each edge is put on the stack and taken off once, so the time is $O(V+E)$. If two vertices have odd degree, start at one of them.
 
 A small case of the splicing: vertices 0 to 4, with the two triangles 0, 1, 2 and 0, 3, 4 sharing vertex 0. The degrees are 4, 2, 2, 2, 2, all even. The walk 0, 1, 2, 0 returns to its start with three edges unused. Vertex 0 is on the walk and still has unused edges, so make the second round trip 0, 3, 4, 0 there and insert it: 0, 1, 2, 0, 3, 4, 0. If a vertex had odd degree, say 3, a circuit would have to use its edges in pairs, one to arrive and one to leave, and one edge would be left over.
 
@@ -930,7 +1092,13 @@ On 300 random Eulerian graphs built from random closed walks, half directed and 
 
 ### How fast can single-source shortest paths be?
 
-Dijkstra's algorithm with a Fibonacci heap runs in $O(E+V\log V)$. If the algorithm must output the vertices *in order of distance*, this is optimal for comparison-based algorithms: a star with the source at the centre and edges of weights $x_1,\dots,x_n$ makes the distance order the sorted order of the $x_i$, so $\Omega(V\log V)$ comparisons are needed. Two recent results sharpened the picture. Haeupler, Hladík, Rozhoň, Tarjan and Tětek (FOCS 2024, [arXiv:2311.11793](https://arxiv.org/abs/2311.11793)) proved that Dijkstra's algorithm with a heap having a working-set property is **universally optimal** for the distance-ordering problem: for every fixed graph, it is optimal for the worst choice of edge weights on that graph, not only for the worst graph. And Duan, Mao, Mao, Shu and Yin (STOC 2025, [arXiv:2504.17033](https://arxiv.org/abs/2504.17033)) gave a deterministic $O(E\log^{2/3}V)$ algorithm for directed graphs with non-negative real weights in the comparison–addition model, which computes the *distances* without sorting the vertices and so breaks the "sorting barrier" for sparse graphs. Neither replaces Dijkstra's algorithm in practice or in interviews; together they explain precisely what the $V\log V$ term in Dijkstra's bound is paying for.
+With a Fibonacci heap (Chapter 115), Dijkstra's algorithm runs in $O(E+V\log V)$. Can we do better? It depends on what must be computed.
+
+**If the vertices must be listed in order of distance, no.** Take a star: a source in the centre with an edge of weight $x_i$ to each of $n$ other vertices. Listing them by distance means sorting the numbers $x_1,\dots,x_n$, and sorting by comparisons takes at least about $n\log n$ steps (Chapter 113). This explains the term $V\log V$. In 2024 a stronger statement was proved. The star is only one graph, and one may ask whether Dijkstra wastes time on others. Haeupler, Hladík, Rozhoň, Tarjan and Tětek (FOCS 2024, [arXiv:2311.11793](https://arxiv.org/abs/2311.11793)) showed that with a suitable heap it does not. Up to a constant factor, no algorithm is better on *any* fixed graph when the weights are chosen in the worst way for it. This property is called **universal optimality**. A suitable heap is one in which an entry that was added recently can be removed cheaply.
+
+**If only the distances are needed, yes.** Nobody has asked for the sorted order, so its cost can perhaps be avoided. Duan, Mao, Mao, Shu and Yin (STOC 2025, [arXiv:2504.17033](https://arxiv.org/abs/2504.17033)) gave an algorithm for directed graphs with non-negative real weights that takes $O(E\log^{2/3}V)$. The algorithm uses the weights only by adding and comparing them. When $E$ is close to $V$, this is less than $V\log V$, so it is faster than sorting the vertices.
+
+Both results are theoretical, and Dijkstra's algorithm with a simple binary heap remains the normal choice in practice and in interviews. They are useful as an answer to the question "what does the logarithm in Dijkstra's running time pay for?": it pays for the sorted order.
 
 ## Recognition summary
 
@@ -2363,6 +2531,28 @@ def g116_check_examples():
     assert order == list('ABDFCE') and done == list('FDBECA')
     assert abs(0.9 * 1.2 * 0.95 - 1.026) < 1e-12 and abs(0.9 * 0.9 - 0.81) < 1e-12
     assert min(3 + 3 + 1.5, 10 / 2) == 5 and 3 + 3 + 3 < 10
+    corridor, seen_s, layer, steps = 'a.@.A', {(2, 0)}, [(2, 0)], 0
+    while not any(p == 4 for p, _ in layer):
+        nxt = []
+        for p, key in layer:
+            for q in (p - 1, p + 1):
+                if 0 <= q < 5 and (corridor[q] != 'A' or key):
+                    s2 = (q, 1 if corridor[q] == 'a' else key)
+                    if s2 not in seen_s: seen_s.add(s2); nxt.append(s2)
+        layer = nxt; steps += 1
+    assert steps == 6 and 2 * 10 ** 3 == 2000
+    tri = [(0, 1), (1, 2), (2, 0), (2, 3)]; way = [2, 0, 1, 2, 3]
+    assert sorted(tuple(sorted(p)) for p in zip(way, way[1:])) == sorted(tuple(sorted(p)) for p in tri)
+    def climb(h): 
+        got = [0]
+        while got[-1] + 1 < len(h) and h[got[-1] + 1] >= h[got[-1]]: got.append(got[-1] + 1)
+        return set(got)
+    hs = [1, 2, 4, 3, 2]
+    assert climb(hs) & {4 - i for i in climb(hs[::-1])} == {2}
+    from itertools import permutations as _pm
+    orders = lambda E: [p for p in _pm(range(3)) if all(p.index(a) < p.index(b) for a, b in E)]
+    assert orders([(0, 1), (1, 2), (0, 2)]) == [(0, 1, 2)] and orders([(0, 1), (0, 2)]) == [(0, 1, 2), (0, 2, 1)]
+    assert round(161 / 137, 2) == 1.18
     return 'small examples confirmed'
 
 print(g116_check_examples())

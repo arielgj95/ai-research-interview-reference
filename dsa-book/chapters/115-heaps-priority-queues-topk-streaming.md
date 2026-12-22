@@ -2,15 +2,17 @@
 
 A scheduler needs the next task to run. A score stream needs the largest few values seen so far. Neither task requires maintaining a fully sorted list. A heap keeps enough order to find one extreme quickly and to adjust when an item arrives or leaves.
 
-Start by deciding what should come out first, including ties. Then ask how updates are represented and whether the physical entries still in the heap agree with the live items the caller expects.
+Two questions come first in every problem of this chapter. What should come out first, and what happens in a tie? And when an item changes, does the heap still show its true state?
 
 A **priority queue** is the job: add items, and always take out the most urgent one. An ordinary queue takes out the *oldest* item instead. A **heap** is the usual way to do the job. The two words are often used as if they meant the same, but a priority queue could also be built from a sorted list or a search tree. The chapter first builds the heap by hand, then uses it in five patterns: keeping the best $k$ items, merging sorted lists, following a median, simulating time, and undoing a choice that turned out badly.
 
 ## The binary heap
 
-A **binary min-heap** is a complete binary tree (every level full except possibly the last, which is filled from the left) satisfying the **heap property**: every node's key is at most its children's keys. Consequently the minimum is at the root. The heap property says nothing about the order between siblings or between different subtrees, so a heap is **not sorted**: the second smallest element is one of the root's children, but the third could be anywhere in the top three levels.
+A **binary min-heap** is a tree in which every node has at most two children. It follows two rules. The first concerns the shape: all levels are full, except possibly the last, which is filled from the left without gaps. Such a tree is called **complete**. The second concerns the order: **the key of a node is never larger than the keys of its children.** This is the **heap property**.
 
-A complete tree is stored in an array without pointers: the root at index 0, the children of index $i$ at $2i+1$ and $2i+2$, the parent of $i$ at $\lfloor(i-1)/2\rfloor$. Completeness guarantees that the array has no holes and that the height is $\lfloor\log_2 n\rfloor$.
+It follows that the smallest key is at the root, because keys never decrease on the way down. The rule says nothing about two children of the same node, or about nodes in different parts of the tree. So a heap is **not sorted**. The second smallest key is a child of the root, but the third smallest may be the other child or a grandchild.
+
+A complete tree can be stored in an ordinary list, without pointers. Write the levels one after another. The root is at index 0. The children of the node at index $i$ are at $2i+1$ and $2i+2$, and its parent is at $\lfloor(i-1)/2\rfloor$, where the half brackets mean rounding down. Because the tree has no gaps, the list has none either. A tree with $n$ nodes has height $\lfloor\log_2n\rfloor$, since each full level has twice as many nodes as the one above.
 
 Here is a heap with six keys, first as a tree and then as a list.
 
@@ -24,7 +26,7 @@ Here is a heap with six keys, first as a tree and then as a list.
 
 Reading the tree level by level gives the list. Check the index rule on the key 5 at index 1: its children are at $2\cdot1+1=3$ and $2\cdot1+2=4$, which hold 9 and 6. The key 6 at index 4 has its parent at $\lfloor3/2\rfloor=1$, which is right. The list is not sorted: 5 comes before 3, and 9 before 6. That is allowed, because 5 and 3 are siblings and no rule relates them.
 
-**Insertion** (push) appends the new key at the end of the array, which keeps the tree complete but may violate the heap property between the new node and its parent; **sift up** swaps it with its parent while it is smaller. Only the path from the new leaf to the root is affected, so push costs $O(\log n)$.
+**Insertion**, called *push*, appends the new key at the end of the list. The shape is still right, but the new key may be smaller than its parent. In that case the two change places, and we look at the next parent, until the order is right. This is called **sifting up**. Only nodes on the way from the new place to the root are touched, so a push costs $O(\log n)$.
 
 Push 1 into the heap above. It goes to the end, at index 6. Its parent is at $\lfloor5/2\rfloor=2$ and holds 3, which is larger, so they change places. The key 1 is now at index 2. Its parent is the root, 2, which is also larger, so they change places too. The list went through these states:
 
@@ -36,7 +38,7 @@ Push 1 into the heap above. It goes to the end, at index 6. Its parent is at $\l
 
 Why is the other child of a changed node still in order? When 1 replaces 2 at the root, the root becomes *smaller*. Its other child, 5, was at least 2, so it is certainly at least 1. A sift up can therefore never damage a neighbouring subtree.
 
-**Removing the minimum** (pop) takes the root's key, moves the last element of the array to the root, shrinks the array, and **sifts down**: swap the node with its smaller child while it is larger than that child. Choosing the *smaller* child is essential: swapping with the larger one would place the larger child above the smaller, violating the property. Pop costs $O(\log n)$.
+**Removing the minimum**, called *pop*, takes the key at the root. The last key of the list moves into the empty place, so the shape stays right. Now this key may be larger than its children. In that case it changes places with the *smaller* child, and this is repeated further down. This is called **sifting down**. It costs $O(\log n)$ too.
 
 Pop from the heap we just built. The answer is 1. The last key, 3, moves to the root:
 
@@ -47,15 +49,17 @@ Pop from the heap we just built. The answer is 1. The last key, 3, moves to the 
 
 The children of the root are 5 and 2. The smaller one, 2, moves up. If we had moved 5 up instead, it would now be the parent of 2, and the heap would be broken. At index 2 the key 3 has only one child, 8, and 3 is smaller, so the process stops. Why move the *last* key? Removing any other position would leave a hole, and the array would no longer describe a complete tree.
 
-**Peek** returns `heap[0]` in $O(1)$. **Searching** for an arbitrary key costs $O(n)$, because the heap property gives no guidance about which subtree contains it; a heap is not a search structure. **Decreasing a key** costs $O(\log n)$ by sifting up, provided the element's position is known (requiring an auxiliary position map); `heapq` does not support it, which is why Dijkstra's algorithm in Python uses lazy deletion instead (below and Chapter 116).
+Reading the minimum without removing it is called *peek*. It is just `heap[0]` and takes $O(1)$. **Finding any other key** takes $O(n)$, because the heap property does not tell in which part of the tree to look. A heap is not made for searching.
 
-**Building a heap in linear time.** Inserting $n$ elements one by one costs $O(n\log n)$. **Heapify** instead sifts down every internal node from the last one to the root. A node at height $h$ sifts down at most $h$ levels, and there are at most $\lceil n/2^{h+1}\rceil$ nodes at height $h$, so the total work is
+**Decreasing a key**, for example when a task becomes more urgent, is easy once we know where the key is: lower it and sift it up, in $O(\log n)$. The difficulty is to know the place. A dictionary from each item to its index can record it, but it must be updated at every swap. `heapq` offers no such operation. This is why Dijkstra's algorithm in Python pushes a second entry instead (see lazy deletion below, and Chapter 116).
+
+**Building a heap in linear time.** We could insert $n$ keys one after another in $O(n\log n)$. There is a faster way, called **heapify**. Put all keys in the list in any order. Then go backwards from the last node that has a child to the root, and sift each one down. A node of height $h$ can sink at most $h$ levels, and at most $\lceil n/2^{h+1}\rceil$ nodes have height $h$. So the number of swaps is at most
 
 ```math
 \sum_{h=0}^{\lfloor\log_2 n\rfloor}\Big\lceil\frac{n}{2^{h+1}}\Big\rceil\thinspace O(h)=O\Big(n\sum_{h\ge0}\frac{h}{2^{h}}\Big)=O(n),
 ```
 
-because $\sum_{h\ge0}h/2^h=2$. The intuition: most nodes are near the bottom and sift down only a little; the few nodes near the top that can sift far are few. Inserting one by one does the opposite (most insertions are at the bottom and may sift all the way up), which is why it is slower.
+The last step uses $\sum_{h\ge0}h/2^h=2$, which is shown below. The reason behind the formula is simple. Most nodes are near the bottom, and sinking from there is a short way. Inserting one by one is slower because it moves keys *up*, and for the many nodes near the bottom this is a long way.
 
 Let us go through this step by step. The **height** of a node here is the number of edges down to the deepest leaf below it, so a leaf has height 0 and the root has the largest height.
 
@@ -73,7 +77,7 @@ Here is heapify on the list 9, 4, 7, 1, 2, 6. The last node with a child is at i
 
 Starting from the bottom matters. A sift down is correct only when both subtrees below the node are already heaps. Going backwards guarantees this. Going forwards does not: the first step would repair the root using children that may still change.
 
-**Heapsort** builds a max-heap and repeatedly swaps the root with the last element of the heap region and sifts down: $O(n\log n)$ worst case, in place, not stable. Its scattered memory accesses make it slower than quicksort and merge sort in practice, so it is used where the worst-case guarantee and constant memory matter (as introsort's fallback, Chapter 113).
+**Heapsort** sorts with a max-heap, in which every node is at least as large as its children. Swap the root, the largest key, with the last key of the heap. The largest is now in its final place at the end of the list. Make the heap one shorter, sift the new root down, and repeat. The time is $O(n\log n)$ even in the worst case, and no second list is needed. Equal keys may change their order, so the method is not stable. In practice it is usually slower than quicksort and merge sort, because it jumps through memory. It is used where the guaranteed time matters, for example as the safety net inside introsort (Chapter 113).
 
 As an example, the list 9, 4, 7, 1, 2, 6 is already a max-heap. Swap the root 9 with the last key 6, and close off the last place: 6, 4, 7, 1, 2 | 9. Sift 6 down, and the heap part becomes 7, 4, 6, 1, 2. Swap 7 with 2 and close off another place: 2, 4, 6, 1 | 7, 9. Sift down to get 6, 4, 2, 1 | 7, 9. The sorted part on the right grows by one key per round. A *max*-heap is used because the largest remaining key belongs in the last open place.
 
@@ -99,7 +103,7 @@ Pitfalls, each a common interview bug:
 
 For example, pushing $-4$, $-9$ and $-7$ and then popping gives $-9$. Negate it again to get 9, the largest value. A common slip is to negate when pushing and to forget it when *comparing*: with negated keys, "the new value is larger than the root" reads `x > -h[0]`. From Python 3.14, `heapq` also has separate max-heap functions such as `heappush_max`. In an interview, negation is safer, because it works in every version.
 
-**Tuples compare lexicographically.** `(priority, item)` compares `item` when priorities are equal. If items are not comparable (dictionaries, custom objects without `__lt__`, `None` mixed with numbers), Python raises `TypeError` at the first tie. Insert a tie-breaking counter: `(priority, next(counter), item)`, which also makes the order among equal priorities first-in-first-out (stable).
+**Tuples are compared from left to right.** For pairs `(priority, item)`, Python compares the priorities first. If they are equal, it compares the items. Some items cannot be compared, such as dictionaries or objects without a `__lt__` method, and then Python raises a `TypeError`. Put a counter between the two: `(priority, next(counter), item)`. The counter is never equal, so the item is never compared. It also means that of two items with equal priority the older one comes out first.
 
 The error appears only when two priorities are equal, so a quick test with different priorities passes. This is what makes it dangerous.
 
@@ -123,13 +127,17 @@ assert [heapq.heappop(h)[2]["job"] for _ in range(3)] == ["d", "b", "c"]
 
 **`heapify` mutates its argument** and returns `None`.
 
-**Using a heap where a deque or sorting suffices.** If priorities are only 0 and 1, a deque (0–1 BFS) is faster; if all items are known in advance and processed once in order, sorting is simpler; if only the minimum of a sliding window is needed, a monotonic deque gives $O(1)$ amortized (Chapter 112).
+**Using a heap where something simpler is enough.** If the only priorities are 0 and 1, a deque is faster (Chapter 116). If all items are known at the beginning and none is added later, sort them once. If you need the minimum of a moving window, a monotonic deque takes $O(1)$ amortised time per step (Chapter 112).
 
 ## Top-k selection with a bounded heap
 
-To find the $k$ largest elements of a collection of $n$, keep a **min-heap of size $k$** containing the $k$ largest seen so far. For each new element, if the heap has fewer than $k$ elements, push it; otherwise, if it is larger than the heap's minimum (the smallest of the current top $k$), replace the minimum with it (`heappushpop` or `heapreplace`). Invariant: after processing a prefix of the input, the heap contains the $k$ largest elements of that prefix. The heap's root is then the $k$-th largest. The direction is the classic source of confusion: for the $k$ **largest**, use a **min**-heap, because the element to evict when a better one arrives is the smallest of the kept candidates.
+We want the $k$ largest of $n$ elements. Keep a **min-heap with at most $`k`$ elements**. While it has fewer than $k$, push each new element. After that, compare the new element with the root. If it is larger, it replaces the root. Otherwise ignore it.
 
-Cost: $O(n\log k)$ time and $O(k)$ memory, and it works on **streams** (the input need not be stored) and when $k\ll n$. Alternatives: sorting, $O(n\log n)$, simplest when $n$ is small or the whole order is needed; quickselect, expected $O(n)$, best for a single query on an array that fits in memory and can be modified (Chapter 113); `heapify` the whole array and pop $k$ times, $O(n+k\log n)$.
+It is confusing at first that the $k$ *largest* need a *min*-heap. Think of a team with $k$ places. When a better candidate comes, the *weakest* member must leave, so this is the one we want to find quickly.
+
+Why is the result right? We claim that after each step the heap contains the $k$ largest elements read so far. Suppose that this is true, and a new element $x$ arrives. If $x$ is not larger than the root, there are already $k$ elements at least as large, and $x$ is not needed. If it is larger, the old root has now $k$ elements at least as large as itself, so it can go. In both cases the claim stays true. At the end, the root is the $k$-th largest element.
+
+The time is $O(n\log k)$ and the memory $O(k)$. The input need not be stored, so the method works for a **stream**, where elements arrive one by one and may never end. There are three alternatives. Sorting takes $O(n\log n)$ and is the simplest if $n$ is small. Quickselect finds one $k$-th element in $O(n)$ expected time if the whole array is in memory (Chapter 113). Or turn the whole array into a heap and pop $k$ times, in $O(n+k\log n)$.
 
 **Kth largest element in a stream** keeps the size-$`k`$ min-heap and answers each query with the root: $O(\log k)$ per added element.
 
@@ -139,7 +147,7 @@ Take the list 4, 4, 4, 6, 6, 9 and $k=2$. The counts are 3 for the value 4, 2 fo
 
 **$K$ closest points to the origin**: compare squared distances (no square root, Chapter 106), keep a size-$`k`$ max-heap by squared distance (push negated distances), or use quickselect.
 
-**Find $k$ pairs with the smallest sums** from two sorted arrays: the pair $(i,j)$'s successors in sum order are $(i+1,j)$ and $(i,j+1)$, so a heap initialized with $(a_i+b_0,i,0)$ for the first $k$ values of $i$, expanding $(i,j)$ to $(i,j+1)$ when popped, generates pairs in increasing order of sum with $O(k\log k)$ work. This "frontier expansion" pattern also finds the $k$-th smallest element of a sorted matrix (Chapter 113 gave the binary-search alternative).
+**Find the $`k`$ pairs with the smallest sums.** Two sorted lists are given, and a pair takes one element from each. There may be far too many pairs to list. But they can be produced in the order of their sums. For each of the first $k$ elements $a_i$, put the pair of $a_i$ with the first element of $b$ in a heap. When the pair $(i,j)$ is popped, push $(i,j+1)$, the next pair with the same $a_i$. Each of the $k$ pops costs $O(\log k)$. The same idea finds the $k$-th smallest element of a matrix with sorted rows and columns; Chapter 113 solves that by binary search.
 
 Take $a=[1,7]$ and $b=[2,4,6]$. Think of one sorted row of sums for each element of $a$: $1+2$, $1+4$, $1+6$ in the first row and $7+2$, $7+4$, $7+6$ in the second. The heap holds one sum from each row, the first that has not been used.
 
@@ -158,7 +166,9 @@ Read the stream 4, 1, 4, 3. Keep the two largest observations, including repeats
 
 ## Multiway merge
 
-**Merging $k$ sorted lists** with $N$ elements in total: a heap holds the current head of each list, keyed by value (with the list index as a tie-breaker, since list nodes are not comparable). Pop the smallest, append it to the output, push the next element of the same list. Each element is pushed and popped once: $O(N\log k)$. Scanning all $k$ heads at each step would cost $O(Nk)$. An alternative is divide and conquer: merge the lists in pairs, then the results in pairs, for $\log k$ rounds each touching all $N$ elements, also $O(N\log k)$, without a heap.
+**Merging $`k`$ sorted lists.** The smallest remaining element is always the first remaining element of some list. So keep the first remaining element of every list in a heap. Pop the smallest, write it to the output, and push the next element of the *same* list. If the lists have $N$ elements in total, each is pushed and popped once, and the time is $O(N\log k)$. Comparing all $k$ first elements each time would cost $O(Nk)$. In code, store the number of the list next to the value. It tells us which list comes next, and it decides ties, since list nodes cannot be compared.
+
+There is a method without a heap. Merge the lists in pairs, then the results in pairs, and so on. After $\log_2k$ rounds one list is left, and each round handles at most $N$ elements, so the time is $O(N\log k)$ too.
 
 Merge the lists 1, 4 and 1, 3 and 2, 6, which we number 0, 1 and 2. A heap entry is (value, list number).
 
@@ -172,13 +182,17 @@ Merge the lists 1, 4 and 1, 3 and 2, 6, which we number 0, 1 and 2. A heap entry
 
 Then 4 and 6 follow. The output is 1, 1, 2, 3, 4, 6. The heap never holds more than three entries, however long the lists are. This is why the method also works for files that are too large for memory.
 
-Applications: **external sorting** (sort chunks that fit in memory, write them to disk, and merge them with a heap; each pass reads and writes every element once), merging sorted log files by timestamp, merging posting lists in search engines, and the "smallest range covering at least one element from each of $k$ lists" problem: keep one pointer per list in a heap of current values along with the current maximum; the range $[\text{heap minimum},\text{current maximum}]$ covers all lists; advance the list holding the minimum, updating the maximum, until some list is exhausted; the smallest range seen is the answer, in $O(N\log k)$.
+**Where it is used.** Data that does not fit in memory can be sorted in pieces: sort each piece, write it to disk, and merge the pieces with a heap. This is called **external sorting**. In the same way, log files are merged by time, and search engines merge lists of documents.
+
+**Smallest range.** Given $k$ sorted lists, find the shortest interval that contains at least one element of each. Keep a pointer into every list, with the current values in a heap, and remember the largest current value. The interval from the smallest to the largest current value contains an element of every list. To find a shorter one, move the pointer that stands at the smallest value, and update the largest. Stop when a list has no next element. The shortest interval seen is the answer, found in $O(N\log k)$.
 
 Try the smallest range on the lists 1, 5 and 4, 8 and 3, 9. At the start the pointers are at 1, 4 and 3. The smallest is 1 and the largest is 4, so the first range is $[1,4]$ with width 3. Only moving the pointer at the *smallest* value can help: if any other pointer moves, 1 stays the lower end and the upper end cannot fall. Move from 1 to 5. The values are 5, 4, 3 and the range is $[3,5]$ with width 2. Move from 3 to 9: the range is $[4,9]$. Move from 4 to 8: the range is $[5,9]$. The first list has now no next element, so stop. The answer is $[3,5]$. The current maximum needs no second heap, because values only ever increase as the pointers move.
 
 ### Merge linked lists in pairs
 
-Suppose each input is a sorted linked list and the inputs have disjoint nodes that the caller lets you relink. Merge adjacent pairs of lists, then pair their results, until one remains. Merging a pair means advancing one head whenever its node is appended. At every step the next value is the smaller head value, because every later value in a list is at least its head. With $k$ lists and $N$ total nodes, there are at most $\lceil\log_2 k\rceil$ rounds and each round touches at most $N$ nodes. Empty lists require no node work. The queue of list heads uses $O(k)$ references. If the caller wants the original list links preserved, create new nodes when appending.
+The method without a heap is useful for linked lists. Suppose that the lists share no nodes and that we may change their links. Merge neighbouring lists in pairs, then merge the results in pairs, until one list remains. To merge two lists, compare their first nodes and append the smaller one. It is the smallest remaining value, because every later node in a list is at least as large as the first.
+
+The number of lists is halved in each round, so there are at most $\lceil\log_2k\rceil$ rounds. Each round touches at most $N$ nodes. The queue of list heads needs $O(k)$ references. If the caller still needs the original lists, create new nodes instead of changing the links.
 
 ```python
 class MergeNode:
@@ -220,7 +234,11 @@ assert merge_linked_lists([]) is None
 
 ## The two-heap median
 
-To maintain the median of a stream, keep the smaller half of the elements in a **max-heap** (`low`) and the larger half in a **min-heap** (`high`), with the invariants that every element of `low` is at most every element of `high` and that the sizes differ by at most one (with `low` allowed one more). The median is the top of `low` (odd count) or the average of both tops (even count). To add $x$: push it into `low`, then move `low`'s maximum to `high` (this restores the ordering invariant, since the moved element is the largest of `low`), then, if `high` has become larger than `low`, move `high`'s minimum back. Each insertion costs $O(\log n)$, each median query $O(1)$.
+The **median** is the middle value of a sorted list, or the average of the two middle values if their number is even. Numbers arrive one by one, and we want the median after each. Keep the smaller half in a **max-heap** called `low` and the larger half in a **min-heap** called `high`. The middle values are then at the two roots.
+
+Two rules must hold after each step. No element of `low` is larger than an element of `high`. And `low` has as many elements as `high`, or one more. With an odd count the median is the root of `low`; with an even count it is the average of the two roots.
+
+To add $x$, push it into `low`. Then move the largest element of `low` to `high`. This makes the first rule true again: whatever moved is at least as large as everything left in `low`. If `high` is now larger than `low`, move its smallest element back. An insertion costs $O(\log n)$, and reading the median $O(1)$.
 
 Read the values 5, 2, 8, 1. The two halves after each step are:
 
@@ -233,9 +251,9 @@ Read the values 5, 2, 8, 1. The two halves after each step are:
 
 Look at the third step in detail. The value 8 is first pushed into `low`, which then holds 2 and 8. Its maximum, 8, moves to `high`, which then holds 5 and 8. Now `high` is larger than `low`, so its minimum, 5, moves back. The detour through `low` looks wasteful, but it removes a decision. We never ask to which half the new value belongs, so there is no comparison with an empty heap to get wrong.
 
-Why it works: the ordering invariant means `low`'s maximum and `high`'s minimum are the two middle elements of the sorted order; the size invariant places them at the median positions.
+Why are the middle values at the roots? By the first rule, a sorted list of all elements would show first the elements of `low` and then those of `high`. The largest of `low` and the smallest of `high` stand side by side at the border. By the second rule, the border is in the middle.
 
-**Sliding-window median** requires deleting the element that leaves the window, which heaps do not support directly. **Lazy deletion** records elements to delete in a dictionary of counts and discards them only when they reach the top of a heap; the size bookkeeping must count only valid elements. Each window step costs $O(\log n)$ amortized. A balanced tree or `SortedList` with $O(\log n)$ deletion is simpler where available (Chapter 124).
+**Sliding-window median.** Here only the last few values count, so a value must be removed when it leaves the window. It may be deep inside a heap, where we cannot reach it cheaply. **Lazy deletion** solves this. Write in a dictionary that the value should be removed, and remove it only when it comes to the root. Until then it is still in the heap but does not count. So the *live* sizes must be tracked separately, since `len` counts dead entries too. A step costs $O(\log n)$ on average over the whole run, because each value is pushed and removed once from each heap it enters. A sorted structure in which any element can be deleted is simpler if one is available (Chapter 124).
 
 Here is a case where the leaving element cannot be removed at once. The values are 1, 5, 9, 6 and the window has length 3. After three values, `low` holds 1, 5 and `high` holds 9, so the median is 5. Now 6 arrives and 1 leaves. The value 6 is larger than the top of `low`, so it goes to `high`, which holds 6, 9. The value 1 is in `low`, but it is not at the top. We cannot reach it. So we write "delete one copy of 1" in the dictionary and reduce the *live* size of `low` from 2 to 1.
 
@@ -243,7 +261,11 @@ The live sizes are now 1 and 2, so 6 moves from `high` to `low`. The list for `l
 
 ## Lazy deletion and stale entries
 
-Heaps cannot efficiently delete or update an arbitrary element. The standard workaround is to push a new entry when a priority changes and to **skip stale entries** when they are popped: an entry is stale if its priority no longer matches the authoritative value stored elsewhere (a `dist` dictionary in Dijkstra's algorithm, a "current version" counter per item, an "expiry" map in a cache, or a deletion-count dictionary). The heap may grow to the number of pushes rather than the number of live items, which costs at most a logarithmic factor in time and extra memory proportional to the updates. Forgetting the staleness check is a subtle bug: the algorithm processes outdated entries and can produce wrong answers (in Dijkstra, relaxing edges from a node with an outdated distance is harmless for correctness but wastes work; in a scheduler, executing a cancelled task is wrong).
+In general, a heap cannot delete or change an arbitrary entry quickly. The usual solution has two parts. When the priority of an item changes, push a *new* entry and leave the old one where it is. When an entry is popped, check whether it is still valid, and skip it if not. An outdated entry is called **stale**.
+
+To check this, the true state must be stored somewhere else. In Dijkstra's algorithm it is the table of distances. For tasks it can be a version number for each task.
+
+The heap may now contain more entries than there are items, one for each change. This costs memory, but hardly any time, since the logarithm of a larger number grows slowly. Forgetting the check has different consequences. In Dijkstra's algorithm, a stale entry only causes unnecessary work. In a scheduler, it could start a task that has been cancelled.
 
 ### Recognize a stale entry after a priority returns to its old value
 
@@ -280,11 +302,11 @@ Every pushed entry may eventually need one pop, so the cost depends on the numbe
 
 Simulations process events in time order; a heap of (time, sequence number, event) gives the next event in $O(\log n)$.
 
-**Meeting Rooms II with a heap**: sort meetings by start; keep a min-heap of end times of meetings in progress; for each meeting, if the earliest end is at or before its start, reuse that room (`heapreplace`); otherwise allocate a new room (push). The heap's size at the end is the number of rooms (Chapter 113 gave the sweep-line alternative). Whether a meeting ending at $t$ frees its room for one starting at $t$ is decided by `<=` versus `<`.
+**Meeting rooms.** How many rooms are needed for a list of meetings? Sort the meetings by start time. Keep the end times of the meetings in progress in a min-heap, one entry per room. When a meeting begins, look at the earliest end. If that meeting is over, its room can be used again, so replace its end time. If not, no room is free, and a new entry is pushed. At the end, the size of the heap is the number of rooms. Ask whether a meeting that ends at 10:00 frees the room for one that starts at 10:00. This decides between `<=` and `<`. Chapter 113 solves the problem with a sweep over the times.
 
 For the meetings 1–4, 2–5 and 4–6, the first gets a new room and the heap is 4. At time 2 the earliest end is 4, which is later, so a second room is needed and the heap is 4, 5. At time 4 the earliest end is 4, so that room is reused and its end becomes 6. Two rooms are enough. Notice that only the *earliest* end has to be examined. If the room that frees first is still busy, all others are busy too.
 
-**Single-threaded CPU**: tasks have arrival times and durations; the CPU, when idle, takes the available task with the shortest duration (ties by index). Sort tasks by arrival; keep a heap of available tasks by (duration, index); advance time to the next arrival if the heap is empty. This is the shortest-processing-time scheduling rule, which minimizes average completion time for tasks available together (an exchange argument, Chapter 121).
+**Single-threaded CPU.** Each task has an arrival time and a duration. When the processor is free, it takes the shortest task that has already arrived, and the smallest index in a tie. Sort the tasks by arrival. When the processor becomes free, move all tasks that have arrived into a heap ordered by duration and index, and pop one. If the heap is empty, go forward to the next arrival. Taking the shortest job first gives the smallest average finishing time if all jobs are available from the beginning. Chapter 121 proves this.
 
 ```python
 def cpu_order(tasks):
@@ -304,15 +326,25 @@ assert cpu_order([(1, 2), (2, 4), (3, 2), (4, 1)]) == [0, 2, 3, 1]
 
 Follow the example. At time 1 only task 0 is available, and it runs until 3. By then tasks 1 and 2 have arrived, with durations 4 and 2. Task 2 is shorter and runs until 5. Meanwhile task 3 has arrived, with duration 1, so it runs next, and task 1 is last. There are two orders at work: tasks *enter* the heap by arrival time and *leave* it by duration. Putting all tasks into one heap at the start is a common mistake, because it could run a task that has not arrived yet. The program jumps over idle time. Adding 1 to the clock in a loop would be correct but slow when arrivals are far apart.
 
-**Task scheduler** (tasks with a cooldown $n$ between identical tasks; minimize total time including idle slots): the heap simulation repeatedly runs the most frequent available tasks, putting each into a cooldown queue with its next available time. The closed form, derived from the most frequent task: if the maximum frequency is $f$ and $m$ tasks have that frequency, the answer is $\max(\text{number of tasks},\ (f-1)(n+1)+m)$, because the most frequent tasks define $f-1$ frames of length $n+1$ plus a final partial frame of length $m$, and other tasks fill idle slots or extend frames. The formula is a good example of replacing a simulation with a counting argument; the laboratory checks it against the simulation.
+**Task scheduler.** Each task takes one unit of time. Between two tasks of the same kind there must be at least $n$ units, filled with other tasks or left idle. What is the shortest total time? One solution simulates it: at each time, run the most frequent task that is allowed, and keep the others waiting in a queue with the time at which they are allowed again.
+
+There is also a formula. Let $f$ be the number of times the most frequent kind occurs, and let $m$ be the number of kinds that occur $f$ times. Write down the $f$ copies of the most frequent task. Each copy except the last begins a block of $n+1$ units, the task itself and the $n$ units after it. These are $f-1$ blocks. Then come the last copies of the $m$ most frequent kinds. So at least $(f-1)(n+1)+m$ units are needed. Of course, the time cannot be smaller than the number of tasks either. The answer is the larger of the two:
+
+```math
+\max\bigl(\text{number of tasks},\ (f-1)(n+1)+m\bigr).
+```
+
+If there are more tasks than free places in the blocks, the blocks are made longer, and no unit is idle. The laboratory compares the formula with the simulation.
 
 Two examples show the two cases. For `AAABBB` with cooldown 2, both tasks occur $f=3$ times, so $m=2$. The schedule is `A B _ A B _ A B`: two frames of length 3 and a last frame with 2 tasks, $2\cdot3+2=8$ units, two of them idle. For `AAABBBCCDD` with the same cooldown, the formula's second part is still 8, but there are 10 tasks, so the answer is 10. The extra tasks fill the idle places and then make the frames longer. For instance, `A B C D A B C D A B` has no idle place, and equal letters are four apart, which is more than enough.
 
-**Reorganize string** (rearrange so that no two adjacent characters are equal): repeatedly place the most frequent remaining character that differs from the previous one, using a max-heap of counts and holding back the last used character for one step. It is impossible exactly when the most frequent character occurs more than $\lceil n/2\rceil$ times.
+**Reorganize string.** Rearrange a string of length $n$ so that no two neighbours are equal. Keep the characters in a max-heap, ordered by how many copies are left. Always place the most frequent character, and hold it back for one step before it returns to the heap. This is impossible exactly if some character occurs more than $\lceil n/2\rceil$ times.
 
 The limit $\lceil n/2\rceil$ comes from drawing the places. In a string of length 5, letters that must not touch can use at most the places 1, 3 and 5, which is three places. In `aaab` the letter `a` occurs 3 times and only 2 places are allowed, so it is impossible. For `aab`, place `a` and hold it back, place `b`, release `a` and place it: `aba`. Holding back the last letter for one step is what keeps equal letters apart.
 
-**Huffman coding** builds an optimal prefix code: repeatedly merge the two least frequent symbols (or subtrees) into a new node with the sum of their frequencies, until one tree remains. A min-heap makes each merge $O(\log n)$, so the construction is $O(n\log n)$. Optimality follows from an exchange argument: in some optimal tree, the two least frequent symbols are siblings at the deepest level. **Connecting ropes with minimum cost** (merging costs the sum of lengths) is the same greedy.
+**Huffman coding** gives each symbol a codeword of bits so that a text becomes as short as possible. Frequent symbols should get short words. The method builds a tree from the bottom. Take the two least frequent symbols and join them under a new node, whose frequency is the sum of theirs. Treat this node as a symbol, and repeat until one tree is left. The path from the root to a symbol gives its codeword, 0 for left and 1 for right. A min-heap finds the two least frequent ones, so the time is $O(n\log n)$. The theory section proves that no other code of this kind is shorter.
+
+*Connecting ropes at minimum cost* is the same problem. Joining two ropes costs the sum of their lengths, so always join the two shortest.
 
 Take four symbols that occur 5, 2, 1 and 1 times. Merge the two smallest: $1+1=2$. The weights are now 5, 2, 2. Merge $2+2=4$, which leaves 5 and 4. Merge $5+4=9$. The first symbol was merged once, so its code has one bit. The second was merged twice, and the last two three times. The codes can be `0`, `10`, `110` and `111`. The message needs $5\cdot1+2\cdot2+1\cdot3+1\cdot3=15$ bits. This is also the sum of the merged weights, $2+4+9$, because each merge adds one bit to every occurrence of the symbols below it. A code with two bits for every symbol would need 18.
 
@@ -419,7 +451,17 @@ The binary heap's bounds are proved above. An expert interviewer goes further: w
 
 ### The arity of a heap
 
-In a $d$-ary heap each node has $d$ children, the height is $\lceil\log_d n\rceil$, and the two sifts have different costs: sifting up compares a node only with its parent, at most $\log_dn$ comparisons, while sifting down must find the smallest of $d$ children at each level, $d-1$ comparisons, plus one with the node itself, at most $d\log_dn$ in total. Larger $d$ therefore makes insertion and decrease-key cheaper and extraction more expensive. Dijkstra's algorithm performs up to $E$ decrease-keys (or pushes) and $V$ extractions, so with a $d$-ary heap it costs $O(E\log_dV+Vd\log_dV)$, and choosing $d\approx\max(2,E/V)$ balances the terms at $O(E\log_{E/V}V)$, which is linear for dense graphs where $E=V^{1+\varepsilon}$. Four-ary heaps are also faster than binary heaps on real hardware for a different reason: the children of a node sit in one cache line.
+Must a node have two children? In a **$`d`$-ary heap** it has up to $d$. The tree is then lower, with a height of about $\log_dn$. This changes the two operations in different ways. Sifting up compares the key with one parent on each level, so it needs at most about $\log_dn$ comparisons, *fewer* than before. Sifting down must first find the smallest of $d$ children, with $d-1$ comparisons, and then compare it with the key. This makes $d$ comparisons on each level, about $d\log_dn$ in total, which is *more* for large $d$. For a million keys and $d=16$ we get 5 instead of 20 comparisons on the way up, and 80 instead of 40 on the way down.
+
+So a larger $d$ pays off if there are many more insertions than removals. Dijkstra's algorithm is such a case: it makes up to $E$ insertions and $V$ removals. Its cost is
+
+```math
+O\bigl(E\log_dV+V\,d\log_dV\bigr).
+```
+
+The two terms are equal for $d=E/V$, and with this choice (but at least 2) the time is $O(E\log_{d}V)$. In a dense graph, $d$ is large and the logarithm is small. If $E=V^{1.5}$, for example, then $d=\sqrt V$ and $\log_dV=2$, so the time is proportional to $E$.
+
+There is a second reason for using $d=4$ in real programs. The four children lie next to each other in memory and are usually loaded together.
 
 The children of index $i$ are at $di+1,\dots,di+d$, which for $d=2$ gives the familiar rule. To see where $d\approx E/V$ comes from, set the two costs equal: $E\log_dV=Vd\log_dV$. The logarithm cancels, and $d=E/V$ remains, the average number of edges per vertex. With a million keys, a binary heap has about 20 levels and a 4-ary heap about 10. A sift up in the 4-ary heap makes at most 10 comparisons instead of 20. A sift down makes at most $4\cdot10=40$, the same as $2\cdot20$ in the binary heap. So $d=4$ gains on pushes and loses nothing on pops, at least when we count comparisons.
 
@@ -475,31 +517,79 @@ for t115_name, t115_pushes in (('pop-heavy: n pushes, n pops', t115_n), ('push-h
     print(t115_name, '| comparisons per operation |', ', '.join(row))
 ```
 
-With equal numbers of pushes and pops of random keys, comparisons per operation rise with $d$ (14.3 for $d=2$, 14.6 for $d=4$, 19.5 for $d=8$, 30.0 for $d=16$), because the extractions dominate. With eight pushes per pop, $d=4$ is cheapest (5.4 against 5.9 for $d=2$), as the analysis predicts when insertions dominate. Random insertions sift up only about a constant number of levels on average, which is why the push-heavy costs are low for every $d$.
+The program counted comparisons per operation, with random keys:
+
+| Load | $d=2$ | $d=4$ | $d=8$ | $d=16$ |
+|---|---:|---:|---:|---:|
+| as many pushes as pops | 14.3 | 14.6 | 19.5 | 30.0 |
+
+With equal numbers, the pops decide, and a large $d$ is bad. With eight pushes for each pop, $d=4$ was the best, with 5.4 comparisons against 5.9 for $d=2$. A push of a random key is cheap for every $d$, because the key rises only about one or two levels on average.
 
 ### A lower bound for priority queues
 
-Any comparison-based priority queue can sort: insert the $n$ elements, then extract the minimum $n$ times. Sorting needs $\Omega(n\log n)$ comparisons in the worst case and on average (Chapter 108), so $n$ insertions plus $n$ extractions must cost $\Omega(n\log n)$, and the amortised cost of insert plus extract-min is $\Omega(\log n)$. A priority queue can make one of the two constant time (Fibonacci heaps make insertion $O(1)$ amortised), but not both. The same argument rules out "find the minimum and delete any element, both in constant time" for comparison-based structures, a common false claim in design interviews.
+Could a cleverer structure do everything in constant time? If it learns about the keys only by comparing them, the answer is no. The argument is short. Insert $n$ keys, and then remove the smallest $n$ times. The keys come out sorted. Sorting needs at least about $n\log_2n$ comparisons in the worst case (Chapter 108). So the $n$ insertions and $n$ removals together cost at least this much, and an insertion and a removal together cost at least about $\log_2n$ on average.
+
+One of the two can be constant, but not both. A Fibonacci heap, described next, inserts in constant time and pays at the removal. In design interviews people sometimes propose a structure that finds the minimum *and* deletes any element in constant time. This argument shows that it cannot exist for keys that can only be compared.
 
 Put in numbers: sorting a million keys by comparisons needs at least $\log_2(10^6!)\approx18.5$ million comparisons in the worst case. If both operations took, say, at most 5 comparisons, a million insertions and extractions would sort with 10 million, which is impossible. The argument does not say *which* operation must be slow. An unsorted list has constant insertion and slow extraction, and a sorted list the opposite.
 
 ### Fibonacci heaps: what they achieve and why
 
-A **Fibonacci heap** (Fredman and Tarjan, 1987) supports insertion, finding the minimum, merging two heaps and decreasing a key in $O(1)$ amortised time, and extraction of the minimum in $O(\log n)$ amortised time. With it, Dijkstra's algorithm runs in $O(E+V\log V)$ and Prim's algorithm likewise, the best comparison-based bounds for those algorithms on general graphs.
+Dijkstra's algorithm lowers keys up to $E$ times but removes a minimum only $V$ times. A structure in which lowering a key is very cheap would help. The **Fibonacci heap** of Fredman and Tarjan (1987) does this. Inserting a key, reading the minimum, joining two heaps and lowering a key all take $O(1)$ amortised time. Removing the minimum takes $O(\log n)$ amortised. **Amortised** means averaged over a sequence of operations, in the worst case (Chapter 108). Dijkstra's algorithm then takes $O(E+V\log V)$, and so does Prim's algorithm for minimum spanning trees.
 
-The structure is a list of heap-ordered trees, and the design is lazy. Insertion adds a one-node tree to the root list. Extraction removes the minimum root, adds its children to the root list, and then **consolidates**: it links roots of equal degree (the larger key becomes a child of the smaller) until all roots have distinct degrees. Decrease-key lowers a key and, if heap order is violated, **cuts** the node from its parent and makes it a root; to keep trees bushy, a parent that loses a second child is cut too (the **cascading cut**, tracked by a mark bit).
+The idea is to put off work until it cannot be avoided. The structure is a list of several trees. In each of them, no parent is larger than its children. The *degree* of a node is the number of its children.
 
-*Amortised analysis.* Take the potential $\Phi=t+2m$, with $t$ the number of trees and $m$ the number of marked nodes. Insertion costs $O(1)$ and raises $\Phi$ by 1. A decrease-key that triggers $c$ cascading cuts does $O(c+1)$ work; it adds $c+1$ trees and unmarks at least $c-1$ nodes while marking at most one, so $\Delta\Phi\le(c+1)+2(2-c)=5-c$, and the amortised cost is $O(1)$, because the potential released by unmarking pays for the cascade. Extraction with $D$ the maximum degree adds at most $D$ children to the root list and then performs one link per tree that disappears; the actual cost is $O(D+t)$ and afterwards at most $D+1$ trees remain, so the amortised cost is $O(D)$.
+*Inserting* adds a new tree with one node. Nothing else is done.
+
+*Removing the minimum* takes the smallest root away, and its children become trees of their own. Now we tidy up. As long as two roots have the same degree, the larger becomes a child of the smaller. At the end, all roots have different degrees, so there are only a few trees. This step is called **consolidation**.
+
+*Lowering a key* is easy if the node is still not smaller than its parent. Otherwise **cut** the node from its parent and make it a root. If this happens too often, a tree could have a root with many children but few nodes in total. To avoid this, a node that is not a root may lose only one child. When it loses the first, it is **marked**. When it loses a second, it is cut from its own parent as well. This can continue upwards and is called a **cascading cut**.
+
+**Why the average cost is small.** One operation can be expensive, for example a long cascade of cuts. We must show that earlier operations have paid for it. For this we use a **potential**, a number that measures how untidy the heap is:
+
+```math
+\Phi=t+2m,
+```
+
+where $t$ is the number of trees and $m$ the number of marked nodes. The amortised cost of an operation is its real cost plus the change of $\Phi$.
+
+*Insertion.* The real cost is constant, and $t$ grows by 1. The sum is constant.
+
+*Lowering a key.* Suppose that the first cut is followed by $j$ cascading cuts. The real cost is proportional to $j+1$. Each cut makes a new tree, so $t$ grows by $j+1$. Each of the $j$ nodes in the cascade was marked and loses its mark, and at most one node gets a new mark. So $m$ changes by at most $1-j$. The change of the potential is at most
+
+```math
+(j+1)+2(1-j)=3-j.
+```
+
+If we count one unit of work per cut, the real cost $j+1$ and the change $3-j$ add up to at most 4, however long the cascade is.
+
+*Removing the minimum.* Let $D$ be the largest degree of any node. The removed root had at most $D$ children, so up to $t+D$ trees must be looked at. The real cost is proportional to $t+D$. Afterwards all degrees are different, so at most $D+1$ trees remain. The number of trees falls from $t$ to at most $D+1$, and this fall pays for the part $t$ of the work. What remains is $O(D)$.
 
 If potentials are new to you, think of $\Phi$ as a savings account. An operation that creates a tree or a mark also pays a coin or two into the account. A later expensive operation removes trees or marks and is paid from these coins. The **amortised cost** is the actual cost plus the change of the account. Since the account starts at zero and never becomes negative, the total amortised cost is at least the total actual cost.
 
 A marked node is worth two coins for a reason. When it is cut in a cascade, one coin pays for the work of the cut, and the other is the coin that every tree in the root list must carry.
 
-*Why the degree is logarithmic.* Let $x$ be any node and $y_1,\dots,y_k$ its children in the order they were linked to it. When $y_i$ was linked, $x$ had at least $i-1$ children, and linking only joins equal degrees, so $y_i$ had degree at least $i-1$; since then $y_i$ has lost at most one child (a second loss would have cut it), so its degree is at least $i-2$. By induction, a node of degree $k$ has a subtree of at least $F_{k+2}\ge\varphi^k$ nodes, where $F$ are the Fibonacci numbers and $\varphi=(1+\sqrt5)/2$: the subtree contains $x$, $y_1$, and subtrees of sizes at least $F_i$ for $i=2,\dots,k$, and $1+1+\sum_{i=2}^{k}F_i=F_{k+2}$. Hence $D\le\log_\varphi n\approx1.44\log_2n$, which gives the structure its name.
+**Why the degrees are small.** It remains to show that $D$ is about $\log n$. Then removing the minimum costs $O(\log n)$. We show that a node with many children must have very many nodes below it.
+
+Let $x$ be a node with $k$ children, and number them $y_1,\dots,y_k$ in the order in which they were attached. When $y_i$ was attached, $x$ already had at least $i-1$ children. Only roots of equal degree are joined, so $y_i$ had at least $i-1$ children too. Since then it can have lost at most one, because after a second loss it would have been cut from $x$. So $y_i$ has at least $i-2$ children now.
+
+Let $s_k$ be the smallest possible number of nodes in a tree whose root has degree $k$, counting the root. Then $s_0=1$ and $s_1=2$. For larger $k$, count the root, the child $y_1$, and the trees below $y_2,\dots,y_k$:
+
+```math
+s_k\ge2+s_0+s_1+\cdots+s_{k-2}.
+```
+
+The numbers with equality are 1, 2, 3, 5, 8, 13, and so on. Each is the sum of the two before it, because going from $k-1$ to $k$ adds the term $s_{k-2}$. These are the **Fibonacci numbers**, which give the structure its name. They grow at least like $\varphi^k$, where $\varphi=(1+\sqrt5)/2\approx1.618$. A tree has at most $n$ nodes, so $\varphi^k\le n$, and therefore
+
+```math
+D\le\log_\varphi n\approx1.44\log_2n.
+```
 
 Write the smallest possible subtree sizes as a table. A node without children has size 1. For degree 1, the child may have degree 0, so the size is 2. For degree 2, the second child had degree at least 1 when it was linked, but may have lost one child since, so it may have size 1, and the total is 3. For degree 3, the third child still has degree at least 1, hence size at least 2: the total is $1+1+1+2=5$. For degree 4 we add a child of degree at least 2, hence size at least 3: 8. The sizes 1, 2, 3, 5, 8 are Fibonacci numbers, and they grow by a factor of about 1.618 per degree. So a node with a large degree needs exponentially many nodes below it.
 
-*In practice.* Fibonacci heaps have large constant factors (several pointers per node, poor locality), and binary or four-ary heaps with lazy deletion are faster for Dijkstra on most real graphs. **Pairing heaps** (Fredman, Sedgewick, Sleator and Tarjan, 1986), a single heap-ordered tree with a simple two-pass merging rule, are fast in practice and achieve $O(\log n)$ amortised extraction; the exact amortised cost of their decrease-key has resisted analysis, with a lower bound of $\Omega(\log\log n)$ (Fredman, 1999) showing that it cannot be constant. A 2024 result connects the theory to practice in a different way: Haeupler, Hladík, Rozhoň, Tarjan and Tětek showed that Dijkstra's algorithm with a heap that has a "working-set" property is universally optimal, that is, optimal on every graph structure, not only in the worst case (Chapter 116).
+**In practice**, Fibonacci heaps are seldom used. Every node needs several pointers, and the nodes are scattered in memory. For Dijkstra's algorithm on most real graphs, an ordinary binary or four-ary heap with lazy deletion is faster. A **pairing heap** (Fredman, Sedgewick, Sleator and Tarjan, 1986) is a simpler relative. It keeps a single tree, and after removing the root it joins the children in pairs. It is fast in practice, but its analysis is hard. Lowering a key cannot be constant in the amortised sense: Fredman (1999) proved a lower bound that grows, very slowly, like $\log\log n$.
+
+A newer result says that, with a heap that removes recently inserted items cheaply, Dijkstra's algorithm is optimal not only in the worst case but on every fixed graph. Chapter 116 explains it.
 
 ```python
 class t115_FibNode:
@@ -596,19 +686,31 @@ for t115_V, t115_E in ((2000, 20000), (5000, 100000)):
           f'max degree {heap.max_degree} (log_phi V = {math.log(t115_V, t115_phi):.1f})')
 ```
 
-The Fibonacci-heap Dijkstra agrees with a `heapq` implementation on both random graphs. The maximum degree reached was 11 and 12, below the bound $\log_\varphi V$ (15.8 and 17.7). The work is dominated by links (18,874 and 52,371) with comparatively few cuts (2,525 and 7,649), and the number of links is bounded by the number of trees ever created, which the potential argument charges to insertions and cuts.
+The program ran Dijkstra's algorithm with a Fibonacci heap and with `heapq` on two random graphs, and the distances agreed. The largest degrees were 11 and 12, below the bounds 15.8 and 17.7. Most of the work was joining trees, 18,874 and 52,371 times, against 2,525 and 7,649 cuts.
 
 ### How often does a top-$`k`$ heap change?
 
-The bounded heap of the earlier section costs $O(n\log k)$ in the worst case. On input in random order it is much cheaper, because late elements rarely enter. The $t$-th element ($t>k$) replaces the heap's minimum exactly when it is among the $k$ largest of the first $t$ elements, which for a uniformly random order has probability $k/t$. By linearity of expectation, the expected number of replacements is
+Keeping the $k$ largest of $n$ elements costs $O(n\log k)$ in the worst case, which happens if every element replaces the root. If the elements come in random order, this is rare. After many elements, a new one is seldom among the $k$ largest.
 
-Why $k/t$? In a random order, every one of the first $t$ elements is equally likely to be the one that came last. Exactly $k$ of these $t$ elements belong to the $k$ largest. So the last one belongs to them with probability $k/t$. For $k=1$ and four elements, the expected number of new records after the first element is $\frac12+\frac13+\frac14=\frac{13}{12}$, about one. For $k=10$ and $n=10^6$, the sum is about $10\ln(10^5)\approx115$. Only about 115 of a million elements touch the heap. All others are rejected after one comparison with the root.
+Let us count. The element at position $t$, with $t>k$, enters the heap exactly if it is one of the $k$ largest among the first $t$. In a random order, every one of the first $t$ elements is equally likely to be the one that came last. Exactly $k$ of them belong to the $k$ largest. So the probability is $k/t$.
+
+The expected number of replacements is the sum of these probabilities, because the expectation of a sum is the sum of the expectations, even if the events depend on each other:
 
 ```math
 \sum_{t=k+1}^{n}\frac kt=k(H_n-H_k)\approx k\ln\frac nk,
 ```
 
-where $H_m=1+\frac12+\cdots+\frac1m\approx\ln m+0.577$ is the harmonic number. So the expected running time is $O(n+k\log k\cdot\log(n/k))$: linear in $n$ for fixed $k$. On increasing input every element replaces the minimum and the worst case is reached; on decreasing input none does. The same calculation (with $k=1$) gives the expected number of times the running maximum changes, $H_n-1\approx\ln n$, the "records" of Chapter 109.
+Here $H_m=1+\frac12+\cdots+\frac1m\approx\ln m+0.577$ is the harmonic number. Subtracting two of them removes the constant, which gives $\ln n-\ln k=\ln\frac nk$.
+
+For $k=1$ and four elements, the expected number of new records after the first element is $\frac12+\frac13+\frac14=\frac{13}{12}$, about one. For $k=10$ and $n=10^6$, the sum is about $10\ln(10^5)\approx115$. Only about 115 of a million elements replace the root. All others are rejected after one comparison.
+
+Each replacement costs $O(\log k)$, so the expected time is
+
+```math
+O\Bigl(n+k\log k\cdot\log\frac nk\Bigr),
+```
+
+which grows like $n$ for a fixed $k$. The order matters: if the values increase, every element replaces the root, and if they decrease, none does.
 
 ```python
 def t115_topk_replacements(stream, k):
@@ -629,17 +731,47 @@ for t115_k in (10, 100, 1000):
           f'increasing input: {t115_topk_replacements(range(t115_n), t115_k):,}')
 ```
 
-On 100,000 random values, the mean replacement counts (91, 704 and 4,641 for $k=10$, 100 and 1,000) match $k(H_n-H_k)$ (92, 690 and 4,605), while increasing input forces $n-k$ replacements.
+On 100,000 random values, the measured numbers of replacements are close to the formula. Increasing input forces $n-k$ of them.
+
+| $k$ | measured mean | $k(H_n-H_k)$ |
+|---:|---:|---:|
+| 10 | 91 | 92 |
+| 100 | 704 | 690 |
+| 1,000 | 4,641 | 4,605 |
 
 ### Huffman coding: optimality and the entropy bounds
 
-**Optimality.** Let the symbols have frequencies $f_1\le f_2\le\dots\le f_n$. The cost of a prefix code is $L=\sum_if_i\ell_i$, where $\ell_i$ is the depth of symbol $i$ in the code tree. Two lemmas give the proof.
+**Why no prefix code is better.** Let the symbols have the frequencies $f_1\le f_2\le\dots\le f_n$. If symbol $i$ is at depth $\ell_i$ in the tree, its codeword has $\ell_i$ bits. The length of the whole text is then
 
-*Lemma 1 (exchange).* Some optimal tree has symbols 1 and 2 as siblings at the maximum depth. In an optimal tree, every internal node has two children (otherwise contracting a one-child node shortens codes), so the deepest level contains two sibling leaves $a$ and $b$. Swapping symbol 1 with $a$ changes the cost by $(f_a-f_1)(\ell_1-\ell_a)\le0$, because $f_1\le f_a$ and $\ell_1\le\ell_a$; similarly for symbol 2 and $b$. The result is still optimal.
+```math
+L=\sum_{i=1}^{n}f_i\,\ell_i.
+```
 
-*Lemma 2 (reduction).* Replace symbols 1 and 2 by one symbol of frequency $f_1+f_2$. Any tree $T'$ for the reduced alphabet becomes a tree $T$ for the original by splitting that leaf into two children, and $L(T)=L(T')+f_1+f_2$, because both symbols are one level deeper than their merged leaf. The correspondence goes both ways for trees in which 1 and 2 are siblings. So minimising $L(T)$ over such trees is minimising $L(T')$, and by Lemma 1 the restriction loses nothing.
+We look for the tree with the smallest $L$. The proof has two parts. The first says that joining the two rarest symbols is never a mistake. The second says that the problem that remains is of the same kind.
 
-Huffman's algorithm merges the two least frequent symbols and recurses on the reduced alphabet, so by induction on $n$ it is optimal. $\square$
+**Lemma 1 (exchange).** *There is an optimal tree in which the symbols 1 and 2, the two rarest, are children of the same node at the greatest depth.*
+
+Take any optimal tree. Every inner node has two children, since a node with only one could be removed, which would make some codewords shorter. So on the deepest level there are two leaves $a$ and $b$ with the same parent.
+
+Exchange symbol 1 with $a$. Before, the two cost $f_1\ell_1+f_a\ell_a$. Afterwards, they cost $f_1\ell_a+f_a\ell_1$. The difference, new minus old, is
+
+```math
+f_1\ell_a+f_a\ell_1-f_1\ell_1-f_a\ell_a=(f_a-f_1)(\ell_1-\ell_a)\le0.
+```
+
+The first bracket is not negative, because symbol 1 is the rarest. The second is not positive, because $a$ is on the deepest level. So the tree did not get worse. In the same way, exchange symbol 2 with $b$.
+
+**Lemma 2 (reduction).** *Joining the symbols 1 and 2 changes the cost of every such tree by the same amount.*
+
+Take a tree $T$ in which 1 and 2 have the same parent. Remove both leaves, so that the parent becomes a leaf, and give it the frequency $f_1+f_2$. Call the smaller tree $T'$. If the parent is at depth $\ell$, the two symbols cost $(f_1+f_2)(\ell+1)$ in $T$, and the joined symbol costs $(f_1+f_2)\ell$ in $T'$. Therefore
+
+```math
+L(T)=L(T')+f_1+f_2.
+```
+
+The difference does not depend on the shape of the tree. So the best tree $T$ of this kind comes from the best tree $T'$ for the smaller alphabet.
+
+**Together.** With two symbols, there is only one sensible tree, and it is optimal. Suppose that the algorithm is optimal for $n-1$ symbols. For $n$ symbols, it joins the two rarest and then works on $n-1$ symbols, where it finds the best tree by assumption. By Lemma 2 this gives the best tree among those in which 1 and 2 have the same parent. By Lemma 1 one of these is optimal among all. So the algorithm is optimal for every $n$. $\square$
 
 The first lemma can be read as a trade. Suppose a symbol that occurs 10 times sits at depth 3, and one that occurs 2 times at depth 1. Together they cost $30+2=32$ bits. After exchanging them, they cost $10+6=16$. Moving the frequent symbol up never costs more than moving the rare one down.
 
@@ -685,7 +817,7 @@ for _ in range(3):
     print(f'200 symbols: entropy {H:.4f} bits, Huffman average length {L:.4f} bits')
 ```
 
-On 30 random alphabets of up to six symbols, the Huffman cost equals the minimum of $\sum_if_i\ell_i$ over all integer length vectors satisfying Kraft's inequality, found by exhaustive search. On three 200-symbol distributions, the Huffman average length exceeds the entropy by 0.030 to 0.045 bits, inside the proven interval $[H,H+1)$ and close to its lower end, as is typical when no symbol is very probable.
+The program checked 30 random alphabets of up to six symbols. The cost of Huffman's code was always the smallest over all possible sets of codeword lengths, found by trying them all. For three distributions with 200 symbols, the average length was 0.030 to 0.045 bits above the entropy. The theorem allows up to one bit. The difference is usually small when no symbol is very probable.
 
 ## Heaps compared with other structures
 
@@ -700,7 +832,7 @@ On 30 random alphabets of up to six symbols, the Huffman cost equals the minimum
 | priorities in a small integer range | bucket queue (array of lists) | $O(1)$ per operation plus scanning |
 | shortest paths with 0/1 weights | deque (0–1 BFS, Chapter 116) | $O(V+E)$ |
 
-Heaps appear constantly with greedy algorithms (Chapter 121), because a greedy algorithm repeatedly takes the best available option, and "best available" in a changing set is exactly what a priority queue provides: Dijkstra's and Prim's algorithms (Chapters 116 and 117), Huffman coding, interval scheduling variants, and the scheduling problems above.
+Heaps are often used together with greedy algorithms (Chapter 121). A greedy algorithm always takes the best available option, and when the options change after every step, a heap finds the best one quickly. Examples are Dijkstra's and Prim's algorithms (Chapters 116 and 117), Huffman coding and the scheduling problems above.
 
 ## Implementation laboratory
 
@@ -1846,6 +1978,13 @@ def g115_check_examples():
             if not ready: now += 1; continue
             d, i = min(ready); now += d; left.remove(i); slow.append(i)
         assert cpu_order(ts) == slow
+    s = [1, 2]
+    for k in range(2, 12): s.append(2 + sum(s[:k - 1]))
+    assert s[:6] == [1, 2, 3, 5, 8, 13] and all(s[k] == s[k - 1] + s[k - 2] for k in range(2, 12))
+    phi = (1 + 5 ** 0.5) / 2
+    assert all(s[k] >= phi ** k for k in range(12)) and round(math.log(2) / math.log(phi), 2) == 1.44
+    levels = {d: math.log(10 ** 6) / math.log(d) for d in (2, 16)}
+    assert round(levels[2]) == 20 and round(levels[16]) == 5 and round(16 * levels[16]) == 80 and round(2 * levels[2]) == 40
     return 'small examples confirmed'
 
 print(g115_check_examples())

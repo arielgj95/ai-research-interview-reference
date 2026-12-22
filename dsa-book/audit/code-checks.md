@@ -11,10 +11,10 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 109-discrete-math-number-theory.md | 14 | 0 | pass | 2.6 |
 | 110-testing-debugging-code-review.md | 18 | 6 | pass | 0.1 |
 | 111-arrays-hashing-two-pointers-windows.md | 27 | 2 | pass | 0.6 |
-| 112-linked-lists-stacks-queues-monotonic.md | 40 | 7 | pass | 0.5 |
-| 113-binary-search-sorting-selection-intervals.md | 27 | 3 | pass | 1.7 |
-| 114-trees-bsts-traversals-tree-dp.md | 29 | 3 | pass | 1.5 |
-| 115-heaps-priority-queues-topk-streaming.md | 31 | 1 | pass | 3.8 |
+| 112-linked-lists-stacks-queues-monotonic.md | 41 | 7 | pass | 0.5 |
+| 113-binary-search-sorting-selection-intervals.md | 27 | 3 | pass | 1.8 |
+| 114-trees-bsts-traversals-tree-dp.md | 30 | 3 | pass | 1.5 |
+| 115-heaps-priority-queues-topk-streaming.md | 31 | 1 | pass | 3.7 |
 | 116-graphs-traversal-topological-shortest-paths.md | 36 | 2 | pass | 0.4 |
 | 117-union-find-mst-connectivity.md | 11 | 1 | pass | 11.9 |
 | 118-backtracking-constraint-search.md | 12 | 1 | pass | 5.5 |

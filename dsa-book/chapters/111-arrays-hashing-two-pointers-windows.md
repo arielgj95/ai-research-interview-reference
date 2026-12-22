@@ -6,7 +6,11 @@ Look for the information each problem needs you to retain. A dictionary keeps co
 
 ## Arrays as a data structure
 
-An array stores elements contiguously, so element $i$ is found by address arithmetic in $O(1)$ time; this **random access** is what distinguishes arrays from linked lists (Chapter 112). Searching an unsorted array for a value takes $O(n)$; inserting or deleting in the middle shifts the following elements, $O(n)$; appending to a dynamic array is $O(1)$ amortized (Chapter 106). Contiguity also gives **locality**: scanning an array sequentially is fast on real hardware because consecutive elements share cache lines, which is why array-based algorithms often beat pointer-based ones with the same asymptotic complexity.
+An array stores its elements one after another in memory, with no gaps. This makes finding an element a matter of arithmetic. Suppose the array begins at memory address 1,000 and each element takes 8 bytes. Element 0 is at address 1,000, element 1 at 1,008, and element 5 at $1000+5\times8=1040$. The computer does one multiplication and one addition, whatever the index is, so reading element $i$ takes $O(1)$ time. Reading any position directly in this way is called **random access**. A linked list does not have it: to reach the fifth node, you must follow five links (Chapter 112).
+
+The same layout explains the other costs. To search an unsorted array for a value, you may have to look at every element, which is $O(n)$. To insert at the front of an array of 1,000 elements, all 1,000 must first move one place to the right, so inserting or deleting in the middle is also $O(n)$. Appending at the end of a Python list is $O(1)$ **amortized**. This means that a single append can be slow, because the list sometimes has to be copied to a larger block of memory, but the total cost of $n$ appends is proportional to $n$ (Chapter 106).
+
+Neighboring elements have one more advantage. The processor does not fetch single numbers from memory. It fetches a block of about 64 bytes, called a **cache line**, and keeps it in a small fast memory. After reading element 0, the next seven 8-byte elements are therefore already close at hand. This property is called **locality**. It is why a scan of an array often runs several times faster than a walk through a linked list of the same length, although both are $O(n)$.
 
 Strings in Python are immutable arrays of characters (Chapter 106). Problems that "modify a string in place" are solved on a list of characters, joined at the end.
 
@@ -99,7 +103,7 @@ For "No lemon, no melon", the pointers compare n with n, o with o, skip the spac
 
 Take $[1,3,4,7,11]$ and target 10. First $1+11=12$ is too large. The 11 was tried with the smallest remaining value, so no other partner can bring its sum down, and it is discarded. Next $1+7=8$ is too small. The 1 was tried with the largest remaining value, so nothing can bring its sum up, and it is discarded. Then $3+7=10$ is the answer. Three sums were enough, out of ten possible pairs.
 
-**3Sum.** Find all unique triples summing to zero. Sort, fix the first element `nums[i]` (skipping repeated values of `i` to avoid duplicate triples), and solve two-sum for `-nums[i]` on the suffix with two pointers, skipping repeated values after each found pair. $O(n^2)$ time, which is believed optimal up to subpolynomial factors for 3Sum in general (the 3SUM conjecture). The duplicate-skipping logic is where most bugs occur; the laboratory tests it against a brute force.
+**3Sum.** Find all unique triples summing to zero. Sort, fix the first element `nums[i]` (skipping repeated values of `i` to avoid duplicate triples), and solve two-sum for `-nums[i]` on the suffix with two pointers, skipping repeated values after each found pair. There are $n$ choices of the first element and each two-pointer scan is linear, so the time is $O(n^2)$. No algorithm that is faster by a power of $n$, such as $O(n^{1.9})$, is known, and the *3SUM conjecture* says that none exists; the theory section returns to it. The duplicate-skipping logic is where most bugs occur; the laboratory tests it against a brute force.
 
 Take $[-1,0,1,2,-1,-4]$, which sorted is $[-4,-1,-1,0,1,2]$. With the first element $-4$ the other two must sum to 4, and the largest available sum is $1+2=3$, so there is nothing. With the first $-1$ the other two must sum to 1. The pointers start at the second $-1$ and at 2, and $-1+2=1$ gives the triple $(-1,-1,2)$. Moving both inwards, $0+1=1$ gives $(-1,0,1)$. The next first element is $-1$ again. Anything it could produce has already been found from the earlier $-1$, which had more elements available to its right, so it is skipped. With first element 0 the others must sum to 0, and $1+2$ is too large. The result has two triples.
 
@@ -125,9 +129,13 @@ For `a = [1, 4, 6, _, _]` and `b = [2, 5]`, compare the last real elements, 6 an
 
 ![A window update on abcabcbb preserves uniqueness and a monotone left boundary.](../diagrams/dsa-window-invariant.pdf)
 
-A sliding window is a contiguous range `[left, right]` of an array or string whose aggregate (sum, counts, number of distinct elements) is maintained incrementally as `right` advances and `left` advances to restore a condition. It applies when the question concerns contiguous subarrays and the condition is **monotone in the window**: if a window is valid, every smaller window inside it is valid (for "at most" constraints), or if a window is valid, every larger window containing it is valid (for "at least" constraints). Monotonicity is what allows `left` to move only forward.
+A sliding window is a contiguous range `[left, right]` of an array or string. We keep one summary of its contents, such as the sum, the letter counts or the number of distinct elements. When `right` moves one step, we add one element to the summary. When `left` moves one step, we remove one element. The summary is never recomputed from the beginning, and that is where the time is saved.
 
-**Fixed-size windows.** For the maximum sum of $k$ consecutive elements, add `nums[right]` and subtract `nums[right - k]` at each step: $O(n)$ instead of $O(nk)$. Fixed windows also detect permutations: "does `s2` contain a permutation of `s1`?" slides a window of length `len(s1)` over `s2` and compares character counts; maintaining the number of characters whose counts match makes each step $O(1)$ rather than $O(26)$.
+The method works when `left` never needs to move back. Two kinds of condition guarantee this. In the first kind, making a valid window smaller keeps it valid. "The sum of these non-negative numbers is at most 10" is an example, because removing a non-negative number cannot increase the sum. In the second kind, making a valid window larger keeps it valid. "The sum of these non-negative numbers is at least 10" is an example. A condition of either kind is called **monotone in the window**. "The sum is exactly 10" is neither: a window with sum 10 can stop being valid when it grows and also when it shrinks.
+
+**Fixed-size windows.** For the maximum sum of $k$ consecutive elements, add `nums[right]` and subtract `nums[right - k]` at each step. Computing each sum from scratch would cost $O(nk)$; the update costs $O(n)$ in total. With `[4, 2, 7, 1]` and $k=2$, the first sum is 6. The next is $6+7-4=9$, and the last is $9+1-2=8$.
+
+Fixed windows also answer "does `s2` contain a rearrangement of `s1`?". A rearrangement has the same length and the same letter counts, so slide a window of length `len(s1)` over `s2` and compare counts. Comparing all 26 counts at every step is correct but wasteful. Instead, keep one number, `matches`, which says how many distinct letters of `s1` currently have exactly the required count. Take `s1 = "ab"` and `s2 = "cbac"`. We need one `a` and one `b`. The first window `cb` has the right number of `b` but no `a`, so `matches` is 1. The window then moves to `ba`: `c` leaves, `a` enters, and `matches` becomes 2. Both letters have the required count, and since the window has only two places, there is no room for any other letter. The answer is yes. Each step changes two counts, so each step takes constant time.
 
 For $[2,1,5,1,3]$ and $k=3$, the first window sums to 8. Moving one step adds 1 and removes 2, giving 7. The next step adds 3 and removes 1, giving 9, the maximum. Each step costs two operations however large $k$ is, because neighbouring windows share all but two elements.
 
@@ -143,7 +151,13 @@ for right in range(n):
     best = max(best, right - left + 1)
 ```
 
-The reasoning has two parts. During the shrinking loop, test each candidate start in increasing order and discard it only if the resulting window is invalid. If deleting items cannot spoil an already valid window, the first valid start gives the longest valid window among the starts still under consideration. Why can starts discarded on earlier iterations stay discarded? For an at-most condition of this kind, extending an invalid window cannot make it valid: if the extension were valid, its shorter subwindow would be valid too. Thus an earlier rejection still applies to the larger right endpoint. The invariant is that after shrinking, the current start is the earliest valid one, provided there is a valid window. A practical implementation also needs a contract for an empty window when no nonempty window works. The running time is linear when every addition, removal and check takes constant time, because each element enters the window once and leaves at most once.
+Why is this correct? The condition is of the first kind: a smaller window inside a valid one is also valid. Two facts are needed.
+
+First, consider one position of `right`. The loop tries the starts from left to right and stops at the first one that gives a valid window. An earlier start would give a longer window, but every earlier start was found to be invalid. So the window at which the loop stops is the longest valid window ending at `right`.
+
+Second, `left` may have passed some starts at earlier steps, and we never look at them again. This is safe because an invalid window stays invalid when it grows. If the larger window were valid, then the smaller window inside it would be valid too, and we know it is not.
+
+So after the shrinking loop, `left` is always the earliest valid start. If even a single element is invalid, the window becomes empty (`left = right + 1`), and the problem must say what to return when no window works. For the running time, count the moves: each element enters the window once and leaves at most once, so there are at most $2n$ moves. The scan is linear when adding, removing and checking take constant time.
 
 For example, find the longest run with sum at most 5 in $[2,4,1,1]$. After reading 2 the sum is 2. Adding 4 makes 6, so remove the initial 2 and keep the window containing only 4. Adding the first 1 gives a valid sum of 5 and length two. Adding the second 1 makes 6 again, so remove 4 and keep the last two entries. There is no longer valid window: its earlier start was already too large before the right endpoint advanced, and all values added were nonnegative.
 
@@ -257,11 +271,21 @@ For $[2,3,4,5]$ the products of everything before each position are $[1,2,6,24]$
 S_{i+1,j+1}=a_{i,j}+S_{i,j+1}+S_{i+1,j}-S_{i,j},
 ```
 
-by inclusion–exclusion (the top-left block is counted twice and subtracted once). The sum of the submatrix with rows $r_1..r_2$ and columns $c_1..c_2$ is $S_{r_2+1,c_2+1}-S_{r_1,c_2+1}-S_{r_2+1,c_1}+S_{r_1,c_1}$. Counting submatrices with sum $k$ reduces to the one-dimensional problem by fixing a pair of rows and treating column sums between them as an array: $O(m^2n)$.
+The block above and the block to the left overlap in the top-left block. Adding both counts that overlap twice, so it is subtracted once. This correction is called **inclusion–exclusion**.
+
+The sum of the submatrix with rows $r_1$ to $r_2$ and columns $c_1$ to $c_2$ follows from the same idea. Start with everything down to its bottom-right corner. Remove the rows above it and the columns to its left. The part that is both above and to the left has now been removed twice, so add it back once:
+
+```math
+\text{sum}=S_{r_2+1,c_2+1}-S_{r_1,c_2+1}-S_{r_2+1,c_1}+S_{r_1,c_1}.
+```
+
+**Counting submatrices with sum $k$.** Choose a top row and a bottom row. Add the entries of each column between them. Every submatrix with this top and bottom is now a contiguous subarray of the column sums, so the one-dimensional counting method applies. Take the matrix with rows $[1,2]$ and $[1,-2]$, and $k=2$. The first row alone is $[1,2]$ and has one subarray with sum 2. The second row alone is $[1,-2]$ and has none. Both rows together give the column sums $[2,0]$, with two subarrays of sum 2, namely $[2]$ and $[2,0]$. The answer is 3. An $m\times n$ matrix has about $m^2/2$ pairs of rows, and each pair costs $O(n)$ if the column sums are updated as the bottom row moves down, so the time is $O(m^2n)$.
 
 Take the matrix with rows $[1,2,3]$, $[4,5,6]$ and $[7,8,9]$, and ask for the lower right block with 5, 6, 8 and 9. The table gives 45 for the complete matrix, 6 for the row above the block, 12 for the column to its left ($1+4+7$), and 1 for the corner that belongs to both. The answer is $45-6-12+1=28$, and $5+6+8+9=28$. The corner is added back because it was removed twice, once with the row and once with the column.
 
-**Difference arrays: range updates.** The inverse operation of the prefix sum is the difference. To add $x$ to every element in $[l,r]$ for many updates and read the final array once, record `diff[l] += x` and `diff[r + 1] -= x`, then take the prefix sum of `diff`. Each update is $O(1)$, the final reconstruction $O(n)$. Applications: "car pooling" (passengers board and alight at positions; check capacity), "corporate flight bookings", counting how many intervals cover each point (the sweep-line idea of Chapter 113), and in two dimensions, adding to rectangles with four corner updates.
+**Difference arrays: range updates.** Prefix sums make many *queries* cheap. A difference array makes many range *updates* cheap, when the final array is read only once. To add $x$ to every position from $l$ to $r$, do not touch all those positions. Write `diff[l] += x` and `diff[r + 1] -= x`. At the end, one running sum over `diff` rebuilds the array: the running sum rises by $x$ at position $l$, keeps that value, and falls back just after $r$. Each update costs $O(1)$ and the final pass $O(n)$.
+
+Several known interview problems have this form. In "car pooling", passengers board at one position and leave at another, and you check that the running total never exceeds the capacity. "Corporate flight bookings" adds seats to a range of flights. Counting how many intervals cover each point is the same calculation (Chapter 113 calls it a sweep line). For a rectangle in a matrix, four corner updates do the job, followed by a two-dimensional prefix sum. The next section works through one example in full.
 
 ### Add to a range that reaches the final position
 
@@ -368,13 +392,23 @@ This is called **saddleback search**. It also finds a value in a matrix sorted b
 
 ### When a sliding window is correct
 
-Fix a predicate "valid" on contiguous windows $[l,r]$. Call it **closed under sub-windows** if every window contained in a valid window is valid. Examples: "at most $k$ distinct values", "no repeated character", "sum at most $K$ with non-negative values", "maximum minus minimum at most $`d`$". Non-examples: "sum at most $`K`$" with negative values (removing a negative element from a valid window can make it invalid), and "exactly $k$ distinct values".
+Suppose some rule says which contiguous windows $[l,r]$ are valid. Call the rule **closed under sub-windows** if every window contained in a valid window is also valid. This is the precise form of "making a valid window smaller keeps it valid".
 
-**Theorem.** Let validity be closed under sub-windows and let $L(r)$ be the smallest $l$ such that $[l,r]$ is valid (with $L(r)=r+1$ if none is). Then $L$ is non-decreasing in $r$, and the scan that, for each $r$, advances `left` while $[\text{left},r]$ is invalid ends with $\text{left}=L(r)$. Consequently it finds the longest valid window, and $r-L(r)+1$ is the number of valid windows ending at $r$, in $O(n)$ total steps when adding, removing and testing cost $O(1)$.
+Several common rules have this property: at most $k$ distinct values, no repeated character, a sum of at most $K$ when all values are non-negative, and a difference of at most $d$ between the largest and smallest value. In each case, removing elements cannot break the rule. Two rules do not have it. With negative values, "sum at most $K$" can fail after a removal, because removing a negative number increases the sum. "Exactly $k$ distinct values" fails because removing elements can leave fewer than $k$.
+
+For each right end $r$, let $L(r)$ be the smallest start $l$ for which $[l,r]$ is valid. If no start works, set $L(r)=r+1$, which stands for the empty window.
+
+**Theorem.** If validity is closed under sub-windows, then $L(r)$ never decreases as $r$ grows, and the scan that advances `left` while the window is invalid stops exactly at $L(r)$.
+
+Two results follow. The longest valid window is found, because the longest one ending at $r$ starts at $L(r)$. And the number of valid windows ending at $r$ is $r-L(r)+1$, because every start from $L(r)$ to $r$ works. For instance, if $r=6$ and $L(r)=4$, the starts 4, 5 and 6 work, which is $6-4+1=3$ windows. The whole scan takes $O(n)$ steps when adding, removing and testing cost $O(1)$.
 
 *Proof.* If $[l,r+1]$ is valid then its sub-window $[l,r]$ is valid, so $L(r)\le L(r+1)$. By induction, before processing $r+1$, $\text{left}=L(r)\le L(r+1)$. Every window $[l,r+1]$ with $L(r)\le l< L(r+1)$ is invalid by the definition of $L(r+1)$, so the shrinking loop advances over them and stops at $L(r+1)$, the first valid start. All windows $[l,r]$ with $l\ge L(r)$ are sub-windows of $[L(r),r]$, hence valid, which gives the count. `left` only increases and never exceeds $n$, so the total work is linear. $\square$
 
-The theorem also proves the "exactly $`k`$" identity of the earlier section: windows with at most $k-1$ distinct values form a subset of those with at most $k$, so the windows with exactly $k$ are the difference, counted ending-point by ending-point. For **shortest** windows the dual hypothesis applies: validity **closed under super-windows** ("sum at least $K$ with non-negative values", "contains every character of $`t`$"). Then the largest valid start for each end is non-decreasing, and shrinking while the window stays valid finds it.
+The theorem also proves the "exactly $`k`$" identity of the earlier section: windows with at most $k-1$ distinct values form a subset of those with at most $k$, so the windows with exactly $k$ are the difference, counted ending-point by ending-point.
+
+For **shortest** windows we need the opposite property: every window that *contains* a valid window is also valid. "The sum of non-negative values is at least $K$" and "the window contains every character of the string `t`" have it. Now look, for each end $r$, at the *latest* start that still gives a valid window. That start never moves back. If $[l,r]$ is valid, then $[l,r+1]$ contains it and is valid too, so for the end $r+1$ the latest valid start is $l$ or something later.
+
+Take the values $[2,3,1,2,4,3]$ and ask for a sum of at least 7. The ends 0, 1 and 2 have no valid window. For end 3 the latest valid start is 0, with sum 8. For end 4 it is 2, with sum $1+2+4=7$. For end 5 it is 4, with sum $4+3=7$. The starts 0, 2, 4 only move forward, and the shortest window has length 2.
 
 The hypothesis is not a technicality. With $a=[5,-5,4]$ and "sum at most 4", the window $[0,2]$ (sum 4) is valid but its sub-window $[0,0]$ (sum 5) is not; the scan discards index 0 at $r=0$ and never reconsiders it, reporting length 2 instead of 3. Problems with signed values need prefix sums with a sorted structure or a monotonic deque over prefix sums (Chapter 112) instead.
 
@@ -435,13 +469,54 @@ On 3,000 random arrays, the scan agrees with brute force for "at most 2 distinct
 
 ### Prefix sums need inverses; difference arrays are their inverse
 
-A range query by subtraction, $\sum_{t=l}^{r}a_t=P_{r+1}-P_l$, works for any operation that forms a **group** (associative, with identity and inverses): sums, XOR, products of non-zero numbers modulo a prime. It fails for maximum, minimum and gcd, which have no inverses: knowing the maximum of the first $r+1$ elements and of the first $l$ says nothing about the maximum of the elements in between. Those operations need structures that combine stored blocks, such as sparse tables for idempotent operations and segment trees for any associative one (Chapter 124). The **difference array** $\Delta a_i=a_i-a_{i-1}$ is the inverse transformation of the prefix sum (taking prefix sums of $\Delta a$ recovers $a$), which is why a range update, a change of $a$ on $[l,r]$ by $x$, becomes two point updates of $\Delta a$: the discrete derivative of a step function is two spikes.
+The formula for a range sum subtracts one prefix from another:
+
+```math
+\sum_{t=l}^{r}a_t=P_{r+1}-P_l .
+```
+
+The subtraction removes the first $l$ elements from the total. So the method needs an operation that can be *undone*. Addition is undone by subtraction. XOR is undone by applying the same XOR again, since $x\oplus x=0$. Multiplication by a non-zero number is undone by division (modulo a prime, by the modular inverse of Chapter 109). In algebra, a set with an associative operation, a neutral element such as 0 or 1, and an inverse for every element is called a **group**, and prefix subtraction works for every group.
+
+The maximum cannot be undone. Compare the arrays $[9,1,2]$ and $[9,1,5]$. In both, the maximum of the first element is 9 and the maximum of all three is 9. The maximum of the last two is 2 in one array and 5 in the other. The two prefix values are the same, so no formula based on them can give both answers. The minimum and the greatest common divisor have the same difficulty. For these operations we store the results of blocks and combine the blocks that make up the query range (sparse tables and segment trees, Chapter 124).
+
+Prefix sums also explain why a difference array works. Define $\Delta a_0=a_0$ and $\Delta a_i=a_i-a_{i-1}$ for $i\ge1$. Adding the first differences gives back the array, because the intermediate terms cancel: $a_0+(a_1-a_0)+(a_2-a_1)=a_2$. Taking differences and taking prefix sums are therefore opposite operations. Now add $x$ to the positions $l$ to $r$. Between two changed neighbors the difference stays the same, since both grew by $x$. Only two differences change: the one at $l$ grows by $x$, and the one at $r+1$ falls by $x$. This is why a long range update becomes two point updates.
 
 ### Majority and heavy hitters: proofs
 
-**Boyer–Moore.** Invariant: after processing a prefix, its elements can be partitioned into `count` copies of `candidate`, left unpaired, and pairs of *distinct* values. Initially the prefix is empty. For the next element $x$: if `count` is 0, $x$ becomes the candidate with count 1; if $x$ equals the candidate, it joins the unpaired copies; otherwise it is paired with one unpaired copy of the candidate (a pair of distinct values) and `count` decreases. Each case preserves the invariant. At the end, suppose a value $m$ occurs more than $n/2$ times. If $p$ pairs exist then $2p+\text{count}=n$; each pair contains at most one copy of $m$, so at most $p\le n/2$ copies are paired, some copy of $m$ is unpaired, and all unpaired elements equal the candidate: the candidate is $m$. $\square$ Without a majority, the candidate is arbitrary, which is why a second counting pass is needed when a majority is not guaranteed.
+**Boyer–Moore.** The idea is to cross out pairs of different values. After each step, the elements read so far can be arranged in two groups. The first contains pairs, each made of two *different* values. The second contains `count` unpaired elements, all equal to `candidate`.
 
-**Misra–Gries.** With $k-1$ counters, an arriving item increments its counter if it has one, takes a free counter if one exists, and otherwise decrements every counter (removing those that reach zero), discarding the item. **Theorem.** For every value $x$, the final counter $\hat f_x$ (0 if absent) satisfies $f_x-n/k\le\hat f_x\le f_x$. *Proof.* Counters only count occurrences of their own value, so $\hat f_x\le f_x$. The count of $x$ falls short of $f_x$ only through decrement steps (an arrival of $x$ that is discarded during a decrement step, or a decrement of the counter of $x$). Count units: every arrival contributes one unit, which either stays in a counter or is destroyed. A decrement step happens only when all $k-1$ counters are non-zero, and it destroys exactly $k$ units, the discarded arrival and one unit of each counter. At most $n$ units exist, so there are at most $n/k$ decrement steps, and each lowers the tally of $x$ by at most one (if $x$ is the discarded arrival, $x$ has no counter to decrement). $\square$ Hence every value occurring more than $n/k$ times keeps a counter, which makes Misra–Gries the deterministic heavy-hitters summary used in streaming (Chapter 127), with $O(k)$ memory.
+Check that each new element $x$ keeps this arrangement. If `count` is 0, there are no unpaired elements, so $x$ becomes the candidate and is the only unpaired one. If $x$ equals the candidate, it joins the unpaired elements and `count` grows by 1. If $x$ is different, it forms a pair with one of them and `count` falls by 1. On the input 2, 1, 2, 3, 2, the pairs are $(2,1)$ and $(2,3)$, and the last 2 is left unpaired.
+
+Now suppose a value $m$ occurs more than $n/2$ times. If there are $p$ pairs, they use $2p\le n$ elements, so $p\le n/2$. A pair has two different values and so contains at most one copy of $m$. The pairs therefore hold at most $n/2$ copies of $m$, and at least one copy remains unpaired. All unpaired elements equal the candidate, so the candidate is $m$. $\square$
+
+If no value has a majority, the candidate can be anything. For 1, 2, 3 the algorithm returns 3. This is why a second pass must count the candidate whenever a majority is not guaranteed.
+
+**Misra–Gries.** The same idea finds every value that occurs more than $n/k$ times. Keep up to $k-1$ counters, each for a different value. When an item arrives, there are three cases. If it has a counter, add 1 to it. If it has none and a counter is free, give it that counter with value 1. If all $k-1$ counters are taken by other values, subtract 1 from every counter, free those that reach 0, and throw the new item away.
+
+Follow the stream `a b a c a d b a` with $k=3$, so there are two counters.
+
+| Arrives | Action | Counters after |
+|---|---|---|
+| a | new counter | a: 1 |
+| b | new counter | a: 1, b: 1 |
+| a | add 1 | a: 2, b: 1 |
+| c | both taken, subtract 1 from each | a: 1 |
+| a | add 1 | a: 2 |
+| d | new counter | a: 2, d: 1 |
+| b | both taken, subtract 1 from each | a: 1 |
+| a | add 1 | a: 2 |
+
+The value `a` occurs 4 times and its counter says 2. The count is too low, but `a` was not lost. The theorem says how low a counter can be.
+
+**Theorem.** Let $f_x$ be the true number of occurrences of $x$, and let $\hat f_x$ be its final counter, or 0 if it has none. Then
+
+```math
+f_x-\frac nk\le\hat f_x\le f_x .
+```
+
+*Proof.* The right side holds because a counter grows only when its own value arrives. For the left side, look at the "subtract" steps, the only steps at which $x$ can lose something. One such step cancels $k$ arrivals together: one from each of the $k-1$ counters, and the new item that is thrown away. An arrival can be cancelled only once, and there are $n$ arrivals, so there are at most $n/k$ such steps. In each step, $x$ loses at most 1: either its counter falls by 1, or $x$ itself is the item thrown away. Both cannot happen in the same step, because an item is thrown away only when it has no counter. So $x$ loses at most $n/k$ in total. $\square$
+
+In the example there were 2 subtract steps, within the limit $8/3\approx2.67$, and `a` lost exactly 2. If a value occurs more than $n/k$ times, the left side is positive, so the value still has a counter at the end. The converse is not true, so a second pass is needed to confirm each survivor. The method uses $O(k)$ memory however long the stream is, and streaming systems use it to find **heavy hitters**, the most frequent items (Chapter 127).
 
 ```python
 def t111_majority_with_invariant(a):
@@ -499,9 +574,13 @@ The pairing invariant holds after every step on 2,000 inputs with a planted majo
 
 **Next permutation.** Let $i$ be the largest index with $a_i< a_{i+1}$. The suffix after $i$ is non-increasing, so it is the lexicographically largest arrangement of its elements, and the next permutation must change position $i$. It must increase $a_i$ by as little as possible, so $a_i$ is replaced by the smallest element of the suffix that exceeds it, which, because the suffix is non-increasing, is the rightmost element greater than $a_i$. After the swap, the suffix is still non-increasing (the position of the swapped element receives $a_i$, which is below its left neighbour and at least its right neighbour, because that position was the rightmost holding a value larger than $a_i$), and the next permutation needs the smallest arrangement of the suffix, its increasing order, obtained by reversing it. With duplicates, the comparisons `>=` and `<=` in the scans are what keep the strictness right, and the algorithm enumerates distinct permutations of a multiset without repetition.
 
-**Cyclic placement.** In "first missing positive", each swap moves one value to its home index, where it stays forever (later swaps only move values that are not at home). So there are at most $n$ swaps in total, the $O(n)$ bound, and the loop guard that skips a value whose home already holds an equal value is what prevents an infinite loop on duplicates.
+**Cyclic placement.** In "first missing positive", the nested loops look quadratic, but the total number of swaps is at most $n$. Each swap puts at least one value into its home, the value $v$ at index $v-1$. A value at home is never moved again, because a swap happens only when the destination holds a *different* value. With $n$ positions, at most $n$ values can be sent home. For `[3, 4, -1, 1]`, the swaps give `[-1, 4, 3, 1]`, then `[-1, 1, 3, 4]`, then `[1, -1, 3, 4]`: three swaps. Index 1 does not hold 2, so the answer is 2.
 
-**Maximum-sum rectangle.** Fixing a top row and a bottom row and summing each column between them reduces the two-dimensional problem to Kadane's algorithm on an array of column sums, so an $m\times n$ grid is solved in $O(m^2n)$ time. Whether $O(n^{3-\varepsilon})$ is possible for $n\times n$ grids is a fine-grained question: Backurs, Dikkala and Tzamos (ICALP 2016) showed that a truly subcubic algorithm would give one for all-pairs shortest paths, refuting the APSP conjecture, so the cubic algorithm is believed optimal up to subpolynomial factors.
+The condition "the home holds a different value" also stops an endless loop. For `[1, 1]`, the second 1 wants to go to index 0, which already holds a 1. Swapping equal values would change nothing and would repeat forever.
+
+**Maximum-sum rectangle.** Kadane's algorithm finds the best contiguous run in one row. To use it on a grid, choose a top row and a bottom row, and add each column between them. A run in these column sums is a rectangle with that top and bottom. Take the grid with rows $[2,-5]$ and $[3,1]$. The first row alone gives a best sum of 2. The second alone gives 4. Together the column sums are $[5,-4]$, and the best run is 5, the left column of the grid. The answer is 5.
+
+There are about $m^2/2$ pairs of rows. If the bottom row moves down one step at a time, updating the column sums costs $O(n)$, and so does Kadane's algorithm. The total is $O(m^2n)$, or $O(n^3)$ for a square grid. Could it be much faster? Probably not. Backurs, Dikkala and Tzamos (ICALP 2016) showed that a method running in, say, $O(n^{2.9})$ time would also give one of that kind for finding the shortest paths between all pairs of vertices of a graph. Many people have looked for such a shortest-path algorithm and nobody has found one.
 
 ```python
 def t111_next_permutation(a):
@@ -549,7 +628,13 @@ Next permutation walks every distinct permutation of each tested multiset in lex
 
 ### 3SUM: what is known
 
-The sort-and-two-pointers algorithm solves 3SUM in $O(n^2)$ time. The **3SUM conjecture** (Chapter 105) says that no algorithm runs in $O(n^{2-\varepsilon})$ time. The conjecture is subtle, because some evidence points the other way. Grønlund and Pettie (FOCS 2014) showed that 3SUM has *decision trees* of depth $O(n^{3/2}\sqrt{\log n})$, so an information-theoretic lower bound of $n^2$ is impossible, and gave an algorithm slightly faster than quadratic, by a factor polylogarithmic in $n$; Kane, Lovett and Moran (STOC 2018) reduced the decision-tree depth to $O(n\log^2n)$. None of this gives an $O(n^{2-\varepsilon})$ algorithm, and the conjecture in its "no polynomial improvement" form stands. Its importance comes from reductions: Gajentaan and Overmars (1995) showed that many planar problems (whether three points are collinear, whether a set of strips covers a region) are **3SUM-hard**, so a polynomially faster algorithm for any of them would refute the conjecture. In an interview, the correct answer to "can 3SUM be done in better than quadratic time?" is: only by logarithmic factors with current knowledge, and a polynomial improvement would be a major result.
+The method with sorting and two pointers solves 3SUM in $O(n^2)$ time. The **3SUM conjecture** (Chapter 105) says that no algorithm runs in $O(n^{2-\varepsilon})$ time for any fixed $\varepsilon>0$. In plain words, the exponent 2 cannot be lowered, not even to 1.99. Smaller gains are allowed. Grønlund and Pettie (FOCS 2014) gave an algorithm that is faster than $n^2$ by a power of $\log n$, and this does not contradict the conjecture.
+
+Nobody has proved the conjecture, and one result shows why a proof is hard. Suppose we count only the *comparisons* between numbers and small sums of numbers, and treat all other work as free. This way of counting is called the **decision-tree model**, because each comparison is a yes-or-no question that selects the next branch. Kane, Lovett and Moran (STOC 2018) showed that $O(n\log^2n)$ comparisons are enough for 3SUM. So the input can be understood with far fewer than $n^2$ questions. What nobody knows is how to decide quickly which question to ask next.
+
+The conjecture matters because other problems contain 3SUM. An example is: do any three of $n$ given points lie on one line? Gajentaan and Overmars (1995) showed how to turn a 3SUM input into an input for this problem with little extra work. A fast algorithm for the line problem would therefore give a fast algorithm for 3SUM. Problems with this property are called **3SUM-hard**.
+
+If an interviewer asks whether 3SUM can be solved in better than quadratic time, a good answer is: "Only by logarithmic factors with what is known today. Lowering the exponent would be a major result."
 
 ## Recognition summary
 
@@ -1712,6 +1797,22 @@ def g111_check_examples():
     b = [1, 3, 4, 7]; s = [b[i] + b[j] for j in range(4) for i in range(j)]
     assert sorted(s) == [4, 5, 7, 8, 10, 11] and sum(x <= 8 for x in s) == 4
     assert 4000 * 4000 * 255 == 4080000000 > 2**31 - 1
+    from collections import Counter
+    assert [sum([4, 2, 7, 1][i:i + 2]) for i in range(3)] == [6, 9, 8] and Counter('cbac'[1:3]) == Counter('ab')
+    M2 = np.array([[1, 2], [1, -2]]); rect = lambda M: [M[a:b, c:d].sum() for a in range(2) for b in range(a + 1, 3) for c in range(2) for d in range(c + 1, 3)]
+    assert sum(v == 2 for v in rect(M2)) == 3 and max(rect(np.array([[2, -5], [3, 1]]))) == 5
+    w = [2, 3, 1, 2, 4, 3]
+    assert [max((l for l in range(r + 1) if sum(w[l:r + 1]) >= 7), default=None) for r in range(6)] == [None, None, None, 0, 2, 4]
+    cnt, steps = {}, 0
+    for x in 'abacadba':
+        if x in cnt or len(cnt) < 2: cnt[x] = cnt.get(x, 0) + 1
+        else: cnt, steps = {v: c - 1 for v, c in cnt.items() if c > 1}, steps + 1
+    assert cnt == {'a': 2} and steps == 2
+    fm, seen = [3, 4, -1, 1], []
+    for i in range(4):
+        while 1 <= fm[i] <= 4 and fm[fm[i] - 1] != fm[i]:
+            v = fm[i]; fm[i], fm[v - 1] = fm[v - 1], v; seen.append(fm[:])
+    assert seen == [[-1, 4, 3, 1], [-1, 1, 3, 4], [1, -1, 3, 4]]
     return 'small examples confirmed'
 
 print(g111_check_examples())

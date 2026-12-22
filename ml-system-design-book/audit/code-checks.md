@@ -4,7 +4,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 
 | Chapter | Fences | Fragments | Status | Seconds |
 |---|---|---|---|---|
-| 68-system-design-method.md | 13 | 1 | pass | 9.4 |
+| 68-system-design-method.md | 13 | 1 | pass | 9.3 |
 | 69-requirements-estimation-latency.md | 15 | 1 | pass | 6.9 |
 | 70-distributed-systems-building-blocks.md | 12 | 0 | pass | 6.6 |
 | 71-classic-system-design-problems.md | 11 | 0 | pass | 4.0 |
@@ -12,10 +12,10 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 73-feature-systems-embeddings.md | 10 | 0 | pass | 2.4 |
 | 74-model-selection-tradeoffs.md | 8 | 0 | pass | 5.4 |
 | 75-training-pipelines-distributed-training.md | 8 | 0 | pass | 1.1 |
-| 76-serving-deployment.md | 7 | 0 | pass | 2.0 |
+| 76-serving-deployment.md | 15 | 1 | pass | 2.7 |
 | 77-monitoring-reliability-incidents.md | 10 | 0 | pass | 2.1 |
-| 78-recommendation-feed-systems.md | 15 | 1 | pass | 5.0 |
-| 79-search-ranking-systems.md | 22 | 2 | pass | 10.8 |
+| 78-recommendation-feed-systems.md | 15 | 1 | pass | 5.1 |
+| 79-search-ranking-systems.md | 22 | 2 | pass | 10.6 |
 | 80-ads-auctions-pacing.md | 8 | 0 | pass | 1.1 |
 | 81-fraud-abuse-trust-safety.md | 10 | 0 | pass | 1.7 |
 | 82-vector-search-ann.md | 10 | 0 | pass | 34.5 |

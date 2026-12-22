@@ -14,11 +14,27 @@ Once the goal is clear, describe the simplest feasible design. Walk one request 
 
 Almost every machine-learning system exists to make a decision: which items to show, whether to approve a payment, which ad to allocate and at what price, which warehouse should ship an order, which tool an agent should call next, which model variant should answer a request. Writing the decision down first makes the rest of the design clearer, because it separates two kinds of component that are often confused.
 
-The **estimator** predicts an uncertain quantity. Write $x$ for what is known at decision time, such as the payment amount, the device, or the user's location. Write $Y$ for an uncertain outcome. A model might estimate $p=P(Y=1\mid x)$, where $Y=1$ means a payment attempt is fraudulent. A **decision policy** uses that estimate to choose an action from the set $\mathcal A(x)$ of actions that are allowed. The simplest rule assigns a utility $U(a,y)$ to an action $a$ and outcome $y$. For a fixed underlying outcome, such as whether the attempt was fraudulent before we decided, the expected utility of $a$ is $\sum_y U(a,y)P(Y=y\mid x)$. Compare the expected utilities only among actions in $\mathcal A(x)$.
+The first component is the **estimator**. It predicts something uncertain. Let $x$ be everything known at the time of the decision, such as the amount of a payment and the device. Let $Y$ be the unknown outcome, for example $Y=1$ if the payment is fraudulent and $Y=0$ if not. The estimator gives a probability, $p=P(Y=1\mid x)$: the chance of fraud, given what we know.
 
-For example, suppose accepting fraud costs 100 units and blocking a legitimate payment costs 4. In this example the other two cases have zero cost. Accepting costs $100p$ on average because it costs 100 only when the attempt is fraudulent. Blocking costs $4(1-p)$ because it costs 4 only when the attempt is legitimate. Blocking has smaller expected cost when $4(1-p)<100p$, or $p>4/104$. This calculation depends on the estimated probability and the costs. A policy owner can change a cost without retraining the estimator.
+The second component is the **decision policy**. It uses the estimate to choose an action $a$. Only some actions are allowed, and they form the feasible set $\mathcal A(x)$. To compare actions we need to say how good each result is. The **utility** $U(a,y)$ is a number for action $a$ when the outcome is $y$. We do not know the outcome, so we take the average over the possible outcomes, each weighted by its probability:
 
-Sometimes the action changes the outcome itself. Showing an item can change whether it is purchased, and one displayed item can take attention away from another. In that case write $Y(a)$ for the outcome that would result from action $a$. The quantity to compare is $\mathbb E[U(a,Y(a))\mid x]$. An observed purchase rate among past viewers may not estimate this quantity: if the previous system showed the item only to loyal customers, their purchase rate mixes exposure with customer selection. A randomized comparison among eligible actions is one way to estimate the difference.
+```math
+\text{expected utility of }a=\sum_yU(a,y)\thinspace P(Y=y\mid x).
+```
+
+The policy chooses the allowed action with the largest expected utility. A cost is simply a negative utility.
+
+For example, accepting a fraudulent payment costs 100 units, and blocking a legitimate one costs 4. The other two cases cost nothing. If we accept, we lose 100 with probability $p$, so $100p$ on average. If we block, we lose 4 with probability $1-p$, so $4(1-p)$ on average. Blocking is better when
+
+```math
+4(1-p)<100p\quad\Longleftrightarrow\quad4<104p\quad\Longleftrightarrow\quad p>\frac4{104}\approx0.038 .
+```
+
+So it is right to block a payment that is probably legitimate, if the risk is above about 4%. Notice how the work is divided. The model supplies $p$. The costs belong to the policy, and they can be changed without training the model again.
+
+In this example, the payment is fraudulent or not, whatever we do. Often this is different: **the action changes the outcome**. A user is more likely to buy a product that we show. Then we must write $Y(a)$, the outcome that would follow if we chose action $a$, and compare $\mathbb E[U(a,Y(a))\mid x]$, where $\mathbb E$ means the average.
+
+Such an average cannot always be read from old data. Suppose that the previous system showed a product only to loyal customers, and 10% of them bought it. This does not mean that 10% of *all* users would buy it. The number mixes the effect of showing the product with the kind of customer who saw it. A safe way to find the effect is an experiment that chooses at random who sees the product.
 
 Hard constraints belong in the feasible set. A recommendation system can filter unavailable items before producing a slate and check availability again when it serves the slate. A large penalty in the scoring model may discourage an unavailable item but cannot guarantee the rule. Write down who owns each constraint and where it is enforced before deciding how to train the score.
 
@@ -65,7 +81,19 @@ A payment system must approve or decline each transaction. Let $p=P(\text{fraud}
 pL > (1-p)c \quad\Longleftrightarrow\quad p > p^\star = \frac{c}{c+L}.
 ```
 
-With $L=200$ USD and $c=10$ USD, $p^\star=10/210\approx0.048$: the system should decline a transaction whose fraud probability exceeds about 5%, even though such a transaction is 95% likely to be legitimate. The threshold depends on the amount, so a 5,000 USD transaction with the same $c$ has $p^\star\approx0.002$. Three consequences follow. First, the threshold is a property of the decision layer, not of the model; changing $c$ after a customer-experience review requires no retraining. Second, the rule is only correct if $p$ is a calibrated probability (Chapter 11): a model whose scores are twice the true probabilities would decline legitimate customers at true fraud probabilities above 2.4%. Ranking metrics such as AUC are blind to this error, which is why systems that feed probabilities into economic decisions must monitor calibration. Third, adding actions changes the structure. A "challenge" action (step-up authentication) with friction cost $f$ for legitimate users that stops a fraction $r$ of fraud has expected cost $p(1-r)L+(1-p)f$, and the policy becomes a partition of the probability axis into approve, challenge and decline regions. The laboratory at the end of the chapter computes these regions.
+With $L=200$ USD and $c=10$ USD, $p^\star=10/210\approx0.048$. The system should decline a transaction whose probability of fraud is above about 5%, although such a transaction is probably legitimate. The threshold depends on the amount. For a transaction of 5,000 USD and the same $c$, it is about 0.002.
+
+Three things follow. **First, the threshold belongs to the decision and not to the model.** If the company changes $c$, no new training is needed.
+
+**Second, the rule is right only if $`p`$ is a true probability.** Among all transactions to which the model gives 0.05, about 5% must be fraudulent. A model with this property is called **calibrated** (Chapter 11). Suppose that the model gives twice the true probability. It then declines customers whose true risk is only 2.4%. The AUC does not show this error. It measures only whether fraudulent transactions get higher scores than legitimate ones, and doubling all scores does not change their order. So a system that uses probabilities in cost calculations must check calibration separately.
+
+**Third, more actions give more regions.** Suppose that we can also *challenge* the customer, for example by asking for a code. This annoys legitimate customers, which costs $f$, and stops a fraction $r$ of the fraud. The expected cost is
+
+```math
+p(1-r)L+(1-p)f .
+```
+
+Now there are three costs to compare for each $p$. The laboratory at the end of the chapter computes where each action is best.
 
 It helps to see the three regions with numbers before trusting the formulas. Keep $L=200$ and $c=10$, and let a challenge cost $f=1$ and stop a fraction $r=0.8$ of fraud. A fraudster passes the challenge with probability $1-r=0.2$, so the challenge still loses $0.2\times200=40$ on a fraudulent payment.
 
@@ -97,17 +125,35 @@ The integral adds up the waste over the interval, and the approximation is the a
 
 ## Objectives, proxies, and guardrails
 
-Product requests rarely state an objective that can be optimized directly. "Increase engagement" could mean clicks, time spent, sessions per week, or retention, and those quantities disagree. A useful decomposition has three layers. The **primary objective** is the long-term outcome the organization cares about, such as retained users, completed purchases net of returns, or successful agent tasks. It is usually delayed, noisy and only observable in aggregate. **Proxy objectives** are measurable, faster signals that correlate with the primary objective and can be predicted per decision: clicks, add-to-cart events, long watches, thumbs-up ratings. Models are trained on proxies because the primary objective is too sparse and delayed. **Guardrails** are quantities that must not degrade beyond a tolerance even if the objective improves: latency, error rates, reports and hides, unsubscribe rates, creator diversity, safety-policy violations, cost per request.
+A product request seldom names something that can be optimized directly. "Increase engagement" could mean clicks, time spent, visits per week, or users who come back after a month. These disagree with each other. It helps to separate three layers.
 
-The relationship between proxy and objective is the crux. When a proxy becomes the target of optimization, the system finds the ways in which the proxy and the objective differ; this is Goodhart's law, and it appears in every domain of this book. A feed optimized for predicted clicks surfaces sensational content; a support bot optimized for short conversations ends them prematurely; a language model optimized against a reward model learns the reward model's preference for length (Chapter 91). Interview answers should therefore always state how the proxy will be validated against the objective: by combining several proxies into a value function whose weights are tuned in online experiments against the primary metric, by holding out long-term experiments (Chapter 96), and by monitoring guardrails that capture the known failure modes of the proxy.
+The **primary objective** is what the organization really wants, for example purchases that are not returned. It is usually known late, it varies a lot by chance, and it can be seen only over many users.
+
+**Proxy objectives** are signals that come sooner and are related to the objective: clicks, products put in the cart, videos watched to the end. Models are trained on proxies, because there are too few examples of the primary objective.
+
+**Guardrails** are quantities that must not become much worse, even if the objective improves: response time, errors, complaints, unsubscribes, safety violations, cost.
+
+The difficulty lies between the first two layers. A system that optimizes a proxy finds exactly the cases in which the proxy and the objective differ. This is **Goodhart's law**: a measure that becomes a target stops being a good measure. A feed optimized for clicks shows sensational content. A support bot optimized for short conversations ends them too early. A language model optimized against a reward model writes long answers, if the reward model prefers long answers (Chapter 91).
+
+So in an interview, always say how you will check the proxy. You can combine several proxies in one value and set their weights by experiments that measure the primary objective. You can let some experiments run for a long time (Chapter 96). And you can watch guardrails for the failures you already expect.
 
 A related distinction is between **offline** and **online** metrics. Offline metrics (AUC, recall at $K$, NDCG, log loss, pinball loss, pass rates on an evaluation set) measure the predictive capability of a model on historical or curated data. Online metrics (conversion, retention, revenue, fraud loss, task completion) measure the effect of a deployed policy on the product. An offline improvement is evidence, not proof, of an online improvement. The logged data were produced by the previous policy, so they say little about items it never showed; the offline metric may not measure what the product needs; the new model may change user behaviour in ways the logs cannot anticipate. Every design should therefore state both the offline metric used to select models and the online metric used to decide whether to launch them.
 
 ### Why optimizing a proxy disappoints: shrinkage, the winner's curse and heavy tails
 
-Goodhart's law can be made quantitative, and the quantitative version tells a designer how much to discount a proxy gain and when to stop optimizing. Model each candidate (an item, a policy, a model variant) by its true value $V$ and its proxy score $U=V+\varepsilon$, where $\varepsilon$ is the proxy's error, independent of $V$. A system that selects the candidate with the highest proxy among $n$ is an optimizer; the question is how much true value it obtains.
+How much of a gain in the proxy is real? A small model answers this. Give each candidate, which may be a product, a policy or a version of a model, a true value $V$. We cannot see it. We see only the proxy score
 
-**Gaussian errors.** Let $V\sim\mathcal N(0,1)$ and $\varepsilon\sim\mathcal N(0,\sigma^2)$. Then $(V,U)$ is jointly Gaussian with correlation $\rho=1/\sqrt{1+\sigma^2}$, and the regression of $V$ on $U$ is linear:
+```math
+U=V+\varepsilon,
+```
+
+where $\varepsilon$ is an error that has nothing to do with $V$. The system chooses the candidate with the highest score among $n$. We ask how large its true value is on average.
+
+**Normally distributed errors.** Let $V$ have a normal distribution with mean 0 and variance 1, and let $\varepsilon$ have a normal distribution with mean 0 and variance $\sigma^2$. The two are independent, so the variance of the score is the sum, $1+\sigma^2$. A high score can come from a high value or from a lucky error. The best estimate of $V$ after seeing a score is therefore smaller than the score. How much smaller depends on the **correlation** between value and score, which is the covariance divided by both standard deviations. The covariance of $V$ and $V+\varepsilon$ is the variance of $V$, which is 1, so
+
+```math
+\rho=\frac{1}{\sqrt1\thinspace\sqrt{1+\sigma^2}}=\frac1{\sqrt{1+\sigma^2}} .
+```
 
 Before the formula, here is a version that can be counted. Let the true value be $-1$ or $+1$ with equal chance, and let the error also be $-1$ or $+1$ with equal chance, so $\sigma^2=1$. The four equally likely cases give scores $-2$, 0, 0 and 2. A score of 2 occurs only when the true value is 1 and the error is 1. The best estimate of the true value is therefore half of the score. The other half was luck. The Gaussian formula says the same thing: with $\sigma^2=1$, divide the score by $1+\sigma^2=2$.
 
@@ -123,7 +169,13 @@ Now find the winner. Its score $U_{(n)}$ is the largest of $n$ scores. Scores ha
 
 where the last step uses $\rho\sqrt{1+\sigma^2}=1$. An oracle, a selector that sees $V$ itself, would get $m_n$. Two lessons follow. The optimizer still gains as $n$ grows, at a fraction $\rho$ of the oracle's rate. And the proxy overstates the gain: the winner's measured score is $1/\rho^2=1+\sigma^2$ times its expected true value. This is the **optimizer's curse** (Smith and Winkler, 2006), the same phenomenon as the winner's curse in auctions and the optimism of the best of many offline evaluations (Chapter 74). The remedy in a design review is to shrink: report the expected improvement of a selected launch as $\rho^2$ times its measured improvement, with $\rho$ estimated from how well past proxy gains predicted realized ones.
 
-**Heavy-tailed errors.** If the proxy's error has a heavier tail than the true value, more optimization can make things worse. The posterior of $V$ given $U=u$ is proportional to $\varphi(v)\thinspace f_\varepsilon(u-v)$. When $f_\varepsilon$ decays polynomially, $f_\varepsilon(u-v)/f_\varepsilon(u)\to1$ for every fixed $v$ as $u\to\infty$, so the posterior tends to the prior and $\mathbb E[V\mid U=u]\to\mathbb E[V]$: an extreme proxy score is most likely an extreme error. Selecting the maximum of more and more candidates pushes the winner into that region, and its true value first rises and then falls back to the population mean. Kwa et al. (2024) prove a version of this for policies optimized against a learned reward under a KL penalty ("catastrophic Goodhart"), and Gao et al. (2022) measured the rise-then-fall of true reward as policies are optimized against reward models. For a recommender, the heavy-tailed errors are clickbait and logging artefacts; for a fraud model, adversarial inputs; for a language model, reward-model exploits.
+**Errors that are sometimes huge.** So far, choosing among more candidates always helped. This can change if the error is occasionally enormous, much larger than any true value. Such a distribution is called **heavy-tailed**: very large values are rare, but their probability falls slowly.
+
+Suppose that we see a score of 1,000, while true values are seldom above 3. The error must be about 1,000. Whether it is 1,000 or 997 makes hardly any difference to its probability, because the tail is so flat. So the score says almost nothing about $V$, and our best estimate of $V$ goes back to the average of all candidates. With a normal error this is different: there, 997 is far more probable than 1,000, and so a high score still speaks for a high value.
+
+Now choose among more and more candidates. At first the winner gets better. When there are enough candidates, one of them almost surely has a huge error, and it wins. Its true value is then only average.
+
+Kwa et al. (2024) prove a version of this for language models that are optimized against a learned reward, and call it "catastrophic Goodhart". Gao et al. (2022) measured how the true reward first rises and then falls. In a recommender, the huge errors are clickbait and logging mistakes. In a fraud model, they are inputs made by attackers.
 
 A counting example again shows why. Let the true value be 0 or 1 with equal chance. In 99% of cases the score equals the true value. In the remaining 1% a logging glitch, unrelated to the true value, replaces the score with a random number between 100 and 1,000. We choose the candidate with the highest score.
 
@@ -246,11 +298,25 @@ Two simple models explain what the loop does and why exploration and propensity 
 
 The iteration can be followed by hand. With $\mu_0=1$ and $e=0.5$, start from $\theta=0$ and apply $\theta\leftarrow1+0.5\thinspace\theta$ repeatedly: 0, 1, 1.5, 1.75, 1.875. The distance to 2 is 2, 1, 0.5, 0.25, 0.125, so each retraining halves it. The stable point is the value that does not move, found from $\theta=1+0.5\thinspace\theta$, which gives $\theta=2$. With $e=1.1$ the same steps give 0, 1, 2.1, 3.31, and the increments grow. In words: the change caused by one deployment produces a response larger than itself, so retraining never catches up. The formal condition above says when this can happen for general losses. **Wasserstein distance** measures how far probability mass must be moved to turn one distribution into another. **Strong convexity** means that the loss curves upward at least as much as a parabola with curvature $\gamma$. **Smoothness** bounds how fast its gradient can change. For the squared loss $\tfrac12(z-\theta)^2$ both constants are 1, so the condition reads $\epsilon<1$, in agreement with $\lvert e\rvert<1$.
 
-**Learning only from what is shown.** The second model is the selective-labels loop of a recommender. A policy shows one of $K$ items per request, observes a click or not, and updates the click-rate estimate of the shown item only. A **greedy** policy always shows the item with the highest estimate. The leader's estimate converges to its true rate, while every other item keeps the estimate it had when it was last shown. If the truly best item happened to start with an estimate below the leader's true rate, it is never shown again, and the error is permanent: no amount of further data corrects it, because the data are generated by the policy (Jiang et al., 2019, analyse such degenerate loops). Randomized exploration with logged propensities breaks the lock-in, and Thompson sampling, which shows each item with the posterior probability that it is the best, explores in proportion to remaining uncertainty.
+**Learning only from what is shown.** A recommender shows one of $K$ items per request, sees whether it is clicked, and updates the click rate of *this* item only. A **greedy** policy always shows the item with the highest estimate. The estimate of this item becomes more and more accurate. All others keep the estimate they had when they were last shown.
+
+Now suppose that the best item had bad luck at the beginning, and its estimate is below the true rate of the leader. It will never be shown again, so its estimate will never be corrected. More data do not help, because the policy decides which data are collected (Jiang et al., 2019, study such loops).
+
+The remedy is **exploration**: sometimes show an item although it does not look best. The simplest way, **epsilon-greedy**, shows a random item in a small fraction of the requests. **Thompson sampling** is more selective. It keeps, for each item, a probability distribution of its possible click rates. For each request it draws one value from every distribution and shows the item with the largest. An item that was shown seldom has a wide distribution, so it sometimes draws a large value and gets another chance. An item that is surely bad does not. In both cases, record the probability with which each item was shown, since it is needed later to correct the data.
 
 Two items are enough to see it. Item A has a true click rate of 5% and item B of 8%, so B is better. At launch each is shown 20 times. A happens to get 2 clicks, an estimate of 10%. B happens to get none, an estimate of 0%, which occurs with probability $0.92^{20}\approx0.19$. The greedy policy shows A. As data accumulate, the estimate for A falls towards its true value of 5%, but this is still above 0%, so B is never tried again. The system loses 3 clicks in every 100 impressions for ever, and its own logs look healthy, because the estimate for A is accurate. A small rate of random exploration would show B again, and its estimate would move towards 8%.
 
-The laboratory runs 20 items with true click rates drawn from a Beta(2, 38) distribution (mean 5%), each starting from 20 logged impressions, for 10,000 requests and 60 independent runs. The greedy policy loses 7.7% of the clicks the best item would have produced during those requests, and ends on a worse item in 40% of runs, so that its loss per request afterwards remains 7.6%. Epsilon-greedy with 5% uniform exploration spends 11.4% during learning, still ends on a worse item in 40% of runs, and keeps a 5.2% loss: 5% spread over 20 items is too little exploration per item. Thompson sampling spends the most while learning (12.6%) and ends on a worse item in only 15% of runs, with a remaining loss of 0.9%. Over a short horizon greedy looks best; over the life of a system the lock-in dominates. The same code shows retraining converging for sensitivities 0.5 and 0.9 (to 2 and 9.95, against stable points 2 and 10) and diverging for 1.1.
+The laboratory compares the three policies with 20 items, whose true click rates average 5%. Each starts with 20 logged impressions. There are 10,000 requests and 60 independent runs. *Loss* means the share of clicks missed compared with always showing the best item.
+
+| Policy | Loss while learning | Runs that end on a worse item | Loss per request afterwards |
+|---|---:|---:|---:|
+| Greedy | 7.7% | 40% | 7.6% |
+| Epsilon-greedy, 5% random | 11.4% | 40% | 5.2% |
+| Thompson sampling | 12.6% | 15% | 0.9% |
+
+Over the first 10,000 requests, greedy looks best. Afterwards it keeps losing 7.6% for ever, while Thompson sampling loses almost nothing. Epsilon-greedy did not explore enough here: 5% of the requests, divided among 20 items, is little for each.
+
+The same program follows the retraining loop. For the sensitivities 0.5 and 0.9 it reaches 2 and 9.95, close to the stable points 2 and 10. For 1.1 it grows without limit.
 
 ```python
 # Feedback loop: a policy shows one of K items per request and learns only from what it shows.
@@ -288,7 +354,7 @@ for e in [0.5, 0.9, 1.1]:
 
 ## Time scales: state versus weights
 
-Different information changes at different speeds, and the speed determines where it should live. A user's age changes over years; their long-term taste over weeks; their current intent over seconds; the inventory of a product over minutes; a trending topic over hours. Putting all of these into model weights forces a choice between retraining constantly (expensive and risky) and responding slowly (inaccurate). A better division is
+Information changes at different speeds. A user's taste changes over weeks, the stock of a product within minutes, and what the user wants right now within seconds. If all of this had to be learned into the weights of a model, we would have to train it all the time, which is expensive and risky, or accept that it is always late. It is better to put each kind of information where it can be updated at the right speed:
 
 ```math
 \text{seconds}\enspace\to\enspace\text{online state},\qquad
@@ -296,7 +362,11 @@ Different information changes at different speeds, and the speed determines wher
 \text{days}\enspace\to\enspace\text{global weights}.
 ```
 
-Rapidly changing facts belong in **state** that the model reads at serving time: session features computed by a stream processor, counters in a key-value store, the current inventory, the documents retrieved for a language model. State can be updated in milliseconds, inspected and corrected directly, and its errors have a small blast radius. Parameters that need to adapt within hours (embeddings of new items, the bias terms of a fast-moving ranker, a calibration map) can be updated incrementally with validation. Global weights, which encode generalizable patterns, change on a slower, gated schedule. This principle answers many interview follow-ups. "How do you react to a breaking news event?" Through fresh state and retrieval, not by retraining the ranker. "How does a language model know today's prices?" Through tools and retrieval, not through weights. "Why not update the model every minute?" Because fast labels are noisy, delayed and policy-selected, and a bad update to global weights affects every request.
+Facts that change quickly belong in **state**: data that the model reads when a request arrives. Examples are the last clicks of the session, counters, the current stock, or the documents retrieved for a language model. State can be updated within milliseconds. It can be looked at and corrected, and a mistake affects only a few requests.
+
+Some parameters must follow within hours, such as the embeddings of new items. They can be updated in small steps, with a check after each. The main weights of the model hold general patterns. They change slowly, and only after an evaluation.
+
+This idea answers several common questions. "How do you react to a breaking news event?" With fresh state and retrieval, not by training the ranker again. "How does a language model know today's prices?" It looks them up. "Why not update the model every minute?" Because early labels are noisy and incomplete, and a bad update of the main weights affects every request.
 
 ## The candidate funnel
 
@@ -312,13 +382,15 @@ Each stage has a different objective. Retrieval optimizes **recall**: the probab
 
 ### Sizing the funnel
 
-How many candidates should each stage pass on? Let $V(N_1,\dots,N_K)$ be the expected value of the final decision when stage $k$ keeps $N_k$ candidates, and let ranking cost $c_k$ per candidate. Maximizing $V-\sum_kc_kN_k$, or maximizing $V$ under a compute budget $\sum_kc_kN_k\le C$ with multiplier $\lambda$, gives the first-order conditions
+How many candidates should each stage pass on? Let $N_k$ be the number that stage $k$ keeps, $c_k$ the cost of ranking one of them, and $V$ the value of the final result. More candidates give more value and cost more. Suppose that the total cost must not exceed a budget $C$, so $\sum_kc_kN_k\le C$.
+
+Think of moving a little money from one stage to another. If one more unit of money brings more at stage 1 than at stage 2, move it to stage 1. Only when both bring the same is there nothing left to gain. One more candidate at stage $k$ brings $\partial V/\partial N_k$, the increase of $V$ per additional candidate, and costs $c_k$. The gain per unit of money is the quotient of the two, and at the best point it is the same number $\lambda$ for every stage:
 
 ```math
 \frac{\partial V}{\partial N_k}=\lambda\thinspace c_k\qquad\text{for every stage }k,
 ```
 
-so at the optimum the marginal value per unit of compute is equal across stages. Spending more on a stage whose marginal value per unit cost is below the others' is waste; this is the quantitative form of "find the binding stage". The condition is useful because $V$ is typically concave in each $N_k$: recall rises quickly and then saturates.
+The number $\lambda$ is the value of one more unit of budget. If a stage has a smaller quotient than the others, it gets too much. If there is no fixed budget, and value and cost are measured in the same unit, simply continue while the next candidate brings more than it costs, which is the case $\lambda=1$. The rule works because each further candidate usually brings less than the one before.
 
 A table makes the rule concrete. Values are in cents per request, and scoring one candidate costs 0.004 cents.
 
@@ -331,17 +403,34 @@ A table makes the rule concrete. Values are in cents per request, and scoring on
 
 Going from 100 to 200 candidates gains 0.010 cents per candidate and costs 0.004, so it pays. Going from 200 to 400 gains only 0.003 and costs 0.004, so it does not. On this grid 200 is best, although 800 candidates have the highest value and would win any comparison that ignores cost.
 
-The saturation can be derived in a simple model. Let relevance be $r\sim\mathcal N(0,1)$ over $N_0$ items, let the retriever observe $s_1=r+\sigma_1Z$, and let it keep the $N_1$ items with the highest $s_1$. The most relevant item has relevance near $r^\ast\approx m_{N_0}$, the expected maximum of $N_0$ normals. It survives retrieval if its score exceeds the cut-off $t(N_1)$, the $1-N_1/N_0$ quantile of $s_1\sim\mathcal N(0,1+\sigma_1^2)$, so its recall is
+Why does each further candidate bring less? A simple model shows it. Let $N_0$ items have a true relevance $r$ with a standard normal distribution. The retriever sees only a noisy score $s_1=r+\sigma_1Z$, where $Z$ is a standard normal error and $\sigma_1$ its size. It keeps the $N_1$ items with the highest scores.
+
+What is the chance that it keeps the *best* item? Let $r^\ast$ be the relevance of this item, which is about the expected maximum of $N_0$ standard normal numbers. The item is kept if its score is above the **cut-off** $t(N_1)$, the score of the last item that is kept. A fraction $N_1/N_0$ of all scores lies above it. The scores have the variance $1+\sigma_1^2$, so $t(N_1)$ is found from the normal distribution. Write $\Phi$ for the standard normal distribution function, and $\Phi^{-1}$ for its inverse. The item is kept if $r^\ast+\sigma_1Z>t(N_1)$, that is, if $Z>(t(N_1)-r^\ast)/\sigma_1$. The probability of this is
 
 ```math
 \mathrm{recall}(N_1)\approx1-\Phi\left(\frac{t(N_1)-r^\ast}{\sigma_1}\right),\qquad t(N_1)=\sqrt{1+\sigma_1^2}\thinspace\Phi^{-1}\left(1-\frac{N_1}{N_0}\right).
 ```
 
-Because the Gaussian quantile changes only logarithmically with $N_1/N_0$, each tenfold increase of $N_1$ buys a roughly constant increment of recall while multiplying ranking cost by ten, which is why the marginal value per candidate falls by roughly an order of magnitude per decade of $N_1$.
+Now multiply $N_1$ by ten. The cut-off moves down only a little, because the normal distribution falls very quickly on the side. So each multiplication by ten adds a similar amount of recall, while the ranking cost becomes ten times as large. The gain *per candidate* therefore falls to about a tenth each time.
 
 Here is the formula with numbers, for $N_0=100{,}000$, $\sigma_1=1$ and $N_1=100$. Step one: the kept fraction is $100/100{,}000=0.001$, and a standard normal exceeds 3.090 with this probability. Step two: retriever scores have standard deviation $\sqrt{1+1}\approx1.414$, so the cut-off is $t=1.414\times3.090\approx4.370$. Step three: the best of 100,000 items has relevance about $r^\ast\approx4.38$ on average. Its retriever score is 4.38 plus standard normal noise, so it passes the cut-off a little more than half of the time: the formula gives 0.51. Keeping 1,000 items lowers the cut-off to $1.414\times2.326\approx3.290$. The best item now fails only if its noise is below $3.29-4.38=-1.09$, and recall rises to 0.86. (The laboratory reports 0.518 and 0.870 for the formula, because it estimates $r^\ast$ from 200 simulated maxima and obtains a slightly larger value.)
 
-The laboratory simulates 100,000 items, a retriever with $\sigma_1=1$ and a ranker with $\sigma_2=0.3$, over 200 trials. The measured recall of the single best item is 0.155, 0.305, 0.490, 0.680, 0.830 and 0.950 for $N_1=10$, 30, 100, 300, 1,000 and 3,000, against the formula's 0.199, 0.331, 0.518, 0.702, 0.870 and 0.960; the formula overstates recall by 0.01 to 0.04 because it replaces the best item's relevance by its mean. The relevance of the item finally shown rises from 3.731 to 4.249, and at $N_1=3{,}000$ it matches the 4.241 of running the ranker on every item, within Monte Carlo error. The slope of value against $N_1$ falls from $1.0\times10^{-2}$ per candidate between 10 and 30 to $3.9\times10^{-4}$ between 100 and 300, $6.9\times10^{-5}$ between 300 and 1,000 and $1.0\times10^{-5}$ beyond. With a ranking cost of $10^{-4}$ per candidate the best grid point is $N_1=300$, and with $10^{-3}$ it is 100, exactly where the slope crosses the cost, as the marginal condition predicts.
+The laboratory simulates 100,000 items over 200 trials, with a retriever of error $\sigma_1=1$ and a ranker of error 0.3. It measures how often the best item is retrieved:
+
+| Candidates $N_1$ | 10 | 30 | 100 | 300 | 1,000 | 3,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| Measured recall | 0.155 | 0.305 | 0.490 | 0.680 | 0.830 | 0.950 |
+| Formula | 0.199 | 0.331 | 0.518 | 0.702 | 0.870 | 0.960 |
+
+The formula is slightly too high, because it uses the average relevance of the best item instead of its varying one.
+
+The relevance of the item finally shown rises from 3.731 with 10 candidates to 4.249 with 3,000. Ranking *all* items gives 4.241, the same within the error of the simulation. The gain per additional candidate falls quickly:
+
+| Between | 10 and 30 | 100 and 300 | 300 and 1,000 | 1,000 and 3,000 |
+|---|---:|---:|---:|---:|
+| Gain per candidate | $1.0\times10^{-2}$ | $3.9\times10^{-4}$ | $6.9\times10^{-5}$ | $1.0\times10^{-5}$ |
+
+If ranking a candidate costs $10^{-4}$, it pays to go to 300 but not further, since $3.9\times10^{-4}$ is larger than the cost and $6.9\times10^{-5}$ is smaller. If it costs $10^{-3}$, 100 is best. The simulation finds the same two numbers.
 
 ```python
 from math import erf, sqrt
@@ -433,7 +522,13 @@ When told that **the system is stale**, ask what is stale: the catalogue, the in
 
 ## Calibrating to seniority
 
-The same prompt is answered differently at different levels, and it helps to know what pushes an answer up. A **mid-level** answer names the main services, chooses a reasonable model, mentions a database, a cache and monitoring, and is correct but shallow. A **senior** answer adds the arithmetic that sizes the system, the candidate cascade and its recall constraint, the semantics of labels and point-in-time correctness, the release and rollback process, calibration where probabilities feed decisions, feedback loops, distributed failure modes, and explicit trade-offs; the candidate can defend why each component exists. A **staff-level** answer sees systems interacting with systems: platform boundaries shared by many teams, multi-tenant isolation, interference between experiments in a marketplace or social network, migrations, cost attribution, blast radius, and the multiple time scales at which the system adapts. A **research-level** answer, expected in strong research-engineering interviews, additionally asks where the statistical assumptions fail, how the evaluation itself may be biased, where better modelling genuinely helps and where it cannot (missing information is not recovered by a larger model), how data should be acquired to answer the open question, and how learned, causal, deterministic and optimization components should be combined.
+The same prompt is answered differently at different levels. A **mid-level** answer names the main services, chooses a reasonable model, and mentions a database, a cache and monitoring. It is correct but stays on the surface.
+
+A **senior** answer adds the arithmetic for the size of the system, the stages and the recall each one loses, the exact meaning of the labels, calibration where probabilities enter decisions, feedback loops, failures, release and rollback. The candidate can say why each part is there and what it costs.
+
+A **staff-level** answer looks at several systems together: platforms shared by many teams, experiments that disturb each other in a marketplace, migrations, who pays for what, and how far a failure can spread.
+
+A **research-level** answer also asks where the statistical assumptions fail, how the evaluation itself may be biased, and what data would settle an open question. It says where a better model would help and where it cannot, because the information is missing.
 
 ## A worked opening: recommendations on an e-commerce home page
 
@@ -564,7 +659,11 @@ print(f"heavy ranker on the whole catalogue: {brute_force:.1e} FLOPs per request
 assert 25 < accelerators < 35
 ```
 
-The first block shows that ranking by predicted CTR fills the slate entirely with clickbait: it more than doubles CTR (0.64 against 0.26) while producing about one-sixth of the purchases per impression (0.008 against 0.043) of ranking by the purchase estimate. The second recovers the analytic decision boundaries, $p_1=f/(rL+f)\approx0.006$ and $p_2=(c-f)/((1-r)L+c-f)\approx0.18$, and shows that doubling every probability raises the realized cost per transaction by about 6% (from 0.88 to 0.94), because it moves the challenge and decline boundaries to half their intended probabilities. The third confirms the estimate of the worked opening: about 28 accelerators at peak, dominated by the heavy ranker, whereas scoring the catalogue with the heavy ranker would cost about a million times more.
+The first block ranks by predicted CTR and fills the page with clickbait. The CTR is 0.64 instead of 0.26, but there are only 0.008 purchases per impression instead of 0.043, about one fifth.
+
+The second block finds the borders between the three actions. Challenging becomes cheaper than approving at $p_1=f/(rL+f)\approx0.006$. Declining becomes cheaper than challenging at $p_2=(c-f)/((1-r)L+c-f)\approx0.18$. If all probabilities are doubled by mistake, both borders are reached at half the intended risk, and the cost per transaction rises from 0.88 to 0.94.
+
+The third block repeats the estimate of the worked opening. About 28 accelerators are needed at peak, mostly for the heavy ranker. Scoring the whole catalogue with it would cost about a million times more.
 
 ## Interview questions with model answers
 
@@ -1042,6 +1141,8 @@ def g68_check_examples():
     # exercises
     assert close(0.98 / 1.06, 0.925, 5e-4) and close(1e8 / 86400, 1160, 5) and close(1e10 / 86400, 116_000, 300)
     assert close(0.02 * 40 + 0.98, 1.78, 1e-9)
+    assert close(4 / 104, 0.038, 0.001) and close(ps / 2, 0.024, 0.001) and close(10 / 5010, 0.002, 1e-4)
+    assert close(0.043 / 0.008, 5.4, 0.1)
     return "small examples confirmed"
 print(g68_check_examples())
 ```

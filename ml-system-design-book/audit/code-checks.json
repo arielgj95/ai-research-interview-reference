@@ -3,27 +3,27 @@
   "file": "chapters/68-system-design-method.md",
   "python_fences": 13,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "d02077ece1358f02c39f02a4f31b2bfedbbe5b7a5ab2061a9dbf1c9628040cfd",
+  "python_code_sha256": "76d2198b4f3ce9ecd85d0b8f637805468f9d0c6178cb91bcacae7385fc4120bf",
   "execution": {
    "status": "pass",
-   "seconds": 9.4,
+   "seconds": 9.3,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.58,
+     "seconds": 0.57,
      "stdout": "n      best possible  Gaussian proxy (theory)   heavy-tailed proxy\n    10         1.554     1.103 ( 1.092)           0.857\n   100         2.503     1.756 ( 1.770)           0.547\n  1000         3.251     2.305 ( 2.290)           0.142\n 10000         3.853     2.745 ( 2.729)          -0.045\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 6.8,
+     "seconds": 6.7,
      "stdout": "greedy  : reward lost in the first 10,000 requests 0.077, runs ending on a worse item 0.40, loss per request of the item it now exploits 0.076\neps     : reward lost in the first 10,000 requests 0.114, runs ending on a worse item 0.40, loss per request of the item it now exploits 0.052\nthompson: reward lost in the first 10,000 requests 0.126, runs ending on a worse item 0.15, loss per request of the item it now exploits 0.009\nsensitivity e=0.5: theta after 50 retrainings 2; stable point mu0/(1-e) = 2\nsensitivity e=0.9: theta after 50 retrainings 9.95; stable point mu0/(1-e) = 10\nsensitivity e=1.1: theta after 50 retrainings 1.16e+03; stable point mu0/(1-e) = -10\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 1.74,
+     "seconds": 1.75,
      "stdout": "ranker on all 100000 items: mean relevance of the shown item 4.241\nN1=   10: recall of best item 0.155 (analytic 0.199), relevance of shown item 3.731\nN1=   30: recall of best item 0.305 (analytic 0.331), relevance of shown item 3.939\nN1=  100: recall of best item 0.490 (analytic 0.518), relevance of shown item 4.103\nN1=  300: recall of best item 0.680 (analytic 0.702), relevance of shown item 4.180\nN1= 1000: recall of best item 0.830 (analytic 0.870), relevance of shown item 4.228\nN1= 3000: recall of best item 0.950 (analytic 0.960), relevance of shown item 4.249\ncost 0.0001 per candidate: best N1 on the grid 300\ncost 0.001 per candidate: best N1 on the grid 100\nslope of value between N1=10 and 30: 1.0e-02 per candidate\nslope of value between N1=30 and 100: 2.3e-03 per candidate\nslope of value between N1=100 and 300: 3.9e-04 per candidate\nslope of value between N1=300 and 1000: 6.9e-05 per candidate\nslope of value between N1=1000 and 3000: 1.0e-05 per candidate\n"
     },
     {
@@ -75,7 +75,7 @@
     {
      "block": 12,
      "status": "pass",
-     "seconds": 0.14,
+     "seconds": 0.15,
      "stdout": "no random mixture beats the pair solution\n"
     },
     {
@@ -94,7 +94,7 @@
   "file": "chapters/69-requirements-estimation-latency.md",
   "python_fences": 15,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "e12357e44c27bfa45334ebf0aeb216080d7b11dfe03c93fd781c49ec67b76110",
+  "python_code_sha256": "f69bb4ff158a5690774c03dfb93bdfe3bb682e5267ea34c8f1d7567c5a221c41",
   "execution": {
    "status": "pass",
    "seconds": 6.9,
@@ -108,7 +108,7 @@
     {
      "block": 2,
      "status": "pass",
-     "seconds": 4.26,
+     "seconds": 4.21,
      "stdout": "d=  1: mean response 10.34, p99 44.46; servers with >= 2, 3, 4 jobs 0.814 0.738 0.6688 (mean-field 0.810 0.729 0.6561; mean response 10.00)\nd=  2: mean response  2.67, p99  8.96; servers with >= 2, 3, 4 jobs 0.731 0.485 0.2235 (mean-field 0.729 0.478 0.2059; mean response 2.61)\nd=  3: mean response  2.09, p99  7.57; servers with >= 2, 3, 4 jobs 0.664 0.283 0.0328 (mean-field 0.656 0.254 0.0148; mean response 2.03)\nd=100: mean response  1.07, p99  4.91; servers with >= 2, 3, 4 jobs 0.060 0.000 0.0000 (join the shortest queue)\n"
     },
     {
@@ -120,7 +120,7 @@
     {
      "block": 4,
      "status": "pass",
-     "seconds": 1.38,
+     "seconds": 1.34,
      "stdout": "utilization 0.3: no hedge p50  1.00 p99  20.83 ms | hedge after the p95 (16.28 ms) p50   1.00 p99   18.28 ms, extra copies 5.9%\nutilization 0.5: no hedge p50  1.00 p99  32.90 ms | hedge after the p95 (20.07 ms) p50   1.22 p99   24.46 ms, extra copies 6.1%\nutilization 0.7: no hedge p50  2.29 p99  64.72 ms | hedge after the p95 (36.57 ms) p50   4.86 p99  162.79 ms, extra copies 14.3%\nutilization 0.8: no hedge p50  7.42 p99  80.68 ms | hedge after the p95 (51.06 ms) p50 302.12 p99 1735.33 ms, extra copies 61.3%\nutilization 0.5, hedge after a fixed 2 ms: p99 92 ms, extra copies 82%\n"
     },
     {
@@ -144,7 +144,7 @@
     {
      "block": 8,
      "status": "pass",
-     "seconds": 0.13,
+     "seconds": 0.14,
      "stdout": "fan-out     1: P(request sees a backend p99) = 0.010\nfan-out    10: P(request sees a backend p99) = 0.096\nfan-out   100: P(request sees a backend p99) = 0.634\nfan-out  1000: P(request sees a backend p99) = 1.000\nrequest p99 without hedging 101.2 ms, with hedging 23.3 ms, extra backend calls 5.0%\n"
     },
     {
@@ -178,7 +178,7 @@
     {
      "block": 14,
      "status": "pass",
-     "seconds": 0.1,
+     "seconds": 0.11,
      "stdout": "smallest batch agrees with direct search\n"
     },
     {
@@ -633,23 +633,23 @@
  },
  {
   "file": "chapters/76-serving-deployment.md",
-  "python_fences": 7,
+  "python_fences": 15,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "b7ea4bab20bda43f235495b4b6650075bd4e65e71513f7b685746389741ccda6",
+  "python_code_sha256": "939e6e81c996e583cc7ac2703741b97de9d57ffee44bdb889c5da4a22a940485",
   "execution": {
    "status": "pass",
-   "seconds": 2.0,
+   "seconds": 2.7,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.03,
+     "seconds": 0.05,
      "stdout": "target u=0.6, delay  5 min: peak utilization 0.71 (predicted 0.72), minutes above 100% 0\ntarget u=0.8, delay  5 min: peak utilization 0.95 (predicted 0.96), minutes above 100% 0\ntarget u=0.8, delay 10 min: peak utilization 1.11 (predicted 1.12), minutes above 100% 14\ntarget u=0.9, delay  5 min: peak utilization 1.07 (predicted 1.08), minutes above 100% 8\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 1.69,
+     "seconds": 1.64,
      "stdout": "fixed-horizon sample size per arm (one-sided 5%, power 80%): 8,027 requests\npeeking every 1,000 requests up to 40,000 with no regression: false alarm rate 0.292 (nominal 0.05)\nSPRT, no regression: alarm rate 0.037, mean requests to a decision 4,424, undecided after 50,000 0.000\nSPRT, bad release  : alarm rate 0.812, mean requests to a decision 5,401, undecided after 50,000 0.000\ncanary fraction 1.00: requests served by the bad version   155,401, minutes from launch to rollback   15.5\ncanary fraction 0.25: requests served by the bad version    42,901, minutes from launch to rollback   17.2\ncanary fraction 0.05: requests served by the bad version    12,901, minutes from launch to rollback   25.8\ncanary fraction 0.01: requests served by the bad version     6,901, minutes from launch to rollback   69.0\n"
     },
     {
@@ -667,7 +667,7 @@
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.14,
+     "seconds": 0.15,
      "stdout": "reactive  : minutes above 90% load    5, mean replicas  120.4\npredictive: minutes above 90% load    0, mean replicas  126.4\n"
     },
     {
@@ -681,10 +681,56 @@
      "status": "pass",
      "seconds": 0.01,
      "stdout": "  1 buckets: padding waste 0.950\n  4 buckets: padding waste 0.630\n  7 buckets: padding waste 0.308\n 64 buckets: padding waste 0.133\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "max size  2, wait 5 ms: mean batch  2.0, p99   9675.7 ms\nmax size  4, wait 5 ms: mean batch  3.2, p99     29.1 ms\nmax size 16, wait 5 ms: mean batch  3.4, p99     20.4 ms\nmax size 16, wait 0 ms: mean batch  2.8, p99     20.0 ms\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "work: {'small': 25187, 'large': 24867} requests: {'small': 2359, 'large': 121}\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.2,
+     "stdout": "one computation per key and version\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.16,
+     "stdout": "5% canary: 4927 users; also in the next canary: 243\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.34,
+     "stdout": "false alarms 0.040, missed faults 0.200\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "pool confirmed, loads: 3\n"
+    },
+    {
+     "block": 14,
+     "status": "fragment"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "small examples confirmed\n"
     }
    ],
-   "fragments": 0,
-   "stdout_tail": "target u=0.6, delay  5 min: peak utilization 0.71 (predicted 0.72), minutes above 100% 0\ntarget u=0.8, delay  5 min: peak utilization 0.95 (predicted 0.96), minutes above 100% 0\ntarget u=0.8, delay 10 min: peak utilization 1.11 (predicted 1.12), minutes above 100% 14\ntarget u=0.9, delay  5 min: peak utilization 1.07 (predicted 1.08), minutes above 100% 8\nfixed-horizon sample size per arm (one-sided 5%, power 80%): 8,027 requests\npeeking every 1,000 requests up to 40,000 with no regression: false alarm rate 0.292 (nominal 0.05)\nSPRT, no regression: alarm rate 0.037, mean requests to a decision 4,424, undecided after 50,000 0.000\nSPRT, bad release  : alarm rate 0.812, mean requests to a decision 5,401, undecided after 50,000 0.000\ncanary fraction 1.00: requests served by the bad version   155,401, minutes from launch to rollback   15.5\ncanary fraction 0.25: requests served by the bad version    42,901, minutes from launch to rollback   17.2\ncanary fraction 0.05: requests served by the bad version    12,901, minutes from launch to rollback   25.8\ncanary fraction 0.01: requests served by the bad version     6,901, minutes from launch to rollback   69.0\nfifo: tenant A p99  5009.9 ms, throughput  13.2/s, dropped   943 | tenant B p99  5009.9 ms, throughput  86.8/s, dropped  6297\ndrr : tenant A p99   116.1 ms, throughput  29.9/s, dropped     0 | tenant B p99  7502.6 ms, throughput  70.1/s, dropped  7240\nreactive  : minutes above 90% load    5, mean replicas  120.4\npredictive: minutes above 90% load    0, mean replicas  126.4\nerror rate 0.0010 -> 0.0020:    18519 requests per group (     9 s at 2% of 100k req/s,   3.1 min at 2% of 5k req/s)\nerror rate 0.0010 -> 0.0015:    61748 requests per group (    31 s at 2% of 100k req/s,  10.3 min at 2% of 5k req/s)\nerror rate 0.0100 -> 0.0120:    33629 requests per group (    17 s at 2% of 100k req/s,   5.6 min at 2% of 5k req/s)\nerror rate 0.0500 -> 0.0550:    24603 requests per group (    12 s at 2% of 100k req/s,   4.1 min at 2% of 5k req/s)\nsimulated power: 0.81\n  1 buckets: padding waste 0.950\n  4 buckets: padding waste 0.630\n  7 buckets: padding waste 0.308\n 64 buckets: padding waste 0.133\n",
+   "fragments": 1,
+   "stdout_tail": "target u=0.6, delay  5 min: peak utilization 0.71 (predicted 0.72), minutes above 100% 0\ntarget u=0.8, delay  5 min: peak utilization 0.95 (predicted 0.96), minutes above 100% 0\ntarget u=0.8, delay 10 min: peak utilization 1.11 (predicted 1.12), minutes above 100% 14\ntarget u=0.9, delay  5 min: peak utilization 1.07 (predicted 1.08), minutes above 100% 8\nfixed-horizon sample size per arm (one-sided 5%, power 80%): 8,027 requests\npeeking every 1,000 requests up to 40,000 with no regression: false alarm rate 0.292 (nominal 0.05)\nSPRT, no regression: alarm rate 0.037, mean requests to a decision 4,424, undecided after 50,000 0.000\nSPRT, bad release  : alarm rate 0.812, mean requests to a decision 5,401, undecided after 50,000 0.000\ncanary fraction 1.00: requests served by the bad version   155,401, minutes from launch to rollback   15.5\ncanary fraction 0.25: requests served by the bad version    42,901, minutes from launch to rollback   17.2\ncanary fraction 0.05: requests served by the bad version    12,901, minutes from launch to rollback   25.8\ncanary fraction 0.01: requests served by the bad version     6,901, minutes from launch to rollback   69.0\nfifo: tenant A p99  5009.9 ms, throughput  13.2/s, dropped   943 | tenant B p99  5009.9 ms, throughput  86.8/s, dropped  6297\ndrr : tenant A p99   116.1 ms, throughput  29.9/s, dropped     0 | tenant B p99  7502.6 ms, throughput  70.1/s, dropped  7240\nreactive  : minutes above 90% load    5, mean replicas  120.4\npredictive: minutes above 90% load    0, mean replicas  126.4\nerror rate 0.0010 -> 0.0020:    18519 requests per group (     9 s at 2% of 100k req/s,   3.1 min at 2% of 5k req/s)\nerror rate 0.0010 -> 0.0015:    61748 requests per group (    31 s at 2% of 100k req/s,  10.3 min at 2% of 5k req/s)\nerror rate 0.0100 -> 0.0120:    33629 requests per group (    17 s at 2% of 100k req/s,   5.6 min at 2% of 5k req/s)\nerror rate 0.0500 -> 0.0550:    24603 requests per group (    12 s at 2% of 100k req/s,   4.1 min at 2% of 5k req/s)\nsimulated power: 0.81\n  1 buckets: padding waste 0.950\n  4 buckets: padding waste 0.630\n  7 buckets: padding waste 0.308\n 64 buckets: padding waste 0.133\nmax size  2, wait 5 ms: mean batch  2.0, p99   9675.7 ms\nmax size  4, wait 5 ms: mean batch  3.2, p99     29.1 ms\nmax size 16, wait 5 ms: mean batch  3.4, p99     20.4 ms\nmax size 16, wait 0 ms: mean batch  2.8, p99     20.0 ms\nwork: {'small': 25187, 'large': 24867} requests: {'small': 2359, 'large': 121}\none computation per key and version\n5% canary: 4927 users; also in the next canary: 243\nfalse alarms 0.040, missed faults 0.200\npool confirmed, loads: 3\nsmall examples confirmed\n",
    "stderr_tail": ""
   }
  },
@@ -767,10 +813,10 @@
   "file": "chapters/78-recommendation-feed-systems.md",
   "python_fences": 15,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "1d948fd377e92dd5e051bbd61c14c70defe8a6034dbd0a38e8dd3fc4ebc397f3",
+  "python_code_sha256": "46bd50c7aac9fce2b7eaa005bdd4cc4e6a2b7ca188362b4070e52f090fd188e3",
   "execution": {
    "status": "pass",
-   "seconds": 5.0,
+   "seconds": 5.1,
    "blocks": [
     {
      "block": 1,
@@ -781,13 +827,13 @@
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.73,
+     "seconds": 0.75,
      "stdout": "calibrated     : at w=2 value 0.68066 (+0.00%), B share 0.496; best w=2.000 value 0.68066 (+0.00%), B share 0.496\nglobal x1.5    : at w=2 value 0.67969 (-0.14%), B share 0.497; best w=1.325 value 0.68066 (-0.00%), B share 0.496\nsegment B x1.5 : at w=2 value 0.65303 (-4.06%), B share 0.784; best w=1.350 value 0.65431 (-3.87%), B share 0.778\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 1.34,
+     "seconds": 1.33,
      "stdout": "greedy/optimum: mean 1.0000, worst 0.9974, optimal in 96% of instances\ntop-k by individual value/optimum: mean 0.8845, worst 0.5509; bound 1-1/e = 0.6321\n"
     },
     {
@@ -811,7 +857,7 @@
     {
      "block": 7,
      "status": "pass",
-     "seconds": 0.97,
+     "seconds": 0.98,
      "stdout": "greedy   : realized CTR 0.0669, catalogue coverage 0.05, share of the 20 truly best items ever shown 0.05\nthompson : realized CTR 0.2626, catalogue coverage 0.54, share of the 20 truly best items ever shown 0.70\nbest possible CTR 0.2923, average item 0.0483\n"
     },
     {
@@ -823,7 +869,7 @@
     {
      "block": 9,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.01,
      "stdout": "['A', 'D', 'N1', 'B']\n"
     },
     {
@@ -870,10 +916,10 @@
   "file": "chapters/79-search-ranking-systems.md",
   "python_fences": 22,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "c9b4194f14eab042aee390224393797f3c449a79e9310d7082e5fdee13f4d22b",
+  "python_code_sha256": "64dfd981f51921ce152800c3772b8070400c046ffb4270bbb8d20fd32ce56ae1",
   "execution": {
    "status": "pass",
-   "seconds": 10.8,
+   "seconds": 10.6,
    "blocks": [
     {
      "block": 1,
@@ -890,31 +936,31 @@
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.15,
+     "seconds": 0.14,
      "stdout": "A/B: effect 0.0220; per-query variance 0.2274 = between-query 0.0735 + within 0.1539\nqueries needed: A/B 14,697; same-query pairing of both rankers 5,245; team-draft interleaving 3,123 (preference 0.0469, sd 0.936)\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 1.73,
+     "seconds": 1.72,
      "stdout": "k'= 3: P(incomplete top-100) simulated 0.8734, union bound 1.0000; mean items missing 2.2361; merged candidates 300\nk'= 5: P(incomplete top-100) simulated 0.0522, union bound 0.0535; mean items missing 0.0612; merged candidates 500\nk'= 7: P(incomplete top-100) simulated 0.0009, union bound 0.0008; mean items missing 0.0010; merged candidates 700\nk'=10: P(incomplete top-100) simulated 0.0000, union bound 0.0000; mean items missing 0.0000; merged candidates 1000\nZipf exponent 0.8: cache 1% of 10^7 queries -> hit rate 0.376; 0.1% -> 0.224\nZipf exponent 1.0: cache 1% of 10^7 queries -> hit rate 0.724; 0.1% -> 0.586\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 1.53,
+     "seconds": 1.5,
      "stdout": "bm25         recall@10: identifier queries 1.00, paraphrases 0.00, overall 0.50\nsemantic     recall@10: identifier queries 0.10, paraphrases 1.00, overall 0.55\nrrf full     recall@10: identifier queries 0.17, paraphrases 0.00, overall 0.09\nrrf top-100  recall@10: identifier queries 0.17, paraphrases 0.00, overall 0.09\nquota 5+5    recall@10: identifier queries 1.00, paraphrases 1.00, overall 1.00\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.35,
+     "seconds": 0.34,
      "stdout": "'headphnes'          -> 'headphones'\n'iphnoe'             -> 'iphone'\n'blutooth speaker'   -> 'bluetooth speaker'\n'ipad'               -> 'ipad'\n'phone cse'          -> 'phone case'\n'zzqx'               -> 'zzqx'\n"
     },
     {
      "block": 7,
      "status": "pass",
-     "seconds": 6.24,
+     "seconds": 6.13,
      "stdout": "200 queries: power interleaving 0.32, A/B 0.10\n800 queries: power interleaving 0.65, A/B 0.14\n"
     },
     {
@@ -956,7 +1002,7 @@
     {
      "block": 14,
      "status": "pass",
-     "seconds": 0.26,
+     "seconds": 0.27,
      "stdout": "spelling index confirmed\n"
     },
     {

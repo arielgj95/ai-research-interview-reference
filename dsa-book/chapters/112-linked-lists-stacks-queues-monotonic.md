@@ -6,7 +6,7 @@ We will trace those boundaries before relying on the code. Draw the nodes or lis
 
 ## Linked lists
 
-A singly linked list is a chain of nodes, each holding a value and a reference to the next node; the last node's `next` is `None`, and the list is identified by a reference to its first node, the **head**.
+A singly linked list is a chain of nodes. Each node holds a value and a reference to the next node, called `next`. In the last node, `next` is `None`. We hold the list by a reference to its first node, the **head**.
 
 ```python
 # fragment
@@ -16,7 +16,7 @@ class ListNode:
         self.next = next
 ```
 
-Unlike an array, nodes need not be contiguous in memory, which has consequences in both directions. Access by position costs $O(n)$: to reach the third node one must follow `head -> second -> third`. But insertion and deletion **at a known position** cost $O(1)$: given a reference `node`, inserting a new node after it takes two assignments,
+The nodes may lie anywhere in memory, unlike the elements of an array. This has a disadvantage and an advantage. The disadvantage is that we cannot jump to a position. To reach the third node we must go through the first two, so access by position costs $O(n)$. The advantage is that nothing has to be shifted. If we already have a reference to a node, inserting a new node after it takes just two assignments, and so $O(1)$:
 
 ```python
 # fragment
@@ -24,17 +24,21 @@ new_node.next = node.next     # first: the new node points to the rest of the li
 node.next = new_node          # then: the old node points to the new node
 ```
 
-and the order matters: performing the second assignment first loses the reference to the rest of the list. Finding the position, if not already known, still costs $O(n)$. A **doubly linked list** adds a `prev` reference, so a known node can be removed in $O(1)$ without access to its predecessor: `node.prev.next = node.next; node.next.prev = node.prev`. Doubly linked lists underlie LRU caches and `collections.deque`'s blocks.
+The order of the two assignments matters, as the next example shows. And remember that the $O(1)$ holds only if the position is already known. Finding it still costs $O(n)$.
+
+To delete a node, we must change the link of the node *before* it. In a singly linked list a node does not know the one before it. A **doubly linked list** adds a second reference, `prev`. A known node can then be removed in $O(1)$ by joining its two neighbours: `node.prev.next = node.next` and `node.next.prev = node.prev`. This is what an LRU cache needs, which comes later in this chapter.
 
 Try it on `A -> B` with a new node `N` to be placed after `A`. In the right order, `N` first points to `B`, and then `A` points to `N`: the list is `A -> N -> B`. In the wrong order, `A` points to `N` first. The only reference to `B` was in `A.next`, and it has just been overwritten. The next line, `N.next = A.next`, now makes `N` point to itself. The list has become a loop, and a program that walks through it never stops. A simple rule prevents this: *first connect the new node to the old ones, then let the old ones point to it.*
 
-**Identity, not value.** Two different nodes can hold equal values. Algorithms that ask whether a node has been seen before (cycle detection, intersection) must compare node objects (`a is b`, or store nodes in a set, which for objects without a custom `__eq__` uses identity), never `a.val == b.val`. Even two nodes with equal values and the same successor are separate objects.
+**The same node, or an equal value?** Two different nodes can hold the same value. In the list 7, 7 there are two nodes and one value. If an algorithm asks "have I been at this node before?", it must compare the nodes themselves, with `a is b`, and not `a.val == b.val`. Otherwise it would report a cycle in the list 7, 7. A set of nodes works too, since Python compares objects by identity unless the class defines something else.
 
-**Pointer invariants.** Nearly every linked-list algorithm maintains named references with precise meanings, for example "`prev` is the head of the already-reversed part; `curr` is the first node not yet processed". Stating these before coding prevents most bugs, which are of three kinds: losing the rest of the list by overwriting a `next` before saving it; updating references in the wrong order; and failing to handle a change of the head.
+**Say what each reference means.** Before writing code, state in words what every reference stands for, and keep it true after each step. Such a statement is called an **invariant**. For reversing a list it could be: "`prev` is the first node of the part that is already reversed, and `curr` is the first node that is not yet processed."
+
+This helps against the three usual mistakes. The rest of the list is lost because `next` was overwritten before it was saved. Two links are changed in the wrong order. Or the head changes, and the function returns the old one.
 
 ### Dummy nodes
 
-Many operations must treat the head specially because it has no predecessor: deleting the head, inserting before it, merging lists whose first node is not known in advance. A **dummy** (sentinel) node placed before the head gives every real node a predecessor, so one code path handles all cases; the result is `dummy.next`. The dummy is a temporary helper, not part of the logical list. Use one whenever a problem says remove, insert, merge, partition or rebuild.
+The head is a special case, because no node stands before it. Deleting the head or inserting before it would need extra code. We avoid this by putting an artificial node in front, a **dummy** node. Now every real node has a node before it, and one piece of code handles all cases. The result is the list that begins at `dummy.next`. The dummy itself is not part of it. Use a dummy whenever the first node of the result may differ from the first node of the input, for example when removing, merging or partitioning.
 
 ```python
 # fragment
@@ -49,11 +53,11 @@ def remove_value(head, val):
     return dummy.next
 ```
 
-Note that `prev` advances only when the next node is kept: after a deletion, the new `prev.next` has not been examined yet.
+Notice that `prev` moves forward only when the next node is *kept*. After a deletion, a new node stands behind `prev`, and it has not been examined yet. In the list 7, 7 with 7 to be removed, moving `prev` too early would skip the second 7.
 
 ### Reversal
 
-Reversing a list is the most important linked-list operation; many harder problems (reverse a sublist, reverse in groups of $k$, palindrome check, reorder) are built from it. The iterative algorithm keeps `prev` (the head of the reversed part, initially `None`) and `curr` (the first unprocessed node). Each step does four things in a fixed order: save `curr.next`, point `curr` back to `prev`, move `prev` to `curr`, move `curr` to the saved node.
+Reversing a list is the most important operation here, because many harder problems use it. We keep two references. `prev` is the head of the reversed part and starts as `None`. `curr` is the first node not yet processed. Each step does four things in this order: save `curr.next`, let `curr` point back to `prev`, move `prev` to `curr`, and move `curr` to the saved node.
 
 ```python
 # fragment
@@ -76,9 +80,13 @@ Trace on `1 -> 2 -> 3`:
 | after node 2 | 2 -> 1 -> None | 3 | 3 |
 | after node 3 | 3 -> 2 -> 1 -> None | None | (empty) |
 
-If step 2 is done before step 1, `curr.next` is overwritten and the reference to node 2 is lost. The recursive version (reverse the rest, then make `head.next.next = head` and `head.next = None`) is elegant but uses $O(n)$ stack space and hits Python's recursion limit for long lists; prefer the iterative one unless recursion is requested.
+If the second action came before the first, `curr.next` would be overwritten and node 2 would be lost.
 
-**Reversing a sublist** (positions $m$ to $n$) uses a dummy and **head insertion**: walk `prev` to the node before position $m$; then, $n-m$ times, take the node after the current sublist tail and move it to the front of the sublist. **Reversing in groups of $k$** checks that $k$ nodes remain, reverses them, and connects the reversed group to the previous group's tail; groups shorter than $k$ at the end are left as they are.
+There is also a recursive version. Suppose that everything behind the head is already reversed. For 1, 2, 3 this gives 3, 2, and node 1 still points to node 2, which is now the *last* node. So `head.next` is the node that must point to the head: set `head.next.next = head`, and then `head.next = None`, because the old head is now the end. This version is short, but it uses one function call per node, so $O(n)$ memory, and Python stops at about 1,000 nested calls. Use the loop unless recursion is asked for.
+
+**Reversing a part of a list**, from position $m$ to position $n$. Put a dummy in front, and walk to the node before position $m$. Then repeat $n-m$ times: take the node behind the tail of the part and put it at the front of the part. This is called **head insertion**.
+
+**Reversing in groups of $`k`$.** First check that $k$ nodes are left. If so, reverse them and join them to the end of the previous group. If fewer than $k$ nodes are left, leave them as they are.
 
 Take the list 1, 2, 3, 4, 5 and reverse the positions 2 to 4. The node before the part is 1. The first node of the part, 2, will end up as its last one, so we call it the tail. We need $n-m=4-2=2$ moves.
 
@@ -96,41 +104,105 @@ For groups of size $k=2$, the same list becomes 2, 1, 4, 3, 5. The last node sta
 
 Two pointers moving through the list at different speeds solve several problems in $O(1)$ space.
 
-**Middle of the list.** `slow` moves one step, `fast` two; when `fast` reaches the end, `slow` is at the middle. With the loop condition `while fast and fast.next`, an even-length list returns the second of the two middle nodes; starting `fast` at `head.next` returns the first, which is what merge sort needs to split evenly.
+**Middle of the list.** `slow` moves one step at a time and `fast` two. When `fast` has reached the end, `slow` has gone half the way, so it is in the middle. If the number of nodes is even, there are two middle nodes. With the loop condition `while fast and fast.next`, and both starting at the head, we get the second. If `fast` starts one node later, we get the first.
 
 With four nodes 1, 2, 3, 4, both pointers start at 1. After one round they are at 2 and 3. After the second, `slow` is at 3 and `fast` has gone past the end. The result is 3, the second middle. If `fast` starts at node 2, the loop runs only once and `slow` stops at 2. Merge sort needs this version. With two nodes, the first version returns the second node, the "first half" would be the whole list again, and the recursion would never end.
 
-**Floyd's cycle detection.** Start both pointers at the head. In each round move the slow pointer by one link and the fast pointer by two, provided the fast pointer and its next node both exist. The two-step move may land on `None` if the next node is the last one. Compare node identities after the move. Comparing before the first move would report a false match at the head. In a finite list with no cycle, the fast pointer eventually reaches the last node or goes past it. Two different positive distances cannot reach the same node along an acyclic chain.
+**Does the list contain a cycle?** Some node may point back to an earlier one, and then a walk never ends. We could store all visited nodes in a set, but this costs $O(n)$ memory. **Floyd's method** needs only two pointers.
 
-If there is a cycle, let $a$ be the number of links from the head to the first node in the cycle. Let $c$ be the number of links around the cycle. Once the slow pointer enters the cycle, both pointers are in it. The fast pointer moves one extra link per round, so their relative positions change by one modulo $c$. Within at most $c$ more rounds they reach the same cycle node. This proves detection in $O(a+c)$ time and $O(1)$ extra space.
+Start both at the head. In each round, move `slow` by one node and `fast` by two. If `fast` reaches the end, there is no cycle. If the two stand at the same node *after* a move, there is one. (Before the first move they are both at the head, so do not compare then.) Without a cycle they can never meet, because after $t$ rounds `fast` is $t$ nodes ahead.
 
-**Finding the entry node.** Suppose the first positive-time meeting occurs after $t$ slow steps. The fast pointer has taken $2t$ steps. Both are in the cycle, so two path lengths that reach the same cycle node differ by a multiple of $c$. Thus $2t-t=t$ is divisible by $c$. At the meeting, the slow pointer has traveled $t-a$ links within the cycle. Reset one pointer to the head and keep the other at the meeting node. After both move $a$ steps at speed one, the reset pointer is at the entry. The other has traveled a total of $(t-a)+a=t$ links inside the cycle, which is a whole number of laps from the entry. The reset pointer stays outside the cycle until then, so they cannot meet earlier. This proof includes a cycle starting at the head, where $a=0$ and the reset can immediately identify the entry.
+Why must they meet if there is a cycle? Let $a$ be the number of steps from the head to the first node of the cycle, and let $c$ be the number of nodes in the cycle. After $a$ rounds `slow` enters the cycle, and `fast` is already in it. Think of two runners on a circular track. `fast` is some distance behind `slow`, less than $c$. In every round it comes one step closer. It cannot jump over `slow`, because the distance shrinks by exactly 1. So it reaches `slow` in fewer than $c$ further rounds. The time is $O(a+c)$ and the extra memory $O(1)$.
+
+**Where does the cycle begin?** Suppose that the pointers first meet after $t$ rounds. Then `slow` has made $t$ steps and `fast` $2t$. Both stand on the same node of the cycle. So the additional $2t-t=t$ steps of `fast` were complete laps, and
+
+```math
+t\ \text{is a multiple of}\ c.
+```
+
+This gives a simple method. Put one pointer back at the head, leave the other at the meeting node, and move both one step at a time. **They meet at the entry of the cycle.**
+
+To see why, look at the moment after $a$ steps. The first pointer has gone from the head to the entry, by the definition of $a$. The second had already made $t$ steps before, and now $a$ more, so it stands where a walk of $a+t$ steps from the head ends. The first $a$ steps lead to the entry. The other $t$ steps are complete laps and lead back to the entry. So both are there.
+
+They cannot meet earlier, because the first pointer is not yet in the cycle and the second is always in it. If the cycle begins at the head, then $a=0$, and both are at the entry at once.
 
 For example, let node 5 point back to node 3 in the path $1\to2\to3\to4\to5$. The slow and fast pointers land on $(2,3)$, then $(3,5)$, then $(4,4)$. Reset one to node 1. The next pairs are $(2,5)$ and $(3,3)$. The list has $a=2$ and $c=3$, and the first meeting took $t=3$ slow steps.
 
 **Follow-up.** The input is an array of $n+1$ integers in $1,\ldots,n$, and exactly one distinct value is repeated. You may neither mutate the array nor store a second array. How can you find the duplicate?
 
-**Solution.** View each index $i$ as a node with a single outgoing edge to index $\mathrm{nums}[i]$. Start at index $0$, which cannot be the destination of any edge. All later indices lie in the finite set $1,\ldots,n$, so the walk reaches a cycle. The entry is reached by two different predecessor indices: one from the path starting at zero, and one from inside the cycle. Both array entries store the entry index as their value. Therefore the cycle entry is a repeated value, and the promise identifies it as the answer. Run the same two-pointer algorithm with an array lookup in place of each pointer move.
+**Solution.** Read the array as a linked list. Each index is a node, and the number stored there is the index of the next node. Start at index 0. Take the array 1, 3, 4, 2, 2. The walk is 0, 1, 3, 2, 4, 2, 4, and so on. It runs into the cycle 2, 4.
+
+There is always a cycle, because the array is finite and every value is a valid index. Index 0 is not in it, since no value is 0. So the entry of the cycle is reached from two different places: once from outside and once from inside the cycle. Two places of the array therefore contain the same value, which is the entry itself. In the example, 2 is stored at index 3 and at index 4. So the entry is the repeated number, and Floyd's method finds it.
 
 **Deleting the $n$-th node from the end.** Assume $1\le n\le L$ for a list of length $L$. Start both pointers at a dummy node just before the head. Take $n+1$ steps with the fast pointer, then move both one step at a time until the fast pointer becomes $\mathtt{None}$. Treat the dummy as position zero and $\mathtt{None}$ as position $L+1$. The slow pointer is now at position $(L+1)-(n+1)=L-n$. The node to remove is at position $L-n+1$, so bypass it by writing `slow.next = slow.next.next`. For $n=L$, the slow pointer stays at the dummy and the same assignment removes the head.
 
 ### Merging and sorting
 
-**Merging two sorted lists** with a dummy and a `tail` pointer: repeatedly attach the smaller head to `tail`, then attach the remainder of the non-empty list. No new nodes are allocated: lists merge by rewiring pointers, which arrays cannot do without auxiliary storage. This makes linked lists well suited to **merge sort**: find the middle, split, sort each half recursively, merge: $O(n\log n)$ time and $O(\log n)$ stack space (or $O(1)$ with a bottom-up iterative version).
+**Merging two sorted lists.** Use a dummy and a reference `tail` to the last node of the result. Compare the two heads, attach the smaller to `tail`, and move on. When one list is empty, attach the rest of the other. No new nodes are needed, since only links change.
+
+This makes **merge sort** a good method for lists. Find the middle, cut the list there, sort both halves in the same way, and merge them. The time is $O(n\log n)$. The recursion needs $O(\log n)$ memory.
 
 Merge 1, 4 and 2, 3, 6. The tail starts at the dummy. Compare 1 and 2, attach 1. Compare 4 and 2, attach 2. Compare 4 and 3, attach 3. Compare 4 and 6, attach 4. The first list is empty, and the rest of the second one, the node 6, is attached with a *single* assignment, however long it is. After each step, everything up to the tail is sorted and at most as large as everything that remains.
 
-**Palindrome check in $O(1)$ space**: find the middle, reverse the second half, compare the halves node by node, and (politely) reverse the second half back to restore the input.
+**Palindrome check.** Does the list read the same in both directions? Find the middle, reverse the second half, and compare the halves node by node. This needs only $O(1)$ extra memory. Reverse the second half again before you return, so that the caller gets the list back unchanged.
 
-**Intersection of two lists**: two pointers walk their lists and, on reaching the end, switch to the other list's head; they meet at the intersection node after at most $m+n$ steps, because both have then walked the same total distance (the lengths of the two private prefixes plus the shared suffix), or both reach `None` together if the lists do not intersect.
+**Intersection of two lists.** Two lists may join at some node and share everything after it. Find this node. Let one pointer walk through each list. A pointer that reaches the end continues at the head of the *other* list. They meet at the first shared node. If there is none, both become `None` at the same time.
 
 Suppose the first list is 1, 2, 8, 9 and the second is 5, 8, 9, and that they share the nodes 8 and 9. The first pointer visits 1, 2, 8, 9, then 5, 8. The second visits 5, 8, 9, then 1, 2, 8. Both are at the shared node 8 after five moves. The reason is a sum that does not depend on the order: private part, shared part, other private part is $2+2+1$ for one pointer and $1+2+2$ for the other. Remember to compare nodes and not values. A list may contain another 8 that is not shared.
 
-**Copying a list with random pointers**: a dictionary from original nodes to copies (two passes: create copies, then set `next` and `random` through the map); an $O(1)$-extra-space version interleaves copies with originals.
+**Copying a list with random pointers.** Each node has a second reference, `random`, to any node of the list or to `None`. We want an independent copy. The difficulty is that a `random` reference may lead to a node that has not been copied yet. So work in two passes. First create a copy of every node, and store in a dictionary which copy belongs to which original. Then set `next` and `random` of each copy by looking up the copies of the original's targets.
+
+Without a dictionary, put each copy directly behind its original: A, A', B, B'. The copy of any node is then the node after it. So `random` of a copy is the node behind the original's `random`. At the end, separate the two lists.
 
 ## LRU cache
 
-A least-recently-used cache supports `get(key)` and `put(key, value)` in $O(1)$, evicting the least recently used entry when capacity is exceeded. A hash map alone gives fast lookup but cannot tell which entry is least recently used; a linked list alone tracks recency but cannot find keys quickly. Combining them, a dictionary maps keys to nodes of a doubly linked list ordered by recency, with dummy head and tail nodes: `get` moves the node to the front; `put` inserts or updates and moves to the front, evicting the node before the tail when over capacity. Every operation is a dictionary access plus a constant number of pointer updates. In Python, `collections.OrderedDict` with `move_to_end` and `popitem(last=False)` provides the same in a few lines, but interviewers usually want the explicit structure, which also generalizes (an LFU cache keeps one doubly linked list per frequency and a pointer to the minimum frequency).
+A cache keeps a limited number of entries. When it is full and a new entry comes, one must go. The **least recently used** (LRU) rule removes the entry that has not been used for the longest time. The task is to support `get(key)` and `put(key, value)` in $O(1)$.
+
+One structure is not enough. A dictionary finds a key quickly but does not know which entry was used last. A linked list in the order of use knows the order, but searching in it is slow. So combine them. The dictionary leads from each key to its *node* in a doubly linked list. The most recently used entry is at the front.
+
+For `get`, find the node with the dictionary, take it out of the list, and put it at the front. For `put`, change the value or create a new node, and put it at the front. If there are now too many entries, remove the node at the end. The list must be doubly linked, because a node in the middle must be removed without searching for the one before it. Dummy nodes at both ends avoid special cases.
+
+Python's `OrderedDict` can do the same with `move_to_end` and `popitem(last=False)`, but interviewers usually want to see the structure itself. The program below writes it out. A related task is the LFU cache, which removes the entry with the fewest uses. It keeps one such list for every number of uses and remembers the smallest number.
+
+```python
+class SmallLRU:
+    def __init__(self, capacity):
+        self.capacity, self.nodes = capacity, {}
+        self.front, self.back = [None] * 4, [None] * 4      # a node is [key, value, prev, next]
+        self.front[3], self.back[2] = self.back, self.front
+
+    def _unlink(self, node):
+        node[2][3], node[3][2] = node[3], node[2]           # join the two neighbours
+
+    def _to_front(self, node):
+        after = self.front[3]
+        node[2], node[3] = self.front, after
+        self.front[3] = after[2] = node
+
+    def get(self, key):
+        if key not in self.nodes:
+            return None
+        node = self.nodes[key]
+        self._unlink(node); self._to_front(node)            # reading counts as a use
+        return node[1]
+
+    def put(self, key, value):
+        if key in self.nodes:
+            node = self.nodes[key]; node[1] = value
+            self._unlink(node)
+        else:
+            if len(self.nodes) == self.capacity:
+                oldest = self.back[2]
+                self._unlink(oldest); del self.nodes[oldest[0]]
+            node = self.nodes[key] = [key, value, None, None]
+        self._to_front(node)
+
+cache = SmallLRU(2)
+cache.put('A', 1); cache.put('B', 2)
+print(cache.get('A'))                                       # 1, and A is now the most recent
+cache.put('C', 3)
+print(cache.get('B'), cache.get('A'))                       # None 1
+```
 
 Follow a cache with capacity 2. The most recently used key is written on the left.
 
@@ -158,7 +230,7 @@ Push 5, 3 and 4. The stored minima are 5, 3, 3. After popping 4 the minimum is s
 
 **Queues from stacks and stacks from queues.** A queue from two stacks has $O(1)$ amortized operations (Chapter 108). A stack from one queue rotates the queue after each push so that the newest element is at the front: $O(n)$ per push.
 
-**Expression evaluation.** Reverse Polish notation is evaluated with one stack of operands. Infix expressions with `+`, `-`, `*`, `/` and parentheses are evaluated by Dijkstra's shunting-yard algorithm (an operator stack and an operand stack, with precedence deciding when to apply pending operators) or, for the "basic calculator" problems, by a running sign and a stack that saves the current result and sign when a parenthesis opens. Integer division in these problems usually truncates towards zero, which in Python is `int(a / b)` for moderate values, not `a // b` (Chapter 106).
+**Evaluating an expression.** The same task appears in interviews in three forms of different difficulty. In all of them, ask how division is rounded. Many problem statements cut off the part after the point, so that $-7/2$ gives $-3$. Python's `-7 // 2` gives $-4$. Use `int(a / b)` for numbers of moderate size (Chapter 106).
 
 Let us take the three forms one at a time.
 
@@ -313,7 +385,9 @@ The step from a stack to a monotonic stack is a question about the items that ar
 
 ## Monotonic stacks
 
-A monotonic stack keeps its elements in sorted order from bottom to top by popping, before each push, every element that the new element **dominates** (makes useless for all future queries). The canonical problem is the **next greater element**: for each index, the first index to its right with a strictly larger value.
+For each number in an array, we often want the **next greater element**: the first larger number to its right. Comparing each number with everything behind it takes $O(n^2)$. A stack does it in $O(n)$.
+
+The idea is to keep a list of numbers that are *still waiting* for their answer. When a new number $x$ arrives, it is the answer for all waiting numbers smaller than $x$. They leave the list. Then $x$ starts waiting too. What is left is always sorted, with the smallest number on top, because every smaller number was removed before $x$ was put there. A stack that is kept sorted in this way is called a **monotonic stack**.
 
 ```python
 # fragment
@@ -327,7 +401,9 @@ def next_greater(nums):
     return result
 ```
 
-*Why popping is safe.* When `x` arrives and `nums[j] < x` for the index `j` on top, `x` is the first greater element to the right of `j` (every element between them was smaller than or equal to `nums[j]`, otherwise `j` would already have been popped), so `j`'s answer is final and `j` is no longer needed. *Why it is linear.* Each index is pushed once and popped at most once, so the total work is $O(n)$ despite the nested `while` (the amortized argument of Chapter 108).
+**Why is the answer right?** Suppose that $x$ removes the number at index $j$. All numbers between $j$ and $x$ were not larger than the number at $j$, since a larger one would have removed it before. So $x$ is the first larger one. The answer of $j$ is final, and $j$ is not needed any more.
+
+**Why is it fast?** There is a loop inside a loop, but every index is put on the stack once and removed at most once. So the total number of steps is at most $2n$.
 
 Here is the trace for the values 4, 2, 3, 1, 5. For readability the stack shows values, while the program stores their indices.
 
@@ -341,11 +417,21 @@ Here is the trace for the values 4, 2, 3, 1, 5. For readability the stack shows 
 
 The answers in the original order are 5, 3, 5, 5 and none. The stack is a waiting room. Everyone in it is waiting for somebody larger. The smallest one stands nearest to the door, so a newcomer has to look only at that one: if the newcomer is not larger than the smallest, it is not larger than anybody.
 
-*Choosing the direction and strictness.* For "next greater", keep a decreasing stack and pop smaller elements; for "next smaller", keep an increasing stack and pop larger ones. Whether to pop on `<` or `<=` decides how equal values are treated: popping on `<` leaves equal values on the stack, so an element's "next greater" skips over equal values (strictly greater); popping on `<=` would make an equal element count as resolving. Many bugs are a wrong choice here, which only shows on inputs with duplicates.
+**Variants.** For the next *smaller* element, reverse the comparison: remove the waiting numbers that are larger than the new one. For the *previous* greater element, read the answer in the other direction: after the smaller-or-equal numbers have been removed, the top of the stack is the nearest greater one on the left.
 
-**Daily temperatures** is next greater with distances (`i - j`). **Circular next greater** iterates over the array twice (indices modulo $n$), pushing only during the first pass. **Stock span** (the number of consecutive previous days with price at most today's) is the previous-greater query.
+**Equal values** need care. Take the array 2, 2, 3. If we remove only numbers *strictly smaller* than the new one, the first 2 waits until 3 arrives, and both 2s get the answer 3. This is right for "strictly greater". If we also remove *equal* numbers, the second 2 becomes the answer of the first, which is right for "greater or equal". So decide first what the problem wants, and test with equal numbers. A mistake here does not show if all numbers are different.
 
-**Largest rectangle in a histogram.** For each bar, the largest rectangle using its full height extends left and right until the first lower bars. With an increasing stack of indices, when a lower bar arrives at index `i`, each popped bar of height $h$ has its right boundary at `i` (the first lower bar to the right) and its left boundary just after the new stack top (the first lower bar to the left, since bars between them were popped earlier by lower-or-equal bars), so its width is `i - stack[-1] - 1`, or `i` if the stack is empty. A sentinel bar of height 0 at the end flushes the stack. $O(n)$. The width formula is the step that readers most often derive incorrectly; the laboratory checks the algorithm against brute force. The **maximal rectangle of 1s in a binary matrix** applies the histogram algorithm to each row's column heights: $O(mn)$.
+Several known problems are the same search. **Daily temperatures** asks how many days one must wait for a warmer day: this is the next greater element, with the distance $i-j$ as the answer. **Circular next greater** lets the search continue at the beginning of the array: go through the array twice. **Stock span** asks for how many days in a row, up to today, the price was not above today's: the previous greater element marks the day before the first of them.
+
+**Largest rectangle in a histogram.** Bars of width 1 stand side by side. Find the largest rectangle that fits inside them. The best rectangle is as high as one of the bars, since otherwise it could be made higher. So for each bar, ask how far a rectangle of its height can extend. It extends to the left and to the right until the first lower bar. If those stand at the indices $l$ and $r$, the bars strictly between them are covered, and the width is
+
+```math
+r-l-1.
+```
+
+A stack finds both ends. Keep the indices of bars in increasing height. When a lower bar arrives at index $i$, remove all higher bars. For each removed bar, the right end is $r=i$. The left end $l$ is the index that is now on top of the stack: it belongs to a bar that is not higher, and all bars between were higher and have been removed. If the stack is empty, there is no lower bar on the left, and the width is $i$. An additional bar of height 0 at the end removes everything that is left. The time is $O(n)$. If two bars are equally high, one of them gets a width that is too small, but the other gets the right one, so the maximum is correct.
+
+**The largest rectangle of ones in a matrix** uses this for every row. The height of a bar is the number of ones in the column, counted upwards from the row. For $m$ rows and $n$ columns, the time is $O(mn)$.
 
 Work through the heights 3, 5, 4, 2, with indices 0 to 3 and the additional bar of height 0 at index 4.
 
@@ -366,19 +452,27 @@ Take the heights 4, 1, 3, 0, 2. Above index 1, the highest bar to the left is 4 
 
 The two-pointer version starts with `left` at height 4 and `right` at height 2. The right side has the smaller maximum, so its water can be decided now. There is certainly a bar of height 4 on the left, and what lies between does not matter, because the smaller side limits the level. Moving inwards from the right, the running maximum is 2, 2, 3, 3, and the depths are 0, 2, 0, 2. The sum is again 4, without any extra array.
 
-**Sum of subarray minimums.** Each element `a[i]` is the minimum of the subarrays that start after the previous smaller element and end before the next smaller element; with $L_i$ and $R_i$ the distances to those, it contributes $a_i L_i R_i$. Equal values must be counted once: use "previous strictly smaller" on one side and "next smaller or equal" on the other. Two monotonic stack passes give $O(n)$. This "contribution technique" (count how many subarrays each element dominates) recurs in many hard problems.
+**Sum of subarray minimums.** Take the smallest element of every contiguous subarray and add them all. There are about $n^2/2$ subarrays, so we do not want to list them. Turn the question round: *for how many subarrays is the element $`a_i`$ the minimum?*
+
+Such a subarray must contain $i$ and must not contain a smaller element. Let $L_i$ be the distance from $i$ to the previous smaller element, and $R_i$ the distance to the next smaller one. If there is none, count to just outside the array. The subarray can begin at $L_i$ places and end at $R_i$ places, and each start can be combined with each end. The total is therefore
+
+```math
+\sum_{i}a_i\,L_i\,R_i.
+```
+
+If the same minimum occurs twice in a subarray, it must be counted only once. So stop at a strictly smaller element on one side, and at a smaller *or equal* one on the other. Two passes with a stack find all distances in $O(n)$. Counting how often each element contributes, instead of going through all subarrays, helps in many problems.
 
 For 3, 1, 2 there are six subarrays. Their minima are 3, 1, 2 for the single elements, 1 and 1 for the pairs, and 1 for the whole array. The sum is 9. Now count from the other side. The value 1 may start at index 0 or 1, two choices, and end at index 1 or 2, two choices. It is the minimum of $2\cdot2=4$ subarrays and contributes 4. The values 3 and 2 are the minimum only of themselves. The sum is $3+4+2=9$.
 
 With the equal values 2, 2, the subarray that contains both must be given to exactly one of them. The rule above lets the *second* one extend to the left over the first, since only a strictly smaller value stops it. The counts are 1 and 2, and the sum is $2\cdot1+2\cdot2=6$, the correct result for minima 2, 2, 2. With strict comparisons on both sides, the pair would be counted twice and the result would be 8.
 
-**Remove $k$ digits to make the smallest number** keeps an increasing stack of digits, popping larger previous digits while removals remain: a greedy algorithm (Chapter 121) implemented with a monotonic stack.
+**Remove $`k`$ digits to make the smallest number.** Read the digits from left to right and keep them on a stack. While the last kept digit is larger than the new one and removals are left, remove it. If removals are left at the end, remove digits from the end.
 
 Take 5293 and $k=2$. Read 5. Read 2: it is smaller, so remove 5. Read 9. Read 3: it is smaller than 9, so remove 9. The result is 23. Removing a digit that is followed by a smaller one always helps, because the first position at which two numbers of equal length differ decides which is smaller. Two special cases are easy to forget. If the digits never fall, as in 1234, nothing is removed during the scan, and the last $k$ digits must be cut off at the end. And zeros at the front must be dropped: 1002 with $k=1$ gives 002, which is 2.
 
 ### The same histogram with start positions
 
-A monotonic stack can store a bar's height and where that height first became possible. When a shorter bar arrives, pop taller entries and compute their area up to, but excluding, the current bar. Each pop also gives the shorter height an earlier start because every bar since that start was at least as tall as the height being popped. If an equal-height entry is already on the stack, keep the earlier start. A final zero-height sentinel finishes the positive rectangles that extend to the end of the histogram.
+There is another way to write the histogram algorithm, which avoids the width formula. Store on the stack each height together with the place where a rectangle of this height could *begin*. When a lower bar arrives, remove the higher ones and compute their areas, up to but not including the new bar. The new bar takes over the start of the last one removed, because all bars since then were at least as high as the new one. If a bar of equal height is already on the stack, keep the earlier start. A bar of height 0 at the end closes all rectangles that are still open.
 
 ```python
 def histogram_start_positions(heights):
@@ -411,7 +505,9 @@ For heights 2, 4 and 3, the third bar ends the width-one rectangle of height 4. 
 
 **Interview prompt.** For every position, return the indices of the nearest strictly smaller element to the left and right. Use `None` when a side has no such element. In $[3,1,1,2]$, the second 1 is the left answer for 2, and the first 1 is the right answer for 3. Neither 1 is strictly smaller than the other.
 
-**Worked answer.** For the left answers, scan left to right with a stack of candidate indices. At index $i$, pop every candidate with value at least the new value. The top now points to the closest smaller candidate, if any. An index that was popped by a later position could never be the best answer for a future position. Whenever its value is small enough to qualify, the later position that removed it has a value no larger and is closer. This argument also explains why equal candidates can be removed. Include the current index after reading its answer.
+**Worked answer.** For the left answers, go from left to right with a stack of indices. At index $i$, remove every index from the top whose value is greater than or equal to the new value. What is now on top is the nearest smaller element to the left. Read the answer, and only then put $i$ on the stack.
+
+Why may the removed indices be forgotten? Let $j$ be one of them. Its value is not smaller than the value at $i$, and $i$ is closer to everything that comes later. So whenever $j$ would be a possible answer later on, $i$ is a better one. This is true for equal values too.
 
 Run the same rule right to left to get the right answers. This exercise asks for strict inequality on both sides. A separate problem that counts subarrays by assigning their minimum to exactly one index may instead give one side a non-strict comparison to resolve equal minima.
 
@@ -441,7 +537,11 @@ Each index is pushed once and popped at most once in each pass, so both scans to
 
 ## Monotonic deques
 
-**Sliding window maximum.** For each window of size $k$, report the maximum. Keep a deque of indices whose values are decreasing from front to back. When a new element arrives, pop from the back all indices with values at most the new value (they can never be the maximum of a future window, because the new element is larger and stays longer); push the new index; pop from the front if it has left the window; the front is the maximum. Indices, not values, are stored so that expiry can be detected. Each index enters and leaves once: $O(n)$, against $O(nk)$ naively or $O(n\log k)$ with a heap.
+**Sliding window maximum.** A window of $k$ elements moves over an array. Report its maximum at every position. Computing each maximum anew costs $O(nk)$, and a heap $O(n\log n)$.
+
+As with the monotonic stack, we keep only elements that can still matter. Suppose that a new element is at least as large as an older one. The older one also leaves the window earlier, so it can never be the maximum again. Remove it. The remaining candidates are in decreasing order, and the first is the maximum.
+
+The difference from a stack is that candidates also become too old. So we need a structure with access to both ends, a **deque**. At the back, remove the candidates that are not larger than the new element, and add the new one. At the front, remove the first candidate if it has left the window. Store indices and not values, since the index shows when a candidate is too old. Each index enters and leaves once, so the time is $O(n)$.
 
 **Shortest subarray with sum at least $k$, with negative numbers.** With prefix sums $P$, we need for each $j$ the largest $i< j$ with $P_j-P_i\ge k$. Keep a deque of indices with increasing prefix sums: pop from the front while $P_j-P_{\text{front}}\ge k$ (recording lengths; such an `i` will never give a shorter subarray for a later `j`); pop from the back while $P_{\text{back}}\ge P_j$ (a later, smaller prefix sum is a better start for all future `j`). $O(n)$. This is the problem where the sliding window of Chapter 111 fails because of negative values.
 
@@ -457,7 +557,7 @@ Let the array be 4, $-3$, 2, 3 and let $k=5$. The prefix sums are $P=0,4,1,3,6$,
 
 The answer is 2, the last two elements with the sum 5. Why was index 1 useless after index 2 arrived? For any later end $j$, starting at 2 gives a sum that is larger by 3 and a subarray that is shorter by 1. It is better in both respects. And why may index 0 leave after it has been used with $j=4$? Any later end would only give a longer subarray from the same start.
 
-**Constrained subsequence sum** and other dynamic programs whose transition takes a maximum over a sliding window of previous states use the same deque to make each transition $O(1)$ amortized (Chapter 120).
+**In dynamic programming**, the best result at position $i$ is sometimes computed from the largest result among the $k$ positions before it. This is a sliding window maximum over the results themselves. The same deque reduces the time from $O(nk)$ to $O(n)$. An example is the problem *constrained subsequence sum* (Chapter 120).
 
 ### Follow equal maxima past the edge of a window
 
@@ -492,13 +592,19 @@ Each index enters once and leaves at most once, even though a single arrival can
 
 ## Theory of pointer and stack structures
 
-The sections above give the mechanics and the key correctness arguments. This section adds four results that expert interviewers use as follow-ups: how long cycle detection takes and how to make it cheaper; what structure a monotonic stack actually builds; how to maintain the aggregate of a queue under any associative operation; and how good LRU is as a caching policy, which has a precise answer in competitive analysis.
+Good interviewers often ask one question more. How many steps does cycle detection need, and can it be cheaper? Why do so many problems yield to a monotonic stack? How can we keep the total of a queue if the operation cannot be undone? And how good is LRU? This section answers them.
 
 ### Cycle detection: how many steps, and Brent's improvement
 
-Let the sequence $x_0,x_1=f(x_0),\dots$ have a tail of length $\mu$ (the index of the cycle's entrance) and a cycle of length $\lambda$. In Floyd's algorithm the slow pointer enters the cycle after $\mu$ steps; at that moment the fast pointer is already in the cycle, at some distance behind the slow one along the cycle, which is less than $\lambda$. Each further step closes that distance by one, so they meet within $\lambda-1$ more steps: the meeting happens after at most $\mu+\lambda$ steps of the slow pointer, that is, at most $3(\mu+\lambda)$ evaluations of $f$ (one for the slow pointer, two for the fast). Finding $\mu$ then costs $2\mu$ more evaluations and finding $\lambda$ another $\lambda$.
+Cycle detection does not need a list. It works for every sequence in which each element is computed from the one before: $x_1=f(x_0)$, $x_2=f(x_1)$, and so on. If there are only finitely many possible values, the sequence must repeat at some point. Then it looks like the Greek letter $\rho$: a tail of $\mu$ elements that leads into a cycle of $\lambda$ elements. In the section on Floyd's method these numbers were called $a$ and $c$. Now we count how often $f$ is evaluated.
 
-**Brent's algorithm** (1980) saves evaluations by moving only one pointer. The hare advances one step at a time; the tortoise stays put and is teleported to the hare's position whenever the number of steps since the last teleport reaches a power of two. Once the window length $2^j$ is at least $\lambda$ and the tortoise is inside the cycle, the hare returns to the tortoise within $\lambda$ steps, and the number of steps since the teleport *is* $\lambda$, read off directly. The tortoise sits at position $2^j-1$ during the window of length $2^j$, so both conditions hold once $2^j>\max(\mu,\lambda)$, and the total number of hare steps is at most about $2\max(\mu,\lambda)+\lambda$; and finding $\mu$ afterwards takes two pointers $\lambda$ apart moving together. Both algorithms use $O(1)$ memory, which is their point: storing visited values in a hash set finds $\mu$ and $\lambda$ with $\mu+\lambda$ evaluations but $O(\mu+\lambda)$ memory. Pollard's rho factorisation and the analysis of pseudo-random generators use these algorithms on implicit sequences that cannot be stored.
+By the argument given there, the pointers meet after at most $\mu+\lambda$ rounds. A round evaluates $f$ three times, once for `slow` and twice for `fast`. This makes at most $3(\mu+\lambda)$ evaluations. Finding the entry moves two pointers by $\mu$ steps, which costs $2\mu$ more. Walking once round the cycle to find its length costs $\lambda$ more.
+
+**Brent's algorithm** (1980) moves only one pointer, the hare. The tortoise waits. The hare moves step by step, and after each step we check whether it is back at the tortoise. If this does not happen for a while, the tortoise jumps to the hare's place, and we wait *twice as long* as before. So the waiting times are 1, 2, 4, 8, and so on.
+
+This must succeed. After enough jumps, two things are true: the tortoise is in the cycle, and the waiting time is at least $\lambda$. Then the hare returns to it after exactly $\lambda$ steps, so we also learn the length of the cycle. To find the entry, start two pointers at $x_0$, move one of them $\lambda$ steps ahead, and then move both together. They meet at the entry.
+
+The hare makes at most about $2\max(\mu,\lambda)+\lambda$ steps before it is found, with one evaluation each. The advantage of both methods is that they need only $O(1)$ memory. A set of visited values needs only $\mu+\lambda$ evaluations but also stores that many values. For the sequences used in factoring integers (Pollard's rho method) this would be far too much.
 
 Use the earlier list, whose sequence is 1, 2, 3, 4, 5, 3, 4, 5, and so on, with $\mu=2$ and $\lambda=3$. Number the positions from 0. The tortoise waits at position 0 for one step, at position 1 for two steps, and at position 3 for up to four steps. At position 3 the value is 4. The hare reads 5, 3, 4 and is back at the value 4 after three steps, so $\lambda=3$. To find $\mu$, put one pointer at position 0 and one at position 3 and move them together: the pairs are $(1,4)$, $(2,5)$, $(3,3)$. They agree after two moves, so $\mu=2$.
 
@@ -565,19 +671,41 @@ print(f'evaluations per (mu + lambda), mean over 300 random mappings: '
       f'Floyd {t112_ratio_floyd / 300:.2f}, Brent {t112_ratio_brent / 300:.2f}')
 ```
 
-On 300 random mappings of sizes up to 5,000, both algorithms recover the same $\mu$ and $\lambda$ as the hash-set method. Floyd's algorithm used 3.91 evaluations of $f$ per element of the tail and cycle on average and Brent's 3.06, a saving of about 22% in this measurement.
+The program compared the methods on 300 random functions on up to 5,000 values. Both found the same $\mu$ and $\lambda$ as the method with a set. Per element of tail and cycle, Floyd's algorithm evaluated $f$ 3.91 times on average, and Brent's 3.06 times, which is about 22% less.
 
 ### What a monotonic stack builds: the Cartesian tree
 
-For an array of distinct values, the **Cartesian tree** is the binary tree whose root is the position of the minimum, whose left subtree is the Cartesian tree of the elements to its left, and whose right subtree is that of the elements to its right. It is a heap in values and a binary search tree in positions (its inorder traversal lists positions $0,1,\dots,n-1$). A monotonic stack builds it in $O(n)$ time. The stack holds the **right spine** of the tree built so far, the path from the root following right children, which is increasing in value. When $a_i$ arrives, every spine element larger than $a_i$ must lie in the left subtree of $a_i$ (they are to its left and larger), so they are popped, and the last one popped, the root of that chain, becomes the left child of $a_i$; $a_i$ becomes the right child of the new top of the stack, the nearest smaller element to its left; and $a_i$ is pushed as the new end of the spine. Each position is pushed and popped once, so the construction is linear.
+A monotonic stack secretly builds a tree. Take an array of different values. Put the position of the *smallest* value at the root. Everything to its left forms the left subtree, everything to its right the right subtree, and both are built by the same rule. This is the **Cartesian tree**. Parents have smaller values than their children, as in a heap. And if we list the left subtree, then the node, then the right subtree, we get the positions in their order, as in a search tree.
+
+The stack holds the path that starts at the root and always goes to the right child. On this path the values increase. Now a new value $a_i$ arrives. It stands to the right of everything so far.
+
+First, remove all larger values from the stack. They stand to the left of $a_i$ and are larger, so they belong in its left subtree. They are already connected with each other. The last one removed is the top of this piece, so it becomes the left child of $a_i$.
+
+Then look at the top of the stack. It is the nearest smaller value on the left, and $a_i$ becomes its right child. Finally put $a_i$ on the stack. Each position is added and removed at most once, so building the tree takes $O(n)$.
 
 For the values 3, 1, 2, the root is 1, its left child is 3 and its right child is 2. The stack method finds the same tree. It pushes 3. The value 1 arrives and removes 3, which becomes the left child of 1. The value 2 arrives, removes nothing, and becomes the right child of 1.
 
-This explains why so many monotonic-stack problems work. In the Cartesian tree, the parent of $i$ is the larger of its previous-smaller and next-smaller elements; the subtree of $i$ spans exactly the range between them, so the "contribution" counts of the earlier section (the number of subarrays in which $a_i$ is the minimum) are the subtree's left and right extents; and the minimum of any range $a_l,\dots,a_r$ is at the lowest common ancestor of $l$ and $r$. That last fact, combined with an $O(n)$-preprocessing, $O(1)$-query LCA structure, gives the optimal range-minimum structure of Bender and Farach-Colton (Chapter 124).
+The tree explains why the same stack solves so many problems, since they all read something from it.
+
+The *subtree* of position $i$ covers exactly the positions between the previous smaller and the next smaller value. For the histogram, this is the width of the rectangle. For the sum of subarray minimums, $L_i$ is one more than the size of the left subtree, and $R_i$ one more than the size of the right.
+
+The *parent* of $i$ is one of its two smaller neighbours, namely the larger of the two values.
+
+The *minimum of a range* from $l$ to $r$ is at the lowest common ancestor of $l$ and $r$, the deepest node that has both below it or is one of them. So a method that finds common ancestors quickly also answers range-minimum questions. After $O(n)$ preparation, $O(1)$ per question is possible (Bender and Farach-Colton; Chapter 124).
 
 ### Aggregates over a queue: two stacks for any associative operation
 
-A sliding-window maximum uses a monotonic deque, which depends on the operation being a maximum. When the window aggregate is some other **associative** operation, such as a sum without an inverse (a minimum over floating-point keys, a gcd, a product of matrices, a composition of functions), the two-stack queue of Chapter 108 extends to it. Each stack entry stores a value and an aggregate. The back stack's entries store the aggregate of all back elements from the oldest of them up to that entry; the front stack, filled by transferring the back stack when the front is empty, stores at each entry the aggregate from that entry to the newest element of the front. The aggregate of the whole queue in order is the front top's aggregate combined with the back top's aggregate, in that order, so no commutativity is needed. A pop takes the front top; when the front is empty, it transfers all back elements, recomputing aggregates as they are pushed. Every element is transferred at most once, so with the potential "number of elements in the back stack", every operation costs $O(1)$ amortised.
+The deque for the sliding window uses the fact that a larger element makes a smaller one useless. This works for the maximum and the minimum. For a sum there is another method: subtract the element that leaves. But some operations offer neither, for example the greatest common divisor or the product of matrices. For these we only assume that the operation is **associative**: $(a\circ b)\circ c=a\circ(b\circ c)$, so the brackets do not matter. The order may matter.
+
+A stack is easy: store with each element the total of everything from the bottom up to it. After a removal, the old total is there again. A queue can be built from two stacks (Chapter 108). New elements go on the *back* stack. Old elements leave from the *front* stack. When the front stack is empty, all elements of the back stack are moved over one by one, which reverses their order, so that the oldest is on top.
+
+Each stack keeps its own totals. In the back stack, an entry stores the total from the oldest element of this stack up to itself. In the front stack, it stores the total from itself up to the newest element of this stack. The elements of the front stack are all older. So the total of the whole queue is
+
+```math
+(\text{total at the top of the front stack})\circ(\text{total at the top of the back stack}),
+```
+
+in this order. Every element is moved at most once, so an operation costs $O(1)$ on average over any sequence, although a single removal can be expensive.
 
 As an example, keep the greatest common divisor of a queue with 12, 18 and 27. A sum could be corrected by subtracting the element that leaves. A greatest common divisor cannot. After the transfer, the front stack stores three aggregates: 27 for the newest element alone, $\gcd(18,27)=9$, and $\gcd(12,18,27)=3$ on top. When 12 leaves, the new top already says 9. Nothing has to be computed again. If 4 is then added at the back, the whole queue has $\gcd(9,4)=1$.
 
@@ -663,21 +791,37 @@ for _ in range(20000):
 print(f'aggregate queue: product of the queued matrices correct; {t112_queue.moves} transfers in {t112_ops} operations')
 ```
 
-The stack-built trees match the recursive definition on 300 random arrays, and the lowest common ancestor of two positions is always the position of the range minimum. The aggregate queue maintains the ordered product of 2×2 integer matrices, a non-commutative operation, correctly through 20,000 random pushes and pops, with 10,644 transfers in total, fewer than one per operation as the amortised argument requires.
+The program compared trees built with a stack against the definition, on 300 random arrays, and checked that the minimum of a range is always at the lowest common ancestor. For the queue it used products of 2×2 matrices, where the order matters. All results were right over 20,000 random operations. There were 10,644 moves between the stacks, fewer than one per operation.
 
 ### How good is LRU? Competitive analysis of paging
 
-A cache of $k$ pages serves a sequence of requests; a **miss** occurs when the requested page is absent and must be loaded, evicting another if the cache is full. Online policies (LRU, FIFO) decide without seeing future requests. **Belady's rule** (1966), evicting the page whose next request is farthest in the future, minimises misses among all policies, including offline ones. *Proof sketch by exchange.* Take an optimal schedule that agrees with Belady's for the first $t$ evictions and evicts page $q$ at step $t+1$ where Belady evicts $p$, whose next request is later than that of $q$. Modify the schedule to evict $p$ instead and keep $q$, and from then on mirror the original schedule with $p$ and $q$ exchanged until the original first requests $p$ or evicts $q$; since $q$ is requested before $p$, the modified schedule never misses where the original hit, and it agrees with Belady's for one more eviction. Induction completes the proof.
+How good is LRU? Let a cache hold $k$ pages. A **miss** happens if the requested page is not in the cache. It must then be loaded, and if the cache is full, another page must go. LRU has to decide without knowing the future. For comparison, imagine a rule that knows all future requests. **Belady's rule** (1966) removes the page that will be needed latest. No rule has fewer misses.
 
-An online algorithm is **$c$-competitive** if its misses on every sequence are at most $c$ times the optimal offline number plus a constant. Sleator and Tarjan (1985) proved two theorems.
+*Why Belady's rule is optimal.* Take any optimal plan, and look at the first time at which it differs from Belady's rule. The plan removes page $q$, and Belady's rule removes page $p$, which is needed later than $q$. Change the plan: remove $p$ now and keep $q$. After this, the two caches are equal except that the changed plan has $q$ where the original has $p$.
+
+Follow the original plan from there. If it removes $p$, remove $q$, and the caches are equal again. If it loads $q$, which costs it a miss, the changed plan has $q$ already. It can use this time to load $p$ back, so again the caches are equal and the costs are too. One of these happens before $p$ is needed, because $q$ is needed first. So the changed plan has no more misses than the original, and it agrees with Belady's rule for one decision more. Repeat this until there is no difference left.
+
+A rule that decides without knowing the future is called **online**. It is **$`c`$-competitive** if, on every sequence of requests, it has at most $c$ times as many misses as the optimal plan, plus a constant. Sleator and Tarjan (1985) proved the following two statements.
 
 A small sequence shows the difference between the policies. Let the cache hold 2 pages and let the requests be 1, 2, 3, 1, 2, 3. LRU always throws out exactly the page that is needed next, and all 6 requests are misses. Belady's rule loads 1 and 2. When 3 is requested it removes 2, because 1 is needed sooner. Then 1 is a hit. When 2 is requested it removes 1, which is not needed again, and 3 is a hit. That is 4 misses. The word **online** means that the decision must be taken without knowing the future, so no real cache can use Belady's rule. It serves as a yardstick.
 
-**LRU is $k$-competitive.** Partition the request sequence into **phases**: each phase is a maximal stretch containing at most $k$ distinct pages, so each phase after the first starts with the $(k+1)$-th distinct page since the previous phase began. Within a phase, LRU misses at most once per distinct page: once a page is loaded during the phase, the pages requested since then are among the phase's at most $k$ distinct pages, so the page stays among the $k$ most recently used until the phase ends. So LRU misses at most $k$ times per phase. Any algorithm, including the optimal one, misses at least once in each window consisting of a phase after its first request together with the first request of the next phase: that window requests $k$ pages distinct from the phase's first page (which is in the cache at the window's start), and only $k-1$ other pages fit. Hence LRU's misses are at most $k$ times the optimum plus $k$.
+**LRU is $`k`$-competitive.** Cut the sequence of requests into **phases**. A phase continues until a request would bring in the $(k+1)$-th different page. This request begins the next phase. For $k=2$, the sequence 1, 2, 1, 3, 3, 2, 1 has the phases (1, 2, 1), (3, 3, 2) and (1).
 
-**No deterministic online policy is better than $k$-competitive.** With $k+1$ pages, an adversary always requests the one page not in the online algorithm's cache, so the online algorithm misses on every request. Belady's rule, on the same sequence, misses at most about once every $k$ requests: after a miss, it evicts the page requested farthest in the future, and the $k$ pages it keeps cover the next $k-1$ distinct requests at least. So the ratio approaches $k$.
+*LRU has at most $`k`$ misses in a phase.* A phase contains at most $k$ different pages. We show that none of them is loaded twice in the phase. After a page has been requested, fewer than $k$ *other* pages are requested in the rest of the phase. So it stays among the $k$ most recently used pages, and LRU keeps it.
 
-Competitive analysis is a worst-case lens; on real traces, where requests are skewed towards recently used pages, LRU is much closer to optimal than $k$ times, and randomisation helps even in the worst case (the randomised marking algorithm of Fiat et al., 1991, is $2H_k$-competitive, with $H_k$ the harmonic number, and no randomised algorithm beats $H_k$).
+*Every rule has at least one miss per phase.* Let $p$ be the first page of a phase. After this request, $p$ is in the cache, which leaves room for $k-1$ others. Now look at the requests from the second of this phase to the first of the next phase. They ask for $k$ different pages other than $p$: the $k-1$ others of this phase and the new one that begins the next. They cannot all be in the cache, so at least one is a miss.
+
+So each phase costs LRU at most $k$ misses and the optimal plan at least one. Only the last phase has no next phase, so
+
+```math
+\text{misses of LRU}\le k\cdot(\text{misses of the optimal plan})+k.
+```
+
+**No online rule without randomness is better.** Use only $k+1$ different pages. At every moment, exactly one of them is not in the cache, and we always request this one. This is possible because the rule is known and uses no randomness. So the online rule misses *every* request.
+
+Belady's rule, on the same sequence, removes the page that is needed latest. The next miss comes only when this page is requested. Before that, all the $k-1$ other pages that stay in the cache are requested at least once, since they are needed earlier. So there are at least $k-1$ requests without a miss between two misses, and at most about one request in $k$ is a miss. The ratio comes as close to $k$ as we like.
+
+This compares the rules on the *worst* sequence. Real requests often go to pages that were used a short time ago, and there LRU is much closer to the optimum. Random choices help even against the worst sequence. A randomised rule by Fiat and others (1991) has at most $2H_k$ times the optimal number of misses in expectation, where $H_k=1+\frac12+\cdots+\frac1k$. For $k=8$ this is about 5.4 instead of 8. No randomised rule can do better than $H_k$, about 2.7.
 
 ```python
 from collections import OrderedDict, deque
@@ -727,7 +871,14 @@ for t112_name, t112_seq in (('cyclic over k+1 pages', t112_cyclic), ('skewed ran
     assert counts['OPT'] <= min(counts['LRU'], counts['FIFO'])
 ```
 
-With $k=8$ and the adversary's cyclic sequence over 9 pages, LRU and FIFO miss all 9,000 requests and Belady's rule misses 1,132, a ratio of 7.95, close to $k=8$. On a skewed random sequence, LRU misses 2,193 times, FIFO 2,818 and Belady 1,368: LRU is within a factor 1.6 of optimal, the typical behaviour that the worst-case bound does not describe.
+The program measured both situations for a cache with 8 pages:
+
+| Requests | LRU | FIFO | Belady | LRU / Belady |
+|---|---:|---:|---:|---:|
+| 9 pages in a circle, 9,000 requests | 9,000 | 9,000 | 1,132 | 7.95 |
+| random, some pages much more popular | 2,193 | 2,818 | 1,368 | 1.60 |
+
+FIFO removes the page that was *loaded* first, however often it was used. The first row is almost the worst case of the theorem. The second shows that on ordinary requests LRU is much better than the bound suggests.
 
 ## Implementation laboratory
 
@@ -2059,6 +2210,20 @@ def g112_check_examples():
             if d == 0: return str(_g112rng.randint(0, 9))
             return "(" + expr(d - 1) + _g112rng.choice("+-*") + expr(d - 1) + ")" if _g112rng.random() < .5 else expr(d - 1) + _g112rng.choice("+-*") + expr(d - 1)
         e = expr(3); assert shunting_yard(e) == eval(e)
+    assert abs(2 * sum(1 / i for i in range(1, 9)) - 5.4) < 0.05 and abs(sum(1 / i for i in range(1, 9)) - 2.7) < 0.05
+    def phases(seq, k):
+        out = [[]]
+        for x in seq:
+            if len(set(out[-1]) | {x}) > k: out.append([])
+            out[-1].append(x)
+        return out
+    assert phases([1, 2, 1, 3, 3, 2, 1], 2) == [[1, 2, 1], [3, 3, 2], [1]]
+    dup, walk = [1, 3, 4, 2, 2], [0]
+    for _ in range(6): walk.append(dup[walk[-1]])
+    assert walk == [0, 1, 3, 2, 4, 2, 4]
+    small = SmallLRU(2)
+    small.put('A', 1); small.put('B', 2); assert small.get('A') == 1
+    small.put('C', 3); assert small.get('B') is None and small.get('A') == 1 and small.get('C') == 3
     return 'small examples confirmed'
 
 print(g112_check_examples())
