@@ -1,8 +1,10 @@
 # Reinforcement learning for vision and multimodal systems: stability, exploration, sample efficiency and evaluation at scale
 
-Imagine training a policy to catch a moving object. In a simulator, the policy could receive the object's position and velocity as numbers. Give it a camera image instead and it has to work out where the object is, remember where it was a moment ago and learn when to move. A second camera or a written instruction may give it more information. The learning problem still starts with deciding which parts of those observations matter to the action and what evidence can show that the learned decision is better.
+Imagine training a robot hand to catch a moving ball. In a simulator, the program that controls the hand could receive the ball's position and speed as numbers. Give it a camera image instead and it has to work out where the ball is, remember where it was a moment ago and learn when to move. A second camera or a written instruction may give it more information. The learning problem still starts with deciding which parts of those observations matter to the action and what evidence can show that the learned decision is better.
 
-This chapter works from that small example to visual policies trained in simulators, world models that predict future observations or features, and policies that also receive language. It follows one question through these settings: how can we spend fewer interactions learning a policy and still measure what improves on fresh scenes, tasks and runs? The experiments distinguish failures of perception, exploration and optimisation, since all three can show up as the same flat reward curve.
+This chapter works from that small example to three kinds of system: visual policies trained in simulators, world models that predict what the camera will show next, and policies that also receive language. It follows one question through these settings: how can we spend fewer interactions learning a policy and still measure what improves on fresh scenes, tasks and runs? The experiments separate failures of perception, exploration and optimisation, since all three can show up as the same flat reward curve.
+
+The next section defines every reinforcement-learning term the chapter uses, with small numbers. Chapters 27 to 31 give the full theory. A reader who can already derive a policy gradient can start at "Why pixels change the problem".
 
 ```python
 import math, time
@@ -13,23 +15,99 @@ import torch.nn.functional as F
 torch.set_num_threads(4)
 ```
 
+## The vocabulary of reinforcement learning, with small numbers
+
+### Agent, state, action, reward and return
+
+At each step $t$ an **agent** receives information about the world, chooses an **action** $a_t$, and receives a number $r_t$ called the **reward**. The world then changes, and the next step begins. The **state** $s_t$ is the set of variables needed to predict what happens next. For the ball these are the positions and velocities of the ball and the hand. One run from a start to an end is an **episode**, and the list of its states, actions and rewards is a **trajectory** or **rollout**.
+
+The agent should care about the whole episode and not just the next reward. The **return** adds the rewards that follow a step, and gives less weight to later ones:
+
+```math
+G_t=r_t+\gamma r_{t+1}+\gamma^2r_{t+2}+\cdots .
+```
+
+The number $\gamma$, between 0 and 1, is the **discount**. Suppose the rewards are 0, 0 and 1, because the ball is caught at the third step, and $\gamma=0.9$. The return from the first step is $0+0.9\times0+0.81\times1=0.81$. Catching it one step earlier would have returned $0.9$, so a discount below 1 favours reaching the goal sooner. It also keeps the sum finite when an episode never ends: with a reward of 1 at every step, the sum is $1/(1-\gamma)=10$. For this reason $1/(1-\gamma)$ is called the *effective horizon*.
+
+A **policy** $\pi(a\mid s)$ gives the probability of each action in each state. The goal is a policy with a large expected return, written $J(\pi)$. The word "expected" means the average over everything random: the policy's own choices, the starting state and the way the world responds.
+
+### Values, and learning a guess from a guess
+
+The **value** $V^\pi(s)$ is the expected return when the agent starts in state $s$ and follows $\pi$. The **action value** $Q^\pi(s,a)$ is the expected return when it first takes action $a$ and follows $\pi$ afterwards. Their difference
+
+```math
+A^\pi(s,a)=Q^\pi(s,a)-V^\pi(s)
+```
+
+is the **advantage**. It says how much better action $a$ is than what the policy does on average. Let the policy take left with probability $0.6$ and right with probability $0.4$, and let the action values be 1 and 0. Then $V=0.6\times1+0.4\times0=0.6$. The advantage of left is $+0.4$ and the advantage of right is $-0.6$. Averaged with the policy's own probabilities they give $0.6\times0.4-0.4\times0.6=0$, and this is always so, because the average of $Q$ is $V$.
+
+A value can be estimated by waiting for the end of the episode and recording the return. It can also be estimated after one step, because the return from now on is this reward plus the discounted return from the next state. Averaging both sides gives the **Bellman equation**, $V^\pi(s)=\mathbb E[r+\gamma V^\pi(s')]$, where $s'$ is the next state. Suppose the current guesses are $V(s)=0.5$ and $V(s')=0.7$, the observed reward is 0 and $\gamma=0.9$. The one-step **target** is $0+0.9\times0.7=0.63$. The difference between target and guess is the **temporal-difference error**
+
+```math
+\delta=r+\gamma V(s')-V(s)=0.63-0.50=0.13 .
+```
+
+With a step size of $0.1$ the new guess is $0.5+0.1\times0.13=0.513$. The target contains another guess, $V(s')$. Learning a guess from a guess is called **bootstrapping**. It lets the agent learn before an episode ends, and it means that an error in one guess can spread to others. An $n$-step target waits longer: it uses $n$ observed rewards and only then a guess, $r_t+\gamma r_{t+1}+\cdots+\gamma^nV(s_{t+n})$. The guess is multiplied by $\gamma^n$, so its error matters less, while the sum of more random rewards varies more from run to run.
+
+**Q-learning** learns the action values of the best policy. Its target is $`r+\gamma\max_{a'}Q(s',a')`$, which assumes that the best action will be taken next. The maximum has a known fault. Suppose two actions are both worth exactly 0, and each estimate is wrong by $+1$ or $-1$ with equal chance. The larger estimate is $+1$ in three of the four equally likely cases and $-1$ in the fourth, so its average is $0.5$ although the true maximum is 0. This **overestimation** is why many methods train two value networks and take the smaller of the two in the target.
+
+### On-policy and off-policy data
+
+A method is **on-policy** when it learns only from data collected by the current policy, and **off-policy** when it can also use data from another policy, such as an older version of itself. Off-policy methods keep past transitions $(s,a,r,s')$ in a **replay buffer** and use each of them many times. When all the data were collected in advance and no new interaction is allowed, the problem is called **offline** reinforcement learning. The policy that collected the data is the **behaviour policy**, and the policy being improved is the **target policy**.
+
+Data from one policy can estimate the return of another if each sample is reweighted. Suppose the behaviour policy chose left and right with probabilities $(0.5,0.5)$ and we want the average reward of the target policy $(0.6,0.4)$, with rewards 1 and 0. Left should count more than it does in the data, by the ratio $0.6/0.5=1.2$, and right should count less, by $0.4/0.5=0.8$. The reweighted average is $0.5\times1.2\times1+0.5\times0.8\times0=0.6$, which is the correct answer. The factor $\rho=\pi(a\mid s)/\mu(a\mid s)$, target probability over behaviour probability, is the **importance ratio**. Over a sequence of actions the ratios multiply, and a product of many ratios can become very large or very small. The chapter returns to this problem several times.
+
+### Improving the policy directly
+
+A **policy gradient** method changes the parameters $\theta$ of the policy in the direction that increases $J$. Take a policy that chooses among actions by a softmax: each action $a$ has a number $\theta_a$, called a logit, and $\pi(a)=e^{\theta_a}/\sum_be^{\theta_b}$. In a one-step problem with reward $r(a)$ the objective is $J=\sum_a\pi(a)r(a)$. Its derivative needs one identity. The derivative of a logarithm is $\nabla\log\pi=\nabla\pi/\pi$, so $\nabla\pi(a)=\pi(a)\nabla\log\pi(a)$. Substituting,
+
+```math
+\nabla J=\sum_a r(a)\nabla\pi(a)=\sum_a\pi(a)\thinspace r(a)\nabla\log\pi(a)=\mathbb E_{a\sim\pi}\big[r(a)\nabla\log\pi(a)\big].
+```
+
+The last form is an average over actions the policy takes, so it can be estimated by acting and recording rewards. This estimator is called **REINFORCE**.
+
+*By hand.* Use the probabilities $(0.6,0.4)$ and the rewards $(1,0)$ again. For a softmax, the derivative of $\log\pi(a)$ with respect to the logit of left is $1-\pi(\mathrm{left})$ if left was taken and $-\pi(\mathrm{left})$ otherwise, here $0.4$ and $-0.6$. A sample is therefore $1\times0.4=0.4$ with probability $0.6$ and $0\times(-0.6)=0$ with probability $0.4$. The average is $0.24$: the logit of left should rise.
+
+A reward of 1 only says that left was good if we know what the alternative gives. Subtracting a **baseline** $b$ that does not depend on the action uses this comparison, and leaves the average unchanged because $\sum_a\pi(a)\nabla\log\pi(a)=\nabla\sum_a\pi(a)=\nabla1=0$. Take $b=0.6$, the value of the policy. The samples become $(1-0.6)\times0.4=0.16$ and $(0-0.6)\times(-0.6)=0.36$, and the average is $0.6\times0.16+0.4\times0.36=0.24$ as before. The variance, the average square minus the square of the average, falls from $0.6\times0.16-0.0576=0.0384$ to $0.0672-0.0576=0.0096$. The same direction is now found with a quarter of the variance. Reward minus value is the advantage, so methods that learn a value network for this purpose multiply the score by an advantage. They are called **actor–critic** methods: the policy is the actor and the value network is the critic.
+
+### Keeping each update small
+
+One batch of data should support several gradient steps, but after the first step the policy has changed and the data come from the old one. **PPO**, proximal policy optimisation, corrects with the ratio $\rho$ of new to old probability and then limits how much can be gained by changing it:
+
+```math
+L^{\mathrm{clip}}=\min\big(\rho A,\ \mathrm{clip}(\rho,1-\epsilon,1+\epsilon)A\big),
+```
+
+where $\mathrm{clip}(\rho,l,u)$ replaces $\rho$ by the nearest number between $l$ and $u$. Let $\epsilon=0.2$ and $A=2$. At $\rho=1.1$ both terms equal $2.2$, and raising the probability of this good action still raises the objective. At $\rho=1.5$ the terms are $3.0$ and $2.4$; the smaller is $2.4$, it does not change with $\rho$, and its gradient is zero. The action has already been made likely enough for this batch. With $A=-2$ and $\rho=1.5$ the terms are $-3.0$ and $-2.4$. The minimum is $-3.0$, which still depends on $\rho$, so a bad action whose probability went up by mistake is still pushed down.
+
+The change between two policies is usually measured by the **Kullback–Leibler divergence**, $\mathrm{KL}(\mu\Vert\pi)=\sum_a\mu(a)\log\frac{\mu(a)}{\pi(a)}$. For $\mu=(0.5,0.5)$ and $\pi=(0.6,0.4)$ it is $0.5\log(0.5/0.6)+0.5\log(0.5/0.4)=-0.0912+0.1116=0.0204$. It is zero only when the two policies are equal. Logarithms in this chapter are natural, so the unit is the **nat**.
+
+### Copying a teacher, and why it is not the same thing
+
+**Behaviour cloning** trains the policy by supervised learning on pairs of observation and expert action. It needs no reward. It also gives no information about states the expert never visited. If a cloned policy makes a mistake with probability $0.01$ at each step, a run of 200 steps contains no mistake with probability $0.99^{200}=0.134$. After the first mistake the policy may be in a state that no demonstration covers, where further mistakes are more likely. Reinforcement learning visits the states its own mistakes lead to and receives rewards there. It pays for this with interaction. Many of the systems in this chapter therefore start by cloning and continue with rewards.
+
 ## Why pixels change the problem
 
-The **state** describes the variables needed to predict how the environment changes after an action. In a simulator these might include the position and velocity of an object. An **observation** is what the agent receives. If it receives those positions and velocities, it can learn a policy on the supplied data. If it receives pixels, it must also learn a representation, typically made by an image encoder, that keeps the information needed for action.
+An **observation** is what the agent receives, and it can differ from the state. If the agent receives positions and velocities, it can learn a policy on those numbers. If it receives pixels, it must also learn a **representation**: a shorter list of numbers, typically made by an image encoder, that keeps the information needed for action. Four difficulties follow.
 
-**A single frame may be ambiguous.** A frame of a moving object can look the same whether that object is moving left or right. Earlier frames can distinguish the cases. A short stack of consecutive frames gives the model local motion, and a recurrent state or attention over past observations can keep evidence from farther back. This is *partial observability*: the information needed to decide what to do may span several observations.
+**A single frame may be ambiguous.** A photograph of a ball in the air looks the same whether the ball is moving left or right. When the information needed to decide is spread over several observations, the problem is called **partially observable**. Two repairs are common. *Frame stacking* gives the network the last few images together. If the ball was at column 10 in the previous frame and is at column 13 now, the pair shows a speed of 3 columns per frame. A stack of four frames remembers exactly three frames back and nothing earlier. A *recurrent state*, or attention over past observations, can keep an event from much earlier, such as which drawer an object was put in. It is harder to train, because the network has to learn what to remember. When stored sequences are replayed, the recurrent state saved with them was computed by older weights, so implementations store it and first run the network over a few steps without learning from them (a *burn-in*) to bring it up to date. Use a short stack when the missing information is a velocity, and memory when it is an event.
 
-**A reward is a sparse teaching signal for the image encoder.** A supervised object detector can compare its predictions with a label on each image. A reinforcement-learning agent may see a reward only after completing a task. A value estimate predicts future reward from an observation or action. When a training target uses another value estimate for what happens next, the method is said to *bootstrap*. The target then changes as the value function learns, and the policy's new actions can lead to different observations. Auxiliary image objectives supply information about the images while the reward and value targets are still unreliable.
+**A reward is a weak teaching signal for an image encoder.** A supervised object detector is told for every image what was in it. An agent that receives a single reward at the end of a 200-step episode gets one number for 200 images. The targets it learns from also move: a bootstrapped target contains the network's own guess, and new actions lead to different observations. For this reason many methods add a second training objective on the images themselves, which supplies information while rewards and values are still unreliable.
 
-**Value estimates can become unstable.** The combination called the *deadly triad* is function approximation, bootstrapping and off-policy learning. A function approximator shares parameters across many inputs, so changing one value estimate can change others. Bootstrapping feeds those changes back into targets. Off-policy learning adds data generated by a policy different from the one whose values are being estimated. Together these mechanisms can produce divergence in some problems. A target network makes target values change more slowly, two value estimates can reduce optimism in greedy targets, and using several observed rewards before bootstrapping can reduce dependence on an estimate one step away. Each intervenes at a different point in the update.
+**Value estimates can become unstable.** Three ingredients are each useful and are dangerous together. A *function approximator*, such as a neural network, shares parameters between inputs, so correcting one value changes others. *Bootstrapping* copies those changes into the targets. *Off-policy* data mean that some values are corrected rarely or never. The combination is called the **deadly triad**. Two states and one parameter show how it fails. Let the values be $V(s_1)=w$ and $V(s_2)=2w$, let $s_1$ lead to $s_2$ with reward 0, and update only $s_1$, as a buffer with few visits to $s_2$ would do. The target for $w$ is $\gamma\times2w=1.8w$ at $\gamma=0.9$. Every update pulls $w$ toward a number $1.8$ times as large, which grows with it. All true values are 0, yet from any other start $w$ grows without limit. If $s_2$ were also updated, toward its true value 0, its error would push $w$ back. Three repairs act at different places. A *target network*, a slowly updated copy, makes the targets move more slowly. Taking the smaller of two value estimates reduces overestimation. An $n$-step target multiplies the guess by $\gamma^n$.
 
-**Image data also cost memory.** An 84 by 84 grayscale image uses $84\times84=7{,}056$ bytes if each pixel is an unsigned byte. A stored transition containing two four-frame stacks takes $2\times4\times7{,}056=56{,}448$ bytes. A million such transitions need about 56 GB for images alone. With long sequential episodes, adjacent stacks share almost all their frames. Storing each frame once and reconstructing stacks by index brings the image cost close to 7 GB if there is roughly one new frame per transition. The exact count includes episode boundaries and metadata. Storing the full pairs as 32-bit floats multiplies the naive memory requirement by four, to about 226 GB. This affects the replay capacity, the number of frames actors can send, and the number of experiments a team can afford.
+**Image data cost memory.** An 84 by 84 grey image with one byte per pixel takes $84\times84=7{,}056$ bytes. A stored transition contains the stack of four frames before the action and the stack after it, so it takes $2\times4\times7{,}056=56{,}448$ bytes. A million transitions need about 56 GB for images alone. Adjacent stacks share almost all their frames. Storing each frame once, and rebuilding the stacks from frame numbers when a batch is drawn, needs about one new frame per transition, which is close to 7 GB. The exact count includes episode boundaries and other fields. Storing the full pairs as 32-bit floating-point numbers multiplies the first figure by four, to about 226 GB. Memory therefore limits how large the replay buffer can be, how many frames the data-collecting processes can send, and how many experiments a team can afford.
 
 ## Data augmentation and self-supervised objectives
 
-The most effective single technique for sample-efficient control from pixels turned out to be the simplest. **RAD** (Laskin et al., 2020) applied image augmentations to the observations sampled from the replay buffer and found that random cropping alone made SAC and PPO from pixels competitive with methods that used much more machinery. **DrQ** (Kostrikov, Yarats and Fergus, 2021) used random shifts (pad the image by a few pixels by replicating the border, then crop back to the original size at a random offset) and also averaged the Q-value targets over several augmentations, interpreting augmentation as a regulariser that enforces approximately equal values for images that differ by small translations. **DrQ-v2** (Yarats et al., 2022) replaced SAC by a DDPG-style actor-critic with n-step returns and a scheduled exploration noise, and solved pixel-based humanoid locomotion in the DeepMind Control Suite, which earlier model-free pixel methods had not. The augmentation works because, for many control tasks, the optimal value is nearly invariant to small translations of the camera image, and a convolutional encoder followed by a fully connected layer is not translation invariant by construction; augmentation supplies the invariance as data, and in doing so multiplies the effective number of distinct training images.
+### Random shifts
 
-The laboratory's random-shift function replicate-pads by three pixels and crops at an independent random offset per image, and checks that the result is a pure translation of the content. The test case places one bright pixel and verifies that it moves by the sampled offset.
+One of the most effective techniques for learning control from pixels is also one of the simplest: move the image by a few pixels before each update. The reason is that the camera's framing should not matter. If the ball and the hand both appear three pixels further to the right, the best action is the same. A convolution slides one filter over all positions, but the fully connected layer that follows has separate weights for each position. An encoder of that form has to see an object in many places before it responds to it in the same way everywhere. A shifted copy of an image shows it another place at no cost in interaction.
+
+[RAD](https://arxiv.org/abs/2004.14990) (Laskin et al., 2020) applied such changes to observations drawn from the replay buffer and found that random cropping alone made two standard methods, SAC and PPO, competitive from pixels with methods that used much more machinery. [DrQ](https://arxiv.org/abs/2004.13649) (Kostrikov, Yarats and Fergus, 2021) used random shifts: widen the image by a few pixels by repeating its border, then cut out a window of the original size at a random position. It also averaged the value targets over several shifted copies. [DrQ-v2](https://arxiv.org/abs/2107.09645) (Yarats et al., 2022) combined shifts with a deterministic actor–critic method, $n$-step returns and exploration noise that decreases on a schedule. It solved humanoid locomotion from pixels in the DeepMind Control Suite, which earlier methods without a world model had not done.
+
+The laboratory's shift function widens the image by three pixels on each side and cuts at a separate random offset for each image. The test places one bright pixel and checks that it moves by the sampled offset, so the operation is a pure translation.
 
 ```python
 def random_shift(x, pad=3, gen=None):
@@ -53,7 +131,11 @@ for b in range(2):
 print("random shift is a translation; offsets", dx.tolist(), dy.tolist())
 ```
 
-To see the effect in a setting small enough to run on a CPU in a minute, the laboratory uses a **contextual bandit with pixel observations**: each episode shows a 24 by 24 noisy image containing one of four shapes (a horizontal bar, a vertical bar, a plus sign, a hollow square) at a random position, and the agent receives reward 1 if its action names the shape. This is a one-step decision problem, so it isolates the representation and exploration aspects of visual reinforcement learning from credit assignment over time; it is a demonstration of the mechanism, not a benchmark. The agent is a small convolutional Q-network with a fully connected head (not translation invariant by construction), trained by epsilon-greedy exploration (epsilon decreasing from 1 to 0.1 over 250 interactions) and one gradient step on a replay batch of 32 after each interaction, with or without random shifts applied to the batch. After 500 interactions, the greedy policy's success rate on 1,000 fresh images is evaluated, for ten seeds per condition.
+### What the shifts buy in a small problem
+
+The laboratory uses a problem small enough for a CPU. Each episode shows a noisy 24 by 24 image that contains one of four shapes at a random position: a horizontal bar, a vertical bar, a plus sign or a hollow square. The agent names the shape and receives reward 1 if it is right. Each episode has one step, so there is no question of which earlier action deserves the credit. A one-step problem of this kind is called a **contextual bandit**. It isolates the learning of the representation, and it shows the mechanism without being a benchmark.
+
+The agent is a small convolutional network that predicts the reward of each of the four answers. It explores by the **epsilon-greedy** rule: with probability $\epsilon$ it answers at random, otherwise it gives the answer with the highest predicted reward. Here $\epsilon$ falls from 1 to $0.1$ over the first 250 interactions. After each interaction it takes one gradient step on 32 stored examples, with or without random shifts. After 500 interactions the greedy answers are tested on 1,000 new images. Each condition is run with ten seeds.
 
 ```python
 H = 24
@@ -107,7 +189,9 @@ print("greedy success after 500 interactions: no augmentation", np.round(plain, 
 print("means %.3f vs %.3f (%.0f s)" % (plain.mean(), shift.mean(), time.time() - t0))
 ```
 
-Without augmentation, the greedy success rate after 500 interactions is $0.311$ on average over ten seeds (chance is $0.25$); with random shifts it is $0.697$, and the augmented agent is better on every seed. The sample-efficiency curve below, with three seeds per point, shows that the unaugmented agent is not incapable but slow: it reaches $0.400$, $0.531$ and $0.761$ after 1,000, 2,000 and 4,000 interactions, while the augmented agent reaches $0.943$, $0.994$ and $0.997$. In this task augmentation buys more than a fourfold reduction in interactions for a given success rate. The size of the effect is a property of this deliberately translation-dominated task; on standard benchmarks the gains reported for augmentation are large but task dependent, and augmentations that destroy task-relevant information (a crop that removes the object, a colour change when colour matters, a shift when absolute position matters) hurt.
+Without shifts the average success is $0.311$, barely above the $0.25$ of guessing. With shifts it is $0.697$, and the shifted agent is better on every seed.
+
+The next block asks whether the first agent is unable to learn or only slow, using three seeds for each number. It reaches $0.400$, $0.531$ and $0.761$ after 1,000, 2,000 and 4,000 interactions. The agent with shifts reaches $0.943$, $0.994$ and $0.997$. After 4,000 interactions the first agent is still below what the second had at 1,000, so for this level of success the shifts save more than a factor of four in interactions. The size of the gain belongs to this task, where position is the main source of variation. On standard benchmarks the gains are large but depend on the task.
 
 ```python
 r = np.random.default_rng(1)
@@ -118,52 +202,102 @@ for steps in (1000, 2000, 4000):
           np.mean([train(s, False, steps=steps) for s in range(3)]), np.mean([train(s, True, steps=steps) for s in range(3)])))
 ```
 
-The first line of that block also measures something that matters for research practice: drawing three of the ten augmented runs at random gives estimates of the mean ranging from $0.599$ to $0.785$ (central 95 percent), a spread of almost 20 points from seed variation alone, in a task with no environment stochasticity beyond image sampling.
+The first line of that output matters for research practice. Three of the ten shifted runs, drawn at random again and again, give means from $0.599$ to $0.785$ in the central 95 percent of draws. Almost 20 percentage points can come from the choice of three seeds alone.
 
-**Self-supervised auxiliary objectives** give the encoder a training signal that does not depend on reward. **CURL** (Laskin, Srinivas and Abbeel, 2020) trains the encoder with a contrastive loss that makes two augmentations of the same observation close and different observations far apart in embedding space, using a momentum-averaged key encoder; later comparisons found that much of its benefit could be obtained from the augmentation alone. **SPR** (Schwarzer et al., 2021) trains a latent transition model to predict the agent's own future latent representations several steps ahead, with targets from an exponential-moving-average encoder, which forces the representation to encode what the dynamics need; it substantially improved results on the Atari 100k benchmark (100,000 agent steps, about two hours of game play). Earlier, UNREAL (Jaderberg et al., 2017) showed the value of auxiliary control and reward-prediction tasks. Reconstruction objectives (autoencoders on observations) also help but spend capacity on visual detail irrelevant to control.
+An augmentation can also remove information. A crop may cut out the object. A colour change hurts when the instruction says "the red cup". A horizontal flip exchanges left and right, so it is wrong unless the action is flipped as well. The question to ask is always the same: would the correct action still be correct after this change?
 
-**Pretrained visual representations** are the other source of signal: encoders trained on large image or video corpora (for example R3M, trained on egocentric human video with time-contrastive and language-alignment objectives, or masked-autoencoder encoders trained on manipulation-relevant images), frozen or fine-tuned for control. Results have been mixed: pretrained encoders help when in-domain data are very scarce and the visual domain matches, but a careful study (Hansen et al., 2023) found that a well-tuned learning-from-scratch baseline with augmentation was competitive with frozen pretrained representations on several manipulation and locomotion benchmarks. The safe conclusion is that pretrained representations are a strong prior to test, not a guaranteed improvement, and that comparisons must give the from-scratch baseline the same tuning effort.
+### Why shifts work: a penalty on inconsistent answers
 
-### Why augmentation, bisimulation and self-prediction work
+Take one stored example with observation $x$, action $a$ and a fixed target $y$. Let $g$ be a random shift, and let the network's prediction on the shifted image be $Q(gx,a)$. Suppose two shifts are possible, the predictions are $0.4$ and $0.8$, and the target is $0.5$. The average squared error is $\frac12(0.01+0.09)=0.05$. The average prediction is $0.6$. Its squared error is $0.01$, and the predictions vary around it with variance $\frac12(0.04+0.04)=0.04$. The two numbers add to $0.05$. This is no accident.
 
-The three families above can be analysed more precisely than "they add signal", and the analysis predicts when each fails.
-
-**Augmentation as a penalty on non-invariance.** Suppose a fixed training example has observation $x$, action $a$ and scalar target $y$. Let $g$ be a random image transformation, such as a small horizontal shift. The network predicts $Q(gx,a)$ from the transformed image. Write $\bar Q(x,a)=\mathbb E_g[Q(gx,a)]$ for its average prediction over transformations. Add and subtract this average inside the squared error:
+Write $\bar Q=\mathbb E_g[Q(gx,a)]$ for the average prediction. Add and subtract it inside the error:
 
 ```math
-Q(gx,a)-y=\big(Q(gx,a)-\bar Q(x,a)\big)+\big(\bar Q(x,a)-y\big).
+Q(gx,a)-y=\big(Q(gx,a)-\bar Q\big)+\big(\bar Q-y\big).
 ```
 
-When we square and average, the cross term is zero. Its second factor is fixed and its first factor has mean zero by the definition of $\bar Q$. The remaining terms are
+Now square and average over $g$. Squaring gives the two squares and twice the product. In the product, the second bracket does not depend on $g$ and the first has average zero by the definition of $\bar Q$, so the product averages to zero. What remains is
 
 ```math
 \mathbb{E}_{g}\big[(Q(gx,a)-y)^2\big]=
-\big(\bar Q(x,a)-y\big)^2+\mathop{\mathrm{Var}}\nolimits _{g}\big[Q(gx,a)\big].
+\big(\bar Q-y\big)^2+\mathop{\mathrm{Var}}\nolimits _{g}\big[Q(gx,a)\big].
 ```
 
-Training on the transformations therefore fits their mean prediction and discourages differences between them. The assumption behind a useful transformation is that it leaves the target the same. A small shift in camera framing can preserve the best action when all relevant geometry is still visible. A shift that changes a cue tied to absolute position can require a different action; forcing matching values then hurts. DrQ also averages the next-image value over $K$ transformed views in its target, $y=r+\gamma K^{-1}\sum_{k=1}^K V(g_kx')$, where $r$ is the observed reward, $\gamma$ the discount and $x'$ the next observation. For independently sampled augmentations and fixed $x'$, the variance of that mean is the variance of one transformed prediction divided by $K$. This only reduces the variation caused by the augmentations.
+Training on shifted images therefore asks for two things: the right answer on average, and the same answer for every shift. The second term is a penalty that nobody had to write down. It helps when the target really is the same for all shifts. When the correct action depends on the absolute position in the image, the penalty pushes toward a wrong answer.
 
-**Bisimulation: the representation that keeps exactly what value needs.** Two states are *bisimilar* when, for every action, they give the same immediate reward and their transition distributions agree on classes of bisimilar states; such states have equal optimal values, so a representation may merge them without loss. Ferns, Panangaden and Precup (2004) relaxed this equivalence into a metric. For a fixed policy $\pi$, with expected reward $r^\pi(s)$ and next-state distribution $P^\pi(\cdot\mid s)$, the on-policy bisimulation metric used for control from pixels is the fixed point of
+DrQ also averages the target over $K$ shifted copies of the next image, $`y=r+\frac{\gamma}{K}\sum_{k=1}^KV(g_kx')`$. For independent shifts of the same $x'$, the variance of the average is the variance of one copy divided by $K$. This reduces only the variation that the shifts themselves cause.
+
+### Objectives that need no reward
+
+A **self-supervised** objective builds its targets from the observations. Three families are in use.
+
+*Tell images apart.* [CURL](https://arxiv.org/abs/2004.04136) (Laskin, Srinivas and Abbeel, 2020) makes two augmented copies of the same image close in the representation and copies of different images far apart. This is a contrastive loss, explained in Chapter 25. Later comparisons found that much of its benefit could be obtained from the augmentation alone.
+
+*Predict your own future.* [SPR](https://arxiv.org/abs/2007.05929) (Schwarzer et al., 2021) learns to predict its own representation of the images several steps ahead, given the actions. To predict the next representation, the present one has to contain what the dynamics depend on. The targets come from a slowly moving average of the encoder. SPR substantially improved results on Atari 100k, a benchmark that allows 100,000 agent steps, about two hours of play.
+
+*Rebuild the image, or solve side tasks.* Reconstructing the image also gives the encoder a signal, but the loss counts every pixel, so it spends effort on a textured background as well as on the ball. [UNREAL](https://arxiv.org/abs/1611.05397) (Jaderberg et al., 2017) showed earlier that side tasks such as predicting the next reward help an agent.
+
+### Encoders trained elsewhere
+
+The encoder can also be trained beforehand on large image or video collections and then be kept fixed or trained further. [R3M](https://arxiv.org/abs/2203.12601), for example, was trained on videos that people recorded of their own daily activities, with one objective that places frames close in time close together and another that ties video to language. Results have been mixed. Such encoders help when little task data are available and the images resemble the training videos. A careful study by [Hansen et al. (2023)](https://arxiv.org/abs/2212.05749) found that learning from scratch with augmentation and good tuning was competitive with fixed pretrained encoders on several manipulation and locomotion benchmarks. A pretrained encoder is therefore a strong candidate to test and not a guaranteed gain, and the from-scratch comparison deserves the same tuning effort.
+
+### Bisimulation: merge what behaves the same
+
+Two camera images show the same ball and hand, one in front of a white wall and one in front of a moving curtain. A representation should treat them as the same. The idea that makes "the same" precise is **bisimulation**. Two states are *bisimilar* when, for every action, they give the same reward and lead with the same probabilities to states that are themselves bisimilar. Nothing about the appearance enters. Bisimilar states have equal optimal values, so merging them loses nothing that a decision needs.
+
+Exact equality is too strict for learned models. Ferns, Panangaden and Precup (2004) replaced it by a distance. For a fixed policy the distance between two states is the difference of their rewards plus the discounted distance between where they go next.
+
+*By hand.* States A and B give rewards 1 and $0.7$. Both then move to the same state C. Their distance is $|1-0.7|+\gamma\times0=0.3$. Now let state D give reward 1, as A does, and always move to B, and let state E give reward 1 and always move to A. With $\gamma=0.9$ the distance from D to E is $|1-1|+0.9\times0.3=0.27$. The two states look equal at the first step and differ in what follows, and the distance sees this.
+
+When the next state is random, "the distance between where they go" needs a distance between two probability distributions. The **Wasserstein-1 distance** $W_1$ is the smallest average distance by which probability must be moved to turn one distribution into the other. Let $r^\pi(s)$ be the average reward and $P^\pi(\cdot\mid s)$ the distribution of the next state under the policy $\pi$. The metric $d^\pi$ is the function that satisfies
 
 ```math
-\mathcal{F}(d)(s_i,s_j)=\left|r^\pi(s_i)-r^\pi(s_j)\right|+\gamma W_1\left(P^\pi(\cdot\mid s_i),P^\pi(\cdot\mid s_j);d\right),
+d(s_i,s_j)=\left|r^\pi(s_i)-r^\pi(s_j)\right|+\gamma W_1\left(P^\pi(\cdot\mid s_i),P^\pi(\cdot\mid s_j);d\right),
 ```
 
-where $W_1(\cdot,\cdot;d)$ is the Wasserstein-1 distance computed with $d$ as the ground metric. Because $W_1$ is 1-Lipschitz in its ground metric, $\mathcal{F}$ is a $\gamma$-contraction in the supremum norm, so the fixed point $d^\pi$ exists and is unique. It bounds value differences: if $V$ is 1-Lipschitz with respect to $d^\pi$, then $`|(\mathcal{T}^\pi V)(s_i)-(\mathcal{T}^\pi V)(s_j)|\le|r^\pi(s_i)-r^\pi(s_j)|+\gamma|\mathbb{E}_{P_i}V-\mathbb{E}_{P_j}V|\le\mathcal{F}(d^\pi)(s_i,s_j)=d^\pi(s_i,s_j)`$, by the dual (Kantorovich–Rubinstein) form of $W_1$, so the Lipschitz property is preserved by the Bellman operator and holds for its fixed point: $|V^\pi(s_i)-V^\pi(s_j)|\le d^\pi(s_i,s_j)$. An encoder $\phi$ can aim to reproduce the metric by training $\Vert\phi(s_i)-\phi(s_j)\Vert_1\approx d^\pi(s_i,s_j)$. Under the fixed policy $\pi$, this target allows nearby representations for images that differ only in details such as an irrelevant moving background. Deep bisimulation for control (DBC; Zhang et al., 2021) compares pairs in a batch and regresses the embedding distance onto a reward difference plus $\gamma$ times the Wasserstein-2 distance between learned latent transition distributions. The target uses stop gradients, so the encoder cannot reduce its training loss by moving the target along with the prediction. For diagonal Gaussian transition models, let $\mu_i$ be the vector of means and $\sigma_i$ the vector of standard deviations of model $i$. Coupling the two Gaussians with the same standard normal vector $\varepsilon$ gives a difference of $\mu_i-\mu_j+(\sigma_i-\sigma_j)\odot\varepsilon$. Squaring and taking the expectation removes the cross term and leaves $W_2^2=\Vert\mu_i-\mu_j\Vert_2^2+\Vert\sigma_i-\sigma_j\Vert_2^2$. The Wasserstein-2 distance is the square root of this expression. The diagonal assumption matters; a general Gaussian covariance calculation has to account for the relationship between the two covariance matrices. In the reported control tasks with natural-video backgrounds, DBC was more robust to distractions than reconstruction-based encoders. Its failure modes follow from the definition. When rewards are sparse, the reward term is zero almost everywhere early in training and the metric collapses toward zero, so every state looks bisimilar and the encoder learns nothing; and errors in the learned dynamics model enter the target directly. Later work on robust bisimulation learning addressed both, but the conclusion for practice is that bisimulation objectives are most useful when rewards are dense enough to separate states.
+where the last $d$ says that moving probability is itself charged by the distance being defined. The definition refers to itself, as the Bellman equation does, and is solved in the same way: start with $d=0$ and apply the right side repeatedly. If two candidate distances differ by at most $c$ anywhere, the transport costs differ by at most $c$, so after one application the results differ by at most $\gamma c$. Each round shrinks the disagreement by $\gamma$, hence there is exactly one solution and the iteration finds it.
 
-**Self-prediction without collapse.** Objectives such as SPR train an online encoder $\phi$ and a predictor so that the predicted next latent matches a target latent $\bar\phi(o_{t+1})$ computed by a slowly updated copy with gradients stopped. The constant representation $\phi\equiv0$ minimises such a loss, so why does training not collapse to it? A linear model answers the question exactly. Let the rows of $\Phi\in\mathbb{R}^{n\times k}$ be the representations of $n$ states, $P$ the state-transition matrix under the policy, and $W\in\mathbb{R}^{k\times k}$ a linear latent predictor, with loss $L(\Phi,W)=\tfrac12\Vert\Phi W-P\Phi\Vert_F^2$ (taking the target copy equal to the online one). Suppose the predictor is trained faster than the encoder, so that it sits at its least-squares optimum $`W^*=(\Phi^\top\Phi)^{-1}\Phi^\top P\Phi`$, whose normal equations say $`\Phi^\top(\Phi W^*-P\Phi)=0`$. With the target's gradient stopped, the encoder follows $`\dot\Phi=-(\Phi W^*-P\Phi)W^{*\top}`$, and the Gram matrix of the representation evolves as
+This distance limits how different the values can be: $|V^\pi(s_i)-V^\pi(s_j)|\le d^\pi(s_i,s_j)$. The reason follows the definition step by step. Start with $V=0$, for which the inequality holds. Suppose it holds for some guess $V$, and apply one Bellman update to both states. The two new values differ by at most the difference in rewards plus $\gamma$ times the difference in the average of $V$ over the next states. Pair up the probability of the two next-state distributions in the cheapest way. Within each pair the values differ by at most the distance of the pair, by assumption, so the averages differ by at most the transport cost $W_1$. The new difference is therefore at most the right side of the definition, which equals $d^\pi(s_i,s_j)$. The inequality survives every update, and the updates lead to $V^\pi$. In the example, D is worth $1+0.9V(\mathrm B)$ and E is worth $1+0.9V(\mathrm A)$. As $V(\mathrm A)-V(\mathrm B)=0.3$, they differ by $0.27$, and here the limit is reached exactly.
+
+[Deep bisimulation for control](https://arxiv.org/abs/2006.10742), DBC (Zhang et al., 2021), trains an encoder $\phi$ so that $\Vert\phi(s_i)-\phi(s_j)\Vert_1$ approximates such a distance for pairs in a batch. The next-state distributions are predicted by a learned model as Gaussians with independent coordinates, and DBC uses the Wasserstein-2 distance, the square root of the smallest average *squared* distance, because it has a simple formula in that case. Let the means be $\mu_i,\mu_j$ and the standard deviations $\sigma_i,\sigma_j$. Drive both Gaussians with the same standard normal draw $\varepsilon$, which is the cheapest pairing here. In each coordinate the difference is $(\mu_i-\mu_j)+(\sigma_i-\sigma_j)\varepsilon$. Its average square is $(\mu_i-\mu_j)^2+(\sigma_i-\sigma_j)^2$, because $\mathbb E[\varepsilon]=0$ removes the product and $\mathbb E[\varepsilon^2]=1$. Summed over coordinates,
 
 ```math
-\frac{d}{dt}\Phi^\top\Phi=\Phi^\top\dot\Phi+\dot\Phi^\top\Phi=-\Phi^\top(\Phi W^*-P\Phi)W^{*\top}-W^*(\Phi W^*-P\Phi)^\top\Phi=0 .
+W_2^2=\Vert\mu_i-\mu_j\Vert_2^2+\Vert\sigma_i-\sigma_j\Vert_2^2 .
 ```
 
-The Gram matrix is conserved, so the representation cannot shrink to zero or lose rank. If instead the gradient also flows through the target, the dynamics gain the term $`P^\top(\Phi W^*-P\Phi)`$, and the same calculation gives
+With means 1 and 4 and standard deviations 2 and 6, the distance is $\sqrt{9+16}=5$. The formula needs independent coordinates; correlated Gaussians need the full covariance matrices. The target of the regression is treated as a constant (a *stop gradient*), so the encoder cannot reduce its loss by moving the target.
+
+In control tasks with natural videos in the background, DBC was more robust than encoders trained by reconstruction. Its weakness can be read from the definition. If the reward is zero everywhere the agent has been, the distance is zero between all states. The encoder is then told that every state is the same and learns nothing. Errors of the learned model also enter the target directly. Bisimulation objectives are therefore most useful when rewards are frequent enough to tell states apart.
+
+### Self-prediction: why the representation does not become zero
+
+SPR trains an encoder to predict its own next representation. There is an easy way to cheat: map every image to zero, and every prediction is right. Why does training not find it? A linear model answers the question exactly.
+
+Give each of $n$ states a row of $k$ numbers, its representation, and stack the rows in a matrix $\Phi$ of size $n\times k$. Let $P$ be the $n\times n$ matrix of transition probabilities under the policy. Row $i$ of $P\Phi$ is then the average representation of the state that follows $i$. A linear predictor $W$, of size $k\times k$, tries to compute it from the present: $\Phi W\approx P\Phi$. The error matrix is $E=\Phi W-P\Phi$, and the loss is half the sum of its squared entries.
+
+Assume that the predictor learns much faster than the encoder, so that at every moment it is the best predictor for the current $\Phi$. For a least-squares fit, "best" means that the error is orthogonal to the inputs: $\Phi^\top E=0$. (If some column of $\Phi$ had a nonzero product with the error, a small change of $W$ would reduce the loss.)
+
+Now let the encoder follow the gradient with the target $P\Phi$ held constant. The gradient of the loss with respect to the $\Phi$ in $\Phi W$ is $EW^\top$, so $\dot\Phi=-EW^\top$, where the dot is the rate of change in training time. Look at the matrix $\Phi^\top\Phi$. Its diagonal holds the squared lengths of the $k$ columns, and its other entries hold their dot products. By the product rule its rate of change is $\Phi^\top\dot\Phi$ plus the transpose of the same matrix, and
 
 ```math
-\frac{d}{dt}\Phi^\top\Phi=-2(P\Phi)^\top(I-\Pi_\Phi)(P\Phi)\preceq0,\qquad \Pi_\Phi=\Phi(\Phi^\top\Phi)^{-1}\Phi^\top,
+\Phi^\top\dot\Phi=-(\Phi^\top E)W^\top=0 .
 ```
 
-a monotone shrinkage that stops only when the span of $\Phi$ happens to be invariant under $P$. This linear analysis follows Tang et al. (2023), who also relate the stable points of the stop-gradient dynamics to eigenvectors of $P$; why that matters is visible in the value function itself: for a symmetric $P$ with eigenpairs $(\lambda_i,u_i)$, $V=(I-\gamma P)^{-1}r=\sum_i(1-\gamma\lambda_i)^{-1}u_iu_i^\top r$, so components along eigenvectors with $\lambda_i$ near 1 are amplified by up to $(1-\gamma)^{-1}$ and dominate every value function. A representation spanning the leading eigenvectors of $P$ is therefore the one in which values are easiest to represent. The laboratory runs both dynamics on a 30-state reversible chain with $k=3$. With the stopped gradient, the Gram matrix changes by $7\times10^{-3}$ in relative terms over 20,000 Euler steps (discretisation error of a conserved quantity), and the learned subspace coincides with the eigenspace of the three largest eigenvalues (1, 0.627, 0.581; smallest principal-angle cosine 1.000). With the full gradient, the Gram matrix shrinks by 73 percent, and the representation settles in an invariant subspace with eigenvalues 0.369, 0.332 and 0.244, orthogonal to the leading eigenspace (cosine 0.000). The alignment with the leading eigenvectors is an observation of this run and of Tang et al.'s analysis, not something proved here; nonlinear encoders, momentum targets and imperfect predictors weaken the guarantee, which is why practical systems add normalisation of the latents and monitor their rank.
+The lengths and dot products of the columns do not change at all. A representation that does not start at zero cannot reach zero, and columns that start in different directions cannot become equal.
+
+The stopped gradient is what makes this work. If the gradient also flows through the target, $\dot\Phi$ gains the term $P^\top E$, and $\Phi^\top\dot\Phi$ becomes $(P\Phi)^\top E$. The error $E$ is minus the part of $P\Phi$ that the columns of $\Phi$ cannot express. Write $\Pi_\Phi$ for the matrix that projects onto what they can express. Then
+
+```math
+\frac{d}{dt}\Phi^\top\Phi=-2(P\Phi)^\top(I-\Pi_\Phi)(P\Phi).
+```
+
+The right side is minus twice the matrix of squares and products of the unexplained part, so no length can grow. The representation shrinks until its future is exactly predictable, and one way to be predictable is to carry little information.
+
+Which representation does the first rule find? The analysis of [Tang et al. (2023)](https://arxiv.org/abs/2212.03319) relates its stable points to the leading eigenvectors of $P$. An eigenvector $u$ with eigenvalue $\lambda$ is a pattern over the states that the dynamics multiply by $\lambda$ in one step: with $\lambda$ near 1 it changes slowly. Slow patterns matter for values. If the reward is such a pattern, $r=u$, its expected size after $t$ steps is $\lambda^tu$, and the value is $\sum_t\gamma^t\lambda^tu=u/(1-\gamma\lambda)$. At $\gamma=0.99$ a pattern with $\lambda=1$ is multiplied by 100, and one with $\lambda=0.5$ by about 2. The slow patterns therefore make up most of a typical value function, and a representation that contains them makes values easy to express.
+
+The laboratory runs both rules on a chain of 30 states with $k=3$. With the stopped gradient, $\Phi^\top\Phi$ changes by a relative $7\times10^{-3}$ over 20,000 steps, which is the error of taking steps of finite size. The learned directions agree with those of the three largest eigenvalues, 1, $0.627$ and $0.581$; the cosine of the largest angle between the two subspaces is $1.000$. With the full gradient $\Phi^\top\Phi$ shrinks by 73 percent, and the representation settles on patterns with eigenvalues $0.369$, $0.332$ and $0.244$, at a right angle to the leading ones (cosine $0.000$).
+
+The conservation of $\Phi^\top\Phi$ was proved above, for the linear model with a fast predictor. The agreement with the leading eigenvectors is an observation in this run that matches the cited analysis. Nonlinear encoders, slowly moving targets and imperfect predictors weaken both statements. This is why practical systems also normalise the representations and monitor how many directions they use.
 
 ```python
 sp = np.random.default_rng(1524)
@@ -193,29 +327,85 @@ print("leading eigenvalues of P", np.round(np.sort(np.abs(evals_sp))[::-1][:k_sp
 
 ## The levers of sample efficiency
 
-Sample efficiency is the amount of environment interaction needed to reach a given level of performance. It matters most where interaction is expensive (real robots, real users, slow simulators, expensive model rollouts) and matters less where simulation is cheap and parallel, in which case wall-clock time and compute efficiency matter more. The levers are the following.
+**Sample efficiency** is the amount of interaction with the environment needed to reach a given level of performance. It matters most where interaction is expensive: real robots, real users, slow simulators, long model rollouts. Where simulation is cheap and runs in thousands of copies, elapsed time and computing cost matter more, and a method that wastes samples can be the better choice. There are seven places to intervene.
 
-**Reuse data more.** Off-policy methods with replay reuse each transition many times. The **replay ratio** (gradient updates per environment step) can be raised, but high ratios cause overfitting to early data and loss of **plasticity**, the network's ability to keep learning: Nikishin et al. (2022) named the tendency to overfit early experience the *primacy bias* and showed that periodically resetting the last layers (or the whole network, while keeping the replay buffer) restores learning; D'Oro et al. (2023) showed that with resets the replay ratio can be raised much further; and Schwarzer et al. (2023, "Bigger, Better, Faster") combined larger networks, high replay ratios, resets and other refinements to report human-level aggregate performance on Atari 100k. Related work documents dormant neurons (Sokar et al., 2023) and other symptoms of plasticity loss (Lyle et al., 2023).
+### Reuse each interaction more often
 
-**Give the encoder more signal**: augmentation, auxiliary objectives and pretrained representations, as above.
+An off-policy method can draw the same stored transition many times. The **replay ratio** is the number of gradient updates per environment step. Raising it from 1 to 8 gives eight times as much learning per interaction, and eight times the computing.
 
-**Learn a model** of the environment and use it to plan or to generate imagined experience (the next section). Model-based methods are typically far more sample efficient when the dynamics can be learned well.
+It also has a limit. Early in training the buffer holds little data. Many updates on it fit the network tightly to those first experiences, and the network then learns less from what comes later. [Nikishin et al. (2022)](https://arxiv.org/abs/2205.07802) called this the **primacy bias**. Their repair is blunt: every so often, reinitialise the last layers or the whole network and keep the buffer. The new network relearns quickly from all the stored data, with no preference for the oldest. [D'Oro et al. (2023)](https://openreview.net/forum?id=OpC-9aBBVJe) showed that with resets the replay ratio can be raised much further. [BBF](https://arxiv.org/abs/2305.19452) (Schwarzer et al., 2023) combined larger networks, a high replay ratio, resets and other refinements, and reported human-level aggregate performance on Atari 100k.
 
-**Use prior data.** Offline datasets of demonstrations or previous policies' experience can pretrain the policy and value function, followed by online fine-tuning. Naive initialisation from offline reinforcement learning often loses performance at the start of online training. The reason is in how conservative offline methods work: to avoid trusting values of actions absent from the data, a method such as CQL (Chapter 30) pushes down the Q-values of actions outside the data distribution, so its estimates sit below the true values, sometimes below the value of the data-collecting policy itself. When online fine-tuning begins, the first new actions the policy tries return outcomes whose observed values exceed these pessimistic estimates by different amounts, the estimates are corrected unevenly, and the policy is temporarily driven toward worse actions before values recover, wasting interaction and sometimes failing to recover. Cal-QL (Nakamoto et al., 2023) calibrates the conservative estimates by bounding them below by the value of a reference policy (estimated by Monte Carlo returns in the data), which removes the initial collapse. RLPD (Ball et al., 2023) takes another route: no offline pretraining at all, but an off-policy agent with a high replay ratio whose every batch is half offline data and half online data ("symmetric sampling"), with layer normalisation in the critic to stop value extrapolation and an ensemble of critics; this simple recipe matched or beat more complex offline-to-online methods on the benchmarks it was tested on. In practice the choice depends on the data: plentiful high-quality demonstrations favour pretraining followed by careful fine-tuning, and mixed or low-quality data favour RLPD-style mixing.
+### Give the encoder more signal, or learn a model
 
-**Explore better** (a later section): an agent that never visits the rewarding region learns nothing however efficiently it uses data.
+Augmentation, self-supervised objectives and pretrained encoders were the subject of the previous section. Learning a model of the environment and practising inside it is the subject of the section on world models. A model can be far more sample efficient when the dynamics can be learned well.
 
-**Choose the problem formulation**: a well-shaped reward, a better action space (end-effector deltas rather than joint torques, discrete high-level actions rather than low-level controls), demonstrations, or a curriculum can reduce the required interaction by orders of magnitude, often more than any algorithmic change.
+### Start from data that already exist
 
-### Plasticity: what is lost, how to measure it, and how it is restored
+Demonstrations, or the logs of earlier policies, can train the policy and the values before any new interaction. This is **offline-to-online** learning, and it has a characteristic failure: performance drops as soon as online training starts.
 
-Reinforcement learning is a sequence of regression problems with moving targets: the bootstrap targets change as the value estimate changes, and the data change as the policy changes. A network trained on such a sequence can lose the ability to fit new targets even though its capacity is unchanged, which is called **loss of plasticity**. Dohare et al. (2024, in *Nature*) showed that standard deep-learning methods trained on long sequences of tasks, on ImageNet-derived problems, CIFAR-100 and reinforcement-learning tasks, gradually lose plasticity until they learn no better than a shallow network, and that a variant of backpropagation that keeps reinitialising a small fraction of low-utility units does not lose it. The replay-ratio results of the previous paragraphs are the same phenomenon seen from the sample-efficiency side: more updates per environment step fit early data more tightly and make the network less able to fit later data.
+*The mechanism in numbers.* An offline method cannot check the value of actions that are missing from the data, so a careful one estimates them low. CQL (Chapter 30) does this by pushing down the values of actions outside the data. Suppose the good action is truly worth 5 and is estimated at 2, and a poorer action is truly worth 3 and is estimated at $1.5$. The order is right, so the offline policy acts well. Online, the agent tries the poorer action once, sees a return of 3, and raises its estimate to 3. The poorer action now looks better than the good one, which is still held at 2, and the policy switches to it. The values recover only after the good action has been tried again often enough, and that interaction was wasted.
 
-Several mechanisms have been identified, and each comes with a measurement. **Dormant units**: a ReLU unit whose pre-activation is negative on every input receives zero gradient and stays dead. Sokar et al. (2023) score unit $i$ of a layer by $`s_i=\mathbb{E}_x|h_i(x)|\big/\big(\tfrac1N\sum_j\mathbb{E}_x|h_j(x)|\big)`$ and call it dormant when $s_i\le\tau$ for a small threshold; the fraction of dormant units rises during training on moving targets. **Feature-rank collapse**: the singular values $\sigma_1\ge\sigma_2\ge\dots$ of the matrix of penultimate features over a batch concentrate on a few directions, which is measured by the effective rank $\exp\big(-\sum_k p_k\log p_k\big)$ with $p_k=\sigma_k/\sum_j\sigma_j$; Kumar et al. (2021) linked a low feature rank in bootstrapped value learning to poor performance ("implicit under-parameterisation"). **Growth of parameter and pre-activation norms**, which sharpens the loss landscape and makes fixed optimiser step sizes inappropriate (Lyle et al., 2023), and **stale optimiser statistics**, since Adam's moment estimates carry information from earlier targets. These causes interact, and no single metric predicts plasticity loss in every setting; that is the current state of the research rather than a settled theory.
+[Cal-QL](https://arxiv.org/abs/2303.05479) (Nakamoto et al., 2023) limits the pessimism from below by the value of a reference policy, which can be estimated by the returns seen in the data. If the data-collecting policy earned 4 from this state, the good action is not pushed below 4, and one return of 3 does not change the choice. [RLPD](https://arxiv.org/abs/2302.02948) (Ball et al., 2023) skips offline pretraining. It trains an off-policy agent from the start with batches that are half stored data and half new data, a high replay ratio, layer normalisation in the critic to limit wild values for unseen actions, and several critics. This simple recipe matched or beat more complicated ones on the benchmarks it was tested on.
 
-The remedies act on these mechanisms. **Resets** (Nikishin et al., 2022) reinitialise the last layers, or the whole network, periodically while keeping the replay buffer, which restores gradient flow at the cost of a temporary drop in performance that the buffer quickly repairs. **Shrink and perturb** (Ash and Adams, 2020) replaces the parameters by $\lambda\theta+(1-\lambda)\theta_0'$, where $\theta_0'$ is a fresh draw from the initialisation distribution: shrinking reduces the norms and the fresh component revives dead units, while most of what was learned survives. **Continual backpropagation** (Dohare et al., 2024) tracks a utility for each hidden unit (its activation magnitude weighted by its outgoing weights) and continually reinitialises a small fraction of the least useful mature units, which is a reset at the granularity of single units. **Architectural normalisation** keeps activations and gradients well scaled: layer normalisation in the critic, already noted above, and the SimBa architecture (Lee et al., ICLR 2025), which combines observation normalisation, residual feedforward blocks and layer normalisation and reports that scaling up the network then improves sample efficiency for off-policy, on-policy and unsupervised algorithms, the opposite of the earlier experience that larger networks made deep reinforcement learning less stable. BBF (Schwarzer et al., 2023) combined larger networks with resets and a high replay ratio.
+The choice depends on the data. Many good demonstrations favour pretraining and careful fine-tuning. Mixed or poor data favour RLPD-style mixing.
 
-The laboratory trains a three-layer ReLU network with Adam on 30 successive regression tasks, each a new set of random targets on the same 256 inputs, for 150 steps per task, with three seeds. Without intervention, the normalised training loss at the end of a task rises from $0.009$ (tasks 1–5) to $0.364$ (tasks 26–30), the fraction of dormant units in the second hidden layer rises from 0.14 to 0.91, and the effective rank of its features falls from 70 to 8. Shrink and perturb before each task ($\lambda=0.8$) keeps the late loss at $0.006$, with 48 percent dormant units and an effective rank of 35; a full reset every ten tasks gives $0.039$. The experiment is deliberately the simplest setting in which the effect appears (memorising random targets, which is harder than most reinforcement-learning regressions), and the specific numbers depend on the learning rate, the optimiser and the task sequence; what it shows reliably is the co-occurrence of rising loss, dormant units and rank collapse, and their reversal by injecting fresh parameters.
+### Use more information during training than at deployment
+
+A simulator knows the exact position of the ball. The robot will not. Nothing forbids using the exact position while training, as long as the final policy does not need it. Such information is called **privileged**.
+
+In an **asymmetric actor–critic** ([Pinto et al., 2017](https://arxiv.org/abs/1710.06542)) the actor receives images and the critic receives the simulator state. The critic is discarded after training, so its inputs are free. It has an easier regression problem, and the actor gets better advantages.
+
+In **teacher–student** training a teacher policy is first trained by reinforcement learning on the state, which is fast because no image encoder is involved. A student that sees images is then trained to give the teacher's action. The student itself drives the robot while the teacher labels what it should have done, so the training data contain the states that the student's own mistakes lead to. This last step is the DAgger algorithm of Chapter 30.
+
+The limit appears when the student cannot see what the teacher uses. Let an obstacle's free side be known to the teacher and hidden from the camera. The teacher passes on the left in half of the cases and on the right in the other half. A student trained with squared error learns the average, which is to drive straight into the obstacle. The teacher also never demonstrates looking for the missing information, because it never misses it. In such cases the student needs memory, a policy that can represent several distinct actions, or further reinforcement learning from its own observations.
+
+### Learn from failures by changing the goal
+
+When the task is to reach a given goal, a failed episode is a successful demonstration of reaching some other place. If the hand was asked to go to position 7 and ended at position 4, the episode can be stored a second time with the goal changed to 4 and the reward changed to success. This is **hindsight experience replay** ([Andrychowicz et al., 2017](https://arxiv.org/abs/1707.01495)). It needs a policy that receives the goal as an input and a reward that can be recomputed for any goal.
+
+### Explore better
+
+An agent that never reaches a rewarding state learns nothing, however well it reuses its data. A later section covers exploration.
+
+### Change the problem
+
+The formulation can matter more than the algorithm. A policy that outputs small movements of the hand has an easier problem than one that outputs motor torques, because "move left" means the same in every arm position. A **curriculum** starts with a ball that rolls slowly toward the hand and raises the difficulty as success grows. Rewards for partial progress, demonstrations and higher-level actions act in the same way. Such changes can reduce the interaction needed by orders of magnitude, and they should be tried before a more elaborate algorithm.
+
+## Plasticity: losing and restoring the ability to learn
+
+### What is lost
+
+In supervised learning the targets are fixed. In reinforcement learning the network faces a sequence of regression problems: targets change as the value estimate changes, and data change as the policy changes. A network trained on such a sequence can lose the ability to fit new targets although it has as many parameters as before. This is the **loss of plasticity**.
+
+[Dohare et al. (2024)](https://www.nature.com/articles/s41586-024-07711-7) trained standard networks on long sequences of tasks, built from ImageNet, CIFAR-100 and reinforcement-learning problems. The networks gradually lost plasticity until they learned no better than a shallow network. The primacy bias above is the same phenomenon seen from the side of the replay ratio.
+
+### How to see it
+
+*Dormant units.* A ReLU unit outputs zero whenever its input is negative. If its input is negative for every image, its output is always zero, its gradient is always zero, and it cannot recover by gradient descent. [Sokar et al. (2023)](https://arxiv.org/abs/2302.12902) give each unit a score: its average absolute output divided by the average over the units of its layer. If four units have average outputs 4, $0.01$, 2 and 2, the layer average is $2.0025$ and the scores are about $2.0$, $0.005$, $1.0$ and $1.0$. A unit is called dormant when its score is below a small threshold. With $0.025$, one unit in four is dormant.
+
+*Lost directions.* The units may all be active and still carry the same information. Collect the layer's outputs for a batch in a matrix, one row per input, and compute its singular values $\sigma_1\ge\sigma_2\ge\cdots$. They measure how much the outputs vary along independent directions (Chapter 1). Turn them into fractions $p_k=\sigma_k/\sum_j\sigma_j$ and define the **effective rank** as $\exp(-\sum_kp_k\log p_k)$. Four equal singular values give $p_k=1/4$ and an effective rank of exactly 4. One nonzero singular value gives 1. The values 3 and 1 give fractions $0.75$ and $0.25$ and an effective rank of $e^{0.562}=1.75$, somewhat less than two directions. [Kumar et al. (2021)](https://arxiv.org/abs/2010.14498) linked a low rank of the features in bootstrapped learning to poor performance.
+
+*Large weights and old optimiser state.* Weights and the inputs of units tend to grow during long training. A fixed step size then becomes relatively smaller, and the loss surface becomes sharper ([Lyle et al., 2023](https://arxiv.org/abs/2303.01486)). Adam also carries running averages of gradients that belong to earlier targets.
+
+These causes interact. No single measurement predicts the loss of plasticity in every setting, and there is no settled theory.
+
+### How to restore it
+
+A **reset** reinitialises the last layers or the whole network and keeps the buffer. Performance drops and then recovers quickly.
+
+**Shrink and perturb** ([Ash and Adams, 2020](https://arxiv.org/abs/1910.08475)) is a partial reset. It replaces the weights $\theta$ by $\lambda\theta+(1-\lambda)\theta_0$, where $\theta_0$ is a new random initialisation. With $\lambda=0.8$ a weight of 5 and a fresh value of $-0.2$ give $0.8\times5+0.2\times(-0.2)=3.96$. Large weights shrink, dead units receive new input weights, and most of what was learned survives.
+
+**Continual backpropagation**, proposed by Dohare et al., keeps a usefulness score for each unit, based on the size of its output and of the weights that read it. It keeps reinitialising a small fraction of the least useful units that are old enough to be judged.
+
+**Normalisation** keeps the inputs of each layer at a stable scale. Layer normalisation in the critic is the common choice. The [SimBa](https://arxiv.org/abs/2410.09754) architecture (Lee et al., 2025) combines normalised observations, residual blocks and layer normalisation. Its authors report that larger networks then improve sample efficiency, whereas larger networks had often made deep reinforcement learning less stable.
+
+### A measurement
+
+The laboratory trains a small ReLU network with Adam on 30 regression tasks in a row. The 256 inputs stay the same, and each task has new random targets and 150 steps. The loss is divided by the variance of the targets, so 1 means no better than predicting the mean.
+
+Without intervention, the loss at the end of a task rises from $0.009$ for tasks 1 to 5 to $0.364$ for tasks 26 to 30. In the second hidden layer the fraction of dormant units rises from $0.14$ to $0.91$, and the effective rank falls from 70 to 8. With shrink and perturb before each task, the late loss is $0.006$, with 48 percent of the units dormant and an effective rank of 35. A full reset every ten tasks gives $0.039$.
+
+This is the simplest setting in which the effect appears. Memorising random targets is harder than most regressions in reinforcement learning, and the numbers depend on the learning rate and the optimiser. The run shows that the rising loss, the dormant units and the loss of rank occur together, and that fresh parameters reverse them. It does not show which of them causes the others.
 
 ```python
 def fresh_params(net, g):
@@ -261,19 +451,79 @@ for method in ("plain", "shrink-perturb", "reset every 10"):
           % (method, Lp[:, :5].mean(), late.mean(), np.round(late, 3), Dp[:, :5].mean(), Dp[:, -5:].mean(), Rp[:, :5].mean(), Rp[:, -5:].mean()))
 ```
 
-### Practice separating video frames from independent evidence
+### Practice: frames are not independent evidence
 
-A vision-based policy trains on sequences from 100 simulator episodes, each with 200 frames. The 20,000 frames share state within episodes. A random frame split can put nearly identical views from one trajectory in both training and evaluation. Split by episode when you want generalization to fresh trajectories, and by environment or scene when you want generalization to new settings. If performance is measured by episode reward, use the number of independent episodes when reporting uncertainty. Then vary one source of shift at a time, such as lighting, camera pose or dynamics, and check whether your augmentation preserves the information required to choose the action.
+A policy trains on 100 simulator episodes of 200 frames each. How many examples is that? There are 20,000 frames, but neighbouring frames are almost identical, and all frames of an episode share its lighting, its object and its luck. If frames are split at random, nearly the same image can appear in training and in evaluation, and the evaluation score is too good. Split by episode to measure performance on new trajectories. Split by scene or environment to measure performance in new settings. When performance is the reward of an episode, the number to use for uncertainty is the number of independent episodes, and for a claim about a training method it is the number of independent training runs. Then change one source of shift at a time, such as lighting, camera position or dynamics, and check that the augmentation keeps the information needed to choose the action.
 
 ## World models
 
-A **world model** predicts what will happen after an action. It can do this in a learned representation rather than directly drawing full images. The point is to generate useful examples of what the agent may see or earn before the agent takes the action in the real environment. The policy can train on these imagined trajectories, while new real experience checks and improves the model.
+### Practising inside a prediction
 
-In Dreamer, the model keeps two parts of its internal state at time $t$. The recurrent state $h_t$ summarises recent latent states and actions. The stochastic latent $z_t$ represents uncertainty about what is happening now. During training, the encoder can use the current observation along with $h_t$ to estimate a distribution for $z_t$. This estimate is called the *posterior*. During imagination, there is no new real observation, so a separate distribution, the *prior*, predicts $z_t$ from $h_t$ alone. The model also predicts the reward and the chance that the episode continues. In Dreamer's reconstruction objective it predicts the observation as well.
+A **world model** predicts what will happen after an action. A tennis player who sees the racket angle can imagine where the ball will go. An agent with such a model can try actions in imagination, at no cost in real interaction, and learn from the imagined results. Real experience then checks and improves the model.
 
-For a real transition, the model learns to explain the observed image and reward and to keep the prior close to the posterior. The penalty for their disagreement is a Kullback–Leibler (KL) divergence, whose role in the objective is derived below. To make an imagined trajectory, start with a state inferred from recorded experience. Sample an action from the policy, advance the recurrent state, sample the next latent from the prior, and predict the outcome. Repeat. The learner estimates returns from the predicted rewards and values and uses those returns for actor and critic updates. Long imagined trajectories compound any model errors, so the quality of predicted rewards and action consequences matters more than whether an imagined image looks realistic.
+The prediction does not have to be an image. It can be made in a learned representation, a short list of numbers called the **latent state**. Three uses are common. The agent can *train* its policy on imagined trajectories, as Dreamer does. It can *plan* at decision time by comparing imagined futures, as MuZero and TD-MPC2 do. Or it can use the model only to shape the representation, as in the self-prediction section above.
 
-DreamerV3 (Hafner et al., 2023) aimed at one set of hyperparameters across very different domains (continuous control, Atari, procedurally generated games, Minecraft) and introduced robustness devices that are useful well beyond world models. **Symlog** targets, $\mathrm{symlog}(x)=\mathrm{sign}(x)\log(1+|x|)$, compress large magnitudes while remaining approximately the identity near zero, so that reward and observation scales that vary by orders of magnitude across tasks need no manual normalisation. The critic and reward predictor are trained as **classifiers over discretised bins** with a **two-hot** target: a scalar $y$ in symlog space is represented by weights on the two nearest bin centres $b_k\le y< b_{k+1}$, namely $1-w$ and $w$ with $w=(y-b_k)/(b_{k+1}-b_k)$, so that the expected bin value reproduces $y$ exactly; cross-entropy on such targets gives gradients whose scale does not depend on the return's magnitude. Returns used for the actor are normalised by a running estimate of their 5th-to-95th percentile range, floored at 1 so that small returns are not amplified. The KL term is split into two terms with different weights ("KL balancing") so that the prior is trained toward the posterior faster than the posterior is regularised toward the prior, and **free bits** stop the KL from being minimised below a threshold, avoiding collapse of the latent. The laboratory verifies that the symlog and two-hot encoding round-trips returns from $-3\times10^3$ to $10^5$ exactly.
+Why not imagine very far ahead? Errors compound, because each prediction starts from the previous prediction. If an error grows by a factor of $1.2$ per step, it is $1.2^{15}=15.4$ times larger after 15 steps and about $9{,}100$ times larger after 50. This is why imagined trajectories are short and why a value function summarises what comes after them.
+
+### Two parts of the state in Dreamer
+
+Dreamer keeps two pieces of internal state. The recurrent state $h_t$ is computed exactly from the previous latent states and actions. It carries what the past determines: where the ball was going. The stochastic latent $z_t$ carries what the past does not determine, such as which way the ball bounced on an uneven floor.
+
+Two networks predict $z_t$. The **posterior** sees the current image as well as $h_t$. The **prior** sees only $h_t$. During training on real data both are available, and the model learns to make the prior agree with the posterior: it learns to predict what it would have understood from the image. During imagination there is no image, and the prior alone moves the state forward. Further outputs predict the reward, whether the episode continues, and in Dreamer also the image.
+
+An imagined trajectory starts from a state inferred from recorded experience. The policy samples an action, the recurrent state advances, the prior supplies the next latent, and the model predicts the reward. This repeats for a few steps. The policy and the critic are trained on the results. What matters is whether the predicted rewards and the consequences of actions are right, and a decoded image that looks realistic does not establish that.
+
+### The training objective, derived
+
+We want the model to give high probability to the observed images and rewards. The difficulty is that the latent states were never observed. Start with one time step, one observation $o$ and one latent $z$, and leave out $h$ and the actions. The probability of $o$ adds over all possible latents:
+
+```math
+p(o)=\sum_zp(z)\thinspace p(o\mid z).
+```
+
+For a useful model, only a few latents explain a given image, and summing over all of them is hopeless. Let a distribution $q(z)$, which has seen the image, propose the plausible ones. Multiply and divide by it:
+
+```math
+p(o)=\sum_zq(z)\frac{p(z)\thinspace p(o\mid z)}{q(z)}=\mathbb E_{q}\Big[\frac{p(z)\thinspace p(o\mid z)}{q(z)}\Big].
+```
+
+Take the logarithm. The logarithm of an average is at least the average of the logarithms (Jensen's inequality, because the logarithm bends downward; for the numbers 1 and 4, $\log2.5=0.92$ and the average of the logarithms is $0.69$). Therefore
+
+```math
+\log p(o)\ \ge\ \mathbb E_q[\log p(o\mid z)]-\mathbb E_q\Big[\log\frac{q(z)}{p(z)}\Big]=\mathbb E_q[\log p(o\mid z)]-\mathrm{KL}(q\Vert p).
+```
+
+The first term asks the latent to explain the image. The second asks that the latent chosen after seeing the image be one that the prior would have predicted without it. The same steps, applied to a sequence of length $T$ in which $h_t$ is a known function of the past, give one such pair for each time step, with the reward added to what must be explained:
+
+```math
+\log p(o_{1:T},r_{1:T}\mid a_{1:T})\ \ge\ \sum_{t=1}^T\mathbb{E}_{q}\Big[\log p(o_t\mid h_t,z_t)+\log p(r_t\mid h_t,z_t)-\mathrm{KL}\big(q(z_t\mid h_t,o_t)\Vert p(z_t\mid h_t)\big)\Big].
+```
+
+*A small case.* Let there be two latents, "left" and "right". The prior says $(0.5,0.5)$. After seeing the image the posterior says $(0.9,0.1)$. The KL term is $0.9\log(0.9/0.5)+0.1\log(0.1/0.5)=0.529-0.161=0.368$ nats. If the recurrent state had learned that the ball was moving left and the prior said $(0.8,0.2)$, the term would be $0.9\log(0.9/0.8)+0.1\log(0.1/0.2)=0.106-0.069=0.037$. A better prediction of the future costs less.
+
+### Why Dreamer cuts the KL term in two
+
+The KL term can be reduced in two ways. The prior can move toward the posterior, which means learning the dynamics. The posterior can move toward the prior, which means describing the image only in ways that were predictable. A little of the second is useful. Too much and the latent stops describing the image.
+
+DreamerV3 separates the two pulls. In one copy of the term the posterior is held constant and only the prior learns, with weight 1; in the other copy the prior is held constant and only the posterior learns, with weight $0.1$. (The first preprint used $0.5$ for the first weight.) Each copy is also replaced by 1 nat whenever it is smaller than 1. A constant has no gradient, so once the two distributions are that close the pressure stops, and the model spends its capacity on explaining the images. This device is called **free bits**. In the small case above, both $0.368$ and $0.037$ are below 1 and neither would produce a gradient; the real latent has many variables, and their KL terms are added before the comparison.
+
+The latent is a list of 32 categorical variables with 32 classes each. A sample from a category is a jump, and a jump has no derivative. The **straight-through** estimator uses the sample in the forward direction and the derivative of the probabilities in the backward direction. Each categorical is also mixed with one percent of the uniform distribution, so no probability is ever zero and the KL term stays finite.
+
+### Rewards of very different sizes: symlog and two-hot targets
+
+[DreamerV3](https://arxiv.org/abs/2301.04104) (Hafner et al., 2023) aimed at one set of hyperparameters for continuous control, Atari games, procedurally generated games and Minecraft. Rewards in these domains differ by orders of magnitude. With a squared error, a target of 1,000 predicted as 0 gives a gradient of size 2,000, and a target of $0.2$ gives $0.4$. No step size suits both.
+
+The first device compresses large numbers and leaves small ones nearly unchanged:
+
+```math
+\mathrm{symlog}(x)=\mathrm{sign}(x)\log(1+|x|),\qquad \mathrm{symexp}(y)=\mathrm{sign}(y)(e^{|y|}-1).
+```
+
+Here $\mathrm{symlog}(0.2)=0.182$, $\mathrm{symlog}(1000)=6.91$ and $\mathrm{symlog}(-1000)=-6.91$. The second function undoes the first.
+
+The second device turns regression into classification. Place a row of bin centres on the axis, let the network output a probability for each bin, and read out the average of the centres. The target for a number that lies between two centres is shared between them. With centres 0, 1 and 2 and a target of $1.3$, the weights are $0.7$ on 1 and $0.3$ on 2, because $0.7\times1+0.3\times2=1.3$. In general, for $b_k\le y<b_{k+1}$ the upper bin receives $w=(y-b_k)/(b_{k+1}-b_k)$ and the lower one $1-w$. This is a **two-hot** target. The loss is cross-entropy, and its derivative with respect to each logit is the predicted probability minus the target weight. That number always lies between $-1$ and 1, whatever the size of the return.
+
+The laboratory encodes returns from $-3{,}000$ to $100{,}000$ and recovers each one up to rounding.
 
 ```python
 symlog = lambda x: np.sign(x) * np.log1p(np.abs(x))
@@ -290,29 +540,31 @@ for ret in (-3000.0, -1.5, 0.0, 0.2, 47.0, 1e5):
 print("symlog/two-hot round trip exact for returns from -3e3 to 1e5")
 ```
 
-Other designs drop reconstruction. **TD-MPC2** (Hansen, Su and Wang, 2024) learns a latent model trained only by latent consistency, reward and value prediction, and plans with model-predictive path integral control in latent space, guided by a learned policy and value; a single agent was trained across dozens of continuous-control tasks. **MuZero** (Chapter 30) learns a model whose only job is to predict rewards, values and policies for tree search, and **EfficientZero** (Ye et al., 2021) added self-supervised consistency and other changes for Atari 100k. Large video-trained generative models are increasingly studied as world models and simulators, but their use for policy learning is still an open research area whose evaluation must check that imagined dynamics are accurate where the policy goes, not only that generated video looks plausible.
+The round trip is exact for a single number and needs care for a random one. If the return is 0 or 1,000 with equal chance, its mean is 500. The average of the two symlogs is $3.45$, and symexp of that is only $30.6$. Averaging has to happen in the original units. The first version of the paper averaged on the compressed scale. The later version places the bin centres themselves at $\mathrm{symexp}$ of equally spaced numbers and averages those, so the average is taken in the original units.
 
-World models help when the dynamics are learnable from modest data and when imagined rollouts are accurate over the horizon that matters. They fail by **model exploitation**: the policy finds states where the model is wrong in its favour. The simulation lemma of Chapter 27 quantifies how model error becomes value error; the remedies are short imagined horizons, ensembles that measure model uncertainty, and continued collection of real data in the states the policy visits.
+The actor needs one more adjustment. Its objective adds an entropy bonus of fixed size to returns of unknown size. DreamerV3 divides the returns by the running distance between their 5th and 95th percentiles, but never by less than 1. Large returns are scaled down, and small returns that may be only noise are not scaled up.
 
-### The world-model objective, derived
+### Learning from imagined steps: the λ-return
 
-The Dreamer training objective is a variational bound, and writing it out explains the devices described above. The recurrent state is deterministic given the past, $h_t=f_\theta(h_{t-1},z_{t-1},a_{t-1})$, so the only latent random variables are the stochastic states $z_{1:T}$. The model defines $p_\theta(o_{1:T},r_{1:T}\mid a_{1:T})=\int\prod_t p_\theta(o_t,r_t\mid h_t,z_t)\thinspace p_\theta(z_t\mid h_t)\thinspace dz_{1:T}$, with the prior $p_\theta(z_t\mid h_t)$ acting as the learned dynamics. Introduce the posterior $q_\theta(z_{1:T})=\prod_tq_\theta(z_t\mid h_t,o_t)$, multiply and divide inside the integral, and apply Jensen's inequality to the logarithm of an expectation:
-
-```math
-\log p_\theta(o_{1:T},r_{1:T}\mid a_{1:T})\ \ge\ \sum_{t=1}^T\mathbb{E}_{q}\left[\log p_\theta(o_t\mid h_t,z_t)+\log p_\theta(r_t\mid h_t,z_t)\right]-\sum_{t=1}^T\mathbb{E}_{q}\left[\mathrm{KL}\left(q_\theta(z_t\mid h_t,o_t)\Vert p_\theta(z_t\mid h_t)\right)\right].
-```
-
-The first sum asks the latent state to explain the observation and the reward (DreamerV3 adds a continuation-flag likelihood the same way); the KL term asks the posterior, which sees the observation, to be predictable by the prior, which does not. The KL gradient pulls on both distributions, and the two pulls have different meanings: moving the prior toward the posterior is learning the dynamics, while moving the posterior toward the prior makes the representation easier to predict, and if that pull dominates the posterior can become uninformative. DreamerV3 therefore splits the term into a dynamics loss $\max(1,\mathrm{KL}(\mathrm{sg}(q)\Vert p))$ and a representation loss $\max(1,\mathrm{KL}(q\Vert\mathrm{sg}(p)))$, where $\mathrm{sg}$ stops gradients, weighted 0.5 and 0.1 in the published configuration; the clipping at one nat ("free bits") switches off the KL pressure once the two distributions are close, so that capacity is spent on reconstruction rather than on squeezing the KL further. The stochastic state is a vector of categorical variables (32 variables with 32 classes in the published model), sampled as one-hot vectors with straight-through gradients, $z=\mathrm{onehot}+p-\mathrm{sg}(p)$, which passes the gradient of the probabilities through the discrete sample; mixing one percent of a uniform distribution into each categorical keeps probabilities away from zero so that the KL terms stay finite.
-
-Behaviour is learned in imagination. From posterior states taken from replay, the prior and the actor are rolled out for a short horizon $H$ (15 steps in DreamerV3), the reward and continuation heads label the imagined steps, and the critic is trained toward the $\lambda$-return
+An imagined trajectory of $H$ steps supplies rewards and values. Bootstrapping after one step trusts the critic. Using all imagined rewards trusts the model. The **λ-return** mixes the two, and is computed backward from the end:
 
 ```math
 R_t^\lambda=r_t+\gamma c_t\left((1-\lambda)v(s_{t+1})+\lambda R_{t+1}^\lambda\right),\qquad R_H^\lambda=v(s_H),
 ```
 
-where $c_t$ is the predicted probability that the episode continues. Unrolling the recursion shows that $R^\lambda_t$ is the mixture $\sum_{n\ge1}(1-\lambda)\lambda^{n-1}G_t^{(n)}$ of $n$-step returns, with the remaining weight on the longest one, which the laboratory checks numerically; $\lambda$ trades the bias of bootstrapping from an imperfect critic against the compounding error of trusting the model over long horizons. The actor maximises the normalised return advantage plus an entropy bonus; DreamerV2 used the REINFORCE estimator for discrete actions and gradients through the differentiable learned dynamics for continuous ones, and DreamerV3 normalises returns by the running 5th-to-95th-percentile range floored at one, as described above. DreamerV3 was published in *Nature* in 2025, with results reported on more than 150 tasks with a single configuration and, applied without human data or curricula, the first agent reported to collect diamonds in Minecraft from scratch.
+where $v$ is the critic and $c_t$ is the predicted probability that the episode continues.
 
-**Model exploitation, quantified.** The simulation lemma (Chapter 27) bounds the value error of a fixed policy evaluated in a model whose transition and reward errors are uniformly small. The bound is uniform, but a learned model's error is not: it is small where the data are and large elsewhere, and a policy optimised against the model is drawn to wherever the model is optimistically wrong. The second part of the laboratory shows the mechanism in its simplest form: a degree-5 polynomial reward model fitted to 60 noisy samples of $r(a)=-a^2$ with actions drawn from $\mathcal{N}(0,0.6^2)$ is maximised over $a\in[-3,3]$. The single model picks $a=+3.00$, where it predicts $+7.44$ and the true reward is $-9.00$; the mean of a 20-member bootstrap ensemble picks the same action (predicting $+9.07$), because averaging does not remove an error that most members share outside the data; maximising the ensemble mean minus one standard deviation picks $a=0.00$, the true optimum. Pessimism with respect to model uncertainty is what removes the exploitation, which is the principle behind penalised model-based offline methods such as MOPO (Yu et al., 2020), whose reward is the model's prediction minus a multiple of an uncertainty estimate, behind the short branched rollouts of MBPO, and behind Dreamer's short imagination horizon.
+*By hand.* Take $H=2$, rewards 0 and 1, critic values $v(s_1)=0.5$ and $v(s_2)=0.4$, $\gamma=0.9$, $\lambda=0.95$ and $c_t=1$. The last step gives $R_1=1+0.9\times0.4=1.36$. The first gives $R_0=0+0.9\times(0.05\times0.5+0.95\times1.36)=1.185$. Compare the $n$-step returns. One step gives $0.9\times0.5=0.45$. Two steps give $0.9\times1+0.81\times0.4=1.224$. The mixture $0.05\times0.45+0.95\times1.224$ is also $1.185$. In general the recursion gives weight $(1-\lambda)\lambda^{n-1}$ to the $n$-step return and all remaining weight to the longest one. The laboratory checks this on random numbers. A value of $\lambda$ near 1 relies on the model's rewards over the whole horizon, and $\lambda=0$ relies on the critic after one step.
+
+DreamerV3 imagines about 15 steps. Its published version ([Nature, 2025](https://www.nature.com/articles/s41586-025-08744-2)) reports results on more than 150 tasks with a single configuration. Its authors also report the first agent to collect diamonds in Minecraft from scratch, without human data or a curriculum.
+
+### Model exploitation
+
+A policy trained inside a model looks for the best predicted outcome. If the model is wrong somewhere, and wrong in the optimistic direction, the policy goes there. This is **model exploitation**. It is a consequence of optimisation, and a more powerful optimiser makes it worse.
+
+The simulation lemma of Chapter 27 bounds the error in value when the model is slightly wrong everywhere. A learned model is not like that. It is accurate where there are data and can be very wrong elsewhere. The laboratory reduces the problem to one number. The true reward of action $a$ is $-a^2$, so the best action is 0. Sixty noisy samples are taken with most actions between $-1.2$ and $1.2$. A polynomial of degree 5 is fitted, and then the best action between $-3$ and 3 is chosen according to the fit.
+
+The fit chooses $a=+3.00$. It predicts a reward of $+7.44$ there, and the true reward is $-9.00$. Averaging 20 fits on resampled data does not help: the average chooses the same action and predicts $+9.07$, because all of them are unconstrained outside the data and most err in the same direction. What helps is their disagreement. Choosing the action with the best *average minus one standard deviation* gives $a=0.00$, the true optimum. Far from the data the 20 fits differ by large amounts, and the penalty removes the attraction.
 
 ```python
 wm = np.random.default_rng(1525)
@@ -344,15 +596,71 @@ for name, pred, score in (("single model", single, single), ("ensemble mean", en
     print("%-26s picks a=%+.2f: model predicts %+.2f, true reward %+.2f" % (name, a_grid[i], pred[i], true_r(a_grid[i])))
 ```
 
-**Beyond recurrent state-space models.** IRIS (Micheli et al., 2023) tokenises frames with a discrete autoencoder and models the token sequence with an autoregressive transformer, learning behaviour in imagination as Dreamer does; DIAMOND (Alonso et al., NeurIPS 2024) models the environment directly in pixel space with a diffusion model, arguing that the discrete latents of earlier world models can discard visual details that matter for control, and reports a mean human-normalised score of 1.46 on Atari 100k for an agent trained entirely in its world model (figures from the paper's abstract); its diffusion model trained on game footage also runs as an interactive neural game engine. Large generative video models trained as interactive world models (Chapter 157) raise the same evaluation question in a harder form: whether the imagined dynamics are accurate where the policy goes, which image-quality metrics do not measure.
+This is the principle of several methods. [MOPO](https://arxiv.org/abs/2005.13239) (Yu et al., 2020) learns from a fixed dataset and subtracts a multiple of an uncertainty estimate from the model's reward. [MBPO](https://arxiv.org/abs/1906.08253) starts very short imagined trajectories from real states. Dreamer keeps its horizon short and keeps collecting real data with the current policy, so places where the model is too optimistic are visited and corrected. The size of the penalty is a choice: with none the policy exploits the model, and with too much it never leaves the data. An ensemble can also agree and be wrong, so disagreement is a useful signal and not a guarantee.
 
-## Exploration in high-dimensional observation spaces
+### Models that do not draw images
 
-Dithering exploration (epsilon-greedy, Gaussian action noise, entropy bonuses) visits states near those already visited and fails when reward requires a long, specific sequence of actions. Directed exploration methods give the agent an **intrinsic reward** for novelty, but novelty in pixel space is not obvious: almost every image is new at the pixel level. The methods differ in how they measure novelty.
+Reconstructing the image gives a strong training signal but spends effort on details that do not matter. Several methods drop it.
 
-**Pseudo-counts** (Bellemare et al., 2016) derive an approximate visit count from a density model of observations and give a bonus proportional to $1/\sqrt{\hat N(s)}$, mirroring the count bonuses that are provably efficient in tabular settings (Chapter 31). **Curiosity by prediction error** rewards transitions that a learned forward model predicts badly; the **intrinsic curiosity module** (Pathak et al., 2017) predicts in a feature space trained by inverse dynamics (predicting the action from consecutive observations), so that features ignore parts of the image the agent cannot influence. Prediction-error methods are vulnerable to the **noisy-TV problem**: a source of irreducible randomness (a television showing random images) remains unpredictable forever and attracts the agent indefinitely. **Random network distillation** (RND; Burda et al., 2019) avoids this by making the prediction target a deterministic function of the observation: a fixed, randomly initialised network maps observations to embeddings, and a predictor network is trained to match them on visited observations; the prediction error is small on observations similar to those seen often and large on novel ones, and it does not stay high for stochastic transitions because the target does not depend on the next state. RND made large progress on Montezuma's Revenge, a game with sparse rewards. Practical details matter: intrinsic rewards are normalised by a running estimate of their standard deviation, observations are normalised before the target network, and intrinsic and extrinsic returns are often given separate value heads and discount factors, with the intrinsic return treated as non-episodic.
+**TD-MPC2** ([Hansen, Su and Wang, 2024](https://arxiv.org/abs/2310.16828)) trains its latent model to predict its own next latent state, the reward and the value. It then plans at every step. It samples many short action sequences, runs each through the model, adds the critic's value at the end, and averages the sequences with weights proportional to $e^{\mathrm{return}/\tau}$. *By hand:* three candidate plans have returns 1, 2 and 3 and first actions $-1$, 0 and $+1$. With $\tau=1$ the weights are $0.090$, $0.245$ and $0.665$, and the averaged first action is $0.575$. The agent executes the first action, observes, and plans again. This scheme is model predictive control; the weighted averaging is called MPPI. A single TD-MPC2 agent was trained on dozens of continuous-control tasks.
 
-The laboratory trains an RND predictor on 64 states visited with geometrically decaying frequency and checks that the bonus decreases with the visit count: the Spearman rank correlation between bonus and count is $-0.972$, the bonus on the most-visited state is essentially zero, and the bonus on never-visited states is the largest.
+**MuZero** (Chapter 30) trains a model only to predict rewards, values and the policy, and searches a tree with it. **EfficientZero** ([Ye et al., 2021](https://arxiv.org/abs/2111.00210)) added a self-prediction loss and other changes for Atari 100k.
+
+Others move toward more detail. **IRIS** ([Micheli et al., 2023](https://arxiv.org/abs/2209.00588)) turns each frame into a few discrete tokens and predicts them with a transformer, as a language model predicts words. **DIAMOND** ([Alonso et al., 2024](https://arxiv.org/abs/2405.12399)) predicts the next frame with a diffusion model in pixel space. Its authors argue that discrete codes can drop small details that matter, such as a tiny enemy on the screen. They report a mean human-normalised score of $1.46$ on Atari 100k for an agent trained entirely inside the model. That scale puts random play at 0 and a human tester at 1.
+
+Large generative video models are now studied as interactive simulators (Chapter 157). The evaluation question is the same and harder: are the imagined consequences right in the places the policy goes? Video-quality scores do not measure that. A direct test takes real recorded action sequences, runs them in the model from the same starting frames, and compares the predicted rewards and object positions with what happened. A second test ranks several policies in the model and on the real system and checks whether the order agrees.
+
+World models help when the dynamics can be learned from modest data and the imagined steps stay accurate over the horizon that matters. They help less when the simulator is already cheap, because then the real thing costs no more than the imagined one.
+
+## Exploration when almost every image is new
+
+### Why random actions are not enough
+
+The simplest exploration adds randomness to the current policy: an occasional random action, a little noise on the motor command, or an entropy bonus that keeps the policy from becoming certain. This visits states near the ones already visited. It fails when the reward needs a long specific sequence. Suppose a door opens only after ten correct left-or-right choices in a row. Random choices succeed with probability $(1/2)^{10}=1/1024$. For twenty choices it is about one in a million.
+
+Directed methods give the agent an **intrinsic reward**, an extra reward for reaching something new. The remaining question is what "new" means for an image. A slightly different shadow makes every image new at the level of pixels.
+
+### Counting, when states can be counted
+
+If the states can be listed, count the visits. Let a reward between 0 and 1 have been observed $N$ times, with average $\hat r$. Hoeffding's inequality (Chapter 3) says that with probability at least $1-\delta$ the true mean $r$ satisfies
+
+```math
+|\hat r-r|\le\sqrt{\frac{\log(2/\delta)}{2N}} .
+```
+
+With $\delta=0.05$ and $N=100$ the limit is $0.136$, and with $N=400$ it is $0.068$. The uncertainty falls like $1/\sqrt N$. Adding $\beta/\sqrt N$ to the reward therefore evaluates each state near the top of what it could plausibly be worth. Either the state is as good as hoped, or the visit shows that it is not. This is **optimism in the face of uncertainty**, and [Strehl and Littman (2008)](https://doi.org/10.1016/j.jcss.2007.08.009) proved that such a bonus, called MBIE-EB, needs only a polynomial number of steps when states are finite. For images the count of nearly every state is zero, and three replacements are used.
+
+### Replacement 1: a count from a probability model
+
+Train a model that assigns a probability to every image. An image like many earlier ones gets a high probability. How can this be turned into a count? Bellemare et al. ([2016](https://arxiv.org/abs/1606.01868)) looked at how much the probability rises when the model is trained on the image once more. A probability that rises a lot belongs to a new image.
+
+Take a model that only records frequencies. After $n=10$ observations, an image seen $N=2$ times has probability $\rho=2/10=0.2$. After one more observation of it the probability is $\rho'=3/11=0.273$. For a general model we know only $\rho$ and $\rho'$, and ask which count $\hat N$ and total $\hat n$ would explain them:
+
+```math
+\rho=\frac{\hat N}{\hat n},\qquad \rho'=\frac{\hat N+1}{\hat n+1}.
+```
+
+The first equation gives $\hat N=\rho\hat n$. Put this in the second and multiply out: $`\rho'\hat n+\rho'=\rho\hat n+1`$. Collect the terms with $\hat n$: $`\hat n(\rho'-\rho)=1-\rho'`$. Hence
+
+```math
+\hat n=\frac{1-\rho'}{\rho'-\rho},\qquad \hat N=\rho\hat n=\frac{\rho(1-\rho')}{\rho'-\rho}.
+```
+
+In the example $\hat N=0.2\times0.727/0.0727=2$, the true count. The formula needs $`\rho'>\rho`$: training on an image must make it more likely. The bonus is $\beta/\sqrt{\hat N+0.01}$.
+
+The quality of this **pseudo-count** is the quality of the model's idea of similarity. Two images that differ only in a moving curtain should share a count, and a model of pixels does not ensure that.
+
+### Replacement 2: the error of a prediction
+
+What the agent cannot predict, it has not learned. **Curiosity** rewards the error of a learned prediction of the next state. The **intrinsic curiosity module** ([Pathak et al., 2017](https://arxiv.org/abs/1705.05363)) makes the prediction in a special representation, trained to answer the question "which action was taken between these two images?". Such features keep what the agent can influence, such as its own arm, and can ignore leaves moving in the wind.
+
+Prediction error has a famous weakness. Put a television that shows random pictures in the maze. Its next picture can never be predicted, so the reward never fades, and the agent sits down and watches. This is the **noisy-TV problem**. In numbers: for a fair coin shown as 0 or 1, the best prediction is $0.5$ and its average squared error stays at $0.25$ forever. The error mixes two things, what has not been learned yet and what cannot be learned.
+
+**Random network distillation**, RND ([Burda et al., 2019](https://arxiv.org/abs/1810.12894)), removes the second. A fixed network with random weights turns the current observation into a list of numbers. A second network is trained to give the same numbers on the observations visited so far. The answer it must learn is a fixed function of the observation, so there is no randomness in it, and with enough visits the error can go to zero. On an observation unlike the earlier ones the error is large. The novelty reward is this squared error. The television is only partly cured: if it shows a truly new picture each time, each picture is a new observation, and its error stays high until the second network generalises over such pictures.
+
+RND made large progress on Montezuma's Revenge, a game in which the first reward needs a long exact sequence of moves. Several details were needed. Observations are normalised before they enter the random network, since a fixed random network cannot adapt to their scale. The bonus is divided by a running estimate of the standard deviation of its return, because it shrinks as the agent learns. Task rewards and novelty rewards have separate value estimates and discounts, and the novelty return continues past the end of a game, because losing a life does not make a known room new again.
+
+The laboratory trains RND on 64 states, some visited often and some never. The rank correlation between bonus and visit count is $-0.972$: ordering the states by bonus gives almost the reverse of the order by visits. The most visited state has a bonus near zero, and the states never visited have the largest.
 
 ```python
 torch.manual_seed(7); r = np.random.default_rng(7)
@@ -377,27 +685,19 @@ print("RND bonus vs visit count: Spearman %.3f; bonus for most-visited %.4f, nev
 assert spearman < -0.8
 ```
 
-Two other families complete the picture. **Go-Explore** (Ecoffet et al., 2021) keeps an archive of discretised "cells" (for example downscaled images), returns to promising cells by restoring the simulator state or by a goal-conditioned policy, and explores from there, which separates the problem of remembering frontiers from the problem of reaching them; it solved hard-exploration Atari games, at the cost of relying on a hand-designed cell representation or simulator resets. **Posterior-sampling-style exploration** approximates Thompson sampling with an ensemble of value functions (Bootstrapped DQN; Osband et al., 2016), each trained on a bootstrap of the data with different random priors, and acts greedily with respect to one member per episode; this gives temporally consistent, directed exploration. Entropy regularisation (maximum-entropy reinforcement learning, as in SAC) keeps policies stochastic and robust but does not by itself direct exploration toward novel states.
+### What the RND error measures
 
-### Counts, pseudo-counts, and why prediction error measures novelty
-
-The count bonus that the deep methods imitate has a short justification. For a reward bounded in $[0,1]$ observed $N$ times, Hoeffding's inequality gives $|\hat r-r|\le\sqrt{\log(2/\delta)/(2N)}$ with probability at least $1-\delta$, so acting greedily with respect to $\hat r+\beta/\sqrt N$ is optimistic in the face of uncertainty; model-based interval estimation with an exploration bonus (MBIE-EB; Strehl and Littman, 2008) adds $\beta/\sqrt{N(s,a)}$ to the reward and has polynomial sample-complexity guarantees in tabular problems. The difficulty with images is that $N(s)$ is zero for almost every state.
-
-**Pseudo-counts** (Bellemare et al., 2016) recover a count from a density model. Let $\rho_n(x)$ be the probability the model assigns to $x$ after training on $n$ observations, and $\rho_n'(x)$ the probability it would assign after one more training step on $x$ itself (the *recoding probability*). For an empirical frequency model these are $N(x)/n$ and $(N(x)+1)/(n+1)$. Asking a general model to behave like a frequency model with some pseudo-count $\hat N(x)$ and pseudo-total $\hat n$ gives two equations, $\rho_n=\hat N/\hat n$ and $`\rho'_n=(\hat N+1)/(\hat n+1)`$. Substituting $\hat N=\rho_n\hat n$ into the second, $`\rho'_n(\hat n+1)=\rho_n\hat n+1`$, so
+In a linear model the RND error can be computed exactly. Describe each state by features $\phi$, a column of $d$ numbers. Let the fixed random target be $`y(x)=\phi(x)^\top w^*`$, with each entry of $`w^*`$ drawn from a normal distribution with mean 0 and variance 1. Fit $\hat w$ to the visited states by ridge regression with penalty $\lambda$ (Chapter 7). With the visited features as the rows of $\Phi$, and $A=\Phi^\top\Phi+\lambda I$, the solution is $`\hat w=A^{-1}\Phi^\top\Phi w^*`$. Since $\Phi^\top\Phi=A-\lambda I$, this is $`\hat w=w^*-\lambda A^{-1}w^*`$. The prediction error at a state with features $\phi$ is then $`-\lambda\phi^\top A^{-1}w^*`$. The square of a fixed vector times a vector of independent unit normals has average equal to the squared length of the fixed vector, so
 
 ```math
-\hat n=\frac{1-\rho_n'(x)}{\rho_n'(x)-\rho_n(x)},\qquad \hat N(x)=\frac{\rho_n(x)\left(1-\rho_n'(x)\right)}{\rho_n'(x)-\rho_n(x)},
+\mathbb{E}\left[\left(\phi^\top(\hat w-w^*)\right)^2\right]=\lambda^2\thinspace\phi^\top A^{-2}\phi .
 ```
 
-which is defined whenever training on $x$ increases its probability ($`\rho'_n>\rho_n`$, a "learning-positive" model). The bonus is then $\beta/\sqrt{\hat N(x)+0.01}$. The laboratory checks that the formula returns the exact counts for the empirical model and $N+\tfrac12$ for the Krichevsky–Trofimov estimator $(N+\tfrac12)/(n+K/2)$, as the algebra predicts. In deep settings the density model is a pixel-level generative model (Bellemare et al. used a context-tree model; later work used PixelCNN), and the quality of the bonus is the quality of its generalisation: two images that differ only in a moving distractor should share counts, which pixel density models do not ensure.
+*First case: states share nothing.* Give each state its own feature, 1 for itself and 0 elsewhere. Then $A$ is diagonal with entries $N+\lambda$, and the error is $\lambda^2/(N+\lambda)^2$. With $\lambda=1$ and $N=9$ the squared error is $0.01$. The count bonus would be $1/\sqrt9=0.33$. The raw RND reward falls like $1/N^2$ and even its square root falls like $1/N$, both faster than $1/\sqrt N$. RND therefore orders states as a count would and does not have the size of a count bonus.
 
-**Random network distillation as uncertainty.** RND's prediction error has a precise meaning in the linear case. Let the fixed random target be $`y(x)=\phi(x)^\top w^*`$ with $`w^*\sim\mathcal{N}(0,I)`$, and let the predictor $\hat w$ be fitted by ridge regression with penalty $\lambda$ to the visited features, stacked as the rows of $\Phi$. Then $`\hat w=(\Phi^\top\Phi+\lambda I)^{-1}\Phi^\top\Phi w^*=w^*-\lambda A^{-1}w^*`$ with $A=\Phi^\top\Phi+\lambda I$, and the expected squared prediction error at a state with features $\phi$ is
+*Second case: states share features.* The matrix $A$ adds up what all visited states taught about each direction, so the error at a state depends on whether similar states were visited. The laboratory visits eight states with overlapping features between 1 and 207 times. The rank correlation of the error with the visit count is only $-0.643$: a state visited once has a smaller error than states visited 14 and 24 times, because other states cover its features. The rank correlation with $\lambda\phi^\top A^{-1}\phi$, the uncertainty that Bayesian linear regression assigns to the state, is $0.929$. This is the behaviour we want when the features capture what matters, and it is the source of failure when they do not.
 
-```math
-\mathbb{E}_{w^*}\left[\left(\phi^\top(\hat w-w^*)\right)^2\right]=\lambda^2\thinspace\phi^\top A^{-2}\phi .
-```
-
-This is a function of how well the visited data cover the direction $\phi$, closely related to the posterior variance $\lambda\phi^\top A^{-1}\phi$ of Bayesian linear regression with a unit Gaussian prior and noise variance $\lambda$; the connection between fitting a random prior function and approximate posterior sampling is the idea behind the randomised prior functions of Osband et al. (2018). Two consequences follow. With one-hot features the error is $\lambda^2/(N+\lambda)^2$, so the bonus $\sqrt{\text{error}}$ decays like $1/N$, faster than the $1/\sqrt N$ of count bonuses, which is one reason RND bonuses are rescaled by running statistics rather than used raw. With shared features, a state's error reflects the coverage of similar states, not its own count. In the laboratory, eight states with correlated five-dimensional features are visited 1 to 207 times; the Monte Carlo error over 20,000 random targets matches $\lambda^2\phi^\top A^{-2}\phi$, its rank correlation with the posterior variance is $0.929$, and its rank correlation with the visit count is only $-0.643$: the state visited once has a smaller bonus than states visited 14 and 24 times, because its features are well covered by other states. That is the behaviour wanted when features capture what matters, and the source of failure when they do not.
+The same block checks the pseudo-count formula. A frequency model returns the exact counts. A smoothed model that starts every count at one half returns $N+\tfrac12$.
 
 ```python
 pc = np.random.default_rng(1526)
@@ -425,19 +725,57 @@ print("rank correlation of RND error with posterior variance %.3f, with visit co
       % (np.corrcoef(rk(mc_err), rk(post_var))[0, 1], np.corrcoef(rk(mc_err), rk(counts_pc))[0, 1]))
 ```
 
-Combining intrinsic and extrinsic rewards raises its own design questions. RND uses two value heads, with the intrinsic return treated as non-episodic (a game over does not end the stream of novelty) and given its own discount, and the two advantages are added with weights; the intrinsic reward is non-stationary by construction (it decays as states become familiar), so its scale is normalised by a running estimate of the intrinsic return's standard deviation. Without such normalisation, a bonus that was useful early swamps the extrinsic signal or vanishes before the reward has been found.
+### Replacement 3: act on one plausible belief at a time
 
-In reinforcement learning for language and vision-language models, exploration takes a different form: the policy's sampling distribution, controlled by temperature and by the diversity of the group of samples per prompt, determines which solutions are discovered. A recurrent observation is **entropy collapse**: training on verifiable rewards sharpens the policy until it samples nearly the same answer every time, which raises pass@1 but can lower pass@k for large $k$, and stops discovery. Remedies studied include asymmetric clipping that allows low-probability tokens to grow (one of the DAPO modifications; Yu et al., 2025), entropy bonuses, and filtering prompts by difficulty, which the next sections quantify.
+Train several value networks, each on a different random sample of the data and from a different random start. Where data are plentiful they agree, and elsewhere they do not. At the start of each episode choose one at random and follow it to the end. This is **Bootstrapped DQN** ([Osband et al., 2016](https://arxiv.org/abs/1602.04621)), an approximation to Thompson sampling (Chapter 31). A network that happens to believe the door is worth reaching will try the entire sequence. Per-step randomness changes its mind at every step and rarely completes anything.
 
-## Distributional value learning
+**Go-Explore** ([Ecoffet et al., 2021](https://www.nature.com/articles/s41586-020-03157-9)) separates remembering from exploring. It keeps an archive of places reached, grouped by strongly reduced images. It goes back to a promising place, by restoring the simulator or with a policy trained to reach it, and explores from there. It solved Atari games that had resisted other methods. The price is a hand-chosen grouping of images, and in one version the ability to reset the simulator, which a real robot does not have.
 
-Distributional reinforcement learning models the whole distribution of the return rather than its mean. Chapter 28 introduces C51 and its mean-preserving projection; this section gives the theory that interviews for research roles probe, and connects it to the classification-style critics used by DreamerV3 and by recent value-based agents.
+### Combining the two rewards
 
-**The distributional Bellman equation.** Let $Z^\pi(s,a)$ be the random return from $(s,a)$ under $\pi$. It satisfies the equality in distribution $Z^\pi(s,a)\overset{D}{=}R(s,a)+\gamma Z^\pi(S',A')$ with $S'\sim P(\cdot\mid s,a)$ and $A'\sim\pi(\cdot\mid S')$, which defines an operator $\mathcal{T}^\pi$ on collections of return distributions. The right metric for it is Wasserstein: for distributions on the real line with quantile functions $F_\mu^{-1}$ and $F_\nu^{-1}$, $W_p(\mu,\nu)=\big(\int_0^1|F_\mu^{-1}(\tau)-F_\nu^{-1}(\tau)|^p\thinspace d\tau\big)^{1/p}$, and the supremum version takes the worst state–action pair, $\bar W_p(Z_1,Z_2)=\sup_{s,a}W_p(Z_1(s,a),Z_2(s,a))$. Bellemare, Dabney and Munos (2017) proved that $\mathcal{T}^\pi$ is a $\gamma$-contraction in $\bar W_p$. The proof is a coupling argument: draw the reward once and the two next returns from an optimal coupling of $Z_1(s',a')$ and $Z_2(s',a')$; then $|(R+\gamma X_1)-(R+\gamma X_2)|=\gamma|X_1-X_2|$, so each transition contracts by $\gamma$, and mixing over next states cannot increase $W_p^p$ beyond the mixture of the individual terms. The same operator is *not* a contraction in total variation or in the Kullback–Leibler divergence: adding the same reward to two distributions and scaling them by $\gamma$ does not reduce their total-variation distance, and the KL divergence is infinite between distributions with disjoint supports, which is the usual situation for learned atoms. The control operator, which uses a greedy action at $S'$, is not a contraction in any of these metrics; the means still converge as in ordinary Q-learning, but the distributions need not.
+The total reward is the task reward plus a coefficient times the novelty reward. The novelty reward changes as the agent learns, so the coefficient has to be judged on a normalised scale. Too small, and the door is never found. Too large, and the agent keeps exploring after the task could be solved. The final policy should be evaluated on the task reward alone.
 
-**Quantile representations.** QR-DQN (Dabney et al., 2018) represents each return distribution by $N$ equally weighted atoms $\theta_1,\dots,\theta_N$. The $W_1$-closest such distribution to a given $Z$ places atom $i$ at the quantile $F_Z^{-1}(\hat\tau_i)$ with $\hat\tau_i=(2i-1)/(2N)$, because on the interval $\tau\in[(i-1)/N,i/N]$ the integral $\int|F_Z^{-1}(\tau)-\theta_i|\thinspace d\tau$ is minimised by the median of $F_Z^{-1}$ on that interval. The quantiles are learned by quantile regression: the pinball loss is $\rho_\tau(u)=u(\tau-\mathbb{1}[u<0])$, where $u=Z-\theta$ is the difference between the target and the prediction. Increasing $\theta$ changes the loss at slope $-\tau$ when $Z>\theta$ and at slope $1-\tau$ when $Z< \theta$. Averaging these two slopes gives $F_Z(\theta)-\tau$ at points where the distribution has no mass at $\theta$. If the distribution has a point mass there, a minimiser satisfies $F_Z(\theta^-)\le\tau\le F_Z(\theta)$, so the slopes on either side enclose zero, so the stochastic update $\theta_i\leftarrow\theta_i+\alpha(\hat\tau_i-\mathbb{1}[z< \theta_i])$ with sampled targets $z=r+\gamma\theta_j(s')$ is stochastic approximation of the projected Bellman operator, which Dabney et al. show is a $\gamma$-contraction in $\bar W_\infty$. Deep implementations replace the pinball loss by the quantile Huber loss, which is quadratic near zero and gives smoother gradients. IQN (Dabney et al., 2018) samples $\tau\sim U(0,1)$, embeds it with cosine features, and learns the quantile function continuously, which also allows **risk-sensitive** action selection by distorting $\tau$; acting on the mean of the quantiles below $\alpha$ is acting on the conditional value at risk.
+For a language or vision–language model, exploration looks different. The policy proposes several answers to the same question, and it can only learn from the kinds of answer it proposes. If training makes it sample nearly the same answer every time, discovery stops. This is **entropy collapse**, and the section on training with verifiable rewards measures it.
 
-The laboratory learns 32 quantiles on a three-state chain whose middle state pays 10 with probability 0.3 and 0 otherwise. After 150,000 sampled updates, the learned quantiles are within $W_1=0.28$–$`0.31`$ of the true quantiles in the first two states (on a return range of about 11) and $0.006$ in the last, and the 10th and 90th percentiles are recovered to about $0.1$. The run also exposes a property that is easy to miss: unlike the categorical projection of Chapter 28, the quantile projection does *not* preserve the mean. Even the exact midpoint quantiles of the true return in state 1 average $3.996$ against $E[G]=3.903$, because the distribution has a gap between its modes, and the learned atoms, which are the fixed point of the projected operator rather than the projection of the true distribution, average $3.723$. A second part applies the exact distributional operator to two different Dirac-mixture initialisations with discrete rewards and confirms that the supremum $W_1$ distance shrinks by exactly $\gamma=0.9$ per application, which is the contraction bound attained.
+## Learning the whole distribution of returns
+
+### Why the mean can hide what matters
+
+A risky action pays 10 with probability $0.3$ and 0 otherwise. Its value is 3, a return that never occurs. A **distributional** method learns the probabilities of the possible returns. Chapter 28 introduces C51, which uses fixed bins. This section explains the theory behind it and an alternative based on quantiles.
+
+Let $Z(s,a)$ be the return as a random quantity. The Bellman equation keeps its form, but now says that two random quantities have the same distribution: $Z(s,a)$ is distributed like $R+\gamma Z(S',A')$, with the next state and action also random. In words, take the distribution of the next return, squeeze it toward zero by $\gamma$, shift it by the reward, and mix over the possible next states.
+
+### Which distance shrinks
+
+Repeating the ordinary Bellman update converges because each application shrinks errors by $\gamma$. Does the same hold for distributions? The answer depends on how their distance is measured.
+
+For distributions on a line, the Wasserstein distance is easy to compute: sort both samples and pair them in order. The samples 0, 2 and 1, 5 give pairs $(0,1)$ and $(2,5)$ and an average distance of $(1+3)/2=2$. Now apply the update to both with the same reward 7 and $\gamma=0.9$. They become 7, 8.8 and 7.9, 11.5, with distance $(0.9+2.7)/2=1.8$. The shift cancelled, and the squeeze multiplied the distance by $0.9$.
+
+The general proof uses the same two facts. Pair the two next returns $X_1$ and $X_2$ in the best way and use the same reward for both. Then $|(R+\gamma X_1)-(R+\gamma X_2)|=\gamma|X_1-X_2|$. Mixing over next states with the same probabilities cannot do worse than the mixture of the pairings. So the largest distance over all state–action pairs shrinks by $\gamma$ in each application, which is the result of [Bellemare, Dabney and Munos (2017)](https://arxiv.org/abs/1707.06887).
+
+Other distances do not behave this way. Take a return that is surely 0 and one that is surely 1. Their *total variation* distance, half the sum of the absolute differences of the probabilities, is 1, the largest possible. After the update they are at 7 and $7.9$, still in different places, and the distance is still 1. The KL divergence between them is infinite before and after. When the next action is chosen greedily, the update is not a contraction in the Wasserstein distance either. The means still converge as in Q-learning, and the distributions need not.
+
+### Learning quantiles
+
+**QR-DQN** ([Dabney et al., 2018](https://arxiv.org/abs/1710.10044)) describes a distribution by $N$ numbers, each standing for a share $1/N$ of the probability. Which numbers are best? With $N=2$, one number stands for the lower half and one for the upper half. To minimise the average absolute distance within a half, choose its median. The medians of the two halves are the quantiles at levels $0.25$ and $0.75$. For general $N$ the levels are $\hat\tau_i=(2i-1)/(2N)$.
+
+A quantile can be learned from samples by a loss that charges the two kinds of error differently. For level $\tau$, prediction $\theta$ and sample $z$, the **pinball loss** is $\tau(z-\theta)$ when the sample is above the prediction and $(1-\tau)(\theta-z)$ when it is below. At $\tau=0.9$, being one unit too low costs $0.9$ and being one unit too high costs $0.1$, so the prediction is pushed up until few samples lie above it. How far exactly? Gradient descent raises $\theta$ by $\alpha\tau$ whenever a sample is above and lowers it by $\alpha(1-\tau)$ whenever a sample is below. Let $F$ be the probability of a sample below. The pushes balance when $\tau(1-F)=(1-\tau)F$, which simplifies to $F=\tau$. The prediction rests where a fraction $\tau$ of the samples lies below it, which is the definition of the quantile. Both cases together are the update
+
+```math
+\theta_i\leftarrow\theta_i+\alpha\big(\hat\tau_i-\mathbb{1}[z< \theta_i]\big),\qquad z=r+\gamma\theta_j(s'),
+```
+
+where $\mathbb 1[\cdot]$ is 1 if the statement holds and 0 otherwise, and $\theta_j(s')$ is a randomly chosen quantile of the next state. Dabney et al. show that the update combined with the projection onto $N$ numbers is still a $\gamma$-contraction, in the version of the Wasserstein distance that takes the largest gap over all levels. Deep implementations smooth the corner of the loss at zero (the quantile Huber loss).
+
+**IQN** ([Dabney et al., 2018](https://arxiv.org/abs/1806.06923)) gives the level $\tau$ to the network as an input and so learns every quantile. This makes cautious behaviour possible. The average of the lowest 10 percent of the returns is the **conditional value at risk** at level $0.1$, and an agent can choose the action with the best such average.
+
+### What the laboratory shows
+
+The laboratory learns 32 quantiles in a chain of three states whose middle state pays 10 with probability $0.3$ and 0 otherwise. After 150,000 updates the learned quantiles are at a Wasserstein distance of $0.31$ and $0.28$ from the true ones in the first two states, on a range of about 11, and $0.006$ in the last. The 10th and 90th percentiles are right to about $0.1$.
+
+The means are not right, and there is a reason. Quantiles do not preserve the mean. For the risky action above, two quantiles at levels $0.25$ and $0.75$ are 0 and 10, whose average is 5 and not 3. With 32 quantiles the effect is smaller and still present: for the middle state the exact quantiles average $3.996$ and the true mean is $3.903$. The learned ones average $3.723$, because the projection error enters again at each bootstrap and because the learning has a finite number of samples. The projection of C51 onto bins, by contrast, preserves the mean as long as the returns stay inside the range of the bins.
+
+The second part applies the exact distributional update to two different starting distributions. The largest distance shrinks by exactly $0.9$ in each step, so the bound is reached.
 
 ```python
 dr = np.random.default_rng(1523)
@@ -483,15 +821,41 @@ for step in range(2):
     assert after <= gam_d * before + 1e-12
 ```
 
-**Why distributional critics help, and the link to classification losses.** Acting on the mean of a learned distribution gives, in exact tabular settings, the same policy as expected-value learning, so the benefits observed in deep reinforcement learning are attributed to the learning dynamics rather than to the policy objective: the distributional loss supplies a richer training signal to the shared representation, and cross-entropy over bins gives gradients whose scale does not depend on the magnitude of returns. Farebrother et al. (2024, "Stop regressing") found that training value functions with a classification loss over a histogram of returns (with a Gaussian-smoothed "HL-Gauss" target) scaled better than mean-squared regression across several domains, and DreamerV3's two-hot targets on a symlog scale are a categorical distributional critic in the same spirit. The distribution itself matters when the objective is risk sensitive (safety margins in robotics, tail outcomes in operations), when exploration uses the spread of returns, and when a researcher wants to diagnose a critic: a bimodal predicted return explains a mean that matches no actual outcome.
+### Why it helps when only the mean is used
 
-## Policy stability and optimisation
+Most agents act on the mean of the learned distribution. In an exact table this gives the same policy as learning the mean directly. The gains seen with neural networks must therefore come from learning. Predicting a distribution gives the shared layers a richer signal, and cross-entropy gives gradients whose size does not depend on the size of the returns.
 
-Instability in reinforcement learning has identifiable causes: targets that move with the policy (bootstrapping), data whose distribution changes with the policy, value and advantage scales that drift over orders of magnitude, overly large policy updates, and networks that lose plasticity. Diagnosing it requires measuring the right quantities.
+[Farebrother et al. (2024)](https://arxiv.org/abs/2403.03950) tested the second idea by itself. They trained value networks to classify the return into bins, with the target spread over neighbouring bins by a Gaussian (**HL-Gauss**), and found that this scaled better than squared error in several domains. The two-hot targets of DreamerV3 belong to the same family.
 
-### On-policy methods
+The distribution itself is needed in three cases: when the objective is cautious, as for a robot near people; when exploration uses the spread of the returns; and when a researcher wants to understand a critic. A prediction with two peaks explains a mean that matches no outcome.
 
-PPO's clipped objective (Chapter 29) is a local surrogate that limits incentives for large policy changes, not a hard trust region, and its practical stability depends on implementation details that are easy to get wrong. Engstrom et al. (2020) showed that code-level choices (value-function clipping, reward scaling, orthogonal initialisation, learning-rate annealing, gradient clipping) accounted for much of PPO's reported advantage over TRPO, and Andrychowicz et al. (2021) trained a very large number of agents to measure which choices matter, finding for example that observation normalisation and the initial scale of the action distribution matter while value clipping does not reliably help. The "37 implementation details of PPO" (Huang et al., 2022) catalogue the details of the reference implementation. The ones a researcher should know without looking up are: **advantage normalisation** per minibatch; **generalised advantage estimation** with correct handling of truncation versus termination (bootstrapping from the value at a time-limit truncation, not at a true terminal state); **observation normalisation** with running statistics, and **reward scaling** by a running estimate of the return's standard deviation; **gradient-norm clipping**; a **learning-rate schedule**; several epochs over minibatches of each rollout, with **early stopping** when an estimate of the KL divergence from the rollout policy exceeds a threshold; and an **entropy coefficient** tuned or annealed. Running statistics for normalisation should be computed with a numerically stable streaming algorithm; the laboratory's parallel Welford update reproduces batch statistics exactly when fed 37 chunks of a stream.
+## Keeping policy updates stable
+
+Training by reinforcement learning breaks for reasons that can be named. The data change when the policy changes. The targets of the critic move with the critic. Rewards and advantages change scale. One large update can ruin the policy that must collect the next data. Networks lose the ability to learn. Each reason has a measurement that shows it, and this section collects both the remedies and the measurements.
+
+### What the PPO clip does and does not do
+
+PPO collects a batch of experience, then makes several gradient steps on it. After the first step the policy is no longer the one that collected the batch. The ratio $r=\pi_\theta(a\mid s)/\pi_{\mathrm{old}}(a\mid s)$ corrects for this, and the clipped objective $`\min(r\hat A,\ \mathrm{clip}(r,1-\epsilon,1+\epsilon)\hat A)`$ stops rewarding further change once the ratio has left the interval.
+
+Take $\epsilon=0.2$ and an action with $\hat A=+2$. At $r=1.1$ the objective is $2.2$ and it still increases with $r$. At $r=1.5$ it is $\min(3.0,2.4)=2.4$, and it stays $2.4$ for any larger $r$, so its gradient is zero. For a harmful action with $\hat A=-2$ and $r=1.5$, the objective is $\min(-3.0,-2.4)=-3.0$. It is not clipped, and the gradient still pushes the probability down. This is why the minimum is there: it removes the incentive to go too far, and it keeps the correction of a move in the wrong direction.
+
+The clip is not a wall. A sample whose gradient is zero can still have its ratio changed, because the network's weights are shared and other samples keep moving them. It also says nothing about states outside the batch. So implementations also watch the KL divergence, and stop the epochs on the current batch when it becomes too large.
+
+### Implementation details that change results
+
+[Engstrom et al. (2020)](https://arxiv.org/abs/2005.12729) removed PPO's small code-level choices one at a time. Much of the reported advantage over an earlier method, TRPO, came from these choices and not from the clip. [Andrychowicz et al. (2021)](https://arxiv.org/abs/2006.05990) trained a very large number of agents to see which choices matter. Normalising observations and a small initial action scale helped, and clipping the value loss did not reliably help. [Huang et al. (2022)](https://iclr-blog-track.github.io/2022/03/25/ppo-implementation-details/) list 37 details of the reference implementation. The ones to know by heart follow, with the reason for each.
+
+**Normalise the advantages** in each minibatch: subtract the mean and divide by the standard deviation. Then the learning rate means the same thing for rewards of size $0.01$ and of size 100. **Normalise observations** by running statistics, since one input in thousands and another in thousandths make optimisation slow. **Scale rewards** by a running estimate of the standard deviation of the return. **Limit the length of the gradient**, so that one strange batch cannot take a giant step. **Lower the learning rate** over training. **Add a small entropy bonus** so that the policy does not become certain too early.
+
+**Treat time limits correctly.** If a robot falls, the episode has ended and the future return is 0. If the simulator merely stopped after 1,000 steps, the future was cut off and not lost, so the target must include $\gamma V(s')$. Suppose the reward is 1 per step forever and $\gamma=0.99$. The true value is $1/(1-0.99)=100$. Treating the time limit as an end teaches the critic that the last state is worth 1, and nothing in the image tells it why.
+
+Running statistics must be computed without storing the whole stream. Suppose we have seen $n$ numbers with mean $m$, and a new chunk of $n_b$ numbers has mean $m_b$. The new mean is $m+(m_b-m)\thinspace n_b/(n+n_b)$. For the variance, keep the sum of squared deviations $M$. After joining two groups, the deviations are those inside each group plus those caused by the two means being different:
+
+```math
+M_{\mathrm{new}}=M+M_b+(m_b-m)^2\frac{n\thinspace n_b}{n+n_b} .
+```
+
+Check it with a first group 1, 3 and a second group with the single number 8. The first group has $m=2$, $M=2$. The second has $m_b=8$, $M_b=0$. The new mean is $2+6\cdot\tfrac13=4$. The new sum is $2+0+36\cdot\tfrac23=26$. Directly, $(1-4)^2+(3-4)^2+(8-4)^2=9+1+16=26$. The laboratory feeds a stream in 37 chunks and recovers the statistics of the whole.
 
 ```python
 class RunningMeanStd:
@@ -511,9 +875,21 @@ assert abs(rms.mean - stream.mean()) < 1e-9 and abs(rms.var - stream.var()) < 1e
 print("running mean/var match batch statistics: %.4f %.4f" % (rms.mean, rms.var))
 ```
 
-The diagnostics to log for every on-policy run are the approximate KL divergence between consecutive policies, the **clip fraction** (share of samples whose ratio was clipped), the policy entropy, the value loss and the **explained variance** of the value function ($1-\mathrm{Var}(R-V)/\mathrm{Var}(R)$, which should rise toward 1 and is negative when the critic is worse than a constant), gradient norms, and the distribution of returns, not only its mean. A rising KL with a rising clip fraction indicates updates that are too large (lower the learning rate or epochs); collapsing entropy early indicates premature convergence; a negative explained variance indicates a critic that has not learned, often because of unnormalised returns.
+### What to log, and how to read it
 
-The KL divergence itself must be estimated from samples. With samples $x\sim q$ and ratio $r=p(x)/q(x)$, three estimators of $\mathrm{KL}(q\Vert p)$ are in common use (Schulman, 2020): $k_1=-\log r$, which is unbiased but has high variance and can be negative; $k_2=\tfrac12(\log r)^2$, which is biased but has low variance; and $k_3=(r-1)-\log r$, which is unbiased (because $`\mathbb{E}_q[r]=1`$) and always non-negative (because $\log r\le r-1$). GRPO's KL penalty uses $k_3$. In the laboratory, for two categorical distributions with true KL $0.02048$, the estimators average $0.02051$, $0.02034$ and $0.02048$, with standard deviations $0.201$, $0.006$ and $0.007$ per sample: $k_3$ combines the unbiasedness of $k_1$ with the low variance of $k_2$.
+The average return says that something is wrong and not what. Six more curves tell more.
+
+The **KL divergence** between the policies before and after an update measures how far the policy moved. The **clip fraction** is the share of samples whose ratio left the interval. When both rise together, updates are too large: lower the learning rate or use fewer epochs. The **entropy** of the policy should fall slowly. A quick fall in the first part of training means that the policy has stopped trying alternatives.
+
+The **explained variance** of the critic is $1-\mathrm{Var}(G-V)/\mathrm{Var}(G)$, with $G$ the observed returns and $V$ the predictions. For returns $0,10$ and predictions $2,8$, the errors are $-2$ and $2$ with variance 4, the returns have variance 25, and the result is $1-4/25=0.84$. A critic that predicts a constant gets 0, and a critic with a negative value is worse than a constant. The **gradient norm** shows sudden spikes. The **distribution of returns** shows whether an average of 50 means that all episodes reach 50 or that half reach 100 and half reach 0.
+
+### Estimating the KL divergence from samples
+
+For a language model the KL divergence cannot be summed over all possible answers, so it is estimated from sampled ones. Let samples come from $q$, and let $r=p(x)/q(x)$. The goal is $`\mathrm{KL}(q\Vert p)=\mathbb{E}_q[-\log r]`$. Three estimators are common ([Schulman, 2020](http://joschu.net/blog/kl-approx.html)).
+
+The first, $k_1=-\log r$, is the definition. Its average is right, and a single value may be negative and large. The second, $k_2=\tfrac12(\log r)^2$, is always positive and varies little, but its average is only approximately right. The third is $k_3=(r-1)-\log r$. The added term has average zero, since $`\mathbb{E}_q[r]=\sum_xq(x)\thinspace p(x)/q(x)=\sum_xp(x)=1`$, so $k_3$ has the right average. It is never negative, because $\log r\le r-1$ for every positive $r$.
+
+One sample with $r=1.1$ gives $\log r=0.0953$, so $k_1=-0.0953$, $k_2=0.0045$ and $k_3=0.1-0.0953=0.0047$. The noise in $k_1$ is of the size of $\log r$, while the quantity we want is of the size of its square. The added term $r-1$ cancels that noise. For the two distributions in the laboratory the true divergence is $0.02048$. The three averages are $0.02051$, $0.02034$ and $0.02048$, and the standard deviations of one sample are $0.201$, $0.006$ and $0.007$.
 
 ```python
 r = np.random.default_rng(152)
@@ -527,19 +903,29 @@ print("KL(q||p)=%.5f; k1 %.5f (sd %.3f)  k2 %.5f (sd %.3f)  k3 %.5f (sd %.3f)"
 assert abs(k1.mean() - true_kl) < 5e-4 and abs(k3.mean() - true_kl) < 5e-4 and (k3 >= 0).all()
 ```
 
-**Which divergence a KL penalty actually minimises.** An estimator with the right expectation does not guarantee the right gradient, and the difference matters for how a KL term is put into the objective. There are two common placements. In the first, the KL enters the *reward*: each sampled token is charged $\beta\log(\pi_\theta/\pi_{\mathrm{ref}})$, and the policy-gradient estimator, which multiplies the return by $\nabla\log\pi_\theta$, then follows the gradient of the reverse divergence $\mathrm{KL}(\pi_\theta\Vert\pi_{\mathrm{ref}})$ correctly. In the second, used by GRPO, an estimator $k(x)$ evaluated on the sampled $x\sim\pi_\theta$ is added to the *loss* and differentiated directly, with the sample held fixed. Write $r=\pi_{\mathrm{ref}}(x)/\pi_\theta(x)$ and note $\nabla_\theta r=-r\nabla_\theta\log\pi_\theta(x)$. Then
+### A right value can have a surprising gradient
+
+A penalty is used for its gradient, not for its value. There are two ways to add a KL penalty when training a policy $\pi_\theta$ to stay near a reference $`\pi_{\mathrm{ref}}`$.
+
+*In the reward.* Charge each sampled token $`\beta\log(\pi_\theta/\pi_{\mathrm{ref}})`$ as a cost. The policy gradient multiplies this cost, held as a number, by $\nabla\log\pi_\theta$. The average is the gradient of $`\mathrm{KL}(\pi_\theta\Vert\pi_{\mathrm{ref}})`$, as intended.
+
+*In the loss.* Evaluate $k_1$, $k_2$ or $k_3$ on the sample and differentiate that expression directly. GRPO does this with $k_3$. Now $q=\pi_\theta$ and $p=\pi_{\mathrm{ref}}$, so $r=\pi_{\mathrm{ref}}/\pi_\theta$. Only $\pi_\theta$ depends on $\theta$, so $\nabla\log r=-\nabla\log\pi_\theta$ and, by the chain rule, $\nabla r=r\nabla\log r=-r\nabla\log\pi_\theta$. The three gradients are
 
 ```math
-\nabla k_1=\nabla\log\pi_\theta,\qquad \nabla k_2=\log\frac{\pi_\theta}{\pi_{\mathrm{ref}}}\nabla\log\pi_\theta,\qquad \nabla k_3=(1-r)\nabla\log\pi_\theta ,
+\begin{aligned}
+\nabla k_1&=-\nabla\log r=\nabla\log\pi_\theta,\\
+\nabla k_2&=\log r\thinspace\nabla\log r=-\log r\thinspace\nabla\log\pi_\theta=\log\frac{\pi_\theta}{\pi_{\mathrm{ref}}}\nabla\log\pi_\theta,\\
+\nabla k_3&=\nabla r-\nabla\log r=(1-r)\nabla\log\pi_\theta .
+\end{aligned}
 ```
 
-and taking expectations under $x\sim\pi_\theta$, using $`\mathbb{E}_{\pi_\theta}[\nabla\log\pi_\theta]=0`$,
+Now average over samples from $\pi_\theta$. One fact is needed: $`\mathbb{E}_{\pi_\theta}[\nabla\log\pi_\theta]=\sum_x\nabla\pi_\theta(x)=\nabla1=0`$. The average of $\nabla k_1$ is therefore zero. As a loss, the exact estimator $k_1$ has no effect on average.
 
-```math
-\mathbb{E}[\nabla k_1]=0,\qquad \mathbb{E}[\nabla k_2]=\nabla_\theta\mathrm{KL}(\pi_\theta\Vert\pi_{\mathrm{ref}}),\qquad \mathbb{E}[\nabla k_3]=-\sum_x\pi_{\mathrm{ref}}(x)\nabla\log\pi_\theta(x)=\nabla_\theta\mathrm{KL}(\pi_{\mathrm{ref}}\Vert\pi_\theta).
-```
+For $k_2$, differentiate the true divergence $`\sum_x\pi_\theta\log(\pi_\theta/\pi_{\mathrm{ref}})`$ by the product rule. The first part is $`\sum_x\nabla\pi_\theta\log(\pi_\theta/\pi_{\mathrm{ref}})`$, which equals $`\mathbb{E}[\nabla k_2]`$ because $\nabla\pi_\theta=\pi_\theta\nabla\log\pi_\theta$. The second part is $\sum_x\pi_\theta\nabla\log\pi_\theta=0$. So $k_2$, whose value is biased, has exactly the right gradient.
 
-Used as a loss, $k_1$ regularises nothing in expectation, $k_2$ gives exactly the gradient of the reverse KL, and $k_3$, the unbiased estimator of the reverse KL's *value*, gives the gradient of the *forward* KL. The forward and reverse divergences coincide to second order near $\pi_{\mathrm{ref}}$, so the distinction is small while the policy stays close to the reference and grows as it drifts; the forward KL is mass-covering (it penalises putting low probability where the reference has mass), the reverse mode-seeking. Several 2025 analyses of KL-regularised policy gradients for language models made this point; the derivation above is self-contained, and the laboratory confirms all three identities exactly on a five-way softmax policy, with a finite-difference check of the reverse-KL gradient.
+For $k_3$ the 1 gives zero and the rest is $`-\sum_x\pi_\theta\thinspace\frac{\pi_{\mathrm{ref}}}{\pi_\theta}\nabla\log\pi_\theta=-\sum_x\pi_{\mathrm{ref}}\nabla\log\pi_\theta`$. That is the gradient of $`\mathrm{KL}(\pi_{\mathrm{ref}}\Vert\pi_\theta)`$, with the two distributions exchanged. The value estimates one divergence and the gradient follows the other.
+
+How much does this matter? Close to the reference the two divergences agree to second order, so little changes. Far away they differ. The exchanged one punishes the policy for giving almost no probability to answers that the reference likes, so it protects variety. The original punishes the policy for liking answers that the reference dislikes. The laboratory confirms all three identities on a policy with five actions.
 
 ```python
 kg = np.random.default_rng(1527)
@@ -565,13 +951,23 @@ assert np.allclose(fd, grad_rev, atol=1e-8)
 print("finite-difference check of grad KL(pi||ref) passed")
 ```
 
-**Entropy dynamics.** Why does entropy collapse under reward maximisation, and what controls its speed? For a softmax policy $\pi=\mathrm{softmax}(\theta)$ with entropy $\mathcal{H}=-\sum_a\pi_a\log\pi_a$, one has $\partial\mathcal{H}/\partial\theta_b=-\pi_b(\log\pi_b+\mathcal{H})$, so an update $\Delta\theta_a=\eta g_a$ changes the entropy, to first order, by
+### Why entropy falls, and how fast
+
+A policy trained on rewards tends to become certain. A small calculation shows when. Let the policy be a softmax over scores $\theta_a$, with entropy $\mathcal H=-\sum_a\pi_a\log\pi_a$. For a softmax, raising the score of $b$ changes the probabilities by $`\partial\pi_a/\partial\theta_b=\pi_a(\mathbb 1[a=b]-\pi_b)`$ (Chapter 2). The derivative of $-\pi_a\log\pi_a$ with respect to $\pi_a$ is $-(\log\pi_a+1)$. By the chain rule,
 
 ```math
-\Delta\mathcal{H}\approx-\eta\sum_b\pi_b\left(\log\pi_b-\mathbb{E}_\pi[\log\pi]\right)g_b=-\eta\thinspace\mathrm{Cov}_{a\sim\pi}\left(\log\pi_a,g_a\right).
+\frac{\partial\mathcal H}{\partial\theta_b}=-\sum_a(\log\pi_a+1)\thinspace\pi_a(\mathbb 1[a=b]-\pi_b)=-\pi_b(\log\pi_b+1)+\pi_b\sum_a\pi_a(\log\pi_a+1)=-\pi_b(\log\pi_b+\mathcal H).
 ```
 
-For a natural-gradient (or tabular soft policy-iteration) step, $g_a$ is the advantage $A(a)$; for the vanilla gradient of the expected reward, $`g_a=\pi_a(A(a)-\mathbb{E}_\pi A)`$. Entropy falls whenever actions that are already likely also have positive advantage, which is the normal situation when a pretrained model is fine-tuned on rewards it already partly earns: the model is confident and right on the easy cases, and every update sharpens it further. Cui et al. (2025) made this covariance argument for language-model RL and proposed restricting updates on the high-covariance tokens; asymmetric clipping (DAPO's higher upper clip bound) and entropy bonuses are other responses. The laboratory confirms the first-order formula to within $10^{-8}$ for both gradient forms; the next section shows what the collapse does to pass@k.
+The last step used $\sum_a\pi_a\log\pi_a=-\mathcal H$ and $\sum_a\pi_a=1$. Now change every score by $\eta g_a$ with a small $\eta$ and add the effects:
+
+```math
+\Delta\mathcal H\approx-\eta\sum_b\pi_b\big(\log\pi_b-\mathbb{E}_\pi[\log\pi]\big)g_b=-\eta\thinspace\mathrm{Cov}_{a\sim\pi}(\log\pi_a,g_a).
+```
+
+It is a covariance because the bracket has average zero under $\pi$. Read it in words: entropy falls when the actions that are already likely are the ones that get pushed up. With two actions of probability $0.8$ and $0.2$ and pushes $+1$ and $-1$, the covariance is $0.16\times(\log0.8-\log0.2)\times2=0.444$, so a step of $0.01$ lowers the entropy by about $0.0044$. If the pushes are exchanged, the entropy rises by the same amount.
+
+This is the normal situation when a pretrained model is trained on rewards it already partly earns. On easy questions it is confident and right, and every update makes it more confident. [Cui et al. (2025)](https://arxiv.org/abs/2505.22617) made this argument for language models and proposed limiting the updates of tokens with a high covariance. A wider upper clip bound (DAPO) and an entropy bonus are other remedies. In the laboratory, $g$ is the advantage for the natural policy gradient (Chapter 29), and $`g_a=\pi_a(A_a-\mathbb{E}_\pi A)`$ for the ordinary one. The formula matches the measured change to within $10^{-8}$.
 
 ```python
 en = np.random.default_rng(1528)
@@ -586,19 +982,31 @@ for name, g in (("natural PG (g = A)", A_en), ("vanilla PG (g = pi(A - E A))", p
     assert abs(-eta_en * cov - actual) < 1e-8
 ```
 
-### Off-policy methods and value learning
+### Stabilising methods that learn from old data
 
-Value-based and actor-critic methods are stabilised by **target networks** (slowly updated copies used for bootstrap targets), **clipped double Q-learning** (the minimum of two critics, as in TD3 and SAC, against overestimation), **n-step returns** (faster reward propagation at the cost of off-policy bias), **normalisation layers in critics** (layer normalisation has been found to prevent divergence at high replay ratios and with offline data), and **scale-invariant value targets** (PopArt normalisation, which rescales outputs while preserving predictions, or the symlog and two-hot devices above). Overestimation, divergence and plasticity loss show up as Q-values that grow without bound relative to achievable returns, as a critic loss that stops decreasing, and as a rising fraction of inactive units.
+Critics trained on a replay buffer have their own remedies. Each answers one named failure.
 
-### Distributed actors and policy lag
+A **target network** is a slowly updated copy of the critic that provides the targets, so the critic does not chase itself. **Two critics with the minimum**, used in TD3 and SAC, reduce the overestimation shown at the start of the chapter. **Returns over several steps** bring a reward to earlier states faster and carry a bias when the old policy differed from the current one. **Layer normalisation in the critic** limits the size of the features and has prevented divergence at high replay ratios and with offline data. **Rescaled targets**, such as PopArt or symlog with two-hot bins, make learning independent of the size of the rewards.
 
-At scale, many actors generate experience with a slightly old copy of the policy while a central learner updates it, which makes even nominally on-policy algorithms off-policy. **IMPALA** (Espeholt et al., 2018) corrects for the lag with **V-trace** targets,
+The warning signs are values far above any return that can be achieved, a critic loss that stops falling, and a growing share of inactive units. The first can be checked by a bound: if rewards are at most 1 and $\gamma=0.99$, no value can exceed 100, so a prediction of 400 is a sign of divergence.
+
+## When the data come from a slightly older policy
+
+### Actors, a learner and a delay
+
+Large systems split the work. Many **actors** run the policy in copies of the environment and send their experience to a **learner**, which computes gradients and sends back new weights. By the time a trajectory arrives, the learner's policy has moved on. Data that were on-policy when collected are slightly off-policy when used. The delay, or **staleness**, is counted in learner updates.
+
+**IMPALA** ([Espeholt et al., 2018](https://arxiv.org/abs/1802.01561)) corrects the critic's targets for this. Let $\mu$ be the policy that acted, $\pi$ the current one, and $\delta_t=r_t+\gamma V(x_{t+1})-V(x_t)$ the TD error. Without a delay, the return over $n$ steps can be written as the old value plus discounted TD errors: $V(x_s)+\delta_s+\gamma\delta_{s+1}+\dots$, because all the intermediate values cancel. **V-trace** puts a weight on each term:
 
 ```math
-v_s=V(x_s)+\sum_{t=s}^{s+n-1}\gamma^{t-s}\left(\prod_{i=s}^{t-1}c_i\right)\rho_t\left(r_t+\gamma V(x_{t+1})-V(x_t)\right),
+v_s=V(x_s)+\sum_{t=s}^{s+n-1}\gamma^{t-s}\Big(\prod_{i=s}^{t-1}c_i\Big)\rho_t\delta_t,\qquad
+\rho_t=\min\Big(\bar\rho,\frac{\pi(a_t\mid x_t)}{\mu(a_t\mid x_t)}\Big),\quad
+c_i=\min\Big(\bar c,\frac{\pi(a_i\mid x_i)}{\mu(a_i\mid x_i)}\Big).
 ```
 
-with truncated importance weights $\rho_t=\min(\bar\rho,\pi(a_t\mid x_t)/\mu(a_t\mid x_t))$ and $c_i=\min(\bar c,\pi(a_i\mid x_i)/\mu(a_i\mid x_i))$, where $\mu$ is the behaviour policy. When $\pi=\mu$ (and $\bar\rho,\bar c\ge1$), every weight is 1 and $v_s$ is the n-step return, which the laboratory checks; truncation at $\bar\rho$ biases the fixed point toward a policy between $\mu$ and $\pi$ in exchange for bounded variance. The same concern arises in reinforcement learning for large models, where rollout generation and training run on different hardware and possibly different numerical stacks, so the sampling policy's log-probabilities differ slightly from the trainer's; importance corrections or keeping the two in lockstep are the remedies.
+The weight $\rho_t$ asks: would the current policy also take this action? The product of the $c_i$ asks the same of every action on the way there. Both are cut at a maximum, usually 1, because a product of ratios can become enormous.
+
+Take two steps with $\gamma=0.9$, TD errors $\delta_0=1$ and $\delta_1=2$, and ratios $0.5$ and $3$. With both limits at 1, the weights are $\rho_0=c_0=0.5$ and $\rho_1=1$. The correction is $0.5\cdot1+0.9\cdot0.5\cdot1\cdot2=1.4$. Without a delay it would be $1+1.8=2.8$. The code computes the sum from the last step backwards, as for GAE. With equal policies it returns the ordinary $n$-step return.
 
 ```python
 def vtrace(v, v_boot, r, rho, gamma, rho_bar=1.0, c_bar=1.0):
@@ -619,23 +1027,29 @@ vs_off = vtrace(v, boot, rew_, np.full(T, 0.3), gamma)
 print("V-trace equals the n-step return on-policy; off-policy target at t=0: %.3f vs n-step %.3f" % (vs_off[0], nstep[0]))
 ```
 
-### What V-trace and Retrace converge to
+### What the cut changes in the end
 
-The statement that truncation "biases the fixed point toward a policy between $\mu$ and $\pi$" can be made exact. Take expectations of the V-trace update under the behaviour policy. Let $d(x)$ be the expected first correction at state $x$, $`\mathbb{E}_\mu[\rho_t\delta_t\mid x_t=x]`$, and let $M(x,x')=\sum_a\mu(a\mid x)c(x,a)P(x'\mid x,a)$ be the transition matrix weighted by the trace coefficients. The expected correction summed over the trajectory is $\sum_t\gamma^tM^td=(I-\gamma M)^{-1}d$, and $I-\gamma M$ is invertible because $c\le\pi/\mu$ makes the rows of $M$ sum to at most one. A fixed point $V$ therefore makes the expected first correction vanish at every state:
-
-```math
-\sum_a\mu(a\mid x)\min\left(\bar\rho,\frac{\pi(a\mid x)}{\mu(a\mid x)}\right)\left(r(x,a)+\gamma\mathbb{E}\left[V(x')\mid x,a\right]-V(x)\right)=0\quad\text{for all }x .
-```
-
-The weights $\mu\min(\bar\rho,\pi/\mu)=\min(\bar\rho\mu,\pi)$ are non-negative; dividing by their sum defines the policy
+Cutting the ratios reduces noise. Does it also change the answer? It does, and we can say exactly how. Suppose learning has settled at values $V$. Then the average correction must be zero. The later terms are corrections of the same kind at later states, so they vanish when the first one vanishes everywhere. (Conversely, let $M$ be the transition matrix weighted by $\mu c$. The total correction is $(I-\gamma M)^{-1}$ times the first one. The rows of $M$ sum to at most 1, so this inverse exists and the first one must be zero.) The condition at each state is
 
 ```math
-\pi_{\bar\rho}(a\mid x)=\frac{\min\left(\bar\rho\mu(a\mid x),\pi(a\mid x)\right)}{\sum_b\min\left(\bar\rho\mu(b\mid x),\pi(b\mid x)\right)},
+\sum_a\mu(a\mid x)\min\Big(\bar\rho,\frac{\pi(a\mid x)}{\mu(a\mid x)}\Big)\Big(r(x,a)+\gamma\mathbb{E}[V(x')\mid x,a]-V(x)\Big)=0 .
 ```
 
-and the condition becomes $V(x)=\sum_a\pi_{\bar\rho}(a\mid x)(r(x,a)+\gamma\mathbb{E}[V(x')\mid x,a])$, the Bellman equation of $\pi_{\bar\rho}$. Hence the fixed point is $V^{\pi_{\bar\rho}}$ (Espeholt et al., 2018). Three consequences are worth knowing. With $\bar\rho=\infty$ the target policy is recovered; with $\bar\rho\to0$ the policy tends to $\mu$; and $\bar c$ does not appear in the fixed point at all, only in the contraction rate, so truncating the traces trades speed for variance without adding bias. The policy gradient in IMPALA uses $\rho_s$ and the V-trace target $v_{s+1}$, so with $\bar\rho< \infty$ it improves $\pi$ against the values of $\pi_{\bar\rho}$, a bias that is small when the lag is small.
+Multiply the $\mu$ into the minimum. The weight of action $a$ is $\min(\bar\rho\mu,\pi)$. Divide by the sum of the weights, and they become probabilities:
 
-**Retrace** (Munos et al., 2016) corrects action values instead. Its operator is $`\mathcal{R}Q(x,a)=Q(x,a)+\mathbb{E}_\mu\big[\sum_{t\ge0}\gamma^t\big(\prod_{i=1}^tc_i\big)\delta_t\big]`$ with $`\delta_t=r_t+\gamma\mathbb{E}_{\pi}Q(x_{t+1},\cdot)-Q(x_t,a_t)`$ and $c_i=\lambda\min(1,\pi(a_i\mid x_i)/\mu(a_i\mid x_i))$. Because the target already uses the expectation under $\pi$ and only the traces are truncated, the first correction has zero mean at $Q^\pi$ whatever $\mu$ is, and Munos et al. prove that $\mathcal{R}$ is a $\gamma$-contraction around $Q^\pi$ for any behaviour policy ("safe"), with traces that are as long as possible when $\mu$ is close to $\pi$ ("efficient"). The laboratory evaluates both operators exactly, by propagating state distributions rather than sampling, on a five-state, three-action MDP with a sharply peaked target policy and a flatter behaviour policy. V-trace converges to $V^\pi$ with $\bar\rho=\infty$, and to $V^{\pi_{\bar\rho}}$ to within $4\times10^{-11}$ for $(\bar\rho,\bar c)=(1,1)$, $(1,0.5)$ and $(0.5,0.5)$, while differing from $V^\pi$ by up to 1.07 and 2.22. The two settings with $\bar\rho=1$ share their fixed point but need 504 and 573 iterations to reach a tolerance of $10^{-12}$: $\bar c$ changes the speed, not the destination. Retrace with $\lambda=1$ and $\lambda=0.5$ converges to $Q^\pi$ in both cases.
+```math
+\pi_{\bar\rho}(a\mid x)=\frac{\min\big(\bar\rho\mu(a\mid x),\pi(a\mid x)\big)}{\sum_b\min\big(\bar\rho\mu(b\mid x),\pi(b\mid x)\big)} .
+```
+
+The condition is now the Bellman equation of the policy $\pi_{\bar\rho}$. V-trace learns the value of that policy, not of $\pi$.
+
+An example with two actions: $\pi=(0.9,0.1)$, $\mu=(0.5,0.5)$ and $\bar\rho=1$. The weights are $\min(0.5,0.9)=0.5$ and $\min(0.5,0.1)=0.1$, with sum $0.6$. The policy evaluated is $(0.833,0.167)$, between the two. With no limit it is $\pi$. As $\bar\rho$ goes to 0 it becomes $\mu$.
+
+The limit $\bar c$ does not appear in the result. It only decides how fast corrections travel back through time. So one limit buys less variance with bias, and the other buys it with speed.
+
+**Retrace** ([Munos et al., 2016](https://arxiv.org/abs/1606.02647)) does the same for action values $Q(x,a)$. Its TD error is $`\delta_t=r_t+\gamma\mathbb{E}_{a\sim\pi}Q(x_{t+1},a)-Q(x_t,a_t)`$. The action $a_t$ is given, not chosen, and the next action is averaged under $\pi$. The first correction therefore needs no ratio at all, and at the true $Q^\pi$ its average is zero for any $\mu$. Only later corrections carry the weights $c_i=\lambda\min(1,\pi/\mu)$. Retrace thus has the right fixed point whatever policy collected the data.
+
+The laboratory checks this with exact averages in a world of five states and three actions. V-trace with no limit gives the values of $\pi$. With limits it gives the values of $\pi_{\bar\rho}$ to within $4\times10^{-11}$, and these differ from those of $\pi$ by up to $1.07$ and $2.22$. The two settings with $\bar\rho=1$ have the same result and need 504 and 573 iterations. Retrace gives $Q^\pi$ both times.
 
 ```python
 mdp = np.random.default_rng(1522)
@@ -685,15 +1099,29 @@ for lam in (1.0, 0.5):
     assert np.abs(Q - Q_pi_v).max() < 1e-9
 ```
 
-### Importance ratios for sequence policies and the rollout–training mismatch
+### Ratios for whole answers
 
-In reinforcement learning for language and vision-language models, an "action" is a response of $L$ tokens and the reward is assigned to the whole response. The importance ratio of a response sampled from $\mu$ and evaluated under $\pi_\theta$ is the product of $L$ token ratios, $w=\prod_{t=1}^Lr_t$ with $r_t=\pi_\theta(y_t\mid y_{< t})/\mu(y_t\mid y_{< t})$. If the per-token log-ratios are independent with variance $\sigma^2$ and $\mathbb{E}[r_t]=1$, then $\log w$ has variance $L\sigma^2$ and, under a log-normal approximation, $\mathrm{sd}(w)=\sqrt{e^{L\sigma^2}-1}$: the sequence ratio's variance grows exponentially in length. Token-level methods sidestep this by applying the ratio and the clip per token, $\sum_t\min(r_t\hat A,\mathrm{clip}(r_t,1-\epsilon,1+\epsilon)\hat A)$, with the same sequence advantage $\hat A$ for every token. That objective is not an importance-sampling correction of any sequence-level objective (the correct weight of a token's score term would include the ratios of all earlier tokens); it is a surrogate that is accurate only when $\pi_\theta$ and $\mu$ are close, which is why PPO-style training of language models depends on small updates.
+For a language or vision–language model the reward is given to a whole answer of $L$ tokens. The importance ratio of the answer is the product of the token ratios, $w=r_1r_2\cdots r_L$. Even small differences grow. If each token is 5 percent more likely, 100 tokens give $1.05^{100}=131$.
 
-**GSPO** (Zheng et al., 2025, from the Qwen team) argues that, since the reward is given to the sequence, the off-policy correction and the clipping should be too. It uses the length-normalised sequence ratio $s=w^{1/L}=\exp\big(\tfrac1L\sum_t\log r_t\big)$, the geometric mean of the token ratios, and clips $s$ per response. The normalisation keeps $s$ in a range where a single clip interval works for responses of any length: its log has variance $\sigma^2/L$ rather than $L\sigma^2$. The paper reports more stable training than GRPO, notably for mixture-of-experts models, where token-level ratios fluctuate when the routed experts change between the sampling and the training pass; it also reports that GSPO clips a much larger fraction of tokens than GRPO while training more efficiently. These are the authors' reported results, read here from the paper's abstract and blog; independent replications at scale are limited.
+Now let the differences be random. Suppose $\log r_t$ is normal with variance $\sigma^2$, independent over tokens, and shifted so that $r_t$ has average 1. The sum of $L$ such logarithms has variance $L\sigma^2$, and the standard formula for the exponential of a normal variable gives
 
-**The rollout–training mismatch.** Large-model RL systems generate rollouts with an inference engine (vLLM, SGLang) and compute gradients with a training framework (FSDP, Megatron), using different kernels, parallelism and sometimes precision. The sampling distribution $\mu$ is then not exactly the policy $\pi_\theta$ whose gradient is computed, even with identical weights, so nominally on-policy training is slightly off-policy. Yao et al. (2025) documented this gap and proposed **truncated importance sampling** (TIS), multiplying each token's gradient by $\min(\pi_\theta/\mu,C)$ with the sampler's probabilities logged at generation time; frameworks such as verl now offer this "rollout correction". The theory is the bias–variance trade-off of the previous subsection: no correction is biased by the mismatch, full importance weighting is unbiased with larger variance, and truncation sits between.
+```math
+\mathrm{sd}(w)=\sqrt{e^{L\sigma^2}-1}.
+```
 
-The laboratory quantifies both effects. With per-token log-ratio standard deviation $0.05$, the sequence ratio's standard deviation is $0.20$ at $L=16$ and $0.95$ at $L=256$ (predicted $0.202$ and $0.947$), and 80 percent of 256-token responses fall outside the clip range $[0.8,1.25]$; at $L=2048$ the prediction is 12.9 but 20,000 samples estimate 9.0 with a mean of 0.995 instead of 1, because the log-normal's mass sits in rare enormous ratios that a finite sample under-represents, which is exactly why sequence-level importance weights are unusable at this length. The geometric-mean ratio has standard deviation $0.012$, $0.003$ and $0.001$. A six-action softmax policy with logit mismatch of standard deviation 0.6 (deliberately large, to make the effect visible) shows the gradient-level consequence: without correction, the estimated gradient has cosine $-0.11$ with the true one; full importance weighting is unbiased (bias norm 0.002 against a gradient norm of 0.041) with per-sample norm 0.54 against 0.41; truncation at $C=1.2$ halves the bias of the uncorrected estimate, with cosine 0.54 and per-sample norm 0.46.
+With $\sigma=0.05$ this is $0.20$ for 16 tokens, $0.95$ for 256 and $12.9$ for 2,048. The laboratory measures $0.20$ and $0.95$. At 256 tokens about 80 percent of the ratios are already outside $[0.8,1.25]$. At 2,048 tokens it measures $9.0$ and not $12.9$. The formula is right, and 20,000 samples are too few: most of the spread comes from rare enormous ratios that the sample did not contain. A weight whose spread cannot even be measured is not usable.
+
+**Token-level methods** (PPO, GRPO) apply a ratio and a clip to each token and give all tokens the same advantage. This is stable and is not an exact correction: the correct weight for a token would also include the ratios of the earlier tokens. It is a good approximation only while the two policies are close.
+
+**GSPO** ([Zheng et al., 2025](https://arxiv.org/abs/2507.18071)) argues that a reward for a whole answer needs one ratio for the whole answer. To keep it in range it takes the geometric mean, $s=(r_1r_2\cdots r_L)^{1/L}$, and clips $s$. Its logarithm is an average, with variance $\sigma^2/L$ in place of $L\sigma^2$. Its spread is $0.012$, $0.003$ and $0.001$ for the three lengths. Note what was given up: $s$ is not the importance ratio, so this too is a stable surrogate and not an unbiased correction. The authors report more stable training than GRPO, above all for mixture-of-experts models, in which a small change of the weights can send a token to a different expert and change its ratio abruptly. These are results reported by the authors.
+
+**CISPO** ([MiniMax, 2025](https://arxiv.org/abs/2506.13585)) cuts the ratio and keeps the gradient. PPO's clip sets the gradient of a clipped token to zero, so that token teaches nothing. CISPO multiplies $\nabla\log\pi_\theta$ by the ratio limited to a maximum and treated as a constant. With a limit of 2 and a ratio of 5, the token contributes with weight 2 instead of 0. The authors' reason is that rare tokens at which reasoning takes a new turn were often the clipped ones.
+
+### Two programs that should agree and do not
+
+Answers are generated by an inference engine and gradients are computed by a training framework. They use different numerical kernels, different batching, sometimes different precision. With identical weights they still give slightly different probabilities. So the policy that sampled is not exactly the policy that is trained. [Yao et al. (2025)](https://fengyao.notion.site/off-policy-rl) described the gap and proposed **truncated importance sampling**: record the sampler's probabilities, and multiply each token's gradient by $\min(\pi_\theta/\mu,C)$.
+
+The laboratory makes the gap large on purpose, in a policy with six actions, so that its effect is visible. Without a correction, the average gradient has a cosine of $-0.11$ with the true gradient: it points slightly the wrong way. Full weighting removes the bias (an error of $0.002$ against a gradient length of $0.041$) and makes single samples noisier, with typical length $0.54$ in place of $0.41$. Truncation at $1.2$ lies between, with a cosine of $0.54$ and a typical length of $0.46$. The gap in a real system is much smaller. The first thing to do is to measure it: score the same tokens with both programs and log the difference.
 
 ```python
 seq = np.random.default_rng(1521)
@@ -723,11 +1151,33 @@ for name, wf in (("no correction", lambda q: np.ones_like(q)), ("full IS", lambd
 
 ## Reinforcement learning for multimodal foundation models
 
-Reinforcement learning is now applied to large pretrained models that see images and video, in four main forms.
+A large pretrained model already knows how to see and speak. Reinforcement learning is used to change what it does with that knowledge. The methods below differ in where the reward comes from and in what counts as an action: a word, a step of image generation, or a movement of a robot.
 
-### Vision-language models with verifiable rewards
+### Learning from answers that can be checked
 
-The recipe of Chapter 36 (sample several responses per prompt, score them with a verifier, update the policy with a group-relative or PPO-style objective and a KL penalty toward a reference) transfers to vision-language models when answers can be checked: visual question answering with exact answers, counting, chart and document understanding with numeric answers, visual mathematics, grounding with a bounding box scored by intersection over union, or spatial reasoning with known ground truth. **GRPO** (Shao et al., 2024) computes each response's advantage as its reward minus the group mean, divided by the group standard deviation, which removes the need for a learned critic. Two properties of this estimator shape the design of training data. First, a group whose responses all receive the same reward has zero advantage for every member and contributes no policy gradient (only the KL term acts). For binary rewards with pass rate $p$ and group size $G$, the probability that a group is informative is $1-p^G-(1-p)^G$: with $G=8$, it is $0.149$ at $p=0.02$ or $0.98$, $0.570$ at $p=0.1$ or $0.9$, and $0.992$ at $p=0.5$. Prompts the model always or never solves waste rollout compute, which is why dynamic sampling (filtering out all-correct and all-wrong groups; one of the DAPO modifications) and difficulty curricula are used. Second, normalising by the group standard deviation gives large weight to groups with small variance, and averaging the loss over each response's length biases the update in favour of short correct and long incorrect responses; Liu et al. (2025) analysed these biases and proposed removing both normalisations.
+Give a vision–language model a photograph and ask "How many red cars are there?" If the true number is known, a small program can mark the answer. Such a program is a **verifier**, and learning from it is called reinforcement learning with verifiable rewards. Counting, reading values from charts and documents, geometry problems and locating objects can all be marked in this way.
+
+**GRPO** ([Shao et al., 2024](https://arxiv.org/abs/2402.03300)) is the most common algorithm. For one question it samples a group of $G$ answers, marks each, and compares them with each other. The advantage of answer $i$ is
+
+```math
+\hat A_i=\frac{R_i-\mathrm{mean}(R)}{\mathrm{std}(R)} .
+```
+
+*By hand.* Eight answers have the rewards $1,0,0,1,0,0,0,0$. The mean is $0.25$. The variance of a list of zeros and ones is $0.25\times0.75=0.1875$, and its square root is $0.433$. A correct answer gets $0.75/0.433=1.73$, a wrong one $-0.25/0.433=-0.58$. The sum is $2(1.73)-6(0.58)=0$. Tokens of the two correct answers become more likely and tokens of the others less likely.
+
+The group mean plays the part of the critic: it estimates how hard this question is. That is why GRPO needs no value network. PPO, by contrast, trains a critic that can also judge the middle of an answer, at the cost of another large network. GRPO gives every token of an answer the same credit.
+
+### Groups that teach nothing
+
+If all eight answers are right, or all are wrong, every advantage is zero. The computation spent on that group is lost. How often does it happen? If one answer is right with probability $p$, all $G$ are right with probability $p^G$ and all are wrong with probability $(1-p)^G$. So a group is informative with probability
+
+```math
+1-p^G-(1-p)^G .
+```
+
+For $G=8$ this is $0.992$ at $p=0.5$, $0.570$ at $p=0.1$, and only $0.149$ at $p=0.02$. Questions that are far too hard and questions that are far too easy waste computation in the same way. Three responses are common: choose questions of medium difficulty for the current model, drop the uninformative groups and sample others, or use larger groups for hard questions. With $p=0.02$, a group of 64 is informative with probability $0.726$. In code, the standard deviation of such a group is zero, so a small constant must be added before dividing.
+
+Rewards with more levels help with the all-wrong case. A **sparse** reward says only whether the final answer is right. A **dense** one also pays for partial progress, for example for locating the right part of the chart. It gives a signal earlier, and every part of it is one more thing that can be exploited.
 
 ```python
 def informative(p, G):                                    # probability a group of G is not all-equal
@@ -740,19 +1190,51 @@ assert abs(adv.sum()) < 1e-9 and np.allclose(adv[rew == 1], adv[0])
 print("group advantages", np.round(adv, 3))
 ```
 
-Multimodal settings add failure modes. **Perception errors** (misreading a chart, miscounting objects) and **reasoning errors** are entangled in the outcome reward, so a model can learn to produce plausible reasoning on top of a wrong perception; analysing failures by type and adding perception-specific rewards (grounding, OCR checks) helps. **Reward hacking** exploits the verifier: answer extraction that accepts several formats can be gamed, and rewards based on intersection over union can be inflated by predicting large boxes if the metric is mis-specified. **Language priors** let a model answer correctly without looking at the image on biased datasets, so evaluation needs image-dependent controls (the same question with a different image, or with the image removed).
+### The whole objective, piece by piece
 
-**The objective in full.** For a prompt $q$ (an image and a question), GRPO samples $G$ responses $o_1,\dots,o_G$ from the rollout policy $\pi_{\mathrm{old}}$, scores them, and maximises
+For a question $q$, including its image, the policy $\pi_{\mathrm{old}}$ samples answers $o_1,\dots,o_G$. Answer $i$ has $|o_i|$ tokens. GRPO maximises
 
 ```math
-\mathcal{J}(\theta)=\mathbb{E}\left[\frac1G\sum_{i=1}^G\frac1{|o_i|}\sum_{t=1}^{|o_i|}\min\left(r_{i,t}\hat A_i,\ \mathrm{clip}(r_{i,t},1-\epsilon,1+\epsilon)\hat A_i\right)-\beta\thinspace k_3\left(\pi_\theta,\pi_{\mathrm{ref}}\right)_{i,t}\right],\qquad \hat A_i=\frac{R_i-\mathrm{mean}(R)}{\mathrm{std}(R)},
+\mathcal{J}(\theta)=\mathbb{E}\left[\frac1G\sum_{i=1}^G\frac1{|o_i|}\sum_{t=1}^{|o_i|}\Big(\min\big(r_{i,t}\hat A_i,\ \mathrm{clip}(r_{i,t},1-\epsilon,1+\epsilon)\hat A_i\big)-\beta\thinspace k_3(i,t)\Big)\right].
 ```
 
-with $r_{i,t}=\pi_\theta(o_{i,t}\mid q,o_{i,< t})/\pi_{\mathrm{old}}(o_{i,t}\mid q,o_{i,< t})$ and the KL estimator added to the loss per token. Every element of this formula has been revised in 2025 work, and each revision corresponds to an analysis given in this chapter or in Chapter 36. The $1/|o_i|$ normalisation and the division by the group standard deviation bias the update (Dr. GRPO; Chapter 36 derives both biases). DAPO raises the upper clip bound so that low-probability tokens can grow, filters groups whose rewards are all equal (the informative-group calculation above), averages the loss over all tokens in the batch rather than per response, and penalises overlong responses. The $k_3$-as-loss term regularises the forward rather than the reverse KL, as derived in the section on policy stability, and several recipes for verifiable rewards drop the KL term entirely. GSPO replaces the token ratios by a length-normalised sequence ratio. A candidate should be able to say, for any of these choices, which bias or variance it addresses.
+The ratio $r_{i,t}$ compares the probability of token $t$ under the current policy with its probability under $\pi_{\mathrm{old}}$. The minimum is the PPO clip. The last term, with weight $\beta$, is the KL estimator of the previous section, evaluated on this token, and it keeps the model near a frozen reference. The two averages run over tokens and answers.
 
-**Rewards for perception.** Visual-RFT (Liu et al., 2025) applies this recipe to detection and fine-grained classification with rule-based rewards. For detection, predicted boxes are sorted by confidence and matched to ground truth; matches below an IoU threshold count as invalid and unmatched predictions receive IoU 0; the reward adds the average IoU of the predicted boxes, a confidence term that rewards high confidence on matched boxes and low confidence on unmatched ones, and a format term. Averaging IoU over the *predicted* boxes is what makes this reward resistant to the large-box hack described above: an extra or oversized box lowers the average. The paper reports large gains in few-shot detection and one-shot fine-grained classification over supervised fine-tuning; these are the authors' results from the abstract, and an outside reader should note the small number of training examples and the absence, in the version read here, of ablations over the reward's components.
+Each piece has been questioned, and a candidate should be able to say why.
 
-**Sharpening versus new capability.** Yue et al. (NeurIPS 2025) compared models trained with verifiable rewards with their base models across several model families, algorithms and benchmarks, including visual reasoning, and found that the trained models win at small $k$ in pass@k while the base models match or beat them at large $k$; their coverage analysis indicates that the trained models' successful reasoning paths are already in the base model's sampling distribution, and that the set of solvable problems often narrows as training proceeds, whereas distillation from a stronger model did add new reasoning patterns. The entropy formula above gives the mechanism, and a small model shows it. One policy over ten "strategies" is shared by 200 prompts: 180 prompts are solved by strategy 0 (and half of them also by strategy 1), and 20 are solved only by strategy 7, which the base policy samples with probability 0.085. Training with group-relative advantages (groups of 8, 400 updates) raises pass@1 from $0.255$ to $0.898$ and lowers the entropy from $2.229$ to $0.021$; pass@16 falls from $0.968$ to $0.900$ and pass@256 from $1.000$ to $0.907$, because the probability of strategy 7 falls to $0.0003$ and the hard prompts become practically unsolvable. Shared parameters are what make this happen: improving the common case moves probability away from the rare strategies that only the hard prompts need, and those prompts rarely produce a success that could defend them. The remedies follow from the mechanism: keep entropy up where it matters (asymmetric clipping, covariance-based token selection, entropy bonuses), up-weight hard prompts whose groups are informative, and evaluate pass@k at large $k$, not only pass@1, before claiming that a method improved reasoning ability.
+*Dividing by the length of the answer.* Each answer has the same total weight, so a token in a long answer counts less. A wrong answer of 1,000 tokens is punished ten times less per token than a wrong answer of 100. The model can learn to be long when it is wrong. *Dividing by the standard deviation.* A group with one success in eight has standard deviation $0.331$, and the success gets $0.875/0.331=2.65$. In a group with four of eight, a success gets 1. Very easy and very hard questions thus receive more weight, whether or not that was wanted. **Dr. GRPO** ([Liu et al., 2025](https://arxiv.org/abs/2503.20783)) removes both divisions. Chapter 36 derives the biases.
+
+*The symmetric clip.* A token of probability $0.01$ can rise at most to $0.012$ in one batch before its gradient stops. **DAPO** ([Yu et al., 2025](https://arxiv.org/abs/2503.14476)) raises the upper limit, so that rare tokens can grow and variety survives. It also drops uninformative groups, averages over all tokens of the batch and not per answer, and penalises answers that run into the length limit. *The KL term.* Several recipes with verifiable rewards drop it. A verifier is harder to fool than a learned reward model, so there is less need to stay near the reference, and the term slows learning. *The token ratio.* GSPO replaces it by a ratio for the answer, and CISPO removes the zero gradient, as described above.
+
+### What has to be in memory, and what slows it down
+
+GRPO uses up to three copies of the model: the one being trained, a frozen reference for the KL term, and a copy in the inference engine that samples answers. PPO adds a critic. A learned reward model, if there is one, comes on top. For 7 billion parameters in 16-bit numbers, one copy takes 14 GB. The trained copy also needs 14 GB of gradients and, with the Adam optimiser in 32-bit numbers, two further values per parameter, 56 GB. Together with the two frozen copies this is $84+14+14=112$ GB, before activations and caches. Dropping the KL term removes the reference. Training only low-rank adapters (Chapter 35) removes most of the optimiser's part.
+
+Sampling, not the gradient step, usually takes most of the time, and its length varies. If 63 answers need 10 seconds and one needs 100, a system that waits for all of them uses only $(63\cdot10+100)/(64\cdot100)=11$ percent of the sampling capacity. Limits on length help. So does **asynchronous** training: start the update with the answers that are ready while others continue. The answers that arrive later come from an older policy, so the system must record which version produced them, limit the age, and use the ratios of the previous section.
+
+### Faults that come with images
+
+**A wrong perception with a sensible argument.** The model misreads a bar as 40 in place of 60 and then reasons correctly. The final mark is 0 and does not say which part failed. A right answer can also follow from two errors. Sort failures by type, by asking the perception question separately. Rewards for the perception step, such as correct text or a correct box, separate the two.
+
+**Cheating the verifier.** This is **reward hacking**: a higher reward without the intended behaviour. If the program accepts an answer whenever the right number appears anywhere, listing many numbers wins. If a box is rewarded for covering the object, the best box is the entire image. Intersection over union (Chapter 50) stops this, because it divides by the area of the union. Run a **shadow evaluation** during training: a second, stricter judge or a person marks a sample of the same answers, and nothing is trained on its marks. If the training reward rises and the shadow mark does not, the model is learning the verifier.
+
+**Answering without looking.** If most bananas in the data are yellow, "What colour is the banana?" can be answered from language alone. Test with the image removed, and with another image under the same question. The answer must change when the image changes it.
+
+### A reward for finding objects
+
+**Visual-RFT** ([Liu et al., 2025](https://arxiv.org/abs/2503.01785)) applies the recipe to object detection. Predicted boxes are matched to true ones in order of confidence. An unmatched box counts as IoU 0. The reward combines the average IoU over the *predicted* boxes, a term that rewards confidence in matched boxes and doubt in the others, and a term for the output format.
+
+The average over predicted boxes matters. A model finds an object with IoU $0.8$, average $0.8$. If it adds three random boxes, the average falls to $0.2$. If the average were over the true objects, the extra boxes would cost nothing. The opposite fault remains: with two objects, predicting only the easy one still gives $0.8$. A good evaluation therefore reports recall too. The authors report large gains over supervised fine-tuning when only a few examples are available.
+
+### New abilities, or more reliable use of old ones?
+
+Training may teach a model to solve questions that it could not solve, or make it choose more often an answer that it could already produce. **pass@k** separates the two: the probability that at least one of $k$ sampled answers is right. If one answer is right with probability $q$, then $\mathrm{pass@}k=1-(1-q)^k$. A model with $q=0.05$ solves the question once in 20 trials on average, and $\mathrm{pass@}64=0.96$. The ability is present and rarely used.
+
+[Yue et al. (2025)](https://arxiv.org/abs/2504.13837) compared trained models with the models they started from, in mathematics, code and visual reasoning. The trained ones win at $k=1$. At large $k$ the original models match or beat them. Their reading is that this training mostly concentrates probability on solutions the model already had, and loses others. Whether longer or different training creates new abilities is still debated.
+
+The laboratory shows how the loss can happen. One policy chooses among ten strategies for all questions. For 180 questions strategy 0 works, and for half of these strategy 1 works too. For 20 questions only strategy 7 works, and the initial policy chooses it with probability $0.085$. After 400 updates with groups of 8, pass@1 rises from $0.255$ to $0.898$, while pass@256 falls from $1.000$ to $0.907$. The entropy falls from $2.229$ to $0.021$, and the probability of strategy 7 to $0.0003$. The questions share parameters. Improving the common case takes probability from the rare strategy, and the hard questions seldom produce a success that would defend it.
+
+This suggests the remedies: limit the loss of entropy, give informative hard questions more weight, and report pass@k at large $k$ before claiming better reasoning.
 
 ```python
 K_s, G_s, n_prompts = 10, 8, 200
@@ -779,35 +1261,59 @@ after = sharpening_report("after")
 assert after[0] > before[0] and after[1] < before[1]
 ```
 
-### Preference-based reinforcement learning for multimodal models
+During training, watch the signals in this order. The share of informative groups shows whether there is any signal. The entropy and the number of distinct answers per group show a collapse, usually before the reward does. The KL and the clip fraction show updates that are too large. The length of answers shows the length bias. The shadow evaluation shows cheating. The training reward alone shows none of these.
 
-Where answers cannot be verified, rewards come from preference models. A prominent problem in vision-language models is **hallucination**: descriptions of objects or attributes not in the image. RLHF with reward models augmented by factual information (LLaVA-RLHF; Sun et al., 2023) and fine-grained human corrections of hallucinated segments (RLHF-V; Yu et al., 2024) reduced hallucination rates, and direct preference optimisation (Chapter 36) is often used instead of a full reinforcement-learning loop. The usual concerns of reward models apply with more force: preference labels for images are expensive and noisy, and a reward model can prefer longer, more detailed descriptions that contain more hallucinations unless the preference data penalise them.
+### Learning from preferences
 
-### Diffusion and flow models
+Some qualities have no program that checks them, such as whether a description is helpful. People, or a model, compare two answers, and a **reward model** learns to predict the choice. Reinforcement learning then increases the predicted reward, or direct preference optimisation (Chapter 36) learns from the pairs without this loop.
 
-Image generators can be fine-tuned toward rewards such as aesthetic scores, prompt–image alignment judged by a vision-language model, or compressibility. **DDPO** (Black et al., 2024) treats the denoising chain as a multistep decision process. With a prompt $c$, the sampler starts from noise $x_T$ and draws $x_{t-1}\sim p_\theta(x_{t-1}\mid x_t,c)$, a Gaussian whose mean the network predicts and whose variance the schedule fixes, until it reaches the image $x_0$, which receives the reward $r(x_0,c)$. The state is $(c,t,x_t)$, the action is $x_{t-1}$, the policy is $p_\theta$, and the reward is zero except at the last step. The objective $J(\theta)=\mathbb{E}[r(x_0,c)]$ then has the score-function gradient
+An important use is **hallucination**, the description of things that are not in the image. LLaVA-RLHF ([Sun et al., 2023](https://arxiv.org/abs/2309.14525)) gives the reward model factual information about the image, so that it can notice an invention. RLHF-V ([Yu et al., 2024](https://arxiv.org/abs/2312.00849)) asks people to correct the exact words that are wrong, which says far more than one mark for the whole text. Reward models have a known weakness here. People tend to prefer detailed descriptions, and detail gives more chances to invent. The comparison data must contain long descriptions that lose because they are wrong.
+
+### Image generators as policies
+
+A diffusion model (Chapter 24) makes an image in many small steps, from pure noise to a picture. Can it be trained to please a judge? **DDPO** ([Black et al., 2024](https://arxiv.org/abs/2305.13301)) observed that the steps are a sequence of decisions. With $c$ the prompt, the state is the current noisy image $x_t$, the action is the next, less noisy image $x_{t-1}$, and the reward comes at the end, for the finished image $x_0$. In each step the action is drawn from a normal distribution whose mean the network predicts, so its log-probability is known. REINFORCE applies directly:
 
 ```math
-\nabla_\theta J=\mathbb{E}\left[r(x_0,c)\sum_{t=1}^{T}\nabla_\theta\log p_\theta(x_{t-1}\mid x_t,c)\right],
+\nabla_\theta J=\mathbb{E}\left[r(x_0,c)\sum_{t=1}^{T}\nabla_\theta\log p_\theta(x_{t-1}\mid x_t,c)\right].
 ```
 
-which is REINFORCE over the denoising trajectory and is exact because each step's log-density is available in closed form. Two conditions follow from the derivation: the sampler must be stochastic (a DDPM sampler, or DDIM with nonzero noise), since a deterministic sampler has no density over actions; and the trajectory's log-probabilities under the sampling parameters must be stored. DDPO reduces variance by normalising rewards per prompt into advantages and allows several gradient steps per batch of samples by replacing $\log p_\theta$ with the importance ratio $p_\theta/p_{\theta_{\mathrm{old}}}$ at each step, clipped as in PPO. Its reward for prompt alignment was itself computed by a vision-language model that described the image and compared the description with the prompt, an example of one multimodal model supplying the reward for another. **DPOK** (Fan et al., 2023) adds a KL regulariser toward the pretrained model, which bounds how far the generator can drift in pursuit of the reward. Where the reward is differentiable, gradients can instead be backpropagated through the sampling chain (DRaFT, AlignProp, and reward feedback learning as in ImageReward), which is more sample efficient but more prone to over-optimisation. **Diffusion-DPO** (Wallace et al., 2024) adapts direct preference optimisation to diffusion models using a bound on the likelihood. The characteristic failure is **reward over-optimisation**: generated images converge to a narrow style that scores highly under the reward model but loses diversity and prompt fidelity, so training is monitored with held-out rewards, diversity measures and human evaluation, and stopped or regularised accordingly.
+*By hand.* In one dimension, a step has mean $m=0$ and standard deviation $\sigma=0.5$, and the sample is $0.4$. The log-density is $-(x-m)^2/(2\sigma^2)$ plus a constant, so its derivative with respect to $m$ is $(x-m)/\sigma^2=1.6$. With advantage $+1$ the mean moves toward the sample, and with advantage $-1$ away from it. That is the entire mechanism, repeated for every step and pixel.
 
-**Flow models: turning a deterministic sampler into a policy.** Most current image and video generators are flow-matching (rectified-flow) models sampled by an ordinary differential equation, which has no density over actions and so cannot be trained by DDPO's score-function gradient. Flow-GRPO (Liu et al., NeurIPS 2025) and DanceGRPO (Xue et al., 2025) resolve this by sampling instead from a stochastic differential equation with the same marginal distributions. The construction rests on two facts. First, for the interpolation $x_t=(1-t)x_0+t\varepsilon$ between data $x_0$ (at $t=0$) and Gaussian noise $\varepsilon$ (at $t=1$), the learned velocity is $v(x,t)=\mathbb{E}[\varepsilon-x_0\mid x_t=x]$, and the score is determined by it. Tweedie's formula gives $\nabla\log p_t(x)=-\mathbb{E}[\varepsilon\mid x_t=x]/t$, and solving $x=(1-t)\mathbb{E}[x_0\mid x]+t\mathbb{E}[\varepsilon\mid x]$ together with the definition of $v$ for $\mathbb{E}[\varepsilon\mid x]$ gives $\mathbb{E}[\varepsilon\mid x]=x+(1-t)v$, so
+The sampler must be random. A deterministic sampler always produces the same next image, so there is nothing to compare and no density to differentiate. DDPO subtracts an average reward kept for each prompt, and reuses each batch for several steps with PPO's ratio and clip. One of its rewards came from a vision–language model that described the image, compared with the prompt. **DPOK** ([Fan et al., 2023](https://arxiv.org/abs/2305.16381)) adds a KL penalty toward the original generator.
+
+If the judge is a differentiable network, its gradient can be sent back through the sampling steps, as in DRaFT ([Clark et al., 2024](https://arxiv.org/abs/2309.17400)). This needs fewer samples and exploits weaknesses of the judge faster. **Diffusion-DPO** ([Wallace et al., 2024](https://arxiv.org/abs/2311.12908)) learns from pairs of images without a sampling loop.
+
+The typical failure is **over-optimisation**: all images take on the one style that the judge likes. Watch rewards that were not used for training, the variety among images of the same prompt, and the opinion of people.
+
+### Making a deterministic generator random
+
+Many recent image and video generators are **flow models** (Chapter 24). They learn a velocity $v(x,t)$ and move a point from noise to an image without any randomness. DDPO cannot be applied to them as they are. **Flow-GRPO** ([Liu et al., 2025](https://arxiv.org/abs/2505.05470)) and **DanceGRPO** ([Xue et al., 2025](https://arxiv.org/abs/2505.07818)) add randomness in a way that leaves the distribution of images unchanged. How is this possible?
+
+Start with a simple case. Points are distributed as a normal with mean 0 and variance 1. Adding noise spreads them out. Pulling every point a little toward the centre gathers them. With the right pull the two cancel. In one step, multiply each point by $0.995$ and add noise of variance $0.01$. The new variance is $0.995^2+0.01=1.00003$, almost exactly 1. Every point has moved at random, and the cloud as a whole has not changed. The smaller the step, the more exact the balance.
+
+For a general distribution, the pull must point to where the points are denser. This direction is the **score**, the gradient of the log-density $\nabla\log p_t(x)$. For the normal above it is $-x$. Noise of variance $\sigma_t^2\Delta t$ is balanced by a movement of $\tfrac12\sigma_t^2\nabla\log p_t(x)\Delta t$. In the example, $\sigma_t^2\Delta t=0.01$ gives the pull $-0.005x$, as used. The general proof is one line: noise changes the density at the rate $+\tfrac12\sigma_t^2\Delta p_t$, where $\Delta$ here is the sum of second derivatives. The pull changes it at the rate $`-\nabla\cdot(\tfrac12\sigma_t^2p_t\nabla\log p_t)`$. Since $p_t\nabla\log p_t=\nabla p_t$, this is $-\tfrac12\sigma_t^2\Delta p_t$, and the sum is zero.
+
+We still need the score, and the flow model gives only the velocity. The training points are $x_t=(1-t)x_0+t\varepsilon$, with an image $x_0$ and noise $\varepsilon$, and the learned velocity is the average of $\varepsilon-x_0$ given $x_t=x$. Write $\bar\varepsilon$ and $\bar x_0$ for the averages of noise and image given $x$. We know two facts, $v=\bar\varepsilon-\bar x_0$ and $x=(1-t)\bar x_0+t\bar\varepsilon$. Put $\bar x_0=\bar\varepsilon-v$ into the second:
+
+```math
+x=(1-t)(\bar\varepsilon-v)+t\bar\varepsilon=\bar\varepsilon-(1-t)v,\qquad\text{so}\qquad \bar\varepsilon=x+(1-t)v .
+```
+
+The score follows from the noise. Given $x_0$, the point $x_t$ is normal with mean $(1-t)x_0$ and standard deviation $t$. The gradient of its log-density is $-(x_t-(1-t)x_0)/t^2=-\varepsilon/t$. Averaging over the images that could have led to $x$ gives $\nabla\log p_t(x)=-\bar\varepsilon/t$ (Tweedie's formula, Chapter 24). Hence
 
 ```math
 \nabla\log p_t(x)=-\frac{x+(1-t)v(x,t)}{t}.
 ```
 
-Second, the probability-flow ODE $dx=v\thinspace dt$ and the SDE $dx=\big(v+\tfrac12\sigma_t^2\nabla\log p_t\big)dt+\sigma_tdW$ have the same Fokker–Planck equation, because the added drift $\tfrac12\sigma_t^2\nabla\log p_t$ contributes $-\tfrac12\sigma_t^2\nabla\cdot(p_t\nabla\log p_t)=-\tfrac12\sigma_t^2\Delta p_t$, which cancels the diffusion term $+\tfrac12\sigma_t^2\Delta p_t$. Running this SDE backward in time from noise to data (the reverse-time drift subtracts $\sigma_t^2\nabla\log p_t$) gives the sampler
+Generation runs from $t=1$ to $t=0$, so a deterministic step is $x-v\Delta t$. Add the pull and the noise:
 
 ```math
-x_{t-\Delta t}=x_t-\Delta t\left[v(x_t,t)+\frac{\sigma_t^2}{2t}\left(x_t+(1-t)v(x_t,t)\right)\right]+\sigma_t\sqrt{\Delta t}\thinspace\xi,\qquad \xi\sim\mathcal{N}(0,I),
+x_{t-\Delta t}=x_t-v\Delta t+\tfrac12\sigma_t^2\nabla\log p_t(x_t)\Delta t+\sigma_t\sqrt{\Delta t}\thinspace\xi,\qquad \xi\sim\mathcal N(0,I).
 ```
 
-each of whose steps is a Gaussian policy with known mean and variance, so log-probabilities and importance ratios are available for GRPO, for any choice of the noise schedule $\sigma_t$, which controls exploration. Flow-GRPO also trains with far fewer denoising steps than it uses at inference ("denoising reduction"), which the authors report speeds up data collection several-fold without hurting the final model; on the compositional benchmark GenEval they report raising Stable Diffusion 3.5 Medium from 63 to 95 percent accuracy, with little reward hacking by their measurements. DanceGRPO applies the same SDE reformulation across diffusion and rectified-flow models, text-to-image, text-to-video and image-to-video tasks, and several reward models. Both reports are the authors' own results.
+Every step is now a draw from a normal distribution with a known mean and variance. Log-probabilities and ratios exist, and GRPO can be used. The function $\sigma_t$ chooses the amount of exploration. The authors also train with fewer generation steps than they use at the end, to save time. On GenEval, a test of prompts such as "two red cups", they report a rise from 63 to 95 percent for Stable Diffusion 3.5 Medium. These are the authors' own results.
 
-The laboratory checks the marginal-preservation argument where everything is exact: data from the two-component mixture $\tfrac12\mathcal{N}(-2,0.3^2)+\tfrac12\mathcal{N}(2,0.3^2)$, for which the velocity and score have closed forms. It first verifies the score identity, then samples 40,000 points with the ODE and with the SDE ($\sigma_t=0.7\sqrt t$, 300 Euler steps). Both match the true marginal at $t=0.5$ (Wasserstein-1 distances $0.010$ and $0.006$, on a distribution of width about 4) and at $t=0$ ($0.031$ for both, which is the level of the Monte Carlo and discretisation error); both put half the mass on each mode, with mode standard deviation $0.30$; and only the SDE yields finite trajectory log-densities.
+The laboratory uses a distribution with two peaks, for which velocity and score are known exactly. It samples 40,000 points with and without noise. At $t=0.5$ the distances to the true distribution are $0.006$ and $0.010$, and at the end both are $0.031$, small against a width of about 4. Both samplers put half of the points in each peak. Only the random one has log-probabilities.
 
 ```python
 fl = np.random.default_rng(1529)
@@ -848,25 +1354,37 @@ for name, st in (("ODE", False), ("SDE", True)):
              bool(st and np.isfinite(logp).all())))
 ```
 
-### Vision-language-action models and embodied agents
+### Robots that follow instructions
 
-**Vision-language-action models** output robot actions from images and instructions. RT-2 (Brohan et al., 2023) represented discretised actions as text tokens and fine-tuned a vision-language model on robot data together with web data; OpenVLA (Kim et al., 2024) released an open 7-billion-parameter model trained on a large multi-robot dataset; π0 (Black et al., 2024) added a flow-matching action expert for continuous, high-frequency control. These models are trained mainly by imitation; reinforcement-learning fine-tuning, in simulation or on real robots with learned or engineered rewards, is an active research area whose difficulties are the cost of real interaction, the latency of large models in a control loop, safety during exploration, and evaluation with enough trials to distinguish policies.
+A **vision–language–action model** (VLA) receives images and an instruction and produces movements. **RT-2** ([Brohan et al., 2023](https://arxiv.org/abs/2307.15818)) writes each movement as text tokens: the range of a joint is cut into 256 bins, and the bin number is the token. A vision–language model can then be fine-tuned on robot data and web data together. **OpenVLA** ([Kim et al., 2024](https://arxiv.org/abs/2406.09246)) is an open model of this kind with 7 billion parameters. **π0** ([Black et al., 2024](https://arxiv.org/abs/2410.24164)) uses a flow model to generate continuous movements.
 
-**Reinforcement learning for VLA models in 2025–2026.** Three lines of work changed this picture in 2025, and they differ mainly in how they obtain a usable policy gradient from a large action model.
+Many VLA models predict a **chunk** of actions, for example the next 50 movements at 50 per second. A model that needs 100 ms per call can then control the robot smoothly, because one call covers a second. Chunks also shorten imitation errors: 1,000 single steps become 20 decisions, and there are fewer moments at which errors can compound ([Zhao et al., 2023](https://arxiv.org/abs/2304.13705)). The price is reaction time. While a chunk is executed the robot does not react to what it sees, unless the plan is renewed before the chunk ends.
 
-The first treats a VLA with discretised action tokens like a language model and runs outcome-reward RL in simulation. SimpleVLA-RL (Li et al., ICLR 2026) builds on the veRL framework with VLA-specific trajectory sampling, parallel multi-environment rendering and loss computation, trains OpenVLA-OFT with binary task-success rewards, and reports state-of-the-art success on LIBERO and large relative gains on RoboTwin, together with a behaviour the authors call "pushcut", in which the policy discovers action patterns absent from its demonstrations; it also reports real-robot gains over supervised fine-tuning. The figures are the authors' own, from the abstract. Because actions are tokens, the log-probability of an action chunk is a sum of token log-probabilities, and everything in this chapter about group advantages, clipping, entropy and informative groups transfers directly.
+These models are mainly trained by imitation. Three approaches add reinforcement learning. They differ in how they obtain a gradient from a large action model.
 
-The second asks which algorithm and what kind of generalisation. The RL4VLA study (Liu et al., NeurIPS 2025) compared PPO, GRPO and DPO for fine-tuning OpenVLA on pick-and-place tasks and reported that RL, particularly PPO, improves semantic understanding and execution robustness under distribution shift relative to supervised fine-tuning, while visual robustness stays comparable, and that PPO outperformed the language-model-derived GRPO and DPO in this setting; its recipe shares the actor–critic backbone, warms up the model before RL, and uses few PPO epochs. A plausible explanation, not tested in the paper as read here, is that robot episodes with many decisions and partial progress benefit more from a learned critic's per-step credit assignment than from a single group-relative advantage per trajectory.
+*Treat actions as words.* **SimpleVLA-RL** ([Li et al., 2025](https://arxiv.org/abs/2509.09674)) trains in simulation with a reward of 1 for a completed task and 0 otherwise. The log-probability of a chunk is the sum over its tokens, and everything said about groups, clipping and entropy applies. The authors report large gains on two simulated benchmarks and movements that were not in the demonstrations, such as pushing an object where the demonstrations grasp it.
 
-The third keeps the policy expressive and changes the improvement operator. Flow-matching action experts such as π0 do not give tractable action log-likelihoods under their deterministic samplers, so likelihood-ratio methods do not apply directly (the SDE construction of the previous subsection is one way around this). Physical Intelligence's π\*0.6 paper (arXiv 2511.14759, November 2025) instead trains a value function and conditions the policy on an indicator of whether an action had positive advantage, a method it calls RECAP; data mix demonstrations, autonomous rollouts and teleoperated interventions, a generalist model is pretrained with this offline procedure and then specialised by on-robot collection, and the paper reports more than doubled throughput and roughly halved failure rates on some of its hardest tasks (laundry folding, box assembly, espresso preparation). The details beyond this summary come from the abstract only.
+*Compare algorithms.* **RL4VLA** ([Liu et al., 2025](https://arxiv.org/abs/2505.19789)) compared PPO, GRPO and DPO on pick-and-place tasks. PPO did best there, and reinforcement learning improved the understanding of instructions and the robustness of execution more than the robustness to visual changes. A plausible explanation is that a robot episode has many decisions, and a critic can say which one was good while a group comparison gives the same credit to all. The study is evidence for the ranking on its tasks, and this explanation has not been isolated.
 
-Why advantage conditioning improves a policy can be derived. Let $\mu$ be the policy that generated the data, $A^\mu$ its advantage function, and $I=\mathbb{1}[A^\mu(s,a)>0]$. A model trained on the data with $I$ as an extra input learns $\mu(a\mid s,I)$, and Bayes' rule gives
+*Describe good and bad actions to the model.* A flow model has no convenient log-probability. The **π\*0.6** paper of [Physical Intelligence (2025)](https://arxiv.org/abs/2511.14759) trains a value function and gives the policy an additional input that says whether an action was better than expected. When the robot acts, this input is set to "better". The data combine demonstrations, autonomous attempts and corrections by a person. The paper reports more than twice the throughput on some of its hardest tasks. The authors call the method RECAP.
+
+### Why asking for a good action gives a better policy
+
+Let $\mu$ be the policy that produced the data, and let the input $I$ be 1 when the advantage $A^\mu(s,a)$ is positive. A model that learns to predict the action from the state and $I$ learns, for $I=1$, the distribution of $\mu$ restricted to actions with a positive advantage.
+
+*By hand.* Three actions have probabilities $0.5,0.3,0.2$ and values $Q=1,3,2$. The value of the state is $0.5+0.9+0.4=1.8$, and the advantages are $-0.8,1.2,0.2$. Keep the second and third and renormalise: $0$, $0.6$, $0.4$. The average advantage of the new policy is $0.6\cdot1.2+0.4\cdot0.2=0.80$, while that of the old policy is always 0.
+
+The performance-difference lemma (Chapter 27) turns this into a statement about the whole task. With $J$ the expected return and $d^\pi$ the share of discounted time that the new policy $\pi$ spends in each state,
 
 ```math
-\mu(a\mid s,I=1)=\frac{\mu(a\mid s)\Pr(I=1\mid s,a)}{\Pr(I=1\mid s)},
+J(\pi)-J(\mu)=\frac1{1-\gamma}\thinspace\mathbb{E}_{s\sim d^\pi}\thinspace\mathbb{E}_{a\sim\pi}\left[A^\mu(s,a)\right].
 ```
 
-which, with the deterministic indicator, is $\mu$ restricted to the actions with positive advantage and renormalised. Under this policy $`\mathbb{E}_{a\sim\pi}[A^\mu(s,a)]\ge0`$ at every state, with equality only where no action improves on $\mu$, and the performance-difference lemma (Chapter 27), $`J(\pi)-J(\mu)=(1-\gamma)^{-1}\mathbb{E}_{s\sim d^\pi}\mathbb{E}_{a\sim\pi}[A^\mu(s,a)]`$, then guarantees $J(\pi)\ge J(\mu)$. The improvement is a single policy-improvement step that never leaves the support of the data, which is what makes it safe offline; a softer version weights actions by $\exp(A^\mu/\beta)$, as in advantage-weighted regression, and conditioning with a guidance weight interpolates between the two. The laboratory computes these policies exactly in a six-state MDP: the data policy has $J=0.284$; conditioning on positive advantage gives $5.054$, the exponential weighting with $\beta=0.5$ gives $5.305$, the greedy policy with respect to $Q^\mu$ gives $7.688$, and the optimum is $7.827$. Greedy improvement is larger when $Q^\mu$ is known exactly, but offline it requires trusting value estimates for actions the data rarely contain, which is the failure that conservative offline methods exist to prevent; repeated conditioning steps with fresh data close the gap, as on-robot collection does in RECAP-style training.
+If the average advantage is at least 0 in every state, the new policy is at least as good. Two conditions are easy to miss. The advantages must be right, and a learned critic is only roughly right. And at least one action must have a positive advantage. Since advantages average to 0 under $\mu$, the only exact exception is a state in which all actions used by $\mu$ are equally good, and there the policy keeps $\mu$.
+
+The new policy only uses actions that occur in the data. This makes it safer offline and also limits it. A softer version multiplies the probabilities by $\exp(A/\beta)$ (advantage-weighted regression, [Peng et al., 2019](https://arxiv.org/abs/1910.00177)). In the example with $\beta=1$ the result is $0.153,0.680,0.167$.
+
+The laboratory computes the exact results in a world of six states. The data policy has a return of $0.284$. Conditioning on positive advantage gives $5.054$, and the exponential weights with $\beta=0.5$ give $5.305$. Always taking the action with the highest $Q^\mu$ gives $7.688$, close to the optimum of $7.827$. The last method wins here because $Q^\mu$ is exact. With real data it would trust guesses about actions that were rarely tried, which is the failure that offline methods try to avoid. Repeating the careful step with new data closes the gap.
 
 ```python
 ac = np.random.default_rng(1530)
@@ -891,15 +1409,55 @@ print("optimal J = %.3f" % (d0_a @ V_opt))
 assert d0_a @ evaluate_a(policies["mu | A>0 (advantage-conditioned)"])[0] > d0_a @ V_mu_a
 ```
 
-**Multimodal agents in online environments** operate software through screenshots and accessibility trees (web browsers, desktop operating systems, mobile phones), with benchmarks such as WebArena (Zhou et al., 2024) and OSWorld (Xie et al., 2024). Online reinforcement learning for such agents requires environments that can be reset and parallelised by the thousand, sandboxed so that agents cannot cause harm, with programmatic success checks; long horizons with sparse rewards; and asynchronous rollout systems because episodes vary greatly in length. The worked design below develops such a system.
+### Agents that use a computer
 
-## Improving domain-specific decisions with measurable gains
+A model can also operate a web browser or a desktop: it receives a screenshot and returns a click or typed text. **WebArena** ([Zhou et al., 2024](https://arxiv.org/abs/2307.13854)) and **OSWorld** ([Xie et al., 2024](https://arxiv.org/abs/2404.07972)) provide tasks and programs that check the final state, for example whether the right item is in the basket.
 
-Reinforcement learning is one tool for improving decisions, and a research scientist's first contribution is often to decide whether it is the right one. If actions do not affect future states, the problem is a **contextual bandit** (Chapter 31), with simpler and better-understood methods. If good actions can be labelled by experts, **imitation** or supervised learning may suffice, with reinforcement learning reserved for exceeding the experts. If there is a reliable simulator, **simulation-based reinforcement learning** is attractive, subject to the reality gap. If only logged data exist and online exploration is unsafe or costly, **offline reinforcement learning** and **off-policy evaluation** (Chapter 30) are the starting point, with their requirement that the logged policy covers the actions the new policy will take.
+Training such agents needs environments that can be reset exactly, run in thousands of copies, and are sealed so that an agent cannot send a real message or buy something. A reward at the end of 50 steps says little about which step was wrong. Partial checks, a critic, or attempts restarted from the middle of a task help. Episode lengths vary widely, so sampling is asynchronous. The worked design at the end of this chapter builds such a system.
 
-**Reward design** encodes the domain's objective, and it is where most projects succeed or fail. A reward that is a proxy for the true objective will be optimised past the point where the proxy and the objective agree (Goodhart's law; Chapter 30), so proxies are chosen with the true objective measured independently, and agents are inspected for unexpected strategies. **Constraints** (safety limits, budgets, fairness requirements) are better expressed as constraints than as penalty terms with hand-tuned weights: a **constrained MDP** (Altman, 1999) maximises reward subject to bounds on expected costs, and Lagrangian methods adjust the penalty weights automatically to meet the bounds.
+## Turning a practical problem into a reinforcement-learning problem
 
-**Constraints by Lagrangian relaxation.** A constrained MDP maximises $J_r(\pi)$ subject to $J_c(\pi)\le d$, where $J_c$ is the expected discounted cost. Its Lagrangian is $\mathcal{L}(\pi,\lambda)=J_r(\pi)-\lambda(J_c(\pi)-d)$ with $\lambda\ge0$, and the constrained problem is $\max_\pi\min_{\lambda\ge0}\mathcal{L}$. Written in terms of discounted state–action occupancy measures, both $J_r$ and $J_c$ are linear and the feasible set is a polytope, so the problem is a linear program; strong duality holds, $\max_\pi\min_\lambda\mathcal{L}=\min_\lambda\max_\pi\mathcal{L}$, and the optimal policy may need to be stochastic, randomising between actions so that the constraint binds exactly (Altman, 1999). Primal–dual methods alternate a policy-improvement step on $\mathcal{L}(\cdot,\lambda)$ with a projected ascent step on the multiplier, $\lambda\leftarrow\max(0,\lambda+\eta_\lambda(J_c(\pi)-d))$, which raises the price of cost whenever the constraint is violated. The practical difficulty is that the coupled dynamics oscillate: the multiplier responds to violations only after they occur, the policy overshoots, and the last iterate can violate the constraint for long stretches even though the averaged iterates converge; adding proportional and derivative terms to the multiplier update (PID Lagrangian methods, Stooke et al., 2020) damps the oscillation. The laboratory shows both properties on a one-state problem with three actions of reward $(1,0.6,0.2)$ and cost $(1,0.3,0)$ and the bound $d=0.5$. The optimum mixes the first two actions with probabilities $0.286$ and $0.714$ for reward $0.7143$, and the optimal multiplier is the exchange rate $(1-0.6)/(1-0.3)=0.571$. Exact primal–dual gradient steps never settle: over the last 4,000 of 20,000 iterations the cost oscillates between $0.409$ and $0.637$ and the multiplier between 0 and $1.153$, while their averages, reward $0.7118$, cost $0.4969$ and multiplier $0.570$, are close to the optimum.
+### First ask whether it is one
+
+Reinforcement learning is needed when actions change the future and when nobody can supply the right action. If either part is missing, a simpler method usually wins. Choosing which of five pictures to show, when the choice does not affect the next visitor, is a **contextual bandit** (Chapter 31). If experts can show the right action, start with **imitation** and use reinforcement learning only to go beyond them. If there is a good simulator, train there and plan for its errors. If there are only logs and trying new actions is dangerous, use **offline** learning and **off-policy evaluation** (Chapter 30). These work only when the logs contain the actions that the new policy would take.
+
+### The reward is the specification
+
+An agent does what the reward pays for. A cleaning robot paid for each piece of dirt collected may empty its bin and collect the dirt again. The reward was a **proxy**, a measurable stand-in for the real goal of a clean floor. A proxy and the goal agree at first, and separate when the proxy is pushed hard. So measure the real goal independently, and watch episodes with unusually high reward.
+
+A **sparse** reward, such as 1 at success, is hard to exploit and gives little to learn from. A **dense** reward guides the agent and offers more to exploit. Suppose we help a robot find a door by paying $+1$ whenever it gets closer. It can step away, for which it pays nothing, and step closer again for another $+1$, forever. It never needs to reach the door.
+
+**Potential-based shaping** (Ng, Harada and Russell, 1999) gives guidance without this fault. Choose any function $\psi(s)$ that says how promising a state is, for example minus the distance to the door. To the reward of a step from $s$ to $s'$ add
+
+```math
+F(s,s')=\gamma\psi(s')-\psi(s).
+```
+
+With $\gamma=1$ and distances $3,2,3,2$, the three added amounts are $+1,-1,+1$. A step away costs what a step closer pays, so a loop gains nothing. In general, add the discounted amounts along an episode:
+
+```math
+\sum_{t=0}^{T-1}\gamma^t\big(\gamma\psi(s_{t+1})-\psi(s_t)\big)=\gamma^T\psi(s_T)-\psi(s_0).
+```
+
+Every intermediate term appears once with a plus and once with a minus, and cancels. Set $\psi=0$ at the end states. The total is then $-\psi(s_0)$, which depends only on where the episode started and not on what the agent did. Every policy gains the same amount, so the order of the policies, and the best one, are unchanged. Learning can be much faster, because the guidance arrives at once. If an episode is cut by a time limit, the last term must be handled in the same way as the value at a cutoff.
+
+### Limits are not prices
+
+"Deliver quickly and use at most 50 units of energy" can be written as a reward minus a price times the energy. Which price? Too low, and the limit is broken. Too high, and nothing is delivered. A **constrained Markov decision process** (Altman, 1999) states the limit directly: maximise the expected reward $J_r(\pi)$ while the expected cost satisfies $J_c(\pi)\le d$. Then let an algorithm find the price.
+
+*By hand.* A single decision has three actions with rewards $1,0.6,0.2$ and costs $1,0.3,0$, and the average cost may be at most $0.5$. The first action alone costs too much. The second alone is allowed and leaves some of the budget unused. Mix them, choosing the first with probability $w$: the cost is $w+0.3(1-w)=0.5$, so $w=0.2/0.7=0.286$. The reward is $0.286+0.6\cdot0.714=0.714$. The best policy under a limit can be random, even though without a limit some deterministic policy is always best.
+
+The price that belongs to this limit is the reward gained per unit of cost when moving from the second action to the first: $`\lambda^*=(1-0.6)/(1-0.3)=0.571`$. At this price the first two actions are equally good, $1-0.571=0.6-0.171=0.429$, and the third is worse at $0.2$.
+
+The **Lagrangian** puts price and limit into one expression, $\mathcal L(\pi,\lambda)=J_r(\pi)-\lambda(J_c(\pi)-d)$ with $\lambda\ge0$. The policy maximises it. The price follows a simple rule: raise it while the limit is broken, and lower it while there is budget left, but never below zero:
+
+```math
+\lambda\leftarrow\max\big(0,\ \lambda+\eta_\lambda(J_c(\pi)-d)\big).
+```
+
+At the optimum the order of the maximum over policies and the minimum over prices does not matter. The reason is that the problem is a linear program when written in the shares of time spent in each state and action (Altman, 1999).
+
+In practice the two updates chase each other. The price reacts after the limit has been broken, the policy then overreacts, and the price falls too late. In the laboratory, over the last 4,000 of 20,000 steps the cost swings between $0.409$ and $0.637$ and the price between 0 and $1.153$. Their averages, $0.497$ and $0.570$, are close to the solution. So the last policy of a run may break the limit even when the average does not. Either average, or damp the swing. **PID Lagrangian** methods ([Stooke et al., 2020](https://arxiv.org/abs/2007.03964)) add a term for the present violation and one for its rate of change. Remember also that the limit holds on average. A limit that must never be broken belongs in a verified safety layer that checks each action.
 
 ```python
 r_c = np.array([1.0, 0.6, 0.2]); c_c = np.array([1.0, 0.3, 0.0]); d_c = 0.5
@@ -920,17 +1478,25 @@ print("last 4000 iterates: cost ranges %.3f-%.3f, lambda %.3f-%.3f; their averag
 print("lambda* = (r0 - r1)/(c0 - c1) = %.3f" % ((r_c[0] - r_c[1]) / (c_c[0] - c_c[1])))
 ```
 
-A **measurable gain** needs a measurement plan agreed before the work: the decision metric (yield, cost, time, success rate, safety events), the baseline policy (the current heuristic or human process, tuned fairly), the evaluation protocol (held-out scenarios in simulation, off-policy estimates with confidence intervals from logs, and finally a controlled online test or staged deployment with guardrail metrics), and the minimum effect size that would justify deployment given the costs. Reporting a gain in a simulator as if it were a gain in the domain is the most common overclaim in applied reinforcement learning; the claim must be stated for the setting in which it was measured.
+### Agree on the measurement before the work
 
-## End-to-end pipelines: simulation, training, evaluation and deployment
+A claim such as "the new policy is better" needs five decisions made in advance: the quantity that counts, the current method and how carefully it was tuned, the conditions of the test, the smallest gain that would justify the change, and the safety measures that must not get worse. A gain in a simulator is a gain in a simulator. Say where it was measured.
 
-A production-grade reinforcement-learning pipeline has the following stages, each with its own engineering.
+## The pipeline from simulator to product
 
-**Simulation.** Throughput is the first constraint. Vectorised environments step many instances in one process; GPU-based simulators (Isaac Gym and its successors, MuJoCo's JAX backend MJX, and batched game engines) run thousands of environments in parallel on one device and keep observations on the GPU, avoiding transfer costs; EnvPool (Weng et al., 2022) provides fast batched C++ environments. Rendering is often the bottleneck for pixel observations, so resolution, renderer and batching are tuned, and some pipelines train a state-based teacher fast and then distil it into a pixel-based student. **The reality gap** between simulator and deployment is addressed by **domain randomisation** (Tobin et al., 2017), randomising textures, lighting, camera poses, masses, frictions and delays so that the real world looks like one more sample; automatic domain randomisation widens the ranges as the policy improves (OpenAI et al., 2019); **system identification** fits simulator parameters to real data; and small amounts of real data are used for fine-tuning or for validating the simulator.
+### Simulation
 
-Domain randomisation has a precise reading as robust or average-case optimisation. If $\xi$ denotes the simulator parameters (masses, frictions, latencies, textures) and $p(\xi)$ the randomisation distribution, training maximises $`\mathbb{E}_{\xi\sim p}[J(\pi;\xi)]`$; the real system is one value $\xi^\star$, and the policy transfers when $\xi^\star$ is typical under $p$ and the policy class can be good for all likely $\xi$ at once. Too narrow a distribution misses $\xi^\star$; too wide a distribution forces a conservative policy that is mediocre everywhere, because the policy cannot observe $\xi$ and must hedge. Policies with memory (recurrent or history-conditioned) can partly identify $\xi$ online and then act as if they knew it, which is why sim-to-real controllers trained with heavy randomisation are usually recurrent; system identification narrows $p$ around measured values, and automatic domain randomisation widens it only as fast as the policy can cope.
+Reinforcement learning needs many steps, so speed comes first. Simulators on a graphics processor, such as Isaac Gym ([Makoviychuk et al., 2021](https://arxiv.org/abs/2108.10470)) or the MJX version of MuJoCo, advance thousands of copies of the environment together and keep the images in the memory where the network runs. Drawing the images is often the slowest part. A common way around it is the teacher and student described earlier: a teacher learns quickly from the exact state, and a student learns from images to act like the teacher.
 
-**Rollout and learning.** Architectures separate actors (which run environments and policy inference) from learners (which compute gradients), communicating trajectories and parameters; the policy lag this creates is corrected as described above. Throughput is measured in environment steps per second and learner updates per second, and the ratio between them (the replay ratio for off-policy methods) is a hyperparameter, not an accident of hardware. Replay buffers for images store compressed or deduplicated frames.
+A simulator is never quite right. The difference is the **reality gap**. **System identification** measures the real robot, such as its masses and delays, and sets the simulator accordingly. **Domain randomisation** ([Tobin et al., 2017](https://arxiv.org/abs/1703.06907)) changes colours, lights, camera positions, friction and delays in every episode, so that the real world looks like one more variation. With $\xi$ for the settings of the simulator and $p(\xi)$ for the distribution from which they are drawn, training maximises the average return $`\mathbb{E}_{\xi\sim p}[J(\pi;\xi)]`$.
+
+How wide should the range be? A robot must push a box with a force equal to its friction, which is either $0.5$ or $1.5$, and it cannot see which. A policy without memory does best on squared error with the force 1, and is wrong by $0.5$ every time. Too much variety makes such a policy mediocre everywhere. A policy with memory can push once, see how far the box moved, and use the right force from then on. This is why controllers trained with strong randomisation usually have a memory. Too narrow a range has the opposite fault: the real value lies outside. **Automatic domain randomisation** ([OpenAI et al., 2019](https://arxiv.org/abs/1910.07113)) widens the range only as fast as the policy learns to handle it.
+
+### Collecting and learning
+
+Actors collect and a learner updates, with the corrections for delay described earlier. Log the speed of both. For off-policy methods their ratio is the replay ratio, and it should be a decision and not an accident of the hardware.
+
+Memory needs planning too. One million transitions, each with an observation and a next observation of four frames of $84\times84$ bytes, need $`10^6\cdot2\cdot4\cdot7056=56.4`$ GB. Neighbouring stacks share frames. Storing each frame once and rebuilding the stacks when needed takes $7.1$ GB. Storing the numbers as 32-bit floats would take $225.8$ GB.
 
 ```python
 N, h, w, stack = 1_000_000, 84, 84, 4
@@ -940,19 +1506,35 @@ print("1M transitions of 84x84x4 uint8: naive %.1f GB, frame-deduplicated %.1f G
       % (naive / 1e9, frames / 1e9, 4 * naive / 1e9))
 ```
 
-**Evaluation** runs on held-out scenarios, seeds and conditions, separate from those used for model selection, with the statistics of the next section, and includes stress tests (perturbed observations, delays, unseen layouts) and failure analysis by category.
+### Evaluation and release
 
-**Deployment** adds requirements that research code rarely meets. **Latency**: the policy must act within the control period, which may require distilling a large policy into a small one, quantisation, or running a fast low-level controller under a slower high-level policy. **Safety**: a shield or safety layer, written as ordinary verified code, filters actions that violate hard constraints, and a fallback controller takes over on anomalies. **Staged rollout**: shadow mode (the policy proposes, the existing system acts, and proposals are logged and compared), then limited deployment with guardrail metrics and automatic rollback. **Monitoring**: distribution shift in observations, action statistics, intervention rates, and outcome metrics. **Reproducibility**: configuration, code version, simulator version, seeds and checkpoints (including optimiser state, replay state where relevant, and random-number-generator states) are recorded for every run, and sources of nondeterminism (GPU kernels, asynchronous actors, environment timing) are documented.
+Evaluate on scenes, objects and seeds that were not used to choose the model. Add stress tests: a delayed image, a dirty lens, an unseen room. Sort the failures by kind, because a single success rate does not say what to repair.
 
-## Robust evaluation of reinforcement-learning algorithms
+A policy that acts in the world has further duties. It must be **fast enough**: a decision that takes 80 ms cannot run a loop with a period of 20 ms. Use a smaller student network, lower-precision numbers, chunks of actions, or a fast simple controller below a slow clever one. It must be **safe**: a short, verified program checks each action against hard limits, and a fallback takes over when something looks wrong. It is **released in stages**. In **shadow mode** the new policy only proposes, the old system acts, and the two are compared. Then a small share of real decisions follows, with automatic return to the old system.
 
-A run can look strong because of a favourable choice of training seed, an easy task, or a lucky set of evaluation episodes. Keep these sources of variation distinct. A run trains a policy under one seed. Its evaluation episodes estimate that policy's performance. More evaluation episodes can improve that estimate, but comparing learning algorithms also needs independently trained policies. Henderson et al. (2018) showed how comparisons can change with seeds, implementations and hyperparameters. Agarwal et al. (2021) found that uncertainty matters even when results are aggregated across benchmarks.
+Shadow mode has a limit that is easy to overlook. It shows what the new policy would do and not what would have happened next. The states it sees are those that the old policy produced.
 
-A **stratified bootstrap** keeps the set of tasks fixed and resamples the training runs with replacement within each task. For each resample, recompute the reported statistic. The middle 95 percent of the recomputed values gives a percentile bootstrap interval, which reflects run-to-run uncertainty for this set of tasks. When the runs of two methods are genuinely paired, resample their paired scores together for a difference. If the task suite itself is sampled and you want to generalise beyond it, you need an analysis that also reflects variation between tasks.
+After release, monitor the inputs, the frequencies of the actions, how often people step in, and the results. Record the code version, the simulator version, the settings, the seeds and complete checkpoints, including the state of the optimiser, the normalisation statistics and the random generators.
 
-The **interquartile mean** (IQM) averages the middle 50 percent of the score distribution. Give each sorted score equal mass, keep the mass between quantile levels 0.25 and 0.75, and divide the weighted sum by the kept mass. With ten scores, each has mass 0.10. The central 0.50 consists of half of the third score's mass, all of the fourth through seventh scores' mass, and half of the eighth score's mass. The partial weights matter with small samples. A **performance profile** reports how many runs meet each threshold, which also makes differences in the lower and upper tails visible.
+## Evaluation that supports the conclusion
 
-The augmentation experiment below contains ten paired runs on a single task. The paired per-seed gain averages $0.387$, with a percentile bootstrap interval of $[0.337,0.433]$. Each augmented run scores higher than its counterpart in this experiment. This is evidence for the controlled shape task; changes to the task, image transformation or training budget would need their own evaluation.
+### Three sources of luck
+
+A method can look good because of the training seed, because of the tasks chosen, or because of a few lucky test episodes. More test episodes of one trained policy reduce only the third. They say how good this policy is. To say that a *method* is better, train it several times. [Henderson et al. (2018)](https://arxiv.org/abs/1709.06560) showed that seeds, implementations and settings can change the ranking of methods. [Agarwal et al. (2021)](https://arxiv.org/abs/2108.13264) showed that conclusions from a few runs can change even when averaged over a whole benchmark, and provided the tools used here.
+
+### An interval from the runs themselves
+
+The **bootstrap** asks: how much would the result vary if we repeated the experiment? We cannot repeat it, so we draw from the runs we have. From ten scores draw ten with replacement, some twice and some not at all, and compute the average. Do this 5,000 times. The middle 95 percent of the averages is the interval. With several tasks, draw the runs separately within each task, so that each task keeps its weight. This is the **stratified** bootstrap. It describes the variation between runs on these tasks and says nothing about other tasks. With only three or four runs it is too optimistic, since the few scores cannot show the full spread.
+
+If both methods used the same seeds and the same test episodes, and the seeds share something that matters, compare them pair by pair. Then resample the pairs, not the two lists.
+
+### An average that one lucky run cannot move
+
+The mean moves with one extreme score. The median ignores almost everything except the middle. The **interquartile mean** (IQM) lies between them: drop the lowest quarter and the highest quarter, and average the rest. With the ten sorted scores $0,0,1,2,3,4,5,6,8,8$, a quarter is two and a half scores. So half of the third score is dropped, and half of the eighth. What remains is $0.5\cdot1+2+3+4+5+0.5\cdot6=17.5$ with weight 5, giving $3.5$.
+
+A **performance profile** shows more: for each threshold, the share of runs that reach it. It makes visible that a method with a good average fails completely in one run of five.
+
+The laboratory applies this to the augmentation experiment from the start of the chapter, with ten seeds per method. The average gain per seed is $0.387$, with an interval from $0.337$ to $0.433$. The augmented version won with every seed. This is strong evidence for this small task, and none about others.
 
 ```python
 def iqm(x):
@@ -980,7 +1562,17 @@ print("paired difference by seed: mean %.3f, bootstrap 95%% CI %s, wins %d/10"
       % (diff.mean(), np.round(bootstrap_ci(diff[:, None], np.mean), 3), int((diff > 0).sum())))
 ```
 
-**Probability of improvement and how many seeds are needed.** The probability of improvement $P(X>Y)$, estimated for each task by the Mann–Whitney statistic over pairs of runs and averaged over tasks, answers the question practitioners actually ask ("how often does A beat B?") and is insensitive to the scale of the scores; rliable reports it with stratified-bootstrap intervals. In the augmentation experiment it is $1.000$, with a bootstrap interval of $[1.000,1.000]$, because every augmented run beats every unaugmented one; the statistic is most informative when the distributions overlap, where it says what fraction of head-to-head comparisons each method wins. Planning the number of seeds before running an experiment uses the same statistics in reverse. For a paired comparison with per-seed differences of standard deviation $s_\Delta$, a 95 percent interval has half-width about $1.96s_\Delta/\sqrt n$; to resolve an effect $\Delta$ with a half-width of $\Delta/2$ requires $n\approx(3.92s_\Delta/\Delta)^2$ seeds. With the standard deviation of the paired differences measured here ($s_\Delta=0.083$), the effect of $0.39$ is resolved by a single pair of seeds, but an effect of $0.05$ would need about 43 and an effect of $0.02$ about 266: the few-point improvements typical of published comparisons are not resolvable with the ten seeds this experiment used, which is the quantitative content of the warnings above.
+### How often does it win, and how many runs are needed?
+
+The **probability of improvement** is the probability that a random run of method A beats a random run of method B. Compare every pair, count wins, and count ties as one half. For A with scores $3,5$ and B with $2,4$, A wins in the pairs $(3,2),(5,2),(5,4)$ and loses in $(3,4)$, so the value is $0.75$. It does not depend on the scale of the scores. In the augmentation experiment it is 1, because no run of the plain method reached any run of the other. When it is 1 it no longer says how large the gain is.
+
+The number of runs can be planned. Let $s$ be the standard deviation of the paired differences. The average over $n$ pairs has a 95 percent interval of about $\pm1.96s/\sqrt n$. To see an effect $\Delta$ clearly, ask that this be at most $\Delta/2$. Solving for $n$ gives
+
+```math
+n\ge\left(\frac{1.96\thinspace s}{\Delta/2}\right)^2=\left(\frac{3.92\thinspace s}{\Delta}\right)^2 .
+```
+
+With the measured $s=0.083$, an effect of $0.05$ needs 43 pairs and an effect of $0.02$ needs 266. For $\Delta=0.39$ the formula prints 1, and this number must not be used. One pair gives no standard deviation at all, and the factor $1.96$ assumes many pairs. For few pairs the factor comes from the $t$ distribution (Chapter 4): it is $4.30$ for three pairs and $3.18$ for four. Then three pairs give $4.30\cdot0.083/\sqrt3=0.206$, just over the wanted $0.195$, and four give $0.132$. So a very large effect needs about four pairs, if the guess for $s$ is right. The small gains found in many comparisons cannot be seen with ten seeds of this experiment.
 
 ```python
 def prob_improvement(x, y):                                      # P(X > Y) + P(X = Y)/2, Mann-Whitney form
@@ -995,17 +1587,33 @@ for effect in (0.39, 0.05, 0.02):
           % (sd_diff, effect, effect / 2, math.ceil((1.96 * sd_diff / (effect / 2)) ** 2)))
 ```
 
-A robust evaluation framework also controls the comparison itself. **Generalisation** is measured on held-out instances: Procgen (Cobbe et al., 2020) trains on a fixed set of procedurally generated levels and tests on unseen ones, revealing that agents overfit to training levels; the same principle applies to held-out scenes, objects, tasks and camera positions in robotics and to held-out websites or applications for computer-use agents. **Budgets are matched**: algorithms are compared at equal environment steps (sample efficiency) or equal compute (wall-clock or accelerator-hours), and the hyperparameter-tuning budget given to baselines is reported and comparable to the new method's. **Ablations** remove one component at a time to establish which part causes the gain. **Learning curves**, not only final scores, are reported, because methods differ in speed and stability. **Pre-registration of the evaluation protocol** within a team (which seeds, metrics, and held-out sets will decide the question) prevents the analysis from being chosen after seeing the results. Evaluation used for selecting hyperparameters or checkpoints is kept separate from the final evaluation, which is run once.
+### A fair comparison
 
-## PyTorch engineering for reinforcement learning
+**New situations.** Procgen ([Cobbe et al., 2020](https://arxiv.org/abs/1912.01588)) generates game levels by a program, trains on some and tests on others, and shows that agents can memorise their training levels. The same applies to rooms, objects, camera positions and websites. **Equal budgets.** State whether methods had equal steps or equal computation, and give the baseline as much tuning as the new method. **Ablations.** Remove one part at a time to see which part matters. **Whole curves.** Show learning over time and not only the last point. **Decisions in advance.** Fix the seeds, measures and test sets before looking. Choose settings and checkpoints on one set, and use the final test set once.
 
-Reinforcement-learning code has performance characteristics unlike supervised training: small networks, many small operations, frequent switches between acting and learning, and data that originate in simulators. Efficient PyTorch practice includes keeping image observations as `uint8` until they are on the GPU and converting there; batching inference across vectorised environments instead of stepping one environment at a time; avoiding Python loops over time steps where a vectorised or scanned computation exists (advantage and return computations can be written as reverse scans); using `torch.compile` and CUDA graphs to cut the per-step launch overhead of small networks; pinning host memory for transfers; and profiling with `torch.profiler` before optimising. Mixed precision speeds up large encoders but requires care for value targets and log-probabilities, which are often kept in 32-bit precision. Multi-GPU learners use `DistributedDataParallel` or sharded data parallelism (Chapter 41), while actors run inference servers that batch requests from many environments. Determinism for debugging is obtained with fixed seeds, `torch.use_deterministic_algorithms(True)` where supported, single-threaded environment stepping, and recorded random-number-generator states; full determinism at scale is usually impossible, so variance is handled statistically. Checkpoints include optimiser state, normalisation statistics, and the random-number-generator states needed to resume a run faithfully. JAX is common in parts of the reinforcement-learning research community for fully vectorised environments and training loops (Chapter 47 compares frameworks), and a researcher should be able to read both.
+## Engineering in PyTorch
 
-**Generalised advantage estimation (GAE)** asks whether the reward and following state were better than the critic expected. Let $V_t$ be the predicted value at the observation before step $t$, $r_t$ the reward just received, and $d_t$ indicate true termination. With reward discount $\gamma$, the one-step error is $\delta_t=r_t+\gamma(1-d_t)V_{t+1}-V_t$. True termination sets the continuation value to zero. A time limit imposed only for data collection may still need the value at the final observation before reset.
+### Where the time goes
 
-GAE combines the current and future errors. Let $\lambda$ control how much influence later errors have. For a sequence with only true terminal boundaries and training cutoffs, the advantage estimate is $\hat A_t=\delta_t+\gamma\lambda(1-d_t)\hat A_{t+1}$. On an array of rollouts, work backwards and update the entire vector of environments at each time. The loop needs $T$ iterations for $T$ time steps, independent of how many environment elements each vector operation handles. At an artificial timeout followed by an environment reset, use separate masks for the next-observation value and for the advantage trace. The value comes from the observation before reset, while the trace stops before it reaches any reward from the new episode.
+Training a large language model spends its time in a few huge matrix products. Reinforcement learning with small networks spends it in many small steps between simulator, processor and graphics card. The advice follows from this. Run the policy on a batch of environments, not on one. Keep images as bytes until they are on the graphics card. Replace loops over environments by operations on whole arrays. Use `torch.compile` when many small operations dominate. Measure with `torch.profiler` before changing anything.
 
-If there are no terminal boundaries, repeatedly substituting the recursion gives $\hat A_t=\sum_{k\ge t}(\gamma\lambda)^{k-t}\delta_k$. Pulling $(\gamma\lambda)^{-t}$ outside the sum suggests an implementation using a reversed cumulative sum of $(\gamma\lambda)^k\delta_k$. With $\gamma\lambda=0.9405$, the extracted factor is already about six million at $t=255$ and overflows float32 at $t=2047$. Where an efficient parallel scan is needed, compose the affine maps $x\mapsto\delta_t+\gamma\lambda(1-d_t)x$ directly. The laboratory uses the simple reverse loop over time and checks it against separately computing each environment's advantages.
+Lower precision speeds up large image encoders. Keep log-probabilities and value targets in 32-bit numbers, because a ratio is the exponential of a small difference between two log-probabilities, and rounding errors enter it directly. Several graphics cards share the learner's work as in Chapter 41, while separate servers answer the actors in batches.
+
+Exact repetition of a run helps to find errors: fix the seeds, use one simulator thread, and request deterministic operations. At a large scale this is rarely possible, so differences are handled by statistics.
+
+### Advantages for a whole batch
+
+**Generalised advantage estimation** (GAE, derived in Chapter 29) asks whether things went better than the critic expected. The one-step surprise is $\delta_t=r_t+\gamma(1-d_t)V_{t+1}-V_t$, where $d_t=1$ if the episode truly ended with this step and 0 otherwise. The advantage adds the later surprises with decreasing weight:
+
+```math
+\hat A_t=\delta_t+\gamma\lambda(1-d_t)\hat A_{t+1}.
+```
+
+*By hand.* Take $\gamma=0.9$, $\lambda=0.5$, rewards $1,0,2$, predictions $V=1,1,1$, and an episode that ends after the third step. The surprises are $\delta_2=2-1=1$, $\delta_1=0+0.9-1=-0.1$ and $\delta_0=1+0.9-1=0.9$. Work from the end: $\hat A_2=1$, $\hat A_1=-0.1+0.45\cdot1=0.35$, $\hat A_0=0.9+0.45\cdot0.35=1.0575$. The second step has a negative surprise and a positive advantage, because it led to a good third step.
+
+In code the loop goes backwards over time and treats all environments at once. A time limit needs care. The true future is not zero, so the value of the last image *before* the reset is used in $\delta_t$. The trace must still stop there, because the next reward in the array belongs to a new episode. Two separate masks are needed, one for the value and one for the trace.
+
+One tempting shortcut fails. Without episode ends, $\hat A_t=\sum_{k\ge t}(\gamma\lambda)^{k-t}\delta_k$, which could be computed as a cumulative sum of $(\gamma\lambda)^k\delta_k$ divided by $(\gamma\lambda)^t$. With $\gamma\lambda=0.9405$, the factor $(\gamma\lambda)^{-255}$ is about six million, and at 2,047 steps it exceeds the largest 32-bit number. The simple backward loop has no such problem.
 
 ```python
 gae_rng = np.random.default_rng(1533)
@@ -1036,159 +1644,251 @@ for TT in (256, 2048):
 print("vectorised GAE matches the per-environment loop")
 ```
 
-## Research practice and the research record
+## Research practice
 
-Interviews for research-scientist roles probe the candidate's own research in depth: the problem, why it mattered, what was tried and failed, what the key insight was, how the claims were tested, what the limitations are, and what the candidate would do next (Chapter 146 covers how to prepare these deep dives; Chapter 62 covers critique of research claims and proposal writing). A publication record at venues such as ICML, NeurIPS, ICLR, CVPR, ICCV and ECCV is evidence of the ability to complete research and survive peer review, but interviewers look past the list to whether the candidate can defend the methodology: seeds and intervals, baselines tuned fairly, ablations, held-out evaluation, compute budgets, and honesty about negative results. Being able to explain why an approach failed is as valuable as reporting a success.
+### Explaining your own work
 
-**Translating research into practical systems** is a distinct skill. Research results are obtained under benchmark conditions that rarely match deployment: cheap resets, perfect state information, unlimited trials, rewards that are known exactly, and no latency or safety constraints. The translation work is to identify which assumptions the method depends on, reduce the method to the simplest version that retains the gain (removing components the ablations show are unnecessary), test it under deployment conditions (noisy sensors, delays, distribution shift, limited trials), estimate its compute and latency costs, and decide on the evidence whether it beats a well-engineered simpler alternative. A method that improves a benchmark by a few points but costs ten times the compute or fails under modest distribution shift is often not the right production choice, and saying so clearly is part of the job.
+In a research interview the longest conversation is often about your own project. The interviewer wants to know what the problem was, why it mattered, what you tried, what failed, and which observation changed your mind. Then come the tests: how many seeds, how the baselines were tuned, which part caused the gain, what would show that you are wrong. Chapter 146 covers how to prepare this, and Chapter 62 how to judge claims. A failed idea with a clear reason is a good story. A success that you cannot explain is a weak one.
 
-## The research frontier, 2025–2026
+### From a paper to a product
 
-The research questions that interviews for these roles return to can be stated precisely, together with what is known and what is open. The summaries of 2025–2026 papers below come from their abstracts, project pages or blogs unless the chapter derives the result itself; they report the authors' own measurements.
+A benchmark offers cheap resets, unlimited trials, a known reward and no hurry. A product has none of these. To move a method, write down what it assumes, and check each assumption in the new setting. Keep the smallest version that keeps the gain, using the ablations. Test it with noisy sensors, delays and few trials. Count its computation. Then compare it with a well-built simple solution. If a method gives two more points and costs ten times as much, the right decision may be not to use it.
 
-**Scaling value-based and model-based agents.** For a decade, larger networks tended to make deep reinforcement learning less stable. Work in 2023–2025 showed that with normalisation, residual architectures, resets and adequate replay ratios, scaling helps: BBF on Atari 100k, SimBa (ICLR 2025) across continuous-control suites, and DreamerV3 (*Nature*, 2025), whose larger models improved both final performance and data efficiency. Classification losses for critics (Farebrother et al., 2024) are part of the same story. What is open is a predictive theory: which combination of normalisation, optimiser and replay ratio keeps plasticity at a given scale, and whether reinforcement learning has compute-optimal scaling laws comparable to those of language modelling.
+## Open questions, 2025–2026
 
-**World models as simulators.** Pixel-space diffusion world models (DIAMOND) and large interactive video models (Chapter 157) can now generate plausible, controllable futures. The open problem is not visual fidelity but *policy-relevant accuracy*: whether imagined rewards and dynamics are right in the states a policy will visit, how to measure that, and how to keep policies from exploiting the model's errors (the pessimism argument above is the only general tool, and it needs calibrated uncertainty that large generative models do not yet supply).
+The summaries of recent papers here come from their abstracts, project pages or blogs unless the chapter derives the result. The numbers are the authors' own measurements.
 
-**Sequence-level policy optimisation.** The 2025 revisions of GRPO (Dr. GRPO, DAPO, GSPO, truncated importance sampling for rollout mismatch, covariance-based entropy control) each fix a specific bias or variance problem derived in this chapter and in Chapter 36. They are mostly evaluated on text reasoning; their behaviour for vision-language models, where perception errors and reasoning errors share one reward, and for long agentic episodes, where rewards are sparse and episodes vary in length by orders of magnitude, is much less studied. Whether reinforcement learning with verifiable rewards adds capability or mainly sharpens the base distribution (Yue et al., 2025) is the central empirical question; the answer appears to depend on the base model, the amount of training and the evaluation's $k$, and clean experiments separating these are still few.
+**Does a larger network help?** For years, larger networks made deep reinforcement learning less stable. With normalisation, residual connections, resets and enough updates per step, they now help: BBF ([Schwarzer et al., 2023](https://arxiv.org/abs/2305.19452)) on Atari with 100,000 steps, SimBa ([Lee et al., 2025](https://arxiv.org/abs/2410.09754)) for continuous control, and DreamerV3. Missing is a theory that predicts which combination preserves the ability to learn at a given size, and a rule for how to divide computation, as exists for language models.
 
-**Generators as policies.** Flow-GRPO and DanceGRPO made online RL practical for flow-matching image and video models. Reward models remain the weak point: they are themselves learned, they can be exploited, and evaluations of "no reward hacking" rely on other learned metrics. Video rewards (temporal consistency, physical plausibility, instruction following over time) are an open design problem.
+**When can a generated world be trusted for training?** Video models can produce convincing, controllable futures (Chapter 157). A convincing picture is not the same as a correct reward. The open problem is to measure accuracy in the states that a policy will visit, and to prevent the policy from seeking the errors. The caution about uncertain predictions described earlier needs a reliable estimate of uncertainty, which large generative models do not yet give.
 
-**Embodied RL.** RL fine-tuning of VLAs in simulation (SimpleVLA-RL, RL4VLA) and advantage-conditioned learning from real experience (π\*0.6) moved embodied RL from small policies to foundation models in 2025. Open questions include how far simulation-trained gains transfer to real robots, how to estimate success rates with enough real trials to compare methods, how to obtain action likelihoods or substitutes for expressive action heads, and how to make exploration safe on hardware.
+**Which correction for long answers?** Dr. GRPO, DAPO, GSPO, CISPO and truncated weights each repair one fault of the basic method. Most tests used text. Less is known for images, where wrong perception and wrong reasoning share one reward, and for agents, whose episodes differ in length by a factor of a hundred.
 
-**Evaluation.** The statistical tools are mature (rliable, stratified bootstrap, probability of improvement), but large-model RL experiments are often run with one or a few seeds because each costs thousands of accelerator-hours. Methods for drawing reliable conclusions from few expensive runs (paired designs, shared randomness, sequential testing, variance reduction by control variates) are a practical research need.
+**Does this training create new abilities?** The answer seems to depend on the initial model, the length of training and the $k$ in pass@k. Few experiments vary these one at a time.
 
-## Worked design: online reinforcement learning for a multimodal computer-use agent
+**Which reward for images and video?** Reward models can be exploited, and claims that they were not exploited rely on other learned judges. Rewards for smooth motion, for plausible physics and for following an instruction over time are open problems.
 
-**Problem.** A vision-language model operates enterprise web applications (expense systems, ticketing, spreadsheets) from screenshots and accessibility trees to complete tasks such as "file this receipt under travel and submit it for approval". Supervised fine-tuning on human demonstrations reached a task success rate of about 40 percent on an internal evaluation; the goal is to raise it with online reinforcement learning and to show the gain is real.
+**Robots.** How much of a gain in simulation survives on the real robot? How many real trials does a comparison need? How can a robot explore without breaking things? With 40 trials each, success rates of 85 and 75 percent cannot be told apart, as an exercise below shows.
 
-**Environments.** Each application runs in a container with a database snapshot, so an episode can be reset to a known state in seconds; thousands of containers run in parallel on a cluster. Tasks are generated from templates with randomised data (names, amounts, dates) and verified by programmatic checks on the final database state, never on the screenshots, which makes the reward verifiable. Containers have no network access beyond the application, and actions with external effects (emails) are stubbed. Held-out applications and held-out task templates are reserved for evaluation.
+**Conclusions from few expensive runs.** Large experiments often have a single seed, because one run costs thousands of accelerator-hours. Paired designs, shared random numbers and tests that may stop early can get more from few runs and need more use.
 
-**Algorithm.** Episodes last up to 30 actions with sparse terminal rewards. The policy samples a group of trajectories per task (a GRPO-style group of 8), each trajectory receives the outcome reward, and advantages are computed relative to the group, applied to all action tokens of the trajectory, with a KL penalty to the supervised model. Tasks are filtered by difficulty: those the current policy always or never solves are down-weighted, since with a group of 8 a task at 2 percent pass rate gives an informative group only 15 percent of the time. For long tasks, intermediate checks (the correct page reached, the form field filled) can be added as auxiliary rewards, but only with care: they are tested for hacking by inspecting trajectories that collect them without completing tasks.
+## Worked design: an agent that learns to use office software
 
-**Infrastructure.** Rollouts are asynchronous: inference servers generate actions for many environments, and the trainer consumes completed trajectories, with a bound on staleness (policy lag of at most one or two versions) and importance corrections for the lag. Screenshots are stored compressed with each trajectory for debugging. Throughput targets are set in trajectories per hour and checked against the rollout budget needed for statistically meaningful improvements.
+**The problem.** A vision–language model operates web applications for expenses, support tickets and spreadsheets. It sees screenshots and a text description of the page, and gets tasks such as "file this receipt under travel and submit it for approval". Trained on human demonstrations, it completes about 40 percent of the internal test tasks. The goal is to raise this by online reinforcement learning and to show that the gain is real.
 
-**Stability and monitoring.** The team logs reward by task category, KL to the reference, entropy of the action distribution, response length, the fraction of informative groups, and the rate of invalid actions. Entropy collapse and rising KL trigger investigation; reward that rises while held-out success does not signals overfitting to templates or verifier exploitation.
+**Questions to ask first.** Which mistakes are expensive? A wrong amount on a submitted claim is worse than a task left undone. How long may a task take? Which applications must work at release, and which may be added later? The answers decide the reward, the checks and the test set.
 
-**Evaluation.** The decision metric is success on held-out applications and templates, with five attempts per task, reported as success rate with stratified bootstrap intervals over tasks, and $\mathrm{pass}^k$ for consistency. Comparisons are paired on the same tasks. Ablations remove the difficulty filter and the auxiliary rewards. A human review samples trajectories for unsafe or undesirable behaviour that the verifier does not see (deleting records to make a check pass, for example), and such behaviours become new checks.
+**The environment.** Each application runs in a container with a saved database, so an episode can start again from the same state within seconds. Thousands run in parallel. Tasks come from templates filled with random names, amounts and dates. A program checks the final database, not the screenshot: the picture can say "saved" when nothing was saved. The containers have no access to the outside, and e-mails go to a dummy. Some applications and some templates are kept aside for the final test.
 
-**Deployment.** The policy is deployed first in assistive mode, proposing actions that a person approves, which also yields online data; autonomous mode is enabled per application once measured success and the rate of harmful actions meet thresholds agreed with the application owners. Monitoring tracks success, interventions and latency, and every action is logged for audit.
+**The algorithm.** An episode has up to 30 actions and a reward at the end. For each task the policy makes a group of eight attempts, and all tokens of an attempt receive the advantage relative to the group. A KL penalty keeps the model near the supervised one. Groups teach nothing when all attempts agree. A task with a success rate of 2 percent gives a useful group only 15 percent of the time, while at 40 percent it is 98 percent. So tasks are chosen near the middle, and the choice is updated as the policy improves. If the long tasks do not improve, add checks for intermediate results, such as the right form being open, preferably as a potential, so that opening the form repeatedly pays nothing.
+
+**The systems.** Inference servers propose actions for many environments at once. The learner takes finished episodes, and no episode may be older than two versions of the model. Every token is stored with the probability it had when sampled, for the ratios. How much computation is this? With 2,000 tasks per update, eight attempts, 20 actions on average and two seconds per action, one update needs $2000\cdot8\cdot20\cdot2=640{,}000$ seconds of environment time. With 4,000 environments in parallel this is 160 seconds, if none is idle. This number, not the gradient step, sets the pace.
+
+**What to watch.** Success by application, KL to the supervised model, entropy, length of attempts, share of informative groups, share of invalid clicks. A training reward that rises while success on kept-aside templates does not means that the agent is learning the templates or cheating the check.
+
+**The test.** The deciding number is success on applications and templates that were never used, with five attempts per task. The interval comes from resampling tasks, since the five attempts at one task are not independent evidence about other tasks. Also report how often all five attempts succeed: a user needs reliability. If one attempt succeeds with probability $0.8$ and attempts are independent, all five succeed with probability $0.33$. Old and new models are compared on the same tasks. Ablations remove the choice of tasks and the intermediate rewards. People read a sample of successful attempts, looking for successes reached in a harmful way, such as deleting a record so that a check passes. Each such case becomes a new check.
+
+**The release.** First the agent proposes and a person approves. This is useful at once and yields data. An application is allowed to run without approval when its measured success and its rate of harmful actions meet limits agreed in advance. A drop in either switches it back.
+
+**What a strong answer adds.** It states the main risk: the gain may come from the templates and not from a better ability to use software. It names the test that would show this, success on new applications, before proposing a larger model.
 
 ## Interview questions with model answers
 
-**"Why is reinforcement learning from pixels so much less sample efficient than from states?"** The encoder must learn a representation from a scalar, bootstrapped, non-stationary signal; a large encoder overfits the few images seen early; single frames are partially observable; and approximation errors generalise unpredictably between visually similar states, sharpening the deadly triad. Augmentation, self-supervised objectives, pretrained encoders and world models each supply more signal or better inductive bias.
+**"Why does learning from pixels need so many more steps than learning from states?"** The network has to learn two things at once: what is in the image, and what to do about it. The only teacher for both is the reward, one number per step, and the targets are built from the network's own guesses. The first few images can be memorised. One image does not show speed. And two images that look alike may need different actions, so an error at one spreads to the other. Augmentation, extra prediction tasks, pretrained encoders and world models help because each gives the encoder more to learn from.
 
-**"Why does random-shift augmentation help so much?"** Values in many control tasks are nearly invariant to small image translations, but a convolutional encoder with a fully connected head is not; augmentation supplies the invariance as data, multiplies the effective number of distinct training images, and regularises the critic. It hurts when the shifted information matters (absolute position) or when the augmentation removes task-relevant content.
+**"Why do small random shifts of the image help so much?"** In most control tasks a shift by a few pixels does not change which action is good. A network does not know this. Showing the same step at several positions teaches it, and it also prevents the critic from memorising single images. Averaging the critic over shifts adds a penalty on answers that change with the shift. It hurts when the exact position in the image matters, or when the shift pushes the important object out of the picture.
 
-**"How would you detect and fix instability in a PPO run?"** Log approximate KL, clip fraction, entropy, explained variance, value loss, gradient norms and return distributions. Large KL and clip fraction: reduce learning rate or epochs, or add KL early stopping. Negative explained variance: normalise returns or rewards, check GAE handling of truncation. Early entropy collapse: raise the entropy coefficient or check reward scale. Then verify with several seeds that the fix changes the distribution of outcomes, not one run.
+**"How do you find and repair instability in a PPO run?"** I look at the curves in an order. If KL and clip fraction are large, updates are too big: lower the learning rate, use fewer epochs, or stop when the KL passes a limit. If the explained variance is negative, the critic is worse than a constant: check the scale of the returns and whether time limits are treated as real endings. If the entropy falls at once, check the scale of the rewards and raise the entropy bonus. I change one thing, and confirm it with several seeds.
 
-**"RND or ICM for a game with a noisy television?"** RND. ICM rewards forward-model prediction error, which stays high for irreducible randomness; RND's target is a deterministic function of the observation, so its error falls with familiarity regardless of transition noise.
+**"RND or a forward model for a game that contains a television with random pictures?"** RND, or a forward model that predicts only what the actions influence. A forward model in raw pixels can never predict random pictures, so the bonus never ends. RND predicts a fixed function of the current image, which can be learned once the kind of image is familiar. It is not perfect: if every picture is of a new kind, it stays surprised too.
 
-**"What is V-trace and when do you need it?"** An off-policy correction for actor–learner architectures with policy lag: truncated importance weights applied to a multi-step temporal-difference target. On-policy it reduces to the n-step return; truncation bounds variance at the cost of converging to the value of a policy between the behaviour and target policies.
+**"What is V-trace, and when is it needed?"** When actors are a few updates behind the learner. It corrects the multi-step target of the critic by weighting each TD error with the ratio of the new to the old probability, cut at a maximum. With no delay it is the ordinary multi-step return. The cut limits noise. Its price is that the critic learns the value of a policy between the old and the new one.
 
-**"Why does GRPO waste compute on very easy and very hard prompts?"** With binary rewards, a group whose members all succeed or all fail has zero advantage for every member, so it contributes no policy gradient. The informative fraction is $1-p^G-(1-p)^G$, small near $p=0$ and $p=1$. Filter or reweight prompts by difficulty, or use curricula.
+**"Why does GRPO waste computation on very easy and very hard questions?"** It learns from differences inside a group. If all answers are right, or all are wrong, there is no difference and every advantage is zero. The probability of a useful group is $1-p^G-(1-p)^G$. With eight answers and a success rate of 2 percent it is 15 percent. So choose questions by difficulty, use larger groups for the hard ones, or give credit for partial progress.
 
-**"How do you know your new algorithm is better?"** Many seeds per task, interval estimates by stratified bootstrap, robust aggregates such as IQM, performance profiles and probability of improvement; equal environment-step and compute budgets; equal tuning effort for baselines; ablations; held-out levels or scenes for generalisation; and a separate final evaluation not used for selection.
+**"Compare GRPO and PPO."** Both limit how far the policy moves, with a clipped ratio. They differ in the baseline. PPO trains a critic, which can judge every token but costs another large model and may be wrong. GRPO samples several answers to one question and uses their average, which needs no critic and gives all tokens of an answer the same credit. GRPO fits single questions with a checkable answer. For long episodes with many decisions a critic is worth more.
 
-**"Your agent does well in simulation and poorly on the robot. What do you do?"** Characterise the gap: compare observation statistics, latencies, dynamics parameters and failure cases between simulation and reality. Use domain randomisation over the parameters found to differ, system identification for those that can be measured, real data for fine-tuning or for a residual model, and a safety layer and fallback controller during real trials. Evaluate on the robot with enough trials to estimate success with useful intervals.
+**"How do you know that your new algorithm is better?"** I train both several times, with equal steps, equal computation and equal tuning. I report an interval that comes from the runs, a robust average such as the IQM, and how often one method beats the other. I remove the parts one at a time. I test on levels or scenes not used in development. The final test is used once, after all choices have been made.
 
-**"How do you fine-tune a diffusion model toward a reward without destroying it?"** Use a KL regulariser to the pretrained model (or early stopping), held-out rewards and diversity metrics to detect over-optimisation, human evaluation, and if the reward is differentiable, consider direct backpropagation with truncation, while watching for adversarial exploitation of the reward model.
+**"Your agent works in simulation and fails on the robot. What do you do?"** First find out which part differs. Feed recorded real images to the policy and see whether the perception is wrong. Replay real commands in the simulator and compare the movements and the delays. Measure what can be measured and put it into the simulator. Randomise what cannot be measured, around realistic values. Then fine-tune on a little real data. During all real trials a simple safety controller stays active, and I run enough trials to report a success rate with an interval.
+
+**"How do you train an image generator toward a reward without ruining it?"** Keep it near the original with a KL penalty or by stopping early. Watch rewards that are not trained on and the variety of images for one prompt, and let people compare samples. If the training reward rises while these fall, the generator is exploiting the judge. Sending the judge's gradient through the generator is efficient and makes the exploitation faster.
 
 ## Hard interview questions with worked answers
 
-**Q1 (augmentation claim). "A paper reports that its contrastive objective improves pixel-based control by 15 percent over SAC from pixels. What would you check before believing that the contrastive objective is responsible?"** Whether the baseline used the same augmentation; if not, the gain may be the augmentation's, as later comparisons for CURL suggested. Check the number of seeds and intervals, whether the baseline's hyperparameters were tuned with similar effort, whether the comparison is at matched environment steps and compute, and whether an ablation removes only the contrastive loss while keeping everything else.
+**Q1 (who earned the gain?). "A paper says its contrastive objective improves control from pixels by 15 percent over SAC. What do you check before believing that the objective is the cause?"** I ask first whether the baseline used the same image augmentation. Contrastive methods need augmented images, so a comparison with an unaugmented baseline changes two things at once. Later work on random shifts showed that augmentation alone can explain a large part. The decisive run is the full method with only the contrastive term removed. Then I check seeds and intervals, tuning effort, and equal steps and computation.
 
-**Q2 (KL estimator). "Our KL penalty is sometimes negative and the training is noisy. Why?"** The $k_1=-\log r$ estimator is unbiased but takes negative values on individual samples and has high variance, so the penalty adds noise and can reward divergence on some samples. Use $k_3=(r-1)-\log r$, which is unbiased and non-negative, or compute the exact KL over the vocabulary at each position when it is affordable. In the laboratory, $k_1$ has a per-sample standard deviation of $0.201$ against $0.007$ for $k_3$ on a true KL of $0.020$.
+**Q2 (KL estimator). "Our KL estimate is sometimes negative and training is noisy. Why?"** The estimator is probably $k_1=-\log r$. The true KL is never negative, but $k_1$ is only right on average, and one sample has the size of $\log r$, much larger than the KL itself. The estimator $k_3=(r-1)-\log r$ has the same average and is never negative. In the laboratory, for a true value of $0.020$, one sample of $k_1$ varies by $0.201$ and one of $k_3$ by $0.007$. If the model and the reference are both in memory, the KL at each token can also be summed over the whole vocabulary without any sampling. A second warning: if the estimate is used as a loss, its gradient is a separate question (Q10).
 
-**Q3 (scale). "The same hyperparameters work on one task and diverge on another whose rewards are a thousand times larger. Fix it without tuning per task."** Make the learning dynamics scale invariant: normalise rewards or returns by running statistics, use symlog targets with two-hot classification for the critic, or PopArt; normalise advantages; and use percentile-based return normalisation for the actor as in DreamerV3. Check that normalisation statistics are saved with checkpoints.
+**Q3 (scale). "The same settings work on one task and diverge on another, whose rewards are a thousand times larger. Repair this without tuning per task."** The critic's error, and so its gradient, grows with the reward. The policy's gradient grows with the advantage. Make both independent of the scale: divide rewards by a running estimate of the spread of the returns, or let the critic predict a symlog value as a classification over bins, and normalise the advantages. Save the running statistics with the checkpoint, otherwise a restarted run sees a different scale. One caution: dividing by the spread hides differences between tasks that may matter if one policy is trained on all.
 
-**Q4 (replay ratio). "Raising the replay ratio from 1 to 8 first improved sample efficiency, then performance plateaued below the baseline. What is happening and what would you try?"** Loss of plasticity from overfitting early data (primacy bias): the network fits early transitions and stops adapting. Try periodic resets of the last layers or the whole network while keeping the buffer, layer normalisation in the critic, larger networks, and ensembles; measure dormant-unit fractions and the critic's fit on fresh data to confirm the diagnosis.
+**Q4 (replay ratio). "Going from 1 to 8 updates per step first helped. Then performance stopped below the baseline. What is happening?"** The likely cause is that the network was fitted too strongly to the first experience and lost the ability to follow new targets. Another is that values are overestimated, and more updates amplify it. To separate them, compare predicted values with returns actually achieved, count inactive units, and test how quickly the network fits a new random target. For lost plasticity, reset the last layers from time to time and keep the buffer. For overestimation, use layer normalisation in the critic and the minimum of several critics.
 
-**Q5 (evaluation). "Method A beats method B on 3 seeds per game across 26 games, with mean human-normalised score 0.42 against 0.38. Is A better?"** Not established. Mean scores are dominated by a few games with large normalised scores; use IQM with stratified bootstrap intervals over runs within games, performance profiles, and the probability of improvement. With three seeds per game, intervals are usually wide enough that differences of this size are not resolved; more seeds or a pre-registered analysis are needed.
+**Q5 (three seeds). "Over 26 games with 3 seeds each, method A has a mean normalised score of 0.42 and B 0.38. Is A better?"** This does not show it. One game with a huge score can move the mean of 26 games by more than $0.04$: a change of $1.04$ in one game is enough, since $1.04/26=0.04$. I would compute the IQM of both with a stratified bootstrap over the seeds, show the results per game, and give the probability of improvement. With three seeds the intervals may not separate the methods. Then the honest statement is that the data do not decide.
 
-**Q6 (multimodal reward hacking). "During RL on a grounding task rewarded by intersection over union, the model's boxes grow larger and the reward rises, but human raters say grounding got worse. Explain."** The reward is mis-specified: if the reward is computed only for matched predictions, or if the threshold is low, large boxes can increase partial overlap; or a format-parsing reward can be collected without correct boxes. Inspect high-reward samples, fix the reward (penalise false positives, require exact matching rules), add held-out human-checked evaluation, and monitor box-size statistics.
+**Q6 (growing boxes). "We reward a model for locating objects. Its boxes grow, the reward rises, and people say that the location got worse. Explain."** The reward pays for size. This happens if it measures how much of the object is covered. A box of $10\times10$ on an object of $5\times5$ covers all of it, although its IoU is only $25/100=0.25$. It can also happen with an IoU threshold set low, since a loose box then earns the full reward. Or the reward for the correct format is large compared with the reward for the location. Look at the answers with the highest reward, plot the box size over training, use the IoU itself or a strict threshold, and keep a set marked by people outside training.
 
-**Q7 (sim-to-real metric). "Your manipulation policy succeeds 92 percent of the time in simulation and 9 of 10 times on the robot. Your manager wants to announce a 90 percent real-world success rate."** Nine of ten gives a point estimate of 90 percent with a 95 percent Clopper–Pearson interval of roughly 55 to 100 percent; the claim is not supported. Run enough real trials across objects, positions and lighting to estimate success with a useful interval, report it with the interval and the conditions, and keep the held-out real-world protocol fixed before running it.
+**Q7 (nine of ten). "The policy succeeds 92 percent in simulation and 9 of 10 times on the robot. May we announce 90 percent?"** We may announce nine of ten. The exact 95 percent interval for the true rate goes from 55 to 99.7 percent. The trials may also have been one object in one place, and then they say nothing about others. Choose objects, positions and lights in advance, at random, and run more trials. For a half-width of 5 percentage points near 90 percent, about $1.96^2\cdot0.9\cdot0.1/0.05^2=138$ trials are needed.
 
-**Q8 (design). "Design an experiment to show that a pretrained video encoder improves a vision-based navigation policy."** Baselines: the same agent trained from scratch with augmentation and tuned with the same budget; the pretrained encoder frozen and fine-tuned; possibly an ImageNet-pretrained encoder. Metrics: success and path efficiency on held-out environments, learning curves against environment steps, IQM with stratified bootstrap over seeds and environments, and compute. Ablations: pretraining data domain and size. A result that could falsify the hypothesis: the from-scratch baseline matching the pretrained encoder at equal tuning, or gains disappearing on held-out environments.
+**Q8 (design). "Design an experiment to show that a pretrained video encoder helps a navigation policy."** The strongest opponent is the same agent without pretraining, with random shifts and equal tuning. Add an encoder pretrained on single images, so that we learn whether *video* matters, and test the encoder both frozen and fine-tuned. Use the same network and the same steps, five or more seeds, and houses that no encoder and no policy has seen. Report success, path length, learning curves and computation. The claim fails if the agent without pretraining reaches the same result at equal tuning, or if the gain disappears in new houses.
 
-**Q9 (V-trace fixed point). "With $\bar\rho=1$ and an actor that lags the learner, what does the V-trace critic converge to, and does lowering $\bar c$ change it?"** It converges to the value of $\pi_{\bar\rho}(a\mid x)\propto\min(\bar\rho\mu(a\mid x),\pi(a\mid x))$: setting the expected first correction to zero at every state gives the Bellman equation of that policy. With $\bar\rho=1$ this is $\min(\mu,\pi)$ renormalised, a policy between behaviour and target. $\bar c$ does not enter the fixed point; it changes only how fast the operator contracts (in the laboratory, 504 versus 573 iterations for $\bar c=1$ and $0.5$). If the bias matters, shorten the lag or raise $\bar\rho$ and accept more variance; Retrace avoids the bias for action values because its target uses the expectation under $\pi$ and truncates only the traces.
+**Q9 (V-trace). "With limits of 1 and a delayed actor, what does the V-trace critic learn? Does lowering $\bar c$ change it?"** It learns the value of the policy with probabilities proportional to $\min(\mu,\pi)$, which lies between the old policy $\mu$ and the new one $\pi$. The reason is that at the end of learning the weighted first correction must average to zero in every state, and its weights are $\mu\min(1,\pi/\mu)=\min(\mu,\pi)$. The limit $\bar c$ is not in this condition. It changes only the speed: 504 iterations for $\bar c=1$ and 573 for $0.5$ in the laboratory. If the bias matters, reduce the delay or raise $\bar\rho$ and accept more noise.
 
-**Q10 (KL placement). "We use GRPO's $k_3$ KL term in the loss and the policy still drifts in a mode-seeking way. Is the KL term doing what we think?"** Differentiated with the sample held fixed, $k_3$ gives in expectation the gradient of the *forward* divergence $\mathrm{KL}(\pi_{\mathrm{ref}}\Vert\pi_\theta)$, not of the reverse divergence it estimates; $k_2$ as a loss gives the reverse-KL gradient, and $k_1$ gives zero in expectation. The difference is second order near the reference and grows with drift. Decide which divergence you want; for the reverse KL, put $\beta\log(\pi_\theta/\pi_{\mathrm{ref}})$ into the per-token reward, use $k_2$ as the loss, or compute the exact KL over the vocabulary, and check the identity numerically on a small categorical model before trusting it at scale.
+**Q10 (which KL?). "Our loss contains the $k_3$ term of GRPO. Does it penalise the divergence that it estimates?"** The value does, the gradient does not. Differentiate $k_3$ with the sample held fixed and average: the result is the gradient of $`\mathrm{KL}(\pi_{\mathrm{ref}}\Vert\pi_\theta)`$, with the arguments exchanged. Near the reference the two are almost equal, and after a long drift they are not. To get the gradient of $`\mathrm{KL}(\pi_\theta\Vert\pi_{\mathrm{ref}})`$, use $k_2$ as the loss or put the log-ratio into the reward. I would check this with a policy of five actions, where all sums can be written out, before changing the large system.
 
-**Q11 (sharpening). "Our RL run raised pass@1 on a visual-math benchmark from 41 to 58 percent, but pass@64 fell. Is the model better?"** It is better at producing its preferred solution, and possibly worse at finding solutions it used to find occasionally. The entropy argument explains it: updates with positive covariance between log-probability and advantage reduce entropy, and with shared parameters the probability of rare strategies needed by hard problems falls (in the laboratory, pass@1 rises from 0.255 to 0.898 while pass@256 falls from 1.000 to 0.907). Report both, inspect the hard problems that became unsolvable, and try entropy-preserving changes (higher upper clip, covariance-based token selection, up-weighting informative hard prompts) or mixing in distillation data if new capabilities are the goal.
+**Q11 (more or less able?). "Pass@1 on visual mathematics rose from 41 to 58 percent, and pass@64 fell. Is the model better?"** For a user who gets one answer, yes. As a base for more training or for search over many answers, perhaps not: some problems it used to solve sometimes are now never solved. This is what training on common successes does when questions share parameters. In the laboratory pass@1 rises from $0.255$ to $0.898$, while pass@256 falls from $1.000$ to $0.907$. I would look at the lost problems. Remedies are a wider upper clip, more weight for hard questions that still produce successes, and an entropy bonus.
 
-**Q12 (rollout mismatch). "Training reward climbs, then collapses after a switch to a faster inference engine; the weights are identical. Why?"** The sampler's token probabilities now differ from the trainer's (kernels, precision, sampling post-processing), so the update is off-policy without correction; with token ratios near 1 on average but heavy-tailed, a few tokens with large mismatch dominate the gradient. Log the sampler's log-probabilities, monitor the distribution of $\pi_{\mathrm{train}}/\pi_{\mathrm{sampler}}$ per token, apply truncated importance weights or reject sequences with extreme ratios, and consider sequence-level, length-normalised ratios as in GSPO, whose variance falls rather than grows with length.
+**Q12 (new inference engine). "Training collapses after a switch to a faster inference engine. The weights are identical. Why?"** The probabilities are not identical. The engine uses other kernels or lower precision, or applies a temperature or a cut to the $k$ most likely tokens that the trainer does not know. The samples then come from a policy that differs from the trained one. First check: score the same tokens with both programs, and plot the difference. A few large differences point to a cut or a wrong template, many small ones to precision. Repair a configuration error rather than correcting for it. For what remains, use truncated importance weights with the sampler's own probabilities.
 
-**Q13 (self-prediction). "Our SPR-style auxiliary loss falls to near zero and the agent stops improving. What happened?"** A near-zero self-prediction loss is consistent with collapse: a constant or low-rank representation is trivially predictable. Check the rank and norm of the latents, whether the target branch really has stopped gradients and a slower (momentum) update, and whether the predictor is fast enough: in the linear analysis, the stop-gradient dynamics with an optimal predictor conserve $\Phi^\top\Phi$, while gradients through the target shrink it monotonically. Fix the gradient flow, normalise latents, and monitor effective rank as a training metric.
+**Q13 (perfect prediction). "Our self-prediction loss falls to almost zero, and the agent stops improving. What happened?"** Predicting one's own future representation is easy if the representation is constant. So suspect a collapse. Measure the spread of the representation over a batch and its effective rank. Then look for the usual cause, a gradient that flows into the target. If the target is held fixed and the predictor learns fast, the linear theory says that the representation keeps its size and shape. With a gradient through the target it shrinks steadily. A low loss is good news only if the representation still distinguishes states.
 
-**Q14 (plasticity). "With a replay ratio of 16, our agent learns fast for 200,000 steps and then stalls; the critic loss is low. Diagnose."** A low critic loss on old data with stalled learning suggests the network fits the buffer but cannot follow new targets. Measure the dormant-unit fraction and feature effective rank over training; if dormant units rise and rank falls, apply resets of the last layers (keeping the buffer), shrink and perturb, layer normalisation, or continual reinitialisation of low-utility units, and compare at matched environment steps with several seeds. The laboratory shows the signature: normalised loss rising from 0.009 to 0.364 across tasks while dormant units go from 14 to 91 percent, reversed by shrink and perturb.
+**Q14 (low loss, no learning). "With 16 updates per step the agent learns quickly for 200,000 steps and then stalls. The critic loss is low. Diagnose."** A low loss says that the critic fits the buffer. It does not say that the values are right for the present policy or that the network can still change. I check three things. Do predicted values agree with achieved returns? How many units are inactive, compared with the start? How fast does a copy of the network learn a new target, compared with a fresh network? If the copy is much slower, plasticity is lost. In the laboratory, inactive units went from 14 to 91 percent while the loss on new tasks rose from $0.009$ to $0.364$, and shrinking and perturbing the weights reversed it.
 
-**Q15 (flow RL). "Why can't we apply DDPO directly to our rectified-flow image model, and what changes if we convert the sampler to an SDE?"** DDPO needs per-step action densities; a deterministic ODE sampler has none. Because the velocity determines the score, $\nabla\log p_t=-(x+(1-t)v)/t$, one can add noise with any schedule $\sigma_t$ and compensate in the drift so that every marginal is unchanged; each step becomes a Gaussian policy with a known log-density, so GRPO's ratios and clipping apply. The noise level is an exploration knob, training can use fewer steps than inference, and the reward model must still be guarded against over-optimisation with held-out rewards and diversity metrics.
+**Q15 (flow model). "Why can DDPO not be applied directly to our rectified-flow model, and what is changed?"** DDPO needs the probability of each step. The sampler of a flow model is deterministic, so there is none, and there is also nothing to explore. Noise can be added if the movement is corrected so that each intermediate distribution stays the same. The correction needs the score, and the score follows from the velocity: $\nabla\log p_t(x)=-(x+(1-t)v)/t$. Each step is then a draw from a normal distribution, and the ratios and advantages of GRPO apply. The amount of noise is a setting: too little gives no exploration, too much gives errors with few steps.
 
-**Q16 (advantage conditioning). "Explain why conditioning a VLA on a positive-advantage indicator improves it, and what can go wrong."** By Bayes' rule, the conditioned policy is the data policy restricted to actions with positive advantage; its expected advantage is non-negative everywhere, so by the performance-difference lemma it is at least as good as the data policy, while staying inside the data support. What can go wrong: the advantage estimates come from a learned value function, so errors label bad actions as good; an indicator that is almost always one or zero carries little information; and one step of improvement is limited (in the laboratory, 5.05 against 7.69 for greedy improvement), so the procedure must be iterated with fresh data, which is where real-robot cost and safety enter.
+**Q16 (asking for a good action). "Why does a policy improve when we condition it on 'the advantage is positive'? What can go wrong?"** It learns the actions of the data policy, restricted to the better ones. Their average advantage is at least zero in each state, so by the performance-difference lemma the policy is at least as good as the one that produced the data. Wrong advantages can break this, because bad actions are then labelled as good. If nearly all actions carry the same label, the label teaches nothing. And one round is limited to what is in the data: $5.05$ against $7.69$ for the greedy step in the laboratory. More rounds need new data, and on a real robot that costs time and carries risk.
+
+**Q17 (memory and time). "How many models are in memory during GRPO, and what limits the speed?"** Up to three: the trained model, a frozen reference if the KL term is used, and the copy that generates answers. The trained one is the heaviest, because of gradients and optimiser values. With 7 billion parameters the total is about 112 GB before activations. Speed is usually limited by generating answers and by the longest answer of a batch. I would measure how much of the time the generators are idle, limit the length, and start updates before the last answers arrive, with a limit on their age.
+
+**Q18 (design a reward). "A robot should bring a cup to a table. Reward 1 at success gives no learning. The team adds +0.1 whenever the cup gets closer to the table. Comment."** The addition can be farmed: move the cup away, for which nothing is charged, and back again. Pay instead the *change* of a potential, for example minus the distance, so that moving away costs what moving back earns. A closed loop then gains nothing, and the best policy stays the same. Also measure success itself, on episodes that the reward does not touch. Other ways to a first success are demonstrations, or starting episodes with the cup already near the table and moving the start back gradually.
 
 ## Exercises
 
 **Exercise 152.1.** Show that $k_3=(r-1)-\log r$ with $r=p(x)/q(x)$ and $x\sim q$ is an unbiased, non-negative estimator of $\mathrm{KL}(q\Vert p)$.
 
-*Solution.* $`\mathbb{E}_q[r]=\sum_xq(x)p(x)/q(x)=1`$, so $`\mathbb{E}_q[k_3]=\mathbb{E}_q[-\log r]=\mathbb{E}_q[\log(q/p)]=\mathrm{KL}(q\Vert p)`$. Non-negativity follows from $\log r\le r-1$ for $r>0$.
+*Solution.* *Average.* The average of the ratio under $q$ is $`\mathbb{E}_q[r]=\sum_xq(x)\frac{p(x)}{q(x)}=\sum_xp(x)=1`$, if $q$ is positive wherever $p$ is. So the part $r-1$ has average zero. What remains is $`\mathbb{E}_q[-\log r]=\mathbb{E}_q[\log(q/p)]`$, and this is the definition of $\mathrm{KL}(q\Vert p)$.
+
+*Sign.* Consider $f(r)=(r-1)-\log r$ for $r>0$. Its derivative is $1-1/r$, which is negative for $r<1$ and positive for $r>1$. So the smallest value is at $r=1$, where $f(1)=0$. Every single sample is therefore at least zero, and not only the average.
 
 **Exercise 152.2.** With binary rewards, group size $G$ and pass rate $p$, derive the probability that a group carries a policy-gradient signal, and find the group size needed for 50 percent informative groups at $p=0.05$.
 
-*Solution.* A group is uninformative if all rewards are equal: probability $p^G+(1-p)^G$. Informative: $1-p^G-(1-p)^G$. At $p=0.05$ the term $p^G$ is negligible, so solve $0.95^G\le0.5$: $G\ge\log0.5/\log0.95=13.5$, so $G=14$.
+*Solution.* A group teaches nothing if all its answers are right, with probability $p^G$, or all are wrong, with probability $(1-p)^G$. These cannot both happen, so the probability of a useful group is $1-p^G-(1-p)^G$.
+
+At $p=0.05$ the term $p^G$ is tiny for any group of more than a few. We need $0.95^G\le0.5$. Take logarithms and divide by $\log0.95$. This number is negative, so the inequality turns around: $G\ge\log0.5/\log0.95=0.693/0.0513=13.5$. Fourteen answers are enough. Check: $0.95^{14}=0.488$, so $51.2$ percent of the groups are informative.
 
 **Exercise 152.3.** Verify that V-trace reduces to the n-step return when $\pi=\mu$ and $\bar\rho,\bar c\ge1$.
 
-*Solution.* All weights are 1, so $v_s=V(x_s)+\sum_{t=s}^{s+n-1}\gamma^{t-s}\delta_t$ with $\delta_t=r_t+\gamma V(x_{t+1})-V(x_t)$. The sum telescopes: the $V$ terms cancel except $-V(x_s)$ and $\gamma^nV(x_{s+n})$, giving $v_s=\sum_{t=s}^{s+n-1}\gamma^{t-s}r_t+\gamma^nV(x_{s+n})$.
+*Solution.* With $\pi=\mu$ every ratio is 1, and the limits do not cut it. So all weights are 1:
+
+```math
+v_s=V(x_s)+\sum_{t=s}^{s+n-1}\gamma^{t-s}\big(r_t+\gamma V(x_{t+1})-V(x_t)\big).
+```
+
+Write this out for $n=2$ and $s=0$: $V(x_0)+r_0+\gamma V(x_1)-V(x_0)+\gamma r_1+\gamma^2V(x_2)-\gamma V(x_1)$. The two terms with $V(x_0)$ cancel, and so do the two with $\gamma V(x_1)$. Left are $r_0+\gamma r_1+\gamma^2V(x_2)$. The same happens for any $n$: each intermediate value appears once with a plus, from the step that leads to it, and once with a minus, from the step that leaves it. The result is $v_s=\sum_{t=s}^{s+n-1}\gamma^{t-s}r_t+\gamma^nV(x_{s+n})$, the ordinary $n$-step return.
 
 **Exercise 152.4.** A replay buffer must hold 2 million transitions of 3 by 128 by 128 colour observations with a frame stack of 3. Estimate memory naively and with frame deduplication, in bytes.
 
-*Solution.* One frame is $3\cdot128\cdot128=49{,}152$ bytes. Naive storage of observation and next observation, each a stack of 3 frames: $2\cdot10^6\cdot2\cdot3\cdot49{,}152\approx590$ GB. Storing each frame once: $2\cdot10^6\cdot49{,}152\approx98$ GB. Compression (for example PNG or JPEG per frame, or storing in a lower resolution) reduces this further at decoding cost.
+*Solution.* One frame has 3 colours and $128\cdot128$ positions with one byte each: $49{,}152$ bytes. A stack of three frames has $147{,}456$ bytes. A transition stores two stacks, the observation and the next one, which is $294{,}912$ bytes. Two million of them need $5.90\cdot10^{11}$ bytes, or 590 GB.
+
+Neighbouring stacks share most of their frames. Storing each frame once needs $2\cdot10^6\cdot49{,}152=9.83\cdot10^{10}$ bytes, or 98 GB, which is one sixth. The stacks are rebuilt when a batch is drawn. The program must not build a stack across the border between two episodes. Compressing each image saves more memory and costs time for decoding.
 
 **Exercise 152.5.** Explain why random-network-distillation bonuses do not suffer from the noisy-TV problem while forward-prediction curiosity does, and describe a situation where RND still misleads exploration.
 
-*Solution.* RND's target is a deterministic function of the current observation, so repeated exposure to a noisy television's images reduces prediction error on that distribution of images. Forward-model curiosity predicts the next observation, which is unpredictable for a random source, so its error never falls. RND can still mislead when observations keep changing without being meaningful (procedurally varied backgrounds, clocks, counters), since every new image looks novel; normalising observations, using learned features that ignore irrelevant variation, or masking such regions helps.
+*Solution.* A forward model must predict the *next* picture. If the television shows random pictures, no amount of training helps, and the error never falls. RND must predict a fixed function of the *present* picture. The random step has already happened, so there is a correct answer that can be learned. If the television repeats a limited set of pictures, or pictures that are alike, the error falls.
+
+RND still misleads when observations keep changing in ways that do not matter: a clock on the wall, a score on the screen, a background that is generated anew. Each picture then looks new. Hiding such regions helps, or features that keep only what the agent can influence.
 
 **Exercise 152.6.** Two algorithms are compared on 10 tasks with 5 seeds each. Describe the stratified bootstrap for the IQM difference and say what is resampled.
 
-*Solution.* In each bootstrap replicate, for each task independently and for each algorithm, draw 5 runs with replacement from that task's 5 runs; compute each algorithm's IQM over the resulting 50 run–task scores and take the difference. Repeat thousands of times and take percentiles. Tasks are not resampled, because the claim is about this fixed set of tasks; runs are, because seed variability is the uncertainty being estimated.
+*Solution.* For each task and each algorithm there are five scores. One repetition does the following. For task 1 and algorithm A, draw five of its five scores with replacement. Do this separately for every task and both algorithms. Each algorithm now has 50 scores. Compute its IQM: sort the 50, drop the lowest and the highest $12.5$ scores, and average the middle 25. Take the difference between the algorithms. Repeat this some thousand times. The middle 95 percent of the differences is the interval.
+
+The runs are drawn, because the luck of the seed is the uncertainty we want to describe. The tasks are not, because the claim is about these ten. A claim about tasks in general would need the tasks to be a sample from a larger set, and then they would be drawn as well.
 
 **Exercise 152.7.** A policy is evaluated on a real robot for 40 trials and succeeds 34 times; the old controller succeeded 30 times in 40 trials under the same conditions. Is the new policy better? Design a better comparison.
 
-*Solution.* The success rates are 85 and 75 percent. Treating the trials as independent samples, Fisher's exact test gives a two-sided p-value of about 0.40 for these counts, so the improvement is not established. Pair the trials (the same object, position and lighting for both policies), which allows McNemar's test on discordant pairs and removes condition variability; increase the number of trials; and fix the protocol in advance.
+*Solution.* The rates are 85 and 75 percent. Could such a difference arise if both controllers were equally good? Fisher's exact test answers this for two independent groups. It gives a two-sided p-value of about $0.40$: with equal controllers, a table at least as unlikely as this one appears in about 40 percent of such experiments. So the trials do not show an improvement. They do not show that there is none either.
+
+A better design uses pairs. Test both controllers on the same object, position and light, in random order. Pairs in which both succeed or both fail do not say which is better. Only the others count, and McNemar's test compares how many of them each controller won. This removes the differences between easy and hard conditions. Also choose the number of trials in advance from the smallest gain that matters, and let someone who does not know which controller ran decide what counts as success.
 
 **Exercise 152.8.** In DreamerV3's two-hot encoding with bin centres $b_k$, show that the expected bin value equals the encoded scalar, and explain why classification over bins gives gradients independent of the target's scale.
 
-*Solution.* For $b_k\le y< b_{k+1}$, weights $1-w$ and $w$ with $w=(y-b_k)/(b_{k+1}-b_k)$ give $(1-w)b_k+wb_{k+1}=b_k+w(b_{k+1}-b_k)=y$. The cross-entropy gradient with respect to the logits is the difference between predicted and target probabilities, bounded in magnitude by 1 whatever the value of $y$, whereas the squared-error gradient grows with the error's magnitude.
+*Solution.* Let $y$ lie between the centres $b_k$ and $b_{k+1}$, with the weight $w=(y-b_k)/(b_{k+1}-b_k)$ on the upper one and $1-w$ on the lower one. The average centre is
+
+```math
+(1-w)b_k+wb_{k+1}=b_k+w(b_{k+1}-b_k)=b_k+(y-b_k)=y .
+```
+
+For example, $y=7$ between 5 and 10 gives $w=0.4$ and $0.6\cdot5+0.4\cdot10=7$.
+
+*Gradient.* The loss is $-\sum_kq_k\log p_k$, with target weights $q$ and probabilities $p$ from a softmax. Its derivative with respect to logit $k$ is $p_k-q_k$. Both numbers lie between 0 and 1, so the derivative lies between $-1$ and 1, whether $y$ is $0.1$ or $10{,}000$. The squared error $(\hat y-y)^2$ has the derivative $2(\hat y-y)$, which grows with the size of the values.
 
 **Exercise 152.9.** Show that the V-trace fixed point is $V^{\pi_{\bar\rho}}$ and that it does not depend on $\bar c$.
 
-*Solution.* The expected total correction is $(I-\gamma M)^{-1}d$ with $d(x)=\sum_a\min(\bar\rho\mu,\pi)(r+\gamma\mathbb{E}V'-V(x))$ and $M$ the trace-weighted transition matrix, which is invertible for $\gamma<1$; so $V$ is fixed if and only if $d=0$. Dividing $d(x)=0$ by $\sum_a\min(\bar\rho\mu,\pi)$ gives the Bellman equation of $\pi_{\bar\rho}$, whose unique solution is $V^{\pi_{\bar\rho}}$. $\bar c$ enters only $M$, hence the rate of convergence, not the condition $d=0$.
+*Solution.* *When does learning stop?* The V-trace target corrects the value of a state by a weighted sum of the TD errors along the path. Let $d(x)$ be the average first correction in state $x$:
+
+```math
+d(x)=\sum_a\mu(a\mid x)\min\Big(\bar\rho,\frac{\pi(a\mid x)}{\mu(a\mid x)}\Big)\big(r+\gamma\mathbb{E}[V(x')]-V(x)\big).
+```
+
+Later corrections are the $d$ of later states, multiplied by $\gamma$ and by the average trace weights. Collect these factors in a matrix $M$. The total correction is $d+\gamma Md+\gamma^2M^2d+\dots=(I-\gamma M)^{-1}d$. The weights $c$ are at most $\pi/\mu$, so no row of $M$ adds to more than 1, and the sum converges. The matrix $(I-\gamma M)^{-1}$ can be inverted, so the total correction is zero exactly when $d=0$.
+
+*Which value function makes the correction zero?* Use $\mu\min(\bar\rho,\pi/\mu)=\min(\bar\rho\mu,\pi)$. Divide $d(x)=0$ by the sum of these weights over the actions. They become the probabilities of the policy $\pi_{\bar\rho}$, and the equation reads $`V(x)=\sum_a\pi_{\bar\rho}(a\mid x)(r+\gamma\mathbb{E}[V(x')])`$. This is the Bellman equation of $\pi_{\bar\rho}$, and it has one solution.
+
+*And the other limit?* $\bar c$ appears only in $M$. It changes how fast corrections travel, and not where they vanish.
 
 **Exercise 152.10.** Derive the pseudo-count formula from $\rho_n=\hat N/\hat n$ and $`\rho'_n=(\hat N+1)/(\hat n+1)`$, and show that it returns $N+\tfrac12$ for the Krichevsky–Trofimov estimator over $K$ symbols.
 
-*Solution.* Substituting $\hat N=\rho_n\hat n$ into the second equation gives $`\hat n=(1-\rho'_n)/(\rho'_n-\rho_n)`$ and $`\hat N=\rho_n(1-\rho'_n)/(\rho'_n-\rho_n)`$. For KT, $\rho_n=(N+\tfrac12)/(n+K/2)$ and $`\rho'_n=(N+\tfrac32)/(n+1+K/2)`$; then $`\rho'_n-\rho_n=(n+K/2-N-\tfrac12)/((n+K/2)(n+1+K/2))`$ and $`1-\rho'_n=(n+K/2-N-\tfrac12)/(n+1+K/2)`$, so $\hat N=N+\tfrac12$.
+*Solution.* The first equation gives $\hat N=\rho_n\hat n$. Put this into the second: $`\rho'_n\hat n+\rho'_n=\rho_n\hat n+1`$. So $`\hat n=(1-\rho'_n)/(\rho'_n-\rho_n)`$, and $\hat N$ is $\rho_n$ times this.
+
+The Krichevsky–Trofimov estimator starts every one of the $K$ counts at one half. So it gives $\rho_n=(N+\frac12)/(n+\frac K2)$, and after one more observation of the same symbol $`\rho'_n=(N+\frac32)/(n+1+\frac K2)`$. One can insert these and simplify, but there is a shorter way. Set $\hat N=N+\frac12$ and $\hat n=n+\frac K2$. Then $\rho_n=\hat N/\hat n$ and $`\rho'_n=(\hat N+1)/(\hat n+1)`$, which are the two equations that define the pseudo-count. They have only one solution for $`\rho'_n>\rho_n`$, so this is it. The count is the true one plus the half with which the estimator started.
 
 **Exercise 152.11.** In the linear self-predictive model, show that $d(\Phi^\top\Phi)/dt=0$ under the stop-gradient dynamics with an optimal predictor, and compute $d(\Phi^\top\Phi)/dt$ when gradients flow through the target.
 
-*Solution.* The normal equations give $`\Phi^\top(\Phi W^*-P\Phi)=0`$, so both terms of $\Phi^\top\dot\Phi+\dot\Phi^\top\Phi$ vanish when $`\dot\Phi=-(\Phi W^*-P\Phi)W^{*\top}`$. With the extra term $`+P^\top(\Phi W^*-P\Phi)`$ in $\dot\Phi$, the derivative is $`\Phi^\top P^\top(\Phi W^*-P\Phi)+(\cdot)^\top=-2(P\Phi)^\top(I-\Pi_\Phi)P\Phi\preceq0`$, using $`\Phi W^*=\Pi_\Phi P\Phi`$.
+*Solution.* Let $E=\Phi W-P\Phi$ be the error. The best predictor makes it perpendicular to the columns of $\Phi$, so $\Phi^\top E=0$.
+
+*With the target held fixed.* The representation moves by $\dot\Phi=-EW^\top$. So $\Phi^\top\dot\Phi=-(\Phi^\top E)W^\top=0$. The derivative of $\Phi^\top\Phi$ is $\Phi^\top\dot\Phi$ plus its transpose, and both are zero.
+
+*With the gradient through the target.* The loss $\frac12\Vert E\Vert^2$ also depends on $\Phi$ through $-P\Phi$. This part adds $+P^\top E$ to $\dot\Phi$. Now $\Phi^\top\dot\Phi=\Phi^\top P^\top E=(P\Phi)^\top E$. The best prediction $\Phi W$ is the projection of $P\Phi$ onto the columns of $\Phi$, written $\Pi_\Phi P\Phi$. So $E=-(I-\Pi_\Phi)P\Phi$, and
+
+```math
+\frac{d}{dt}\Phi^\top\Phi=-2(P\Phi)^\top(I-\Pi_\Phi)(P\Phi).
+```
+
+A projection satisfies $(I-\Pi_\Phi)^\top(I-\Pi_\Phi)=I-\Pi_\Phi$. With $B=(I-\Pi_\Phi)P\Phi$, the right side is therefore $-2B^\top B$. For any vector $u$, $-2u^\top B^\top Bu=-2\Vert Bu\Vert^2\le0$. So the length $\Vert\Phi u\Vert$ can only shrink or stay the same.
 
 **Exercise 152.12.** Using the identities in the section on KL penalties, compute the expected gradient of $\beta k_3$ as a loss when $\pi_{\mathrm{ref}}$ is uniform over $K$ tokens, and say what it does to a policy that has collapsed onto one token.
 
-*Solution.* $\mathbb{E}[\nabla k_3]=\nabla\mathrm{KL}(\pi_{\mathrm{ref}}\Vert\pi_\theta)=-\tfrac1K\sum_a\nabla\log\pi_\theta(a)$; for a softmax, $-\tfrac1K\sum_a(e_a-\pi)=\pi-\tfrac1K\mathbf 1$. Gradient descent moves $\theta$ along $\tfrac1K\mathbf 1-\pi$, lowering the dominant token's logit and raising the others: the forward KL penalises tokens that the reference covers and the policy neglects, so it pushes a collapsed policy back toward coverage, whereas the reverse KL's gradient for the same policy is weighted by $\pi$ and is weak on the neglected tokens.
+*Solution.* The text showed that the average gradient of $k_3$, with the samples held fixed, is that of the KL divergence with exchanged arguments:
+
+```math
+\nabla\mathrm{KL}(\pi_{\mathrm{ref}}\Vert\pi_\theta)=-\sum_a\pi_{\mathrm{ref}}(a)\nabla\log\pi_\theta(a).
+```
+
+For a softmax, the derivative of $\log\pi_\theta(a)$ with respect to logit $b$ is $\mathbb{1}[a=b]-\pi_\theta(b)$. With $\pi_{\mathrm{ref}}(a)=1/K$, the sum gives $\pi_\theta(b)-1/K$. The loss is multiplied by $\beta$, so its gradient is $\beta(\pi_\theta(b)-1/K)$.
+
+Gradient descent moves each logit by a multiple of $1/K-\pi_\theta(b)$. Take $K=4$ and a policy with nearly all probability on the first token. Its logit falls with strength about $0.75\beta$, and the other three rise with strength about $0.25\beta$ each. So this term pulls a collapsed policy back to all four tokens.
+
+The other direction, $`\mathrm{KL}(\pi_\theta\Vert\pi_{\mathrm{ref}})`$, has the gradient $`\pi_\theta(b)\big(\log(\pi_\theta(b)K)-\mathrm{KL}(\pi_\theta\Vert\pi_{\mathrm{ref}})\big)`$. Its factor $\pi_\theta(b)$ is almost zero for the neglected tokens, so it hardly lifts them.
 
 **Exercise 152.13.** For the rectified-flow interpolation, prove $\mathbb{E}[\varepsilon\mid x_t]=x_t+(1-t)v(x_t,t)$ and deduce the score.
 
-*Solution.* Conditioning $x_t=(1-t)x_0+t\varepsilon$ on $x_t$ gives $x_t=(1-t)\mathbb{E}[x_0\mid x_t]+t\mathbb{E}[\varepsilon\mid x_t]$; the definition $v=\mathbb{E}[\varepsilon\mid x_t]-\mathbb{E}[x_0\mid x_t]$ gives $\mathbb{E}[x_0\mid x_t]=\mathbb{E}[\varepsilon\mid x_t]-v$. Substituting, $x_t=\mathbb{E}[\varepsilon\mid x_t]-(1-t)v$. Given $x_0$, $x_t$ is Gaussian with mean $(1-t)x_0$ and covariance $t^2I$, so Tweedie's formula gives $\nabla\log p_t(x)=-\mathbb{E}[\varepsilon\mid x_t=x]/t=-(x+(1-t)v)/t$.
+*Solution.* The interpolation is $x_t=(1-t)x_0+t\varepsilon$. Average both sides over all pairs $(x_0,\varepsilon)$ that lead to the same $x_t$. The left side is known, so
+
+```math
+x_t=(1-t)\mathbb{E}[x_0\mid x_t]+t\thinspace\mathbb{E}[\varepsilon\mid x_t].
+```
+
+The velocity is the average of $\varepsilon-x_0$, so $\mathbb{E}[x_0\mid x_t]=\mathbb{E}[\varepsilon\mid x_t]-v$. Insert this. The two terms with $\mathbb{E}[\varepsilon\mid x_t]$ have the weights $1-t$ and $t$, which add to 1: $x_t=\mathbb{E}[\varepsilon\mid x_t]-(1-t)v$. This is the first claim.
+
+*The score.* For a known $x_0$, $x_t$ is normal with mean $(1-t)x_0$ and variance $t^2$ in each coordinate. The derivative of its log-density is $-(x_t-(1-t)x_0)/t^2=-t\varepsilon/t^2=-\varepsilon/t$. The score of the mixture over all $x_0$ is the average of these derivatives, given $x_t$ (Tweedie's formula, Chapter 24). So $\nabla\log p_t(x)=-\mathbb{E}[\varepsilon\mid x_t=x]/t=-(x+(1-t)v)/t$ for $t>0$.
 
 **Exercise 152.14.** A CMDP has one state, actions with rewards $(1,0)$ and costs $(1,0)$, and bound $d=0.3$. Find the optimal policy, the optimal multiplier, and show that no deterministic policy is optimal.
 
-*Solution.* Choosing action 1 with probability $p$ gives reward $p$ and cost $p$; the optimum is $p=0.3$, reward $0.3$. The deterministic policies give $(1,1)$, infeasible, or $(0,0)$, feasible with reward 0. Any $\lambda$ makes $\mathcal{L}$ linear in $p$ with slope $1-\lambda$; for the mixed optimum to maximise $\mathcal{L}$ the slope must be zero, so $`\lambda^*=1`$, at which every $p$ maximises the Lagrangian and the constraint selects $p=0.3$. This indifference is also why primal–dual iterates oscillate around the optimum.
+*Solution.* Choose the first action with probability $p$. Both the reward and the cost are then $p$. The largest allowed value is $p=0.3$, with reward $0.3$. There are only two deterministic policies. The first action always costs 1, which is not allowed. The second action always costs nothing and earns nothing. So no deterministic policy reaches $0.3$.
+
+*The price.* The Lagrangian is $p-\lambda(p-0.3)=p(1-\lambda)+0.3\lambda$. For $\lambda<1$ it is largest at $p=1$, and for $\lambda>1$ at $p=0$. Only for $\lambda=1$ can $p=0.3$ be a maximum, and then every $p$ is one. So $`\lambda^*=1`$, and it is the limit that selects $p=0.3$. This also explains why simple training swings: a price slightly below 1 pushes the policy toward always, and a price slightly above 1 toward never.
 
 **Exercise 152.15.** A visual navigation policy receives reward 1 on the last recorded step of a rollout. The critic predicts 4 at the current observation and 6 at the observation just after the action, before a reset. Use a discount of 0.9. Compare the advantage target when the episode truly ends, when a time limit interrupts it, and when training mistakenly uses the value 10 from the reset observation. The recorded fragment has no later reward errors from this episode. What would each target teach the policy?
 
-*Solution.* With a single step in the fragment, the advantage is the one-step error, $r+\gamma V_{\mathrm{next}}-V_{\mathrm{current}}$, with the continuation value set to zero for a true termination. A true termination gives $1-4=-3$. The timeout ended data collection while the task itself could have continued. Use the pre-reset observation, giving $1+0.9\times6-4=2.4$. If the code uses the reset observation instead, the estimate becomes $1+0.9\times10-4=6$, adding $3.6$ to the intended result. If it treats the timeout as a true terminal, it changes a positive training signal into a negative one. Test the environment wrapper for both cases and keep the value from the final observation available even if the simulator starts the next episode immediately.
+*Solution.* The fragment has one step, so the advantage is the one-step error: reward plus discounted next value minus the present value.
+
+*A true end.* Nothing follows, so the next value is 0 and the advantage is $1-4=-3$. The episode was worth less than expected.
+
+*A time limit.* The recording stopped, and the task could have gone on. Use the value of the last image before the reset: $1+0.9\cdot6-4=2.4$. The step was better than expected.
+
+*The mistake.* The value 10 belongs to the first image of the next episode, which this action did not cause. It gives $1+0.9\cdot10-4=6$, too large by $3.6$. The policy would learn to like actions that happen just before a time limit.
+
+Treating the time limit as a true end is wrong in the other direction. It gives $-3$ where $2.4$ is right, so a good action would be made less likely. Test the environment for both cases, and keep the last image available even if the simulator starts the next episode at once.
 
 ```python
 from fractions import Fraction
@@ -1201,6 +1901,201 @@ reset_bug = reward + discount * 10 - current_value
 assert terminal == -3
 assert timeout == Fraction(12, 5)
 assert reset_bug == 6 and reset_bug - timeout == Fraction(18, 5)
+```
+
+### More practice, from easy to hard
+
+The first exercises check one idea each. The later ones combine several, as a longer interview does. Several are built on questions in public collections: the role of the KL term, comparing GRPO with PPO, sparse and dense rewards, training agents over long tasks, and debugging a GRPO loop ([PracHub](https://prachub.com/resources/llm-post-training-interview-questions-sft-dpo-ppo-and-grpo-trade-offs), which says that some of its questions come from candidates' reports); and importance sampling, clipping, group size and asynchronous training ([a study guide by J. Zhang](https://jxzhangjhu.github.io/blog/2026/everything-about-rl-and-agentic-rl/), which does not claim that they were asked). We could not check the reports, so take both as a guide to typical topics.
+
+**Exercise 152.16 (easy).** An episode gives the rewards $0,0,1$ and ends. What is the return from the first step with $\gamma=0.9$? And if the reward 1 came at the first step?
+
+*Solution.* $0+0.9\cdot0+0.81\cdot1=0.81$, and in the second case $1$. The discount makes the agent prefer the earlier reward.
+
+**Exercise 152.17 (easy).** A critic says $V(s)=2$ and $V(s')=3$. The reward is $0.5$ and $\gamma=0.9$. Compute the TD error, and the new value of $V(s)$ with learning rate $0.1$. What if $s'$ is a real end?
+
+*Solution.* $\delta=0.5+0.9\cdot3-2=1.2$, so the new value is $2+0.1\cdot1.2=2.12$. At a real end nothing follows: $\delta=0.5-2=-1.5$, and the new value is $1.85$.
+
+**Exercise 152.18 (easy).** With $\epsilon=0.2$, compute the clipped PPO objective for the pairs $(r,\hat A)=(1.3,1),(0.7,1),(0.7,-1)$. Where is the gradient with respect to $r$ zero?
+
+*Solution.* For $(1.3,1)$: $\min(1.3,1.2)=1.2$, clipped, gradient zero. A good action has already become likely enough. For $(0.7,1)$: $\min(0.7,0.8)=0.7$, gradient 1. A good action has become less likely, and this is corrected. For $(0.7,-1)$: $\min(-0.7,-0.8)=-0.8$, clipped, gradient zero. A bad action has already become unlikely enough.
+
+**Exercise 152.19 (easy).** Four answers to one question have the rewards $1,1,1,0$. Compute the GRPO advantages. What are they for $1,1,1,1$?
+
+*Solution.* The mean is $0.75$ and the standard deviation $\sqrt{0.75\cdot0.25}=0.433$. A right answer gets $0.25/0.433=0.577$ and the wrong one $-0.75/0.433=-1.732$. The one failure is the most informative answer. For four successes all differences are zero, so nothing is learned, and the code must not divide by zero.
+
+**Exercise 152.20 (easy).** A policy copied from a teacher makes a mistake in 1 percent of its steps. What is the probability of 100 steps without a mistake? How does predicting chunks of 10 steps, each with an error of 2 percent, change this?
+
+*Solution.* $0.99^{100}=0.366$. With chunks there are 10 decisions: $0.98^{10}=0.817$. Fewer decisions leave fewer chances for an error. The robot reacts to new images only once per chunk.
+
+**Exercise 152.21 (easy).** One answer is right with probability $0.1$. Compute pass@1, pass@8 and the probability that all of 8 answers are right. Which describes ability, and which reliability?
+
+*Solution.* pass@1 is $0.1$, and pass@8 is $1-0.9^8=0.570$. All eight are right with probability $10^{-8}$. The second describes what the model can find with several tries, the third whether one can depend on it.
+
+**Exercise 152.22 (medium).** A robot in a corridor has distance 3 to the goal. It moves to distance 2, back to 3, to 2, 1 and 0. Compute the total shaping reward for (a) $+1$ whenever it gets closer, and (b) the potential $\psi=-\text{distance}$ with $\gamma=1$. Compare with the direct path.
+
+*Solution.* The moves are closer, away, closer, closer, closer. (a) pays 4, and the direct path only 3, so the detour is rewarded. (b) pays $+1,-1,+1,+1,+1$, a total of 3, and the direct path pays 3. In general the total is $\psi(\text{end})-\psi(\text{start})=0-(-3)=3$.
+
+**Exercise 152.23 (medium).** "Why does the clipped token teach nothing in PPO, and what does CISPO change?" Show it for one token with $\hat A=1$, $r=1.5$ and $\epsilon=0.2$, and a CISPO limit of 2. Repeat for $r=5$.
+
+*Solution.* The gradient of $r\hat A$ with respect to the parameters is $r\hat A\nabla\log\pi_\theta$, since $\nabla r=r\nabla\log\pi_\theta$. In PPO, for $r=1.5$ the minimum selects the constant $1.2$, whose gradient is 0. The same holds for $r=5$. CISPO uses $\min(r,2)\hat A\nabla\log\pi_\theta$, with the factor held as a number: $1.5\nabla\log\pi_\theta$ and $2\nabla\log\pi_\theta$. The token still teaches, with bounded weight. The price is that the pressure no longer stops when the token has already moved, so the size of the updates must be limited in another way, for example by fewer steps per batch.
+
+**Exercise 152.24 (medium).** Rewards are changed from $R$ to $R+5$ for all answers. What happens to REINFORCE without a baseline, and to GRPO? What if rewards are multiplied by 10?
+
+*Solution.* In GRPO the mean also rises by 5, so the advantages do not change. In REINFORCE without a baseline the average gradient does not change either, because $\mathbb{E}[5\nabla\log\pi_\theta]=0$, but each sample is noisier. Multiplying by 10 leaves GRPO's advantages unchanged, since the standard deviation grows by the same factor. It makes the gradient of REINFORCE ten times longer. This is why only differences between rewards matter in a group. It also means that GRPO cannot see that one question is worth more than another.
+
+**Exercise 152.25 (medium).** A GRPO loop on a chart task shows after 200 updates: training reward 0.35 to 0.80, share of informative groups 0.9 to 0.25, entropy 1.8 to 0.1, reward on kept-aside charts 0.34 to 0.36. Give two explanations and one test for each.
+
+*Solution.* First explanation: the model has learned the training questions. The answers became certain, most groups are all right, and nothing carries over. Test: ask the training questions with changed numbers in the charts. If success falls to the level of the kept-aside set, it had memorised. Second explanation: the model exploits the checking program with a fixed form of answer. Test: let a person or a stricter program mark 100 training answers that got the reward 1. If many are wrong, repair the program first. In both cases more updates will not help, since only one group in four still teaches anything.
+
+**Exercise 152.26 (medium).** One step of a policy for a stretched robot is modelled as a choice between a safe action (always reward 1) and a risky one (reward 3 with probability 0.5, otherwise $-1$). What are the means? Which one does a policy choose that looks at the 10 percent quantile? What does this say about distributional critics?
+
+*Solution.* Both means are 1. The 10 percent quantile is 1 for the safe action and $-1$ for the risky one, so the cautious policy chooses the safe action. A critic that predicts only the mean cannot tell the actions apart. A distributional one can, and the choice of the measure of risk is then a design decision.
+
+**Exercise 152.27 (medium).** A system has 512 actors, each at 40 steps per second. The learner makes 10 updates per second with batches of 512 transitions. How often is each transition used on average? What is the staleness if an actor collects 80 steps before sending them?
+
+*Solution.* Collection gives $512\cdot40=20{,}480$ transitions per second, and the learner uses $5{,}120$. Each is used $0.25$ times, so three quarters are never seen. Collecting 80 steps takes 2 seconds. In this time the learner makes 20 updates, so the first step of a fragment is at least 20 versions old. That is a lot. Send shorter fragments, use larger batches with fewer updates, and correct with V-trace.
+
+**Exercise 152.28 (hard).** Prove that potential-based shaping does not change which action is best, using action values. What happens if the potential at the end state is not zero?
+
+*Solution.* From state $s$ and action $a$, the total discounted shaping reward until the end is $\gamma^T\psi(s_T)-\psi(s)$. With $\psi=0$ at end states it is $-\psi(s)$ for any later behaviour. So the shaped action value is $\tilde Q(s,a)=Q(s,a)-\psi(s)$ for every policy. The subtracted term does not depend on $a$, so the order of actions in each state is the same, and so is the best one. For endless tasks with $\gamma<1$ and a bounded potential, $\gamma^T\psi(s_T)$ goes to 0 and the result also holds. If $\psi(s_T)\ne0$, the term $\gamma^T\psi(s_T)$ remains. It depends on where and when the episode ends, which the agent controls, so the best policy can change.
+
+**Exercise 152.29 (hard).** Behaviour policy $\mu=(0.8,0.2)$, current policy $\pi=(0.2,0.8)$, one state, rewards $(0,1)$, and each episode ends after one step. Compute (a) the true value of $\pi$, (b) the V-trace result with $\bar\rho=1$, (c) the result with no limit, and (d) the largest ratio.
+
+*Solution.* (a) $0.8$. (b) The weights are $\min(0.8,0.2)=0.2$ and $\min(0.2,0.8)=0.2$, so the evaluated policy is $(0.5,0.5)$ with value $0.5$. (c) The weights are $\pi$, so the value is $0.8$. (d) $0.8/0.2=4$. The limit reduces the largest weight from 4 to 1 and introduces an error of $0.3$.
+
+**Exercise 152.30 (hard).** Someone claims: "The average of the importance ratio over our 256-token answers is 0.7, so the samples come from a wrong policy." With independent token log-ratios of standard deviation $0.1$ and an average token ratio of 1, what are the average, the median and the standard deviation of the answer's ratio? What do you reply?
+
+*Solution.* The variance of the logarithm is $256\cdot0.01=2.56$, a standard deviation of $1.6$. For the token ratio to have average 1, its logarithm has average $-0.01/2$, so the total has average $-1.28$. The median ratio is $e^{-1.28}=0.278$, the average is 1, and the standard deviation is $\sqrt{e^{2.56}-1}=3.45$. Most answers have a small ratio, and rare large ones bring the average to 1. With 100 answers the standard error is about $0.35$, and the distribution is so uneven that averages below 1 are common. So $0.7$ is no proof of an error. The better test compares the probabilities of single tokens from both programs, which are far less noisy.
+
+**Exercise 152.31 (hard).** A generator makes one number in a single step, $x\sim\mathcal N(m,\sigma^2)$ with $m=0$, $\sigma=1$, and the reward is $-(x-2)^2$. Compute the expected reward as a function of $m$, its gradient, and the REINFORCE estimate from the single sample $x=1$ with the baseline equal to the expected reward. What happens to the estimate for small $\sigma$?
+
+*Solution.* With $x=m+\sigma\xi$, the average of $(x-2)^2$ is $(m-2)^2+\sigma^2$. So $J(m)=-(m-2)^2-\sigma^2$, which is $-5$ at $m=0$, and $J'(m)=-2(m-2)=4$. For $x=1$ the reward is $-1$, the advantage $-1-(-5)=4$, and $(x-m)/\sigma^2=1$, so the estimate is $4$. That it is exactly right is a coincidence of this sample. For small $\sigma$, the advantage is about $4\sigma\xi$, and it is multiplied by $\xi/\sigma$. The product $4\xi^2$ has average 4 and standard deviation $4\sqrt2=5.7$, whatever $\sigma$ is. With the baseline the noise does not explode. Without it the term $-4\xi/\sigma$ is added, and it does.
+
+**Exercise 152.32 (hard, design).** "Design the post-training of a model with 7 billion parameters that answers questions about technical drawings. You have 2,000 checked questions and 50,000 unchecked drawings." Outline a plan in the order in which you would carry it out.
+
+*Solution.* *Measure first.* Set aside 400 checked questions, separated by project so that similar drawings do not fall on both sides. Measure the present model, and sort its failures into reading, locating and reasoning. *Supervised step.* If the model cannot follow the answer format or misreads symbols, train on examples first. Reinforcement learning only strengthens what the model sometimes does. *Choose questions.* Sample eight answers for each of the 1,600 remaining questions. Those with a success rate between about 10 and 90 percent are useful now, since at 10 percent a group is informative 57 percent of the time. *Reward.* A program compares numbers with units and tolerance. It reads only the last answer, so that listing many does not help. *Train* with groups of eight, a KL limit, and a shadow marking by people of 100 answers per day. *More data.* Generate drawings by a program, which gives the true answers for free. Check on real drawings that this helps. The 50,000 unchecked drawings can improve the image encoder, or give questions for which people check only the final answer. *Decide.* Compare with the supervised model on the 400 questions, paired. For 400 questions at 70 percent the half-width of the interval is about $4.5$ points. A smaller gain cannot be shown with this set for either model alone. The paired comparison can do better if the two models agree on most questions. *Risks to name.* The model may ignore the drawing: repeat the test with drawings exchanged.
+
+### Check the small calculations of this chapter
+
+The following script repeats the hand calculations. It stops with an error if one of them is wrong.
+
+```python
+import itertools
+import math
+
+import numpy as np
+
+
+def check_hand_numbers():
+    ok = lambda a, b, tol: np.testing.assert_allclose(a, b, rtol=0, atol=tol)
+    log, exp, sqrt = math.log, math.exp, math.sqrt
+    kl = lambda q, p: sum(a * log(a / b) for a, b in zip(q, p))
+
+    # Vocabulary: return, advantage, temporal difference, overestimation, ratios.
+    ok(0.9**2 * 1, 0.81, 1e-12)
+    ok(1 / (1 - 0.9), 10, 1e-9)
+    ok(0.6 * 0.4 + 0.4 * (-0.6), 0, 1e-12)
+    ok(0.5 + 0.1 * (0.9 * 0.7 - 0.5), 0.513, 1e-12)
+    ok(np.mean([max(e) for e in itertools.product([-1, 1], repeat=2)]), 0.5, 1e-12)
+    ok(0.5 * 1.2 * 1 + 0.5 * 0.8 * 0, 0.6, 1e-12)
+    chance, score, reward = np.array([0.6, 0.4]), np.array([0.4, -0.6]), np.array([1, 0])
+    for baseline, variance in [(0, 0.0384), (0.6, 0.0096)]:
+        sample = (reward - baseline) * score
+        ok(chance @ sample, 0.24, 1e-12)
+        ok(chance @ sample**2 - 0.24**2, variance, 1e-12)
+    clip = lambda r, a: min(r * a, min(max(r, 0.8), 1.2) * a)
+    ok([clip(1.1, 2), clip(1.5, 2), clip(1.5, -2)], [2.2, 2.4, -3.0], 1e-12)
+    ok(kl([0.5, 0.5], [0.6, 0.4]), 0.0204, 5e-5)
+    ok(0.99**200, 0.134, 5e-4)
+    assert 84 * 84 == 7056 and 2 * 4 * 7056 == 56448
+
+    # Augmentation and bisimulation.
+    shifted = np.array([0.4, 0.8])
+    ok([np.mean((shifted - 0.5)**2), (shifted.mean() - 0.5)**2, shifted.var()],
+       [0.05, 0.01, 0.04], 1e-12)
+    ok([abs(1 - 0.7), 0.9 * 0.3], [0.3, 0.27], 1e-12)
+    ok(sqrt((1 - 4)**2 + (2 - 6)**2), 5, 1e-12)
+    ok([1 / (1 - 0.99), 1 / (1 - 0.99 * 0.5)], [100, 1.98], 1e-2)
+
+    # Plasticity.
+    output = np.array([4, 0.01, 2, 2])
+    ok(output / output.mean(), [2.0, 0.005, 1.0, 1.0], 3e-3)
+    ok(exp(-(0.75 * log(0.75) + 0.25 * log(0.25))), 1.75, 5e-3)
+    ok(0.8 * 5 + 0.2 * (-0.2), 3.96, 1e-12)
+
+    # World models.
+    ok([1.2**15, 1.2**50 / 1000], [15.4, 9.1], 5e-2)
+    ok([log(2.5), (log(1) + log(4)) / 2], [0.92, 0.69], 5e-3)
+    ok([kl([0.9, 0.1], [0.5, 0.5]), kl([0.9, 0.1], [0.8, 0.2])], [0.368, 0.037], 5e-4)
+    ok([log(1.2), log(1001)], [0.182, 6.91], 5e-3)
+    ok([log(1001) / 2, exp(log(1001) / 2) - 1], [3.45, 30.6], 5e-2)
+    last = 1 + 0.9 * 0.4
+    first = 0.9 * (0.05 * 0.5 + 0.95 * last)
+    ok([last, first, 0.05 * 0.45 + 0.95 * 1.224], [1.36, 1.185, 1.185], 5e-4)
+    weight = np.exp([1, 2, 3])
+    weight /= weight.sum()
+    ok(weight, [0.090, 0.245, 0.665], 5e-4)
+    ok(weight @ [-1, 0, 1], 0.575, 5e-4)
+
+    # Exploration and distributions of returns.
+    ok([sqrt(log(40) / 200), sqrt(log(40) / 800)], [0.136, 0.068], 5e-4)
+    before, after = 2 / 10, 3 / 11
+    ok(before * (1 - after) / (after - before), 2, 1e-9)
+    ok(1 / (9 + 1)**2, 0.01, 1e-12)
+    ok(np.mean(np.abs(np.array([0, 2]) - [1, 5])), 2, 1e-12)
+    ok(np.mean(np.abs(0.9 * np.array([0, 2]) - 0.9 * np.array([1, 5]))), 1.8, 1e-12)
+
+    # Stable updates and slightly old data.
+    ok(2 + 6 / 3, 4, 1e-12)
+    ok(2 + 0 + 6**2 * 2 / 3, np.sum((np.array([1, 3, 8]) - 4.0)**2), 1e-9)
+    ok(1 - np.var([-2, 2]) / np.var([0, 10]), 0.84, 1e-12)
+    ok([-log(1.1), log(1.1)**2 / 2, 0.1 - log(1.1)], [-0.0953, 0.0045, 0.0047], 5e-5)
+    p, push = np.array([0.8, 0.2]), np.array([1, -1])
+    ok(p @ (np.log(p) * push) - (p @ np.log(p)) * (p @ push), 0.444, 5e-4)
+    ok(0.5 * 1 + 0.9 * 0.5 * 1 * 2, 1.4, 1e-12)
+    kept = np.minimum([0.5, 0.5], [0.9, 0.1])
+    ok(kept / kept.sum(), [0.833, 0.167], 5e-4)
+    ok(1.05**100, 131, 0.6)
+    ok([sqrt(exp(n * 0.05**2) - 1) for n in (16, 256, 2048)], [0.20, 0.95, 12.9], 5e-2)
+    ok([0.05 / sqrt(n) for n in (16, 256, 2048)], [0.012, 0.003, 0.001], 6e-4)
+
+    # Multimodal models.
+    marks = np.array([1, 0, 0, 1, 0, 0, 0, 0])
+    ok(((marks - marks.mean()) / marks.std())[:2], [1.73, -0.58], 5e-3)
+    useful = lambda q, size: 1 - q**size - (1 - q)**size
+    ok([useful(0.5, 8), useful(0.1, 8), useful(0.02, 8), useful(0.02, 64)],
+       [0.992, 0.570, 0.149, 0.726], 6e-4)
+    ok([sqrt(7 / 64), 0.875 / sqrt(7 / 64)], [0.331, 2.65], 5e-3)
+    assert 7 * (2 + 2 + 8) + 14 + 14 == 112
+    ok((63 * 10 + 100) / (64 * 100), 0.11, 5e-3)
+    ok(1 - 0.95**64, 0.96, 5e-3)
+    ok((0.4 - 0) / 0.5**2, 1.6, 1e-12)
+    ok(0.995**2 + 0.01, 1.00003, 1e-5)
+    p, q = np.array([0.5, 0.3, 0.2]), np.array([1, 3, 2])
+    advantage = q - p @ q
+    ok(advantage, [-0.8, 1.2, 0.2], 1e-12)
+    better = p * (advantage > 0)
+    ok(better / better.sum() @ advantage, 0.80, 1e-12)
+    soft = p * np.exp(advantage)
+    ok(soft / soft.sum(), [0.153, 0.680, 0.167], 5e-4)
+
+    # From a problem to a product.
+    ok(-np.diff([3, 2, 3, 2]), [1, -1, 1], 1e-12)
+    mix = 0.2 / 0.7
+    ok([mix, mix + 0.6 * (1 - mix), 0.4 / 0.7, 1 - 0.4 / 0.7], [0.286, 0.714, 0.571, 0.429], 5e-4)
+    bytes_used = 10**6 * 2 * 4 * 7056 / 1e9
+    ok([bytes_used, 10**6 * 7056 / 1e9, 4 * bytes_used], [56.4, 7.1, 225.8], 5e-2)
+    ok((0.5 * 1 + 2 + 3 + 4 + 5 + 0.5 * 6) / 5, 3.5, 1e-12)
+    ok(np.mean([a > b for a in (3, 5) for b in (2, 4)]), 0.75, 1e-12)
+    ok([4.30 * 0.083 / sqrt(3), 3.18 * 0.083 / sqrt(4)], [0.206, 0.132], 5e-4)
+    later = -0.1 + 0.45 * 1
+    ok([later, 0.9 + 0.45 * later], [0.35, 1.0575], 1e-12)
+    ok([useful(0.02, 8), useful(0.4, 8), 0.8**5], [0.15, 0.98, 0.33], 5e-3)
+    assert 2000 * 8 * 20 * 2 == 640000 and 640000 / 4000 == 160
+    print("small examples: all hand calculations confirmed")
+
+
+check_hand_numbers()
 ```
 
 ## Fundamentals and follow-up

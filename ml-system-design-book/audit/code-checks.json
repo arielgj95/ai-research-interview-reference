@@ -3800,47 +3800,47 @@
  },
  {
   "file": "chapters/152-reinforcement-learning-vision-multimodal.md",
-  "python_fences": 28,
+  "python_fences": 29,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "ca3dd58e395d8a8226872abc4a2dbd0bccf3c7e5aaa4ffa1031e8802254b5dff",
+  "python_code_sha256": "76ee255a8a29343e1a95683f2d092e0c4f9748172a60307565c9cc0fb6102e98",
   "execution": {
    "status": "pass",
-   "seconds": 77.5,
+   "seconds": 80.0,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.61,
+     "seconds": 0.64,
      "stdout": ""
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.01,
+     "seconds": 0.0,
      "stdout": "random shift is a translation; offsets [1, 0] [-3, -1]\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 10.29,
-     "stdout": "greedy success after 500 interactions: no augmentation [0.294 0.337 0.358 0.292 0.306 0.324 0.304 0.297 0.3   0.294] \n  random shift [0.717 0.801 0.805 0.563 0.669 0.659 0.64  0.769 0.566 0.782]\nmeans 0.311 vs 0.697 (10 s)\n"
+     "seconds": 10.71,
+     "stdout": "greedy success after 500 interactions: no augmentation [0.294 0.337 0.358 0.292 0.306 0.324 0.304 0.297 0.3   0.294] \n  random shift [0.717 0.801 0.805 0.563 0.669 0.659 0.64  0.769 0.566 0.782]\nmeans 0.311 vs 0.697 (11 s)\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 43.12,
+     "seconds": 44.15,
      "stdout": "3-seed estimates of the augmented mean: 2.5-97.5% range [0.599, 0.785]\n 1000 interactions: no augmentation 0.400, random shift 0.943\n 2000 interactions: no augmentation 0.531, random shift 0.994\n 4000 interactions: no augmentation 0.761, random shift 0.997\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.35,
+     "seconds": 0.39,
      "stdout": "semi-gradient (stop)  change of Phi^T Phi 7.2e-03 (relative), min cosine to top-3 eigenspace 1.000, eigenvalues captured [1.    0.627 0.581]\nfull gradient         change of Phi^T Phi 7.3e-01 (relative), min cosine to top-3 eigenspace 0.000, eigenvalues captured [0.369 0.332 0.244]\nleading eigenvalues of P [1.    0.627 0.581]\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 18.02,
+     "seconds": 18.83,
      "stdout": "plain           normalised loss: tasks 1-5 0.009, tasks 26-30 0.364 (seeds [0.517 0.259 0.315]); dormant 0.14 -> 0.91; effective rank 70 -> 8\nshrink-perturb  normalised loss: tasks 1-5 0.000, tasks 26-30 0.006 (seeds [0.004 0.001 0.013]); dormant 0.07 -> 0.48; effective rank 71 -> 35\nreset every 10  normalised loss: tasks 1-5 0.009, tasks 26-30 0.039 (seeds [0.02  0.051 0.047]); dormant 0.14 -> 0.50; effective rank 70 -> 40\n"
     },
     {
@@ -3858,7 +3858,7 @@
     {
      "block": 9,
      "status": "pass",
-     "seconds": 0.53,
+     "seconds": 0.56,
      "stdout": "RND bonus vs visit count: Spearman -0.972; bonus for most-visited 0.0000, never-visited 0.025\n"
     },
     {
@@ -3870,7 +3870,7 @@
     {
      "block": 11,
      "status": "pass",
-     "seconds": 0.69,
+     "seconds": 0.77,
      "stdout": "state 0: W1(learned, true quantiles) 0.311; mean: learned 4.280, true midpoint quantiles 4.588, E[G] 4.527; 10%/90%: learned 1.17/11.02, true 1.13/11.09\nstate 1: W1(learned, true quantiles) 0.276; mean: learned 3.723, true midpoint quantiles 3.996, E[G] 3.903; 10%/90%: learned 0.45/11.03, true 0.42/11.09\nstate 2: W1(learned, true quantiles) 0.006; mean: learned 1.000, true midpoint quantiles 1.000, E[G] 1.000; 10%/90%: learned 0.41/1.60, true 0.36/1.64\nstep 0: sup-W1 6.2259 -> 5.6034, ratio 0.9000 (gamma 0.9)\nstep 1: sup-W1 5.6034 -> 5.0430, ratio 0.9000 (gamma 0.9)\n"
     },
     {
@@ -3906,13 +3906,13 @@
     {
      "block": 17,
      "status": "pass",
-     "seconds": 0.4,
+     "seconds": 0.42,
      "stdout": "rho_bar=inf  c_bar=inf  iterations   5  |V-V^pi| 0.00  |V-V^pi_rho| 2.7e-15  |V-V^mu| 3.67\nrho_bar=1.0  c_bar=1.0  iterations 504  |V-V^pi| 1.07  |V-V^pi_rho| 1.8e-11  |V-V^mu| 2.67\nrho_bar=1.0  c_bar=0.5  iterations 573  |V-V^pi| 1.07  |V-V^pi_rho| 2.1e-11  |V-V^mu| 2.67\nrho_bar=0.5  c_bar=0.5  iterations 863  |V-V^pi| 2.22  |V-V^pi_rho| 3.3e-11  |V-V^mu| 1.90\nRetrace lambda=1.0: |Q - Q^pi| 2.7e-15\nRetrace lambda=0.5: |Q - Q^pi| 5.3e-15\n"
     },
     {
      "block": 18,
      "status": "pass",
-     "seconds": 0.47,
+     "seconds": 0.48,
      "stdout": "L=   16  sequence ratio: mean 1.000, sd 0.201, share outside [0.8,1.25] 0.265;  geometric-mean ratio sd 0.0124\n   predicted sd of sequence ratio sqrt(exp(L s^2)-1) = 0.202\nL=  256  sequence ratio: mean 0.997, sd 0.951, share outside [0.8,1.25] 0.798;  geometric-mean ratio sd 0.0031\n   predicted sd of sequence ratio sqrt(exp(L s^2)-1) = 0.947\nL= 2048  sequence ratio: mean 0.995, sd 9.015, share outside [0.8,1.25] 0.958;  geometric-mean ratio sd 0.0011\n   predicted sd of sequence ratio sqrt(exp(L s^2)-1) = 12.897\nno correction        bias norm 0.0697 (true norm 0.0406), cosine -0.114, rms per-sample norm 0.406\nfull IS              bias norm 0.0019 (true norm 0.0406), cosine 1.000, rms per-sample norm 0.541\ntruncated IS (C=1.2) bias norm 0.0348 (true norm 0.0406), cosine 0.536, rms per-sample norm 0.458\n"
     },
     {
@@ -3930,7 +3930,7 @@
     {
      "block": 21,
      "status": "pass",
-     "seconds": 2.12,
+     "seconds": 2.13,
      "stdout": "ODE: W1 to the true marginal at t=0.5 0.010, at t=0 0.031; share x>0 0.496; sd of the right mode 0.301; finite trajectory log-density: False\nSDE: W1 to the true marginal at t=0.5 0.006, at t=0 0.031; share x>0 0.498; sd of the right mode 0.300; finite trajectory log-density: True\n"
     },
     {
@@ -3960,7 +3960,7 @@
     {
      "block": 26,
      "status": "pass",
-     "seconds": 0.05,
+     "seconds": 0.06,
      "stdout": "P(random shift > no augmentation) = 1.000, bootstrap 95% CI [1.000, 1.000]\nsd of paired differences 0.083: resolving a mean difference of 0.39 (half-width 0.195) needs about 1 paired seeds\nsd of paired differences 0.083: resolving a mean difference of 0.05 (half-width 0.025) needs about 43 paired seeds\nsd of paired differences 0.083: resolving a mean difference of 0.02 (half-width 0.010) needs about 266 paired seeds\n"
     },
     {
@@ -3974,10 +3974,16 @@
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
+    },
+    {
+     "block": 29,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "small examples: all hand calculations confirmed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": " share outside [0.8,1.25] 0.265;  geometric-mean ratio sd 0.0124\n   predicted sd of sequence ratio sqrt(exp(L s^2)-1) = 0.202\nL=  256  sequence ratio: mean 0.997, sd 0.951, share outside [0.8,1.25] 0.798;  geometric-mean ratio sd 0.0031\n   predicted sd of sequence ratio sqrt(exp(L s^2)-1) = 0.947\nL= 2048  sequence ratio: mean 0.995, sd 9.015, share outside [0.8,1.25] 0.958;  geometric-mean ratio sd 0.0011\n   predicted sd of sequence ratio sqrt(exp(L s^2)-1) = 12.897\nno correction        bias norm 0.0697 (true norm 0.0406), cosine -0.114, rms per-sample norm 0.406\nfull IS              bias norm 0.0019 (true norm 0.0406), cosine 1.000, rms per-sample norm 0.541\ntruncated IS (C=1.2) bias norm 0.0348 (true norm 0.0406), cosine 0.536, rms per-sample norm 0.458\npass rate 0.02: informative groups at G=8: 0.149\npass rate 0.10: informative groups at G=8: 0.570\npass rate 0.50: informative groups at G=8: 0.992\npass rate 0.90: informative groups at G=8: 0.570\npass rate 0.98: informative groups at G=8: 0.149\ngroup advantages [ 1.732 -0.577 -0.577  1.732 -0.577 -0.577 -0.577 -0.577]\nbefore entropy 2.229  pass@1 0.255  pass@16 0.968  pass@256 1.000  pi(strategy 7) 0.0853\nafter  entropy 0.021  pass@1 0.898  pass@16 0.900  pass@256 0.907  pi(strategy 7) 0.0003\nODE: W1 to the true marginal at t=0.5 0.010, at t=0 0.031; share x>0 0.496; sd of the right mode 0.301; finite trajectory log-density: False\nSDE: W1 to the true marginal at t=0.5 0.006, at t=0 0.031; share x>0 0.498; sd of the right mode 0.300; finite trajectory log-density: True\ndata policy mu                     J = 0.284   min_s E[A^mu] = -0.000\nmu | A>0 (advantage-conditioned)   J = 5.054   min_s E[A^mu] = +0.230\nmu exp(A/0.5) (AWR-style)          J = 5.305   min_s E[A^mu] = +0.144\ngreedy in Q^mu                     J = 7.688   min_s E[A^mu] = +0.249\noptimal J = 7.827\nLP optimum: reward 0.7143, mixing action 0 with weight 0.286 and action 1\nlast 4000 iterates: cost ranges 0.409-0.637, lambda 0.000-1.153; their average: reward 0.7118, cost 0.4969, lambda 0.570\nlambda* = (r0 - r1)/(c0 - c1) = 0.571\n1M transitions of 84x84x4 uint8: naive 56.4 GB, frame-deduplicated 7.1 GB, float32 naive 225.8 GB\nno augmentation  IQM 0.303  95% CI [0.296 0.323]  mean 0.311  median 0.302\nrandom shift     IQM 0.705  95% CI [0.624 0.775]  mean 0.697  median 0.693\npaired difference by seed: mean 0.387, bootstrap 95% CI [0.337 0.433], wins 10/10\nP(random shift > no augmentation) = 1.000, bootstrap 95% CI [1.000, 1.000]\nsd of paired differences 0.083: resolving a mean difference of 0.39 (half-width 0.195) needs about 1 paired seeds\nsd of paired differences 0.083: resolving a mean difference of 0.05 (half-width 0.025) needs about 43 paired seeds\nsd of paired differences 0.083: resolving a mean difference of 0.02 (half-width 0.010) needs about 266 paired seeds\nT= 256: rescaling factor (gamma lambda)^-T in float32 = 6215893.5\nT=2048: rescaling factor (gamma lambda)^-T in float32 = inf\nvectorised GAE matches the per-environment loop\n",
+   "stdout_tail": " ratio sd 0.0124\n   predicted sd of sequence ratio sqrt(exp(L s^2)-1) = 0.202\nL=  256  sequence ratio: mean 0.997, sd 0.951, share outside [0.8,1.25] 0.798;  geometric-mean ratio sd 0.0031\n   predicted sd of sequence ratio sqrt(exp(L s^2)-1) = 0.947\nL= 2048  sequence ratio: mean 0.995, sd 9.015, share outside [0.8,1.25] 0.958;  geometric-mean ratio sd 0.0011\n   predicted sd of sequence ratio sqrt(exp(L s^2)-1) = 12.897\nno correction        bias norm 0.0697 (true norm 0.0406), cosine -0.114, rms per-sample norm 0.406\nfull IS              bias norm 0.0019 (true norm 0.0406), cosine 1.000, rms per-sample norm 0.541\ntruncated IS (C=1.2) bias norm 0.0348 (true norm 0.0406), cosine 0.536, rms per-sample norm 0.458\npass rate 0.02: informative groups at G=8: 0.149\npass rate 0.10: informative groups at G=8: 0.570\npass rate 0.50: informative groups at G=8: 0.992\npass rate 0.90: informative groups at G=8: 0.570\npass rate 0.98: informative groups at G=8: 0.149\ngroup advantages [ 1.732 -0.577 -0.577  1.732 -0.577 -0.577 -0.577 -0.577]\nbefore entropy 2.229  pass@1 0.255  pass@16 0.968  pass@256 1.000  pi(strategy 7) 0.0853\nafter  entropy 0.021  pass@1 0.898  pass@16 0.900  pass@256 0.907  pi(strategy 7) 0.0003\nODE: W1 to the true marginal at t=0.5 0.010, at t=0 0.031; share x>0 0.496; sd of the right mode 0.301; finite trajectory log-density: False\nSDE: W1 to the true marginal at t=0.5 0.006, at t=0 0.031; share x>0 0.498; sd of the right mode 0.300; finite trajectory log-density: True\ndata policy mu                     J = 0.284   min_s E[A^mu] = -0.000\nmu | A>0 (advantage-conditioned)   J = 5.054   min_s E[A^mu] = +0.230\nmu exp(A/0.5) (AWR-style)          J = 5.305   min_s E[A^mu] = +0.144\ngreedy in Q^mu                     J = 7.688   min_s E[A^mu] = +0.249\noptimal J = 7.827\nLP optimum: reward 0.7143, mixing action 0 with weight 0.286 and action 1\nlast 4000 iterates: cost ranges 0.409-0.637, lambda 0.000-1.153; their average: reward 0.7118, cost 0.4969, lambda 0.570\nlambda* = (r0 - r1)/(c0 - c1) = 0.571\n1M transitions of 84x84x4 uint8: naive 56.4 GB, frame-deduplicated 7.1 GB, float32 naive 225.8 GB\nno augmentation  IQM 0.303  95% CI [0.296 0.323]  mean 0.311  median 0.302\nrandom shift     IQM 0.705  95% CI [0.624 0.775]  mean 0.697  median 0.693\npaired difference by seed: mean 0.387, bootstrap 95% CI [0.337 0.433], wins 10/10\nP(random shift > no augmentation) = 1.000, bootstrap 95% CI [1.000, 1.000]\nsd of paired differences 0.083: resolving a mean difference of 0.39 (half-width 0.195) needs about 1 paired seeds\nsd of paired differences 0.083: resolving a mean difference of 0.05 (half-width 0.025) needs about 43 paired seeds\nsd of paired differences 0.083: resolving a mean difference of 0.02 (half-width 0.010) needs about 266 paired seeds\nT= 256: rescaling factor (gamma lambda)^-T in float32 = 6215893.5\nT=2048: rescaling factor (gamma lambda)^-T in float32 = inf\nvectorised GAE matches the per-environment loop\nsmall examples: all hand calculations confirmed\n",
    "stderr_tail": ""
   }
  },

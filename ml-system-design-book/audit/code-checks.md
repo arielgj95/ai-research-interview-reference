@@ -62,7 +62,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 149-deep-learning-components-from-scratch.md | 22 | 0 | pass | 8.4 |
 | 150-distributed-rl-generative-from-scratch.md | 20 | 0 | pass | 24.8 |
 | 151-agentic-ai-engineering-production.md | 20 | 0 | pass | 5.6 |
-| 152-reinforcement-learning-vision-multimodal.md | 28 | 0 | pass | 77.5 |
+| 152-reinforcement-learning-vision-multimodal.md | 29 | 0 | pass | 80.0 |
 | 153-long-video-understanding-memory.md | 22 | 0 | pass | 7.5 |
 | 154-human-pose-body-models-tracking.md | 24 | 0 | pass | 1.3 |
 | 155-state-estimation-slam-vio.md | 28 | 0 | pass | 39.4 |
