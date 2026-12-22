@@ -121,12 +121,12 @@
   "python_code_sha256": "bf8d0ab6ec4e2a624ade78622fa69f03bf68b4a7268914bf5007cb3d3f25483d",
   "execution": {
    "status": "pass",
-   "seconds": 1.6,
+   "seconds": 1.7,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.67,
+     "seconds": 0.7,
      "stdout": "2.9881014823913574 2.0159671306610107\n"
     },
     {
@@ -212,7 +212,7 @@
     {
      "block": 16,
      "status": "pass",
-     "seconds": 0.28,
+     "seconds": 0.27,
      "stdout": "AdamW no-clip parameter discrepancy 1.082935471011734e-08 with clipping 0.010508690487025093 clipped steps 1 3\n"
     },
     {
@@ -230,13 +230,13 @@
     {
      "block": 19,
      "status": "pass",
-     "seconds": 0.04,
+     "seconds": 0.05,
      "stdout": "relu(x)-relu(-x) at 0: autograd derivative 0.0 (true derivative 1)\npadding rows with zero bias: bias gradient changes by 0.658 (relative) when relu'(0) goes from 0 to 1\n  torch.float64   exact zeros by cancellation: 0 of 522752\n  torch.float32   exact zeros by cancellation: 0 of 521728\n  torch.float16   exact zeros by cancellation: 9 of 522752\n  torch.bfloat16  exact zeros by cancellation: 70 of 522752\n"
     },
     {
      "block": 20,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.01,
      "stdout": "fixed point: implicit dL/dU[2,3] 0.1353699390, finite difference 0.1353699384\n  unrolled K= 5: gradient error 3.07e-03\n  unrolled K=10: gradient error 2.96e-06\n  unrolled K=20: gradient error 1.14e-12\n  unrolled K=40: gradient error 2.41e-15\n  spectral radius of J at the fixed point 0.219; ||J||_2 0.477\n"
     },
     {
@@ -254,7 +254,7 @@
     {
      "block": 23,
      "status": "pass",
-     "seconds": 0.09,
+     "seconds": 0.1,
      "stdout": "Q1 grad - (p - y): 1.3877787807814457e-17\nQ1 J @ 1 = 8.326672684688674e-17\nQ2 Hessian error: 5.551115123125783e-17  min eigenvalue: 2.2321148090460934e-17\nQ2 tau*logsumexp(z/tau) for tau=1, 0.1, 0.01: [3.555, 3.0007, 3.0]\nQ3 dX error: 0.0  dW error: 0.0\nQ4 HVP error: 8.881784197001252e-16\nQ5 input-gradient norm, plain vs residual: 2.078223133139545e-06 8.023613929748535\nQ6 float32: best step 0.01, relative error 1.9e-05, eps^(1/3) = 4.9e-03\nQ6 float64: best step 1e-06, relative error 2.2e-12, eps^(1/3) = 6.1e-06\nQ7 Newton vs IRLS: 5.551115123125783e-17\nQ8 d/dx [relu(x) - relu(-x)] at 0 from autograd: 0.0 (true derivative is 1)\nQ8 gradient of ||x|| at 0: [nan, nan, nan]\nQ9 FlashAttention-form dS error: 2.7755575615628914e-17\nQ11 forward value is one-hot: [0.0, 0.0, 1.0, 0.0]  gradient nonzero: True\nQ12 accumulated grad after 3 backward calls: 6.0\n"
     },
     {
@@ -360,7 +360,7 @@
   "file": "chapters/04-statistics-experiments-causality.md",
   "python_fences": 30,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "9547a0d2c62ea266194b9211217f2cc3cffdca6d1f874f8082440f375e913299",
+  "python_code_sha256": "0fd65fed0318c4b1abcbe7c05dbbf38b327b0ea0e0730c58e6df8b9a2ff09de3",
   "execution": {
    "status": "pass",
    "seconds": 10.4,
@@ -374,7 +374,7 @@
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.84,
+     "seconds": 0.83,
      "stdout": "squared error -> mean 26.5; absolute error -> a median in [2, 3]; pinball 0.9 -> quantile 2.313\n"
     },
     {
@@ -410,7 +410,7 @@
     {
      "block": 8,
      "status": "pass",
-     "seconds": 0.44,
+     "seconds": 0.45,
      "stdout": "peeking 0.193; Pocock 2.41; O'Brien-Fleming final 2.04; SPRT alpha 0.047, power 0.819, mean n 70/100 vs fixed 153\n"
     },
     {
@@ -434,7 +434,7 @@
     {
      "block": 12,
      "status": "pass",
-     "seconds": 0.48,
+     "seconds": 0.49,
      "stdout": "KS: D = 0.75, exact p = 0.2286\ncritical value with 1000 per sample: 0.0607\ncritical value with 1000000 per sample: 0.0019\nfalse alarms with equal distributions: 0.053\ncorrelation of skill and luck: all -0.00, survivors -0.62\n"
     },
     {
@@ -452,7 +452,7 @@
     {
      "block": 15,
      "status": "pass",
-     "seconds": 3.78,
+     "seconds": 3.74,
      "stdout": "P(B > A) 0.908; expected loss of shipping B 0.00065, of shipping A 0.0206; James-Stein risk 2.003 versus 10\n"
     },
     {
@@ -482,7 +482,7 @@
     {
      "block": 20,
      "status": "pass",
-     "seconds": 0.14,
+     "seconds": 0.18,
      "stdout": "slope 95% intervals, n=200, 4000 reps: model-based coverage 0.852, sandwich (HC0) 0.941\n"
     },
     {
@@ -500,7 +500,7 @@
     {
      "block": 23,
      "status": "pass",
-     "seconds": 0.2,
+     "seconds": 0.19,
      "stdout": "BH at q=0.1: mean FDP 0.0907 (theory m0 q/m = 0.0900); mean power 0.722\n"
     },
     {
@@ -530,7 +530,7 @@
     {
      "block": 28,
      "status": "pass",
-     "seconds": 0.94,
+     "seconds": 0.93,
      "stdout": "Q1 n per arm: 31231  (z sum)^2 = 7.849\nQ2 FPR with 1, 10, 100 looks: [0.05, 0.196, 0.373]\nQ3 1 - 0.95^20 = 0.642\nQ3 BH rejections: 2  Bonferroni rejections: 1\nQ4 Var ratio: 0.509  1-rho^2 = 0.51  effect raw/adjusted: 0.0581 0.056\nQ5 N=1000000: chi2 = 256.00, p = 1.28e-57\nQ5 N=10000: chi2 = 2.56, p = 0.11\nQ6 A/A false-positive rate, naive vs delta method: [0.155  0.0495]\nQ9 selected group now / next: -1.756 -0.877\nQ10 short-regression slope: 2.005\nQ11 MLE: mean 0.9091, MSE 0.01516\nQ11 unbiased: mean 1.0000, MSE 0.00833\nQ11 min-MSE: mean 0.9917, MSE 0.00826\nQ11 theory MSE of MLE: 0.015151515151515152\nQ12 P(bootstrap max = sample max): 0.6359  1-(1-1/n)^n = 0.633\n"
     },
     {
@@ -593,19 +593,19 @@
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.25,
+     "seconds": 0.24,
      "stdout": "range test: loss is lowest at rate 0.209; stability limit 0.2\nbeta 0.9: variance of the average 0.05218, theory 0.05263\nbeta 0.99: variance of the average 0.00499, theory 0.00503\nweight of the initial value after 1,000 steps at beta 0.9999: 0.905\n"
     },
     {
      "block": 7,
      "status": "pass",
-     "seconds": 0.44,
+     "seconds": 0.43,
      "stdout": "constant       loss at T/4 0.5451, at T 0.6726\nlinear-decay   loss at T/4 0.3934, at T 0.0334\nschedule-free  loss at T/4 0.1369, at T 0.0471\n"
     },
     {
      "block": 8,
      "status": "pass",
-     "seconds": 0.24,
+     "seconds": 0.27,
      "stdout": "Optimizers: ZO second-moment ratio 0.9982353939332942 Newton-Schulz error 7.216449660063518e-16 Frank-Wolfe gap 1.022637463043985e-07\n"
     },
     {
@@ -623,13 +623,13 @@
     {
      "block": 11,
      "status": "pass",
-     "seconds": 0.15,
+     "seconds": 0.16,
      "stdout": "eta=0.05: stationary E[x^2] 0.01306, predicted eta*sigma^2/(mu(2-eta*mu)) 0.01316\neta=0.2: stationary E[x^2] 0.06188, predicted eta*sigma^2/(mu(2-eta*mu)) 0.06250\neta=0.5: stationary E[x^2] 0.25009, predicted eta*sigma^2/(mu(2-eta*mu)) 0.25000\n"
     },
     {
      "block": 12,
      "status": "pass",
-     "seconds": 0.18,
+     "seconds": 0.19,
      "stdout": "Adam: x after 300000 steps +1.000 (optimum -1; per-cycle average gradient (C-2)/3 = 0.333)\nAMSGrad: x after 300000 steps -0.999 (optimum -1; per-cycle average gradient (C-2)/3 = 0.333)\n"
     },
     {
@@ -647,13 +647,13 @@
     {
      "block": 15,
      "status": "pass",
-     "seconds": 1.13,
+     "seconds": 1.11,
      "stdout": "0.14177629351615906\n0.0006534522981382906\nTrue\ntensor([-0.1872,  0.0197,  0.0201]) tensor([0.1710, 0.6538, 0.7042])\ntop Hessian eigenvalue ~ 4.130521297454834 -> GD is stable for lr < 0.4842003843999958\n"
     },
     {
      "block": 16,
      "status": "pass",
-     "seconds": 1.83,
+     "seconds": 1.9,
      "stdout": "Q1 GD rate: 0.9802  theory (k-1)/(k+1) = 0.9802\nQ2 heavy-ball rate: 0.8193  theory (sqrt k-1)/(sqrt k+1) = 0.8182\nQ1 step slightly above 2/L diverges: True\nQ3 eta=0.1: var 0.02733, theory 0.02778\nQ3 eta=0.01: var 0.00254, theory 0.00253\nQ4 Adam displacement, scale 1 vs 1000: 0.08636 0.08636\nQ4 SGD displacement, scale 1 vs 1000: 0.0312 1789053.125\nQ4 float16(1e-8) = 0.0\nQ5 loss at theta, at permuted theta, at their average: 0.0072 0.0072 0.8795\nQ7 a.x* = 3.0  |x*| vs |x* + u| (also feasible): 0.6852 1.2862\nQ9 w.grad = 1e-08  |grad(3w)|/|grad(w)| = 0.3333\nQ10 bound held at every step: True\nQ11 cosine with original: norm clip 1.0  value clip 0.5779\n"
     },
     {
@@ -665,7 +665,7 @@
     {
      "block": 18,
      "status": "pass",
-     "seconds": 0.09,
+     "seconds": 0.06,
      "stdout": "momentum: loss 0.6931 -> 0.4558, matches torch\nAdamW: loss 0.6931 -> 0.4555, matches torch\n"
     },
     {
@@ -677,7 +677,7 @@
     {
      "block": 20,
      "status": "pass",
-     "seconds": 0.4,
+     "seconds": 0.39,
      "stdout": "correlated noise: variance factor 0.087\n"
     }
    ],
@@ -759,9 +759,9 @@
  },
  {
   "file": "chapters/07-linear-models.md",
-  "python_fences": 13,
+  "python_fences": 14,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "f555aa2878b1ffdcf8d24b08525c528f283494f462c6aa8b1521bb9919c44dfc",
+  "python_code_sha256": "9e1d1aa98720784e05e10e792a0019a10ea8651ae7f83dbcd52213b42f2e846e",
   "execution": {
    "status": "pass",
    "seconds": 4.7,
@@ -799,19 +799,19 @@
     {
      "block": 6,
      "status": "pass",
-     "seconds": 2.6,
+     "seconds": 2.58,
      "stdout": "k= 2 coefficients (+1 variance): mean train-minus-test log-likelihood   2.92; (standard error 0.17); AIC k+1 = 3; exact n(k+1)/(n-k-2) = 3.06\nk=10 coefficients (+1 variance): mean train-minus-test log-likelihood  11.58; (standard error 0.18); AIC k+1 = 11; exact n(k+1)/(n-k-2) = 11.70\nk=40 coefficients (+1 variance): mean train-minus-test log-likelihood  51.93; (standard error 0.26); AIC k+1 = 41; exact n(k+1)/(n-k-2) = 51.90\n"
     },
     {
      "block": 7,
      "status": "pass",
-     "seconds": 0.43,
+     "seconds": 0.42,
      "stdout": "lasso KKT: active |c_j - lam sign(w_j)| max 1.4e-13; inactive max |c_j| 0.1887 <= lam 0.2; lambda_max = ||X^T y||_inf / n = 2.406\nn = 0.5 x 2 s log(p-s) =  44: exact support recovered in 0/50 trials\nn = 1.0 x 2 s log(p-s) =  88: exact support recovered in 21/50 trials\nn = 1.5 x 2 s log(p-s) = 132: exact support recovered in 48/50 trials\nn = 2.5 x 2 s log(p-s) = 220: exact support recovered in 49/50 trials\n"
     },
     {
      "block": 8,
      "status": "pass",
-     "seconds": 0.7,
+     "seconds": 0.71,
      "stdout": "max-margin direction: normalised margin 0.3154, 9 support vectors\nt=    10: ||w||   2.06, margin 0.0350, angle  27.36 deg, angle x ln t   63.0\nt=   100: ||w||   5.19, margin 0.1567, angle  21.07 deg, angle x ln t   97.0\nt=  1000: ||w||  10.18, margin 0.2280, angle  14.90 deg, angle x ln t  102.9\nt= 10000: ||w||  16.59, margin 0.2614, angle  10.88 deg, angle x ln t  100.2\nt=100000: ||w||  23.48, margin 0.2760, angle   8.84 deg, angle x ln t  101.8\nt=200000: ||w||  25.60, margin 0.2789, angle   8.40 deg, angle x ln t  102.5\n"
     },
     {
@@ -843,10 +843,16 @@
      "status": "pass",
      "seconds": 0.0,
      "stdout": "forward selection picks [2, 0] R2 0.508; the pair (0, 1) has R2 1.000\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "12 rows: coefficients [127.84   1.49  -5.31], standard errors [24.59  1.04 28.91], correlation 0.971, VIF 17.4\n   last row: leverage 0.84, residual -48.5, left-out error -308, Cook 15.9; next Cook 0.30\n   prediction for 80 square metres, 3 rooms: 231\n   least squares, error on the 11 ordinary flats: 42.9\n11 rows: coefficients [ 13.99   3.51 -16.57], standard errors [4.95 0.13 3.18], correlation 0.877, VIF 4.3\n   last row: leverage 0.37, residual -1.3, left-out error -2, Cook 0.0; next Cook 0.21\n   prediction for 80 square metres, 3 rooms: 245\nmean: leave-one-out error 66.7\narea: leave-one-out error 9.9\narea and rooms: leave-one-out error 5.4\ntwo features closer on 8 of 11; largest errors 21.7 10.9\nnested choices {'area and rooms'} nested error 5.4\nridge on 12 rows, error on the 11 ordinary flats 41.6\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": ".205e+01]\ncorrelation 0.9: VIF 5.26, standard error x2.29\ncorrelation 0.99: VIF 50.25, standard error x7.09\nk= 2 coefficients (+1 variance): mean train-minus-test log-likelihood   2.92; (standard error 0.17); AIC k+1 = 3; exact n(k+1)/(n-k-2) = 3.06\nk=10 coefficients (+1 variance): mean train-minus-test log-likelihood  11.58; (standard error 0.18); AIC k+1 = 11; exact n(k+1)/(n-k-2) = 11.70\nk=40 coefficients (+1 variance): mean train-minus-test log-likelihood  51.93; (standard error 0.26); AIC k+1 = 41; exact n(k+1)/(n-k-2) = 51.90\nlasso KKT: active |c_j - lam sign(w_j)| max 1.4e-13; inactive max |c_j| 0.1887 <= lam 0.2; lambda_max = ||X^T y||_inf / n = 2.406\nn = 0.5 x 2 s log(p-s) =  44: exact support recovered in 0/50 trials\nn = 1.0 x 2 s log(p-s) =  88: exact support recovered in 21/50 trials\nn = 1.5 x 2 s log(p-s) = 132: exact support recovered in 48/50 trials\nn = 2.5 x 2 s log(p-s) = 220: exact support recovered in 49/50 trials\nmax-margin direction: normalised margin 0.3154, 9 support vectors\nt=    10: ||w||   2.06, margin 0.0350, angle  27.36 deg, angle x ln t   63.0\nt=   100: ||w||   5.19, margin 0.1567, angle  21.07 deg, angle x ln t   97.0\nt=  1000: ||w||  10.18, margin 0.2280, angle  14.90 deg, angle x ln t  102.9\nt= 10000: ||w||  16.59, margin 0.2614, angle  10.88 deg, angle x ln t  100.2\nt=100000: ||w||  23.48, margin 0.2760, angle   8.84 deg, angle x ln t  101.8\nt=200000: ||w||  25.60, margin 0.2789, angle   8.40 deg, angle x ln t  102.5\nTrue df = 9.432812898017783\nTrue\n[ 2.734 -1.769  1.268  0.    -0.     0.    -0.     0.    -0.    -0.   ]\nlambda_max = 239.32024890036035\n0 69.314718 32.70348211904654\n1 48.573703 6.942965783920546\n2 46.532095 1.4785970276609373\n3 46.385963 0.12606536096962304\n4 46.384735 0.0011546078779795682\n5 46.384735 9.950299983986922e-08\n6 46.384735 1.1018648905114063e-15\n7 46.384735 2.12543202139111e-15\n[-0.43500283  1.69433819 -0.66681546] [-0.43500283  1.69433819 -0.66681546]\n2 <= 104.14919899907929\nQ1 lambda=  0.0: bias^2 0.000  var 0.476  bias^2+var+sigma^2 1.476  measured MSE 1.450\nQ1 lambda=  5.0: bias^2 0.000  var 0.308  bias^2+var+sigma^2 1.308  measured MSE 1.298\nQ1 lambda= 50.0: bias^2 0.955  var 0.056  bias^2+var+sigma^2 2.011  measured MSE 1.987\nQ2 lasso vs soft-threshold: 1.7763568394002505e-15  ridge vs b/(1+lambda): 4.440892098500626e-16\nQ3 ridge coefs: [0.9955 0.9955]  lasso coefs: [1.9869 0.    ]\nQ4 coef change: 2.220446049250313e-16  SE ratio: [1.429 1.429]\nQ5 base rate: 0.0109  fitted intercept: -1.098  corrected: -5.01  true: -5.0; slope: 1.013\nQ6 test R^2 of an overfitted model: -7.468\nQ9 argmin pinball(0.9): 2.298  empirical 0.9-quantile: 2.297  argmin |.|: 0.694  median: 0.693\nQ10 OLS prediction change: 2.0405899192610377e-13\nQ10 lasso coefs original / rescaled-then-mapped-back: [0.751 0.832 0.091] [0.746 0.815 0.371]\nQ11 corr(rooms, price): 0.746  partial coef on rooms: -9.95\nQ13 softmax change: 1.1102230246251565e-16\nforward selection picks [2, 0] R2 0.508; the pair (0, 1) has R2 1.000\n",
+   "stdout_tail": ".5 x 2 s log(p-s) = 132: exact support recovered in 48/50 trials\nn = 2.5 x 2 s log(p-s) = 220: exact support recovered in 49/50 trials\nmax-margin direction: normalised margin 0.3154, 9 support vectors\nt=    10: ||w||   2.06, margin 0.0350, angle  27.36 deg, angle x ln t   63.0\nt=   100: ||w||   5.19, margin 0.1567, angle  21.07 deg, angle x ln t   97.0\nt=  1000: ||w||  10.18, margin 0.2280, angle  14.90 deg, angle x ln t  102.9\nt= 10000: ||w||  16.59, margin 0.2614, angle  10.88 deg, angle x ln t  100.2\nt=100000: ||w||  23.48, margin 0.2760, angle   8.84 deg, angle x ln t  101.8\nt=200000: ||w||  25.60, margin 0.2789, angle   8.40 deg, angle x ln t  102.5\nTrue df = 9.432812898017783\nTrue\n[ 2.734 -1.769  1.268  0.    -0.     0.    -0.     0.    -0.    -0.   ]\nlambda_max = 239.32024890036035\n0 69.314718 32.70348211904654\n1 48.573703 6.942965783920546\n2 46.532095 1.4785970276609373\n3 46.385963 0.12606536096962304\n4 46.384735 0.0011546078779795682\n5 46.384735 9.950299983986922e-08\n6 46.384735 1.1018648905114063e-15\n7 46.384735 2.12543202139111e-15\n[-0.43500283  1.69433819 -0.66681546] [-0.43500283  1.69433819 -0.66681546]\n2 <= 104.14919899907929\nQ1 lambda=  0.0: bias^2 0.000  var 0.476  bias^2+var+sigma^2 1.476  measured MSE 1.450\nQ1 lambda=  5.0: bias^2 0.000  var 0.308  bias^2+var+sigma^2 1.308  measured MSE 1.298\nQ1 lambda= 50.0: bias^2 0.955  var 0.056  bias^2+var+sigma^2 2.011  measured MSE 1.987\nQ2 lasso vs soft-threshold: 1.7763568394002505e-15  ridge vs b/(1+lambda): 4.440892098500626e-16\nQ3 ridge coefs: [0.9955 0.9955]  lasso coefs: [1.9869 0.    ]\nQ4 coef change: 2.220446049250313e-16  SE ratio: [1.429 1.429]\nQ5 base rate: 0.0109  fitted intercept: -1.098  corrected: -5.01  true: -5.0; slope: 1.013\nQ6 test R^2 of an overfitted model: -7.468\nQ9 argmin pinball(0.9): 2.298  empirical 0.9-quantile: 2.297  argmin |.|: 0.694  median: 0.693\nQ10 OLS prediction change: 2.0405899192610377e-13\nQ10 lasso coefs original / rescaled-then-mapped-back: [0.751 0.832 0.091] [0.746 0.815 0.371]\nQ11 corr(rooms, price): 0.746  partial coef on rooms: -9.95\nQ13 softmax change: 1.1102230246251565e-16\nforward selection picks [2, 0] R2 0.508; the pair (0, 1) has R2 1.000\n12 rows: coefficients [127.84   1.49  -5.31], standard errors [24.59  1.04 28.91], correlation 0.971, VIF 17.4\n   last row: leverage 0.84, residual -48.5, left-out error -308, Cook 15.9; next Cook 0.30\n   prediction for 80 square metres, 3 rooms: 231\n   least squares, error on the 11 ordinary flats: 42.9\n11 rows: coefficients [ 13.99   3.51 -16.57], standard errors [4.95 0.13 3.18], correlation 0.877, VIF 4.3\n   last row: leverage 0.37, residual -1.3, left-out error -2, Cook 0.0; next Cook 0.21\n   prediction for 80 square metres, 3 rooms: 245\nmean: leave-one-out error 66.7\narea: leave-one-out error 9.9\narea and rooms: leave-one-out error 5.4\ntwo features closer on 8 of 11; largest errors 21.7 10.9\nnested choices {'area and rooms'} nested error 5.4\nridge on 12 rows, error on the 11 ordinary flats 41.6\n",
    "stderr_tail": ""
   }
  },
@@ -1247,15 +1253,15 @@
   "file": "chapters/13-mlps-initialization-normalization.md",
   "python_fences": 14,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "342233939698bda52a13950fa1d08e4a8fb2285efc259abd9eef67a49cbcea28",
+  "python_code_sha256": "fda80db0c51cfeb42253042598efb49a0763c02b44838b5b366f6a4b78e8b328",
   "execution": {
    "status": "pass",
-   "seconds": 7.1,
+   "seconds": 6.3,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.73,
+     "seconds": 0.71,
      "stdout": "Hand forward and backward pass matches autograd: loss 1.125\n"
     },
     {
@@ -1273,13 +1279,13 @@
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.01,
+     "seconds": 0.02,
      "stdout": "BatchNorm example: train output for 6 is 1.894, eval output after one batch is 9.79\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.17,
+     "seconds": 0.18,
      "stdout": "Training BatchNorm gradients, stabilized-direction identity and eval folding: pass\n"
     },
     {
@@ -1303,25 +1309,25 @@
     {
      "block": 9,
      "status": "pass",
-     "seconds": 0.39,
+     "seconds": 0.28,
      "stdout": "Variance growth after 64 blocks: alpha=1 1.8141015587915514e+19 alpha=1/sqrt(L) 2.660517633009207 bound e = 2.718281828459045\n"
     },
     {
      "block": 10,
      "status": "pass",
-     "seconds": 0.31,
+     "seconds": 0.23,
      "stdout": "RMS activation after 50 layers: xavier 1.766859902829765e-08  he 0.6187826991081238\nTrue\nTrue\nTrue True\ntorch.Size([1, 8]) True\nmean after inverted dropout: 0.9999129772186279\nTrue\n"
     },
     {
      "block": 11,
      "status": "pass",
-     "seconds": 3.92,
-     "stdout": "A tanh ordered  : q* 0.175, chi_1 0.496, correlation after 30 layers predicted 1.000, simulated 1.000\nA tanh critical : q* 0.017, chi_1 0.968, correlation after 30 layers predicted 0.442, simulated 0.459\nA tanh chaotic  : q* 4.079, chi_1 1.583, correlation after 30 layers predicted 0.124, simulated 0.102\nA relu He       : q* 1.000, chi_1 1.000, correlation after 30 layers predicted 0.979, simulated 0.961\nA relu He: 1 - c after 10, 50, 200 layers: ['0.1241', '0.0093', '0.0023']\nB relu, Gaussian, He         : mean squared singular value 0.749; singular values 10/50/90th percentile 9.61e-59/3.95e-16/6.69e-02, largest 9.18e+00\nB relu, orthogonal, He       : mean squared singular value 0.888; singular values 10/50/90th percentile 9.86e-56/4.05e-16/4.44e-01, largest 7.08e+00\nB tanh, Gaussian, critical   : mean squared singular value 0.788; singular values 10/50/90th percentile 3.81e-16/1.23e-05/4.31e-01, largest 7.45e+00\nB tanh, orthogonal, critical : mean squared singular value 0.649; singular values 10/50/90th percentile 7.41e-01/8.10e-01/8.60e-01, largest 8.77e-01\nC sgd  : equilibrium ||w||  5.623 (predicted  5.620); angular update per step 0.0316 (predicted 0.0316)\nC adamw: equilibrium ||w|| 31.589 (predicted 31.623); angular update per step 0.0073 (predicted 0.0073)\nD SP : relative change of hidden features after one Adam step, widths 64/256/1024/4096: ['0.0384', '0.1019', '0.2359', '1.2325']\nD muP: relative change of hidden features after one Adam step, widths 64/256/1024/4096: ['0.0170', '0.0169', '0.0172', '0.0168']\nE pre-LN    : stream RMS after layers 1/12/48: 0.993/1.057/1.252; branch-to-stream ratio at layers 1/12/48: 0.1125/0.1051/0.0885\nE peri-LN   : stream RMS after layers 1/12/48: 1.409/3.570/7.006; branch-to-stream ratio at layers 1/12/48: 1.0173/0.2941/0.1448\nE LN-scaling: stream RMS after layers 1/12/48: 0.993/1.005/1.013; branch-to-stream ratio at layers 1/12/48: 0.1125/0.0296/0.0147\nF permutation-equivariant linear maps on R^5: dimension 2 (aI + b11^T); with 2 input and 3 output channels: 12 (= 2 x 2 x 3)\n"
+     "seconds": 3.25,
+     "stdout": "A tanh ordered  : q* 0.175, chi_1 0.496, correlation after 30 layers predicted 1.000, simulated 1.000\nA tanh critical : q* 0.017, chi_1 0.968, correlation after 30 layers predicted 0.442, simulated 0.459\nA tanh chaotic  : q* 4.079, chi_1 1.583, correlation after 30 layers predicted 0.124, simulated 0.102\nA relu He       : q* 1.000, chi_1 1.000, correlation after 30 layers predicted 0.979, simulated 0.961\nA relu He: 1 - c after 10, 50, 200 layers: ['0.1241', '0.0093', '0.0023']\nB relu, Gaussian, He         : mean squared singular value 0.749; singular values 10/50/90th percentile 9.61e-59/3.95e-16/6.69e-02, largest 9.18e+00\nB relu, orthogonal, He       : mean squared singular value 0.888; singular values 10/50/90th percentile 9.86e-56/4.05e-16/4.44e-01, largest 7.08e+00\nB tanh, Gaussian, critical   : mean squared singular value 0.788; singular values 10/50/90th percentile 3.81e-16/1.23e-05/4.31e-01, largest 7.45e+00\nB tanh, orthogonal, critical : mean squared singular value 0.649; singular values 10/50/90th percentile 7.41e-01/8.10e-01/8.60e-01, largest 8.77e-01\nC sgd  : equilibrium ||w||  5.623 (predicted  5.620); angular update per step 0.0316 (predicted 0.0316)\nC adamw: equilibrium ||w|| 31.589 (predicted 31.623); angular update per step 0.0073 (predicted 0.0073)\nby hand, width 4, same rate: output change 0.040\nby hand, width 4, rate / width: output change 0.040\n   logit change with output weights 1/sqrt(n): 0.08, with 2/n: 0.08\nby hand, width 16, same rate: output change 0.160\nby hand, width 16, rate / width: output change 0.040\n   logit change with output weights 1/sqrt(n): 0.16, with 2/n: 0.08\nD SP : relative change of hidden features after one Adam step, widths 64/256/1024/4096: ['0.0384', '0.1019', '0.2359', '1.2325']\nD muP: relative change of hidden features after one Adam step, widths 64/256/1024/4096: ['0.0170', '0.0169', '0.0172', '0.0168']\nE pre-LN    : stream RMS after layers 1/12/48: 0.993/1.057/1.252; branch-to-stream ratio at layers 1/12/48: 0.1125/0.1051/0.0885\nE peri-LN   : stream RMS after layers 1/12/48: 1.409/3.570/7.006; branch-to-stream ratio at layers 1/12/48: 1.0173/0.2941/0.1448\nE LN-scaling: stream RMS after layers 1/12/48: 0.993/1.005/1.013; branch-to-stream ratio at layers 1/12/48: 0.1125/0.0296/0.0147\nF permutation-equivariant linear maps on R^5: dimension 2 (aI + b11^T); with 2 input and 3 output channels: 12 (= 2 x 2 x 3)\n"
     },
     {
      "block": 12,
      "status": "pass",
-     "seconds": 1.22,
+     "seconds": 1.35,
      "stdout": "Q1 ln K for K=10: 2.303\nQ1 ln K for K=1000: 6.908\nQ1 ln K for K=50000: 10.820\nQ1 head std 0.01: initial loss 2.318\nQ1 head std 1.0: initial loss 25.281\nQ2 Xavier x 0.5: activation std after 30 tanh layers 0.000\nQ2 Xavier x 1.0: activation std after 30 tanh layers 0.128\nQ2 Xavier x 2.0: activation std after 30 tanh layers 0.727\nQ3 mean before/after dropout: 1.001 1.0  var before/after: 1.001 1.86\nQ4 mean |out| eval before stats update, train mode, eval after: 4.739 0.802 0.801\nQ5 RMSNorm vs LayerNorm on centred input: 2.384185791015625e-07  LN shift change: 4.76837158203125e-07  RMS shift change: 2.953\nQ6 (first, last) layer grad norms, pre-norm: [4.4214, 1.9763]  post-norm: [0.2323, 0.2168]\nQ8 h = 8d/3 = 10922.7  params MLP vs SwiGLU: 134217728 134221824\nQ9 optimal logit gap: 9.105\nQ9 learned gap: 9.105\nQ10 k=1: 2 linear pieces\nQ10 k=2: 4 linear pieces\nQ10 k=3: 8 linear pieces\nQ10 k=4: 16 linear pieces\nQ10 k=5: 32 linear pieces\nQ10 k=6: 64 linear pieces\n"
     },
     {
@@ -1338,7 +1344,7 @@
     }
    ],
    "fragments": 0,
-   "stdout_tail": "hi_1 0.968, correlation after 30 layers predicted 0.442, simulated 0.459\nA tanh chaotic  : q* 4.079, chi_1 1.583, correlation after 30 layers predicted 0.124, simulated 0.102\nA relu He       : q* 1.000, chi_1 1.000, correlation after 30 layers predicted 0.979, simulated 0.961\nA relu He: 1 - c after 10, 50, 200 layers: ['0.1241', '0.0093', '0.0023']\nB relu, Gaussian, He         : mean squared singular value 0.749; singular values 10/50/90th percentile 9.61e-59/3.95e-16/6.69e-02, largest 9.18e+00\nB relu, orthogonal, He       : mean squared singular value 0.888; singular values 10/50/90th percentile 9.86e-56/4.05e-16/4.44e-01, largest 7.08e+00\nB tanh, Gaussian, critical   : mean squared singular value 0.788; singular values 10/50/90th percentile 3.81e-16/1.23e-05/4.31e-01, largest 7.45e+00\nB tanh, orthogonal, critical : mean squared singular value 0.649; singular values 10/50/90th percentile 7.41e-01/8.10e-01/8.60e-01, largest 8.77e-01\nC sgd  : equilibrium ||w||  5.623 (predicted  5.620); angular update per step 0.0316 (predicted 0.0316)\nC adamw: equilibrium ||w|| 31.589 (predicted 31.623); angular update per step 0.0073 (predicted 0.0073)\nD SP : relative change of hidden features after one Adam step, widths 64/256/1024/4096: ['0.0384', '0.1019', '0.2359', '1.2325']\nD muP: relative change of hidden features after one Adam step, widths 64/256/1024/4096: ['0.0170', '0.0169', '0.0172', '0.0168']\nE pre-LN    : stream RMS after layers 1/12/48: 0.993/1.057/1.252; branch-to-stream ratio at layers 1/12/48: 0.1125/0.1051/0.0885\nE peri-LN   : stream RMS after layers 1/12/48: 1.409/3.570/7.006; branch-to-stream ratio at layers 1/12/48: 1.0173/0.2941/0.1448\nE LN-scaling: stream RMS after layers 1/12/48: 0.993/1.005/1.013; branch-to-stream ratio at layers 1/12/48: 0.1125/0.0296/0.0147\nF permutation-equivariant linear maps on R^5: dimension 2 (aI + b11^T); with 2 input and 3 output channels: 12 (= 2 x 2 x 3)\nQ1 ln K for K=10: 2.303\nQ1 ln K for K=1000: 6.908\nQ1 ln K for K=50000: 10.820\nQ1 head std 0.01: initial loss 2.318\nQ1 head std 1.0: initial loss 25.281\nQ2 Xavier x 0.5: activation std after 30 tanh layers 0.000\nQ2 Xavier x 1.0: activation std after 30 tanh layers 0.128\nQ2 Xavier x 2.0: activation std after 30 tanh layers 0.727\nQ3 mean before/after dropout: 1.001 1.0  var before/after: 1.001 1.86\nQ4 mean |out| eval before stats update, train mode, eval after: 4.739 0.802 0.801\nQ5 RMSNorm vs LayerNorm on centred input: 2.384185791015625e-07  LN shift change: 4.76837158203125e-07  RMS shift change: 2.953\nQ6 (first, last) layer grad norms, pre-norm: [4.4214, 1.9763]  post-norm: [0.2323, 0.2168]\nQ8 h = 8d/3 = 10922.7  params MLP vs SwiGLU: 134217728 134221824\nQ9 optimal logit gap: 9.105\nQ9 learned gap: 9.105\nQ10 k=1: 2 linear pieces\nQ10 k=2: 4 linear pieces\nQ10 k=3: 8 linear pieces\nQ10 k=4: 16 linear pieces\nQ10 k=5: 32 linear pieces\nQ10 k=6: 64 linear pieces\nExercise 13.16: worst relative error of the hand gradient 1.6e-10\nGraded practice 13.11-13.23 checks: pass\n",
+   "stdout_tail": " '0.0023']\nB relu, Gaussian, He         : mean squared singular value 0.749; singular values 10/50/90th percentile 9.61e-59/3.95e-16/6.69e-02, largest 9.18e+00\nB relu, orthogonal, He       : mean squared singular value 0.888; singular values 10/50/90th percentile 9.86e-56/4.05e-16/4.44e-01, largest 7.08e+00\nB tanh, Gaussian, critical   : mean squared singular value 0.788; singular values 10/50/90th percentile 3.81e-16/1.23e-05/4.31e-01, largest 7.45e+00\nB tanh, orthogonal, critical : mean squared singular value 0.649; singular values 10/50/90th percentile 7.41e-01/8.10e-01/8.60e-01, largest 8.77e-01\nC sgd  : equilibrium ||w||  5.623 (predicted  5.620); angular update per step 0.0316 (predicted 0.0316)\nC adamw: equilibrium ||w|| 31.589 (predicted 31.623); angular update per step 0.0073 (predicted 0.0073)\nby hand, width 4, same rate: output change 0.040\nby hand, width 4, rate / width: output change 0.040\n   logit change with output weights 1/sqrt(n): 0.08, with 2/n: 0.08\nby hand, width 16, same rate: output change 0.160\nby hand, width 16, rate / width: output change 0.040\n   logit change with output weights 1/sqrt(n): 0.16, with 2/n: 0.08\nD SP : relative change of hidden features after one Adam step, widths 64/256/1024/4096: ['0.0384', '0.1019', '0.2359', '1.2325']\nD muP: relative change of hidden features after one Adam step, widths 64/256/1024/4096: ['0.0170', '0.0169', '0.0172', '0.0168']\nE pre-LN    : stream RMS after layers 1/12/48: 0.993/1.057/1.252; branch-to-stream ratio at layers 1/12/48: 0.1125/0.1051/0.0885\nE peri-LN   : stream RMS after layers 1/12/48: 1.409/3.570/7.006; branch-to-stream ratio at layers 1/12/48: 1.0173/0.2941/0.1448\nE LN-scaling: stream RMS after layers 1/12/48: 0.993/1.005/1.013; branch-to-stream ratio at layers 1/12/48: 0.1125/0.0296/0.0147\nF permutation-equivariant linear maps on R^5: dimension 2 (aI + b11^T); with 2 input and 3 output channels: 12 (= 2 x 2 x 3)\nQ1 ln K for K=10: 2.303\nQ1 ln K for K=1000: 6.908\nQ1 ln K for K=50000: 10.820\nQ1 head std 0.01: initial loss 2.318\nQ1 head std 1.0: initial loss 25.281\nQ2 Xavier x 0.5: activation std after 30 tanh layers 0.000\nQ2 Xavier x 1.0: activation std after 30 tanh layers 0.128\nQ2 Xavier x 2.0: activation std after 30 tanh layers 0.727\nQ3 mean before/after dropout: 1.001 1.0  var before/after: 1.001 1.86\nQ4 mean |out| eval before stats update, train mode, eval after: 4.739 0.802 0.801\nQ5 RMSNorm vs LayerNorm on centred input: 2.384185791015625e-07  LN shift change: 4.76837158203125e-07  RMS shift change: 2.953\nQ6 (first, last) layer grad norms, pre-norm: [4.4214, 1.9763]  post-norm: [0.2323, 0.2168]\nQ8 h = 8d/3 = 10922.7  params MLP vs SwiGLU: 134217728 134221824\nQ9 optimal logit gap: 9.105\nQ9 learned gap: 9.105\nQ10 k=1: 2 linear pieces\nQ10 k=2: 4 linear pieces\nQ10 k=3: 8 linear pieces\nQ10 k=4: 16 linear pieces\nQ10 k=5: 32 linear pieces\nQ10 k=6: 64 linear pieces\nExercise 13.16: worst relative error of the hand gradient 1.6e-10\nGraded practice 13.11-13.23 checks: pass\n",
    "stderr_tail": ""
   }
  },
@@ -1462,7 +1468,7 @@
     {
      "block": 3,
      "status": "pass",
-     "seconds": 1.22,
+     "seconds": 1.16,
      "stdout": "input-gradient norms, depth 6/24/96: pre-norm [134, 142, 146] post-norm [139, 189, 368]\n"
     },
     {
@@ -1480,7 +1486,7 @@
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.31,
+     "seconds": 0.28,
      "stdout": "torch.Size([2, 6, 32]) torch.Size([2, 4, 6, 6]) True\nfuture weights are zero: 0.0\nmatches SDPA: True\nequivariant: True\n16 score var 15.5  mean max softmax prob (unscaled, 16 keys): 0.69\n64 score var 63.2  mean max softmax prob (unscaled, 16 keys): 0.849\n256 score var 261.0  mean max softmax prob (unscaled, 16 keys): 0.926\n1024 score var 1028.1  mean max softmax prob (unscaled, 16 keys): 0.957\nTrue True True True\nper layer: 201.326592 M; 32 layers: 6.442450944 B\n"
     },
     {
@@ -1492,7 +1498,7 @@
     {
      "block": 8,
      "status": "pass",
-     "seconds": 0.08,
+     "seconds": 0.09,
      "stdout": "Q1 per layer 7,090,944, total 124,476,672\nQ2 2N = 1.699e+08, 2 L ctx d = 1.887e+07, ratio 0.111, crossover ctx for d=4096: 49152\nQ3 from-scratch vs torch MHA: 1.7881393432617188e-07\nQ3 wrong reshape differs from correct one: True\nQ5 scaled=True: mean entropy 5.73 nats (uniform 6.24), top weight 0.029, keys with >1% of the max key-gradient 1.000\nQ5 scaled=False: mean entropy 0.57 nats (uniform 6.24), top weight 0.797, keys with >1% of the max key-gradient 0.279\nQ6 float16(-1e9): -inf\nQ6 softmax of a fully masked row with finfo.min: [0.25, 0.25, 0.25, 0.25]  with -inf: [nan, nan, nan, nan]\nQ7 (top singular share of centred tokens, relative spread) pure attention: [0.5826, 0.0]  with residuals: [0.0925, 0.0867]\nQ10 KV bytes/token MHA vs GQA (L=80, d_h=128, bf16): 2621440 327680  ratio 8\nQ13 per layer 4.29 GB, 32 layers 137.4 GB per sequence\n"
     },
     {
@@ -2584,64 +2590,82 @@
  },
  {
   "file": "chapters/33-language-modelling-tokenization-decoding.md",
-  "python_fences": 8,
+  "python_fences": 11,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "b039182a88be37d38dc477083d1c06b1cea85d3ed0455052a90afb211e47a48d",
+  "python_code_sha256": "62d7026402f048bc28505dd606ee303827c13d6ff8f6908886b559d31bc16acb",
   "execution": {
    "status": "pass",
-   "seconds": 3.4,
+   "seconds": 3.6,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.03,
+     "seconds": 0.05,
      "stdout": "token accuracy 0.889; entity precision/recall/F1 = (0.6, 0.6, 0.6)\nall-O tagger: token accuracy 0.500, entity F1 0.000\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.33,
+     "seconds": 0.37,
      "stdout": "n-grams (1, 1): test accuracy 0.686, on negated reviews 0.000\nn-grams (1, 2): test accuracy 1.000, on negated reviews 1.000\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.64,
+     "seconds": 0.66,
      "stdout": "STLR: start 0.00031, peak 0.01000 at step 100, end 0.00031\nper-layer learning rates: ['5.69e-04', '1.48e-03', '3.85e-03', '1.00e-02']\nepoch 0: trainable layers [3]\nepoch 1: trainable layers [2, 3]\nepoch 2: trainable layers [1, 2, 3]\nepoch 3: trainable layers [0, 1, 2, 3]\n"
     },
     {
      "block": 4,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "Language model: token/example losses 0.2 1.0 smoothed probabilities [0.675 0.2   0.125] speculative target [0.5 0.3 0.2]\n"
+     "stdout": "cosine, counts and TF-IDF: 0.667 0.245\nafter 'dark': {'chocolate': 0.625, 'francisco': 0.0625, 'glasses': 0.1875, 'night': 0.125}\nBPE merges ('t', '##h')  WordPiece merges ('q', '##u')\ngradient [ 0.542 -1.109] loss 1.787 -> 1.639 new u [0.946 0.111] scores 0.584 0.835\nalpha 0.6: [-0.792 -0.696] crossover 0.415\n"
     },
     {
      "block": 5,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "Language model: token/example losses 0.2 1.0 smoothed probabilities [0.675 0.2   0.125] speculative target [0.5 0.3 0.2]\n"
+    },
+    {
+     "block": 6,
      "status": "pass",
      "seconds": 0.01,
      "stdout": "Multi-token prediction: expected tokens per step 2.9520000000000004\n"
     },
     {
-     "block": 6,
+     "block": 7,
      "status": "pass",
-     "seconds": 2.12,
+     "seconds": 2.14,
      "stdout": "arithmetic coding: 47 characters, model log-loss 71.75 bits, code 73 bits\nGood-Turing: true missing mass 0.1349, N1/n 0.1349, exact bias 2.94e-06, sd of error 0.0031\nEOS constant 0.01: mass on finite strings 1.000000, still running at T 2.42e-322\nEOS 1/(t+1)^2    : mass on finite strings 0.500000, still running at T 5.00e-01\nEOS 1/(t+1)      : mass on finite strings 0.999999, still running at T 1.00e-06\nunigram EM log-likelihood by iteration: [-123.39, -82.21, -69.21, -63.58, -62.0, -61.26]\nViterbi segmentations: ['low', 'est'] ['new', 'er']  final vocabulary size 28\nMarkov source entropy rate 0.469 bits/char\n    0 merges,   2 token types: unigram-over-tokens 1.000 bits/char, 1.00 chars/token\n    4 merges,   6 token types: unigram-over-tokens 0.707 bits/char, 3.17 chars/token\n   16 merges,  18 token types: unigram-over-tokens 0.631 bits/char, 6.45 chars/token\n   64 merges,  66 token types: unigram-over-tokens 0.582 bits/char, 9.70 chars/token\n  256 merges, 258 token types: unigram-over-tokens 0.564 bits/char, 12.90 chars/token\nprompt boundary: P(next char b | prompt ends 'a') naive 0.0000, healed 0.3351, truth 0.3333\nMBR: mode (0, 0, 0, 0) expected utility 0.100; MBR choice (1, 2, 3, 4) expected utility 0.690\n  sample-based MBR picks the centre with frequency {4: 0.168, 16: 0.63, 64: 0.98}\n  none         junk 0.100 kept 1.000  junk 0.099 kept 1.000  junk 0.094 kept 1.000\n  top-p 0.95   junk 0.053 kept 1.000  junk 0.052 kept 1.000  junk 0.046 kept 1.000\n  top-k 50     junk 0.001 kept 1.000  junk 0.000 kept 1.000  junk 0.000 kept 0.384\n  eta 3e-4     junk 0.000 kept 1.000  junk 0.000 kept 1.000  junk 0.000 kept 1.000\n  min-p 0.05   junk 0.000 kept 1.000  junk 0.000 kept 0.901  junk 0.000 kept 1.000\n  typical 0.95 junk 0.053 kept 1.000  junk 0.052 kept 1.000  junk 0.046 kept 1.000\ngrammar: valid mass under the model 0.325; KL(local || exact) 2.078 nats\n  most likely under local masking (())$: local 0.610, exact 0.012; most likely exact $: exact 0.834, local 0.274\n"
     },
     {
-     "block": 7,
+     "block": 8,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "learned merges: [(b'e', b's'), (b'es', b't'), (b'l', b'o'), (b'lo', b'w'), (b'e', b'w'), (b'ew', b'est'), (b'n', b'ewest'), (b'd', b'est')]\nlowest: (b'low', b'est') caf\u00e9: (b'c', b'a', b'f', b'\\xc3', b'\\xa9')\nadd-1      held-out perplexity 2.58\nKneser-Ney held-out perplexity 2.97\ngreedy: ('A', 'x', '<eos>') 0.17999999999999997 beam: ('B', 'z', '<eos>') 0.36000000000000004\ntokens kept by top-p 0.9: peaked 1  flat 90\nT=0.5: argmax 0, entropy 0.538 nats\nT=1.0: argmax 0, entropy 1.014 nats\nT=2.0: argmax 0, entropy 1.265 nats\ntf-idf of doc 3: {'the': 0.0, 'cat': 0.405, 'ran': 1.099, 'away': 1.099}\n"
     },
     {
-     "block": 8,
+     "block": 9,
      "status": "pass",
-     "seconds": 0.04,
-     "stdout": "Q1 max |empirical - p|: 0.0007  acceptance rate: 0.2527  sum min(p,q): 0.2519\nQ1 expected tokens per target pass: 3.362\nQ2 logits float32: 16.8 GB\nQ2 chunked vs full cross-entropy: 0.0\nQ4 T=0.25: entropy 0.0035, dH/dT 0.1041, Var(z)/T^3 0.1041\nQ4 T=0.5: entropy 0.1325, dH/dT 0.9278, Var(z)/T^3 0.9278\nQ4 T=1.0: entropy 0.6862, dH/dT 1.0000, Var(z)/T^3 1.0000\nQ4 T=2.0: entropy 1.2690, dH/dT 0.2933, Var(z)/T^3 0.2933\nQ7 disjoint chunks: min context of scored tokens    0, perplexity 7.8880\nQ7 stride 512     : min context of scored tokens 1536, perplexity 7.6609\nQ7 stride 64      : min context of scored tokens 1984, perplexity 7.6450\n"
+     "seconds": 0.1,
+     "stdout": "Q1 max |empirical - p|: 0.0007  acceptance rate: 0.2527  sum min(p,q): 0.2519\nQ1 expected tokens per target pass: 3.362\nQ2 logits float32: 16.8 GB\nQ2 chunked vs full cross-entropy: 0.0001220703125\nQ4 T=0.25: entropy 0.0035, dH/dT 0.1041, Var(z)/T^3 0.1041\nQ4 T=0.5: entropy 0.1325, dH/dT 0.9278, Var(z)/T^3 0.9278\nQ4 T=1.0: entropy 0.6862, dH/dT 1.0000, Var(z)/T^3 1.0000\nQ4 T=2.0: entropy 1.2690, dH/dT 0.2933, Var(z)/T^3 0.2933\nQ7 disjoint chunks: min context of scored tokens    0, perplexity 7.8880\nQ7 stride 512     : min context of scored tokens 1536, perplexity 7.6609\nQ7 stride 64      : min context of scored tokens 1984, perplexity 7.6450\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "empirical frequencies [0.591 0.234 0.175 0.    0.   ]\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "marginal of 'francisco' with raw frequencies: 7.33\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": " at T 2.42e-322\nEOS 1/(t+1)^2    : mass on finite strings 0.500000, still running at T 5.00e-01\nEOS 1/(t+1)      : mass on finite strings 0.999999, still running at T 1.00e-06\nunigram EM log-likelihood by iteration: [-123.39, -82.21, -69.21, -63.58, -62.0, -61.26]\nViterbi segmentations: ['low', 'est'] ['new', 'er']  final vocabulary size 28\nMarkov source entropy rate 0.469 bits/char\n    0 merges,   2 token types: unigram-over-tokens 1.000 bits/char, 1.00 chars/token\n    4 merges,   6 token types: unigram-over-tokens 0.707 bits/char, 3.17 chars/token\n   16 merges,  18 token types: unigram-over-tokens 0.631 bits/char, 6.45 chars/token\n   64 merges,  66 token types: unigram-over-tokens 0.582 bits/char, 9.70 chars/token\n  256 merges, 258 token types: unigram-over-tokens 0.564 bits/char, 12.90 chars/token\nprompt boundary: P(next char b | prompt ends 'a') naive 0.0000, healed 0.3351, truth 0.3333\nMBR: mode (0, 0, 0, 0) expected utility 0.100; MBR choice (1, 2, 3, 4) expected utility 0.690\n  sample-based MBR picks the centre with frequency {4: 0.168, 16: 0.63, 64: 0.98}\n  none         junk 0.100 kept 1.000  junk 0.099 kept 1.000  junk 0.094 kept 1.000\n  top-p 0.95   junk 0.053 kept 1.000  junk 0.052 kept 1.000  junk 0.046 kept 1.000\n  top-k 50     junk 0.001 kept 1.000  junk 0.000 kept 1.000  junk 0.000 kept 0.384\n  eta 3e-4     junk 0.000 kept 1.000  junk 0.000 kept 1.000  junk 0.000 kept 1.000\n  min-p 0.05   junk 0.000 kept 1.000  junk 0.000 kept 0.901  junk 0.000 kept 1.000\n  typical 0.95 junk 0.053 kept 1.000  junk 0.052 kept 1.000  junk 0.046 kept 1.000\ngrammar: valid mass under the model 0.325; KL(local || exact) 2.078 nats\n  most likely under local masking (())$: local 0.610, exact 0.012; most likely exact $: exact 0.834, local 0.274\nlearned merges: [(b'e', b's'), (b'es', b't'), (b'l', b'o'), (b'lo', b'w'), (b'e', b'w'), (b'ew', b'est'), (b'n', b'ewest'), (b'd', b'est')]\nlowest: (b'low', b'est') caf\u00e9: (b'c', b'a', b'f', b'\\xc3', b'\\xa9')\nadd-1      held-out perplexity 2.58\nKneser-Ney held-out perplexity 2.97\ngreedy: ('A', 'x', '<eos>') 0.17999999999999997 beam: ('B', 'z', '<eos>') 0.36000000000000004\ntokens kept by top-p 0.9: peaked 1  flat 90\nT=0.5: argmax 0, entropy 0.538 nats\nT=1.0: argmax 0, entropy 1.014 nats\nT=2.0: argmax 0, entropy 1.265 nats\ntf-idf of doc 3: {'the': 0.0, 'cat': 0.405, 'ran': 1.099, 'away': 1.099}\nQ1 max |empirical - p|: 0.0007  acceptance rate: 0.2527  sum min(p,q): 0.2519\nQ1 expected tokens per target pass: 3.362\nQ2 logits float32: 16.8 GB\nQ2 chunked vs full cross-entropy: 0.0\nQ4 T=0.25: entropy 0.0035, dH/dT 0.1041, Var(z)/T^3 0.1041\nQ4 T=0.5: entropy 0.1325, dH/dT 0.9278, Var(z)/T^3 0.9278\nQ4 T=1.0: entropy 0.6862, dH/dT 1.0000, Var(z)/T^3 1.0000\nQ4 T=2.0: entropy 1.2690, dH/dT 0.2933, Var(z)/T^3 0.2933\nQ7 disjoint chunks: min context of scored tokens    0, perplexity 7.8880\nQ7 stride 512     : min context of scored tokens 1536, perplexity 7.6609\nQ7 stride 64      : min context of scored tokens 1984, perplexity 7.6450\n",
+   "stdout_tail": "ss on finite strings 0.999999, still running at T 1.00e-06\nunigram EM log-likelihood by iteration: [-123.39, -82.21, -69.21, -63.58, -62.0, -61.26]\nViterbi segmentations: ['low', 'est'] ['new', 'er']  final vocabulary size 28\nMarkov source entropy rate 0.469 bits/char\n    0 merges,   2 token types: unigram-over-tokens 1.000 bits/char, 1.00 chars/token\n    4 merges,   6 token types: unigram-over-tokens 0.707 bits/char, 3.17 chars/token\n   16 merges,  18 token types: unigram-over-tokens 0.631 bits/char, 6.45 chars/token\n   64 merges,  66 token types: unigram-over-tokens 0.582 bits/char, 9.70 chars/token\n  256 merges, 258 token types: unigram-over-tokens 0.564 bits/char, 12.90 chars/token\nprompt boundary: P(next char b | prompt ends 'a') naive 0.0000, healed 0.3351, truth 0.3333\nMBR: mode (0, 0, 0, 0) expected utility 0.100; MBR choice (1, 2, 3, 4) expected utility 0.690\n  sample-based MBR picks the centre with frequency {4: 0.168, 16: 0.63, 64: 0.98}\n  none         junk 0.100 kept 1.000  junk 0.099 kept 1.000  junk 0.094 kept 1.000\n  top-p 0.95   junk 0.053 kept 1.000  junk 0.052 kept 1.000  junk 0.046 kept 1.000\n  top-k 50     junk 0.001 kept 1.000  junk 0.000 kept 1.000  junk 0.000 kept 0.384\n  eta 3e-4     junk 0.000 kept 1.000  junk 0.000 kept 1.000  junk 0.000 kept 1.000\n  min-p 0.05   junk 0.000 kept 1.000  junk 0.000 kept 0.901  junk 0.000 kept 1.000\n  typical 0.95 junk 0.053 kept 1.000  junk 0.052 kept 1.000  junk 0.046 kept 1.000\ngrammar: valid mass under the model 0.325; KL(local || exact) 2.078 nats\n  most likely under local masking (())$: local 0.610, exact 0.012; most likely exact $: exact 0.834, local 0.274\nlearned merges: [(b'e', b's'), (b'es', b't'), (b'l', b'o'), (b'lo', b'w'), (b'e', b'w'), (b'ew', b'est'), (b'n', b'ewest'), (b'd', b'est')]\nlowest: (b'low', b'est') caf\u00e9: (b'c', b'a', b'f', b'\\xc3', b'\\xa9')\nadd-1      held-out perplexity 2.58\nKneser-Ney held-out perplexity 2.97\ngreedy: ('A', 'x', '<eos>') 0.17999999999999997 beam: ('B', 'z', '<eos>') 0.36000000000000004\ntokens kept by top-p 0.9: peaked 1  flat 90\nT=0.5: argmax 0, entropy 0.538 nats\nT=1.0: argmax 0, entropy 1.014 nats\nT=2.0: argmax 0, entropy 1.265 nats\ntf-idf of doc 3: {'the': 0.0, 'cat': 0.405, 'ran': 1.099, 'away': 1.099}\nQ1 max |empirical - p|: 0.0007  acceptance rate: 0.2527  sum min(p,q): 0.2519\nQ1 expected tokens per target pass: 3.362\nQ2 logits float32: 16.8 GB\nQ2 chunked vs full cross-entropy: 0.0001220703125\nQ4 T=0.25: entropy 0.0035, dH/dT 0.1041, Var(z)/T^3 0.1041\nQ4 T=0.5: entropy 0.1325, dH/dT 0.9278, Var(z)/T^3 0.9278\nQ4 T=1.0: entropy 0.6862, dH/dT 1.0000, Var(z)/T^3 1.0000\nQ4 T=2.0: entropy 1.2690, dH/dT 0.2933, Var(z)/T^3 0.2933\nQ7 disjoint chunks: min context of scored tokens    0, perplexity 7.8880\nQ7 stride 512     : min context of scored tokens 1536, perplexity 7.6609\nQ7 stride 64      : min context of scored tokens 1984, perplexity 7.6450\nempirical frequencies [0.591 0.234 0.175 0.    0.   ]\nmarginal of 'francisco' with raw frequencies: 7.33\n",
    "stderr_tail": ""
   }
  },
@@ -4167,10 +4191,10 @@
   "file": "chapters/58-transfer-continual-meta-curriculum.md",
   "python_fences": 19,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "f06f682e1905d1df72e1c479bfd6a929d39abf932e747929520e7189232518cf",
+  "python_code_sha256": "f0f9931d46a62cb01ec9fe5c8d2b890c927f5242ea9e90d9161fe29f4ee87711",
   "execution": {
    "status": "pass",
-   "seconds": 56.4,
+   "seconds": 47.4,
    "blocks": [
     {
      "block": 1,
@@ -4182,7 +4206,7 @@
      "block": 2,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "two-bin weighted error 0.25  effective sample fraction 0.36\ndomain-classifier weights 2.9999999999999996 0.6667\nBBSE target prior [0.8 0.2]\nBBSE target prior [0.464 0.536]\nMMD^2 linear 0.0  quadratic 1.0  Gaussian 0.355\nCORAL map of (2, 1): [1. 3.]  new covariance [1. 9.]\nAdaBN: largest difference after re-normalizing 8.881784197001252e-16\nentropy 0.693 0.325\n"
+     "stdout": "two-bin weighted error 0.25  effective sample fraction 0.36\ndomain-classifier weights 2.9999999999999996 0.6667\nhospital B: corrected probability 0.156  logit shift -2.1\nHanley-McNeil standard error 0.019  drop in standard errors 1.6\nBBSE target prior [0.8 0.2]\nBBSE target prior [0.464 0.536]\nMMD^2 linear 0.0  quadratic 1.0  Gaussian 0.355\nCORAL map of (2, 1): [1. 3.]  new covariance [1. 9.]\nAdaBN: largest difference after re-normalizing 8.881784197001252e-16\nentropy 0.693 0.325\n"
     },
     {
      "block": 3,
@@ -4193,7 +4217,7 @@
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.7,
+     "seconds": 0.71,
      "stdout": "Fisher 0.09  p(1-p) 0.09  empirical: 0.01 0.81\nstable lambda bounds 333.3333333333333 400.0\nA-GEM [1. 0.]\ntemperature 1 and 2 [0.881 0.119] [0.731 0.269]\nreservoir inclusion: min 0.121, max 0.129, k/n = 0.125\naccuracy-matrix practice 0.823 -0.15000000000000002\n"
     },
     {
@@ -4217,25 +4241,25 @@
     {
      "block": 8,
      "status": "pass",
-     "seconds": 0.15,
+     "seconds": 0.14,
      "stdout": "linear probe                  : relative test error ID 0.0149, OOD 0.0271; feature change inside the ID span 0.000, outside 0.0e+00\nfine-tune from a random head  : relative test error ID 0.0000, OOD 3.1485; feature change inside the ID span 0.668, outside 6.3e-16\nLP then FT                    : relative test error ID 0.0000, OOD 0.0258; feature change inside the ID span 0.030, outside 1.0e-15\n"
     },
     {
      "block": 9,
      "status": "pass",
-     "seconds": 0.22,
+     "seconds": 0.26,
      "stdout": "principal angles between the learned and true subspaces: max sin 0.060\n 10 target samples: test MSE in the learned subspace 0.534, ridge in all d inputs 55.954 (signal variance 62.7)\n 20 target samples: test MSE in the learned subspace 0.248, ridge in all d inputs 49.977 (signal variance 62.7)\n 50 target samples: test MSE in the learned subspace 0.183, ridge in all d inputs 31.341 (signal variance 62.7)\n100 target samples: test MSE in the learned subspace 0.159, ridge in all d inputs 4.450 (signal variance 62.7)\n200 target samples: test MSE in the learned subspace 0.149, ridge in all d inputs 0.263 (signal variance 62.7)\n"
     },
     {
      "block": 10,
      "status": "pass",
-     "seconds": 1.88,
+     "seconds": 1.87,
      "stdout": "no adaptation: source error 0.158, target error 0.155\nmarginals aligned: source error 0.158, target error 0.322; sum 0.479 >= |0.5 - 0.8| = 0.3\nlabel-shift correction of the threshold to -0.693: target error 0.109 (Bayes error on the target)\n"
     },
     {
      "block": 11,
      "status": "pass",
-     "seconds": 0.16,
+     "seconds": 0.14,
      "stdout": "IRMv1 lambda =       0: weights (x1, x2) = [0.333 0.668], test MSE in a new environment (noise 3) 4.096\nIRMv1 lambda =       1: weights (x1, x2) = [0.562 0.523], test MSE in a new environment (noise 3) 2.678\nIRMv1 lambda =     100: weights (x1, x2) = [0.932 0.182], test MSE in a new environment (noise 3) 0.968\nIRMv1 lambda =   10000: weights (x1, x2) = [0.965 0.123], test MSE in a new environment (noise 3) 0.898\npooled ERM weights [0.333 0.668]; invariant predictor (1, 0) test MSE 0.978\n"
     },
     {
@@ -4253,7 +4277,7 @@
     {
      "block": 14,
      "status": "pass",
-     "seconds": 2.79,
+     "seconds": 2.78,
      "stdout": "plain SGD: training accuracy on tasks 1-5 0.849, tasks 36-40 0.898; dead second-layer units 0.00 -> 0.19; weight norm 7.0 -> 15.8\nshrink-and-perturb: training accuracy on tasks 1-5 0.710, tasks 36-40 0.998; dead second-layer units 0.03 -> 0.00; weight norm 3.4 -> 5.6\n"
     },
     {
@@ -4265,19 +4289,19 @@
     {
      "block": 16,
      "status": "pass",
-     "seconds": 3.87,
+     "seconds": 3.91,
      "stdout": "constant 0.01 easy to hard : squared parameter error after 10% of the data 0.012, at the end 0.4226\n1/t           easy to hard : squared parameter error after 10% of the data 0.039, at the end 0.0074\nconstant 0.01 hard to easy : squared parameter error after 10% of the data 0.387, at the end 0.0010\n1/t           hard to easy : squared parameter error after 10% of the data 0.216, at the end 0.0077\nconstant 0.01 random       : squared parameter error after 10% of the data 0.165, at the end 0.1677\n1/t           random       : squared parameter error after 10% of the data 0.112, at the end 0.0075\n"
     },
     {
      "block": 17,
      "status": "pass",
-     "seconds": 43.58,
+     "seconds": 34.59,
      "stdout": "source-only         : held-out source 0.978, target 0.207 +- 0.079  (seeds: [0.293, 0.226, 0.101])\nadabn               : held-out source 0.697, target 0.867 +- 0.008  (seeds: [0.872, 0.874, 0.855])\njoint-bn            : held-out source 0.977, target 0.441 +- 0.009  (seeds: [0.454, 0.434, 0.435])\ncoral               : held-out source 0.975, target 0.689 +- 0.021  (seeds: [0.711, 0.696, 0.66])\ndann lam_max=1.0    : held-out source 0.982, target 0.446 +- 0.184  (seeds: [0.685, 0.415, 0.237])\ndann lam_max=0.1    : held-out source 0.977, target 0.570 +- 0.064  (seeds: [0.504, 0.656, 0.55])\nself-train          : held-out source 0.682, target 0.203 +- 0.085  (seeds: [0.292, 0.229, 0.088])\nadabn+self-train    : held-out source 0.625, target 0.918 +- 0.006  (seeds: [0.92, 0.925, 0.91])\nraw pixels            : 5-way 1/5-shot, unseen digits 5-9: 0.721 / 0.887;  held-out examples of digits 0-4: 0.768 / 0.904\nprotonet output       : 5-way 1/5-shot, unseen digits 5-9: 0.411 / 0.517;  held-out examples of digits 0-4: 0.967 / 0.987\nprotonet hidden layer : 5-way 1/5-shot, unseen digits 5-9: 0.653 / 0.830;  held-out examples of digits 0-4: 0.915 / 0.972\nMAML        : query MSE after 0 / 1 / 10 gradient steps on 10 points: 3.237 / 0.944 / 0.453\npretrain-all: query MSE after 0 / 1 / 10 gradient steps on 10 points: 3.076 / 2.416 / 1.685\ntask-incremental finetune: average accuracy after all tasks 0.881, backward transfer -0.103\ntask-incremental ewc     : average accuracy after all tasks 0.926, backward transfer -0.046\ntask-incremental replay  : average accuracy after all tasks 0.919, backward transfer -0.050\nclass-incremental finetune: average accuracy after all tasks 0.191, backward transfer -0.968\nclass-incremental ewc     : average accuracy after all tasks 0.187, backward transfer -0.961\nclass-incremental replay  : average accuracy after all tasks 0.811, backward transfer -0.177\n"
     },
     {
      "block": 18,
      "status": "pass",
-     "seconds": 1.63,
+     "seconds": 1.64,
      "stdout": "Q2 probabilities differ by: 9.740878893424454e-21\nQ3 inclusion probability: min 0.096, max 0.106, k/n = 0.1\nQ5 OLS prediction from 20 in-context examples vs truth: -0.556968 -0.556968\n"
     },
     {

@@ -14,6 +14,10 @@ How much should a language model expect “york” after “new”? A simple app
 
 with $N$ documents and $\mathrm{df}(t)$ the number containing term $t$. A word appearing in every document gets weight $\log1=0$; a word in one document gets the maximum $\log N$. Variants use log-scaled or normalized term frequencies, and documents are usually L2-normalized, so cosine similarity measures overlap in distinctive terms. BM25 refines TF-IDF with saturation and length normalization and is still the standard sparse retrieval function (Chapter 34).
 
+**Worked example.** Take three documents: "the cat sat", "the dog sat" and "the cat ran away". The word "the" is in all three, so its inverse document frequency is $\log(3/3)=0$. The words "cat" and "sat" are in two documents and get $\log(3/2)=0.405$. The words "dog", "ran" and "away" are in one and get $\log 3=1.099$. Every word occurs at most once per document, so these numbers are also the TF-IDF weights.
+
+Now compare the first two documents with cosine similarity, the dot product divided by the product of the lengths. With raw counts they share "the" and "sat", and the cosine is $2/(\sqrt3\sqrt3)=0.667$. With TF-IDF the shared "the" contributes nothing. Only "sat" remains in the dot product, $0.405^2=0.164$. The lengths are $\sqrt{0.405^2+0.405^2}=0.573$ and $\sqrt{1.099^2+0.405^2}=1.171$, so the cosine is $0.164/(0.573\cdot1.171)=0.245$. The documents look less alike because the word they mostly shared carries no information about the topic, while the word that separates them, "dog", has the largest weight.
+
 **A robust baseline** (TF-IDF features with logistic regression, or a fine-tuned small encoder) is often more informative than a large model as a first experiment: it is fast, reveals whether the task is mostly lexical, and exposes leakage when it scores suspiciously well.
 
 ## n-gram language models
@@ -50,6 +54,41 @@ p_{\text{cont}}(w)=\frac{|\lbrace w':c(w',w)>0\rbrace|}{|\lbrace(w',w''):c(w',w'
 
 counts distinct preceding words. Modified Kneser-Ney with interpolation was the standard for decades.
 
+#### Kneser-Ney by hand
+
+The complete bigram formula has two parts. For a history $h$ with $c(h)>0$,
+
+```math
+p_{\text{KN}}(w\mid h)=\frac{\max(c(h,w)-d,0)}{c(h)}+\lambda(h)\thinspace p_{\text{cont}}(w),
+\qquad \lambda(h)=\frac{d\thinspace N_{1+}(h)}{c(h)}.
+```
+
+Here $N_{1+}(h)$ is the number of *different* words seen after $h$. The value of $\lambda(h)$ is not a tuning choice. Each of those $N_{1+}(h)$ words gave up $d$ counts, so exactly $d\thinspace N_{1+}(h)$ counts out of $c(h)$ are free to be redistributed. This is why the probabilities sum to one whenever $d\le1$.
+
+Suppose the whole training table of bigrams is the following.
+
+| Bigram | Count |
+|---|---:|
+| san francisco | 6 |
+| reading glasses | 1 |
+| new glasses | 1 |
+| broken glasses | 1 |
+| dark chocolate | 3 |
+| dark night | 1 |
+
+We want the probability of each word after "dark", with $d=0.75$. "Dark" was followed by something $c(h)=4$ times, by two different words, so the reserved mass is $\lambda=0.75\cdot2/4=0.375$.
+
+The next question is who receives it. There are six different bigrams in the table. "Glasses" completes three of them, so $p_{\text{cont}}(\text{glasses})=3/6$. "Francisco" completes one, so it gets $1/6$, although it is the most frequent second word. "Chocolate" and "night" also get $1/6$ each. The four numbers sum to one. Putting the parts together:
+
+| Word after "dark" | Discounted count part | Share of reserved mass | Total |
+|---|---:|---:|---:|
+| chocolate | (3 − 0.75)/4 = 0.5625 | 0.375/6 = 0.0625 | 0.6250 |
+| night | (1 − 0.75)/4 = 0.0625 | 0.0625 | 0.1250 |
+| glasses | 0 | 0.375 · 3/6 = 0.1875 | 0.1875 |
+| francisco | 0 | 0.0625 | 0.0625 |
+
+If the reserved mass had been shared by raw frequency instead, "francisco", with 6 of the 13 observed second words, would get $0.375\cdot6/13=0.173$, and "glasses" would get $0.375\cdot3/13=0.087$. The order would be reversed. Raw frequency answers "how common is this word?", but at the moment of backing off the useful question is "how readily does this word appear after a history where we have not seen it?". The number of different histories is evidence about the second question. Exercise 33.17 derives the same rule from a condition on the marginal probabilities.
+
 $n$-gram models cannot generalize across similar contexts: "the cat sat" and "the dog sat" share no statistical strength unless both were observed. Neural language models (Bengio et al., 2003) solved this by embedding words in a continuous space where similar words have similar vectors, so a prediction learned for one context transfers to similar contexts.
 
 ### Perplexity
@@ -61,6 +100,10 @@ For a held-out sequence of $T$ tokens with average negative log-likelihood $\mat
 ```
 
 the effective branching factor (Chapter 3). Perplexity depends on the tokenization: models with different vocabularies predict different numbers of tokens per text, so their perplexities are not comparable. Bits per byte, $\frac{T\mathcal{L}}{B\ln2}$ for a text of $B$ bytes, normalizes by the raw text length and supports more meaningful cross-tokenizer comparisons when text bytes, normalization, conditioning and scoring protocols agree. Canonical-tokenization probability need not equal the marginal probability of every token sequence decoding to the same text. Perplexity also depends on the evaluation domain, whether documents are processed with full context or in short windows, and on handling of the first tokens of each window.
+
+**Worked example.** A model gives the four tokens of a text the probabilities $1/2$, $1/4$, $1/8$ and $1/4$. In base 2 the losses are $1,2,3,2$ bits, which sum to 8 and average 2 bits per token. The perplexity is $2^2=4$. The base does not matter as long as the same one is used for the logarithm and the exponent. On average the model is as uncertain as if it chose uniformly among four tokens. The same number comes from the product of the probabilities, $1/256$, as $(1/256)^{-1/4}=4$: perplexity is the inverse of the geometric mean of the token probabilities. This also shows why a single probability of zero makes it infinite.
+
+Suppose the text has 10 bytes. The model spends $8/10=0.8$ bits per byte. A second model uses a tokenizer that produces only two tokens for the same text and gives each the probability $1/16$. Its perplexity is 16, four times larger, yet its total is again $4+4=8$ bits, or 0.8 bits per byte. The two models assign the observed text the same total score. Only the number of tokens in the average changed.
 
 ## Tokenization
 
@@ -77,11 +120,39 @@ BPE (Sennrich, Haddow, and Birch, 2016, adapting a compression algorithm) learns
 3. Merge the most frequent pair into a new symbol, add it to the vocabulary, and record the merge.
 4. Repeat until the vocabulary reaches the target size.
 
-**Worked example.** Corpus words with frequencies: "low" (5), "lower" (2), "newest" (6), "widest" (3), written as characters with end marker `_`. Initial pair counts include `e s` = 6 + 3 = 9 (from newest and widest), `s t` = 9, `t _` = 9, `l o` = 7, `o w` = 7, `w e` = 2 + 6 = 8. The first merge is a tie among the pairs with count 9, broken by order, say `e s` → `es`. Then `es t` has count 9 → `est`; then `est _` → `est_`; then `l o` → `lo` (7); then `lo w` → `low` (7); and so on. After a few merges, "newest" becomes `n e w est_` and "lowest", never seen, tokenizes as `low est_` using learned pieces. Encoding new text applies the learned merges in order.
+**Worked example.** Corpus words with frequencies: "low" (5), "lower" (2), "newest" (6), "widest" (3), written as characters with end marker `_`. Initial pair counts include `e s` = 6 + 3 = 9 (from newest and widest), `s t` = 9, `t _` = 9, `l o` = 7, `o w` = 7, `w e` = 2 + 6 = 8. The first merge is a tie among the pairs with count 9, broken by order, say `e s` → `es`. Then `es t` has count 9 → `est`; then `est _` → `est_`; then `l o` → `lo` (7); then `lo w` → `low` (7); and so on. After a few merges, "newest" becomes `n e w est_` and "lowest", never seen, tokenizes as `low est_` using learned pieces. Encoding new text applies the learned merges in the order in which they were learned.
+
+**Encoding, step by step.** The position of a merge in the learned list is its **rank**. To encode a word, split it into base symbols, find the adjacent pair with the lowest rank, merge it, and repeat until no adjacent pair is in the list. For example, let the learned merges be `b c` (rank 1) and `a b` (rank 2), and encode "abc". Both pairs are present. The pair `b c` has the lower rank, so the result is `a bc`. After this merge the pair `a b` no longer exists, and the encoding is finished.
+
+A common mistake in interviews is to encode by looking for the longest vocabulary entry from the left. The vocabulary here is `a`, `b`, `c`, `bc`, `ab`, so that rule would give `ab c`. The decoded text is the same, but the token ids are different, and the model was never trained on that segmentation of "abc". The encoder must follow the same rule in training and in serving.
 
 **Byte-level BPE** (GPT-2) runs BPE over UTF-8 bytes rather than Unicode characters, so the base vocabulary is the 256 byte values and any string, including emoji and unseen scripts, is representable without unknown tokens. A pre-tokenization step splits text on spaces and punctuation (with a regular expression) so merges do not cross word boundaries, and a leading space is attached to words, which is why " the" and "the" are different tokens.
 
-**WordPiece** (BERT) chooses merges by the increase in corpus likelihood, roughly $\frac{c(ab)}{c(a)c(b)}$, preferring pairs that co-occur more than their frequencies predict, and marks continuation pieces with `##`. **Unigram language-model tokenization** (Kudo, 2018; SentencePiece) starts from a large vocabulary and iteratively removes pieces whose removal least decreases the corpus likelihood under a unigram model over pieces; it can sample multiple segmentations of the same text (subword regularization), which acts as data augmentation. SentencePiece treats text as a raw character stream with the space as a symbol (`▁`), making tokenization reversible and language-independent.
+**WordPiece** (BERT) scores a pair by $\frac{c(ab)}{c(a)c(b)}$ instead of by its count, and marks pieces that continue a word with `##`. The next subsection works through both of these differences. **Unigram language-model tokenization** (Kudo, 2018; SentencePiece) starts from a large vocabulary and iteratively removes pieces whose removal least decreases the corpus likelihood under a unigram model over pieces; it can sample multiple segmentations of the same text (subword regularization), which acts as data augmentation. SentencePiece treats text as a raw character stream with the space as a symbol (`▁`), making tokenization reversible and language-independent.
+
+### WordPiece: a different merge score and a different encoder
+
+BPE asks which pair is most frequent. WordPiece asks which pair is most frequent *compared with how frequent its two parts are*. If $c(ab)$ counts the adjacent pair and $c(a)$, $c(b)$ count the symbols, the score is
+
+```math
+\mathrm{score}(a,b)=\frac{c(ab)}{c(a)\thinspace c(b)}.
+```
+
+The idea comes from the likelihood of the corpus under independent pieces. A pair with a large ratio occurs together much more often than two unrelated symbols would, so joining it explains the corpus better.
+
+**Worked merge.** Let the training words be "the" (10 times), "this" (4), "ten" (6) and "quit" (2). WordPiece separates a letter that starts a word from the same letter inside a word, so "the" starts as `t ##h ##e`. The symbol counts are `t` 20, `##h` 14, `##e` 16, `##i` 6, `##s` 4, `##n` 6, `q` 2, `##u` 2 and `##t` 2. Three of the pairs are enough to see the difference:
+
+| Pair | Count | WordPiece score |
+|---|---:|---:|
+| `t ##h` | 14 | 14/(20 · 14) = 0.050 |
+| `##i ##s` | 4 | 4/(6 · 4) = 0.167 |
+| `q ##u` | 2 | 2/(2 · 2) = 0.500 |
+
+BPE merges `t` and `h` first, because 14 is the largest count. WordPiece merges `q` and `##u` into `qu`, because in this corpus neither ever appears without the other. The example also shows the weakness of the ratio: a pair seen only twice wins. Implementations therefore usually require a minimum pair count. Google did not publish the training code of BERT's vocabulary, so this score is the usual published description of the method and not something that can be checked against the original implementation.
+
+**Encoding.** BERT's encoder does not replay merges. It uses only the final vocabulary and works through each word from left to right, always taking the longest piece that matches. This is called greedy longest-match-first, or MaxMatch. With the vocabulary `play`, `re`, `##play`, `##ing`, `##in`, `##g`, `##s`, the word "replaying" becomes `re ##play ##ing`. At the third step `##ing` is preferred to `##in` because it is longer. "Plays" becomes `play ##s`.
+
+If at some position nothing in the vocabulary matches, the *whole word* becomes the unknown token `[UNK]`, including the part that had already matched. "Playful" becomes `[UNK]` here, because no piece begins with `##f`. The greedy rule never goes back to try a shorter piece. With the vocabulary `a`, `ab`, `##bc`, the word "abc" matches `ab` first, finds no `##c`, and becomes `[UNK]`, although `a ##bc` was possible. Real vocabularies include the single characters of their alphabet, which prevents this failure for ordinary words. A character outside that alphabet, such as an emoji, still loses the whole word. Byte-level BPE does not have this problem, since every byte is in the vocabulary.
 
 ### Consequences of tokenization
 
@@ -89,13 +160,78 @@ Tokenization is not neutral. Numbers split into irregular chunks ("2023" may be 
 
 ## Word embeddings
 
+### The idea and the objective
+
 The distributional hypothesis, summarized as "you shall know a word by the company it keeps" (Firth), motivates representing words by their contexts. Word2vec (Mikolov et al., 2013) learns embeddings by predicting context words from a centre word (skip-gram) or the reverse (CBOW). Skip-gram with negative sampling maximizes, for observed (word, context) pairs and $k$ sampled negative contexts,
 
 ```math
 \log\sigma(v_c^\top u_w)+\sum_{i=1}^k\log\sigma(-v_{n_i}^\top u_w),
 ```
 
-a binary classification of real versus random pairs; negatives are drawn from the unigram distribution raised to the $\frac34$ power, which upweights rare words. Levy and Goldberg (2014) showed that this objective implicitly factorizes a shifted pointwise mutual information matrix, $u_w^\top v_c\approx\mathrm{PMI}(w,c)-\log k$, connecting it to classical count-based methods; GloVe factorizes log co-occurrence counts directly. Embeddings capture similarity and some analogies through vector arithmetic, but they assign one vector per word type, conflating senses ("bank" of a river and of money), and encode biases present in the training text. Contextual embeddings from language models (ELMo, BERT, GPT) give each token occurrence a representation depending on its context, which resolved the sense problem and became the basis of modern NLP.
+a binary classification of real versus random pairs; negatives are drawn from the unigram distribution raised to the $\frac34$ power, which upweights rare words. Levy and Goldberg (2014) showed that this objective implicitly factorizes a shifted pointwise mutual information matrix, $u_w^\top v_c\approx\mathrm{PMI}(w,c)-\log k$, connecting it to classical count-based methods; GloVe factorizes log co-occurrence counts directly. The subsections below derive these statements.
+
+Embeddings capture similarity and some analogies through vector arithmetic, but they assign one vector per word type, conflating senses ("bank" of a river and of money), and encode biases present in the training text. Contextual embeddings from language models (ELMo, BERT, GPT) give each token occurrence a representation depending on its context, which resolved the sense problem and became the basis of modern NLP.
+
+### Why negative sampling is needed
+
+Each word has two vectors of dimension $d$: $u_w$ is used when it is the centre word, and $v_c$ when it is a context word. In the sentence "the black cat sat down" with a window of one, the centre "cat" gives two training pairs, (cat, black) and (cat, sat). **Skip-gram** predicts each context word from the centre. **CBOW** (continuous bag of words) averages the context vectors and predicts the centre from the average. CBOW makes one prediction per position and is faster. Skip-gram makes one per pair, which gives rare centre words more updates and tends to serve them better.
+
+The direct objective for skip-gram is a softmax over the vocabulary:
+
+```math
+p(c\mid w)=\frac{e^{u_w^\top v_c}}{\sum_{j=1}^V e^{u_w^\top v_j}}.
+```
+
+The denominator needs one dot product per vocabulary word. With $V=100{,}000$ and $d=300$ that is 30 million multiplications for a single training pair, and the gradient changes all 100,000 context vectors. Negative sampling replaces the question "which of the $V$ words is the context?" by "is this pair real or random?". With $k=5$ random words, one pair needs 6 dot products, or 1,800 multiplications.
+
+### One gradient step by hand
+
+Write the loss to minimize for one real context $c$ and one negative word $n$ as
+
+```math
+L=-\log\sigma(u^\top v_c)-\log\sigma(-u^\top v_n),\qquad \sigma(s)=\frac1{1+e^{-s}}.
+```
+
+The derivative of $-\log\sigma(s)$ is $\sigma(s)-1$, and the derivative of $-\log\sigma(-s)$ is $\sigma(s)$. The chain rule gives
+
+```math
+\frac{\partial L}{\partial u}=(\sigma(u^\top v_c)-1)\thinspace v_c+\sigma(u^\top v_n)\thinspace v_n.
+```
+
+Both coefficients have the form "predicted probability minus label", with label 1 for the real pair and 0 for the random one, exactly as in logistic regression (Chapter 7).
+
+Let $u=(1,0)$, $v_c=(0.5,1)$ and $v_n=(1,-1)$. The scores are $0.5$ and $1$, so $\sigma(0.5)=0.622$ and $\sigma(1)=0.731$. The model gives the random pair a higher probability than the real one. The loss is $0.474+1.313=1.787$. The gradient is
+
+```math
+-0.378\thinspace(0.5,1)+0.731\thinspace(1,-1)=(0.542,-1.109).
+```
+
+A step with learning rate $0.1$ moves $u$ to $(0.946,0.111)$. The real score rises to $0.584$, the random one falls to $0.835$, and the loss falls to $1.639$. The vector moved towards its real context and away from the random word. In training, $v_c$ and $v_n$ are updated at the same time.
+
+### What the optimum means
+
+Consider one pair $(w,c)$ in isolation and let $x=u_w^\top v_c$. Suppose the pair occurs $\ell=20$ times in a corpus with $D=10{,}000$ pairs, $w$ occurs in 100 pairs, $c$ occurs in 50, and $k=5$ negatives are drawn from the plain unigram distribution. The pair then appears as a *negative* about $m=k\cdot100\cdot50/10{,}000=2.5$ times. Its share of the objective is $\ell\log\sigma(x)+m\log\sigma(-x)$. The derivative is $\ell(1-\sigma(x))-m\sigma(x)$, and it is zero when
+
+```math
+\sigma(x)=\frac{\ell}{\ell+m}=\frac{20}{22.5}=0.889,\qquad x=\log\frac{\ell}{m}=\log 8=2.079.
+```
+
+So the classifier learns the fraction of times this pair was real. Now read the same number in another way. If $w$ and $c$ were independent, we would expect $100\cdot50/10{,}000=0.5$ occurrences. We saw 20, which is 40 times more. The logarithm of that ratio is the **pointwise mutual information**, $\mathrm{PMI}=\log40=3.689$, and $x=\log40-\log5=\mathrm{PMI}-\log k$. Exercise 33.3 writes this for general counts.
+
+Two conditions are hidden in this result. Each pair was given its own free $x$, which is possible only if $d$ is large enough. With a small $d$ the embeddings give a weighted low-rank approximation. Also, the negatives came from the plain unigram distribution. With the $\frac34$ power used in practice, the context probability inside the PMI is replaced by the smoothed one. The effect of the power is easy to see on two words with frequencies $0.9$ and $0.1$: it gives $0.924$ and $0.178$, and after normalization $0.839$ and $0.161$, so the rare word is drawn more often.
+
+Word2vec also **subsamples** very frequent words. A word with corpus frequency $f$ is kept with probability $\min(1,\sqrt{t/f})$, with $t$ around $10^{-5}$. A word such as "the" with $f=0.05$ is kept only 1.4 percent of the time. Pairs with "the" say little about a word's meaning, and removing them saves a large part of the work.
+
+### GloVe
+
+GloVe starts from the full co-occurrence table. Let $X_{ij}$ be how often word $j$ occurs near word $i$. It fits
+
+```math
+J=\sum_{i,j:X_{ij}>0} f(X_{ij})\left(u_i^\top v_j+a_i+b_j-\log X_{ij}\right)^2,
+\qquad f(x)=\min\left(1,(x/100)^{3/4}\right).
+```
+
+The biases $a_i$ and $b_j$ absorb how frequent each word is by itself, so the dot product is left to explain the association, much like PMI. The weight $f$ gives a pair seen 10 times the weight $0.178$ and stops growing at 100, so noisy rare counts and very frequent words do not dominate. Pairs with $X_{ij}=0$ are left out, because $\log0$ is not defined. That omission has a cost: GloVe receives no direct signal that two words *never* occur together, while negative sampling does.
 
 ## Sequence tagging and sequence-to-sequence
 
@@ -252,6 +388,8 @@ For 1,000 steps and $\eta_{\max}=0.01$, the slanted triangular schedule starts a
 
 ## Decoding
 
+### The main policies
+
 A trained language model defines $p(y_t\mid y_{< t},x)$; generating text requires a decoding policy. The model is the same whatever the policy: a model is generative because it defines a distribution over sequences, regardless of whether it is decoded greedily.
 
 **Greedy decoding** picks $\arg\max_yp(y\mid\cdot)$ at each step. It is deterministic and cheap but does not find the most probable sequence: a locally best token can lead to poor continuations. If $P(A)=0.51$ with best continuation probability 0.5, while $P(B)=0.49$ with best continuation 0.99, greedy yields $A$ with joint probability 0.255, while $B$ followed by its continuation has 0.485.
@@ -262,9 +400,154 @@ A trained language model defines $p(y_t\mid y_{< t},x)$; generating text require
 
 **Temperature** rescales logits, $p_i\propto e^{z_i/T}$: $T<1$ sharpens toward the mode, $T>1$ flattens (Chapter 3). **Top-$`k`$ sampling** keeps only the $k$ most probable tokens and renormalizes. A fixed $k$ is too many when the distribution is peaked (admitting junk) and too few when it is flat (cutting plausible options). **Top-$`p`$ (nucleus) sampling** (Holtzman et al., 2020) keeps the smallest set of most probable tokens whose cumulative probability reaches $p$ (typically 0.9 to 0.95), so the candidate set adapts to the distribution's shape. **Min-$`p`$ sampling** keeps tokens whose probability is at least a fraction of the top token's. These methods change the decoding distribution; lowering temperature sharpens a fixed-logit distribution, but raising it increases entropy. Truncation controls support, and its quality effect is task dependent. **Repetition and frequency penalties** down-weight tokens that have already appeared, a heuristic remedy for loops.
 
+### One distribution through every sampling rule
+
+Suppose the model's next-token probabilities, sorted, are $(0.5,0.2,0.15,0.1,0.05)$ for the tokens A, B, C, D and E.
+
+*Temperature.* Let $T=0.5$. Dividing logits by $T$ is the same as raising each probability to the power $1/T$ and normalizing again. Here the power is 2. The squares are $0.25,0.04,0.0225,0.01,0.0025$, with sum $0.325$. The new probabilities are $0.769,0.123,0.069,0.031,0.008$. The order is unchanged and no token is removed.
+
+*Top-k.* Let $k=2$. Keep A and B, whose sum is $0.7$, and divide by it: $0.714$ and $0.286$.
+
+*Top-p.* Let $p=0.8$. The cumulative sums are $0.5$, $0.7$, $0.85$. The first one that reaches $0.8$ is the third, so A, B and C are kept. The token that crosses the threshold is included. Dividing by $0.85$ gives $0.588,0.235,0.176$.
+
+*Min-p.* Let the fraction be 0.15. The threshold is $0.15\cdot0.5=0.075$. A, B, C and D pass, E does not.
+
+**The order of the operations matters.** Libraries usually apply the temperature first. After $T=0.5$ the cumulative sums are $0.769$ and $0.892$, so top-p with $p=0.8$ now keeps two tokens and not three. Two systems with the same settings but a different order sample from different distributions.
+
+**Repetition penalties.** Let $z_i$ be the logit of a token that has already appeared $n_i$ times. The multiplicative penalty with parameter $\theta>1$ (popularized by the CTRL model; Keskar et al., 2019) is usually implemented as
+
+```math
+z_i\leftarrow\begin{cases}z_i/\theta,&z_i>0,\\ z_i\theta,&z_i\le0.\end{cases}
+```
+
+With $\theta=1.2$, a logit of $2$ becomes $1.667$ and a logit of $-1$ becomes $-1.2$. The two cases are needed because dividing a negative logit by $1.2$ would *raise* it. The additive form subtracts $\alpha_{\mathrm f}n_i+\alpha_{\mathrm p}$ from the logit of every token with $n_i\ge1$. The first term is the frequency penalty, which grows with each repetition. The second is the presence penalty, which is paid once. All of them also punish repetitions that are correct, such as brackets in code, a name in a biography, or the word "the". For this reason code generation normally runs without them.
+
+### Length normalization by hand
+
+A beam search has two finished hypotheses. The first has two tokens with log-probabilities $-0.5$ and $-0.7$, a total of $-1.2$. The second has four tokens with $-0.4$ each, a total of $-1.6$. The raw score prefers the short one, although every token of the long one is more probable.
+
+Dividing by $|y|^\alpha$ with $\alpha=1$ gives the averages $-0.6$ and $-0.4$, and the long one wins. With $\alpha=0.6$ the divisors are $2^{0.6}=1.516$ and $4^{0.6}=2.297$, and the scores are $-0.792$ and $-0.696$, so the long one still wins. The two are equal when $1.2/2^\alpha=1.6/4^\alpha$, which means $2^\alpha=4/3$ and $\alpha=0.415$. Below this value the short hypothesis is returned. The parameter $\alpha$ is therefore a preference about length, and it has to be tuned on held-out data with the metric that matters.
+
+### Constraints and reinforcement learning
+
 **Constrained and structured decoding** masks tokens that would violate a constraint, such as a JSON schema, a grammar, or a list of allowed outputs, by setting their logits to $-\infty$ before sampling; with a correct tokenizer-aware grammar state, permitted EOS transitions and a complete terminating generation, accepted outputs satisfy the implemented grammar. Truncation, parser mismatches and semantic constraints require separate checks. Because constraints are applied to the model's own distribution, they can distort it if the constraint is strongly at odds with what the model would produce, which is why models are also trained to produce structured outputs.
 
 **Decoding and RL.** In RL fine-tuning, the sampling policy defines the action distribution: the log-probabilities used in policy-gradient ratios must correspond to the distribution actually sampled from, so sampling with temperature, top-$`p`$, or penalties during rollouts creates a mismatch with log-probabilities computed from the raw model unless handled consistently (Chapter 36). Speculative decoding accelerates sampling without changing the distribution (Chapter 44).
+
+### Checking the worked examples
+
+The next block recomputes the numbers used so far: TF-IDF, Kneser-Ney, perplexity, the two tokenizers, the embedding step and the decoding rules.
+
+```python
+import math
+from collections import Counter
+import numpy as np
+
+# TF-IDF: cosine similarity before and after weighting.
+s33_docs = [d.split() for d in ["the cat sat", "the dog sat", "the cat ran away"]]
+s33_vocab = sorted({w for d in s33_docs for w in d})
+s33_idf = {w: math.log(len(s33_docs) / sum(w in d for d in s33_docs)) for w in s33_vocab}
+def s33_cos(a, b): return a @ b / np.linalg.norm(a) / np.linalg.norm(b)
+s33_raw = np.array([[d.count(w) for w in s33_vocab] for d in s33_docs], float)
+s33_w = s33_raw * np.array([s33_idf[w] for w in s33_vocab])
+print("cosine, counts and TF-IDF:", round(s33_cos(*s33_raw[:2]), 3), round(s33_cos(*s33_w[:2]), 3))
+assert abs(s33_cos(*s33_raw[:2]) - 2 / 3) < 1e-12 and abs(s33_cos(*s33_w[:2]) - 0.245) < 5e-4
+
+# Interpolated Kneser-Ney on the table in the text.
+s33_big = {("san", "francisco"): 6, ("reading", "glasses"): 1, ("new", "glasses"): 1,
+           ("broken", "glasses"): 1, ("dark", "chocolate"): 3, ("dark", "night"): 1}
+s33_words = sorted({w for _, w in s33_big})
+def s33_cont(w): return sum(b == w for _, b in s33_big) / len(s33_big)
+def s33_kn(w, h, d=0.75, low=s33_cont):
+    total = sum(n for (a, _), n in s33_big.items() if a == h)
+    types = sum(a == h for a, _ in s33_big)
+    return max(s33_big.get((h, w), 0) - d, 0) / total + d * types / total * low(w)
+s33_after = {w: s33_kn(w, "dark") for w in s33_words}
+print("after 'dark':", s33_after)
+assert np.allclose([s33_after[w] for w in ("chocolate", "night", "glasses", "francisco")], [.625, .125, .1875, .0625])
+assert abs(sum(s33_after.values()) - 1) < 1e-12
+s33_uni = Counter()
+for (_, w), n in s33_big.items(): s33_uni[w] += n
+def s33_freq(w): return s33_uni[w] / sum(s33_uni.values())
+assert abs(s33_kn("francisco", "dark", low=s33_freq) - .173) < 5e-4
+assert abs(s33_kn("glasses", "dark", low=s33_freq) - .087) < 5e-4
+
+# Perplexity and bits per byte for two segmentations of a 10-byte text.
+for probs, ppl in [([1/2, 1/4, 1/8, 1/4], 4), ([1/16, 1/16], 16)]:
+    bits = -np.log2(probs)
+    assert abs(2 ** bits.mean() - ppl) < 1e-12 and abs(bits.sum() / 10 - 0.8) < 1e-12
+
+# BPE encoding by merge rank.
+def s33_bpe(word, merges):
+    rank = {pair: r for r, pair in enumerate(merges)}
+    s = list(word)
+    while len(s) > 1:
+        i = min(range(len(s) - 1), key=lambda j: rank.get((s[j], s[j + 1]), math.inf))
+        if (s[i], s[i + 1]) not in rank: break
+        s[i:i + 2] = [s[i] + s[i + 1]]
+    return s
+assert s33_bpe("abc", [("b", "c"), ("a", "b")]) == ["a", "bc"]
+
+# WordPiece: merge score, then greedy longest-match-first encoding.
+s33_corpus = {"the": 10, "this": 4, "ten": 6, "quit": 2}
+s33_sym, s33_pair = Counter(), Counter()
+for word, n in s33_corpus.items():
+    pieces = [word[0]] + ["##" + ch for ch in word[1:]]
+    for a in pieces: s33_sym[a] += n
+    for a, b in zip(pieces, pieces[1:]): s33_pair[a, b] += n
+s33_score = {p: n / (s33_sym[p[0]] * s33_sym[p[1]]) for p, n in s33_pair.items()}
+print("BPE merges", max(s33_pair, key=s33_pair.get), " WordPiece merges", max(s33_score, key=s33_score.get))
+assert max(s33_pair, key=s33_pair.get) == ("t", "##h") and max(s33_score, key=s33_score.get) == ("q", "##u")
+assert abs(s33_score["t", "##h"] - .05) < 1e-12 and abs(s33_score["##i", "##s"] - 1 / 6) < 1e-12
+
+def s33_wordpiece(word, vocab):
+    out, start = [], 0
+    while start < len(word):
+        for end in range(len(word), start, -1):
+            piece = ("##" if start else "") + word[start:end]
+            if piece in vocab: break
+        else:
+            return ["[UNK]"]                       # one failure loses the whole word
+        out.append(piece); start = end
+    return out
+s33_v = {"play", "re", "##play", "##ing", "##in", "##g", "##s"}
+assert s33_wordpiece("replaying", s33_v) == ["re", "##play", "##ing"]
+assert s33_wordpiece("plays", s33_v) == ["play", "##s"] and s33_wordpiece("playful", s33_v) == ["[UNK]"]
+assert s33_wordpiece("abc", {"a", "ab", "##bc"}) == ["[UNK]"]
+
+# One negative-sampling step, checked against finite differences.
+def s33_sig(s): return 1 / (1 + np.exp(-s))
+s33_u, s33_vc, s33_vn = np.array([1., 0.]), np.array([.5, 1.]), np.array([1., -1.])
+def s33_loss(u): return -np.log(s33_sig(u @ s33_vc)) - np.log(s33_sig(-u @ s33_vn))
+s33_g = (s33_sig(s33_u @ s33_vc) - 1) * s33_vc + s33_sig(s33_u @ s33_vn) * s33_vn
+s33_num = [(s33_loss(s33_u + e) - s33_loss(s33_u - e)) / 2e-5 for e in 1e-5 * np.eye(2)]
+s33_new = s33_u - 0.1 * s33_g
+print("gradient", s33_g.round(3), "loss", round(s33_loss(s33_u), 3), "->", round(s33_loss(s33_new), 3),
+      "new u", s33_new.round(3), "scores", round(s33_new @ s33_vc, 3), round(s33_new @ s33_vn, 3))
+assert np.allclose(s33_g, s33_num, atol=1e-8) and np.allclose(s33_g, [.542, -1.109], atol=6e-4)
+assert abs(s33_loss(s33_u) - 1.787) < 6e-4 and abs(s33_loss(s33_new) - 1.639) < 6e-4
+
+# The optimum for one pair: PMI minus log k.
+s33_x = np.linspace(-5, 8, 130001)
+s33_best = s33_x[np.argmax(20 * np.log(s33_sig(s33_x)) + 2.5 * np.log(s33_sig(-s33_x)))]
+assert abs(s33_best - (math.log(40) - math.log(5))) < 2e-4 and abs(s33_sig(s33_best) - 8 / 9) < 1e-4
+s33_pow = np.array([.9, .1]) ** .75
+assert np.allclose(s33_pow / s33_pow.sum(), [.839, .161], atol=5e-4)
+assert abs(math.sqrt(1e-5 / .05) - .0141) < 5e-5 and abs((10 / 100) ** .75 - .178) < 5e-4
+
+# Sampling rules on one distribution, and length normalization.
+s33_p = np.array([.5, .2, .15, .1, .05])
+s33_cold = s33_p ** 2 / (s33_p ** 2).sum()
+def s33_topp(p, mass): return int(np.searchsorted(np.cumsum(p), mass) + 1)
+assert np.allclose(s33_cold, [.769, .123, .069, .031, .008], atol=6e-4)
+assert np.allclose(s33_p[:2] / s33_p[:2].sum(), [.714, .286], atol=5e-4)
+assert np.allclose(s33_p[:3] / s33_p[:3].sum(), [.588, .235, .176], atol=6e-4)
+assert s33_topp(s33_p, .8) == 3 and s33_topp(s33_cold, .8) == 2 and (s33_p >= .15 * s33_p[0]).sum() == 4
+s33_norm = lambda a: (-1.2 / 2 ** a, -1.6 / 4 ** a)
+print("alpha 0.6:", np.round(s33_norm(.6), 3), "crossover", round(math.log2(4 / 3), 3))
+assert s33_norm(0)[0] > s33_norm(0)[1] and s33_norm(.6)[0] < s33_norm(.6)[1]
+assert np.isclose(*s33_norm(math.log2(4 / 3)))
+```
 
 ## NLP data leakage and evaluation pitfalls
 
@@ -1174,6 +1457,140 @@ for name, c in (("disjoint chunks", disjoint_ctx), ("stride 512", stride_ctx(512
 
 *Solution.* (1) Domain-specific polarity words ("leaks", "dull" mean different things); test by comparing feature weights or attributions on the two domains and evaluating on a small labelled appliance set. (2) Different label distribution (more one-star appliance reviews); test by comparing class priors and per-class recall, and recalibrate the threshold or prior. (3) Vocabulary not seen in training (product terms); test by measuring the out-of-vocabulary rate or the encoder's performance on sentences with unseen terms. The fix in each case is target-domain data: continued pretraining on unlabelled appliance reviews (ULMFiT's stage 2) and a few hundred labelled examples, evaluated per category.
 
+### Graded practice on the foundations
+
+The next exercises go from short hand calculations to questions of the kind asked in coding and research interviews. Try each one before reading its solution.
+
+**Exercise 33.11 (easy).** A collection has 1,000 documents. The word "gradient" appears 3 times in a document and in 10 documents overall. The word "model" appears 8 times in the same document and in 800 documents overall. Which one has the larger TF-IDF weight?
+
+*Solution.* "Gradient" gets $3\log(1000/10)=3\cdot4.605=13.8$. "Model" gets $8\log(1000/800)=8\cdot0.223=1.79$. "Gradient" wins although it occurs less often, because it separates this document from most others.
+
+**Exercise 33.12 (easy, common interview question).** Train BPE by hand for three merges on "hug" (10 times), "pug" (5) and "hugs" (5), starting from characters. Then encode "pugs" and "mug".
+
+*Solution.* The pair counts are `h u` 15, `u g` 20, `p u` 5 and `g s` 5. The first merge is `u g` → `ug`. The words are now `h ug`, `p ug` and `h ug s`, and the pair counts are `h ug` 15, `p ug` 5, `ug s` 5. The second merge is `h ug` → `hug`. Now `p ug` has 5 and `hug s` has 5. This is a tie, and the algorithm needs a fixed rule to break it. Taking alphabetical order, the third merge is `hug s` → `hugs`.
+
+"Pugs" is encoded as `p ug s`: only `u g` applies. "Mug" becomes `m ug`, but `m` was never in the training text. A character-level BPE needs an unknown token for it. A byte-level BPE keeps the byte of `m` as an ordinary token.
+
+**Exercise 33.13 (easy).** Model A has a loss of 3.2 bits per token with a tokenizer that averages 4.0 bytes per token. Model B has 2.9 bits per token with 3.4 bytes per token, on the same text. A colleague says that B is better because its loss is lower. Is this right?
+
+*Solution.* Per byte, A spends $3.2/4.0=0.800$ bits and B spends $2.9/3.4=0.853$ bits. A gives the text a higher probability. B's loss per token is lower only because each of its tokens covers less text. The conclusion holds if both were scored on the same bytes with the same normalization and context.
+
+**Exercise 33.14 (medium, coding).** Write a function that samples a token from logits with temperature, top-k, top-p and min-p. State the order of the operations and the edge cases an interviewer would test.
+
+*Solution.* Apply the temperature first, then each filter, and normalize at the end. The cases to test are: temperature zero, which must mean argmax and not a division by zero; the token that crosses the top-p threshold, which must be kept; at least one token must always survive; and large logits must not overflow. In the code below the filters are applied one after the other, and each sees the probabilities normalized after the previous one.
+
+```python
+import numpy as np
+
+def s33_filter(logits, temperature=1.0, top_k=None, top_p=None, min_p=None):
+    """Probabilities after temperature, top-k, top-p and min-p, applied in this order."""
+    z = np.asarray(logits, float)
+    if z.ndim != 1 or z.size == 0 or np.isnan(z).any() or np.isposinf(z).any() or np.isneginf(z).all():
+        raise ValueError("logits must be a nonempty vector with a finite entry and no NaN or +inf")
+    if temperature < 0 or (top_k is not None and top_k < 1):
+        raise ValueError("temperature must be >= 0 and top_k >= 1")
+    if (top_p is not None and not 0 < top_p <= 1) or (min_p is not None and not 0 <= min_p <= 1):
+        raise ValueError("top_p must be in (0, 1] and min_p in [0, 1]")
+    if temperature == 0:
+        return np.eye(z.size)[z.argmax()]
+    p = np.exp((z - z.max()) / temperature)          # subtracting the maximum prevents overflow
+    p /= p.sum()
+    if top_k is not None and top_k < p.size:
+        drop = np.argsort(-p, kind="stable")[top_k:]
+        p[drop] = 0; p /= p.sum()
+    if top_p is not None:
+        order = np.argsort(-p, kind="stable")
+        mass_before = np.cumsum(p[order]) - p[order]
+        p[order[mass_before >= top_p]] = 0           # keep a token if the mass before it is below top_p
+        p /= p.sum()
+    if min_p is not None:
+        p[p < min_p * p.max()] = 0; p /= p.sum()
+    return p
+
+s33_z = np.log([.5, .2, .15, .1, .05])
+assert np.allclose(s33_filter(s33_z, top_k=2), [.5 / .7, .2 / .7, 0, 0, 0])
+assert (s33_filter(s33_z, top_p=.8) > 0).sum() == 3
+assert (s33_filter(s33_z, temperature=.5, top_p=.8) > 0).sum() == 2
+assert (s33_filter(s33_z, min_p=.15) > 0).sum() == 4
+assert s33_filter(s33_z, temperature=0).argmax() == 0
+assert (s33_filter(s33_z, top_p=1e-9) > 0).sum() == 1            # one token always survives
+assert np.isfinite(s33_filter([1e5, 0, -np.inf])).all()
+s33_draws = np.random.default_rng(3311).choice(5, size=100_000, p=s33_filter(s33_z, top_p=.8))
+print("empirical frequencies", (np.bincount(s33_draws, minlength=5) / 100_000).round(3))
+```
+
+Sorting costs $O(V\log V)$ per step. When $k$ is small, a partial selection such as `np.argpartition` finds the top $k$ in $O(V)$.
+
+**Exercise 33.15 (medium, debugging).** A team fine-tunes a model on prompt and response pairs. In training they join the two strings and tokenize the result. In serving they tokenize the prompt alone and let the model continue. The training loss is good, but the served answers often start badly. Use the merges `b c` (rank 1) and `a b` (rank 2) to show a possible cause, and give a fix.
+
+*Solution.* Let the prompt be "ab" and the response "c". In training the joined string "abc" is encoded as `a bc`. In serving the prompt alone is encoded as `ab`. The model never saw `ab` followed by `c` in this position, so its prediction there is unreliable. There is a second problem. The boundary between prompt and response falls inside the token `bc`, so no loss mask over whole tokens can separate the two correctly.
+
+The usual fix is to tokenize the prompt and the response separately in training as well, or to place a special token between them that no merge can cross. Chat templates do the latter. Before blaming the model, compare the exact token ids that training and serving produce for the same example. The same comparison finds other common errors: a start token added twice, a missing space after the role marker, or a different template version.
+
+**Exercise 33.16 (medium).** A colleague trains skip-gram using only real pairs, without negatives, to save time. The loss goes to nearly zero. What do the embeddings look like, and why?
+
+*Solution.* The objective is then only $-\log\sigma(u_w^\top v_c)$ on observed pairs. Making every dot product larger always lowers it. Setting all vectors to the same vector and multiplying it by a growing constant brings the loss as close to zero as we like. All words get the same direction, so the embeddings carry no information. This is a collapse, as in contrastive learning without negatives (Chapter 25). The negatives are what forces the vectors of unrelated words apart. In the formula for the optimum, $m=0$ gives $x=\log(\ell/m)\to\infty$.
+
+**Exercise 33.17 (hard).** Kneser-Ney can be derived. Keep the form $p(w\mid h)=\max(c(h,w)-d,0)/c(h)+\lambda(h)\thinspace r(w)$ with $0< d\le1$ and $\lambda(h)=d\thinspace N_{1+}(h)/c(h)$. Which $r$ makes the model reproduce the observed frequency of every word, in the sense that $\sum_h c(h)\thinspace p(w\mid h)=c(w)$, where $c(w)=\sum_h c(h,w)$?
+
+*Solution.* Multiply the model by $c(h)$ and sum over the histories. The counts are integers and $d\le1$, so the maximum equals $c(h,w)-d$ whenever the pair was seen and zero otherwise. Let $M(w)$ be the number of different histories that precede $w$. Then
+
+```math
+\sum_h c(h)\thinspace p(w\mid h)=c(w)-d\thinspace M(w)+d\thinspace r(w)\sum_hN_{1+}(h).
+```
+
+Setting this equal to $c(w)$ cancels $c(w)$ and $d$, and gives $r(w)=M(w)/\sum_hN_{1+}(h)$. The denominator counts all different bigrams. This is exactly the continuation probability. The word lost $d$ once for each different history, so it must get mass back in proportion to the number of histories and not to its frequency.
+
+For "francisco" in the table of this chapter, $c(w)=6$, $M(w)=1$ and there are 6 different bigrams, so the total is $6-0.75+0.75\cdot6\cdot\frac16=6$, as required. With raw frequencies the total would be $6-0.75+0.75\cdot6\cdot\frac6{13}=7.33$, and the model would predict "francisco" too often.
+
+**Exercise 33.18 (hard).** Adding a constant to all logits does not change the softmax. Show that the multiplicative repetition penalty does not have this property, and that the additive penalty does. Why does it matter in practice?
+
+*Solution.* Take two tokens with logits $(2,1)$, where the first has already appeared, and $\theta=2$. The penalized logits are $(1,1)$, so each token has probability $0.5$. Now subtract 2 from both, giving $(0,-1)$. The original distribution is the same. The penalty leaves a logit of zero unchanged, so the first token has probability $e^0/(e^0+e^{-1})=0.731$. The effect depends on an offset that has no meaning for the model.
+
+With the additive penalty the first logit becomes $z_1-\alpha$. After a shift by $s$ it is $z_1+s-\alpha$, and the second is $z_2+s$. The difference between them does not contain $s$, so the probabilities do not change. In practice a value of $\theta$ tuned for one model may be far too strong or too weak for another whose logits have a different typical offset. Applying the multiplicative rule to log-probabilities, which are always at most zero, removes the dependence on the offset.
+
+**Exercise 33.19 (hard, design).** You must choose the tokenizer for a new model for source code and ten languages. What do you decide, and how do you test it before spending the training budget?
+
+*Solution.* Start with byte-level BPE, so that every file and script can be represented. Decide the pre-tokenization rules explicitly: how runs of spaces are treated, which matters for indentation in code, and how digits are grouped, which matters for arithmetic. Train on a sample whose language mixture is chosen on purpose, since the web distribution would give most merges to English. Reserve special tokens for chat roles, tools and padding, and make sure that user text can never produce them.
+
+Before pretraining, measure bytes per token for each language and for code, the round trip from text to tokens and back on difficult Unicode, the number of tokens that never occur in the training data (possible glitch tokens), and the encoding speed. The vocabulary size is a trade: it shortens sequences but adds $2Vd$ parameters when the embedding and the output layer are not shared. With $V=128{,}000$ and $d=4096$ this is about 1.05 billion. Then train small models with two or three candidates on the same bytes, and compare them in bits per byte and on downstream tasks for each language. Loss per token cannot be used for this comparison. The remaining uncertainty is whether the ranking of small models holds at full scale, so it helps to test at two sizes.
+
+```python
+import math
+import numpy as np
+
+# Exercises 33.11, 33.13, 33.17-33.19: numbers.
+assert abs(3 * math.log(100) - 13.8) < .02 and abs(8 * math.log(1000 / 800) - 1.79) < .01
+assert abs(3.2 / 4 - .8) < 1e-12 and abs(2.9 / 3.4 - .853) < 5e-4
+# Exercise 33.12: three merges with an alphabetical tie-break.
+s33_hw, s33_hm = {tuple("hug"): 10, tuple("pug"): 5, tuple("hugs"): 5}, []
+for _ in range(3):
+    c = Counter()
+    for w, n in s33_hw.items():
+        for pair in zip(w, w[1:]): c[pair] += n
+    best = min(c, key=lambda pair: (-c[pair], pair)); s33_hm.append(best)
+    s33_hw = {tuple(s33_bpe("".join(w), s33_hm)): n for w, n in s33_hw.items()}
+assert s33_hm == [("u", "g"), ("h", "ug"), ("hug", "s")]
+assert s33_bpe("pugs", s33_hm) == ["p", "ug", "s"] and s33_bpe("mug", s33_hm) == ["m", "ug"]
+# Exercise 33.15: joint and separate tokenization disagree.
+s33_m = [("b", "c"), ("a", "b")]
+assert s33_bpe("abc", s33_m) == ["a", "bc"] and s33_bpe("ab", s33_m) + s33_bpe("c", s33_m) == ["ab", "c"]
+# Exercise 33.17: the marginal is preserved only by the continuation distribution.
+s33_hist = Counter()
+for (h, _), n in s33_big.items(): s33_hist[h] += n
+for w in s33_words:
+    assert abs(sum(n * s33_kn(w, h) for h, n in s33_hist.items()) - s33_uni[w]) < 1e-12
+s33_wrong = sum(n * s33_kn("francisco", h, low=s33_freq) for h, n in s33_hist.items())
+print("marginal of 'francisco' with raw frequencies:", round(s33_wrong, 2))
+assert abs(s33_wrong - 7.33) < .005
+# Exercise 33.18: the multiplicative penalty depends on the offset of the logits.
+def s33_pen(z, theta=2.0):
+    z = np.array(z, float); z[0] = z[0] / theta if z[0] > 0 else z[0] * theta
+    return np.exp(z) / np.exp(z).sum()
+assert np.allclose(s33_pen([2, 1]), .5) and abs(s33_pen([0, -1])[0] - .731) < 5e-4
+assert 2 * 128_000 * 4096 == 1_048_576_000
+```
+
 ## Fundamentals and follow-up
 
 ### Sequence likelihood and token boundaries
@@ -1194,6 +1611,6 @@ Current course PDFs (verified 1 November 2026): [Stanford CS229 (2026)](source:C
 
 For the applied tasks: Howard and Ruder, "Universal language model fine-tuning for text classification" (ACL 2018, [arXiv:1801.06146](https://arxiv.org/abs/1801.06146)); Peters et al., "Deep contextualized word representations" (ELMo, NAACL 2018); Devlin et al., "BERT" (NAACL 2019); Mosbach, Andriushchenko and Klakow, "On the stability of fine-tuning BERT" (ICLR 2021); Sun et al., "How to fine-tune BERT for text classification?" (2019); Lample et al., "Neural architectures for named entity recognition" (NAACL 2016); Tjong Kim Sang and De Meulder, "Introduction to the CoNLL-2003 shared task" (2003); Zheng et al., "OpenTag: open attribute value extraction from product profiles" (KDD 2018); Wang and Manning, "Baselines and bigrams" (ACL 2012); Socher et al., "Recursive deep models for semantic compositionality over a sentiment treebank" (EMNLP 2013); Hutto and Gilbert, "VADER" (ICWSM 2014); Blitzer, Dredze and Pereira, "Biographies, Bollywood, boom-boxes and blenders: domain adaptation for sentiment classification" (ACL 2007); Pontiki et al., "SemEval-2014 Task 4: aspect based sentiment analysis" (2014).
 
-Jurafsky and Martin, *Speech and Language Processing* (3rd ed. draft, freely available), covers n-grams, smoothing, embeddings, tagging, and decoding; *Foundations of Large Language Models* ([B09](source:B09)) covers tokenization, Transformer families, and decoding for modern LLMs; *Dive into Deep Learning* ([B02](source:B02)) implements word2vec, BERT, and seq2seq. Primary sources: Chen and Goodman, "An empirical study of smoothing techniques for language modeling" (1999); Bengio et al., "A neural probabilistic language model" (2003); Mikolov et al. (2013); Levy and Goldberg (2014); Pennington, Socher, and Manning, "GloVe" (2014); Sennrich, Haddow, and Birch (2016) for BPE; Kudo (2018) and Kudo and Richardson (2018) for unigram tokenization and SentencePiece; Radford et al. (2019) for byte-level BPE; Holtzman et al., "The curious case of neural text degeneration" (2020); Raffel et al., "T5" (2020); Lee et al., "Deduplicating training data makes language models better" (2022).
+Jurafsky and Martin, *Speech and Language Processing* (3rd ed. draft, freely available), covers n-grams, smoothing, embeddings, tagging, and decoding; *Foundations of Large Language Models* ([B09](source:B09)) covers tokenization, Transformer families, and decoding for modern LLMs; *Dive into Deep Learning* ([B02](source:B02)) implements word2vec, BERT, and seq2seq. Primary sources: Chen and Goodman, "An empirical study of smoothing techniques for language modeling" (1999); Bengio et al., "A neural probabilistic language model" (2003); Mikolov et al. (2013); Levy and Goldberg (2014); Pennington, Socher, and Manning, "GloVe" (2014); Sennrich, Haddow, and Birch (2016) for BPE; Kudo (2018) and Kudo and Richardson (2018) for unigram tokenization and SentencePiece; Radford et al. (2019) for byte-level BPE; Holtzman et al., "The curious case of neural text degeneration" (2020); Keskar et al., "CTRL: a conditional Transformer language model for controllable generation" (2019, arXiv:1909.05858); Raffel et al., "T5" (2020); Lee et al., "Deduplicating training data makes language models better" (2022).
 
 For the theory sections added in November 2026: Cover and Thomas, *Elements of Information Theory* (2nd ed., 2006), for entropy rates, the Shannon–McMillan–Breiman theorem and arithmetic coding; Good, "The population frequencies of species and the estimation of population parameters" (1953), and McAllester and Schapire, "On the convergence rate of Good–Turing estimators" (2000); Du et al., "A measure-theoretic characterization of tight language models" (2022, arXiv:2212.10502); Kudo, "Subword regularization" (2018); Rajaraman, Jiao and Ramchandran, "Toward a theory of tokenization in LLMs" (2024, arXiv:2404.08335); Whittington, Bachmann and Pimentel, "Tokenisation is NP-complete" (2024, arXiv:2412.15210); Zouhar et al., "Tokenization and the noiseless channel" (2023, arXiv:2306.16842); Tao et al., "Scaling laws with vocabulary" (2024, arXiv:2407.13623); Liu et al., "SuperBPE" (2025, arXiv:2503.13423); Pagnoni et al., "Byte Latent Transformer" (2024, arXiv:2412.09871); Phan et al., "Exact byte-level probabilities from tokenized language models" (2024, arXiv:2410.09303); Delétang et al., "Language modeling is compression" (2023, arXiv:2309.10668); Kumar and Byrne, "Minimum Bayes-risk decoding for statistical machine translation" (2004); Hewitt, Manning and Liang, "Truncation sampling as language model desmoothing" (2022, arXiv:2210.15191); Meister et al., "Locally typical sampling" (2022, arXiv:2202.00666); Nguyen et al., "Min-p sampling" (2024, arXiv:2407.01082); Park et al., "Grammar-aligned decoding" (2024, arXiv:2405.21047); Nie et al., "Large language diffusion models" (2025, arXiv:2502.09992). The 2024–2025 papers were read in their abstracts and, for the formulas quoted (the $\eta$ threshold, the tightness condition, the LLaDA loss), in their HTML versions.

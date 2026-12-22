@@ -5,18 +5,18 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | Chapter | Fences | Fragments | Status | Seconds |
 |---|---|---|---|---|
 | 01-linear-algebra.md | 17 | 1 | pass | 1.6 |
-| 02-calculus-backpropagation.md | 25 | 2 | pass | 1.6 |
+| 02-calculus-backpropagation.md | 25 | 2 | pass | 1.7 |
 | 03-probability-information.md | 11 | 0 | pass | 5.3 |
 | 04-statistics-experiments-causality.md | 30 | 0 | pass | 10.4 |
 | 05-optimization.md | 20 | 0 | pass | 5.8 |
 | 06-floating-point-numerics.md | 10 | 2 | pass | 1.4 |
-| 07-linear-models.md | 13 | 0 | pass | 4.7 |
+| 07-linear-models.md | 14 | 0 | pass | 4.7 |
 | 08-kernels-svm-knn-bayes.md | 9 | 0 | pass | 2.4 |
 | 09-trees-ensembles.md | 11 | 0 | pass | 157.7 |
 | 10-clustering-mixtures-dimensionality.md | 13 | 0 | pass | 13.2 |
 | 11-evaluation-calibration.md | 13 | 0 | pass | 7.5 |
 | 12-learning-theory-scaling.md | 7 | 0 | pass | 15.6 |
-| 13-mlps-initialization-normalization.md | 14 | 0 | pass | 7.1 |
+| 13-mlps-initialization-normalization.md | 14 | 0 | pass | 6.3 |
 | 14-convolutional-networks.md | 5 | 0 | pass | 3.8 |
 | 15-recurrent-networks.md | 6 | 0 | pass | 6.7 |
 | 16-attention-transformers.md | 9 | 0 | pass | 2.0 |
@@ -36,7 +36,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 30-continuous-offline-imitation-model-based.md | 12 | 0 | pass | 9.0 |
 | 31-bandits-exploration-online-learning.md | 10 | 0 | pass | 32.3 |
 | 32-universal-ai-agents.md | 10 | 0 | pass | 7.3 |
-| 33-language-modelling-tokenization-decoding.md | 8 | 0 | pass | 3.4 |
+| 33-language-modelling-tokenization-decoding.md | 11 | 0 | pass | 3.6 |
 | 34-retrieval-ranking-rag.md | 6 | 0 | pass | 18.0 |
 | 35-sft-reward-models-rlhf.md | 7 | 0 | pass | 5.4 |
 | 36-preference-optimization-reasoning-rl.md | 5 | 0 | pass | 6.6 |
@@ -61,7 +61,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 55-bayesian-deep-learning-gp-bo.md | 13 | 0 | pass | 24.0 |
 | 56-scientific-ml.md | 15 | 0 | pass | 89.0 |
 | 57-robustness-privacy-data.md | 14 | 0 | pass | 35.9 |
-| 58-transfer-continual-meta-curriculum.md | 19 | 0 | pass | 56.4 |
+| 58-transfer-continual-meta-curriculum.md | 19 | 0 | pass | 47.4 |
 | 59-interpretability-fairness.md | 14 | 0 | pass | 30.1 |
 | 60-implementation-laboratory.md | 11 | 0 | pass | 10.7 |
 | 61-probability-logic-estimation.md | 18 | 0 | pass | 19.6 |
