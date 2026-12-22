@@ -1,10 +1,14 @@
 # Long-video understanding with multimodal models: tokens, compression, memory, retrieval and spatial reasoning
 
-Imagine searching an hour of workshop video for the moment a red tool was put away. Most frames are irrelevant. The few useful ones must show which tool was moved, where it ended up, and whether someone took it out again later. A system that compresses the whole recording, a system that retrieves a few clips, and a system that stores a running summary can all answer this question, but each can lose different evidence.
+Imagine searching an hour of workshop video for the moment a red tool was put away. Most frames are irrelevant. The few useful ones must show which tool was moved, where it ended up, and whether someone took it out again later. One system compresses the whole recording. Another retrieves a few clips. A third stores a running summary. All three can answer the question, but each can lose different evidence.
 
-A **visual token** is a vector that represents a patch of an image or a short piece of video. Video quickly creates more of these vectors than a model can afford to process together. We will count the tokens first, then work through ways to select, compress and store the parts a later question may need. The retrieval examples cover MARC and O-MARC for retrieval followed by compression, OmniRetriever for matches across audio, video and text, and MAGIC-Video and Encode-Store-Retrieve for long-running memory. The spatial and temporal examples cover SpatialMem, ST-Think and X-LeBench, with VideoMAP as an example of a hybrid encoder. Dense captioning and editing extend the same ideas to UGC-VideoCaptioner, Memories-S0 and long-form media. Figures attributed to these projects are the authors' reported results.
+This chapter follows that hour of video through a model. We first count what it costs to read all of it. The cost is too high, so the rest of the chapter is about spending less without losing the answer: choosing frames, compressing them, remembering a stream, searching a long recording, and connecting events that are far apart. The last sections add sound and space, and then ask how to measure whether a system really used the video.
 
-The design will depend on whether questions arrive live or after recording, how precisely an answer must be located in time, and whether the original recording can be recovered. The worked examples give each of those choices a measurable consequence.
+Three questions decide most designs. Is the question known before the video is processed, or does it come later? How precisely must the answer be located in time? Can the system go back to the original recording? Keep them in mind, because the best method changes with the answers.
+
+Several recent research systems appear as examples: MARC and O-MARC for compression, OmniRetriever for search across sound, video and text, MAGIC-Video and Encode-Store-Retrieve for long memory, SpatialMem, ST-Think and X-LeBench for space and time, and VideoMAP for encoders. Results attributed to a project are the ones its authors report. We did not repeat them. The small experiments in the code blocks are ours, and they use artificial data. They show how a mechanism works, and not how large an effect is in a real product.
+
+The next section explains the words and the few formulas that everything else uses. A reader who knows attention, key–value caches and contrastive encoders can start at "Why long video is hard".
 
 ```python
 import math
@@ -14,13 +18,63 @@ import torch.nn.functional as F
 torch.set_num_threads(4)
 ```
 
+## The vocabulary, with small numbers
+
+### Frames, patches and tokens
+
+A video is a list of still images called **frames**. A camera that records 30 frames per second produces $30\times60=1{,}800$ frames in one minute. Neighbouring frames are almost the same, so a model usually looks at only some of them. Keeping one frame per second, called **sampling** at 1 fps, leaves 60 frames for that minute.
+
+A neural network does not read an image as one object. The image is cut into small squares called **patches**. Each patch, or a small group of patches, becomes a list of numbers called a **token** or an **embedding**. A **visual token** is therefore a vector that describes one piece of an image or a short piece of video. Text is also cut into tokens, usually pieces of words, and each has its own vector. A multimodal model can put both kinds in one sequence.
+
+*By hand.* An image of 56 by 56 pixels with patches of 14 by 14 pixels has $56/14=4$ patches on each side, so $4\times4=16$ patches. If each block of 2 by 2 patches is joined into one token, $16/4=4$ tokens remain.
+
+### Comparing two vectors
+
+The **dot product** multiplies matching entries and adds the results. For $a=(1,0)$ and $b=(0.6,0.8)$ it is $1\times0.6+0\times0.8=0.6$. The **cosine similarity** divides the dot product by the lengths of the two vectors. Both vectors here have length 1, because $0.6^2+0.8^2=1$, so their cosine similarity is also $0.6$. It is 1 for vectors that point the same way, 0 for perpendicular vectors and $-1$ for opposite ones.
+
+A **contrastive encoder** such as CLIP makes this comparison useful across images and text. It has one network for images and one for sentences. Training pushes the vector of an image toward the vector of its own caption and away from the captions of other images. Afterwards the sentence "a red hammer" can be compared directly with every frame. Chapter 26 explains this training.
+
+### Attention
+
+In **attention**, each token produces three vectors. Its **query** says what it is looking for. Its **key** says what it offers to others. Its **value** is the content it passes on. A token compares its query with all keys, turns the scores into weights that add to 1, and takes the weighted average of the values.
+
+*By hand.* Let the query be $(1,0)$ and let two earlier tokens have the keys $(1,0)$ and $(0,1)$. The scores are 1 and 0. The **softmax** turns scores into weights: raise $e$ to each score, then divide by the sum. This gives $e^1/(e^1+e^0)=2.718/3.718=0.731$ and $0.269$. If the two values are the numbers 10 and 20, the result is $0.731\times10+0.269\times20=12.69$. The token that matched better contributed more. Real models first divide the scores by $\sqrt{d}$, where $d$ is the length of the key, so that long vectors do not give extreme scores.
+
+A model performs attention several times in parallel with different learned queries, keys and values. Each copy is a **head**. In a language model, a token may look only at itself and at earlier tokens. This rule is called a **causal mask**.
+
+### Generating an answer
+
+A language model answers one token at a time. It first processes the whole prompt, here the video and the question. This step is called **prefill**. Then it produces the answer token by token, and this is **decode**.
+
+The keys and values of old tokens do not change when a new token arrives. So the model saves them and computes only the query, key and value of the new token. The saved numbers form the **key–value cache**, or KV cache. It saves a great deal of repeated work, but it takes memory for every token of the video.
+
+### Memory, work and speed
+
+One **byte** has 8 bits. A number stored with 16 bits takes 2 bytes. Here a gigabyte, GB, means $10^9$ bytes and a terabyte, TB, means $10^{12}$ bytes.
+
+Work is counted in **FLOPs**, floating-point operations. One multiplication followed by one addition counts as two. Multiplying a table of 1,000 by 1,000 weights by one vector needs a million multiply–adds, so 2 million FLOPs. A chip has two speed limits. One is how many FLOPs it can do each second. The other is its **memory bandwidth**, the number of bytes it can read from its memory each second. We will see that prefill meets the first limit and decode the second.
+
+### Evidence, precision and recall
+
+The part of the video that is needed to answer a question is its **evidence**. Suppose 10 frames of a recording show the evidence. A search returns 8 frames, and 6 of these are among the 10. **Precision** is the correct share of what was returned, $6/8=0.75$. **Recall** is the share of the evidence that was found, $6/10=0.60$. For long video, recall usually matters first. A model cannot use a frame it never received.
+
 ## Why long video is hard: the token budget
 
-Consider preprocessing that resizes each frame to 448 by 448 pixels and cuts it into patches 14 pixels on a side. There are $448/14=32$ patches along each axis and $32^2=1{,}024$ positions on the grid. Joining each block of 2 by 2 patches leaves 16 tokens along each axis, or 256 tokens for a frame group. A temporal patch size of two means those 256 tokens describe two consecutive frames. These spatial and temporal steps are based on the Qwen2-VL patch and merger design. [Qwen2-VL, Section 2](https://arxiv.org/abs/2409.12191)
+Now count a real case. Preprocessing resizes each frame to 448 by 448 pixels and cuts it into patches with a side of 14 pixels. There are $448/14=32$ patches along each side and $32^2=1{,}024$ patches in total. Joining blocks of 2 by 2 patches leaves $16\times16=256$ tokens. The model also joins two consecutive frames before it makes the tokens, so these 256 tokens describe a **frame group** of two frames. These steps follow the design of [Qwen2-VL, Section 2](https://arxiv.org/abs/2409.12191).
 
-At one sampled frame per second, an hour gives 3,600 frames. Divide by two to get 1,800 groups, then multiply by 256 to get 460,800 visual tokens. The count assumes a complete grid. If one frame is left over, this planner repeats that frame to form a full group. If either spatial dimension fails to align with the patch and merge strides, the caller must explicitly resize, crop or pad before calling the planner. Use the actual number of frames kept by the sampler when it is available. The duration-times-rate estimate in the loop below is for a uniform sample.
+At one frame per second, an hour has 3,600 frames. They form 1,800 groups, and $1{,}800\times256=460{,}800$ visual tokens. A long novel has perhaps 200,000 words, so one hour of video at this modest rate is already longer than a long novel.
 
-During generation, the decoder saves a **key–value cache**, which holds the attention key and value vectors computed for each earlier token. Counting this memory requires the number of key–value heads, even if several query heads share each of those heads. Our illustrative decoder has 28 layers, four key–value heads per layer, 128 numbers per head and two bytes per number. A token needs 14,336 numbers for keys and the same number for values, for $2\cdot28\cdot4\cdot128\cdot2=57{,}344$ bytes. The entire hour needs $460{,}800\cdot57{,}344=26{,}424{,}115{,}200$ bytes, or about 26.4 GB in decimal units. Doubling the sample rate doubles that cache. The encoder, model weights, text tokens and computation still need their own budget.
+The cache comes next. Our example model has 28 layers. Each layer stores keys and values for four heads, with 128 numbers per head and 2 bytes per number. One token therefore needs
+
+```math
+\underbrace{2}_{\text{key and value}}\times\underbrace{28}_{\text{layers}}\times\underbrace{4}_{\text{heads}}\times\underbrace{128}_{\text{numbers}}\times\underbrace{2}_{\text{bytes}}=57{,}344\ \text{bytes}.
+```
+
+The hour needs $460{,}800\times57{,}344=26{,}424{,}115{,}200$ bytes, about 26.4 GB. Doubling the sampling rate doubles this. The weights of the model, the image encoder and the text need more memory on top.
+
+Why only four heads? Many models let several query heads share one key–value head, which is called **grouped-query attention**. Our model has 28 query heads and only 4 key–value heads. Count the key–value heads when you compute the cache, or the answer will be seven times too large.
+
+The code below does this count. It makes two choices explicit. If one frame is left over, it repeats that frame to fill the last group. If the image size does not fit the patch grid, it stops with an error, because silently cropping would change the input. When the sampler reports how many frames it kept, use that number and not duration times rate.
 
 ```python
 def video_tokens(frame_count, side=448, patch=14, merge=2, temporal_patch=2):
@@ -45,31 +99,73 @@ for fps in (0.5, 1, 2):
           % (fps, n, per_group, kv_bytes(n) / 1e9))
 ```
 
-Three consequences shape the field. First, models cannot simply read all of a long video; they sample frames, compress tokens, or retrieve the relevant parts, and each choice can discard the evidence a question needs. Second, the relevant evidence is sparse and its location depends on the question: "what did I put in the drawer on Tuesday?" concerns a few seconds of a week. Third, many questions require relating distant moments (the order of events, how a room changed, what someone said before doing something), which neither independent clip processing nor a short context can answer. The research directions in this chapter are answers to these three problems: compact encoders and token compression for the first, retrieval and memory for the second, and structured memory and reasoning for the third.
+Three difficulties follow, and they organise the rest of the chapter.
 
-### Prefill, decode, and the price of a second question
+First, the model cannot simply read everything. It has to sample frames, compress tokens or retrieve parts of the video, and each choice can throw away what the question needs. Better encoders and compression address this.
 
-The memory figure is only one of three costs, and the other two behave differently. Let $P$ be the number of decoder parameters, $n$ the number of tokens in the prompt, $L$ the number of layers, and $h$ query heads of dimension $d_h$. **Prefill**, the forward pass over the prompt, performs one multiply–add per parameter per token in the weight matrices, $2Pn$ floating-point operations (FLOPs), plus attention. Under a causal mask, the products $QK^\top$ and $AV$ each cost about $n^2hd_h/2$ multiply–adds per layer, so attention costs $2Ln^2hd_h$ FLOPs. The ratio of attention to weight FLOPs is therefore
+Second, the evidence is rare, and its place depends on the question. "What did I put in the drawer on Tuesday?" concerns a few seconds of a week. Search and memory address this.
+
+Third, many questions connect distant moments: the order of two events, how a room changed, what someone said before doing something. Processing short clips one by one cannot answer them. Structured memory and reasoning address this.
+
+### What prefill costs
+
+Memory is one cost. Work is another. Let $P$ be the number of weights of the language model, $n$ the number of tokens in the prompt, $L$ the number of layers, $h$ the number of query heads and $d_h$ the size of a head.
+
+Every token passes through every weight once, with one multiply–add each. That is $Pn$ multiply–adds, or $2Pn$ FLOPs. This part grows in proportion to the length of the video.
+
+Attention also compares tokens in pairs. With a causal mask, token 1 sees one token, token 2 sees two, and so on. The number of pairs is $1+2+\dots+n\approx n^2/2$. For each pair and each layer, all heads together need $hd_h$ multiply–adds to compute the score, and $hd_h$ more to add up the values. So one layer needs $2\times\frac{n^2}{2}hd_h=n^2hd_h$ multiply–adds, and $L$ layers need $2Ln^2hd_h$ FLOPs. This part grows with the square of the length.
+
+Divide the second cost by the first:
 
 ```math
-\frac{2Ln^2hd_h}{2Pn}=\frac{Lhd_h}{P}n,
+\frac{\text{attention}}{\text{weights}}=\frac{2Ln^2hd_h}{2Pn}=\frac{Lhd_h}{P}\thinspace n .
 ```
 
-which for the 7-billion-parameter configuration above ($L=28$, $hd_h=3{,}584$, $P\approx7.6\times10^9$) equals 1 at $n\approx76{,}000$ tokens, ten minutes of video. Below that length, prefill cost is dominated by the weights and grows linearly; above it, by attention, and grows quadratically. Grouped-query attention reduces the key–value cache (4 key–value heads instead of 28) but not these FLOPs, because every query head still attends over every token. The laboratory evaluates the model: ten minutes cost $1.2\times10^{15}$ FLOPs in the weights and as much again in attention; an hour costs $7.0\times10^{15}$ in the weights and $4.3\times10^{16}$ in attention, 124 seconds of prefill at an assumed sustained 400 TFLOP/s (about 40 percent of the dense BF16 peak of an H100), before the vision encoder has been counted. The encoder is paid once per frame group: a 0.6-billion-parameter vision transformer over 1,024 patches for each of 1,800 two-frame groups adds roughly $2\times0.6\times10^9\times1{,}024\times1{,}800\approx2.2\times10^{15}$ FLOPs.
+*By hand.* Take a toy model with $P=100$ weights, $L=2$ layers and $hd_h=10$. For $n=5$ tokens the weights cost $2\times100\times5=1{,}000$ FLOPs and attention costs $2\times2\times25\times10=1{,}000$. The ratio is 1. With $n=10$ the weights cost 2,000 and attention 4,000. Twice the tokens gave twice the first cost and four times the second.
 
-**Decode**, the generation of each answer token, has the opposite character. Each step multiplies one new token's activations by every weight matrix and attends over the whole cache, so it reads all $2P$ bytes of BF16 weights and all of the sequence's key–value cache while using each two-byte weight for a single multiply–add (two FLOPs). Its arithmetic intensity, about 1 FLOP per byte at batch size 1, is two orders of magnitude below what a modern accelerator can sustain (an H100 delivers about 300 FLOPs per byte of HBM bandwidth), so decode is bound by memory bandwidth $\beta$:
+For the model above, $L=28$, $hd_h=3{,}584$ and $P=7.6\times10^9$. The two costs are equal at $n=7.6\times10^9/(28\times3{,}584)\approx76{,}000$ tokens. That is ten minutes of video. For shorter videos the weights dominate, and for longer ones attention does.
+
+For ten minutes, each part costs about $1.2\times10^{15}$ FLOPs. For an hour, the weights cost $7.0\times10^{15}$ and attention $4.3\times10^{16}$. Assume that the chip really delivers $4\times10^{14}$ FLOPs per second, about 40 percent of the 16-bit peak of an NVIDIA H100. The hour then takes $5.0\times10^{16}/(4\times10^{14})\approx124$ seconds before the first word of the answer. Grouped-query attention does not help here. It makes the cache smaller, but every query head still looks at every token.
+
+The image encoder adds its own work. A vision transformer with $0.6\times10^9$ weights reads 1,024 patches for each of 1,800 groups. This costs about $2\times0.6\times10^9\times1{,}024\times1{,}800\approx2.2\times10^{15}$ FLOPs, much less than the language model at this length.
+
+### What decode costs
+
+Decode behaves differently. To produce one token, the chip reads all $2P$ bytes of 16-bit weights and the whole cache. But it uses each weight for only one multiply–add, 2 FLOPs for 2 bytes. That is about 1 FLOP per byte. An H100 can perform about 300 FLOPs in the time it reads one byte. So the arithmetic units mostly wait for memory, and the time is set by the bandwidth $\beta$:
 
 ```math
-t_\text{token}\ge\frac{2P+M_\text{KV}}{\beta}.
+\text{time per token}\ \ge\ \frac{2P+M}{\beta},
 ```
 
-For the hour of video, $(15.2+26.4)$ GB at $\beta=3.35$ TB/s gives 12.4 ms per token, most of it spent reading the cache, not the weights. In a batch of $b$ such requests the weights are read once per step but each request's cache is read separately, so the step time is $(2P+bM_\text{KV})/\beta$: the cache, not the model, sets both latency and the batch size a GPU can hold. On an 80 GB device, after the weights, two hour-long videos fit.
+where $M$ is the size of the cache. For the hour of video this is $(15.2+26.4)\ \text{GB}/(3{,}350\ \text{GB/s})=12.4$ milliseconds. Most of this time goes to reading the video's cache, and not to reading the model.
 
-Three engineering responses follow from these formulas. **Quantising the cache** shrinks $M_\text{KV}$ and so decode time and memory together: at 8, 4 and 2 bits the hour's cache is 13.2, 6.6 and 3.3 GB and the bound falls to 8.5, 6.5 and 5.5 ms per token. Keys and values must be quantised along different axes. KIVI (Liu et al., ICML 2024) observed that keys have a few *outlier channels* whose magnitudes are consistently large across tokens, while values have no such structure. If keys are grouped per token, each group contains an outlier, whose range sets the step size, and the normal channels collapse onto one or two levels; grouping per channel isolates the outliers in their own groups. Values are combined token by token through the attention weights, so per-token quantisation suits them, and it is also what streaming generation needs, since each new value can be quantised as it arrives; keys are quantised per channel in blocks once a block of tokens has accumulated, with the most recent tokens kept in full precision. The laboratory reproduces the mechanism on synthetic keys with four outlier channels: at 4 bits, per-token key quantisation gives an attention-output error of 0.276 (relative) and moves the attention distribution by a total-variation distance of 0.105, against 0.111 and 0.033 per channel; at 2 bits per-token quantisation destroys the output (error 3.79), while per channel the error is 0.589. The synthetic keys exaggerate the outliers and the laboratory keeps no full-precision window, so it demonstrates the choice of axis, not the absolute quality; KIVI's reported near-lossless 2-bit results are measured on real models.
+What if two users ask about two different videos together? The weights are read once for both, but each cache is read separately. The step takes $(15.2+2\times26.4)/3{,}350=20.3$ milliseconds. The cache also limits how many users fit. On a device with 80 GB, $80-15.2=64.8$ GB remain, which is enough for two such videos and not for three.
 
-**Paging the cache** removes fragmentation. A server that reserves contiguous memory for the maximum length of every request wastes the difference between maximum and actual length; with lengths spread between 2,000 and 120,000 tokens, the laboratory wastes 47 percent of the reserved memory, while allocating fixed blocks of 16 tokens on demand, as PagedAttention does (Chapters 39 and 44), wastes 0.011 percent, the partly filled last block of each request.
+Three engineering answers follow from these formulas: make the cache smaller, waste less of it, and use it again.
 
-**Reusing the cache** removes the largest cost of all, re-encoding. A second question about the same video should not repeat 124 seconds of prefill: prefix caching keeps the video's keys and values and appends only the new question. This requires the prompt to place the video before the question; layouts that put the question first, so that the model reads the video "knowing" what to look for, defeat caching, which is a real design trade-off. When the cache does not fit on the GPU it can be moved to host memory or disk and reloaded, as ReKV does for streaming question answering (Di et al., ICLR 2025): copying 26.4 GB over a PCIe 5.0 x16 link, about 64 GB/s in each direction, takes about 0.4 s, two orders of magnitude less than recomputation, and ReKV reloads only the blocks retrieved as relevant to the question.
+### Making the cache smaller: quantisation
+
+**Quantisation** stores each number with fewer bits. With 2 bits there are only four possible levels. A simple method takes the smallest and the largest number of a group, places the levels evenly between them, and rounds every number to the nearest level.
+
+For our hour, 8, 4 and 2 bits reduce the cache to 13.2, 6.6 and 3.3 GB. The time per token falls to 8.5, 6.5 and 5.5 milliseconds. It cannot fall below $15.2/3{,}350=4.5$ milliseconds, which is the time to read the weights.
+
+The important choice is which numbers share a group. Take one key with the four entries $0.1,\ 0.3,\ -0.2,\ 8$. The last one is an **outlier**, much larger than the rest. With 2 bits, the levels run from $-0.2$ to 8 in steps of $8.2/3=2.73$: they are $-0.2,\ 2.53,\ 5.27,\ 8$. The first three entries all become $-0.2$. Their differences are lost.
+
+Real keys often have such outliers, and they sit in the same position, called a **channel**, for nearly every token. So group by channel. The first channel over four tokens may contain $0.1,\ 0.3,\ -0.2,\ 0.2$. Now the levels run from $-0.2$ to $0.3$ in steps of $0.167$: $-0.2,\ -0.033,\ 0.133,\ 0.3$. The rounded values are $0.133,\ 0.3,\ -0.2,\ 0.133$, and no error is above $0.07$. The outlier channel gets its own group and hurts nobody else.
+
+KIVI (Liu et al., ICML 2024) uses this observation. It quantises keys per channel and values per token. Values do not have the same outlier pattern, and one value can be quantised as soon as it arrives. A group of keys needs several tokens, so the newest tokens stay in full precision until a block is full.
+
+Our experiment uses artificial keys with four outlier channels. It measures two errors. The first is the relative error of the attention output. The second is the **total variation distance** between the attention weights, half the sum of their absolute differences. At 4 bits, grouping keys per token gives errors of $0.276$ and $0.105$. Grouping per channel gives $0.111$ and $0.033$. At 2 bits the first method destroys the output, with an error of $3.79$, against $0.589$ per channel. Our outliers are exaggerated, and we keep no recent tokens in full precision. The experiment shows why the axis matters, and does not predict the quality of 2-bit storage in a real model.
+
+### Wasting less: paging
+
+A simple server reserves room for the longest possible request. If 1,000 tokens are reserved and a request uses 100, then 900 places are wasted. **PagedAttention** (Chapter 44) gives out memory in small blocks when they are needed. With blocks of 16 tokens, the request takes 7 blocks, which is 112 places, and only 12 are wasted. In the experiment, request lengths vary between 2,000 and 120,000 tokens. Reserving the maximum wastes 47 percent of the memory. Blocks waste 0.011 percent.
+
+### Using it again: the second question
+
+The largest saving comes from not reading the video twice. If a user asks a second question about the same video, the server can keep the video's cache and process only the new words. This is **prefix caching**, and it has a condition. The cache of a token depends on everything before it. So the video must come before the question in the prompt. If the question comes first, a new question changes the cache of every video token, and nothing can be reused. There is a real choice here: reading the video with the question in mind may help the model, but it makes the second question as expensive as the first.
+
+If the cache does not fit on the GPU, it can move to the main memory of the computer and return later. At 64 GB per second, a common speed for a PCIe 5.0 connection with 16 lanes, 26.4 GB take about $0.4$ seconds. Computing them again takes 124 seconds. ReKV (Di et al., ICLR 2025) goes a step further for streaming video. It stores the cache in blocks and loads only those that look relevant to the question.
 
 ```python
 def serve_costs(n_vis, n_text=200, params=7.6e9, layers=28, heads=28, kv_heads=4, hd=128,
@@ -122,23 +218,97 @@ for bits in (4, 2):
 
 ## Video representations and encoders
 
-### Tokenising video
+### Before transformers: recognising an action in a short clip
 
-Image encoders (vision transformers, Chapter 50) can be applied frame by frame, which preserves image pretraining but ignores motion between frames. Video transformers instead embed **tubelets**, spatiotemporal patches spanning a few frames, so each token summarises local motion, and attend across space and time either jointly (quadratic in the number of tokens) or in factorised form (spatial attention within a frame, then temporal attention across frames at each location). Positional information must encode time as well as image position; multimodal rotary embeddings (M-RoPE, introduced with Qwen2-VL) split the rotary dimensions into temporal, height and width components, and later variants align the temporal component with absolute time so that the model can relate tokens to timestamps rather than frame indices, which matters when frames are sampled at variable rates.
+Interviewers often begin here, because these older models show clearly what video adds to images. Keep three tasks apart. **Action recognition** gives one label to a short clip that is already cut out: "opening a door". **Temporal action localisation** also has to find the start and the end in a long recording. **Spatio-temporal detection** adds a box around the person in each frame.
 
-The cost difference between joint and factorised attention follows from counting pairs. With $N_s$ tokens per frame and $T$ frames, joint attention compares every token with every other, $(TN_s)^2$ pairs per layer; factorised attention compares tokens within a frame, $TN_s^2$ pairs, and then the $T$ tokens at each spatial location, $N_sT^2$ pairs, a total of $TN_s(N_s+T)$. The ratio is $TN_s/(N_s+T)$, about 51 for $N_s=256$ and $T=64$. The saving has a price: in one factorised layer, a token at location $x_1$ in frame $t_1$ cannot attend to a token at a different location $x_2$ in frame $t_2$, so a moving object is related to its past position only through two layers, through intermediate tokens. Video language models mostly avoid the question by encoding frames (or two-frame groups) independently and letting the language model's full attention relate them, which moves the quadratic cost into the language model, as computed above.
+The simplest model classifies each frame and averages the answers. It works surprisingly often, because a swimming pool already suggests swimming. But it cannot tell opening a door from closing it. The two clips contain the same frames in the opposite order, and an average ignores order. Good test questions for a video model have this property.
 
-### Positions in time: multimodal rotary embeddings, derived
+**Two-stream networks** ([Simonyan and Zisserman, 2014](https://arxiv.org/abs/1406.2199)) add motion explicitly. One network sees a normal frame, which shows the objects and the place. A second network sees **optical flow**, which gives for each pixel its horizontal and vertical movement to the next frame (Chapter 50). Ten flow fields give $2\times10=20$ input channels. The two answers are averaged. Suppose the image network gives opening and closing the probabilities $0.6$ and $0.4$, and the flow network gives $0.1$ and $0.9$. The averages are $0.35$ and $0.65$, so motion corrects the answer. The weak point is cost: classical optical flow has to be computed before the network can start, and the short stack covers only a fraction of a second.
 
-Rotary position embedding (RoPE, Chapter 17) rotates the $i$-th pair of query and key coordinates by the angle $m\theta_i$ at position $m$, with $\theta_i=b^{-2i/d}$ for $i=0,\dots,d/2-1$ and base $b$. Writing $R(m)$ for the block-diagonal rotation, the score between a query at $m$ and a key at $n$ is $(R(m)q)^\top R(n)k=q^\top R(n-m)k$, because rotations compose and $R(m)^\top=R(-m)$: the score depends on positions only through their difference. **Multimodal RoPE** (M-RoPE, Qwen2-VL) gives every token a triple of positions $(t,h,w)$ and partitions the $d/2$ frequency slots into three contiguous sections, each rotated by one coordinate. The score then depends on the three differences $(\Delta t,\Delta h,\Delta w)$, so attention can be translation-invariant in time and in the image plane at once. In the released Qwen2-VL and Qwen2.5-VL configurations, with $d=128$, the split is `mrope_section = [16, 24, 24]`: the first 16 slots, which have the highest frequencies, follow time, the next 24 follow height and the last 24 follow width (checked in the Hugging Face `transformers` implementation, which builds the rotary angles by taking slot section $j$ from coordinate $j$).
+**Three-dimensional convolution** learns motion from the pixels. An image filter covers a small square, for example 3 by 3 pixels, so 9 weights per input channel. A 3D filter also covers three neighbouring frames, $3\times3\times3=27$ weights. How can a filter see motion? Let one pixel have the brightness $2,5,8$ in three frames. The time weights $-1,0,1$ give $-2+0+8=6$, a strong response to change. If the pixel stays at 5, they give 0. The price is three times as many weights, and work in every frame. Splitting the filter into a 2D filter in space and a 1D filter in time makes it cheaper.
 
-The index rules are what make the scheme compatible with a text model. A text token at sequence position $m$ receives $t=h=w=m$, so for pure text every section rotates by the same position and M-RoPE reduces exactly to the one-dimensional RoPE the language model was pretrained with. A visual block starting after position $s$ receives $t=s+\tau$, $h=s+i$, $w=s+j$ for temporal index $\tau$ and grid cell $(i,j)$, and the next segment starts at one more than the largest index used so far. The laboratory prints the indices for four text tokens, a video of three frame groups with a 2 by 2 token grid, and two more text tokens: the video occupies indices 4 to 8 rather than 12 consecutive positions, and the trailing text resumes at 9. Because images consume position range only up to the larger of their grid's height and width, a 32 by 32 grid of tokens advances the text position by 32, not by 1,024, which slows the growth of positions and helps long inputs stay within the range seen in training. The laboratory also checks the relative property numerically: shifting all three coordinates of a query and a key by arbitrary offsets leaves their score unchanged to six decimal places.
+3D networks need much video to train, and labelled images were easier to get. **I3D** ([Carreira and Zisserman, 2017](https://arxiv.org/abs/1705.07750)) therefore starts from a trained image network. It copies each 2D filter along $N$ frames and divides the weights by $N$. Why divide? Show the new filter a still video, the same image repeated. If the 2D filter gave 12, then with $N=3$ the 3D filter gives $12/3+12/3+12/3=12$. The new network begins with exactly the behaviour of the image network on still video and then learns motion. This step is called **inflation**.
 
-**Absolute time.** If $\tau$ counts frame groups, its meaning depends on the sampling rate: a model trained at two frames per second and run at half a frame per second sees four times as much elapsed time per temporal step, and its sense of durations, speeds and "how long ago" is wrong. Qwen2.5-VL ties the temporal index to seconds: the implementation sets $\tau_k=\lfloor k\cdot r\cdot s_g\rfloor$ for the $k$-th frame group, where $s_g$ is the number of seconds each group spans and $r$ is a configured number of temporal positions per second (`tokens_per_second = 2` in the released models), so one temporal step always means half a second. The laboratory computes the temporal difference for a two-second gap: by group index it is 1, 2 or 4 steps at 1, 2 or 4 frames per second, with absolute-time indices it is 4 steps at every rate. Absolute indices move the generalisation problem rather than removing it: sparse sampling of a long video produces temporal gaps, and total temporal ranges, larger than those seen in training, a form of the length extrapolation discussed in Chapter 17.
+**SlowFast** ([Feichtenhofer et al., 2019](https://arxiv.org/abs/1812.03982)) starts from the fact that what a thing *is* changes slowly and how it *moves* changes fast. A slow path sees few frames with many channels. A fast path sees, for example, eight times as many frames with one eighth of the channels. The fast path is light because the work of a convolution grows with the number of input channels times the number of output channels. Eight times the frames with one sixty-fourth of the work per frame is one eighth of the work. The paper reports about 20 percent of the total work for the fast path, because it also has connections and layers that this simple count leaves out.
 
-**Textual timestamps** are the alternative: insert the time as text before each frame ("<12.5 seconds>") and let positions advance as for any other tokens. They cost a few tokens per frame, but they make time readable and writable in the same vocabulary as answers, which suits temporal grounding (the model can copy or compute a timestamp), and they are independent of how positions extrapolate. Their weakness is that numbers are tokenised as strings, so comparing or subtracting times is a learned skill. The Qwen3-VL technical report (November 2025) describes moving from time-aligned M-RoPE to textual timestamp alignment together with an *interleaved* M-RoPE; the description here of the report comes from its abstract and secondary summaries, but the published implementation agrees with it: it splits each video into single-frame grids separated by timestamps and assigns the time, height and width coordinates to interleaved frequency slots rather than contiguous blocks.
+All these networks see only a few seconds. A temporal filter of size 3 sees 3 frames, two layers see 5, and five layers see 11. A question about an hour needs something else. A common answer is a **hierarchy**: a frame encoder makes one vector per frame, a clip encoder combines the frames of a few seconds, and a third model reads the sequence of clip vectors. It is cheap, and the clip vectors can be stored for search. But each level has to decide what to keep before it knows the question. The same trade-off will return in compression and in memory.
 
-**Frequency allocation.** Which frequencies follow time matters. With base $b=10^6$ and $d=128$, the contiguous layout gives time the frequencies from 1 down to $10^{-6\cdot30/128}\approx0.039$ radians per step, wavelengths of about 6 to 160 steps. A positional term made only of those frequencies, $s(\Delta)=\frac{1}{16}\sum_i\cos(\theta_i\Delta)$ (the score between identical unit-norm content in that band, as a function of the temporal gap), is periodic in effect: the laboratory finds $s=0.92$ at a gap of 1 and 0.11 at a gap of 10, but a maximum of 0.62 at some gap between 100 and 20,000 steps, so a frame far away can look positionally closer than one 10 steps away. This is **temporal aliasing**, and it makes models vulnerable to periodic distractors. Giving time the lowest 16 frequencies removes it, since $s$ stays above 0.96 out to 20,000 steps, but then time is barely encoded at short range ($s=1.0000$ at a gap of 10), and short-range order must come from content. VideoRoPE (Wei et al., ICML 2025) argues for low-frequency temporal allocation together with a diagonal layout of the spatial indices and adjustable temporal spacing, introduces a needle-in-a-haystack test with periodic distractors (V-NIAH-D), and reports gains over M-RoPE on it and on long-video benchmarks; interleaving the three coordinates across all frequencies, as Qwen3-VL does, is another way of giving each axis both high and low frequencies.
+Attention connects distant times in one layer, so most current systems use transformers. Convolution still has a place for short clips on small devices, where its built-in preference for nearby pixels and frames saves data and work.
+
+### Turning video into tokens for a transformer
+
+A vision transformer (Chapters 14 and 16) can process each frame alone. This keeps everything it learned from images, but no token has seen motion. A video transformer can instead cut the video into **tubelets**, small blocks that cover a patch in space and a few frames in time. Each token then already describes a little motion.
+
+Next decide which tokens may look at each other. In **joint attention**, each token looks at all tokens of all frames. In **factorised attention**, a token first looks at its own frame and then at its own place in the other frames.
+
+*Count the pairs by hand.* Let there be $N_s=2$ tokens per frame and $T=3$ frames, six tokens in total. Joint attention compares $6\times6=36$ pairs. Factorised attention compares $2\times2=4$ pairs in each of three frames, so 12, and then $3\times3=9$ pairs at each of two places, so 18. The total is 30. In general,
+
+```math
+\text{joint}=(TN_s)^2,\qquad \text{factorised}=TN_s^2+N_sT^2=TN_s(N_s+T).
+```
+
+Dividing gives the ratio $TN_s/(N_s+T)$. For the small case it is only $6/5=1.2$. With $N_s=256$ and $T=64$ it is $16{,}384/320\approx51$.
+
+The saving has a price. Let a ball be at the left in frame 1 and at the right in frame 2. In factorised attention, the token at the right in frame 2 cannot look at the left in frame 1 directly. The information must take two steps through a token in between. Joint attention does it in one step.
+
+Many video language models avoid this choice. They encode each frame, or each group of two frames, alone. The language model then relates all of them with its own attention. The quadratic cost has not disappeared. It has moved into the language model, where we counted it above.
+
+### Telling the model where a token is: rotary positions
+
+Attention compares contents. By itself it does not know which frame came first. **Rotary position embedding**, RoPE (Chapter 17), adds this by rotating queries and keys. Two consecutive entries of a vector are treated as an arrow in the plane. At position $m$ the arrow is turned by the angle $m\theta$.
+
+*By hand.* Let the query and the key both be the arrow $(1,0)$ and let $\theta=0.5$ radians. The query at position 2 is turned by $1.0$ and the key at position 3 by $1.5$. The dot product of two arrows of length 1 is the cosine of the angle between them, $\cos(0.5)=0.878$. Now move both by 10 positions. The angles are $6.0$ and $6.5$, and the difference is still $0.5$. So the score depends on the distance between the tokens and not on where they are.
+
+A vector of length $d$ has $d/2$ such pairs. Pair $i$ uses its own speed $\theta_i=b^{-2i/d}$, for $i=0,1,\dots,d/2-1$. The first pairs turn fast and the last ones very slowly, like the hands of a clock. The number $b$ is called the base. Write $R(m)$ for the matrix that turns all pairs at position $m$. Turning back is the transpose, $R(m)^\top=R(-m)$, and two turns add. Therefore
+
+```math
+(R(m)q)^\top R(n)k=q^\top R(-m)R(n)k=q^\top R(n-m)k ,
+```
+
+which says the same as the example for all pairs together.
+
+A video token has three positions: time, height and width. **Multimodal RoPE**, M-RoPE, gives each token three indices $(t,h,w)$ and divides the pairs into three sections. One section turns with $t$, one with $h$ and one with $w$. The score then depends on the distance in time, in height and in width. The released Qwen2-VL and Qwen2.5-VL models have $d=128$, so 64 pairs, divided as 16 for time, 24 for height and 24 for width. The 16 for time are the fastest ones. We read this in the public implementation.
+
+*An example of the indices.* A sequence has four words, then a video with three frame groups of 2 by 2 tokens, then two words.
+
+| Tokens | $t$ | $h$ | $w$ |
+|---|---|---|---|
+| four words | 0, 1, 2, 3 | 0, 1, 2, 3 | 0, 1, 2, 3 |
+| group 1, four tokens | 4 4 4 4 | 4 4 5 5 | 4 5 4 5 |
+| group 2, four tokens | 6 6 6 6 | 4 4 5 5 | 4 5 4 5 |
+| group 3, four tokens | 8 8 8 8 | 4 4 5 5 | 4 5 4 5 |
+| two words | 9, 10 | 9, 10 | 9, 10 |
+
+A word has the same number in all three columns. For pure text, M-RoPE is then exactly the ordinary RoPE that the language model learned with. All video indices start at 4, the next free number. Height and width count inside the grid. Time increases by 2 per group in this example, for a reason explained in a moment. The next word starts at one more than the largest index used, so at 9.
+
+This also saves positions. The 12 video tokens used only the indices 4 to 8. A still image with a grid of 32 by 32 tokens moves the text position by 32 and not by 1,024. So a long input stays longer in the range the model saw in training.
+
+### Time in seconds or time in frames
+
+What should one step in time mean? If it means one frame group, its length depends on the sampling rate. A model trained at two frames per second and used at half a frame per second sees four times as much real time in each step. It will misjudge speeds and durations.
+
+Qwen2.5-VL ties the index to seconds. In the public code, group $k$ gets the time index $\lfloor k\cdot r\cdot s\rfloor$. Here $s$ is the number of seconds in a group, $r$ is the number of index steps per second, and $\lfloor\cdot\rfloor$ rounds down. The released value is $r=2$, so one step always means half a second. In the table each group lasts one second, and the index grows by 2.
+
+Compare the two rules for two moments that are 2 seconds apart, with one frame per group. At 1, 2 and 4 frames per second, counting groups gives a distance of 1, 2 and 4 steps. The rule in seconds gives 4 steps each time. This does not remove all problems. A three-hour video still produces indices and gaps that were never seen in training.
+
+The alternative is to write the time as text before each frame, for example "<12.5 seconds>". This costs a few tokens per frame. But the model can read the time and copy it into its answer, and nothing depends on a rotation at a very large position. The weakness is that the model must learn arithmetic on written numbers to say how much time passed. The published implementation of Qwen3-VL uses such timestamps. It also mixes time, height and width over all speeds, instead of giving each a continuous section. (We checked the implementation. For the technical report itself we read the abstract and summaries.)
+
+### Which speeds should represent time?
+
+A clock hand returns to the same place after one turn. A watch without a date cannot distinguish 3 o'clock today from 3 o'clock tomorrow. A rotary pair has the same limit. With $\theta=0.5$, a gap of $2\pi/0.5=12.6$ steps looks like no gap at all. This confusion is called **temporal aliasing**.
+
+Several speeds together reduce the problem, as an hour hand and a minute hand do. But if time receives only fast pairs, long gaps are still confused. To measure this, take a query and a key with equal content spread evenly over the 16 time pairs. Their score at gap $\Delta$ is the average cosine
+
+```math
+s(\Delta)=\frac1{16}\sum_{i}\cos(\theta_i\Delta).
+```
+
+A value of 1 means that the gap cannot be seen. For $b=10^6$ and $d=128$, the 16 fastest pairs have full turns of about 6 to 160 steps. The score is $0.92$ at a gap of 1 and $0.11$ at a gap of 10. But somewhere between 100 and 20,000 steps it rises to $0.62$ again. A frame far away can look closer than one that is 10 steps away.
+
+The 16 slowest pairs have the opposite problem. Their score stays above $0.96$ up to 20,000 steps, so nothing returns falsely. But at a gap of 10 it is $1.0000$, so short distances are invisible. The model would have to guess the short-range order from the content.
+
+VideoRoPE (Wei et al., ICML 2025) gives time the slow pairs and changes how the space and time indices are laid out. Its authors also built a test with repeating distractors, which are frames that recur at a regular distance. Mixing the axes, as Qwen3-VL does, gives time both fast and slow pairs. Whichever is used, test the model with repeated similar scenes, because this is where the fault appears.
 
 ```python
 def mrope_ids(segments, tokens_per_second=2.0):
@@ -185,21 +355,33 @@ print("                                                low-freq band:  gap 10 %.
       % (s_lo[9], s_lo[999], s_lo[-1]))
 ```
 
-### Self-supervised video pretraining
+### Learning from video without labels
 
-Labelled video is scarce, so encoders are pretrained without labels. **Masked video modelling** (VideoMAE; Tong et al., 2022) masks a very high fraction of tubelets (around 90 percent, higher than for images because video is temporally redundant: a masked patch can often be copied from the neighbouring frame) and reconstructs their pixels; the high ratio both forces semantic learning and makes pretraining cheap because the encoder processes only visible tokens. **Joint-embedding predictive** approaches (V-JEPA; Bardes et al., 2024) predict the representations of masked regions rather than their pixels, which avoids spending capacity on unpredictable detail. **Autoregressive** pretraining predicts the next frame's representation or pixels from previous frames, which matches causal use (streaming) and the training objective of the language models the encoder will feed. **Contrastive video–text** pretraining aligns clips with captions or speech transcripts, giving zero-shot retrieval and classification.
+Labelled video is expensive, and unlabelled video is not. **Self-supervised** training hides a part of the video and asks the network to predict it from the rest. Four families differ in what they predict.
 
-**Why the mask's shape matters as much as its ratio.** A reconstruction objective is useful only if it cannot be solved by a shortcut. In video, the shortcut is copying: when a patch is masked but the same location is visible in a nearby frame, the network can predict the masked pixels by copying them, which needs no understanding of the scene. Under *random* masking with ratio $\rho$ over $T'$ temporal slots, a masked location is visible in at least one other slot with probability $1-\rho^{T'-1}$: with $T'=8$ (16 frames in two-frame tubelets) this is 0.87 at $\rho=0.75$, 0.52 at $\rho=0.9$ and still 0.30 at $\rho=0.95$. *Tube* masking, which masks the same spatial locations in every frame (VideoMAE), makes it zero. The laboratory builds a slowly drifting texture, masks 90 percent of patches, and fills each masked patch by copying the same location from the nearest frame where it is visible, falling back to the frame's mean otherwise: the normalised error of this predictor, which uses no knowledge of the scene, is 0.63 under random masking and 1.06 under tube masking, no better than predicting the mean. Under random masking the objective could therefore be largely met by copying; under tube masking the network must infer masked content from spatial context and from what it has learned about scenes. The high ratio also sets the cost: the encoder processes only the visible tenth of the tokens, which cuts its weight FLOPs tenfold and its attention FLOPs a hundredfold.
+**Masked video modelling**, as in VideoMAE (Tong et al., 2022), hides about 90 percent of the tubelets and predicts their pixels. **Feature prediction**, as in V-JEPA (Bardes et al., 2024), predicts a learned description of the hidden parts and not their pixels. **Autoregressive** training predicts the next frame from the earlier ones. **Contrastive video–text** training brings a clip and its caption or transcript together. We look at the first two more closely, because they contain ideas that interviewers ask about.
 
-**Feature prediction.** V-JEPA trains a context encoder $E_\theta$ on the visible tokens and a predictor $P_\phi$ that, given the encoder's output and learnable mask tokens at the masked positions, predicts the features that a *target encoder* $\bar E$ produces for the masked regions when it sees the whole video:
+**Why the shape of the mask matters.** A prediction task teaches something only if it has no shortcut. Video has an easy one: copying. If a patch is hidden in frame 5 but visible in frame 6, the network can copy it. It needs to understand nothing.
+
+How often is this possible? Hide each patch independently with probability $\rho$. A hidden patch cannot be copied only if the same place is hidden in all other time slots. With $T'$ slots there are $T'-1$ others, and all are hidden with probability $\rho^{T'-1}$. So a copy exists with probability $1-\rho^{T'-1}$. For three slots and $\rho=0.9$ this is $1-0.81=0.19$. For eight slots, 16 frames in groups of two, it is $0.52$ at $\rho=0.9$ and still $0.30$ at $\rho=0.95$.
+
+**Tube masking** hides the same places in every frame. Then no copy exists. Our experiment makes a texture that drifts slowly, hides 90 percent and fills each hidden patch with the nearest visible copy, or with the frame average if there is none. An error of 1 means no better than the average. The copying rule reaches $0.63$ with independent masks and $1.06$ with tubes. So with independent masks a rule without any understanding already solves part of the task.
+
+Hiding much also saves work, because the encoder reads only the visible tenth of the tokens. The work in the weights falls ten times, and the work in attention a hundred times.
+
+**Predicting features.** V-JEPA uses three networks. The context encoder $E$ reads the visible tokens $`x_{\mathrm{vis}}`$. The target encoder $\bar E$ reads the whole video $x$. The predictor $Q$ receives the output of $E$ and the hidden places $m$, and must predict what $\bar E$ says there:
 
 ```math
-\min_{\theta,\phi}\left\lVert P_\phi\left(E_\theta(x_\text{vis}),m\right)-\mathrm{sg}\left(\bar E(x)\right)_m\right\rVert_1,\qquad \bar E\leftarrow\tau\bar E+(1-\tau)E_\theta,
+\text{loss}=\left\Vert Q\left(E(x_{\text{vis}}),m\right)-\text{stop}\left(\bar E(x)\right)_m\right\Vert_1 .
 ```
 
-where $\mathrm{sg}$ stops gradients and the target's weights are an exponential moving average of the context encoder's. A constant representation would make the loss zero, so something must prevent this collapse; here it is the asymmetry of the predictor, the stop-gradient and the slowly moving target, the mechanism of BYOL and the JEPA family discussed in Chapter 25, whose theory explains why it works only in simplified settings. Predicting features rather than pixels lets the model ignore unpredictable detail (the exact texture of leaves), which a pixel loss must spend capacity on. V-JEPA 2 (Assran et al., 2025) scaled this to more than a million hours of video and images and post-trained an action-conditioned predictor on under 62 hours of robot video from the DROID dataset, which its authors used for planning by model-predictive control; these figures are the authors' and come from the paper's abstract.
+The double bars with index 1 mean the sum of the absolute differences. The word "stop" means that no gradient flows into the target. After each step the weights of the target move a little toward those of the context encoder: new target $=0.99\times$ old target $+\ 0.01\times$ context, for example.
 
-**What each objective learns.** The evidence from the original papers, which compare objectives at matched settings, supports a qualitative summary rather than a ranking. Pixel reconstruction (VideoMAE) learns features that are strong after fine-tuning but weaker when frozen, because the pixel target emphasises low-level detail. Feature prediction (V-JEPA) gives stronger frozen features, particularly on motion-centred tasks such as Something-Something, according to its authors' comparisons. Contrastive video–text training gives zero-shot alignment with language but learns only what captions describe, and captions describe objects far more than motion. Autoregressive prediction matches causal, streaming use. A frozen-evaluation protocol (attentive probe on frozen features) and a fine-tuning protocol often rank objectives differently, so a claim that one objective is better must say which protocol it used.
+There is a trap. If both encoders always output the same constant, the loss is zero and nothing has been learned. This is **collapse**. The separate predictor, the stopped gradient and the slow target prevent it in practice. Chapter 25 discusses why; complete proofs exist only for simplified models.
+
+Why predict features and not pixels? Think of a tree in the wind. No model can predict every leaf, but a pixel loss punishes it for each one. A feature can say "tree, moving" and ignore the leaves. V-JEPA 2 (Assran et al., 2025) used over a million hours of video and images. Its authors then trained a predictor that also receives actions, on less than 62 hours of robot video, and used it for planning. These figures come from the paper's abstract.
+
+**What each family tends to learn.** Pixel prediction gives good features after **fine-tuning**, when all weights are trained further for the new task. Its features are weaker when they are kept **frozen** and only a small classifier is trained on top. Feature prediction is stronger in the frozen test, especially for tasks about motion, according to its authors. Video–text training allows search by words at once, but learns only what captions mention, and captions name objects far more often than movements. Autoregressive training fits streaming, because it never looks into the future. Since the order of the methods can change between the frozen and the fine-tuned test, ask which one was used before you accept that one objective is better.
 
 ```python
 def smooth_texture(rm, size, passes=6):
@@ -232,9 +414,21 @@ for rho in (0.75, 0.9, 0.95):
           % (rho, 1 - rho ** 7))
 ```
 
-### State-space and hybrid encoders
+### Encoders with a running state
 
-Attention's cost grows quadratically with the number of tokens, which is acute for video. **State-space models** such as Mamba (Gu and Dao, 2023; Chapter 19) mix information along a sequence with a recurrence whose state has fixed size, $h_t=\bar A_th_{t-1}+\bar B_tx_t$, with input-dependent ("selective") parameters, at a cost linear in the sequence length. Because the recurrence is linear in $h$, it can be computed as an associative scan in parallel on accelerators: for a scalar channel, $h_t=\sum_{s\le t}\left(\prod_{r=s+1}^{t}a_r\right)u_s$, which the laboratory verifies against the sequential loop. For one layer of width 1,024 and a state of 16 per channel, the sequence-mixing work of attention exceeds that of the scan by a factor of about $L/4$, so the gap grows from about a thousand at 4,096 tokens to about a quarter of a million at a million tokens (counting multiply–adds of the mixing step only; the linear projections, which both architectures share, are not included).
+Attention compares all pairs. A **state-space model** such as Mamba (Chapter 19) reads the sequence once and keeps a summary of fixed size, the state. In its simplest form the state is one number:
+
+```math
+h_t=a_th_{t-1}+u_t .
+```
+
+Here $u_t$ is the new input and $a_t$ says how much of the old state to keep. In Mamba, $a_t$ depends on the input, so the model can decide to remember or to forget.
+
+*By hand.* Let $a_t=0.5$ and let the inputs be $4,2,1$. The states are $4$, then $0.5\times4+2=4$, then $0.5\times4+1=3$. Written out, the last state is $0.25\times4+0.5\times2+1=3$. Each older input has been multiplied by all the later factors.
+
+It seems that step 3 has to wait for step 2, which would be slow on a GPU. But two steps can be combined into one step of the same form. If step 1 is "multiply by $a_1$, add $u_1$" and step 2 is "multiply by $a_2$, add $u_2$", both together are "multiply by $a_1a_2$, add $a_2u_1+u_2$". So neighbouring steps can be combined in pairs, then pairs of pairs, all in parallel. This is a **parallel scan**. The code checks that it gives the same states as the simple loop.
+
+The cost is proportional to the length $\ell$ of the sequence. For a layer of width 1,024 with 16 state numbers per channel, attention needs about $\ell/4$ times as many FLOPs as the scan needs state updates. That is a factor of about 1,000 at 4,096 tokens and about 260,000 at a million. One state update costs a few FLOPs, so the real advantage is several times smaller, and the ordinary weight matrices, which both designs have, are not counted.
 
 ```python
 rng7 = np.random.default_rng(7)
@@ -251,35 +445,108 @@ for L in (4_096, 65_536, 1_048_576):
     print("L=%8d: attention mixing %.1e FLOPs, scan %.1e state updates, ratio %.0f" % (L, attn, scan, attn / scan))
 ```
 
-The weakness of pure state-space models is that a fixed-size state must compress everything seen so far, which limits precise recall of earlier content (retrieving an exact token from far back, for example), and that images and video have no natural single scan order: a raster scan puts vertically adjacent patches far apart, so video variants scan in several directions. **Hybrid** encoders interleave state-space blocks with occasional attention blocks, keeping most of the linear cost while restoring global recall. VideoMAP (Liu et al., 2025) uses such a hybrid with four Mamba blocks per Transformer block and pretrains it by frame-wise autoregressive prediction; its authors report that, unlike masked pretraining, the masking ratio mattered little and frame-wise autoregressive decoding mattered most, and they use the encoder in a video language model to reduce memory. The broader lesson for interviews is to compare architectures at equal pretraining compute and data, and to report the long-sequence regime where the asymptotic advantage applies, since at short lengths the linear projections dominate and the advantage of linear mixing is small.
+The fixed state is also the weakness. Everything seen so far must fit into it, so an exact detail from long ago may be gone. Attention can still look it up. Images add a second problem: they have no natural reading order. Reading row by row puts two patches that touch vertically far apart in the sequence. Video models therefore scan in several directions.
+
+**Hybrid** encoders use mostly state-space layers and add an attention layer from time to time. VideoMAP (Liu et al., 2025) uses four Mamba blocks for each transformer block and learns by predicting the next frame. Its authors report that this objective mattered most, and that the masking ratio mattered little. When you compare two encoders, use the same training data and the same amount of computation. Also state the sequence length, because for short inputs the advantage of the scan is small.
 
 ## The video language model and where its tokens go
 
-A video language model has an encoder (image or video), a connector that maps visual features into the language model's embedding space (a multilayer perceptron, a resampler with learned queries, or cross-attention; Chapter 158), and a decoder-only language model. Training proceeds in stages: aligning the connector on captioned data with the encoder and language model frozen, instruction tuning on video question answering and dialogue, and increasingly reinforcement learning with verifiable rewards (multiple-choice answers, timestamps, counts). **Omni** models add audio through a speech or audio encoder whose tokens are interleaved with video tokens in time, so that the model can relate what is said to what is seen; aligning the two streams' positions in time is part of the design.
+We can now assemble the full model. An **encoder** turns frames into visual tokens. A **connector** changes these vectors so that they fit the language model. It can be a small network, a **resampler** in which a few learned queries collect the information, or an extra attention layer (Chapter 158). A **language model** then reads visual and text tokens and writes the answer.
 
-Every component of the token budget is a lever. **Frame sampling**: uniform sampling at a fixed rate is simple and unbiased but misses short events; adaptive sampling uses shot boundaries or motion to sample more where the video changes. **Resolution**: fewer pixels per frame reduces tokens quadratically at the cost of small details (text on screens, small objects). **Spatial pooling** of tokens within each frame, or pooling across time where nothing moves. **Token merging and pruning**, discussed next. **Retrieval**, which shows the model only the parts of the video relevant to the question.
+Training usually goes in stages. First only the connector learns, on images and videos with captions, while the large parts stay fixed. Then the model learns to follow instructions and answer questions about video. A third stage may use reinforcement learning with answers that can be checked, such as multiple choice, times or counts. An **omni** model adds an audio encoder and mixes the sound tokens with the visual tokens in time order.
+
+The token count is a product: number of frames times tokens per frame. So there are only a few ways to reduce it.
+
+Take fewer frames. Regular sampling is simple, but misses short events. Adaptive sampling takes more frames where the picture changes.
+
+Use smaller images. Halving both sides of the image divides the tokens by four, but small text and small objects may disappear.
+
+Join tokens inside a frame, or across frames where nothing moves. This is compression, and it has its own section.
+
+Show only the parts that matter for the question. This is retrieval, and it has the largest effect on very long video.
+
+The next sections take them in this order.
 
 ## Choosing frames: relevance, diversity and coverage
 
-Frame selection is a budgeted subset-selection problem: from $T$ candidate frames, choose $k$ to give the model. **Uniform sampling** sees an event of duration $\delta$ in a video of length $T$ with probability $\min(1,k\delta/T)$ (Exercise 153.3), and a question that needs two independent events sees both with probability about $(k\delta/T)^2$, which is tiny at practical budgets. **Query-aware selection** scores each frame by its relevance $r_i$ to the question, typically the cosine similarity between a frame embedding and a text embedding from a contrastive encoder, and keeps the top $k$. Its characteristic failure is redundancy: the frames most similar to the query are usually consecutive frames of the single best-matching moment, so the budget is spent on near-duplicates while a second piece of evidence that matches the query less strongly is never selected.
+### What regular sampling misses
 
-Three standard objectives trade relevance against redundancy. **Maximal marginal relevance** (Carbonell and Goldstein, 1998) builds the set greedily, adding at each step
-
-```math
-i^\ast=\arg\max_{i\notin S}\left[\lambda r_i-(1-\lambda)\max_{j\in S}\mathrm{sim}(i,j)\right],
-```
-
-so a frame is penalised by its similarity to the most similar frame already chosen. A **determinantal point process** scores a set by $\det(L_S)$ with kernel $L_{ij}=q_iS_{ij}q_j$, quality $q_i$ and similarity $S_{ij}$; the determinant is the squared volume spanned by the chosen frames' feature vectors scaled by their qualities, so it is large for relevant, mutually dissimilar frames and zero for duplicates, and its maximum is approximated greedily. **Coverage** objectives ask that every relevant frame be well represented by some chosen frame; the facility-location function
+Suppose we may show the model $k$ frames of a video with length $T$ seconds. **Uniform sampling** spaces them evenly, $T/k$ seconds apart. An event that lasts $\delta$ seconds and starts at a random time is seen with probability
 
 ```math
-f(S)=\sum_{i}w_i\max_{j\in S}\mathrm{sim}(i,j),
+\min\left(1,\frac{\delta}{T/k}\right)=\min\left(1,\frac{k\delta}{T}\right).
 ```
 
-with relevance weights $w_i$ and non-negative similarities, is monotone and **submodular**: adding a frame to a smaller set increases $f$ at least as much as adding it to a larger one, because the frames it would newly cover are less likely to be covered already. For monotone submodular $f$, the greedy algorithm that adds the frame with the largest marginal gain achieves at least $(1-1/e)\approx0.632$ of the optimum (Nemhauser, Wolsey and Fisher, 1978). The proof is short. Let $S_t$ be the greedy set after $t$ steps and $O$ an optimal set of size $k$. By monotonicity and submodularity, $f(O)\le f(S_t\cup O)\le f(S_t)+\sum_{o\in O}[f(S_t\cup\lbrace o\rbrace)-f(S_t)]\le f(S_t)+k\thinspace g_{t+1}$, where $g_{t+1}$ is the largest marginal gain, which greedy takes. Hence $f(O)-f(S_{t+1})\le(1-1/k)(f(O)-f(S_t))$, and after $k$ steps $f(O)-f(S_k)\le(1-1/k)^kf(O)\le f(O)/e$.
+For an 8-second event in an hour and 64 frames, the spacing is $56.25$ seconds and the probability is $8/56.25=0.14$. If a question needs two such events at independent places, the probability is about $0.14^2=0.02$.
 
-The laboratory tests both the guarantee and the selectors. On 200 small random instances, greedy facility location reaches at worst 0.938 of the exhaustive optimum: the bound is a worst case, and typical instances are far better. It then simulates a 30-minute video with two evidence events, one matching the query strongly and one weakly, and counts how often a selector sees both. With 8 frames, uniform sampling never does, top-$`k`$ relevance does 0.19 of the time, MMR 0.40 and relevance-weighted coverage 0.20; with 32 frames the figures are 0.02, 0.46, 0.87 and 0.84. Diversity is what matters for multi-evidence questions. Relevance-weighted coverage behaves like top-$`k`$ at small budgets because the heavily weighted frames of the strong event dominate its gains, which shows that the weights, not only the objective, determine behaviour.
+### Relevance alone repeats itself
 
-These selectors inherit the weaknesses of their relevance scores. A contrastive encoder matches a question's nouns, not its logic: "what happened *before* the alarm", "how many times", or "which item was *not* used" are poorly served by similarity to the question text, and need the question to be parsed into a retrieval plan (find the alarm, then take the window before it). Selection should therefore be evaluated on its own, by its recall of annotated evidence intervals at each budget, separately from the answer accuracy of the model that reads the frames.
+If the question is known, use it. Compute the similarity $r_i$ between frame $i$ and the question with a contrastive encoder and keep the $k$ highest. This is **query-aware selection**, or top-$`k`$ selection.
+
+Its typical fault is repetition. The most similar frames often come from the same second. Say the question is "Did the cook add salt before the pasta?" The ten best frames may all show pasta. The salt frame matches a little less well and is never chosen. So a good selection must be relevant and also varied. There are three common ways to say this in a formula.
+
+### Maximal marginal relevance
+
+**Maximal marginal relevance**, MMR (Carbonell and Goldstein, 1998), picks one frame at a time. Each candidate gets a bonus for relevance and a penalty for being like a frame that is already in the set $S$:
+
+```math
+\text{score}(i)=\lambda r_i-(1-\lambda)\max_{j\in S}\text{sim}(i,j).
+```
+
+The number $\lambda$ between 0 and 1 sets the balance.
+
+*By hand.* Three frames have relevance $0.90$ (A, pasta), $0.88$ (B, pasta again) and $0.60$ (C, salt). The similarity of A and B is $0.95$, and that of A and C is $0.20$. Use $\lambda=0.5$. A is chosen first. Then B scores $0.5\times0.88-0.5\times0.95=-0.035$, and C scores $0.5\times0.60-0.5\times0.20=0.20$. C wins. Relevance alone would have taken B.
+
+### A determinant that measures variety
+
+A **determinantal point process**, DPP, scores a whole set. Give frame $i$ a quality $q_i$, for example its relevance. Build a table with the entries $L_{ij}=q_i\thinspace\text{sim}(i,j)\thinspace q_j$ for the chosen frames. The score is its determinant. For two frames, each with similarity 1 to itself, the table is
+
+```math
+L=\begin{pmatrix}q_1^2&q_1q_2s\\ q_1q_2s&q_2^2\end{pmatrix},\qquad \det L=q_1^2q_2^2-q_1^2q_2^2s^2=(q_1q_2)^2(1-s^2),
+```
+
+where $s$ is the similarity of the two. The first factor rewards quality. The second is 0 for identical frames and 1 for unrelated ones. For A and B the score is $(0.90\times0.88)^2(1-0.95^2)=0.061$. For A and C it is $(0.90\times0.60)^2(1-0.20^2)=0.280$. Again A and C win. Geometrically, the determinant is the squared volume spanned by the frame vectors, and nearly parallel vectors span almost no volume. For larger sets the best choice is found approximately, by adding one frame at a time.
+
+### Coverage
+
+The third idea asks a different question: is every important frame of the video well represented by some chosen frame? The **facility location** function adds this up:
+
+```math
+f(S)=\sum_{i}w_i\max_{j\in S}\text{sim}(i,j).
+```
+
+The sum runs over all frames of the video, and $w_i$ says how relevant frame $i$ is. The name comes from planning: customers $i$ each use their nearest facility $j$.
+
+*By hand.* Let all weights be 1. Frames A and B are $0.9$ similar, and both are $0.1$ similar to C. Choosing A gives $1+0.9+0.1=2.0$. Adding B raises the sum to $1+1+0.1=2.1$, a gain of $0.1$. Adding C instead gives $1+0.9+1=2.9$, a gain of $0.9$.
+
+Two properties hold for this function when similarities and weights are not negative. It is **monotone**: adding a frame never lowers it. And it has **diminishing returns**: a frame adds less to a larger set. C adds $1.2$ to the empty set but only $0.9$ once A is chosen. The second property is called **submodularity**.
+
+Checking all sets of 32 frames is impossible. The **greedy** method adds the frame with the largest gain at each step. For monotone submodular functions with $f(\varnothing)=0$, it always reaches at least $1-1/e\approx0.632$ of the best possible value (Nemhauser, Wolsey and Fisher, 1978). Here is why.
+
+Let $O$ be the best set of $k$ frames and $S_t$ the greedy set after $t$ steps. Call the missing value $D_t=f(O)-f(S_t)$. Add all frames of $O$ to $S_t$, one after another. The result contains $O$, so by monotonicity its value is at least $f(O)$. The total gain is therefore at least $D_t$. Because of diminishing returns, each of the $k$ frames gains no more than it would if it were added directly to $S_t$. So at least one of them has a direct gain of $D_t/k$ or more. Greedy takes the best frame, so it gains at least this much:
+
+```math
+D_{t+1}\le D_t-\frac{D_t}{k}=\left(1-\frac1k\right)D_t .
+```
+
+After $k$ steps the missing value is at most $(1-1/k)^kf(O)$. For $k=2$ this is $f(O)/4$, so greedy reaches at least 75 percent. For large $k$ the factor grows toward $1/e\approx0.368$, and it never exceeds it.
+
+### What the experiment shows
+
+On 200 small random problems where we can check every set, greedy never fell below $0.938$ of the best. The guarantee describes the worst possible case, and typical cases are much better.
+
+The second experiment simulates a 30-minute video with two pieces of evidence. One matches the question strongly and the other weakly. We count how often both are selected.
+
+| Method | 8 frames | 32 frames |
+|---|---|---|
+| uniform | 0.00 | 0.02 |
+| highest relevance | 0.19 | 0.46 |
+| MMR | 0.40 | 0.87 |
+| relevance-weighted coverage | 0.20 | 0.84 |
+
+Variety matters when the answer needs two moments. The last row is also instructive. With 8 frames, coverage is no better than plain relevance. The strongly matching event has the large weights, so the method spends its few frames there. The weights decide as much as the formula does.
+
+All these methods depend on the relevance score, and the score has limits. A contrastive encoder matches the things that a question names, and often misses its logic. "What happened before the alarm?" is most similar to frames of the alarm. The system must first translate the question into a plan: find the alarm, then take the minute before it. The same holds for "how many times" and "which one was not used". So measure the selection separately. Mark the evidence in some test videos and report how often it was selected at each budget, before you look at the answers.
 
 ```python
 def selection_lab(budget, trials=300):
@@ -322,23 +589,31 @@ for _ in range(200):
 print("greedy facility location vs exhaustive optimum, 200 instances: worst ratio %.3f (bound 1-1/e = %.3f)" % (worst_ratio, 1 - 1 / math.e))
 ```
 
-### Practice with an event that lasts less than a sampling interval
+### Practice: an event shorter than the gap between frames
 
-A video contains a half-second action that answers the question. A uniform sampler keeps one frame every two seconds. If the start phase of the action is uniform within each sampling interval, the chance that the sample overlaps the action is one fourth. That is an observation probability, before any encoder or answer error. A relevance-based sampler might raise the hit rate for visible actions and still miss an unfamiliar but important action. Label the supporting intervals in an evaluation set, and measure sampler coverage and answering accuracy given coverage. With the same frame and token budget, compare uniform coverage, query-based selection and a mixture of both.
+A half-second action answers the question. The sampler keeps one frame every two seconds. If the action starts at a random moment, a frame falls inside it with probability $0.5/2=1/4$. This is only the probability of *having* the evidence. The model may still fail to recognise it. A sampler that uses the question may find common actions more often and still miss an unusual one. So mark the correct intervals in a test set and measure two things: how often a frame falls inside, and how often the answer is right when it does. Compare regular sampling, selection by the question, and a mixture, with the same number of frames.
 
-### Check an odd frame count and two pieces of evidence
+### Practice: an odd number of frames and two pieces of evidence
 
-An archive samples a workshop video at times 0, 2, 4, 6 and 8 seconds. A tool enters a drawer from 2.8 to 3.2 seconds. The drawer closes at 4 seconds, a later shot at 6 seconds repeats the closed drawer, and a different red tool appears at 8 seconds. The question asks what was put in the drawer and whether the drawer then closed. Suppose the evidence annotation requires one direct view of the tool going in and one later view of the drawer. How long is the token sequence, and how should you score the result?
+A workshop video is sampled at 0, 2, 4, 6 and 8 seconds. A tool goes into a drawer from 2.8 to 3.2 seconds. The drawer is closed at 4 seconds and still closed at 6. At 8 seconds a different red tool appears. The question is: "What was put into the drawer, and was the drawer closed afterwards?" A complete answer needs one frame that shows the tool going in, and one later frame that shows the drawer. How many tokens are there, and how do you score the result?
 
-**Worked answer.** Five frames give two full pairs and one pair completed with a copy of the last frame. That is three groups at 256 tokens each, or 768 tokens. The decoder cache for those visual tokens takes $768\cdot57{,}344=44{,}040{,}192$ bytes. The duplicated frame costs capacity and contributes no new evidence. If the deployment drops that frame instead, it uses 512 tokens and loses the chance to see anything appearing only in the last frame.
+*Count first.* Five frames give two pairs and one frame left over. The left-over frame is repeated, so there are three groups and $3\times256=768$ tokens. Their cache takes $768\times57{,}344=44{,}040{,}192$ bytes, about 44 MB. The repeated frame costs space and shows nothing new. If the system drops the fifth frame instead, 512 tokens remain, and whatever appears only in the last frame is lost.
 
-No uniform sample falls between 2.8 and 3.2 seconds. The later drawer views give one of the two evidence requirements, even if both are retrieved, so the complete-evidence indicator is zero. The late red tool is a distractor. Query-time access to the original recording could request a frame at 3.0 seconds and a later frame at 4 or 6 seconds. Score complete-evidence retrieval before measuring answer accuracy with those clips. If the system still gives the wrong tool when shown the annotated clips, inspect recognition and evidence use. Correct guesses on questions with missing evidence should be reported separately from correct answers supported by the video.
+*Then look for the evidence.* No sampled time lies between 2.8 and 3.2. The frames at 4 and 6 seconds show the closed drawer, which is one of the two pieces. Seeing it twice does not replace the other. So the evidence is not complete, and the score for complete evidence is 0. The red tool at 8 seconds is a distractor, and a model may well name it.
+
+*Then decide what to repair.* If the original video is available, the system can ask for a frame at 3.0 seconds and one at 4. Give the model exactly these. If it still names the wrong tool, the fault lies in recognition and not in sampling. Report separately the answers that were right although the evidence was missing. They are guesses.
 
 ## Compressing visual tokens
 
-### Training-free merging and pruning
+### Merging similar tokens
 
-**Token merging** (ToMe; Bolya et al., 2023) reduces the number of tokens inside a transformer by repeatedly merging the most similar pairs. Its bipartite soft matching splits tokens into two alternating sets, finds for each token in the first set its most similar token in the second (by cosine similarity of keys), and merges the $r$ most similar pairs by averaging, weighting each token by the number of original tokens it already represents, so that a merged token's "size" is tracked and attention can be corrected by adding $\log(\mathrm{size})$ to its logits ("proportional attention"). The laboratory merges 16 of 64 tokens and checks that the size-weighted sum of token features is preserved exactly, which is the sense in which merging is a lossless operation on the mean but a lossy one on everything else. **Pruning** methods drop tokens judged unimportant, for instance those receiving little attention from the text tokens after a few layers of the language model (FastV; Chen et al., 2024), or redundant across adjacent frames.
+**Token merging**, ToMe (Bolya et al., 2023), joins tokens that look alike, inside a transformer that is already trained. In each round it splits the tokens into two sets, takes the most similar partner in the second set for each token in the first, and merges the $r$ best pairs.
+
+A merged token is an average. But an average of what? Suppose one token stands for a single patch and has the value 2, and another already stands for three patches and has the value 6. The plain average would be 4 and would forget that the second one represents more. ToMe weights by **size**: $(1\times2+3\times6)/4=5$, with the new size 4. The sum of size times value is 20 before and after. This sum is all that is preserved. The two original values cannot be recovered.
+
+The size also has to enter attention. A token that stands for $s$ equal patches should receive the attention that $s$ separate tokens would have received. Since $s\thinspace e^{x}=e^{x+\log s}$, it is enough to add $\log s$ to its score. This is called **proportional attention**. For example, two tokens with equal scores and sizes 1 and 3 get the weights $1/4$ and $3/4$.
+
+**Pruning** removes tokens instead of merging them. FastV (Chen et al., 2024) removes visual tokens that receive little attention after the first few layers of the language model. Other methods remove tokens that hardly differ from the same place in the previous frame.
 
 ```python
 def tome_merge(x, size, r):
@@ -360,19 +635,31 @@ assert torch.allclose((y * s[:, None]).sum(0), x.sum(0), atol=1e-4)   # merging 
 print("ToMe: 64 -> %d tokens, size-weighted sum preserved" % y.shape[0])
 ```
 
-Training-free methods are attractive because they apply to any pretrained model, but they discard information the model was never trained to do without, and the discarded information is chosen by a heuristic (similarity, attention) that is not the question-answering objective. Small objects, text and brief events are the usual casualties.
+These methods need no training, so they can be tried on any model in an afternoon. The danger is in the rule. Similarity and attention are not the same as importance for the question. A small label on a machine, or a light that blinks once, looks like its surroundings and is merged away.
 
-### Why pruning by text attention favours the last frames
+### Why pruning by attention keeps the end of the video
 
-Pruning by the attention that text tokens pay to visual tokens assumes that attention measures relevance. It also measures position. Write a query and a key as content plus a mean component, $q=c_q+\mu_q$ and $k_n=c_n+\mu_k$; trained models do have non-zero means in queries and keys, which is one source of attention sinks (Chapter 16). With rotary positions the score of a query at position $m$ for a key at $n$ is
+Pruning by attention assumes that attention means relevance. It also contains position. Split a query and a key into a changing part, the content $c$, and a constant part, the mean $\mu$ over all tokens: $q=c_q+\mu_q$ and $k=c_k+\mu_k$. In trained models these means are not zero. The rotary score at distance $\Delta$ is $q^\top R(\Delta)k$. Multiplying out gives four terms:
 
 ```math
-q^\top R(n-m)k_n=c_q^\top R(n-m)c_n+c_q^\top R(n-m)\mu_k+\mu_q^\top R(n-m)c_n+\mu_q^\top R(n-m)\mu_k .
+c_q^\top R(\Delta)c_k+c_q^\top R(\Delta)\mu_k+\mu_q^\top R(\Delta)c_k+\mu_q^\top R(\Delta)\mu_k .
 ```
 
-The first term is the content match. The last term does not depend on content at all: for aligned means it equals $\sum_i\lVert\mu^{(i)}\rVert^2\cos(\theta_i(n-m))$, summed over the rotary planes $i$, which is largest at zero distance and, averaged over the many frequencies, decays with distance (the "long-term decay" noted in the RoFormer paper). Because the question follows the video in the prompt, the visual tokens nearest to it, those of the last frames, receive a systematic bonus, and a pruner that keeps the highest-scoring tokens keeps the end of the video. The laboratory builds this situation with random content, shared mean directions, one evidence token placed in a random frame, and a query that matches it. Keeping the top quarter of tokens by attention retains the evidence token 0.36 of the time overall, better than uniform pooling (0.21) or random selection (0.22), because the content term helps; but it retains it 0.74 of the time when the evidence is in the last eight of 32 frames and only 0.14 when it is in the first eight, while pooling (0.24 and 0.20) and random selection (0.25 and 0.20) are nearly flat. In real models, Zhang et al. (FasterVLM, 2024) reported this "attention shift" towards later visual tokens and proposed scoring tokens by the vision encoder's class-token attention instead, which is computed before any text is seen; Wen et al. (Findings of ACL 2025) found that several attention-based pruning methods underperform random or pooled selection, which keep spatial coverage, and that language guidance helps only when the task is strongly tied to the question text (both from the papers' abstracts and summaries).
+The first term compares contents, which is what we want. The last one contains no content. It is the same for every token at distance $\Delta$. If the two means are equal and have length 1 in each rotary pair, it is $\sum_i\cos(\theta_i\Delta)$.
 
-Two practical points complete the picture. First, methods that need the attention matrix cannot use fused attention kernels that never materialise it, so they must recompute scores for the query rows they need; a pruning method that reduces FLOPs can therefore increase latency, which is why efficiency claims must be measured in wall-clock time and memory, not in FLOPs or kept-token counts. Second, merging and pruning must decide what **positions** survivors carry. Pruning inside the language model keeps each surviving token's original position, since its rotation was applied when it was cached, so gaps are harmless. Merging before the language model must assign one position to a token that represents several: the size-weighted mean position preserves the centroid (fractional positions are valid, since rotary angles are continuous), while renumbering the survivors contiguously silently tells the model that distant frames are adjacent, which corrupts every judgement of time and order. With absolute-time temporal indices, a token merged across frames should carry the time of the frames it represents.
+*By hand.* Use three pairs with the speeds $1$, $0.1$ and $0.01$. At distance 0 the sum is 3. At distance 1 it is $0.540+0.995+1.000=2.54$. At distance 10 it is $-0.839+0.540+0.995=0.70$. A token far away has a lower score although its content was never considered.
+
+In the prompt, the question comes after the video. The last frames are nearest to the question, so they get this bonus. A rule that keeps the highest scores keeps the end of the video.
+
+Our experiment hides one piece of evidence in a random frame out of 32, gives the query a matching content and keeps a quarter of the tokens.
+
+| Rule | kept overall | evidence in first 8 frames | evidence in last 8 frames |
+|---|---|---|---|
+| highest attention | 0.36 | 0.14 | 0.74 |
+| uniform pooling | 0.21 | 0.24 | 0.20 |
+| random | 0.22 | 0.25 | 0.20 |
+
+Attention is best on average and worst for early evidence. An average over questions would hide this. The authors of FasterVLM (Zhang et al., 2024) reported the same shift in real models. They score tokens with the image encoder, before any text is read. Wen et al. (Findings of ACL 2025) found that several attention-based methods do worse than random or pooled selection, which spread their tokens over the image. (We read the abstracts and summaries of these two papers.)
 
 ```python
 def pruning_lab(trials=200, keep=0.25):
@@ -403,35 +690,94 @@ for name, v in res6.items():
           % (name, v.sum() / cnt6.sum(), v[:8].sum() / cnt6[:8].sum(), v[-8:].sum() / cnt6[-8:].sum()))
 ```
 
-### Learned compression and compression-aware reinforcement learning
+### Two details that are easy to get wrong
 
-Learned compressors train the model to work from fewer tokens: learned queries that summarise each frame into a handful of tokens (LLaMA-VID represents each frame with a context token and a content token; Li et al., 2024), memory modules that consolidate frames as they stream (MovieChat; Song et al., 2024), or distillation in which a student that sees compressed input is trained to match a teacher that sees everything. MARC (Wu et al., ICLR 2026) combines retrieval and learned compression: a visual memory retriever selects key clips, and the model is trained with a compression-aware variant of GRPO (C-GRPO) in which a teacher with full tokens guides a student with compressed tokens. Its authors report that a 3-billion-parameter model using one frame's worth of tokens (95 percent fewer visual tokens) stays close to the 64-frame baseline on six benchmarks while reducing GPU memory by 72 percent and latency by about 24 percent. O-MARC extends the approach to joint audio and video, with a training-free variant that keeps compact visual memory and audio anchors and allocates the audio token budget according to the visual memory, and a trained variant in which a full-token rollout acts as teacher and a compressed rollout as student; its authors report that the compressed model slightly exceeds full-token inference on their benchmarks with about a third less latency and memory, trained on about 3,000 samples, and they release a user-generated-content benchmark designed so that questions need both audio and visual evidence.
+**Fewer FLOPs can take more time.** Fast attention programs never write out the full table of scores. A pruning method that needs this table must use a slower program or compute the scores again. So measure seconds and memory, and not only the number of kept tokens.
 
-Why reinforcement learning rather than supervised distillation? Supervised distillation matches the teacher's token distribution, which transfers its phrasing as well as its answers; a reinforcement objective rewards the student for reaching correct answers (and possibly for agreeing with the teacher's answer) from compressed input, which lets it learn whatever reasoning works under compression. The questions to ask of any such claim are the ones Chapter 152 raises for reinforcement learning generally: whether the baseline received the same training budget (a full-token model fine-tuned with the same reinforcement data is the fair comparison), whether gains hold on held-out benchmarks, how many seeds and what intervals, and whether latency was measured end to end, including the retriever.
+**Survivors need the right position.** When tokens are removed inside the language model, each remaining token keeps its original position, and the gaps do no harm. When tokens are merged before the language model, the new token needs one position. Take the average weighted by size. A token of size 1 at time 4 and one of size 3 at time 8 give $(4+24)/4=7$. Rotary angles are continuous, so fractional positions are allowed too. The mistake is to renumber the survivors $0,1,2,\dots$. Then a frame from minute 5 and one from minute 50 become neighbours, and every judgement about time is wrong.
+
+### Learning to compress
+
+A model can also be trained to work with fewer tokens. LLaMA-VID (Li et al., 2024) represents each frame by two tokens. One collects what matters for the text and the other what the frame contains. MovieChat (Song et al., 2024) joins similar neighbouring frames in a memory while the video plays. In **distillation**, a teacher reads all tokens, and a student with compressed input learns to give the same answers.
+
+MARC (Wu et al., ICLR 2026) combines search and compression. A retriever first picks the clips. Then the student is trained with a form of GRPO, a reinforcement-learning method explained below, while a teacher with all tokens guides it. The authors report results close to a 64-frame baseline on six benchmarks with 95 percent fewer visual tokens, 72 percent less GPU memory and about 24 percent less delay. O-MARC extends this to sound and video. One version needs no training: it keeps a small visual memory and some audio anchors, and gives more audio tokens where the visual memory needs them. In the trained version a full-token answer teaches a compressed one. The authors report slightly better results than with all tokens, with about a third less delay and memory, after training on about 3,000 examples. They also release a benchmark of user videos whose questions need both sound and picture.
+
+Why use reinforcement learning, and not simply copy the teacher? Copying the teacher's words also copies its style, and some of its reasoning may rely on details that the student cannot see. A reward for the correct answer lets the student find its own way from the compressed input.
+
+The comparison has to be fair. If the compressed model received extra training, give the same training to the model with all tokens. Otherwise you cannot know whether compression or training caused the result. Ask also for several training runs, for other benchmarks, and for the time of the whole system including the search.
 
 ## Streaming video models
 
-An offline model receives the whole video and then the question. A **streaming** model receives frames continuously, at rate $f$, from a camera, a broadcast or a robot, must answer questions at any moment about what it has seen so far, and may be expected to speak unprompted ("tell me when the pasta boils"). Four problems distinguish it from the offline case: memory must stay bounded while the stream does not; positions must stay in the trained range; the model must decide when to respond; and the model must be trained for the regime in which it will run.
+So far the whole video was available before the question. A **streaming** model receives frames all the time, from a camera, a broadcast or a robot. Someone may ask a question at any moment, and the model may have to speak on its own: "Tell me when the pasta boils." Four things become harder. The stream grows without end, but memory does not. Positions must stay in the range the model knows. The model must decide when to speak. And it must be trained in the way it will be used.
 
-### Bounded memory and what any eviction policy must lose
+### What a limited memory must lose
 
-Let the model keep at most $B$ key–value entries per layer while $N\gg B$ tokens have arrived. A policy that stores tokens exactly and does not know future questions can hold at most $B$ of the $N$; for a question about a token chosen uniformly from the past, the probability that it is still stored is at most $B/N$, *whatever* the policy. Policies differ only in which ages and which kinds of tokens they favour. A **sliding window** keeps the most recent $B$ tokens: perfect recall of the recent past, none of anything older. **Reservoir sampling** keeps a uniform random sample: recall of about $B/N$ at every age. **Heavy-hitter** eviction (H2O; Zhang et al., NeurIPS 2023) keeps tokens that have accumulated the most attention from past queries, on the bet that future queries will resemble past ones; it does well when they do and poorly for the question nobody has asked yet. **Consolidation** escapes the exact-storage bound by giving up exactness: older tokens are merged into summary slots (MovieChat consolidates similar adjacent frame tokens; Chapter 158 discusses learned resamplers), so more of the past is represented, each part less precisely. A slot that sums the keys of $g$ tokens can still be found by a query that matches one of them, but the other $g-1$ keys add interference that grows with $g$ relative to the key dimension, the same superposition effect that limits how many features a layer can store (Chapter 160). **Offloading** keeps everything, in host memory or on disk, and retrieves blocks when a question arrives (ReKV), which removes the bound at the cost of transfer and of a retrieval step that can miss.
+Suppose the cache can hold $B$ tokens and $N$ have arrived, with $N$ much larger than $B$. A question needs one past token, and every token is equally likely. The system does not know the question in advance and stores tokens exactly. Then the needed token is still there with probability at most $B/N$. With $B=500$ and $N=5{,}000$ that is 10 percent. No clever rule changes this number. A rule can only choose *which* tokens survive, and it helps if some tokens are more likely to be needed than others.
 
-The laboratory streams 6,000 random keys with a budget of 512 entries and asks, for 400 random past tokens, whether attention with a noisy cue still retrieves the right one. Window and sink-plus-window recall every token younger than 256 and none older; heavy-hitter eviction recalls 0.04 of older tokens and reservoir sampling 0.03, close to the bound of 256 sampled slots for the 5,744 older tokens, 0.045. Consolidation into groups of 8, which uses 974 entries, locates the group containing an old token 0.27 of the time; with groups of 23, which fit the same 512-entry budget, 0.07. Locating a group is not recalling the token: the system must then re-read the raw frames of that group, which is the hierarchical design that memory systems implement explicitly.
+A **sliding window** keeps the newest $B$ tokens. It remembers the recent past perfectly and nothing older.
 
-**Attention sinks** appear in this list because they are necessary but store nothing. StreamingLLM (Xiao et al., ICLR 2024) found that evicting the first few tokens of a sequence makes perplexity explode even though those tokens carry little information: many heads place surplus attention mass on them, since softmax weights must sum to one (Chapter 16, Q11). Keeping four sink tokens plus a window restores stable generation, but in the laboratory sink-plus-window retrieves exactly what the window does, because the sinks' role is numerical, not informational. StreamingLLM also assigns rotary positions by position *in the cache* rather than in the original stream, so that relative distances stay within the range seen in training however long the stream runs; a streaming video model must do the same, or use positions that saturate, and with time-aligned temporal indices it must decide whether "time" means stream time (unbounded) or time within the window.
+**Reservoir sampling** keeps a random sample of the whole past in which every token has the same chance. It works without knowing how long the stream will be. Fill the memory with the first $B$ items. When item $t$ arrives, accept it with probability $B/t$, and if it is accepted, throw out a random stored item. Check it for $B=1$. Item 2 replaces item 1 with probability $1/2$. Item 3 enters with probability $1/3$, so the stored item survives with probability $2/3$. Items 1 and 2 are then each present with probability $\frac12\times\frac23=\frac13$, the same as item 3.
 
-**StreamingVLM** (MIT and NVIDIA, 2025; ICLR 2026) is a representative recent recipe. At inference it keeps attention-sink states, a short window of recent vision tokens and a longer window of recent text tokens, so that the running commentary stays coherent while old frames are dropped; for training it fine-tunes Qwen2.5-VL-7B with full attention on short, overlapping chunks, which imitates the attention pattern of inference without training on very long contexts. Its authors report real-time operation at up to 8 frames per second on one H100 and a 66 percent win rate against GPT-4o mini on their own commentary benchmark; these are the authors' numbers.
+**Heavy-hitter** rules such as H2O (Zhang et al., NeurIPS 2023) keep the tokens that received most attention so far. This works if later questions resemble earlier ones. It works poorly for the first question about something new.
 
-### Deciding when to respond
+**Consolidation** gives up exactness. Old tokens are joined into summary tokens, so more of the past is represented, but less precisely. How many can be joined? Add $g$ random keys of length 1 with $d$ entries each. A query that equals one of them gets the score 1 from it. The other $g-1$ keys add random noise with a typical size of $\sqrt{(g-1)/d}$. For $d=64$ this is $0.33$ with $g=8$ and $0.59$ with $g=23$. The more tokens share a slot, the harder it is to see that the right one is there.
 
-A proactive assistant must decide, at every frame, whether to speak. VideoLLM-online (Chen et al., CVPR 2024) trains this decision directly: in its LIVE framework, the model is trained on video streams with frame-aligned narration, and a *streaming EOS* objective teaches it, at each frame, either to stay silent or to begin a response; its authors report more than 10 frames per second for a 7-billion-parameter model on an A100. The decision has a classical structure that clarifies what any such head must trade off. Suppose per-frame evidence $x_t$ has distribution $p_0$ before an event and $p_1$ after it. Page's **CUSUM** statistic accumulates the log-likelihood ratio and resets at zero,
+**Offloading** keeps everything in slower memory and loads parts when a question arrives, as ReKV does. The limit $B/N$ no longer applies, but loading takes time and the search may choose the wrong part.
+
+The experiment streams 6,000 random keys, keeps 512 entries, and asks for 400 random past tokens with a noisy version of their key.
+
+| Rule | younger than 256 | older |
+|---|---|---|
+| sliding window | 1.00 | 0.00 |
+| heavy hitters | 1.00 | 0.04 |
+| reservoir plus window | 1.00 | 0.03 |
+| groups of 8 (974 entries) | 1.00 | 0.27 |
+| groups of 23 (505 entries) | 1.00 | 0.07 |
+
+The third row fits the theory: 256 random places for 5,744 older tokens give $0.045$. The questions of the heavy-hitter test were unrelated to earlier ones, so its rule could not help. For the last two rows, a success means only that the right *group* was found. The system must still open the original frames of that group to see the answer. This two-step design, a rough index and then the original, returns in every memory system below.
+
+### Attention sinks
+
+StreamingLLM (Xiao et al., ICLR 2024) made a surprising observation. Removing the first few tokens of a text makes the model fail, although these tokens say almost nothing. The reason is the softmax. Its weights must add to 1, so a head that finds nothing useful must still put its weight somewhere. Models learn to put it on the first tokens, which are called **attention sinks** (Chapter 16). If these tokens disappear, the weight falls on others and disturbs them.
+
+The cure is to keep about four sink tokens and a sliding window. In our experiment this remembers exactly what the window remembers. Sinks keep the computation stable. They are not a memory.
+
+StreamingLLM also numbers positions by the place *in the cache* and not in the stream. The largest distance then never exceeds the cache length, however long the stream runs. A video model that uses real time for its positions must decide what time means here: seconds since the start, which grow without limit, or seconds inside the window.
+
+**StreamingVLM** (2025) combines these parts. It keeps sink tokens, a short window of recent video and a longer window of recent text. So its spoken commentary stays coherent while old frames are dropped. For training it uses short overlapping pieces with full attention, which imitate what the model will see in use. The authors report up to 8 frames per second on one H100, and that their model won 66 percent of comparisons with GPT-4o mini on their own commentary benchmark.
+
+### When to speak
+
+An assistant that watches a pot must decide at each frame whether to say something. VideoLLM-online (Chen et al., CVPR 2024) trains this directly. At each frame the model learns either to output a token that means "stay silent" or to begin an answer. The authors report more than 10 frames per second for a model with 7 billion weights on an A100.
+
+There is a classical way to see what any such model has to balance. Let $x_t$ be a measurement from frame $t$, for example how much steam it shows. Before the event it follows a distribution $p_0$ and after the event $p_1$. The **log-likelihood ratio** $\log\frac{p_1(x_t)}{p_0(x_t)}$ is positive if the frame looks more like "after", and negative otherwise. The **CUSUM** rule (Page, 1954) adds these numbers and never lets the sum fall below zero:
 
 ```math
-S_t=\max\left(0,S_{t-1}+\log\frac{p_1(x_t)}{p_0(x_t)}\right),
+S_t=\max\left(0,\ S_{t-1}+\log\frac{p_1(x_t)}{p_0(x_t)}\right),\qquad \text{speak when }S_t>h .
 ```
 
-and responds when $S_t>h$. Lorden (1971) showed that among procedures whose mean time between false alarms is at least $\gamma$, CUSUM asymptotically minimises the worst-case detection delay, and that the delay grows as $\log\gamma/D(p_1\Vert p_0)$, where $D$ is the Kullback–Leibler divergence: the false-alarm interval grows exponentially in the threshold, the delay only linearly, and the slope is set by how distinguishable one frame of the event is from one frame of normality. The laboratory runs CUSUM on Gaussian evidence with $D=1/8$ per frame: at thresholds 2, 4, 6 and 8 the false alarms per 1,000 quiet frames fall from 13.04 to 1.44, 0.12 and 0.04, while the mean delay rises from 10.3 to 25.6, 39.4 and 55.4 frames, about 7.5 frames per unit of threshold against the asymptotic 8. The lesson for system design is that response latency in a streaming assistant is not only compute: it is a statistical trade-off between speaking too early and speaking too late, a learned response head implicitly chooses a threshold, and evaluation must report both premature responses and delay. OVO-Bench (Niu et al., CVPR 2025) builds this into its protocol, with backward-tracing, real-time perception and forward active-responding tasks over 644 videos.
+*By hand.* Let $x_t$ be normal with standard deviation 1, mean 0 before and mean $0.5$ after. The logarithm of the normal density is $-\frac12(x-\text{mean})^2$ plus a constant. So the ratio is
+
+```math
+-\frac12(x-0.5)^2+\frac12x^2=0.5x-0.125 .
+```
+
+The measurements $-0.25,\ 1.25,\ 0.25,\ 2.25,\ 1.25$ give the steps $-0.25,\ 0.5,\ 0,\ 1,\ 0.5$. The sum goes $0,\ 0.5,\ 0.5,\ 1.5,\ 2.0$. The first step would make it negative, so it stays at 0. With the threshold $h=1.2$ the assistant speaks at the fourth frame. With $h=0.4$ it would have spoken at the second.
+
+After the event, the average step is $0.5\times0.5-0.125=0.125$. This is the **Kullback–Leibler divergence** $D$ between $p_1$ and $p_0$, a measure of how easily one frame tells the two apart. The sum has to climb to $h$, so the delay is about $h/D$, here 8 frames for each unit of $h$. The time between false alarms, in contrast, grows exponentially with $h$. Lorden (1971) showed that for rare false alarms no rule does essentially better: if false alarms may come once in $\gamma$ frames on average, the worst average delay is about $\log\gamma/D$.
+
+The experiment uses these two distributions.
+
+| Threshold | false alarms per 1,000 quiet frames | average delay in frames |
+|---|---|---|
+| 2 | 13.04 | 10.3 |
+| 4 | 1.44 | 25.6 |
+| 6 | 0.12 | 39.4 |
+| 8 | 0.04 | 55.4 |
+
+The delay grows by about $7.5$ frames per unit, close to the predicted 8, while false alarms fall very quickly at first. The last value rests on only a handful of alarms, so it is rough.
+
+So a late answer is not always a slow computer. Part of the delay is the time needed to be sure enough. A trained response head also has a threshold, even if nobody chose it. Better evidence per frame, such as the sound of boiling, raises $D$ and improves both sides. Always report early answers and delays together. OVO-Bench (Niu et al., CVPR 2025) follows this idea. Its questions about 644 videos ask about the past, about the present moment, and about events the model has to wait for.
 
 ```python
 def streaming_lab(N=6000, B=512, d=64, n_queries=400):
@@ -495,29 +841,73 @@ def cusum_lab(trials=400):
 cusum_lab()
 ```
 
-## Long-context training for video
+## Training on long video
 
-A model can only use long video at inference if it was trained, or can generalise, to long sequences. Three ingredients are involved. **Context extension** of the language model, by rescaling rotary frequencies (position interpolation, NTK-aware scaling, YaRN; Chapter 17) and continued training on long sequences. **Long-context transfer**: LongVA (Zhang et al., 2024) extended a language model's context to 224,000 tokens with text alone, then performed only image-level alignment and instruction tuning, and found that the model processed about 2,000 frames (more than 200,000 visual tokens) in a visual needle-in-a-haystack test; its authors read this as evidence that long-context ability resides mainly in the language model's attention and positions rather than in modality-specific training, a hypothesis consistent with their results but not proved by them. **Long-video supervision**, which is scarce: most long-video instruction data is generated by models, for example by captioning clips densely and asking a language model to write questions over the captions (LLaVA-Video-178K; Zhang et al., 2024). Such data inherits the captioner's errors, and its questions are by construction answerable from the captions, which teaches the model to rely on what captions describe.
+A model that has only seen short inputs may fail on long ones even if they fit in memory. Three things help.
 
-Training at these lengths is a memory problem first. One stored activation tensor of a million tokens with hidden size 3,584 in BF16 occupies 7.2 GB; keeping only each layer's input for recomputation (full activation checkpointing) still needs 28 of them, about 200 GB, before attention workspace. The sequence must be split across devices. Chapter 42 derives the two standard schemes. **Ring attention** shards the sequence and passes key–value blocks around a ring of $c$ devices, overlapping communication with the blockwise attention computation; a causal mask makes the work unbalanced unless the sequence is partitioned in a zigzag order. **Ulysses** uses all-to-all exchanges to switch from sequence sharding to head sharding, so each device runs full-length attention on $h/c$ heads; it needs the number of heads to be divisible by $c$, and with grouped-query attention the binding constraint is the number of key–value heads (4 in the configuration above), beyond which key–value heads must be replicated. Practical systems combine them, Ulysses within a node and the ring across nodes. Video adds an imbalance that text does not have: the vision encoder's cost is per frame and its sequence lengths differ from the language model's, so placing the encoder and balancing its work across sequence-parallel ranks is a separate problem (Chapter 158; LongVILA, 2024, describes a multimodal sequence-parallel system designed for it).
+The first is **context extension** of the language model. The rotary speeds are adjusted so that larger positions stay in a known range, and training continues on long texts (Chapter 17).
 
-## Temporal grounding
+The second is transfer from text. LongVA (Zhang et al., 2024) extended a language model to 224,000 tokens with text only. Then it was trained on images, and never on long video. It could still find a frame hidden among about 2,000 others. The authors conclude that the ability to use a long context lies mostly in the language model. The result supports this idea but does not prove it.
 
-**Temporal grounding**, or moment retrieval, asks for the interval $[s,e]$ of a video in which a described event happens ("when does the person pour the milk?"). It is the localisation problem behind evidence citation, highlight extraction and much of episodic memory. Predictions are scored by **temporal intersection over union**,
+The third is long video with good questions, which is rare. Much of the available data is made by models: one model describes clips, and a language model writes questions about the descriptions, as in LLaVA-Video-178K (2024). Two problems follow. Errors in the descriptions become wrong answers in the training data. And every question can be answered from the descriptions, so the model never practises looking for what a description would omit.
+
+Memory is the practical limit. To compute gradients, training must keep intermediate results. For a million tokens with 3,584 numbers of 2 bytes, one such table needs 7.2 GB. **Activation checkpointing** keeps only the input of each layer and computes the rest again when it is needed. With 28 layers this still takes $28\times7.2\approx200$ GB. So the sequence is divided over several GPUs. Chapter 42 derives the two main methods. In **ring attention**, each GPU holds a part of the sequence, and the keys and values travel around a ring until every part has seen the others. In **Ulysses**, the GPUs exchange data so that each one computes complete attention for some of the heads. The number of heads limits how many GPUs can share the work. In our model only four key–value heads exist, so beyond four GPUs they have to be copied.
+
+Video adds an imbalance that text does not have. The image encoder works per frame, and the language model per sequence. If one GPU has many frames and another has only text, one waits for the other. LongVILA (2024) describes a system that divides both kinds of work.
+
+## Temporal grounding: finding when it happened
+
+"When does the person pour the milk?" asks for an interval of time. This task is called **temporal grounding** or **moment retrieval**. It is also how a system can cite its evidence.
+
+### Scoring an interval
+
+Let the prediction be the interval from $s_p$ to $e_p$ and the correct answer the interval from $s_g$ to $e_g$. The **temporal intersection over union**, tIoU, divides the time they share by the time covered by at least one of them. The shared time runs from the later start to the earlier end:
 
 ```math
-\mathrm{tIoU}(p,g)=\frac{\max(0,\min(e_p,e_g)-\max(s_p,s_g))}{\max(e_p,e_g)-\min(s_p,s_g)},
+\text{shared}=\max\left(0,\ \min(e_p,e_g)-\max(s_p,s_g)\right),\qquad \text{tIoU}=\frac{\text{shared}}{(e_p-s_p)+(e_g-s_g)-\text{shared}} .
 ```
 
-and benchmarks report recall at rank 1 at thresholds such as 0.5 and 0.7 ("R1@0.5"), mean average precision over thresholds when several moments are allowed, and, for highlight detection, whether the top-scored clip is a highlight (HIT@1).
+*By hand.* Predict 10 to 20 seconds when the answer is 15 to 25. The shared time is $20-15=5$, the covered time is $10+10-5=15$, and $\text{tIoU}=1/3$. If the prediction is 0 to 10, nothing is shared and the score is 0.
 
-**Detection-style models** treat moments as objects in one dimension. Moment-DETR (Lei et al., NeurIPS 2021), introduced with the QVHighlights benchmark, encodes clip features and the query with a transformer, decodes a fixed set of learned moment queries into (centre, width) predictions, matches predictions to ground truth by the Hungarian algorithm, and trains matched pairs with an L1 loss on the span plus a generalised IoU loss, together with a foreground classification loss and a saliency loss for highlight scores. The **generalised IoU** subtracts from the IoU the fraction of the smallest enclosing interval not covered by the union, $\mathrm{gIoU}=\mathrm{IoU}-(|C|-|p\cup g|)/|C|$, which keeps a useful gradient when prediction and target do not overlap at all; plain IoU is flat there.
+Benchmarks usually report **R1@0.5**: the share of questions for which the first prediction has a tIoU of at least $0.5$. If a question may have several correct moments, they report average precision over several thresholds. For highlights, HIT@1 asks whether the best-scored clip is really a highlight.
 
-**Language-model grounding** must express time in its output. Options are numbers as text ("from 12.5 to 18.0 seconds"), which requires the model to know the timestamps of its input frames (textual timestamps or time-aligned positions, discussed above); discrete time tokens added to the vocabulary, one per bin of a normalised timeline (as in Vid2Seq); frame indices, which are exact for the frames shown but meaningless without the sampling rate; and a regression head on the hidden states, which escapes tokenisation but departs from pure next-token generation. TimeChat (Ren et al., CVPR 2024) binds timestamps to frame features with a time-aware encoder. The usual failure of text outputs is a plausible but invented time: a model that never saw timestamps for its frames can only guess them from the frame order.
+Plain tIoU has a fault as a training signal. Let the answer be 15 to 20. The predictions 0 to 10 and 5 to 15 both get 0, although the second is closer. **Generalised IoU** subtracts a penalty for the empty space between the intervals. Let $H$ be the smallest interval that contains both, and $U$ the covered time:
 
-**Reinforcement learning with IoU rewards** has become standard for these models. Time-R1, first posted as TimeZero (2025), trains a video language model with GRPO using a format reward and a tIoU reward, and reports results better than supervised methods with a few thousand training samples (authors' claim). Reward design has a specific pitfall. With a pure tIoU reward, every sample in a group that misses the target interval receives zero, so the group's advantages are all zero and the prompt contributes no gradient; shaped rewards based on gIoU or boundary distance remove this, but they are different objectives from the metric. The laboratory makes this concrete with a small policy that reads per-clip similarity scores and outputs a Gaussian over (centre, width), trained by a group-normalised policy gradient with groups of 8. With a tIoU reward, 42 percent of groups have zero advantage in the first 50 steps at exploration noise 0.4, and 57 percent at noise 0.1; with a gIoU-shaped reward, none do. Shaping helps slightly early on (R1@0.5 of 0.35 against 0.33 at noise 0.4 after 50 steps, 0.35 against 0.30 at noise 0.1), but after 600 steps the tIoU reward is better: 0.71 against 0.65 at noise 0.4 and 0.78 against 0.69 at noise 0.1, while supervised L1 regression on the boundaries reaches 0.68. The shaped reward's optimum is not the metric's, and in this run that cost more than the extra signal gained; this is one seed of a toy problem, so it shows the trade-off, not its size in real models.
+```math
+\text{gIoU}=\text{IoU}-\frac{|H|-U}{|H|} .
+```
 
-**Evaluation pitfalls** are severe in this task. Otani et al. (BMVC 2020) showed that on popular moment-retrieval benchmarks, models that ignore the video, using only the distribution of moment positions and lengths or the query text, achieve competitive scores, because annotated moments cluster at typical positions and durations. The laboratory reproduces the effect: on a test set whose moments start in the first quarter of the video, predicting one constant interval, the average of the training targets of a split with the same bias, achieves R1@0.5 of 0.42 and a mean tIoU of 0.44. Every grounding result should therefore be reported next to a prior-only baseline, and benchmarks with debiased splits or multiple annotators per query (boundaries of events are genuinely ambiguous) are preferable.
+For 0 to 10, $|H|=20$ and $U=15$, so the score is $0-5/20=-0.25$. For 5 to 15, $|H|=15$ and $U=15$, so it is 0. The closer guess now scores better.
+
+### Three ways to predict it
+
+**As detection.** Moment-DETR (Lei et al., NeurIPS 2021) treats moments like objects on a line. A transformer reads the clips and the question and outputs a fixed number of candidate intervals. During training each correct interval must be assigned to one candidate. The **Hungarian algorithm** finds the assignment with the smallest total cost. Suppose candidate 1 costs $0.2$ for answer A and $0.9$ for B, and candidate 2 costs $0.1$ and $0.3$. Taking the smallest number first gives candidate 2 to A, then candidate 1 to B, in total $1.0$. The best assignment is 1 to A and 2 to B, in total $0.5$. The assigned pairs are then trained with the distance of their boundaries and the gIoU.
+
+**As text.** A language model can write "from 12.5 to 18.0 seconds". It must first know the time of each frame, through written timestamps or time positions. It can also use special time tokens, each standing for a part of the video, as Vid2Seq does. Or it can give frame numbers, which mean nothing without the sampling rate. A typical error is a time that sounds plausible and is invented. If the model never received timestamps, it can do nothing else.
+
+**As a number.** A small extra network can predict start and end from the hidden states. This gives exact numbers, but it no longer works like ordinary text generation. TimeChat (Ren et al., CVPR 2024) improves the input side: it binds the timestamp to the features of each frame.
+
+### Rewarding a good interval
+
+A model can also learn grounding by trial and reward. **GRPO** (Chapter 36) asks the current model for several answers to the same question, called a group. Each answer gets a reward. Its **advantage** is the reward minus the group's average, divided by the group's standard deviation. Answers with a positive advantage become more likely and the others less likely. Time-R1 (2025) uses the tIoU as the reward, plus a small reward for the correct format. Its authors report better results than supervised training, with a few thousand examples.
+
+There is a trap. If all eight answers miss the interval, all rewards are 0. The average is 0 and all advantages are 0. The model learns nothing from this question, although some answers were closer. With gIoU the rewards could be $-0.25,-0.10,0,-0.40$ and so on, and the closest answer would be reinforced.
+
+So is gIoU the better reward? The experiment trains a small network that reads 64 similarity scores and proposes an interval. The **noise** says how widely the answers of a group differ.
+
+| Method | groups without signal, first 50 steps | R1@0.5 after 50 steps | after 600 steps |
+|---|---|---|---|
+| tIoU, noise 0.4 | 42% | 0.33 | 0.71 |
+| gIoU, noise 0.4 | 0% | 0.35 | 0.65 |
+| tIoU, noise 0.1 | 57% | 0.30 | 0.78 |
+| gIoU, noise 0.1 | 0% | 0.35 | 0.69 |
+| supervised | – | – | 0.68 |
+
+The gIoU reward removes the empty groups and helps a little at the start. At the end it is worse. It rewards something slightly different from what we measure. This is one run of a toy problem, so it shows that the trade-off exists and not how large it is. A sensible plan is to begin with supervised training or a shaped reward and to finish with the real metric.
+
+### A good score without watching
+
+Otani et al. (BMVC 2020) found that some models reach competitive scores on popular benchmarks without looking at the video. The correct moments often have typical places and lengths, so a guess from habit is often right. We can reproduce this. If all moments start in the first quarter of the video, always answering with the average training interval gives R1@0.5 of $0.42$ and an average tIoU of $0.44$. So report such a **prior-only baseline** next to every grounding result. Use tests where the moments are spread out, and ask several people to mark each event, because they often disagree about where it begins.
 
 ```python
 def tiou(p, g):
@@ -577,21 +967,27 @@ def grounding_lab():
 grounding_lab()
 ```
 
-### Reinforcement learning for video reasoning
+### Rewards for video reasoning in general
 
-GRPO (Chapter 36) samples a group of $G$ responses $o_1,\dots,o_G$ to each prompt $x$ from the current policy, scores them with a reward $r_i$, and maximises a clipped importance-weighted objective with group-normalised advantages,
+The full GRPO objective, for $G$ answers $o_1,\dots,o_G$ to one question, is
 
 ```math
-J(\theta)=\mathbb{E}\left[\frac{1}{G}\sum_{i=1}^G\frac{1}{|o_i|}\sum_{t}\min\left(\rho_{i,t}A_i,\mathrm{clip}(\rho_{i,t},1-\epsilon,1+\epsilon)A_i\right)\right]-\beta D_\mathrm{KL}(\pi_\theta\Vert\pi_\mathrm{ref}),\qquad A_i=\frac{r_i-\mathrm{mean}(r)}{\mathrm{std}(r)},
+J=\text{average over questions of}\ \frac1G\sum_{i=1}^G\frac1{|o_i|}\sum_t\min\left(\rho_{i,t}A_i,\ \text{clip}(\rho_{i,t},1-\epsilon,1+\epsilon)A_i\right)-\beta D_{\text{KL}} .
 ```
 
-with $\rho_{i,t}$ the ratio of new to old policy probabilities of token $t$. Chapter 36 derives why the group baseline works and discusses its variants; what is specific to video is the reward.
+Read it from the inside. $A_i$ is the advantage of answer $i$. The ratio $\rho_{i,t}$ divides the new probability of token $t$ by the old one, so it says how much training has changed the model. The clip keeps this ratio near 1, so that one batch cannot change the model too much. Dividing by the length $|o_i|$ keeps long answers from dominating. The last term punishes a large distance from a reference model. Chapter 36 derives each part. What is special for video is the reward.
 
-**Verifiable rewards for video** include exact match for multiple-choice answers, exact or tolerance-based match for counts, tIoU for grounding, a rank correlation such as Kendall's $\tau$ for ordering events, and mean relative accuracy for metric spatial quantities (defined below). Each has a characteristic weakness. Multiple choice rewards guessing: with four options, a model that knows the answer with probability $\kappa$ and otherwise guesses is correct with probability $\kappa+(1-\kappa)/4$, and the share of rewarded answers that were guesses is $(1-\kappa)/4$ divided by that. The laboratory confirms the formula by simulation: the share is 0.50 at $\kappa=0.2$, 0.20 at 0.5 and 0.06 at 0.8, so early in training half of the reinforced answers were lucky, and whatever reasoning produced them is reinforced too. Zero-advantage groups waste compute: if a prompt is answered correctly with probability $p$, all $G$ rewards are equal with probability $p^G+(1-p)^G$, 0.43 at $p=0.1$ or 0.9 with $G=8$, which is why DAPO's dynamic sampling (Chapter 36) filters such prompts and why curriculum by difficulty matters. Rewards that check only the final answer cannot tell whether the video was used: a model can learn to answer from language priors or from a single frame.
+**Rewards that can be checked** exist for several question types: the right letter for multiple choice, a number within a tolerance for counting, tIoU for intervals, a rank correlation for the order of events, and relative accuracy for distances. Each has a weakness.
 
-**Rewarding the use of time.** Video-R1 (Feng et al., 2025) addresses the last point with T-GRPO: each question is answered by one group with frames in order and one with frames shuffled, and correct ordered responses receive a bonus when the ordered group's accuracy exceeds the shuffled group's, so that the model is rewarded for reasoning that depends on temporal order (the details of the bonus differ between versions of the paper; this description follows its later versions). The same idea gives a diagnostic for any trained model: accuracy with shuffled frames, with a single frame, and with no video at all, reported alongside the main result.
+*Multiple choice rewards guessing.* Suppose a model knows the answer to a share $\kappa$ of the questions and guesses among four options otherwise. It is right with probability $\kappa+(1-\kappa)/4$. For $\kappa=0.5$ this is $0.5+0.125=0.625$, and $0.125/0.625=20$ percent of the rewarded answers were luck. For $\kappa=0.2$ it is 50 percent. Early in training, half of what gets reinforced is reasoning that led nowhere and happened to end on the right letter.
 
-**Fair baselines.** A reinforcement-learning result on video should be compared with supervised fine-tuning on the same data and compute, with the same reinforcement procedure applied to a model that does not see the video (which measures how much of the gain is language prior), and across several seeds with intervals, since RL fine-tuning is noisy. Chapter 152 develops these controls for reinforcement learning generally.
+*Easy and impossible questions teach nothing.* If all $G$ answers are right, or all wrong, every advantage is 0. With probability $p$ of a right answer this happens with probability $p^G+(1-p)^G$. For $p=0.9$ and $G=8$ it is $0.43$. Some training systems leave out such questions, or choose questions of medium difficulty.
+
+*The right answer does not show that the video was used.* The model may know from general experience that people usually open the fridge before they take out the milk.
+
+Video-R1 (Feng et al., 2025) addresses the last point. It lets the model answer once with the frames in order and once with shuffled frames. If the ordered version is more often correct, its correct answers get an extra reward. So the model is paid for using the order. (The details of the bonus differ between versions of the paper, and we follow the later ones.) The same idea is a good test for any model: compare its accuracy with ordered frames, shuffled frames, one frame and no video.
+
+For a fair comparison, give supervised training the same data and computing time. Also run the same reinforcement learning on a model that does not see the video. What this blind model gains is not video understanding. Chapter 152 explains why several runs are needed.
 
 ```python
 for G_ in (4, 8, 16):
@@ -608,7 +1004,15 @@ for know in (0.2, 0.5, 0.8):
 
 ### Retrieve, then reason
 
-When the question is known before the video is processed, the cheapest strategy is to retrieve the relevant moments and give only those to the model. The laboratory simulates an hour of video as 40 scenes of 90 seconds, inserts an 8-second event, and asks whether a budget of frames includes at least one frame of it. Uniform sampling sees the event with probability roughly proportional to the budget: 0.05 with 16 frames, 0.13 with 64 and 0.58 with 256. Selecting the frames most similar to a noisy query embedding sees it 0.49, 0.69 and 0.90 of the time. Retrieval wins by a large margin at small budgets, but it fails differently: it misses events the query does not describe well (a question about "what happened before the argument" needs the frames before those that match "argument"), and its errors are invisible to the downstream model, which answers confidently from the wrong frames.
+If the question is known, the cheapest method is to find the relevant moments and give only those to the model. The experiment simulates an hour with 40 scenes of 90 seconds, puts in one event of 8 seconds, and asks whether at least one chosen frame shows it.
+
+| Frames | uniform | most similar to the question |
+|---|---|---|
+| 16 | 0.05 | 0.49 |
+| 64 | 0.13 | 0.69 |
+| 256 | 0.58 | 0.90 |
+
+Search wins clearly when few frames are allowed. But it fails in a different way. Regular sampling misses events by bad luck. Search misses the events that the question describes badly. "What happened before the argument?" needs the frames before those that look like an argument. The later model cannot notice this error. It receives the wrong frames and answers with confidence.
 
 ```python
 rng = np.random.default_rng(153)
@@ -631,19 +1035,43 @@ for budget in (16, 64, 256):
     print("budget %3d frames: event seen by uniform %.2f, by query-aware retrieval %.2f" % (budget, u, q))
 ```
 
-### Language-encoded memory
+### Memory written in words
 
-When questions arrive after the video has been recorded, as in life-logging, the video must be stored in a form that supports future, unknown questions. **Encode-Store-Retrieve** (Shen, Dudley and Kristensson; first posted 2023) converts egocentric video into text with a vision-language model fine-tuned on egocentric data, chunks the text, stores chunk embeddings in a vector database, and answers questions by retrieving chunks and asking a language model; its authors argue that language is a compact, searchable and privacy-friendlier store than raw video. The design is retrieval-augmented generation (Chapter 34) over machine-written captions, and it inherits two limitations: whatever the captioner did not mention cannot be retrieved, and errors in captions become facts in memory. Hierarchical stores mitigate the first by keeping captions at several granularities (seconds, minutes, hours, days) and references back to the original clips, so that the system can re-examine the video when the text is insufficient.
+What if the questions come after the recording, as in a diary made by a camera? Then the video has to be stored in a form that can serve questions nobody knows yet.
 
-### Structured graph memory and agentic retrieval
+**Encode-Store-Retrieve** (Shen, Dudley and Kristensson, first posted 2023) stores text. A vision-language model, trained further on first-person video, describes each part. The text is cut into pieces, each piece gets an embedding, and the embeddings go into a database. A question is embedded too, the most similar pieces are found, and a language model answers from them. This is retrieval-augmented generation (Chapter 34) over descriptions written by a machine. The authors argue that text is small, easy to search and kinder to privacy than raw video.
 
-Questions about long periods often require connecting entities and events: "who did I meet most often after the conference?" needs people, places, times and events linked across days. Graph memories store **entities** (people, objects, places), **events** or clips, **captions**, and **relations** (subject–predicate–object triples extracted from captions), with typed edges between them. Retrieval then becomes graph search. **Personalized PageRank** is a standard tool: starting from seed nodes matched to the query (entities named in it, clips similar to it), a random walk that restarts at the seeds with probability $\alpha$ at each step has a stationary distribution
+Two limits come with it. What the captioner did not mention cannot be found later. If the text says "a person works at a bench", no search will find the red screwdriver on it. And a mistake in a caption becomes a fact in the memory. A better store keeps descriptions at several levels, for seconds, minutes, hours and days, and with each one a link to the original clip. Then the system can look again when the words are not enough.
+
+### Memory as a graph
+
+"Who did I meet most often after the conference?" cannot be answered from one passage. The answer needs people, places and events from several days, and the links between them. A **graph** stores such links. Its **nodes** are people, objects, places, events, clips and captions. Its **edges** connect nodes that belong together. Many edges come from **triples** taken from captions, for example (Sara, recommended, the noodle bar).
+
+How do we search a graph? **Personalized PageRank** imagines a walker. The walker starts at nodes that match the question, the **seeds**. At each step it either jumps back to a seed, with probability $\alpha$, or follows a random edge. Nodes where the walker spends much time are closely connected to the question.
+
+Let $r$ be the list of the shares of time spent at each node. Let $s$ be the list of starting probabilities, which add to 1. Let $P$ be a table in which column $j$ gives the probabilities of moving from node $j$ to each other node. Then $r$ must satisfy
 
 ```math
-r=\alpha s+(1-\alpha)Pr,\qquad r=\alpha\left(I-(1-\alpha)P\right)^{-1}s,
+r=\alpha s+(1-\alpha)Pr .
 ```
 
-where $P$ is the column-stochastic transition matrix of the graph and $s$ the normalised seed vector. Nodes with high $r$ are close to the seeds through many short paths, which favours multi-hop connections that similarity search misses. HippoRAG (Gutiérrez et al., 2024) used this idea for text retrieval; MAGIC-Video (Li et al., 2026) builds a multimodal memory graph of captions, clips, entities and triples with six edge types, adds narrative chains of topics and events distilled by a language model, and runs an agentic loop that applies cross-modal Personalized PageRank over a time-filtered graph and lets the reasoning model either search again or answer; its authors report gains of several points over prior agentic systems on egocentric life-log benchmarks. The laboratory computes Personalized PageRank by power iteration on a small graph, checks it against the closed-form solve, and shows that little probability reaches a chain of nodes far from the seeds.
+*By hand.* Three nodes form a line A – B – C, and A is the seed. From A the walker can only go to B, from C only to B, and from B to A or C with probability $1/2$ each. Take $\alpha=0.5$. Reading the equation for each node gives
+
+```math
+r_A=0.5+0.5\cdot\tfrac12r_B,\qquad r_B=0.5(r_A+r_C),\qquad r_C=0.5\cdot\tfrac12r_B .
+```
+
+So $r_A=0.5+0.25r_B$ and $r_C=0.25r_B$. Put both into the middle equation: $r_B=0.5(0.5+0.5r_B)=0.25+0.25r_B$. Therefore $r_B=1/3$, $r_A=7/12$ and $r_C=1/12$. They add to 1, and the node two steps away gets the least.
+
+In general, move the terms with $r$ to one side, $(I-(1-\alpha)P)r=\alpha s$, and solve:
+
+```math
+r=\alpha\left(I-(1-\alpha)P\right)^{-1}s .
+```
+
+Here $I$ is the identity matrix. For large graphs one does not invert anything. One starts with $r=s$ and applies the first equation again and again. The error shrinks by at least the factor $1-\alpha$ each time. The code checks that both ways agree.
+
+Why is this better than similarity? A node can be important because several short paths lead to it, even if its own text shares no word with the question. HippoRAG (Gutiérrez et al., 2024) used the method for text. MAGIC-Video (Li et al., 2026) builds a graph of captions, clips, entities and triples with six kinds of edges. It adds chains of topics and events written by a language model. Then a reasoning model repeatedly searches the part of the graph from the relevant time, and either searches again or answers. The authors report gains of several points over earlier systems of this kind on first-person life-log benchmarks.
 
 ```python
 def ppr(A, seed, alpha=0.15, iters=200):
@@ -662,15 +1090,42 @@ assert np.allclose(r, closed) and abs(r.sum() - 1) < 1e-9
 print("PPR top nodes", np.argsort(-r)[:5].tolist(), "mass on far chain 8-11: %.3f" % r[8:].sum())
 ```
 
-**Agentic** video reasoning lets the model control retrieval: it reads a coarse summary, decides what to look at, calls tools (search captions, retrieve clips by time, zoom into a clip at higher frame rate, run a detector or speech recogniser), and stops when it has enough evidence. This is the agent loop of Chapter 151 applied to video, with the same concerns: step budgets, loop detection, and evaluation of both the answer and the evidence used. Its advantages are adaptivity and inspectable evidence; its costs are latency (many sequential model calls) and compounding errors across steps.
+### Letting the model search
 
-### Building and maintaining the memory
+In **agentic** video reasoning, the model itself decides where to look. It reads a rough summary, calls a tool, looks at the result, and continues until it has enough evidence. Tools can search captions, load the clip from a certain time, look at a clip with more frames per second, or run a detector or a speech recogniser. This is the agent loop of Chapter 151.
 
-**Construction cost** is dominated by captioning, because generation is slow. A captioner that writes 100 tokens for every 10-second clip produces 36,000 tokens per hour of video; at a decode rate of 50 tokens per second for one stream, that is 12 minutes of generation per hour, so a captioning service must batch many clips to keep up, and multi-granularity captions (clip, minute, hour summaries) add a further pass at each level. Embeddings are cheap by comparison, one encoder pass per sampled frame. The cost argues for captioning adaptively, densely where something happens and sparsely in static periods, and for deferring expensive passes until a question needs them.
+The gain is that easy questions stay cheap, hard ones get more attention, and we can see which evidence was used. The price is time, because the calls come one after another, and errors add up. If each of five steps is right with probability $0.95$ and all are needed, all five are right with probability $0.95^5=0.77$. So the system needs a limit on the number of steps, a check for endless loops, and an evaluation of the evidence as well as the answer.
 
-**Entity linking and coreference across days** decide whether "the man in the blue jacket" on Monday and "Sam" on Thursday are the same node. Systems cluster appearance (face, body), voice and name mentions into identities, usually online, assigning each new observation to the most similar existing identity if its similarity exceeds a threshold and creating a new identity otherwise. The threshold trades two errors that have different consequences: a merge error fuses two people, so memories of one are reported as the other, while a split error fragments one person into several, so questions about them see only part of the evidence. The laboratory simulates 60 people, some of whom look alike, seen 1,500 times over five days with day-specific changes of appearance. At a cosine threshold of 0.5 the system forms 45 identities, with pairwise precision 0.654 (many merges) and recall 0.982; at 0.6, 60 identities with precision 0.914 and recall 0.977; at 0.7, 84 identities with precision 0.999 and recall 0.874; at 0.8, 242 identities with recall 0.303. No threshold is free of error, and since precision falls quickly once look-alikes merge, systems prefer slight over-splitting and repair it with evidence that is not appearance: names spoken in the audio, co-occurrence, place and time, or a user's confirmation. Online clustering is also order-dependent and not transitive (A matches B and B matches C does not make A match C), so periodic re-clustering over the accumulated observations is needed. Identity linking of people other than the wearer must respect consent and the applicable privacy law, which in practice limits it to people who have enrolled.
+### What it costs to build the memory
 
-**Updating and forgetting.** Memory about the world goes stale: the keys were on the counter yesterday and are in the car today. Facts about mutable state (where an object is, who has it) should be stored as time-stamped observations rather than overwritten facts, with queries about current state answered from the most recent observation and with its age reported; contradictory observations are kept and resolved by recency and confidence rather than by whichever is retrieved first. Forgetting is both a cost decision (raw video is expensive to keep; text and embeddings are about 300 times smaller, as the systems section shows) and a privacy obligation: deletion must reach every derived store (captions, embeddings, graph nodes, cached key–value states), which is easy to get wrong when the stores are built by different services.
+Writing captions is the slow part, because text is generated token by token. A captioner that writes 100 tokens for each 10-second clip writes $360\times100=36{,}000$ tokens per hour of video. At 50 tokens per second this takes $720$ seconds, 12 minutes of generation for one stream. So a service must process many clips together, and summaries for minutes and hours cost another pass each. Embeddings are much cheaper, with one pass of the encoder per frame. It is therefore sensible to write long captions only where something happens, and to leave expensive analysis until a question needs it.
+
+### Is it the same person?
+
+On Monday the memory contains "the man in the blue jacket". On Thursday it contains "Sam". Are they the same person? This is **entity linking**. A common method compares each new observation with all known identities. If the best similarity is above a threshold, the observation joins that identity. Otherwise it starts a new one.
+
+The threshold balances two errors. A **merge** error puts two people into one node, and Sam's words are then reported as Tom's. A **split** error divides one person into several nodes, and a question about them finds only a part of the evidence.
+
+Both are measured on pairs of observations. *By hand:* let observations 1, 2, 3 show Sam and observation 4 show Tom. The system makes the groups (1, 2) and (3, 4). It has linked two pairs, and one of them, 1–2, is correct, so the pair precision is $1/2$. Truly there are three pairs of Sam: 1–2, 1–3 and 2–3. One was found, so the pair recall is $1/3$.
+
+The experiment has 60 people, some of whom look alike, seen 1,500 times in five days. Their appearance changes from day to day.
+
+| Threshold | identities | precision | recall |
+|---|---|---|---|
+| 0.5 | 45 | 0.654 | 0.982 |
+| 0.6 | 60 | 0.914 | 0.977 |
+| 0.7 | 84 | 0.999 | 0.874 |
+| 0.8 | 242 | 0.993 | 0.303 |
+
+At $0.6$ the number of identities is exactly right, and still about 9 percent of the linked pairs are wrong. So a correct count proves little. No threshold is free of errors. Many systems prefer a few splits, because they can be repaired later with other evidence: a name spoken aloud, the place and time, or a confirmation by the user. A merge is harder to undo.
+
+The order also matters. A may resemble B, and B may resemble C, while A does not resemble C. So the groups should be computed again from time to time with all observations. And there is a limit that is not technical. Identifying other people needs their consent and must respect privacy law. In practice this restricts linking to people who have agreed to be enrolled.
+
+### Changing facts and forgetting
+
+The keys were on the counter yesterday and are in the car today. If the memory stores "the keys are on the counter" as a fact, it will give a wrong answer. Store an **observation with a time** instead: "keys seen on the counter, Monday 18:05". A question about the present uses the newest observation and says how old it is. Observations that disagree are both kept, and the time and the confidence decide between them, not the accident of which one the search finds first.
+
+Forgetting has two reasons. Raw video is expensive to keep, about 300 times larger than its embeddings, as we compute below. And users have a right to have things deleted. A deletion must reach everything made from the video: captions, embeddings, graph nodes and saved caches. This is easy to miss when different services own these stores.
 
 ```python
 def linking_lab():
@@ -698,11 +1153,30 @@ def linking_lab():
 linking_lab()
 ```
 
-## Any-to-any retrieval across audio, video and text
+## Searching between sound, video and text
 
-Retrieval across modalities needs a shared embedding space. Contrastive learning (Chapter 26) aligns two modalities with an InfoNCE loss over paired examples. For three or more modalities, the number of pairs grows, and paired data are uneven: text–video and text–audio pairs are plentiful, video–audio pairs (with meaningful correspondence) less so. ImageBind (Girdhar et al., 2023) showed that aligning several modalities to images alone produces emergent alignment between modalities never paired directly. **Fusion-as-teacher distillation**, the idea of OmniRetriever (Liu et al., 2026), trains a fused embedding of the complete (text, video, audio) tuple and then pulls each single-modality embedding toward a stop-gradient copy of the fused embedding with InfoNCE, so that every modality is aligned to the same, richer target; the authors release it as a low-rank adapter on a 7-billion-parameter audio-visual backbone and report large gains on zero-shot audio–text retrieval, while noting that clips longer than about 16 seconds were not validated.
+A user may want to find a video with a sentence, a sound with a video, or a sentence with a sound. All of this needs one shared space of embeddings.
 
-The laboratory builds a toy version with linear encoders: three noisy views of a shared latent content, a fused teacher (an idealised linear fusion fitted on training clips), and two training regimes. Training only text–video and text–audio contrastive pairs gives a video-to-audio recall at 1 of $0.744$ on held-out clips, through the shared text anchor; distilling every modality to the fused teacher gives $0.798$, at a small cost for text-to-video ($0.790$ against $0.778$). The gain comes from aligning the pair that was never trained directly to a target that pools evidence from all modalities; whether a learned fused encoder is good enough to act as that teacher is the empirical question the real method must answer.
+Contrastive training (Chapter 26) brings two kinds of data together. For each video in a batch, the loss is
+
+```math
+-\log\frac{e^{\text{sim}(\text{video},\ \text{own text})/\tau}}{\sum_{\text{all texts in the batch}}e^{\text{sim}(\text{video},\ \text{text})/\tau}} .
+```
+
+This is called **InfoNCE**. The fraction is a softmax, the probability of picking the right text. The number $\tau$, the **temperature**, says how strongly differences count. *By hand:* let the similarities be $0.8$ with the own text and $0.6$ with one other text. With $\tau=0.1$ the exponents are 8 and 6, so the probability is $1/(1+e^{-2})=0.881$ and the loss is $-\ln0.881=0.127$.
+
+With three kinds of data there are three kinds of pairs: text–video, text–audio and video–audio. Data for the first two are common. Good data for the third are rarer. ImageBind (Girdhar et al., 2023) showed that not every pair has to be trained. It aligned several kinds of data only to images, and pairs that had never been trained together still matched to some degree.
+
+**Fusion as a teacher**, used by OmniRetriever (Liu et al., 2026), goes further. A first model sees text, video and audio together and makes one fused embedding. This is the teacher. Then the embedding of each single kind is pulled toward the teacher's embedding, with a stopped gradient so that the teacher does not move. All three now aim at the same target, and this target contains what no single one shows. The authors release their model as a small add-on to a model with 7 billion weights. They report large gains for audio–text search without training on the test's own data. They also say that they did not test clips longer than about 16 seconds.
+
+Our experiment makes three noisy views of the same hidden content and uses simple linear encoders. It measures **recall at 1**, the share of queries whose correct partner is in first place, on new clips.
+
+| Training | video to audio | text to video |
+|---|---|---|
+| text–video and text–audio pairs only | 0.744 | 0.790 |
+| every kind toward the fused teacher | 0.798 | 0.778 |
+
+Video and audio, the pair that was never trained directly, gain about 5 points. Text and video, which were trained directly before, lose about 1 point. This is one run with 500 test clips, where one measured value has a standard error of nearly 2 points, so the small loss may be chance. Also, our teacher is ideal, because we know how the data were made. Whether a learned teacher is good enough is the open question for the real method.
 
 ```python
 torch.manual_seed(1)
@@ -737,15 +1211,23 @@ print("video->audio R@1: pairwise-to-text %.3f, fusion-as-teacher %.3f; text->vi
       % (pair_va, dist_va, pair_tv, dist_tv))
 ```
 
-Retrieval is evaluated by recall at $K$ and mean reciprocal rank in each direction (text to video, video to text, audio to video, and so on), with the caveat that many benchmarks contain near-duplicate captions, so a "wrong" retrieval may be a correct one with a different caption; reporting several directions and inspecting failures guards against overinterpreting small differences.
+Search results are measured in each direction with **recall at K**, the share of queries whose correct item is among the first $K$, and with the **mean reciprocal rank**, MRR, the average of 1 divided by the rank. If the correct items of three queries have the ranks 1, 2 and 4, then recall at 1 is $1/3$ and the MRR is $(1+0.5+0.25)/3=0.583$. Be careful with small differences. Many test sets contain several almost identical captions, so a "wrong" result may be right.
 
 ## Audio and video together
 
-Audio enters a video language model through an audio encoder, typically the encoder of a speech recogniser such as Whisper, which turns 30-second windows of 16 kHz audio into log-mel features and then into hidden states at 50 per second, usually pooled to 25 per second before a connector maps them into the language model. An hour of audio is then 90,000 tokens, a fifth of the hour's visual tokens at one frame per second, so audio is not cheap either.
+### How sound becomes tokens
 
-**Alignment in time** is the central design choice. If audio tokens and video tokens are simply concatenated, the model must infer which sounds go with which frames. Qwen2.5-Omni (2025) makes the alignment explicit in two ways, according to its technical report: its time-aligned multimodal RoPE (TMRoPE) gives audio one temporal position per 40 ms and adjusts video temporal positions so that the same position means the same time in both streams, and it interleaves the streams in two-second chunks, each chunk's visual tokens followed by its audio tokens, so that tokens that occurred together are also close in the sequence. Alignment can fail in several ways that matter for evaluation. Recording pipelines introduce **offsets** between audio and video (tens to hundreds of milliseconds are common in consumer devices, and they drift in long recordings); models trained on well-synchronised data then misattribute speech or impacts. Offsets can be estimated from the signals themselves: the onset envelope of the audio and the motion energy of the video both peak at events such as claps, impacts or lip closures, and the lag that maximises their cross-correlation estimates the offset (learned versions, such as SyncNet for speech, correlate learned audio and lip embeddings). The laboratory recovers a 7-frame offset exactly from irregular events, with the runner-up lag at 0.24 of the peak; when the events are periodic, a metronome every 25 frames, the correlation peaks at $-18$, which is $7-25$, with the true lag at 0.84 of the peak. Periodic content makes the offset ambiguous modulo its period, so offset estimation needs irregular events or a prior on the offset's range.
+A microphone signal is a list of numbers, often 16,000 per second. An audio encoder such as the one in Whisper takes windows of 30 seconds. It first computes a **log-mel spectrogram**, a picture that shows how much energy each range of pitch has at each moment. A network turns this into 50 vectors per second, and joining neighbours leaves 25 per second. An hour of sound is then $25\times3{,}600=90{,}000$ tokens. This is about a fifth of the 460,800 visual tokens, so sound is not free either.
 
-**Speech errors propagate into memory.** When transcripts are stored as text (in a caption or graph memory), recognition errors become facts, and diarisation errors, assigning speech to the wrong speaker, become false attributions ("Sara said X" when someone else did), which are worse than missing information because they are confidently wrong. Storing word-level confidence and speaker-assignment confidence with the text, and preferring the audio over the transcript when the question concerns exact words, limits the damage. **Evaluating audio dependence** needs the same controls as vision: a muted-audio baseline and a blind-video baseline, with questions stratified by whether their annotated evidence is visual, auditory or both. A benchmark whose questions can be answered from the transcript alone measures speech recognition and reading, not audio-visual understanding; this is the motivation for the audio-and-vision-dependent benchmark released with O-MARC described above.
+### Which sound belongs to which picture?
+
+If all visual tokens come first and all audio tokens follow, the model must guess which belong together. Qwen2.5-Omni (2025) tells it in two ways, according to its technical report. Both kinds share one time axis, where one step is 40 milliseconds. And the sequence is built from pieces of two seconds: first the visual tokens of these two seconds, then their audio tokens. So what happened together is also close together in the input.
+
+Recordings often have an **offset**: the sound is some tens or hundreds of milliseconds early or late, and in long recordings the offset may drift. A model that learned from clean data then connects words with the wrong lips. The offset can be estimated. A clap makes a peak in the loudness of the sound and a peak in the motion of the picture. Shift one signal against the other and see where the peaks fit best.
+
+*By hand.* Let the motion be $0,1,0,0,1,0,0,0$ and the sound $0,0,0,1,0,0,1,0$. For each shift, multiply matching entries and add. Without a shift no peaks meet and the sum is 0. If the sound is moved two steps earlier, both peaks meet and the sum is 2. So the sound is two frames late. This sum as a function of the shift is the **cross-correlation**. SyncNet uses the same idea for speech, with learned features of sound and lips.
+
+In the experiment a shift of 7 frames is found exactly when the events are irregular, and the next best shift reaches only $0.24$ of the peak. Then we use a metronome that beats every 25 frames. Now the best shift is $-18$, which is $7-25$, and the true one reaches $0.84$ of it. If all beats look alike, we cannot know which belongs to which. So use irregular events, or limit the search to offsets that are possible.
 
 ```python
 def av_offset(true_lag=7, periodic=False, n=600):
@@ -762,13 +1244,45 @@ print("AV offset, irregular events: estimated %d (true 7), runner-up lag %d at %
 print("AV offset, periodic events:  estimated %d (true 7), runner-up lag %d at %.2f of the peak" % av_offset(periodic=True))
 ```
 
-## Egocentric video and spatial reasoning
+### Errors in speech become errors in memory
 
-Egocentric (first-person) video from head-worn cameras differs from third-person video: the camera moves with the wearer's head, the wearer is rarely visible, hands and manipulated objects dominate, and the footage is continuous and long. Ego4D (Grauman et al., 2022) provided thousands of hours with benchmarks for episodic memory ("where did I last see my keys?"), hand–object interaction and forecasting; EgoSchema (Mangalam et al., 2023) posed long-form multiple-choice questions over three-minute clips designed so that short clips do not suffice; EgoLife and similar efforts record days of life-logging. **X-LeBench** (Zhou et al., 2025) addresses the scarcity of very long egocentric recordings by simulating life logs from 23 minutes to 16.4 hours: it composes Ego4D clips according to generated daily plans, and its tasks test memory retention and context aggregation, for example ordering shuffled summaries; its authors report that models handled short logs far better than long ones.
+If transcripts are stored in a memory, a wrongly recognised word becomes a fact. It is worse when the wrong speaker is stored. "Sara said X" may be false although every word is right, and it will be repeated with confidence. Deciding who spoke when is called **diarisation**. Store the confidence of the words and of the speaker with the text. If a question asks for the exact words, listen to the recording again.
 
-**The Ego4D episodic-memory tasks** define the questions an egocentric memory must answer, and their metrics are worth knowing precisely. In **natural language queries** (NLQ), a question such as "where did I put the scissors?" must be answered with the temporal window of the clip that shows the answer; the metric is recall at $k\in\lbrace1,5\rbrace$ at tIoU thresholds 0.3 and 0.5, the fraction of queries for which one of the top $k$ windows overlaps the annotated one by at least the threshold, and the mean of the two R@1 values is the headline number. NLQ windows are short relative to the clips, so random or prior-based predictions score very low, and published R@1 values have remained modest, in the tens of percent. In **visual queries** (VQ2D), the query is an image crop of an object and the answer is the spatio-temporal track of its *last* occurrence, scored by temporal and spatio-temporal average precision at an overlap of 0.25 (written tAP@0.25 and stAP@0.25), with success and search-efficiency measures. In **moment queries** (MQ), every instance of an activity category ("cutting vegetables") must be localised, as in temporal action detection, scored by mean average precision averaged over tIoU thresholds from 0.1 to 0.5 and by recall at a number of predictions equal to the number of instances. Data for NLQ is expensive to annotate; NaQ (Ramakrishnan et al., CVPR 2023) showed that Ego4D's timestamped narrations can be converted into many additional training queries, a pattern of using cheap dense annotations as weak supervision that recurs throughout the field. **EgoSchema**'s construction introduced the notion of a *temporal certificate*, the minimum length of video a human needs to watch to verify an answer, and selected questions whose certificates are long, which is a better measure of "long-video" difficulty than clip duration, since many questions about long videos have certificates of a few seconds.
+### Does the model listen, and does it look?
 
-**Spatial reasoning** asks where things are relative to each other and to the wearer. Language models trained on text and images are weak at metric and viewpoint-dependent spatial questions, and benchmarks such as VSI-Bench (Yang et al., 2025) quantify this on video of indoor scenes. Two ideas help. **Metric memory** reconstructs the scene in three dimensions (from monocular video with structure-from-motion or learned depth and pose; Chapter 51) and stores objects with metric positions anchored to stable structures. SpatialMem (Zheng et al., 2026) stores a tree whose first layer is structural anchors (walls, doors, windows) and whose higher layers are objects and descriptions, answers relation questions (distance, direction, visibility) by computation in an upright coordinate frame, and converts lateral relations to allocentric form where possible. **Frame of reference** must be explicit: "the lamp is left of the sofa" is true from one viewpoint and false from the opposite one, while "above" and the distance between them do not depend on the viewer's heading. The laboratory computes both from the same metric anchors: from the entrance the lamp is to the right of the sofa, from the door facing back it is to the left, and in both cases it is above it and 2.39 metres away.
+A model that receives sound, picture and text may rely on only one of them. During training, the easiest one is learned first and the others are neglected. This is called **modality imbalance**. The accuracy on normal test questions does not show it. A small set of controlled changes does.
+
+Mute the sound, and answers that need it should change. Replace the picture by one from another recording, and answers that need it should change. Take the sound from one recording and the picture from another, and the model should notice the conflict or say which one it used. An answer that never changes was not based on the evidence. Report the results separately for questions that need the picture, the sound or both. A test whose questions can all be answered from the transcript measures speech recognition and reading.
+
+In real use an input may be **missing**: the microphone is covered or the camera fails. A model trained only on complete inputs can behave unpredictably. So leave out one input at random in part of the training, tell the model which inputs exist, and allow it to say that it cannot know. Filling in silence or black frames without a mark is dangerous, because the model cannot distinguish "nothing happened" from "nothing was recorded".
+
+## First-person video and space
+
+### What is different about a head-worn camera
+
+First-person video is also called **egocentric** video. The camera moves with the head, the wearer is almost never visible, hands and objects fill the picture, and recordings are long and uncut.
+
+**Ego4D** (Grauman et al., 2022) collected thousands of hours and defined tasks. Three of them ask about the past, and their measures come up in interviews.
+
+*Natural language queries.* "Where did I put the scissors?" The answer is the interval that shows it. The measure is the share of questions for which the best guess, or one of the best five, reaches a tIoU of $0.3$ or $0.5$. The main number is the mean of the two results for one guess. The correct intervals are short in long clips, so guessing scores very low, and published results have stayed modest, in the tens of percent.
+
+*Visual queries.* The question is a picture of an object. The answer is where it was seen *last*, with a box in every frame. This is scored with average precision at an overlap of $0.25$, once for time alone and once for time and space together.
+
+*Moment queries.* All moments of an activity must be found, for example every "cutting vegetables". This is scored with average precision, averaged over tIoU thresholds from $0.1$ to $0.5$, and with recall when the number of guesses equals the number of true moments.
+
+Such annotations are expensive. NaQ (Ramakrishnan et al., CVPR 2023) used what already existed: Ego4D contains short narrations with times, and these can be turned into many more training questions.
+
+**EgoSchema** (Mangalam et al., 2023) asks multiple-choice questions about clips of three minutes. Its authors introduced a useful idea, the **temporal certificate**: the shortest part of the video that a person must watch to verify the answer. If a question about a two-hour film can be answered from five seconds, it is a search problem and not a question about long video. EgoLife and similar projects record several days. **X-LeBench** (Zhou et al., 2025) builds artificial days from 23 minutes to 16.4 hours by joining Ego4D clips according to a daily plan. One of its tasks is to put shuffled summaries in order. Its authors report that models did much better on short logs than on long ones.
+
+### Left of what?
+
+"Is the lamp left of the sofa?" has no answer until we know where the viewer stands. Let the sofa be at the origin of a map and the lamp at $(1,0)$, one metre to the east. A person who stands south of them and looks north sees the lamp on the right. A person who stands north and looks south sees it on the left.
+
+In a formula, let the viewer look in the direction $(d_x,d_y)$. Turning this arrow by 90 degrees clockwise gives the viewer's right, $(d_y,-d_x)$. The dot product of this arrow with the vector from the sofa to the lamp is positive when the lamp is on the right. Looking north, $d=(0,1)$ and right is $(1,0)$, so the product is $1$. Looking south, $d=(0,-1)$ and right is $(-1,0)$, so it is $-1$.
+
+A description relative to a person is **egocentric**. A description relative to the room, such as "on the window side", is **allocentric**. The distance between two objects and the relation "above" do not depend on where the person looks.
+
+Text and image models are weak at such questions. Two remedies follow. **Metric memory** rebuilds the scene in three dimensions (Chapter 51) and stores objects with their positions in metres. SpatialMem (Zheng et al., 2026) stores a tree. Walls, doors and windows form the first layer, and objects and descriptions hang from them. Distance, direction and visibility are then *calculated*, and not guessed by the language model. The second remedy is to always state the **frame of reference**. The experiment uses one map and two viewers. From the entrance the lamp is to the right of the sofa. From the opposite door it is to the left. In both cases it is above the sofa and $2.39$ metres away.
 
 ```python
 objs = {"sofa": np.array([2.0, 1.0, 0.4]), "lamp": np.array([2.5, -1.0, 1.6]), "door": np.array([5.0, 0.0, 1.0])}
@@ -784,15 +1298,33 @@ assert r1[0] != r2[0] and r1[1] == r2[1] and r1[2] == r2[2]
 print("lamp vs sofa from the entrance:", r1[:2], "| from the door, facing back:", r2[:2], "| distance %.2f m" % r1[2])
 ```
 
-**Representing 3D scenes for a language model.** Four representations are in use, and each decides what the model can compute. *Point-cloud or voxel features* lifted from multi-view images into 3D and pooled into tokens (3D-LLM, Hong et al., NeurIPS 2023; LEO, Huang et al., ICML 2024) give the model metric geometry but require a reconstruction, and a point-cloud encoder trained on far less data than image encoders. *Video tokens with 3D positions* keep the image encoder and add positional information computed from estimated depth and camera pose, so that tokens from different frames that see the same place have nearby positions. *Scene graphs serialised as text* (objects with categories, positions, sizes and relations) are compact and let the model reason symbolically, but they contain only what the detector found. *Tool use* keeps the geometry outside the model: the model asks a 3D memory for distances or directions, as SpatialMem does, and computes nothing metric itself. The trade-off is between learnability (video tokens are what the model was trained on), precision (explicit geometry) and coverage (a graph omits what was not detected).
+### Four ways to give a model a 3D scene
 
-**How spatial benchmarks are built, and gamed.** VSI-Bench constructs its questions from 3D-annotated indoor reconstructions (ScanNet, ScanNet++, ARKitScenes) with templates for object counts, absolute and relative distances, sizes, room size, relative direction, route planning and order of appearance, so that answers are computed from ground-truth geometry. Numeric answers are scored by **mean relative accuracy**,
+The first is to build features of 3D points from many images and turn them into tokens, as in 3D-LLM (Hong et al., NeurIPS 2023) and LEO (Huang et al., ICML 2024). The model receives real geometry, but needs a reconstruction, and there is much less 3D training data than image data.
+
+The second keeps ordinary video tokens and adds the 3D position that each one shows, computed from depth and camera pose. Two frames that see the same table then have tokens with nearby positions.
+
+The third writes the scene as text: "sofa, position (0, 0), 2.1 m wide; lamp on table, position (1, 0)". This is short, and a language model can reason with it. But it contains only what a detector found.
+
+The fourth leaves geometry outside. The model asks a tool, "distance between lamp and sofa?", and uses the reply. SpatialMem works this way.
+
+So video tokens are closest to what the model knows, explicit geometry is most precise, and lists of objects are most compact but incomplete.
+
+### How a spatial test can be solved without looking
+
+VSI-Bench (Yang et al., 2025) makes its questions from indoor scans, with templates for counts, distances, sizes, directions, routes and order of appearance. Number answers get the **mean relative accuracy**:
 
 ```math
-\mathrm{MRA}=\frac{1}{10}\sum_{\theta\in\lbrace0.50,0.55,\dots,0.95\rbrace}\mathbf{1}\left[\frac{|\hat y-y|}{y}<1-\theta\right],
+\text{MRA}=\frac1{10}\sum_{\theta}\left[\frac{|\hat y-y|}{y}<1-\theta\right],\qquad \theta=0.50,\ 0.55,\dots,0.95 .
 ```
 
-which credits an answer at more thresholds the closer it is. Templated questions over a limited set of object categories leak answers through priors: a chair is about 0.9 m tall whatever the video shows. The laboratory scores a predictor that ignores the video and answers each object's category mean: its MRA is 0.65, better than a genuine measurement with 40 percent relative noise (0.45), though worse than one with 10 percent noise (0.89). Brown et al. (2025) made this systematic: they fine-tuned a language model on the text-only inputs of a benchmark's test set by cross-validation, used it to give each question a bias score, and removed the most biased questions iteratively. On VSI-Bench this removed 937 questions (30.7 percent) to form VSI-Bench-Debiased, on which a blind model's accuracy was much lower and the gap between vision-enabled and blind models wider (from the paper's abstract and summaries). The general procedure, training the strongest possible blind model on the benchmark itself to measure what it leaks, is the right adversarial test for any templated benchmark.
+The bracket is 1 if the condition is true and 0 if not. So the score is the share of ten tests that the answer passes, from an allowed error of 50 percent down to 5 percent.
+
+*By hand.* The true distance is 2.0 m and the answer is 2.5 m. The relative error is $0.5/2.0=0.25$. The allowed errors are $0.50,0.45,0.40,0.35,0.30,0.25,\dots,0.05$. The error is smaller than the first five, and not smaller than the sixth, so the score is $0.5$.
+
+Now a trick. Most chairs are about 0.9 m high. A program that ignores the video and gives each object the average size of its kind reaches $0.65$ in our experiment. A real measurement with 40 percent noise reaches only $0.45$. With 10 percent noise it reaches $0.89$.
+
+Brown et al. (2025) turned this observation into a method. They trained a language model on the *text* of the test questions, in cross-validation, so that each question was judged by a model that had not seen it. Questions that this blind model could answer were removed step by step. From VSI-Bench this removed 937 questions, 30.7 percent. On the rest, blind models did much worse, and the distance to models with video grew. (These figures come from the abstract and summaries.) The lesson is general. To learn what a test gives away, train the strongest blind model you can on the test itself.
 
 ```python
 def mra(pred, gt, thr=np.arange(0.5, 1.0, 0.05)):
@@ -805,19 +1337,39 @@ print("object-size MRA: category-mean prior (no video) %.2f, measurement with 10
       % (mra(np.array([cats[c] for c in names]), true), mra(true * rm_.lognormal(0, 0.1, 400), true), mra(true * rm_.lognormal(0, 0.4, 400), true)))
 ```
 
-**Spatiotemporal reasoning** combines both: describing a route walked, the direction turned at each landmark, or the actions performed along the way. ST-Think (Wu et al., WACV 2026) built a benchmark of over 5,000 questions on route, direction, landmark and action descriptions from egocentric video, each in forward and reverse versions, and trained a model with supervised chain-of-thought followed by GRPO with "reverse thinking" (reasoning about the route backwards as well as forwards, as people do to check directions); its authors found that existing models are weakest on direction. The reverse version of a question is a useful evaluation device in general: a model that truly represents a route should describe it consistently in both directions, and inconsistency exposes pattern matching.
+### Routes, forward and backward
 
-## Dense captioning and domain systems
+ST-Think (Wu et al., WACV 2026) asks over 5,000 questions about walked routes, directions, landmarks and actions. Each exists forward and in reverse. The model is trained first on written reasoning and then with GRPO, and it also reasons about the way back. The authors found that existing models are weakest at directions. The reverse question is a good test for any system. If you turned left on the way there, you turn right at the same corner on the way back. A model that gives both answers correctly probably has some map of the route. One that contradicts itself does not.
 
-**Detailed captioning** of video describes what happens, who speaks, what is said, the music and sound, and on-screen text, with timestamps. User-generated short-form video is a hard case because its meaning often lies in the combination of fast visuals, speech and music; UGC-VideoCaptioner addresses detailed captioning of such content with audio and new benchmarks. Caption quality is hard to measure: n-gram metrics such as CIDEr reward overlap with reference phrasing and penalise correct but differently phrased detail, so evaluations increasingly decompose captions into atomic claims and check each against the video or references (with models as judges validated against humans; Chapter 151), measuring both coverage and hallucination. Captions are also training data for other models (text-to-video generation, retrieval), so their errors propagate.
+## Captions, security video and editing
 
-**Security video** has its own constraints: fixed cameras, long periods with nothing happening, rare events of high importance, many simultaneous streams, strict latency for alerts, and privacy obligations. Systems detect events first (motion, people, vehicles) and apply expensive models only around them, describe events in structured form (who, what, where, when), and support search over history. Memories-S0 describes a 3-billion-parameter model for this domain with synthetic data generation, an efficient architecture, and post-training that uses event-based temporal shuffling with reinforcement learning to improve understanding of event order; such claims should be checked against the operational metrics that matter in the domain, namely recall of rare events at an acceptable false-alarm rate per camera per day.
+**Detailed captions** say what happens, who speaks, which words, music and texts appear, and when. Short videos made by users are hard, because the meaning often lies in the combination of fast pictures, speech and music. UGC-VideoCaptioner addresses such videos. How can a long caption be scored? Counting shared word sequences with a reference, as CIDEr does, punishes correct details written in other words. A better way divides the caption into single claims and checks each one. If a caption makes 10 claims and 8 are true, its precision is $0.8$. If the video has 16 important facts and the caption states those 8, its coverage is $0.5$. When a model does the checking, compare the checker with people first (Chapter 151). Captions are also used to train other models, so their errors spread.
 
-**Agentic video editing** restructures long videos from natural-language instructions ("cut a three-minute highlight of the keynote focusing on the product announcements"). The system indexes the video (shots, speakers, transcript, scene descriptions, salient moments) into a multi-granularity memory, plans an edit by retrieving candidate segments, orders and trims them to satisfy the instruction and narrative coherence, and renders the result. The prompt-driven editing system of Ding et al. (2025) evaluates such a pipeline on hundreds of long videos with user studies and timestamp accuracy and identifies latency and fine-grained control as open problems. Its evaluation illustrates a general point: for generative tasks with no single correct output, human preference studies and task-specific measurable properties (timestamp accuracy, instruction compliance) are combined.
+**Security video** has fixed cameras, long quiet periods, rare important events, many streams at once and strong privacy duties. A cheap detector finds motion, people or vehicles, and expensive models look only there. The important measures are the share of rare events found and the number of false alarms per camera and day. One false alarm per camera and day sounds small. With 500 cameras it is 500 per day, one every three minutes. Memories-S0 describes a model with 3 billion weights for this field. It uses artificial training data and reinforcement learning with shuffled events, so that the model learns their order. Judge such a system by the measures just named.
+
+**Video editing by instruction** turns "make a three-minute highlight of the product news" into a cut. The system builds an index of shots, speakers, transcript and scenes, searches for candidates, puts them in order, trims them and renders the result. Ding et al. (2025) tested such a system on hundreds of long videos with user studies and with the accuracy of times. They name delay and fine control as open problems. There is no single right answer here, so combine the judgement of people with things that can be measured, such as length and correct times.
 
 ## Evaluating long-video understanding
 
-Long-video benchmarks include Video-MME (short to hour-long videos with multiple-choice questions), LongVideoBench and MLVU (long videos with referring and reasoning questions), EgoSchema, and the egocentric life-log benchmarks above. Temporal grounding benchmarks (for example QVHighlights for moments described in language) score predicted time intervals by temporal intersection over union. Ordering tasks are scored by rank correlation; for ten items, a random order has Kendall's $\tau$ near 0 with standard deviation about $0.25$, and exact recovery by chance has probability $1/10!\approx2.8\times10^{-7}$, which the laboratory confirms.
+### Tests and controls
+
+Well-known tests are Video-MME (from short clips to about an hour, multiple choice), LongVideoBench and MLVU (long videos), EgoSchema and the life-log tests above, and QVHighlights for finding moments.
+
+Many questions can be answered without the video. So every result needs controls. The **blind baseline** gets only the question and the options. On some tests it is far above chance. The **single-frame baseline** shows how much needs no time at all. **Shuffled frames** show whether the order matters. A **needle test** inserts a strange picture at a known time and asks for it. It measures whether the model can find something at each depth, but only something conspicuous, and not whether it understands natural events.
+
+*By hand.* A model scores 62 percent. The blind baseline scores 45, one frame 55, shuffled frames 60. The gain from the video is 17 points. Ten of them need only one frame, and only 2 depend on the order. A report that says "62 percent on long-video understanding" hides this.
+
+Always report the cost with the accuracy: visual tokens, peak memory, and the full delay including search and the building of the memory, on named hardware.
+
+### Scoring an order
+
+To score how well a model orders events, use **Kendall's** $\tau$. Look at every pair of events. A pair is right if the model puts it in the true order.
+
+```math
+\tau=\frac{\text{right pairs}-\text{wrong pairs}}{\text{all pairs}} .
+```
+
+*By hand.* The true order is 1, 2, 3, 4 and the model says 2, 1, 3, 4. There are six pairs. Only the pair 1–2 is wrong, so $\tau=(5-1)/6=0.67$. The perfect order gives 1 and the reversed order $-1$. For ten items, a random order gives about 0 with a standard deviation of about $0.25$. The chance to guess the exact order is $1/10!\approx2.8\times10^{-7}$. So exact order is a hard measure and gives no credit for nearly right answers, while $\tau$ does.
 
 ```python
 def kendall_tau(order):
@@ -829,9 +1381,19 @@ print("random ordering of 10 summaries: mean tau %.3f, sd %.3f; exact-order prob
       % (np.mean(taus), np.std(taus), 1 / math.factorial(10)))
 ```
 
-Several controls are essential because video benchmarks are easy to answer without the video. A **blind baseline** (the language model alone, given only the question and options) measures how much can be guessed from language priors; on some benchmarks it is far above chance. A **single-frame baseline** measures how much requires temporal information at all. **Shuffled-frame** controls test whether order matters. **Needle-in-a-haystack** tests insert a synthetic event at a known time to measure retrieval at different depths and lengths, but they test retrieval of a distinctive inserted item, not understanding of naturally occurring events. **Efficiency** must be reported with accuracy: visual tokens, peak memory, and end-to-end latency including retrieval and memory construction, on stated hardware, because compression methods trade one for the other.
+### Is the difference real?
 
-**How large a difference is real.** Video benchmarks are small by the standards of text benchmarks: Video-MME has 2,700 questions over 900 videos, and many long-video and egocentric suites have a few hundred to a few thousand. For accuracy near 60 percent on $n$ questions, the binomial standard error is $\sqrt{0.6\times0.4/n}$: 2.2 points at 500 questions, 1.6 at 900 and 0.9 at 2,700, so a 95 percent interval is about $\pm4.3$, $\pm3.2$ and $\pm1.8$ points. Comparing two models on the *same* questions is more precise than these figures suggest, because the models' errors are correlated: both fail on hard questions. The correct analysis is paired. If $\hat\delta$ is the difference in accuracy and $d$ the share of questions on which exactly one model is right (the discordant pairs), the standard error of $\hat\delta$ is approximately $\sqrt{d/n}$ (McNemar's setting). In the laboratory, two models two points apart on 900 shared questions, with errors driven by a common difficulty, disagree on 17 percent of questions; the observed difference has standard deviation 1.4 points, which the paired formula gives, while the unpaired formula would give 2.3. A 2-point gain is therefore not significant even with the paired analysis at this size, and claims of one- or two-point improvements on a single video benchmark need several benchmarks, several seeds and paired intervals. Answer-order and prompt variations add further variance and should be included in the evaluation, for example by permuting the multiple-choice options.
+Video tests are often small. Video-MME has 2,700 questions about 900 videos, and many others have a few hundred. If a model is right with probability $p$ on each of $n$ independent questions, the measured accuracy varies with the standard error $\sqrt{p(1-p)/n}$. For $p=0.6$ this is $2.2$ points at $n=500$, $1.6$ at 900 and $0.9$ at 2,700. A 95 percent interval is about twice as wide on each side: $\pm4.3$, $\pm3.2$ and $\pm1.8$ points.
+
+Two models on the *same* questions can be compared more precisely, because both find the same questions easy and the same ones hard. Only the questions on which they disagree carry information. For each question, write $+1$ if only model A is right, $-1$ if only B is right, and 0 if they agree. The average of these numbers is the difference $\hat\delta$. Their squares are 1 on the share $d$ of questions with disagreement and 0 elsewhere, so the variance is $d-\hat\delta^2\approx d$. The standard error is therefore about
+
+```math
+\sqrt{\frac dn} .
+```
+
+This is the setting of **McNemar's test**. In the experiment, two models differ by 2 points on 900 questions and disagree on 17 percent of them. The paired error is $\sqrt{0.17/900}=1.4$ points. If we ignored the pairing, we would compute $2.3$. Even with the better number, 2 points are only $1.5$ standard errors, so the difference may be luck.
+
+One more caution. Three questions about the same video are not independent, because a hard video is hard for all three. So the true uncertainty of a test with 900 videos is larger than the formula for 2,700 questions says. Resample whole videos and not single questions when you compute intervals. A claim of one or two points needs several tests, several training runs and paired intervals. Change the order of the answer options too, since this alone can change the score.
 
 ```python
 for n_q in (500, 900, 2700):
@@ -849,11 +1411,25 @@ print("two models 2 points apart, 900 shared questions: sd of observed differenc
 
 ## Systems: decoding, storage and where to compute
 
-**Decoding** is easy to overlook and often dominates the cost of sparse sampling. Video codecs (H.264, HEVC, AV1) compress most frames as predictions from other frames; only intra-coded frames (I-frames) can be decoded alone, and a group of pictures (GOP) of $G$ frames starts with one. To obtain frame $j$ of a GOP coded as I, P, P, ..., the decoder must decode frames 0 to $j$. Sampling one frame per second from a 30 frames-per-second stream therefore decodes far more than one frame in thirty. The laboratory counts: with a GOP of 30 frames (one I-frame per second), sampling at the I-frames decodes 3 percent of all frames; with a GOP of 60, the second sample of each GOP sits at frame 30, so 52 percent of the frames are decoded; with a GOP of 250, common for streaming and storage, 96 percent. B-frames, which reference future frames, make it worse. Three remedies follow: sample at I-frames when exact timing does not matter (decoding 1 frame in 60 or 250, at the cost of irregular sampling times fixed by the encoder's scene-cut decisions); transcode once at ingestion into a low-resolution analysis proxy with a short GOP, so that every later pass decodes cheaply; and use hardware decoders (NVDEC on NVIDIA GPUs, the media engines of phones and embedded chips), which free the CPU and keep decoded frames in GPU memory, avoiding a copy. Decoding at full resolution only to resize to 448 pixels is wasted work, and so is decoding on the CPU and copying to the GPU when both steps can run on the GPU.
+### Decoding costs more than it seems
 
-**Storage and indexing.** One hour of 1080p video at 5 Mb/s occupies 2.25 GB; one 1,024-dimensional embedding per second in 16-bit floats occupies 7.4 MB, about 300 times less, and captions a few hundred kilobytes. A memory service therefore keeps raw video in a cold, cheap tier (object storage, with lifecycle deletion according to the user's retention setting), proxies and keyframes in a warm tier, and embeddings, captions and graphs in a hot tier that serves queries. Vector indexes over years of per-second embeddings reach billions of vectors for a large user base, which calls for approximate nearest-neighbour indexes with compressed vectors (Chapter 34) and per-user partitioning, which is also what deletion and privacy require.
+A video file does not contain complete pictures. A few frames, the **I-frames**, are complete. The others store only the changes from other frames. A group that starts with an I-frame is a **group of pictures**, GOP. To see frame 30 of a group, the decoder must first decode the frames 0 to 29.
 
-**On the device or in the cloud.** Camera glasses have a battery of a few watt-hours and a thermal budget of a few watts, so they cannot run a large video model continuously, and uploading raw video continuously at several megabits per second is costly in energy and bandwidth. The usual split puts capture, keyframe selection by cheap change detection, privacy filtering (blurring bystanders, suppressing recording in sensitive places) and perhaps a small captioner or embedder on the device or the paired phone, and the large models in the cloud; one keyframe per second as a 100 KB JPEG is 0.8 Mb/s. Latency-critical, privacy-sensitive questions ("what did I just pick up?") favour on-device processing of the recent window, while questions over weeks need the cloud memory.
+Suppose we want one frame per second from a video with 30 frames per second. With a GOP of 30 frames, each wanted frame is an I-frame, and we decode 1 of 30, about 3 percent. With a GOP of 60, we want the frames 0 and 30 of each group. For frame 30 we must decode 31 frames, so $31/60=52$ percent. With a GOP of 250, which is common, 96 percent must be decoded. We asked for 3 percent of the frames and paid for almost all. Files may also contain **B-frames**, which depend on later frames as well, and these make it slightly worse.
+
+There are three remedies. Take only I-frames, if exact times do not matter. Or convert the video once when it arrives into a small copy with short groups, so that every later reading is cheap. Or use the special decoding hardware in GPUs, phones and small chips, which also saves copying frames from the CPU. Decoding a frame at full size only to shrink it to 448 pixels is wasted work in any case.
+
+### Storage
+
+One hour of 1080p video at 5 megabits per second needs $5\times10^6\times3{,}600/8=2.25\times10^9$ bytes, 2.25 GB. One embedding per second with 1,024 numbers of 2 bytes needs $3{,}600\times2{,}048=7.4$ MB. That is about 300 times less, and the captions need only some hundred kilobytes.
+
+So use three levels. Raw video goes to slow, cheap storage and is deleted after the time the user has chosen. Small copies and key frames go to a middle level. Embeddings, captions and graphs stay in fast storage that answers questions. With many users and years of video there are billions of vectors. This calls for approximate search with compressed vectors (Chapters 34 and 82), and for separate parts per user, which also makes deletion simpler.
+
+### On the device or in the cloud
+
+Camera glasses have a battery of a few watt-hours and can give off only a few watts of heat. They cannot run a large model all day. Sending all raw video costs energy and bandwidth too. One picture of 100 kilobytes per second, in contrast, needs only $0.8$ megabits per second.
+
+A usual division lets the glasses or the phone record, choose key frames by a cheap test for change, and hide faces or stop recording in sensitive places. Large models run in the cloud. "What did I just pick up?" is urgent and private, so the device should answer it from the last minutes. A question about last month needs the memory in the cloud.
 
 ```python
 def frames_decoded(gop, fps=30, sample_every_s=1.0):
@@ -866,111 +1442,364 @@ video_gb = 5e6 * 3600 / 8 / 1e9; emb_mb = 3600 * 1024 * 2 / 1e6
 print("one hour: 1080p video at 5 Mb/s %.2f GB; 1024-d fp16 embedding per second %.1f MB; ratio %.0f" % (video_gb, emb_mb, video_gb * 1e3 / emb_mb))
 ```
 
-## Worked design: a lifelong video memory service
+## Worked design: a memory for a whole life
 
-**Problem.** Users wear camera glasses that record their day; they want to ask questions ("where did I leave the charger?", "what did Sara recommend at lunch last week?") and get answers within a few seconds, with evidence clips.
+**The problem.** People wear camera glasses all day. They ask "where did I leave the charger?" or "what did Sara recommend at lunch last week?" and expect an answer in a few seconds, with a clip as evidence.
 
-**Ingestion.** Video is processed on a phone or in the cloud as it is uploaded: shots are segmented, frames sampled adaptively (more when the scene changes), and a captioner produces timestamped descriptions at several granularities; speech is transcribed with speaker diarisation; objects and people are detected and tracked, and identities are linked only for people who have consented, with face data handled under the applicable privacy law. A metric reconstruction of frequently visited places (home, office) anchors objects to locations.
+**Start with the questions, and not with the model.** The first example needs the last place where an object was seen. The second needs a person, a time and spoken words. Others ask for a summary or a count. These types decide which stores we need. Ask also how many users there are, how long the data is kept, and who must give consent.
 
-**Memory.** Three stores, linked by time and clip identifiers: a vector index over captions and clip embeddings (for semantic search), a graph of entities, places, events and relations extracted from captions and transcripts (for multi-hop questions), and a spatial memory of object positions per place with the time last seen (for "where" questions). Raw video is retained according to the user's settings; derived text is smaller and is what most questions use.
+**Taking in the video.** The recording is cut into shots. Frames are sampled more densely where the picture changes. A captioner writes descriptions with times at several levels. Speech becomes text with speakers. Objects and people are detected and followed, but people are identified only if they agreed. For places visited often, such as the home, a 3D reconstruction gives objects a position.
 
-**Answering.** A router classifies the question (where, when, who, what was said, summary over a period). An agent retrieves from the appropriate stores, with time filters parsed from the question, expands candidates with Personalized PageRank over the graph when the question is relational, re-examines the top clips with a vision-language model at higher frame rate when captions are insufficient, and answers with citations to clips. A step budget bounds latency.
+**Storing it.** Three stores share the same times and clip numbers. A vector index over captions and clip embeddings serves search by meaning. A graph of people, places, events and relations serves questions with several links. A table of positions, "object, place, last seen", serves "where" questions. The raw video stays as long as the user allows.
 
-**Evaluation.** A held-out set of real users' questions with verified answers and evidence clips, stratified by type and time span; metrics are answer accuracy, evidence precision (do cited clips support the answer), latency, and cost per question; blind and recency baselines; and simulated life logs for scale tests. Privacy review and red-teaming cover recording of bystanders and sensitive locations.
+**Answering.** A small model decides the type of question and reads the time in it: "last week" becomes two dates. The right store returns candidates. For questions about relations, Personalized PageRank adds connected nodes. If the captions are not enough, a vision-language model looks at the best clips again with more frames. The answer cites its clips. If the newest evidence is old or weak, the answer says so. A limit on the number of steps keeps the delay under control.
 
-**Trade-offs.** Captions are cheap to search but lossy; storing clip embeddings keeps more information at more cost; re-examining video at query time is accurate but slow. The design keeps all three and lets the agent escalate, which is the same retrieve-then-inspect pattern as compression-aware models, applied at system level.
+**Testing.** Use real questions with checked answers and evidence clips, sorted by type and by the age of the evidence. Measure whether the evidence was found, whether the cited clips support the answer, the accuracy, the delay and the cost per question. Compare with a blind model and with one that always uses the last hour. Use artificial days to test scale. Review separately how the system treats bystanders and private places.
+
+**What we give up.** Captions are cheap to search but leave things out. Clip embeddings keep more and cost more. Looking again is accurate but slow. The design uses all three, from cheap to expensive, and moves on only when it has to.
 
 ## Interview questions with model answers
 
-**"How many visual tokens does an hour of video cost, and what do you do about it?"** With 256 tokens per two-frame group at one frame per second, about 460,000 tokens and tens of gigabytes of key–value cache for a 7-billion-parameter model. Remedies: sample fewer frames or adaptively; lower resolution where detail does not matter; merge or prune tokens; learn compressed representations; and, most effectively for question answering, retrieve the relevant segments or maintain a memory so the model reads only what the question needs.
+**"How many visual tokens does an hour of video cost, and what do you do about it?"** One frame per second gives 3,600 frames. With two frames per group and 256 tokens per group this is $1{,}800\times256=460{,}800$ tokens. For our model with 7.6 billion weights the cache alone takes about 26 GB. I can take fewer frames, use smaller images where detail does not matter, or merge tokens. If the question is known, the best step is usually to search first and let the model read only the relevant parts.
 
-**"Why might training-free token merging hurt accuracy, and what does learned compression change?"** Merging chooses what to discard by feature similarity, which is unrelated to the question; small objects, text and brief events are merged away, and the model was never trained on merged inputs. Learned compression optimises the model to answer from fewer tokens, through distillation from a full-token teacher or reinforcement learning on answers, so the compressed representation keeps what the task needs.
+**"Why can merging tokens without training hurt accuracy, and what changes when compression is learned?"** Merging decides by similarity, and similarity knows nothing about the question. A small label or a brief flash looks like its surroundings and disappears. The model was also never trained on merged tokens. Learned compression trains the model to answer from few tokens, with a teacher that sees all of them or with a reward for correct answers. So it learns to keep what the task needs. It still loses details that the training questions never asked about.
 
-**"Similarity retrieval or graph memory for life-log questions?"** Similarity retrieval suits questions whose answer is in a passage similar to the question. Questions that connect entities across time ("who did I meet after the conference") need multi-hop links that similarity misses; a graph of entities, events and relations with Personalized PageRank from the question's entities surfaces nodes connected through several short paths. Most systems combine both and add time filters.
+**"Similarity search or a graph memory for questions about someone's life?"** Similarity works when one passage contains the answer. "Who did I meet after the conference?" needs several links, from the conference to a day, to places, to people. A graph follows such links, and Personalized PageRank finds nodes that several short paths connect to the question. I would use both and filter by time first. I would also check that the graph is worth its cost, because each wrong edge can mislead the search.
 
-**"How would you test whether a video model actually uses the video?"** Compare with a blind baseline (question only), a single-frame baseline, and shuffled frames; insert synthetic events at known times; ask reversed or counterfactual versions of questions; and check that cited evidence supports answers.
+**"How would you test whether a video model really uses the video?"** I would compare it with the same model without video, with one frame, and with shuffled frames. I would replace the video by another one and check that the answer changes. I would ask the question also in reverse, and check that the cited clips support the answer. If the accuracy stays the same without the video, it says nothing about video understanding.
 
-**"What is fusion-as-teacher distillation?"** Train an embedding of the full multimodal tuple, then align each single-modality encoder to a frozen copy of the fused embedding with a contrastive loss, so every modality maps to the same evidence-rich target and pairs that were rarely or never trained together become aligned.
+**"What is fusion-as-teacher distillation?"** One model sees text, video and sound together and makes a fused embedding. The encoder of each single kind is then trained to come close to it, with a contrastive loss and without changing the teacher. All kinds share one target. So sound and video can match even if they were rarely paired in training.
 
-**"Why is 'left of' a hard question for a video model?"** It depends on the viewpoint, which changes continuously in egocentric video, and the question rarely states the frame of reference. Metric 3D memory with explicit camera poses lets the system compute the relation in the intended frame, and an allocentric representation (relative to room structure) gives viewpoint-independent answers.
+**"Why is 'left of' hard for a video model?"** It depends on where the viewer stands and looks, and a head-worn camera changes this all the time. The question often does not say whose left is meant. If the objects have positions in a 3D map and the camera pose is known, the relation can be calculated for the intended viewer. A relation to the room, such as "on the window side", avoids the problem.
 
-**"Mamba or Transformer for a video encoder?"** State-space layers have linear cost in sequence length and suit long token sequences, but a fixed-size state limits precise recall and images have no natural scan order; hybrids with some attention layers recover recall. Compare at equal compute and data, in the long-sequence regime where the linear advantage applies.
+**"Mamba or a transformer for a video encoder?"** The cost of a state-space model grows in proportion to the length, and that of attention with its square. For very long sequences this matters. But a state of fixed size can lose an old detail that attention could still look up, and an image has no natural reading order. A hybrid with some attention layers is a reasonable middle way. I would compare them with equal data and equal computation, at the length we really use.
 
 ## Hard interview questions with worked answers
 
-**Q1 (compression claim). "A method reports matching a 64-frame baseline with 95 percent fewer visual tokens. What would you check?"** Whether the baseline was fine-tuned on the same data and with the same reinforcement learning (otherwise the gain may come from training, not compression); the benchmarks' blind and single-frame baselines (if a benchmark is answerable from one frame, compression costs little there); performance by video length and question type; end-to-end latency including retrieval and memory; and variance across seeds and evaluation runs.
+**Q1 (a claim about compression). "A method matches a 64-frame baseline with 95 percent fewer visual tokens. What would you check?"**
 
-**Q2 (retrieval failure). "The system answers 'what happened just before the fire alarm?' with events from after it. Diagnose."** Similarity retrieval found clips matching "fire alarm" and the model read clips around them without reliable time information, or retrieval returned only the alarm clips and the model inferred the rest. Fix: parse temporal relations in the question and retrieve a window before the anchor event; give the model timestamps aligned to absolute time; and evaluate with questions whose answer requires the order of events.
+First the training. If the compressed model received extra reinforcement learning, the baseline must receive it too. Otherwise training and compression are mixed. Then the test. If one frame is enough to answer most questions, throwing away 95 percent costs little and proves little, so I ask for the blind and the single-frame baseline. Then the average. I want the results by video length, by type of question and by the time at which the evidence appears. Then the cost. Tokens are not seconds, so I ask for the delay with search and memory included. Finally the noise: several training runs, and an interval for the difference.
 
-**Q3 (memory errors). "A life-log assistant insists the user's keys are in the kitchen; they are in the car. The caption store says 'placed keys on the counter' from yesterday. What went wrong and how do you design against it?"** The memory is stale and the system did not track later events or verify recency; captions may also have missed the later event. Store the time last seen for objects, prefer the most recent observation, return uncertainty when the most recent evidence is old, cite the clip so the user can check, and re-examine recent video when the question concerns current state.
+**Q2 (a failure of search). "Asked what happened just before the fire alarm, the system describes events after it. Diagnose."**
 
-**Q4 (benchmark). "A long-video benchmark shows your model improved by 3 points. The blind baseline improved by 2.5 points with the same language model change. Interpret."** Most of the gain comes from the language model's priors, not from better use of video. Report gains relative to the blind baseline, analyse questions that require visual evidence, and consider reweighting or filtering questions answerable without video.
+Two faults are likely. The search looked for frames similar to "fire alarm" and returned the alarm itself and what follows, because the alarm can still be seen or heard then. The words "just before" had no effect. Or the right clips were found, but the model had no reliable times. To separate the two, look at the retrieved clips. If the minute before the alarm is missing, the search failed. If it is there, give the model only that minute, with timestamps, and see whether the answer becomes right. The repair is to split the question into an anchor and a relation: find the start of the alarm, then load the interval before it. Test with questions whose answer changes when "before" is replaced by "after".
 
-**Q5 (system). "Design the token budget for answering questions over a 10-hour video within 5 seconds on one GPU."** Precompute an index at ingestion (captions at several granularities, clip embeddings, entity graph). At query time, retrieve candidate segments (tens of milliseconds), select a fixed budget of clips (for example 32 frames at 256 tokens, about 8,000 tokens), and run one model call with prefill of about 10,000 tokens, within budget for a mid-size model; escalate to a second call with denser sampling only if confidence is low. Measure retrieval recall separately, because the model cannot answer from evidence it never sees.
+**Q3 (an old memory). "The assistant says the keys are in the kitchen. They are in the car. The memory contains 'placed keys on the counter' from yesterday. What went wrong?"**
 
-**Q6 (cost). "Your hour-long video QA service has a time to first token of two minutes and a decode speed of 80 tokens per second. Product wants follow-up questions to feel instant. What do you change?"** Separate the costs. Two minutes is prefill, dominated by attention once the prompt exceeds about 76,000 tokens, so the first lever is fewer tokens (retrieval or compression) and the second is never paying it twice: cache the video's key–value states after the first question, keep the video before the question in the prompt so the prefix is reusable, and offload the cache to host memory when it does not fit, since reloading 26 GB takes under a second while recomputing takes minutes. Decode at 80 tokens per second (12.5 ms per token) is bandwidth-bound and dominated by reading the cache, so a per-channel-key, per-token-value cache quantisation to 4 bits roughly halves it; validate on long-video accuracy, not perplexity, because quantisation errors grow with the number of attended tokens. Report time to first token and decode speed separately.
+The sentence was true yesterday and was used as if it were true now. Either the system did not look for later observations, or the captioner missed the moment when the keys were taken. These need different repairs. For the first, store observations with times, and answer questions about the present from the newest one. For the second, search the later video for the object again, and not only the captions. In both cases the answer should show its age: "I last saw them on the counter yesterday at 18:05", with the clip. Then the user can judge it.
 
-**Q7 (positions). "Your model was trained on videos sampled at 2 frames per second. In deployment you sample a 3-hour video at 0.2 frames per second to fit the context, and its answers about durations and ordering degrade. Why?"** With group-index temporal positions, each step now spans ten times more time than in training, so learned associations between positional distance and elapsed time are wrong by a factor of ten. With absolute-time positions, the per-step meaning is preserved but the temporal range (and individual gaps) far exceed those seen in training, an extrapolation failure like a text model's beyond its trained length. Remedies: train with variable frame rates and long ranges, scale temporal positions as for context extension, or switch to textual timestamps, which tell the model the time directly; and test explicitly at deployment sampling rates.
+**Q4 (a gain that is not one). "Your model improved by 3 points. The blind baseline improved by 2.5 with the same new language model. Interpret."**
 
-**Q8 (pruning). "A training-free pruning method keeps 25 percent of visual tokens by text-to-visual attention and loses 1 point on average, but 9 points on questions about the start of long videos. Explain."** Attention scores contain a content-independent positional term; with rotary positions it favours tokens close to the question, which follows the video, so pruning keeps late frames preferentially (the laboratory's 0.74 against 0.14 retention). Averages hide this because many benchmark questions concern the whole video or its end. Fix by scoring before the language model (vision-encoder attention, similarity-based merging), enforcing temporal coverage (a per-frame quota), or comparing against uniform pooling, which is a strong baseline; and always break results down by the position of the evidence.
+Of the 3 points, 2.5 also appear without video. The part beyond the blind baseline grew by only half a point. This may be noise: with 1,000 questions and 10 percent disagreement, the paired standard error is already $\sqrt{0.1/1{,}000}=1$ point. So most of the gain comes from better guessing or better general knowledge. The product may still be better, and this is worth saying. But it is not evidence of better video understanding. I would look at the questions that people cannot answer without the video, and measure there.
 
-**Q9 (streaming). "Design the memory of an assistant that watches a 12-hour shift through a body camera and must answer 'when did I last check the pressure gauge?' at any time."** Bounded GPU memory cannot hold 12 hours, and an exact store loses almost everything old, so the design is hierarchical: a sink-plus-window cache for the current minutes, with positions assigned within the cache; consolidation of older content into per-minute summaries (captions and pooled embeddings) indexed by time; offloaded key–value blocks or raw keyframes kept in host memory or storage for re-reading; and an event index for task-relevant objects (the gauge) fed by a detector, so "last checked" is a lookup, not a search. Questions trigger retrieval over summaries, then re-reading of the selected interval. Evaluate recall as a function of the age of the evidence, which reveals the policy's bias, and end-to-end latency.
+**Q5 (a budget). "Answer questions about a 10-hour video within 5 seconds on one GPU."**
 
-**Q10 (when to respond). "Your proactive cooking assistant announces 'the water is boiling' either too early or too late. How do you reason about the threshold?"** This is change detection: the false-alarm interval grows exponentially in the decision threshold and the delay linearly, with a slope set by how informative one frame is about the event (the KL divergence per frame). Lower thresholds speak early and wrongly; higher ones are late. Improve per-frame evidence (higher frame rate around the pot, audio of boiling, a dedicated detector) to steepen the trade-off, choose the threshold from the cost of each error type, and evaluate on streams with annotated event times by both false-alarm rate per hour and median delay, not by accuracy on clipped questions.
+Reading everything is impossible: 4.6 million tokens. So the work is divided. When the video arrives, build captions at several levels, clip embeddings and an entity graph. This may take time, because nobody waits. When the question arrives, search the index in some tens of milliseconds, and choose 32 frames. At 256 tokens per frame, to be safe, this is about 8,000 tokens, and with the text about 10,000. Prefill then costs $2\times7.6\times10^9\times10^4=1.5\times10^{14}$ FLOPs for the weights and $2\times28\times10^8\times3{,}584=2.0\times10^{13}$ for attention. At $4\times10^{14}$ per second this is $0.43$ seconds. An answer of 100 tokens at about 5 milliseconds each adds half a second. So about one second is used for the first attempt, and there is time to load and decode the clips and for a second look with more frames if the first is not sure. Measure separately how often the evidence was among the 32 frames. No model can repair a miss there.
 
-**Q11 (grounding with RL). "You train temporal grounding with GRPO and a tIoU reward. Training is unstable early and many batches produce no gradient. What is happening, and is a shaped reward the fix?"** When no sample in a group overlaps the target, all rewards are zero and so are all advantages; the probability is high early, when predictions are poor or exploration is narrow (the laboratory measured 42 to 57 percent of groups). Remedies: a supervised warm start so most groups overlap, broader exploration, filtering prompts whose groups have identical rewards, or shaping with gIoU or boundary distance. Shaping removes the dead groups but changes the objective: in the laboratory it helped slightly early and ended worse on R1@0.5 (0.69 against 0.78 at low exploration noise). A common compromise is to anneal from the shaped reward to the metric, and always to evaluate with the metric and a prior-only baseline.
+**Q6 (cost). "The first word takes two minutes, then the answer comes at 80 tokens per second. Follow-up questions must feel instant. What do you change?"**
 
-**Q12 (benchmark validity). "A spatial benchmark built from 3D scans shows your model at 60 percent. How would you find out how much of that the video explains?"** Run blind baselines, but stronger than a zero-shot language model: fine-tune a text-only model on the benchmark's own questions by cross-validation, which measures what the templates leak, and score each question's bias; check category-prior predictors for numeric questions (a category-mean size predictor scored 0.65 MRA in the laboratory); and report results on the debiased subset. Then test sensitivity to the video: shuffled frames, frames from a different scene with the same object categories, and single frames. Only the accuracy above these controls is evidence of spatial understanding.
+These are two different problems. The two minutes are prefill, and beyond about 76,000 tokens attention dominates it. The first remedy is to read fewer tokens. The second is not to read them again: put the video before the question and keep its cache. If the 26 GB do not stay on the GPU, move them to main memory. Loading them again takes about $0.4$ seconds instead of two minutes. Decode at 80 tokens per second means $12.5$ milliseconds per token, and most of this is reading the cache. Storing the cache with 4 bits, keys grouped by channel and values by token, reduces the step to about $6.5$ milliseconds. Test this on questions about long videos, because general text quality may not show the damage. Report the time to the first word and the speed afterwards separately.
+
+**Q7 (positions). "Your model was trained at 2 frames per second. In use you sample a 3-hour video at 0.2 frames per second, and answers about durations and order get worse. Why?"**
+
+It depends on what one position step means. If it means one frame, a step was half a second in training and is five seconds now. All learned durations are wrong by a factor of ten. If the step means real time, that error disappears, but another one remains: with two steps per second, three hours reach position 21,600, and neighbouring frames are ten steps apart. The model may never have seen such large positions or such gaps. The remedies are training with varied sampling rates and long videos, scaling the positions, or writing the time as text before each frame. There is also a simple cause to check first: at one frame per five seconds, short events may not be in the input at all.
+
+**Q8 (pruning). "Keeping the 25 percent of visual tokens with most text attention costs 1 point on average but 9 points on questions about the start of long videos. Explain."**
+
+Attention scores contain a part that depends only on distance. The question comes after the video, so the last frames are nearest and get a bonus. The rule therefore keeps the end and drops the beginning. In our experiment late evidence was kept with probability $0.74$ and early evidence with $0.14$. The average hides this when few questions concern the start. To confirm it, plot the share of kept tokens against the time of the frame, for a video with one still picture. Any slope there cannot come from the content. The remedies are to score with the image encoder before the text is read, to give each part of the video a minimum number of tokens, and to compare with plain pooling, which is a strong baseline.
+
+**Q9 (streaming). "Design the memory of an assistant that watches a 12-hour shift through a body camera and must answer at any time: when did I last check the pressure gauge?"**
+
+GPU memory cannot hold 12 hours, and exact storage would lose nearly everything old. So I use levels. The last minutes stay in the cache, with a few sink tokens and positions counted inside the window. Older video becomes one short description and one pooled embedding per minute, $12\times60=720$ entries for the shift. Key frames go to slower storage so that a moment can be seen again. The question also tells us something in advance: the gauge matters. So a detector for the gauge writes each inspection into a list with its time. "Last checked" is then a look at the last entry, and not a search. Seeing the gauge is not the same as checking it, so define the event with the users, for example looking at it for two seconds. For the test, plot the share of right answers against the age of the event, and measure the delay.
+
+**Q10 (when to speak). "Your cooking assistant says 'the water is boiling' too early or too late. How do you think about the threshold?"**
+
+This is detection of a change. The evidence grows by some amount $D$ per frame after the event. A threshold $h$ is reached after about $h/D$ frames, so the delay grows in proportion to $h$. The time between false alarms grows exponentially. A low threshold speaks early and is often wrong, and a high one is late. Moving the threshold only exchanges one error for the other. Better evidence improves both: more frames of the pot, the sound of boiling, a special detector. Then choose the threshold from the costs. A false "it is boiling" may ruin the pasta, and ten seconds of delay harm nobody. Test on whole streams with marked times, and report false alarms per hour and the median delay.
+
+**Q11 (reward). "You train temporal grounding with GRPO and tIoU. Early training is unstable and many groups give no gradient. What happens, and is a shaped reward the solution?"**
+
+If all answers of a group miss the interval, all rewards are 0 and all advantages are 0. In our experiment this happened in 42 to 57 percent of the groups at the start. First I would train with labels for a while, so that most groups contain some overlap. I can also sample more varied answers, or skip groups with equal rewards. A shaped reward such as gIoU gives a signal without overlap. But it changes the goal. In our experiment it helped a little at the start and ended lower, $0.69$ against $0.78$ with low noise. So I would use it at the beginning only and finish with tIoU. In every case I report the real metric and a baseline that never sees the video.
+
+**Q12 (what does the score mean?). "On a spatial test made from 3D scans your model reaches 60 percent. How much of this comes from the video?"**
+
+I would try to reach a high score without the video. A language model that has never seen the test is too weak for this. So I train a text-only model on the test's own questions, in cross-validation, which shows what the templates give away. For questions about sizes I also try the average size of each kind of object. This reached a relative accuracy of $0.65$ in our experiment. Then I change the video: shuffled frames, one frame, or another room with the same kinds of objects. If the last change leaves the score at 55, only 5 points depend on this particular room. Finally I report the score on the questions that the blind model could not answer.
+
+**Q13 (a real design question). "Design a search system for a very large video collection. Users type a sentence or give a clip and expect the matching segments."**
+
+Versions of this question are asked in machine-learning interviews at video companies, and it is also a standard case in preparation courses. A good answer moves from the user to the model and then to the operation.
+
+*Clarify.* Do users want whole videos or moments? Are queries text, clips or both? Which languages? How many videos, how fresh must new ones be, how quick must the answer be? Suppose the answers are: 100 million videos of 3 minutes on average, search for segments, text and clips, results within 300 milliseconds, new videos searchable after ten minutes.
+
+*Count.* Cut each video at changes of shot, about one segment every 6 seconds. This gives 30 per video and 3 billion segments. One embedding of 512 numbers with 2 bytes needs 1,024 bytes, so together $3.07$ TB. Compressed to 64 bytes per vector it is $192$ GB, which fits on a few machines. These two numbers already decide that the vectors must be compressed and divided over machines.
+
+*Model.* Use a **dual encoder**: one network for text and one for segments, trained so that matching pairs are close. For a segment, encode some frames and combine them, by averaging or by a small transformer over time. Averaging ignores order, as we saw with the door, and the transformer does not. A clip given as a query goes through the segment encoder. Segment vectors are computed once, in advance, and at query time only the query has to be encoded. This is why we do not begin with a more exact model that reads query and video together, a **cross-encoder**. It would have to read 3 billion segments for each query. It may, however, reorder the best 100.
+
+*Training data.* Use pairs of segments with captions, titles, spoken words, and queries with clicked results. Clicks are biased, because people click what stands at the top. The loss is InfoNCE. The other texts of the batch are the wrong answers, but most of them are too easy. Add **hard negatives**, segments that look right and are not: for "a person opens a door", a person who closes one. Some supposed negatives are in truth correct, so remove near duplicates. Split the data by source video, because two segments of one video in training and test would give a false success.
+
+*Search.* An embedding is poor at exact names, numbers and quotations. So run a second search over titles, spoken words (from speech recognition) and text visible in the picture (from character recognition). Join the two lists. A simple way adds $1/(60+\text{rank})$ from each list for every item. A segment at ranks 1 and 3 gets $1/61+1/63=0.0323$, and one that is first in only one list gets $0.0164$. Then reorder the best 100 with the cross-encoder, join neighbouring segments of one video, and filter by rights, safety and access. The approximate vector index is explained in Chapters 34 and 82.
+
+*Evaluation.* For a query with one correct segment, use recall at 10 and the mean reciprocal rank. Precision at 10 is a poor measure here, because even a perfect list has only one correct item and gets $0.1$. For moments also use the tIoU. Report queries about order, about names, and about rare things separately, and compare with text search alone. Measure the approximate index against exact search, so that an error of the index is not blamed on the model. Online, test with users: do they play the result, and do they search again?
+
+*Operation.* If the load grows ten times, the reordering on GPUs is probably the first limit, because its work grows with each query. Cache frequent queries and reorder fewer candidates. The intake of videos is the other, so give it a queue. If the cross-encoder fails, show the joined list without it. If the vector index fails, use text search, and mark this in the log. Watch the delay of each stage, the age of the newest searchable video, the share of queries without results, and the recall on a fixed set of questions. A new encoder makes vectors that cannot be compared with the old ones. So build a second index completely, test it with a part of the traffic, and then switch.
 
 ## Exercises
 
 **Exercise 153.1.** Derive the per-token key–value cache size for a model with $L$ layers, $h_{kv}$ key–value heads of dimension $d_h$, stored in $b$ bytes, and compute it for $L=28$, $h_{kv}=4$, $d_h=128$, $b=2$.
 
-*Solution.* Each layer stores one key and one value vector per head: $2Lh_{kv}d_hb$ bytes per token, $2\cdot28\cdot4\cdot128\cdot2=57{,}344$ bytes.
+*Solution.* One token stores a key and a value, so 2 vectors, in each of $L$ layers and for each of $h_{kv}$ heads. Each vector has $d_h$ numbers of $b$ bytes. Multiply: $2Lh_{kv}d_hb$ bytes. With the given values, $2\times28=56$, $56\times4=224$, $224\times128=28{,}672$, and $28{,}672\times2=57{,}344$ bytes.
 
 **Exercise 153.2.** Show that Personalized PageRank satisfies $r=\alpha(I-(1-\alpha)P)^{-1}s$ and that $r$ sums to 1 when $P$ is column-stochastic.
 
-*Solution.* The fixed point $r=\alpha s+(1-\alpha)Pr$ gives $(I-(1-\alpha)P)r=\alpha s$; the matrix is invertible because $(1-\alpha)P$ has spectral radius below 1. Summing the fixed-point equation's entries: $\mathbf 1^\top r=\alpha\mathbf 1^\top s+(1-\alpha)\mathbf 1^\top Pr=\alpha+(1-\alpha)\mathbf 1^\top r$, since $\mathbf 1^\top P=\mathbf 1^\top$, so $\mathbf 1^\top r=1$.
+*Solution.* Start with $r=\alpha s+(1-\alpha)Pr$. Bring the second term to the left: $r-(1-\alpha)Pr=\alpha s$, which is $(I-(1-\alpha)P)r=\alpha s$. If the matrix can be inverted, the claimed formula follows.
+
+It can. Suppose $(I-(1-\alpha)P)x=0$, so $x=(1-\alpha)Px$. The columns of $P$ are not negative and add to 1, so $P$ never increases the sum of absolute values. Hence the sum for $x$ is at most $1-\alpha$ times itself. For $\alpha>0$ this is possible only if $x=0$. A square matrix that sends only 0 to 0 is invertible.
+
+For the sum, add all entries of the first equation. The entries of $s$ add to 1. Column-stochastic means that each column of $P$ adds to 1, so $Pr$ has the same sum as $r$. With $R$ for the sum of $r$ this gives $R=\alpha+(1-\alpha)R$, so $\alpha R=\alpha$ and $R=1$.
 
 **Exercise 153.3.** Uniform sampling of $k$ frames from a video of $T$ seconds, at evenly spaced times, sees an event of duration $\delta$ with what probability, if the event starts uniformly at random?
 
-*Solution.* Samples are spaced $T/k$ apart; the event contains a sample if a sample time falls within it, which happens with probability $\min(1,\delta k/T)$. For $\delta=8$, $T=3600$, $k=64$: $0.142$, consistent with the laboratory's $0.13$.
+*Solution.* The samples are $g=T/k$ seconds apart. Look at the time from the start of the event to the next sample. The start is random, so this waiting time is spread evenly between 0 and $g$. The event is seen if the wait is at most $\delta$. This has probability $\delta/g=k\delta/T$ if $\delta<g$, and 1 otherwise. So the answer is $\min(1,k\delta/T)$. For $\delta=8$, $T=3{,}600$ and $k=64$ it is $512/3{,}600=0.142$. The simulation gave $0.13$, which agrees within its random error.
 
 **Exercise 153.4.** Show that ToMe's size-weighted averaging preserves the sum of features weighted by size, and explain why proportional attention adds $\log(\mathrm{size})$ to attention logits.
 
-*Solution.* A merged token is $(s_ax_a+s_bx_b)/(s_a+s_b)$ with size $s_a+s_b$, so its size-weighted feature equals $s_ax_a+s_bx_b$. A token standing for $s$ identical tokens should receive the attention mass of $s$ tokens: $s\exp(q^\top k)=\exp(q^\top k+\log s)$.
+*Solution.* Let the tokens have the features $x_a,x_b$ and the sizes $s_a,s_b$. The merged feature is $x=(s_ax_a+s_bx_b)/(s_a+s_b)$ and its size is $s=s_a+s_b$. Multiply: $sx=s_ax_a+s_bx_b$. This is the contribution of the two tokens before merging, so the total does not change.
+
+For attention, let $s$ equal tokens have the same key $k$. Together they add $s\thinspace e^{q^\top k}$ to the sum in the softmax. Since $s=e^{\log s}$, this equals $e^{q^\top k+\log s}$. One token with $\log s$ added to its score therefore receives exactly the attention of all $s$. If the merged tokens were only similar and not equal, this is an approximation.
 
 **Exercise 153.5.** Design an evaluation that separates retrieval errors from reasoning errors in a retrieve-then-reason video model.
 
-*Solution.* Annotate evidence intervals for each question. Measure retrieval recall (does the retrieved set overlap the evidence), then answer accuracy conditional on successful retrieval, and accuracy when the oracle evidence is given directly. The oracle comparison measures the effect of replacing retrieved clips with annotated evidence, under the same token budget and prompt format. That intervention can remove distractors as well as recover missing evidence. Errors with oracle clips still include perception and reasoning failures, and possibly incomplete annotations.
+*Solution.* Mark for each question the interval that contains the evidence. Then run three measurements. First, how often do the retrieved clips contain the evidence? Second, how often is the answer right when they do? Third, how often is the answer right when the model receives the marked evidence instead of the retrieved clips, with the same number of tokens and the same prompt?
+
+Suppose the evidence is found for 60 percent of the questions, the accuracy with found evidence is 80 percent, and with the marked evidence 85 percent. Then search is the main problem. The remaining 15 percent are errors of seeing or reasoning, or wrong marks. The third measurement also removes distracting clips. So the step from 80 to 85 may come from fewer distractions, or from the fact that the questions with found evidence are a special selection.
 
 **Exercise 153.6.** A spatial question asks "is the lamp to the left of the sofa?" Specify how the system should choose the frame of reference and what it should answer when the question is ambiguous.
 
-*Solution.* If the question refers to a viewpoint ("as I enter the room"), compute in that camera frame; if it refers to the room ("on the left wall"), use the allocentric frame; otherwise use the viewpoint of the most recent observation of both objects and state the assumption, or answer with the relation in both frames. Never silently choose a frame that changes the answer.
+*Solution.* Use what the question says. "As I enter the room" names a viewer, so compute left and right in the camera frame of that moment. "On the left wall" speaks about the room and uses its fixed directions, which first need a definition. If nothing is said, take the viewpoint of the newest frame that shows both objects and say so: "From where you stood at the door, the lamp was left of the sofa." If the user may have moved, give both answers or a relation that does not depend on the viewer: "The lamp is between the sofa and the window." The system should never choose silently, because the opposite viewpoint gives the opposite answer.
 
 **Exercise 153.7.** Show that the attention-to-weight FLOP ratio in prefill is $Lhd_h n/P$, and find the prompt length at which the two are equal for $L=28$, $hd_h=3{,}584$, $P=7.6\times10^9$. How does grouped-query attention change your answer?
 
-*Solution.* Weights cost $2Pn$ FLOPs; causal attention costs $2\cdot n^2hd_h/2$ multiply–adds, i.e. $2n^2hd_h$ FLOPs, per layer for $QK^\top$ and $AV$ together, so $2Ln^2hd_h$ in total, and the ratio is $Lhd_hn/P$. Equality at $n=P/(Lhd_h)=7.6\times10^9/(28\times3{,}584)\approx75{,}700$ tokens. Grouped-query attention does not change it, because the number of query heads, which sets the attention FLOPs, is unchanged; it reduces only the cache and the bandwidth of decode.
+*Solution.* For the weights, each of $n$ tokens meets each of $P$ weights once. That is $Pn$ multiply–adds and $2Pn$ FLOPs.
+
+For attention, the causal mask leaves about $n^2/2$ pairs. In each layer a pair needs $hd_h$ multiply–adds for the score and $hd_h$ for adding the values, so $n^2hd_h$ multiply–adds, or $2n^2hd_h$ FLOPs, for all pairs. For $L$ layers this is $2Ln^2hd_h$.
+
+The ratio is $2Ln^2hd_h/(2Pn)=Lhd_hn/P$. It equals 1 at $n=P/(Lhd_h)=7.6\times10^9/(28\times3{,}584)=7.6\times10^9/100{,}352\approx75{,}700$ tokens.
+
+Grouped-query attention does not change this count. The number of query heads is the same, and each still compares its query with all keys. Only the number of stored keys and values falls, which helps the memory and the decode speed.
 
 **Exercise 153.8.** Under random masking with ratio $\rho$ over $T'$ temporal slots, what fraction of masked locations has the same location visible in the *adjacent* slots only, and why does tube masking make the copy shortcut impossible but not the interpolation shortcut?
 
-*Solution.* For an interior slot, each of the two neighbours is visible independently with probability $1-\rho$, so at least one is visible with probability $1-\rho^2$, 0.19 at $\rho=0.9$. Tube masking hides a location in every slot, so no temporal copy exists; but spatially neighbouring locations may be visible in the same frame, and for smooth textures they can be interpolated, which is why masking ratios are high and why patches are large enough that interpolation across a masked patch is not trivial.
+*Solution.* A slot in the middle has two neighbours in time. Each hides the place with probability $\rho$, independently. Both hide it with probability $\rho^2$, so at least one shows it with probability $1-\rho^2$. For $\rho=0.9$ this is $0.19$.
+
+Tube masking hides a place in all slots, so no moment shows it and it cannot be copied over time. But a place *beside* it in the same frame may be visible. On a smooth surface the missing patch can then be filled in from its neighbours. High ratios make visible neighbours rare, and large patches make the filling harder. So tube masking closes the first shortcut and only narrows the second.
 
 **Exercise 153.9.** Prove that relevance-weighted facility location $f(S)=\sum_iw_i\max_{j\in S}s_{ij}$ with $s_{ij}\ge0$, $w_i\ge0$ and $f(\varnothing)=0$ is monotone and submodular.
 
-*Solution.* Monotone: adding $j$ can only increase each $\max$. Submodular: for $A\subseteq B$ and $j\notin B$, the gain at item $i$ is $\max(0,s_{ij}-m_i(\cdot))$ where $m_i(S)=\max_{l\in S}s_{il}$; since $m_i(A)\le m_i(B)$, the gain is at least as large for $A$ as for $B$, and summing with non-negative weights preserves the inequality.
+*Solution.* Write $m_i(S)$ for the best similarity of frame $i$ to the chosen set, with $m_i(\varnothing)=0$. Adding a frame $j$ changes it to $\max(m_i(S),s_{ij})$, so the gain is $\max(0,s_{ij}-m_i(S))$.
+
+*Monotone.* The gain is never negative, and neither are the weights. So adding a frame never lowers $f$.
+
+*Submodular.* Let $A$ be a part of $B$. The maximum over a larger set is at least as large, so $m_i(A)\le m_i(B)$. Then $s_{ij}-m_i(A)\ge s_{ij}-m_i(B)$, and the same holds after cutting off at 0. So for each $i$ the gain from $j$ is at least as large for $A$ as for $B$. Multiplying by $w_i\ge0$ and adding over $i$ keeps the inequality. This is the definition of diminishing returns.
 
 **Exercise 153.10.** A streaming model has a cache budget of $B$ exact entries, and questions refer to a past token chosen uniformly at random. Show that no eviction policy that ignores future questions can have expected recall above $B/N$ after $N$ tokens, and explain how consolidation and offloading escape the bound.
 
-*Solution.* Whatever the policy, at most $B$ tokens are stored; the question picks one of $N$ uniformly and independently of the policy's choices, so the probability it is stored is $(\text{number stored})/N\le B/N$. Consolidation stores approximate information about more than $B$ tokens (each slot represents several), so it can locate older content without storing it exactly; offloading removes the budget on the fast memory by keeping everything in a slower tier. Neither escapes the trade-off entirely: consolidation loses precision with the group size, and offloading pays retrieval error and transfer time.
+*Solution.* After $N$ tokens, any rule stores at most $B$ of them. The question picks one of the $N$ with equal chance and independently of the rule. Whatever set is stored, the chosen token is in it equal to the number stored divided by $N$, so at most $B/N$. If the rule uses random numbers, this holds for each result of them, and so also on average.
+
+Consolidation leaves the assumption that each place stores one exact token. A place that describes several tokens can still show roughly where to look. The price is noise that grows with the group, as computed in the text. Offloading leaves the assumption that only $B$ tokens exist somewhere. Everything is kept in slower memory, and the price is the time to load it and the errors of the search.
 
 **Exercise 153.11.** For 4-option multiple-choice questions, derive the share of rewarded answers that are lucky guesses when the model knows the answer with probability $\kappa$, and suggest two reward designs that reduce it.
 
-*Solution.* $P(\text{correct})=\kappa+(1-\kappa)/4$ and $P(\text{correct and guessed})=(1-\kappa)/4$, so the share is $(1-\kappa)/(1+3\kappa)$: 0.50 at $\kappa=0.2$. Reduce it by converting questions to open-ended answers checked against a key (counts, timestamps, names), by asking the same question with permuted options and rewarding only consistent answers, or by penalising wrong answers relative to abstention so that guessing has negative expected reward.
+*Solution.* The model is right in two ways. It knows the answer, with probability $\kappa$. Or it does not know and guesses right, with probability $(1-\kappa)/4$. The share of guesses among right answers is
+
+```math
+\frac{(1-\kappa)/4}{\kappa+(1-\kappa)/4}=\frac{1-\kappa}{4\kappa+1-\kappa}=\frac{1-\kappa}{1+3\kappa}.
+```
+
+For $\kappa=0.2$ this is $0.8/1.6=0.50$.
+
+One remedy is to ask for an open answer that can be checked, such as a number, a time or a name. Another is to ask the same question twice with the options in a different order and to reward only two right answers. If the guesses are independent, a guess then passes with probability $1/16$. A third is to subtract points for wrong answers. With $+1$ and $-1/3$, a guess is worth $\frac14-\frac34\times\frac13=0$ on average.
 
 **Exercise 153.12.** Two models score 61.0 and 63.0 percent on the same 900 questions and disagree on 160 of them. Is the difference significant at the 5 percent level?
 
-*Solution.* With $d=160/900=0.178$, the paired standard error is $\sqrt{0.178/900}\approx0.0141$, 1.4 points; the difference of 2.0 points is $1.4$ standard errors, below the 1.96 needed, so it is not significant. (Exactly: of the 160 discordant questions, the better model wins 89 and the other 71; a two-sided binomial test of 89 out of 160 gives $p\approx0.18$.)
+*Solution.* They disagree on the share $d=160/900=0.178$ of the questions. The standard error of the difference is $\sqrt{0.178/900}=0.0141$, so $1.4$ points. The difference of 2 points is $2/1.41=1.42$ standard errors. The 5 percent level needs $1.96$, so the difference is not significant.
+
+An exact check uses only the 160 questions with disagreement. A difference of 2 points is 18 questions, so one model wins 89 and the other 71. If both were equally good, each win would be a fair coin toss. A result at least as uneven as 89 to 71 has probability about $0.18$. Not significant does not mean that the models are equal. It means that 900 questions cannot decide.
+
+### More practice, from easy to hard
+
+We searched for published interview reports. Reports on question answering over hour-long video were not to be found. For video search there are two good sources, a machine-learning interview question collected by PracHub and the YouTube video search case of ByteByteGo. Question 13 above and Exercises 153.24 and 153.25 follow their themes with our own numbers and solutions. The other exercises are ours, built from what the chapter teaches.
+
+**Exercise 153.13 (easy).** A 10-minute video is sampled at 0.5 frames per second. Two frames form a group, and each group gives 144 tokens. How many tokens are there, and how large is the cache at 57,344 bytes per token?
+
+*Solution.* Ten minutes are 600 seconds, so there are $600\times0.5=300$ frames and 150 groups. They give $150\times144=21{,}600$ tokens. The cache needs $21{,}600\times57{,}344=1{,}238{,}630{,}400$ bytes, about 1.24 GB.
+
+**Exercise 153.14 (easy).** A model sees "a man sits down" and "a man stands up". It averages its predictions over the frames. Why can it not tell the two apart, and name two repairs.
+
+*Solution.* The second clip can contain the same frames as the first in the opposite order. An average gives the same result for every order, so both clips get the same prediction. Repairs: give the model motion, by optical flow or by filters that cover several frames, or give it the time of each frame and let attention compare them. A test for the repair is to play the clip backwards. The answer should change.
+
+**Exercise 153.15 (easy).** The prediction is the interval from 30 to 50 seconds. The truth is 40 to 60. Compute tIoU and gIoU. Does the prediction count for R1@0.5?
+
+*Solution.* They share $50-40=10$ seconds. Together they cover $20+20-10=30$, so $\text{tIoU}=10/30=0.33$. The smallest interval that contains both runs from 30 to 60 and is 30 long. There is no empty space, so gIoU is also $0.33$. The prediction does not reach $0.5$ and does not count.
+
+**Exercise 153.16 (easy).** A 2D filter gives the value 20 on an image. It is inflated to four frames, as in I3D. What does the 3D filter give on a video that shows this image for four frames? What does it give if the last two frames are black, with all values 0 and no bias?
+
+*Solution.* Each of the four copies has its weights divided by 4, so each frame contributes $20/4=5$. The still video gives $4\times5=20$, the same as the image. With two black frames the result is $5+5+0+0=10$. At the start this filter averages over time. It has to learn different weights for different frames before it can recognise motion.
+
+**Exercise 153.17 (medium).** Prove that reservoir sampling with $B$ places keeps every one of the first $t$ items with probability $B/t$, for every $t\ge B$.
+
+*Solution.* Use induction. For $t=B$ all items are stored, and $B/B=1$. Assume the claim for $t-1$. Item $t$ is accepted with probability $B/t$, so the claim holds for it. An older item was stored with probability $B/(t-1)$. It is thrown out only if item $t$ is accepted, with probability $B/t$, and exactly its place is chosen, with probability $1/B$. Together this is $1/t$. So it survives with probability $1-1/t=(t-1)/t$. The product is $\frac{B}{t-1}\times\frac{t-1}{t}=\frac Bt$.
+
+**Exercise 153.18 (medium).** Greedy selection is not always the best. Three frames cover these moments, all of equal weight: A covers 1, 2, 3, 4. B covers 1, 2, 5. C covers 3, 4, 6. Two frames may be chosen. Compare greedy with the best choice and with the guarantee.
+
+*Solution.* Greedy takes A first, with 4 moments. B then adds moment 5, and C would add moment 6, one each. The total is 5. The best choice is B and C, which cover all 6. Greedy reaches $5/6=0.83$ of the best. For two steps the guarantee is $1-(1-1/2)^2=0.75$, so this is allowed. The mistake was made at the first step: A looked best alone, but the other two together make it unnecessary.
+
+**Exercise 153.19 (medium).** Two answers per question are sampled in GRPO. The rewards are the tIoU values 0.2 and 0.6. Compute the advantages, with the standard deviation taken over the two values. Then do the same for 0.02 and 0.06. What do you notice?
+
+*Solution.* The average is $0.4$ and both values lie $0.2$ from it, so the standard deviation is $0.2$. The advantages are $-1$ and $+1$. In the second case the average is $0.04$, the deviation $0.02$, and the advantages are again $-1$ and $+1$. Dividing by the standard deviation removes the size of the rewards. A group of two poor answers pushes the model as strongly as a group with a good one. This helps early learning and makes noise in small differences stronger. If both rewards are equal, the deviation is 0, and implementations add a small number to the denominator so that the advantages become 0.
+
+**Exercise 153.20 (medium).** A video has 25 frames per second and groups of 100 frames that begin with an I-frame, without B-frames. You need one frame per second. Which share of all frames must be decoded? What changes if you need only one frame every four seconds?
+
+*Solution.* The frames needed in each group are 0, 25, 50 and 75. To reach frame 75, the frames 0 to 75 must be decoded, 76 of 100, so 76 percent. The other three are passed on the way. One frame every four seconds is one per group, and it can be the I-frame. Then only 1 percent is decoded. A quarter of the wanted frames cost one seventy-sixth of the decoding, because only one frame per group had to be complete.
+
+**Exercise 153.21 (medium).** A video assistant uses sound and picture. On 200 questions that need the sound it scores 70 percent. With muted sound it scores 66. With the sound of another video it scores 67. What do you conclude, and what would you check next?
+
+*Solution.* The answers hardly depend on the sound, although the questions need it. The model probably uses the picture, subtitles in the picture or general knowledge. The differences of 3 and 4 points may also be noise: with 200 questions the standard error of one score is $\sqrt{0.7\times0.3/200}=3.2$ points. Check first that the sound really reaches the model, by asking what is said in a clip with a black picture. A bug in the input would explain everything. Then check whether the questions really need the sound, by letting people answer them without it. If both are fine, the model neglects the sound. Train with examples in which only the sound contains the answer, and leave out the picture in a part of the training.
+
+**Exercise 153.22 (hard).** CUSUM adds $0.5x-0.125$ per frame for a change of the mean from 0 to $0.5$ with standard deviation 1. A new sensor doubles the change to a mean of 1. How do the step and the average delay at threshold 6 change?
+
+*Solution.* For a mean of $m$ after the change, the log-likelihood ratio is $-\frac12(x-m)^2+\frac12x^2=mx-\frac{m^2}2$. For $m=1$ the step is $x-0.5$. After the change the average of $x$ is $m$, so the average step is $m^2-m^2/2=m^2/2$. This is $1/8$ for $m=0.5$ and $1/2$ for $m=1$. The delay $h/D$ falls from about 48 to about 12 frames. Twice the signal gives a quarter of the delay. This is the simple estimate. It leaves out that the sum may already be above 0 when the change happens, and that it overshoots the threshold. In the experiment of this chapter, the measured delay for the first case was $39.4$ and not 48.
+
+**Exercise 153.23 (hard).** Token A stands for one patch, token B for three. The similarity scores of a query with them are $\ln2$ and $0$. Compute the attention weights with and without proportional attention. Which ones agree with the unmerged tokens, if the three patches in B were identical?
+
+*Solution.* Without correction the exponentials are 2 and 1, so the weights are $2/3$ and $1/3$. With the correction, $\log3$ is added to the score of B, and its exponential becomes 3. The weights are $2/5$ and $3/5$. Before merging there were four tokens with the exponentials 2, 1, 1, 1 and the sum 5. A received $2/5$ and the three patches together $3/5$. So the corrected version agrees exactly. Without it, merging would have changed the result, although no information was lost.
+
+**Exercise 153.24 (interview, coding).** A search returns intervals with scores, and many overlap. Write a function that keeps the best interval, removes those that overlap it with a tIoU above a threshold, and continues with the rest. What is the cost, and when does the method fail?
+
+*Solution.* This is temporal **non-maximum suppression**. Sort by score, then compare each interval with those already kept.
+
+```python
+def temporal_nms(items, threshold):
+    """items: list of (start, end, score). Returns the kept items, best first."""
+    if not 0 <= threshold <= 1:
+        raise ValueError("threshold must lie in [0, 1]")
+    if any(e <= s for s, e, _ in items):
+        raise ValueError("each interval needs end > start")
+    kept = []
+    for s, e, score in sorted(items, key=lambda x: -x[2]):
+        ok = True
+        for a, b, _ in kept:
+            shared = max(0.0, min(e, b) - max(s, a))
+            if shared / ((e - s) + (b - a) - shared) > threshold:
+                ok = False
+                break
+        if ok:
+            kept.append((s, e, score))
+    return kept
+
+found = [(10, 20, 0.9), (11, 21, 0.8), (30, 40, 0.7), (12, 14, 0.6)]
+assert temporal_nms(found, 0.5) == [(10, 20, 0.9), (30, 40, 0.7), (12, 14, 0.6)]
+assert temporal_nms([], 0.5) == []
+print("temporal NMS keeps", temporal_nms(found, 0.5))
+```
+
+The second interval shares 9 seconds with the first and both cover 11, so its tIoU is $0.82$ and it is removed. The last one lies completely inside the first, but its tIoU is only $2/10=0.2$, so it stays. An interviewer may ask about this: if such short pieces are unwanted, divide the shared time by the shorter interval instead. Sorting costs $n\log n$, and the comparisons cost at most $n$ times the number of kept intervals, so $n^2$ in the worst case. The method fails when two real events overlap in time, because one of them is removed. Then lower scores instead of deleting, or compare only intervals with the same label.
+
+**Exercise 153.25 (interview, design).** In the search system of Question 13, a user reports that the search "goal in the last minute" returns many goals, but not from the last minute. Where is the fault, and how do you repair it without training a new encoder?
+
+*Solution.* The segment embedding describes what can be seen in six seconds. A goal in minute 5 looks like a goal in minute 90, so the information is not in the vector. A better encoder for segments cannot repair this, because the segment does not contain its place in the match. The information exists elsewhere: the time in the video, the match clock on the screen, the words of the commentator. So store such facts next to each segment. A small language model splits the query into a content part, "goal", and a condition, "last minute". The content part searches the vectors and the condition filters by the stored time. Note that the last minute of the match is not the last minute of the video, because an interview may follow. The clock on the screen is the better source. For evaluation, collect queries with conditions as a separate group, since the average over all queries would hide them.
+
+**Exercise 153.26 (hard, open).** You have a budget of 64 frames for one hour. Method A searches with the question. Method B samples regularly. Method C uses 48 frames from A and 16 from B. Design an experiment that can show that C is *not* better than A.
+
+*Solution.* State the claim first: "C gives more right answers than A at 64 frames." C can win only where search fails, so collect three groups of questions: those that name the event, those that point to a time near a named event ("just before…"), and those that ask about the whole hour. Mark the evidence. For each group measure how often the evidence is among the frames and how often the answer is right. Use the same model, the same prompt and the same frame size, and test on the same questions so that the comparison is paired. Decide the number of questions before: if A and C disagree on 15 percent of the questions, a difference of 3 points needs a standard error of about $1.1$ points for a power of 80 percent, because $3/(1.96+0.84)=1.07$. From $\sqrt{0.15/n}=0.0107$ we get $n\approx1{,}310$. Add two controls. One is A with 48 frames, which shows what the last 16 frames of A were worth. The other is A plus 16 random frames, which shows whether the regular spacing matters. The claim fails if the interval of C minus A contains 0 or lies below it. It is also possible that C wins in one group and loses in another. Then the right conclusion is to choose the method by the type of question.
+
+### Check the small calculations of this chapter
+
+The following script repeats the hand calculations. It stops with an error if one of them is wrong.
+
+```python
+import math
+import numpy as np
+
+def check_hand_numbers():
+    ok = lambda a, b, tol: np.testing.assert_allclose(a, b, rtol=0, atol=tol)
+    # vocabulary and token budget
+    w = np.exp([1.0, 0.0]); w /= w.sum()
+    ok(w, [0.731, 0.269], 5e-4); ok(w @ [10, 20], 12.69, 5e-3)
+    assert (448 // 14) ** 2 // 4 == 256 and 1800 * 256 == 460_800
+    assert 2 * 28 * 4 * 128 * 2 == 57_344 and 460_800 * 57_344 == 26_424_115_200
+    assert 768 * 57_344 == 44_040_192 and 21_600 * 57_344 == 1_238_630_400
+    # prefill and decode
+    n, P, L, d = 460_800, 7.6e9, 28, 3584
+    ok(P / (L * d), 76_000, 400); ok(2 * P * n, 7.0e15, 5e13); ok(2 * L * n**2 * d, 4.3e16, 5e14)
+    ok((2 * P * n + 2 * L * n**2 * d) / 4e14, 124, 0.6)
+    ok(2 * 0.6e9 * 1024 * 1800, 2.2e15, 2e13)
+    ok([(15.2 + c) / 3.35 for c in (26.4, 52.8, 13.2, 6.6, 3.3, 0)], [12.4, 20.3, 8.5, 6.5, 5.5, 4.5], 0.05)
+    # quantisation with four levels
+    def q2(x):
+        x = np.array(x); lo, step = x.min(), (x.max() - x.min()) / 3
+        return lo + step * np.round((x - lo) / step)
+    ok(q2([0.1, 0.3, -0.2, 8]), [-0.2, -0.2, -0.2, 8], 1e-12)
+    ok(q2([0.1, 0.3, -0.2, 0.2]), [0.133, 0.3, -0.2, 0.133], 5e-4)
+    # classical video models, attention pairs, rotary positions
+    ok(np.mean([[0.6, 0.4], [0.1, 0.9]], axis=0), [0.35, 0.65], 1e-12)
+    assert np.dot([-1, 0, 1], [2, 5, 8]) == 6
+    assert (3 * 2) ** 2 == 36 and 3 * 2 * (2 + 3) == 30
+    ok(64 * 256 / 320, 51, 0.3); ok(math.cos(0.5), 0.878, 5e-4); ok(2 * math.pi / 0.5, 12.6, 0.05)
+    ok([1 - 0.9**2, 1 - 0.9**7, 1 - 0.95**7], [0.19, 0.52, 0.30], 5e-3)
+    # state-space recursion and pairwise combination
+    h = 0
+    for u in (4, 2, 1): h = 0.5 * h + u
+    assert h == 3
+    # frame selection
+    ok(8 / 56.25, 0.14, 3e-3)
+    ok([0.5 * 0.88 - 0.5 * 0.95, 0.5 * 0.60 - 0.5 * 0.20], [-0.035, 0.20], 1e-12)
+    ok([(0.9 * 0.88) ** 2 * (1 - 0.95**2), (0.9 * 0.6) ** 2 * (1 - 0.2**2)], [0.061, 0.280], 5e-4)
+    sim = np.array([[1, 0.9, 0.1], [0.9, 1, 0.1], [0.1, 0.1, 1]])
+    f = lambda S: sim[:, S].max(axis=1).sum()
+    ok([f([0]), f([0, 1]), f([0, 2]), f([2])], [2.0, 2.1, 2.9, 1.2], 1e-12)
+    cover = {"A": {1, 2, 3, 4}, "B": {1, 2, 5}, "C": {3, 4, 6}}
+    assert len(cover["A"] | cover["B"]) == 5 and len(cover["B"] | cover["C"]) == 6
+    # merging, positional bonus
+    assert (1 * 2 + 3 * 6) / 4 == 5 and (1 * 4 + 3 * 8) / 4 == 7
+    ok([sum(math.cos(t * D) for t in (1, 0.1, 0.01)) for D in (1, 10)], [2.54, 0.70], 5e-3)
+    x = np.array([math.log(2), math.log(3)]); ok(np.exp(x) / np.exp(x).sum(), [0.4, 0.6], 1e-12)
+    # streaming
+    ok([math.sqrt(7 / 64), math.sqrt(22 / 64), 256 / 5744], [0.33, 0.59, 0.045], 5e-3)
+    s, path = 0.0, []
+    for v in (-0.25, 1.25, 0.25, 2.25, 1.25):
+        s = max(0.0, s + 0.5 * v - 0.125); path.append(s)
+    ok(path, [0, 0.5, 0.5, 1.5, 2.0], 1e-12)
+    # intervals
+    def iou(a, b, c, e):
+        shared = max(0, min(b, e) - max(a, c)); union = b - a + e - c - shared; hull = max(b, e) - min(a, c)
+        return shared / union, shared / union - (hull - union) / hull
+    ok(iou(10, 20, 15, 25)[0], 1 / 3, 1e-12); ok(iou(0, 10, 15, 20)[1], -0.25, 1e-12)
+    ok(iou(5, 15, 15, 20)[1], 0, 1e-12); ok(iou(30, 50, 40, 60), [1 / 3, 1 / 3], 1e-12)
+    ok([0.125 / 0.625, 0.2 / 0.4, 0.9**8 + 0.1**8], [0.20, 0.50, 0.43], 5e-3)
+    # graph walk on A - B - C
+    T = np.array([[0, 0.5, 0], [1, 0, 1], [0, 0.5, 0]]); e = np.array([1.0, 0, 0]); r = e
+    for _ in range(80): r = 0.5 * e + 0.5 * T @ r
+    ok(r, [7 / 12, 1 / 3, 1 / 12], 1e-12); ok(0.95**5, 0.77, 5e-3)
+    # retrieval across modalities, sound, space
+    p = 1 / (1 + math.exp(-2)); ok([p, -math.log(p)], [0.881, 0.127], 5e-4)
+    ok(np.mean([1, 1 / 2, 1 / 4]), 0.583, 5e-4)
+    motion, sound = np.array([0, 1, 0, 0, 1, 0, 0, 0]), np.array([0, 0, 0, 1, 0, 0, 1, 0])
+    assert [int(motion[:8 - k] @ sound[k:]) for k in (0, 2)] == [0, 2]
+    assert sum(25 < 100 - t for t in range(50, 100, 5)) == 5
+    # evaluation and systems
+    order = [2, 1, 3, 4]; pairs = [(i, j) for i in range(4) for j in range(i + 1, 4)]
+    ok(sum(1 if order[i] < order[j] else -1 for i, j in pairs) / 6, 0.67, 5e-3)
+    ok([math.sqrt(0.24 / m) for m in (500, 900, 2700)], [0.022, 0.016, 0.009], 6e-4)
+    ok([math.sqrt(0.17 / 900), math.sqrt(0.21 / 200)], [0.014, 0.032], 5e-4)
+    ok([31 / 60, 76 / 100, 5e6 * 3600 / 8 / 1e9, 3600 * 2048 / 1e6], [0.52, 0.76, 2.25, 7.4], 5e-3 + 0.03)
+    ok(math.sqrt(0.784 * 0.216 / 500), 0.018, 5e-4)
+    # question 5, question 13, exercise 26
+    ok((2 * P * 1e4 + 2 * L * 1e8 * d) / 4e14, 0.43, 5e-3)
+    ok([3e9 * 1024 / 1e12, 3e9 * 64 / 1e9, 1 / 61 + 1 / 63, 1 / 61], [3.07, 192, 0.0323, 0.0164], 5e-3)
+    ok(0.15 / (0.03 / 2.80) ** 2, 1310, 5)
+
+check_hand_numbers()
+print("all hand calculations of the small examples are confirmed")
+```
 
 ## Fundamentals and follow-up
 
@@ -988,4 +1817,4 @@ print("one hour: 1080p video at 5 Mb/s %.2f GB; 1024-d fp16 embedding per second
 
 ## Further reading
 
-Peiran Wu et al., "MARC: memory-augmented RL token compression for efficient video understanding" (ICLR 2026); Peiran Wu et al., "O-MARC: omni memory-augmented compression distillation for efficient video understanding" (2026); Yunze Liu et al., "OmniRetriever: any-to-any audio-video-text retrieval via fusion-as-teacher distillation" (2026); Jiazheng Li et al., "Bridging modalities, spanning time: structured memory for ultra-long agentic video reasoning" (MAGIC-Video, 2026); the SpatialMem paper on metric-anchored 3D memory for egocentric video (2026); Junxiao Shen, John Dudley and Per Ola Kristensson, "Encode-Store-Retrieve" (2023); Wenqi Zhou et al., "X-LeBench" (Findings of EMNLP 2025); Peiran Wu et al., "ST-Think" (WACV 2026); Yunze Liu et al., "VideoMAP: toward scalable Mamba-based video autoregressive pretraining" (2025); Zihan Ding et al., "Prompt-driven agentic video editing system" (2025); Zhan Tong et al., "VideoMAE" (NeurIPS 2022); Adrien Bardes et al., "Revisiting feature prediction for learning visual representations from video" (V-JEPA, 2024); Albert Gu and Tri Dao, "Mamba: linear-time sequence modeling with selective state spaces" (2023); Kunchang Li et al., "VideoMamba" (ECCV 2024); Daniel Bolya et al., "Token merging: your ViT but faster" (ICLR 2023); Liang Chen et al., "An image is worth 1/2 tokens after layer 2" (FastV, ECCV 2024); Yanwei Li et al., "LLaMA-VID" (ECCV 2024); Enxin Song et al., "MovieChat" (CVPR 2024); Peng Wang et al., "Qwen2-VL" (2024), for M-RoPE and dynamic resolution; Bernal Jiménez Gutiérrez et al., "HippoRAG" (NeurIPS 2024); Rohit Girdhar et al., "ImageBind" (CVPR 2023); Kristen Grauman et al., "Ego4D" (CVPR 2022); Karttikeya Mangalam et al., "EgoSchema" (NeurIPS 2023 Datasets and Benchmarks); Jihan Yang et al., "Thinking in space" (VSI-Bench, CVPR 2025); Chaoyou Fu et al., "Video-MME" (2024); Haoning Wu et al., "LongVideoBench" (NeurIPS 2024 Datasets and Benchmarks); Jie Lei et al., "Detecting moments and highlights in videos via natural language queries" (QVHighlights and Moment-DETR, NeurIPS 2021). On serving costs: Zirui Liu et al., "KIVI: a tuning-free asymmetric 2bit quantization for KV cache" (ICML 2024); Woosuk Kwon et al., "Efficient memory management for large language model serving with PagedAttention" (SOSP 2023); Shangzhe Di et al., "Streaming video question-answering with in-context video KV-cache retrieval" (ReKV, ICLR 2025). On positions: Jianlin Su et al., "RoFormer" (2021); Xilin Wei et al., "VideoRoPE: what makes for good video rotary position embedding?" (ICML 2025); Qwen Team, "Qwen2.5-VL technical report" (2025) and "Qwen3-VL technical report" (arXiv:2511.21631, 2025; its timestamp and interleaved-M-RoPE design was read from the abstract, summaries and the `transformers` implementation); Jin Xu et al., "Qwen2.5-Omni technical report" (2025), for TMRoPE and time interleaving. On pretraining: Mido Assran et al., "V-JEPA 2: self-supervised video models enable understanding, prediction and planning" (arXiv:2506.09985, 2025; figures from the abstract). On selection and pruning: Jaime Carbonell and Jade Goldstein, "The use of MMR, diversity-based reranking" (SIGIR 1998); Alex Kulesza and Ben Taskar, "Determinantal point processes for machine learning" (2012); George Nemhauser, Laurence Wolsey and Marshall Fisher, "An analysis of approximations for maximizing submodular set functions" (1978); Qizhe Zhang et al., "[CLS] attention is all you need for training-free visual token pruning" (FasterVLM, arXiv:2412.01818, 2024); Zichen Wen et al., "Token pruning in multimodal large language models: are we solving the right problem?" (Findings of ACL 2025). On streaming: Guangxuan Xiao et al., "Efficient streaming language models with attention sinks" (StreamingLLM, ICLR 2024); Zhenyu Zhang et al., "H2O: heavy-hitter oracle for efficient generative inference" (NeurIPS 2023); Joya Chen et al., "VideoLLM-online: online video large language model for streaming video" (CVPR 2024); "StreamingVLM: real-time understanding for infinite video streams" (arXiv:2510.09608, 2025; ICLR 2026); Junbo Niu et al., "OVO-Bench" (CVPR 2025); E. S. Page, "Continuous inspection schemes" (1954) and Gary Lorden, "Procedures for reacting to a change in distribution" (1971), for CUSUM and its optimality. On long context: Peiyuan Zhang et al., "Long context transfer from language to vision" (LongVA, 2024); Yuanhan Zhang et al., "Video instruction tuning with synthetic data" (LLaVA-Video-178K, 2024). On grounding and RL: Mayu Otani et al., "Uncovering hidden challenges in query-based video moment retrieval" (BMVC 2020); Shuhuai Ren et al., "TimeChat" (CVPR 2024); Ye Wang et al., "Time-R1", first posted as "TimeZero" (arXiv:2503.13377, 2025); Kaituo Feng et al., "Video-R1: reinforcing video reasoning in MLLMs" (arXiv:2503.21776, 2025); Zhihong Shao et al., "DeepSeekMath" (2024), for GRPO. On egocentric and spatial tasks: Santhosh Kumar Ramakrishnan, Ziad Al-Halah and Kristen Grauman, "NaQ: leveraging narrations as queries to supervise episodic memory" (CVPR 2023); Yining Hong et al., "3D-LLM" (NeurIPS 2023); Jiangyong Huang et al., "An embodied generalist agent in 3D world" (LEO, ICML 2024); Ellis Brown et al., "Benchmark designers should 'train on the test set' to expose exploitable non-visual shortcuts" (arXiv:2511.04655, 2025; figures from the abstract). Chapters 16, 17, 19, 25, 26, 34, 36, 39, 42, 44, 85, 151, 152, 157, 158 and 160 develop related topics.
+Peiran Wu et al., "MARC: memory-augmented RL token compression for efficient video understanding" (ICLR 2026); Peiran Wu et al., "O-MARC: omni memory-augmented compression distillation for efficient video understanding" (2026); Yunze Liu et al., "OmniRetriever: any-to-any audio-video-text retrieval via fusion-as-teacher distillation" (2026); Jiazheng Li et al., "Bridging modalities, spanning time: structured memory for ultra-long agentic video reasoning" (MAGIC-Video, 2026); the SpatialMem paper on metric-anchored 3D memory for egocentric video (2026); Junxiao Shen, John Dudley and Per Ola Kristensson, "Encode-Store-Retrieve" (2023); Wenqi Zhou et al., "X-LeBench" (Findings of EMNLP 2025); Peiran Wu et al., "ST-Think" (WACV 2026); Yunze Liu et al., "VideoMAP: toward scalable Mamba-based video autoregressive pretraining" (2025); Zihan Ding et al., "Prompt-driven agentic video editing system" (2025); Zhan Tong et al., "VideoMAE" (NeurIPS 2022); Adrien Bardes et al., "Revisiting feature prediction for learning visual representations from video" (V-JEPA, 2024); Albert Gu and Tri Dao, "Mamba: linear-time sequence modeling with selective state spaces" (2023); Kunchang Li et al., "VideoMamba" (ECCV 2024); Daniel Bolya et al., "Token merging: your ViT but faster" (ICLR 2023); Liang Chen et al., "An image is worth 1/2 tokens after layer 2" (FastV, ECCV 2024); Yanwei Li et al., "LLaMA-VID" (ECCV 2024); Enxin Song et al., "MovieChat" (CVPR 2024); Peng Wang et al., "Qwen2-VL" (2024), for M-RoPE and dynamic resolution; Bernal Jiménez Gutiérrez et al., "HippoRAG" (NeurIPS 2024); Rohit Girdhar et al., "ImageBind" (CVPR 2023); Kristen Grauman et al., "Ego4D" (CVPR 2022); Karttikeya Mangalam et al., "EgoSchema" (NeurIPS 2023 Datasets and Benchmarks); Jihan Yang et al., "Thinking in space" (VSI-Bench, CVPR 2025); Chaoyou Fu et al., "Video-MME" (2024); Haoning Wu et al., "LongVideoBench" (NeurIPS 2024 Datasets and Benchmarks); Jie Lei et al., "Detecting moments and highlights in videos via natural language queries" (QVHighlights and Moment-DETR, NeurIPS 2021). On serving costs: Zirui Liu et al., "KIVI: a tuning-free asymmetric 2bit quantization for KV cache" (ICML 2024); Woosuk Kwon et al., "Efficient memory management for large language model serving with PagedAttention" (SOSP 2023); Shangzhe Di et al., "Streaming video question-answering with in-context video KV-cache retrieval" (ReKV, ICLR 2025). On positions: Jianlin Su et al., "RoFormer" (2021); Xilin Wei et al., "VideoRoPE: what makes for good video rotary position embedding?" (ICML 2025); Qwen Team, "Qwen2.5-VL technical report" (2025) and "Qwen3-VL technical report" (arXiv:2511.21631, 2025; its timestamp and interleaved-M-RoPE design was read from the abstract, summaries and the `transformers` implementation); Jin Xu et al., "Qwen2.5-Omni technical report" (2025), for TMRoPE and time interleaving. On pretraining: Mido Assran et al., "V-JEPA 2: self-supervised video models enable understanding, prediction and planning" (arXiv:2506.09985, 2025; figures from the abstract). On selection and pruning: Jaime Carbonell and Jade Goldstein, "The use of MMR, diversity-based reranking" (SIGIR 1998); Alex Kulesza and Ben Taskar, "Determinantal point processes for machine learning" (2012); George Nemhauser, Laurence Wolsey and Marshall Fisher, "An analysis of approximations for maximizing submodular set functions" (1978); Qizhe Zhang et al., "[CLS] attention is all you need for training-free visual token pruning" (FasterVLM, arXiv:2412.01818, 2024); Zichen Wen et al., "Token pruning in multimodal large language models: are we solving the right problem?" (Findings of ACL 2025). On streaming: Guangxuan Xiao et al., "Efficient streaming language models with attention sinks" (StreamingLLM, ICLR 2024); Zhenyu Zhang et al., "H2O: heavy-hitter oracle for efficient generative inference" (NeurIPS 2023); Joya Chen et al., "VideoLLM-online: online video large language model for streaming video" (CVPR 2024); "StreamingVLM: real-time understanding for infinite video streams" (arXiv:2510.09608, 2025; ICLR 2026); Junbo Niu et al., "OVO-Bench" (CVPR 2025); E. S. Page, "Continuous inspection schemes" (1954) and Gary Lorden, "Procedures for reacting to a change in distribution" (1971), for CUSUM and its optimality. On long context: Peiyuan Zhang et al., "Long context transfer from language to vision" (LongVA, 2024); Yuanhan Zhang et al., "Video instruction tuning with synthetic data" (LLaVA-Video-178K, 2024). On grounding and RL: Mayu Otani et al., "Uncovering hidden challenges in query-based video moment retrieval" (BMVC 2020); Shuhuai Ren et al., "TimeChat" (CVPR 2024); Ye Wang et al., "Time-R1", first posted as "TimeZero" (arXiv:2503.13377, 2025); Kaituo Feng et al., "Video-R1: reinforcing video reasoning in MLLMs" (arXiv:2503.21776, 2025); Zhihong Shao et al., "DeepSeekMath" (2024), for GRPO. On egocentric and spatial tasks: Santhosh Kumar Ramakrishnan, Ziad Al-Halah and Kristen Grauman, "NaQ: leveraging narrations as queries to supervise episodic memory" (CVPR 2023); Yining Hong et al., "3D-LLM" (NeurIPS 2023); Jiangyong Huang et al., "An embodied generalist agent in 3D world" (LEO, ICML 2024); Ellis Brown et al., "Benchmark designers should 'train on the test set' to expose exploitable non-visual shortcuts" (arXiv:2511.04655, 2025; figures from the abstract). On models before transformers: Karen Simonyan and Andrew Zisserman, "Two-stream convolutional networks for action recognition in videos" (NeurIPS 2014); Joao Carreira and Andrew Zisserman, "Quo vadis, action recognition?" (I3D, CVPR 2017); Christoph Feichtenhofer et al., "SlowFast networks for video recognition" (ICCV 2019). On video search as an interview question: PracHub, ["Design a scalable video search system"](https://prachub.com/interview-questions/design-a-scalable-video-search-system), and ByteByteGo, ["YouTube video search"](https://bytebytego.com/courses/machine-learning-system-design-interview/youtube-video-search). Chapters 14, 16, 17, 19, 25, 26, 34, 36, 42, 44, 50, 51, 82, 85, 151, 152, 157, 158 and 160 develop related topics.

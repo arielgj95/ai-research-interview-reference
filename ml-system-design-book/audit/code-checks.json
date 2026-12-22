@@ -3989,12 +3989,12 @@
  },
  {
   "file": "chapters/153-long-video-understanding-memory.md",
-  "python_fences": 22,
+  "python_fences": 24,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "72329d39ff0cd686b7918e3f13cd37da101f1c1acc0ba0811d7ca2859f5c0127",
+  "python_code_sha256": "24133d0965e1333aaaf493f8eb1b3044b956757a7a38ba646a6666857d9a1c66",
   "execution": {
    "status": "pass",
-   "seconds": 7.5,
+   "seconds": 9.9,
    "blocks": [
     {
      "block": 1,
@@ -4017,7 +4017,7 @@
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.11,
+     "seconds": 0.15,
      "stdout": "M-RoPE (t,h,w) ids:\n [[ 0  1  2  3  4  4  4  4  6  6  6  6  8  8  8  8  9 10]\n [ 0  1  2  3  4  4  5  5  4  4  5  5  4  4  5  5  9 10]\n [ 0  1  2  3  4  5  4  5  4  5  4  5  4  5  4  5  9 10]]\nrelative property: score 13.813966 vs shifted 13.813966\nfps 1: a 2 s gap is 1 temporal steps by group index, 4 with absolute-time ids\nfps 2: a 2 s gap is 2 temporal steps by group index, 4 with absolute-time ids\nfps 4: a 2 s gap is 4 temporal steps by group index, 4 with absolute-time ids\ntemporal self-similarity (1 = indistinguishable): high-freq band: gap 1 0.92, gap 10 0.11, max over gaps 100-20000 0.62\n                                                low-freq band:  gap 10 1.0000, gap 1000 1.000, gap 20000 0.965\n"
     },
     {
@@ -4035,7 +4035,7 @@
     {
      "block": 7,
      "status": "pass",
-     "seconds": 2.81,
+     "seconds": 4.47,
      "stdout": "budget  8, both evidence events seen: {'uniform': 0.0, 'top-k': 0.19, 'MMR': 0.4, 'coverage': 0.2}\nbudget 32, both evidence events seen: {'uniform': 0.02, 'top-k': 0.46, 'MMR': 0.87, 'coverage': 0.84}\ngreedy facility location vs exhaustive optimum, 200 instances: worst ratio 0.938 (bound 1-1/e = 0.632)\n"
     },
     {
@@ -4047,19 +4047,19 @@
     {
      "block": 9,
      "status": "pass",
-     "seconds": 0.12,
+     "seconds": 0.19,
      "stdout": "attention    evidence kept: overall 0.36; when in the first 8 frames 0.14, in the last 8 frames 0.74\nuniform pool evidence kept: overall 0.21; when in the first 8 frames 0.24, in the last 8 frames 0.20\nrandom       evidence kept: overall 0.22; when in the first 8 frames 0.25, in the last 8 frames 0.20\n"
     },
     {
      "block": 10,
      "status": "pass",
-     "seconds": 0.37,
+     "seconds": 0.56,
      "stdout": "window        recall: age < 256 1.00 | older 0.00\nsink+window   recall: age < 256 1.00 | older 0.00\nheavy-hitter  recall: age < 256 1.00 | older 0.04\nreservoir     recall: age < 256 1.00 | older 0.03\nmerge g=8     recall: age < 256 1.00 | older 0.27\nmerge g=23    recall: age < 256 1.00 | older 0.07\n  (a merge slot locates a group of g tokens; memory: window 512 entries, merge g=8 974, g=23 505)\nCUSUM threshold 2: false alarms per 1000 quiet frames 13.04, mean delay 10.3 frames (h/KL = 16.0)\nCUSUM threshold 4: false alarms per 1000 quiet frames 1.44, mean delay 25.6 frames (h/KL = 32.0)\nCUSUM threshold 6: false alarms per 1000 quiet frames 0.12, mean delay 39.4 frames (h/KL = 48.0)\nCUSUM threshold 8: false alarms per 1000 quiet frames 0.04, mean delay 55.4 frames (h/KL = 64.0)\n"
     },
     {
      "block": 11,
      "status": "pass",
-     "seconds": 1.88,
+     "seconds": 2.02,
      "stdout": "  GRPO sd 0.4, tIoU: groups with zero advantage in the first 50 steps 0.42\n  GRPO sd 0.4, gIoU-shaped: groups with zero advantage in the first 50 steps 0.00\n  GRPO sd 0.1, tIoU: groups with zero advantage in the first 50 steps 0.57\n  GRPO sd 0.1, gIoU-shaped: groups with zero advantage in the first 50 steps 0.00\nsupervised L1              R@1(IoU>=0.5) 0.68, mean tIoU 0.58\nGRPO sd 0.4, tIoU @50      R@1(IoU>=0.5) 0.33, mean tIoU 0.34\nGRPO sd 0.4, tIoU          R@1(IoU>=0.5) 0.71, mean tIoU 0.60\nGRPO sd 0.4, gIoU-shaped @50 R@1(IoU>=0.5) 0.35, mean tIoU 0.36\nGRPO sd 0.4, gIoU-shaped   R@1(IoU>=0.5) 0.65, mean tIoU 0.56\nGRPO sd 0.1, tIoU @50      R@1(IoU>=0.5) 0.30, mean tIoU 0.28\nGRPO sd 0.1, tIoU          R@1(IoU>=0.5) 0.78, mean tIoU 0.65\nGRPO sd 0.1, gIoU-shaped @50 R@1(IoU>=0.5) 0.35, mean tIoU 0.35\nGRPO sd 0.1, gIoU-shaped   R@1(IoU>=0.5) 0.69, mean tIoU 0.58\nbiased split, prior-only constant span: R@1(0.5) 0.42, mean tIoU 0.44\n"
     },
     {
@@ -4071,7 +4071,7 @@
     {
      "block": 13,
      "status": "pass",
-     "seconds": 0.27,
+     "seconds": 0.45,
      "stdout": "budget  16 frames: event seen by uniform 0.05, by query-aware retrieval 0.49\nbudget  64 frames: event seen by uniform 0.13, by query-aware retrieval 0.69\nbudget 256 frames: event seen by uniform 0.58, by query-aware retrieval 0.90\n"
     },
     {
@@ -4083,13 +4083,13 @@
     {
      "block": 15,
      "status": "pass",
-     "seconds": 0.16,
+     "seconds": 0.2,
      "stdout": "threshold 0.5:  45 clusters for 60 people, pairwise precision 0.654, recall 0.982\nthreshold 0.6:  60 clusters for 60 people, pairwise precision 0.914, recall 0.977\nthreshold 0.7:  84 clusters for 60 people, pairwise precision 0.999, recall 0.874\nthreshold 0.8: 242 clusters for 60 people, pairwise precision 0.993, recall 0.303\n"
     },
     {
      "block": 16,
      "status": "pass",
-     "seconds": 0.58,
+     "seconds": 0.6,
      "stdout": "video->audio R@1: pairwise-to-text 0.744, fusion-as-teacher 0.798; text->video 0.790 vs 0.778\n"
     },
     {
@@ -4127,10 +4127,22 @@
      "status": "pass",
      "seconds": 0.0,
      "stdout": "GOP  30 frames at 30 fps, sampling 1 fps: fraction of all frames decoded 0.03 (keyframe-only 0.033)\nGOP  60 frames at 30 fps, sampling 1 fps: fraction of all frames decoded 0.52 (keyframe-only 0.017)\nGOP 250 frames at 30 fps, sampling 1 fps: fraction of all frames decoded 0.96 (keyframe-only 0.004)\none hour: 1080p video at 5 Mb/s 2.25 GB; 1024-d fp16 embedding per second 7.4 MB; ratio 305\n"
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "temporal NMS keeps [(10, 20, 0.9), (30, 40, 0.7), (12, 14, 0.6)]\n"
+    },
+    {
+     "block": 24,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "all hand calculations of the small examples are confirmed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "5) 0.65, mean tIoU 0.56\nGRPO sd 0.1, tIoU @50      R@1(IoU>=0.5) 0.30, mean tIoU 0.28\nGRPO sd 0.1, tIoU          R@1(IoU>=0.5) 0.78, mean tIoU 0.65\nGRPO sd 0.1, gIoU-shaped @50 R@1(IoU>=0.5) 0.35, mean tIoU 0.35\nGRPO sd 0.1, gIoU-shaped   R@1(IoU>=0.5) 0.69, mean tIoU 0.58\nbiased split, prior-only constant span: R@1(0.5) 0.42, mean tIoU 0.44\ngroup size  4: P(all rewards equal, zero advantage) at accuracy 0.1 0.66, 0.5 0.125, 0.9 0.66\ngroup size  8: P(all rewards equal, zero advantage) at accuracy 0.1 0.43, 0.5 0.008, 0.9 0.43\ngroup size 16: P(all rewards equal, zero advantage) at accuracy 0.1 0.19, 0.5 0.000, 0.9 0.19\n4-option MC, model knows 20%: accuracy 0.400, share of rewarded answers that are guesses 0.50 (formula 0.50)\n4-option MC, model knows 50%: accuracy 0.625, share of rewarded answers that are guesses 0.20 (formula 0.20)\n4-option MC, model knows 80%: accuracy 0.849, share of rewarded answers that are guesses 0.06 (formula 0.06)\nbudget  16 frames: event seen by uniform 0.05, by query-aware retrieval 0.49\nbudget  64 frames: event seen by uniform 0.13, by query-aware retrieval 0.69\nbudget 256 frames: event seen by uniform 0.58, by query-aware retrieval 0.90\nPPR top nodes [5, 0, 4, 2, 1] mass on far chain 8-11: 0.052\nthreshold 0.5:  45 clusters for 60 people, pairwise precision 0.654, recall 0.982\nthreshold 0.6:  60 clusters for 60 people, pairwise precision 0.914, recall 0.977\nthreshold 0.7:  84 clusters for 60 people, pairwise precision 0.999, recall 0.874\nthreshold 0.8: 242 clusters for 60 people, pairwise precision 0.993, recall 0.303\nvideo->audio R@1: pairwise-to-text 0.744, fusion-as-teacher 0.798; text->video 0.790 vs 0.778\nAV offset, irregular events: estimated 7 (true 7), runner-up lag 11 at 0.24 of the peak\nAV offset, periodic events:  estimated -18 (true 7), runner-up lag 7 at 0.84 of the peak\nlamp vs sofa from the entrance: ('right of', 'above') | from the door, facing back: ('left of', 'above') | distance 2.39 m\nobject-size MRA: category-mean prior (no video) 0.65, measurement with 10% noise 0.89, with 40% noise 0.45\nrandom ordering of 10 summaries: mean tau -0.002, sd 0.249; exact-order probability 2.8e-07\nbenchmark of  500 questions at 60% accuracy: standard error 2.2 points, 95% interval +/- 4.3\nbenchmark of  900 questions at 60% accuracy: standard error 1.6 points, 95% interval +/- 3.2\nbenchmark of 2700 questions at 60% accuracy: standard error 0.9 points, 95% interval +/- 1.8\ntwo models 2 points apart, 900 shared questions: sd of observed difference 1.4 points; unpaired formula 2.3; paired (discordant) formula 1.4; discordant share 0.17\nGOP  30 frames at 30 fps, sampling 1 fps: fraction of all frames decoded 0.03 (keyframe-only 0.033)\nGOP  60 frames at 30 fps, sampling 1 fps: fraction of all frames decoded 0.52 (keyframe-only 0.017)\nGOP 250 frames at 30 fps, sampling 1 fps: fraction of all frames decoded 0.96 (keyframe-only 0.004)\none hour: 1080p video at 5 Mb/s 2.25 GB; 1024-d fp16 embedding per second 7.4 MB; ratio 305\n",
+   "stdout_tail": ".5) 0.78, mean tIoU 0.65\nGRPO sd 0.1, gIoU-shaped @50 R@1(IoU>=0.5) 0.35, mean tIoU 0.35\nGRPO sd 0.1, gIoU-shaped   R@1(IoU>=0.5) 0.69, mean tIoU 0.58\nbiased split, prior-only constant span: R@1(0.5) 0.42, mean tIoU 0.44\ngroup size  4: P(all rewards equal, zero advantage) at accuracy 0.1 0.66, 0.5 0.125, 0.9 0.66\ngroup size  8: P(all rewards equal, zero advantage) at accuracy 0.1 0.43, 0.5 0.008, 0.9 0.43\ngroup size 16: P(all rewards equal, zero advantage) at accuracy 0.1 0.19, 0.5 0.000, 0.9 0.19\n4-option MC, model knows 20%: accuracy 0.400, share of rewarded answers that are guesses 0.50 (formula 0.50)\n4-option MC, model knows 50%: accuracy 0.625, share of rewarded answers that are guesses 0.20 (formula 0.20)\n4-option MC, model knows 80%: accuracy 0.849, share of rewarded answers that are guesses 0.06 (formula 0.06)\nbudget  16 frames: event seen by uniform 0.05, by query-aware retrieval 0.49\nbudget  64 frames: event seen by uniform 0.13, by query-aware retrieval 0.69\nbudget 256 frames: event seen by uniform 0.58, by query-aware retrieval 0.90\nPPR top nodes [5, 0, 4, 2, 1] mass on far chain 8-11: 0.052\nthreshold 0.5:  45 clusters for 60 people, pairwise precision 0.654, recall 0.982\nthreshold 0.6:  60 clusters for 60 people, pairwise precision 0.914, recall 0.977\nthreshold 0.7:  84 clusters for 60 people, pairwise precision 0.999, recall 0.874\nthreshold 0.8: 242 clusters for 60 people, pairwise precision 0.993, recall 0.303\nvideo->audio R@1: pairwise-to-text 0.744, fusion-as-teacher 0.798; text->video 0.790 vs 0.778\nAV offset, irregular events: estimated 7 (true 7), runner-up lag 11 at 0.24 of the peak\nAV offset, periodic events:  estimated -18 (true 7), runner-up lag 7 at 0.84 of the peak\nlamp vs sofa from the entrance: ('right of', 'above') | from the door, facing back: ('left of', 'above') | distance 2.39 m\nobject-size MRA: category-mean prior (no video) 0.65, measurement with 10% noise 0.89, with 40% noise 0.45\nrandom ordering of 10 summaries: mean tau -0.002, sd 0.249; exact-order probability 2.8e-07\nbenchmark of  500 questions at 60% accuracy: standard error 2.2 points, 95% interval +/- 4.3\nbenchmark of  900 questions at 60% accuracy: standard error 1.6 points, 95% interval +/- 3.2\nbenchmark of 2700 questions at 60% accuracy: standard error 0.9 points, 95% interval +/- 1.8\ntwo models 2 points apart, 900 shared questions: sd of observed difference 1.4 points; unpaired formula 2.3; paired (discordant) formula 1.4; discordant share 0.17\nGOP  30 frames at 30 fps, sampling 1 fps: fraction of all frames decoded 0.03 (keyframe-only 0.033)\nGOP  60 frames at 30 fps, sampling 1 fps: fraction of all frames decoded 0.52 (keyframe-only 0.017)\nGOP 250 frames at 30 fps, sampling 1 fps: fraction of all frames decoded 0.96 (keyframe-only 0.004)\none hour: 1080p video at 5 Mb/s 2.25 GB; 1024-d fp16 embedding per second 7.4 MB; ratio 305\ntemporal NMS keeps [(10, 20, 0.9), (30, 40, 0.7), (12, 14, 0.6)]\nall hand calculations of the small examples are confirmed\n",
    "stderr_tail": ""
   }
  },
