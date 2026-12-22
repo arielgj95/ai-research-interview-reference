@@ -2,6 +2,7 @@
 
 GitHub renders only a limited amount of mathematics on one page. The chapters below come close to that limit, so they are also published here as linked reading pages. The text is identical to the chapter files, which remain the source for editing and for the PDF, and the chapter numbers match the PDF.
 
+- [Chapter 148. Classical machine learning from scratch](148-classical-ml-from-scratch/README.md)
 - [Chapter 152. Reinforcement learning for vision and multimodal systems: stability, exploration, sample efficiency and evaluation at scale](152-reinforcement-learning-vision-multimodal/README.md)
 - [Chapter 155. State estimation, SLAM and visual–inertial odometry](155-state-estimation-slam-vio/README.md)
 

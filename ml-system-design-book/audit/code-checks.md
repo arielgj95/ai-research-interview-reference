@@ -58,7 +58,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 144-sql-interview-workbook.md | 8 | 0 | pass | 0.1 |
 | 145-networks-operating-systems-languages.md | 12 | 0 | pass | 4.7 |
 | 146-behavioural-interviews-and-the-loop.md | 3 | 0 | pass | 1.4 |
-| 148-classical-ml-from-scratch.md | 19 | 0 | pass | 3.4 |
+| 148-classical-ml-from-scratch.md | 23 | 0 | pass | 3.8 |
 | 149-deep-learning-components-from-scratch.md | 22 | 0 | pass | 8.4 |
 | 150-distributed-rl-generative-from-scratch.md | 20 | 0 | pass | 24.8 |
 | 151-agentic-ai-engineering-production.md | 23 | 0 | pass | 5.6 |

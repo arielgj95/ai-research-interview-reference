@@ -3254,23 +3254,23 @@
  },
  {
   "file": "chapters/148-classical-ml-from-scratch.md",
-  "python_fences": 19,
+  "python_fences": 23,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "f16a3c0e0f62d9db826ddbf4c76d58acaabade0103049a90c28487756b5cf69d",
+  "python_code_sha256": "23c7819f9e305f43533ac7ce177311791c08e6543472fbbc0117508df321d3d7",
   "execution": {
    "status": "pass",
-   "seconds": 3.4,
+   "seconds": 3.8,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.03,
+     "seconds": 0.05,
      "stdout": ""
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.36,
+     "seconds": 0.41,
      "stdout": "linear regression ok\n"
     },
     {
@@ -3288,14 +3288,14 @@
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.67,
-     "stdout": "softmax regression: max |P - sklearn| 5.4e-08, max |W - sklearn| 1.2e-07, row sums of W 2.9e-14\n"
+     "seconds": 0.0,
+     "stdout": ""
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": ""
+     "seconds": 0.67,
+     "stdout": "softmax regression: max |P - sklearn| 5.4e-08, max |W - sklearn| 1.2e-07, row sums of W 2.9e-14\n"
     },
     {
      "block": 7,
@@ -3306,13 +3306,13 @@
     {
      "block": 8,
      "status": "pass",
-     "seconds": 0.03,
+     "seconds": 0.04,
      "stdout": "SMO: 870 iterations, final violation 9.0e-09; 88 support vectors (66 at C); max |alpha - libsvm| 7.7e-07, |b - libsvm| 1.1e-09, max decision difference 1.2e-07, dual objective -69.108735 vs -69.108735\n"
     },
     {
      "block": 9,
      "status": "pass",
-     "seconds": 1.06,
+     "seconds": 1.1,
      "stdout": "tree 0.880, forest 0.910, out-of-bag 0.890\ngradient boosting test MSE 0.074 (scikit-learn 0.074, predicting the mean 3.712)\n"
     },
     {
@@ -3324,7 +3324,7 @@
     {
      "block": 11,
      "status": "pass",
-     "seconds": 0.22,
+     "seconds": 0.26,
      "stdout": "histogram Newton boosting: subtraction error 3.6e-14; root-to-tree objective drop 535.753943 = sum of gains 535.753943; train log loss 0.6422 -> 0.2153 (monotone); test log loss 0.2683, accuracy 0.902; scikit-learn 0.2680, 0.902\n"
     },
     {
@@ -3336,7 +3336,7 @@
     {
      "block": 13,
      "status": "pass",
-     "seconds": 0.09,
+     "seconds": 0.18,
      "stdout": "GMM ok: log-likelihood per point -2.9031 (scikit-learn -2.9031)\n"
     },
     {
@@ -3354,13 +3354,13 @@
     {
      "block": 16,
      "status": "pass",
-     "seconds": 0.01,
+     "seconds": 0.02,
      "stdout": "DBSCAN: 3 clusters, 513 core, 38 border (0 reachable from two clusters), 59 noise; core partition and noise match scikit-learn\n"
     },
     {
      "block": 17,
      "status": "pass",
-     "seconds": 0.03,
+     "seconds": 0.05,
      "stdout": "AUC ok; 5-fold CV AUC 0.885 +/- 0.030\n"
     },
     {
@@ -3374,10 +3374,34 @@
      "status": "pass",
      "seconds": 0.09,
      "stdout": "nearest neighbours: broadcast version needs 256 MB for 500 queries (1.5 GB for all 3000); chunks of 256 need 4.1 MB\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": ""
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "training accuracy: one stump 0.775  AdaBoost 1.0\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.09,
+     "stdout": "pure noise: features chosen outside 0.93, inside the folds 0.49\n"
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small calculations confirmed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "linear regression ok\ncondition number of X^T X / n: 222.1\nstep 1/L       predicted factor 0.99550, measured 0.99550, error after 400 steps 5.00e-01\nstep 2/(L+mu)  predicted factor 0.99104, measured 0.99104, error after 400 steps 9.95e-02\nstep 2.05/L    predicted factor 1.05000, measured 1.05000, error after 400 steps 6.02e+08\nlogistic regression ok; separable-data weight norms: [2.15 3.05 4.01]\nsoftmax regression: max |P - sklearn| 5.4e-08, max |W - sklearn| 1.2e-07, row sums of W 2.9e-14\nlinear SVM ok: accuracy 0.957, objective 0.1048 vs reference 0.1047\nSMO: 870 iterations, final violation 9.0e-09; 88 support vectors (66 at C); max |alpha - libsvm| 7.7e-07, |b - libsvm| 1.1e-09, max decision difference 1.2e-07, dual objective -69.108735 vs -69.108735\ntree 0.880, forest 0.910, out-of-bag 0.890\ngradient boosting test MSE 0.074 (scikit-learn 0.074, predicting the mean 3.712)\ncost-complexity path: 22 distinct alphas (23 recorded by scikit-learn, ties counted twice) from a tree with 55 leaves; alphas and risks match to 4.3e-19\nhistogram Newton boosting: subtraction error 3.6e-14; root-to-tree objective drop 535.753943 = sum of gains 535.753943; train log loss 0.6422 -> 0.2153 (monotone); test log loss 0.2683, accuracy 0.902; scikit-learn 0.2680, 0.902\nPCA ok: explained variance ratio [0.433 0.334]\nGMM ok: log-likelihood per point -2.9031 (scikit-learn -2.9031)\nd = 800: log densities about -1136, so exp() underflows and naive responsibilities are NaN; log-domain rows sum to 1\nLDA ok\nDBSCAN: 3 clusters, 513 core, 38 border (0 reachable from two clusters), 59 noise; core partition and noise match scikit-learn\nAUC ok; 5-fold CV AUC 0.885 +/- 0.030\nmetamorphic tests: duplication vs weight 9.7e-17 (correct) and 1.0e-01 (row-count bug); permutation 1.1e-16 and 1.1e-16; tree after monotone transforms: 100% of training points and 99.6% of new queries unchanged; PCA shift test 3.3e-16 vs 0.50 without centring\nnearest neighbours: broadcast version needs 256 MB for 500 queries (1.5 GB for all 3000); chunks of 256 need 4.1 MB\n",
+   "stdout_tail": "linear regression ok\ncondition number of X^T X / n: 222.1\nstep 1/L       predicted factor 0.99550, measured 0.99550, error after 400 steps 5.00e-01\nstep 2/(L+mu)  predicted factor 0.99104, measured 0.99104, error after 400 steps 9.95e-02\nstep 2.05/L    predicted factor 1.05000, measured 1.05000, error after 400 steps 6.02e+08\nlogistic regression ok; separable-data weight norms: [2.15 3.05 4.01]\nsoftmax regression: max |P - sklearn| 5.4e-08, max |W - sklearn| 1.2e-07, row sums of W 2.9e-14\nlinear SVM ok: accuracy 0.957, objective 0.1048 vs reference 0.1047\nSMO: 870 iterations, final violation 9.0e-09; 88 support vectors (66 at C); max |alpha - libsvm| 7.7e-07, |b - libsvm| 1.1e-09, max decision difference 1.2e-07, dual objective -69.108735 vs -69.108735\ntree 0.880, forest 0.910, out-of-bag 0.890\ngradient boosting test MSE 0.074 (scikit-learn 0.074, predicting the mean 3.712)\ncost-complexity path: 22 distinct alphas (23 recorded by scikit-learn, ties counted twice) from a tree with 55 leaves; alphas and risks match to 4.3e-19\nhistogram Newton boosting: subtraction error 3.6e-14; root-to-tree objective drop 535.753943 = sum of gains 535.753943; train log loss 0.6422 -> 0.2153 (monotone); test log loss 0.2683, accuracy 0.902; scikit-learn 0.2680, 0.902\nPCA ok: explained variance ratio [0.433 0.334]\nGMM ok: log-likelihood per point -2.9031 (scikit-learn -2.9031)\nd = 800: log densities about -1136, so exp() underflows and naive responsibilities are NaN; log-domain rows sum to 1\nLDA ok\nDBSCAN: 3 clusters, 513 core, 38 border (0 reachable from two clusters), 59 noise; core partition and noise match scikit-learn\nAUC ok; 5-fold CV AUC 0.885 +/- 0.030\nmetamorphic tests: duplication vs weight 9.7e-17 (correct) and 1.0e-01 (row-count bug); permutation 1.1e-16 and 1.1e-16; tree after monotone transforms: 100% of training points and 99.6% of new queries unchanged; PCA shift test 3.3e-16 vs 0.50 without centring\nnearest neighbours: broadcast version needs 256 MB for 500 queries (1.5 GB for all 3000); chunks of 256 need 4.1 MB\ntraining accuracy: one stump 0.775  AdaBoost 1.0\npure noise: features chosen outside 0.93, inside the folds 0.49\nall small calculations confirmed\n",
    "stderr_tail": ""
   }
  },

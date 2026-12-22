@@ -21,7 +21,8 @@ SPLIT = {
     'ml-interview-book': ['01-linear-algebra', '03-probability-information', '04-statistics-experiments-causality',
                           '08-kernels-svm-knn-bayes', '10-clustering-mixtures-dimensionality',
                           '12-learning-theory-scaling', '61-probability-logic-estimation'],
-    'ml-system-design-book': ['152-reinforcement-learning-vision-multimodal', '155-state-estimation-slam-vio'],
+    'ml-system-design-book': ['148-classical-ml-from-scratch',
+                              '152-reinforcement-learning-vision-multimodal', '155-state-estimation-slam-vio'],
 }
 # GitHub stopped rendering mathematics on pages near 2,000 units of this measure in October 2026 tests,
 # and the repository checker fails pages above 1,900. The pages aim well below both, so that a later
