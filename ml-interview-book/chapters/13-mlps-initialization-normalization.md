@@ -12,15 +12,96 @@ A fully connected layer maps $h\in\mathbb{R}^{d_{\text{in}}}$ to $\phi(Wh+b)\in\
 h_0=x,\qquad h_l=\phi(W_lh_{l-1}+b_l)\ \ (l=1,\ldots,L-1),\qquad f(x)=W_Lh_{L-1}+b_L.
 ```
 
-The final layer is usually affine, followed by an output transformation chosen to match the target's likelihood (Chapter 7): identity for regression, sigmoid for binary or multi-label classification, softmax for single-label multiclass classification. Without nonlinearities, the composition collapses to one affine map (Chapter 1).
+The final layer is usually affine, followed by an output transformation chosen to match the target's likelihood (Chapter 7): identity for regression, sigmoid for binary or multi-label classification, softmax for single-label multiclass classification. Without nonlinearities, the composition collapses to one affine map. For two layers, $W_2(W_1x+b_1)+b_2=(W_2W_1)x+(W_2b_1+b_2)$, which is a single layer with weight matrix $W_2W_1$ and bias $W_2b_1+b_2$. Repeating the argument covers any depth. Stacking linear layers adds parameters but no new functions.
+
+### A forward and backward pass by hand
+
+Training needs the derivative of the loss with respect to every weight. The smallest network that shows every step has two inputs, two ReLU hidden units, one linear output and the squared loss $L=\frac12(f-y)^2$. Take
+
+```math
+x=\begin{pmatrix}1\\2\end{pmatrix},\quad W_1=\begin{pmatrix}1&-1\\0.5&0.5\end{pmatrix},\quad b_1=\begin{pmatrix}0\\-1\end{pmatrix},\quad w_2=\begin{pmatrix}2&-1\end{pmatrix},\quad b_2=0,\quad y=1.
+```
+
+**Forward.** The pre-activations are $z=W_1x+b_1=(1-2+0, 0.5+1-1)=(-1,0.5)$. ReLU keeps the positive one, so $h=(0,0.5)$. The output is $f=w_2h+b_2=2\cdot0-1\cdot0.5=-0.5$, and the loss is $\frac12(-0.5-1)^2=1.125$.
+
+**Backward.** Work from the loss toward the input, multiplying by one local derivative at each step; this is the chain rule. The loss derivative at the output is $\partial L/\partial f=f-y=-1.5$. The output layer computes $f=w_2h+b_2$, so $\partial L/\partial w_2=(f-y)h^\top=(0,-0.75)$ and $\partial L/\partial b_2=-1.5$. The derivative sent back to the hidden layer is $\partial L/\partial h=(f-y)w_2^\top=(-3,1.5)$. ReLU passes a derivative only where its input was positive, so $\partial L/\partial z=(\partial L/\partial h)\odot\mathbf 1[z>0]=(0,1.5)$. The first layer computes $z=W_1x+b_1$, so the derivative of each weight is the derivative at its output times its input: $\partial L/\partial W_1=(\partial L/\partial z)\thinspace x^\top$ has rows $(0,0)$ and $(1.5,3)$, and $\partial L/\partial b_1=(0,1.5)$.
+
+The first hidden unit was inactive, so none of its incoming weights receives a gradient from this example. A unit that is inactive on every example never receives one; this is the dead ReLU described in the next section.
+
+The same steps hold for any depth. Write $z_l=W_lh_{l-1}+b_l$ for the pre-activations of layer $l$, so that $h_l=\phi(z_l)$, and write $\delta_l=\partial L/\partial z_l$. For one example,
+
+```math
+\delta_L=\frac{\partial L}{\partial f},\qquad \delta_l=\big(W_{l+1}^\top\delta_{l+1}\big)\odot\phi'(z_l),\qquad \frac{\partial L}{\partial W_l}=\delta_l\thinspace h_{l-1}^\top,\qquad \frac{\partial L}{\partial b_l}=\delta_l .
+```
+
+For a batch, the weight and bias derivatives are summed over the examples, or averaged if the loss is a mean. Each layer's backward step needs two matrix products, one to pass $\delta$ down and one to form the weight derivative, against one product in the forward pass. That is why a backward pass costs roughly twice as much as a forward pass. The check compares the hand computation with PyTorch's automatic differentiation.
+
+```python
+import numpy as np
+import torch
+
+p13n_x = torch.tensor([1., 2.], dtype=torch.float64)
+p13n_W1 = torch.tensor([[1., -1.], [.5, .5]], dtype=torch.float64, requires_grad=True)
+p13n_b1 = torch.tensor([0., -1.], dtype=torch.float64, requires_grad=True)
+p13n_w2 = torch.tensor([2., -1.], dtype=torch.float64, requires_grad=True)
+p13n_b2 = torch.tensor(0., dtype=torch.float64, requires_grad=True)
+p13n_z = p13n_W1 @ p13n_x + p13n_b1
+p13n_f = p13n_w2 @ torch.relu(p13n_z) + p13n_b2
+p13n_loss = 0.5 * (p13n_f - 1.)**2
+p13n_loss.backward()
+assert torch.allclose(p13n_z, torch.tensor([-1., .5], dtype=torch.float64))
+assert abs(p13n_f.item() + 0.5) < 1e-12 and abs(p13n_loss.item() - 1.125) < 1e-12
+assert torch.allclose(p13n_w2.grad, torch.tensor([0., -.75], dtype=torch.float64))
+assert abs(p13n_b2.grad.item() + 1.5) < 1e-12
+assert torch.allclose(p13n_W1.grad, torch.tensor([[0., 0.], [1.5, 3.]], dtype=torch.float64))
+assert torch.allclose(p13n_b1.grad, torch.tensor([0., 1.5], dtype=torch.float64))
+print('Hand forward and backward pass matches autograd: loss 1.125')
+```
 
 ### Multi-class versus multi-label outputs
 
 For a single-label problem, each example belongs to one of $K$ classes. The model produces one real score $z_k$, called a logit, per class. Softmax gives the probability $p_k=e^{z_k}/\sum_{j=1}^K e^{z_j}$. The denominator makes the probabilities sum to one. If the correct class is $y$, categorical cross-entropy charges $-\log p_y$.
 
+Training needs the derivative of this loss with respect to the logits, and it has a simple form. Write the loss as $\ell=-z_y+\log\sum_j e^{z_j}$. The derivative of the first term with respect to $z_k$ is $-1$ if $k=y$ and 0 otherwise. The derivative of the second term is $e^{z_k}/\sum_je^{z_j}=p_k$. Therefore
+
+```math
+\frac{\partial \ell}{\partial z_k}=p_k-\mathbf 1[k=y],
+```
+
+the predicted probability minus the target probability. For logits $z=(2,1,0)$ with the first class correct, the probabilities are $(0.665,0.245,0.090)$, the loss is $-\log0.665=0.408$, and the gradient is $(-0.335,0.245,0.090)$. The entries sum to zero because adding the same constant to every logit leaves the probabilities unchanged. A gradient step raises the correct logit and lowers each wrong one in proportion to the probability it received. The binary case has the same form: the derivative of binary cross-entropy with respect to its logit is $\sigma(z)-t$, where the target $t$ is 0 or 1.
+
+```python
+p13n_logits = np.array([2., 1., 0.])
+p13n_p = np.exp(p13n_logits) / np.exp(p13n_logits).sum()
+p13n_zt = torch.tensor(p13n_logits, requires_grad=True)
+p13n_ce = torch.nn.functional.cross_entropy(p13n_zt[None], torch.tensor([0]))
+p13n_ce.backward()
+assert np.allclose(p13n_p.round(3), [.665, .245, .090]) and round(p13n_ce.item(), 3) == .408
+assert np.allclose(p13n_zt.grad.numpy(), p13n_p - [1, 0, 0]) and abs(p13n_zt.grad.sum().item()) < 1e-12
+p13n_s = torch.tensor(0.7, dtype=torch.float64, requires_grad=True)
+torch.nn.functional.binary_cross_entropy_with_logits(p13n_s, torch.tensor(1., dtype=torch.float64)).backward()
+assert abs(p13n_s.grad.item() - (torch.sigmoid(torch.tensor(0.7)).item() - 1)) < 1e-7
+print('Softmax cross-entropy gradient p - onehot:', (p13n_p - [1, 0, 0]).round(3))
+```
+
 In a multi-label problem, several tags can apply to one example. Use a sigmoid $\sigma(z)=1/(1+e^{-z})$ on each logit. For label $k$, $\sigma(z_k)$ estimates the probability that the tag is present, and binary cross-entropy charges $-\log \sigma(z_k)$ when it is present or $-\log(1-\sigma(z_k))$ when it is absent. Add these losses over the tags. For example, an image can have a probability of 0.8 of containing a cat and 0.9 of containing a sofa. Those estimates add to 1.7 because the two events can occur together. The network can learn correlations through its shared features. A conditional independence assumption enters only if you multiply the marginal probabilities to obtain the probability of a whole label vector. In code, use PyTorch's `BCEWithLogitsLoss` on the raw logits so it can evaluate the sigmoid and logarithm together in a numerically stable expression.
 
 ### What an MLP can represent
+
+**Why the nonlinearity is needed: XOR.** The exclusive-or function outputs 1 when exactly one of two binary inputs is 1. No linear classifier computes it. Suppose a rule predicts 1 when $w_1x_1+w_2x_2+b>0$ and 0 otherwise. The four inputs require $b\le0$ for $(0,0)$, $w_1+b>0$ for $(1,0)$, $w_2+b>0$ for $(0,1)$ and $w_1+w_2+b\le0$ for $(1,1)$. Adding the two middle conditions gives $w_1+w_2+2b>0$, so $w_1+w_2+b>-b\ge0$, which contradicts the last condition. Two ReLU units are enough. Write $`(u)_+=\max(0,u)`$ and let $`h_1=(x_1+x_2)_+`$ and $`h_2=(x_1+x_2-1)_+`$. The output $f=h_1-2h_2$ equals 0, 1, 1 and 0 on the four inputs, because $h_2$ is nonzero only at $(1,1)$, where it removes twice the excess. The hidden layer bends the input space so that a linear readout can separate classes that were not linearly separable.
+
+```python
+p13n_X = np.array([[0, 0], [1, 0], [0, 1], [1, 1]], dtype=float)
+p13n_xor = np.array([0, 1, 1, 0])
+p13n_s1 = np.maximum(p13n_X.sum(1), 0); p13n_s2 = np.maximum(p13n_X.sum(1) - 1, 0)
+assert np.array_equal(p13n_s1 - 2 * p13n_s2, p13n_xor)
+# A random search is not a proof; it only illustrates the algebraic argument above.
+p13n_rng = np.random.default_rng(13)
+p13n_cand = p13n_rng.normal(size=(200_000, 3)) * 5
+p13n_pred = (p13n_X @ p13n_cand[:, :2].T + p13n_cand[:, 2]) > 0
+assert not np.any(np.all(p13n_pred == p13n_xor[:, None].astype(bool), axis=0))
+print('XOR: two ReLUs compute it; no linear rule among 200,000 random candidates does')
+```
 
 **Universal approximation.** A network with a single hidden layer and a non-polynomial continuous activation can approximate a continuous function uniformly on a compact domain, given enough hidden units (Cybenko, 1989, for sigmoids; Hornik, 1991; Leshno et al., 1993, for general non-polynomial activations). Uniform approximation means that the largest absolute error anywhere on the domain can be made arbitrarily small. A closed bounded interval is one example of a compact domain.
 
@@ -50,7 +131,7 @@ Each coordinate of $Wh+b$ entering an activation is called its pre-activation, d
 \frac{d}{dz}\tanh z=\frac{(e^z+e^{-z})^2-(e^z-e^{-z})^2}{(e^z+e^{-z})^2}=1-\tanh^2 z.
 ```
 
-Both slopes approach zero as $|z|$ grows. Repeated multiplication by small activation derivatives can attenuate gradients through a stack, although the weight matrices also affect the result. Sigmoid remains useful for per-label probabilities and gates, and tanh can keep a recurrent state bounded.
+Both slopes approach zero as $|z|$ grows. Even at its best the sigmoid slope is 1/4, so through the activations alone a chain of 10 sigmoid layers multiplies a gradient by at most $0.25^{10}\approx9.5\times10^{-7}$, and a chain of 20 by at most $9.1\times10^{-13}$. Repeated multiplication by small activation derivatives can attenuate gradients through a stack, although the weight matrices also affect the result. Sigmoid remains useful for per-label probabilities and gates, and tanh can keep a recurrent state bounded.
 
 **ReLU**, $\max(0,z)$, has derivative 1 on the positive side, does not saturate there, is cheap, and produces sparse activations. Units whose pre-activation is negative for all inputs are "dead": they output zero and receive zero gradient. Dying is promoted by large learning rates, large negative biases, and poor initialization. Leaky ReLU ($\max(\alpha z,z)$, $\alpha\approx0.01$) and parametric ReLU keep a small negative slope. ELU and SELU are smooth on the negative side; SELU, with specific constants, makes activations self-normalizing toward zero mean and unit variance under particular initialization assumptions.
 
@@ -84,7 +165,7 @@ Consider a linear layer $z_i=\sum_{j=1}^{n}W_{ij}h_j$ with $n=d_{\text{in}}$, wh
 \mathrm{Var}(z_i)=\sum_{j=1}^n\mathrm{Var}(W_{ij}h_j)=n\thinspace \sigma_W^2\thinspace \mathbb{E}[h_j^2],
 ```
 
-because $\mathrm{Var}(Wh)=\mathbb{E}[W^2]\mathbb{E}[h^2]-(\mathbb{E}[W]\mathbb{E}[h])^2=\sigma_W^2\mathbb{E}[h^2]$ when $\mathbb{E}[W]=0$. If the activation is approximately the identity near zero and inputs have zero mean (as for tanh at small values), $\mathbb{E}[h^2]=\mathrm{Var}(h)$, and keeping the variance constant from layer to layer in the forward pass requires $n_{\text{in}}\sigma_W^2=1$. The backward pass multiplies gradients by $W^\top$, summing over $n_{\text{out}}$ terms, and preserving gradient variance requires $n_{\text{out}}\sigma_W^2=1$. Glorot and Bengio (2010) compromised with
+because $\mathrm{Var}(Wh)=\mathbb{E}[W^2]\mathbb{E}[h^2]-(\mathbb{E}[W]\mathbb{E}[h])^2=\sigma_W^2\mathbb{E}[h^2]$ when $\mathbb{E}[W]=0$. If the activation is approximately the identity near zero and inputs have zero mean (as for tanh at small values), $\mathbb{E}[h^2]=\mathrm{Var}(h)$, and keeping the variance constant from layer to layer in the forward pass requires $n_{\text{in}}\sigma_W^2=1$. The backward pass gives a different condition. The derivative reaching input $j$ is $\partial L/\partial h_j=\sum_{i=1}^{n_{\text{out}}}W_{ij}\thinspace\partial L/\partial z_i$, a sum over the $n_{\text{out}}$ outputs that $h_j$ feeds. Treating the weights as independent of the incoming derivatives, an approximation that is accurate for wide layers, the same calculation gives $\mathrm{Var}(\partial L/\partial h_j)=n_{\text{out}}\sigma_W^2\thinspace\mathbb{E}[(\partial L/\partial z_i)^2]$. Preserving gradient variance therefore requires $n_{\text{out}}\sigma_W^2=1$. The forward and backward conditions agree only when $n_{\text{in}}=n_{\text{out}}$. Glorot and Bengio (2010) compromised with
 
 ```math
 \sigma_W^2=\frac{2}{n_{\text{in}}+n_{\text{out}}},
@@ -106,7 +187,7 @@ because by symmetry exactly half of the second moment comes from the positive si
 \sigma_W^2=\frac{2}{n_{\text{in}}},
 ```
 
-He et al. (2015). The factor 2 compensates for the half of the signal that ReLU discards. With Xavier scaling in a deep ReLU network, the factor at a layer with equal fan-in and fan-out is $1/2$. In general, combining the Xavier weight variance $2/(n_{\rm in}+n_{\rm out})$ with the ReLU second-moment factor $1/2$ gives $n_{\rm in}/(n_{\rm in}+n_{\rm out})$. In a stack of equal-width layers, after 30 layers it shrinks by $2^{-30}\approx10^{-9}$. With He scaling it is preserved, which allowed training very deep plain ReLU networks. For example, in a layer with three inputs and nine outputs, Xavier uses weight variance $2/(3+9)=1/6$. For an incoming activation second moment $m$ and a symmetric pre-activation, the next second moment is $3(1/6)m/2=m/4$. He fan-in uses variance $2/3$, giving $3(2/3)m/2=m$. The alternative He fan-out mode uses $2/n_{\text{out}}$ to target backward gradient scale under the corresponding independence and symmetry approximation. Fan-in and fan-out coincide for equal widths.
+He et al. (2015). The factor 2 compensates for the half of the signal that ReLU discards. With Xavier scaling in a deep ReLU network, the factor at a layer with equal fan-in and fan-out is $1/2$. In general, combining the Xavier weight variance $2/(n_{\rm in}+n_{\rm out})$ with the ReLU second-moment factor $1/2$ gives $n_{\rm in}/(n_{\rm in}+n_{\rm out})$. In a stack of equal-width layers the second moment halves at every layer, so after 30 layers it shrinks by $2^{-30}\approx10^{-9}$. With He scaling it is preserved, which allowed training very deep plain ReLU networks. For example, in a layer with three inputs and nine outputs, Xavier uses weight variance $2/(3+9)=1/6$. For an incoming activation second moment $m$ and a symmetric pre-activation, the next second moment is $3(1/6)m/2=m/4$. He fan-in uses variance $2/3$, giving $3(2/3)m/2=m$. The alternative He fan-out mode uses $2/n_{\text{out}}$ to target backward gradient scale under the corresponding independence and symmetry approximation. Fan-in and fan-out coincide for equal widths.
 
 ### Beyond variance
 
@@ -132,9 +213,27 @@ The learnable scale $\gamma$ and shift $\beta$ let the next layer receive activa
 
 Calling a dense BatchNorm layer in training mode with one value per channel would give zero centered values and an output of $\beta$ by the formula. PyTorch rejects that training input. A single image can still provide multiple values per channel through its spatial positions.
 
+**A worked example.** Take one feature whose values in a batch of four are $z=(2,4,6,8)$, with $\gamma=2$, $\beta=1$ and a negligible $\epsilon$. The batch mean is $\mu_B=5$, and the batch variance with divisor 4 is $\sigma_B^2=(9+1+1+9)/4=5$. The normalized values are $(z-5)/\sqrt5=(-1.342,-0.447,0.447,1.342)$, which have mean 0 and variance 1. The outputs are $2\hat z+1=(-1.683,0.106,1.894,3.683)$.
+
+Now follow the running statistics, which start at PyTorch's defaults of mean 0 and variance 1, with $m=0.1$. After this one batch the running mean is $0.9\cdot0+0.1\cdot5=0.5$. The running variance is $0.9\cdot1+0.1\cdot(20/3)=1.567$, where $20/3$ is the sample variance with divisor 3. In evaluation mode the input 6 now maps to $2(6-0.5)/\sqrt{1.567}+1=9.79$, whereas in training mode it produced 1.894. Running statistics approach the data's statistics only after many batches. A model evaluated after very few updates, or with statistics that were never updated, feeds the next layer values on a different scale from the ones it saw in training. The check reproduces these numbers with `torch.nn.BatchNorm1d`.
+
+```python
+p13n_bn = torch.nn.BatchNorm1d(1, momentum=0.1)
+with torch.no_grad():
+    p13n_bn.weight.fill_(2.); p13n_bn.bias.fill_(1.)
+p13n_batch = torch.tensor([[2.], [4.], [6.], [8.]])
+p13n_train_out = p13n_bn(p13n_batch).detach().squeeze()
+assert torch.allclose(p13n_train_out, torch.tensor([-1.683, .106, 1.894, 3.683]), atol=1e-3)
+assert abs(p13n_bn.running_mean.item() - 0.5) < 1e-6 and abs(p13n_bn.running_var.item() - 1.5667) < 1e-4
+p13n_bn.eval()
+p13n_eval6 = p13n_bn(torch.tensor([[6.]])).item()
+assert abs(p13n_eval6 - 9.79) < 5e-3
+print('BatchNorm example: train output for 6 is 1.894, eval output after one batch is', round(p13n_eval6, 2))
+```
+
 **Weaknesses.** BatchNorm couples examples within a batch, which leaks information across examples (a problem for contrastive learning, where batch statistics can reveal which examples are positives) and makes behaviour depend on batch size. With small batches, per-device statistics are noisy, which is why detection and segmentation models with few images per GPU use synchronized BatchNorm (all-reducing statistics across devices), GroupNorm, or frozen statistics. The mismatch between batch statistics in training and running statistics at inference can hurt under distribution shift. For sequences of varying length and for autoregressive models, batch statistics are awkward or would leak information from future positions, which is why Transformers use LayerNorm.
 
-**Why it helps.** The original motivation, reducing "internal covariate shift" (changes in each layer's input distribution during training), is not well supported: Santurkar et al. (2018) showed that injecting distribution shift after BatchNorm layers does not hurt training, and that BatchNorm's benefit correlates instead with a smoother loss landscape (smaller gradient Lipschitz constants), which permits larger learning rates. Multiplying every activation in a channel by $a>0$ changes its normalized output from $(z-\mu)/\sqrt{v+\epsilon}$ to $(z-\mu)/\sqrt{v+\epsilon/a^2}$. This is approximately invariant when both epsilon terms are small relative to $v$. The approximation affects how the norm of the preceding weights influences their update direction and size, and the noise of batch statistics acts as a regularizer.
+**Why it helps.** The original motivation, reducing "internal covariate shift" (changes in each layer's input distribution during training), is not well supported: Santurkar et al. (2018) showed that injecting distribution shift after BatchNorm layers does not hurt training, and that BatchNorm's benefit correlates instead with a smoother loss landscape (smaller gradient Lipschitz constants), which permits larger learning rates. Multiplying every activation in a channel by $a>0$ changes its normalized output from $(z-\mu)/\sqrt{v+\epsilon}$ to $(z-\mu)/\sqrt{v+\epsilon/a^2}$. This is approximately invariant when both epsilon terms are small relative to $v$. Scaling the weights that feed a channel scales every activation in it, so the output barely depends on the norm of those weights. That norm then changes only the effective step size of their updates, which the section on scale invariance and the effective learning rate derives below. Separately, the noise in batch statistics acts as a regularizer.
 
 ### BatchNorm backward couples the normalization population
 
@@ -250,6 +349,19 @@ RMSNorm (Zhang and Sennrich, 2019) drops the mean subtraction and the bias:
 y_j=\gamma_j\frac{x_j}{\sqrt{\frac1d\sum_kx_k^2+\epsilon}}.
 ```
 
+For a concrete comparison take one token with $d=4$ features, $x=(1,2,3,6)$, unit scales and no shifts. LayerNorm subtracts the mean 3, giving $(-2,-1,0,3)$, and divides by the standard deviation $\sqrt{(4+1+0+9)/4}=\sqrt{3.5}=1.871$. Its output is $(-1.069,-0.535,0,1.604)$. RMSNorm skips the subtraction and divides by the root mean square $\sqrt{(1+4+9+36)/4}=\sqrt{12.5}=3.536$. Its output is $(0.283,0.566,0.849,1.697)$. Both outputs have mean square 1, up to $\epsilon$, but only the LayerNorm output has mean zero. Adding 10 to every feature leaves the LayerNorm output unchanged and changes the RMSNorm output.
+
+```python
+p13n_tok = torch.tensor([[1., 2., 3., 6.]])
+p13n_ln = torch.nn.functional.layer_norm(p13n_tok, (4,), eps=0.)
+p13n_rms = p13n_tok / p13n_tok.pow(2).mean(-1, keepdim=True).sqrt()
+assert torch.allclose(p13n_ln, torch.tensor([[-1.069, -.535, 0., 1.604]]), atol=1e-3)
+assert torch.allclose(p13n_rms, torch.tensor([[.283, .566, .849, 1.697]]), atol=1e-3)
+assert torch.allclose(p13n_ln.pow(2).mean(), torch.tensor(1.)) and torch.allclose(p13n_rms.pow(2).mean(), torch.tensor(1.))
+assert torch.allclose(torch.nn.functional.layer_norm(p13n_tok + 10, (4,), eps=0.), p13n_ln, atol=1e-5)
+print('LayerNorm', p13n_ln.numpy().round(3), 'RMSNorm', p13n_rms.numpy().round(3))
+```
+
 The sum of squares needs just one scalar statistic per token. In a low-precision implementation, promote the inputs before squaring and averaging. For example, 300 is representable in FP16, but its square, 90,000, exceeds FP16’s largest finite value of 65,504. Casting the squared result to FP32 is too late. In the example below, the token $(300,400)$ has mean square $(90{,}000+160{,}000)/2=125{,}000$. Its two normalized coordinates are about $0.8485$ and $1.1314$ before applying the learned scales.
 
 ```python
@@ -314,7 +426,7 @@ with an encoder $\phi$ applied to each element and a decoder $\rho$ applied to t
 
 **Memory.** Parameter memory is fixed by the architecture; activation memory scales with batch size and is the dominant cost during training, since each layer's input must be saved for the weight gradient (Chapter 2). An MLP layer with input $X\in\mathbb{R}^{B\times d_{\text{in}}}$ saves $Bd_{\text{in}}$ values for its weight gradient, plus the pre-activation or a mask for the activation's backward.
 
-**Arithmetic intensity.** A matrix multiplication of $B\times d$ by $d\times d$ performs $2Bd^2$ FLOPs on about $2(2Bd+d^2)$ bytes of 16-bit data, so its arithmetic intensity (FLOPs per byte) grows with $B$ and $d$. Large matrix multiplications are compute-bound and run near peak throughput; elementwise operations (activations, bias adds, dropout, normalization) perform a few FLOPs per element and are memory-bound. Fusing elementwise operations into the matrix multiplication's epilogue or into one kernel avoids round trips to memory (Chapters 38 and 39). The two-matrix structure of the MLP also leads to the column-parallel then row-parallel partitioning of tensor parallelism, which needs only one all-reduce per MLP (Chapter 42).
+**Arithmetic intensity.** A matrix multiplication of $B\times d$ by $d\times d$ performs $2Bd^2$ FLOPs on about $2(2Bd+d^2)$ bytes of 16-bit data, so its arithmetic intensity (FLOPs per byte) grows with $B$ and $d$. Dividing gives $2Bd^2/(4Bd+2d^2)=Bd/(2B+d)$. For $d=4096$ this is about 1 FLOP per byte at $B=1$, 32 at $B=32$ and 1,365 at $B=4096$. Current GPUs need roughly 150 to 300 FLOPs per byte of memory traffic at 16-bit precision to be compute-bound, so a matrix multiplication on one example spends most of its time waiting for the weights to arrive. Large matrix multiplications are compute-bound and run near peak throughput; elementwise operations (activations, bias adds, dropout, normalization) perform a few FLOPs per element and are memory-bound. Fusing elementwise operations into the matrix multiplication's epilogue or into one kernel avoids round trips to memory (Chapters 38 and 39). The two-matrix structure of the MLP also leads to the column-parallel then row-parallel partitioning of tensor parallelism, which needs only one all-reduce per MLP (Chapter 42).
 
 ## Training deep networks without normalization layers
 
@@ -882,6 +994,144 @@ for k in range(1, 7):
 **Exercise 13.10.** DeepNet sets $\alpha=(2M)^{1/4}$ for an $M$-layer decoder. What is $\alpha$ for 1,000 layers, and what does it do?
 
 *Solution.* $(2000)^{1/4}\approx6.7$. The residual is up-weighted relative to the branch inside each post-norm, so each layer's normalised output is dominated by its input and one optimisation step changes the model's output by an amount bounded independently of depth.
+
+### Graded practice
+
+The problems below begin with hand calculations and end with questions of the kind asked in research-engineer and research-scientist interviews. Every number in the solutions is computed in the checks that follow them.
+
+**Exercise 13.11 (warm-up).** A network has input $x=(2,-1)$, a ReLU layer with weight rows $(1,1)$ and $(-1,2)$ and zero bias, and a linear output with $w_2=(3,1)$ and $b_2=0.5$. The target is $y=3$ and the loss is $\frac12(f-y)^2$. Compute $f$, the loss and $\partial L/\partial W_1$. Which first-layer weights receive no gradient, and why?
+
+*Solution.* The pre-activations are $z=(2-1, -2-2)=(1,-4)$, so $h=(1,0)$ and $f=3\cdot1+1\cdot0+0.5=3.5$. The loss is $\frac12(0.5)^2=0.125$. Going backward, $\partial L/\partial f=0.5$, $\partial L/\partial w_2=0.5h=(0.5,0)$, $\partial L/\partial b_2=0.5$, and $\partial L/\partial h=0.5w_2=(1.5,0.5)$. The ReLU mask $(1,0)$ gives $\partial L/\partial z=(1.5,0)$. The weight gradient is $(\partial L/\partial z)x^\top$, with rows $(3,-1.5)$ and $(0,0)$. The second unit's incoming weights get no gradient because its pre-activation $-4$ is negative, so ReLU blocks the derivative.
+
+**Exercise 13.12 (warm-up).** How many parameters does an MLP with layers $784\to256\to128\to10$ and biases have? Which layer dominates?
+
+*Solution.* The layers have $784\cdot256+256=200{,}960$, $256\cdot128+128=32{,}896$ and $128\cdot10+10=1{,}290$ parameters, a total of 235,146. The first layer holds 85 percent of them, because it connects the large input to the widest hidden layer.
+
+**Exercise 13.13 (warm-up).** At initialization a 10-class classifier outputs equal logits for every input. What is the loss, and what is the gradient with respect to the logits for an example of class 3?
+
+*Solution.* Equal logits give $p_k=0.1$ for every class, so the loss is $\ln10=2.303$. The gradient $p_k-\mathbf 1[k=3]$ is $-0.9$ for class 3 and 0.1 for each of the other nine classes.
+
+**Exercise 13.14 (warm-up).** Inverted dropout uses $p=0.2$. What factor multiplies the surviving activations in training, and what happens at test time? If an older implementation drops units without rescaling during training, what must it do at test time? What does inverted dropout do to the second moment of an activation with fixed value $h$?
+
+*Solution.* Survivors are multiplied by $1/(1-p)=1.25$ and nothing changes at test time. Without training-time rescaling, the expected training activation is $0.8h$, so test-time activations must be multiplied by 0.8 to match. The second moment after inverted dropout is $(1-p)\cdot h^2/(1-p)^2=h^2/(1-p)=1.25h^2$. The mean is preserved but the second moment is not, which is the variance shift that misleads BatchNorm's running statistics (Q3).
+
+**Exercise 13.15 (warm-up).** Apply BatchNorm with $\gamma=1$, $\beta=0$ and negligible $\epsilon$ to a feature whose batch values are $(0,2,4)$.
+
+*Solution.* The mean is 2 and the variance with divisor 3 is $(4+0+4)/3=8/3$, so the standard deviation is 1.633. The outputs are $(-2,0,2)/1.633=(-1.225,0,1.225)$.
+
+**Exercise 13.16 (medium, coding).** Implement a two-layer MLP with softmax cross-entropy in NumPy, write its backward pass by hand and verify it with finite differences.
+
+*Solution.* The code below uses tanh hidden units and the gradient $(p-\text{onehot})/n$ for a mean loss over $n$ examples. The softmax subtracts each row's maximum logit before exponentiating, which leaves the probabilities unchanged and prevents overflow. The check perturbs each parameter by $\pm h$ and uses the centered difference $(L(\theta+h)-L(\theta-h))/(2h)$, whose error shrinks like $h^2$ rather than $h$. Three details make such a check trustworthy. First, it runs in float64, because in float32 the rounding error of the loss, divided by $2h$, would swamp the comparison. Second, it reports a relative error, so the threshold does not depend on the gradient's scale. Third, it avoids kinks: with ReLU, a perturbation that crosses zero gives a difference quotient that matches neither one-sided derivative, so either use a smooth activation for the check or ignore the few coordinates whose pre-activations lie within $h$ of zero. The worst relative error here is about $10^{-10}$, while a wrong transpose or a missing $1/n$ gives errors of order one.
+
+```python
+# Exercise 13.16: a two-layer tanh MLP with softmax cross-entropy, backward pass by hand,
+# checked by centred finite differences in float64.
+p13g_rng = np.random.default_rng(1316)
+p13g_N, p13g_D, p13g_H, p13g_K = 8, 5, 7, 3
+p13g_X = p13g_rng.normal(size=(p13g_N, p13g_D)); p13g_y = p13g_rng.integers(0, p13g_K, p13g_N)
+p13g_params = {'W1': p13g_rng.normal(size=(p13g_D, p13g_H)) / np.sqrt(p13g_D), 'b1': np.zeros(p13g_H),
+               'W2': p13g_rng.normal(size=(p13g_H, p13g_K)) / np.sqrt(p13g_H), 'b2': np.zeros(p13g_K)}
+
+def p13g_loss_and_grads(prm, X, y):
+    Z1 = X @ prm['W1'] + prm['b1']; A1 = np.tanh(Z1); S = A1 @ prm['W2'] + prm['b2']
+    S = S - S.max(axis=1, keepdims=True)                 # stable softmax
+    P = np.exp(S); P /= P.sum(axis=1, keepdims=True)
+    n = len(y); loss = -np.log(P[np.arange(n), y]).mean()
+    G = P.copy(); G[np.arange(n), y] -= 1; G /= n        # dL/dlogits = (p - onehot) / n
+    grads = {'W2': A1.T @ G, 'b2': G.sum(0)}
+    G1 = (G @ prm['W2'].T) * (1 - A1**2)                 # tanh' = 1 - tanh^2
+    grads.update(W1=X.T @ G1, b1=G1.sum(0))
+    return loss, grads
+
+p13g_loss, p13g_grads = p13g_loss_and_grads(p13g_params, p13g_X, p13g_y)
+p13g_worst = 0.
+for p13g_name, p13g_value in p13g_params.items():
+    p13g_numeric = np.zeros_like(p13g_value)
+    for p13g_idx in np.ndindex(p13g_value.shape):
+        p13g_old = p13g_value[p13g_idx]; p13g_h = 1e-5
+        p13g_value[p13g_idx] = p13g_old + p13g_h; p13g_up = p13g_loss_and_grads(p13g_params, p13g_X, p13g_y)[0]
+        p13g_value[p13g_idx] = p13g_old - p13g_h; p13g_down = p13g_loss_and_grads(p13g_params, p13g_X, p13g_y)[0]
+        p13g_value[p13g_idx] = p13g_old; p13g_numeric[p13g_idx] = (p13g_up - p13g_down) / (2 * p13g_h)
+    p13g_rel = np.abs(p13g_numeric - p13g_grads[p13g_name]).max() / max(np.abs(p13g_numeric).max(), 1e-12)
+    p13g_worst = max(p13g_worst, p13g_rel)
+assert p13g_worst < 1e-7
+p13g_bad = dict(p13g_grads, W2=p13g_grads['W2'] * p13g_N)  # a forgotten 1/n
+assert np.abs(p13g_bad['W2'] - p13g_grads['W2']).max() / np.abs(p13g_grads['W2']).max() > 1
+print('Exercise 13.16: worst relative error of the hand gradient', f'{p13g_worst:.1e}')
+```
+
+**Exercise 13.17 (medium).** A 20-layer MLP with sigmoid activations trains its last layers, but its first layers barely move. Explain with a number and name three fixes.
+
+*Solution.* The derivative reaching the first layer is a product of 20 weight matrices and 20 diagonal matrices of sigmoid slopes. Each slope is at most 1/4, so the activations alone can shrink the gradient by up to $0.25^{20}\approx9.1\times10^{-13}$. The weights could compensate only by being large, which pushes pre-activations into the flat tails and makes the slopes smaller still. The fixes are ReLU-family activations with He initialization, residual connections that give the gradient an identity path, and normalization layers that keep pre-activations in the region of useful slope.
+
+**Exercise 13.18 (medium).** A binary classifier is trained on data with 90 percent negatives. What is the initial loss if the output bias starts at zero, and what is it if the bias starts at $\ln(0.1/0.9)$, assuming the rest of the network initially outputs about zero?
+
+*Solution.* With bias zero every prediction is 0.5 and the loss is $\ln2=0.693$. With bias $\ln(1/9)=-2.197$ every prediction is $\sigma(-2.197)=0.1$, the base rate, and the expected loss is the entropy of the labels, $-(0.9\ln0.9+0.1\ln0.1)=0.325$. The difference is loss the network would otherwise spend its first steps removing, mostly by pushing the bias toward this value.
+
+**Exercise 13.19 (medium).** Derive the variance-preserving initialization for leaky ReLU with negative slope $\alpha$.
+
+*Solution.* For a symmetric pre-activation $z$, the positive half contributes $\frac12\mathbb{E}[z^2]$ to $\mathbb{E}[h^2]$ and the negative half, multiplied by $\alpha$, contributes $\frac12\alpha^2\mathbb{E}[z^2]$. So $\mathbb{E}[h^2]=\frac12(1+\alpha^2)\mathrm{Var}(z)$ and preserving variance requires $\sigma_W^2=2/\big((1+\alpha^2)n_{\text{in}}\big)$. For $\alpha=0.01$ the factor $2/(1+\alpha^2)=1.9998$ is indistinguishable from He's 2; for $\alpha=1$ the layer is linear and the factor is 1, the Xavier forward condition. PyTorch's `calculate_gain('leaky_relu', a)` returns the square root of this factor.
+
+**Exercise 13.20 (hard).** Show that before its affine parameters, LayerNorm's output for a $d$-dimensional token has mean zero and mean square $\sigma^2/(\sigma^2+\epsilon)$. What is its Euclidean norm, and what does that imply for the next layer?
+
+*Solution.* The output is $u_j=(x_j-\mu)/\sqrt{\sigma^2+\epsilon}$. Its mean is $(\overline{x}-\mu)/\sqrt{\sigma^2+\epsilon}=0$. Its mean square is $\frac1d\sum_j(x_j-\mu)^2/(\sigma^2+\epsilon)=\sigma^2/(\sigma^2+\epsilon)$. The squared norm is $d$ times the mean square, so the norm is $\sqrt d\thinspace\sqrt{\sigma^2/(\sigma^2+\epsilon)}\approx\sqrt d$ whenever $\sigma^2\gg\epsilon$: about 64 for $d=4096$. Every normalized token lies near a sphere of radius $\sqrt d$ in the subspace orthogonal to the all-ones vector. The next layer therefore sees inputs of fixed size whatever the scale of the residual stream, the information is carried by the direction, and the learned scales $\gamma$ decide how large each feature becomes.
+
+**Exercise 13.21 (hard).** What does training-mode BatchNorm output for a feature when the batch holds only two examples with values $a$ and $b$?
+
+*Solution.* The mean is $(a+b)/2$, the deviations are $\pm(a-b)/2$ and the variance is $((a-b)/2)^2$. The normalized values are
+
+```math
+\pm\frac{|a-b|/2}{\sqrt{(a-b)^2/4+\epsilon}}\approx\pm1,
+```
+
+with the positive sign for the larger value. The approximation fails only when $|a-b|$ is comparable to $\sqrt\epsilon$: with $\epsilon=10^{-5}$, the batch $(1,3)$ gives $(-1.000,1.000)$, while $(0,0.002)$ gives $(-0.302,0.302)$. So with two examples the feature reduces to a comparison of the two inputs, and every other aspect of their values is discarded. This is the extreme form of the small-batch problem and the reason detection models with one or two images per device use synchronized BatchNorm, GroupNorm or frozen statistics.
+
+**Exercise 13.22 (hard, design).** You must train a 100-layer MLP without normalization layers. Describe the architecture and initialization, and say what you would measure in the first hundred steps.
+
+*Solution.* Use residual blocks $x_{l+1}=x_l+\alpha F_l(x_l)$ with He initialization inside each branch. Either scale branches by $\alpha=1/\sqrt{L}=0.1$, so the stream's variance grows by at most $(1+1/L)^L=1.01^{100}=2.705$, below $e$, over the whole network, or initialize each branch's last layer or a scalar gate to zero (Fixup, ReZero), so the network starts as the identity. Zero-initialize or down-scale the output layer so that the initial loss is close to $\ln K$. In the first hundred steps, check the initial loss against $\ln K$, log the RMS of the residual stream at several depths, the gradient norm per layer and the ratio of update norm to weight norm per layer, which is typically around $10^{-3}$ per step for a healthy run. Growth of the stream's RMS with depth, or ratios that differ by orders of magnitude between layers, show what to adjust before spending compute on a long run.
+
+**Exercise 13.23 (hard, debugging).** A mixed-precision run reports a NaN loss after a few thousand steps. How do you find the cause?
+
+*Solution.* First locate the first non-finite value: register forward hooks that assert finiteness per module, or rerun from the last checkpoint with anomaly detection, and inspect the batch that triggered it, since corrupted inputs are a common cause. Then test the usual suspects. FP16's largest finite value is 65,504, so $e^z$ overflows once $z>\ln65{,}504=11.09$ (for example, $e^{11.1}$ is infinite in FP16), and squares overflow once a value exceeds 256. Softmax without max subtraction, a hand-written $\log$ of a probability that underflowed to zero, a normalization statistic accumulated in 16 bits, or a division by a small $\epsilon$ can each produce infinities that become NaNs. A loss spike just before the NaN instead points to optimization: a learning rate that is too high, missing warmup, or growing attention logits. The remedies follow the cause: bfloat16 or dynamic loss scaling, FP32 reductions, fused and stabilized loss functions, gradient clipping, a lower learning rate or QK-normalization.
+
+```python
+# Checks for Exercises 13.11-13.23 (13.16 is checked in its own block above).
+p13g_x = torch.tensor([2., -1.], dtype=torch.float64)
+p13g_W1 = torch.tensor([[1., 1.], [-1., 2.]], dtype=torch.float64, requires_grad=True)
+p13g_w2 = torch.tensor([3., 1.], dtype=torch.float64, requires_grad=True)
+p13g_f = p13g_w2 @ torch.relu(p13g_W1 @ p13g_x) + 0.5
+(0.5 * (p13g_f - 3.)**2).backward()
+assert abs(p13g_f.item() - 3.5) < 1e-12
+assert torch.allclose(p13g_W1.grad, torch.tensor([[3., -1.5], [0., 0.]], dtype=torch.float64))
+assert torch.allclose(p13g_w2.grad, torch.tensor([.5, 0.], dtype=torch.float64))
+p13g_layers = [784 * 256 + 256, 256 * 128 + 128, 128 * 10 + 10]
+assert p13g_layers == [200960, 32896, 1290] and sum(p13g_layers) == 235146 and round(p13g_layers[0] / sum(p13g_layers), 2) == .85
+p13g_z10 = torch.zeros(10, requires_grad=True)
+p13g_l10 = torch.nn.functional.cross_entropy(p13g_z10[None], torch.tensor([3])); p13g_l10.backward()
+assert round(p13g_l10.item(), 3) == 2.303 and abs(p13g_z10.grad[3].item() + .9) < 1e-6 and abs(p13g_z10.grad[0].item() - .1) < 1e-6
+p13g_p = 0.2
+assert abs((1 - p13g_p) * (1 / (1 - p13g_p))**2 - 1.25) < 1e-12
+p13g_b = np.array([0., 2., 4.])
+assert np.allclose(((p13g_b - p13g_b.mean()) / p13g_b.std()).round(3), [-1.225, 0., 1.225])
+assert abs(np.log(2) - .693) < 5e-4 and abs(np.log(1 / 9) + 2.197) < 5e-4
+assert abs(-(.9 * np.log(.9) + .1 * np.log(.1)) - .325) < 5e-4
+assert abs(torch.nn.init.calculate_gain('leaky_relu', 0.01)**2 - 2 / (1 + 1e-4)) < 1e-9 and round(2 / (1 + 1e-4), 4) == 1.9998
+p13g_tok = torch.randn(3, 4096, dtype=torch.float64) * 7 + 2
+p13g_u = torch.nn.functional.layer_norm(p13g_tok, (4096,), eps=1e-5)
+assert torch.allclose(p13g_u.mean(-1), torch.zeros(3, dtype=torch.float64), atol=1e-10)
+assert torch.allclose(p13g_u.norm(dim=-1), torch.full((3,), 64., dtype=torch.float64), atol=1e-3)
+def p13g_bn2(a, b, eps=1e-5):
+    d = (a - b) / 2
+    return d / np.sqrt(d * d + eps)
+assert round(p13g_bn2(1., 3.), 3) == -1.0 and round(p13g_bn2(0., .002), 3) == -.302
+p13g_two = torch.nn.functional.batch_norm(torch.tensor([[0.], [.002]]), None, None, training=True, eps=1e-5)
+assert torch.allclose(p13g_two.squeeze(), torch.tensor([-.3015, .3015]), atol=1e-4)
+assert round(1.01**100, 3) == 2.705 and 1.01**100 < np.e
+assert round(np.log(65504), 2) == 11.09
+assert torch.isinf(torch.exp(torch.tensor(11.1, dtype=torch.float16))) and torch.isinf(torch.tensor(257., dtype=torch.float16)**2)
+assert not torch.isinf(torch.tensor(255., dtype=torch.float16)**2)
+print('Graded practice 13.11-13.23 checks: pass')
+```
 
 ## Fundamentals and follow-up
 

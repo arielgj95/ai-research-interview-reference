@@ -1155,52 +1155,94 @@
  },
  {
   "file": "chapters/13-mlps-initialization-normalization.md",
-  "python_fences": 6,
+  "python_fences": 13,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "0f5375acaece368255c3e77aaa1b1f389d53af9c4efc5e16b039fce0e5859749",
+  "python_code_sha256": "4facc31ffd3bb67939b2d2ba5eecc7ca0192d381afbbb3bb10c04d63225f9540",
   "execution": {
    "status": "pass",
-   "seconds": 7.4,
+   "seconds": 6.8,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.77,
-     "stdout": "Training BatchNorm gradients, stabilized-direction identity and eval folding: pass\n"
+     "seconds": 0.73,
+     "stdout": "Hand forward and backward pass matches autograd: loss 1.125\n"
     },
     {
      "block": 2,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "FP32 RMSNorm intermediate avoids FP16 square overflow\n"
+     "stdout": "Softmax cross-entropy gradient p - onehot: [-0.335  0.245  0.09 ]\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.32,
-     "stdout": "Variance growth after 64 blocks: alpha=1 1.8141015587915514e+19 alpha=1/sqrt(L) 2.660517633009207 bound e = 2.718281828459045\n"
+     "seconds": 0.01,
+     "stdout": "XOR: two ReLUs compute it; no linear rule among 200,000 random candidates does\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.49,
-     "stdout": "RMS activation after 50 layers: xavier 1.766860080465449e-08  he 0.618782639503479\nTrue\nTrue\nTrue True\ntorch.Size([1, 8]) True\nmean after inverted dropout: 0.9999129772186279\nTrue\n"
+     "seconds": 0.02,
+     "stdout": "BatchNorm example: train output for 6 is 1.894, eval output after one batch is 9.79\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 3.77,
-     "stdout": "A tanh ordered  : q* 0.175, chi_1 0.496, correlation after 30 layers predicted 1.000, simulated 1.000\nA tanh critical : q* 0.017, chi_1 0.968, correlation after 30 layers predicted 0.442, simulated 0.459\nA tanh chaotic  : q* 4.079, chi_1 1.583, correlation after 30 layers predicted 0.124, simulated 0.102\nA relu He       : q* 1.000, chi_1 1.000, correlation after 30 layers predicted 0.979, simulated 0.961\nA relu He: 1 - c after 10, 50, 200 layers: ['0.1241', '0.0093', '0.0023']\nB relu, Gaussian, He         : mean squared singular value 0.749; singular values 10/50/90th percentile 6.79e-59/3.91e-16/6.69e-02, largest 9.18e+00\nB relu, orthogonal, He       : mean squared singular value 0.888; singular values 10/50/90th percentile 9.81e-56/3.92e-16/4.44e-01, largest 7.08e+00\nB tanh, Gaussian, critical   : mean squared singular value 0.788; singular values 10/50/90th percentile 3.58e-16/1.23e-05/4.31e-01, largest 7.45e+00\nB tanh, orthogonal, critical : mean squared singular value 0.649; singular values 10/50/90th percentile 7.41e-01/8.10e-01/8.60e-01, largest 8.77e-01\nC sgd  : equilibrium ||w||  5.623 (predicted  5.620); angular update per step 0.0316 (predicted 0.0316)\nC adamw: equilibrium ||w|| 31.589 (predicted 31.623); angular update per step 0.0073 (predicted 0.0073)\nD SP : relative change of hidden features after one Adam step, widths 64/256/1024/4096: ['0.0384', '0.1019', '0.2359', '1.2325']\nD muP: relative change of hidden features after one Adam step, widths 64/256/1024/4096: ['0.0170', '0.0169', '0.0172', '0.0168']\nE pre-LN    : stream RMS after layers 1/12/48: 0.993/1.057/1.252; branch-to-stream ratio at layers 1/12/48: 0.1125/0.1051/0.0885\nE peri-LN   : stream RMS after layers 1/12/48: 1.409/3.570/7.006; branch-to-stream ratio at layers 1/12/48: 1.0173/0.2941/0.1448\nE LN-scaling: stream RMS after layers 1/12/48: 0.993/1.005/1.013; branch-to-stream ratio at layers 1/12/48: 0.1125/0.0296/0.0147\nF permutation-equivariant linear maps on R^5: dimension 2 (aI + b11^T); with 2 input and 3 output channels: 12 (= 2 x 2 x 3)\n"
+     "seconds": 0.18,
+     "stdout": "Training BatchNorm gradients, stabilized-direction identity and eval folding: pass\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 1.79,
+     "seconds": 0.0,
+     "stdout": "LayerNorm [[-1.069 -0.535  0.     1.604]] RMSNorm [[0.283 0.566 0.849 1.697]]\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "FP32 RMSNorm intermediate avoids FP16 square overflow\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.3,
+     "stdout": "Variance growth after 64 blocks: alpha=1 1.8141015587915514e+19 alpha=1/sqrt(L) 2.660517633009207 bound e = 2.718281828459045\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.3,
+     "stdout": "RMS activation after 50 layers: xavier 1.766859902829765e-08  he 0.6187826991081238\nTrue\nTrue\nTrue True\ntorch.Size([1, 8]) True\nmean after inverted dropout: 0.9999129772186279\nTrue\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 3.53,
+     "stdout": "A tanh ordered  : q* 0.175, chi_1 0.496, correlation after 30 layers predicted 1.000, simulated 1.000\nA tanh critical : q* 0.017, chi_1 0.968, correlation after 30 layers predicted 0.442, simulated 0.459\nA tanh chaotic  : q* 4.079, chi_1 1.583, correlation after 30 layers predicted 0.124, simulated 0.102\nA relu He       : q* 1.000, chi_1 1.000, correlation after 30 layers predicted 0.979, simulated 0.961\nA relu He: 1 - c after 10, 50, 200 layers: ['0.1241', '0.0093', '0.0023']\nB relu, Gaussian, He         : mean squared singular value 0.749; singular values 10/50/90th percentile 9.61e-59/3.95e-16/6.69e-02, largest 9.18e+00\nB relu, orthogonal, He       : mean squared singular value 0.888; singular values 10/50/90th percentile 9.86e-56/4.05e-16/4.44e-01, largest 7.08e+00\nB tanh, Gaussian, critical   : mean squared singular value 0.788; singular values 10/50/90th percentile 3.81e-16/1.23e-05/4.31e-01, largest 7.45e+00\nB tanh, orthogonal, critical : mean squared singular value 0.649; singular values 10/50/90th percentile 7.41e-01/8.10e-01/8.60e-01, largest 8.77e-01\nC sgd  : equilibrium ||w||  5.623 (predicted  5.620); angular update per step 0.0316 (predicted 0.0316)\nC adamw: equilibrium ||w|| 31.589 (predicted 31.623); angular update per step 0.0073 (predicted 0.0073)\nD SP : relative change of hidden features after one Adam step, widths 64/256/1024/4096: ['0.0384', '0.1019', '0.2359', '1.2325']\nD muP: relative change of hidden features after one Adam step, widths 64/256/1024/4096: ['0.0170', '0.0169', '0.0172', '0.0168']\nE pre-LN    : stream RMS after layers 1/12/48: 0.993/1.057/1.252; branch-to-stream ratio at layers 1/12/48: 0.1125/0.1051/0.0885\nE peri-LN   : stream RMS after layers 1/12/48: 1.409/3.570/7.006; branch-to-stream ratio at layers 1/12/48: 1.0173/0.2941/0.1448\nE LN-scaling: stream RMS after layers 1/12/48: 0.993/1.005/1.013; branch-to-stream ratio at layers 1/12/48: 0.1125/0.0296/0.0147\nF permutation-equivariant linear maps on R^5: dimension 2 (aI + b11^T); with 2 input and 3 output channels: 12 (= 2 x 2 x 3)\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 1.37,
      "stdout": "Q1 ln K for K=10: 2.303\nQ1 ln K for K=1000: 6.908\nQ1 ln K for K=50000: 10.820\nQ1 head std 0.01: initial loss 2.318\nQ1 head std 1.0: initial loss 25.281\nQ2 Xavier x 0.5: activation std after 30 tanh layers 0.000\nQ2 Xavier x 1.0: activation std after 30 tanh layers 0.128\nQ2 Xavier x 2.0: activation std after 30 tanh layers 0.727\nQ3 mean before/after dropout: 1.001 1.0  var before/after: 1.001 1.86\nQ4 mean |out| eval before stats update, train mode, eval after: 4.739 0.802 0.801\nQ5 RMSNorm vs LayerNorm on centred input: 2.384185791015625e-07  LN shift change: 4.76837158203125e-07  RMS shift change: 2.953\nQ6 (first, last) layer grad norms, pre-norm: [4.4214, 1.9763]  post-norm: [0.2323, 0.2168]\nQ8 h = 8d/3 = 10922.7  params MLP vs SwiGLU: 134217728 134221824\nQ9 optimal logit gap: 9.105\nQ9 learned gap: 9.105\nQ10 k=1: 2 linear pieces\nQ10 k=2: 4 linear pieces\nQ10 k=3: 8 linear pieces\nQ10 k=4: 16 linear pieces\nQ10 k=5: 32 linear pieces\nQ10 k=6: 64 linear pieces\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "Exercise 13.16: worst relative error of the hand gradient 1.6e-10\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "Graded practice 13.11-13.23 checks: pass\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "75, chi_1 0.496, correlation after 30 layers predicted 1.000, simulated 1.000\nA tanh critical : q* 0.017, chi_1 0.968, correlation after 30 layers predicted 0.442, simulated 0.459\nA tanh chaotic  : q* 4.079, chi_1 1.583, correlation after 30 layers predicted 0.124, simulated 0.102\nA relu He       : q* 1.000, chi_1 1.000, correlation after 30 layers predicted 0.979, simulated 0.961\nA relu He: 1 - c after 10, 50, 200 layers: ['0.1241', '0.0093', '0.0023']\nB relu, Gaussian, He         : mean squared singular value 0.749; singular values 10/50/90th percentile 6.79e-59/3.91e-16/6.69e-02, largest 9.18e+00\nB relu, orthogonal, He       : mean squared singular value 0.888; singular values 10/50/90th percentile 9.81e-56/3.92e-16/4.44e-01, largest 7.08e+00\nB tanh, Gaussian, critical   : mean squared singular value 0.788; singular values 10/50/90th percentile 3.58e-16/1.23e-05/4.31e-01, largest 7.45e+00\nB tanh, orthogonal, critical : mean squared singular value 0.649; singular values 10/50/90th percentile 7.41e-01/8.10e-01/8.60e-01, largest 8.77e-01\nC sgd  : equilibrium ||w||  5.623 (predicted  5.620); angular update per step 0.0316 (predicted 0.0316)\nC adamw: equilibrium ||w|| 31.589 (predicted 31.623); angular update per step 0.0073 (predicted 0.0073)\nD SP : relative change of hidden features after one Adam step, widths 64/256/1024/4096: ['0.0384', '0.1019', '0.2359', '1.2325']\nD muP: relative change of hidden features after one Adam step, widths 64/256/1024/4096: ['0.0170', '0.0169', '0.0172', '0.0168']\nE pre-LN    : stream RMS after layers 1/12/48: 0.993/1.057/1.252; branch-to-stream ratio at layers 1/12/48: 0.1125/0.1051/0.0885\nE peri-LN   : stream RMS after layers 1/12/48: 1.409/3.570/7.006; branch-to-stream ratio at layers 1/12/48: 1.0173/0.2941/0.1448\nE LN-scaling: stream RMS after layers 1/12/48: 0.993/1.005/1.013; branch-to-stream ratio at layers 1/12/48: 0.1125/0.0296/0.0147\nF permutation-equivariant linear maps on R^5: dimension 2 (aI + b11^T); with 2 input and 3 output channels: 12 (= 2 x 2 x 3)\nQ1 ln K for K=10: 2.303\nQ1 ln K for K=1000: 6.908\nQ1 ln K for K=50000: 10.820\nQ1 head std 0.01: initial loss 2.318\nQ1 head std 1.0: initial loss 25.281\nQ2 Xavier x 0.5: activation std after 30 tanh layers 0.000\nQ2 Xavier x 1.0: activation std after 30 tanh layers 0.128\nQ2 Xavier x 2.0: activation std after 30 tanh layers 0.727\nQ3 mean before/after dropout: 1.001 1.0  var before/after: 1.001 1.86\nQ4 mean |out| eval before stats update, train mode, eval after: 4.739 0.802 0.801\nQ5 RMSNorm vs LayerNorm on centred input: 2.384185791015625e-07  LN shift change: 4.76837158203125e-07  RMS shift change: 2.953\nQ6 (first, last) layer grad norms, pre-norm: [4.4214, 1.9763]  post-norm: [0.2323, 0.2168]\nQ8 h = 8d/3 = 10922.7  params MLP vs SwiGLU: 134217728 134221824\nQ9 optimal logit gap: 9.105\nQ9 learned gap: 9.105\nQ10 k=1: 2 linear pieces\nQ10 k=2: 4 linear pieces\nQ10 k=3: 8 linear pieces\nQ10 k=4: 16 linear pieces\nQ10 k=5: 32 linear pieces\nQ10 k=6: 64 linear pieces\n",
+   "stdout_tail": "hi_1 0.968, correlation after 30 layers predicted 0.442, simulated 0.459\nA tanh chaotic  : q* 4.079, chi_1 1.583, correlation after 30 layers predicted 0.124, simulated 0.102\nA relu He       : q* 1.000, chi_1 1.000, correlation after 30 layers predicted 0.979, simulated 0.961\nA relu He: 1 - c after 10, 50, 200 layers: ['0.1241', '0.0093', '0.0023']\nB relu, Gaussian, He         : mean squared singular value 0.749; singular values 10/50/90th percentile 9.61e-59/3.95e-16/6.69e-02, largest 9.18e+00\nB relu, orthogonal, He       : mean squared singular value 0.888; singular values 10/50/90th percentile 9.86e-56/4.05e-16/4.44e-01, largest 7.08e+00\nB tanh, Gaussian, critical   : mean squared singular value 0.788; singular values 10/50/90th percentile 3.81e-16/1.23e-05/4.31e-01, largest 7.45e+00\nB tanh, orthogonal, critical : mean squared singular value 0.649; singular values 10/50/90th percentile 7.41e-01/8.10e-01/8.60e-01, largest 8.77e-01\nC sgd  : equilibrium ||w||  5.623 (predicted  5.620); angular update per step 0.0316 (predicted 0.0316)\nC adamw: equilibrium ||w|| 31.589 (predicted 31.623); angular update per step 0.0073 (predicted 0.0073)\nD SP : relative change of hidden features after one Adam step, widths 64/256/1024/4096: ['0.0384', '0.1019', '0.2359', '1.2325']\nD muP: relative change of hidden features after one Adam step, widths 64/256/1024/4096: ['0.0170', '0.0169', '0.0172', '0.0168']\nE pre-LN    : stream RMS after layers 1/12/48: 0.993/1.057/1.252; branch-to-stream ratio at layers 1/12/48: 0.1125/0.1051/0.0885\nE peri-LN   : stream RMS after layers 1/12/48: 1.409/3.570/7.006; branch-to-stream ratio at layers 1/12/48: 1.0173/0.2941/0.1448\nE LN-scaling: stream RMS after layers 1/12/48: 0.993/1.005/1.013; branch-to-stream ratio at layers 1/12/48: 0.1125/0.0296/0.0147\nF permutation-equivariant linear maps on R^5: dimension 2 (aI + b11^T); with 2 input and 3 output channels: 12 (= 2 x 2 x 3)\nQ1 ln K for K=10: 2.303\nQ1 ln K for K=1000: 6.908\nQ1 ln K for K=50000: 10.820\nQ1 head std 0.01: initial loss 2.318\nQ1 head std 1.0: initial loss 25.281\nQ2 Xavier x 0.5: activation std after 30 tanh layers 0.000\nQ2 Xavier x 1.0: activation std after 30 tanh layers 0.128\nQ2 Xavier x 2.0: activation std after 30 tanh layers 0.727\nQ3 mean before/after dropout: 1.001 1.0  var before/after: 1.001 1.86\nQ4 mean |out| eval before stats update, train mode, eval after: 4.739 0.802 0.801\nQ5 RMSNorm vs LayerNorm on centred input: 2.384185791015625e-07  LN shift change: 4.76837158203125e-07  RMS shift change: 2.953\nQ6 (first, last) layer grad norms, pre-norm: [4.4214, 1.9763]  post-norm: [0.2323, 0.2168]\nQ8 h = 8d/3 = 10922.7  params MLP vs SwiGLU: 134217728 134221824\nQ9 optimal logit gap: 9.105\nQ9 learned gap: 9.105\nQ10 k=1: 2 linear pieces\nQ10 k=2: 4 linear pieces\nQ10 k=3: 8 linear pieces\nQ10 k=4: 16 linear pieces\nQ10 k=5: 32 linear pieces\nQ10 k=6: 64 linear pieces\nExercise 13.16: worst relative error of the hand gradient 1.6e-10\nGraded practice 13.11-13.23 checks: pass\n",
    "stderr_tail": ""
   }
  },

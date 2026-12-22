@@ -16,7 +16,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 10-clustering-mixtures-dimensionality.md | 13 | 0 | pass | 13.2 |
 | 11-evaluation-calibration.md | 11 | 0 | pass | 7.5 |
 | 12-learning-theory-scaling.md | 7 | 0 | pass | 15.6 |
-| 13-mlps-initialization-normalization.md | 6 | 0 | pass | 7.4 |
+| 13-mlps-initialization-normalization.md | 13 | 0 | pass | 6.8 |
 | 14-convolutional-networks.md | 5 | 0 | pass | 3.8 |
 | 15-recurrent-networks.md | 6 | 0 | pass | 6.7 |
 | 16-attention-transformers.md | 9 | 0 | pass | 2.0 |
