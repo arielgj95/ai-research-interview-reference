@@ -262,12 +262,29 @@ A large re-evaluation, DomainBed (Gulrajani and Lopez-Paz, 2021), found that pla
 
 *Answer.* If class proportions differ, perfectly aligned features force errors on at least one domain, as the theory section shows. Alignment may also have matched target cats to source dogs, which makes $\lambda$ in the bound large. Check class proportions with BBSE, consider class-conditional or class-weighted alignment, and validate on a small labeled target sample.
 
+**Question (hard, case).** A model that detects a disease has AUROC 0.95 at hospital A, where 30% of patients are ill. At hospital B, where 5% are ill, its AUROC is 0.92 on 2,000 patients, 100 of them ill, and doctors say its probabilities are too high. What changed, and what do you do?
+
+*Answer.* First separate ranking from probability. AUROC is the chance that a random ill patient scores higher than a random healthy one. It can stay high while every probability is wrong.
+
+Test the simplest explanation, label shift. If only the share of ill patients changed, a score of 0.6 at A should be corrected by Bayes' rule. The masses are $0.6(0.05/0.30)=0.1$ for ill and $0.4(0.95/0.70)=0.543$ for healthy, so the corrected probability is $0.1/0.643=0.156$. That is a large change, and it matches the doctors' complaint.
+
+The two AUROC values give a second clue. AUROC compares ill with healthy patients, so it does not depend on how many of each there are. Under pure label shift it should stay at 0.95, apart from sampling noise. With only 100 ill patients the noise is not small: the Hanley–McNeil approximation gives a standard error of about 0.019 for the 0.92. The drop of 0.03 is about 1.6 standard errors even if we treat 0.95 as exact. It raises a doubt about pure label shift and does not settle it.
+
+Next, use labeled patients from B, split into one part for fitting and one for testing. Apply the prior correction and draw a reliability diagram on the test part. If it lies near the diagonal, the correction is enough. If it does not, look for errors that cluster by scanner, protocol, age group or disease severity, because then the appearance of the classes or the labeling rule changed. Recalibration on the fitting part can repair the probabilities if the ranking is still good enough. If the ranking has failed for one scanner, no calibration map based on the score alone will restore it, and the model needs data from that scanner.
+
+*Follow-up: "Why not fit temperature scaling on all the data from B and report the result?"* The same patients would then fit the correction and grade it. Temperature scaling also changes only the spread of the logits. A change in prevalence shifts every logit by the same constant, here $\log(0.05/0.95)-\log(0.30/0.70)=-2.10$, and a temperature cannot produce a shift. Chapter 63 (question A9) has a short version of this case with a simulation.
+
 ```python
 # Checks for the domain-adaptation section.
 import numpy as np
 w = np.array([5 / 9, 5.0]); p = np.array([0.9, 0.1])
 print("two-bin weighted error", p @ (w * np.array([0.1, 0.4])), " effective sample fraction", round((p @ w) ** 2 / (p @ w ** 2), 3))
 print("domain-classifier weights", 0.6 / 0.4 * 1000 / 500, round(0.25 / 0.75 * 2000 / 1000, 4))
+ill, well = 0.6 * 0.05 / 0.30, 0.4 * 0.95 / 0.70; logit = lambda q: np.log(q / (1 - q)); a, m1, m0 = 0.92, 100, 1900
+print("hospital B: corrected probability", round(ill / (ill + well), 3), " logit shift", round(logit(0.05) - logit(0.30), 2))
+assert np.isclose(logit(ill / (ill + well)) - logit(0.6), logit(0.05) - logit(0.30))
+se = np.sqrt((a * (1 - a) + (m1 - 1) * (a / (2 - a) - a**2) + (m0 - 1) * (2 * a**2 / (1 + a) - a**2)) / (m1 * m0))
+print("Hanley-McNeil standard error", round(se, 3), " drop in standard errors", round(0.03 / se, 1))
 C = np.array([[0.40, 0.05], [0.10, 0.45]])
 for mu in (np.array([0.66, 0.34]), np.array([0.425, 0.575])):
     print("BBSE target prior", (np.linalg.solve(C, mu) * 0.5).round(3))

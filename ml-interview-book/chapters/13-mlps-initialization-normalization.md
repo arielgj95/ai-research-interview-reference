@@ -559,6 +559,17 @@ because the $n$ terms are *aligned* with $h$ and add coherently, whereas the ini
 
 ### The maximal-update parameterisation
 
+**One update at two widths.** Take one hidden unit that receives $n$ inputs, all equal to 1. Let its starting weights be $+1/\sqrt n$ or $-1/\sqrt n$ with random signs, so its starting output has a typical size of 1 at every width. Suppose the gradient has the same sign for every weight. Adam's first step then moves each weight by the learning rate $\eta$, all in the same direction, so the output moves by $\eta n$. With $\eta=0.01$:
+
+| Width $n$ | Typical starting output | Output change, same $\eta$ | Output change, $\eta$ divided by $n/4$ |
+|---|---|---|---|
+| 4 | 1 | $4\times0.01=0.04$ | $4\times0.01=0.04$ |
+| 16 | 1 | $16\times0.01=0.16$ | $16\times0.0025=0.04$ |
+
+The random starting terms partly cancel and the update's terms do not. With the same learning rate, a layer four times wider changes four times as much. Dividing the learning rate by the width makes the change equal. Inputs of mixed sign give the same conclusion, because each weight's step takes the sign of its own input and every term again pushes the output the same way.
+
+The output layer needs one more correction. Suppose each of the $n$ hidden units moves by 0.04, in the direction that lowers the loss, which is set by the sign of its output weight. With output weights of size $1/\sqrt n$, these moves change the logit by $n\times0.04/\sqrt n$. That is 0.08 at width 4 and 0.16 at width 16, so it still grows. With output weights of size $2/n$, chosen to agree at width 4, the change is $n\times0.04\times2/n=0.08$ at both widths. This is why the output weights start smaller, by an extra factor of $\sqrt n$. The rules below state the same corrections for every layer.
+
 The maximal-update parameterisation (μP; Yang and Hu's Tensor Programs IV and V) chooses per-layer initialisation scales and learning rates so that, as width grows, every layer's features change by $\Theta(1)$ per step: not more (which would diverge) and not less (which would freeze them, as in the lazy, kernel regime of Chapter 12). For Adam the rules are: input-layer weights with variance $`1/\mathrm{fan\_in}`$ and a width-independent learning rate; hidden weights with variance $`1/\mathrm{fan\_in}`$ and learning rate proportional to $`1/\mathrm{fan\_in}`$, which cancels the $\Theta(\eta n)$ coherence above; and an output layer scaled down by an extra factor of the width (variance $`1/\mathrm{fan\_in}^2`$ or a $`1/\mathrm{fan\_in}`$ multiplier) with learning rate proportional to $`1/\mathrm{fan\_in}`$, so that the logits do not grow with width. Under these rules the optimal learning rate, initialisation scale and several other hyperparameters become approximately independent of width, so they can be tuned on a narrow proxy and transferred. Yang et al. (2022) report transferring hyperparameters tuned on a 40-million-parameter proxy to a 6.7-billion-parameter GPT-3-style model and outperforming the published model, at a tuning cost of 7 percent of pretraining; Wortsman et al. (2023) found that μP reduces the sensitivity of the final loss to the learning rate, one of the instabilities they studied at small scale. Transfer across depth needs additional rules (residual branches scaled with depth), and transfer across training length is not covered by the width argument.
 
 The laboratory measures the root of the argument. A three-layer network with input width 16 and hidden width $n$ takes one Adam step at learning rate $10^{-3}$; under SP the relative change of the second hidden layer's features is 0.038, 0.10, 0.24 and 1.23 for $n=64$, 256, 1,024 and 4,096, growing roughly in proportion to $n$, while under μP's learning-rate and output scaling it is 0.017 at every width.
@@ -795,6 +806,17 @@ def p13_lab_weight_decay_equilibrium():
               f"angular update per step {np.mean(angles):.4f} (predicted {rot:.4f})")
 
 
+def p13_mup_by_hand(eta=0.01, base=4):
+    # One unit with n inputs equal to 1 and one Adam step on a loss whose gradient is the same for every weight.
+    for n in (4, 16):
+        for name, lr in (("same rate", eta), ("rate / width", eta * base / n)):
+            w = torch.zeros(n, dtype=torch.float64, requires_grad=True); opt = torch.optim.Adam([w], lr=lr)
+            (-w.sum()).backward(); opt.step(); moved = w.sum().item()
+            assert abs(moved - lr * n) < 1e-6
+            print(f"by hand, width {n}, {name}: output change {moved:.3f}")
+        print(f"   logit change with output weights 1/sqrt(n): {n * 0.04 / math.sqrt(n):.2f}, with 2/n: {n * 0.04 * 2 / n:.2f}")
+
+
 def p13_lab_mup():
     # One Adam step: how much do second-hidden-layer features move, as a function of width?
     torch.manual_seed(1304)
@@ -869,7 +891,7 @@ def p13_lab_equivariant_layers():
 
 
 for p13_lab in (p13_lab_mean_field, p13_lab_jacobian_spectrum, p13_lab_weight_decay_equilibrium,
-                p13_lab_mup, p13_lab_depth_growth, p13_lab_equivariant_layers):
+                p13_mup_by_hand, p13_lab_mup, p13_lab_depth_growth, p13_lab_equivariant_layers):
     p13_lab()
 ```
 

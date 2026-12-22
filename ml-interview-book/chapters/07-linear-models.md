@@ -1167,6 +1167,83 @@ print("forward selection picks", d7_pick, f"R2 {d7_r2(d7_pick):.3f}; the pair (0
 assert d7_pick[0] == 2 and d7_r2([0, 1]) > 1 - 1e-9
 ```
 
+**Exercise 7.9 (hard, a full modelling case).** A service will estimate sale prices of vacant flats between 40 and 110 square metres. You have 12 past sales, with prices in thousands of euros:
+
+| Sale | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Area | 42 | 48 | 55 | 60 | 66 | 72 | 78 | 85 | 92 | 100 | 110 | 230 |
+| Rooms | 1 | 2 | 2 | 2 | 3 | 2 | 3 | 3 | 4 | 3 | 4 | 8 |
+| Price | 142 | 150 | 181 | 186 | 199 | 232 | 236 | 259 | 268 | 321 | 332 | 380 |
+
+Choose a model, diagnose its fit, decide what to do with sale 12 and defend a validation plan. Try it before reading on.
+
+*Solution.* **Start with the question.** The aim is prediction for ordinary vacant flats. We do not need to explain what one extra room is worth. With 12 rows, only very small models are reasonable. Take three candidates: always predict the mean, a line in area, and a line in area and rooms. List them before looking at any score.
+
+**Fit and diagnose.** With all 12 rows, the two-feature model gives an area coefficient of 1.49 with standard error 1.04, and a rooms coefficient of −5.3 with standard error 28.9. Neither is well determined. Area and rooms have correlation 0.971, so the VIF is 17.4. It is tempting to stop here and blame collinearity.
+
+Now look at the rows. The leverages add up to 3, the number of coefficients, so their average is $3/12=0.25$. Sale 12 has leverage 0.84 and Cook's distance 15.9. The next largest Cook's distance is 0.30. Its residual is −48, which does not look special, since sales 10 and 11 have residuals of about +60. But the prediction for sale 12 from the other rows misses by $-48.5/(1-0.84)\approx-308$, using unrounded values. One row is deciding the fit.
+
+It also explains much of the collinearity. Among the other 11 flats the correlation is 0.877 and the VIF is 4.3. A flat that is far out in both features pulls the two columns into line. Diagnose influential rows before you treat collinearity.
+
+**Decide about the row.** A bad score is not a reason to delete a row. Check the record first. Suppose the file shows that sale 12 was sold with a tenant who had the right to stay, which lowers the price. It is then outside the target for two reasons that do not depend on the fit: the flat was not vacant, and 230 square metres is outside the range the service will handle. Exclude it, write down the rule, and apply the same rule in use: the service must refuse such flats. If the record shows nothing unusual, the row may be telling you that price does not grow in a straight line with area. Report the results with and without it, and do not claim accuracy for large flats.
+
+**Refit on the 11 sales.** The model with area and rooms now gives
+
+```math
+\widehat{\mathrm{price}}=14.0+3.51\thinspace\mathrm{area}-16.6\thinspace\mathrm{rooms},
+```
+
+with standard errors 0.13 for area and 3.2 for rooms. The negative sign is sensible: at a fixed area, more rooms means smaller rooms. For a flat of 80 square metres with 3 rooms the prediction is 245. The fit on all 12 rows would have said 231.
+
+**Validate.** With 11 rows, one held-out set of two or three flats would mostly measure luck. Leave-one-out cross-validation uses every sale once as a test. The shortcut from Exercise 7.8 gives its errors from a single fit. The root mean squared errors, in thousands of euros, are:
+
+| Model | Leave-one-out error, 11 sales |
+|---|---|
+| Mean price | 66.7 |
+| Area | 9.9 |
+| Area and rooms | 5.4 |
+
+The two-feature model has the smaller error on 8 of the 11 flats. Its largest error is 10.9, against 21.7 for the area model. I would choose it, and keep the area model as a simple reference.
+
+**Defend the estimate.** We used the same errors to choose the model and to report its quality, which can flatter the winner. Nested validation removes this: leave out a flat, choose among the three models using only the other ten, then predict the flat. All 11 rounds choose the two-feature model, so the nested error is also 5.4. The check covers only the choice among these three models. We looked at all the prices when we diagnosed the data, and no reuse of the same 11 rows can undo that.
+
+Three limits remain. Eleven sales give a rough error estimate, so do not promise 5.4 on new flats. If two sales came from the same building, leave out whole buildings, or the test flat has a near twin in training. And the service predicts future sales, so the final test should be on sales made after the model was fixed. Report that error next to the area model's.
+
+**What a strong answer shows.** It ties the exclusion to the target population and not to the score, it applies the same rule in use, it repeats every choice inside validation, and it says what 11 rows cannot establish.
+
+**Follow-up.** *"Why not keep all 12 rows and use ridge, since the features are collinear?"* Ridge lowers the variance caused by overlapping features. It does not remove the pull of one unusual row. Here, standardizing the features and using $\lambda=1$ on all 12 rows gives a leave-one-out error of 41.6 on the 11 ordinary flats, close to the 42.9 of least squares.
+
+```python
+import numpy as np
+c79_X = np.column_stack([[42, 48, 55, 60, 66, 72, 78, 85, 92, 100, 110, 230], [1, 2, 2, 2, 3, 2, 3, 3, 4, 3, 4, 8]]).astype(float)
+c79_y = np.array([142, 150, 181, 186, 199, 232, 236, 259, 268, 321, 332, 380.])
+def c79_design(X, cols): return np.column_stack([np.ones(len(X))] + [X[:, c] for c in cols])
+def c79_loo(X, y, cols):                                           # leave-one-out errors from one fit
+    _, h, e, _ = ols_diagnostics(c79_design(X, cols), y); return e / (1 - h)
+def c79_rmse(e): return np.sqrt(np.mean(e**2))
+for n in (12, 11):
+    X, y = c79_X[:n], c79_y[:n]; D = c79_design(X, [0, 1]); b, h, e, cook = ols_diagnostics(D, y)
+    se = np.sqrt(e @ e / (n - 3) * np.diag(np.linalg.inv(D.T @ D))); r = np.corrcoef(X.T)[0, 1]
+    print(f"{n} rows: coefficients {b.round(2)}, standard errors {se.round(2)}, correlation {r:.3f}, VIF {1 / (1 - r**2):.1f}")
+    print(f"   last row: leverage {h[-1]:.2f}, residual {e[-1]:.1f}, left-out error {e[-1] / (1 - h[-1]):.0f}, Cook {cook[-1]:.1f}; next Cook {np.sort(cook)[-2]:.2f}")
+    print(f"   prediction for 80 square metres, 3 rooms: {b @ [1, 80, 3]:.0f}")
+    if n == 12: print(f"   least squares, error on the 11 ordinary flats: {c79_rmse(c79_loo(X, y, [0, 1])[:11]):.1f}")
+c79_models = {"mean": [], "area": [0], "area and rooms": [0, 1]}    # X and y now hold the 11 sales
+for name, cols in c79_models.items(): print(f"{name}: leave-one-out error {c79_rmse(c79_loo(X, y, cols)):.1f}")
+c79_a, c79_b = c79_loo(X, y, [0]), c79_loo(X, y, [0, 1])
+print("two features closer on", (abs(c79_b) < abs(c79_a)).sum(), "of 11; largest errors", abs(c79_a).max().round(1), abs(c79_b).max().round(1))
+c79_nested, c79_picks = [], []
+for i in range(11):
+    Xi, yi = np.delete(X, i, 0), np.delete(y, i)
+    pick = min(c79_models, key=lambda m: c79_rmse(c79_loo(Xi, yi, c79_models[m]))); cols = c79_models[pick]
+    beta = ols_diagnostics(c79_design(Xi, cols), yi)[0]; c79_picks.append(pick); c79_nested.append(y[i] - (c79_design(X[i:i+1], cols) @ beta)[0])
+print("nested choices", set(c79_picks), "nested error", c79_rmse(np.array(c79_nested)).round(1))
+def c79_ridge_error(i, lam=1.0):                                   # standardize inside each training fold
+    Xi, yi = np.delete(c79_X, i, 0), np.delete(c79_y, i); m, s = Xi.mean(0), Xi.std(0); Z = (Xi - m) / s
+    w = np.linalg.solve(Z.T @ Z + lam * np.eye(2), Z.T @ (yi - yi.mean())); return c79_y[i] - yi.mean() - (c79_X[i] - m) / s @ w
+print("ridge on 12 rows, error on the 11 ordinary flats", c79_rmse(np.array([c79_ridge_error(i) for i in range(11)])).round(1))
+```
+
 ## Fundamentals and follow-up
 
 ### Linear regression and shrinkage
