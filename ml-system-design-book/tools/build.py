@@ -188,7 +188,7 @@ treat company-specific rounds: assessments, practical and ML coding, quizzes, th
 
 EDITION_DATE = '18 November 2026'
 READING_EDITION_DATE = '23 December 2026'
-REWRITTEN = '1--5, 7--13, 16, 33, 35, 36, 44, 50, 51, 58, 68, 69, 76, 78, 79, 94, 111--116, 119, 148--155 and 157'
+REWRITTEN = '1--5, 7--13, 16, 33, 35, 36, 44, 50, 51, 58, 68, 69, 76, 78, 79, 94, 111--116, 119, 148--157'
 
 def preamble(title_page, header, pdf_title, right_header, variant_note='', contents=CONTENTS,
              edition_date=EDITION_DATE):

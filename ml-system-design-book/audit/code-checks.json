@@ -4628,17 +4628,17 @@
  },
  {
   "file": "chapters/156-real-time-vision-systems-cpp-gpu.md",
-  "python_fences": 15,
+  "python_fences": 20,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "a6a37809791183e4a41f61ef70aa118ae1fdd3500f4df629b71545b0bcfe1b21",
+  "python_code_sha256": "b16f568af9302c46ac4f32f88ef6ae418f95c87a6fe1a8221c57317db9a8f552",
   "execution": {
    "status": "pass",
-   "seconds": 1.2,
+   "seconds": 1.4,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.04,
+     "seconds": 0.05,
      "stdout": ""
     },
     {
@@ -4663,43 +4663,43 @@
      "block": 5,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "encoder with 0 consecutive B-frames at 60 fps: reorder delay 0.0 ms (plus lookahead if enabled)\nencoder with 2 consecutive B-frames at 60 fps: reorder delay 33.3 ms (plus lookahead if enabled)\nencoder with 3 consecutive B-frames at 60 fps: reorder delay 50.0 ms (plus lookahead if enabled)\njitter buffer  10 ms: late packets 29.512%\njitter buffer  20 ms: late packets 4.979%\njitter buffer  40 ms: late packets 1.050%\njitter buffer  80 ms: late packets 0.564%\n"
+     "stdout": "sets: ([(0.0, 0.2), (33.3, 33.5), (50.0, 50.1)], 1)\nby position, the second pair would differ by 16.8 ms\n"
     },
     {
      "block": 6,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "priority inheritance False: high-priority task finishes at t=215 (arrived t=10, needs 5 units)\npriority inheritance True : high-priority task finishes at t=20 (arrived t=10, needs 5 units)\n"
+     "stdout": "encoder with 0 consecutive B-frames at 60 fps: reorder delay 0.0 ms (plus lookahead if enabled)\nencoder with 2 consecutive B-frames at 60 fps: reorder delay 33.3 ms (plus lookahead if enabled)\nencoder with 3 consecutive B-frames at 60 fps: reorder delay 50.0 ms (plus lookahead if enabled)\njitter buffer  10 ms: late packets 29.512%\njitter buffer  20 ms: late packets 4.979%\njitter buffer  40 ms: late packets 1.050%\njitter buffer  80 ms: late packets 0.564%\n"
     },
     {
      "block": 7,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "3x3 conv 56x56x64->64                      intensity  263.8 FLOP/B -> compute-bound, attainable 20.0 TFLOP/s\n1x1 conv 56x56x64->64                      intensity   31.7 FLOP/B -> memory-bound, attainable 6.3 TFLOP/s\ndepthwise-like 3x3, cin=cout=1 per group   intensity    4.5 FLOP/B -> memory-bound, attainable 0.9 TFLOP/s\nridge point 100 FLOP/byte\n"
+     "stdout": "priority inheritance False: high-priority task finishes at t=215 (arrived t=10, needs 5 units)\npriority inheritance True : high-priority task finishes at t=20 (arrived t=10, needs 5 units)\n"
     },
     {
      "block": 8,
      "status": "pass",
-     "seconds": 0.09,
-     "stdout": "NMS on 296 boxes: greedy keeps 77, bitmask keeps 77, identical True\nclass-aware NMS, 3 random classes: offset trick keeps 143, per-class loop keeps 143, identical True\n"
+     "seconds": 0.0,
+     "stdout": "3x3 conv 56x56x64->64                      intensity  263.8 FLOP/B -> compute-bound, attainable 20.0 TFLOP/s\n1x1 conv 56x56x64->64                      intensity   31.7 FLOP/B -> memory-bound, attainable 6.3 TFLOP/s\ndepthwise-like 3x3, cin=cout=1 per group   intensity    4.5 FLOP/B -> memory-bound, attainable 0.9 TFLOP/s\nridge point 100 FLOP/byte\n"
     },
     {
      "block": 9,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "frames every 10 ms; copy 3, compute 8, copy back 1 ms; one stream:         throughput 83 frames/s, latency first 100 frames 111.0 ms, last 100 1911.0 ms\nframes every 10 ms; copy 3, compute 8, copy back 1 ms; overlapped streams: throughput 100 frames/s, latency first 100 frames 12.0 ms, last 100 12.0 ms\n 20 kernels, 2000 us of GPU work: individual launches overhead 4.8% (CPU-bound if launch cost exceeds kernel time)\n 20 kernels, 2000 us of GPU work: CUDA graph replay   overhead 0.3% (CPU-bound if launch cost exceeds kernel time)\n200 kernels, 2000 us of GPU work: individual launches overhead 33.3% (CPU-bound if launch cost exceeds kernel time)\n200 kernels, 2000 us of GPU work: CUDA graph replay   overhead 2.9% (CPU-bound if launch cost exceeds kernel time)\n"
+     "seconds": 0.08,
+     "stdout": "NMS on 296 boxes: greedy keeps 77, bitmask keeps 77, identical True\nclass-aware NMS, 3 random classes: offset trick keeps 143, per-class loop keeps 143, identical True\n"
     },
     {
      "block": 10,
      "status": "pass",
-     "seconds": 0.01,
-     "stdout": "int8 clip by max          range  27.78: MSE all 3.97e-03, MSE on the bulk |x|<4 3.97e-03\nint8 clip by 99.99th pct  range   8.74: MSE all 5.12e-03, MSE on the bulk |x|<4 3.96e-04\nint8 clip by 99.9th pct   range   3.41: MSE all 1.50e-02, MSE on the bulk |x|<4 9.68e-05\n"
+     "seconds": 0.0,
+     "stdout": "frames every 10 ms; copy 3, compute 8, copy back 1 ms; one stream:         throughput 83 frames/s, latency first 100 frames 111.0 ms, last 100 1911.0 ms\nframes every 10 ms; copy 3, compute 8, copy back 1 ms; overlapped streams: throughput 100 frames/s, latency first 100 frames 12.0 ms, last 100 12.0 ms\n 20 kernels, 2000 us of GPU work: individual launches starting takes 4.8% of the total time\n 20 kernels, 2000 us of GPU work: CUDA graph replay   starting takes 0.3% of the total time\n200 kernels, 2000 us of GPU work: individual launches starting takes 33.3% of the total time\n200 kernels, 2000 us of GPU work: CUDA graph replay   starting takes 2.9% of the total time\n"
     },
     {
      "block": 11,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "sum of 20,000 x 0.001: fp16 accumulator 4.000, fp32 accumulator 20.008 (exact 20.000)\n"
+     "seconds": 0.01,
+     "stdout": "int8 clip by max          range  27.78: MSE all 3.97e-03, MSE on the bulk |x|<4 3.97e-03\nint8 clip by 99.99th pct  range   8.74: MSE all 5.12e-03, MSE on the bulk |x|<4 3.96e-04\nint8 clip by 99.9th pct   range   3.41: MSE all 1.50e-02, MSE on the bulk |x|<4 9.68e-05\n"
     },
     {
      "block": 12,
@@ -4710,24 +4710,54 @@
     {
      "block": 13,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "batch  1: service   5.5 ms, throughput   182 items/s, added wait to fill batch at 120 items/s   0.0 ms\nbatch  4: service  10.0 ms, throughput   400 items/s, added wait to fill batch at 120 items/s  12.5 ms\nbatch 16: service  28.0 ms, throughput   571 items/s, added wait to fill batch at 120 items/s  62.5 ms\n"
+     "seconds": 0.01,
+     "stdout": "sum of 20,000 x 0.001: fp16 accumulator 4.000, fp32 accumulator 20.008 (exact 20.000)\n"
     },
     {
      "block": 14,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "sustained 30 W in a 35 C enclosure: temperature after 1 / 10 / 20 min 54 / 83 / 83 C, inference latency 20.0 / 20.0 / 20.0 ms\nsustained 45 W in a 35 C enclosure: temperature after 1 / 10 / 20 min 63 / 94 / 95 C, inference latency 20.0 / 22.0 / 22.0 ms\n4 x 1080p60 NV12 capture writes 746 MB/s; with one read for preprocessing, one RGB-planar write at 640x384 fp16 and one read by inference: 2.20 GB/s\n"
+     "stdout": "batch  1: service   5.5 ms, throughput   182 items/s, added wait to fill batch at 120 items/s   0.0 ms\nbatch  4: service  10.0 ms, throughput   400 items/s, added wait to fill batch at 120 items/s  12.5 ms\nbatch 16: service  28.0 ms, throughput   571 items/s, added wait to fill batch at 120 items/s  62.5 ms\n"
     },
     {
      "block": 15,
      "status": "pass",
      "seconds": 0.0,
+     "stdout": "sustained 30 W in a 35 C enclosure: temperature after 1 / 10 / 20 min 54 / 83 / 83 C, inference latency 20.0 / 20.0 / 20.0 ms\nsustained 45 W in a 35 C enclosure: temperature after 1 / 10 / 20 min 63 / 94 / 95 C, inference latency 20.0 / 22.0 / 22.0 ms\n4 x 1080p60 NV12 capture writes 746 MB/s; with one read for preprocessing, one RGB-planar write at 640x384 fp16 and one read by inference: 2.20 GB/s\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
      "stdout": ""
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.2,
+     "stdout": "GPU work 11 ms per set: 100.0% of the sets used, median age 29.3 ms, p99 32.5 ms\nGPU work 13 ms per set: 100.0% of the sets used, median age 31.4 ms, p99 34.6 ms\nGPU work 20 ms per set:  79.4% of the sets used, median age 46.8 ms, p99 56.0 ms\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "rolling median: [30, 30.5, 31, 31, 30, 30]\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "busy: ([[0, 6], [9, 13]], 10, 3)\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small examples agree\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "memory-bound, attainable 6.3 TFLOP/s\ndepthwise-like 3x3, cin=cout=1 per group   intensity    4.5 FLOP/B -> memory-bound, attainable 0.9 TFLOP/s\nridge point 100 FLOP/byte\nNMS on 296 boxes: greedy keeps 77, bitmask keeps 77, identical True\nclass-aware NMS, 3 random classes: offset trick keeps 143, per-class loop keeps 143, identical True\nframes every 10 ms; copy 3, compute 8, copy back 1 ms; one stream:         throughput 83 frames/s, latency first 100 frames 111.0 ms, last 100 1911.0 ms\nframes every 10 ms; copy 3, compute 8, copy back 1 ms; overlapped streams: throughput 100 frames/s, latency first 100 frames 12.0 ms, last 100 12.0 ms\n 20 kernels, 2000 us of GPU work: individual launches overhead 4.8% (CPU-bound if launch cost exceeds kernel time)\n 20 kernels, 2000 us of GPU work: CUDA graph replay   overhead 0.3% (CPU-bound if launch cost exceeds kernel time)\n200 kernels, 2000 us of GPU work: individual launches overhead 33.3% (CPU-bound if launch cost exceeds kernel time)\n200 kernels, 2000 us of GPU work: CUDA graph replay   overhead 2.9% (CPU-bound if launch cost exceeds kernel time)\nint8 clip by max          range  27.78: MSE all 3.97e-03, MSE on the bulk |x|<4 3.97e-03\nint8 clip by 99.99th pct  range   8.74: MSE all 5.12e-03, MSE on the bulk |x|<4 3.96e-04\nint8 clip by 99.9th pct   range   3.41: MSE all 1.50e-02, MSE on the bulk |x|<4 9.68e-05\nsum of 20,000 x 0.001: fp16 accumulator 4.000, fp32 accumulator 20.008 (exact 20.000)\ncalibrator max          threshold  25.22, int8 MSE 3.28e-03\ncalibrator 99.99th pct  threshold   9.24, int8 MSE 3.36e-03\ncalibrator 99.9th pct   threshold   3.50, int8 MSE 1.38e-02\ncalibrator entropy (KL) threshold   7.88, int8 MSE 4.50e-03\ncalibrator MSE-optimal  threshold  14.78, int8 MSE 1.71e-03\nINT4 one layer at a time (per-tensor scales): output error per layer [0.1808 0.1893 0.382  0.1279]\nINT4 one layer at a time (per-channel scales): output error per layer [0.1105 0.128  0.1265 0.1062]\n  0 least-sensitive layers in INT4, rest INT8: output error 0.0127\n  1 least-sensitive layers in INT4, rest INT8: output error 0.1055\n  2 least-sensitive layers in INT4, rest INT8: output error 0.1573\n  3 least-sensitive layers in INT4, rest INT8: output error 0.2235\n  4 least-sensitive layers in INT4, rest INT8: output error 0.2522\nbatch  1: service   5.5 ms, throughput   182 items/s, added wait to fill batch at 120 items/s   0.0 ms\nbatch  4: service  10.0 ms, throughput   400 items/s, added wait to fill batch at 120 items/s  12.5 ms\nbatch 16: service  28.0 ms, throughput   571 items/s, added wait to fill batch at 120 items/s  62.5 ms\nsustained 30 W in a 35 C enclosure: temperature after 1 / 10 / 20 min 54 / 83 / 83 C, inference latency 20.0 / 20.0 / 20.0 ms\nsustained 45 W in a 35 C enclosure: temperature after 1 / 10 / 20 min 63 / 94 / 95 C, inference latency 20.0 / 22.0 / 22.0 ms\n4 x 1080p60 NV12 capture writes 746 MB/s; with one read for preprocessing, one RGB-planar write at 640x384 fp16 and one read by inference: 2.20 GB/s\n",
+   "stdout_tail": "S, 3 random classes: offset trick keeps 143, per-class loop keeps 143, identical True\nframes every 10 ms; copy 3, compute 8, copy back 1 ms; one stream:         throughput 83 frames/s, latency first 100 frames 111.0 ms, last 100 1911.0 ms\nframes every 10 ms; copy 3, compute 8, copy back 1 ms; overlapped streams: throughput 100 frames/s, latency first 100 frames 12.0 ms, last 100 12.0 ms\n 20 kernels, 2000 us of GPU work: individual launches starting takes 4.8% of the total time\n 20 kernels, 2000 us of GPU work: CUDA graph replay   starting takes 0.3% of the total time\n200 kernels, 2000 us of GPU work: individual launches starting takes 33.3% of the total time\n200 kernels, 2000 us of GPU work: CUDA graph replay   starting takes 2.9% of the total time\nint8 clip by max          range  27.78: MSE all 3.97e-03, MSE on the bulk |x|<4 3.97e-03\nint8 clip by 99.99th pct  range   8.74: MSE all 5.12e-03, MSE on the bulk |x|<4 3.96e-04\nint8 clip by 99.9th pct   range   3.41: MSE all 1.50e-02, MSE on the bulk |x|<4 9.68e-05\ncalibrator max          threshold  25.22, int8 MSE 3.28e-03\ncalibrator 99.99th pct  threshold   9.24, int8 MSE 3.36e-03\ncalibrator 99.9th pct   threshold   3.50, int8 MSE 1.38e-02\ncalibrator entropy (KL) threshold   7.88, int8 MSE 4.50e-03\ncalibrator MSE-optimal  threshold  14.78, int8 MSE 1.71e-03\nINT4 one layer at a time (per-tensor scales): output error per layer [0.1808 0.1893 0.382  0.1279]\nINT4 one layer at a time (per-channel scales): output error per layer [0.1105 0.128  0.1265 0.1062]\n  0 least-sensitive layers in INT4, rest INT8: output error 0.0127\n  1 least-sensitive layers in INT4, rest INT8: output error 0.1055\n  2 least-sensitive layers in INT4, rest INT8: output error 0.1573\n  3 least-sensitive layers in INT4, rest INT8: output error 0.2235\n  4 least-sensitive layers in INT4, rest INT8: output error 0.2522\nsum of 20,000 x 0.001: fp16 accumulator 4.000, fp32 accumulator 20.008 (exact 20.000)\nbatch  1: service   5.5 ms, throughput   182 items/s, added wait to fill batch at 120 items/s   0.0 ms\nbatch  4: service  10.0 ms, throughput   400 items/s, added wait to fill batch at 120 items/s  12.5 ms\nbatch 16: service  28.0 ms, throughput   571 items/s, added wait to fill batch at 120 items/s  62.5 ms\nsustained 30 W in a 35 C enclosure: temperature after 1 / 10 / 20 min 54 / 83 / 83 C, inference latency 20.0 / 20.0 / 20.0 ms\nsustained 45 W in a 35 C enclosure: temperature after 1 / 10 / 20 min 63 / 94 / 95 C, inference latency 20.0 / 22.0 / 22.0 ms\n4 x 1080p60 NV12 capture writes 746 MB/s; with one read for preprocessing, one RGB-planar write at 640x384 fp16 and one read by inference: 2.20 GB/s\nGPU work 11 ms per set: 100.0% of the sets used, median age 29.3 ms, p99 32.5 ms\nGPU work 13 ms per set: 100.0% of the sets used, median age 31.4 ms, p99 34.6 ms\nGPU work 20 ms per set:  79.4% of the sets used, median age 46.8 ms, p99 56.0 ms\nrolling median: [30, 30.5, 31, 31, 30, 30]\nbusy: ([[0, 6], [9, 13]], 10, 3)\nall small examples agree\n",
    "stderr_tail": ""
   }
  },
