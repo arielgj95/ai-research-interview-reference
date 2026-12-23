@@ -4928,23 +4928,23 @@
  },
  {
   "file": "chapters/158-multimodal-llms-data-infrastructure.md",
-  "python_fences": 15,
+  "python_fences": 19,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "43cf763e2254070e2cac28670f35ab5aa26ed7b5261e546b04de7392ec71e530",
+  "python_code_sha256": "388864e993b5df304cbc12abef46a5bb1a928bb02da49155e6ebb5482d23c14a",
   "execution": {
    "status": "pass",
-   "seconds": 8.3,
+   "seconds": 8.5,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.03,
+     "seconds": 0.05,
      "stdout": ""
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 7.7,
+     "seconds": 7.93,
      "stdout": "batch   16: image->text R@1 on 2,000 held-out pairs: softmax 0.305, sigmoid 0.305\nbatch  128: image->text R@1 on 2,000 held-out pairs: softmax 0.342, sigmoid 0.340\nbatch 1024: image->text R@1 on 2,000 held-out pairs: softmax 0.340, sigmoid 0.331\n  InfoNCE mutual-information bound saturates at log B = 2.8 nats for B = 16\n  InfoNCE mutual-information bound saturates at log B = 4.9 nats for B = 128\n  InfoNCE mutual-information bound saturates at log B = 6.9 nats for B = 1024\n  InfoNCE mutual-information bound saturates at log B = 10.4 nats for B = 32768\n"
     },
     {
@@ -4974,7 +4974,7 @@
     {
      "block": 7,
      "status": "pass",
-     "seconds": 0.04,
+     "seconds": 0.03,
      "stdout": "Cohen's kappa, annotators 1-2 0.68, 1-5 0.11 (raw agreement 0.78, 0.41)\nlabel accuracy: majority vote 0.899, Dawid-Skene 0.947; estimated annotator accuracies [0.9  0.86 0.77 0.54 0.42] (true [0.9  0.85 0.75 0.55 0.4 ])\n"
     },
     {
@@ -5022,12 +5022,36 @@
     {
      "block": 15,
      "status": "pass",
-     "seconds": 0.06,
+     "seconds": 0.05,
      "stdout": "contrastive weight 0: names the present object 0.313, names a typical absent object 0.609\ncontrastive weight 1: names the present object 0.727, names a typical absent object 0.238\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "packed row equals separate examples: passed\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "detected: an image has no place in the text\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "gradients of the split computation agree: passed\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "ctor 1.25: 16.3%, Switch balance loss 1.29 (1 = balanced)\nimage-token share 0.8: max expert load 2.44x the mean, tokens dropped at capacity factor 1.25: 29.1%, Switch balance loss 1.71 (1 = balanced)\nJaccard near-duplicate 0.64 (MinHash estimate 0.64); unrelated 0.01 (estimate 0.01)\npair with Jaccard 0.5 becomes a candidate with probability 0.118\npair with Jaccard 0.7 becomes a candidate with probability 0.850\npair with Jaccard 0.8 becomes a candidate with probability 0.997\npair with Jaccard 0.9 becomes a candidate with probability 1.000\nCohen's kappa, annotators 1-2 0.68, 1-5 0.11 (raw agreement 0.78, 0.41)\nlabel accuracy: majority vote 0.899, Dawid-Skene 0.947; estimated annotator accuracies [0.9  0.86 0.77 0.54 0.42] (true [0.9  0.85 0.75 0.55 0.4 ])\nT=1: mixture [0.883 0.071 0.009 0.035 0.002] | epochs over smallest source 0.4\nT=2: mixture [0.614 0.174 0.061 0.123 0.027] | epochs over smallest source 5.5\nT=5: mixture [0.355 0.214 0.141 0.187 0.102] | epochs over smallest source 20.5\nuniform               weights [0.2 0.2 0.2 0.2 0.2] | mean loss 1.249, worst-domain excess over uniform +0.000\nproportional to size  weights [0.591 0.047 0.006 0.355 0.001] | mean loss 1.328, worst-domain excess over uniform +0.236\ntemperature T=5       weights [0.313 0.189 0.125 0.283 0.09 ] | mean loss 1.254, worst-domain excess over uniform +0.017\nDoReMi-style          weights [0.176 0.22  0.289 0.059 0.257] | mean loss 1.248, worst-domain excess over uniform +0.006\n  domains: web pairs, interleaved, OCR synthetic, noisy alt-text, grounding; learnable a = [3. 4. 6. 1. 5.], irreducible c = [1.  1.2 0.3 3.  0.5]\ntoken utilisation: pad to max 0.22, first-fit-decreasing packing 0.999 (884 sequences instead of 4000)\ncausal pairs crossing document boundaries in one packed sequence: 60% of all attended pairs\ndata-parallel efficiency (mean rank load / slowest rank): random 0.60, balanced 0.89\n0.25 MP image:  1275 patches ->  318 LLM tokens; ViT 1.2e+12 FLOPs vs LLM 4.5e+12 on its tokens; ViT activations without checkpointing 1.3 GB\n1.00 MP image:  5102 patches -> 1275 LLM tokens; ViT 7.3e+12 FLOPs vs LLM 1.8e+13 on its tokens; ViT activations without checkpointing 5.1 GB\n4.00 MP image: 20408 patches -> 5102 LLM tokens; ViT 6.8e+13 FLOPs vs LLM 7.1e+13 on its tokens; ViT activations without checkpointing 20.3 GB\n8-turn chat about one image, encoder cache False prefix cache False: encode + prefill 1.15 s, decode 14.4 s\n8-turn chat about one image, encoder cache True  prefix cache False: encode + prefill 0.87 s, decode 14.4 s\n8-turn chat about one image, encoder cache True  prefix cache True : encode + prefill 0.13 s, decode 14.4 s\nfalse-yes rate 0.10: accuracy 0.885, precision 0.896, recall 0.864, yes-ratio 0.47\nfalse-yes rate 0.40: accuracy 0.712, precision 0.663, recall 0.833, yes-ratio 0.61\ncontrastive weight 0: names the present object 0.313, names a typical absent object 0.609\ncontrastive weight 1: names the present object 0.727, names a typical absent object 0.238\n",
+   "stdout_tail": "1.71 (1 = balanced)\nJaccard near-duplicate 0.64 (MinHash estimate 0.64); unrelated 0.01 (estimate 0.01)\npair with Jaccard 0.5 becomes a candidate with probability 0.118\npair with Jaccard 0.7 becomes a candidate with probability 0.850\npair with Jaccard 0.8 becomes a candidate with probability 0.997\npair with Jaccard 0.9 becomes a candidate with probability 1.000\nCohen's kappa, annotators 1-2 0.68, 1-5 0.11 (raw agreement 0.78, 0.41)\nlabel accuracy: majority vote 0.899, Dawid-Skene 0.947; estimated annotator accuracies [0.9  0.86 0.77 0.54 0.42] (true [0.9  0.85 0.75 0.55 0.4 ])\nT=1: mixture [0.883 0.071 0.009 0.035 0.002] | epochs over smallest source 0.4\nT=2: mixture [0.614 0.174 0.061 0.123 0.027] | epochs over smallest source 5.5\nT=5: mixture [0.355 0.214 0.141 0.187 0.102] | epochs over smallest source 20.5\nuniform               weights [0.2 0.2 0.2 0.2 0.2] | mean loss 1.249, worst-domain excess over uniform +0.000\nproportional to size  weights [0.591 0.047 0.006 0.355 0.001] | mean loss 1.328, worst-domain excess over uniform +0.236\ntemperature T=5       weights [0.313 0.189 0.125 0.283 0.09 ] | mean loss 1.254, worst-domain excess over uniform +0.017\nDoReMi-style          weights [0.176 0.22  0.289 0.059 0.257] | mean loss 1.248, worst-domain excess over uniform +0.006\n  domains: web pairs, interleaved, OCR synthetic, noisy alt-text, grounding; learnable a = [3. 4. 6. 1. 5.], irreducible c = [1.  1.2 0.3 3.  0.5]\ntoken utilisation: pad to max 0.22, first-fit-decreasing packing 0.999 (884 sequences instead of 4000)\ncausal pairs crossing document boundaries in one packed sequence: 60% of all attended pairs\ndata-parallel efficiency (mean rank load / slowest rank): random 0.60, balanced 0.89\n0.25 MP image:  1275 patches ->  318 LLM tokens; ViT 1.2e+12 FLOPs vs LLM 4.5e+12 on its tokens; ViT activations without checkpointing 1.3 GB\n1.00 MP image:  5102 patches -> 1275 LLM tokens; ViT 7.3e+12 FLOPs vs LLM 1.8e+13 on its tokens; ViT activations without checkpointing 5.1 GB\n4.00 MP image: 20408 patches -> 5102 LLM tokens; ViT 6.8e+13 FLOPs vs LLM 7.1e+13 on its tokens; ViT activations without checkpointing 20.3 GB\n8-turn chat about one image, encoder cache False prefix cache False: encode + prefill 1.15 s, decode 14.4 s\n8-turn chat about one image, encoder cache True  prefix cache False: encode + prefill 0.87 s, decode 14.4 s\n8-turn chat about one image, encoder cache True  prefix cache True : encode + prefill 0.13 s, decode 14.4 s\nfalse-yes rate 0.10: accuracy 0.885, precision 0.896, recall 0.864, yes-ratio 0.47\nfalse-yes rate 0.40: accuracy 0.712, precision 0.663, recall 0.833, yes-ratio 0.61\ncontrastive weight 0: names the present object 0.313, names a typical absent object 0.609\ncontrastive weight 1: names the present object 0.727, names a typical absent object 0.238\npacked row equals separate examples: passed\ndetected: an image has no place in the text\ngradients of the split computation agree: passed\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },

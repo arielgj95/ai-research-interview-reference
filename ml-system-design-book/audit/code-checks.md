@@ -68,7 +68,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 155-state-estimation-slam-vio.md | 28 | 0 | pass | 39.4 |
 | 156-real-time-vision-systems-cpp-gpu.md | 20 | 0 | pass | 1.4 |
 | 157-video-3d-generation-world-models.md | 21 | 0 | pass | 17.5 |
-| 158-multimodal-llms-data-infrastructure.md | 15 | 0 | pass | 8.3 |
+| 158-multimodal-llms-data-infrastructure.md | 19 | 0 | pass | 8.5 |
 | 159-speech-audio-generation-language-models.md | 17 | 0 | pass | 11.9 |
 | 160-explainable-robust-multimodal-reasoning.md | 24 | 1 | pass | 38.7 |
 | 161-progressive-multi-level-coding-projects.md | 5 | 0 | pass | 0.1 |
