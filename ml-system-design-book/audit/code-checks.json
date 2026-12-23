@@ -3407,23 +3407,23 @@
  },
  {
   "file": "chapters/149-deep-learning-components-from-scratch.md",
-  "python_fences": 22,
+  "python_fences": 30,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "f87919ced5845337871329f0b632442df0cc98d8edc3571d3ef72b6349294b0b",
+  "python_code_sha256": "0e88d9256a60149ae70ba657fa2c1f82d5964b2287072ddd4a18eb96d95a2c0e",
   "execution": {
    "status": "pass",
-   "seconds": 8.4,
+   "seconds": 8.9,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.61,
+     "seconds": 0.67,
      "stdout": ""
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.02,
+     "seconds": 0.06,
      "stdout": "losses ok; easy/hard loss ratio: cross-entropy 0.0138, focal 0.000008\n"
     },
     {
@@ -3447,19 +3447,19 @@
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.07,
+     "seconds": 0.09,
      "stdout": "RMS activation after 50 ReLU layers: He 1.263, too small 3.2e-23\n"
     },
     {
      "block": 7,
      "status": "pass",
-     "seconds": 0.26,
+     "seconds": 0.29,
      "stdout": "optimisers, schedule and clipping ok\n"
     },
     {
      "block": 8,
      "status": "pass",
-     "seconds": 0.17,
+     "seconds": 0.19,
      "stdout": "Adam: first step 0.9999 x lr; step after a spike 3.154 x lr (spike bound 3.162); geometric growth 7.252 x lr (supremum 7.270); steady step for constant g = 1e-3, 1e-6, 1e-8, 1e-10: 1.000, 0.990, 0.500, 0.010 x lr\n"
     },
     {
@@ -3471,7 +3471,7 @@
     {
      "block": 10,
      "status": "pass",
-     "seconds": 0.28,
+     "seconds": 0.27,
      "stdout": "EMA (beta=0.99) of SGD iterates with a=0.90: variance ratio 0.0889, predicted 0.0872; at step 100 from x0=10: raw iterate -0.287, EMA 3.545, bias-corrected zero-initialised EMA 0.446\n"
     },
     {
@@ -3507,7 +3507,7 @@
     {
      "block": 16,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.01,
      "stdout": "relative output error at 50% sparsity: magnitude 0.272, 2:4 0.367, random 0.709\n"
     },
     {
@@ -3519,13 +3519,13 @@
     {
      "block": 18,
      "status": "pass",
-     "seconds": 4.11,
+     "seconds": 4.13,
      "stdout": "word2vec ok: mean cosine within topics 0.86, across topics -0.83\n"
     },
     {
      "block": 19,
      "status": "pass",
-     "seconds": 1.44,
+     "seconds": 1.49,
      "stdout": "SGNS with d = V = 8: max |u_w . v_c - (PMI - log k)| = 2.8e-06 over all 64 pairs (PMI range -0.83 to 0.75)\n"
     },
     {
@@ -3543,12 +3543,60 @@
     {
      "block": 22,
      "status": "pass",
-     "seconds": 0.08,
+     "seconds": 0.1,
      "stdout": "chunked cross-entropy equals the full computation; logits for 8 x 4096 tokens and a 128k vocabulary: 16.8 GB in FP32\n"
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "second step with gradient zero moves by 0.067\n"
+    },
+    {
+     "block": 24,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "InfoNCE rows, columns, mean: 0.3881 0.3711 0.3796\n"
+    },
+    {
+     "block": 25,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "loss per step: [0.1296, 0.1296, 0.0196, 0.0196, 0.1296, 0.0196, 0.0196, 0.0196, 0.1296, 0.0196, 0.0196, 0.1296, 0.0196]\n"
+    },
+    {
+     "block": 26,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "key-value heads 1 cache bytes 1792\nkey-value heads 2 cache bytes 3584\nkey-value heads 4 cache bytes 7168\n"
+    },
+    {
+     "block": 27,
+     "status": "pass",
+     "seconds": 0.09,
+     "stdout": "smallest loss with softmax applied twice: 0.7437\n[] loss 0.081 accuracy 1.00\n['shuffle'] loss 1.384 accuracy 0.32\n['zero_grad'] loss 0.000 accuracy 1.00\n['softmax'] loss 0.412 accuracy 0.75\n"
+    },
+    {
+     "block": 28,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "check for mask fails for ['mask']\ncheck for residual fails for ['residual']\ncheck for position fails for ['position']\ncheck for shift fails for ['shift']\ntoo long: sequence is longer than the position table\n"
+    },
+    {
+     "block": 29,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "largest gradient error: state restored 2.1e-09, not restored 7.07\ndropout mean 2.001, mean square 5.004\n"
+    },
+    {
+     "block": 30,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "all hand numbers agree\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "losses ok; easy/hard loss ratio: cross-entropy 0.0138, focal 0.000008\nlabel smoothing (K=10, eps=0.1): logit gap 4.5109 (predicted 4.5109), loss floor 0.5003 nats; focal gradient matches autograd; optimum for P(y=1)=0.9 at gamma 0,1,2,3: 0.900, 0.774, 0.694, 0.647\nbatch norm ok\nRMSNorm eps=1e-06: matches torch (output, input and gain gradients); max |<dx, x>| = 1.5e-06\nRMSNorm eps=0: matches torch (output, input and gain gradients); max |<dx, x>| = 2.6e-15\nRMS activation after 50 ReLU layers: He 1.263, too small 3.2e-23\noptimisers, schedule and clipping ok\nAdam: first step 0.9999 x lr; step after a spike 3.154 x lr (spike bound 3.162); geometric growth 7.252 x lr (supremum 7.270); steady step for constant g = 1e-3, 1e-6, 1e-8, 1e-10: 1.000, 0.990, 0.500, 0.010 x lr\nscale-invariant loss: <grad, w> = 7.4e-16. Equilibrium norms 0.473 (c=0.1) and 4.729 (c=10), predicted 0.473 and 4.729; angular update 0.04473 rad for both (sqrt(2 eta lambda) = 0.04472); without decay the norm reaches 14 and the angle 0.00489\nEMA (beta=0.99) of SGD iterates with a=0.90: variance ratio 0.0889, predicted 0.0872; at step 100 from x0=10: raw iterate -0.287, EMA 3.545, bias-corrected zero-initialised EMA 0.446\nFP16 underflow without scaling: 30.5%, with scaling: 0.0%\ncheckpointing ok: peak stored activations 39 -> 14\nKV-cache decoding matches full recomputation; cache 0.33 MB per token for the example model\ndistillation ok; mean |grad| at T=2,8,32: [0.0291 0.0332 0.0335]\nrelative output error at 50% sparsity: magnitude 0.272, 2:4 0.367, random 0.709\nint8 mean abs error: per-tensor 7.62e-04, per-channel 3.07e-04; 4-bit error x6 with one outlier\nword2vec ok: mean cosine within topics 0.86, across topics -0.83\nSGNS with d = V = 8: max |u_w . v_c - (PMI - log k)| = 2.8e-06 over all 64 pairs (PMI range -0.83 to 0.75)\npadding waste: random 47.2%, bucketed 0.72%; masked loss 0.635 vs naive 0.633\npacking, max |packed - separate|: absolute positions {'block+reset': '5.6e-16', 'block only': '2.1e+00', 'causal only': '2.4e+00'}; RoPE {'block+reset': '4.4e-16', 'block only': '8.9e-16', 'causal only': '1.9e+00'}; cu_seqlens [0, 5, 12, 16]\nchunked cross-entropy equals the full computation; logits for 8 x 4096 tokens and a 128k vocabulary: 16.8 GB in FP32\n",
+   "stdout_tail": "1): logit gap 4.5109 (predicted 4.5109), loss floor 0.5003 nats; focal gradient matches autograd; optimum for P(y=1)=0.9 at gamma 0,1,2,3: 0.900, 0.774, 0.694, 0.647\nbatch norm ok\nRMSNorm eps=1e-06: matches torch (output, input and gain gradients); max |<dx, x>| = 1.5e-06\nRMSNorm eps=0: matches torch (output, input and gain gradients); max |<dx, x>| = 2.6e-15\nRMS activation after 50 ReLU layers: He 1.263, too small 3.2e-23\noptimisers, schedule and clipping ok\nAdam: first step 0.9999 x lr; step after a spike 3.154 x lr (spike bound 3.162); geometric growth 7.252 x lr (supremum 7.270); steady step for constant g = 1e-3, 1e-6, 1e-8, 1e-10: 1.000, 0.990, 0.500, 0.010 x lr\nscale-invariant loss: <grad, w> = 7.4e-16. Equilibrium norms 0.473 (c=0.1) and 4.729 (c=10), predicted 0.473 and 4.729; angular update 0.04473 rad for both (sqrt(2 eta lambda) = 0.04472); without decay the norm reaches 14 and the angle 0.00489\nEMA (beta=0.99) of SGD iterates with a=0.90: variance ratio 0.0889, predicted 0.0872; at step 100 from x0=10: raw iterate -0.287, EMA 3.545, bias-corrected zero-initialised EMA 0.446\nFP16 underflow without scaling: 30.5%, with scaling: 0.0%\ncheckpointing ok: peak stored activations 39 -> 14\nKV-cache decoding matches full recomputation; cache 0.33 MB per token for the example model\ndistillation ok; mean |grad| at T=2,8,32: [0.0291 0.0332 0.0335]\nrelative output error at 50% sparsity: magnitude 0.272, 2:4 0.367, random 0.709\nint8 mean abs error: per-tensor 7.62e-04, per-channel 3.07e-04; 4-bit error x6 with one outlier\nword2vec ok: mean cosine within topics 0.86, across topics -0.83\nSGNS with d = V = 8: max |u_w . v_c - (PMI - log k)| = 2.8e-06 over all 64 pairs (PMI range -0.83 to 0.75)\npadding waste: random 47.2%, bucketed 0.72%; masked loss 0.635 vs naive 0.633\npacking, max |packed - separate|: absolute positions {'block+reset': '5.6e-16', 'block only': '2.1e+00', 'causal only': '2.4e+00'}; RoPE {'block+reset': '4.4e-16', 'block only': '8.9e-16', 'causal only': '1.9e+00'}; cu_seqlens [0, 5, 12, 16]\nchunked cross-entropy equals the full computation; logits for 8 x 4096 tokens and a 128k vocabulary: 16.8 GB in FP32\nsecond step with gradient zero moves by 0.067\nInfoNCE rows, columns, mean: 0.3881 0.3711 0.3796\nloss per step: [0.1296, 0.1296, 0.0196, 0.0196, 0.1296, 0.0196, 0.0196, 0.0196, 0.1296, 0.0196, 0.0196, 0.1296, 0.0196]\nkey-value heads 1 cache bytes 1792\nkey-value heads 2 cache bytes 3584\nkey-value heads 4 cache bytes 7168\nsmallest loss with softmax applied twice: 0.7437\n[] loss 0.081 accuracy 1.00\n['shuffle'] loss 1.384 accuracy 0.32\n['zero_grad'] loss 0.000 accuracy 1.00\n['softmax'] loss 0.412 accuracy 0.75\ncheck for mask fails for ['mask']\ncheck for residual fails for ['residual']\ncheck for position fails for ['position']\ncheck for shift fails for ['shift']\ntoo long: sequence is longer than the position table\nlargest gradient error: state restored 2.1e-09, not restored 7.07\ndropout mean 2.001, mean square 5.004\nall hand numbers agree\n",
    "stderr_tail": ""
   }
  },
