@@ -1411,6 +1411,21 @@ In this field, much is new and little is settled. A good answer in an interview 
 
 **Context and training.** The choice of what a model sees, called context engineering, has a large influence, but its rules come mostly from experience. Models are now also trained directly in environments with tools (Chapter 152). So the border between the model and the program around it is moving.
 
+### Newer forms of agents, and one trade-off for each
+
+Several newer forms of agents are now in daily use, and an interviewer may expect you to know them. Chapter 92 develops them from the beginning. Here is one sentence of explanation and one trade-off for each.
+
+| Form | What it is | The trade-off to name |
+| --- | --- | --- |
+| Tool search | The model sees a small search function and loads tool definitions only when needed | Fewer tokens, but the right tool may not be found |
+| Programmatic tool calling | The model writes a program that calls the tools and returns only the result | Fewer model calls, but a wrong loop repeats a mistake quickly |
+| Computer use | The model sees the screen and clicks or types | Works without a programming interface, but slowly and with many small errors |
+| Deep research | The agent searches for many minutes and writes a report with sources | Better coverage, but more cost, and every citation must be checked |
+| Background coding agent | It works alone in a sandbox and returns a proposed change | Saves writing time, but people must review the result |
+| Memory across sessions | Facts are stored outside the model and fetched later | Less repetition for the user, but old or planted facts can return |
+
+*Example of combining them.* A background agent has 25 steps and 60 tools of 500 tokens each. The definitions alone mean $25\times60\times500=750{,}000$ tokens read. If a search tool of 500 tokens loads four definitions, the agent reads at most $25\times2{,}500=62{,}500$. This is one twelfth. The saving is real only if the success rate does not fall, so both numbers belong in the comparison.
+
 ### A practice trace with a changed approval
 
 An invoice of 500 euros to company X is approved. Before the payment, an accountant corrects it to 5,000 euros. The approval still exists. May the program pay?

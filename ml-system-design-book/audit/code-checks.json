@@ -1873,9 +1873,9 @@
  },
  {
   "file": "chapters/92-agents-tool-use-platforms.md",
-  "python_fences": 10,
+  "python_fences": 14,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "32cee9849fd9a57d65843d21738802e8d146164ecd9576711a1996fb6af87310",
+  "python_code_sha256": "84a7f9a0b0672b6aa5ddcdaa749ec24928ab47dff6aff05e8aaa5612ce442e8c",
   "execution": {
    "status": "pass",
    "seconds": 1.5,
@@ -1883,7 +1883,7 @@
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.54,
+     "seconds": 0.57,
      "stdout": "no retry                       never applied  1032, applied twice or more     0, applied but recorded as failed  2537 (of 100000)\nretry, new request             never applied     0, applied twice or more  2564, applied but recorded as failed     0 (of 100000)\nidempotency key                never applied     0, applied twice or more     0, applied but recorded as failed     0 (of 100000)\nreconcile by lookup            never applied     0, applied twice or more     0, applied but recorded as failed     0 (of 100000)\nreconcile, lookup misses 10%   never applied     0, applied twice or more   244, applied but recorded as failed     0 (of 100000)\n"
     },
     {
@@ -1907,8 +1907,8 @@
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.12,
-     "stdout": "mean sandboxes in replacement lam*Tb = 135\nW = 135 (beta = 0.00): cold-start probability Erlang B 0.0656, simulation 0.0677\nW = 150 (beta = 1.29): cold-start probability Erlang B 0.0161, simulation 0.0168\nW = 160 (beta = 2.15): cold-start probability Erlang B 0.0036, simulation 0.0035\nW = 170 (beta = 3.01): cold-start probability Erlang B 0.0005, simulation 0.0003\n"
+     "seconds": 0.0,
+     "stdout": "Exact approval, revocation, precondition and classified-egress fixtures passed\n"
     },
     {
      "block": 6,
@@ -1919,30 +1919,54 @@
     {
      "block": 7,
      "status": "pass",
+     "seconds": 0.0,
+     "stdout": "Repository reference fixture detects the stale keyword contract\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.12,
+     "stdout": "mean sandboxes in replacement lam*Tb = 135\nW = 135 (beta = 0.00): cold-start probability Erlang B 0.0656, simulation 0.0677\nW = 150 (beta = 1.29): cold-start probability Erlang B 0.0161, simulation 0.0168\nW = 160 (beta = 2.15): cold-start probability Erlang B 0.0036, simulation 0.0035\nW = 170 (beta = 3.01): cold-start probability Erlang B 0.0005, simulation 0.0003\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
      "seconds": 0.01,
      "stdout": "blind    : duplicated side effects 229, missing 0\nreconcile: duplicated side effects 0, missing 0\n"
     },
     {
-     "block": 8,
+     "block": 10,
      "status": "pass",
      "seconds": 0.1,
      "stdout": " 20 steps: full history    0.43 M tokens; compaction at 40k   0.43 M tokens\n100 steps: full history    8.18 M tokens; compaction at 40k   4.09 M tokens\n300 steps: full history   69.53 M tokens; compaction at 40k  13.29 M tokens\narrival 1.5 sessions/s, warm pool  50: share of cold starts 0.628\narrival 1.5 sessions/s, warm pool 100: share of cold starts 0.278\narrival 1.5 sessions/s, warm pool 150: share of cold starts 0.014\narrival 1.5 sessions/s, warm pool 200: share of cold starts 0.000\n"
     },
     {
-     "block": 9,
+     "block": 11,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "Repository reference fixture detects the stale keyword contract\n"
+     "stdout": "['unknown, ask again', 'refunded', 'already refunded', 'needs approval', 'not found', 'refunded']\n"
     },
     {
-     "block": 10,
+     "block": 12,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "Exact approval, revocation, precondition and classified-egress fixtures passed\n"
+     "stdout": "stable key [3, 3, 3, 3, 3, 3, 3, 3, 3]\nnew key    [3, 3, 4, 3, 3, 4, 3, 3, 4]\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "derivative of the expected reward [0.2375 0.0577]\nactions only (masked)             [0.2375 0.0577]\nactions and observations          [0.4326 0.2248]\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "no retry                       never applied  1032, applied twice or more     0, applied but recorded as failed  2537 (of 100000)\nretry, new request             never applied     0, applied twice or more  2564, applied but recorded as failed     0 (of 100000)\nidempotency key                never applied     0, applied twice or more     0, applied but recorded as failed     0 (of 100000)\nreconcile by lookup            never applied     0, applied twice or more     0, applied but recorded as failed     0 (of 100000)\nreconcile, lookup misses 10%   never applied     0, applied twice or more   244, applied but recorded as failed     0 (of 100000)\n70 steps, no caching, no compaction: $20.21; with caching $2.81\n200 steps: best compaction interval K = 12 ($4.77); EOQ formula K* = 12.3; K = 10: $4.84; K = 60: $7.37\nwithout caching the best interval is K = 5\nnone                           injected-and-obeyed  412, leaks  412, approval requests      0 (  0.0 per 1,000 tasks)\napprove after untrusted read   injected-and-obeyed  377, leaks   30, approval requests  60190 (601.9 per 1,000 tasks)\nlabels checked at the sink     injected-and-obeyed  390, leaks    0, approval requests   9017 ( 90.2 per 1,000 tasks)\nmean sandboxes in replacement lam*Tb = 135\nW = 135 (beta = 0.00): cold-start probability Erlang B 0.0656, simulation 0.0677\nW = 150 (beta = 1.29): cold-start probability Erlang B 0.0161, simulation 0.0168\nW = 160 (beta = 2.15): cold-start probability Erlang B 0.0036, simulation 0.0035\nW = 170 (beta = 3.01): cold-start probability Erlang B 0.0005, simulation 0.0003\nsteps  10, p=0.98, detect 0.0, repair 0.0: success 0.815 (theory 0.817)\nsteps  10, p=0.98, detect 0.9, repair 0.8: success 0.945 (theory 0.945)\nsteps  10, p=0.995, detect 0.9, repair 0.8: success 0.986 (theory 0.986)\nsteps  50, p=0.98, detect 0.0, repair 0.0: success 0.365 (theory 0.364)\nsteps  50, p=0.98, detect 0.9, repair 0.8: success 0.757 (theory 0.755)\nsteps  50, p=0.995, detect 0.9, repair 0.8: success 0.931 (theory 0.932)\nsteps 200, p=0.98, detect 0.0, repair 0.0: success 0.017 (theory 0.018)\nsteps 200, p=0.98, detect 0.9, repair 0.8: success 0.322 (theory 0.325)\nsteps 200, p=0.995, detect 0.9, repair 0.8: success 0.753 (theory 0.756)\nblind    : duplicated side effects 229, missing 0\nreconcile: duplicated side effects 0, missing 0\n 20 steps: full history    0.43 M tokens; compaction at 40k   0.43 M tokens\n100 steps: full history    8.18 M tokens; compaction at 40k   4.09 M tokens\n300 steps: full history   69.53 M tokens; compaction at 40k  13.29 M tokens\narrival 1.5 sessions/s, warm pool  50: share of cold starts 0.628\narrival 1.5 sessions/s, warm pool 100: share of cold starts 0.278\narrival 1.5 sessions/s, warm pool 150: share of cold starts 0.014\narrival 1.5 sessions/s, warm pool 200: share of cold starts 0.000\nRepository reference fixture detects the stale keyword contract\nExact approval, revocation, precondition and classified-egress fixtures passed\n",
+   "stdout_tail": "   0, applied but recorded as failed     0 (of 100000)\nreconcile by lookup            never applied     0, applied twice or more     0, applied but recorded as failed     0 (of 100000)\nreconcile, lookup misses 10%   never applied     0, applied twice or more   244, applied but recorded as failed     0 (of 100000)\n70 steps, no caching, no compaction: $20.21; with caching $2.81\n200 steps: best compaction interval K = 12 ($4.77); EOQ formula K* = 12.3; K = 10: $4.84; K = 60: $7.37\nwithout caching the best interval is K = 5\nnone                           injected-and-obeyed  412, leaks  412, approval requests      0 (  0.0 per 1,000 tasks)\napprove after untrusted read   injected-and-obeyed  377, leaks   30, approval requests  60190 (601.9 per 1,000 tasks)\nlabels checked at the sink     injected-and-obeyed  390, leaks    0, approval requests   9017 ( 90.2 per 1,000 tasks)\nExact approval, revocation, precondition and classified-egress fixtures passed\nsteps  10, p=0.98, detect 0.0, repair 0.0: success 0.815 (theory 0.817)\nsteps  10, p=0.98, detect 0.9, repair 0.8: success 0.945 (theory 0.945)\nsteps  10, p=0.995, detect 0.9, repair 0.8: success 0.986 (theory 0.986)\nsteps  50, p=0.98, detect 0.0, repair 0.0: success 0.365 (theory 0.364)\nsteps  50, p=0.98, detect 0.9, repair 0.8: success 0.757 (theory 0.755)\nsteps  50, p=0.995, detect 0.9, repair 0.8: success 0.931 (theory 0.932)\nsteps 200, p=0.98, detect 0.0, repair 0.0: success 0.017 (theory 0.018)\nsteps 200, p=0.98, detect 0.9, repair 0.8: success 0.322 (theory 0.325)\nsteps 200, p=0.995, detect 0.9, repair 0.8: success 0.753 (theory 0.756)\nRepository reference fixture detects the stale keyword contract\nmean sandboxes in replacement lam*Tb = 135\nW = 135 (beta = 0.00): cold-start probability Erlang B 0.0656, simulation 0.0677\nW = 150 (beta = 1.29): cold-start probability Erlang B 0.0161, simulation 0.0168\nW = 160 (beta = 2.15): cold-start probability Erlang B 0.0036, simulation 0.0035\nW = 170 (beta = 3.01): cold-start probability Erlang B 0.0005, simulation 0.0003\nblind    : duplicated side effects 229, missing 0\nreconcile: duplicated side effects 0, missing 0\n 20 steps: full history    0.43 M tokens; compaction at 40k   0.43 M tokens\n100 steps: full history    8.18 M tokens; compaction at 40k   4.09 M tokens\n300 steps: full history   69.53 M tokens; compaction at 40k  13.29 M tokens\narrival 1.5 sessions/s, warm pool  50: share of cold starts 0.628\narrival 1.5 sessions/s, warm pool 100: share of cold starts 0.278\narrival 1.5 sessions/s, warm pool 150: share of cold starts 0.014\narrival 1.5 sessions/s, warm pool 200: share of cold starts 0.000\n['unknown, ask again', 'refunded', 'already refunded', 'needs approval', 'not found', 'refunded']\nstable key [3, 3, 3, 3, 3, 3, 3, 3, 3]\nnew key    [3, 3, 4, 3, 3, 4, 3, 3, 4]\nderivative of the expected reward [0.2375 0.0577]\nactions only (masked)             [0.2375 0.0577]\nactions and observations          [0.4326 0.2248]\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },

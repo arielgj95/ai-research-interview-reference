@@ -28,7 +28,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 89-large-model-inference-platforms.md | 11 | 0 | pass | 5.5 |
 | 90-pretraining-systems.md | 10 | 0 | pass | 0.8 |
 | 91-post-training-rl-systems.md | 7 | 0 | pass | 0.6 |
-| 92-agents-tool-use-platforms.md | 10 | 0 | pass | 1.5 |
+| 92-agents-tool-use-platforms.md | 14 | 0 | pass | 1.5 |
 | 93-multimodal-generative-media.md | 8 | 0 | pass | 5.1 |
 | 94-robotics-autonomous-driving.md | 15 | 0 | pass | 11.8 |
 | 95-evaluation-systems.md | 9 | 0 | pass | 7.3 |
