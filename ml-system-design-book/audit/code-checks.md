@@ -67,7 +67,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 154-human-pose-body-models-tracking.md | 24 | 0 | pass | 1.3 |
 | 155-state-estimation-slam-vio.md | 28 | 0 | pass | 39.4 |
 | 156-real-time-vision-systems-cpp-gpu.md | 15 | 0 | pass | 1.2 |
-| 157-video-3d-generation-world-models.md | 18 | 0 | pass | 17.3 |
+| 157-video-3d-generation-world-models.md | 21 | 0 | pass | 17.5 |
 | 158-multimodal-llms-data-infrastructure.md | 15 | 0 | pass | 8.3 |
 | 159-speech-audio-generation-language-models.md | 17 | 0 | pass | 11.9 |
 | 160-explainable-robust-multimodal-reasoning.md | 17 | 0 | pass | 38.2 |
