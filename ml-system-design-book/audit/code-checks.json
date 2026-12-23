@@ -3602,17 +3602,17 @@
  },
  {
   "file": "chapters/150-distributed-rl-generative-from-scratch.md",
-  "python_fences": 20,
+  "python_fences": 28,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "7844d9e759debcb4cada674ccc8944e2b09e290a3108d2d1d823c3525c7c07cb",
+  "python_code_sha256": "5c285333b5760bfb30ad67afaddb178381dfe62c6b23c7f30ef6e7903fe3340d",
   "execution": {
    "status": "pass",
-   "seconds": 24.8,
+   "seconds": 38.5,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.6,
+     "seconds": 0.65,
      "stdout": ""
     },
     {
@@ -3631,108 +3631,156 @@
      "block": 4,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "tensor parallel MLP ok with one all-reduce of 128 values per layer\n"
+     "stdout": "ring all-reduce ok; values sent per worker in the example: [4, 4, 4]\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.01,
-     "stdout": "tensor-parallel backward: weight gradients are local shards; input gradient = all-reduce (sum) of the 4 partial gradients\n"
+     "seconds": 0.0,
+     "stdout": "tensor parallel MLP ok with one all-reduce of 128 values per layer\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "pipeline ok: bubble (p-1)/(m+p-1); in-flight micro-batches m (GPipe) vs p (1F1B)\n"
+     "seconds": 0.06,
+     "stdout": "tensor-parallel backward: weight gradients are local shards; input gradient = all-reduce (sum) of the 4 partial gradients\n"
     },
     {
      "block": 7,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "model-state GB per GPU for 7B params on 64 GPUs: {0: 112.0, 1: 29.31, 2: 15.53, 3: 1.75}\n"
+     "stdout": "pipeline ok: bubble (p-1)/(m+p-1); in-flight micro-batches m (GPipe) vs p (1F1B)\n"
     },
     {
      "block": 8,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "all-reduce of 1 GB: ring 17.6 ms on 8 GPUs, 30.2 ms on 1024 (latency term 10.2 ms)\n"
+     "stdout": "model-state GB per GPU for 7B params on 64 GPUs: {0: 112.0, 1: 29.31, 2: 15.53, 3: 1.75}\n"
     },
     {
      "block": 9,
      "status": "pass",
-     "seconds": 2.84,
-     "stdout": "top-5 of 50 per worker (traffic 20% of dense with indices); averaged compressed gradient at w* has norm 2.20; mean distance to w* over the last 2000 of 12000 steps (step, no feedback, feedback): (0.08, 4.01, 0.87), (0.04, 4.03, 0.44), (0.02, 4.03, 0.22); virtual-iterate identity holds to 8.9e-16\n"
+     "seconds": 0.0,
+     "stdout": "all-reduce of 1 GB: ring 17.6 ms on 8 GPUs, 30.2 ms on 1024 (latency term 10.2 ms)\n"
     },
     {
      "block": 10,
      "status": "pass",
-     "seconds": 1.43,
-     "stdout": "local SGD fixed point = simulation; distance from the true minimiser for H = 1: 0.000, 4: 0.268, 16: 1.049, 64: 1.712; H -> infinity limit (mean of local optima) at 1.798\n"
+     "seconds": 3.14,
+     "stdout": "top-5 of 50 per worker (traffic 20% of dense with indices); averaged compressed gradient at w* has norm 2.20; mean distance to w* over the last 2000 of 12000 steps (step, no feedback, feedback): (0.08, 4.01, 0.87), (0.04, 4.03, 0.44), (0.02, 4.03, 0.22); virtual-iterate identity holds to 8.9e-16\n"
     },
     {
      "block": 11,
+     "status": "pass",
+     "seconds": 1.54,
+     "stdout": "local SGD fixed point = simulation; distance from the true minimiser for H = 1: 0.000, 4: 0.268, 16: 1.049, 64: 1.712; H -> infinity limit (mean of local optima) at 1.798\n"
+    },
+    {
+     "block": 12,
      "status": "pass",
      "seconds": 0.01,
      "stdout": "largest stable eta*h for delay tau: 0: 2.0000 (formula 2.0000), 1: 1.0000 (formula 1.0000), 2: 0.6180 (formula 0.6180), 4: 0.3473 (formula 0.3473), 8: 0.1845 (formula 0.1845), 16: 0.0952 (formula 0.0952); tau = 4 after 2000 steps at 0.8x and 1.2x the threshold: 1.8e-31, 1.6e+24\n"
     },
     {
-     "block": 12,
-     "status": "pass",
-     "seconds": 0.29,
-     "stdout": "Q-learning ok: V*(start)=-13, greedy path length Q-learning 13, SARSA 17\n"
-    },
-    {
      "block": 13,
      "status": "pass",
-     "seconds": 2.35,
-     "stdout": "Q-learning, mean max-error over the last 50,000 updates: step 1/n^0.7: 0.057, step 0.1: 0.649, step 0.025: 0.306; ratio for constant steps 0.1 / 0.025 = 2.12 (sqrt(4) = 2)\n"
+     "seconds": 0.33,
+     "stdout": "Q-learning ok: V*(start)=-13, greedy path length Q-learning 13, SARSA 17\n"
     },
     {
      "block": 14,
      "status": "pass",
-     "seconds": 2.2,
-     "stdout": "REINFORCE unbiased; baseline cuts gradient variance by a factor 38\n"
+     "seconds": 2.49,
+     "stdout": "Q-learning, mean max-error over the last 50,000 updates: step 1/n^0.7: 0.057, step 0.1: 0.649, step 0.025: 0.306; ratio for constant steps 0.1 / 0.025 = 2.12 (sqrt(4) = 2)\n"
     },
     {
      "block": 15,
      "status": "pass",
-     "seconds": 4.33,
-     "stdout": "DDPM ok: final loss 0.411, component weights [0.463 0.32  0.217] target [0.5 0.3 0.2]\n"
+     "seconds": 2.5,
+     "stdout": "REINFORCE unbiased; baseline cuts gradient variance by a factor 38\n"
     },
     {
      "block": 16,
      "status": "pass",
-     "seconds": 0.33,
-     "stdout": "DDPM reverse variance: per-component spread (data 0.25): sigma^2 = beta [0.244 0.246 0.255], beta-tilde [0.233 0.223 0.244]\n"
+     "seconds": 0.47,
+     "stdout": "GAE, PPO clipping and GRPO advantages ok; tiny GRPO reward 0.15 -> 1.00, largest ratio seen 1.37\n"
     },
     {
      "block": 17,
      "status": "pass",
-     "seconds": 5.86,
-     "stdout": "guidance scale s: (fraction nearest to class 2's centre, spread, mean offset from the centre): 0: (0.208, 0.871, [-0.12, -1.23]), 1: (0.911, 0.504, [0.05, -0.04]), 3: (1.000, 0.348, [-0.02, 0.46]), 7: (1.000, 0.443, [-0.21, 0.62]); true class-2 data: (0.934, 0.5)\n"
+     "seconds": 3.43,
+     "stdout": "DDPM ok: final loss 0.411, component weights [0.463 0.32  0.217] target [0.5 0.3 0.2]\n"
     },
     {
      "block": 18,
      "status": "pass",
-     "seconds": 3.98,
-     "stdout": "Dirac-GAN radius after 500 steps from 1: simultaneous 1.756 (linearised prediction 1.867), alternating 0.993, simultaneous with R1 6.1e-10; 2D GAN: mode fractions [0.498 0.312 0.189] (target [0.5 0.3 0.2]), 92% of samples within 0.75 of a centre\n"
+     "seconds": 0.09,
+     "stdout": "DDPM reverse variance: per-component spread (data 0.25): sigma^2 = beta [0.244 0.246 0.255], beta-tilde [0.233 0.223 0.244]\n"
     },
     {
      "block": 19,
+     "status": "pass",
+     "seconds": 3.36,
+     "stdout": "DDIM, 20 jumps: shares [0.461 0.344 0.194], spreads [0.281 0.277 0.309]\nflow matching, 2 steps: shares [0.546 0.188 0.266], spreads [0.392 0.48  0.474]\nflow matching, 50 steps: shares [0.475 0.316 0.209], spreads [0.261 0.287 0.289]\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 4.78,
+     "stdout": "guidance scale s: (fraction nearest to class 2's centre, spread, mean offset from the centre): 0: (0.208, 0.871, [-0.12, -1.23]), 1: (0.911, 0.504, [0.05, -0.04]), 3: (1.000, 0.348, [-0.02, 0.46]), 7: (1.000, 0.443, [-0.21, 0.62]); true class-2 data: (0.934, 0.5)\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 13.12,
+     "stdout": "Dirac-GAN radius after 500 steps from 1: simultaneous 1.756 (linearised prediction 1.867), alternating 0.993, simultaneous with R1 6.1e-10; 2D GAN: mode fractions [0.498 0.312 0.189] (target [0.5 0.3 0.2]), 92% of samples within 0.75 of a centre\n"
+    },
+    {
+     "block": 22,
      "status": "pass",
      "seconds": 0.3,
      "stdout": "Gibbs ok: lag-1 autocorrelation equals rho^2; ESS fraction at rho=0.99 is 0.0100\n"
     },
     {
-     "block": 20,
+     "block": 23,
+     "status": "pass",
+     "seconds": 0.21,
+     "stdout": "Metropolis step 0.1: accepted 0.97, neighbour correlation 0.995, mean 1.02, variance 0.98\nMetropolis step 2.4: accepted 0.44, neighbour correlation 0.627, mean 1.00, variance 1.00\nMetropolis step 50.0: accepted 0.03, neighbour correlation 0.966, mean 0.99, variance 0.99\n"
+    },
+    {
+     "block": 24,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
+    },
+    {
+     "block": 25,
+     "status": "pass",
+     "seconds": 0.32,
+     "stdout": "Metropolis-Hastings on positive numbers: mean 1.994 with the correction (true 2), 0.998 without\n"
+    },
+    {
+     "block": 26,
+     "status": "pass",
+     "seconds": 1.38,
+     "stdout": "linear VAE: |w| 1.506 (1.5), b 2.000 (2), encoder slope 0.596 (0.6), variance 0.099 (0.1)\n"
+    },
+    {
+     "block": 27,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "GRPO loss: shift, mask, equal rewards and direction of the update ok\n"
+    },
+    {
+     "block": 28,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "all small examples agree\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "data parallel ok; naive per-worker averaging error 0.0460\nclip after reduction equals single-process clipping; clip before reduction: norm 0.818 vs 1.000, cosine 0.9988; float32 sum of 1e6 values with 1, 2, 8, 64 shards: 839.985413, 839.985229, 839.985535, 839.985291 (float64 839.985484)\ntensor parallel MLP ok with one all-reduce of 128 values per layer\ntensor-parallel backward: weight gradients are local shards; input gradient = all-reduce (sum) of the 4 partial gradients\npipeline ok: bubble (p-1)/(m+p-1); in-flight micro-batches m (GPipe) vs p (1F1B)\nmodel-state GB per GPU for 7B params on 64 GPUs: {0: 112.0, 1: 29.31, 2: 15.53, 3: 1.75}\nall-reduce of 1 GB: ring 17.6 ms on 8 GPUs, 30.2 ms on 1024 (latency term 10.2 ms)\ntop-5 of 50 per worker (traffic 20% of dense with indices); averaged compressed gradient at w* has norm 2.20; mean distance to w* over the last 2000 of 12000 steps (step, no feedback, feedback): (0.08, 4.01, 0.87), (0.04, 4.03, 0.44), (0.02, 4.03, 0.22); virtual-iterate identity holds to 8.9e-16\nlocal SGD fixed point = simulation; distance from the true minimiser for H = 1: 0.000, 4: 0.268, 16: 1.049, 64: 1.712; H -> infinity limit (mean of local optima) at 1.798\nlargest stable eta*h for delay tau: 0: 2.0000 (formula 2.0000), 1: 1.0000 (formula 1.0000), 2: 0.6180 (formula 0.6180), 4: 0.3473 (formula 0.3473), 8: 0.1845 (formula 0.1845), 16: 0.0952 (formula 0.0952); tau = 4 after 2000 steps at 0.8x and 1.2x the threshold: 1.8e-31, 1.6e+24\nQ-learning ok: V*(start)=-13, greedy path length Q-learning 13, SARSA 17\nQ-learning, mean max-error over the last 50,000 updates: step 1/n^0.7: 0.057, step 0.1: 0.649, step 0.025: 0.306; ratio for constant steps 0.1 / 0.025 = 2.12 (sqrt(4) = 2)\nREINFORCE unbiased; baseline cuts gradient variance by a factor 38\nDDPM ok: final loss 0.411, component weights [0.463 0.32  0.217] target [0.5 0.3 0.2]\nDDPM reverse variance: per-component spread (data 0.25): sigma^2 = beta [0.244 0.246 0.255], beta-tilde [0.233 0.223 0.244]\nguidance scale s: (fraction nearest to class 2's centre, spread, mean offset from the centre): 0: (0.208, 0.871, [-0.12, -1.23]), 1: (0.911, 0.504, [0.05, -0.04]), 3: (1.000, 0.348, [-0.02, 0.46]), 7: (1.000, 0.443, [-0.21, 0.62]); true class-2 data: (0.934, 0.5)\nDirac-GAN radius after 500 steps from 1: simultaneous 1.756 (linearised prediction 1.867), alternating 0.993, simultaneous with R1 6.1e-10; 2D GAN: mode fractions [0.498 0.312 0.189] (target [0.5 0.3 0.2]), 92% of samples within 0.75 of a centre\nGibbs ok: lag-1 autocorrelation equals rho^2; ESS fraction at rho=0.99 is 0.0100\n",
-   "stderr_tail": "/home/agjaci-iit.local/miniconda3/envs/ss/lib/python3.9/site-packages/torch/cuda/__init__.py:829: UserWarning: Can't initialize NVML\n  warnings.warn(\"Can't initialize NVML\")\n"
+   "stdout_tail": "ients\npipeline ok: bubble (p-1)/(m+p-1); in-flight micro-batches m (GPipe) vs p (1F1B)\nmodel-state GB per GPU for 7B params on 64 GPUs: {0: 112.0, 1: 29.31, 2: 15.53, 3: 1.75}\nall-reduce of 1 GB: ring 17.6 ms on 8 GPUs, 30.2 ms on 1024 (latency term 10.2 ms)\ntop-5 of 50 per worker (traffic 20% of dense with indices); averaged compressed gradient at w* has norm 2.20; mean distance to w* over the last 2000 of 12000 steps (step, no feedback, feedback): (0.08, 4.01, 0.87), (0.04, 4.03, 0.44), (0.02, 4.03, 0.22); virtual-iterate identity holds to 8.9e-16\nlocal SGD fixed point = simulation; distance from the true minimiser for H = 1: 0.000, 4: 0.268, 16: 1.049, 64: 1.712; H -> infinity limit (mean of local optima) at 1.798\nlargest stable eta*h for delay tau: 0: 2.0000 (formula 2.0000), 1: 1.0000 (formula 1.0000), 2: 0.6180 (formula 0.6180), 4: 0.3473 (formula 0.3473), 8: 0.1845 (formula 0.1845), 16: 0.0952 (formula 0.0952); tau = 4 after 2000 steps at 0.8x and 1.2x the threshold: 1.8e-31, 1.6e+24\nQ-learning ok: V*(start)=-13, greedy path length Q-learning 13, SARSA 17\nQ-learning, mean max-error over the last 50,000 updates: step 1/n^0.7: 0.057, step 0.1: 0.649, step 0.025: 0.306; ratio for constant steps 0.1 / 0.025 = 2.12 (sqrt(4) = 2)\nREINFORCE unbiased; baseline cuts gradient variance by a factor 38\nGAE, PPO clipping and GRPO advantages ok; tiny GRPO reward 0.15 -> 1.00, largest ratio seen 1.37\nDDPM ok: final loss 0.411, component weights [0.463 0.32  0.217] target [0.5 0.3 0.2]\nDDPM reverse variance: per-component spread (data 0.25): sigma^2 = beta [0.244 0.246 0.255], beta-tilde [0.233 0.223 0.244]\nDDIM, 20 jumps: shares [0.461 0.344 0.194], spreads [0.281 0.277 0.309]\nflow matching, 2 steps: shares [0.546 0.188 0.266], spreads [0.392 0.48  0.474]\nflow matching, 50 steps: shares [0.475 0.316 0.209], spreads [0.261 0.287 0.289]\nguidance scale s: (fraction nearest to class 2's centre, spread, mean offset from the centre): 0: (0.208, 0.871, [-0.12, -1.23]), 1: (0.911, 0.504, [0.05, -0.04]), 3: (1.000, 0.348, [-0.02, 0.46]), 7: (1.000, 0.443, [-0.21, 0.62]); true class-2 data: (0.934, 0.5)\nDirac-GAN radius after 500 steps from 1: simultaneous 1.756 (linearised prediction 1.867), alternating 0.993, simultaneous with R1 6.1e-10; 2D GAN: mode fractions [0.498 0.312 0.189] (target [0.5 0.3 0.2]), 92% of samples within 0.75 of a centre\nGibbs ok: lag-1 autocorrelation equals rho^2; ESS fraction at rho=0.99 is 0.0100\nMetropolis step 0.1: accepted 0.97, neighbour correlation 0.995, mean 1.02, variance 0.98\nMetropolis step 2.4: accepted 0.44, neighbour correlation 0.627, mean 1.00, variance 1.00\nMetropolis step 50.0: accepted 0.03, neighbour correlation 0.966, mean 0.99, variance 0.99\nMetropolis-Hastings on positive numbers: mean 1.994 with the correction (true 2), 0.998 without\nlinear VAE: |w| 1.506 (1.5), b 2.000 (2), encoder slope 0.596 (0.6), variance 0.099 (0.1)\nGRPO loss: shift, mask, equal rewards and direction of the update ok\nall small examples agree\n",
+   "stderr_tail": ""
   }
  },
  {

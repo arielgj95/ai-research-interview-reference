@@ -60,7 +60,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 146-behavioural-interviews-and-the-loop.md | 3 | 0 | pass | 1.4 |
 | 148-classical-ml-from-scratch.md | 23 | 0 | pass | 3.8 |
 | 149-deep-learning-components-from-scratch.md | 30 | 0 | pass | 8.9 |
-| 150-distributed-rl-generative-from-scratch.md | 20 | 0 | pass | 24.8 |
+| 150-distributed-rl-generative-from-scratch.md | 28 | 0 | pass | 38.5 |
 | 151-agentic-ai-engineering-production.md | 23 | 0 | pass | 5.6 |
 | 152-reinforcement-learning-vision-multimodal.md | 29 | 0 | pass | 80.0 |
 | 153-long-video-understanding-memory.md | 24 | 0 | pass | 9.9 |
