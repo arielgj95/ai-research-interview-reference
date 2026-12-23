@@ -2023,72 +2023,72 @@
  },
  {
   "file": "chapters/24-diffusion-score-flow-matching.md",
-  "python_fences": 14,
+  "python_fences": 18,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "61a6eb2d92fd55e7bd39294513908d093a4a4f903daac0baf3a881fd4dc101c4",
+  "python_code_sha256": "91cfced66235832c0badafa10d892eff97ae1e73a16d4543f99f992e559ff81f",
   "execution": {
    "status": "pass",
-   "seconds": 64.2,
+   "seconds": 50.8,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.03,
+     "seconds": 0.05,
      "stdout": "diffusion depth: reverse square completion, rotations, importance weights passed\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.06,
+     "seconds": 0.07,
      "stdout": "Consistency: exact map verified; sample std 0.5005999677250583\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 10.08,
-     "stdout": "masked-diffusion bound with exact conditionals 2.882912 nats = entropy 2.882912\nP(tokens differ): one-step parallel 0.5  two steps (one token at a time) 0.0\neps=1.0: marginal error 1.1e-16, mass on the diagonal (monotone matching) 0.282\neps=0.1: marginal error 1.7e-15, mass on the diagonal (monotone matching) 0.527\neps=0.002: marginal error 2.2e-05, mass on the diagonal (monotone matching) 1.000\nplain-domain Sinkhorn at eps=0.01 returns finite values: False\nGFlowNet sampling probabilities [0.042 0.083 0.125 0.167 0.042 0.333 0.083 0.125] target [0.042 0.083 0.125 0.167 0.042 0.333 0.083 0.125] log Z 3.178 log sum R 3.178\nVAR tokens 680 in 10 steps; raster autoregression: 256 tokens in 256 steps\n"
+     "seconds": 0.01,
+     "stdout": "MeanFlow identity: u = 0.34389644, v - (t - r) du/dt = 0.34389644\nshortcut self-consistency: one jump 0.64085696, two jumps 0.64085696\none-step flow map: sample std 0.7001 (data 0.7); one Euler step: sample std 0.0e+00, mean 0.0e+00\nmixture data: one Euler step maps every noise sample to 0.4500..0.4500; data mean 0.4500\n"
     },
     {
      "block": 4,
+     "status": "pass",
+     "seconds": 9.44,
+     "stdout": "masked-diffusion bound with exact conditionals 2.882912 nats = entropy 2.882912\nP(tokens differ): one-step parallel 0.5  two steps (one token at a time) 0.0\neps=1.0: marginal error 1.1e-16, mass on the diagonal (monotone matching) 0.282\neps=0.1: marginal error 1.7e-15, mass on the diagonal (monotone matching) 0.527\neps=0.002: marginal error 2.2e-05, mass on the diagonal (monotone matching) 1.000\nplain-domain Sinkhorn at eps=0.01 returns finite values: False\nGFlowNet sampling probabilities [0.042 0.083 0.125 0.167 0.042 0.333 0.083 0.125] target [0.042 0.083 0.125 0.167 0.042 0.333 0.083 0.125] log Z 3.178 log sum R 3.178\nVAR tokens 680 in 10 steps; raster autoregression: 256 tokens in 256 steps\n"
+    },
+    {
+     "block": 5,
      "status": "pass",
      "seconds": 0.07,
      "stdout": "linear in log-SNR : integral 5.6931 (exact 5.6931); Monte Carlo 5.719 +- 0.025, per-sample standard deviation 11.1\ncosine (VP)       : integral 5.6936 (exact 5.6931); Monte Carlo 6.265 +- 0.397, per-sample standard deviation 177\ncubic in t        : integral 5.6931 (exact 5.6931); Monte Carlo 5.654 +- 0.027, per-sample standard deviation 12.2\nT=   10: diffusion loss 16.5886  (continuous-time 5.6931)\nT=  100: diffusion loss 6.2470  (continuous-time 5.6931)\nT= 1000: diffusion loss 5.7453  (continuous-time 5.6931)\nlambda:                   -8.0    -6.0    -4.0    -2.0     0.0     2.0     4.0     6.0     8.0\neps-loss, cosine:       0.0058  0.0158  0.0423  0.1031  0.1592  0.1031  0.0423  0.0158  0.0058   (predicted sech(lambda/2) / (2 pi))\nv-loss, cosine / e^(-lambda/2):      0.3183  0.3183  0.3183  0.3183  0.3183  0.3183  0.3183  0.3183  0.3183\nflow matching, uniform t / e^(-lambda/2):  0.5000  0.5000  0.5000  0.5000  0.5000  0.5000  0.5000  0.5000  0.5000\n"
     },
     {
-     "block": 5,
-     "status": "pass",
-     "seconds": 0.1,
-     "stdout": "N=   10 steps, exact score: KL reverse-SDE 2.19e-02, probability-flow ODE 2.40e-03\nN=  100 steps, exact score: KL reverse-SDE 1.26e-04, probability-flow ODE 3.90e-05\nN= 1000 steps, exact score: KL reverse-SDE 1.22e-06, probability-flow ODE 4.08e-07\nstarting from N(0,1) instead of p_1 adds at most KL(p_1 || N(0,1)) = 2.2e-05; measured with 1000 steps: SDE 1.20e-06\nscore bias 0.05: Girsanov bound 0.0126; measured KL reverse-SDE 0.0029, probability-flow ODE 0.0353\nscore bias 0.1: Girsanov bound 0.0502; measured KL reverse-SDE 0.0115, probability-flow ODE 0.1413\nscore bias 0.2: Girsanov bound 0.2010; measured KL reverse-SDE 0.0459, probability-flow ODE 0.5650\n"
-    },
-    {
      "block": 6,
      "status": "pass",
-     "seconds": 0.68,
-     "stdout": "euler rho=1: mean |x - x_ref|  NFE  4: 1.3960; NFE  8: 1.2990; NFE 16: 1.1094; NFE 32: 0.7745\neuler rho=7: mean |x - x_ref|  NFE  4: 0.8395; NFE  8: 0.3518; NFE 16: 0.1559; NFE 32: 0.0697\nheun  rho=7: mean |x - x_ref|  NFE  5: 5.4982; NFE  9: 1.0992; NFE 17: 0.2105; NFE 33: 0.0325\ndpm2  rho=7: mean |x - x_ref|  NFE  5: 0.7556; NFE  9: 0.2303; NFE 17: 0.0741; NFE 33: 0.0208\nreference sampler: fraction in the left component 0.308 (data 0.300)\nsigma=  0.01: c_skip 0.9999, c_out 0.0100, variance of the target (y - c_skip x)/c_out 0.9964\nsigma=   1.0: c_skip 0.5000, c_out 0.7071, variance of the target (y - c_skip x)/c_out 0.9980\nsigma=  80.0: c_skip 0.0002, c_out 0.9999, variance of the target (y - c_skip x)/c_out 1.0027\n"
+     "seconds": 0.09,
+     "stdout": "N=   10 steps, exact score: KL reverse-SDE 2.19e-02, probability-flow ODE 2.40e-03\nN=  100 steps, exact score: KL reverse-SDE 1.26e-04, probability-flow ODE 3.90e-05\nN= 1000 steps, exact score: KL reverse-SDE 1.22e-06, probability-flow ODE 4.08e-07\nstarting from N(0,1) instead of p_1 adds at most KL(p_1 || N(0,1)) = 2.2e-05; measured with 1000 steps: SDE 1.20e-06\nscore bias 0.05: Girsanov bound 0.0126; measured KL reverse-SDE 0.0029, probability-flow ODE 0.0353\nscore bias 0.1: Girsanov bound 0.0502; measured KL reverse-SDE 0.0115, probability-flow ODE 0.1413\nscore bias 0.2: Girsanov bound 0.2010; measured KL reverse-SDE 0.0459, probability-flow ODE 0.5650\n"
     },
     {
      "block": 7,
      "status": "pass",
-     "seconds": 3.09,
-     "stdout": "w=  1: CFG ODE samples mean 0.994, std 0.604;  tilted target p(x)p(c|x)^w mean 1.000, std 0.600\nw=  3: CFG ODE samples mean 1.619, std 0.375;  tilted target p(x)p(c|x)^w mean 1.111, std 0.522\nw=  7: CFG ODE samples mean 2.217, std 0.300;  tilted target p(x)p(c|x)^w mean 1.176, std 0.488\nno guidance              : fraction in the mode at 0.5 0.503, at 2.5 0.497; std within the mode at 2.5 0.300\nw=4 at all noise levels  : fraction in the mode at 0.5 0.002, at 2.5 0.998; std within the mode at 2.5 0.226\nw=4 only for sigma >= 1  : fraction in the mode at 0.5 0.001, at 2.5 0.998; std within the mode at 2.5 0.226\nw=4 only for sigma <= 1  : fraction in the mode at 0.5 0.498, at 2.5 0.502; std within the mode at 2.5 0.301\n"
+     "seconds": 0.65,
+     "stdout": "euler rho=1: mean |x - x_ref|  NFE  4: 1.3960; NFE  8: 1.2990; NFE 16: 1.1094; NFE 32: 0.7745\neuler rho=7: mean |x - x_ref|  NFE  4: 0.8395; NFE  8: 0.3518; NFE 16: 0.1559; NFE 32: 0.0697\nheun  rho=7: mean |x - x_ref|  NFE  5: 5.4982; NFE  9: 1.0992; NFE 17: 0.2105; NFE 33: 0.0325\ndpm2  rho=7: mean |x - x_ref|  NFE  5: 0.7556; NFE  9: 0.2303; NFE 17: 0.0741; NFE 33: 0.0208\nreference sampler: fraction in the left component 0.308 (data 0.300)\nsigma=  0.01: c_skip 0.9999, c_out 0.0100, variance of the target (y - c_skip x)/c_out 0.9964\nsigma=   1.0: c_skip 0.5000, c_out 0.7071, variance of the target (y - c_skip x)/c_out 0.9980\nsigma=  80.0: c_skip 0.0002, c_out 0.9999, variance of the target (y - c_skip x)/c_out 1.0027\n"
     },
     {
      "block": 8,
      "status": "pass",
-     "seconds": 1.38,
-     "stdout": "exact empirical score   : median distance to the nearest training point 0.0e+00, fraction within 1e-3 of a training point 1.000, median distance from the circle 0.032\nsmoothed, bandwidth 0.1 : median distance to the nearest training point 1.0e-01, fraction within 1e-3 of a training point 0.000, median distance from the circle 0.076\n"
+     "seconds": 3.01,
+     "stdout": "w=  1: CFG ODE samples mean 0.994, std 0.604;  tilted target p(x)p(c|x)^w mean 1.000, std 0.600\nw=  3: CFG ODE samples mean 1.619, std 0.375;  tilted target p(x)p(c|x)^w mean 1.111, std 0.522\nw=  7: CFG ODE samples mean 2.217, std 0.300;  tilted target p(x)p(c|x)^w mean 1.176, std 0.488\nno guidance              : fraction in the mode at 0.5 0.503, at 2.5 0.497; std within the mode at 2.5 0.300\nw=4 at all noise levels  : fraction in the mode at 0.5 0.002, at 2.5 0.998; std within the mode at 2.5 0.226\nw=4 only for sigma >= 1  : fraction in the mode at 0.5 0.001, at 2.5 0.998; std within the mode at 2.5 0.226\nw=4 only for sigma <= 1  : fraction in the mode at 0.5 0.498, at 2.5 0.502; std within the mode at 2.5 0.301\n"
     },
     {
      "block": 9,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "MeanFlow identity: u = 0.34389644, v - (t - r) du/dt = 0.34389644\nshortcut self-consistency: one jump 0.64085696, two jumps 0.64085696\none-step flow map: sample std 0.7001 (data 0.7); one Euler step: sample std 0.0e+00, mean 0.0e+00\nmixture data: one Euler step maps every noise sample to 0.4500..0.4500; data mean 0.4500\n"
+     "seconds": 1.28,
+     "stdout": "exact empirical score   : median distance to the nearest training point 0.0e+00, fraction within 1e-3 of a training point 1.000, median distance from the circle 0.032\nsmoothed, bandwidth 0.1 : median distance to the nearest training point 1.0e-01, fraction within 1e-3 of a training point 0.000, median distance from the circle 0.076\n"
     },
     {
      "block": 10,
      "status": "pass",
-     "seconds": 47.36,
-     "stdout": "DDPM training loss: 0.3618253767490387\nancestral (1000 NFE): on-mode fraction, counts: (0.9764999747276306, [301, 240, 266, 209, 238, 258, 209, 232])\nDDIM (50 NFE):        on-mode fraction, counts: (0.06599999964237213, [80, 7, 12, 3, 4, 1, 4, 21])\nflow matching,  1 Euler steps: on-mode fraction 0.0\nflow matching,  4 Euler steps: on-mode fraction 0.76\nflow matching, 16 Euler steps: on-mode fraction 0.918\nflow matching, 64 Euler steps: on-mode fraction 0.945\nlearned score: [ 3.96 -0.02 -4.05 -0.7   3.96 -0.12 -4.23]\nexact score:   [ 4.  0. -4.  0.  4. -0. -4.]\n"
+     "seconds": 32.02,
+     "stdout": "DDPM training loss: 0.3618253469467163\nancestral (1000 NFE): on-mode fraction, counts: (0.9764999747276306, [301, 240, 266, 209, 238, 258, 209, 232])\nDDIM (50 NFE):        on-mode fraction, counts: (0.06599999964237213, [80, 7, 12, 3, 4, 1, 4, 21])\nDDIM, x0_hat limited: on-mode fraction, counts: (0.9465000033378601, [299, 353, 224, 171, 267, 152, 223, 204])\nflow matching,  1 Euler steps: on-mode fraction 0.0\nflow matching,  4 Euler steps: on-mode fraction 0.767\nflow matching, 16 Euler steps: on-mode fraction 0.907\nflow matching, 64 Euler steps: on-mode fraction 0.938\nlearned score: [ 3.99 -0.   -4.04 -0.34  4.04  0.02 -3.98]\nexact score:   [ 4.  0. -4.  0.  4. -0. -4.]\n"
     },
     {
      "block": 11,
@@ -2099,7 +2099,7 @@
     {
      "block": 12,
      "status": "pass",
-     "seconds": 1.02,
+     "seconds": 1.0,
      "stdout": "Q1 x0 from eps: 1.1102230246251565e-16  x0 from v: 1.1102230246251565e-16  eps from v: 2.220446049250313e-16\nQ2 x_t=1.0: empirical E[x0|x_t] 1.7690, Tweedie 1.7692\nQ2 x_t=2.5: empirical E[x0|x_t] 2.3495, Tweedie 2.3462\nQ3 w=0: guided mean -0.000, sd 1.414\nQ3 w=1: guided mean 1.000, sd 1.000\nQ3 w=3: guided mean 1.440, sd 0.803\nQ7 x=0.5: Monte Carlo E[x1-x0|x_t] 3.8690, closed form 3.8750\nQ7 x=1.5: Monte Carlo E[x1-x0|x_t] 2.6240, closed form 2.6250\nQ8 pixels vs latent values: 786432 16384 48.0\nQ9 after 500 steps: mean 0.4232 vs 0.4205, var 0.9205 vs 0.9214; terminal SNR 4.04e-05\n"
     },
     {
@@ -2113,10 +2113,32 @@
      "status": "pass",
      "seconds": 0.0,
      "stdout": "Q13 flow-matching weight at lambda = -4, 0, 4: [3.6945 0.5    0.0677]  monotone decreasing: True\nQ14 Girsanov bound for a score bias 0.1 on the VP schedule beta in [0.1, 20]: 0.0503\nQ16 one Euler step from five noise samples with data mean 0.45: [0.45 0.45 0.45 0.45 0.45]\n"
+    },
+    {
+     "block": 15,
+     "status": "fragment"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "bad version passes: False  good version passes: True\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 2.88,
+     "stdout": "none  mean -0.000 variance 0.994\ndps   mean 0.980 variance 0.124\nexact mean 0.799 variance 0.199\ntarget mean 0.800 variance 0.200\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
-   "fragments": 0,
-   "stdout_tail": "ilted target p(x)p(c|x)^w mean 1.111, std 0.522\nw=  7: CFG ODE samples mean 2.217, std 0.300;  tilted target p(x)p(c|x)^w mean 1.176, std 0.488\nno guidance              : fraction in the mode at 0.5 0.503, at 2.5 0.497; std within the mode at 2.5 0.300\nw=4 at all noise levels  : fraction in the mode at 0.5 0.002, at 2.5 0.998; std within the mode at 2.5 0.226\nw=4 only for sigma >= 1  : fraction in the mode at 0.5 0.001, at 2.5 0.998; std within the mode at 2.5 0.226\nw=4 only for sigma <= 1  : fraction in the mode at 0.5 0.498, at 2.5 0.502; std within the mode at 2.5 0.301\nexact empirical score   : median distance to the nearest training point 0.0e+00, fraction within 1e-3 of a training point 1.000, median distance from the circle 0.032\nsmoothed, bandwidth 0.1 : median distance to the nearest training point 1.0e-01, fraction within 1e-3 of a training point 0.000, median distance from the circle 0.076\nMeanFlow identity: u = 0.34389644, v - (t - r) du/dt = 0.34389644\nshortcut self-consistency: one jump 0.64085696, two jumps 0.64085696\none-step flow map: sample std 0.7001 (data 0.7); one Euler step: sample std 0.0e+00, mean 0.0e+00\nmixture data: one Euler step maps every noise sample to 0.4500..0.4500; data mean 0.4500\nDDPM training loss: 0.3618253767490387\nancestral (1000 NFE): on-mode fraction, counts: (0.9764999747276306, [301, 240, 266, 209, 238, 258, 209, 232])\nDDIM (50 NFE):        on-mode fraction, counts: (0.06599999964237213, [80, 7, 12, 3, 4, 1, 4, 21])\nflow matching,  1 Euler steps: on-mode fraction 0.0\nflow matching,  4 Euler steps: on-mode fraction 0.76\nflow matching, 16 Euler steps: on-mode fraction 0.918\nflow matching, 64 Euler steps: on-mode fraction 0.945\nlearned score: [ 3.96 -0.02 -4.05 -0.7   3.96 -0.12 -4.23]\nexact score:   [ 4.  0. -4.  0.  4. -0. -4.]\nQ1 x0 from eps: 1.1102230246251565e-16  x0 from v: 1.1102230246251565e-16  eps from v: 2.220446049250313e-16\nQ2 x_t=1.0: empirical E[x0|x_t] 1.7690, Tweedie 1.7692\nQ2 x_t=2.5: empirical E[x0|x_t] 2.3495, Tweedie 2.3462\nQ3 w=0: guided mean -0.000, sd 1.414\nQ3 w=1: guided mean 1.000, sd 1.000\nQ3 w=3: guided mean 1.440, sd 0.803\nQ7 x=0.5: Monte Carlo E[x1-x0|x_t] 3.8690, closed form 3.8750\nQ7 x=1.5: Monte Carlo E[x1-x0|x_t] 2.6240, closed form 2.6250\nQ8 pixels vs latent values: 786432 16384 48.0\nQ9 after 500 steps: mean 0.4232 vs 0.4205, var 0.9205 vs 0.9214; terminal SNR 4.04e-05\nQ10 n=4 m=1: integral 0.250000, (m-1)!(n-m)!/n! = 0.250000\nQ10 n=4 m=3: integral 0.083333, (m-1)!(n-m)!/n! = 0.083333\nQ10 n=7 m=5: integral 0.009524, (m-1)!(n-m)!/n! = 0.009524\nQ11 smallest entry of exp(-C/eps) at eps=0.01: 0.0  log-sum-exp finite: True\nQ12 proportional sampler [0.328 0.311 0.295 0.033 0.033] ; argmax policy only index 0\nQ13 flow-matching weight at lambda = -4, 0, 4: [3.6945 0.5    0.0677]  monotone decreasing: True\nQ14 Girsanov bound for a score bias 0.1 on the VP schedule beta in [0.1, 20]: 0.0503\nQ16 one Euler step from five noise samples with data mean 0.45: [0.45 0.45 0.45 0.45 0.45]\n",
+   "fragments": 1,
+   "stdout_tail": ")p(c|x)^w mean 1.111, std 0.522\nw=  7: CFG ODE samples mean 2.217, std 0.300;  tilted target p(x)p(c|x)^w mean 1.176, std 0.488\nno guidance              : fraction in the mode at 0.5 0.503, at 2.5 0.497; std within the mode at 2.5 0.300\nw=4 at all noise levels  : fraction in the mode at 0.5 0.002, at 2.5 0.998; std within the mode at 2.5 0.226\nw=4 only for sigma >= 1  : fraction in the mode at 0.5 0.001, at 2.5 0.998; std within the mode at 2.5 0.226\nw=4 only for sigma <= 1  : fraction in the mode at 0.5 0.498, at 2.5 0.502; std within the mode at 2.5 0.301\nexact empirical score   : median distance to the nearest training point 0.0e+00, fraction within 1e-3 of a training point 1.000, median distance from the circle 0.032\nsmoothed, bandwidth 0.1 : median distance to the nearest training point 1.0e-01, fraction within 1e-3 of a training point 0.000, median distance from the circle 0.076\nDDPM training loss: 0.3618253469467163\nancestral (1000 NFE): on-mode fraction, counts: (0.9764999747276306, [301, 240, 266, 209, 238, 258, 209, 232])\nDDIM (50 NFE):        on-mode fraction, counts: (0.06599999964237213, [80, 7, 12, 3, 4, 1, 4, 21])\nDDIM, x0_hat limited: on-mode fraction, counts: (0.9465000033378601, [299, 353, 224, 171, 267, 152, 223, 204])\nflow matching,  1 Euler steps: on-mode fraction 0.0\nflow matching,  4 Euler steps: on-mode fraction 0.767\nflow matching, 16 Euler steps: on-mode fraction 0.907\nflow matching, 64 Euler steps: on-mode fraction 0.938\nlearned score: [ 3.99 -0.   -4.04 -0.34  4.04  0.02 -3.98]\nexact score:   [ 4.  0. -4.  0.  4. -0. -4.]\nQ1 x0 from eps: 1.1102230246251565e-16  x0 from v: 1.1102230246251565e-16  eps from v: 2.220446049250313e-16\nQ2 x_t=1.0: empirical E[x0|x_t] 1.7690, Tweedie 1.7692\nQ2 x_t=2.5: empirical E[x0|x_t] 2.3495, Tweedie 2.3462\nQ3 w=0: guided mean -0.000, sd 1.414\nQ3 w=1: guided mean 1.000, sd 1.000\nQ3 w=3: guided mean 1.440, sd 0.803\nQ7 x=0.5: Monte Carlo E[x1-x0|x_t] 3.8690, closed form 3.8750\nQ7 x=1.5: Monte Carlo E[x1-x0|x_t] 2.6240, closed form 2.6250\nQ8 pixels vs latent values: 786432 16384 48.0\nQ9 after 500 steps: mean 0.4232 vs 0.4205, var 0.9205 vs 0.9214; terminal SNR 4.04e-05\nQ10 n=4 m=1: integral 0.250000, (m-1)!(n-m)!/n! = 0.250000\nQ10 n=4 m=3: integral 0.083333, (m-1)!(n-m)!/n! = 0.083333\nQ10 n=7 m=5: integral 0.009524, (m-1)!(n-m)!/n! = 0.009524\nQ11 smallest entry of exp(-C/eps) at eps=0.01: 0.0  log-sum-exp finite: True\nQ12 proportional sampler [0.328 0.311 0.295 0.033 0.033] ; argmax policy only index 0\nQ13 flow-matching weight at lambda = -4, 0, 4: [3.6945 0.5    0.0677]  monotone decreasing: True\nQ14 Girsanov bound for a score bias 0.1 on the VP schedule beta in [0.1, 20]: 0.0503\nQ16 one Euler step from five noise samples with data mean 0.45: [0.45 0.45 0.45 0.45 0.45]\nbad version passes: False  good version passes: True\nnone  mean -0.000 variance 0.994\ndps   mean 0.980 variance 0.124\nexact mean 0.799 variance 0.199\ntarget mean 0.800 variance 0.200\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },

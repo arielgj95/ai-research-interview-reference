@@ -27,7 +27,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 21-perceiver-memory-attention-variants.md | 4 | 0 | pass | 4.5 |
 | 22-generative-modelling-vae.md | 13 | 0 | pass | 60.3 |
 | 23-gans-normalizing-flows.md | 10 | 0 | pass | 23.7 |
-| 24-diffusion-score-flow-matching.md | 14 | 0 | pass | 64.2 |
+| 24-diffusion-score-flow-matching.md | 18 | 1 | pass | 50.8 |
 | 25-representation-learning.md | 10 | 0 | pass | 28.7 |
 | 26-multimodal-learning.md | 10 | 0 | pass | 10.6 |
 | 27-mdps-dynamic-programming-td.md | 9 | 0 | pass | 7.5 |

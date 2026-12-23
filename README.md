@@ -14,7 +14,7 @@ This is an interim edition. The book is being rewritten for clarity, and 36 of i
 - **Specialist topics** include multimodal models, computer vision, speech, robotics, interpretability, and safety.
 - **Interview practice** includes fundamentals exercises, progressively harder follow-ups, worked solutions, original company-style mocks, paper critique, and technical talk preparation.
 
-Use the study routes and PDF bookmarks to jump to the topics you need. To read the chapters on GitHub, open the files in the `chapters/` folder of each book. Chapters 1, 3, 4, 8, 10, 12, 61, 148, 152 and 155 contain more mathematics than GitHub reliably renders on one page, so read those through their linked reading pages ([machine learning](ml-interview-book/reading/README.md), [system design](ml-system-design-book/reading/README.md)). Each chapter includes a fundamentals question and a worked follow-up.
+Use the study routes and PDF bookmarks to jump to the topics you need. To read the chapters on GitHub, open the files in the `chapters/` folder of each book. Chapters 1, 3, 4, 8, 10, 12, 24, 61, 148, 152 and 155 contain more mathematics than GitHub reliably renders on one page, so read those through their linked reading pages ([machine learning](ml-interview-book/reading/README.md), [system design](ml-system-design-book/reading/README.md)). Each chapter includes a fundamentals question and a worked follow-up.
 
 ## Editorial notes
 
