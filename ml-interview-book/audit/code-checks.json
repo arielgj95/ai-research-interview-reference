@@ -1674,49 +1674,78 @@
  },
  {
   "file": "chapters/18-modern-decoder-implementation.md",
-  "python_fences": 5,
+  "python_fences": 10,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "3e94a370c81a0161faa01d1b08daf09725073341318a08eb404ee68c376b7a99",
+  "python_code_sha256": "e2565865efa1e8c3696b62745a0cd82574d846b95e6737ffb81af723ad7ee892",
   "execution": {
    "status": "pass",
-   "seconds": 7.2,
+   "seconds": 9.3,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.03,
+     "seconds": 0.05,
      "stdout": "Decoder: RMSNorm Jacobian error 8.252371008765635e-12 unmasked vocabulary-padding loss increase 0.6931471805599453\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.6,
+     "seconds": 0.61,
      "stdout": ""
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 2.79,
-     "stdout": "initial loss 6.250689506530762 ln V 6.238324625039508\nno leakage and future-token perturbation checks passed\none-token and multi-token cached decoding checks passed\nparams 758912 formula 758912\nloss after overfitting one batch: 0.001973106525838375\nmemorized continuation recovered: True\ntop-p support: [0, 1]\n7B-class params (untied): 6.738415616\n"
+     "seconds": 4.71,
+     "stdout": "initial loss 6.250689506530762 ln V 6.238324625039508\nno leakage and future-token perturbation checks passed\none-token and multi-token cached decoding checks passed\nparams 758912 formula 758912\nloss after overfitting one batch: 0.0019657518714666367\nmemorized continuation recovered: True\ntop-p support: [0, 1]\n7B-class params (untied): 6.738415616\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 3.55,
-     "stdout": "A MLA naive vs absorbed: max difference 1.3e-15; RoPE on content keys, absorbed-score error 10.18\nA cache per token per layer (elements): MHA 32768, MLA 576, ratio 56.9, equivalent GQA groups 2.25\nA decode attention FLOPs per cached byte: MHA 1.0, GQA 64q/8kv 8.0, MLA absorbed 242\nB weight decay 0.0, plain   : final max |logit|  1217.9, loss 0.000, retrieval accuracy 1.00, ||Wq||*||Wk||  491.3\nB weight decay 0.0, qk-norm : final max |logit|    32.8, loss 0.000, retrieval accuracy 1.00, ||Wq||*||Wk||   39.6\nB weight decay 0.0, qk-clip : final max |logit|    11.6, loss 0.014, retrieval accuracy 1.00, ||Wq||*||Wk||    3.4\nB weight decay 0.0, soft-cap: final max |logit|    21.3, loss 0.016, retrieval accuracy 1.00, ||Wq||*||Wk||    7.0\nB weight decay 0.1, plain   : final max |logit|    11.4, loss 0.008, retrieval accuracy 1.00, ||Wq||*||Wk||    2.5\nB weight decay 0.1, qk-norm : final max |logit|    15.8, loss 0.073, retrieval accuracy 1.00, ||Wq||*||Wk||    7.8\nB weight decay 0.1, qk-clip : final max |logit|    11.9, loss 0.013, retrieval accuracy 1.00, ||Wq||*||Wk||    3.2\nB weight decay 0.1, soft-cap: final max |logit|    19.3, loss 0.016, retrieval accuracy 1.00, ||Wq||*||Wk||    5.6\nC MTP depth 1: change from tokens after i+1 0.0e+00; change from token i+1 4.73; 11 positions for T = 12, of which 10 have targets inside the sequence\nD Llama 3 405B (GQA 8x128)                        :   504.0 KiB per token in bf16,  63.00 GiB at 128K tokens\nD Qwen3-235B-A22B (GQA 4x128)                     :   188.0 KiB per token in bf16,  23.50 GiB at 128K tokens\nD DeepSeek-V3 / Kimi K2 (MLA 512+64)              :    68.6 KiB per token in bf16,   8.58 GiB at 128K tokens\nD gpt-oss-120b (18 full layers, GQA 8x64)         :    36.0 KiB per token in bf16,   4.50 GiB at 128K tokens\nD Qwen3-Next-80B (12 attention layers, GQA 2x256) :    24.0 KiB per token in bf16,   3.00 GiB at 128K tokens\n"
+     "seconds": 3.6,
+     "stdout": "A MLA naive vs absorbed: max difference 1.3e-15; RoPE on content keys, absorbed-score error 10.18\nA cache per token per layer (elements): MHA 32768, MLA 576, ratio 56.9, equivalent GQA groups 2.25\nA decode attention FLOPs per cached byte: MHA 1.0, GQA 64q/8kv 8.0, MLA absorbed 242\nB weight decay 0.0, plain   : final max |logit|  1358.3, loss 0.000, retrieval accuracy 1.00, ||Wq||*||Wk||  505.0\nB weight decay 0.0, qk-norm : final max |logit|    32.8, loss 0.000, retrieval accuracy 1.00, ||Wq||*||Wk||   39.6\nB weight decay 0.0, qk-clip : final max |logit|    11.6, loss 0.014, retrieval accuracy 1.00, ||Wq||*||Wk||    3.4\nB weight decay 0.0, soft-cap: final max |logit|    21.3, loss 0.016, retrieval accuracy 1.00, ||Wq||*||Wk||    7.0\nB weight decay 0.1, plain   : final max |logit|    11.4, loss 0.008, retrieval accuracy 1.00, ||Wq||*||Wk||    2.5\nB weight decay 0.1, qk-norm : final max |logit|    15.8, loss 0.073, retrieval accuracy 1.00, ||Wq||*||Wk||    7.8\nB weight decay 0.1, qk-clip : final max |logit|    11.9, loss 0.013, retrieval accuracy 1.00, ||Wq||*||Wk||    3.2\nB weight decay 0.1, soft-cap: final max |logit|    19.3, loss 0.016, retrieval accuracy 1.00, ||Wq||*||Wk||    5.6\nC MTP depth 1: change from tokens after i+1 0.0e+00; change from token i+1 4.73; 11 positions for T = 12, of which 10 have targets inside the sequence\nD Llama 3 405B (GQA 8x128)                        :   504.0 KiB per token in bf16,  63.00 GiB at 128K tokens\nD Qwen3-235B-A22B (GQA 4x128)                     :   188.0 KiB per token in bf16,  23.50 GiB at 128K tokens\nD DeepSeek-V3 / Kimi K2 (MLA 512+64)              :    68.6 KiB per token in bf16,   8.58 GiB at 128K tokens\nD gpt-oss-120b (18 full layers, GQA 8x64)         :    36.0 KiB per token in bf16,   4.50 GiB at 128K tokens\nD Qwen3-Next-80B (12 attention layers, GQA 2x256) :    24.0 KiB per token in bf16,   3.00 GiB at 128K tokens\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.01,
+     "seconds": 0.0,
      "stdout": "Q1 7B: 6,738,415,616   70B: 68,976,648,192   8D/3 = 10923\nQ2 scores, interleaved vs permuted rotate-half: 4.76837158203125e-07  without the permutation: 6.917\nQ3 KV head used by query heads 0..9 with repeat: [0, 1, 2, 3, 4, 5, 6, 7, 0, 1]  with repeat_interleave: [0, 0, 0, 0, 0, 0, 0, 0, 1, 1]\nQ4 max |incremental - full| logits: 3.5762786865234375e-07\nQ7 per layer: linear term 0.57 GB, attention term 2.68 GB, 32 layers 104 GB\nQ8 weight bytes 13.5 GB, minimum step time 6.7 ms\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "gain after 60 layers: free 14.3  doubly stochastic 1.0017\nspread between streams of the constrained path: 0.014\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "group size 1 -> at most 13 stored vectors per token\ngroup size 4 -> at most 4 stored vectors per token\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "KV heads 8 cache numbers per token: 64\nKV heads 2 cache numbers per token: 16\nKV heads 1 cache numbers per token: 8\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "5000 n-grams; share of rows used by more than one: 0.956 ; repeated full addresses: 0\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "Decoder: RMSNorm Jacobian error 8.252371008765635e-12 unmasked vocabulary-padding loss increase 0.6931471805599453\ninitial loss 6.250689506530762 ln V 6.238324625039508\nno leakage and future-token perturbation checks passed\none-token and multi-token cached decoding checks passed\nparams 758912 formula 758912\nloss after overfitting one batch: 0.001973106525838375\nmemorized continuation recovered: True\ntop-p support: [0, 1]\n7B-class params (untied): 6.738415616\nA MLA naive vs absorbed: max difference 1.3e-15; RoPE on content keys, absorbed-score error 10.18\nA cache per token per layer (elements): MHA 32768, MLA 576, ratio 56.9, equivalent GQA groups 2.25\nA decode attention FLOPs per cached byte: MHA 1.0, GQA 64q/8kv 8.0, MLA absorbed 242\nB weight decay 0.0, plain   : final max |logit|  1217.9, loss 0.000, retrieval accuracy 1.00, ||Wq||*||Wk||  491.3\nB weight decay 0.0, qk-norm : final max |logit|    32.8, loss 0.000, retrieval accuracy 1.00, ||Wq||*||Wk||   39.6\nB weight decay 0.0, qk-clip : final max |logit|    11.6, loss 0.014, retrieval accuracy 1.00, ||Wq||*||Wk||    3.4\nB weight decay 0.0, soft-cap: final max |logit|    21.3, loss 0.016, retrieval accuracy 1.00, ||Wq||*||Wk||    7.0\nB weight decay 0.1, plain   : final max |logit|    11.4, loss 0.008, retrieval accuracy 1.00, ||Wq||*||Wk||    2.5\nB weight decay 0.1, qk-norm : final max |logit|    15.8, loss 0.073, retrieval accuracy 1.00, ||Wq||*||Wk||    7.8\nB weight decay 0.1, qk-clip : final max |logit|    11.9, loss 0.013, retrieval accuracy 1.00, ||Wq||*||Wk||    3.2\nB weight decay 0.1, soft-cap: final max |logit|    19.3, loss 0.016, retrieval accuracy 1.00, ||Wq||*||Wk||    5.6\nC MTP depth 1: change from tokens after i+1 0.0e+00; change from token i+1 4.73; 11 positions for T = 12, of which 10 have targets inside the sequence\nD Llama 3 405B (GQA 8x128)                        :   504.0 KiB per token in bf16,  63.00 GiB at 128K tokens\nD Qwen3-235B-A22B (GQA 4x128)                     :   188.0 KiB per token in bf16,  23.50 GiB at 128K tokens\nD DeepSeek-V3 / Kimi K2 (MLA 512+64)              :    68.6 KiB per token in bf16,   8.58 GiB at 128K tokens\nD gpt-oss-120b (18 full layers, GQA 8x64)         :    36.0 KiB per token in bf16,   4.50 GiB at 128K tokens\nD Qwen3-Next-80B (12 attention layers, GQA 2x256) :    24.0 KiB per token in bf16,   3.00 GiB at 128K tokens\nQ1 7B: 6,738,415,616   70B: 68,976,648,192   8D/3 = 10923\nQ2 scores, interleaved vs permuted rotate-half: 4.76837158203125e-07  without the permutation: 6.917\nQ3 KV head used by query heads 0..9 with repeat: [0, 1, 2, 3, 4, 5, 6, 7, 0, 1]  with repeat_interleave: [0, 0, 0, 0, 0, 0, 0, 0, 1, 1]\nQ4 max |incremental - full| logits: 3.5762786865234375e-07\nQ7 per layer: linear term 0.57 GB, attention term 2.68 GB, 32 layers 104 GB\nQ8 weight bytes 13.5 GB, minimum step time 6.7 ms\n",
+   "stdout_tail": "758912\nloss after overfitting one batch: 0.0019657518714666367\nmemorized continuation recovered: True\ntop-p support: [0, 1]\n7B-class params (untied): 6.738415616\nA MLA naive vs absorbed: max difference 1.3e-15; RoPE on content keys, absorbed-score error 10.18\nA cache per token per layer (elements): MHA 32768, MLA 576, ratio 56.9, equivalent GQA groups 2.25\nA decode attention FLOPs per cached byte: MHA 1.0, GQA 64q/8kv 8.0, MLA absorbed 242\nB weight decay 0.0, plain   : final max |logit|  1358.3, loss 0.000, retrieval accuracy 1.00, ||Wq||*||Wk||  505.0\nB weight decay 0.0, qk-norm : final max |logit|    32.8, loss 0.000, retrieval accuracy 1.00, ||Wq||*||Wk||   39.6\nB weight decay 0.0, qk-clip : final max |logit|    11.6, loss 0.014, retrieval accuracy 1.00, ||Wq||*||Wk||    3.4\nB weight decay 0.0, soft-cap: final max |logit|    21.3, loss 0.016, retrieval accuracy 1.00, ||Wq||*||Wk||    7.0\nB weight decay 0.1, plain   : final max |logit|    11.4, loss 0.008, retrieval accuracy 1.00, ||Wq||*||Wk||    2.5\nB weight decay 0.1, qk-norm : final max |logit|    15.8, loss 0.073, retrieval accuracy 1.00, ||Wq||*||Wk||    7.8\nB weight decay 0.1, qk-clip : final max |logit|    11.9, loss 0.013, retrieval accuracy 1.00, ||Wq||*||Wk||    3.2\nB weight decay 0.1, soft-cap: final max |logit|    19.3, loss 0.016, retrieval accuracy 1.00, ||Wq||*||Wk||    5.6\nC MTP depth 1: change from tokens after i+1 0.0e+00; change from token i+1 4.73; 11 positions for T = 12, of which 10 have targets inside the sequence\nD Llama 3 405B (GQA 8x128)                        :   504.0 KiB per token in bf16,  63.00 GiB at 128K tokens\nD Qwen3-235B-A22B (GQA 4x128)                     :   188.0 KiB per token in bf16,  23.50 GiB at 128K tokens\nD DeepSeek-V3 / Kimi K2 (MLA 512+64)              :    68.6 KiB per token in bf16,   8.58 GiB at 128K tokens\nD gpt-oss-120b (18 full layers, GQA 8x64)         :    36.0 KiB per token in bf16,   4.50 GiB at 128K tokens\nD Qwen3-Next-80B (12 attention layers, GQA 2x256) :    24.0 KiB per token in bf16,   3.00 GiB at 128K tokens\nQ1 7B: 6,738,415,616   70B: 68,976,648,192   8D/3 = 10923\nQ2 scores, interleaved vs permuted rotate-half: 4.76837158203125e-07  without the permutation: 6.917\nQ3 KV head used by query heads 0..9 with repeat: [0, 1, 2, 3, 4, 5, 6, 7, 0, 1]  with repeat_interleave: [0, 0, 0, 0, 0, 0, 0, 0, 1, 1]\nQ4 max |incremental - full| logits: 3.5762786865234375e-07\nQ7 per layer: linear term 0.57 GB, attention term 2.68 GB, 32 layers 104 GB\nQ8 weight bytes 13.5 GB, minimum step time 6.7 ms\ngain after 60 layers: free 14.3  doubly stochastic 1.0017\nspread between streams of the constrained path: 0.014\ngroup size 1 -> at most 13 stored vectors per token\ngroup size 4 -> at most 4 stored vectors per token\nKV heads 8 cache numbers per token: 64\nKV heads 2 cache numbers per token: 16\nKV heads 1 cache numbers per token: 8\n5000 n-grams; share of rows used by more than one: 0.956 ; repeated full addresses: 0\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
-  },
-  "manuscript_sha256": "51a80711190737037d0e2a906341e5d4755093b936404037deaee25ae9c49af7"
+  }
  },
  {
   "file": "chapters/19-state-space-linear-recurrence-ode.md",
