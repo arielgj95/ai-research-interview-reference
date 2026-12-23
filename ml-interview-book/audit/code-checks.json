@@ -1720,52 +1720,76 @@
  },
  {
   "file": "chapters/19-state-space-linear-recurrence-ode.md",
-  "python_fences": 6,
+  "python_fences": 10,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "ee0bff715affc6891c8570b4e00fbb1d46dc39bd7ee816e1568fe42762647e1b",
+  "python_code_sha256": "e4601775c18e3ae04ccd54f5e7d948c49cda9889e73937737bb5c6598751867d",
   "execution": {
    "status": "pass",
-   "seconds": 1.9,
+   "seconds": 69.3,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.84,
+     "seconds": 0.92,
      "stdout": "delta rule = one SGD step: ok\nn= 8 pairs, d=32, key correlation 0.5: relative recall error linear attention 1.228, delta rule 0.374 (3 passes 0.074), least squares 0.000\nn=24 pairs, d=32, key correlation 0.5: relative recall error linear attention 8.100, delta rule 0.849 (3 passes 0.449), least squares 0.000\nn=64 > d: linear 19.512, delta 1.536, least squares 0.531 (capacity exceeded)\nTTT-Linear step = delta-rule step: ok\nparity of 200 bits tracked by a sign-flipping linear recurrence: 1\neigenvalues of I - beta k k^T for beta = 1, 2: [0. 1.] [-1.  1.]\nchunkwise parallel form equals the recurrence: max error 5.7220458984375e-06\nMLP memory recall loss on 40 pairs: before 7.723, after streaming updates 3.418\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.35,
-     "stdout": "recurrence = convolution = FFT: True True\nlinear attention recurrent = parallel: True\nadjoint vs backprop max rel. error: 4.37075627449433e-11\ntrace 17.64751625061035  Rademacher mean/var 17.797941207885742 2361.158447265625  Gaussian mean/var 18.18086051940918 2535.245849609375\n"
+     "seconds": 67.13,
+     "stdout": "one block, once                            block parameters  33472  accuracy after 4 hops 0.530\nfour blocks                                block parameters 133888  accuracy after 4 hops 1.000\none block, 4 loops                         block parameters  33472  accuracy after 4 hops 1.000\none block, 4 loops, loss after every loop  block parameters  33472  accuracy after 4 hops 1.000\nthe last model with r loops, asked for r hops: {1: 1.0, 2: 1.0, 4: 1.0, 6: 0.998, 8: 0.984, 12: 0.762}\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.41,
-     "stdout": "A LegS identity u g_n' = n g_n + sum_k sqrt((2n+1)(2k+1)) g_k: max error 5.7e-14\nA LegS ODE (N = 32) vs direct projection of the history: max coefficient difference 4.2e-05; reconstruction RMS error 3.1e-06\nB dt 0.100: error ZOH 1.34e-02, exponential-Euler 1.21e-02, exponential-trapezoidal 1.89e-03\nB dt 0.050: error ZOH 6.40e-03, exponential-Euler 6.51e-03, exponential-trapezoidal 4.72e-04\nB dt 0.025: error ZOH 3.11e-03, exponential-Euler 3.37e-03, exponential-trapezoidal 1.18e-04\nC complex recurrence vs real recurrence with cumulatively rotated B, C: max difference 2.7e-15; parity of 200 bits by rotation 1 (true 1)\nD    16 stored pairs, d = 64: recall linear-attention state 1.00 (4096 numbers), softmax attention over the cache 1.00 (2048 numbers)\nD    64 stored pairs, d = 64: recall linear-attention state 1.00 (4096 numbers), softmax attention over the cache 1.00 (8192 numbers)\nD   256 stored pairs, d = 64: recall linear-attention state 0.69 (4096 numbers), softmax attention over the cache 1.00 (32768 numbers)\nD  1024 stored pairs, d = 64: recall linear-attention state 0.07 (4096 numbers), softmax attention over the cache 1.00 (131072 numbers)\nD Jamba (1 attention : 7 Mamba)         : growing KV cache relative to an all-attention model with the same layers: 0.125\nD MiniMax-01 (1 softmax : 7 lightning)  : growing KV cache relative to an all-attention model with the same layers: 0.125\nD Nemotron-H (about 8% attention)       : growing KV cache relative to an all-attention model with the same layers: 0.080\nD Qwen3-Next / Kimi Linear (1 : 3)      : growing KV cache relative to an all-attention model with the same layers: 0.250\nE Fenwick partitions of every prefix length below 65,536: at most 16 segments (= log2 65,536), e.g. t = 1000 -> [512, 256, 128, 64, 32, 8]\n"
+     "seconds": 0.0,
+     "stdout": "loops to the fixed point: 16  largest singular value of J: 0.27\nimplicit against unrolled gradient, relative error: 2.5e-12\none-step gradient: cosine with the exact one 0.98, length ratio 0.94\n"
     },
     {
      "block": 4,
+     "status": "pass",
+     "seconds": 0.2,
+     "stdout": "recurrence = convolution = FFT: True True\nlinear attention recurrent = parallel: True\nadjoint vs backprop max rel. error: 4.37075627449433e-11\ntrace 17.64751625061035  Rademacher mean/var 17.797941207885742 2361.158447265625  Gaussian mean/var 18.18086051940918 2535.245849609375\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.59,
+     "stdout": "A LegS identity u g_n' = n g_n + sum_k sqrt((2n+1)(2k+1)) g_k: max error 5.7e-14\nA LegS ODE (N = 32) vs direct projection of the history: max coefficient difference 4.2e-05; reconstruction RMS error 3.1e-06\nB dt 0.100: error ZOH 1.34e-02, exponential-Euler 1.21e-02, exponential-trapezoidal 1.89e-03\nB dt 0.050: error ZOH 6.40e-03, exponential-Euler 6.51e-03, exponential-trapezoidal 4.72e-04\nB dt 0.025: error ZOH 3.11e-03, exponential-Euler 3.37e-03, exponential-trapezoidal 1.18e-04\nC complex recurrence vs real recurrence with cumulatively rotated B, C: max difference 2.7e-15; parity of 200 bits by rotation 1 (true 1)\nD    16 stored pairs, d = 64: recall linear-attention state 1.00 (4096 numbers), softmax attention over the cache 1.00 (2048 numbers)\nD    64 stored pairs, d = 64: recall linear-attention state 1.00 (4096 numbers), softmax attention over the cache 1.00 (8192 numbers)\nD   256 stored pairs, d = 64: recall linear-attention state 0.69 (4096 numbers), softmax attention over the cache 1.00 (32768 numbers)\nD  1024 stored pairs, d = 64: recall linear-attention state 0.07 (4096 numbers), softmax attention over the cache 1.00 (131072 numbers)\nD Jamba (1 attention : 7 Mamba)         : growing KV cache relative to an all-attention model with the same layers: 0.125\nD MiniMax-01 (1 softmax : 7 lightning)  : growing KV cache relative to an all-attention model with the same layers: 0.125\nD Nemotron-H (about 8% attention)       : growing KV cache relative to an all-attention model with the same layers: 0.080\nD Qwen3-Next / Kimi Linear (1 : 3)      : growing KV cache relative to an all-attention model with the same layers: 0.250\nE Fenwick partitions of every prefix length below 65,536: at most 16 segments (= log2 65,536), e.g. t = 1000 -> [512, 256, 128, 64, 32, 8]\n"
+    },
+    {
+     "block": 6,
      "status": "pass",
      "seconds": 0.01,
      "stdout": ""
     },
     {
-     "block": 5,
+     "block": 7,
      "status": "pass",
-     "seconds": 0.03,
+     "seconds": 0.06,
      "stdout": "Q1 ZOH state after 40 steps: [0.86466 0.01   ]  exact steady state for constant input: [1.   0.01]  Euler: [ 9.00000000e-01 -1.20892582e+22]\nQ1 Euler and ZOH factors for a=-100, dt=0.05: -4 0.0067\nQ2 scan vs sequential max error: 2.6645352591003757e-15  sequential rounds: 10 = ceil(log2 n) = 10\nQ6 parallel vs recurrent linear attention: 4.76837158203125e-07\nQ7 log det expm(tA) vs t tr(A): -0.5456769892941663 -0.5456769892941666\nQ7 Hutchinson estimate of tr(A): -0.7807456981195282  exact: -0.7795385561345238\nQ8 reconstructed z0: [1.0327 1.    ]  error amplification in the contracting mode: 3.27e+06\n"
     },
     {
-     "block": 6,
+     "block": 8,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "Q10 relative recall error with 16 correlated keys: linear attention 3.89, delta rule 0.86\nQ11 beta=0.5: eigenvalues [0.5 1.  1.  1. ]\nQ11 beta=1.0: eigenvalues [-0.  1.  1.  1.]\nQ11 beta=2.0: eigenvalues [-1.  1.  1.  1.]\nQ12 gradient equals (W k - v) k^T: True\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": "selective layer: streaming, causality and gradient checks passed; state per sequence: 48 numbers\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": " loss on 40 pairs: before 7.723, after streaming updates 3.418\nrecurrence = convolution = FFT: True True\nlinear attention recurrent = parallel: True\nadjoint vs backprop max rel. error: 4.37075627449433e-11\ntrace 17.64751625061035  Rademacher mean/var 17.797941207885742 2361.158447265625  Gaussian mean/var 18.18086051940918 2535.245849609375\nA LegS identity u g_n' = n g_n + sum_k sqrt((2n+1)(2k+1)) g_k: max error 5.7e-14\nA LegS ODE (N = 32) vs direct projection of the history: max coefficient difference 4.2e-05; reconstruction RMS error 3.1e-06\nB dt 0.100: error ZOH 1.34e-02, exponential-Euler 1.21e-02, exponential-trapezoidal 1.89e-03\nB dt 0.050: error ZOH 6.40e-03, exponential-Euler 6.51e-03, exponential-trapezoidal 4.72e-04\nB dt 0.025: error ZOH 3.11e-03, exponential-Euler 3.37e-03, exponential-trapezoidal 1.18e-04\nC complex recurrence vs real recurrence with cumulatively rotated B, C: max difference 2.7e-15; parity of 200 bits by rotation 1 (true 1)\nD    16 stored pairs, d = 64: recall linear-attention state 1.00 (4096 numbers), softmax attention over the cache 1.00 (2048 numbers)\nD    64 stored pairs, d = 64: recall linear-attention state 1.00 (4096 numbers), softmax attention over the cache 1.00 (8192 numbers)\nD   256 stored pairs, d = 64: recall linear-attention state 0.69 (4096 numbers), softmax attention over the cache 1.00 (32768 numbers)\nD  1024 stored pairs, d = 64: recall linear-attention state 0.07 (4096 numbers), softmax attention over the cache 1.00 (131072 numbers)\nD Jamba (1 attention : 7 Mamba)         : growing KV cache relative to an all-attention model with the same layers: 0.125\nD MiniMax-01 (1 softmax : 7 lightning)  : growing KV cache relative to an all-attention model with the same layers: 0.125\nD Nemotron-H (about 8% attention)       : growing KV cache relative to an all-attention model with the same layers: 0.080\nD Qwen3-Next / Kimi Linear (1 : 3)      : growing KV cache relative to an all-attention model with the same layers: 0.250\nE Fenwick partitions of every prefix length below 65,536: at most 16 segments (= log2 65,536), e.g. t = 1000 -> [512, 256, 128, 64, 32, 8]\nQ1 ZOH state after 40 steps: [0.86466 0.01   ]  exact steady state for constant input: [1.   0.01]  Euler: [ 9.00000000e-01 -1.20892582e+22]\nQ1 Euler and ZOH factors for a=-100, dt=0.05: -4 0.0067\nQ2 scan vs sequential max error: 2.6645352591003757e-15  sequential rounds: 10 = ceil(log2 n) = 10\nQ6 parallel vs recurrent linear attention: 4.76837158203125e-07\nQ7 log det expm(tA) vs t tr(A): -0.5456769892941663 -0.5456769892941666\nQ7 Hutchinson estimate of tr(A): -0.7807456981195282  exact: -0.7795385561345238\nQ8 reconstructed z0: [1.0327 1.    ]  error amplification in the contracting mode: 3.27e+06\nQ10 relative recall error with 16 correlated keys: linear attention 3.89, delta rule 0.86\nQ11 beta=0.5: eigenvalues [0.5 1.  1.  1. ]\nQ11 beta=1.0: eigenvalues [-0.  1.  1.  1.]\nQ11 beta=2.0: eigenvalues [-1.  1.  1.  1.]\nQ12 gradient equals (W k - v) k^T: True\n",
+   "stdout_tail": "el: True\nadjoint vs backprop max rel. error: 4.37075627449433e-11\ntrace 17.64751625061035  Rademacher mean/var 17.797941207885742 2361.158447265625  Gaussian mean/var 18.18086051940918 2535.245849609375\nA LegS identity u g_n' = n g_n + sum_k sqrt((2n+1)(2k+1)) g_k: max error 5.7e-14\nA LegS ODE (N = 32) vs direct projection of the history: max coefficient difference 4.2e-05; reconstruction RMS error 3.1e-06\nB dt 0.100: error ZOH 1.34e-02, exponential-Euler 1.21e-02, exponential-trapezoidal 1.89e-03\nB dt 0.050: error ZOH 6.40e-03, exponential-Euler 6.51e-03, exponential-trapezoidal 4.72e-04\nB dt 0.025: error ZOH 3.11e-03, exponential-Euler 3.37e-03, exponential-trapezoidal 1.18e-04\nC complex recurrence vs real recurrence with cumulatively rotated B, C: max difference 2.7e-15; parity of 200 bits by rotation 1 (true 1)\nD    16 stored pairs, d = 64: recall linear-attention state 1.00 (4096 numbers), softmax attention over the cache 1.00 (2048 numbers)\nD    64 stored pairs, d = 64: recall linear-attention state 1.00 (4096 numbers), softmax attention over the cache 1.00 (8192 numbers)\nD   256 stored pairs, d = 64: recall linear-attention state 0.69 (4096 numbers), softmax attention over the cache 1.00 (32768 numbers)\nD  1024 stored pairs, d = 64: recall linear-attention state 0.07 (4096 numbers), softmax attention over the cache 1.00 (131072 numbers)\nD Jamba (1 attention : 7 Mamba)         : growing KV cache relative to an all-attention model with the same layers: 0.125\nD MiniMax-01 (1 softmax : 7 lightning)  : growing KV cache relative to an all-attention model with the same layers: 0.125\nD Nemotron-H (about 8% attention)       : growing KV cache relative to an all-attention model with the same layers: 0.080\nD Qwen3-Next / Kimi Linear (1 : 3)      : growing KV cache relative to an all-attention model with the same layers: 0.250\nE Fenwick partitions of every prefix length below 65,536: at most 16 segments (= log2 65,536), e.g. t = 1000 -> [512, 256, 128, 64, 32, 8]\nQ1 ZOH state after 40 steps: [0.86466 0.01   ]  exact steady state for constant input: [1.   0.01]  Euler: [ 9.00000000e-01 -1.20892582e+22]\nQ1 Euler and ZOH factors for a=-100, dt=0.05: -4 0.0067\nQ2 scan vs sequential max error: 2.6645352591003757e-15  sequential rounds: 10 = ceil(log2 n) = 10\nQ6 parallel vs recurrent linear attention: 4.76837158203125e-07\nQ7 log det expm(tA) vs t tr(A): -0.5456769892941663 -0.5456769892941666\nQ7 Hutchinson estimate of tr(A): -0.7807456981195282  exact: -0.7795385561345238\nQ8 reconstructed z0: [1.0327 1.    ]  error amplification in the contracting mode: 3.27e+06\nQ10 relative recall error with 16 correlated keys: linear attention 3.89, delta rule 0.86\nQ11 beta=0.5: eigenvalues [0.5 1.  1.  1. ]\nQ11 beta=1.0: eigenvalues [-0.  1.  1.  1.]\nQ11 beta=2.0: eigenvalues [-1.  1.  1.  1.]\nQ12 gradient equals (W k - v) k^T: True\nselective layer: streaming, causality and gradient checks passed; state per sequence: 48 numbers\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },

@@ -8,6 +8,7 @@ GitHub renders only a limited amount of mathematics on one page. The chapters be
 - [Chapter 8. Kernels, support vector machines, nearest neighbours, and naive Bayes](08-kernels-svm-knn-bayes/README.md)
 - [Chapter 10. Clustering, mixture models, EM, and dimensionality reduction](10-clustering-mixtures-dimensionality/README.md)
 - [Chapter 12. Learning theory, generalization, and scaling laws](12-learning-theory-scaling/README.md)
+- [Chapter 19. State-space models, linear recurrence, looped transformers and continuous-time networks](19-state-space-linear-recurrence-ode/README.md)
 - [Chapter 24. Diffusion, score matching, and flow matching](24-diffusion-score-flow-matching/README.md)
 - [Chapter 61. Probability, logic, and estimation problems](61-probability-logic-estimation/README.md)
 
