@@ -5126,118 +5126,158 @@
  },
  {
   "file": "chapters/160-explainable-robust-multimodal-reasoning.md",
-  "python_fences": 17,
+  "python_fences": 24,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "b9d1fe1f8cde1509022ce47a0cb6f5c64177e52cc2b7cd3eaa42feb91a553a2a",
+  "python_code_sha256": "ee6ed56d60144c93f1f8ee4ee9612f0e203429c96212fae57acb24b25ecf481f",
   "execution": {
    "status": "pass",
-   "seconds": 38.2,
+   "seconds": 38.7,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.79,
+     "seconds": 0.82,
      "stdout": ""
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.31,
+     "seconds": 0.3,
      "stdout": "rank correlation with leave-one-out retraining: influence function 1.000, gradient dot product 0.980\nmislabelled points among the 10 most harmful for this prediction: 3 (0.5 expected by chance)\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.19,
+     "seconds": 0.31,
      "stdout": "TRAK-style projection to   8 of 200 dimensions: rank correlation with exact influence 0.210 +- 0.065\nTRAK-style projection to  32 of 200 dimensions: rank correlation with exact influence 0.363 +- 0.072\nTRAK-style projection to 128 of 200 dimensions: rank correlation with exact influence 0.750 +- 0.025\nTRAK-style projection to 400 of 200 dimensions: rank correlation with exact influence 1.000 +- 0.000\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 3.53,
+     "seconds": 3.44,
      "stdout": "sparsity 0.00: features represented (|W_i| > 0.5) 2 of 5 in 2 dims; max interference between represented features 0.00\nsparsity 0.70: features represented (|W_i| > 0.5) 4 of 5 in 2 dims; max interference between represented features 1.00\nsparsity 0.90: features represented (|W_i| > 0.5) 4 of 5 in 2 dims; max interference between represented features 1.00\nsparsity 0.97: features represented (|W_i| > 0.5) 5 of 5 in 2 dims; max interference between represented features 0.82\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 7.98,
+     "seconds": 7.8,
      "stdout": "SAE 128 latents, top-4, 4000 steps: 34 of 64 true features matched with cosine > 0.9; unexplained variance 0.130\nSAE 256 latents, top-3, 6000 steps: 64 of 64 true features matched with cosine > 0.9; unexplained variance 0.121\nPCA directions matching a true feature with cosine > 0.9: 0 (at most 16 directions exist)\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 8.67,
+     "seconds": 8.68,
      "stdout": "L1   SAE (L1 weight 0.03): single-feature reconstruction norm ratio 0.95; parent latent fires on parent-only inputs 0.94, with a child active 0.92; dead latents 0\nL1   SAE (L1 weight 0.30): single-feature reconstruction norm ratio 0.72; parent latent fires on parent-only inputs 0.95, with a child active 0.89; dead latents 2\nL1   SAE (L1 weight 1.00): single-feature reconstruction norm ratio 0.33; parent latent fires on parent-only inputs 0.82, with a child active 0.49; dead latents 8\nTopK SAE (top-2)          : single-feature reconstruction norm ratio 0.89; parent latent fires on parent-only inputs 0.72, with a child active 0.51; dead latents 20\n"
     },
     {
      "block": 7,
      "status": "pass",
-     "seconds": 0.78,
+     "seconds": 0.76,
      "stdout": "clean output 1.15, corrupted -0.83; per-unit patching effects vs gradient estimates: Spearman 1.00; top unit agrees: True\n"
     },
     {
      "block": 8,
      "status": "pass",
-     "seconds": 9.94,
-     "stdout": "induction lab: chance loss 3.40; loss on the second copy 0.18; induction score of the two layer-2 heads [0.71 0.72]\n  ablating each layer-2 head raises that loss to [1.09 1.19]; copy accuracy clean 0.94, with the first copy corrupted 0.03, corrupted but with head 1's clean output patched in 0.56, with both heads' outputs patched in 0.94\n"
+     "seconds": 0.12,
+     "stdout": "one gradient                      Spearman 0.99, largest error 0.419 (largest true effect 0.612)\ngradient averaged along the path  Spearman 1.00, largest error 0.000 (largest true effect 0.612)\n"
     },
     {
      "block": 9,
      "status": "pass",
-     "seconds": 0.59,
-     "stdout": "linear probe          task accuracy 0.92, control-task accuracy 0.59, selectivity 0.32\nMLP probe, 256 units  task accuracy 0.81, control-task accuracy 0.54, selectivity 0.27\n"
+     "seconds": 9.83,
+     "stdout": "induction lab: chance loss 3.40; loss on the second copy 0.18; induction score of the two layer-2 heads [0.71 0.72]\n  ablating each layer-2 head raises that loss to [1.09 1.19]; copy accuracy clean 0.94, with the first copy corrupted 0.03, corrupted but with head 1's clean output patched in 0.56, with both heads' outputs patched in 0.94\n"
     },
     {
      "block": 10,
      "status": "pass",
-     "seconds": 0.17,
-     "stdout": "TransE on the training triples: mean rank 1.43, hits@1 0.64 (8 entities)\nembedding check: parent_of + child_of ~ 0 ? |r0 + r1| = 0.51 vs |r0| = 0.61\n"
+     "seconds": 0.97,
+     "stdout": "linear probe          task accuracy 0.92, control-task accuracy 0.59, selectivity 0.32\nMLP probe, 256 units  task accuracy 0.81, control-task accuracy 0.54, selectivity 0.27\n"
     },
     {
      "block": 11,
      "status": "pass",
-     "seconds": 4.92,
-     "stdout": "TransE  training-triple hits@1 by relation (spouse, next, previous, next-next) [0. 0. 0. 0.]; held-out hits@1 0.00\nRotatE  training-triple hits@1 by relation (spouse, next, previous, next-next) [1. 1. 1. 1.]; held-out hits@1 1.00\n"
+     "seconds": 0.0,
+     "stdout": "followed the hint 300, other changes 60; hint mentioned: raw 0.27, corrected for accidental switches 0.30\n"
     },
     {
      "block": 12,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "0 policy failures in 500 validation cases: [0.000, 0.008]\n3 policy failures in 500 validation cases: [0.002, 0.017]\n12 policy failures in 200 validation cases: [0.035, 0.102]\n"
+     "stdout": "answer: Aldo Riva\n  Lina Orsi --designed--> Harbour Hall   [archive p. 12]\n  Harbour Hall --located_in--> Porto Vento   [city register 4]\n  Porto Vento --mayor--> Aldo Riva   [news 2021-05]\na missing fact gives no answer: []\n"
     },
     {
      "block": 13,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "smoothing: radii from two held-out vote counts are 0.720 and 0.443\n"
+     "seconds": 0.25,
+     "stdout": "TransE on the training triples: mean rank 1.43, hits@1 0.64 (8 entities)\nembedding check: parent_of + child_of ~ 0 ? |r0 + r1| = 0.51 vs |r0| = 0.61\n"
     },
     {
      "block": 14,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "prevalence 0.50: precision of a 'generated' flag 0.98\nprevalence 0.05: precision of a 'generated' flag 0.71\nprevalence 0.01: precision of a 'generated' flag 0.32\n"
+     "seconds": 4.92,
+     "stdout": "TransE  training-triple hits@1 by relation (spouse, next, previous, next-next) [0. 0. 0. 0.]; held-out hits@1 0.00\nRotatE  training-triple hits@1 by relation (spouse, next, previous, next-next) [1. 1. 1. 1.]; held-out hits@1 1.00\n"
     },
     {
      "block": 15,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "25 tokens: 15 votes required, false alarm 0.00021451, detection 0.586\n100 tokens: 43 votes required, false alarm 6.4244e-05, detection 1.000\n200 tokens: 75 votes required, false alarm 6.1527e-05, detection 1.000\n"
+     "stdout": "0 policy failures in 500 validation cases: [0.000, 0.008]\n3 policy failures in 500 validation cases: [0.002, 0.017]\n12 policy failures in 200 validation cases: [0.035, 0.102]\n"
     },
     {
      "block": 16,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "to detect a 2-point gain with 80% power when models disagree on 15% of items: about 2940 items\nto detect a 5-point gain with 80% power when models disagree on 15% of items: about 471 items\n"
+     "stdout": "smoothing: radii from two held-out vote counts are 0.720 and 0.443\n"
     },
     {
      "block": 17,
      "status": "pass",
      "seconds": 0.0,
+     "stdout": "prevalence 0.50: precision of a 'generated' flag 0.98\nprevalence 0.05: precision of a 'generated' flag 0.71\nprevalence 0.01: precision of a 'generated' flag 0.32\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "25 tokens: 15 votes required, false alarm 0.00021451, detection 0.586\n100 tokens: 43 votes required, false alarm 6.4244e-05, detection 1.000\n200 tokens: 75 votes required, false alarm 6.1527e-05, detection 1.000\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.15,
+     "stdout": "many plausible next tokens\n  key 0: marked z 10.60, flagged 1.000 | edited z  5.27, flagged 0.835 | unmarked z  0.00, flagged 0.000\n  key 1: marked z 10.56, flagged 1.000 | edited z  5.26, flagged 0.820 | unmarked z -0.09, flagged 0.000\n  key 2: marked z 10.72, flagged 1.000 | edited z  5.31, flagged 0.845 | unmarked z  0.02, flagged 0.000\n  key 3: marked z 10.84, flagged 1.000 | edited z  5.31, flagged 0.807 | unmarked z -0.03, flagged 0.000\n  key 4: marked z 10.76, flagged 1.000 | edited z  5.27, flagged 0.838 | unmarked z  0.19, flagged 0.000\nfew plausible next tokens\n  key 0: marked z  3.86, flagged 0.425 | edited z  1.80, flagged 0.030 | unmarked z  0.64, flagged 0.003\n  key 1: marked z  9.03, flagged 0.890 | edited z  4.60, flagged 0.568 | unmarked z  1.96, flagged 0.142\n  key 2: marked z  3.94, flagged 0.453 | edited z  2.00, flagged 0.033 | unmarked z -0.56, flagged 0.000\n  key 3: marked z  5.66, flagged 0.850 | edited z  2.69, flagged 0.120 | unmarked z  0.97, flagged 0.050\n  key 4: marked z  4.54, flagged 0.665 | edited z  2.24, flagged 0.048 | unmarked z  1.37, flagged 0.000\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "to detect a 2-point gain with 80% power when models disagree on 15% of items: about 2940 items\nto detect a 5-point gain with 80% power when models disagree on 15% of items: about 471 items\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.0,
      "stdout": ""
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "messages sent: [('ana@example.org', 'Meeting at 10')] | decisions logged: 6\n"
+    },
+    {
+     "block": 23,
+     "status": "fragment"
+    },
+    {
+     "block": 24,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small examples agree\n"
     }
    ],
-   "fragments": 0,
-   "stdout_tail": "resented (|W_i| > 0.5) 4 of 5 in 2 dims; max interference between represented features 1.00\nsparsity 0.97: features represented (|W_i| > 0.5) 5 of 5 in 2 dims; max interference between represented features 0.82\nSAE 128 latents, top-4, 4000 steps: 34 of 64 true features matched with cosine > 0.9; unexplained variance 0.130\nSAE 256 latents, top-3, 6000 steps: 64 of 64 true features matched with cosine > 0.9; unexplained variance 0.121\nPCA directions matching a true feature with cosine > 0.9: 0 (at most 16 directions exist)\nL1   SAE (L1 weight 0.03): single-feature reconstruction norm ratio 0.95; parent latent fires on parent-only inputs 0.94, with a child active 0.92; dead latents 0\nL1   SAE (L1 weight 0.30): single-feature reconstruction norm ratio 0.72; parent latent fires on parent-only inputs 0.95, with a child active 0.89; dead latents 2\nL1   SAE (L1 weight 1.00): single-feature reconstruction norm ratio 0.33; parent latent fires on parent-only inputs 0.82, with a child active 0.49; dead latents 8\nTopK SAE (top-2)          : single-feature reconstruction norm ratio 0.89; parent latent fires on parent-only inputs 0.72, with a child active 0.51; dead latents 20\nclean output 1.15, corrupted -0.83; per-unit patching effects vs gradient estimates: Spearman 1.00; top unit agrees: True\ninduction lab: chance loss 3.40; loss on the second copy 0.18; induction score of the two layer-2 heads [0.71 0.72]\n  ablating each layer-2 head raises that loss to [1.09 1.19]; copy accuracy clean 0.94, with the first copy corrupted 0.03, corrupted but with head 1's clean output patched in 0.56, with both heads' outputs patched in 0.94\nlinear probe          task accuracy 0.92, control-task accuracy 0.59, selectivity 0.32\nMLP probe, 256 units  task accuracy 0.81, control-task accuracy 0.54, selectivity 0.27\nTransE on the training triples: mean rank 1.43, hits@1 0.64 (8 entities)\nembedding check: parent_of + child_of ~ 0 ? |r0 + r1| = 0.51 vs |r0| = 0.61\nTransE  training-triple hits@1 by relation (spouse, next, previous, next-next) [0. 0. 0. 0.]; held-out hits@1 0.00\nRotatE  training-triple hits@1 by relation (spouse, next, previous, next-next) [1. 1. 1. 1.]; held-out hits@1 1.00\n0 policy failures in 500 validation cases: [0.000, 0.008]\n3 policy failures in 500 validation cases: [0.002, 0.017]\n12 policy failures in 200 validation cases: [0.035, 0.102]\nsmoothing: radii from two held-out vote counts are 0.720 and 0.443\nprevalence 0.50: precision of a 'generated' flag 0.98\nprevalence 0.05: precision of a 'generated' flag 0.71\nprevalence 0.01: precision of a 'generated' flag 0.32\n25 tokens: 15 votes required, false alarm 0.00021451, detection 0.586\n100 tokens: 43 votes required, false alarm 6.4244e-05, detection 1.000\n200 tokens: 75 votes required, false alarm 6.1527e-05, detection 1.000\nto detect a 2-point gain with 80% power when models disagree on 15% of items: about 2940 items\nto detect a 5-point gain with 80% power when models disagree on 15% of items: about 471 items\n",
+   "fragments": 1,
+   "stdout_tail": "d 0.03, corrupted but with head 1's clean output patched in 0.56, with both heads' outputs patched in 0.94\nlinear probe          task accuracy 0.92, control-task accuracy 0.59, selectivity 0.32\nMLP probe, 256 units  task accuracy 0.81, control-task accuracy 0.54, selectivity 0.27\nfollowed the hint 300, other changes 60; hint mentioned: raw 0.27, corrected for accidental switches 0.30\nanswer: Aldo Riva\n  Lina Orsi --designed--> Harbour Hall   [archive p. 12]\n  Harbour Hall --located_in--> Porto Vento   [city register 4]\n  Porto Vento --mayor--> Aldo Riva   [news 2021-05]\na missing fact gives no answer: []\nTransE on the training triples: mean rank 1.43, hits@1 0.64 (8 entities)\nembedding check: parent_of + child_of ~ 0 ? |r0 + r1| = 0.51 vs |r0| = 0.61\nTransE  training-triple hits@1 by relation (spouse, next, previous, next-next) [0. 0. 0. 0.]; held-out hits@1 0.00\nRotatE  training-triple hits@1 by relation (spouse, next, previous, next-next) [1. 1. 1. 1.]; held-out hits@1 1.00\n0 policy failures in 500 validation cases: [0.000, 0.008]\n3 policy failures in 500 validation cases: [0.002, 0.017]\n12 policy failures in 200 validation cases: [0.035, 0.102]\nsmoothing: radii from two held-out vote counts are 0.720 and 0.443\nprevalence 0.50: precision of a 'generated' flag 0.98\nprevalence 0.05: precision of a 'generated' flag 0.71\nprevalence 0.01: precision of a 'generated' flag 0.32\n25 tokens: 15 votes required, false alarm 0.00021451, detection 0.586\n100 tokens: 43 votes required, false alarm 6.4244e-05, detection 1.000\n200 tokens: 75 votes required, false alarm 6.1527e-05, detection 1.000\nmany plausible next tokens\n  key 0: marked z 10.60, flagged 1.000 | edited z  5.27, flagged 0.835 | unmarked z  0.00, flagged 0.000\n  key 1: marked z 10.56, flagged 1.000 | edited z  5.26, flagged 0.820 | unmarked z -0.09, flagged 0.000\n  key 2: marked z 10.72, flagged 1.000 | edited z  5.31, flagged 0.845 | unmarked z  0.02, flagged 0.000\n  key 3: marked z 10.84, flagged 1.000 | edited z  5.31, flagged 0.807 | unmarked z -0.03, flagged 0.000\n  key 4: marked z 10.76, flagged 1.000 | edited z  5.27, flagged 0.838 | unmarked z  0.19, flagged 0.000\nfew plausible next tokens\n  key 0: marked z  3.86, flagged 0.425 | edited z  1.80, flagged 0.030 | unmarked z  0.64, flagged 0.003\n  key 1: marked z  9.03, flagged 0.890 | edited z  4.60, flagged 0.568 | unmarked z  1.96, flagged 0.142\n  key 2: marked z  3.94, flagged 0.453 | edited z  2.00, flagged 0.033 | unmarked z -0.56, flagged 0.000\n  key 3: marked z  5.66, flagged 0.850 | edited z  2.69, flagged 0.120 | unmarked z  0.97, flagged 0.050\n  key 4: marked z  4.54, flagged 0.665 | edited z  2.24, flagged 0.048 | unmarked z  1.37, flagged 0.000\nto detect a 2-point gain with 80% power when models disagree on 15% of items: about 2940 items\nto detect a 5-point gain with 80% power when models disagree on 15% of items: about 471 items\nmessages sent: [('ana@example.org', 'Meeting at 10')] | decisions logged: 6\nall small examples agree\n",
    "stderr_tail": ""
   }
  },

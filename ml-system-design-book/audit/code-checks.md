@@ -70,7 +70,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 157-video-3d-generation-world-models.md | 21 | 0 | pass | 17.5 |
 | 158-multimodal-llms-data-infrastructure.md | 15 | 0 | pass | 8.3 |
 | 159-speech-audio-generation-language-models.md | 17 | 0 | pass | 11.9 |
-| 160-explainable-robust-multimodal-reasoning.md | 17 | 0 | pass | 38.2 |
+| 160-explainable-robust-multimodal-reasoning.md | 24 | 1 | pass | 38.7 |
 | 161-progressive-multi-level-coding-projects.md | 5 | 0 | pass | 0.1 |
 | 162-practical-engineering-rounds.md | 5 | 0 | pass | 0.1 |
 | 163-ml-coding-debugging-ai-assisted-take-home.md | 4 | 0 | pass | 2.5 |
