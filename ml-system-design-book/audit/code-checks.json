@@ -5057,35 +5057,35 @@
  },
  {
   "file": "chapters/159-speech-audio-generation-language-models.md",
-  "python_fences": 17,
+  "python_fences": 19,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "b3fa259cc771127df80024f6afa007b8c177e3d6d5b285ea1e28f17d4d2ce8ab",
+  "python_code_sha256": "225e2c69bccac038973f8b9b0383abdb4eb5e8d5b33ef8b46ea223a91ce5edc8",
   "execution": {
    "status": "pass",
-   "seconds": 11.9,
+   "seconds": 11.4,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.34,
+     "seconds": 0.37,
      "stdout": ""
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.28,
+     "seconds": 1.07,
      "stdout": "1 codebooks of 64: relative error 0.442 on held-out frames\n2 codebooks of 64: relative error 0.252 on held-out frames\n4 codebooks of 64: relative error 0.098 on held-out frames\n8 codebooks of 64: relative error 0.020 on held-out frames\nEnCodec-like 24 kHz   75.0 Hz x 8 codebooks x 10 bits = 6.00 kbps\nlow-rate codec        12.5 Hz x 8 codebooks x 11 bits = 1.10 kbps\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 5.09,
+     "seconds": 4.9,
      "stdout": "VQ, 256 codes, EMA updates, no restarts:      codes used 147, usage perplexity  84.1, relative error 0.255\nVQ, 256 codes, EMA updates, dead-code restarts: codes used 212, usage perplexity 119.1, relative error 0.180\nFSQ, 4 levels on 4 projected dims (256 implicit codes): codes used 140, usage perplexity 44.2 (no codebook to collapse)\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.65,
+     "seconds": 0.37,
      "stdout": "NMI of 100 k-means units with phones 0.90, with speakers 0.18\nafter speaker mean normalisation: NMI with phones 0.90, with speakers 0.01\n"
     },
     {
@@ -5097,7 +5097,7 @@
     {
      "block": 6,
      "status": "pass",
-     "seconds": 4.09,
+     "seconds": 3.08,
      "stdout": "top-p 0.6                      share of 200-step generations stuck repeating one token for 20 steps: 0.330\ntop-p 0.6 + repetition-aware   share of 200-step generations stuck repeating one token for 20 steps: 0.003\nfull sampling                  share of 200-step generations stuck repeating one token for 20 steps: 0.000\n"
     },
     {
@@ -5115,60 +5115,72 @@
     {
      "block": 9,
      "status": "pass",
-     "seconds": 0.13,
-     "stdout": "kNN-VC with   40 target frames (25 of 40 phones present): output identified as speaker 5 (target 5); phones preserved 0.324\nkNN-VC with  200 target frames (40 of 40 phones present): output identified as speaker 5 (target 5); phones preserved 0.926\nkNN-VC with 2000 target frames (40 of 40 phones present): output identified as speaker 5 (target 5); phones preserved 0.994\n"
+     "seconds": 0.0,
+     "stdout": "no selection:            error 5.0%, pitch range 4.0 semitones\nbest of 8 by error rate: error 2.0%, pitch range 3.3 semitones\nwith a prosody term:     error 2.2%, pitch range 4.2 semitones\n"
     },
     {
      "block": 10,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "chunk of  1 frames (  80 ms of audio): first audio after  142 ms; RTF 0.15\nchunk of  4 frames ( 320 ms of audio): first audio after  178 ms; RTF 0.15\nchunk of 25 frames (2000 ms of audio): first audio after  430 ms; RTF 0.15\n"
+     "seconds": 0.13,
+     "stdout": "kNN-VC with   40 target frames (25 of 40 phones present): output identified as speaker 5 (target 5); phones preserved 0.324\nkNN-VC with  200 target frames (40 of 40 phones present): output identified as speaker 5 (target 5); phones preserved 0.926\nkNN-VC with 2000 target frames (40 of 40 phones present): output identified as speaker 5 (target 5); phones preserved 0.994\n"
     },
     {
      "block": 11,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": ""
+     "stdout": "chunk of  1 frames (  80 ms of audio): first audio after  142 ms; RTF 0.15\nchunk of  4 frames ( 320 ms of audio): first audio after  178 ms; RTF 0.15\nchunk of 25 frames (2000 ms of audio): first audio after  430 ms; RTF 0.15\n"
     },
     {
      "block": 12,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "silence timeout 300 ms: responds 300 ms after the user stops; interrupts 37.6% of within-turn pauses\nsilence timeout 500 ms: responds 500 ms after the user stops; interrupts 12.1% of within-turn pauses\nsilence timeout 800 ms: responds 800 ms after the user stops; interrupts 2.6% of within-turn pauses\n"
+     "stdout": ""
     },
     {
      "block": 13,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "timeout 300 ms: responds after 300 ms at true ends 1.00 of the time; interrupts 0.383 of within-turn pauses\ntimeout 500 ms: responds after 500 ms at true ends 0.93 of the time; interrupts 0.125 of within-turn pauses\ntimeout 800 ms: responds after 800 ms at true ends 0.62 of the time; interrupts 0.027 of within-turn pauses\ncue-based wait (200/500/900 ms): mean wait at true ends 310 ms, responds at true ends 0.96; interrupts 0.122 of within-turn pauses\n"
+     "stdout": "silence timeout 300 ms: responds 300 ms after the user stops; interrupts 37.6% of within-turn pauses\nsilence timeout 500 ms: responds 500 ms after the user stops; interrupts 12.1% of within-turn pauses\nsilence timeout 800 ms: responds 800 ms after the user stops; interrupts 2.6% of within-turn pauses\n"
     },
     {
      "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "timeout 300 ms: responds after 300 ms at true ends 1.00 of the time; interrupts 0.383 of within-turn pauses\ntimeout 500 ms: responds after 500 ms at true ends 0.93 of the time; interrupts 0.125 of within-turn pauses\ntimeout 800 ms: responds after 800 ms at true ends 0.62 of the time; interrupts 0.027 of within-turn pauses\ncue-based wait (200/500/900 ms): mean wait at true ends 310 ms, responds at true ends 0.96; interrupts 0.122 of within-turn pauses\n"
+    },
+    {
+     "block": 15,
      "status": "pass",
      "seconds": 0.16,
      "stdout": "NLMS, adapting always:           echo reduction (ERLE) 4000-8000: 38.8 dB, during double talk: 5.4 dB, after it: 18.1 dB\nNLMS, frozen during double talk: echo reduction (ERLE) 4000-8000: 38.8 dB, during double talk: 39.2 dB, after it: 38.8 dB\n"
     },
     {
-     "block": 15,
+     "block": 16,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "WER 0.200 (2 edits / 10 words); CER 0.077\n"
     },
     {
-     "block": 16,
+     "block": 17,
      "status": "pass",
-     "seconds": 0.64,
+     "seconds": 0.61,
      "stdout": "95% intervals for MOS with 20 raters x 40 utterances: naive per-rating interval covers the truth 0.30 of the time, two-way bootstrap 0.95\ntwo systems 0.10 apart rated by the same raters on the same items: sd of the paired difference 0.029, so a 0.10 gap is 3.4 standard errors\n"
     },
     {
-     "block": 17,
+     "block": 18,
      "status": "pass",
-     "seconds": 0.35,
+     "seconds": 0.53,
      "stdout": "0.5 s: z-score with watermark mean 5.6 (predicted 5.6), detected at z>4: 0.95; false alarms without: 0.00\n2.0 s: z-score with watermark mean 11.4 (predicted 11.3), detected at z>4: 1.00; false alarms without: 0.00\n5.0 s: z-score with watermark mean 17.8 (predicted 17.9), detected at z>4: 1.00; false alarms without: 0.00\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": " tokens, 9 frames, 100 cases): max difference 1.8e-15\nrecovered durations from noisy frames: [2 8 5 7 3 5 7 8 8 6 2 5] vs true [2 8 5 7 3 5 7 8 8 6 2 5]; frames assigned correctly 1.000\nfundamental 1.0, second harmonic 0.3, biased       ACF: octave-up errors 0.00, octave-down 0.00\nfundamental 1.0, second harmonic 0.3, normalised   ACF: octave-up errors 0.00, octave-down 0.28\nfundamental 0.5, second harmonic 1.0, biased       ACF: octave-up errors 0.00, octave-down 0.00\nfundamental 0.5, second harmonic 1.0, normalised   ACF: octave-up errors 0.00, octave-down 0.25\nfundamental 0.3, second harmonic 1.0, biased       ACF: octave-up errors 0.09, octave-down 0.00\nfundamental 0.3, second harmonic 1.0, normalised   ACF: octave-up errors 0.00, octave-down 0.33\nkNN-VC with   40 target frames (25 of 40 phones present): output identified as speaker 5 (target 5); phones preserved 0.324\nkNN-VC with  200 target frames (40 of 40 phones present): output identified as speaker 5 (target 5); phones preserved 0.926\nkNN-VC with 2000 target frames (40 of 40 phones present): output identified as speaker 5 (target 5); phones preserved 0.994\nchunk of  1 frames (  80 ms of audio): first audio after  142 ms; RTF 0.15\nchunk of  4 frames ( 320 ms of audio): first audio after  178 ms; RTF 0.15\nchunk of 25 frames (2000 ms of audio): first audio after  430 ms; RTF 0.15\nsilence timeout 300 ms: responds 300 ms after the user stops; interrupts 37.6% of within-turn pauses\nsilence timeout 500 ms: responds 500 ms after the user stops; interrupts 12.1% of within-turn pauses\nsilence timeout 800 ms: responds 800 ms after the user stops; interrupts 2.6% of within-turn pauses\ntimeout 300 ms: responds after 300 ms at true ends 1.00 of the time; interrupts 0.383 of within-turn pauses\ntimeout 500 ms: responds after 500 ms at true ends 0.93 of the time; interrupts 0.125 of within-turn pauses\ntimeout 800 ms: responds after 800 ms at true ends 0.62 of the time; interrupts 0.027 of within-turn pauses\ncue-based wait (200/500/900 ms): mean wait at true ends 310 ms, responds at true ends 0.96; interrupts 0.122 of within-turn pauses\nNLMS, adapting always:           echo reduction (ERLE) 4000-8000: 38.8 dB, during double talk: 5.4 dB, after it: 18.1 dB\nNLMS, frozen during double talk: echo reduction (ERLE) 4000-8000: 38.8 dB, during double talk: 39.2 dB, after it: 38.8 dB\nWER 0.200 (2 edits / 10 words); CER 0.077\n95% intervals for MOS with 20 raters x 40 utterances: naive per-rating interval covers the truth 0.30 of the time, two-way bootstrap 0.95\ntwo systems 0.10 apart rated by the same raters on the same items: sd of the paired difference 0.029, so a 0.10 gap is 3.4 standard errors\n0.5 s: z-score with watermark mean 5.6 (predicted 5.6), detected at z>4: 0.95; false alarms without: 0.00\n2.0 s: z-score with watermark mean 11.4 (predicted 11.3), detected at z>4: 1.00; false alarms without: 0.00\n5.0 s: z-score with watermark mean 17.8 (predicted 17.9), detected at z>4: 1.00; false alarms without: 0.00\n",
+   "stdout_tail": "     ACF: octave-up errors 0.00, octave-down 0.00\nfundamental 1.0, second harmonic 0.3, normalised   ACF: octave-up errors 0.00, octave-down 0.28\nfundamental 0.5, second harmonic 1.0, biased       ACF: octave-up errors 0.00, octave-down 0.00\nfundamental 0.5, second harmonic 1.0, normalised   ACF: octave-up errors 0.00, octave-down 0.25\nfundamental 0.3, second harmonic 1.0, biased       ACF: octave-up errors 0.09, octave-down 0.00\nfundamental 0.3, second harmonic 1.0, normalised   ACF: octave-up errors 0.00, octave-down 0.33\nno selection:            error 5.0%, pitch range 4.0 semitones\nbest of 8 by error rate: error 2.0%, pitch range 3.3 semitones\nwith a prosody term:     error 2.2%, pitch range 4.2 semitones\nkNN-VC with   40 target frames (25 of 40 phones present): output identified as speaker 5 (target 5); phones preserved 0.324\nkNN-VC with  200 target frames (40 of 40 phones present): output identified as speaker 5 (target 5); phones preserved 0.926\nkNN-VC with 2000 target frames (40 of 40 phones present): output identified as speaker 5 (target 5); phones preserved 0.994\nchunk of  1 frames (  80 ms of audio): first audio after  142 ms; RTF 0.15\nchunk of  4 frames ( 320 ms of audio): first audio after  178 ms; RTF 0.15\nchunk of 25 frames (2000 ms of audio): first audio after  430 ms; RTF 0.15\nsilence timeout 300 ms: responds 300 ms after the user stops; interrupts 37.6% of within-turn pauses\nsilence timeout 500 ms: responds 500 ms after the user stops; interrupts 12.1% of within-turn pauses\nsilence timeout 800 ms: responds 800 ms after the user stops; interrupts 2.6% of within-turn pauses\ntimeout 300 ms: responds after 300 ms at true ends 1.00 of the time; interrupts 0.383 of within-turn pauses\ntimeout 500 ms: responds after 500 ms at true ends 0.93 of the time; interrupts 0.125 of within-turn pauses\ntimeout 800 ms: responds after 800 ms at true ends 0.62 of the time; interrupts 0.027 of within-turn pauses\ncue-based wait (200/500/900 ms): mean wait at true ends 310 ms, responds at true ends 0.96; interrupts 0.122 of within-turn pauses\nNLMS, adapting always:           echo reduction (ERLE) 4000-8000: 38.8 dB, during double talk: 5.4 dB, after it: 18.1 dB\nNLMS, frozen during double talk: echo reduction (ERLE) 4000-8000: 38.8 dB, during double talk: 39.2 dB, after it: 38.8 dB\nWER 0.200 (2 edits / 10 words); CER 0.077\n95% intervals for MOS with 20 raters x 40 utterances: naive per-rating interval covers the truth 0.30 of the time, two-way bootstrap 0.95\ntwo systems 0.10 apart rated by the same raters on the same items: sd of the paired difference 0.029, so a 0.10 gap is 3.4 standard errors\n0.5 s: z-score with watermark mean 5.6 (predicted 5.6), detected at z>4: 0.95; false alarms without: 0.00\n2.0 s: z-score with watermark mean 11.4 (predicted 11.3), detected at z>4: 1.00; false alarms without: 0.00\n5.0 s: z-score with watermark mean 17.8 (predicted 17.9), detected at z>4: 1.00; false alarms without: 0.00\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
