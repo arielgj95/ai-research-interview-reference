@@ -2896,12 +2896,12 @@
  },
  {
   "file": "chapters/34-retrieval-ranking-rag.md",
-  "python_fences": 6,
+  "python_fences": 8,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "ce35c6acdc569ffc8bf6b7b84fff6873ab535c4392bf1d3d4c2ad6d57bfd97f4",
+  "python_code_sha256": "fba5735f9c272d5adad5747b25e3363e2747f870796e51602400de42d3c95327",
   "execution": {
    "status": "pass",
-   "seconds": 18.0,
+   "seconds": 18.3,
    "blocks": [
     {
      "block": 1,
@@ -2912,36 +2912,48 @@
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.04,
+     "seconds": 0.05,
      "stdout": "Retrieval: posterior [0.27272727 0.72727273] gradient error 2.0867862993156905e-11 end-to-end mixture 0.7400000000000001\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.31,
+     "seconds": 0.32,
      "stdout": "Embeddings: recall@1 full 1.0 truncated ordered/rotated 0.925 0.17\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 4.25,
+     "seconds": 4.19,
      "stdout": "BIM: ranking by RSJ sum equals ranking by P(R|d): True; corr(idf, log((1-q)/q)) 0.975, corr(idf, true RSJ) 0.565\n2-Poisson weight at f=1,2,5,10,30: [0.158 1.131 3.559 3.568 3.568]; eliteness limit 3.584\nWAND: top-10 identical to exhaustive: True; fully scored 497 of 18616 matching documents\nfree embeddings, largest n with every top-2 set realised: {2: 3, 3: 4, 4: 8, 5: 16}\nbinary quantization D=  64: <obar,o> 0.802, slope naive 0.812, slope corrected 1.012, sd of error 0.0801\nbinary quantization D= 256: <obar,o> 0.801, slope naive 0.821, slope corrected 1.020, sd of error 0.0418\nbinary quantization D=1024: <obar,o> 0.798, slope naive 0.794, slope corrected 0.996, sd of error 0.0197\nclicks: 32 documents shown; Kendall tau with relevance: CTR 0.702, IPS 0.915 (mean abs error 0.028)\ntwo-hop evidence recall@5: single query 0.003, two-step 1.000\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 12.61,
+     "seconds": 12.59,
      "stdout": "BM25 'cat': [0.733 0.493 0.    0.    0.    1.362]\nterm frequency   1: saturating contribution 1.000 (max 2.5)\nterm frequency   2: saturating contribution 1.429 (max 2.5)\nterm frequency   5: saturating contribution 1.923 (max 2.5)\nterm frequency  10: saturating contribution 2.174 (max 2.5)\nterm frequency 100: saturating contribution 2.463 (max 2.5)\nPQ: 256 bytes -> 8 bytes per vector; recall@10 within top-100 candidates: 0.63\nIVF nprobe= 1: recall@10 0.10, fraction of vectors scanned 0.016\nIVF nprobe= 4: recall@10 0.28, fraction of vectors scanned 0.063\nIVF nprobe=16: recall@10 0.63, fraction of vectors scanned 0.251\nRRF order: ['d3', 'd2', 'd1', 'd7', 'd9']\nColBERT MaxSim score: 1.96\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.44,
+     "seconds": 0.17,
+     "stdout": "measures: P@5 0.40, R@5 0.667, RR 0.50, NDCG@5 0.562 (gain 2^g-1), 0.541 (gain g)\ncontext selection, budget 3: both facts covered by top score 3/40, by coverage 40/40\ngraph retrieval: word overlap {'p1': 1, 'p2': 0, 'p3': 0, 'p4': 0, 'p5': 1} -> PPR order ['p1', 'p5', 'p2', 'p3', 'p4'] {'p1': 0.8, 'p2': 0.222, 'p3': 0.0, 'p4': 0.0, 'p5': 0.778}\nplanted passages in top 5: 5 of 5; with one passage per source: 1 of 5; best clean score 0.378, planted 0.951\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.57,
      "stdout": "Q1 float32 3.07 TB, float16 1.54 TB, PQ m=64: 64 GB, ratio 48x\nQ1 ADC vs reconstructed distance: 1.5258789e-05\nQ1 recall@10 of PQ, then with exact reranking of the top 100: 0.4 0.8\nQ3 pair (1 over 0): RankNet gradient on s_i -0.731, |delta NDCG| 0.339, LambdaRank gradient -0.248\nQ3 pair (3 over 2): RankNet gradient on s_i -0.622, |delta NDCG| 0.009, LambdaRank gradient -0.006\nQ4 RRF first+tenth: 0.0307  third+third: 0.0317\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "Retrieval: posterior [0.27272727 0.72727273] gradient error 2.0867862993156905e-11 end-to-end mixture 0.7400000000000001\nEmbeddings: recall@1 full 1.0 truncated ordered/rotated 0.925 0.17\nBIM: ranking by RSJ sum equals ranking by P(R|d): True; corr(idf, log((1-q)/q)) 0.975, corr(idf, true RSJ) 0.565\n2-Poisson weight at f=1,2,5,10,30: [0.158 1.131 3.559 3.568 3.568]; eliteness limit 3.584\nWAND: top-10 identical to exhaustive: True; fully scored 497 of 18616 matching documents\nfree embeddings, largest n with every top-2 set realised: {2: 3, 3: 4, 4: 8, 5: 16}\nbinary quantization D=  64: <obar,o> 0.802, slope naive 0.812, slope corrected 1.012, sd of error 0.0801\nbinary quantization D= 256: <obar,o> 0.801, slope naive 0.821, slope corrected 1.020, sd of error 0.0418\nbinary quantization D=1024: <obar,o> 0.798, slope naive 0.794, slope corrected 0.996, sd of error 0.0197\nclicks: 32 documents shown; Kendall tau with relevance: CTR 0.702, IPS 0.915 (mean abs error 0.028)\ntwo-hop evidence recall@5: single query 0.003, two-step 1.000\nBM25 'cat': [0.733 0.493 0.    0.    0.    1.362]\nterm frequency   1: saturating contribution 1.000 (max 2.5)\nterm frequency   2: saturating contribution 1.429 (max 2.5)\nterm frequency   5: saturating contribution 1.923 (max 2.5)\nterm frequency  10: saturating contribution 2.174 (max 2.5)\nterm frequency 100: saturating contribution 2.463 (max 2.5)\nPQ: 256 bytes -> 8 bytes per vector; recall@10 within top-100 candidates: 0.63\nIVF nprobe= 1: recall@10 0.10, fraction of vectors scanned 0.016\nIVF nprobe= 4: recall@10 0.28, fraction of vectors scanned 0.063\nIVF nprobe=16: recall@10 0.63, fraction of vectors scanned 0.251\nRRF order: ['d3', 'd2', 'd1', 'd7', 'd9']\nColBERT MaxSim score: 1.96\nQ1 float32 3.07 TB, float16 1.54 TB, PQ m=64: 64 GB, ratio 48x\nQ1 ADC vs reconstructed distance: 1.5258789e-05\nQ1 recall@10 of PQ, then with exact reranking of the top 100: 0.4 0.8\nQ3 pair (1 over 0): RankNet gradient on s_i -0.731, |delta NDCG| 0.339, LambdaRank gradient -0.248\nQ3 pair (3 over 2): RankNet gradient on s_i -0.622, |delta NDCG| 0.009, LambdaRank gradient -0.006\nQ4 RRF first+tenth: 0.0307  third+third: 0.0317\n",
+   "stdout_tail": "Retrieval: posterior [0.27272727 0.72727273] gradient error 2.0867862993156905e-11 end-to-end mixture 0.7400000000000001\nEmbeddings: recall@1 full 1.0 truncated ordered/rotated 0.925 0.17\nBIM: ranking by RSJ sum equals ranking by P(R|d): True; corr(idf, log((1-q)/q)) 0.975, corr(idf, true RSJ) 0.565\n2-Poisson weight at f=1,2,5,10,30: [0.158 1.131 3.559 3.568 3.568]; eliteness limit 3.584\nWAND: top-10 identical to exhaustive: True; fully scored 497 of 18616 matching documents\nfree embeddings, largest n with every top-2 set realised: {2: 3, 3: 4, 4: 8, 5: 16}\nbinary quantization D=  64: <obar,o> 0.802, slope naive 0.812, slope corrected 1.012, sd of error 0.0801\nbinary quantization D= 256: <obar,o> 0.801, slope naive 0.821, slope corrected 1.020, sd of error 0.0418\nbinary quantization D=1024: <obar,o> 0.798, slope naive 0.794, slope corrected 0.996, sd of error 0.0197\nclicks: 32 documents shown; Kendall tau with relevance: CTR 0.702, IPS 0.915 (mean abs error 0.028)\ntwo-hop evidence recall@5: single query 0.003, two-step 1.000\nBM25 'cat': [0.733 0.493 0.    0.    0.    1.362]\nterm frequency   1: saturating contribution 1.000 (max 2.5)\nterm frequency   2: saturating contribution 1.429 (max 2.5)\nterm frequency   5: saturating contribution 1.923 (max 2.5)\nterm frequency  10: saturating contribution 2.174 (max 2.5)\nterm frequency 100: saturating contribution 2.463 (max 2.5)\nPQ: 256 bytes -> 8 bytes per vector; recall@10 within top-100 candidates: 0.63\nIVF nprobe= 1: recall@10 0.10, fraction of vectors scanned 0.016\nIVF nprobe= 4: recall@10 0.28, fraction of vectors scanned 0.063\nIVF nprobe=16: recall@10 0.63, fraction of vectors scanned 0.251\nRRF order: ['d3', 'd2', 'd1', 'd7', 'd9']\nColBERT MaxSim score: 1.96\nmeasures: P@5 0.40, R@5 0.667, RR 0.50, NDCG@5 0.562 (gain 2^g-1), 0.541 (gain g)\ncontext selection, budget 3: both facts covered by top score 3/40, by coverage 40/40\ngraph retrieval: word overlap {'p1': 1, 'p2': 0, 'p3': 0, 'p4': 0, 'p5': 1} -> PPR order ['p1', 'p5', 'p2', 'p3', 'p4'] {'p1': 0.8, 'p2': 0.222, 'p3': 0.0, 'p4': 0.0, 'p5': 0.778}\nplanted passages in top 5: 5 of 5; with one passage per source: 1 of 5; best clean score 0.378, planted 0.951\nQ1 float32 3.07 TB, float16 1.54 TB, PQ m=64: 64 GB, ratio 48x\nQ1 ADC vs reconstructed distance: 1.5258789e-05\nQ1 recall@10 of PQ, then with exact reranking of the top 100: 0.4 0.8\nQ3 pair (1 over 0): RankNet gradient on s_i -0.731, |delta NDCG| 0.339, LambdaRank gradient -0.248\nQ3 pair (3 over 2): RankNet gradient on s_i -0.622, |delta NDCG| 0.009, LambdaRank gradient -0.006\nQ4 RRF first+tenth: 0.0307  third+third: 0.0317\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
