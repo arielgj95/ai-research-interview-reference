@@ -2519,88 +2519,118 @@
  },
  {
   "file": "chapters/30-continuous-offline-imitation-model-based.md",
-  "python_fences": 12,
+  "python_fences": 17,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "ac29cd16dffd58f4aca8f04dcf3f61ad486f226866444ae806bd21c1849f7a5e",
+  "python_code_sha256": "c992d18a315e6978500c3641d6628a4202d128cc1a9c11470d056f59b6da8304",
   "execution": {
    "status": "pass",
-   "seconds": 9.0,
+   "seconds": 13.2,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.68,
+     "seconds": 0.7,
      "stdout": ""
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.14,
-     "stdout": "MCTS matches minimax-optimal moves in 4 test positions\n"
-    },
-    {
-     "block": 3,
-     "status": "pass",
-     "seconds": 3.07,
-     "stdout": "successor representation: max |M_TD - M| = 0.055\nnew task: GPI value 6.517 >= best old policy 4.808 ; optimal 6.517\ncorridor of 60: value iteration needs 61 sweeps with primitives, 7 with 10-step options; values agree: True\nbit flipping, 7 bits: success over the last 1000 episodes without HER 0.10, with HER 0.59\n"
-    },
-    {
-     "block": 4,
-     "status": "pass",
-     "seconds": 0.0,
-     "stdout": "offline depth: DR cancellation, ratio variance, multimodal mean passed\n"
-    },
-    {
-     "block": 5,
-     "status": "pass",
      "seconds": 0.01,
      "stdout": "deterministic policy gradient vs finite differences: 1.6e-08\nsoft policy iteration: values monotone True; distance to the soft optimum after 0-5 iterations: 3.10e+00 / 4.88e-02 / 1.24e-05 / 5.93e-13 / 1.07e-14 / 3.55e-15; after 30: 5.3e-15\n"
     },
     {
-     "block": 6,
-     "status": "pass",
-     "seconds": 0.26,
-     "stdout": "optimal-arm share 0.02, N= 100: mean suboptimality greedy 0.087, UCB 0.017, LCB 0.153, BC 0.223; LCB bound violated in 0.000 of datasets\noptimal-arm share 0.02, N=1000: mean suboptimality greedy 0.026, UCB 0.001, LCB 0.098, BC 0.221; LCB bound violated in 0.000 of datasets\noptimal-arm share 0.10, N= 100: mean suboptimality greedy 0.097, UCB 0.117, LCB 0.095, BC 0.189; LCB bound violated in 0.000 of datasets\noptimal-arm share 0.10, N=1000: mean suboptimality greedy 0.013, UCB 0.014, LCB 0.013, BC 0.199; LCB bound violated in 0.000 of datasets\noptimal-arm share 0.50, N= 100: mean suboptimality greedy 0.140, UCB 0.185, LCB 0.002, BC 0.000; LCB bound violated in 0.000 of datasets\noptimal-arm share 0.50, N=1000: mean suboptimality greedy 0.014, UCB 0.122, LCB 0.000, BC 0.000; LCB bound violated in 0.000 of datasets\noptimal-arm share 0.90, N= 100: mean suboptimality greedy 0.162, UCB 0.233, LCB 0.000, BC 0.000; LCB bound violated in 0.000 of datasets\noptimal-arm share 0.90, N=1000: mean suboptimality greedy 0.098, UCB 0.170, LCB 0.000, BC 0.000; LCB bound violated in 0.000 of datasets\n"
-    },
-    {
-     "block": 7,
+     "block": 3,
      "status": "pass",
      "seconds": 0.04,
      "stdout": "target = 0.0 greedy + 1.0 behaviour: |V_CQL - formula| = 8.9e-16, underestimate of V^pi from 0.000 to 0.000 (mean chi^2 0.00); fraction of (s,a) with Q over-estimated 0.00\ntarget = 0.5 greedy + 0.5 behaviour: |V_CQL - formula| = 1.3e-15, underestimate of V^pi from 1.652 to 2.209 (mean chi^2 1.36); fraction of (s,a) with Q over-estimated 0.00\ntarget = 0.9 greedy + 0.1 behaviour: |V_CQL - formula| = 1.4e-15, underestimate of V^pi from 5.296 to 6.883 (mean chi^2 5.55); fraction of (s,a) with Q over-estimated 0.00\n"
     },
     {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.26,
+     "stdout": "optimal-arm share 0.02, N= 100: mean suboptimality greedy 0.087, UCB 0.017, LCB 0.153, BC 0.223; LCB bound violated in 0.000 of datasets\noptimal-arm share 0.02, N=1000: mean suboptimality greedy 0.026, UCB 0.001, LCB 0.098, BC 0.221; LCB bound violated in 0.000 of datasets\noptimal-arm share 0.10, N= 100: mean suboptimality greedy 0.097, UCB 0.117, LCB 0.095, BC 0.189; LCB bound violated in 0.000 of datasets\noptimal-arm share 0.10, N=1000: mean suboptimality greedy 0.013, UCB 0.014, LCB 0.013, BC 0.199; LCB bound violated in 0.000 of datasets\noptimal-arm share 0.50, N= 100: mean suboptimality greedy 0.140, UCB 0.185, LCB 0.002, BC 0.000; LCB bound violated in 0.000 of datasets\noptimal-arm share 0.50, N=1000: mean suboptimality greedy 0.014, UCB 0.122, LCB 0.000, BC 0.000; LCB bound violated in 0.000 of datasets\noptimal-arm share 0.90, N= 100: mean suboptimality greedy 0.162, UCB 0.233, LCB 0.000, BC 0.000; LCB bound violated in 0.000 of datasets\noptimal-arm share 0.90, N=1000: mean suboptimality greedy 0.098, UCB 0.170, LCB 0.000, BC 0.000; LCB bound violated in 0.000 of datasets\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "offline depth: DR cancellation, ratio variance, multimodal mean passed\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "luck: asked for return 10, P(gamble) = 1.00, true mean 1.0; the averages 5.00 and 0.98 choose safe\nstitching: returns seen from A {'go': 0, 'stop': 1} -> choose stop ; Q-iteration from A {'go': 10.0, 'stop': 1.0}\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 5.34,
+     "stdout": "network against exact posterior: mean gap 0.013, largest 0.113\nafter one success / one failure of arm 0: [0.68 0.35] exact 0.67 0.33\n  regret after 50 pulls, uniform: 8.40 +- 0.10\n  regret after 50 pulls, greedy on the network: 1.87 +- 0.06\n  regret after 50 pulls, sample from the network: 2.18 +- 0.03\n  regret after 50 pulls, exact Thompson: 2.15 +- 0.03\n"
+    },
+    {
      "block": 8,
      "status": "pass",
-     "seconds": 0.03,
-     "stdout": "feature-matching gap 1.1e-15; recovered w [ 1.56  0.6  -1.  ] vs true [ 1.5  0.5 -1. ]; log-likelihood gain over the true w 0.0027\n"
+     "seconds": 0.09,
+     "stdout": "round 0: labelled positions -1..1, steps outside the lane 10.9 of 100\nround 1: labelled positions -16..16, steps outside the lane 0.7 of 100\nround 2: labelled positions -16..16, steps outside the lane 0.8 of 100\nround 3: labelled positions -16..16, steps outside the lane 0.8 of 100\nround 4: labelled positions -16..16, steps outside the lane 0.7 of 100\nexpert table with the same slips: 0.8\naccuracy of the first table on new expert data: 1.000\n"
     },
     {
      "block": 9,
      "status": "pass",
      "seconds": 0.03,
-     "stdout": "Riccati cost-to-go 11.116997 vs direct quadratic minimisation 11.116997\nwith noise: Monte Carlo cost 16.0293 +- 0.0393 vs predicted x'P x + sum tr(P W) = 16.0600\n"
+     "stdout": "feature-matching gap 1.1e-15; recovered w [ 1.56  0.6  -1.  ] vs true [ 1.5  0.5 -1. ]; log-likelihood gain over the true w 0.0027\n"
     },
     {
      "block": 10,
      "status": "pass",
-     "seconds": 4.1,
-     "stdout": "alpha=1.0: soft V 1.7139  policy [0.49  0.401 0.109]\nalpha=0.1: soft V 1.0127  policy [0.881 0.119 0.   ]\nalpha=0.01: soft V 1.0000  policy [1. 0. 0.]\nexpectile tau=0.5: 1.058   (mean 1.058, max 9.203)\nexpectile tau=0.7: 1.747   (mean 1.058, max 9.203)\nexpectile tau=0.9: 2.851   (mean 1.058, max 9.203)\nexpectile tau=0.99: 4.849   (mean 1.058, max 9.203)\nunconstrained argmax a=3.00: predicted Q 1.52, true Q -33.45\nargmax within the data support a=0.29: true Q 0.29\nper-step error 0.005: independent errors cost 0.5, compounding errors cost 21.6\nper-step error 0.01: independent errors cost 1.0, compounding errors cost 37.3\nper-step error 0.02: independent errors cost 2.0, compounding errors cost 57.6\nMPC with CEM drives the state from 2.0 to 0.000 (velocity 0.004)\n"
+     "seconds": 0.04,
+     "stdout": "Riccati cost-to-go 11.116997 vs direct quadratic minimisation 11.116997\nwith noise: Monte Carlo cost 16.0293 +- 0.0393 vs predicted x'P x + sum tr(P W) = 16.0600\n"
     },
     {
      "block": 11,
      "status": "pass",
-     "seconds": 0.37,
-     "stdout": "Q1 T=10: mean cost 0.54, eps T^2/2 = 0.50, eps T = 0.10\nQ1 T=50: mean cost 10.81, eps T^2/2 = 12.50, eps T = 0.50\nQ1 T=100: mean cost 37.05, eps T^2/2 = 50.00, eps T = 1.00\nQ2 MSE policy mean |action|: 0.056  (expert actions are +-1)\nQ3 expectiles of U(0,1) for tau = 0.5, 0.9, 0.99, 0.999: [0.5011, 0.7516, 0.9101, 0.9693]\nQ4 T=10: empirical variance 1.62, theory (1+v)^T - 1 = 1.59; median weight 0.613\nQ4 T=50: empirical variance 72.92, theory (1+v)^T - 1 = 116.39; median weight 0.080\nQ5 policy entropy -3.0: d loss / d log alpha = -2.00 (negative -> alpha increases)\nQ5 policy entropy 0.0: d loss / d log alpha = +1.00 (negative -> alpha increases)\n"
+     "seconds": 0.18,
+     "stdout": "MCTS matches minimax-optimal moves in 4 test positions\n"
     },
     {
      "block": 12,
      "status": "pass",
+     "seconds": 2.95,
+     "stdout": "successor representation: max |M_TD - M| = 0.055\nnew task: GPI value 6.517 >= best old policy 4.808 ; optimal 6.517\ncorridor of 60: value iteration needs 61 sweeps with primitives, 7 with 10-step options; values agree: True\nbit flipping, 7 bits: success over the last 1000 episodes without HER 0.10, with HER 0.59\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 2.61,
+     "stdout": "alpha=1.0: soft V 1.7139  policy [0.49  0.401 0.109]\nalpha=0.1: soft V 1.0127  policy [0.881 0.119 0.   ]\nalpha=0.01: soft V 1.0000  policy [1. 0. 0.]\nexpectile tau=0.5: 1.058   (mean 1.058, max 9.203)\nexpectile tau=0.7: 1.747   (mean 1.058, max 9.203)\nexpectile tau=0.9: 2.851   (mean 1.058, max 9.203)\nexpectile tau=0.99: 4.849   (mean 1.058, max 9.203)\nunconstrained argmax a=3.00: predicted Q 1.52, true Q -33.45\nargmax within the data support a=0.29: true Q 0.29\nper-step error 0.005: independent errors cost 0.5, compounding errors cost 21.6\nper-step error 0.01: independent errors cost 1.0, compounding errors cost 37.3\nper-step error 0.02: independent errors cost 2.0, compounding errors cost 57.6\nMPC with CEM drives the state from 2.0 to 0.000 (velocity 0.004)\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.39,
+     "stdout": "Q1 T=10: mean cost 0.54, eps T^2/2 = 0.50, eps T = 0.10\nQ1 T=50: mean cost 10.81, eps T^2/2 = 12.50, eps T = 0.50\nQ1 T=100: mean cost 37.05, eps T^2/2 = 50.00, eps T = 1.00\nQ2 MSE policy mean |action|: 0.056  (expert actions are +-1)\nQ3 expectiles of U(0,1) for tau = 0.5, 0.9, 0.99, 0.999: [0.5011, 0.7516, 0.9101, 0.9693]\nQ4 T=10: empirical variance 1.62, theory (1+v)^T - 1 = 1.59; median weight 0.613\nQ4 T=50: empirical variance 72.92, theory (1+v)^T - 1 = 116.39; median weight 0.080\nQ5 policy entropy -3.0: d loss / d log alpha = -2.00 (negative -> alpha increases)\nQ5 policy entropy 0.0: d loss / d log alpha = +1.00 (negative -> alpha increases)\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
      "seconds": 0.0,
-     "stdout": "Q10 min of T^pi Qbar - Qbar: 0.0005\nQ11 true success rate 0.3 ; success rate in data relabelled with the reached state as goal: 1.0\nQ12 value of 10 primitives with switching cost: 9.0 vs one 10-step option: 9.4\n"
+     "stdout": "Q10 min of T^pi Qbar - Qbar: 0.0005\nQ11 success rate over all attempts 0.301; among rows whose hindsight goal is the neighbour 1.000\nQ12 value of 10 primitives with switching cost: 9.0 vs one 10-step option: 9.4\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "TD3 targets [4.779999732971191, 1.0]  SAC targets [5.049999713897705, 1.0]\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.28,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "tasets\noptimal-arm share 0.50, N= 100: mean suboptimality greedy 0.140, UCB 0.185, LCB 0.002, BC 0.000; LCB bound violated in 0.000 of datasets\noptimal-arm share 0.50, N=1000: mean suboptimality greedy 0.014, UCB 0.122, LCB 0.000, BC 0.000; LCB bound violated in 0.000 of datasets\noptimal-arm share 0.90, N= 100: mean suboptimality greedy 0.162, UCB 0.233, LCB 0.000, BC 0.000; LCB bound violated in 0.000 of datasets\noptimal-arm share 0.90, N=1000: mean suboptimality greedy 0.098, UCB 0.170, LCB 0.000, BC 0.000; LCB bound violated in 0.000 of datasets\ntarget = 0.0 greedy + 1.0 behaviour: |V_CQL - formula| = 8.9e-16, underestimate of V^pi from 0.000 to 0.000 (mean chi^2 0.00); fraction of (s,a) with Q over-estimated 0.00\ntarget = 0.5 greedy + 0.5 behaviour: |V_CQL - formula| = 1.3e-15, underestimate of V^pi from 1.652 to 2.209 (mean chi^2 1.36); fraction of (s,a) with Q over-estimated 0.00\ntarget = 0.9 greedy + 0.1 behaviour: |V_CQL - formula| = 1.4e-15, underestimate of V^pi from 5.296 to 6.883 (mean chi^2 5.55); fraction of (s,a) with Q over-estimated 0.00\nfeature-matching gap 1.1e-15; recovered w [ 1.56  0.6  -1.  ] vs true [ 1.5  0.5 -1. ]; log-likelihood gain over the true w 0.0027\nRiccati cost-to-go 11.116997 vs direct quadratic minimisation 11.116997\nwith noise: Monte Carlo cost 16.0293 +- 0.0393 vs predicted x'P x + sum tr(P W) = 16.0600\nalpha=1.0: soft V 1.7139  policy [0.49  0.401 0.109]\nalpha=0.1: soft V 1.0127  policy [0.881 0.119 0.   ]\nalpha=0.01: soft V 1.0000  policy [1. 0. 0.]\nexpectile tau=0.5: 1.058   (mean 1.058, max 9.203)\nexpectile tau=0.7: 1.747   (mean 1.058, max 9.203)\nexpectile tau=0.9: 2.851   (mean 1.058, max 9.203)\nexpectile tau=0.99: 4.849   (mean 1.058, max 9.203)\nunconstrained argmax a=3.00: predicted Q 1.52, true Q -33.45\nargmax within the data support a=0.29: true Q 0.29\nper-step error 0.005: independent errors cost 0.5, compounding errors cost 21.6\nper-step error 0.01: independent errors cost 1.0, compounding errors cost 37.3\nper-step error 0.02: independent errors cost 2.0, compounding errors cost 57.6\nMPC with CEM drives the state from 2.0 to 0.000 (velocity 0.004)\nQ1 T=10: mean cost 0.54, eps T^2/2 = 0.50, eps T = 0.10\nQ1 T=50: mean cost 10.81, eps T^2/2 = 12.50, eps T = 0.50\nQ1 T=100: mean cost 37.05, eps T^2/2 = 50.00, eps T = 1.00\nQ2 MSE policy mean |action|: 0.056  (expert actions are +-1)\nQ3 expectiles of U(0,1) for tau = 0.5, 0.9, 0.99, 0.999: [0.5011, 0.7516, 0.9101, 0.9693]\nQ4 T=10: empirical variance 1.62, theory (1+v)^T - 1 = 1.59; median weight 0.613\nQ4 T=50: empirical variance 72.92, theory (1+v)^T - 1 = 116.39; median weight 0.080\nQ5 policy entropy -3.0: d loss / d log alpha = -2.00 (negative -> alpha increases)\nQ5 policy entropy 0.0: d loss / d log alpha = +1.00 (negative -> alpha increases)\nQ10 min of T^pi Qbar - Qbar: 0.0005\nQ11 true success rate 0.3 ; success rate in data relabelled with the reached state as goal: 1.0\nQ12 value of 10 primitives with switching cost: 9.0 vs one 10-step option: 9.4\n",
+   "stdout_tail": "twork: 1.87 +- 0.06\n  regret after 50 pulls, sample from the network: 2.18 +- 0.03\n  regret after 50 pulls, exact Thompson: 2.15 +- 0.03\nround 0: labelled positions -1..1, steps outside the lane 10.9 of 100\nround 1: labelled positions -16..16, steps outside the lane 0.7 of 100\nround 2: labelled positions -16..16, steps outside the lane 0.8 of 100\nround 3: labelled positions -16..16, steps outside the lane 0.8 of 100\nround 4: labelled positions -16..16, steps outside the lane 0.7 of 100\nexpert table with the same slips: 0.8\naccuracy of the first table on new expert data: 1.000\nfeature-matching gap 1.1e-15; recovered w [ 1.56  0.6  -1.  ] vs true [ 1.5  0.5 -1. ]; log-likelihood gain over the true w 0.0027\nRiccati cost-to-go 11.116997 vs direct quadratic minimisation 11.116997\nwith noise: Monte Carlo cost 16.0293 +- 0.0393 vs predicted x'P x + sum tr(P W) = 16.0600\nMCTS matches minimax-optimal moves in 4 test positions\nsuccessor representation: max |M_TD - M| = 0.055\nnew task: GPI value 6.517 >= best old policy 4.808 ; optimal 6.517\ncorridor of 60: value iteration needs 61 sweeps with primitives, 7 with 10-step options; values agree: True\nbit flipping, 7 bits: success over the last 1000 episodes without HER 0.10, with HER 0.59\nalpha=1.0: soft V 1.7139  policy [0.49  0.401 0.109]\nalpha=0.1: soft V 1.0127  policy [0.881 0.119 0.   ]\nalpha=0.01: soft V 1.0000  policy [1. 0. 0.]\nexpectile tau=0.5: 1.058   (mean 1.058, max 9.203)\nexpectile tau=0.7: 1.747   (mean 1.058, max 9.203)\nexpectile tau=0.9: 2.851   (mean 1.058, max 9.203)\nexpectile tau=0.99: 4.849   (mean 1.058, max 9.203)\nunconstrained argmax a=3.00: predicted Q 1.52, true Q -33.45\nargmax within the data support a=0.29: true Q 0.29\nper-step error 0.005: independent errors cost 0.5, compounding errors cost 21.6\nper-step error 0.01: independent errors cost 1.0, compounding errors cost 37.3\nper-step error 0.02: independent errors cost 2.0, compounding errors cost 57.6\nMPC with CEM drives the state from 2.0 to 0.000 (velocity 0.004)\nQ1 T=10: mean cost 0.54, eps T^2/2 = 0.50, eps T = 0.10\nQ1 T=50: mean cost 10.81, eps T^2/2 = 12.50, eps T = 0.50\nQ1 T=100: mean cost 37.05, eps T^2/2 = 50.00, eps T = 1.00\nQ2 MSE policy mean |action|: 0.056  (expert actions are +-1)\nQ3 expectiles of U(0,1) for tau = 0.5, 0.9, 0.99, 0.999: [0.5011, 0.7516, 0.9101, 0.9693]\nQ4 T=10: empirical variance 1.62, theory (1+v)^T - 1 = 1.59; median weight 0.613\nQ4 T=50: empirical variance 72.92, theory (1+v)^T - 1 = 116.39; median weight 0.080\nQ5 policy entropy -3.0: d loss / d log alpha = -2.00 (negative -> alpha increases)\nQ5 policy entropy 0.0: d loss / d log alpha = +1.00 (negative -> alpha increases)\nQ10 min of T^pi Qbar - Qbar: 0.0005\nQ11 success rate over all attempts 0.301; among rows whose hindsight goal is the neighbour 1.000\nQ12 value of 10 primitives with switching cost: 9.0 vs one 10-step option: 9.4\nTD3 targets [4.779999732971191, 1.0]  SAC targets [5.049999713897705, 1.0]\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
