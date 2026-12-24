@@ -1672,12 +1672,12 @@
  },
  {
   "file": "chapters/89-large-model-inference-platforms.md",
-  "python_fences": 11,
+  "python_fences": 13,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "2598e4b66145425ff85abcbd9c7f64779f5d722149537437ce6a6440460e5c07",
+  "python_code_sha256": "437095e76190dc32c910dfd9de005f870a9beb42999962eb8a563a563a09a25a",
   "execution": {
    "status": "pass",
-   "seconds": 5.5,
+   "seconds": 5.8,
    "blocks": [
     {
      "block": 1,
@@ -1694,13 +1694,13 @@
     {
      "block": 3,
      "status": "pass",
-     "seconds": 2.91,
+     "seconds": 2.82,
      "stdout": "B= 10: worst case   20480, pooled 0.999 quantile    11925, normal approximation    11144 output tokens\nB= 60: worst case  122880, pooled 0.999 quantile    49076, normal approximation    48269 output tokens\nB=200: worst case  409600, pooled 0.999 quantile   142273, normal approximation   141555 output tokens\narrival rate 10.0 requests/s\n  reserve maximum (2,048)      3710 output tok/s,  1830 done,    0.0 preemptions/1000, recompute share 0.000, p99 wait 109.82 s, backlog 1111\n  reserve 600 tokens           5162 output tok/s,  2529 done,    0.0 preemptions/1000, recompute share 0.000, p99 wait 31.96 s, backlog 313\n  reserve 0, no watermark      4264 output tok/s,  2068 done,  525.6 preemptions/1000, recompute share 0.330, p99 wait 68.79 s, backlog 706\n  reserve 0, 10% watermark     5316 output tok/s,  2605 done,    0.0 preemptions/1000, recompute share 0.000, p99 wait 21.81 s, backlog 219\narrival rate 8.0 requests/s\n  reserve maximum (2,048)      3664 output tok/s,  1878 done,    0.0 preemptions/1000, recompute share 0.000, p99 wait 53.77 s, backlog 402\n  reserve 600 tokens           4385 output tok/s,  2231 done,    0.0 preemptions/1000, recompute share 0.000, p99 wait  0.58 s, backlog 0\n  reserve 0, no watermark      4385 output tok/s,  2231 done,    0.0 preemptions/1000, recompute share 0.000, p99 wait  0.28 s, backlog 0\n  reserve 0, 10% watermark     4385 output tok/s,  2231 done,    0.0 preemptions/1000, recompute share 0.000, p99 wait  0.28 s, backlog 0\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 2.37,
+     "seconds": 2.28,
      "stdout": "fcfs: service share A 0.775, B 0.217, C 0.69 units/step; C mean wait 14356.6 steps, p99   29912; A-B service gap range over time    525959 ..   2087597\nrr  : service share A 0.834, B 0.134, C 2.88 units/step; C mean wait     8.5 steps, p99      55; A-B service gap range over time    623318 ..   2507737\nvtc : service share A 0.488, B 0.488, C 2.88 units/step; C mean wait     1.4 steps, p99       5; A-B service gap range over time      -277 ..       210\n"
     },
     {
@@ -1713,41 +1713,53 @@
      "block": 6,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "Inference reservation bound, KV transfer arithmetic and tenant namespace: pass\n"
+     "stdout": "FIFO {'A-long': {'ttft': 200.0, 'completion': 204.0, 'deadline_missed': False}, 'B-short': {'ttft': 204.0, 'completion': 205.0, 'deadline_missed': True}, 'B-next': {'ttft': 205.0, 'completion': 206.0, 'deadline_missed': True}}\nChunked tenant round-robin {'A-long': {'ttft': 204.0, 'completion': 208.0, 'deadline_missed': False}, 'B-short': {'ttft': 10.0, 'completion': 21.0, 'deadline_missed': False}, 'B-next': {'ttft': 31.0, 'completion': 42.0, 'deadline_missed': False}}\nFirst chunked service events [(0.0, 10.0, 'A-long', 'prefill'), (10.0, 11.0, 'B-short', 'prefill'), (11.0, 21.0, 'A-long', 'prefill'), (21.0, 22.0, 'B-short', 'decode'), (22.0, 32.0, 'A-long', 'prefill'), (32.0, 33.0, 'B-next', 'prefill'), (33.0, 43.0, 'A-long', 'prefill'), (43.0, 44.0, 'B-next', 'decode')]\n"
     },
     {
      "block": 7,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "FIFO {'A-long': {'ttft': 200.0, 'completion': 204.0, 'deadline_missed': False}, 'B-short': {'ttft': 204.0, 'completion': 205.0, 'deadline_missed': True}, 'B-next': {'ttft': 205.0, 'completion': 206.0, 'deadline_missed': True}}\nChunked tenant round-robin {'A-long': {'ttft': 204.0, 'completion': 208.0, 'deadline_missed': False}, 'B-short': {'ttft': 10.0, 'completion': 21.0, 'deadline_missed': False}, 'B-next': {'ttft': 31.0, 'completion': 42.0, 'deadline_missed': False}}\nFirst chunked service events [(0.0, 10.0, 'A-long', 'prefill'), (10.0, 11.0, 'B-short', 'prefill'), (11.0, 21.0, 'A-long', 'prefill'), (21.0, 22.0, 'B-short', 'decode'), (22.0, 32.0, 'A-long', 'prefill'), (32.0, 33.0, 'B-next', 'prefill'), (33.0, 43.0, 'A-long', 'prefill'), (43.0, 44.0, 'B-next', 'decode')]\n"
+     "stdout": "Closed-population rates: {4: 7710.843373493975, 8: 8101.26582278481} relative cost/token: 1.9036144578313254\n"
     },
     {
      "block": 8,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "batch   1: step   15.0 ms (memory-bound), throughput      67 tokens/s, per-sequence  66.7 tokens/s\nbatch   8: step   15.4 ms (memory-bound), throughput     520 tokens/s, per-sequence  65.0 tokens/s\nbatch  32: step   16.8 ms (memory-bound), throughput    1904 tokens/s, per-sequence  59.5 tokens/s\nbatch  64: step   18.7 ms (memory-bound), throughput    3426 tokens/s, per-sequence  53.5 tokens/s\nbatch 128: step   22.4 ms (memory-bound), throughput    5705 tokens/s, per-sequence  44.6 tokens/s\nbatch 256: step   32.0 ms (compute-bound), throughput    8000 tokens/s, per-sequence  31.2 tokens/s\nKV per token 393 KB; capacity 100 GB = 254,313 tokens of context\n"
+     "stdout": "Inference reservation bound, KV transfer arithmetic and tenant namespace: pass\n"
     },
     {
      "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "batch   1: step   15.0 ms (memory-bound), throughput      67 tokens/s, per-sequence  66.7 tokens/s\nbatch   8: step   15.4 ms (memory-bound), throughput     520 tokens/s, per-sequence  65.0 tokens/s\nbatch  32: step   16.8 ms (memory-bound), throughput    1904 tokens/s, per-sequence  59.5 tokens/s\nbatch  64: step   18.7 ms (memory-bound), throughput    3426 tokens/s, per-sequence  53.5 tokens/s\nbatch 128: step   22.4 ms (memory-bound), throughput    5705 tokens/s, per-sequence  44.6 tokens/s\nbatch 256: step   32.0 ms (compute-bound), throughput    8000 tokens/s, per-sequence  31.2 tokens/s\nKV per token 393 KB; capacity 100 GB = 254,313 tokens of context\n"
+    },
+    {
+     "block": 10,
      "status": "pass",
      "seconds": 0.11,
      "stdout": "static     batching: 2.73 tokens per step (max 8), total steps 177,690\ncontinuous batching: 7.94 tokens per step (max 8), total steps 60,995\n"
     },
     {
-     "block": 10,
+     "block": 11,
      "status": "pass",
      "seconds": 0.02,
      "stdout": "alpha 0.6, k 4: exact 2.305600, MC 2.303275, MC standard error 0.003137\nalpha 0.8, k 4: exact 3.361600, MC 3.364415, MC standard error 0.003583\nalpha 0.8, k 8: exact 4.328911, MC 4.331105, MC standard error 0.006384\nalpha 0.9, k 4: exact 4.095100, MC 4.100320, MC standard error 0.003146\nprefix-cache hit rate 0.0: prefill tokens saved 0.0%\nprefix-cache hit rate 0.5: prefill tokens saved 37.3%\nprefix-cache hit rate 0.9: prefill tokens saved 67.1%\n"
     },
     {
-     "block": 11,
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.49,
+     "stdout": "one worker holds up to 320 requests/s\nrate   50, workers 1, wait up to  0 ms: mean  150 ms, p99  199 ms, batch  5.0\nrate   50, workers 1, wait up to 50 ms: mean  150 ms, p99  199 ms, batch  5.1\nrate  250, workers 1, wait up to  0 ms: mean  151 ms, p99  202 ms, batch 25.1\nrate  250, workers 1, wait up to 50 ms: mean  151 ms, p99  200 ms, batch 25.1\nrate  310, workers 1, wait up to  0 ms: mean  192 ms, p99  373 ms, batch 30.9\nrate  310, workers 1, wait up to 50 ms: mean  192 ms, p99  462 ms, batch 31.0\nrate 2000, workers 9, wait up to  0 ms: mean  142 ms, p99  189 ms, batch 22.2\nrate 2000, workers 9, wait up to 50 ms: mean  108 ms, p99  119 ms, batch 32.0\ncapacity 24.4 requests/s\n12 requests/s: busy 0.492, mean wait    20 ms (formula    20), p99   134 ms\n20 requests/s: busy 0.820, mean wait    94 ms (formula    93), p99   484 ms\n22 requests/s: busy 0.902, mean wait   188 ms (formula   189), p99   896 ms\n23 requests/s: busy 0.943, mean wait   354 ms (formula   339), p99  1772 ms\n24 requests/s: busy 0.984, mean wait  1264 ms (formula  1261), p99  4848 ms\nbreak-even 31.2 s; cost relative to a planner who knows the duration:\n  drop at once           3.29\n  hold 15 s              1.41\n  hold until break-even  1.51\n  hold always            2.94\n"
+    },
+    {
+     "block": 13,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "Closed-population rates: {4: 7710.843373493975, 8: 8101.26582278481} relative cost/token: 1.9036144578313254\n"
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "ica-hours, short in 83.33% of minutes, 7.312% of tokens over capacity\nreactive   headroom 0.10:   3943 replica-hours, short in 32.50% of minutes, 1.556% of tokens over capacity\npredictive headroom 0.00:   3866 replica-hours, short in 40.23% of minutes, 2.157% of tokens over capacity\npredictive headroom 0.10:   4249 replica-hours, short in  3.03% of minutes, 0.334% of tokens over capacity\npredictive headroom 0.30:   5014 replica-hours, short in  0.44% of minutes, 0.052% of tokens over capacity\nP(noise exceeds headroom 0.10) = 0.0283\nP(noise exceeds headroom 0.30) = 0.0000\nthree regions, shed 0.00 of load in failover: fleet = 1.500 x peak\nthree regions, shed 0.25 of load in failover: fleet = 1.125 x peak\nthree regions, shed 0.33 of load in failover: fleet = 1.000 x peak\nInference reservation bound, KV transfer arithmetic and tenant namespace: pass\nFIFO {'A-long': {'ttft': 200.0, 'completion': 204.0, 'deadline_missed': False}, 'B-short': {'ttft': 204.0, 'completion': 205.0, 'deadline_missed': True}, 'B-next': {'ttft': 205.0, 'completion': 206.0, 'deadline_missed': True}}\nChunked tenant round-robin {'A-long': {'ttft': 204.0, 'completion': 208.0, 'deadline_missed': False}, 'B-short': {'ttft': 10.0, 'completion': 21.0, 'deadline_missed': False}, 'B-next': {'ttft': 31.0, 'completion': 42.0, 'deadline_missed': False}}\nFirst chunked service events [(0.0, 10.0, 'A-long', 'prefill'), (10.0, 11.0, 'B-short', 'prefill'), (11.0, 21.0, 'A-long', 'prefill'), (21.0, 22.0, 'B-short', 'decode'), (22.0, 32.0, 'A-long', 'prefill'), (32.0, 33.0, 'B-next', 'prefill'), (33.0, 43.0, 'A-long', 'prefill'), (43.0, 44.0, 'B-next', 'decode')]\nbatch   1: step   15.0 ms (memory-bound), throughput      67 tokens/s, per-sequence  66.7 tokens/s\nbatch   8: step   15.4 ms (memory-bound), throughput     520 tokens/s, per-sequence  65.0 tokens/s\nbatch  32: step   16.8 ms (memory-bound), throughput    1904 tokens/s, per-sequence  59.5 tokens/s\nbatch  64: step   18.7 ms (memory-bound), throughput    3426 tokens/s, per-sequence  53.5 tokens/s\nbatch 128: step   22.4 ms (memory-bound), throughput    5705 tokens/s, per-sequence  44.6 tokens/s\nbatch 256: step   32.0 ms (compute-bound), throughput    8000 tokens/s, per-sequence  31.2 tokens/s\nKV per token 393 KB; capacity 100 GB = 254,313 tokens of context\nstatic     batching: 2.73 tokens per step (max 8), total steps 177,690\ncontinuous batching: 7.94 tokens per step (max 8), total steps 60,995\nalpha 0.6, k 4: exact 2.305600, MC 2.303275, MC standard error 0.003137\nalpha 0.8, k 4: exact 3.361600, MC 3.364415, MC standard error 0.003583\nalpha 0.8, k 8: exact 4.328911, MC 4.331105, MC standard error 0.006384\nalpha 0.9, k 4: exact 4.095100, MC 4.100320, MC standard error 0.003146\nprefix-cache hit rate 0.0: prefill tokens saved 0.0%\nprefix-cache hit rate 0.5: prefill tokens saved 37.3%\nprefix-cache hit rate 0.9: prefill tokens saved 67.1%\nClosed-population rates: {4: 7710.843373493975, 8: 8101.26582278481} relative cost/token: 1.9036144578313254\n",
+   "stdout_tail": "ng', 'prefill'), (10.0, 11.0, 'B-short', 'prefill'), (11.0, 21.0, 'A-long', 'prefill'), (21.0, 22.0, 'B-short', 'decode'), (22.0, 32.0, 'A-long', 'prefill'), (32.0, 33.0, 'B-next', 'prefill'), (33.0, 43.0, 'A-long', 'prefill'), (43.0, 44.0, 'B-next', 'decode')]\nClosed-population rates: {4: 7710.843373493975, 8: 8101.26582278481} relative cost/token: 1.9036144578313254\nInference reservation bound, KV transfer arithmetic and tenant namespace: pass\nbatch   1: step   15.0 ms (memory-bound), throughput      67 tokens/s, per-sequence  66.7 tokens/s\nbatch   8: step   15.4 ms (memory-bound), throughput     520 tokens/s, per-sequence  65.0 tokens/s\nbatch  32: step   16.8 ms (memory-bound), throughput    1904 tokens/s, per-sequence  59.5 tokens/s\nbatch  64: step   18.7 ms (memory-bound), throughput    3426 tokens/s, per-sequence  53.5 tokens/s\nbatch 128: step   22.4 ms (memory-bound), throughput    5705 tokens/s, per-sequence  44.6 tokens/s\nbatch 256: step   32.0 ms (compute-bound), throughput    8000 tokens/s, per-sequence  31.2 tokens/s\nKV per token 393 KB; capacity 100 GB = 254,313 tokens of context\nstatic     batching: 2.73 tokens per step (max 8), total steps 177,690\ncontinuous batching: 7.94 tokens per step (max 8), total steps 60,995\nalpha 0.6, k 4: exact 2.305600, MC 2.303275, MC standard error 0.003137\nalpha 0.8, k 4: exact 3.361600, MC 3.364415, MC standard error 0.003583\nalpha 0.8, k 8: exact 4.328911, MC 4.331105, MC standard error 0.006384\nalpha 0.9, k 4: exact 4.095100, MC 4.100320, MC standard error 0.003146\nprefix-cache hit rate 0.0: prefill tokens saved 0.0%\nprefix-cache hit rate 0.5: prefill tokens saved 37.3%\nprefix-cache hit rate 0.9: prefill tokens saved 67.1%\none worker holds up to 320 requests/s\nrate   50, workers 1, wait up to  0 ms: mean  150 ms, p99  199 ms, batch  5.0\nrate   50, workers 1, wait up to 50 ms: mean  150 ms, p99  199 ms, batch  5.1\nrate  250, workers 1, wait up to  0 ms: mean  151 ms, p99  202 ms, batch 25.1\nrate  250, workers 1, wait up to 50 ms: mean  151 ms, p99  200 ms, batch 25.1\nrate  310, workers 1, wait up to  0 ms: mean  192 ms, p99  373 ms, batch 30.9\nrate  310, workers 1, wait up to 50 ms: mean  192 ms, p99  462 ms, batch 31.0\nrate 2000, workers 9, wait up to  0 ms: mean  142 ms, p99  189 ms, batch 22.2\nrate 2000, workers 9, wait up to 50 ms: mean  108 ms, p99  119 ms, batch 32.0\ncapacity 24.4 requests/s\n12 requests/s: busy 0.492, mean wait    20 ms (formula    20), p99   134 ms\n20 requests/s: busy 0.820, mean wait    94 ms (formula    93), p99   484 ms\n22 requests/s: busy 0.902, mean wait   188 ms (formula   189), p99   896 ms\n23 requests/s: busy 0.943, mean wait   354 ms (formula   339), p99  1772 ms\n24 requests/s: busy 0.984, mean wait  1264 ms (formula  1261), p99  4848 ms\nbreak-even 31.2 s; cost relative to a planner who knows the duration:\n  drop at once           3.29\n  hold 15 s              1.41\n  hold until break-even  1.51\n  hold always            2.94\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
