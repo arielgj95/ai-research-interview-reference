@@ -20,7 +20,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 81-fraud-abuse-trust-safety.md | 21 | 0 | pass | 4.8 |
 | 82-vector-search-ann.md | 30 | 0 | pass | 70.0 |
 | 83-graph-ml-social-systems.md | 26 | 0 | pass | 47.7 |
-| 84-forecasting-marketplaces-optimization.md | 10 | 0 | pass | 4.2 |
+| 84-forecasting-marketplaces-optimization.md | 26 | 0 | pass | 20.1 |
 | 85-vision-video-systems.md | 6 | 0 | pass | 1.4 |
 | 86-speech-audio-streaming.md | 9 | 0 | pass | 2.4 |
 | 87-on-device-edge-federated.md | 9 | 0 | pass | 5.7 |

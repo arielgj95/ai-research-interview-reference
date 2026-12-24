@@ -2165,18 +2165,18 @@
  },
  {
   "file": "chapters/84-forecasting-marketplaces-optimization.md",
-  "python_fences": 10,
+  "python_fences": 26,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "36e5de98c3f1ad17f6a5ffb8821e21e6d0c447076b41defceb090af3b8ba4170",
+  "python_code_sha256": "851b7bb22e57c63dcb4efc141d1dfe056b76256616c14d92945381caa3a56209",
   "execution": {
    "status": "pass",
-   "seconds": 4.2,
+   "seconds": 20.1,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.26,
-     "stdout": "rho=0.0, n= 4: safety stock separate  197.4, pooled   98.7 (0.50 of separate); simulated pooled cycle service 0.950\nrho=0.0, n=16: safety stock separate  789.5, pooled  197.4 (0.25 of separate); simulated pooled cycle service 0.949\nrho=0.3, n= 4: safety stock separate  197.4, pooled  136.0 (0.69 of separate); simulated pooled cycle service 0.950\nrho=0.3, n=16: safety stock separate  789.5, pooled  462.9 (0.59 of separate); simulated pooled cycle service 0.950\nrho=1.0, n= 4: safety stock separate  197.4, pooled  197.4 (1.00 of separate); simulated pooled cycle service 0.950\nrho=1.0, n=16: safety stock separate  789.5, pooled  789.5 (1.00 of separate); simulated pooled cycle service 0.951\ncycle service 0.80: order-up-to 125.2, expected shortage 3.35 units, fill rate 0.9665\ncycle service 0.95: order-up-to 149.3, expected shortage 0.63 units, fill rate 0.9937\ncycle service 0.99: order-up-to 169.8, expected shortage 0.10 units, fill rate 0.9990\n"
+     "seconds": 0.4,
+     "stdout": "critical fractile 0.80: order 55, cost 58.38; median order 37, cost 82.97; brute-force optimum 55\n"
     },
     {
      "block": 2,
@@ -2187,54 +2187,150 @@
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.16,
-     "stdout": "2.5 riders/min, greedy       : mean pickup  6.74 min, mean rider wait (queue + pickup)   9.28 min, trips per minute 2.44\n2.5 riders/min, batch 0.5 min: mean pickup  4.39 min, mean rider wait (queue + pickup)   5.33 min, trips per minute 2.48\n2.5 riders/min, batch 1.0 min: mean pickup  3.62 min, mean rider wait (queue + pickup)   4.31 min, trips per minute 2.53\n2.5 riders/min, batch 2.0 min: mean pickup  3.58 min, mean rider wait (queue + pickup)   4.65 min, trips per minute 2.52\n3.5 riders/min, greedy       : mean pickup  9.87 min, mean rider wait (queue + pickup) 107.92 min, trips per minute 2.44\n3.5 riders/min, batch 0.5 min: mean pickup  2.33 min, mean rider wait (queue + pickup)  12.79 min, trips per minute 3.38\n3.5 riders/min, batch 1.0 min: mean pickup  1.89 min, mean rider wait (queue + pickup)  15.83 min, trips per minute 3.35\n3.5 riders/min, batch 2.0 min: mean pickup  1.88 min, mean rider wait (queue + pickup)  16.38 min, trips per minute 3.34\n"
+     "seconds": 0.02,
+     "stdout": "51 origins; WAPE for day 1-7 and day 8-14\nyesterday                  22.0%  22.3%\nsame day last week         10.9%  11.2%\nmean of 4 same days         8.5%   8.7%\nsimple smoothing           16.6%  16.6%\nHolt-Winters                8.3%   8.6%\nAR of weekly differences    8.8%   9.1%\ntrue level and week         7.7%   8.0%\n"
     },
     {
      "block": 4,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "maximum throughput 2.83 trips/min at 5.8 idle drivers (pickup 4.13 min)\n  idle drivers  0.5: pickup 14.14 min, throughput 2.04 trips/min\n  idle drivers  2.0: pickup  7.07 min, throughput 2.63 trips/min\n  idle drivers  5.0: pickup  4.47 min, throughput 2.82 trips/min\n  idle drivers 10.0: pickup  3.16 min, throughput 2.75 trips/min\n  idle drivers 20.0: pickup  2.24 min, throughput 2.32 trips/min\n  idle drivers 40.0: pickup  1.58 min, throughput 1.21 trips/min\nprice x1.0: demand 3.50/min exceeds the maximum; idle drivers drain away and pickups lengthen\nprice x1.1: demand 3.01/min exceeds the maximum; idle drivers drain away and pickups lengthen\nprice x1.2: demand 2.59/min; unstable equilibrium at  1.8 idle (pickup  7.44 min), stable at 14.2 idle (pickup 2.65 min)\nprice x1.4: demand 1.92/min; unstable equilibrium at  0.4 idle (pickup 16.03 min), stable at 27.5 idle (pickup 1.91 min)\nlowest price multiplier with an equilibrium: 1.142\n"
+     "stdout": "true demand rate 20.0; naive mean of sales 17.34; censored MLE 19.95; days sold out 45%\n"
     },
     {
      "block": 5,
+     "status": "pass",
+     "seconds": 1.05,
+     "stdout": "sales are demand\n  around day   1: estimate  19.9, order  28.0, days sold out  23%, demand lost  6.9%\n  around day  30: estimate  18.0, order  25.1, days sold out  28%, demand lost 11.3%\n  around day  60: estimate  17.7, order  24.6, days sold out  29%, demand lost 11.8%\n  around day 120: estimate  17.5, order  24.4, days sold out  31%, demand lost 12.5%\ndrop sold-out days\n  around day   1: estimate  19.7, order  28.0, days sold out  20%, demand lost  7.2%\n  around day  30: estimate  15.1, order  21.3, days sold out  41%, demand lost 17.2%\n  around day  60: estimate  12.7, order  17.9, days sold out  55%, demand lost 24.9%\n  around day 120: estimate  10.5, order  15.0, days sold out  68%, demand lost 34.0%\nsold out = at least\n  around day   1: estimate  20.0, order  28.0, days sold out  20%, demand lost  7.9%\n  around day  30: estimate  19.9, order  27.6, days sold out  22%, demand lost  8.3%\n  around day  60: estimate  20.0, order  27.6, days sold out  23%, demand lost  8.4%\n  around day 120: estimate  19.9, order  27.5, days sold out  23%, demand lost  8.8%\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.08,
+     "stdout": "method      bias before   bias right after a sale   forecast of dead products, day 400\nsmoothing       -0.4%             +26.4%                     0% of the old level\nCroston         +3.7%              +3.3%                   104% of the old level\nSBA             -1.5%              -1.9%                    99% of the old level\nTSB             -0.5%             +26.3%                     0% of the old level\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "mean gap between the total and the sum of the parts: 4.3\nroot mean squared error      total     big   2nd   3rd  small\nseparate forecasts            4.77    9.35  8.43  6.23  3.46\nbottom-up                     7.58    9.35  8.43  6.23  3.46\ntop-down                      4.77    8.88  7.82  6.06  3.38\nweights by variance           4.86    9.09  8.06  6.19  3.44\nfull covariance (MinT)        4.82    9.08  8.07  6.19  3.44\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 2.0,
+     "stdout": "WAPE                       all days   promotion days\nmean of 4 same days           61.0%        58.5%\ntrees, raw units              55.0%        54.1%\ntrees, scaled units           54.1%        53.6%\nscaled, no promotion plan     56.1%        55.8%\ntrue mean (best possible)     51.3%        51.8%\ntotal of all products on day 199: real 9089, raw trees 295, scaled trees 8726\nshift from the newest weeks: +0.137 of the product's level\norder the predicted mean   covered 64.7% (slow sellers 75.9%), cost 62.93\norder the 80% quantile     covered 78.4% (slow sellers 87.1%), cost 54.62\nquantile, corrected        covered 82.3% (slow sellers 89.0%), cost 53.93\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "category: mean 9.89, variance 23.3, so the prior counts like 0.42 days\nroot mean squared error\ndays of sales    own mean   category mean   combined\n       0             nan          5.03        5.03\n       1            3.15          5.03        2.67\n       2            2.18          5.03        2.01\n       4            1.58          5.03        1.51\n       7            1.20          5.03        1.16\n      14            0.84          5.03        0.83\n      28            0.60          5.03        0.59\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "forecast        RMSE   WAPE   MAPE*   MASE    bias   cost\nmean           10.85  59.9%  91.8%   0.76   -1.2%  22.92\nmedian         11.17  58.4%  78.2%   0.72  -19.1%  27.21\nzero           18.34 100.0% 100.0%   1.07 -100.0%  62.75\n80% quantile   13.11  82.2% 156.5%   1.02  +53.0%  19.77\n0.7 x mean     11.76  59.4%  69.8%   0.74  -30.8%  28.99\n* only on the 80% of the days with any demand\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.44,
+     "stdout": "check every  arrives after  covers   safety stock   days short   demand served\n     1 days         4 days       4         58.8          22.5%        93.9%\n     1 days         4 days       5         65.7           1.8%        99.6%\n     7 days         4 days       4         58.8          48.7%        57.8%\n     7 days         4 days      11         97.5           0.4%        99.9%\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.08,
+     "stdout": "rho=0.0, n= 4: safety stock separate  197.4, pooled   98.7 (0.50 of separate); simulated pooled cycle service 0.950\nrho=0.0, n=16: safety stock separate  789.5, pooled  197.4 (0.25 of separate); simulated pooled cycle service 0.949\nrho=0.3, n= 4: safety stock separate  197.4, pooled  136.0 (0.69 of separate); simulated pooled cycle service 0.950\nrho=0.3, n=16: safety stock separate  789.5, pooled  462.9 (0.59 of separate); simulated pooled cycle service 0.950\nrho=1.0, n= 4: safety stock separate  197.4, pooled  197.4 (1.00 of separate); simulated pooled cycle service 0.950\nrho=1.0, n=16: safety stock separate  789.5, pooled  789.5 (1.00 of separate); simulated pooled cycle service 0.951\ncycle service 0.80: order-up-to 125.2, expected shortage 3.35 units, fill rate 0.9665\ncycle service 0.95: order-up-to 149.3, expected shortage 0.63 units, fill rate 0.9937\ncycle service 0.99: order-up-to 169.8, expected shortage 0.10 units, fill rate 0.9990\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.46,
+     "stdout": "the quantile rule needs the room [147. 140.  77.] of [110. 105.  60.]\nquantiles, cut to fit          mean cost  570.6, mean of the worst 5% 1522.9\nprogram with the mean only     mean cost  638.8, mean of the worst 5% 1678.5\nprogram with 200 weeks         mean cost  546.1, mean of the worst 5% 1437.8\nsame, careful about bad weeks  mean cost  550.9, mean of the worst 5% 1412.4\nplan of the program (rows products, columns shops):\n[[66 45 23]\n [24 22 26]\n [13 25  7]]\nthe same plan from single decisions with these prices:\n[[66 45 23]\n [24 22 26]\n [13 25  7]]\nshadow price of supply [0.   0.   2.88] and of room [1.18 1.12 0.36]\n  one more box of room in shop 1: cost -1.14\n  one more box of room in shop 2: cost -1.01\n  one more box of room in shop 3: cost -0.35\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 3.27,
+     "stdout": "promise = 95th-percentile model : on-time rate 0.946, mean promised days 5.36\npromise = mean model            : on-time rate 0.599, mean promised days 3.88\non-time rate of the quantile model under high load 0.937\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.15,
+     "stdout": "storm hits all steps: mean 30.5, sum of the three 95% quantiles 58.5, 95% quantile of the sum 52.8\n  promise by adding the quantiles: kept 97.2%\n  if the dependence is ignored: promise 46.3, kept 91.5%; in storms 26.7%\n  if the storm is known: promise 40.5 or 70.8, kept 95.0%, average promise 43.5\nsteps independent: mean 30.5, sum of the three 95% quantiles 58.5, 95% quantile of the sum 46.4\ntrue mean 3.00 days, finished parcels only 2.71\narrived within 2 days: true 26.5%, finished only 31.8%, Kaplan-Meier 26.1%\narrived within 3 days: true 59.4%, finished only 67.1%, Kaplan-Meier 58.8%\narrived within 5 days: true 90.8%, finished only 95.0%, Kaplan-Meier 90.4%\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.16,
+     "stdout": "2.5 riders/min, greedy       : mean pickup  6.74 min, mean rider wait (queue + pickup)   9.28 min, trips per minute 2.44\n2.5 riders/min, batch 0.5 min: mean pickup  4.39 min, mean rider wait (queue + pickup)   5.33 min, trips per minute 2.48\n2.5 riders/min, batch 1.0 min: mean pickup  3.62 min, mean rider wait (queue + pickup)   4.31 min, trips per minute 2.53\n2.5 riders/min, batch 2.0 min: mean pickup  3.58 min, mean rider wait (queue + pickup)   4.65 min, trips per minute 2.52\n3.5 riders/min, greedy       : mean pickup  9.87 min, mean rider wait (queue + pickup) 107.92 min, trips per minute 2.44\n3.5 riders/min, batch 0.5 min: mean pickup  2.33 min, mean rider wait (queue + pickup)  12.79 min, trips per minute 3.38\n3.5 riders/min, batch 1.0 min: mean pickup  1.89 min, mean rider wait (queue + pickup)  15.83 min, trips per minute 3.35\n3.5 riders/min, batch 2.0 min: mean pickup  1.88 min, mean rider wait (queue + pickup)  16.38 min, trips per minute 3.34\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "maximum throughput 2.83 trips/min at 5.8 idle drivers (pickup 4.13 min)\n  idle drivers  0.5: pickup 14.14 min, throughput 2.04 trips/min\n  idle drivers  2.0: pickup  7.07 min, throughput 2.63 trips/min\n  idle drivers  5.0: pickup  4.47 min, throughput 2.82 trips/min\n  idle drivers 10.0: pickup  3.16 min, throughput 2.75 trips/min\n  idle drivers 20.0: pickup  2.24 min, throughput 2.32 trips/min\n  idle drivers 40.0: pickup  1.58 min, throughput 1.21 trips/min\nprice x1.0: demand 3.50/min exceeds the maximum; idle drivers drain away and pickups lengthen\nprice x1.1: demand 3.01/min exceeds the maximum; idle drivers drain away and pickups lengthen\nprice x1.2: demand 2.59/min; unstable equilibrium at  1.8 idle (pickup  7.44 min), stable at 14.2 idle (pickup 2.65 min)\nprice x1.4: demand 1.92/min; unstable equilibrium at  0.4 idle (pickup 16.03 min), stable at 27.5 idle (pickup 1.91 min)\nlowest price multiplier with an equilibrium: 1.142\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 2.55,
+     "stdout": "drivers   rule                          euros/min   trips/min   value centre, edge\n     25   fare minus pickup only           15.95        0.89           45.9, 42.6\n     25   plus value of the next place     19.13        1.83           49.0, 48.6\n     40   fare minus pickup only           24.24        1.39           44.9, 41.0\n     40   plus value of the next place     27.78        2.39           46.7, 41.1\n     60   fare minus pickup only           36.81        2.42           44.1, 39.7\n     60   plus value of the next place     29.74        2.52           39.7, 19.8\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.25,
+     "stdout": "rule         trips   mean price   scatter of price   pickup   jumps > 0.15\nno surge      1428       1.00            0.00           4.4 min         0\nfast          1410       1.20            0.30           2.5 min       289\ncalm          1403       1.15            0.13           2.6 min         0\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "true elasticity -2.0; naive observational estimate 0.24; randomized estimate -1.95\noptimal markup over cost with elasticity 1.95: 2.06x\noptimal markup over cost with elasticity 2.00: 2.00x\n"
+    },
+    {
+     "block": 21,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "true elasticity 2.00; OLS estimate 1.12; 2SLS estimate 2.03; first-stage F 4,867\nweak instrument: 2SLS estimate 3.13; first-stage F 4.3\n"
     },
     {
-     "block": 6,
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.13,
+     "stdout": "best price (euros) by hours left and stock\nstock:            2     5    10    20    30    40\n8 hours left      6     6     6     6     5     4\n4 hours left      6     6     6     5     4     3\n2 hours left      6     6     5     3     3     2\n1 hours left      6     4     3     2     2     2\nalways 2 euros                   income   80.0, thrown away  0.0\nalways 3 euros                   income  120.0, thrown away  0.0\nalways 4 euros                   income  158.5, thrown away  0.4\nalways 5 euros                   income  152.6, thrown away  9.5\nalways 6 euros                   income  117.1, thrown away 20.5\nhalf price in the last 2 hours   income  150.2, thrown away  0.0\ntable                            income  168.5, thrown away  1.0\nvalue by the table 168.4; one more salad at the start is worth 2.23, the 10th one 5.97\n"
+    },
+    {
+     "block": 23,
      "status": "pass",
      "seconds": 0.02,
      "stdout": "unbiased, noise sd 10 : MSE of the mean forecast  100.0; newsvendor cost 31.376\nbias +10              : MSE of the mean forecast  100.0; newsvendor cost 30.947\nbias -10              : MSE of the mean forecast  100.0; newsvendor cost 31.909\nperfect mean          : MSE of the mean forecast    0.0; newsvendor cost 27.949\nunbiased, total sd    : MSE of the mean forecast  100.0; newsvendor cost 31.256\n"
     },
     {
-     "block": 7,
+     "block": 24,
      "status": "pass",
-     "seconds": 0.09,
-     "stdout": "critical fractile 0.80: order 55, cost 58.38; median order 37, cost 82.97; brute-force optimum 55\n"
+     "seconds": 0.28,
+     "stdout": "lines by squared error   squared error   2.59, leaves the town road at traffic 0.68, extra minutes 0.173\nlines by SPO+            squared error   3.96, leaves the town road at traffic 0.75, extra minutes 0.074\nthe times really cross at traffic 0.79\n"
     },
     {
-     "block": 8,
+     "block": 25,
      "status": "pass",
-     "seconds": 0.01,
-     "stdout": "true demand rate 20.0; naive mean of sales 17.34; censored MLE 19.95; days sold out 45%\n"
+     "seconds": 8.62,
+     "stdout": "policy                   cost per product and day   demand lost   thrown away\nlast week                          73.23                62.6%          4.4%\nmean                               61.52                52.1%          5.8%\nquantile                           27.12                14.3%         37.2%\nquantile + censoring               25.08                 8.2%         54.3%\nknows the distribution             22.70                 7.8%         47.7%\n"
     },
     {
-     "block": 9,
-     "status": "pass",
-     "seconds": 3.57,
-     "stdout": "promise = 95th-percentile model : on-time rate 0.947, mean promised days 5.37\npromise = mean model            : on-time rate 0.599, mean promised days 3.88\non-time rate of the quantile model under high load 0.935\n"
-    },
-    {
-     "block": 10,
+     "block": 26,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "true elasticity -2.0; naive observational estimate 0.24; randomized estimate -1.95\noptimal markup over cost with elasticity 1.95: 2.06x\noptimal markup over cost with elasticity 2.00: 2.00x\n"
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": " pickup  6.74 min, mean rider wait (queue + pickup)   9.28 min, trips per minute 2.44\n2.5 riders/min, batch 0.5 min: mean pickup  4.39 min, mean rider wait (queue + pickup)   5.33 min, trips per minute 2.48\n2.5 riders/min, batch 1.0 min: mean pickup  3.62 min, mean rider wait (queue + pickup)   4.31 min, trips per minute 2.53\n2.5 riders/min, batch 2.0 min: mean pickup  3.58 min, mean rider wait (queue + pickup)   4.65 min, trips per minute 2.52\n3.5 riders/min, greedy       : mean pickup  9.87 min, mean rider wait (queue + pickup) 107.92 min, trips per minute 2.44\n3.5 riders/min, batch 0.5 min: mean pickup  2.33 min, mean rider wait (queue + pickup)  12.79 min, trips per minute 3.38\n3.5 riders/min, batch 1.0 min: mean pickup  1.89 min, mean rider wait (queue + pickup)  15.83 min, trips per minute 3.35\n3.5 riders/min, batch 2.0 min: mean pickup  1.88 min, mean rider wait (queue + pickup)  16.38 min, trips per minute 3.34\nmaximum throughput 2.83 trips/min at 5.8 idle drivers (pickup 4.13 min)\n  idle drivers  0.5: pickup 14.14 min, throughput 2.04 trips/min\n  idle drivers  2.0: pickup  7.07 min, throughput 2.63 trips/min\n  idle drivers  5.0: pickup  4.47 min, throughput 2.82 trips/min\n  idle drivers 10.0: pickup  3.16 min, throughput 2.75 trips/min\n  idle drivers 20.0: pickup  2.24 min, throughput 2.32 trips/min\n  idle drivers 40.0: pickup  1.58 min, throughput 1.21 trips/min\nprice x1.0: demand 3.50/min exceeds the maximum; idle drivers drain away and pickups lengthen\nprice x1.1: demand 3.01/min exceeds the maximum; idle drivers drain away and pickups lengthen\nprice x1.2: demand 2.59/min; unstable equilibrium at  1.8 idle (pickup  7.44 min), stable at 14.2 idle (pickup 2.65 min)\nprice x1.4: demand 1.92/min; unstable equilibrium at  0.4 idle (pickup 16.03 min), stable at 27.5 idle (pickup 1.91 min)\nlowest price multiplier with an equilibrium: 1.142\ntrue elasticity 2.00; OLS estimate 1.12; 2SLS estimate 2.03; first-stage F 4,867\nweak instrument: 2SLS estimate 3.13; first-stage F 4.3\nunbiased, noise sd 10 : MSE of the mean forecast  100.0; newsvendor cost 31.376\nbias +10              : MSE of the mean forecast  100.0; newsvendor cost 30.947\nbias -10              : MSE of the mean forecast  100.0; newsvendor cost 31.909\nperfect mean          : MSE of the mean forecast    0.0; newsvendor cost 27.949\nunbiased, total sd    : MSE of the mean forecast  100.0; newsvendor cost 31.256\ncritical fractile 0.80: order 55, cost 58.38; median order 37, cost 82.97; brute-force optimum 55\ntrue demand rate 20.0; naive mean of sales 17.34; censored MLE 19.95; days sold out 45%\npromise = 95th-percentile model : on-time rate 0.947, mean promised days 5.37\npromise = mean model            : on-time rate 0.599, mean promised days 3.88\non-time rate of the quantile model under high load 0.935\ntrue elasticity -2.0; naive observational estimate 0.24; randomized estimate -1.95\noptimal markup over cost with elasticity 1.95: 2.06x\noptimal markup over cost with elasticity 2.00: 2.00x\n",
+   "stdout_tail": "lue of the next place     19.13        1.83           49.0, 48.6\n     40   fare minus pickup only           24.24        1.39           44.9, 41.0\n     40   plus value of the next place     27.78        2.39           46.7, 41.1\n     60   fare minus pickup only           36.81        2.42           44.1, 39.7\n     60   plus value of the next place     29.74        2.52           39.7, 19.8\nrule         trips   mean price   scatter of price   pickup   jumps > 0.15\nno surge      1428       1.00            0.00           4.4 min         0\nfast          1410       1.20            0.30           2.5 min       289\ncalm          1403       1.15            0.13           2.6 min         0\ntrue elasticity -2.0; naive observational estimate 0.24; randomized estimate -1.95\noptimal markup over cost with elasticity 1.95: 2.06x\noptimal markup over cost with elasticity 2.00: 2.00x\ntrue elasticity 2.00; OLS estimate 1.12; 2SLS estimate 2.03; first-stage F 4,867\nweak instrument: 2SLS estimate 3.13; first-stage F 4.3\nbest price (euros) by hours left and stock\nstock:            2     5    10    20    30    40\n8 hours left      6     6     6     6     5     4\n4 hours left      6     6     6     5     4     3\n2 hours left      6     6     5     3     3     2\n1 hours left      6     4     3     2     2     2\nalways 2 euros                   income   80.0, thrown away  0.0\nalways 3 euros                   income  120.0, thrown away  0.0\nalways 4 euros                   income  158.5, thrown away  0.4\nalways 5 euros                   income  152.6, thrown away  9.5\nalways 6 euros                   income  117.1, thrown away 20.5\nhalf price in the last 2 hours   income  150.2, thrown away  0.0\ntable                            income  168.5, thrown away  1.0\nvalue by the table 168.4; one more salad at the start is worth 2.23, the 10th one 5.97\nunbiased, noise sd 10 : MSE of the mean forecast  100.0; newsvendor cost 31.376\nbias +10              : MSE of the mean forecast  100.0; newsvendor cost 30.947\nbias -10              : MSE of the mean forecast  100.0; newsvendor cost 31.909\nperfect mean          : MSE of the mean forecast    0.0; newsvendor cost 27.949\nunbiased, total sd    : MSE of the mean forecast  100.0; newsvendor cost 31.256\nlines by squared error   squared error   2.59, leaves the town road at traffic 0.68, extra minutes 0.173\nlines by SPO+            squared error   3.96, leaves the town road at traffic 0.75, extra minutes 0.074\nthe times really cross at traffic 0.79\npolicy                   cost per product and day   demand lost   thrown away\nlast week                          73.23                62.6%          4.4%\nmean                               61.52                52.1%          5.8%\nquantile                           27.12                14.3%         37.2%\nquantile + censoring               25.08                 8.2%         54.3%\nknows the distribution             22.70                 7.8%         47.7%\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
