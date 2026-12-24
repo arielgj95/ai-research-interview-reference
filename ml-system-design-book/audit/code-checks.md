@@ -13,7 +13,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 74-model-selection-tradeoffs.md | 8 | 0 | pass | 5.4 |
 | 75-training-pipelines-distributed-training.md | 8 | 0 | pass | 1.1 |
 | 76-serving-deployment.md | 15 | 1 | pass | 2.7 |
-| 77-monitoring-reliability-incidents.md | 10 | 0 | pass | 2.1 |
+| 77-monitoring-reliability-incidents.md | 12 | 0 | pass | 3.4 |
 | 78-recommendation-feed-systems.md | 15 | 1 | pass | 5.1 |
 | 79-search-ranking-systems.md | 22 | 2 | pass | 10.6 |
 | 80-ads-auctions-pacing.md | 8 | 0 | pass | 1.1 |

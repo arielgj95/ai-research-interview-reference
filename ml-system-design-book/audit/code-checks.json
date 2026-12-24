@@ -736,17 +736,17 @@
  },
  {
   "file": "chapters/77-monitoring-reliability-incidents.md",
-  "python_fences": 10,
+  "python_fences": 12,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "26edfb2e231e7b7d0f4f3b8687d2f3f964206d8a20f84ecb29cdb425795b669a",
+  "python_code_sha256": "51947093e7b986e91cd4394114819ae04d94db8bda72c4c6e362985135d26bd1",
   "execution": {
    "status": "pass",
-   "seconds": 2.1,
+   "seconds": 3.4,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.07,
+     "seconds": 0.09,
      "stdout": "budget for 30 days: 432,000 failed requests; a burn rate b sustained for w hours consumes b*w/720 of it (14.4 for 1 h = 2%, 6 for 6 h = 5%)\nstatic: error rate > 1% for 5 min\n    false pages in 30 quiet days 0; pages on a 3-minute 3% blip (0.2% of budget): True; 10% errors detected after 1 min (0.2% of budget); 2% errors detected after 3 min (0.1% of budget); 0.8% errors missed for 10 h (11.1% of budget); still firing 4 min after a 30-min outage ended\nburn > 14.4 over 1 h\n    false pages in 30 quiet days 0; pages on a 3-minute 3% blip (0.2% of budget): False; 10% errors detected after 9 min (2.1% of budget); 2% errors detected after 44 min (2.0% of budget); 0.8% errors missed for 10 h (11.1% of budget); still firing 51 min after a 30-min outage ended\nburn > 14.4 over 1 h and 5 min, or > 6 over 6 h and 30 min\n    false pages in 30 quiet days 0; pages on a 3-minute 3% blip (0.2% of budget): False; 10% errors detected after 9 min (2.1% of budget); 2% errors detected after 43 min (2.0% of budget); 0.8% errors detected after 266 min (5.0% of budget); still firing 28 min after a 30-min outage ended\n"
     },
     {
@@ -782,30 +782,42 @@
     {
      "block": 7,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "one incident every 30 days, detect 30 min, mitigate 60 min: availability 0.99792\none incident every 30 days, detect  5 min, mitigate 60 min: availability 0.99850\none incident every 30 days, detect  5 min, mitigate 15 min: availability 0.99954\none incident every 15 days, detect  5 min, mitigate 15 min: availability 0.99907\nP(at least 12 of 17 in one quarter | equal rates) = 0.072\n"
+     "seconds": 1.26,
+     "stdout": "no repetition                     good answers per second: before  800, during    0, 10 s after    0, 90 s after  800\n3 repetitions                     good answers per second: before  800, during    0, 10 s after    0, 90 s after    0\n3 repetitions, at most 10% extra  good answers per second: before  800, during    0, 10 s after    0, 90 s after  800\n3 repetitions, old work dropped   good answers per second: before  800, during  300, 10 s after  800, 90 s after  800\ntotal success falls from 0.9500 to 0.9405; requests needed: total 4737, group alone 47 (of all traffic)\nchange 0.0: first token 0.47 -> 0.47; found by 200 samples in 0.04 of the days, by one log-probability in 0.00\nchange 0.2: first token 0.47 -> 0.38; found by 200 samples in 0.80 of the days, by one log-probability in 1.00\nchange 0.5: first token 0.47 -> 0.27; found by 200 samples in 1.00 of the days, by one log-probability in 1.00\nrate seen so far, days 1, 8, 12, 14: [0.098 0.086 0.066 0.027]  corrected for the delay: [0.099 0.096 0.105 0.096]\n"
     },
     {
      "block": 8,
      "status": "pass",
-     "seconds": 1.88,
-     "stdout": "shift 0.00 sd: KS statistic 0.0010, p-value 9.7e-01, PSI 0.0000, Wasserstein 0.004\nshift 0.02 sd: KS statistic 0.0089, p-value 1.1e-17, PSI 0.0005, Wasserstein 0.022\nshift 0.10 sd: KS statistic 0.0403, p-value 0.0e+00, PSI 0.0100, Wasserstein 0.100\nshift 0.50 sd: KS statistic 0.1970, p-value 0.0e+00, PSI 0.2391, Wasserstein 0.494\n"
+     "seconds": 0.0,
+     "stdout": "one incident every 30 days, detect 30 min, mitigate 60 min: availability 0.99792\none incident every 30 days, detect  5 min, mitigate 60 min: availability 0.99850\none incident every 30 days, detect  5 min, mitigate 15 min: availability 0.99954\none incident every 15 days, detect  5 min, mitigate 15 min: availability 0.99907\nP(at least 12 of 17 in one quarter | equal rates) = 0.072\n"
     },
     {
      "block": 9,
+     "status": "pass",
+     "seconds": 1.89,
+     "stdout": "shift 0.00 sd: KS statistic 0.0010, p-value 9.7e-01, PSI 0.0000, Wasserstein 0.004\nshift 0.02 sd: KS statistic 0.0089, p-value 1.1e-17, PSI 0.0005, Wasserstein 0.022\nshift 0.10 sd: KS statistic 0.0403, p-value 0.0e+00, PSI 0.0100, Wasserstein 0.100\nshift 0.50 sd: KS statistic 0.1970, p-value 0.0e+00, PSI 0.2391, Wasserstein 0.494\n"
+    },
+    {
+     "block": 10,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "change at hour 300, CUSUM alarm at hour 313 (delay 13 h)\na single-point 3-sigma rule first fires at hour 333\n"
     },
     {
-     "block": 10,
+     "block": 11,
      "status": "pass",
-     "seconds": 0.01,
+     "seconds": 0.0,
      "stdout": "bad rate 0.0500 over 1 h: burn rate  50.0, budget exhausted in   0.60 days\nbad rate 0.0144 over 1 h: burn rate  14.4, budget exhausted in   2.08 days\nbad rate 0.0020 over 3 d: burn rate   2.0, budget exhausted in  15.00 days\nbad rate 0.0008 over 3 d: burn rate   0.8, budget exhausted in  37.50 days\ncontrol 500421, treatment 499579: chi-square 0.71, p = 4.00e-01 -> consistent with design\ncontrol 502000, treatment 498000: chi-square 16.00, p = 6.33e-05 -> investigate SRM\nstable day   (Jaccard, Kendall tau): [0.695 1.   ]\nreshuffled   (Jaccard, Kendall tau): [ 0.042 -0.667]\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "ted after 9 min (2.1% of budget); 2% errors detected after 44 min (2.0% of budget); 0.8% errors missed for 10 h (11.1% of budget); still firing 51 min after a 30-min outage ended\nburn > 14.4 over 1 h and 5 min, or > 6 over 6 h and 30 min\n    false pages in 30 quiet days 0; pages on a 3-minute 3% blip (0.2% of budget): False; 10% errors detected after 9 min (2.1% of budget); 2% errors detected after 43 min (2.0% of budget); 0.8% errors detected after 266 min (5.0% of budget); still firing 28 min after a 30-min outage ended\nsource accuracy 0.8614\ncovariate shift: true accuracy 0.8516, confidence-based estimate 0.8529; positive rate true 0.6688, BBSE 0.9694, mean prediction 0.6708\nlabel shift    : true accuracy 0.9023, confidence-based estimate 0.8783; positive rate true 0.0990, BBSE 0.0985, mean prediction 0.1937\nconcept shift  : true accuracy 0.1350, confidence-based estimate 0.8606; positive rate true 0.7155, BBSE 0.2985, mean prediction 0.3002\nraw judge-flag rate 0.0981; corrected 0.0599 (true 0.06); mean interval half-width 0.0380; coverage 0.941\nk=0.5, h=3.0: ARL with no shift     121 (Siegmund     119); delay after a 1-sd shift  6.48 (Siegmund  6.36)\nk=0.5, h=4.0: ARL with no shift     337 (Siegmund     338); delay after a 1-sd shift  8.40 (Siegmund  8.34)\nk=0.5, h=5.0: ARL with no shift     916 (Siegmund     938); delay after a 1-sd shift 10.46 (Siegmund 10.34)\nper-test 5%                 : alerts  342, true 116 of 120, false 226\nBonferroni (5% / 4,800)     : alerts   27, true  27 of 120, false   0\nBenjamini-Hochberg (FDR 5%) : alerts   86, true  84 of 120, false   2\none incident every 30 days, detect 30 min, mitigate 60 min: availability 0.99792\none incident every 30 days, detect  5 min, mitigate 60 min: availability 0.99850\none incident every 30 days, detect  5 min, mitigate 15 min: availability 0.99954\none incident every 15 days, detect  5 min, mitigate 15 min: availability 0.99907\nP(at least 12 of 17 in one quarter | equal rates) = 0.072\nshift 0.00 sd: KS statistic 0.0010, p-value 9.7e-01, PSI 0.0000, Wasserstein 0.004\nshift 0.02 sd: KS statistic 0.0089, p-value 1.1e-17, PSI 0.0005, Wasserstein 0.022\nshift 0.10 sd: KS statistic 0.0403, p-value 0.0e+00, PSI 0.0100, Wasserstein 0.100\nshift 0.50 sd: KS statistic 0.1970, p-value 0.0e+00, PSI 0.2391, Wasserstein 0.494\nchange at hour 300, CUSUM alarm at hour 313 (delay 13 h)\na single-point 3-sigma rule first fires at hour 333\nbad rate 0.0500 over 1 h: burn rate  50.0, budget exhausted in   0.60 days\nbad rate 0.0144 over 1 h: burn rate  14.4, budget exhausted in   2.08 days\nbad rate 0.0020 over 3 d: burn rate   2.0, budget exhausted in  15.00 days\nbad rate 0.0008 over 3 d: burn rate   0.8, budget exhausted in  37.50 days\ncontrol 500421, treatment 499579: chi-square 0.71, p = 4.00e-01 -> consistent with design\ncontrol 502000, treatment 498000: chi-square 16.00, p = 6.33e-05 -> investigate SRM\nstable day   (Jaccard, Kendall tau): [0.695 1.   ]\nreshuffled   (Jaccard, Kendall tau): [ 0.042 -0.667]\n",
+   "stdout_tail": "0.5, h=3.0: ARL with no shift     121 (Siegmund     119); delay after a 1-sd shift  6.48 (Siegmund  6.36)\nk=0.5, h=4.0: ARL with no shift     337 (Siegmund     338); delay after a 1-sd shift  8.40 (Siegmund  8.34)\nk=0.5, h=5.0: ARL with no shift     916 (Siegmund     938); delay after a 1-sd shift 10.46 (Siegmund 10.34)\nper-test 5%                 : alerts  342, true 116 of 120, false 226\nBonferroni (5% / 4,800)     : alerts   27, true  27 of 120, false   0\nBenjamini-Hochberg (FDR 5%) : alerts   86, true  84 of 120, false   2\nno repetition                     good answers per second: before  800, during    0, 10 s after    0, 90 s after  800\n3 repetitions                     good answers per second: before  800, during    0, 10 s after    0, 90 s after    0\n3 repetitions, at most 10% extra  good answers per second: before  800, during    0, 10 s after    0, 90 s after  800\n3 repetitions, old work dropped   good answers per second: before  800, during  300, 10 s after  800, 90 s after  800\ntotal success falls from 0.9500 to 0.9405; requests needed: total 4737, group alone 47 (of all traffic)\nchange 0.0: first token 0.47 -> 0.47; found by 200 samples in 0.04 of the days, by one log-probability in 0.00\nchange 0.2: first token 0.47 -> 0.38; found by 200 samples in 0.80 of the days, by one log-probability in 1.00\nchange 0.5: first token 0.47 -> 0.27; found by 200 samples in 1.00 of the days, by one log-probability in 1.00\nrate seen so far, days 1, 8, 12, 14: [0.098 0.086 0.066 0.027]  corrected for the delay: [0.099 0.096 0.105 0.096]\none incident every 30 days, detect 30 min, mitigate 60 min: availability 0.99792\none incident every 30 days, detect  5 min, mitigate 60 min: availability 0.99850\none incident every 30 days, detect  5 min, mitigate 15 min: availability 0.99954\none incident every 15 days, detect  5 min, mitigate 15 min: availability 0.99907\nP(at least 12 of 17 in one quarter | equal rates) = 0.072\nshift 0.00 sd: KS statistic 0.0010, p-value 9.7e-01, PSI 0.0000, Wasserstein 0.004\nshift 0.02 sd: KS statistic 0.0089, p-value 1.1e-17, PSI 0.0005, Wasserstein 0.022\nshift 0.10 sd: KS statistic 0.0403, p-value 0.0e+00, PSI 0.0100, Wasserstein 0.100\nshift 0.50 sd: KS statistic 0.1970, p-value 0.0e+00, PSI 0.2391, Wasserstein 0.494\nchange at hour 300, CUSUM alarm at hour 313 (delay 13 h)\na single-point 3-sigma rule first fires at hour 333\nbad rate 0.0500 over 1 h: burn rate  50.0, budget exhausted in   0.60 days\nbad rate 0.0144 over 1 h: burn rate  14.4, budget exhausted in   2.08 days\nbad rate 0.0020 over 3 d: burn rate   2.0, budget exhausted in  15.00 days\nbad rate 0.0008 over 3 d: burn rate   0.8, budget exhausted in  37.50 days\ncontrol 500421, treatment 499579: chi-square 0.71, p = 4.00e-01 -> consistent with design\ncontrol 502000, treatment 498000: chi-square 16.00, p = 6.33e-05 -> investigate SRM\nstable day   (Jaccard, Kendall tau): [0.695 1.   ]\nreshuffled   (Jaccard, Kendall tau): [ 0.042 -0.667]\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
