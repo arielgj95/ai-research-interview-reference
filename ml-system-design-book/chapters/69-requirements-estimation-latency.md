@@ -711,7 +711,7 @@ A model metric is useful only if a better value also gives a better business res
 **Thresholds from costs.** Let $p$ be the probability that a case is positive, for example that a payment is fraudulent. We can act on it, for example by blocking it, or leave it. If we act and the case is negative, this false alarm costs $C_{FP}$. On average, acting costs $(1-p)C_{FP}$. If we leave it and the case is positive, the miss costs $C_{FN}$. On average, leaving it costs $pC_{FN}$. Acting is better when
 
 ```math
-(1-p)C_{FP}<pC_{FN}\quad\Longleftrightarrow\quad C_{FP}<p(C_{FP}+C_{FN})\quad\Longleftrightarrow\quad p>\frac{C_{FP}}{C_{FP}+C_{FN}} .
+(1-p)C_{FP}< pC_{FN}\quad\Longleftrightarrow\quad C_{FP}< p(C_{FP}+C_{FN})\quad\Longleftrightarrow\quad p>\frac{C_{FP}}{C_{FP}+C_{FN}} .
 ```
 
 This needs true probabilities and known costs. If one of them is missing, try several thresholds on a validation set and take the one with the lowest measured cost, or one that satisfies a rule such as "precision at least 90%" or "at most 5,000 cases per day for the reviewers". The validation data must resemble the real traffic. Check the threshold again when the share of positive cases changes.

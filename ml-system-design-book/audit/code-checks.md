@@ -9,7 +9,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 70-distributed-systems-building-blocks.md | 12 | 0 | pass | 6.6 |
 | 71-classic-system-design-problems.md | 11 | 0 | pass | 4.0 |
 | 72-data-logging-training-data.md | 9 | 0 | pass | 6.1 |
-| 73-feature-systems-embeddings.md | 10 | 0 | pass | 2.4 |
+| 73-feature-systems-embeddings.md | 12 | 0 | pass | 3.3 |
 | 74-model-selection-tradeoffs.md | 8 | 0 | pass | 5.4 |
 | 75-training-pipelines-distributed-training.md | 8 | 0 | pass | 1.1 |
 | 76-serving-deployment.md | 15 | 1 | pass | 2.7 |

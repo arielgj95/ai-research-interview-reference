@@ -215,7 +215,7 @@ When slopes arrive in arbitrary order, the **Li Chao tree** is simpler. It is a 
 
 ### The quadrangle inequality and monotone splits
 
-Consider the layered transition $`\mathrm{dp}_t[i]=\min_{j<i}\big(\mathrm{dp}_{t-1}[j]+C(j,i)\big)`$, splitting a sequence into $t$ contiguous parts. The cost satisfies the **quadrangle inequality** (QI) if $C(a,c)+C(b,d)\le C(a,d)+C(b,c)$ for all $a\le b\le c\le d$: crossing intervals cost no more than nested ones. Squared sums of non-negative values satisfy it, as do many "cost of a segment" functions that grow faster than linearly.
+Consider the layered transition $`\mathrm{dp}_t[i]=\min_{j< i}\big(\mathrm{dp}_{t-1}[j]+C(j,i)\big)`$, splitting a sequence into $t$ contiguous parts. The cost satisfies the **quadrangle inequality** (QI) if $C(a,c)+C(b,d)\le C(a,d)+C(b,c)$ for all $a\le b\le c\le d$: crossing intervals cost no more than nested ones. Squared sums of non-negative values satisfy it, as do many "cost of a segment" functions that grow faster than linearly.
 
 **Lemma.** If $C$ satisfies the QI, the largest optimal split point $\mathrm{opt}(i)$ is non-decreasing in $i$. *Proof.* Let $j< j'\le i$ and suppose $j'$ is at least as good as $j$ for $i$: $\mathrm{dp}[j']+C(j',i)\le\mathrm{dp}[j]+C(j,i)$. The QI with $a=j$, $b=j'$, $c=i$, $d=i+1$ gives $C(j,i)+C(j',i+1)\le C(j,i+1)+C(j',i)$. Adding the two inequalities and cancelling, $\mathrm{dp}[j']+C(j',i+1)\le\mathrm{dp}[j]+C(j,i+1)$: $j'$ is also at least as good as $j$ for $i+1$. So no split point smaller than $\mathrm{opt}(i)$ can be strictly better for $i+1$, and $\mathrm{opt}(i+1)\ge\mathrm{opt}(i)$. $\square$
 

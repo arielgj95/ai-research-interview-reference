@@ -181,7 +181,7 @@ Other problems follow the same pattern. In *perfect squares*, the coins are 1, 4
 \text{dp}[i][c]=\max\big(\text{dp}[i-1][c],\ \text{dp}[i-1][c-w_i]+v_i\big)\quad(c\ge w_i).
 ```
 
-If $c<w_i$, the item does not fit and the first option is the only one. There are about $nW$ entries, and each takes constant time, so time and memory are $O(nW)$.
+If $c< w_i$, the item does not fit and the first option is the only one. There are about $nW$ entries, and each takes constant time, so time and memory are $O(nW)$.
 
 One row is enough, because row $i$ needs only row $i-1$. But the direction of the loop over $c$ matters. **It must run from large capacities to small ones.** When we update `dp[c]`, we read `dp[c - w_i]`, which lies to the left. Going from right to left, that entry has not been changed yet and belongs to the row without item $i$. Going from left to right, it has already been changed and may contain item $i$, so the item could be taken a second time.
 

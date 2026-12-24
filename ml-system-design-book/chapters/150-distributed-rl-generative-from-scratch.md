@@ -1466,7 +1466,7 @@ A better choice is a step that shrinks with the number of visits $n$ of this pai
 
 **Exercise 150.1.** With $p=8$ pipeline stages, how many micro-batches are needed to keep the bubble below 10 percent? What memory does 1F1B need compared with GPipe for that $m$?
 
-*Solution.* The idle part must be below one tenth: $7/(m+7)<0.1$. Multiply by $m+7$ and divide by $0.1$: $70<m+7$, so $m>63$. The smallest number is $m=64$. In GPipe the first stage stores the activations of all 64 micro-batches. In 1F1B it stores at most 8 sets, one for each stage.
+*Solution.* The idle part must be below one tenth: $7/(m+7)<0.1$. Multiply by $m+7$ and divide by $0.1$: $70< m+7$, so $m>63$. The smallest number is $m=64$. In GPipe the first stage stores the activations of all 64 micro-batches. In 1F1B it stores at most 8 sets, one for each stage.
 
 **Exercise 150.2.** A 70-billion-parameter model is trained with mixed-precision Adam on 512 GPUs with ZeRO stage 3. How much model state does each GPU hold, and what dominates the remaining memory?
 

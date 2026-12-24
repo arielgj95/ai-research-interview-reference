@@ -395,7 +395,7 @@ The usual model is called **M/M/c**. It assumes that cases arrive independently 
 P_{\mathrm{wait}}=\frac{\frac{a^c}{c!}\frac{c}{c-a}}{\sum_{j=0}^{c-1}\frac{a^j}{j!}+\frac{a^c}{c!}\frac{c}{c-a}}.
 ```
 
-The terms have a simple meaning. The number $a^j/j!$ is proportional to the share of time with exactly $j$ cases in the system, for $j<c$. Here $j!$ is $1\times2\times\cdots\times j$, and $0!=1$. The numerator collects all situations in which every person is busy. The denominator is the sum of all situations. So the fraction is the share of time in which everybody is busy.
+The terms have a simple meaning. The number $a^j/j!$ is proportional to the share of time with exactly $j$ cases in the system, for $j< c$. Here $j!$ is $1\times2\times\cdots\times j$, and $0!=1$. The numerator collects all situations in which every person is busy. The denominator is the sum of all situations. So the fraction is the share of time in which everybody is busy.
 
 *By hand.* Take ten cases per hour, six minutes each, and two people. Then $a=1$ and $c=2$. The numerator is $\frac{1^2}{2}\times\frac{2}{2-1}=1$. The sum over $j=0,1$ is $1+1=2$. So $P_{\mathrm{wait}}=1/(2+1)=1/3$.
 

@@ -1558,7 +1558,7 @@ For the sum, add all entries of the first equation. The entries of $s$ add to 1.
 
 **Exercise 153.3.** Uniform sampling of $k$ frames from a video of $T$ seconds, at evenly spaced times, sees an event of duration $\delta$ with what probability, if the event starts uniformly at random?
 
-*Solution.* The samples are $g=T/k$ seconds apart. Look at the time from the start of the event to the next sample. The start is random, so this waiting time is spread evenly between 0 and $g$. The event is seen if the wait is at most $\delta$. This has probability $\delta/g=k\delta/T$ if $\delta<g$, and 1 otherwise. So the answer is $\min(1,k\delta/T)$. For $\delta=8$, $T=3{,}600$ and $k=64$ it is $512/3{,}600=0.142$. The simulation gave $0.13$, which agrees within its random error.
+*Solution.* The samples are $g=T/k$ seconds apart. Look at the time from the start of the event to the next sample. The start is random, so this waiting time is spread evenly between 0 and $g$. The event is seen if the wait is at most $\delta$. This has probability $\delta/g=k\delta/T$ if $\delta< g$, and 1 otherwise. So the answer is $\min(1,k\delta/T)$. For $\delta=8$, $T=3{,}600$ and $k=64$ it is $512/3{,}600=0.142$. The simulation gave $0.13$, which agrees within its random error.
 
 **Exercise 153.4.** Show that ToMe's size-weighted averaging preserves the sum of features weighted by size, and explain why proportional attention adds $\log(\mathrm{size})$ to attention logits.
 

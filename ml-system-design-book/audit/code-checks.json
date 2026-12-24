@@ -432,17 +432,17 @@
  },
  {
   "file": "chapters/73-feature-systems-embeddings.md",
-  "python_fences": 10,
+  "python_fences": 12,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "f8e7a6d3ac26171b0108297dbd2c1b0f98b580595705bc93ddbed5e1519d0c1e",
+  "python_code_sha256": "e6010d51909a48647bb913918ed76241219d927eebff7c0ed190f96e2c516166",
   "execution": {
    "status": "pass",
-   "seconds": 2.4,
+   "seconds": 3.3,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.13,
+     "seconds": 0.16,
      "stdout": "daily batch, 2 h pipeline     : mean age  856.9 min, excess squared error 1.6531 (theory 1.6690)\nhourly batch, 15 min pipeline : mean age   44.5 min, excess squared error 0.2319 (theory 0.2304)\nstream, 1 min lag             : mean age    1.0 min, excess squared error 0.0055 (theory 0.0055)\n"
     },
     {
@@ -454,54 +454,66 @@
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.15,
-     "stdout": "24-hour count feature: event-time join differs from what serving saw on 14.5% of examples (mean excess 0.157 events, serving mean 3.17)\n"
+     "seconds": 1.06,
+     "stdout": "one average for all          error of the log-odds for new items 1.360\nrandom hash, 1,024 buckets   error of the log-odds for new items 1.443\nfirst code (32)              error of the log-odds for new items 0.957\nboth codes (1,024)           error of the log-odds for new items 0.539\n7-day count: exact 11648 from 11648 events; tiles 11648 from 93 reads; start rounded to the hour 11693 (+0.39%)\nnothing missing:              log loss 0.4157, AUC 0.8430\n30% replaced by 0:            log loss 0.4427, AUC 0.8199\ntrained with flag and gaps:   log loss 0.4305, AUC 0.8292\ncopy 1: AUC falls by 0.068 when shuffled, by 0.001 when left out\ncopy 2: AUC falls by 0.113 when shuffled, by 0.001 when left out\nother: AUC falls by 0.031 when shuffled, by 0.018 when left out\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.29,
-     "stdout": "no skew: log loss 0.3773, AUC 0.8015, mean prediction 0.1808 (label mean 0.1800)\nnoise, sd 0.5                 : log loss 0.3921 (+0.0148), AUC 0.7831, mean prediction 0.1870\nconstant shift +0.5           : log loss 0.3935 (+0.0162), AUC 0.8015, mean prediction 0.2461\ndefault 0 on 30% of requests  : log loss 0.3949 (+0.0176), AUC 0.7739, mean prediction 0.1722\nunits x100 on 5% of requests  : log loss 0.8347 (+0.4573), AUC 0.7880, mean prediction 0.1958\n"
+     "seconds": 0.17,
+     "stdout": "24-hour count feature: event-time join differs from what serving saw on 14.5% of examples (mean excess 0.157 events, serving mean 3.17)\n"
     },
     {
      "block": 5,
+     "status": "pass",
+     "seconds": 0.37,
+     "stdout": "no skew: log loss 0.3773, AUC 0.8015, mean prediction 0.1808 (label mean 0.1800)\nnoise, sd 0.5                 : log loss 0.3921 (+0.0148), AUC 0.7831, mean prediction 0.1870\nconstant shift +0.5           : log loss 0.3935 (+0.0162), AUC 0.8015, mean prediction 0.2461\ndefault 0 on 30% of requests  : log loss 0.3949 (+0.0176), AUC 0.7739, mean prediction 0.1722\nunits x100 on 5% of requests  : log loss 0.8347 (+0.4573), AUC 0.7880, mean prediction 0.1958\n"
+    },
+    {
+     "block": 6,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
-     "block": 6,
+     "block": 7,
      "status": "pass",
-     "seconds": 1.36,
+     "seconds": 1.29,
      "stdout": "new users against new index (matched bundle): recall@10 0.788\nnew users against old index (mixed versions): recall@10 0.014\nold index aligned by Procrustes on  50 anchor items: recall@10 0.742\nold index aligned by Procrustes on 500 anchor items: recall@10 0.778\n"
     },
     {
-     "block": 7,
+     "block": 8,
      "status": "pass",
-     "seconds": 0.28,
+     "seconds": 0.01,
      "stdout": "fitted prior alpha=1.34, beta=40.4 (true 2, 60)\nraw CTR      : mean true CTR of top 200 = 0.0497, median impressions 3\nsmoothed CTR : mean true CTR of top 200 = 0.0869, median impressions 53\noracle       : mean true CTR of top 200 = 0.1193\n"
     },
     {
-     "block": 8,
+     "block": 9,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "decayed count at t=250.0: incremental 33.828122, exact 33.828122\n"
     },
     {
-     "block": 9,
+     "block": 10,
      "status": "pass",
-     "seconds": 0.03,
+     "seconds": 0.04,
      "stdout": "te_naive  AUC on training period 0.982, on later period 0.557\nte_time   AUC on training period 0.563, on later period 0.570\n"
     },
     {
-     "block": 10,
+     "block": 11,
      "status": "pass",
      "seconds": 0.02,
      "stdout": "feature         mismatch rate      PSI\nviews_7d                0.000    0.000\nprice                   0.151    0.139\nsession_clicks          0.288    0.658\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "daily batch, 2 h pipeline     : mean age  856.9 min, excess squared error 1.6531 (theory 1.6690)\nhourly batch, 15 min pipeline : mean age   44.5 min, excess squared error 0.2319 (theory 0.2304)\nstream, 1 min lag             : mean age    1.0 min, excess squared error 0.0055 (theory 0.0055)\nwindow max matches recomputation: True; window sum matches: True; deque pops per event 0.999 (recomputation: 1000 reads per event)\n24-hour count feature: event-time join differs from what serving saw on 14.5% of examples (mean excess 0.157 events, serving mean 3.17)\nno skew: log loss 0.3773, AUC 0.8015, mean prediction 0.1808 (label mean 0.1800)\nnoise, sd 0.5                 : log loss 0.3921 (+0.0148), AUC 0.7831, mean prediction 0.1870\nconstant shift +0.5           : log loss 0.3935 (+0.0162), AUC 0.8015, mean prediction 0.2461\ndefault 0 on 30% of requests  : log loss 0.3949 (+0.0176), AUC 0.7739, mean prediction 0.1722\nunits x100 on 5% of requests  : log loss 0.8347 (+0.4573), AUC 0.7880, mean prediction 0.1958\nnew users against new index (matched bundle): recall@10 0.788\nnew users against old index (mixed versions): recall@10 0.014\nold index aligned by Procrustes on  50 anchor items: recall@10 0.742\nold index aligned by Procrustes on 500 anchor items: recall@10 0.778\nfitted prior alpha=1.34, beta=40.4 (true 2, 60)\nraw CTR      : mean true CTR of top 200 = 0.0497, median impressions 3\nsmoothed CTR : mean true CTR of top 200 = 0.0869, median impressions 53\noracle       : mean true CTR of top 200 = 0.1193\ndecayed count at t=250.0: incremental 33.828122, exact 33.828122\nte_naive  AUC on training period 0.982, on later period 0.557\nte_time   AUC on training period 0.563, on later period 0.570\nfeature         mismatch rate      PSI\nviews_7d                0.000    0.000\nprice                   0.151    0.139\nsession_clicks          0.288    0.658\n",
+   "stdout_tail": "daily batch, 2 h pipeline     : mean age  856.9 min, excess squared error 1.6531 (theory 1.6690)\nhourly batch, 15 min pipeline : mean age   44.5 min, excess squared error 0.2319 (theory 0.2304)\nstream, 1 min lag             : mean age    1.0 min, excess squared error 0.0055 (theory 0.0055)\nwindow max matches recomputation: True; window sum matches: True; deque pops per event 0.999 (recomputation: 1000 reads per event)\none average for all          error of the log-odds for new items 1.360\nrandom hash, 1,024 buckets   error of the log-odds for new items 1.443\nfirst code (32)              error of the log-odds for new items 0.957\nboth codes (1,024)           error of the log-odds for new items 0.539\n7-day count: exact 11648 from 11648 events; tiles 11648 from 93 reads; start rounded to the hour 11693 (+0.39%)\nnothing missing:              log loss 0.4157, AUC 0.8430\n30% replaced by 0:            log loss 0.4427, AUC 0.8199\ntrained with flag and gaps:   log loss 0.4305, AUC 0.8292\ncopy 1: AUC falls by 0.068 when shuffled, by 0.001 when left out\ncopy 2: AUC falls by 0.113 when shuffled, by 0.001 when left out\nother: AUC falls by 0.031 when shuffled, by 0.018 when left out\n24-hour count feature: event-time join differs from what serving saw on 14.5% of examples (mean excess 0.157 events, serving mean 3.17)\nno skew: log loss 0.3773, AUC 0.8015, mean prediction 0.1808 (label mean 0.1800)\nnoise, sd 0.5                 : log loss 0.3921 (+0.0148), AUC 0.7831, mean prediction 0.1870\nconstant shift +0.5           : log loss 0.3935 (+0.0162), AUC 0.8015, mean prediction 0.2461\ndefault 0 on 30% of requests  : log loss 0.3949 (+0.0176), AUC 0.7739, mean prediction 0.1722\nunits x100 on 5% of requests  : log loss 0.8347 (+0.4573), AUC 0.7880, mean prediction 0.1958\nnew users against new index (matched bundle): recall@10 0.788\nnew users against old index (mixed versions): recall@10 0.014\nold index aligned by Procrustes on  50 anchor items: recall@10 0.742\nold index aligned by Procrustes on 500 anchor items: recall@10 0.778\nfitted prior alpha=1.34, beta=40.4 (true 2, 60)\nraw CTR      : mean true CTR of top 200 = 0.0497, median impressions 3\nsmoothed CTR : mean true CTR of top 200 = 0.0869, median impressions 53\noracle       : mean true CTR of top 200 = 0.1193\ndecayed count at t=250.0: incremental 33.828122, exact 33.828122\nte_naive  AUC on training period 0.982, on later period 0.557\nte_time   AUC on training period 0.563, on later period 0.570\nfeature         mismatch rate      PSI\nviews_7d                0.000    0.000\nprice                   0.151    0.139\nsession_clicks          0.288    0.658\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },

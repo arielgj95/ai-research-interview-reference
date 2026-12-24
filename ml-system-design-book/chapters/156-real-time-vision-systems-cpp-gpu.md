@@ -738,7 +738,7 @@ Which store wrote this $t$? Only the producer writes `tail`, so it was the store
 
 (Older texts use the "release sequence" for the case of a later store. C++20 changed that definition. The argument here does not need it, because every store of `tail` is itself a release.)
 
-**The producer never overwrites an unread frame.** Place $k\bmod N$ is used again for frame $k+N$. The producer writes it only if $(k+N)-h<N$, where $h$ is the value of `head` that it loaded. This means $h>k$, so the consumer has already finished frame $k$ and has stored a larger `head` with release. The producer loaded it with acquire. Again we have a chain: the read of the old frame happens before the new write.
+**The producer never overwrites an unread frame.** Place $k\bmod N$ is used again for frame $k+N$. The producer writes it only if $(k+N)-h< N$, where $h$ is the value of `head` that it loaded. This means $h>k$, so the consumer has already finished frame $k$ and has stored a larger `head` with release. The producer loaded it with acquire. Again we have a chain: the read of the old frame happens before the new write.
 
 If $h$ is out of date, it is too small. Then the ring looks fuller than it is, and we lose an opportunity but no data. Each thread may read its *own* counter with `relaxed`, because nobody else writes it. $\square$
 

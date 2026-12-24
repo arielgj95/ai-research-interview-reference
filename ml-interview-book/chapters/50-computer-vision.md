@@ -152,7 +152,7 @@ Let us see that it finds the size. Take a blob $`e^{-(x^2+y^2)/(2s^2)}`$ of widt
 \sigma^2\cdot\frac{2s^2}{(s^2+\sigma^2)^2}.
 ```
 
-Write $t=\sigma^2$. The derivative of $\frac t{(s^2+t)^2}$ has the sign of $(s^2+t)-2t=s^2-t$. It is positive for $t<s^2$ and negative after that. The response peaks exactly at $\sigma=s$. So the best $\sigma$ *measures* the blob. If the photo is taken from half the distance, the blob is twice as wide, and the best $\sigma$ doubles with it.
+Write $t=\sigma^2$. The derivative of $\frac t{(s^2+t)^2}$ has the sign of $(s^2+t)-2t=s^2-t$. It is positive for $t< s^2$ and negative after that. The response peaks exactly at $\sigma=s$. So the best $\sigma$ *measures* the blob. If the photo is taken from half the distance, the blob is twice as wide, and the best $\sigma$ doubles with it.
 
 The Laplacian is expensive at many scales, so SIFT uses a **difference of Gaussians**, DoG: the image smoothed with $k\sigma$ minus the image smoothed with $\sigma$. The Gaussian satisfies $\frac{\partial G}{\partial\sigma}=\sigma\nabla^2G$. Hence
 
@@ -1640,7 +1640,7 @@ For evaluation, report recall by distance, by day and night, and for partly hidd
 
 ### Challenge
 
-**Exercise 50.35.** Two teams debate box losses. A one-dimensional box is an interval. Let the target be $[0,10]$ and the prediction $[c-1,c+1]$ with $1<c<9$. Compute IoU, GIoU and DIoU as functions of $c$. Which losses move the prediction to the centre? Do we need this?
+**Exercise 50.35.** Two teams debate box losses. A one-dimensional box is an interval. Let the target be $[0,10]$ and the prediction $[c-1,c+1]$ with $1< c<9$. Compute IoU, GIoU and DIoU as functions of $c$. Which losses move the prediction to the centre? Do we need this?
 
 *Solution.* The prediction lies inside the target. The intersection is 2, the union 10, and the enclosing interval 10. So $\mathrm{IoU}=\mathrm{GIoU}=0.2$ for every $c$: neither moves the box. In one dimension the "diagonal" is the length 10, so $\mathrm{DIoU}=0.2-\frac{(c-5)^2}{100}$, which is largest at $c=5$. Its derivative is $-\frac{c-5}{50}$ and points to the centre.
 

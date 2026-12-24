@@ -1268,7 +1268,7 @@ All questions, numbers and solutions below are ours. The label “interview topi
 
 *Upper limit.* For $T=D_0$: if $t\le D_0$, both pay $t$. If $t>D_0$, we pay $2D_0$ and the planner $D_0$.
 
-*No better time.* Let the tool return just after $T$. We pay $T+D_0$. If $T<D_0$, the planner pays about $T$, and the ratio is $1+D_0/T>2$. If $T>D_0$, the planner pays $D_0$, and the ratio is $1+T/D_0>2$. So $T=D_0$ is the best fixed time. A random time or knowledge about the durations can be better on average.
+*No better time.* Let the tool return just after $T$. We pay $T+D_0$. If $T< D_0$, the planner pays about $T$, and the ratio is $1+D_0/T>2$. If $T>D_0$, the planner pays $D_0$, and the ratio is $1+T/D_0>2$. So $T=D_0$ is the best fixed time. A random time or knowledge about the durations can be better on average.
 
 **Exercise 89.27 (hard).** A replica has 100 GB for its cache at 16 bits, and one request needs 12 GB. The weights are 200 GB. Compare three changes: weights in 8 bits, cache in 8 bits, both. How many requests fit?
 
