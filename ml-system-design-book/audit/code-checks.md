@@ -6,7 +6,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 |---|---|---|---|---|
 | 68-system-design-method.md | 13 | 1 | pass | 9.3 |
 | 69-requirements-estimation-latency.md | 15 | 1 | pass | 6.9 |
-| 70-distributed-systems-building-blocks.md | 12 | 0 | pass | 6.6 |
+| 70-distributed-systems-building-blocks.md | 26 | 0 | pass | 9.8 |
 | 71-classic-system-design-problems.md | 20 | 0 | pass | 8.0 |
 | 72-data-logging-training-data.md | 15 | 0 | pass | 9.0 |
 | 73-feature-systems-embeddings.md | 18 | 0 | pass | 4.8 |

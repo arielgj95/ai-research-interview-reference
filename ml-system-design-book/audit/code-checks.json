@@ -195,89 +195,173 @@
  },
  {
   "file": "chapters/70-distributed-systems-building-blocks.md",
-  "python_fences": 12,
+  "python_fences": 26,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "03267da501cea92b4e3ffccfeefd6b397f06896274fd24b14a363060cb6c499b",
+  "python_code_sha256": "c16f2946bd3b301b8dbe6d8933cb69461f85f004e840f48161aa24e1b083eb62",
   "execution": {
    "status": "pass",
-   "seconds": 6.6,
+   "seconds": 9.8,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 1.02,
-     "stdout": "jump      : max/mean load 1.061, keys moved 20->21 0.0465 (minimum 1/21 = 0.0476), moved keys all go to the new server: True\nrendezvous: max/mean load 1.042, keys moved 20->21 0.0471 (minimum 1/21 = 0.0476), moved keys all go to the new server: True\nring with one point per server: expected largest arc / mean arc = H_20 = 3.60\nring with 100 vnodes, Zipf(1.3) requests, bound c=None: max/mean load 5.74, requests served away from their home server 0.000\nring with 100 vnodes, Zipf(1.3) requests, bound c=1.25: max/mean load 1.25, requests served away from their home server 0.387\nring with 100 vnodes, Zipf(1.3) requests, bound c=1.1: max/mean load 1.10, requests served away from their home server 0.448\n"
+     "seconds": 0.56,
+     "stdout": "round robin         : median 16.5 ms, 99th percentile 83779.4 ms, to the ill replica 0.100\ntwo choices         : median 14.9 ms, 99th percentile   114.5 ms, to the ill replica 0.046\nfewest open requests: median  9.0 ms, 99th percentile    62.4 ms, to the ill replica 0.031\n"
     },
     {
      "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "crash before the commit: 0 jobs, 0 messages\nfirst try: job 1\nrepetition: job 1\nsame key, other content: conflict\nnew key: job 2\nmessages: [1, 1, 2] | started: [1, 2] | stored: 2\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "files 2 | (value, files opened): tent (4, 1) boot (7, 2) lamp (None, 0) ski (None, 2)\nfiles 1 | (value, files opened): tent (4, 1) boot (7, 1) lamp (None, 1) ski (None, 1)\n   100 memories: every byte written  12.0 times (levelled), 3.0 times (tiered)\n  1000 memories: every byte written  17.5 times (levelled), 4.0 times (tiered)\n 10000 memories: every byte written  23.0 times (levelled), 5.0 times (tiered)\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.41,
+     "stdout": "vnodes=   1: max/mean load 3.27, cv 0.859, keys moved on adding a server 0.044\nvnodes=  10: max/mean load 1.67, cv 0.301, keys moved on adding a server 0.062\nvnodes= 100: max/mean load 1.15, cv 0.086, keys moved on adding a server 0.043\nvnodes= 500: max/mean load 1.10, cv 0.045, keys moved on adding a server 0.047\nmodulo hashing, keys moved 20->21: 0.952455\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.98,
+     "stdout": "jump      : max/mean load 1.061, keys moved 20->21 0.0465 (minimum 1/21 = 0.0476), moved keys all go to the new server: True\nrendezvous: max/mean load 1.042, keys moved 20->21 0.0471 (minimum 1/21 = 0.0476), moved keys all go to the new server: True\nring with one point per server: expected largest arc / mean arc = H_20 = 3.60\nring with 100 vnodes, Zipf(1.3) requests, bound c=None: max/mean load 5.74, requests served away from their home server 0.000\nring with 100 vnodes, Zipf(1.3) requests, bound c=1.25: max/mean load 1.25, requests served away from their home server 0.387\nring with 100 vnodes, Zipf(1.3) requests, bound c=1.1: max/mean load 1.10, requests served away from their home server 0.448\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "any follower  : own write missing 0.533, seen and gone again 0.067, first read by the leader 0.000\nsame follower : own write missing 0.534, seen and gone again 0.000, first read by the leader 0.000\nversion token : own write missing 0.000, seen and gone again 0.000, first read by the leader 0.286\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.62,
+     "stdout": "gossip among     10 machines:  6.3 rounds until all know\ngossip among    100 machines: 12.5 rounds until all know\ngossip among   1000 machines: 18.4 rounds until all know\ngossip among  10000 machines: 23.8 rounds until all know\ndiffering keys [5, 40000] found with 63 comparisons, not 65536\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "likes at the replicas [198, 191, 211] sum 600\nvectors at the end    [(198, 191, 211), (198, 191, 211), (198, 191, 211)] sum 600\nplain numbers         [229, 229, 229]\n"
+    },
+    {
+     "block": 9,
      "status": "pass",
      "seconds": 0.37,
      "stdout": "quorum reads without write-back: 26 of 2000 random histories not linearizable\nquorum reads with write-back: 0 of 2000 random histories not linearizable\nhand-built new-then-old history linearizable? False\n"
     },
     {
-     "block": 3,
+     "block": 10,
      "status": "pass",
-     "seconds": 0.11,
+     "seconds": 0.12,
      "stdout": "n=3 w=1 r=1 k=1: P(read older than all last 1 writes) = 0.6667, simulated 0.6627\nn=3 w=1 r=1 k=3: P(read older than all last 3 writes) = 0.2963, simulated 0.2968\nn=3 w=1 r=2 k=1: P(read older than all last 1 writes) = 0.3333, simulated 0.3323\nn=3 w=1 r=2 k=3: P(read older than all last 3 writes) = 0.0370, simulated 0.0375\nn=5 w=2 r=2 k=1: P(read older than all last 1 writes) = 0.3000, simulated 0.2999\nn=5 w=2 r=2 k=3: P(read older than all last 3 writes) = 0.0270, simulated 0.0270\nn=5 w=1 r=3 k=1: P(read older than all last 1 writes) = 0.4000, simulated 0.4029\nn=5 w=1 r=3 k=3: P(read older than all last 3 writes) = 0.0640, simulated 0.0657\n"
     },
     {
-     "block": 4,
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "n=3 w=1 r=1 (r+w>n: False): stale-read probability 0.4246\nn=3 w=2 r=1 (r+w>n: False): stale-read probability 0.2102\nn=3 w=2 r=2 (r+w>n: True): stale-read probability 0.0000\nn=3 w=3 r=1 (r+w>n: True): stale-read probability 0.0000\nn=5 w=3 r=3 (r+w>n: True): stale-read probability 0.0000\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "start of term 4               : entry of term 2 on 2 of 5, possible leaders ['S1', 'S2', 'S5']\nold entry copied to S3        : entry of term 2 on 3 of 5, possible leaders ['S1', 'S2', 'S3', 'S5']\nentry of term 4 on a majority : entry of term 2 on 3 of 5, possible leaders ['S1', 'S2', 'S3']\n"
+    },
+    {
+     "block": 13,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
-     "block": 5,
+     "block": 14,
      "status": "pass",
      "seconds": 0.06,
      "stdout": "3 nodes, independent failures only: quorum unavailable 2.98e-04\n5 nodes, independent failures only: quorum unavailable 9.85e-06\n7 nodes, independent failures only: quorum unavailable 3.42e-07\n3 nodes in 3 zones          : quorum unavailable 3.90e-04 (zone outage probability 0.001)\n5 nodes in 3 zones (2,2,1)  : quorum unavailable 7.50e-05 (zone outage probability 0.001)\n5 nodes in 2 zones (3,2)    : quorum unavailable 1.08e-03 (zone outage probability 0.001)\n5 nodes in 1 zone           : quorum unavailable 9.82e-04 (zone outage probability 0.001)\n"
     },
     {
-     "block": 6,
+     "block": 15,
      "status": "pass",
      "seconds": 0.08,
      "stdout": "skew      1 ms: lost writes 0.0006 (theory 0.0005)\nskew     10 ms: lost writes 0.0050 (theory 0.0050)\nskew    100 ms: lost writes 0.0476 (theory 0.0476)\nskew   1000 ms: lost writes 0.3162 (theory 0.3161)\n"
     },
     {
-     "block": 7,
+     "block": 16,
      "status": "pass",
-     "seconds": 1.67,
+     "seconds": 0.0,
+     "stdout": "A1 Lamport 1 vector (1, 0, 0)\nB1 Lamport 1 vector (0, 1, 0)\nB2 Lamport 2 vector (1, 2, 0)\nC1 Lamport 1 vector (0, 0, 1)\nA2 Lamport 2 vector (2, 0, 0)\nC2 Lamport 3 vector (1, 2, 2)\nconcurrent pairs: ['A1-B1', 'A1-C1', 'B1-C1', 'B1-A2', 'B2-C1', 'B2-A2', 'C1-A2', 'A2-C2']\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 1.68,
      "stdout": "commit-then-apply : error in the final total over 5 runs [-95, -105, -97, -127, -111]\napply-then-commit : error in the final total over 5 runs [103, 91, 82, 112, 119]\nidempotent        : error in the final total over 5 runs [0, 0, 0, 0, 0]\natomic            : error in the final total over 5 runs [0, 0, 0, 0, 0]\n"
     },
     {
-     "block": 8,
+     "block": 18,
      "status": "pass",
-     "seconds": 1.07,
+     "seconds": 0.05,
+     "stdout": "hot key split into  1 parts: the largest task has  406271 records (mean 10000)\nhot key split into 10 parts: the largest task has   46565 records (mean 10000)\nhot key split into 50 parts: the largest task has   14324 records (mean 10000)\nwait   0 s after the window:  9.29% of the events are late\nwait  10 s after the window:  5.40% of the events are late\nwait  60 s after the window:  2.33% of the events are late\nwait 300 s after the window:  0.04% of the events are late\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.48,
+     "stdout": "steady      : LRU 0.527  LFU 0.618  SIEVE 0.601  500 most popular 0.648\nshifted     : LRU 0.525  LFU 0.554  SIEVE 0.520  500 most popular 0.648\nwith crawler: LRU 0.307  LFU 0.404  SIEVE 0.383  500 most popular 0.648\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 1.68,
+     "stdout": "5 bits/item, k=3: false positives 0.0907, theory 0.0918\n10 bits/item, k=7: false positives 0.0082, theory 0.0082\nCount-Min 5x1360: min error 6, max error 47, bound eps*N = 600\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 1.55,
+     "stdout": "Monday   : true  60000, estimate   59903, error -0.16%\nTuesday  : true  60000, estimate   61047, error +1.74%\nboth days: true 100000, estimate  100103, error +0.10%\n256 registers, 100 trials: spread 0.062, formula 0.065\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "jitter False: at most 1000 calls within 100 ms\njitter True : at most 160 calls within 100 ms\n"
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 1.02,
      "stdout": "no retries                    : goodput before the surge  796/s; recovery after the surge ends  23 s; at 100-120 s after it goodput  809/s with   809/s offered\n3 retries                     : goodput before the surge  803/s; recovery after the surge ends never; at 100-120 s after it goodput    0/s with  3206/s offered\n3 retries, retry budget 10%   : goodput before the surge  811/s; recovery after the surge ends  63 s; at 100-120 s after it goodput  807/s with   807/s offered\n3 retries, drop expired work  : goodput before the surge  814/s; recovery after the surge ends  12 s; at 100-120 s after it goodput  800/s with   800/s offered\n"
     },
     {
-     "block": 9,
+     "block": 24,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "3 replicas: storage overhead 3.0x, MTTDL 5.69e+06 years (approximation 5.68e+06); P(loss in a year) for 1e6 groups 1.61e-01\nRS(6,3)   : storage overhead 1.5x, MTTDL 3.31e+07 years (approximation 3.29e+07); P(loss in a year) for 1e6 groups 2.98e-02\nRS(10,4)  : storage overhead 1.4x, MTTDL 1.22e+09 years (approximation 1.21e+09); P(loss in a year) for 1e6 groups 8.20e-04\n"
     },
     {
-     "block": 10,
+     "block": 25,
      "status": "pass",
-     "seconds": 0.4,
-     "stdout": "vnodes=   1: max/mean load 3.27, cv 0.859, keys moved on adding a server 0.044\nvnodes=  10: max/mean load 1.67, cv 0.301, keys moved on adding a server 0.062\nvnodes= 100: max/mean load 1.15, cv 0.086, keys moved on adding a server 0.043\nvnodes= 500: max/mean load 1.10, cv 0.045, keys moved on adding a server 0.047\nmodulo hashing, keys moved 20->21: 0.952455\n"
+     "seconds": 0.0,
+     "stdout": "homes of user:17: m1 m4 m5\nwrite 1: ok\nm5 is down, write 2: ok\nm5 returns without its notes and has (1, 'likes tents')\na read of m4 and m5 gives (2, 'likes boats')\nafter the read, m5 has (2, 'likes boats')\nm1 and m4 are down, write 3: failed (1 of 2 confirmations)\nread: failed\nboth return. A read of the first two: (2, 'likes boats')\na read of the last two: (3, 'likes ropes')\n"
     },
     {
-     "block": 11,
+     "block": 26,
      "status": "pass",
-     "seconds": 1.73,
-     "stdout": "5 bits/item, k=3: false positives 0.0907, theory 0.0918\n10 bits/item, k=7: false positives 0.0082, theory 0.0082\nCount-Min 5x1360: min error 4, max error 50, bound eps*N = 600\n"
-    },
-    {
-     "block": 12,
-     "status": "pass",
-     "seconds": 0.03,
-     "stdout": "n=3 w=1 r=1 (r+w>n: False): stale-read probability 0.4201\nn=3 w=2 r=1 (r+w>n: False): stale-read probability 0.2112\nn=3 w=2 r=2 (r+w>n: True): stale-read probability 0.0000\nn=3 w=3 r=1 (r+w>n: True): stale-read probability 0.0000\nn=5 w=3 r=3 (r+w>n: True): stale-read probability 0.0000\n"
+     "seconds": 0.05,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "mulated 0.4029\nn=5 w=1 r=3 k=3: P(read older than all last 3 writes) = 0.0640, simulated 0.0657\n3 nodes, independent failures only: quorum unavailable 2.98e-04\n5 nodes, independent failures only: quorum unavailable 9.85e-06\n7 nodes, independent failures only: quorum unavailable 3.42e-07\n3 nodes in 3 zones          : quorum unavailable 3.90e-04 (zone outage probability 0.001)\n5 nodes in 3 zones (2,2,1)  : quorum unavailable 7.50e-05 (zone outage probability 0.001)\n5 nodes in 2 zones (3,2)    : quorum unavailable 1.08e-03 (zone outage probability 0.001)\n5 nodes in 1 zone           : quorum unavailable 9.82e-04 (zone outage probability 0.001)\nskew      1 ms: lost writes 0.0006 (theory 0.0005)\nskew     10 ms: lost writes 0.0050 (theory 0.0050)\nskew    100 ms: lost writes 0.0476 (theory 0.0476)\nskew   1000 ms: lost writes 0.3162 (theory 0.3161)\ncommit-then-apply : error in the final total over 5 runs [-95, -105, -97, -127, -111]\napply-then-commit : error in the final total over 5 runs [103, 91, 82, 112, 119]\nidempotent        : error in the final total over 5 runs [0, 0, 0, 0, 0]\natomic            : error in the final total over 5 runs [0, 0, 0, 0, 0]\nno retries                    : goodput before the surge  796/s; recovery after the surge ends  23 s; at 100-120 s after it goodput  809/s with   809/s offered\n3 retries                     : goodput before the surge  803/s; recovery after the surge ends never; at 100-120 s after it goodput    0/s with  3206/s offered\n3 retries, retry budget 10%   : goodput before the surge  811/s; recovery after the surge ends  63 s; at 100-120 s after it goodput  807/s with   807/s offered\n3 retries, drop expired work  : goodput before the surge  814/s; recovery after the surge ends  12 s; at 100-120 s after it goodput  800/s with   800/s offered\n3 replicas: storage overhead 3.0x, MTTDL 5.69e+06 years (approximation 5.68e+06); P(loss in a year) for 1e6 groups 1.61e-01\nRS(6,3)   : storage overhead 1.5x, MTTDL 3.31e+07 years (approximation 3.29e+07); P(loss in a year) for 1e6 groups 2.98e-02\nRS(10,4)  : storage overhead 1.4x, MTTDL 1.22e+09 years (approximation 1.21e+09); P(loss in a year) for 1e6 groups 8.20e-04\nvnodes=   1: max/mean load 3.27, cv 0.859, keys moved on adding a server 0.044\nvnodes=  10: max/mean load 1.67, cv 0.301, keys moved on adding a server 0.062\nvnodes= 100: max/mean load 1.15, cv 0.086, keys moved on adding a server 0.043\nvnodes= 500: max/mean load 1.10, cv 0.045, keys moved on adding a server 0.047\nmodulo hashing, keys moved 20->21: 0.952455\n5 bits/item, k=3: false positives 0.0907, theory 0.0918\n10 bits/item, k=7: false positives 0.0082, theory 0.0082\nCount-Min 5x1360: min error 4, max error 50, bound eps*N = 600\nn=3 w=1 r=1 (r+w>n: False): stale-read probability 0.4201\nn=3 w=2 r=1 (r+w>n: False): stale-read probability 0.2112\nn=3 w=2 r=2 (r+w>n: True): stale-read probability 0.0000\nn=3 w=3 r=1 (r+w>n: True): stale-read probability 0.0000\nn=5 w=3 r=3 (r+w>n: True): stale-read probability 0.0000\n",
-   "stderr_tail": "/tmp/ml-book-lab-lbm_b417/block11.py:31: RuntimeWarning: overflow encountered in scalar multiply\n  return [((a * int(x) + b) % (2**61 - 1)) % w for a, b in salts]\n/tmp/ml-book-lab-lbm_b417/block11.py:31: RuntimeWarning: overflow encountered in scalar add\n  return [((a * int(x) + b) % (2**61 - 1)) % w for a, b in salts]\n"
+   "stdout_tail": "s: ['A1-B1', 'A1-C1', 'B1-C1', 'B1-A2', 'B2-C1', 'B2-A2', 'C1-A2', 'A2-C2']\ncommit-then-apply : error in the final total over 5 runs [-95, -105, -97, -127, -111]\napply-then-commit : error in the final total over 5 runs [103, 91, 82, 112, 119]\nidempotent        : error in the final total over 5 runs [0, 0, 0, 0, 0]\natomic            : error in the final total over 5 runs [0, 0, 0, 0, 0]\nhot key split into  1 parts: the largest task has  406271 records (mean 10000)\nhot key split into 10 parts: the largest task has   46565 records (mean 10000)\nhot key split into 50 parts: the largest task has   14324 records (mean 10000)\nwait   0 s after the window:  9.29% of the events are late\nwait  10 s after the window:  5.40% of the events are late\nwait  60 s after the window:  2.33% of the events are late\nwait 300 s after the window:  0.04% of the events are late\nsteady      : LRU 0.527  LFU 0.618  SIEVE 0.601  500 most popular 0.648\nshifted     : LRU 0.525  LFU 0.554  SIEVE 0.520  500 most popular 0.648\nwith crawler: LRU 0.307  LFU 0.404  SIEVE 0.383  500 most popular 0.648\n5 bits/item, k=3: false positives 0.0907, theory 0.0918\n10 bits/item, k=7: false positives 0.0082, theory 0.0082\nCount-Min 5x1360: min error 6, max error 47, bound eps*N = 600\nMonday   : true  60000, estimate   59903, error -0.16%\nTuesday  : true  60000, estimate   61047, error +1.74%\nboth days: true 100000, estimate  100103, error +0.10%\n256 registers, 100 trials: spread 0.062, formula 0.065\njitter False: at most 1000 calls within 100 ms\njitter True : at most 160 calls within 100 ms\nno retries                    : goodput before the surge  796/s; recovery after the surge ends  23 s; at 100-120 s after it goodput  809/s with   809/s offered\n3 retries                     : goodput before the surge  803/s; recovery after the surge ends never; at 100-120 s after it goodput    0/s with  3206/s offered\n3 retries, retry budget 10%   : goodput before the surge  811/s; recovery after the surge ends  63 s; at 100-120 s after it goodput  807/s with   807/s offered\n3 retries, drop expired work  : goodput before the surge  814/s; recovery after the surge ends  12 s; at 100-120 s after it goodput  800/s with   800/s offered\n3 replicas: storage overhead 3.0x, MTTDL 5.69e+06 years (approximation 5.68e+06); P(loss in a year) for 1e6 groups 1.61e-01\nRS(6,3)   : storage overhead 1.5x, MTTDL 3.31e+07 years (approximation 3.29e+07); P(loss in a year) for 1e6 groups 2.98e-02\nRS(10,4)  : storage overhead 1.4x, MTTDL 1.22e+09 years (approximation 1.21e+09); P(loss in a year) for 1e6 groups 8.20e-04\nhomes of user:17: m1 m4 m5\nwrite 1: ok\nm5 is down, write 2: ok\nm5 returns without its notes and has (1, 'likes tents')\na read of m4 and m5 gives (2, 'likes boats')\nafter the read, m5 has (2, 'likes boats')\nm1 and m4 are down, write 3: failed (1 of 2 confirmations)\nread: failed\nboth return. A read of the first two: (2, 'likes boats')\na read of the last two: (3, 'likes ropes')\nall small examples of this chapter: passed\n",
+   "stderr_tail": "/tmp/ml-book-lab-jjq2yhhz/block20.py:31: RuntimeWarning: overflow encountered in scalar multiply\n  return [((a * int(x) + b) % (2**61 - 1)) % w for a, b in salts]\n/tmp/ml-book-lab-jjq2yhhz/block20.py:31: RuntimeWarning: overflow encountered in scalar add\n  return [((a * int(x) + b) % (2**61 - 1)) % w for a, b in salts]\n"
   }
  },
  {
