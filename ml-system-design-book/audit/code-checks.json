@@ -2263,12 +2263,12 @@
  },
  {
   "file": "chapters/96-experimentation-causal-online.md",
-  "python_fences": 10,
+  "python_fences": 12,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "927ed8619be9f302389269cbda00ffe0a4f5f297966d3242ee768e2e9a620166",
+  "python_code_sha256": "afa678f57c471b52b363b2c240e5aa48a87800d7780062d2e01e0e5ba02a4f29",
   "execution": {
    "status": "pass",
-   "seconds": 8.3,
+   "seconds": 12.3,
    "blocks": [
     {
      "block": 1,
@@ -2285,26 +2285,26 @@
     {
      "block": 3,
      "status": "pass",
-     "seconds": 2.11,
+     "seconds": 1.98,
      "stdout": "difference in means                  mean 0.0489 (true 0.05), variance relative to difference in means 1.000\nCUPED on x                           mean 0.0489 (true 0.05), variance relative to difference in means 0.657\nCUPAC (prediction)                   mean 0.0492 (true 0.05), variance relative to difference in means 0.490\nLin (interacted OLS on prediction)   mean 0.0493 (true 0.05), variance relative to difference in means 0.490\n1 - corr(y, x)^2 = 0.624; 1 - corr(y, prediction)^2 = 0.457\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 4.21,
+     "seconds": 4.05,
      "stdout": "demand-constrained (supply plentiful)  booking probability 0.493; GTE +0.1001; CR estimate +0.0979; LR estimate +0.2082\nsupply-constrained                     booking probability 0.292; GTE +0.0400; CR estimate +0.0858; LR estimate +0.0466\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.03,
-     "stdout": "launched 290 of 5000; sum of estimated effects 811, sum of true effects 405 (inflation x2.00); launches with true effect <= 0: 0.293\nfitted prior: P(zero) 0.92, sd of non-zero effects 3.23 (truth: 0.60 and t3 scaled by 0.8)\nlaunched set: shrunken estimates sum to 381 against true 405\nnet value with launch cost 0.3: z > 1.96 rule 318\nlaunch if posterior mean > 0.3: 242 launches, net value 300, share with true effect <= 0 0.273\nlaunch if posterior mean > 0.6: 152 launches, net value 265, share with true effect <= 0 0.178\n"
+     "seconds": 0.0,
+     "stdout": "Pair-level mean 2.25 pair-level SE 0.3659625273556999 sharp-null exact p 0.0078125 constant-effect-two exact p 0.75\nExact OPE nuisance-reuse counterexample and fixed-fit comparison: pass\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "Pair-level mean 2.25 pair-level SE 0.3659625273556999 sharp-null exact p 0.0078125 constant-effect-two exact p 0.75\nExact OPE nuisance-reuse counterexample and fixed-fit comparison: pass\n"
+     "seconds": 0.03,
+     "stdout": "launched 290 of 5000; sum of estimated effects 811, sum of true effects 405 (inflation x2.00); launches with true effect <= 0: 0.293\nfitted prior: P(zero) 0.92, sd of non-zero effects 3.23 (truth: 0.60 and t3 scaled by 0.8)\nlaunched set: shrunken estimates sum to 381 against true 405\nnet value with launch cost 0.3: z > 1.96 rule 318\nlaunch if posterior mean > 0.3: 242 launches, net value 300, share with true effect <= 0 0.273\nlaunch if posterior mean > 0.6: 152 launches, net value 265, share with true effect <= 0 0.178\n"
     },
     {
      "block": 7,
@@ -2329,10 +2329,22 @@
      "status": "pass",
      "seconds": 1.6,
      "stdout": "false-positive rate with daily peeking over 20 days: 0.266 (nominal 0.05)\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 4.35,
+     "stdout": "all assigned: 0.72; divided by the share of users 0.70: 1.03; users against the control group: 1.60; users against non-users: 1.91\nshared training data   : B minus A in the test -0.0229; at a full launch +0.1470\nseparate training data : B minus A in the test +0.1386; at a full launch +0.1470\nslope from the measured effects 0.82; after subtracting the known noise 0.49; truth 0.50\neven split        : 0.50 of the users get the better version, 1050 successes; mean estimates 0.0501 and 0.0549 (truth 0.0500, 0.0550); smaller group 9954 users\nThompson sampling : 0.75 of the users get the better version, 1075 successes; mean estimates 0.0475 and 0.0545 (truth 0.0500, 0.0550); smaller group 3614 users\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "MDE of the fixed-horizon test: 0.0162 (in units of sigma), n_max = 30000\nfixed horizon              type I error 0.049; at the MDE: power 0.801, mean sample 1.00 of n_max\npeek daily at 1.96         type I error 0.282; at the MDE: power 0.896, mean sample 0.42 of n_max\nO'Brien-Fleming, 5 looks   type I error 0.049; at the MDE: power 0.790, mean sample 0.80 of n_max\nmSPRT, daily               type I error 0.012; at the MDE: power 0.506, mean sample 0.80 of n_max\nat twice the MDE, mean sample: O'Brien-Fleming 0.48, mSPRT 0.36 of n_max\ndifference in means                  mean 0.0489 (true 0.05), variance relative to difference in means 1.000\nCUPED on x                           mean 0.0489 (true 0.05), variance relative to difference in means 0.657\nCUPAC (prediction)                   mean 0.0492 (true 0.05), variance relative to difference in means 0.490\nLin (interacted OLS on prediction)   mean 0.0493 (true 0.05), variance relative to difference in means 0.490\n1 - corr(y, x)^2 = 0.624; 1 - corr(y, prediction)^2 = 0.457\ndemand-constrained (supply plentiful)  booking probability 0.493; GTE +0.1001; CR estimate +0.0979; LR estimate +0.2082\nsupply-constrained                     booking probability 0.292; GTE +0.0400; CR estimate +0.0858; LR estimate +0.0466\nlaunched 290 of 5000; sum of estimated effects 811, sum of true effects 405 (inflation x2.00); launches with true effect <= 0: 0.293\nfitted prior: P(zero) 0.92, sd of non-zero effects 3.23 (truth: 0.60 and t3 scaled by 0.8)\nlaunched set: shrunken estimates sum to 381 against true 405\nnet value with launch cost 0.3: z > 1.96 rule 318\nlaunch if posterior mean > 0.3: 242 launches, net value 300, share with true effect <= 0 0.273\nlaunch if posterior mean > 0.6: 152 launches, net value 265, share with true effect <= 0 0.178\nPair-level mean 2.25 pair-level SE 0.3659625273556999 sharp-null exact p 0.0078125 constant-effect-two exact p 0.75\nExact OPE nuisance-reuse counterexample and fixed-fit comparison: pass\nconversion 5%, MDE 0.1 pp: 745,644 users per arm\nsimulated power 0.80\nraw  : effect +0.0149 +/- 0.0188\nCUPED: effect +0.0165 +/- 0.0124\ncorrelation 0.75; variance ratio 0.44 (theory 1 - rho^2 = 0.44)\nCTR 0.0621; SE naive per-impression 0.00037, delta method 0.00052, user bootstrap 0.00052\nfalse-positive rate with daily peeking over 20 days: 0.266 (nominal 0.05)\n",
+   "stdout_tail": "     type I error 0.049; at the MDE: power 0.801, mean sample 1.00 of n_max\npeek daily at 1.96         type I error 0.282; at the MDE: power 0.896, mean sample 0.42 of n_max\nO'Brien-Fleming, 5 looks   type I error 0.049; at the MDE: power 0.790, mean sample 0.80 of n_max\nmSPRT, daily               type I error 0.012; at the MDE: power 0.506, mean sample 0.80 of n_max\nat twice the MDE, mean sample: O'Brien-Fleming 0.48, mSPRT 0.36 of n_max\ndifference in means                  mean 0.0489 (true 0.05), variance relative to difference in means 1.000\nCUPED on x                           mean 0.0489 (true 0.05), variance relative to difference in means 0.657\nCUPAC (prediction)                   mean 0.0492 (true 0.05), variance relative to difference in means 0.490\nLin (interacted OLS on prediction)   mean 0.0493 (true 0.05), variance relative to difference in means 0.490\n1 - corr(y, x)^2 = 0.624; 1 - corr(y, prediction)^2 = 0.457\ndemand-constrained (supply plentiful)  booking probability 0.493; GTE +0.1001; CR estimate +0.0979; LR estimate +0.2082\nsupply-constrained                     booking probability 0.292; GTE +0.0400; CR estimate +0.0858; LR estimate +0.0466\nPair-level mean 2.25 pair-level SE 0.3659625273556999 sharp-null exact p 0.0078125 constant-effect-two exact p 0.75\nExact OPE nuisance-reuse counterexample and fixed-fit comparison: pass\nlaunched 290 of 5000; sum of estimated effects 811, sum of true effects 405 (inflation x2.00); launches with true effect <= 0: 0.293\nfitted prior: P(zero) 0.92, sd of non-zero effects 3.23 (truth: 0.60 and t3 scaled by 0.8)\nlaunched set: shrunken estimates sum to 381 against true 405\nnet value with launch cost 0.3: z > 1.96 rule 318\nlaunch if posterior mean > 0.3: 242 launches, net value 300, share with true effect <= 0 0.273\nlaunch if posterior mean > 0.6: 152 launches, net value 265, share with true effect <= 0 0.178\nconversion 5%, MDE 0.1 pp: 745,644 users per arm\nsimulated power 0.80\nraw  : effect +0.0149 +/- 0.0188\nCUPED: effect +0.0165 +/- 0.0124\ncorrelation 0.75; variance ratio 0.44 (theory 1 - rho^2 = 0.44)\nCTR 0.0621; SE naive per-impression 0.00037, delta method 0.00052, user bootstrap 0.00052\nfalse-positive rate with daily peeking over 20 days: 0.266 (nominal 0.05)\nall assigned: 0.72; divided by the share of users 0.70: 1.03; users against the control group: 1.60; users against non-users: 1.91\nshared training data   : B minus A in the test -0.0229; at a full launch +0.1470\nseparate training data : B minus A in the test +0.1386; at a full launch +0.1470\nslope from the measured effects 0.82; after subtracting the known noise 0.49; truth 0.50\neven split        : 0.50 of the users get the better version, 1050 successes; mean estimates 0.0501 and 0.0549 (truth 0.0500, 0.0550); smaller group 9954 users\nThompson sampling : 0.75 of the users get the better version, 1075 successes; mean estimates 0.0475 and 0.0545 (truth 0.0500, 0.0550); smaller group 3614 users\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
