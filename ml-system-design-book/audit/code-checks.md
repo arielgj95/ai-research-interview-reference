@@ -32,7 +32,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 93-multimodal-generative-media.md | 8 | 0 | pass | 5.1 |
 | 94-robotics-autonomous-driving.md | 15 | 0 | pass | 11.8 |
 | 95-evaluation-systems.md | 11 | 0 | pass | 7.9 |
-| 96-experimentation-causal-online.md | 16 | 0 | pass | 17.4 |
+| 96-experimentation-causal-online.md | 22 | 0 | pass | 23.3 |
 | 97-privacy-security-safety-governance.md | 8 | 0 | pass | 7.5 |
 | 98-accelerator-network-performance.md | 7 | 0 | pass | 0.3 |
 | 99-ml-platforms-research-compute-migration.md | 8 | 0 | pass | 0.3 |

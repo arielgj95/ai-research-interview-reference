@@ -2533,17 +2533,17 @@
  },
  {
   "file": "chapters/96-experimentation-causal-online.md",
-  "python_fences": 16,
+  "python_fences": 22,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "6762687ae6f22a3af8c45521c5a61a072ab2eb87b214af9dba45e8acf2e06d3e",
+  "python_code_sha256": "d27923b8ec83d66fd0076e2e7570c56e0395dacbb2a49d549b1d202ab44db874",
   "execution": {
    "status": "pass",
-   "seconds": 17.4,
+   "seconds": 23.3,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.62,
+     "seconds": 0.6,
      "stdout": "result of each possible draw: {(1, 2): -6.5, (1, 3): 10.0, (1, 4): 1.0, (2, 3): 1.5, (2, 4): -7.5, (3, 4): 9.0}\ntheir average 1.25, true effect 1.25\n100 customers per group,  1 days: false alarms 5% if rows are counted, 5% if customers are counted\n100 customers per group, 14 days: false alarms 58% if rows are counted, 5% if customers are counted\n100 customers per group, 60 days: false alarms 78% if rows are counted, 5% if customers are counted\n"
     },
     {
@@ -2555,7 +2555,7 @@
     {
      "block": 3,
      "status": "pass",
-     "seconds": 2.15,
+     "seconds": 2.1,
      "stdout": "good test:        {'before the test': -1.2, 'raw': (0.0075, 0.0025), 'adjusted': (0.009, 0.0021), 'interval': (0.0048, 0.0132), 'decision': 'launch'}\nlost log entries: {'decision': 'broken split, no effect is shown', 'p of the split': 9.854837804789055e-06}\nshare of 'new' in a second test, among old and new of the first: [0.502, 0.504]\n400 tests without any difference: 5.8% say something else\n"
     },
     {
@@ -2567,78 +2567,114 @@
     {
      "block": 5,
      "status": "pass",
-     "seconds": 1.98,
+     "seconds": 1.95,
      "stdout": "difference in means                  mean 0.0489 (true 0.05), variance relative to difference in means 1.000\nCUPED on x                           mean 0.0489 (true 0.05), variance relative to difference in means 0.657\nCUPAC (prediction)                   mean 0.0492 (true 0.05), variance relative to difference in means 0.490\nLin (interacted OLS on prediction)   mean 0.0493 (true 0.05), variance relative to difference in means 0.490\n1 - corr(y, x)^2 = 0.624; 1 - corr(y, prediction)^2 = 0.457\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 4.24,
-     "stdout": "demand-constrained (supply plentiful)  booking probability 0.493; GTE +0.1001; CR estimate +0.0979; LR estimate +0.2082\nsupply-constrained                     booking probability 0.292; GTE +0.0400; CR estimate +0.0858; LR estimate +0.0466\n"
+     "seconds": 0.23,
+     "stdout": "week 1: by calendar +0.071; by days since first contact +0.066\nweek 2: by calendar +0.047; by days since first contact +0.031\nweek 3: by calendar +0.032; by days since first contact +0.021\nweek 4: by calendar +0.026; by days since first contact +0.024\nonly through visits   : slope learned 2.00; forecast after 14 days +0.59; measured after a year +0.58\nvisits and annoyance  : slope learned 2.00; forecast after 14 days +0.59; measured after a year -0.42\neager people buy more : slope learned 3.01; forecast after 14 days +0.91; measured after a year +0.60\n"
     },
     {
      "block": 7,
+     "status": "pass",
+     "seconds": 0.89,
+     "stdout": "correlation inside a city 0.019, design effect 10.5, so 100,000 customers count like 9,527\ncustomers counted      : stated error 0.0063, real spread 0.0210, false alarms 54%\ncities counted         : stated error 0.0210, real spread 0.0210, false alarms 5%\ncities, minus the past : stated error 0.0143, real spread 0.0142, false alarms 5%\neverybody treated: +0.300; people drawn one by one +0.201; whole towns drawn +0.281\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 3.96,
+     "stdout": "demand-constrained (supply plentiful)  booking probability 0.493; GTE +0.1001; CR estimate +0.0979; LR estimate +0.2082\nsupply-constrained                     booking probability 0.292; GTE +0.0400; CR estimate +0.0858; LR estimate +0.0466\n"
+    },
+    {
+     "block": 9,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "Pair-level mean 2.25 pair-level SE 0.3659625273556999 sharp-null exact p 0.0078125 constant-effect-two exact p 0.75\nExact OPE nuisance-reuse counterexample and fixed-fit comparison: pass\n"
     },
     {
-     "block": 8,
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.27,
+     "stdout": "block  dropped  pairs   mean result   spread   typical error\n   20       0      24         1.99      0.79         2.16\n   20       5      24         2.68      0.90         1.60\n   20      15      24         3.37      1.55         1.67\n   60       0       8         3.23      0.93         1.21\n   60      20       8         3.91      1.06         1.07\n  120      20       4         3.98      1.57         1.57\n  240      20       2         3.96      4.02         4.02\neffects with p above 5 percent: from 1.34 to 3.00\n"
+    },
+    {
+     "block": 11,
      "status": "pass",
      "seconds": 0.01,
      "stdout": "simple comparison 0.279; inside each kind of person 0.098; weighted by the propensity score 0.098; truth 0.100\nweighted, but the cause was not recorded: 0.279\n"
     },
     {
-     "block": 9,
+     "block": 12,
      "status": "pass",
      "seconds": 2.24,
      "stdout": "coupon for everybody                    : true effect 0.030, result per coupon -1.40 euros\ncoupon for the most likely buyers       : true effect 0.000, result per coupon -2.00 euros\ncoupon for the largest estimated effect : true effect 0.147, result per coupon +0.95 euros\n"
     },
     {
-     "block": 10,
+     "block": 13,
+     "status": "pass",
+     "seconds": 3.3,
+     "stdout": "judge: same errors for both prompts\n   judge only        difference +0.028 (truth +0.040), standard error 0.0068, interval contains the truth in 57%\n   people only       difference +0.041 (truth +0.040), standard error 0.0343, interval contains the truth in 95%\n   judge, corrected  difference +0.040 (truth +0.040), standard error 0.0271, interval contains the truth in 95%\n   corrected, tuned  difference +0.041 (truth +0.040), standard error 0.0247, interval contains the truth in 95%\njudge: likes the style of the new prompt\n   judge only        difference +0.114 (truth +0.040), standard error 0.0066, interval contains the truth in 0%\n   people only       difference +0.041 (truth +0.040), standard error 0.0343, interval contains the truth in 95%\n   judge, corrected  difference +0.040 (truth +0.040), standard error 0.0276, interval contains the truth in 95%\n   corrected, tuned  difference +0.041 (truth +0.040), standard error 0.0255, interval contains the truth in 95%\njudge: poor judge\n   judge only        difference +0.008 (truth +0.040), standard error 0.0071, interval contains the truth in 0%\n   people only       difference +0.040 (truth +0.040), standard error 0.0343, interval contains the truth in 95%\n   judge, corrected  difference +0.040 (truth +0.040), standard error 0.0447, interval contains the truth in 95%\n   corrected, tuned  difference +0.040 (truth +0.040), standard error 0.0336, interval contains the truth in 95%\n"
+    },
+    {
+     "block": 14,
      "status": "pass",
      "seconds": 0.03,
      "stdout": "launched 290 of 5000; sum of estimated effects 811, sum of true effects 405 (inflation x2.00); launches with true effect <= 0: 0.293\nfitted prior: P(zero) 0.92, sd of non-zero effects 3.23 (truth: 0.60 and t3 scaled by 0.8)\nlaunched set: shrunken estimates sum to 381 against true 405\nnet value with launch cost 0.3: z > 1.96 rule 318\nlaunch if posterior mean > 0.3: 242 launches, net value 300, share with true effect <= 0 0.273\nlaunch if posterior mean > 0.6: 152 launches, net value 265, share with true effect <= 0 0.178\n"
     },
     {
-     "block": 11,
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.46,
+     "stdout": "in the test 49,913, new version 24.9%\np-value of the planned split: 0.57\nnew colour among 'old' 0.499, among 'new' 0.503; p-value of independence 0.45\nafter the emergency stop: ('old', 'test is stopped') | unknown name: ('old', 'unknown test')\n"
+    },
+    {
+     "block": 16,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "conversion 5%, MDE 0.1 pp: 745,644 users per arm\nsimulated power 0.80\n"
     },
     {
-     "block": 12,
+     "block": 17,
      "status": "pass",
-     "seconds": 0.01,
+     "seconds": 0.0,
      "stdout": "raw  : effect +0.0149 +/- 0.0188\nCUPED: effect +0.0165 +/- 0.0124\ncorrelation 0.75; variance ratio 0.44 (theory 1 - rho^2 = 0.44)\n"
     },
     {
-     "block": 13,
+     "block": 18,
      "status": "pass",
      "seconds": 0.03,
      "stdout": "CTR 0.0621; SE naive per-impression 0.00037, delta method 0.00052, user bootstrap 0.00052\n"
     },
     {
-     "block": 14,
+     "block": 19,
      "status": "pass",
-     "seconds": 1.6,
+     "seconds": 1.54,
      "stdout": "false-positive rate with daily peeking over 20 days: 0.266 (nominal 0.05)\n"
     },
     {
-     "block": 15,
+     "block": 20,
      "status": "pass",
-     "seconds": 4.39,
+     "seconds": 4.31,
      "stdout": "all assigned: 0.72; divided by the share of users 0.70: 1.03; users against the control group: 1.60; users against non-users: 1.91\nshared training data   : B minus A in the test -0.0229; at a full launch +0.1470\nseparate training data : B minus A in the test +0.1386; at a full launch +0.1470\nslope from the measured effects 0.82; after subtracting the known noise 0.49; truth 0.50\neven split        : 0.50 of the users get the better version, 1050 successes; mean estimates 0.0501 and 0.0549 (truth 0.0500, 0.0550); smaller group 9954 users\nThompson sampling : 0.75 of the users get the better version, 1075 successes; mean estimates 0.0475 and 0.0545 (truth 0.0500, 0.0550); smaller group 3614 users\n"
     },
     {
-     "block": 16,
+     "block": 21,
+     "status": "pass",
+     "seconds": 1.26,
+     "stdout": "false alarms of the cluster test: 5.0%\nfalse alarms if users are counted: 39.3%\npower for a true effect of 0.3: 99%\n"
+    },
+    {
+     "block": 22,
      "status": "pass",
      "seconds": 0.02,
      "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "6 of n_max\ndifference in means                  mean 0.0489 (true 0.05), variance relative to difference in means 1.000\nCUPED on x                           mean 0.0489 (true 0.05), variance relative to difference in means 0.657\nCUPAC (prediction)                   mean 0.0492 (true 0.05), variance relative to difference in means 0.490\nLin (interacted OLS on prediction)   mean 0.0493 (true 0.05), variance relative to difference in means 0.490\n1 - corr(y, x)^2 = 0.624; 1 - corr(y, prediction)^2 = 0.457\ndemand-constrained (supply plentiful)  booking probability 0.493; GTE +0.1001; CR estimate +0.0979; LR estimate +0.2082\nsupply-constrained                     booking probability 0.292; GTE +0.0400; CR estimate +0.0858; LR estimate +0.0466\nPair-level mean 2.25 pair-level SE 0.3659625273556999 sharp-null exact p 0.0078125 constant-effect-two exact p 0.75\nExact OPE nuisance-reuse counterexample and fixed-fit comparison: pass\nsimple comparison 0.279; inside each kind of person 0.098; weighted by the propensity score 0.098; truth 0.100\nweighted, but the cause was not recorded: 0.279\ncoupon for everybody                    : true effect 0.030, result per coupon -1.40 euros\ncoupon for the most likely buyers       : true effect 0.000, result per coupon -2.00 euros\ncoupon for the largest estimated effect : true effect 0.147, result per coupon +0.95 euros\nlaunched 290 of 5000; sum of estimated effects 811, sum of true effects 405 (inflation x2.00); launches with true effect <= 0: 0.293\nfitted prior: P(zero) 0.92, sd of non-zero effects 3.23 (truth: 0.60 and t3 scaled by 0.8)\nlaunched set: shrunken estimates sum to 381 against true 405\nnet value with launch cost 0.3: z > 1.96 rule 318\nlaunch if posterior mean > 0.3: 242 launches, net value 300, share with true effect <= 0 0.273\nlaunch if posterior mean > 0.6: 152 launches, net value 265, share with true effect <= 0 0.178\nconversion 5%, MDE 0.1 pp: 745,644 users per arm\nsimulated power 0.80\nraw  : effect +0.0149 +/- 0.0188\nCUPED: effect +0.0165 +/- 0.0124\ncorrelation 0.75; variance ratio 0.44 (theory 1 - rho^2 = 0.44)\nCTR 0.0621; SE naive per-impression 0.00037, delta method 0.00052, user bootstrap 0.00052\nfalse-positive rate with daily peeking over 20 days: 0.266 (nominal 0.05)\nall assigned: 0.72; divided by the share of users 0.70: 1.03; users against the control group: 1.60; users against non-users: 1.91\nshared training data   : B minus A in the test -0.0229; at a full launch +0.1470\nseparate training data : B minus A in the test +0.1386; at a full launch +0.1470\nslope from the measured effects 0.82; after subtracting the known noise 0.49; truth 0.50\neven split        : 0.50 of the users get the better version, 1050 successes; mean estimates 0.0501 and 0.0549 (truth 0.0500, 0.0550); smaller group 9954 users\nThompson sampling : 0.75 of the users get the better version, 1075 successes; mean estimates 0.0475 and 0.0545 (truth 0.0500, 0.0550); smaller group 3614 users\nall small examples of this chapter: passed\n",
+   "stdout_tail": "r 0.0247, interval contains the truth in 95%\njudge: likes the style of the new prompt\n   judge only        difference +0.114 (truth +0.040), standard error 0.0066, interval contains the truth in 0%\n   people only       difference +0.041 (truth +0.040), standard error 0.0343, interval contains the truth in 95%\n   judge, corrected  difference +0.040 (truth +0.040), standard error 0.0276, interval contains the truth in 95%\n   corrected, tuned  difference +0.041 (truth +0.040), standard error 0.0255, interval contains the truth in 95%\njudge: poor judge\n   judge only        difference +0.008 (truth +0.040), standard error 0.0071, interval contains the truth in 0%\n   people only       difference +0.040 (truth +0.040), standard error 0.0343, interval contains the truth in 95%\n   judge, corrected  difference +0.040 (truth +0.040), standard error 0.0447, interval contains the truth in 95%\n   corrected, tuned  difference +0.040 (truth +0.040), standard error 0.0336, interval contains the truth in 95%\nlaunched 290 of 5000; sum of estimated effects 811, sum of true effects 405 (inflation x2.00); launches with true effect <= 0: 0.293\nfitted prior: P(zero) 0.92, sd of non-zero effects 3.23 (truth: 0.60 and t3 scaled by 0.8)\nlaunched set: shrunken estimates sum to 381 against true 405\nnet value with launch cost 0.3: z > 1.96 rule 318\nlaunch if posterior mean > 0.3: 242 launches, net value 300, share with true effect <= 0 0.273\nlaunch if posterior mean > 0.6: 152 launches, net value 265, share with true effect <= 0 0.178\nin the test 49,913, new version 24.9%\np-value of the planned split: 0.57\nnew colour among 'old' 0.499, among 'new' 0.503; p-value of independence 0.45\nafter the emergency stop: ('old', 'test is stopped') | unknown name: ('old', 'unknown test')\nconversion 5%, MDE 0.1 pp: 745,644 users per arm\nsimulated power 0.80\nraw  : effect +0.0149 +/- 0.0188\nCUPED: effect +0.0165 +/- 0.0124\ncorrelation 0.75; variance ratio 0.44 (theory 1 - rho^2 = 0.44)\nCTR 0.0621; SE naive per-impression 0.00037, delta method 0.00052, user bootstrap 0.00052\nfalse-positive rate with daily peeking over 20 days: 0.266 (nominal 0.05)\nall assigned: 0.72; divided by the share of users 0.70: 1.03; users against the control group: 1.60; users against non-users: 1.91\nshared training data   : B minus A in the test -0.0229; at a full launch +0.1470\nseparate training data : B minus A in the test +0.1386; at a full launch +0.1470\nslope from the measured effects 0.82; after subtracting the known noise 0.49; truth 0.50\neven split        : 0.50 of the users get the better version, 1050 successes; mean estimates 0.0501 and 0.0549 (truth 0.0500, 0.0550); smaller group 9954 users\nThompson sampling : 0.75 of the users get the better version, 1075 successes; mean estimates 0.0475 and 0.0545 (truth 0.0500, 0.0550); smaller group 3614 users\nfalse alarms of the cluster test: 5.0%\nfalse alarms if users are counted: 39.3%\npower for a true effect of 0.3: 99%\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
