@@ -363,70 +363,106 @@
  },
  {
   "file": "chapters/72-data-logging-training-data.md",
-  "python_fences": 9,
+  "python_fences": 15,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "e49ffa02c76bb3f559116161191594ca54e6d7052cd767efd0ec9268f28e6ad4",
+  "python_code_sha256": "89402be9ea70fd7f9be581e8470050ef5dfe9870b5c3bd4394a748087f317384",
   "execution": {
    "status": "pass",
-   "seconds": 6.1,
+   "seconds": 9.0,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": ""
+     "stdout": "[('A', 2, 1, 0.5), ('B', 1, 0, 0.0)]\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 2.27,
-     "stdout": "target: mean conversion rate of the last 7 days = 0.06920\nmature window w= 0 days: bias -0.02707, rmse 0.02708\nmature window w= 3 days: bias -0.01210, rmse 0.01211\nmature window w= 7 days: bias -0.00798, rmse 0.00800\nmature window w=14 days: bias -0.01141, rmse 0.01143\nlast 7 days, naive    : bias -0.02713, rmse 0.02714\nlast 7 days, corrected: bias -0.00057, rmse 0.00109\n"
+     "seconds": 0.0,
+     "stdout": "[('2026-03-01', 1, 2, 1, 0.5, 250.0), ('2026-03-02', 1, 0, 1, 0, 0)]\n[(1, 10, 10), (2, 11, 12), (3, 10, None)]\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 1.4,
-     "stdout": "declined share 0.114; true fraud rate 0.0566; naive (approved only) 0.0342; bounds without assumptions [0.0303, 0.1443]\nexploration eps=0.01: IPW estimate mean 0.0577 (true rate averaged over runs 0.0575), std 0.0035; cost: 0.0011 of all transactions approved despite a decline decision\nexploration eps=0.05: IPW estimate mean 0.0578 (true rate averaged over runs 0.0576), std 0.0015; cost: 0.0057 of all transactions approved despite a decline decision\nexploration eps=0.20: IPW estimate mean 0.0574 (true rate averaged over runs 0.0575), std 0.0010; cost: 0.0228 of all transactions approved despite a decline decision\nmodel fitted on approved data, extrapolated to declined: predicted fraud rate there 0.2501, true 0.2321\n"
+     "seconds": 0.0,
+     "stdout": ""
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.04,
-     "stdout": "majority vote accuracy 0.9244; Dawid-Skene accuracy 0.9710\nprevalence: truth 0.1990, vote share 0.2342, Dawid-Skene 0.1949\nestimated sensitivity [0.913 0.849 0.807 0.593 0.528] specificity [0.95  0.891 0.844 0.606 0.506]\nannotator 2: raw positive rate 0.2826; Rogan-Gladen corrected 0.2086 (gold-set sens 0.782, spec 0.849); truth 0.1990\n"
+     "seconds": 2.25,
+     "stdout": "target: mean conversion rate of the last 7 days = 0.06920\nmature window w= 0 days: bias -0.02707, rmse 0.02708\nmature window w= 3 days: bias -0.01210, rmse 0.01211\nmature window w= 7 days: bias -0.00798, rmse 0.00800\nmature window w=14 days: bias -0.01141, rmse 0.01143\nlast 7 days, naive    : bias -0.02713, rmse 0.02714\nlast 7 days, corrected: bias -0.00057, rmse 0.00109\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 1.73,
-     "stdout": "n=m=      100: no shift, mean PSI 0.19725 (theory 0.18000), 99th percentile 0.43176 (theory 0.43340); P(PSI > 0.1) 0.87, P(PSI > 0.2) 0.43\nn=m=    1,000: no shift, mean PSI 0.01743 (theory 0.01800), 99th percentile 0.04150 (theory 0.04334); P(PSI > 0.1) 0.00, P(PSI > 0.2) 0.00\nn=m=   10,000: no shift, mean PSI 0.00181 (theory 0.00180), 99th percentile 0.00463 (theory 0.00433); P(PSI > 0.1) 0.00, P(PSI > 0.2) 0.00\nn=m=1,000,000: no shift, mean PSI 0.00002 (theory 0.00002), 99th percentile 0.00003 (theory 0.00004); P(PSI > 0.1) 0.00, P(PSI > 0.2) 0.00\na 0.1-standard-deviation mean shift with n=m=1,000,000: PSI 0.0094\n"
+     "seconds": 1.45,
+     "stdout": "declined share 0.114; true fraud rate 0.0566; naive (approved only) 0.0342; bounds without assumptions [0.0303, 0.1443]\nexploration eps=0.01: IPW estimate mean 0.0577 (true rate averaged over runs 0.0575), std 0.0035; cost: 0.0011 of all transactions approved despite a decline decision\nexploration eps=0.05: IPW estimate mean 0.0578 (true rate averaged over runs 0.0576), std 0.0015; cost: 0.0057 of all transactions approved despite a decline decision\nexploration eps=0.20: IPW estimate mean 0.0574 (true rate averaged over runs 0.0575), std 0.0010; cost: 0.0228 of all transactions approved despite a decline decision\nmodel fitted on approved data, extrapolated to declined: predicted fraud rate there 0.2501, true 0.2321\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.29,
-     "stdout": "base rate 0.0072; mean prediction: downsampled 0.1807, corrected 0.0070\nintercept -2.05 vs true -6.00 + ln(1/w) = -2.09\n"
+     "seconds": 2.98,
+     "stdout": "probability of looking, true      [1.   0.57 0.42 0.33 0.28 0.24 0.21 0.19 0.17 0.16]\nprobability of looking, estimated [1.   0.58 0.41 0.34 0.28 0.24 0.21 0.19 0.17 0.16]\n35 products; correlation with the true relevance: raw click rate 0.61, weighted by 1/looking 0.99\n{'chosen on all data': 0.95, 'chosen inside each fold': 0.48} (the truth is 0.50)\n"
     },
     {
      "block": 7,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "base rate 0.0072; mean prediction: downsampled 0.1807, corrected 0.0070\nintercept -2.05 vs true -6.00 + ln(1/w) = -2.09\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "majority vote accuracy 0.9244; Dawid-Skene accuracy 0.9710\nprevalence: truth 0.1990, vote share 0.2342, Dawid-Skene 0.1949\nestimated sensitivity [0.913 0.849 0.807 0.593 0.528] specificity [0.95  0.891 0.844 0.606 0.506]\nannotator 2: raw positive rate 0.2826; Rogan-Gladen corrected 0.2086 (gold-set sens 0.782, spec 0.849); truth 0.1990\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.17,
+     "stdout": "by pure chance                     30% missing: mean of the rest  40.0, filled in from the age  40.0\nyoung people answer less often     41% missing: mean of the rest  43.9, filled in from the age  40.0\nrich people do not want to answer  28% missing: mean of the rest  36.1, filled in from the age  38.0\nerror in units of 1/T after 1, 5, 20 rounds: only the newest data [ 1.   4.9 20.7]  all data kept [1.   1.51 1.64]  theory [1.   1.46 1.6 ]\ndifference between the groups (true value -0.007): {'machine only': '+0.098 +- 0.000', 'people only': '-0.006 +- 0.033', 'both': '-0.007 +- 0.023'}\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "{'rows': 1000, 'content': '9f5ea9b4fe084c95', 'sources': {'clicks': 'snapshot 812'}, 'code': 'commit 4f1c', 'parts': {'train': 800, 'valid': 76, 'test': 124}}\na source was missing   -> refused: 400 rows, last time 1000\ndelivered twice        -> refused: 50 repeated keys\nnew country            -> refused: country: unknown values ['HR']\nlabels lost            -> refused: share of positives 0.000, last time 0.050\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 1.65,
+     "stdout": "n=m=      100: no shift, mean PSI 0.19725 (theory 0.18000), 99th percentile 0.43176 (theory 0.43340); P(PSI > 0.1) 0.87, P(PSI > 0.2) 0.43\nn=m=    1,000: no shift, mean PSI 0.01743 (theory 0.01800), 99th percentile 0.04150 (theory 0.04334); P(PSI > 0.1) 0.00, P(PSI > 0.2) 0.00\nn=m=   10,000: no shift, mean PSI 0.00181 (theory 0.00180), 99th percentile 0.00463 (theory 0.00433); P(PSI > 0.1) 0.00, P(PSI > 0.2) 0.00\nn=m=1,000,000: no shift, mean PSI 0.00002 (theory 0.00002), 99th percentile 0.00003 (theory 0.00004); P(PSI > 0.1) 0.00, P(PSI > 0.2) 0.00\na 0.1-standard-deviation mean shift with n=m=1,000,000: PSI 0.0094\n"
+    },
+    {
+     "block": 12,
      "status": "pass",
      "seconds": 0.23,
      "stdout": "true p=0.08; naive (immature = negative) 0.0627; delayed-feedback MLE 0.0797, mean delay 3.01 days\n"
     },
     {
-     "block": 8,
+     "block": 13,
      "status": "pass",
-     "seconds": 0.04,
+     "seconds": 0.03,
      "stdout": "feature_pit    offline AUC 0.853\nfeature_leaky  offline AUC 0.974\n"
     },
     {
-     "block": 9,
+     "block": 14,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "raw agreement 0.985, Cohen's kappa 0.833\nestimate p~0.5 within +/-0.02: n = 2401\nestimate p~0.9 within +/-0.02: n = 865\nestimate p~0.05 within +/-0.01: n = 1825\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "target: mean conversion rate of the last 7 days = 0.06920\nmature window w= 0 days: bias -0.02707, rmse 0.02708\nmature window w= 3 days: bias -0.01210, rmse 0.01211\nmature window w= 7 days: bias -0.00798, rmse 0.00800\nmature window w=14 days: bias -0.01141, rmse 0.01143\nlast 7 days, naive    : bias -0.02713, rmse 0.02714\nlast 7 days, corrected: bias -0.00057, rmse 0.00109\ndeclined share 0.114; true fraud rate 0.0566; naive (approved only) 0.0342; bounds without assumptions [0.0303, 0.1443]\nexploration eps=0.01: IPW estimate mean 0.0577 (true rate averaged over runs 0.0575), std 0.0035; cost: 0.0011 of all transactions approved despite a decline decision\nexploration eps=0.05: IPW estimate mean 0.0578 (true rate averaged over runs 0.0576), std 0.0015; cost: 0.0057 of all transactions approved despite a decline decision\nexploration eps=0.20: IPW estimate mean 0.0574 (true rate averaged over runs 0.0575), std 0.0010; cost: 0.0228 of all transactions approved despite a decline decision\nmodel fitted on approved data, extrapolated to declined: predicted fraud rate there 0.2501, true 0.2321\nmajority vote accuracy 0.9244; Dawid-Skene accuracy 0.9710\nprevalence: truth 0.1990, vote share 0.2342, Dawid-Skene 0.1949\nestimated sensitivity [0.913 0.849 0.807 0.593 0.528] specificity [0.95  0.891 0.844 0.606 0.506]\nannotator 2: raw positive rate 0.2826; Rogan-Gladen corrected 0.2086 (gold-set sens 0.782, spec 0.849); truth 0.1990\nn=m=      100: no shift, mean PSI 0.19725 (theory 0.18000), 99th percentile 0.43176 (theory 0.43340); P(PSI > 0.1) 0.87, P(PSI > 0.2) 0.43\nn=m=    1,000: no shift, mean PSI 0.01743 (theory 0.01800), 99th percentile 0.04150 (theory 0.04334); P(PSI > 0.1) 0.00, P(PSI > 0.2) 0.00\nn=m=   10,000: no shift, mean PSI 0.00181 (theory 0.00180), 99th percentile 0.00463 (theory 0.00433); P(PSI > 0.1) 0.00, P(PSI > 0.2) 0.00\nn=m=1,000,000: no shift, mean PSI 0.00002 (theory 0.00002), 99th percentile 0.00003 (theory 0.00004); P(PSI > 0.1) 0.00, P(PSI > 0.2) 0.00\na 0.1-standard-deviation mean shift with n=m=1,000,000: PSI 0.0094\nbase rate 0.0072; mean prediction: downsampled 0.1807, corrected 0.0070\nintercept -2.05 vs true -6.00 + ln(1/w) = -2.09\ntrue p=0.08; naive (immature = negative) 0.0627; delayed-feedback MLE 0.0797, mean delay 3.01 days\nfeature_pit    offline AUC 0.853\nfeature_leaky  offline AUC 0.974\nraw agreement 0.985, Cohen's kappa 0.833\nestimate p~0.5 within +/-0.02: n = 2401\nestimate p~0.9 within +/-0.02: n = 865\nestimate p~0.05 within +/-0.01: n = 1825\n",
+   "stdout_tail": ".0575), std 0.0010; cost: 0.0228 of all transactions approved despite a decline decision\nmodel fitted on approved data, extrapolated to declined: predicted fraud rate there 0.2501, true 0.2321\nprobability of looking, true      [1.   0.57 0.42 0.33 0.28 0.24 0.21 0.19 0.17 0.16]\nprobability of looking, estimated [1.   0.58 0.41 0.34 0.28 0.24 0.21 0.19 0.17 0.16]\n35 products; correlation with the true relevance: raw click rate 0.61, weighted by 1/looking 0.99\n{'chosen on all data': 0.95, 'chosen inside each fold': 0.48} (the truth is 0.50)\nbase rate 0.0072; mean prediction: downsampled 0.1807, corrected 0.0070\nintercept -2.05 vs true -6.00 + ln(1/w) = -2.09\nmajority vote accuracy 0.9244; Dawid-Skene accuracy 0.9710\nprevalence: truth 0.1990, vote share 0.2342, Dawid-Skene 0.1949\nestimated sensitivity [0.913 0.849 0.807 0.593 0.528] specificity [0.95  0.891 0.844 0.606 0.506]\nannotator 2: raw positive rate 0.2826; Rogan-Gladen corrected 0.2086 (gold-set sens 0.782, spec 0.849); truth 0.1990\nby pure chance                     30% missing: mean of the rest  40.0, filled in from the age  40.0\nyoung people answer less often     41% missing: mean of the rest  43.9, filled in from the age  40.0\nrich people do not want to answer  28% missing: mean of the rest  36.1, filled in from the age  38.0\nerror in units of 1/T after 1, 5, 20 rounds: only the newest data [ 1.   4.9 20.7]  all data kept [1.   1.51 1.64]  theory [1.   1.46 1.6 ]\ndifference between the groups (true value -0.007): {'machine only': '+0.098 +- 0.000', 'people only': '-0.006 +- 0.033', 'both': '-0.007 +- 0.023'}\n{'rows': 1000, 'content': '9f5ea9b4fe084c95', 'sources': {'clicks': 'snapshot 812'}, 'code': 'commit 4f1c', 'parts': {'train': 800, 'valid': 76, 'test': 124}}\na source was missing   -> refused: 400 rows, last time 1000\ndelivered twice        -> refused: 50 repeated keys\nnew country            -> refused: country: unknown values ['HR']\nlabels lost            -> refused: share of positives 0.000, last time 0.050\nn=m=      100: no shift, mean PSI 0.19725 (theory 0.18000), 99th percentile 0.43176 (theory 0.43340); P(PSI > 0.1) 0.87, P(PSI > 0.2) 0.43\nn=m=    1,000: no shift, mean PSI 0.01743 (theory 0.01800), 99th percentile 0.04150 (theory 0.04334); P(PSI > 0.1) 0.00, P(PSI > 0.2) 0.00\nn=m=   10,000: no shift, mean PSI 0.00181 (theory 0.00180), 99th percentile 0.00463 (theory 0.00433); P(PSI > 0.1) 0.00, P(PSI > 0.2) 0.00\nn=m=1,000,000: no shift, mean PSI 0.00002 (theory 0.00002), 99th percentile 0.00003 (theory 0.00004); P(PSI > 0.1) 0.00, P(PSI > 0.2) 0.00\na 0.1-standard-deviation mean shift with n=m=1,000,000: PSI 0.0094\ntrue p=0.08; naive (immature = negative) 0.0627; delayed-feedback MLE 0.0797, mean delay 3.01 days\nfeature_pit    offline AUC 0.853\nfeature_leaky  offline AUC 0.974\nraw agreement 0.985, Cohen's kappa 0.833\nestimate p~0.5 within +/-0.02: n = 2401\nestimate p~0.9 within +/-0.02: n = 865\nestimate p~0.05 within +/-0.01: n = 1825\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
