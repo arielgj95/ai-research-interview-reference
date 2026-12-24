@@ -1840,58 +1840,76 @@
  },
  {
   "file": "chapters/91-post-training-rl-systems.md",
-  "python_fences": 7,
+  "python_fences": 10,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "01984cfaf741a4613c73256e5518a2f891e96538ad89fb1c8278b5e6414a9526",
+  "python_code_sha256": "e576aa5d26affa451fb67153fdcc1f8cdf30b1c3dd9806d40d3a19c6ff2fffa0",
   "execution": {
    "status": "pass",
-   "seconds": 0.6,
+   "seconds": 7.7,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.06,
+     "seconds": 0.08,
      "stdout": "mean length 5450, max 32768; makespan 1092 s, lower bound total/slots 91 s, longest alone 1092 s\nsynchronous (alternating): step 1212 s, rollout utilization 0.07, learner utilization 0.10\nasynchronous: step 120 s (generation 91 s per batch), rollout utilization 0.76, learner utilization 1.00\npartial rollouts, cap  8192: round  273 s, 17.9% of sequences span rounds\npartial rollouts, cap  4096: round  137 s, 48.4% of sequences span rounds\npartial rollouts, cap  2048: round   68 s, 79.9% of sequences span rounds\nVar(log w) = 0.1: ESS/n 0.904 (exp(-v) = 0.905)\nVar(log w) = 0.5: ESS/n 0.609 (exp(-v) = 0.607)\nVar(log w) = 1.0: ESS/n 0.369 (exp(-v) = 0.368)\nVar(log w) = 2.0: ESS/n 0.135 (exp(-v) = 0.135)\n"
     },
     {
      "block": 2,
      "status": "pass",
+     "seconds": 1.65,
+     "stdout": "correct                success after 0, 25, 150 steps: 0.09, 0.81, 0.98 (worst of 5 runs 0.98); ratios off before any update: 0.00\nno baseline per group  success after 0, 25, 150 steps: 0.09, 0.83, 0.99 (worst of 5 runs 0.99); ratios off before any update: 0.00\ntemperature            success after 0, 25, 150 steps: 0.09, 0.84, 0.95 (worst of 5 runs 0.95); ratios off before any update: 0.04\nshifted                success after 0, 25, 150 steps: 0.09, 0.25, 0.40 (worst of 5 runs 0.39); ratios off before any update: 0.73\nmax instead of min     success after 0, 25, 150 steps: 0.09, 0.94, 0.99 (worst of 5 runs 0.99); ratios off before any update: 0.00\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
      "seconds": 0.0,
      "stdout": "70B BF16 to   16 nodes: flat     44.8 s, tree   14.0 s, pipelined chain  2.86 s (chunk  96.6 MB; formula  2.86 s; S/B =  2.8 s)\n70B BF16 to  128 nodes: flat    358.4 s, tree   22.4 s, pipelined chain  2.97 s (chunk  33.2 MB; formula  2.97 s; S/B =  2.8 s)\n70B BF16 to 1024 nodes: flat   2867.2 s, tree   30.8 s, pipelined chain  3.30 s (chunk  11.7 MB; formula  3.30 s; S/B =  2.8 s)\n1T BF16  to   16 nodes: flat    640.0 s, tree  200.0 s, pipelined chain 40.23 s (chunk 365.1 MB; formula 40.22 s; S/B = 40.0 s)\n1T BF16  to  128 nodes: flat   5120.0 s, tree  320.0 s, pipelined chain 40.64 s (chunk 125.5 MB; formula 40.64 s; S/B = 40.0 s)\n1T BF16  to 1024 nodes: flat  40960.0 s, tree  440.0 s, pipelined chain 41.83 s (chunk  44.2 MB; formula 41.83 s; S/B = 40.0 s)\n"
     },
     {
-     "block": 3,
+     "block": 4,
      "status": "pass",
      "seconds": 0.07,
      "stdout": "early training  G= 4: informative 0.100, prompts sampled per batch   5136, generated tokens per informative prompt  240.8k\nearly training  G= 8: informative 0.132, prompts sampled per batch   3876, generated tokens per informative prompt  363.3k\nearly training  G=16: informative 0.154, prompts sampled per batch   3316, generated tokens per informative prompt  621.7k\nearly training  G=32: informative 0.169, prompts sampled per batch   3022, generated tokens per informative prompt 1133.1k\nearly training  filter on previous epoch (G=8): keeps 0.132 of the pool, informative among kept 0.831\nlate training   G= 4: informative 0.150, prompts sampled per batch   3418, generated tokens per informative prompt  160.2k\nlate training   G= 8: informative 0.194, prompts sampled per batch   2638, generated tokens per informative prompt  247.3k\nlate training   G=16: informative 0.220, prompts sampled per batch   2326, generated tokens per informative prompt  436.2k\nlate training   G=32: informative 0.234, prompts sampled per batch   2185, generated tokens per informative prompt  819.6k\nlate training   filter on previous epoch (G=8): keeps 0.194 of the pool, informative among kept 0.866\n"
     },
     {
-     "block": 4,
+     "block": 5,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
-     "block": 5,
-     "status": "pass",
-     "seconds": 0.13,
-     "stdout": "best-of-   1: proxy reward  0.02, true quality -0.18\nbest-of-   4: proxy reward  1.83, true quality  0.40\nbest-of-  16: proxy reward  3.21, true quality  0.58\nbest-of-  64: proxy reward  4.28, true quality  0.61\nbest-of- 256: proxy reward  5.10, true quality  0.65\nbest-of-1024: proxy reward  5.85, true quality  0.62\nbest-of-4096: proxy reward  6.53, true quality  0.48\n"
-    },
-    {
      "block": 6,
      "status": "pass",
-     "seconds": 0.3,
-     "stdout": "correlation-like signal pushing toward longer reasoning: full groups +0.215, after dropping stragglers +0.116\n"
+     "seconds": 0.12,
+     "stdout": "best-of-   1: proxy reward  0.02, true quality -0.18\nbest-of-   4: proxy reward  1.83, true quality  0.40\nbest-of-  16: proxy reward  3.21, true quality  0.58\nbest-of-  64: proxy reward  4.28, true quality  0.61\nbest-of- 256: proxy reward  5.10, true quality  0.65\nbest-of-1024: proxy reward  5.85, true quality  0.62\nbest-of-4096: proxy reward  6.53, true quality  0.48\n"
     },
     {
      "block": 7,
      "status": "pass",
+     "seconds": 0.28,
+     "stdout": "correlation-like signal pushing toward longer reasoning: full groups +0.215, after dropping stragglers +0.116\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
      "seconds": 0.0,
      "stdout": "B=512, G=16, mean length 2000: 0.27 M tokens/s -> about 91 inference replicas\nB=512, G=16, mean length 8000: 1.09 M tokens/s -> about 364 inference replicas\nB=1024, G=8, mean length 16000: 1.46 M tokens/s -> about 485 inference replicas\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 5.43,
+     "stdout": "no fault                               mean ratio  1.00, share outside 0.8 to 1.2: 0.000\nsampled at 0.7, trained at 1.0         mean ratio  1.00, share outside 0.8 to 1.2: 0.730\nlow precision in the sampler           mean ratio  1.00, share outside 0.8 to 1.2: 0.034\nlog-probabilities shifted by one token median ratio 0.04, share outside 0.8 to 1.2: 0.954\nlength 100, true value 0.20: no correction: error -0.20 +- 0.04; sequence weight: error -0.00 +- 0.05; sequence, at most 2: error -0.00 +- 0.05\nlength 1000, true value 0.63: no correction: error -0.63 +- 0.04; sequence weight: error -0.00 +- 0.08; sequence, at most 2: error -0.14 +- 0.05\nlength 4000, true value 1.26: no correction: error -1.26 +- 0.04; sequence weight: error +0.00 +- 0.25; sequence, at most 2: error -0.67 +- 0.05\ntrained on the teacher's texts: 0.14 of the walks succeed; time at distances 0 to 3: [0.431 0.022 0.021 0.526]\ntrained on its own texts with the teacher's corrections: 1.00\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "ts, cap  4096: round  137 s, 48.4% of sequences span rounds\npartial rollouts, cap  2048: round   68 s, 79.9% of sequences span rounds\nVar(log w) = 0.1: ESS/n 0.904 (exp(-v) = 0.905)\nVar(log w) = 0.5: ESS/n 0.609 (exp(-v) = 0.607)\nVar(log w) = 1.0: ESS/n 0.369 (exp(-v) = 0.368)\nVar(log w) = 2.0: ESS/n 0.135 (exp(-v) = 0.135)\n70B BF16 to   16 nodes: flat     44.8 s, tree   14.0 s, pipelined chain  2.86 s (chunk  96.6 MB; formula  2.86 s; S/B =  2.8 s)\n70B BF16 to  128 nodes: flat    358.4 s, tree   22.4 s, pipelined chain  2.97 s (chunk  33.2 MB; formula  2.97 s; S/B =  2.8 s)\n70B BF16 to 1024 nodes: flat   2867.2 s, tree   30.8 s, pipelined chain  3.30 s (chunk  11.7 MB; formula  3.30 s; S/B =  2.8 s)\n1T BF16  to   16 nodes: flat    640.0 s, tree  200.0 s, pipelined chain 40.23 s (chunk 365.1 MB; formula 40.22 s; S/B = 40.0 s)\n1T BF16  to  128 nodes: flat   5120.0 s, tree  320.0 s, pipelined chain 40.64 s (chunk 125.5 MB; formula 40.64 s; S/B = 40.0 s)\n1T BF16  to 1024 nodes: flat  40960.0 s, tree  440.0 s, pipelined chain 41.83 s (chunk  44.2 MB; formula 41.83 s; S/B = 40.0 s)\nearly training  G= 4: informative 0.100, prompts sampled per batch   5136, generated tokens per informative prompt  240.8k\nearly training  G= 8: informative 0.132, prompts sampled per batch   3876, generated tokens per informative prompt  363.3k\nearly training  G=16: informative 0.154, prompts sampled per batch   3316, generated tokens per informative prompt  621.7k\nearly training  G=32: informative 0.169, prompts sampled per batch   3022, generated tokens per informative prompt 1133.1k\nearly training  filter on previous epoch (G=8): keeps 0.132 of the pool, informative among kept 0.831\nlate training   G= 4: informative 0.150, prompts sampled per batch   3418, generated tokens per informative prompt  160.2k\nlate training   G= 8: informative 0.194, prompts sampled per batch   2638, generated tokens per informative prompt  247.3k\nlate training   G=16: informative 0.220, prompts sampled per batch   2326, generated tokens per informative prompt  436.2k\nlate training   G=32: informative 0.234, prompts sampled per batch   2185, generated tokens per informative prompt  819.6k\nlate training   filter on previous epoch (G=8): keeps 0.194 of the pool, informative among kept 0.866\nbest-of-   1: proxy reward  0.02, true quality -0.18\nbest-of-   4: proxy reward  1.83, true quality  0.40\nbest-of-  16: proxy reward  3.21, true quality  0.58\nbest-of-  64: proxy reward  4.28, true quality  0.61\nbest-of- 256: proxy reward  5.10, true quality  0.65\nbest-of-1024: proxy reward  5.85, true quality  0.62\nbest-of-4096: proxy reward  6.53, true quality  0.48\ncorrelation-like signal pushing toward longer reasoning: full groups +0.215, after dropping stragglers +0.116\nB=512, G=16, mean length 2000: 0.27 M tokens/s -> about 91 inference replicas\nB=512, G=16, mean length 8000: 1.09 M tokens/s -> about 364 inference replicas\nB=1024, G=8, mean length 16000: 1.46 M tokens/s -> about 485 inference replicas\n",
+   "stdout_tail": "tree  440.0 s, pipelined chain 41.83 s (chunk  44.2 MB; formula 41.83 s; S/B = 40.0 s)\nearly training  G= 4: informative 0.100, prompts sampled per batch   5136, generated tokens per informative prompt  240.8k\nearly training  G= 8: informative 0.132, prompts sampled per batch   3876, generated tokens per informative prompt  363.3k\nearly training  G=16: informative 0.154, prompts sampled per batch   3316, generated tokens per informative prompt  621.7k\nearly training  G=32: informative 0.169, prompts sampled per batch   3022, generated tokens per informative prompt 1133.1k\nearly training  filter on previous epoch (G=8): keeps 0.132 of the pool, informative among kept 0.831\nlate training   G= 4: informative 0.150, prompts sampled per batch   3418, generated tokens per informative prompt  160.2k\nlate training   G= 8: informative 0.194, prompts sampled per batch   2638, generated tokens per informative prompt  247.3k\nlate training   G=16: informative 0.220, prompts sampled per batch   2326, generated tokens per informative prompt  436.2k\nlate training   G=32: informative 0.234, prompts sampled per batch   2185, generated tokens per informative prompt  819.6k\nlate training   filter on previous epoch (G=8): keeps 0.194 of the pool, informative among kept 0.866\nbest-of-   1: proxy reward  0.02, true quality -0.18\nbest-of-   4: proxy reward  1.83, true quality  0.40\nbest-of-  16: proxy reward  3.21, true quality  0.58\nbest-of-  64: proxy reward  4.28, true quality  0.61\nbest-of- 256: proxy reward  5.10, true quality  0.65\nbest-of-1024: proxy reward  5.85, true quality  0.62\nbest-of-4096: proxy reward  6.53, true quality  0.48\ncorrelation-like signal pushing toward longer reasoning: full groups +0.215, after dropping stragglers +0.116\nB=512, G=16, mean length 2000: 0.27 M tokens/s -> about 91 inference replicas\nB=512, G=16, mean length 8000: 1.09 M tokens/s -> about 364 inference replicas\nB=1024, G=8, mean length 16000: 1.46 M tokens/s -> about 485 inference replicas\nno fault                               mean ratio  1.00, share outside 0.8 to 1.2: 0.000\nsampled at 0.7, trained at 1.0         mean ratio  1.00, share outside 0.8 to 1.2: 0.730\nlow precision in the sampler           mean ratio  1.00, share outside 0.8 to 1.2: 0.034\nlog-probabilities shifted by one token median ratio 0.04, share outside 0.8 to 1.2: 0.954\nlength 100, true value 0.20: no correction: error -0.20 +- 0.04; sequence weight: error -0.00 +- 0.05; sequence, at most 2: error -0.00 +- 0.05\nlength 1000, true value 0.63: no correction: error -0.63 +- 0.04; sequence weight: error -0.00 +- 0.08; sequence, at most 2: error -0.14 +- 0.05\nlength 4000, true value 1.26: no correction: error -1.26 +- 0.04; sequence weight: error +0.00 +- 0.25; sequence, at most 2: error -0.67 +- 0.05\ntrained on the teacher's texts: 0.14 of the walks succeed; time at distances 0 to 3: [0.431 0.022 0.021 0.526]\ntrained on its own texts with the teacher's corrections: 1.00\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
