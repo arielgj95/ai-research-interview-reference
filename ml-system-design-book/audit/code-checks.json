@@ -1994,58 +1994,172 @@
  },
  {
   "file": "chapters/83-graph-ml-social-systems.md",
-  "python_fences": 7,
+  "python_fences": 26,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "60df28c71a70f3537faba9b699dd14f89860813d71836958780ae4d14d29d2c0",
+  "python_code_sha256": "6a1e9e25483b3ef37062af42c00fd0bf1ea71979dc085cf3f81413e690b1bf06",
   "execution": {
    "status": "pass",
-   "seconds": 7.8,
+   "seconds": 47.7,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 2.52,
-     "stdout": "mean degree 15.0, max 2117; mean degree of a random friend 224.8 (friendship paradox E[d^2]/E[d]); two-hop paths per user sum_w d_w(d_w-1)/N = 3,347\ncap None, AA: paths enumerated per user     4,092; recall@50 of future edges 0.383\ncap None, RA: paths enumerated per user     4,092; recall@50 of future edges 0.442\ncap  200, AA: paths enumerated per user     1,348; recall@50 of future edges 0.413\ncap   50, AA: paths enumerated per user       573; recall@50 of future edges 0.433\ncap   10, AA: paths enumerated per user       179; recall@50 of future edges 0.358\n"
+     "seconds": 0.0,
+     "stdout": "degrees {'Ana': 3, 'Ben': 3, 'Cleo': 3, 'Dan': 1, 'Eva': 5, 'Finn': 2, 'Gus': 3, 'Hana': 2}\nsteps from Ana {'Ana': 0, 'Ben': 1, 'Cleo': 1, 'Eva': 1, 'Dan': 2, 'Finn': 2, 'Gus': 2, 'Hana': 2}\nsteps from Dan {'Dan': 0, 'Ben': 1, 'Ana': 2, 'Cleo': 2, 'Eva': 3, 'Finn': 4, 'Gus': 4, 'Hana': 4}\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 2.04,
-     "stdout": "R=   100 walks: precision of estimated top 10 0.420; mean relative error of top-10 scores 0.854 (binomial prediction 0.770)\nR=  1000 walks: precision of estimated top 10 0.775; mean relative error of top-10 scores 0.234 (binomial prediction 0.244)\nR= 10000 walks: precision of estimated top 10 0.865; mean relative error of top-10 scores 0.075 (binomial prediction 0.077)\n"
+     "seconds": 0.05,
+     "stdout": "offsets    [ 0  3  6  9 10 15 17 20 22]\nneighbours [1 2 4 0 2 3 0 1 4 1 0 2 5 6 7 4 6 4 5 7 4 6]\nfriends of Ana: ['Ben', 'Cleo', 'Eva']\nAna and Gus share ['Eva']\nAna and Dan share ['Ben']\n7.21e+08 people, 190 friends: 554 GB\n2.00e+09 people, 300 friends: 2,416 GB\n"
     },
     {
      "block": 3,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": ""
+     "stdout": "Ana Dan   common 1  jaccard 0.333  adamic_adar 0.91  allocation 0.333  popularity 3\nAna Finn  common 1  jaccard 0.25  adamic_adar 0.621  allocation 0.2  popularity 6\nAna Gus   common 1  jaccard 0.2  adamic_adar 0.621  allocation 0.2  popularity 9\nAna Hana  common 1  jaccard 0.25  adamic_adar 0.621  allocation 0.2  popularity 6\nBen Eva   common 2  jaccard 0.333  adamic_adar 1.82  allocation 0.667  popularity 15\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.63,
-     "stdout": "attack edges    10 (0.02 per Sybil): AUC honest vs Sybil 1.000; share of trust reaching the Sybil region 0.003\nattack edges   100 (0.17 per Sybil): AUC honest vs Sybil 1.000; share of trust reaching the Sybil region 0.028\nattack edges  1000 (1.67 per Sybil): AUC honest vs Sybil 0.925; share of trust reaching the Sybil region 0.165\nattack edges  5000 (8.33 per Sybil): AUC honest vs Sybil 0.518; share of trust reaching the Sybil region 0.263\n"
+     "seconds": 0.0,
+     "stdout": "('Ana', 'Dan', 1)\n('Ana', 'Finn', 1)\n('Ana', 'Gus', 1)\n('Ben', 'Eva', 2)\n"
     },
     {
      "block": 5,
+     "status": "pass",
+     "seconds": 2.44,
+     "stdout": "mean degree 15.0, max 2117; mean degree of a random friend 224.8 (friendship paradox E[d^2]/E[d]); two-hop paths per user sum_w d_w(d_w-1)/N = 3,347\ncap None, AA: paths enumerated per user     4,092; recall@50 of future edges 0.383\ncap None, RA: paths enumerated per user     4,092; recall@50 of future edges 0.442\ncap  200, AA: paths enumerated per user     1,348; recall@50 of future edges 0.413\ncap   50, AA: paths enumerated per user       573; recall@50 of future edges 0.433\ncap   10, AA: paths enumerated per user       179; recall@50 of future edges 0.358\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 11.52,
+     "stdout": "sizes 300 and 300, common 60, 64 hashes: estimate 58.8 +- 18.9\nsizes 300 and 300, common 60, 512 hashes: estimate 59.6 +- 6.3\nsizes 300 and 300, common 6, 64 hashes: estimate 5.9 +- 7.2\nsizes 300 and 300, common 6, 512 hashes: estimate 6.1 +- 2.7\nsizes 300 and 20000, common 60, 64 hashes: estimate 46.8 +- 119.5\nsizes 300 and 20000, common 60, 512 hashes: estimate 64.7 +- 55.7\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "eps 0.05: 18 edges read, 0.388 still waiting, largest error 0.0811\neps 0.001: 255 edges read, 0.014 still waiting, largest error 0.0032\n{'Ana': 0.393, 'Eva': 0.16, 'Ben': 0.151, 'Cleo': 0.149, 'Gus': 0.046, 'Dan': 0.035, 'Finn': 0.033, 'Hana': 0.033}\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 2.0,
+     "stdout": "R=   100 walks: precision of estimated top 10 0.420; mean relative error of top-10 scores 0.854 (binomial prediction 0.770)\nR=  1000 walks: precision of estimated top 10 0.775; mean relative error of top-10 scores 0.234 (binomial prediction 0.244)\nR= 10000 walks: precision of estimated top 10 0.865; mean relative error of top-10 scores 0.075 (binomial prediction 0.077)\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 9.0,
+     "stdout": "mean degree 20.0, largest 827, without any link 0\nmean cosine: same group 0.66, all pairs 0.26\ntwo steps away  6422 links: Adamic-Adar 0.381, embedding 0.334, either 0.486\nfurther away    1578 links: Adamic-Adar 0.000, embedding 0.099, either 0.099\nall             8000 links: Adamic-Adar 0.305, embedding 0.288, either 0.409\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 2.8,
+     "stdout": "random edges hidden: mean mutual friends of a true pair 3.17, AUC easy negatives 0.904, hard negatives 0.697\nlater edges hidden : mean mutual friends of a true pair 2.29, AUC easy negatives 0.857, hard negatives 0.568\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.04,
+     "stdout": "sample_by_scan 13 us per call\nsample_by_search 4 us per call\nAna before day 10: ['Ben', 'Cleo']\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.2,
+     "stdout": "request only      requests 16186, accepted  3438, talking  2578, unwanted 12749, most for one person 2839\nrequest x accept  requests 10875, accepted  6726, talking  4928, unwanted  4150, most for one person   37\nvalue of outcome  requests 10078, accepted  6657, talking  4848, unwanted  3421, most for one person   20\nvalue, cap of 5   requests  9205, accepted  6268, talking  4470, unwanted  2937, most for one person    5\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 5.29,
+     "stdout": "the top 1% hold 0.08 of all link ends today\naccepting the best by mutual    : 0.40 of new links go to the top 1%, 0.68 stay in the group\naccepting the best by allocation: 0.25 of new links go to the top 1%, 0.80 stay in the group\naccepting the best by random    : 0.04 of new links go to the top 1%, 0.17 stay in the group\nwithout a recommender: 0.15 touch the top 1%, 0.47 stay in the group\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 4.11,
+     "stdout": "profile only                recall@50 of later links 0.064\nDeepWalk                    recall@50 of later links 0.288\nGraphSAGE, 10 x 10 sampled  recall@50 of later links 0.254\nGraphSAGE, all friends      recall@50 of later links 0.290\n... with the future inside  recall@50 of later links 0.336\ncosine of sampled and exact vectors 0.958\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 1.2,
+     "stdout": " 0 friends: 0.40 of 50 suggestions are from the right group\n 1 friends: 0.84 of 50 suggestions are from the right group\n 3 friends: 0.97 of 50 suggestions are from the right group\n10 friends: 0.99 of 50 suggestions are from the right group\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.57,
+     "stdout": "by hash              links cut 0.87, machines asked per person 6.9, fullest/mean: people 1.05, links 1.10\nfriends together     links cut 0.37, machines asked per person 4.2, fullest/mean: people 1.02, links 1.10\nvertex cut: 6.85 copies per person (theory 6.84), fullest/mean: links 1.03\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 3.63,
+     "stdout": "     0 links old: base 0.317, with new friends 0.317\n  4000 links old: base 0.309, with new friends 0.313\n 10000 links old: base 0.281, with new friends 0.302\n   203 active people: base 0.232, with new friends 0.330\n 20000 links old: base 0.231, with new friends 0.291\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 1.35,
+     "stdout": "{'Ana': 0, 'Ben': 0, 'Cleo': 0, 'Dan': 0, 'Eva': 1, 'Finn': 1, 'Gus': 1, 'Hana': 1} modularity 0.314\nsingle moves  42 communities, modularity 0.581, agreement with the truth 0.92\nthen joined   32 communities, modularity 0.588, agreement with the truth 0.80\ntrue groups   40 communities, modularity 0.585, agreement with the truth 1.00\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.14,
+     "stdout": " 1 seeds: random 12, most friends 165, greedy 165 people reached\n 5 seeds: random 59, most friends 251, greedy 254 people reached\n20 seeds: random 171, most friends 358, greedy 364 people reached\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.57,
+     "stdout": "attack edges    10 (0.02 per Sybil): AUC honest vs Sybil 1.000; share of trust reaching the Sybil region 0.003\nattack edges   100 (0.17 per Sybil): AUC honest vs Sybil 1.000; share of trust reaching the Sybil region 0.028\nattack edges  1000 (1.67 per Sybil): AUC honest vs Sybil 0.925; share of trust reaching the Sybil region 0.165\nattack edges  5000 (8.33 per Sybil): AUC honest vs Sybil 0.518; share of trust reaching the Sybil region 0.263\n"
+    },
+    {
+     "block": 22,
      "status": "pass",
      "seconds": 0.12,
      "stdout": "user-level       randomization: mean estimate 0.100 (total effect 0.30, direct effect 0.10); standard deviation across replications 0.0152\ncommunity-level  randomization: mean estimate 0.275 (total effect 0.30, direct effect 0.10); standard deviation across replications 0.0249\n"
     },
     {
-     "block": 6,
+     "block": 23,
      "status": "pass",
-     "seconds": 1.29,
+     "seconds": 0.9,
      "stdout": "edges: 47959, train 38367, future test edges 9592, mean degree 25.6\ncommon neighbours  AUC 0.884\nJaccard            AUC 0.886\nAdamic-Adar        AUC 0.885\n"
     },
     {
-     "block": 7,
+     "block": 24,
      "status": "pass",
-     "seconds": 1.04,
+     "seconds": 1.0,
      "stdout": "recall of future edges in top-50: Adamic-Adar over friends-of-friends 0.370, personalized PageRank 0.261\nfriend-of-friend paths per user: mean 679, max degree 53\n"
+    },
+    {
+     "block": 25,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "largest distance in the club: 4\n"
+    },
+    {
+     "block": 26,
+     "status": "pass",
+     "seconds": 0.29,
+     "stdout": "all small calculations of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "mean degree 15.0, max 2117; mean degree of a random friend 224.8 (friendship paradox E[d^2]/E[d]); two-hop paths per user sum_w d_w(d_w-1)/N = 3,347\ncap None, AA: paths enumerated per user     4,092; recall@50 of future edges 0.383\ncap None, RA: paths enumerated per user     4,092; recall@50 of future edges 0.442\ncap  200, AA: paths enumerated per user     1,348; recall@50 of future edges 0.413\ncap   50, AA: paths enumerated per user       573; recall@50 of future edges 0.433\ncap   10, AA: paths enumerated per user       179; recall@50 of future edges 0.358\nR=   100 walks: precision of estimated top 10 0.420; mean relative error of top-10 scores 0.854 (binomial prediction 0.770)\nR=  1000 walks: precision of estimated top 10 0.775; mean relative error of top-10 scores 0.234 (binomial prediction 0.244)\nR= 10000 walks: precision of estimated top 10 0.865; mean relative error of top-10 scores 0.075 (binomial prediction 0.077)\nattack edges    10 (0.02 per Sybil): AUC honest vs Sybil 1.000; share of trust reaching the Sybil region 0.003\nattack edges   100 (0.17 per Sybil): AUC honest vs Sybil 1.000; share of trust reaching the Sybil region 0.028\nattack edges  1000 (1.67 per Sybil): AUC honest vs Sybil 0.925; share of trust reaching the Sybil region 0.165\nattack edges  5000 (8.33 per Sybil): AUC honest vs Sybil 0.518; share of trust reaching the Sybil region 0.263\nuser-level       randomization: mean estimate 0.100 (total effect 0.30, direct effect 0.10); standard deviation across replications 0.0152\ncommunity-level  randomization: mean estimate 0.275 (total effect 0.30, direct effect 0.10); standard deviation across replications 0.0249\nedges: 47959, train 38367, future test edges 9592, mean degree 25.6\ncommon neighbours  AUC 0.884\nJaccard            AUC 0.886\nAdamic-Adar        AUC 0.885\nrecall of future edges in top-50: Adamic-Adar over friends-of-friends 0.370, personalized PageRank 0.261\nfriend-of-friend paths per user: mean 679, max degree 53\n",
+   "stdout_tail": "5 of new links go to the top 1%, 0.80 stay in the group\naccepting the best by random    : 0.04 of new links go to the top 1%, 0.17 stay in the group\nwithout a recommender: 0.15 touch the top 1%, 0.47 stay in the group\nprofile only                recall@50 of later links 0.064\nDeepWalk                    recall@50 of later links 0.288\nGraphSAGE, 10 x 10 sampled  recall@50 of later links 0.254\nGraphSAGE, all friends      recall@50 of later links 0.290\n... with the future inside  recall@50 of later links 0.336\ncosine of sampled and exact vectors 0.958\n 0 friends: 0.40 of 50 suggestions are from the right group\n 1 friends: 0.84 of 50 suggestions are from the right group\n 3 friends: 0.97 of 50 suggestions are from the right group\n10 friends: 0.99 of 50 suggestions are from the right group\nby hash              links cut 0.87, machines asked per person 6.9, fullest/mean: people 1.05, links 1.10\nfriends together     links cut 0.37, machines asked per person 4.2, fullest/mean: people 1.02, links 1.10\nvertex cut: 6.85 copies per person (theory 6.84), fullest/mean: links 1.03\n     0 links old: base 0.317, with new friends 0.317\n  4000 links old: base 0.309, with new friends 0.313\n 10000 links old: base 0.281, with new friends 0.302\n   203 active people: base 0.232, with new friends 0.330\n 20000 links old: base 0.231, with new friends 0.291\n{'Ana': 0, 'Ben': 0, 'Cleo': 0, 'Dan': 0, 'Eva': 1, 'Finn': 1, 'Gus': 1, 'Hana': 1} modularity 0.314\nsingle moves  42 communities, modularity 0.581, agreement with the truth 0.92\nthen joined   32 communities, modularity 0.588, agreement with the truth 0.80\ntrue groups   40 communities, modularity 0.585, agreement with the truth 1.00\n 1 seeds: random 12, most friends 165, greedy 165 people reached\n 5 seeds: random 59, most friends 251, greedy 254 people reached\n20 seeds: random 171, most friends 358, greedy 364 people reached\nattack edges    10 (0.02 per Sybil): AUC honest vs Sybil 1.000; share of trust reaching the Sybil region 0.003\nattack edges   100 (0.17 per Sybil): AUC honest vs Sybil 1.000; share of trust reaching the Sybil region 0.028\nattack edges  1000 (1.67 per Sybil): AUC honest vs Sybil 0.925; share of trust reaching the Sybil region 0.165\nattack edges  5000 (8.33 per Sybil): AUC honest vs Sybil 0.518; share of trust reaching the Sybil region 0.263\nuser-level       randomization: mean estimate 0.100 (total effect 0.30, direct effect 0.10); standard deviation across replications 0.0152\ncommunity-level  randomization: mean estimate 0.275 (total effect 0.30, direct effect 0.10); standard deviation across replications 0.0249\nedges: 47959, train 38367, future test edges 9592, mean degree 25.6\ncommon neighbours  AUC 0.884\nJaccard            AUC 0.886\nAdamic-Adar        AUC 0.885\nrecall of future edges in top-50: Adamic-Adar over friends-of-friends 0.370, personalized PageRank 0.261\nfriend-of-friend paths per user: mean 679, max degree 53\nlargest distance in the club: 4\nall small calculations of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
