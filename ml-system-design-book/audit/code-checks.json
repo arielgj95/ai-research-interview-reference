@@ -645,105 +645,195 @@
  },
  {
   "file": "chapters/74-model-selection-tradeoffs.md",
-  "python_fences": 8,
+  "python_fences": 23,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "1d975e1360904ac44fd89fd5c38902d1c41465085760c6f1dcc90582808fe7d0",
+  "python_code_sha256": "06834bdf2504b2355934509194e810331a5657f0c35ea8c5748d87b415024715",
   "execution": {
    "status": "pass",
-   "seconds": 5.4,
+   "seconds": 47.8,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.09,
-     "stdout": "mean log loss A 0.3523, B 0.3485, difference 0.0038\nstandard error of the difference: paired 0.00050, as if from independent test sets 0.00355 (ratio 7.1); correlation of per-example losses 0.980\npaired bootstrap 95% interval for the difference [0.0029, 0.0047]\nwith a per-user effect: standard error assuming independent examples 0.00061, by user clusters 0.00121\n"
+     "seconds": 0.39,
+     "stdout": "Pareto frontier: ['baseline GBDT', 'small MLP', 'DLRM-style', 'transformer ranker', 'transformer distilled']\nbaseline GBDT          p99   8 ms  net annual value vs baseline $   0.00M  within 40 ms: True\nsmall MLP              p99  10 ms  net annual value vs baseline $   2.35M  within 40 ms: True\nDLRM-style             p99  18 ms  net annual value vs baseline $   5.19M  within 40 ms: True\ntransformer ranker     p99  45 ms  net annual value vs baseline $   6.06M  within 40 ms: False\ntransformer distilled  p99  20 ms  net annual value vs baseline $   5.70M  within 40 ms: True\n"
     },
     {
      "block": 2,
+     "status": "pass",
+     "seconds": 0.41,
+     "stdout": "the same chance for everybody      AUC 0.500  log loss 0.2181\norder by popularity alone          AUC 0.688\nlogistic regression                AUC 0.699  log loss 0.2045\nlogistic regression + one cross    AUC 0.808  log loss 0.1826\nboosted trees, no cross given      AUC 0.791  log loss 0.1873\nlogistic regression with a leak    AUC 0.992  log loss 0.0155\naverage prediction on the training rows equals the purchase rate: 0.0562 and 0.0561\nthinned training set: average prediction 0.287, repaired 0.0553, real rate 0.0568; AUC 0.8073 and 0.8073\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.1,
+     "stdout": "mean log loss A 0.3523, B 0.3485, difference 0.0038\nstandard error of the difference: paired 0.00050, as if from independent test sets 0.00355 (ratio 7.1); correlation of per-example losses 0.980\npaired bootstrap 95% interval for the difference [0.0029, 0.0047]\nwith a per-user effect: standard error assuming independent examples 0.00061, by user clusters 0.00121\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 2.75,
+     "stdout": "advantage 0.0: 'significant' with the simple t-test 48.1%, with the corrected one 3.9%\nadvantage 0.1: 'significant' with the simple t-test 86.2%, with the corrected one 41.2%\nadvantage 0.2: 'significant' with the simple t-test 99.4%, with the corrected one 90.8%\n"
+    },
+    {
+     "block": 5,
      "status": "pass",
      "seconds": 0.06,
      "stdout": "k=   10: winner's validation gain +0.0062 (sigma * E[max] = 0.0062; sigma*sqrt(2 ln k) = 0.0086); on a confirmation set +0.0001\nk=  100: winner's validation gain +0.0101 (sigma * E[max] = 0.0100; sigma*sqrt(2 ln k) = 0.0121); on a confirmation set -0.0000\nk= 1000: winner's validation gain +0.0129 (sigma * E[max] = 0.0129; sigma*sqrt(2 ln k) = 0.0149); on a confirmation set +0.0001\nslope of online on offline effects across 400 launches: 0.280 (true transfer 0.5, attenuation factor Var(d)/(Var(d)+noise) = 0.5, predicted slope 0.25)\n"
     },
     {
-     "block": 3,
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "extra cost 210,000 a year    offline gain 0.0054 +- 0.0012; net value +2.35 M a year, 90% between +0.63 and +4.43; loses money with chance 1%\nextra cost 1,140,000 a year  offline gain 0.0054 +- 0.0012; net value +1.43 M a year, 90% between -0.26 and +3.49; loses money with chance 9%\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 9.65,
+     "stdout": "GBDT, raw features     AUC 0.653\nMLP, raw features      AUC 0.618\nMLP, log-transformed   AUC 0.606\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 13.01,
+     "stdout": "steps, original columns            trees 0.867   network 0.850\nsteps, columns rotated             trees 0.805   network 0.845\nsteps, 60 useless columns added    trees 0.864   network 0.717\nsmooth, original columns           trees 0.834   network 0.842\nsmooth, columns rotated            trees 0.831   network 0.848\nsmooth, 60 useless columns added   trees 0.801   network 0.785\n"
+    },
+    {
+     "block": 9,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
-     "block": 4,
+     "block": 10,
+     "status": "pass",
+     "seconds": 3.94,
+     "stdout": "numbers per vector   right first   smallest lead   right first after small errors in the vectors\n           2            98.7%         0.000              10.3%\n           4           100.0%         0.066              99.3%\n           8           100.0%         0.261             100.0%\n          16           100.0%         0.319             100.0%\n          64           100.0%         0.372             100.0%\npoints on a circle: right first 100%, lead 0.00022\nsum over pairs 3.0  by squares 3.0\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.1,
+     "stdout": "counts matter        counts only: AUC 0.845   counts and order: AUC 0.845\nlast events matter   counts only: AUC 0.619   counts and order: AUC 0.784\nupdated step by step equals the full calculation: True\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.16,
+     "stdout": "the account alone                  AUC 0.550\n+ reported frauds on its devices   AUC 0.727\n+ one more round                   AUC 0.730\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 3.29,
+     "stdout": "observations   regions   one for all   one each   in between\n    5-29          477        0.107      0.334        0.101\n   30-99          366        0.105      0.134        0.079\n  100-299         322        0.101      0.077        0.061\n  300-5000        835        0.099      0.033        0.031\nsimilarity   alone   shared only   shared + private\n     1.0     1.055       0.025           0.223\n     0.9     1.045       0.221           0.266\n     0.5     1.044       0.797           0.394\n     0.0     1.052       1.054           0.446\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 1.55,
+     "stdout": "promise                        kept (calm)   kept (rush)   kept (all)   average promise\npredicted mean                      73.4%         65.6%        70.3%           32.1 min\nmean + 1.64 standard deviations     93.4%         83.2%        89.3%           43.9 min\npredicted median                    50.5%         51.1%        50.7%           29.1 min\npredicted 95% quantile              95.0%         94.3%        94.7%           47.5 min\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": "raw score AUC 0.7784  log loss 0.8261  ECE 0.2804\nPlatt     AUC 0.7784  log loss 0.3781  ECE 0.0053\nisotonic  AUC 0.7782  log loss 0.3786  ECE 0.0064\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 3.24,
+     "stdout": "teacher, 1,000 trees               AUC 0.809\none tree, 2,000 real labels        AUC 0.768  leaves 16\none tree,  2,000 teacher answers   AUC 0.803  leaves 256\none tree, 10,000 teacher answers   AUC 0.807  leaves 256\none tree, 40,000 teacher answers   AUC 0.808  leaves 256\none tree, 40,000 yes/no answers    AUC 0.772  leaves 128\n"
+    },
+    {
+     "block": 17,
      "status": "pass",
      "seconds": 0.07,
      "stdout": "oracle router                 : mean quality when routing 10% -> 0.7423, 20% -> 0.7508, 30% -> 0.7533, 50% -> 0.7561\nnoisy router (noise sd 0.10)  : mean quality when routing 10% -> 0.7384, 20% -> 0.7445, 30% -> 0.7476, 50% -> 0.7517\nnoisy router (noise sd 0.30)  : mean quality when routing 10% -> 0.7249, 20% -> 0.7327, 30% -> 0.7383, 50% -> 0.7462\nrandom routing                : mean quality when routing 10% -> 0.7059, 20% -> 0.7117, 30% -> 0.7176, 50% -> 0.7292\nall requests to the large model: 0.7581\ncost 0.05: route 16.0% of requests; net value 0.7347 vs all-small 0.7000 and all-large 0.7081\n"
     },
     {
-     "block": 5,
+     "block": 18,
      "status": "pass",
-     "seconds": 1.73,
+     "seconds": 0.06,
+     "stdout": "held-out 597 digits: small model alone 74.9%, large model alone 90.8%\nasked again   threshold   cascade (choice set)   cascade (confirmation)   random share   perfect choice\n     10%          0.360            80.8%                  78.1%               76.5%          84.8%\n     20%          0.428            83.0%                  82.2%               78.1%          93.1%\n     30%          0.502            85.5%                  87.1%               79.6%          93.1%\n     50%          0.628            89.0%                  89.8%               82.8%          93.1%\nsmall model answers alone only when sure:\n  confidence at least 0.0: answers 100%, right in 74.9% of these, right answers per 100 questions 75\n  confidence at least 0.5: answers 68%, right in 88.1% of these, right answers per 100 questions 59\n  confidence at least 0.7: answers 40%, right in 95.4% of these, right answers per 100 questions 38\n  confidence at least 0.9: answers 11%, right in 100.0% of these, right answers per 100 questions 11\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 6.41,
+     "stdout": "greedy             purchases lost against the best option   140;  the most shown option was not the best in 54% of the runs\n5% at random       purchases lost against the best option   108;  the most shown option was not the best in 34% of the runs\nThompson sampling  purchases lost against the best option    69;  the most shown option was not the best in 20% of the runs\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 1.85,
      "stdout": "Bayes loss 0.3283; observed: n=1000: 0.3944 (theory 0.3783), n=2000: 0.3592 (theory 0.3533), n=4000: 0.3426 (theory 0.3408), n=8000: 0.3339 (theory 0.3346)\nfit a + b n^-alpha: a=0.3262, alpha=1.04; prediction at n=64,000 0.3271; theory 0.3291; measured 0.3284\n"
     },
     {
-     "block": 6,
+     "block": 21,
      "status": "pass",
-     "seconds": 0.32,
-     "stdout": "Pareto frontier: ['baseline GBDT', 'small MLP', 'DLRM-style', 'transformer ranker', 'transformer distilled']\nbaseline GBDT          p99   8 ms  net annual value vs baseline $   0.00M  within 40 ms: True\nsmall MLP              p99  10 ms  net annual value vs baseline $   2.35M  within 40 ms: True\nDLRM-style             p99  18 ms  net annual value vs baseline $   5.19M  within 40 ms: True\ntransformer ranker     p99  45 ms  net annual value vs baseline $   6.06M  within 40 ms: False\ntransformer distilled  p99  20 ms  net annual value vs baseline $   5.70M  within 40 ms: True\n"
+     "seconds": 0.19,
+     "stdout": "all 81 to the end                  units paid   2187   quality of the chosen one +0.0227   best available +0.0244\n12 to the end                      units paid    324   quality of the chosen one +0.0152   best available +0.0243\nhalving: 81, 27, 9, 3              units paid    243   quality of the chosen one +0.0221   best available +0.0244\n81 for one unit, best to the end   units paid    107   quality of the chosen one +0.0165   best available +0.0242\n"
     },
     {
-     "block": 7,
+     "block": 22,
      "status": "pass",
-     "seconds": 3.04,
-     "stdout": "GBDT, raw features     AUC 0.654\nMLP, raw features      AUC 0.618\nMLP, log-transformed   AUC 0.606\n"
+     "seconds": 0.07,
+     "stdout": "perfect                  +1.00\nnoise 0.10               +0.85\nnoise 0.30               +0.60\nthe same score for all   -0.00\nreversed                 -1.00\n"
     },
     {
-     "block": 8,
+     "block": 23,
      "status": "pass",
-     "seconds": 0.04,
-     "stdout": "raw score AUC 0.7784  log loss 0.8261  ECE 0.2804\nPlatt     AUC 0.7784  log loss 0.3781  ECE 0.0053\nisotonic  AUC 0.7782  log loss 0.3786  ECE 0.0064\n"
+     "seconds": 0.11,
+     "stdout": "all small calculations confirmed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "mean log loss A 0.3523, B 0.3485, difference 0.0038\nstandard error of the difference: paired 0.00050, as if from independent test sets 0.00355 (ratio 7.1); correlation of per-example losses 0.980\npaired bootstrap 95% interval for the difference [0.0029, 0.0047]\nwith a per-user effect: standard error assuming independent examples 0.00061, by user clusters 0.00121\nk=   10: winner's validation gain +0.0062 (sigma * E[max] = 0.0062; sigma*sqrt(2 ln k) = 0.0086); on a confirmation set +0.0001\nk=  100: winner's validation gain +0.0101 (sigma * E[max] = 0.0100; sigma*sqrt(2 ln k) = 0.0121); on a confirmation set -0.0000\nk= 1000: winner's validation gain +0.0129 (sigma * E[max] = 0.0129; sigma*sqrt(2 ln k) = 0.0149); on a confirmation set +0.0001\nslope of online on offline effects across 400 launches: 0.280 (true transfer 0.5, attenuation factor Var(d)/(Var(d)+noise) = 0.5, predicted slope 0.25)\noracle router                 : mean quality when routing 10% -> 0.7423, 20% -> 0.7508, 30% -> 0.7533, 50% -> 0.7561\nnoisy router (noise sd 0.10)  : mean quality when routing 10% -> 0.7384, 20% -> 0.7445, 30% -> 0.7476, 50% -> 0.7517\nnoisy router (noise sd 0.30)  : mean quality when routing 10% -> 0.7249, 20% -> 0.7327, 30% -> 0.7383, 50% -> 0.7462\nrandom routing                : mean quality when routing 10% -> 0.7059, 20% -> 0.7117, 30% -> 0.7176, 50% -> 0.7292\nall requests to the large model: 0.7581\ncost 0.05: route 16.0% of requests; net value 0.7347 vs all-small 0.7000 and all-large 0.7081\nBayes loss 0.3283; observed: n=1000: 0.3944 (theory 0.3783), n=2000: 0.3592 (theory 0.3533), n=4000: 0.3426 (theory 0.3408), n=8000: 0.3339 (theory 0.3346)\nfit a + b n^-alpha: a=0.3262, alpha=1.04; prediction at n=64,000 0.3271; theory 0.3291; measured 0.3284\nPareto frontier: ['baseline GBDT', 'small MLP', 'DLRM-style', 'transformer ranker', 'transformer distilled']\nbaseline GBDT          p99   8 ms  net annual value vs baseline $   0.00M  within 40 ms: True\nsmall MLP              p99  10 ms  net annual value vs baseline $   2.35M  within 40 ms: True\nDLRM-style             p99  18 ms  net annual value vs baseline $   5.19M  within 40 ms: True\ntransformer ranker     p99  45 ms  net annual value vs baseline $   6.06M  within 40 ms: False\ntransformer distilled  p99  20 ms  net annual value vs baseline $   5.70M  within 40 ms: True\nGBDT, raw features     AUC 0.654\nMLP, raw features      AUC 0.618\nMLP, log-transformed   AUC 0.606\nraw score AUC 0.7784  log loss 0.8261  ECE 0.2804\nPlatt     AUC 0.7784  log loss 0.3781  ECE 0.0053\nisotonic  AUC 0.7782  log loss 0.3786  ECE 0.0064\n",
+   "stdout_tail": "ee, 40,000 teacher answers   AUC 0.808  leaves 256\none tree, 40,000 yes/no answers    AUC 0.772  leaves 128\noracle router                 : mean quality when routing 10% -> 0.7423, 20% -> 0.7508, 30% -> 0.7533, 50% -> 0.7561\nnoisy router (noise sd 0.10)  : mean quality when routing 10% -> 0.7384, 20% -> 0.7445, 30% -> 0.7476, 50% -> 0.7517\nnoisy router (noise sd 0.30)  : mean quality when routing 10% -> 0.7249, 20% -> 0.7327, 30% -> 0.7383, 50% -> 0.7462\nrandom routing                : mean quality when routing 10% -> 0.7059, 20% -> 0.7117, 30% -> 0.7176, 50% -> 0.7292\nall requests to the large model: 0.7581\ncost 0.05: route 16.0% of requests; net value 0.7347 vs all-small 0.7000 and all-large 0.7081\nheld-out 597 digits: small model alone 74.9%, large model alone 90.8%\nasked again   threshold   cascade (choice set)   cascade (confirmation)   random share   perfect choice\n     10%          0.360            80.8%                  78.1%               76.5%          84.8%\n     20%          0.428            83.0%                  82.2%               78.1%          93.1%\n     30%          0.502            85.5%                  87.1%               79.6%          93.1%\n     50%          0.628            89.0%                  89.8%               82.8%          93.1%\nsmall model answers alone only when sure:\n  confidence at least 0.0: answers 100%, right in 74.9% of these, right answers per 100 questions 75\n  confidence at least 0.5: answers 68%, right in 88.1% of these, right answers per 100 questions 59\n  confidence at least 0.7: answers 40%, right in 95.4% of these, right answers per 100 questions 38\n  confidence at least 0.9: answers 11%, right in 100.0% of these, right answers per 100 questions 11\ngreedy             purchases lost against the best option   140;  the most shown option was not the best in 54% of the runs\n5% at random       purchases lost against the best option   108;  the most shown option was not the best in 34% of the runs\nThompson sampling  purchases lost against the best option    69;  the most shown option was not the best in 20% of the runs\nBayes loss 0.3283; observed: n=1000: 0.3944 (theory 0.3783), n=2000: 0.3592 (theory 0.3533), n=4000: 0.3426 (theory 0.3408), n=8000: 0.3339 (theory 0.3346)\nfit a + b n^-alpha: a=0.3262, alpha=1.04; prediction at n=64,000 0.3271; theory 0.3291; measured 0.3284\nall 81 to the end                  units paid   2187   quality of the chosen one +0.0227   best available +0.0244\n12 to the end                      units paid    324   quality of the chosen one +0.0152   best available +0.0243\nhalving: 81, 27, 9, 3              units paid    243   quality of the chosen one +0.0221   best available +0.0244\n81 for one unit, best to the end   units paid    107   quality of the chosen one +0.0165   best available +0.0242\nperfect                  +1.00\nnoise 0.10               +0.85\nnoise 0.30               +0.60\nthe same score for all   -0.00\nreversed                 -1.00\nall small calculations confirmed\n",
    "stderr_tail": ""
   }
  },
  {
   "file": "chapters/75-training-pipelines-distributed-training.md",
-  "python_fences": 8,
+  "python_fences": 23,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "90ab9bf8bb5311787f33b624c4e5dd0bad7be1f116754ef9b787fbba2597138c",
+  "python_code_sha256": "cca0c78c24646ae61df0b1427d9788af7c2a6860a1879f7950a80dfedded051d",
   "execution": {
    "status": "pass",
-   "seconds": 1.1,
+   "seconds": 14.0,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.34,
-     "stdout": "excess error by model age, averaged over 20 models: 0 d: 0.052, 5 d: 0.091, 10 d: 0.138, 15 d: 0.182, 20 d: 0.219, 25 d: 0.260 ; fitted slope 0.0084 per day\npredicted growth g = d s^2 = 0.0080 per day; optimal interval sqrt(2C/g) = 5.0 days\nretrain every  1 days: mean excess error 0.0482, plus retraining cost 0.1000, total 0.1482\nretrain every  3 days: mean excess error 0.0572, plus retraining cost 0.0333, total 0.0905\nretrain every  5 days: mean excess error 0.0653, plus retraining cost 0.0200, total 0.0853\nretrain every  7 days: mean excess error 0.0741, plus retraining cost 0.0143, total 0.0884\nretrain every 14 days: mean excess error 0.1029, plus retraining cost 0.0071, total 0.1100\nretrain every 28 days: mean excess error 0.1598, plus retraining cost 0.0036, total 0.1634\n"
+     "seconds": 0.05,
+     "stdout": "all four examples at once   : gradient  -8.750, new weight 1.875\n2 + 2, each mean times 1/2  : gradient  -8.750, new weight 1.875\n2 + 2, forgot to divide     : gradient -17.500, new weight 2.750\n1 + 3, each mean times 1/2  : gradient  -6.167, new weight 1.617\n1 + 3, weights 1/4 and 3/4  : gradient  -8.750, new weight 1.875\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.1,
-     "stdout": "largest table 2.46 x the average device load; random placement max/mean 3.17; LPT 2.46; LPT after row-wise splits 1.007\ncache of the    10,000 hottest rows (0.1% of the table) serves 68.4% of lookups\ncache of the   100,000 hottest rows (1.0% of the table) serves 80.1% of lookups\ncache of the 1,000,000 hottest rows (10.0% of the table) serves 90.6% of lookups\n"
+     "seconds": 0.0,
+     "stdout": "Mon: calculated ['collect', 'collect', 'validate', 'train', 'evaluate', 'release']; finished; live: model of Mon\nMon: calculated nothing; finished; live: model of Mon\nTue: calculated ['collect', 'validate', 'train', 'evaluate']; stopped: loss 0.231 is worse than the allowed 0.205; live: model of Mon\nWed: calculated ['collect', 'validate']; stopped: click rate 0.000 is outside 0.02 to 0.10; live: model of Mon\nnew version of the evaluation, Monday again: calculated ['evaluate', 'release']\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.01,
-     "stdout": "staleness  0: largest stable eta*h 2.0000, formula 2.0000\nstaleness  1: largest stable eta*h 1.0000, formula 1.0000\nstaleness  2: largest stable eta*h 0.6180, formula 0.6180\nstaleness  4: largest stable eta*h 0.3473, formula 0.3473\nstaleness  8: largest stable eta*h 0.1845, formula 0.1845\nstaleness 16: largest stable eta*h 0.0952, formula 0.0952\n"
+     "seconds": 0.3,
+     "stdout": "excess error by model age, averaged over 20 models: 0 d: 0.052, 5 d: 0.091, 10 d: 0.138, 15 d: 0.182, 20 d: 0.219, 25 d: 0.260 ; fitted slope 0.0084 per day\npredicted growth g = d s^2 = 0.0080 per day; optimal interval sqrt(2C/g) = 5.0 days\nretrain every  1 days: mean excess error 0.0482, plus retraining cost 0.1000, total 0.1482\nretrain every  3 days: mean excess error 0.0572, plus retraining cost 0.0333, total 0.0905\nretrain every  5 days: mean excess error 0.0653, plus retraining cost 0.0200, total 0.0853\nretrain every  7 days: mean excess error 0.0741, plus retraining cost 0.0143, total 0.0884\nretrain every 14 days: mean excess error 0.1029, plus retraining cost 0.0071, total 0.1100\nretrain every 28 days: mean excess error 0.1598, plus retraining cost 0.0036, total 0.1634\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.59,
-     "stdout": "loader mean 0.80 per batch: stall fraction with prefetch 0, 1, 2, 4, 8 = 0.079, 0.013, 0.003, 0.000, 0.000\nloader mean 0.95 per batch: stall fraction with prefetch 0, 1, 2, 4, 8 = 0.137, 0.051, 0.026, 0.010, 0.002\nloader mean 1.05 per batch: stall fraction with prefetch 0, 1, 2, 4, 8 = 0.180, 0.094, 0.070, 0.056, 0.048\n 1 gates at 5% each: probability of blocking a model that is truly fine 0.05; with Bonferroni (5%/1 per gate) 0.050\n 5 gates at 5% each: probability of blocking a model that is truly fine 0.23; with Bonferroni (5%/5 per gate) 0.049\n20 gates at 5% each: probability of blocking a model that is truly fine 0.64; with Bonferroni (5%/20 per gate) 0.049\n"
+     "seconds": 0.0,
+     "stdout": " 1 segments of 64 layers: at most 65 stored vectors, 128 layer evaluations, same gradients: True\n 2 segments of 32 layers: at most 34 stored vectors, 128 layer evaluations, same gradients: True\n 4 segments of 16 layers: at most 20 stored vectors, 128 layer evaluations, same gradients: True\n 8 segments of  8 layers: at most 16 stored vectors, 128 layer evaluations, same gradients: True\n16 segments of  4 layers: at most 20 stored vectors, 128 layer evaluations, same gradients: True\n32 segments of  2 layers: at most 34 stored vectors, 128 layer evaluations, same gradients: True\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": ""
+     "seconds": 0.03,
+     "stdout": "three workers: [111. 222. 333.] [111. 222. 333.] [111. 222. 333.] sent per worker [4. 4. 4.] steps 4\n 4 workers: each sends 1.500 vectors in   6 steps; a central worker would receive 3 vectors\n16 workers: each sends 1.875 vectors in  30 steps; a central worker would receive 15 vectors\n64 workers: each sends 1.969 vectors in 126 steps; a central worker would receive 63 vectors\none message of 14 GB  on 64 workers: moving 0.55 s, starting    0.001 s\n560 buckets of 25 MB  on 64 workers: moving 0.55 s, starting    0.706 s\none million of 14 kB  on 64 workers: moving 0.55 s, starting 1260.000 s\n"
     },
     {
      "block": 6,
@@ -754,18 +844,106 @@
     {
      "block": 7,
      "status": "pass",
-     "seconds": 0.05,
-     "stdout": "Young-Daly interval 19.0 min, predicted waste (excluding restarts) 0.105\ninterval   5.0 min: overhead 0.254\ninterval  10.0 min: overhead 0.166\ninterval  19.0 min: overhead 0.144\ninterval  40.0 min: overhead 0.180\ninterval  80.0 min: overhead 0.312\nstages  4, micro-batches  8: bubble 0.273\nstages  8, micro-batches  8: bubble 0.467\nstages  8, micro-batches 32: bubble 0.179\nstages  8, micro-batches 64: bubble 0.099\nstages 16, micro-batches 64: bubble 0.190\n"
+     "seconds": 0.0,
+     "stdout": "7 billion parameters, 32 layers, 4096 tokens, micro-batch 1 (GB per device)\n  DDP, 8 copies        state  112.0  gathered  0.0  activations  18.3  peak  136.3 too large sent per step  24.5\n  ZeRO stage 1         state   38.5  gathered  0.0  activations  18.3  peak   62.8 fits      sent per step  24.5\n  ZeRO stage 2         state   26.2  gathered  0.0  activations  18.3  peak   50.5 fits      sent per step  24.5\n  ZeRO stage 3 / FSDP  state   14.0  gathered  0.9  activations  18.3  peak   39.1 fits      sent per step  36.8\n100 billion parameters, 96 layers, 1024 devices\n  FSDP over all        state    1.6  gathered  4.2  activations 123.2  peak  134.9 too large sent per step 599.4\n  tensor 8, FSDP 128   state    1.6  gathered  0.5  activations  15.4  peak   23.5 fits      sent per step  74.4\n  8 x 8 x 16, stage 1  state    7.4  gathered  0.0  activations  15.4  peak   28.8 fits      sent per step   5.9\n"
     },
     {
      "block": 8,
      "status": "pass",
      "seconds": 0.0,
+     "stdout": "stage 1: 1 2 3 4 5 6 . . .\nstage 2: . 1 2 3 4 5 6 . .\nstage 3: . . 1 2 3 4 5 6 .\nstage 4: . . . 1 2 3 4 5 6\nequal stages                 :   9.0 seconds, 33.3% of the machine time is idle\nequal, 4 times as many parts :  27.0 seconds, 11.1% of the machine time is idle\none slow stage               :  38.5 seconds, 37.7% of the machine time is idle\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.09,
+     "stdout": "largest table 2.46 x the average device load; random placement max/mean 3.17; LPT 2.46; LPT after row-wise splits 1.007\ncache of the    10,000 hottest rows (0.1% of the table) serves 68.4% of lookups\ncache of the   100,000 hottest rows (1.0% of the table) serves 80.1% of lookups\ncache of the 1,000,000 hottest rows (10.0% of the table) serves 90.6% of lookups\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "staleness  0: largest stable eta*h 2.0000, formula 2.0000\nstaleness  1: largest stable eta*h 1.0000, formula 1.0000\nstaleness  2: largest stable eta*h 0.6180, formula 0.6180\nstaleness  4: largest stable eta*h 0.3473, formula 0.3473\nstaleness  8: largest stable eta*h 0.1845, formula 0.1845\nstaleness 16: largest stable eta*h 0.0952, formula 0.0952\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "state after 9 steps: {'epoch': 1, 'position': 12, 'seed': 0} | same batches with 3 workers: True\ndifferent examples per step: correct 12 of 12; without rank in the rule 3 of 12\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.56,
+     "stdout": "loader mean 0.80 per batch: stall fraction with prefetch 0, 1, 2, 4, 8 = 0.079, 0.013, 0.003, 0.000, 0.000\nloader mean 0.95 per batch: stall fraction with prefetch 0, 1, 2, 4, 8 = 0.137, 0.051, 0.026, 0.010, 0.002\nloader mean 1.05 per batch: stall fraction with prefetch 0, 1, 2, 4, 8 = 0.180, 0.094, 0.070, 0.056, 0.048\n 1 gates at 5% each: probability of blocking a model that is truly fine 0.05; with Bonferroni (5%/1 per gate) 0.050\n 5 gates at 5% each: probability of blocking a model that is truly fine 0.23; with Bonferroni (5%/5 per gate) 0.049\n20 gates at 5% each: probability of blocking a model that is truly fine 0.64; with Bonferroni (5%/20 per gate) 0.049\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "Young-Daly interval 19.0 min, predicted waste (excluding restarts) 0.105\ninterval   5.0 min: overhead 0.254\ninterval  10.0 min: overhead 0.166\ninterval  19.0 min: overhead 0.144\ninterval  40.0 min: overhead 0.180\ninterval  80.0 min: overhead 0.312\nstages  4, micro-batches  8: bubble 0.273\nstages  8, micro-batches  8: bubble 0.467\nstages  8, micro-batches 32: bubble 0.179\nstages  8, micro-batches 64: bubble 0.099\nstages 16, micro-batches 64: bubble 0.190\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.07,
+     "stdout": "everybody waits, 480 s  every 2629 s: formula 36.5%, simulated share of lost time 32.1%\npause 5 s, write 480 s  every  480 s: formula 11.0%, simulated share of lost time 10.3%\npause 5 s, write 60 s   every  268 s: formula 4.6%, simulated share of lost time 4.5%\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "crash after 0 -> restart from step 1000\ncrash after 1 -> restart from step 1000\ncrash after 2 -> restart from step 1000\ncrash after 3 -> restart from step 1000\ncrash after 4 -> restart from step 1000\ncrash after 5 -> restart from step 1000\nno crash      -> restart from step 1500\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "16-bit: 1e-8 becomes 0.0 | 1e-8 * 65536 becomes 0.000655 | 70000 becomes inf\n1000 updates of 0.0002 to a weight of 1: only 16 bits 1.0, with a 32-bit master 1.2000\nstep 0: gradient 3e-06   scale   65536 -> done    w = -0.00000030\nstep 1: gradient 2.5     scale   65536 -> skipped w = -0.00000030\nstep 2: gradient 2.5     scale   32768 -> skipped w = -0.00000030\nstep 3: gradient 2.5     scale   16384 -> done    w = -0.25000030\nstep 4: gradient 1.0     scale   16384 -> done    w = -0.35000030\nstep 5: gradient 1e-07   scale   16384 -> done    w = -0.35000031\nstep 6: gradient 1e-07   scale   16384 -> done    w = -0.35000032\nstep 7: gradient 1e-07   scale   32768 -> done    w = -0.35000033\nstep 8: gradient 1e-07   scale   32768 -> done    w = -0.35000034\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
      "stdout": "mean of micro-batch means 1.0440 vs token-weighted mean 1.0027\nshort micro-batches hold 0.9% of tokens but get 9.4% of the weight\n"
+    },
+    {
+     "block": 19,
+     "status": "fragment"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": "compute time 1 with random variation 1%: share of time spent working with 8, 64, 1024, 16384 workers: 0.986, 0.977, 0.968, 0.962\ncompute time 1 with random variation 5%: share of time spent working with 8, 64, 1024, 16384 workers: 0.933, 0.896, 0.860, 0.833\nnone        : step 0.352 s, wait for the last 0.012 s, transfer 0.040 s, most frequent last worker   4% -> nothing unusual\nslow network: step 0.472 s, wait for the last 0.012 s, transfer 0.160 s, most frequent last worker   4% -> network or collective\nslow worker : step 0.460 s, wait for the last 0.120 s, transfer 0.040 s, most frequent last worker 100% -> always worker 17\nslow loader : step 0.492 s, wait for the last 0.152 s, transfer 0.040 s, most frequent last worker   3% -> changing workers: data or batches\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.21,
+     "stdout": "one process: loss 0.488069; four processes: loss 0.488069; largest difference of a weight 3.3e-16\nfour processes, worker 2 dies at step 120: finished = False\nlast complete checkpoint: step 100 | new files of step 120: 3\nrestart with three processes: finished = True\nloss 0.488069; largest difference from the uninterrupted run 3.5e-16\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 12.46,
+     "stdout": "1 process(es): loss 0.07970, sum of the weights -1.21226, same on all processes: True\n2 process(es): loss 0.07970, sum of the weights -1.21226, same on all processes: True\n4 process(es): loss 0.07970, sum of the weights -1.21226, same on all processes: True\nstop after 5 epochs: 2 process(es): loss 0.22903, sum of the weights -0.56959, same on all processes: True\ncontinue with four:  4 process(es): loss 0.07970, sum of the weights -1.21226, same on all processes: True\n"
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
-   "fragments": 0,
-   "stdout_tail": "; fitted slope 0.0084 per day\npredicted growth g = d s^2 = 0.0080 per day; optimal interval sqrt(2C/g) = 5.0 days\nretrain every  1 days: mean excess error 0.0482, plus retraining cost 0.1000, total 0.1482\nretrain every  3 days: mean excess error 0.0572, plus retraining cost 0.0333, total 0.0905\nretrain every  5 days: mean excess error 0.0653, plus retraining cost 0.0200, total 0.0853\nretrain every  7 days: mean excess error 0.0741, plus retraining cost 0.0143, total 0.0884\nretrain every 14 days: mean excess error 0.1029, plus retraining cost 0.0071, total 0.1100\nretrain every 28 days: mean excess error 0.1598, plus retraining cost 0.0036, total 0.1634\nlargest table 2.46 x the average device load; random placement max/mean 3.17; LPT 2.46; LPT after row-wise splits 1.007\ncache of the    10,000 hottest rows (0.1% of the table) serves 68.4% of lookups\ncache of the   100,000 hottest rows (1.0% of the table) serves 80.1% of lookups\ncache of the 1,000,000 hottest rows (10.0% of the table) serves 90.6% of lookups\nstaleness  0: largest stable eta*h 2.0000, formula 2.0000\nstaleness  1: largest stable eta*h 1.0000, formula 1.0000\nstaleness  2: largest stable eta*h 0.6180, formula 0.6180\nstaleness  4: largest stable eta*h 0.3473, formula 0.3473\nstaleness  8: largest stable eta*h 0.1845, formula 0.1845\nstaleness 16: largest stable eta*h 0.0952, formula 0.0952\nloader mean 0.80 per batch: stall fraction with prefetch 0, 1, 2, 4, 8 = 0.079, 0.013, 0.003, 0.000, 0.000\nloader mean 0.95 per batch: stall fraction with prefetch 0, 1, 2, 4, 8 = 0.137, 0.051, 0.026, 0.010, 0.002\nloader mean 1.05 per batch: stall fraction with prefetch 0, 1, 2, 4, 8 = 0.180, 0.094, 0.070, 0.056, 0.048\n 1 gates at 5% each: probability of blocking a model that is truly fine 0.05; with Bonferroni (5%/1 per gate) 0.050\n 5 gates at 5% each: probability of blocking a model that is truly fine 0.23; with Bonferroni (5%/5 per gate) 0.049\n20 gates at 5% each: probability of blocking a model that is truly fine 0.64; with Bonferroni (5%/20 per gate) 0.049\nper GPU: weights+grads 6.25 GB, optimizer state 1.17 GB\nwithout any sharding: 1.6 TB of model state\n7B model, 512 GPUs,  65536 tokens/GPU: compute  6.88 s, all-reduce 0.56 s, efficiency 1.00\n7B model, 512 GPUs,  16384 tokens/GPU: compute  1.72 s, all-reduce 0.56 s, efficiency 1.00\n7B model, 512 GPUs,   4096 tokens/GPU: compute  0.43 s, all-reduce 0.56 s, efficiency 0.61\nYoung-Daly interval 19.0 min, predicted waste (excluding restarts) 0.105\ninterval   5.0 min: overhead 0.254\ninterval  10.0 min: overhead 0.166\ninterval  19.0 min: overhead 0.144\ninterval  40.0 min: overhead 0.180\ninterval  80.0 min: overhead 0.312\nstages  4, micro-batches  8: bubble 0.273\nstages  8, micro-batches  8: bubble 0.467\nstages  8, micro-batches 32: bubble 0.179\nstages  8, micro-batches 64: bubble 0.099\nstages 16, micro-batches 64: bubble 0.190\nmean of micro-batch means 1.0440 vs token-weighted mean 1.0027\nshort micro-batches hold 0.9% of tokens but get 9.4% of the weight\n",
+   "fragments": 1,
+   "stdout_tail": "mulated share of lost time 32.1%\npause 5 s, write 480 s  every  480 s: formula 11.0%, simulated share of lost time 10.3%\npause 5 s, write 60 s   every  268 s: formula 4.6%, simulated share of lost time 4.5%\ncrash after 0 -> restart from step 1000\ncrash after 1 -> restart from step 1000\ncrash after 2 -> restart from step 1000\ncrash after 3 -> restart from step 1000\ncrash after 4 -> restart from step 1000\ncrash after 5 -> restart from step 1000\nno crash      -> restart from step 1500\n16-bit: 1e-8 becomes 0.0 | 1e-8 * 65536 becomes 0.000655 | 70000 becomes inf\n1000 updates of 0.0002 to a weight of 1: only 16 bits 1.0, with a 32-bit master 1.2000\nstep 0: gradient 3e-06   scale   65536 -> done    w = -0.00000030\nstep 1: gradient 2.5     scale   65536 -> skipped w = -0.00000030\nstep 2: gradient 2.5     scale   32768 -> skipped w = -0.00000030\nstep 3: gradient 2.5     scale   16384 -> done    w = -0.25000030\nstep 4: gradient 1.0     scale   16384 -> done    w = -0.35000030\nstep 5: gradient 1e-07   scale   16384 -> done    w = -0.35000031\nstep 6: gradient 1e-07   scale   16384 -> done    w = -0.35000032\nstep 7: gradient 1e-07   scale   32768 -> done    w = -0.35000033\nstep 8: gradient 1e-07   scale   32768 -> done    w = -0.35000034\nmean of micro-batch means 1.0440 vs token-weighted mean 1.0027\nshort micro-batches hold 0.9% of tokens but get 9.4% of the weight\ncompute time 1 with random variation 1%: share of time spent working with 8, 64, 1024, 16384 workers: 0.986, 0.977, 0.968, 0.962\ncompute time 1 with random variation 5%: share of time spent working with 8, 64, 1024, 16384 workers: 0.933, 0.896, 0.860, 0.833\nnone        : step 0.352 s, wait for the last 0.012 s, transfer 0.040 s, most frequent last worker   4% -> nothing unusual\nslow network: step 0.472 s, wait for the last 0.012 s, transfer 0.160 s, most frequent last worker   4% -> network or collective\nslow worker : step 0.460 s, wait for the last 0.120 s, transfer 0.040 s, most frequent last worker 100% -> always worker 17\nslow loader : step 0.492 s, wait for the last 0.152 s, transfer 0.040 s, most frequent last worker   3% -> changing workers: data or batches\none process: loss 0.488069; four processes: loss 0.488069; largest difference of a weight 3.3e-16\nfour processes, worker 2 dies at step 120: finished = False\nlast complete checkpoint: step 100 | new files of step 120: 3\nrestart with three processes: finished = True\nloss 0.488069; largest difference from the uninterrupted run 3.5e-16\n1 process(es): loss 0.07970, sum of the weights -1.21226, same on all processes: True\n2 process(es): loss 0.07970, sum of the weights -1.21226, same on all processes: True\n4 process(es): loss 0.07970, sum of the weights -1.21226, same on all processes: True\nstop after 5 epochs: 2 process(es): loss 0.22903, sum of the weights -0.56959, same on all processes: True\ncontinue with four:  4 process(es): loss 0.07970, sum of the weights -1.21226, same on all processes: True\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },

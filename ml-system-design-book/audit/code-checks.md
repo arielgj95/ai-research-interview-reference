@@ -10,8 +10,8 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 71-classic-system-design-problems.md | 20 | 0 | pass | 8.0 |
 | 72-data-logging-training-data.md | 15 | 0 | pass | 9.0 |
 | 73-feature-systems-embeddings.md | 18 | 0 | pass | 4.8 |
-| 74-model-selection-tradeoffs.md | 8 | 0 | pass | 5.4 |
-| 75-training-pipelines-distributed-training.md | 8 | 0 | pass | 1.1 |
+| 74-model-selection-tradeoffs.md | 23 | 0 | pass | 47.8 |
+| 75-training-pipelines-distributed-training.md | 23 | 1 | pass | 14.0 |
 | 76-serving-deployment.md | 15 | 1 | pass | 2.7 |
 | 77-monitoring-reliability-incidents.md | 17 | 0 | pass | 4.8 |
 | 78-recommendation-feed-systems.md | 15 | 1 | pass | 5.1 |
