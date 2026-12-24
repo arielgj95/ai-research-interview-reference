@@ -7,7 +7,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 68-system-design-method.md | 13 | 1 | pass | 9.3 |
 | 69-requirements-estimation-latency.md | 15 | 1 | pass | 6.9 |
 | 70-distributed-systems-building-blocks.md | 12 | 0 | pass | 6.6 |
-| 71-classic-system-design-problems.md | 11 | 0 | pass | 4.0 |
+| 71-classic-system-design-problems.md | 20 | 0 | pass | 8.0 |
 | 72-data-logging-training-data.md | 15 | 0 | pass | 9.0 |
 | 73-feature-systems-embeddings.md | 18 | 0 | pass | 4.8 |
 | 74-model-selection-tradeoffs.md | 8 | 0 | pass | 5.4 |
@@ -26,7 +26,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 87-on-device-edge-federated.md | 9 | 0 | pass | 5.7 |
 | 88-llm-products-rag-assistants.md | 12 | 0 | pass | 3.9 |
 | 89-large-model-inference-platforms.md | 13 | 0 | pass | 5.8 |
-| 90-pretraining-systems.md | 10 | 0 | pass | 0.8 |
+| 90-pretraining-systems.md | 16 | 0 | pass | 6.1 |
 | 91-post-training-rl-systems.md | 10 | 0 | pass | 7.7 |
 | 92-agents-tool-use-platforms.md | 14 | 0 | pass | 1.5 |
 | 93-multimodal-generative-media.md | 8 | 0 | pass | 5.1 |

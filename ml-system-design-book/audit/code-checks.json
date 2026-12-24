@@ -282,82 +282,136 @@
  },
  {
   "file": "chapters/71-classic-system-design-problems.md",
-  "python_fences": 11,
+  "python_fences": 20,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "0e44e665da7a6a51b7ea32fdc965dc9224565e6ef79cca6916a592ccfba97623",
+  "python_code_sha256": "47273979b2f7e758f79a86e5515340362a670e24685b478c43622f38e12918c5",
   "execution": {
    "status": "pass",
-   "seconds": 4.0,
+   "seconds": 8.0,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.16,
-     "stdout": "window  0.5 s: most admitted  24, bound B + r*tau = 25\nwindow  1.0 s: most admitted  29, bound B + r*tau = 30\nwindow  5.0 s: most admitted  66, bound B + r*tau = 70\nwindow 20.0 s: most admitted 210, bound B + r*tau = 220\n 1 servers, sync every  100 ms: mean overshoot   0.0%, worst   0.0%\n10 servers, sync every   10 ms: mean overshoot   1.3%, worst   3.0%\n10 servers, sync every  100 ms: mean overshoot  20.6%, worst  30.5%\n50 servers, sync every  100 ms: mean overshoot  21.4%, worst  29.1%\n"
+     "seconds": 0.06,
+     "stdout": "admitted: token bucket 509, sliding window 453 of 580\nmax admitted in any 1 s: token bucket 29, sliding window 14\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 2.53,
-     "stdout": "1e+09 random 64-bit ids: P(collision) = 2.67e-02\n1e+10 random 64-bit ids: P(collision) = 9.33e-01\n1e+12 random 122-bit ids: P(collision) = 9.40e-14\ncheck with 20000 ids of 28 bits: formula 0.525, simulated 0.532\n"
+     "seconds": 0.23,
+     "stdout": "window  0.5 s: most admitted  24, bound B + r*tau = 25\nwindow  1.0 s: most admitted  29, bound B + r*tau = 30\nwindow  5.0 s: most admitted  66, bound B + r*tau = 70\nwindow 20.0 s: most admitted 210, bound B + r*tau = 220\n 1 servers, sync every  100 ms: mean overshoot   0.0%, worst   0.0%\n10 servers, sync every   10 ms: mean overshoot   1.3%, worst   3.0%\n10 servers, sync every  100 ms: mean overshoot  20.6%, worst  30.5%\n50 servers, sync every  100 ms: mean overshoot  21.4%, worst  29.1%\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.11,
-     "stdout": "uniform                     : mean freshness 0.719, visits 1000\nproportional to change rate : mean freshness 0.542, visits 1000\noptimal (Lagrange)          : mean freshness 0.756, visits 1000\noptimal policy: share of budget to the 10% fastest-changing pages 0.107; pages never revisited 0.041 (all with change rate above 7.29/day)\n"
+     "seconds": 0.0,
+     "stdout": "burst of five at once: [0.0, 0.0, 0.0, 0.1, 0.1] | 0.1 s later: 0.0\nA: allowed\nB: wait 4 s (tokens)\nA used only 2,500 tokens. B again: allowed\nC: larger than the limit\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.07,
-     "stdout": "authors 1,000,100; median followers 56, mean 6689, largest 197,910,459; pure push: 376,348 inbox writes/s on average\none post by the largest account, pushed at 1e+06 writes/s: 198 s to deliver\npull for authors with >= 1e+05 followers:   225 authors (0.0225%), 99.4% of push writes removed, slowest remaining push  0.10 s\npull for authors with >= 1e+06 followers:   108 authors (0.0108%), 99.3% of push writes removed, slowest remaining push  0.99 s\npull for authors with >= 1e+07 followers:   100 authors (0.0100%), 99.3% of push writes removed, slowest remaining push  5.92 s\n"
+     "seconds": 0.01,
+     "stdout": "no headroom\n   class 0: served  90% of 2040, half of them within   0 s, gave up 202, refused 0\n   class 1: served 100% of 900, half of them within   0 s, gave up 0, refused 0\n   class 2: served 100% of 2400, half of them within   0 s, gave up 0, refused 0\nheadroom 0, 20 and 50 percent\n   class 0: served 100% of 2040, half of them within   0 s, gave up 0, refused 0\n   class 1: served 100% of 900, half of them within   0 s, gave up 0, refused 0\n   class 2: served 100% of 1826, half of them within 333 s, gave up 0, refused 0\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.63,
-     "stdout": "N=200000, k=200 counters; top-20 items: Misra-Gries undercount max 768 (bound N/(k+1) = 995), SpaceSaving overcount max 18 (bound N/k = 1000), Count-Min 4x50 overcount max 2626\nitems above N/k: 14; all kept by SpaceSaving: True; by Misra-Gries: True\n"
+     "seconds": 3.08,
+     "stdout": "1e+09 random 64-bit ids: P(collision) = 2.67e-02\n1e+10 random 64-bit ids: P(collision) = 9.33e-01\n1e+12 random 122-bit ids: P(collision) = 9.40e-14\ncheck with 20000 ids of 28 bits: formula 0.525, simulated 0.532\n"
     },
     {
      "block": 6,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": ""
+     "stdout": "  0.0 s  http://a.org/\n  0.1 s  http://b.org/x\n  2.0 s  http://a.org/cal?day=1\n  4.0 s  http://a.org/news\n  4.1 s  http://c.org/\n  6.0 s  http://a.org/cal?day=2\n  8.0 s  http://a.org/cal?day=3\n 10.0 s  http://a.org/cal?day=4\n"
     },
     {
      "block": 7,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "CPU/memory example: {'A': 3, 'B': 2} utilization [1.    0.778]\nGPU/CPU/memory cluster: {'train': 3, 'eval': 14, 'etl': 3} utilization [0.594 1.    0.781]\n"
+     "seconds": 3.25,
+     "stdout": " 1 workers: 269 pages, 1 failed, no page twice\n 8 workers: 269 pages, 1 failed, no page twice\n32 workers: 269 pages, 1 failed, no page twice\n8 workers are more than 3 times as fast as one\n"
     },
     {
      "block": 8,
+     "status": "pass",
+     "seconds": 0.11,
+     "stdout": "near : Jaccard 0.821, MinHash estimate 0.805, SimHash Hamming distance 7\nother: Jaccard 0.000, MinHash estimate 0.000, SimHash Hamming distance 30\ns=0.3: P(candidate) = 0.001\ns=0.5: P(candidate) = 0.061\ns=0.7: P(candidate) = 0.613\ns=0.8: P(candidate) = 0.947\ns=0.9: P(candidate) = 1.000\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.11,
+     "stdout": "uniform                     : mean freshness 0.719, visits 1000\nproportional to change rate : mean freshness 0.542, visits 1000\noptimal (Lagrange)          : mean freshness 0.756, visits 1000\noptimal policy: share of budget to the 10% fastest-changing pages 0.107; pages never revisited 0.041 (all with change rate above 7.29/day)\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "ann reads [(4, 'bob'), (3, 'star'), (2, 'bob'), (1, 'star')] after 4 inbox writes (copying everything would need 12 )\nafter a deletion, ann reads [(3, 'star'), (2, 'bob'), (1, 'star')]\ncem no longer follows bob: [(3, 'star'), (1, 'star')]\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.07,
+     "stdout": "authors 1,000,100; median followers 56, mean 6689, largest 197,910,459; pure push: 376,348 inbox writes/s on average\none post by the largest account, pushed at 1e+06 writes/s: 198 s to deliver\npull for authors with >= 1e+05 followers:   225 authors (0.0225%), 99.4% of push writes removed, slowest remaining push  0.10 s\npull for authors with >= 1e+06 followers:   108 authors (0.0108%), 99.3% of push writes removed, slowest remaining push  0.99 s\npull for authors with >= 1e+07 followers:   100 authors (0.0100%), 99.3% of push writes removed, slowest remaining push  5.92 s\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.6,
+     "stdout": "N=200000, k=200 counters; top-20 items: Misra-Gries undercount max 768 (bound N/(k+1) = 995), SpaceSaving overcount max 18 (bound N/k = 1000), Count-Min 4x50 overcount max 2626\nitems above N/k: 14; all kept by SpaceSaving: True; by Misra-Gries: True\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.37,
+     "stdout": "top-10 overlap with exact: 10 of 10\nGenoa spykee | nearby spykes | Milan u0nd9h\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "backfill none  : BIG waits   59 minutes, small jobs  200 on average, all finished after 616, accelerators in use 92%\nbackfill always: BIG waits  473 minutes, small jobs   74 on average, all finished after 574, accelerators in use 98%\nbackfill safe  : BIG waits   59 minutes, small jobs  174 on average, all finished after 608, accelerators in use 93%\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "CPU/memory example: {'A': 3, 'B': 2} utilization [1.    0.778]\nGPU/CPU/memory cluster: {'train': 4, 'eval': 12, 'etl': 3} utilization [0.688 1.    0.875]\n"
+    },
+    {
+     "block": 17,
      "status": "pass",
      "seconds": 0.03,
      "stdout": "q=0.5: exact    6.66, merged sketch    6.62, relative error 0.0055 (guarantee 0.01)\nq=0.99: exact   81.97, merged sketch   82.28, relative error 0.0037 (guarantee 0.01)\nq=0.999: exact  167.60, merged sketch  169.04, relative error 0.0086 (guarantee 0.01)\nbuckets used for 400,000 values: 392; mean of per-host p99s 56.3 vs fleet p99 82.0\n"
     },
     {
-     "block": 9,
+     "block": 18,
      "status": "pass",
-     "seconds": 0.01,
-     "stdout": "admitted: token bucket 509, sliding window 453 of 580\nmax admitted in any 1 s: token bucket 29, sliding window 14\n"
+     "seconds": 0.0,
+     "stdout": "Ann holds seat 1: True | Bob wants it too: False\nAnn buys: sold | the answer was lost, she asks again: sold\nBob holds seat 2: True | Cem after 11 minutes: True | Bob pays too late: hold has expired\n"
     },
     {
-     "block": 10,
+     "block": 19,
      "status": "pass",
-     "seconds": 0.1,
-     "stdout": "near : Jaccard 0.821, MinHash estimate 0.805, SimHash Hamming distance 7\nother: Jaccard 0.000, MinHash estimate 0.000, SimHash Hamming distance 30\ns=0.3: P(candidate) = 0.001\ns=0.5: P(candidate) = 0.061\ns=0.7: P(candidate) = 0.613\ns=0.8: P(candidate) = 0.947\ns=0.9: P(candidate) = 1.000\n"
+     "seconds": 0.0,
+     "stdout": "first try: unknown | impatient customer clicks again: unknown\nthe company's own message arrives: authorized\nseller gets 38.8000 | fee 1.2000 | only in one of the two books: {'order-2'}\n"
     },
     {
-     "block": 11,
+     "block": 20,
      "status": "pass",
-     "seconds": 0.38,
-     "stdout": "top-10 overlap with exact: 10 of 10\nGenoa spykee | nearby spykes | Milan u0nd9h\n"
+     "seconds": 0.0,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "window  0.5 s: most admitted  24, bound B + r*tau = 25\nwindow  1.0 s: most admitted  29, bound B + r*tau = 30\nwindow  5.0 s: most admitted  66, bound B + r*tau = 70\nwindow 20.0 s: most admitted 210, bound B + r*tau = 220\n 1 servers, sync every  100 ms: mean overshoot   0.0%, worst   0.0%\n10 servers, sync every   10 ms: mean overshoot   1.3%, worst   3.0%\n10 servers, sync every  100 ms: mean overshoot  20.6%, worst  30.5%\n50 servers, sync every  100 ms: mean overshoot  21.4%, worst  29.1%\n1e+09 random 64-bit ids: P(collision) = 2.67e-02\n1e+10 random 64-bit ids: P(collision) = 9.33e-01\n1e+12 random 122-bit ids: P(collision) = 9.40e-14\ncheck with 20000 ids of 28 bits: formula 0.525, simulated 0.532\nuniform                     : mean freshness 0.719, visits 1000\nproportional to change rate : mean freshness 0.542, visits 1000\noptimal (Lagrange)          : mean freshness 0.756, visits 1000\noptimal policy: share of budget to the 10% fastest-changing pages 0.107; pages never revisited 0.041 (all with change rate above 7.29/day)\nauthors 1,000,100; median followers 56, mean 6689, largest 197,910,459; pure push: 376,348 inbox writes/s on average\none post by the largest account, pushed at 1e+06 writes/s: 198 s to deliver\npull for authors with >= 1e+05 followers:   225 authors (0.0225%), 99.4% of push writes removed, slowest remaining push  0.10 s\npull for authors with >= 1e+06 followers:   108 authors (0.0108%), 99.3% of push writes removed, slowest remaining push  0.99 s\npull for authors with >= 1e+07 followers:   100 authors (0.0100%), 99.3% of push writes removed, slowest remaining push  5.92 s\nN=200000, k=200 counters; top-20 items: Misra-Gries undercount max 768 (bound N/(k+1) = 995), SpaceSaving overcount max 18 (bound N/k = 1000), Count-Min 4x50 overcount max 2626\nitems above N/k: 14; all kept by SpaceSaving: True; by Misra-Gries: True\nCPU/memory example: {'A': 3, 'B': 2} utilization [1.    0.778]\nGPU/CPU/memory cluster: {'train': 3, 'eval': 14, 'etl': 3} utilization [0.594 1.    0.781]\nq=0.5: exact    6.66, merged sketch    6.62, relative error 0.0055 (guarantee 0.01)\nq=0.99: exact   81.97, merged sketch   82.28, relative error 0.0037 (guarantee 0.01)\nq=0.999: exact  167.60, merged sketch  169.04, relative error 0.0086 (guarantee 0.01)\nbuckets used for 400,000 values: 392; mean of per-host p99s 56.3 vs fleet p99 82.0\nadmitted: token bucket 509, sliding window 453 of 580\nmax admitted in any 1 s: token bucket 29, sliding window 14\nnear : Jaccard 0.821, MinHash estimate 0.805, SimHash Hamming distance 7\nother: Jaccard 0.000, MinHash estimate 0.000, SimHash Hamming distance 30\ns=0.3: P(candidate) = 0.001\ns=0.5: P(candidate) = 0.061\ns=0.7: P(candidate) = 0.613\ns=0.8: P(candidate) = 0.947\ns=0.9: P(candidate) = 1.000\ntop-10 overlap with exact: 10 of 10\nGenoa spykee | nearby spykes | Milan u0nd9h\n",
+   "stdout_tail": "imate 0.805, SimHash Hamming distance 7\nother: Jaccard 0.000, MinHash estimate 0.000, SimHash Hamming distance 30\ns=0.3: P(candidate) = 0.001\ns=0.5: P(candidate) = 0.061\ns=0.7: P(candidate) = 0.613\ns=0.8: P(candidate) = 0.947\ns=0.9: P(candidate) = 1.000\nuniform                     : mean freshness 0.719, visits 1000\nproportional to change rate : mean freshness 0.542, visits 1000\noptimal (Lagrange)          : mean freshness 0.756, visits 1000\noptimal policy: share of budget to the 10% fastest-changing pages 0.107; pages never revisited 0.041 (all with change rate above 7.29/day)\nann reads [(4, 'bob'), (3, 'star'), (2, 'bob'), (1, 'star')] after 4 inbox writes (copying everything would need 12 )\nafter a deletion, ann reads [(3, 'star'), (2, 'bob'), (1, 'star')]\ncem no longer follows bob: [(3, 'star'), (1, 'star')]\nauthors 1,000,100; median followers 56, mean 6689, largest 197,910,459; pure push: 376,348 inbox writes/s on average\none post by the largest account, pushed at 1e+06 writes/s: 198 s to deliver\npull for authors with >= 1e+05 followers:   225 authors (0.0225%), 99.4% of push writes removed, slowest remaining push  0.10 s\npull for authors with >= 1e+06 followers:   108 authors (0.0108%), 99.3% of push writes removed, slowest remaining push  0.99 s\npull for authors with >= 1e+07 followers:   100 authors (0.0100%), 99.3% of push writes removed, slowest remaining push  5.92 s\nN=200000, k=200 counters; top-20 items: Misra-Gries undercount max 768 (bound N/(k+1) = 995), SpaceSaving overcount max 18 (bound N/k = 1000), Count-Min 4x50 overcount max 2626\nitems above N/k: 14; all kept by SpaceSaving: True; by Misra-Gries: True\ntop-10 overlap with exact: 10 of 10\nGenoa spykee | nearby spykes | Milan u0nd9h\nbackfill none  : BIG waits   59 minutes, small jobs  200 on average, all finished after 616, accelerators in use 92%\nbackfill always: BIG waits  473 minutes, small jobs   74 on average, all finished after 574, accelerators in use 98%\nbackfill safe  : BIG waits   59 minutes, small jobs  174 on average, all finished after 608, accelerators in use 93%\nCPU/memory example: {'A': 3, 'B': 2} utilization [1.    0.778]\nGPU/CPU/memory cluster: {'train': 4, 'eval': 12, 'etl': 3} utilization [0.688 1.    0.875]\nq=0.5: exact    6.66, merged sketch    6.62, relative error 0.0055 (guarantee 0.01)\nq=0.99: exact   81.97, merged sketch   82.28, relative error 0.0037 (guarantee 0.01)\nq=0.999: exact  167.60, merged sketch  169.04, relative error 0.0086 (guarantee 0.01)\nbuckets used for 400,000 values: 392; mean of per-host p99s 56.3 vs fleet p99 82.0\nAnn holds seat 1: True | Bob wants it too: False\nAnn buys: sold | the answer was lost, she asks again: sold\nBob holds seat 2: True | Cem after 11 minutes: True | Bob pays too late: hold has expired\nfirst try: unknown | impatient customer clicks again: unknown\nthe company's own message arrives: authorized\nseller gets 38.8000 | fee 1.2000 | only in one of the two books: {'order-2'}\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
@@ -1945,76 +1999,112 @@
  },
  {
   "file": "chapters/90-pretraining-systems.md",
-  "python_fences": 10,
+  "python_fences": 16,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "4bf5fbe76cdf719e685deab3509df5d89bd25ee75343daffa520502570954b44",
+  "python_code_sha256": "475673fc03bfa231cb6a57c72e9de6ab6b6364b9242b741969a07514fdfddca5",
   "execution": {
    "status": "pass",
-   "seconds": 0.8,
+   "seconds": 6.1,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.03,
-     "stdout": "100B, 80 x 10240  context   8192: attention/linear = 0.067 (s/(12d) = 0.067 if P = 12Ld^2)\n100B, 80 x 10240  context  32768: attention/linear = 0.268 (s/(12d) = 0.267 if P = 12Ld^2)\n100B, 80 x 10240  context 131072: attention/linear = 1.074 (s/(12d) = 1.067 if P = 12Ld^2)\n8B, 32 x 4096     context   8192: attention/linear = 0.134 (s/(12d) = 0.167 if P = 12Ld^2)\n8B, 32 x 4096     context  32768: attention/linear = 0.537 (s/(12d) = 0.667 if P = 12Ld^2)\n8B, 32 x 4096     context 131072: attention/linear = 2.147 (s/(12d) = 2.667 if P = 12Ld^2)\n"
+     "seconds": 1.2,
+     "stdout": "C = 6PT = 1.20e+24 FLOPs; 3.96e+14 FLOP/s per GPU at 40% MFU\n3.03e+09 GPU-seconds = 842,602 GPU-hours = 8.57 days on 4096 GPUs; 10.08 days at 85% goodput\ncluster throughput 2.701e+06 tokens/s; shape 80 x 10,240 gives P = 1.007e+11\n20-tokens-per-parameter split of 1.2e+24 FLOPs: N = 1.00e+11, D = 2.00e+12\nfit: E = 1.887, A = 302.4, alpha = 0.129; predicted loss at 1.2e24: 2.131 (true 2.106); bootstrap 90% band [2.041, 2.159]\n"
     },
     {
      "block": 2,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "compute-optimal at C = 1.2e24: N = 4.48e+10, D = 4.46e+12, D/N = 99.6, loss 1.9051\nlifetime inference   0e+00 tokens: N = 4.48e+10, D = 4.46e+12, D/N =   99.6, total 1.2e+24 FLOPs ( 0.0% below the compute-optimal model)\nlifetime inference   1e+12 tokens: N = 4.05e+10, D = 4.96e+12, D/N =  122.6, total 1.28e+24 FLOPs ( 0.4% below the compute-optimal model)\nlifetime inference   1e+13 tokens: N = 2.7e+10, D = 8.16e+12, D/N =  302.5, total 1.86e+24 FLOPs (11.3% below the compute-optimal model)\nlifetime inference   1e+14 tokens: N = 1.47e+10, D = 2.46e+13, D/N = 1675.6, total 5.11e+24 FLOPs (49.8% below the compute-optimal model)\n"
+     "stdout": "100B, 80 x 10240  context   8192: attention/linear = 0.067 (s/(12d) = 0.067 if P = 12Ld^2)\n100B, 80 x 10240  context  32768: attention/linear = 0.268 (s/(12d) = 0.267 if P = 12Ld^2)\n100B, 80 x 10240  context 131072: attention/linear = 1.074 (s/(12d) = 1.067 if P = 12Ld^2)\n8B, 32 x 4096     context   8192: attention/linear = 0.134 (s/(12d) = 0.167 if P = 12Ld^2)\n8B, 32 x 4096     context  32768: attention/linear = 0.537 (s/(12d) = 0.667 if P = 12Ld^2)\n8B, 32 x 4096     context 131072: attention/linear = 2.147 (s/(12d) = 2.667 if P = 12Ld^2)\n"
     },
     {
      "block": 3,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "  1 epochs: effective/unique =   1.00, value of the last epoch 1.000\n  2 epochs: effective/unique =   1.97, value of the last epoch 0.937\n  4 epochs: effective/unique =   3.73, value of the last epoch 0.823\n  8 epochs: effective/unique =   6.63, value of the last epoch 0.635\n 16 epochs: effective/unique =  10.59, value of the last epoch 0.378\n 40 epochs: effective/unique =  15.18, value of the last epoch 0.079\nproportional to size       value 4.296T; shares web 69.0%, code 10.3%, books  5.2%, math  1.7%, multilingual 13.8%; epochs  1.4,  1.4,  1.4,  1.4,  1.4\ntemperature 0.5            value 4.642T; shares web 44.1%, code 17.1%, books 12.1%, math  7.0%, multilingual 19.7%; epochs  0.9,  2.3,  3.2,  5.6,  2.0\noptimal (water-filling)    value 5.359T; shares web  0.0%, code 59.7%, books 26.1%, math 14.2%, multilingual  0.0%; epochs  0.0,  8.0,  7.0, 11.4,  0.0\noptimal, at most 4 epochs  value 4.999T; shares web 50.0%, code 30.0%, books 15.0%, math  5.0%, multilingual  0.0%; epochs  1.0,  4.0,  4.0,  4.0,  0.0\n"
+     "stdout": "compute-optimal at C = 1.2e24: N = 4.48e+10, D = 4.46e+12, D/N = 99.6, loss 1.9051\nlifetime inference   0e+00 tokens: N = 4.48e+10, D = 4.46e+12, D/N =   99.6, total 1.2e+24 FLOPs ( 0.0% below the compute-optimal model)\nlifetime inference   1e+12 tokens: N = 4.05e+10, D = 4.96e+12, D/N =  122.6, total 1.28e+24 FLOPs ( 0.4% below the compute-optimal model)\nlifetime inference   1e+13 tokens: N = 2.7e+10, D = 8.16e+12, D/N =  302.5, total 1.86e+24 FLOPs (11.3% below the compute-optimal model)\nlifetime inference   1e+14 tokens: N = 1.47e+10, D = 2.46e+13, D/N = 1675.6, total 5.11e+24 FLOPs (49.8% below the compute-optimal model)\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.01,
-     "stdout": "per-GPU rate 1.97e-05/h; job MTBF at 16,384 GPUs 3.09 h\nsync to remote storage                1024:  95.0% (every  133 min);   4096:  89.0% (every   67 min);  16384:  73.9% (every   33 min);  32768:  58.4% (every   24 min); 100000:   6.2% (every   14 min)\nasync to remote storage               1024:  98.4% (every   31 min);   4096:  95.9% (every   16 min);  16384:  87.7% (every    8 min);  32768:  77.8% (every    6 min); 100000:  40.2% (every    3 min)\nin-memory peer copies + hot spares    1024:  99.4% (every   14 min);   4096:  98.6% (every    7 min);  16384:  96.5% (every    4 min);  32768:  94.1% (every    2 min); 100000:  85.5% (every    1 min)\nsimulated goodput 88.4% vs first-order 87.7%\n"
+     "seconds": 0.07,
+     "stdout": "2% of words changed: Jaccard 0.816, MinHash estimate (100 hashes) 0.86\n5% of words changed: Jaccard 0.622, MinHash estimate (100 hashes) 0.74\n15% of words changed: Jaccard 0.265, MinHash estimate (100 hashes) 0.33\ncandidate probability with r = 5, b = 20: {0.3: 0.0475, 0.5: 0.4701, 0.8: 0.9996} threshold ~ 0.549\n{'copy': True, 'paraphrase': False, 'unrelated': False}\n"
     },
     {
      "block": 5,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": ""
+     "stdout": "  1 epochs: effective/unique =   1.00, value of the last epoch 1.000\n  2 epochs: effective/unique =   1.97, value of the last epoch 0.937\n  4 epochs: effective/unique =   3.73, value of the last epoch 0.823\n  8 epochs: effective/unique =   6.63, value of the last epoch 0.635\n 16 epochs: effective/unique =  10.59, value of the last epoch 0.378\n 40 epochs: effective/unique =  15.18, value of the last epoch 0.079\nproportional to size       value 4.296T; shares web 69.0%, code 10.3%, books  5.2%, math  1.7%, multilingual 13.8%; epochs  1.4,  1.4,  1.4,  1.4,  1.4\ntemperature 0.5            value 4.642T; shares web 44.1%, code 17.1%, books 12.1%, math  7.0%, multilingual 19.7%; epochs  0.9,  2.3,  3.2,  5.6,  2.0\noptimal (water-filling)    value 5.359T; shares web  0.0%, code 59.7%, books 26.1%, math 14.2%, multilingual  0.0%; epochs  0.0,  8.0,  7.0, 11.4,  0.0\noptimal, at most 4 epochs  value 4.999T; shares web 50.0%, code 30.0%, books 15.0%, math  5.0%, multilingual  0.0%; epochs  1.0,  4.0,  4.0,  4.0,  0.0\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "P=    7B T=15.0T tokens ( 2143 tokens/param): C=6.30e+23 FLOPs,    4.5 days ideal,    5.3 days at 85% goodput on 4,096 GPUs\nP=  100B T= 2.0T tokens (   20 tokens/param): C=1.20e+24 FLOPs,    8.6 days ideal,   10.1 days at 85% goodput on 4,096 GPUs\nP=  400B T=15.0T tokens (   38 tokens/param): C=3.60e+25 FLOPs,  257.1 days ideal,  302.5 days at 85% goodput on 4,096 GPUs\ncompute-optimal at C=1e24 with 20 tokens/param: P=9.13e+10, T=1.83e+12\n"
+     "seconds": 4.03,
+     "stdout": "at the start: |G|^2 = 22.9, tr(Sigma) = 564.4, B_noise = 24.66\nnear the optimum: B_noise = 989  (the critical batch grows as the loss falls)\nbatch     1: steps    180, examples       180\nbatch     4: steps     45, examples       180\nbatch    16: steps     23, examples       368\nbatch    64: steps      7, examples       448\nbatch   256: steps      3, examples       768\nbatch  1024: steps      3, examples      3072\n"
     },
     {
      "block": 7,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "alpha=1.0: web 70% (0.8 ep), code 12% (0.8 ep), books 5% (0.8 ep), math/science 3% (0.8 ep), multilingual 10% (0.8 ep), curated 1% (0.8 ep)\nalpha=0.7: web 54% (0.6 ep), code 15% (1.0 ep), books 8% (1.4 ep), math/science 6% (1.5 ep), multilingual 14% (1.1 ep), curated 2% (2.3 ep)\nalpha=0.5: web 42% (0.5 ep), code 17% (1.2 ep), books 11% (1.8 ep), math/science 9% (2.2 ep), multilingual 16% (1.3 ep), curated 4% (4.5 ep)\n"
+     "stdout": "step   1000: cosine 1.50e-04, WSD 1.50e-04\nstep  50000: cosine 1.69e-04, WSD 3.00e-04\nstep  90000: cosine 3.69e-05, WSD 3.00e-04\nstep  95000: cosine 3.17e-05, WSD 1.65e-04\nstep 100000: cosine 3.00e-05, WSD 3.00e-05\ncubic,  1 steps: singular values in [0.005, 0.690]\ncubic,  6 steps: singular values in [0.035, 1.000]\ncubic, 12 steps: singular values in [0.378, 1.000]\nquintic, 5 steps: singular values in [0.682, 1.199]\nlog Z = 12.000; z-loss with coefficient 1e-4: 0.0144\nsoft-capped logits (c = 30): [ 4.95 22.85 29.92]\namax 2.84 -> scale 157.5; a value of 0.01 is stored as 1.58 before rounding to FP8\n"
     },
     {
      "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "params per GPU 1.5625B: weights 3.125 GB, grads 3.125 GB, optimizer 0.293 GB (sharded over DP); unsharded Adam state would be 18.75 GB\nwhole model state at 16 bytes/parameter: 1.6 TB\nmicro-batches m = 16, interleave v = 1: bubble overhead (p - 1)/(v m) = 43.8%\nmicro-batches m = 16, interleave v = 4: bubble overhead (p - 1)/(v m) = 10.9%\nmicro-batches m = 32, interleave v = 1: bubble overhead (p - 1)/(v m) = 21.9%\n1024 sequences per step, 16.0 per pipeline replica; step time 3.11 s; gradient all-reduce 6.25 GB at 50 GB/s = 0.125 s (4.0% of a step if not overlapped)\nglobal batch 8,388,608 tokens; optimizer steps for 2T tokens: 238,419\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "per-GPU rate 1.97e-05/h; job MTBF at 16,384 GPUs 3.09 h\nsync to remote storage                1024:  95.0% (every  133 min);   4096:  89.0% (every   67 min);  16384:  73.9% (every   33 min);  32768:  58.4% (every   24 min); 100000:   6.2% (every   14 min)\nasync to remote storage               1024:  98.4% (every   31 min);   4096:  95.9% (every   16 min);  16384:  87.7% (every    8 min);  32768:  77.8% (every    6 min); 100000:  40.2% (every    3 min)\nin-memory peer copies + hot spares    1024:  99.4% (every   14 min);   4096:  98.6% (every    7 min);  16384:  96.5% (every    4 min);  32768:  94.1% (every    2 min); 100000:  85.5% (every    1 min)\nsimulated goodput 88.4% vs first-order 87.7%\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "P=    7B T=15.0T tokens ( 2143 tokens/param): C=6.30e+23 FLOPs,    4.5 days ideal,    5.3 days at 85% goodput on 4,096 GPUs\nP=  100B T= 2.0T tokens (   20 tokens/param): C=1.20e+24 FLOPs,    8.6 days ideal,   10.1 days at 85% goodput on 4,096 GPUs\nP=  400B T=15.0T tokens (   38 tokens/param): C=3.60e+25 FLOPs,  257.1 days ideal,  302.5 days at 85% goodput on 4,096 GPUs\ncompute-optimal at C=1e24 with 20 tokens/param: P=9.13e+10, T=1.83e+12\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "alpha=1.0: web 70% (0.8 ep), code 12% (0.8 ep), books 5% (0.8 ep), math/science 3% (0.8 ep), multilingual 10% (0.8 ep), curated 1% (0.8 ep)\nalpha=0.7: web 54% (0.6 ep), code 15% (1.0 ep), books 8% (1.4 ep), math/science 6% (1.5 ep), multilingual 14% (1.1 ep), curated 2% (2.3 ep)\nalpha=0.5: web 42% (0.5 ep), code 17% (1.2 ep), books 11% (1.8 ep), math/science 9% (2.2 ep), multilingual 16% (1.3 ep), curated 4% (4.5 ep)\n"
+    },
+    {
+     "block": 13,
      "status": "pass",
      "seconds": 0.4,
      "stdout": "resumed stream identical to uninterrupted stream: True\nno repeats within the first epoch of a source: True\n"
     },
     {
-     "block": 9,
+     "block": 14,
      "status": "pass",
-     "seconds": 0.34,
+     "seconds": 0.35,
      "stdout": "injected spikes at [6000, 13500] -> detected at [6000, 13500]\n"
     },
     {
-     "block": 10,
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "second-pass numbers of Chapter 90 agree with the text\nall small calculations of Chapter 90 agree with the text\n"
+    },
+    {
+     "block": 16,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "Variable-batch stream restoration and bounded durability policy passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "% below the compute-optimal model)\nlifetime inference   1e+14 tokens: N = 1.47e+10, D = 2.46e+13, D/N = 1675.6, total 5.11e+24 FLOPs (49.8% below the compute-optimal model)\n  1 epochs: effective/unique =   1.00, value of the last epoch 1.000\n  2 epochs: effective/unique =   1.97, value of the last epoch 0.937\n  4 epochs: effective/unique =   3.73, value of the last epoch 0.823\n  8 epochs: effective/unique =   6.63, value of the last epoch 0.635\n 16 epochs: effective/unique =  10.59, value of the last epoch 0.378\n 40 epochs: effective/unique =  15.18, value of the last epoch 0.079\nproportional to size       value 4.296T; shares web 69.0%, code 10.3%, books  5.2%, math  1.7%, multilingual 13.8%; epochs  1.4,  1.4,  1.4,  1.4,  1.4\ntemperature 0.5            value 4.642T; shares web 44.1%, code 17.1%, books 12.1%, math  7.0%, multilingual 19.7%; epochs  0.9,  2.3,  3.2,  5.6,  2.0\noptimal (water-filling)    value 5.359T; shares web  0.0%, code 59.7%, books 26.1%, math 14.2%, multilingual  0.0%; epochs  0.0,  8.0,  7.0, 11.4,  0.0\noptimal, at most 4 epochs  value 4.999T; shares web 50.0%, code 30.0%, books 15.0%, math  5.0%, multilingual  0.0%; epochs  1.0,  4.0,  4.0,  4.0,  0.0\nper-GPU rate 1.97e-05/h; job MTBF at 16,384 GPUs 3.09 h\nsync to remote storage                1024:  95.0% (every  133 min);   4096:  89.0% (every   67 min);  16384:  73.9% (every   33 min);  32768:  58.4% (every   24 min); 100000:   6.2% (every   14 min)\nasync to remote storage               1024:  98.4% (every   31 min);   4096:  95.9% (every   16 min);  16384:  87.7% (every    8 min);  32768:  77.8% (every    6 min); 100000:  40.2% (every    3 min)\nin-memory peer copies + hot spares    1024:  99.4% (every   14 min);   4096:  98.6% (every    7 min);  16384:  96.5% (every    4 min);  32768:  94.1% (every    2 min); 100000:  85.5% (every    1 min)\nsimulated goodput 88.4% vs first-order 87.7%\nP=    7B T=15.0T tokens ( 2143 tokens/param): C=6.30e+23 FLOPs,    4.5 days ideal,    5.3 days at 85% goodput on 4,096 GPUs\nP=  100B T= 2.0T tokens (   20 tokens/param): C=1.20e+24 FLOPs,    8.6 days ideal,   10.1 days at 85% goodput on 4,096 GPUs\nP=  400B T=15.0T tokens (   38 tokens/param): C=3.60e+25 FLOPs,  257.1 days ideal,  302.5 days at 85% goodput on 4,096 GPUs\ncompute-optimal at C=1e24 with 20 tokens/param: P=9.13e+10, T=1.83e+12\nalpha=1.0: web 70% (0.8 ep), code 12% (0.8 ep), books 5% (0.8 ep), math/science 3% (0.8 ep), multilingual 10% (0.8 ep), curated 1% (0.8 ep)\nalpha=0.7: web 54% (0.6 ep), code 15% (1.0 ep), books 8% (1.4 ep), math/science 6% (1.5 ep), multilingual 14% (1.1 ep), curated 2% (2.3 ep)\nalpha=0.5: web 42% (0.5 ep), code 17% (1.2 ep), books 11% (1.8 ep), math/science 9% (2.2 ep), multilingual 16% (1.3 ep), curated 4% (4.5 ep)\nresumed stream identical to uninterrupted stream: True\nno repeats within the first epoch of a source: True\ninjected spikes at [6000, 13500] -> detected at [6000, 13500]\nVariable-batch stream restoration and bounded durability policy passed\n",
+   "stdout_tail": " 1.65e-04\nstep 100000: cosine 3.00e-05, WSD 3.00e-05\ncubic,  1 steps: singular values in [0.005, 0.690]\ncubic,  6 steps: singular values in [0.035, 1.000]\ncubic, 12 steps: singular values in [0.378, 1.000]\nquintic, 5 steps: singular values in [0.682, 1.199]\nlog Z = 12.000; z-loss with coefficient 1e-4: 0.0144\nsoft-capped logits (c = 30): [ 4.95 22.85 29.92]\namax 2.84 -> scale 157.5; a value of 0.01 is stored as 1.58 before rounding to FP8\nparams per GPU 1.5625B: weights 3.125 GB, grads 3.125 GB, optimizer 0.293 GB (sharded over DP); unsharded Adam state would be 18.75 GB\nwhole model state at 16 bytes/parameter: 1.6 TB\nmicro-batches m = 16, interleave v = 1: bubble overhead (p - 1)/(v m) = 43.8%\nmicro-batches m = 16, interleave v = 4: bubble overhead (p - 1)/(v m) = 10.9%\nmicro-batches m = 32, interleave v = 1: bubble overhead (p - 1)/(v m) = 21.9%\n1024 sequences per step, 16.0 per pipeline replica; step time 3.11 s; gradient all-reduce 6.25 GB at 50 GB/s = 0.125 s (4.0% of a step if not overlapped)\nglobal batch 8,388,608 tokens; optimizer steps for 2T tokens: 238,419\nper-GPU rate 1.97e-05/h; job MTBF at 16,384 GPUs 3.09 h\nsync to remote storage                1024:  95.0% (every  133 min);   4096:  89.0% (every   67 min);  16384:  73.9% (every   33 min);  32768:  58.4% (every   24 min); 100000:   6.2% (every   14 min)\nasync to remote storage               1024:  98.4% (every   31 min);   4096:  95.9% (every   16 min);  16384:  87.7% (every    8 min);  32768:  77.8% (every    6 min); 100000:  40.2% (every    3 min)\nin-memory peer copies + hot spares    1024:  99.4% (every   14 min);   4096:  98.6% (every    7 min);  16384:  96.5% (every    4 min);  32768:  94.1% (every    2 min); 100000:  85.5% (every    1 min)\nsimulated goodput 88.4% vs first-order 87.7%\nP=    7B T=15.0T tokens ( 2143 tokens/param): C=6.30e+23 FLOPs,    4.5 days ideal,    5.3 days at 85% goodput on 4,096 GPUs\nP=  100B T= 2.0T tokens (   20 tokens/param): C=1.20e+24 FLOPs,    8.6 days ideal,   10.1 days at 85% goodput on 4,096 GPUs\nP=  400B T=15.0T tokens (   38 tokens/param): C=3.60e+25 FLOPs,  257.1 days ideal,  302.5 days at 85% goodput on 4,096 GPUs\ncompute-optimal at C=1e24 with 20 tokens/param: P=9.13e+10, T=1.83e+12\nalpha=1.0: web 70% (0.8 ep), code 12% (0.8 ep), books 5% (0.8 ep), math/science 3% (0.8 ep), multilingual 10% (0.8 ep), curated 1% (0.8 ep)\nalpha=0.7: web 54% (0.6 ep), code 15% (1.0 ep), books 8% (1.4 ep), math/science 6% (1.5 ep), multilingual 14% (1.1 ep), curated 2% (2.3 ep)\nalpha=0.5: web 42% (0.5 ep), code 17% (1.2 ep), books 11% (1.8 ep), math/science 9% (2.2 ep), multilingual 16% (1.3 ep), curated 4% (4.5 ep)\nresumed stream identical to uninterrupted stream: True\nno repeats within the first epoch of a source: True\ninjected spikes at [6000, 13500] -> detected at [6000, 13500]\nsecond-pass numbers of Chapter 90 agree with the text\nall small calculations of Chapter 90 agree with the text\nVariable-batch stream restoration and bounded durability policy passed\n",
    "stderr_tail": ""
   }
  },

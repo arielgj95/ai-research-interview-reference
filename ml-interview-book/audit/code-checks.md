@@ -17,7 +17,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 11-evaluation-calibration.md | 13 | 0 | pass | 7.5 |
 | 12-learning-theory-scaling.md | 9 | 0 | pass | 22.4 |
 | 13-mlps-initialization-normalization.md | 14 | 0 | pass | 6.3 |
-| 14-convolutional-networks.md | 5 | 0 | pass | 3.8 |
+| 14-convolutional-networks.md | 14 | 0 | pass | 6.2 |
 | 15-recurrent-networks.md | 6 | 0 | pass | 6.7 |
 | 16-attention-transformers.md | 9 | 0 | pass | 2.0 |
 | 17-positional-information-long-context.md | 4 | 0 | pass | 4.0 |
@@ -52,14 +52,14 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 46-efficiency-hardware-aware-design.md | 7 | 0 | pass | 7.1 |
 | 47-frameworks-pytorch-jax-tensorflow.md | 12 | 0 | pass | 12.3 |
 | 48-graphical-models-hmm-crf.md | 12 | 0 | pass | 25.7 |
-| 49-graph-neural-networks-geometric.md | 8 | 0 | pass | 3.1 |
+| 49-graph-neural-networks-geometric.md | 16 | 0 | pass | 8.5 |
 | 50-computer-vision.md | 13 | 0 | pass | 11.6 |
 | 51-3d-vision-neural-rendering.md | 13 | 0 | pass | 9.8 |
 | 52-speech-audio.md | 9 | 0 | pass | 7.6 |
 | 53-time-series-forecasting.md | 10 | 0 | pass | 20.4 |
 | 54-recommender-systems.md | 11 | 0 | pass | 22.4 |
 | 55-bayesian-deep-learning-gp-bo.md | 13 | 0 | pass | 24.0 |
-| 56-scientific-ml.md | 15 | 0 | pass | 89.0 |
+| 56-scientific-ml.md | 23 | 0 | pass | 34.2 |
 | 57-robustness-privacy-data.md | 14 | 0 | pass | 35.9 |
 | 58-transfer-continual-meta-curriculum.md | 19 | 0 | pass | 47.4 |
 | 59-interpretability-fairness.md | 14 | 0 | pass | 30.1 |
