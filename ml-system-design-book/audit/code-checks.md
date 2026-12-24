@@ -24,7 +24,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 85-vision-video-systems.md | 6 | 0 | pass | 1.4 |
 | 86-speech-audio-streaming.md | 9 | 0 | pass | 2.4 |
 | 87-on-device-edge-federated.md | 9 | 0 | pass | 5.7 |
-| 88-llm-products-rag-assistants.md | 11 | 0 | pass | 3.6 |
+| 88-llm-products-rag-assistants.md | 12 | 0 | pass | 3.9 |
 | 89-large-model-inference-platforms.md | 13 | 0 | pass | 5.8 |
 | 90-pretraining-systems.md | 10 | 0 | pass | 0.8 |
 | 91-post-training-rl-systems.md | 10 | 0 | pass | 7.7 |

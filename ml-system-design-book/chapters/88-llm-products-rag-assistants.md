@@ -187,6 +187,85 @@ Let us follow the question from the beginning of the chapter through all steps. 
 
 Look at what would have happened without the single steps. Without rewriting, the search would not know what “the claim” is. Without the validity date, the answer could be 30 days. Without the rights, it could be 90 days, and a confidential rule would be revealed. Without P2, the answer would leave open when the 60 days begin.
 
+### The whole path as a program
+
+Interviewers often ask for exactly this: “Write a small assistant that answers from documents.” The next program follows Sara's question through all steps, with six passages. Three parts are simplified so that it runs without any model, and it is important to say which. The vector search compares words after replacing words of similar meaning by one word, where a real system uses an embedding model. The same similarity serves as the re-ranker. And the function `draft` plays the language model: it copies sentences from the passages that it received. Everything else, namely rights, dates, fusion, budget, check and trace, would look much the same in a product.
+
+Read `assistant` from top to bottom. The rights and dates are applied *before* the search, so a forbidden passage cannot influence the ranking. They are checked *again* just before a passage goes into the context, because rights can change between the two moments. The claims of the model are then compared with the cited passages, and only supported ones appear in the answer. If nothing is left, the assistant says so. Each stage writes its result into the trace.
+
+```python
+import math, re
+from collections import Counter
+from datetime import date
+
+PASSAGES = [   # identifier, title, text, valid from, valid until, groups that may read it
+    ("P4", "Travel policy 2026, section 4, deadlines", "Claims must be submitted within 60 days after the end of the trip.", date(2026, 1, 1), None, {"all"}),
+    ("P2", "Travel policy 2026, section 2, definitions", "The trip ends on the day of return.", date(2026, 1, 1), None, {"all"}),
+    ("O4", "Travel policy 2023, section 4, deadlines", "Claims must be submitted within 30 days after the end of the trip.", date(2023, 1, 1), date(2025, 12, 31), {"all"}),
+    ("S1", "Supplement for managers", "Managers must submit claims within 90 days after the end of the trip.", date(2026, 1, 1), None, {"managers"}),
+    ("H", "Help page", "How do I upload a receipt? Open the travel form and submit the photo.", date(2025, 3, 1), None, {"all"}),
+    ("M", "Mail template", "Dear guest, thank you for the trip and the pleasant days.", date(2025, 3, 1), None, {"all"})]
+BY_ID = {p[0]: p for p in PASSAGES}
+SAME = {"deadline": "days", "deadlines": "days", "expense": "claim", "claims": "claim", "submitting": "submit", "submitted": "submit",
+        "day": "days", "ends": "end", "return": "end"}
+STOP = set("a an and the for of on in is to do i after be must within how many have".split())
+words = lambda t: [w for w in re.findall(r"[a-z0-9]+", t.lower()) if w not in STOP]
+meaning = lambda t: Counter(SAME.get(w, w) for w in words(t))             # stands for an embedding: words with the same meaning fall together
+
+def allowed(p, groups, today): return p[3] <= today and (p[4] is None or today <= p[4]) and bool(p[5] & groups)
+def word_search(q, pool):                                                 # rare words count more; long passages count less (BM25)
+    docs = {p[0]: Counter(words(p[1] + " " + p[2])) for p in pool}; mean = sum(sum(d.values()) for d in docs.values()) / len(docs)
+    def score(d):
+        s = 0
+        for w in set(words(q)):
+            n = sum(w in e for e in docs.values()); f = d[w]
+            s += math.log(1 + (len(docs) - n + .5) / (n + .5)) * f * 2.2 / (f + 1.2 * (.25 + .75 * sum(d.values()) / mean))
+        return s
+    return [i for i, s in sorted(((i, score(d)) for i, d in docs.items()), key=lambda x: -x[1]) if s > 0]
+def cosine(a, b): return sum(a[w] * b[w] for w in a) / math.sqrt(sum(v * v for v in a.values()) * sum(v * v for v in b.values()))
+def vector_search(q, pool): return [i for i, s in sorted(((p[0], cosine(meaning(q), meaning(p[1] + " " + p[2]))) for p in pool), key=lambda x: -x[1]) if s > 0]
+def fuse(*lists): return Counter({i: sum(1 / (60 + l.index(i) + 1) for l in lists if i in l) for l in lists for i in l})
+
+def draft(question, context):                                             # stands for the language model: it may only copy from the passages it got
+    claims = [(m[0], i) for i in context for m in [re.search(r"\d+ days after the end of the trip|trip ends on the day of return", BY_ID[i][2])] if m]
+    return claims if any("days after" in c for c, _ in claims) else []
+def supported(claim, source, context):                                    # is the cited passage in the context, and does it contain the claim?
+    return source in context and claim.lower() in BY_ID[source][2].lower()
+
+def assistant(question, groups, today, limit=.35, budget=40, model=draft):
+    trace = {"question": question}
+    pool = [p for p in PASSAGES if allowed(p, groups, today)]                # rights and dates BEFORE the search
+    trace["found"] = [i for i, _ in fuse(word_search(question, pool), vector_search(question, pool)).most_common(5)]
+    graded = sorted(((cosine(meaning(question), meaning(BY_ID[i][1] + " " + BY_ID[i][2])), i) for i in trace["found"]), reverse=True)
+    context, used = [], 0
+    for g, i in graded:
+        n = len(BY_ID[i][2].split())
+        if g >= limit and used + n <= budget and allowed(BY_ID[i], groups, today): context.append(i); used += n     # rights again, just before use
+    trace["context"] = context; claims = model(question, context)
+    trace["refused"] = [c for c in claims if not supported(*c, context)]; good = [c for c in claims if supported(*c, context)]
+    trace["answer"] = "; ".join(f"{c} [{i}]" for c, i in good) or "I could not find this in the documents that you may read."
+    return trace
+
+rewritten = "Deadline for submitting a travel expense claim after the end of the trip"
+for who, groups, day in (("Sara", {"all"}, date(2026, 12, 24)), ("a manager", {"all", "managers"}, date(2026, 12, 24)), ("Sara in 2024", {"all"}, date(2024, 5, 2))):
+    t = assistant(rewritten, groups, day); print(f"{who:13s} found {t['found']}, context {t['context']}\n{'':14s}{t['answer']}")
+print("canteen      ", assistant("When does the canteen open?", {"all"}, date(2026, 12, 24))["answer"])
+liar = lambda q, ctx: [("45 days after the end of the trip", "P4"), ("30 days after the end of the trip", "O4")]
+t = assistant(rewritten, {"all"}, date(2026, 12, 24), model=liar); print("invented     ", t["answer"], "| refused:", t["refused"])
+
+def lost_at(t, needed):                                                   # which stage lost the evidence?
+    for stage in ("found", "context"):
+        if not needed <= set(t[stage]): return stage
+    return "nowhere" if all(f"[{i}]" in t["answer"] for i in needed) else "answer"
+for budget in (40, 14): print(f"budget of {budget} words: evidence lost at:", lost_at(assistant(rewritten, {"all"}, date(2026, 12, 24), budget=budget), {"P4", "P2"}))
+```
+
+The output repeats the story and its variants. Sara gets the 60 days and the day from which they count, with two citations. A manager also sees the rule for managers. A question asked in May 2024 gets the 30 days that were valid then. The question about the canteen gets an honest refusal.
+
+The line “invented” is the most instructive. There we replace the model by one that lies. It claims 45 days with a citation of the right passage, and 30 days with a citation of the outdated policy, which was never in its context. Both claims are refused, because the check does not trust the model: the first is not in the cited text, and the second cites a passage that was not given. A real check must also accept other wordings, so it uses a second model instead of a comparison of words, and then it makes mistakes at the rates that we calculated above.
+
+The last lines anticipate the next section. With a budget of 14 words, only the first passage fits, and the trace shows that the definition of the end of the trip was lost at the context stage and not in the search. A better search would not help here.
+
 ## Decomposing RAG failures
 
 A wrong answer can have its cause at five places. The information is not in the collection. It is there but was not found. It was found but not put into the context. It was in the context but the model did not use it. Or the model used it and changed its meaning. Each has another remedy, so we record the result of each stage for each request.
