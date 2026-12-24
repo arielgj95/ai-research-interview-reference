@@ -1499,42 +1499,42 @@
  },
  {
   "file": "chapters/80-ads-auctions-pacing.md",
-  "python_fences": 8,
+  "python_fences": 24,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "003b98ab693b4fc384288fc2457a3b3e571213c03d5b1c8459c08522b1f53ee5",
+  "python_code_sha256": "825519d049990953b55e402f704b07ecf729b2d0bbc294f3368d44089af03f30",
   "execution": {
    "status": "pass",
-   "seconds": 1.1,
+   "seconds": 26.4,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.12,
-     "stdout": "n=2: revenue second price 0.3327, first price 0.3334, theory (n-1)/(n+1) = 0.3333; second price with reserve 0.5: 0.4171 (virtual-value formula 0.4167)\nn=5: revenue second price 0.6665, first price 0.6662, theory (n-1)/(n+1) = 0.6667; second price with reserve 0.5: 0.6714 (virtual-value formula 0.6719)\n  first price, n=5, value 0.8, bid 0.6 x value: expected utility 0.0416\n  first price, n=5, value 0.8, bid 0.7 x value: expected utility 0.0576\n  first price, n=5, value 0.8, bid 0.8 x value: expected utility 0.0656\n  first price, n=5, value 0.8, bid 0.9 x value: expected utility 0.0524\n  first price, n=5, value 0.8, bid 1.0 x value: expected utility 0.0000\n"
+     "seconds": 0.0,
+     "stdout": "bike tours    bids   0.80 per CPC: eCPM  24.0\nlamp shop     bids  20.00 per CPA: eCPM  20.0\nbank          bids  90.00 per CPA: eCPM  18.0\nhelmet brand  bids  15.00 per CPM: eCPM  15.0\ncasino game   bids   3.00 per CPC: eCPM  12.0\n"
     },
     {
      "block": 2,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "VCG payment per impression     [1.88 0.92 0.36 0.12] total 3.28\nGSP equilibrium bids           [10.      6.2667  5.1111  3.6     3.    ]\nGSP payment per impression     [1.88 0.92 0.36 0.12] total 3.28\nlargest gain from moving to another slot at the equilibrium bids: -0.0800 (no profitable deviation)\nenvy of each lower bidder for the slot above, at its price: [0. 0. 0. 0.]\nGSP revenue if everyone bid truthfully: 4.1800 (not an equilibrium)\n"
+     "stdout": "{'lamp shop': 'takes part', 'bike tours': 'no budget left', 'helmet brand': 'shown often enough', 'bank': 'takes part'}\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.24,
-     "stdout": "  1 bidders, raw   : winners' predicted/true CTR 1.000, new ads win 0.50, true CTR of winner 0.02092\n  1 bidders, shrunk: winners' predicted/true CTR 1.001, new ads win 0.50, true CTR of winner 0.02092\n  2 bidders, raw   : winners' predicted/true CTR 1.163, new ads win 0.45, true CTR of winner 0.02309\n  2 bidders, shrunk: winners' predicted/true CTR 0.999, new ads win 0.52, true CTR of winner 0.02337\n  5 bidders, raw   : winners' predicted/true CTR 1.380, new ads win 0.54, true CTR of winner 0.02588\n  5 bidders, shrunk: winners' predicted/true CTR 0.998, new ads win 0.41, true CTR of winner 0.02644\n 20 bidders, raw   : winners' predicted/true CTR 1.867, new ads win 0.77, true CTR of winner 0.02806\n 20 bidders, shrunk: winners' predicted/true CTR 1.000, new ads win 0.17, true CTR of winner 0.03112\n100 bidders, raw   : winners' predicted/true CTR 2.777, new ads win 0.96, true CTR of winner 0.02873\n100 bidders, shrunk: winners' predicted/true CTR 1.000, new ads win 0.02, true CTR of winner 0.03721\npredicted/true over all ads (no selection): 1.000\n"
+     "seconds": 3.97,
+     "stdout": "single features: normalized entropy 0.982, predicted/observed 1.001, weights in use 232\nwith likes x about: normalized entropy 0.966, predicted/observed 0.999, weights in use 605\nthe true probabilities: normalized entropy 0.935\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.68,
-     "stdout": "offline optimum 30,154; uniform bidding with the best lam=2.124: 0.9999 of it; throttling: 0.5715\ndual descent, step 0.02: 0.9667 of optimum, 1.000 of budget spent, lam after 50k, 100k, 150k auctions [2.95, 2.09, 2.65]\ndual descent, step 0.002: 0.9956 of optimum, 1.000 of budget spent, lam after 50k, 100k, 150k auctions [2.18, 2.01, 2.22]\ndual descent, step 0.0002: 0.9890 of optimum, 1.000 of budget spent, lam after 50k, 100k, 150k auctions [2.1, 2.05, 2.14]\nmean click delay    1 min: overspend    49.3 +/-   7.5 (r D = 50; r D (1 - exp(-t_stop/D)) = 50)\nmean click delay   10 min: overspend   499.5 +/-  23.4 (r D = 500; r D (1 - exp(-t_stop/D)) = 500)\nmean click delay   60 min: overspend  2772.0 +/-  55.2 (r D = 3000; r D (1 - exp(-t_stop/D)) = 2776)\n"
+     "seconds": 0.01,
+     "stdout": "day  truth  naive  wait ten days  enter twice  corrected\n 29  0.050  0.008          0.049        0.047      0.049\n 32  0.080  0.010          0.049        0.053      0.056\n 35  0.080  0.010          0.047        0.062      0.066\n 40  0.080  0.011          0.056        0.069      0.074\n 59  0.080  0.012          0.076        0.073      0.079\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": ""
+     "seconds": 0.39,
+     "stdout": "predicted / observed   all    phone  computer\nraw                    6.99    5.65     9.17\nsampling corrected     0.99    0.80     1.30\none isotonic curve     0.97    0.78     1.27\nPlatt with device      0.97    0.97     0.96\n"
     },
     {
      "block": 6,
@@ -1545,18 +1545,114 @@
     {
      "block": 7,
      "status": "pass",
-     "seconds": 0.01,
-     "stdout": "pacing=False: spent   999.8, advertiser value  3332.5, value per unit spend 3.33, budget exhausted at minute 79\npacing=True : spent   999.3, advertiser value 15726.0, value per unit spend 15.74, budget exhausted at minute 1439\n"
+     "seconds": 0.46,
+     "stdout": "value  rule              bid  wins  profit per 1,000 auctions\n   10  bid the value   10.00  0.32    0.00\n   10  learned shading  7.90  0.15    0.31\n   10  best possible    7.90  0.15    0.31\n       second price, bid the value:      0.69\n   20  bid the value   20.00  0.90    0.00\n   20  learned shading 12.95  0.58    4.06\n   20  best possible   12.80  0.56    4.06\n       second price, bid the value:      7.46\n   30  bid the value   30.00  0.99    0.00\n   30  learned shading 15.55  0.74   10.74\n   30  best possible   15.55  0.74   10.74\n       second price, bid the value:     17.06\n"
     },
     {
      "block": 8,
      "status": "pass",
+     "seconds": 0.03,
+     "stdout": "n=2: revenue second price 0.3327, first price 0.3334, theory (n-1)/(n+1) = 0.3333; second price with reserve 0.5: 0.4171 (virtual-value formula 0.4167)\nn=5: revenue second price 0.6665, first price 0.6662, theory (n-1)/(n+1) = 0.6667; second price with reserve 0.5: 0.6714 (virtual-value formula 0.6719)\n  first price, n=5, value 0.8, bid 0.6 x value: expected utility 0.0416\n  first price, n=5, value 0.8, bid 0.7 x value: expected utility 0.0576\n  first price, n=5, value 0.8, bid 0.8 x value: expected utility 0.0656\n  first price, n=5, value 0.8, bid 0.9 x value: expected utility 0.0524\n  first price, n=5, value 0.8, bid 1.0 x value: expected utility 0.0000\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "VCG payment per impression     [1.88 0.92 0.36 0.12] total 3.28\nGSP equilibrium bids           [10.      6.2667  5.1111  3.6     3.    ]\nGSP payment per impression     [1.88 0.92 0.36 0.12] total 3.28\nlargest gain from moving to another slot at the equilibrium bids: -0.0800 (no profitable deviation)\nenvy of each lower bidder for the slot above, at its price: [0. 0. 0. 0.]\nGSP revenue if everyone bid truthfully: 4.1800 (not an equilibrium)\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.23,
+     "stdout": "  1 bidders, raw   : winners' predicted/true CTR 1.000, new ads win 0.50, true CTR of winner 0.02092\n  1 bidders, shrunk: winners' predicted/true CTR 1.001, new ads win 0.50, true CTR of winner 0.02092\n  2 bidders, raw   : winners' predicted/true CTR 1.163, new ads win 0.45, true CTR of winner 0.02309\n  2 bidders, shrunk: winners' predicted/true CTR 0.999, new ads win 0.52, true CTR of winner 0.02337\n  5 bidders, raw   : winners' predicted/true CTR 1.380, new ads win 0.54, true CTR of winner 0.02588\n  5 bidders, shrunk: winners' predicted/true CTR 0.998, new ads win 0.41, true CTR of winner 0.02644\n 20 bidders, raw   : winners' predicted/true CTR 1.867, new ads win 0.77, true CTR of winner 0.02806\n 20 bidders, shrunk: winners' predicted/true CTR 1.000, new ads win 0.17, true CTR of winner 0.03112\n100 bidders, raw   : winners' predicted/true CTR 2.777, new ads win 0.96, true CTR of winner 0.02873\n100 bidders, shrunk: winners' predicted/true CTR 1.000, new ads win 0.02, true CTR of winner 0.03721\npredicted/true over all ads (no selection): 1.000\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 1.28,
+     "stdout": "budget  method           kappa    cost  purchases  cost per purchase\n  1000  bid 20 x q       20.00    1000       70.7              14.14\n  1000  best constant    14.75     971       87.4              11.12\n  1000  online control   15.11    1001       86.8              11.53\n 50000  bid 20 x q       20.00    2366      167.6              14.12\n 50000  best constant    33.25    6563      328.9              19.95\n 50000  online control   33.40    6678      330.7              20.19\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "greedy: ('lamp', 'tours') 13\nbest:   ('lamp bag', 'torch') 17\nlamp bag: others get 11 without it, 8 with it: pays 3\ntorch: others get 13 without it, 9 with it: pays 4\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "pacing=False: spent   999.8, advertiser value  3332.5, value per unit spend 3.33, budget exhausted at minute 79\npacing=True : spent   999.3, advertiser value 15726.0, value per unit spend 15.74, budget exhausted at minute 1439\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.65,
+     "stdout": "offline optimum 30,154; uniform bidding with the best lam=2.124: 0.9999 of it; throttling: 0.5715\ndual descent, step 0.02: 0.9667 of optimum, 1.000 of budget spent, lam after 50k, 100k, 150k auctions [2.95, 2.09, 2.65]\ndual descent, step 0.002: 0.9956 of optimum, 1.000 of budget spent, lam after 50k, 100k, 150k auctions [2.18, 2.01, 2.22]\ndual descent, step 0.0002: 0.9890 of optimum, 1.000 of budget spent, lam after 50k, 100k, 150k auctions [2.1, 2.05, 2.14]\nmean click delay    1 min: overspend    49.3 +/-   7.5 (r D = 50; r D (1 - exp(-t_stop/D)) = 50)\nmean click delay   10 min: overspend   499.5 +/-  23.4 (r D = 500; r D (1 - exp(-t_stop/D)) = 500)\nmean click delay   60 min: overspend  2772.0 +/-  55.2 (r D = 3000; r D (1 - exp(-t_stop/D)) = 2776)\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "counter  1 s old: overspend   1195\ncounter  5 s old: overspend   5099\ncounter 30 s old: overspend  31287\nlease   1 fixed    : spent 10000, stranded    0, calls 10000\nlease  10 fixed    : spent 10000, stranded    0, calls  1000\nlease 100 fixed    : spent  8770, stranded 1230, calls   100\nlease 100 shrinking: spent 10000, stranded    0, calls  1908\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "frequency cap: all cases as expected\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 14.17,
+     "stdout": "always the best guess : 0.887 of the possible clicks (worst run 0.458), new ads shown 0.00\n2% at random          : 0.910 of the possible clicks (worst run 0.691), new ads shown 0.09\nupper bound           : 0.924 of the possible clicks (worst run 0.670), new ads shown 0.21\nThompson sampling     : 0.928 of the possible clicks (worst run 0.888), new ads shown 0.55\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "first contact  {'video': 11.0, 'search': 8.0}\nlast contact   {'video': 3.0, 'search': 16.0}\nequal shares   {'video': 7.0, 'search': 12.0}\nShapley, per person with both contacts: {'video': 0.1, 'search': 0.2}\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 1.2,
+     "stdout": "true effect on people who see the ad: 0.004\nseen against not seen  : mean 0.0233, spread 0.0018\nall assigned, rescaled : mean 0.0041, spread 0.0045\nghost ads              : mean 0.0039, spread 0.0024\npeople needed by the assigned comparison: 3.5 times as many\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 1.09,
+     "stdout": "no budgets\n  minimum 0.0: revenue  +0.0%, places sold 1.00\n  minimum 0.9: revenue  +2.1%, places sold 0.93\nsix of eight firms have a budget\n  minimum 0.0: revenue  +0.0%, places sold 0.85\n  minimum 0.9: revenue +27.5%, places sold 0.67\nall eight firms have a budget\n  minimum 0.0: revenue  +0.0%, places sold 0.70\n  minimum 0.9: revenue  +0.0%, places sold 0.36\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
      "seconds": 0.07,
      "stdout": "calibrated      : share of auctions won by segment B 0.501, expected value per auction 0.0632\nB overestimated : share of auctions won by segment B 0.541, expected value per auction 0.0630\nbest reserve 0.50, revenue 0.251 (theory 0.50, 0.25)\n"
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 2.74,
+     "stdout": "                   ------- lamp shop --------   --- platform ---\n                   clicks    cost  \u20ac/click    end     paid  uncharged\nno pacing             163   101.7    0.624   16.2     2004       16\npacing                207   101.1    0.489   23.7     2075       25\nlamps rated x 1.5     143    63.0    0.441   23.1     2011       23\nminimum price         186    98.4    0.528   23.7     2091       25\n"
+    },
+    {
+     "block": 24,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small calculations of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": " payment per impression     [1.88 0.92 0.36 0.12] total 3.28\nGSP equilibrium bids           [10.      6.2667  5.1111  3.6     3.    ]\nGSP payment per impression     [1.88 0.92 0.36 0.12] total 3.28\nlargest gain from moving to another slot at the equilibrium bids: -0.0800 (no profitable deviation)\nenvy of each lower bidder for the slot above, at its price: [0. 0. 0. 0.]\nGSP revenue if everyone bid truthfully: 4.1800 (not an equilibrium)\n  1 bidders, raw   : winners' predicted/true CTR 1.000, new ads win 0.50, true CTR of winner 0.02092\n  1 bidders, shrunk: winners' predicted/true CTR 1.001, new ads win 0.50, true CTR of winner 0.02092\n  2 bidders, raw   : winners' predicted/true CTR 1.163, new ads win 0.45, true CTR of winner 0.02309\n  2 bidders, shrunk: winners' predicted/true CTR 0.999, new ads win 0.52, true CTR of winner 0.02337\n  5 bidders, raw   : winners' predicted/true CTR 1.380, new ads win 0.54, true CTR of winner 0.02588\n  5 bidders, shrunk: winners' predicted/true CTR 0.998, new ads win 0.41, true CTR of winner 0.02644\n 20 bidders, raw   : winners' predicted/true CTR 1.867, new ads win 0.77, true CTR of winner 0.02806\n 20 bidders, shrunk: winners' predicted/true CTR 1.000, new ads win 0.17, true CTR of winner 0.03112\n100 bidders, raw   : winners' predicted/true CTR 2.777, new ads win 0.96, true CTR of winner 0.02873\n100 bidders, shrunk: winners' predicted/true CTR 1.000, new ads win 0.02, true CTR of winner 0.03721\npredicted/true over all ads (no selection): 1.000\noffline optimum 30,154; uniform bidding with the best lam=2.124: 0.9999 of it; throttling: 0.5715\ndual descent, step 0.02: 0.9667 of optimum, 1.000 of budget spent, lam after 50k, 100k, 150k auctions [2.95, 2.09, 2.65]\ndual descent, step 0.002: 0.9956 of optimum, 1.000 of budget spent, lam after 50k, 100k, 150k auctions [2.18, 2.01, 2.22]\ndual descent, step 0.0002: 0.9890 of optimum, 1.000 of budget spent, lam after 50k, 100k, 150k auctions [2.1, 2.05, 2.14]\nmean click delay    1 min: overspend    49.3 +/-   7.5 (r D = 50; r D (1 - exp(-t_stop/D)) = 50)\nmean click delay   10 min: overspend   499.5 +/-  23.4 (r D = 500; r D (1 - exp(-t_stop/D)) = 500)\nmean click delay   60 min: overspend  2772.0 +/-  55.2 (r D = 3000; r D (1 - exp(-t_stop/D)) = 2776)\nadvertiser value 5.0: GSP pays 0.400 per impression, VCG pays 0.280\nadvertiser value 4.0: GSP pays 0.180 per impression, VCG pays 0.120\nadvertiser value 3.0: GSP pays 0.030 per impression, VCG pays 0.030\ntop advertiser utility under GSP: truthful 0.100, bidding 3.5 0.120\npacing=False: spent   999.8, advertiser value  3332.5, value per unit spend 3.33, budget exhausted at minute 79\npacing=True : spent   999.3, advertiser value 15726.0, value per unit spend 15.74, budget exhausted at minute 1439\ncalibrated      : share of auctions won by segment B 0.501, expected value per auction 0.0632\nB overestimated : share of auctions won by segment B 0.541, expected value per auction 0.0630\nbest reserve 0.50, revenue 0.251 (theory 0.50, 0.25)\n",
+   "stdout_tail": "ding with the best lam=2.124: 0.9999 of it; throttling: 0.5715\ndual descent, step 0.02: 0.9667 of optimum, 1.000 of budget spent, lam after 50k, 100k, 150k auctions [2.95, 2.09, 2.65]\ndual descent, step 0.002: 0.9956 of optimum, 1.000 of budget spent, lam after 50k, 100k, 150k auctions [2.18, 2.01, 2.22]\ndual descent, step 0.0002: 0.9890 of optimum, 1.000 of budget spent, lam after 50k, 100k, 150k auctions [2.1, 2.05, 2.14]\nmean click delay    1 min: overspend    49.3 +/-   7.5 (r D = 50; r D (1 - exp(-t_stop/D)) = 50)\nmean click delay   10 min: overspend   499.5 +/-  23.4 (r D = 500; r D (1 - exp(-t_stop/D)) = 500)\nmean click delay   60 min: overspend  2772.0 +/-  55.2 (r D = 3000; r D (1 - exp(-t_stop/D)) = 2776)\ncounter  1 s old: overspend   1195\ncounter  5 s old: overspend   5099\ncounter 30 s old: overspend  31287\nlease   1 fixed    : spent 10000, stranded    0, calls 10000\nlease  10 fixed    : spent 10000, stranded    0, calls  1000\nlease 100 fixed    : spent  8770, stranded 1230, calls   100\nlease 100 shrinking: spent 10000, stranded    0, calls  1908\nfrequency cap: all cases as expected\nalways the best guess : 0.887 of the possible clicks (worst run 0.458), new ads shown 0.00\n2% at random          : 0.910 of the possible clicks (worst run 0.691), new ads shown 0.09\nupper bound           : 0.924 of the possible clicks (worst run 0.670), new ads shown 0.21\nThompson sampling     : 0.928 of the possible clicks (worst run 0.888), new ads shown 0.55\nfirst contact  {'video': 11.0, 'search': 8.0}\nlast contact   {'video': 3.0, 'search': 16.0}\nequal shares   {'video': 7.0, 'search': 12.0}\nShapley, per person with both contacts: {'video': 0.1, 'search': 0.2}\ntrue effect on people who see the ad: 0.004\nseen against not seen  : mean 0.0233, spread 0.0018\nall assigned, rescaled : mean 0.0041, spread 0.0045\nghost ads              : mean 0.0039, spread 0.0024\npeople needed by the assigned comparison: 3.5 times as many\nno budgets\n  minimum 0.0: revenue  +0.0%, places sold 1.00\n  minimum 0.9: revenue  +2.1%, places sold 0.93\nsix of eight firms have a budget\n  minimum 0.0: revenue  +0.0%, places sold 0.85\n  minimum 0.9: revenue +27.5%, places sold 0.67\nall eight firms have a budget\n  minimum 0.0: revenue  +0.0%, places sold 0.70\n  minimum 0.9: revenue  +0.0%, places sold 0.36\ncalibrated      : share of auctions won by segment B 0.501, expected value per auction 0.0632\nB overestimated : share of auctions won by segment B 0.541, expected value per auction 0.0630\nbest reserve 0.50, revenue 0.251 (theory 0.50, 0.25)\n                   ------- lamp shop --------   --- platform ---\n                   clicks    cost  \u20ac/click    end     paid  uncharged\nno pacing             163   101.7    0.624   16.2     2004       16\npacing                207   101.1    0.489   23.7     2075       25\nlamps rated x 1.5     143    63.0    0.441   23.1     2011       23\nminimum price         186    98.4    0.528   23.7     2091       25\nall small calculations of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
