@@ -2164,23 +2164,23 @@
  },
  {
   "file": "chapters/95-evaluation-systems.md",
-  "python_fences": 9,
+  "python_fences": 11,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "8ec2365c695c216ffd95874779ab32607a3a72ae6b7f1cbd60c163fbf3283778",
+  "python_code_sha256": "388418e3fc8a2b7a94db4ea2e311db6dc4dea348a0ac4f6b676c9decd1e2260e",
   "execution": {
    "status": "pass",
-   "seconds": 7.3,
+   "seconds": 8.0,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.13,
+     "seconds": 0.15,
      "stdout": "static benchmark: true sd (0.3, 0.15, 0.1), estimated (0.302, 0.150, 0.100); optimal r* = 0.35, m* = 1.33\n  r =  1, m = 1: 1714 items, standard error 0.0085 (simulated 0.0080)\n  r =  2, m = 1: 1000 items, standard error 0.0103 (simulated 0.0099)\n  r =  5, m = 1:  444 items, standard error 0.0147 (simulated 0.0141)\n  r = 10, m = 1:  230 items, standard error 0.0201 (simulated 0.0196)\nagentic tasks: true sd (0.2, 0.3, 0.15), estimated (0.200, 0.299, 0.150); optimal r* = 4.74, m* = 1.00\n  r =  1, m = 1:  133 items, standard error 0.0339 (simulated 0.0360)\n  r =  2, m = 1:  120 items, standard error 0.0283 (simulated 0.0285)\n  r =  5, m = 1:   92 items, standard error 0.0261 (simulated 0.0270)\n  r = 10, m = 1:   66 items, standard error 0.0279 (simulated 0.0286)\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.1,
+     "seconds": 0.09,
      "stdout": "m =  10, error correlation 0.0: optimism 2.23 points (sqrt(1-rho)*se*E[max] = 2.23; sqrt(2 ln m) bound 3.11); fresh confirmation +0.02\nm =  10, error correlation 0.8: optimism 1.01 points (sqrt(1-rho)*se*E[max] = 1.00; sqrt(2 ln m) bound 1.39); fresh confirmation +0.00\nm = 100, error correlation 0.0: optimism 3.63 points (sqrt(1-rho)*se*E[max] = 3.64; sqrt(2 ln m) bound 4.40); fresh confirmation -0.02\nm = 100, error correlation 0.8: optimism 1.63 points (sqrt(1-rho)*se*E[max] = 1.63; sqrt(2 ln m) bound 1.97); fresh confirmation +0.00\nk =  100 queries: reported test accuracy of the vote 0.540 (true accuracy 0.500; sqrt(k/n) = 0.16)\nk = 1000 queries: reported test accuracy of the vote 0.600 (true accuracy 0.500; sqrt(k/n) = 0.50)\nk = 4000 queries: reported test accuracy of the vote 0.720 (true accuracy 0.500; sqrt(k/n) = 1.00)\n"
     },
     {
@@ -2192,42 +2192,54 @@
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.55,
+     "seconds": 0.54,
      "stdout": "candidate equal on all 20 metrics: P(release) 0.830 at alpha 0.05 per test, 0.083 with Bonferroni\none metric worse by the margin: P(false release) 0.0420 (bound 0.05)\nfive metrics worse by the margin: P(false release) 0.000000\nalarm on any of 20 metrics with no regression: uncorrected 0.643, Holm 0.048\n"
     },
     {
      "block": 5,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "difficulty spread 1.5: per-item correlation 0.26, SE of difference unpaired 0.0213, paired 0.0184 (ratio 1.16)\ndifficulty spread 3.0: per-item correlation 0.52, SE of difference unpaired 0.0218, paired 0.0151 (ratio 1.44)\ndifficulty spread 5.0: per-item correlation 0.70, SE of difference unpaired 0.0222, paired 0.0122 (ratio 1.82)\nMcNemar: A-only correct 83, B-only correct 66, p = 0.190\nbenchmark of   200 items at 70%: 95% CI half-width 0.064\nbenchmark of  1000 items at 70%: 95% CI half-width 0.028\nbenchmark of  5000 items at 70%: 95% CI half-width 0.013\n"
+     "stdout": "Gate boundary fixtures passed; zero-event 95% upper bound: 0.0009980790119965555\n"
     },
     {
      "block": 6,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "estimated SD: item 0.195 (true 0.20), seed 0.153 (true 0.15), grader 0.100 (true 0.10)\n"
+     "stdout": "difficulty spread 1.5: per-item correlation 0.26, SE of difference unpaired 0.0213, paired 0.0184 (ratio 1.16)\ndifficulty spread 3.0: per-item correlation 0.52, SE of difference unpaired 0.0218, paired 0.0151 (ratio 1.44)\ndifficulty spread 5.0: per-item correlation 0.70, SE of difference unpaired 0.0222, paired 0.0122 (ratio 1.82)\nMcNemar: A-only correct 83, B-only correct 66, p = 0.190\nbenchmark of   200 items at 70%: 95% CI half-width 0.064\nbenchmark of  1000 items at 70%: 95% CI half-width 0.028\nbenchmark of  5000 items at 70%: 95% CI half-width 0.013\n"
     },
     {
      "block": 7,
      "status": "pass",
-     "seconds": 6.0,
-     "stdout": "mean false findings without correction: 2.54; global-null share of releases with any false finding: Holm 0.07, BH 0.07\n"
+     "seconds": 0.0,
+     "stdout": "estimated SD: item 0.195 (true 0.20), seed 0.153 (true 0.15), grader 0.100 (true 0.10)\n"
     },
     {
      "block": 8,
      "status": "pass",
-     "seconds": 0.5,
-     "stdout": "model 0: rating +0.00 (true +0.00), 95% CI [+0.00, +0.00]\nmodel 1: rating +0.34 (true +0.30), 95% CI [+0.20, +0.48]\nmodel 2: rating +0.59 (true +0.50), 95% CI [+0.43, +0.74]\nmodel 3: rating +1.12 (true +1.00), 95% CI [+0.97, +1.26]\n"
+     "seconds": 5.75,
+     "stdout": "mean false findings without correction: 2.54; global-null share of releases with any false finding: Holm 0.07, BH 0.07\n"
     },
     {
      "block": 9,
      "status": "pass",
+     "seconds": 0.49,
+     "stdout": "model 0: rating +0.00 (true +0.00), 95% CI [+0.00, +0.00]\nmodel 1: rating +0.34 (true +0.30), 95% CI [+0.20, +0.48]\nmodel 2: rating +0.59 (true +0.50), 95% CI [+0.43, +0.74]\nmodel 3: rating +1.12 (true +1.00), 95% CI [+0.97, +1.26]\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.9,
+     "stdout": "ability of the agent 0.608\nsmall cluster: killed 0.058; score if counted as errors 0.582, if left out 0.618, after repetition 0.608\nlarge cluster: killed 0.005; score if counted as errors 0.605, if left out 0.609, after repetition 0.608\nlimit for ten looks 2.56 instead of 1.96\n  naive 1.96 true difference 0 points: called different 0.196, questions used 878\n  naive 1.96 true difference 5 points: called different 0.968, questions used 372\n  corrected  true difference 0 points: called different 0.053, questions used 968\n  corrected  true difference 5 points: called different 0.884, questions used 539\nold best model: 0.684 on version 1; new model 0.487 on version 2, translated 0.719 (expected on version 1: 0.732)\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
      "seconds": 0.0,
-     "stdout": "Gate boundary fixtures passed; zero-event 95% upper bound: 0.0009980790119965555\n"
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "static benchmark: true sd (0.3, 0.15, 0.1), estimated (0.302, 0.150, 0.100); optimal r* = 0.35, m* = 1.33\n  r =  1, m = 1: 1714 items, standard error 0.0085 (simulated 0.0080)\n  r =  2, m = 1: 1000 items, standard error 0.0103 (simulated 0.0099)\n  r =  5, m = 1:  444 items, standard error 0.0147 (simulated 0.0141)\n  r = 10, m = 1:  230 items, standard error 0.0201 (simulated 0.0196)\nagentic tasks: true sd (0.2, 0.3, 0.15), estimated (0.200, 0.299, 0.150); optimal r* = 4.74, m* = 1.00\n  r =  1, m = 1:  133 items, standard error 0.0339 (simulated 0.0360)\n  r =  2, m = 1:  120 items, standard error 0.0283 (simulated 0.0285)\n  r =  5, m = 1:   92 items, standard error 0.0261 (simulated 0.0270)\n  r = 10, m = 1:   66 items, standard error 0.0279 (simulated 0.0286)\nm =  10, error correlation 0.0: optimism 2.23 points (sqrt(1-rho)*se*E[max] = 2.23; sqrt(2 ln m) bound 3.11); fresh confirmation +0.02\nm =  10, error correlation 0.8: optimism 1.01 points (sqrt(1-rho)*se*E[max] = 1.00; sqrt(2 ln m) bound 1.39); fresh confirmation +0.00\nm = 100, error correlation 0.0: optimism 3.63 points (sqrt(1-rho)*se*E[max] = 3.64; sqrt(2 ln m) bound 4.40); fresh confirmation -0.02\nm = 100, error correlation 0.8: optimism 1.63 points (sqrt(1-rho)*se*E[max] = 1.63; sqrt(2 ln m) bound 1.97); fresh confirmation +0.00\nk =  100 queries: reported test accuracy of the vote 0.540 (true accuracy 0.500; sqrt(k/n) = 0.16)\nk = 1000 queries: reported test accuracy of the vote 0.600 (true accuracy 0.500; sqrt(k/n) = 0.50)\nk = 4000 queries: reported test accuracy of the vote 0.720 (true accuracy 0.500; sqrt(k/n) = 1.00)\ncandidate equal on all 20 metrics: P(release) 0.830 at alpha 0.05 per test, 0.083 with Bonferroni\none metric worse by the margin: P(false release) 0.0420 (bound 0.05)\nfive metrics worse by the margin: P(false release) 0.000000\nalarm on any of 20 metrics with no regression: uncorrected 0.643, Holm 0.048\ndifficulty spread 1.5: per-item correlation 0.26, SE of difference unpaired 0.0213, paired 0.0184 (ratio 1.16)\ndifficulty spread 3.0: per-item correlation 0.52, SE of difference unpaired 0.0218, paired 0.0151 (ratio 1.44)\ndifficulty spread 5.0: per-item correlation 0.70, SE of difference unpaired 0.0222, paired 0.0122 (ratio 1.82)\nMcNemar: A-only correct 83, B-only correct 66, p = 0.190\nbenchmark of   200 items at 70%: 95% CI half-width 0.064\nbenchmark of  1000 items at 70%: 95% CI half-width 0.028\nbenchmark of  5000 items at 70%: 95% CI half-width 0.013\nestimated SD: item 0.195 (true 0.20), seed 0.153 (true 0.15), grader 0.100 (true 0.10)\nmean false findings without correction: 2.54; global-null share of releases with any false finding: Holm 0.07, BH 0.07\nmodel 0: rating +0.00 (true +0.00), 95% CI [+0.00, +0.00]\nmodel 1: rating +0.34 (true +0.30), 95% CI [+0.20, +0.48]\nmodel 2: rating +0.59 (true +0.50), 95% CI [+0.43, +0.74]\nmodel 3: rating +1.12 (true +1.00), 95% CI [+0.97, +1.26]\nGate boundary fixtures passed; zero-event 95% upper bound: 0.0009980790119965555\n",
+   "stdout_tail": "mulated 0.0286)\nm =  10, error correlation 0.0: optimism 2.23 points (sqrt(1-rho)*se*E[max] = 2.23; sqrt(2 ln m) bound 3.11); fresh confirmation +0.02\nm =  10, error correlation 0.8: optimism 1.01 points (sqrt(1-rho)*se*E[max] = 1.00; sqrt(2 ln m) bound 1.39); fresh confirmation +0.00\nm = 100, error correlation 0.0: optimism 3.63 points (sqrt(1-rho)*se*E[max] = 3.64; sqrt(2 ln m) bound 4.40); fresh confirmation -0.02\nm = 100, error correlation 0.8: optimism 1.63 points (sqrt(1-rho)*se*E[max] = 1.63; sqrt(2 ln m) bound 1.97); fresh confirmation +0.00\nk =  100 queries: reported test accuracy of the vote 0.540 (true accuracy 0.500; sqrt(k/n) = 0.16)\nk = 1000 queries: reported test accuracy of the vote 0.600 (true accuracy 0.500; sqrt(k/n) = 0.50)\nk = 4000 queries: reported test accuracy of the vote 0.720 (true accuracy 0.500; sqrt(k/n) = 1.00)\ncandidate equal on all 20 metrics: P(release) 0.830 at alpha 0.05 per test, 0.083 with Bonferroni\none metric worse by the margin: P(false release) 0.0420 (bound 0.05)\nfive metrics worse by the margin: P(false release) 0.000000\nalarm on any of 20 metrics with no regression: uncorrected 0.643, Holm 0.048\nGate boundary fixtures passed; zero-event 95% upper bound: 0.0009980790119965555\ndifficulty spread 1.5: per-item correlation 0.26, SE of difference unpaired 0.0213, paired 0.0184 (ratio 1.16)\ndifficulty spread 3.0: per-item correlation 0.52, SE of difference unpaired 0.0218, paired 0.0151 (ratio 1.44)\ndifficulty spread 5.0: per-item correlation 0.70, SE of difference unpaired 0.0222, paired 0.0122 (ratio 1.82)\nMcNemar: A-only correct 83, B-only correct 66, p = 0.190\nbenchmark of   200 items at 70%: 95% CI half-width 0.064\nbenchmark of  1000 items at 70%: 95% CI half-width 0.028\nbenchmark of  5000 items at 70%: 95% CI half-width 0.013\nestimated SD: item 0.195 (true 0.20), seed 0.153 (true 0.15), grader 0.100 (true 0.10)\nmean false findings without correction: 2.54; global-null share of releases with any false finding: Holm 0.07, BH 0.07\nmodel 0: rating +0.00 (true +0.00), 95% CI [+0.00, +0.00]\nmodel 1: rating +0.34 (true +0.30), 95% CI [+0.20, +0.48]\nmodel 2: rating +0.59 (true +0.50), 95% CI [+0.43, +0.74]\nmodel 3: rating +1.12 (true +1.00), 95% CI [+0.97, +1.26]\nability of the agent 0.608\nsmall cluster: killed 0.058; score if counted as errors 0.582, if left out 0.618, after repetition 0.608\nlarge cluster: killed 0.005; score if counted as errors 0.605, if left out 0.609, after repetition 0.608\nlimit for ten looks 2.56 instead of 1.96\n  naive 1.96 true difference 0 points: called different 0.196, questions used 878\n  naive 1.96 true difference 5 points: called different 0.968, questions used 372\n  corrected  true difference 0 points: called different 0.053, questions used 968\n  corrected  true difference 5 points: called different 0.884, questions used 539\nold best model: 0.684 on version 1; new model 0.487 on version 2, translated 0.719 (expected on version 1: 0.732)\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
