@@ -468,88 +468,124 @@
  },
  {
   "file": "chapters/73-feature-systems-embeddings.md",
-  "python_fences": 12,
+  "python_fences": 18,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "e6010d51909a48647bb913918ed76241219d927eebff7c0ed190f96e2c516166",
+  "python_code_sha256": "c17f691d7b74b604dcc547dc11161f152ef22d599abac29869c0bf8b80e2ecee",
   "execution": {
    "status": "pass",
-   "seconds": 3.3,
+   "seconds": 4.8,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.16,
+     "seconds": 0.14,
      "stdout": "daily batch, 2 h pipeline     : mean age  856.9 min, excess squared error 1.6531 (theory 1.6690)\nhourly batch, 15 min pipeline : mean age   44.5 min, excess squared error 0.2319 (theory 0.2304)\nstream, 1 min lag             : mean age    1.0 min, excess squared error 0.0055 (theory 0.0055)\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.05,
-     "stdout": "window max matches recomputation: True; window sum matches: True; deque pops per event 0.999 (recomputation: 1000 reads per event)\n"
+     "seconds": 0.09,
+     "stdout": "current interest    stream   correlation with the present 0.85, value kept 72%, value minus cost   41,652\ncurrent interest    hourly   correlation with the present 0.78, value kept 62%, value minus cost   55,516\ncurrent interest    nightly  correlation with the present 0.18, value kept 7%, value minus cost    6,671\ncurrent interest    -> choose hourly\nfavourite category  stream   correlation with the present 1.00, value kept 100%, value minus cost   69,868\nfavourite category  hourly   correlation with the present 1.00, value kept 100%, value minus cost   93,802\nfavourite category  nightly  correlation with the present 0.99, value kept 98%, value minus cost   97,684\nfavourite category  -> choose nightly\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 1.06,
-     "stdout": "one average for all          error of the log-odds for new items 1.360\nrandom hash, 1,024 buckets   error of the log-odds for new items 1.443\nfirst code (32)              error of the log-odds for new items 0.957\nboth codes (1,024)           error of the log-odds for new items 0.539\n7-day count: exact 11648 from 11648 events; tiles 11648 from 93 reads; start rounded to the hour 11693 (+0.39%)\nnothing missing:              log loss 0.4157, AUC 0.8430\n30% replaced by 0:            log loss 0.4427, AUC 0.8199\ntrained with flag and gaps:   log loss 0.4305, AUC 0.8292\ncopy 1: AUC falls by 0.068 when shuffled, by 0.001 when left out\ncopy 2: AUC falls by 0.113 when shuffled, by 0.001 when left out\nother: AUC falls by 0.031 when shuffled, by 0.018 when left out\n"
+     "seconds": 0.05,
+     "stdout": "window max matches recomputation: True; window sum matches: True; deque pops per event 0.999 (recomputation: 1000 reads per event)\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.17,
-     "stdout": "24-hour count feature: event-time join differs from what serving saw on 14.5% of examples (mean excess 0.157 events, serving mean 3.17)\n"
+     "seconds": 0.16,
+     "stdout": "20,000 random events: the ring agrees with the slow count\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.37,
-     "stdout": "no skew: log loss 0.3773, AUC 0.8015, mean prediction 0.1808 (label mean 0.1800)\nnoise, sd 0.5                 : log loss 0.3921 (+0.0148), AUC 0.7831, mean prediction 0.1870\nconstant shift +0.5           : log loss 0.3935 (+0.0162), AUC 0.8015, mean prediction 0.2461\ndefault 0 on 30% of requests  : log loss 0.3949 (+0.0176), AUC 0.7739, mean prediction 0.1722\nunits x100 on 5% of requests  : log loss 0.8347 (+0.4573), AUC 0.7880, mean prediction 0.1958\n"
+     "seconds": 0.3,
+     "stdout": "fitted prior alpha=1.34, beta=40.4 (true 2, 60)\nraw CTR      : mean true CTR of top 200 = 0.0497, median impressions 3\nsmoothed CTR : mean true CTR of top 200 = 0.0869, median impressions 53\noracle       : mean true CTR of top 200 = 0.1193\n"
     },
     {
      "block": 6,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": ""
+     "stdout": "decayed count at t=250.0: incremental 33.828122, exact 33.828122\n"
     },
     {
      "block": 7,
      "status": "pass",
-     "seconds": 1.29,
-     "stdout": "new users against new index (matched bundle): recall@10 0.788\nnew users against old index (mixed versions): recall@10 0.014\nold index aligned by Procrustes on  50 anchor items: recall@10 0.742\nold index aligned by Procrustes on 500 anchor items: recall@10 0.778\n"
+     "seconds": 0.75,
+     "stdout": "one average for all          error of the log-odds for new items 1.360\nrandom hash, 1,024 buckets   error of the log-odds for new items 1.443\nfirst code (32)              error of the log-odds for new items 0.957\nboth codes (1,024)           error of the log-odds for new items 0.539\n7-day count: exact 11648 from 11648 events; tiles 11648 from 93 reads; start rounded to the hour 11693 (+0.39%)\nnothing missing:              log loss 0.4157, AUC 0.8430\n30% replaced by 0:            log loss 0.4427, AUC 0.8199\ntrained with flag and gaps:   log loss 0.4305, AUC 0.8292\ncopy 1: AUC falls by 0.068 when shuffled, by 0.001 when left out\ncopy 2: AUC falls by 0.113 when shuffled, by 0.001 when left out\nother: AUC falls by 0.031 when shuffled, by 0.018 when left out\n"
     },
     {
      "block": 8,
      "status": "pass",
-     "seconds": 0.01,
-     "stdout": "fitted prior alpha=1.34, beta=40.4 (true 2, 60)\nraw CTR      : mean true CTR of top 200 = 0.0497, median impressions 3\nsmoothed CTR : mean true CTR of top 200 = 0.0869, median impressions 53\noracle       : mean true CTR of top 200 = 0.1193\n"
+     "seconds": 1.05,
+     "stdout": "one weight per pair  error on observed pairs 0.30, on pairs never observed 1.60\none number per name  error on observed pairs 1.56, on pairs never observed 1.68\none vector per name  error on observed pairs 0.17, on pairs never observed 0.22\n"
     },
     {
      "block": 9,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "decayed count at t=250.0: incremental 33.828122, exact 33.828122\n"
+     "seconds": 0.03,
+     "stdout": "te_naive  AUC on training period 0.982, on later period 0.557\nte_time   AUC on training period 0.563, on later period 0.570\n"
     },
     {
      "block": 10,
      "status": "pass",
-     "seconds": 0.04,
-     "stdout": "te_naive  AUC on training period 0.982, on later period 0.557\nte_time   AUC on training period 0.563, on later period 0.570\n"
+     "seconds": 0.0,
+     "stdout": "served at noon: 6; recomputed by arrival: 6; careless recomputation by event time: 7\nasked at 12:30 (last write 12:07, allowed age 10 minutes): None\n"
     },
     {
      "block": 11,
+     "status": "pass",
+     "seconds": 0.15,
+     "stdout": "24-hour count feature: event-time join differs from what serving saw on 14.5% of examples (mean excess 0.157 events, serving mean 3.17)\n"
+    },
+    {
+     "block": 12,
      "status": "pass",
      "seconds": 0.02,
      "stdout": "feature         mismatch rate      PSI\nviews_7d                0.000    0.000\nprice                   0.151    0.139\nsession_clicks          0.288    0.658\n"
     },
     {
-     "block": 12,
+     "block": 13,
      "status": "pass",
-     "seconds": 0.03,
+     "seconds": 0.37,
+     "stdout": "no skew: log loss 0.3773, AUC 0.8015, mean prediction 0.1808 (label mean 0.1800)\nnoise, sd 0.5                 : log loss 0.3921 (+0.0148), AUC 0.7831, mean prediction 0.1870\nconstant shift +0.5           : log loss 0.3935 (+0.0162), AUC 0.8015, mean prediction 0.2461\ndefault 0 on 30% of requests  : log loss 0.3949 (+0.0176), AUC 0.7739, mean prediction 0.1722\nunits x100 on 5% of requests  : log loss 0.8347 (+0.4573), AUC 0.7880, mean prediction 0.1958\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.18,
+     "stdout": " 1 questions: slower than 12 ms  0.97%; with a second copy  0.03%; additional questions 2.8%; 99.9th percentile 58 and 11 ms\n10 questions: slower than 12 ms  9.14%; with a second copy  0.27%; additional questions 2.8%; 99.9th percentile 63 and 15 ms\n16 questions: slower than 12 ms 14.04%; with a second copy  0.41%; additional questions 2.8%; 99.9th percentile 63 and 22 ms\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 1.42,
+     "stdout": "new users against new index (matched bundle): recall@10 0.788\nnew users against old index (mixed versions): recall@10 0.014\nold index aligned by Procrustes on  50 anchor items: recall@10 0.742\nold index aligned by Procrustes on 500 anchor items: recall@10 0.778\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "quiet evening      {'id': 0, 'probability': 0.168, 'version': 'v1', 'state': 'ok', 'replaced': []}\norders pile up     {'id': 1, 'probability': 0.55, 'version': 'v1', 'state': 'ok', 'replaced': []}\nnew version, live  {'id': 2, 'probability': 0.69, 'version': 'v2', 'state': 'ok', 'replaced': []}\nrolled back        {'id': 3, 'probability': 0.55, 'version': 'v1', 'state': 'ok', 'replaced': []}\nstream has stopped {'id': 4, 'probability': 0.19, 'version': 'v1', 'state': 'ok', 'replaced': ['open_orders']}\nunknown restaurant {'id': 5, 'probability': 0.206, 'version': 'v1', 'state': 'unknown entity', 'replaced': ['open_orders', 'usual_minutes']}\nstore is down      {'id': 6, 'probability': 0.206, 'version': 'v1', 'state': 'store unreachable', 'replaced': ['open_orders', 'usual_minutes']}\nlog joined with results: [('v1', 0.168, 0), ('v1', 0.55, 1), ('v2', 0.69, 1)]\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.05,
      "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "daily batch, 2 h pipeline     : mean age  856.9 min, excess squared error 1.6531 (theory 1.6690)\nhourly batch, 15 min pipeline : mean age   44.5 min, excess squared error 0.2319 (theory 0.2304)\nstream, 1 min lag             : mean age    1.0 min, excess squared error 0.0055 (theory 0.0055)\nwindow max matches recomputation: True; window sum matches: True; deque pops per event 0.999 (recomputation: 1000 reads per event)\none average for all          error of the log-odds for new items 1.360\nrandom hash, 1,024 buckets   error of the log-odds for new items 1.443\nfirst code (32)              error of the log-odds for new items 0.957\nboth codes (1,024)           error of the log-odds for new items 0.539\n7-day count: exact 11648 from 11648 events; tiles 11648 from 93 reads; start rounded to the hour 11693 (+0.39%)\nnothing missing:              log loss 0.4157, AUC 0.8430\n30% replaced by 0:            log loss 0.4427, AUC 0.8199\ntrained with flag and gaps:   log loss 0.4305, AUC 0.8292\ncopy 1: AUC falls by 0.068 when shuffled, by 0.001 when left out\ncopy 2: AUC falls by 0.113 when shuffled, by 0.001 when left out\nother: AUC falls by 0.031 when shuffled, by 0.018 when left out\n24-hour count feature: event-time join differs from what serving saw on 14.5% of examples (mean excess 0.157 events, serving mean 3.17)\nno skew: log loss 0.3773, AUC 0.8015, mean prediction 0.1808 (label mean 0.1800)\nnoise, sd 0.5                 : log loss 0.3921 (+0.0148), AUC 0.7831, mean prediction 0.1870\nconstant shift +0.5           : log loss 0.3935 (+0.0162), AUC 0.8015, mean prediction 0.2461\ndefault 0 on 30% of requests  : log loss 0.3949 (+0.0176), AUC 0.7739, mean prediction 0.1722\nunits x100 on 5% of requests  : log loss 0.8347 (+0.4573), AUC 0.7880, mean prediction 0.1958\nnew users against new index (matched bundle): recall@10 0.788\nnew users against old index (mixed versions): recall@10 0.014\nold index aligned by Procrustes on  50 anchor items: recall@10 0.742\nold index aligned by Procrustes on 500 anchor items: recall@10 0.778\nfitted prior alpha=1.34, beta=40.4 (true 2, 60)\nraw CTR      : mean true CTR of top 200 = 0.0497, median impressions 3\nsmoothed CTR : mean true CTR of top 200 = 0.0869, median impressions 53\noracle       : mean true CTR of top 200 = 0.1193\ndecayed count at t=250.0: incremental 33.828122, exact 33.828122\nte_naive  AUC on training period 0.982, on later period 0.557\nte_time   AUC on training period 0.563, on later period 0.570\nfeature         mismatch rate      PSI\nviews_7d                0.000    0.000\nprice                   0.151    0.139\nsession_clicks          0.288    0.658\nall small examples of this chapter: passed\n",
+   "stdout_tail": "y 1: AUC falls by 0.068 when shuffled, by 0.001 when left out\ncopy 2: AUC falls by 0.113 when shuffled, by 0.001 when left out\nother: AUC falls by 0.031 when shuffled, by 0.018 when left out\none weight per pair  error on observed pairs 0.30, on pairs never observed 1.60\none number per name  error on observed pairs 1.56, on pairs never observed 1.68\none vector per name  error on observed pairs 0.17, on pairs never observed 0.22\nte_naive  AUC on training period 0.982, on later period 0.557\nte_time   AUC on training period 0.563, on later period 0.570\nserved at noon: 6; recomputed by arrival: 6; careless recomputation by event time: 7\nasked at 12:30 (last write 12:07, allowed age 10 minutes): None\n24-hour count feature: event-time join differs from what serving saw on 14.5% of examples (mean excess 0.157 events, serving mean 3.17)\nfeature         mismatch rate      PSI\nviews_7d                0.000    0.000\nprice                   0.151    0.139\nsession_clicks          0.288    0.658\nno skew: log loss 0.3773, AUC 0.8015, mean prediction 0.1808 (label mean 0.1800)\nnoise, sd 0.5                 : log loss 0.3921 (+0.0148), AUC 0.7831, mean prediction 0.1870\nconstant shift +0.5           : log loss 0.3935 (+0.0162), AUC 0.8015, mean prediction 0.2461\ndefault 0 on 30% of requests  : log loss 0.3949 (+0.0176), AUC 0.7739, mean prediction 0.1722\nunits x100 on 5% of requests  : log loss 0.8347 (+0.4573), AUC 0.7880, mean prediction 0.1958\n 1 questions: slower than 12 ms  0.97%; with a second copy  0.03%; additional questions 2.8%; 99.9th percentile 58 and 11 ms\n10 questions: slower than 12 ms  9.14%; with a second copy  0.27%; additional questions 2.8%; 99.9th percentile 63 and 15 ms\n16 questions: slower than 12 ms 14.04%; with a second copy  0.41%; additional questions 2.8%; 99.9th percentile 63 and 22 ms\nnew users against new index (matched bundle): recall@10 0.788\nnew users against old index (mixed versions): recall@10 0.014\nold index aligned by Procrustes on  50 anchor items: recall@10 0.742\nold index aligned by Procrustes on 500 anchor items: recall@10 0.778\nquiet evening      {'id': 0, 'probability': 0.168, 'version': 'v1', 'state': 'ok', 'replaced': []}\norders pile up     {'id': 1, 'probability': 0.55, 'version': 'v1', 'state': 'ok', 'replaced': []}\nnew version, live  {'id': 2, 'probability': 0.69, 'version': 'v2', 'state': 'ok', 'replaced': []}\nrolled back        {'id': 3, 'probability': 0.55, 'version': 'v1', 'state': 'ok', 'replaced': []}\nstream has stopped {'id': 4, 'probability': 0.19, 'version': 'v1', 'state': 'ok', 'replaced': ['open_orders']}\nunknown restaurant {'id': 5, 'probability': 0.206, 'version': 'v1', 'state': 'unknown entity', 'replaced': ['open_orders', 'usual_minutes']}\nstore is down      {'id': 6, 'probability': 0.206, 'version': 'v1', 'state': 'store unreachable', 'replaced': ['open_orders', 'usual_minutes']}\nlog joined with results: [('v1', 0.168, 0), ('v1', 0.55, 1), ('v2', 0.69, 1)]\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
@@ -784,12 +820,12 @@
  },
  {
   "file": "chapters/77-monitoring-reliability-incidents.md",
-  "python_fences": 12,
+  "python_fences": 17,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "51947093e7b986e91cd4394114819ae04d94db8bda72c4c6e362985135d26bd1",
+  "python_code_sha256": "9fa1873d5596049497f96bf557e799c0ecde8ec267acffd5d1fcc0e1f644cabe",
   "execution": {
    "status": "pass",
-   "seconds": 3.4,
+   "seconds": 4.8,
    "blocks": [
     {
      "block": 1,
@@ -800,72 +836,102 @@
     {
      "block": 2,
      "status": "pass",
+     "seconds": 0.37,
+     "stdout": "10% errors for 30 minutes  rings 9 minutes after the beginning, stops 4 minutes after the end\n3% errors for 3 minutes    silent\n2% errors for 2 hours      rings 44 minutes after the beginning, stops 1 minutes after the end\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "every row twice:   stopped after 0 machines: 120 repeated names; 240 rows, the program can hold 200; size changed from 120 to 240\none new input:     active on 1000 machines\neverything works:  True\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 1.88,
+     "stdout": "shift 0.00 sd: KS statistic 0.0010, p-value 9.7e-01, PSI 0.0000, Wasserstein 0.004\nshift 0.02 sd: KS statistic 0.0089, p-value 1.1e-17, PSI 0.0005, Wasserstein 0.022\nshift 0.10 sd: KS statistic 0.0403, p-value 0.0e+00, PSI 0.0100, Wasserstein 0.100\nshift 0.50 sd: KS statistic 0.1970, p-value 0.0e+00, PSI 0.2391, Wasserstein 0.494\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.86,
+     "stdout": "age      mean +0.00 -> +0.01, spread 1.00 -> 1.00\namount   mean +0.00 -> -0.01, spread 1.00 -> 1.01\nweather  mean +0.01 -> +1.01, spread 1.00 -> 1.02\nold against old: 0.50; age and amount alone, old against new: 0.90\nnew weather                  moves the average score from 0.667 to 0.671\nnew age and amount together  moves the average score from 0.667 to 0.330\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
      "seconds": 0.02,
      "stdout": "source accuracy 0.8614\ncovariate shift: true accuracy 0.8516, confidence-based estimate 0.8529; positive rate true 0.6688, BBSE 0.9694, mean prediction 0.6708\nlabel shift    : true accuracy 0.9023, confidence-based estimate 0.8783; positive rate true 0.0990, BBSE 0.0985, mean prediction 0.1937\nconcept shift  : true accuracy 0.1350, confidence-based estimate 0.8606; positive rate true 0.7155, BBSE 0.2985, mean prediction 0.3002\n"
     },
     {
-     "block": 3,
+     "block": 7,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "raw judge-flag rate 0.0981; corrected 0.0599 (true 0.06); mean interval half-width 0.0380; coverage 0.941\n"
     },
     {
-     "block": 4,
+     "block": 8,
      "status": "pass",
      "seconds": 0.12,
      "stdout": "k=0.5, h=3.0: ARL with no shift     121 (Siegmund     119); delay after a 1-sd shift  6.48 (Siegmund  6.36)\nk=0.5, h=4.0: ARL with no shift     337 (Siegmund     338); delay after a 1-sd shift  8.40 (Siegmund  8.34)\nk=0.5, h=5.0: ARL with no shift     916 (Siegmund     938); delay after a 1-sd shift 10.46 (Siegmund 10.34)\n"
     },
     {
-     "block": 5,
-     "status": "pass",
-     "seconds": 0.0,
-     "stdout": "per-test 5%                 : alerts  342, true 116 of 120, false 226\nBonferroni (5% / 4,800)     : alerts   27, true  27 of 120, false   0\nBenjamini-Hochberg (FDR 5%) : alerts   86, true  84 of 120, false   2\n"
-    },
-    {
-     "block": 6,
-     "status": "pass",
-     "seconds": 0.0,
-     "stdout": ""
-    },
-    {
-     "block": 7,
-     "status": "pass",
-     "seconds": 1.26,
-     "stdout": "no repetition                     good answers per second: before  800, during    0, 10 s after    0, 90 s after  800\n3 repetitions                     good answers per second: before  800, during    0, 10 s after    0, 90 s after    0\n3 repetitions, at most 10% extra  good answers per second: before  800, during    0, 10 s after    0, 90 s after  800\n3 repetitions, old work dropped   good answers per second: before  800, during  300, 10 s after  800, 90 s after  800\ntotal success falls from 0.9500 to 0.9405; requests needed: total 4737, group alone 47 (of all traffic)\nchange 0.0: first token 0.47 -> 0.47; found by 200 samples in 0.04 of the days, by one log-probability in 0.00\nchange 0.2: first token 0.47 -> 0.38; found by 200 samples in 0.80 of the days, by one log-probability in 1.00\nchange 0.5: first token 0.47 -> 0.27; found by 200 samples in 1.00 of the days, by one log-probability in 1.00\nrate seen so far, days 1, 8, 12, 14: [0.098 0.086 0.066 0.027]  corrected for the delay: [0.099 0.096 0.105 0.096]\n"
-    },
-    {
-     "block": 8,
-     "status": "pass",
-     "seconds": 0.0,
-     "stdout": "one incident every 30 days, detect 30 min, mitigate 60 min: availability 0.99792\none incident every 30 days, detect  5 min, mitigate 60 min: availability 0.99850\none incident every 30 days, detect  5 min, mitigate 15 min: availability 0.99954\none incident every 15 days, detect  5 min, mitigate 15 min: availability 0.99907\nP(at least 12 of 17 in one quarter | equal rates) = 0.072\n"
-    },
-    {
      "block": 9,
-     "status": "pass",
-     "seconds": 1.89,
-     "stdout": "shift 0.00 sd: KS statistic 0.0010, p-value 9.7e-01, PSI 0.0000, Wasserstein 0.004\nshift 0.02 sd: KS statistic 0.0089, p-value 1.1e-17, PSI 0.0005, Wasserstein 0.022\nshift 0.10 sd: KS statistic 0.0403, p-value 0.0e+00, PSI 0.0100, Wasserstein 0.100\nshift 0.50 sd: KS statistic 0.1970, p-value 0.0e+00, PSI 0.2391, Wasserstein 0.494\n"
-    },
-    {
-     "block": 10,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "change at hour 300, CUSUM alarm at hour 313 (delay 13 h)\na single-point 3-sigma rule first fires at hour 333\n"
     },
     {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "per-test 5%                 : alerts  342, true 116 of 120, false 226\nBonferroni (5% / 4,800)     : alerts   27, true  27 of 120, false   0\nBenjamini-Hochberg (FDR 5%) : alerts   86, true  84 of 120, false   2\n"
+    },
+    {
      "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.12,
+     "stdout": "share of good answers: 98.22% -> 94.59%, change -3.63 points\ndevice   mixture -0.59, quality -3.04; worst group computer: 99.0% -> 96.0%, explains 64% of the loss of quality\ncountry  mixture -0.00, quality -3.63; worst group IT: 98.2% -> 94.6%, explains 50% of the loss of quality\nmachine  mixture +0.00, quality -3.63; worst group m07: 98.0% -> 37.1%, explains 84% of the loss of quality\n"
+    },
+    {
+     "block": 13,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "bad rate 0.0500 over 1 h: burn rate  50.0, budget exhausted in   0.60 days\nbad rate 0.0144 over 1 h: burn rate  14.4, budget exhausted in   2.08 days\nbad rate 0.0020 over 3 d: burn rate   2.0, budget exhausted in  15.00 days\nbad rate 0.0008 over 3 d: burn rate   0.8, budget exhausted in  37.50 days\ncontrol 500421, treatment 499579: chi-square 0.71, p = 4.00e-01 -> consistent with design\ncontrol 502000, treatment 498000: chi-square 16.00, p = 6.33e-05 -> investigate SRM\nstable day   (Jaccard, Kendall tau): [0.695 1.   ]\nreshuffled   (Jaccard, Kendall tau): [ 0.042 -0.667]\n"
     },
     {
-     "block": 12,
+     "block": 14,
+     "status": "pass",
+     "seconds": 1.26,
+     "stdout": "no repetition                     good answers per second: before  800, during    0, 10 s after    0, 90 s after  800\n3 repetitions                     good answers per second: before  800, during    0, 10 s after    0, 90 s after    0\n3 repetitions, at most 10% extra  good answers per second: before  800, during    0, 10 s after    0, 90 s after  800\n3 repetitions, old work dropped   good answers per second: before  800, during  300, 10 s after  800, 90 s after  800\ntotal success falls from 0.9500 to 0.9405; requests needed: total 4737, group alone 47 (of all traffic)\nchange 0.0: first token 0.47 -> 0.47; found by 200 samples in 0.04 of the days, by one log-probability in 0.00\nchange 0.2: first token 0.47 -> 0.38; found by 200 samples in 0.80 of the days, by one log-probability in 1.00\nchange 0.5: first token 0.47 -> 0.27; found by 200 samples in 1.00 of the days, by one log-probability in 1.00\nrate seen so far, days 1, 8, 12, 14: [0.098 0.086 0.066 0.027]  corrected for the delay: [0.099 0.096 0.105 0.096]\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "healthy        100 requests, 100 calls of the store, answers {'fresh': 100}, slowest 0.01 s\nsick           800 requests, 28 calls of the store, answers {'last known': 600, 'default': 200}, slowest 1.50 s\nhealthy again  100 requests, 93 calls of the store, answers {'default': 7, 'fresh': 93}, slowest 0.01 s\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "one incident every 30 days, detect 30 min, mitigate 60 min: availability 0.99792\none incident every 30 days, detect  5 min, mitigate 60 min: availability 0.99850\none incident every 30 days, detect  5 min, mitigate 15 min: availability 0.99954\none incident every 15 days, detect  5 min, mitigate 15 min: availability 0.99907\nP(at least 12 of 17 in one quarter | equal rates) = 0.072\n"
+    },
+    {
+     "block": 17,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "0.5, h=3.0: ARL with no shift     121 (Siegmund     119); delay after a 1-sd shift  6.48 (Siegmund  6.36)\nk=0.5, h=4.0: ARL with no shift     337 (Siegmund     338); delay after a 1-sd shift  8.40 (Siegmund  8.34)\nk=0.5, h=5.0: ARL with no shift     916 (Siegmund     938); delay after a 1-sd shift 10.46 (Siegmund 10.34)\nper-test 5%                 : alerts  342, true 116 of 120, false 226\nBonferroni (5% / 4,800)     : alerts   27, true  27 of 120, false   0\nBenjamini-Hochberg (FDR 5%) : alerts   86, true  84 of 120, false   2\nno repetition                     good answers per second: before  800, during    0, 10 s after    0, 90 s after  800\n3 repetitions                     good answers per second: before  800, during    0, 10 s after    0, 90 s after    0\n3 repetitions, at most 10% extra  good answers per second: before  800, during    0, 10 s after    0, 90 s after  800\n3 repetitions, old work dropped   good answers per second: before  800, during  300, 10 s after  800, 90 s after  800\ntotal success falls from 0.9500 to 0.9405; requests needed: total 4737, group alone 47 (of all traffic)\nchange 0.0: first token 0.47 -> 0.47; found by 200 samples in 0.04 of the days, by one log-probability in 0.00\nchange 0.2: first token 0.47 -> 0.38; found by 200 samples in 0.80 of the days, by one log-probability in 1.00\nchange 0.5: first token 0.47 -> 0.27; found by 200 samples in 1.00 of the days, by one log-probability in 1.00\nrate seen so far, days 1, 8, 12, 14: [0.098 0.086 0.066 0.027]  corrected for the delay: [0.099 0.096 0.105 0.096]\none incident every 30 days, detect 30 min, mitigate 60 min: availability 0.99792\none incident every 30 days, detect  5 min, mitigate 60 min: availability 0.99850\none incident every 30 days, detect  5 min, mitigate 15 min: availability 0.99954\none incident every 15 days, detect  5 min, mitigate 15 min: availability 0.99907\nP(at least 12 of 17 in one quarter | equal rates) = 0.072\nshift 0.00 sd: KS statistic 0.0010, p-value 9.7e-01, PSI 0.0000, Wasserstein 0.004\nshift 0.02 sd: KS statistic 0.0089, p-value 1.1e-17, PSI 0.0005, Wasserstein 0.022\nshift 0.10 sd: KS statistic 0.0403, p-value 0.0e+00, PSI 0.0100, Wasserstein 0.100\nshift 0.50 sd: KS statistic 0.1970, p-value 0.0e+00, PSI 0.2391, Wasserstein 0.494\nchange at hour 300, CUSUM alarm at hour 313 (delay 13 h)\na single-point 3-sigma rule first fires at hour 333\nbad rate 0.0500 over 1 h: burn rate  50.0, budget exhausted in   0.60 days\nbad rate 0.0144 over 1 h: burn rate  14.4, budget exhausted in   2.08 days\nbad rate 0.0020 over 3 d: burn rate   2.0, budget exhausted in  15.00 days\nbad rate 0.0008 over 3 d: burn rate   0.8, budget exhausted in  37.50 days\ncontrol 500421, treatment 499579: chi-square 0.71, p = 4.00e-01 -> consistent with design\ncontrol 502000, treatment 498000: chi-square 16.00, p = 6.33e-05 -> investigate SRM\nstable day   (Jaccard, Kendall tau): [0.695 1.   ]\nreshuffled   (Jaccard, Kendall tau): [ 0.042 -0.667]\nall small examples of this chapter: passed\n",
+   "stdout_tail": " (delay 13 h)\na single-point 3-sigma rule first fires at hour 333\nper-test 5%                 : alerts  342, true 116 of 120, false 226\nBonferroni (5% / 4,800)     : alerts   27, true  27 of 120, false   0\nBenjamini-Hochberg (FDR 5%) : alerts   86, true  84 of 120, false   2\nshare of good answers: 98.22% -> 94.59%, change -3.63 points\ndevice   mixture -0.59, quality -3.04; worst group computer: 99.0% -> 96.0%, explains 64% of the loss of quality\ncountry  mixture -0.00, quality -3.63; worst group IT: 98.2% -> 94.6%, explains 50% of the loss of quality\nmachine  mixture +0.00, quality -3.63; worst group m07: 98.0% -> 37.1%, explains 84% of the loss of quality\nbad rate 0.0500 over 1 h: burn rate  50.0, budget exhausted in   0.60 days\nbad rate 0.0144 over 1 h: burn rate  14.4, budget exhausted in   2.08 days\nbad rate 0.0020 over 3 d: burn rate   2.0, budget exhausted in  15.00 days\nbad rate 0.0008 over 3 d: burn rate   0.8, budget exhausted in  37.50 days\ncontrol 500421, treatment 499579: chi-square 0.71, p = 4.00e-01 -> consistent with design\ncontrol 502000, treatment 498000: chi-square 16.00, p = 6.33e-05 -> investigate SRM\nstable day   (Jaccard, Kendall tau): [0.695 1.   ]\nreshuffled   (Jaccard, Kendall tau): [ 0.042 -0.667]\nno repetition                     good answers per second: before  800, during    0, 10 s after    0, 90 s after  800\n3 repetitions                     good answers per second: before  800, during    0, 10 s after    0, 90 s after    0\n3 repetitions, at most 10% extra  good answers per second: before  800, during    0, 10 s after    0, 90 s after  800\n3 repetitions, old work dropped   good answers per second: before  800, during  300, 10 s after  800, 90 s after  800\ntotal success falls from 0.9500 to 0.9405; requests needed: total 4737, group alone 47 (of all traffic)\nchange 0.0: first token 0.47 -> 0.47; found by 200 samples in 0.04 of the days, by one log-probability in 0.00\nchange 0.2: first token 0.47 -> 0.38; found by 200 samples in 0.80 of the days, by one log-probability in 1.00\nchange 0.5: first token 0.47 -> 0.27; found by 200 samples in 1.00 of the days, by one log-probability in 1.00\nrate seen so far, days 1, 8, 12, 14: [0.098 0.086 0.066 0.027]  corrected for the delay: [0.099 0.096 0.105 0.096]\nhealthy        100 requests, 100 calls of the store, answers {'fresh': 100}, slowest 0.01 s\nsick           800 requests, 28 calls of the store, answers {'last known': 600, 'default': 200}, slowest 1.50 s\nhealthy again  100 requests, 93 calls of the store, answers {'default': 7, 'fresh': 93}, slowest 0.01 s\none incident every 30 days, detect 30 min, mitigate 60 min: availability 0.99792\none incident every 30 days, detect  5 min, mitigate 60 min: availability 0.99850\none incident every 30 days, detect  5 min, mitigate 15 min: availability 0.99954\none incident every 15 days, detect  5 min, mitigate 15 min: availability 0.99907\nP(at least 12 of 17 in one quarter | equal rates) = 0.072\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
@@ -1255,88 +1321,124 @@
  },
  {
   "file": "chapters/82-vector-search-ann.md",
-  "python_fences": 12,
+  "python_fences": 18,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "5f5901518e4d22a79c3302adaaa1d5a5e7cf19401c0db75d5dd3e9625636c1f9",
+  "python_code_sha256": "3bc9ef9d06eb082d10097e60a1fc394253c3b0efa7bc7e88c360c88fceb9159e",
   "execution": {
    "status": "pass",
-   "seconds": 43.4,
+   "seconds": 48.1,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 2.48,
-     "stdout": "intrinsic dimension   4: median/nearest distance ratio   9.49; IVF recall@10 probing 4 of 100 cells 0.985\nintrinsic dimension  16: median/nearest distance ratio   2.31; IVF recall@10 probing 4 of 100 cells 0.561\nintrinsic dimension 128: median/nearest distance ratio   1.27; IVF recall@10 probing 4 of 100 cells 0.166\n"
+     "seconds": 0.07,
+     "stdout": "the ten nearest of 20,000 streamed vectors agree with a complete sort; short, empty and equal inputs work\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.82,
-     "stdout": "centroids trained before drift  : largest cell  2667 (balanced 625); scanned per query   916; imbalance factor measured 1.47, predicted C*sum(n_i/N)^2 = 1.44\ncentroids retrained on current  : largest cell  1145 (balanced 625); scanned per query   641; imbalance factor measured 1.03, predicted C*sum(n_i/N)^2 = 1.03\n"
+     "seconds": 2.45,
+     "stdout": "intrinsic dimension   4: median/nearest distance ratio   9.49; IVF recall@10 probing 4 of 100 cells 0.985\nintrinsic dimension  16: median/nearest distance ratio   2.31; IVF recall@10 probing 4 of 100 cells 0.561\nintrinsic dimension 128: median/nearest distance ratio   1.27; IVF recall@10 probing 4 of 100 cells 0.166\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 9.94,
-     "stdout": "m=16 (16 bytes/vector): error sd 2.44, 10th-neighbour squared distance 8.80; local error sd 0.88; recall@10 R=10: 0.717, R=50: 0.997, R=200: 1.000, R=1000: 1.000; independent-noise model 0.707, 0.994, 1.000, 1.000\nm= 8 (8 bytes/vector): error sd 4.62, 10th-neighbour squared distance 8.80; local error sd 1.48; recall@10 R=10: 0.493, R=50: 0.907, R=200: 1.000, R=1000: 1.000; independent-noise model 0.531, 0.938, 1.000, 1.000\n"
+     "seconds": 0.15,
+     "stdout": "15 degrees: found in 1.00 of the cases, formula 1.00\n30 degrees: found in 0.97 of the cases, formula 0.97\n45 degrees: found in 0.69 of the cases, formula 0.69\n60 degrees: found in 0.31 of the cases, formula 0.30\n90 degrees: found in 0.02 of the cases, formula 0.02\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 6.04,
-     "stdout": "k-NN graph (16 nearest) : mean degree 16.00; recall@10 0.035; distance computations    106; nodes expanded  32.9\npruned, near candidates only: mean degree 14.75; recall@10 0.035; distance computations    120; nodes expanded  32.8\npruned, alpha = 1.0     : mean degree  9.86; recall@10 1.000; distance computations    204; nodes expanded  37.2\npruned, alpha = 1.2     : mean degree 15.91; recall@10 1.000; distance computations    232; nodes expanded  40.8\n"
+     "seconds": 1.45,
+     "stdout": "always 5 cells                 recall 0.889, queries below 0.8: 12.7%, cells opened  5.0 (from 5 to 5), vectors read 1036\nalways 10 cells                recall 0.983, queries below 0.8:  0.0%, cells opened 10.0 (from 10 to 10), vectors read 2079\nalways 20 cells                recall 1.000, queries below 0.8:  0.0%, cells opened 20.0 (from 20 to 20), vectors read 4206\nstop after 3 idle, at most 40  recall 0.968, queries below 0.8:  1.3%, cells opened  8.3 (from 4 to 15), vectors read 1728\nstop after 5 idle, at most 40  recall 0.989, queries below 0.8:  0.3%, cells opened 11.1 (from 6 to 20), vectors read 2317\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 1.36,
-     "stdout": "selectivity 0.30: passing nodes reachable through passing nodes 0.97; post recall 0.840 (232 distances); in-graph recall 0.729 (106 distances); two-hop recall 1.000 (309 distances)\nselectivity 0.10: passing nodes reachable through passing nodes 0.00; post recall 0.323 (232 distances); in-graph recall 0.004 (1 distances); two-hop recall 0.965 (128 distances)\nselectivity 0.03: passing nodes reachable through passing nodes 0.02; post recall 0.087 (232 distances); in-graph recall 0.009 (2 distances); two-hop recall 0.742 (57 distances)\n"
+     "seconds": 0.78,
+     "stdout": "centroids trained before drift  : largest cell  2667 (balanced 625); scanned per query   916; imbalance factor measured 1.47, predicted C*sum(n_i/N)^2 = 1.44\ncentroids retrained on current  : largest cell  1145 (balanced 625); scanned per query   641; imbalance factor measured 1.03, predicted C*sum(n_i/N)^2 = 1.03\n"
     },
     {
      "block": 6,
+     "status": "pass",
+     "seconds": 0.57,
+     "stdout": "one-bit codes: 1024 bytes become 32 + 4; cosine with the code 0.797; error / predicted spread has sd 0.99, beyond 3: 0.0023\nbest 10 by code alone: recall 0.641; exact check of all that could belong: recall 1.000, 956 of 20,000 checked\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 10.44,
+     "stdout": "m=16 (16 bytes/vector): error sd 2.44, 10th-neighbour squared distance 8.80; local error sd 0.88; recall@10 R=10: 0.717, R=50: 0.997, R=200: 1.000, R=1000: 1.000; independent-noise model 0.707, 0.994, 1.000, 1.000\nm= 8 (8 bytes/vector): error sd 4.62, 10th-neighbour squared distance 8.80; local error sd 1.48; recall@10 R=10: 0.493, R=50: 0.907, R=200: 1.000, R=1000: 1.000; independent-noise model 0.531, 0.938, 1.000, 1.000\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 2.49,
+     "stdout": "points per layer: [4000, 511, 72, 8, 2]\nef  10: recall 0.818 with  152 distances; bottom layer only: recall 0.821 with  149\nef  20: recall 0.934 with  221 distances; bottom layer only: recall 0.934 with  218\nef  40: recall 0.985 with  350 distances; bottom layer only: recall 0.984 with  345\nef  80: recall 0.998 with  567 distances; bottom layer only: recall 0.998 with  559\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 5.98,
+     "stdout": "k-NN graph (16 nearest) : mean degree 16.00; recall@10 0.035; distance computations    106; nodes expanded  32.9\npruned, near candidates only: mean degree 14.75; recall@10 0.035; distance computations    120; nodes expanded  32.8\npruned, alpha = 1.0     : mean degree  9.86; recall@10 1.000; distance computations    204; nodes expanded  37.2\npruned, alpha = 1.2     : mean degree 15.91; recall@10 1.000; distance computations    232; nodes expanded  40.8\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 1.35,
+     "stdout": "selectivity 0.30: passing nodes reachable through passing nodes 0.97; post recall 0.840 (232 distances); in-graph recall 0.729 (106 distances); two-hop recall 1.000 (309 distances)\nselectivity 0.10: passing nodes reachable through passing nodes 0.00; post recall 0.323 (232 distances); in-graph recall 0.004 (1 distances); two-hop recall 0.965 (128 distances)\nselectivity 0.03: passing nodes reachable through passing nodes 0.02; post recall 0.087 (232 distances); in-graph recall 0.009 (2 distances); two-hop recall 0.742 (57 distances)\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 1.84,
+     "stdout": "public, in stock       plan: {'cells'}, recall 1.000\nonly the secret group  plan: {'all allowed'}, recall 1.000\nafter a crash the log restores 10741 items\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.4,
+     "stdout": "delete 40%, ef 20: marked only, recall 0.900; cut out 0.808; cut out and mended 0.911\n"
+    },
+    {
+     "block": 13,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
-     "block": 7,
+     "block": 14,
      "status": "pass",
-     "seconds": 1.04,
+     "seconds": 1.05,
      "stdout": "IVF nprobe= 1: recall@10 0.659, vectors scanned per query     274 of 40000\nIVF nprobe= 2: recall@10 0.895, vectors scanned per query     471 of 40000\nIVF nprobe= 4: recall@10 0.998, vectors scanned per query     807 of 40000\nIVF nprobe= 8: recall@10 1.000, vectors scanned per query    1643 of 40000\nIVF nprobe=16: recall@10 1.000, vectors scanned per query    3270 of 40000\n"
     },
     {
-     "block": 8,
+     "block": 15,
      "status": "pass",
-     "seconds": 10.38,
+     "seconds": 11.25,
      "stdout": "PQ m= 4 (4 bytes vs 128 bytes/vector): recall@10 0.079, with exact re-ranking of top 100 0.493\nPQ m= 8 (8 bytes vs 128 bytes/vector): recall@10 0.245, with exact re-ranking of top 100 0.808\nPQ m=16 (16 bytes vs 128 bytes/vector): recall@10 0.692, with exact re-ranking of top 100 1.000\n"
     },
     {
-     "block": 9,
+     "block": 16,
      "status": "pass",
-     "seconds": 7.23,
+     "seconds": 7.17,
      "stdout": "graph ef= 10: recall@10 0.495, distance evaluations    213 of 12000\ngraph ef= 20: recall@10 0.712, distance evaluations    317 of 12000\ngraph ef= 50: recall@10 0.966, distance evaluations    527 of 12000\ngraph ef=100: recall@10 0.993, distance evaluations    737 of 12000\n"
     },
     {
-     "block": 10,
+     "block": 17,
      "status": "pass",
      "seconds": 0.34,
      "stdout": "post-filter with k'=  10: mean results returned  0.00 of 10 wanted\npost-filter with k'= 100: mean results returned  0.06 of 10 wanted\npost-filter with k'=1000: mean results returned  0.98 of 10 wanted\npre-filter: mean results returned 10.0\n"
     },
     {
-     "block": 11,
-     "status": "pass",
-     "seconds": 3.41,
-     "stdout": "points per layer: [4000, 511, 72, 8, 2]\nef  10: recall 0.818 with  152 distances; bottom layer only: recall 0.821 with  149\nef  20: recall 0.934 with  221 distances; bottom layer only: recall 0.934 with  218\nef  40: recall 0.985 with  350 distances; bottom layer only: recall 0.984 with  345\nef  80: recall 0.998 with  567 distances; bottom layer only: recall 0.998 with  559\ndelete 40%, ef 20: marked only, recall 0.900; cut out 0.808; cut out and mended 0.911\none-bit codes: 1024 bytes become 32 + 4; cosine with the code 0.799; error / predicted spread has sd 1.00, beyond 3: 0.0026\nbest 10 by code alone: recall 0.650; exact check of all that could belong: recall 1.000, 973 of 20,000 checked\n"
-    },
-    {
-     "block": 12,
+     "block": 18,
      "status": "pass",
      "seconds": 0.25,
      "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "R=50: 0.907, R=200: 1.000, R=1000: 1.000; independent-noise model 0.531, 0.938, 1.000, 1.000\nk-NN graph (16 nearest) : mean degree 16.00; recall@10 0.035; distance computations    106; nodes expanded  32.9\npruned, near candidates only: mean degree 14.75; recall@10 0.035; distance computations    120; nodes expanded  32.8\npruned, alpha = 1.0     : mean degree  9.86; recall@10 1.000; distance computations    204; nodes expanded  37.2\npruned, alpha = 1.2     : mean degree 15.91; recall@10 1.000; distance computations    232; nodes expanded  40.8\nselectivity 0.30: passing nodes reachable through passing nodes 0.97; post recall 0.840 (232 distances); in-graph recall 0.729 (106 distances); two-hop recall 1.000 (309 distances)\nselectivity 0.10: passing nodes reachable through passing nodes 0.00; post recall 0.323 (232 distances); in-graph recall 0.004 (1 distances); two-hop recall 0.965 (128 distances)\nselectivity 0.03: passing nodes reachable through passing nodes 0.02; post recall 0.087 (232 distances); in-graph recall 0.009 (2 distances); two-hop recall 0.742 (57 distances)\nIVF nprobe= 1: recall@10 0.659, vectors scanned per query     274 of 40000\nIVF nprobe= 2: recall@10 0.895, vectors scanned per query     471 of 40000\nIVF nprobe= 4: recall@10 0.998, vectors scanned per query     807 of 40000\nIVF nprobe= 8: recall@10 1.000, vectors scanned per query    1643 of 40000\nIVF nprobe=16: recall@10 1.000, vectors scanned per query    3270 of 40000\nPQ m= 4 (4 bytes vs 128 bytes/vector): recall@10 0.079, with exact re-ranking of top 100 0.493\nPQ m= 8 (8 bytes vs 128 bytes/vector): recall@10 0.245, with exact re-ranking of top 100 0.808\nPQ m=16 (16 bytes vs 128 bytes/vector): recall@10 0.692, with exact re-ranking of top 100 1.000\ngraph ef= 10: recall@10 0.495, distance evaluations    213 of 12000\ngraph ef= 20: recall@10 0.712, distance evaluations    317 of 12000\ngraph ef= 50: recall@10 0.966, distance evaluations    527 of 12000\ngraph ef=100: recall@10 0.993, distance evaluations    737 of 12000\npost-filter with k'=  10: mean results returned  0.00 of 10 wanted\npost-filter with k'= 100: mean results returned  0.06 of 10 wanted\npost-filter with k'=1000: mean results returned  0.98 of 10 wanted\npre-filter: mean results returned 10.0\npoints per layer: [4000, 511, 72, 8, 2]\nef  10: recall 0.818 with  152 distances; bottom layer only: recall 0.821 with  149\nef  20: recall 0.934 with  221 distances; bottom layer only: recall 0.934 with  218\nef  40: recall 0.985 with  350 distances; bottom layer only: recall 0.984 with  345\nef  80: recall 0.998 with  567 distances; bottom layer only: recall 0.998 with  559\ndelete 40%, ef 20: marked only, recall 0.900; cut out 0.808; cut out and mended 0.911\none-bit codes: 1024 bytes become 32 + 4; cosine with the code 0.799; error / predicted spread has sd 1.00, beyond 3: 0.0026\nbest 10 by code alone: recall 0.650; exact check of all that could belong: recall 1.000, 973 of 20,000 checked\nall small examples of this chapter: passed\n",
+   "stdout_tail": "th-neighbour squared distance 8.80; local error sd 1.48; recall@10 R=10: 0.493, R=50: 0.907, R=200: 1.000, R=1000: 1.000; independent-noise model 0.531, 0.938, 1.000, 1.000\npoints per layer: [4000, 511, 72, 8, 2]\nef  10: recall 0.818 with  152 distances; bottom layer only: recall 0.821 with  149\nef  20: recall 0.934 with  221 distances; bottom layer only: recall 0.934 with  218\nef  40: recall 0.985 with  350 distances; bottom layer only: recall 0.984 with  345\nef  80: recall 0.998 with  567 distances; bottom layer only: recall 0.998 with  559\nk-NN graph (16 nearest) : mean degree 16.00; recall@10 0.035; distance computations    106; nodes expanded  32.9\npruned, near candidates only: mean degree 14.75; recall@10 0.035; distance computations    120; nodes expanded  32.8\npruned, alpha = 1.0     : mean degree  9.86; recall@10 1.000; distance computations    204; nodes expanded  37.2\npruned, alpha = 1.2     : mean degree 15.91; recall@10 1.000; distance computations    232; nodes expanded  40.8\nselectivity 0.30: passing nodes reachable through passing nodes 0.97; post recall 0.840 (232 distances); in-graph recall 0.729 (106 distances); two-hop recall 1.000 (309 distances)\nselectivity 0.10: passing nodes reachable through passing nodes 0.00; post recall 0.323 (232 distances); in-graph recall 0.004 (1 distances); two-hop recall 0.965 (128 distances)\nselectivity 0.03: passing nodes reachable through passing nodes 0.02; post recall 0.087 (232 distances); in-graph recall 0.009 (2 distances); two-hop recall 0.742 (57 distances)\npublic, in stock       plan: {'cells'}, recall 1.000\nonly the secret group  plan: {'all allowed'}, recall 1.000\nafter a crash the log restores 10741 items\ndelete 40%, ef 20: marked only, recall 0.900; cut out 0.808; cut out and mended 0.911\nIVF nprobe= 1: recall@10 0.659, vectors scanned per query     274 of 40000\nIVF nprobe= 2: recall@10 0.895, vectors scanned per query     471 of 40000\nIVF nprobe= 4: recall@10 0.998, vectors scanned per query     807 of 40000\nIVF nprobe= 8: recall@10 1.000, vectors scanned per query    1643 of 40000\nIVF nprobe=16: recall@10 1.000, vectors scanned per query    3270 of 40000\nPQ m= 4 (4 bytes vs 128 bytes/vector): recall@10 0.079, with exact re-ranking of top 100 0.493\nPQ m= 8 (8 bytes vs 128 bytes/vector): recall@10 0.245, with exact re-ranking of top 100 0.808\nPQ m=16 (16 bytes vs 128 bytes/vector): recall@10 0.692, with exact re-ranking of top 100 1.000\ngraph ef= 10: recall@10 0.495, distance evaluations    213 of 12000\ngraph ef= 20: recall@10 0.712, distance evaluations    317 of 12000\ngraph ef= 50: recall@10 0.966, distance evaluations    527 of 12000\ngraph ef=100: recall@10 0.993, distance evaluations    737 of 12000\npost-filter with k'=  10: mean results returned  0.00 of 10 wanted\npost-filter with k'= 100: mean results returned  0.06 of 10 wanted\npost-filter with k'=1000: mean results returned  0.98 of 10 wanted\npre-filter: mean results returned 10.0\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
@@ -2335,88 +2437,112 @@
  },
  {
   "file": "chapters/96-experimentation-causal-online.md",
-  "python_fences": 12,
+  "python_fences": 16,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "afa678f57c471b52b363b2c240e5aa48a87800d7780062d2e01e0e5ba02a4f29",
+  "python_code_sha256": "6762687ae6f22a3af8c45521c5a61a072ab2eb87b214af9dba45e8acf2e06d3e",
   "execution": {
    "status": "pass",
-   "seconds": 12.3,
+   "seconds": 17.4,
    "blocks": [
     {
      "block": 1,
+     "status": "pass",
+     "seconds": 0.62,
+     "stdout": "result of each possible draw: {(1, 2): -6.5, (1, 3): 10.0, (1, 4): 1.0, (2, 3): 1.5, (2, 4): -7.5, (3, 4): 9.0}\ntheir average 1.25, true effect 1.25\n100 customers per group,  1 days: false alarms 5% if rows are counted, 5% if customers are counted\n100 customers per group, 14 days: false alarms 58% if rows are counted, 5% if customers are counted\n100 customers per group, 60 days: false alarms 78% if rows are counted, 5% if customers are counted\n"
+    },
+    {
+     "block": 2,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
-     "block": 2,
+     "block": 3,
      "status": "pass",
-     "seconds": 0.24,
+     "seconds": 2.15,
+     "stdout": "good test:        {'before the test': -1.2, 'raw': (0.0075, 0.0025), 'adjusted': (0.009, 0.0021), 'interval': (0.0048, 0.0132), 'decision': 'launch'}\nlost log entries: {'decision': 'broken split, no effect is shown', 'p of the split': 9.854837804789055e-06}\nshare of 'new' in a second test, among old and new of the first: [0.502, 0.504]\n400 tests without any difference: 5.8% say something else\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.04,
      "stdout": "MDE of the fixed-horizon test: 0.0162 (in units of sigma), n_max = 30000\nfixed horizon              type I error 0.049; at the MDE: power 0.801, mean sample 1.00 of n_max\npeek daily at 1.96         type I error 0.282; at the MDE: power 0.896, mean sample 0.42 of n_max\nO'Brien-Fleming, 5 looks   type I error 0.049; at the MDE: power 0.790, mean sample 0.80 of n_max\nmSPRT, daily               type I error 0.012; at the MDE: power 0.506, mean sample 0.80 of n_max\nat twice the MDE, mean sample: O'Brien-Fleming 0.48, mSPRT 0.36 of n_max\n"
     },
     {
-     "block": 3,
+     "block": 5,
      "status": "pass",
      "seconds": 1.98,
      "stdout": "difference in means                  mean 0.0489 (true 0.05), variance relative to difference in means 1.000\nCUPED on x                           mean 0.0489 (true 0.05), variance relative to difference in means 0.657\nCUPAC (prediction)                   mean 0.0492 (true 0.05), variance relative to difference in means 0.490\nLin (interacted OLS on prediction)   mean 0.0493 (true 0.05), variance relative to difference in means 0.490\n1 - corr(y, x)^2 = 0.624; 1 - corr(y, prediction)^2 = 0.457\n"
     },
     {
-     "block": 4,
-     "status": "pass",
-     "seconds": 4.05,
-     "stdout": "demand-constrained (supply plentiful)  booking probability 0.493; GTE +0.1001; CR estimate +0.0979; LR estimate +0.2082\nsupply-constrained                     booking probability 0.292; GTE +0.0400; CR estimate +0.0858; LR estimate +0.0466\n"
-    },
-    {
-     "block": 5,
-     "status": "pass",
-     "seconds": 0.0,
-     "stdout": "Pair-level mean 2.25 pair-level SE 0.3659625273556999 sharp-null exact p 0.0078125 constant-effect-two exact p 0.75\nExact OPE nuisance-reuse counterexample and fixed-fit comparison: pass\n"
-    },
-    {
      "block": 6,
      "status": "pass",
-     "seconds": 0.03,
-     "stdout": "launched 290 of 5000; sum of estimated effects 811, sum of true effects 405 (inflation x2.00); launches with true effect <= 0: 0.293\nfitted prior: P(zero) 0.92, sd of non-zero effects 3.23 (truth: 0.60 and t3 scaled by 0.8)\nlaunched set: shrunken estimates sum to 381 against true 405\nnet value with launch cost 0.3: z > 1.96 rule 318\nlaunch if posterior mean > 0.3: 242 launches, net value 300, share with true effect <= 0 0.273\nlaunch if posterior mean > 0.6: 152 launches, net value 265, share with true effect <= 0 0.178\n"
+     "seconds": 4.24,
+     "stdout": "demand-constrained (supply plentiful)  booking probability 0.493; GTE +0.1001; CR estimate +0.0979; LR estimate +0.2082\nsupply-constrained                     booking probability 0.292; GTE +0.0400; CR estimate +0.0858; LR estimate +0.0466\n"
     },
     {
      "block": 7,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "conversion 5%, MDE 0.1 pp: 745,644 users per arm\nsimulated power 0.80\n"
+     "stdout": "Pair-level mean 2.25 pair-level SE 0.3659625273556999 sharp-null exact p 0.0078125 constant-effect-two exact p 0.75\nExact OPE nuisance-reuse counterexample and fixed-fit comparison: pass\n"
     },
     {
      "block": 8,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "raw  : effect +0.0149 +/- 0.0188\nCUPED: effect +0.0165 +/- 0.0124\ncorrelation 0.75; variance ratio 0.44 (theory 1 - rho^2 = 0.44)\n"
+     "seconds": 0.01,
+     "stdout": "simple comparison 0.279; inside each kind of person 0.098; weighted by the propensity score 0.098; truth 0.100\nweighted, but the cause was not recorded: 0.279\n"
     },
     {
      "block": 9,
+     "status": "pass",
+     "seconds": 2.24,
+     "stdout": "coupon for everybody                    : true effect 0.030, result per coupon -1.40 euros\ncoupon for the most likely buyers       : true effect 0.000, result per coupon -2.00 euros\ncoupon for the largest estimated effect : true effect 0.147, result per coupon +0.95 euros\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "launched 290 of 5000; sum of estimated effects 811, sum of true effects 405 (inflation x2.00); launches with true effect <= 0: 0.293\nfitted prior: P(zero) 0.92, sd of non-zero effects 3.23 (truth: 0.60 and t3 scaled by 0.8)\nlaunched set: shrunken estimates sum to 381 against true 405\nnet value with launch cost 0.3: z > 1.96 rule 318\nlaunch if posterior mean > 0.3: 242 launches, net value 300, share with true effect <= 0 0.273\nlaunch if posterior mean > 0.6: 152 launches, net value 265, share with true effect <= 0 0.178\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "conversion 5%, MDE 0.1 pp: 745,644 users per arm\nsimulated power 0.80\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "raw  : effect +0.0149 +/- 0.0188\nCUPED: effect +0.0165 +/- 0.0124\ncorrelation 0.75; variance ratio 0.44 (theory 1 - rho^2 = 0.44)\n"
+    },
+    {
+     "block": 13,
      "status": "pass",
      "seconds": 0.03,
      "stdout": "CTR 0.0621; SE naive per-impression 0.00037, delta method 0.00052, user bootstrap 0.00052\n"
     },
     {
-     "block": 10,
+     "block": 14,
      "status": "pass",
      "seconds": 1.6,
      "stdout": "false-positive rate with daily peeking over 20 days: 0.266 (nominal 0.05)\n"
     },
     {
-     "block": 11,
+     "block": 15,
      "status": "pass",
-     "seconds": 4.35,
+     "seconds": 4.39,
      "stdout": "all assigned: 0.72; divided by the share of users 0.70: 1.03; users against the control group: 1.60; users against non-users: 1.91\nshared training data   : B minus A in the test -0.0229; at a full launch +0.1470\nseparate training data : B minus A in the test +0.1386; at a full launch +0.1470\nslope from the measured effects 0.82; after subtracting the known noise 0.49; truth 0.50\neven split        : 0.50 of the users get the better version, 1050 successes; mean estimates 0.0501 and 0.0549 (truth 0.0500, 0.0550); smaller group 9954 users\nThompson sampling : 0.75 of the users get the better version, 1075 successes; mean estimates 0.0475 and 0.0545 (truth 0.0500, 0.0550); smaller group 3614 users\n"
     },
     {
-     "block": 12,
+     "block": 16,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.02,
      "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "     type I error 0.049; at the MDE: power 0.801, mean sample 1.00 of n_max\npeek daily at 1.96         type I error 0.282; at the MDE: power 0.896, mean sample 0.42 of n_max\nO'Brien-Fleming, 5 looks   type I error 0.049; at the MDE: power 0.790, mean sample 0.80 of n_max\nmSPRT, daily               type I error 0.012; at the MDE: power 0.506, mean sample 0.80 of n_max\nat twice the MDE, mean sample: O'Brien-Fleming 0.48, mSPRT 0.36 of n_max\ndifference in means                  mean 0.0489 (true 0.05), variance relative to difference in means 1.000\nCUPED on x                           mean 0.0489 (true 0.05), variance relative to difference in means 0.657\nCUPAC (prediction)                   mean 0.0492 (true 0.05), variance relative to difference in means 0.490\nLin (interacted OLS on prediction)   mean 0.0493 (true 0.05), variance relative to difference in means 0.490\n1 - corr(y, x)^2 = 0.624; 1 - corr(y, prediction)^2 = 0.457\ndemand-constrained (supply plentiful)  booking probability 0.493; GTE +0.1001; CR estimate +0.0979; LR estimate +0.2082\nsupply-constrained                     booking probability 0.292; GTE +0.0400; CR estimate +0.0858; LR estimate +0.0466\nPair-level mean 2.25 pair-level SE 0.3659625273556999 sharp-null exact p 0.0078125 constant-effect-two exact p 0.75\nExact OPE nuisance-reuse counterexample and fixed-fit comparison: pass\nlaunched 290 of 5000; sum of estimated effects 811, sum of true effects 405 (inflation x2.00); launches with true effect <= 0: 0.293\nfitted prior: P(zero) 0.92, sd of non-zero effects 3.23 (truth: 0.60 and t3 scaled by 0.8)\nlaunched set: shrunken estimates sum to 381 against true 405\nnet value with launch cost 0.3: z > 1.96 rule 318\nlaunch if posterior mean > 0.3: 242 launches, net value 300, share with true effect <= 0 0.273\nlaunch if posterior mean > 0.6: 152 launches, net value 265, share with true effect <= 0 0.178\nconversion 5%, MDE 0.1 pp: 745,644 users per arm\nsimulated power 0.80\nraw  : effect +0.0149 +/- 0.0188\nCUPED: effect +0.0165 +/- 0.0124\ncorrelation 0.75; variance ratio 0.44 (theory 1 - rho^2 = 0.44)\nCTR 0.0621; SE naive per-impression 0.00037, delta method 0.00052, user bootstrap 0.00052\nfalse-positive rate with daily peeking over 20 days: 0.266 (nominal 0.05)\nall assigned: 0.72; divided by the share of users 0.70: 1.03; users against the control group: 1.60; users against non-users: 1.91\nshared training data   : B minus A in the test -0.0229; at a full launch +0.1470\nseparate training data : B minus A in the test +0.1386; at a full launch +0.1470\nslope from the measured effects 0.82; after subtracting the known noise 0.49; truth 0.50\neven split        : 0.50 of the users get the better version, 1050 successes; mean estimates 0.0501 and 0.0549 (truth 0.0500, 0.0550); smaller group 9954 users\nThompson sampling : 0.75 of the users get the better version, 1075 successes; mean estimates 0.0475 and 0.0545 (truth 0.0500, 0.0550); smaller group 3614 users\nall small examples of this chapter: passed\n",
+   "stdout_tail": "6 of n_max\ndifference in means                  mean 0.0489 (true 0.05), variance relative to difference in means 1.000\nCUPED on x                           mean 0.0489 (true 0.05), variance relative to difference in means 0.657\nCUPAC (prediction)                   mean 0.0492 (true 0.05), variance relative to difference in means 0.490\nLin (interacted OLS on prediction)   mean 0.0493 (true 0.05), variance relative to difference in means 0.490\n1 - corr(y, x)^2 = 0.624; 1 - corr(y, prediction)^2 = 0.457\ndemand-constrained (supply plentiful)  booking probability 0.493; GTE +0.1001; CR estimate +0.0979; LR estimate +0.2082\nsupply-constrained                     booking probability 0.292; GTE +0.0400; CR estimate +0.0858; LR estimate +0.0466\nPair-level mean 2.25 pair-level SE 0.3659625273556999 sharp-null exact p 0.0078125 constant-effect-two exact p 0.75\nExact OPE nuisance-reuse counterexample and fixed-fit comparison: pass\nsimple comparison 0.279; inside each kind of person 0.098; weighted by the propensity score 0.098; truth 0.100\nweighted, but the cause was not recorded: 0.279\ncoupon for everybody                    : true effect 0.030, result per coupon -1.40 euros\ncoupon for the most likely buyers       : true effect 0.000, result per coupon -2.00 euros\ncoupon for the largest estimated effect : true effect 0.147, result per coupon +0.95 euros\nlaunched 290 of 5000; sum of estimated effects 811, sum of true effects 405 (inflation x2.00); launches with true effect <= 0: 0.293\nfitted prior: P(zero) 0.92, sd of non-zero effects 3.23 (truth: 0.60 and t3 scaled by 0.8)\nlaunched set: shrunken estimates sum to 381 against true 405\nnet value with launch cost 0.3: z > 1.96 rule 318\nlaunch if posterior mean > 0.3: 242 launches, net value 300, share with true effect <= 0 0.273\nlaunch if posterior mean > 0.6: 152 launches, net value 265, share with true effect <= 0 0.178\nconversion 5%, MDE 0.1 pp: 745,644 users per arm\nsimulated power 0.80\nraw  : effect +0.0149 +/- 0.0188\nCUPED: effect +0.0165 +/- 0.0124\ncorrelation 0.75; variance ratio 0.44 (theory 1 - rho^2 = 0.44)\nCTR 0.0621; SE naive per-impression 0.00037, delta method 0.00052, user bootstrap 0.00052\nfalse-positive rate with daily peeking over 20 days: 0.266 (nominal 0.05)\nall assigned: 0.72; divided by the share of users 0.70: 1.03; users against the control group: 1.60; users against non-users: 1.91\nshared training data   : B minus A in the test -0.0229; at a full launch +0.1470\nseparate training data : B minus A in the test +0.1386; at a full launch +0.1470\nslope from the measured effects 0.82; after subtracting the known noise 0.49; truth 0.50\neven split        : 0.50 of the users get the better version, 1050 successes; mean estimates 0.0501 and 0.0549 (truth 0.0500, 0.0550); smaller group 9954 users\nThompson sampling : 0.75 of the users get the better version, 1075 successes; mean estimates 0.0475 and 0.0545 (truth 0.0500, 0.0550); smaller group 3614 users\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },

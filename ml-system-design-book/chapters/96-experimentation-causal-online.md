@@ -2,15 +2,15 @@
 
 A shop tests a new ranking of its products. After two weeks the dashboard says: revenue per customer +4 percent, “significant”. Should the shop launch it?
 
-Not yet. Some customers saw the new ranking on their phone and the old one on their computer. The new page is slower, and some visits never reached the log. Somebody looked at the numbers every morning and stopped on the first good day. And both groups bought from the same stock, so what one group bought was missing for the other. Each of these points can produce “+4 percent” without any improvement.
+Not yet. Some customers saw the new ranking on their phone and the old one on their computer. The new page is slower, and some visits ended before they reached the log. Somebody looked at the numbers every morning and stopped the test on the first good day. And both groups bought from the same stock, so what one group bought was missing for the other. Each of these points alone can produce “+4 percent” without any improvement, and the number on the dashboard looks the same in every case.
 
-This chapter explains how to ask such a question so that the answer can be trusted. We begin with what an effect is. Then we plan a test, check it, look at it while it runs, and make it more sensitive. After that we treat the hard cases: people who influence each other, effects that take months, models that learn from both groups, language models as products, and situations in which no test is possible.
+This chapter explains how to ask such a question so that the answer can be trusted. We begin with what an effect *is*, which is less obvious than it sounds. Then we go through the life of a test: choose what to measure, calculate how many customers are needed, check that nothing is broken, look at it while it runs, and make it more sensitive. After that we treat the hard cases: people who influence each other, effects that take months, models that learn from both groups, language models as products, and situations in which no test is possible at all. At the end we return to the shop and do its test properly, and we design the platform on which such tests run.
 
 ## Potential outcomes and the assumptions behind an experiment
 
 ### What is an effect?
 
-Take four customers. For each there are two numbers: what they would spend with the old ranking and what they would spend with the new one.
+Take four customers. For each of them there are two numbers: what they would spend with the old ranking and what they would spend with the new one.
 
 | Customer | Old, $`Y(0)`$ | New, $`Y(1)`$ | Effect |
 |---|---|---|---|
@@ -19,79 +19,124 @@ Take four customers. For each there are two numbers: what they would spend with 
 | 3 | 20 | 18 | −2 |
 | 4 | 10 | 10 | 0 |
 
-These are the **potential outcomes**. The average effect is $(2+5-2+0)/4=1.25$. It is called the **average treatment effect** (ATE), where “treatment” means the new version. In reality we never see this table. Each customer gets one version, so in each row one number is missing. This is the basic difficulty of every question about causes.
+These numbers are called the **potential outcomes**, because each of them could happen. The effect for a customer is the difference of the two, and the average effect is $(2+5-2+0)/4=1.25$. It is called the **average treatment effect** (ATE). The word “treatment” comes from medicine and here means the new version.
 
-A coin solves it on average. Give the new version to two customers chosen at random and compare the means. If customers 1 and 2 get it, we see $(12+5)/2-(20+10)/2=-6.5$. This is far from the truth. But there are six ways to choose two of four customers, and the average of the six results is exactly 1.25. The reason is simple: the randomly chosen group is a fair sample of all customers, so its mean is on average the mean of all $Y(1)$. The same holds for the other group and $Y(0)$. So random assignment gives an estimate that is right on average, and with many customers it is also close.
+In reality nobody ever sees this table. Each customer gets *one* version, so in each row one of the two numbers is missing. We can never observe the effect for a single person. This is the basic difficulty of every question about causes.
 
-Compare this with “before and after”. Revenue was 100 last month and is 105 now with the new ranking. Without the change it might have been 110, because of a holiday. Only a group that lives through the same days without the change can show this.
+A coin solves it on average. Give the new version to two customers chosen at random and compare the means of the two groups. If customers 1 and 2 get it, we see $(12+5)/2=8.5$ for the new version and $(20+10)/2=15$ for the old one, a difference of $-6.5$. This is far from the truth. But this was only one of the possible draws. There are six ways to choose two of four customers, and the first lines of the next program calculate all of them.
 
-It also differs from **prediction**. A model can predict very well who will buy. This does not tell whom a coupon would *change*. The best customer may buy in any case.
+```python
+import itertools
+import numpy as np
+old, new = np.array([10, 0, 20, 10.]), np.array([12, 5, 18, 10.])         # the table that nobody ever sees in reality
+results = {}
+for treated in itertools.combinations(range(4), 2):                       # every possible draw of two customers
+    t = np.isin(range(4), treated); results[tuple(i + 1 for i in treated)] = float(new[t].mean() - old[~t].mean())
+print("result of each possible draw:", results); print(f"their average {np.mean(list(results.values())):.2f}, true effect {(new - old).mean():.2f}")
+
+# Many views of few customers. There is no effect; how often does a test at 5 percent say "significant"?
+unit = np.random.default_rng(9601)
+def false_alarms(customers, days, repetitions=2000):
+    wrong = right = 0
+    for _ in range(repetitions):
+        habit = unit.normal(0, 1, (2, customers, 1)); y = 5 + habit + .3 * unit.normal(size=(2, customers, days))      # 2 groups; every customer has a habit
+        d = y[1].mean() - y[0].mean()
+        rows = np.sqrt(sum(g.var(ddof=1) / g.size for g in y)); persons = np.sqrt(sum(g.mean(1).var(ddof=1) / customers for g in y))
+        wrong += abs(d) > 1.96 * rows; right += abs(d) > 1.96 * persons
+    return wrong / repetitions, right / repetitions
+for customers, days in ((100, 1), (100, 14), (100, 60)):
+    w, r = false_alarms(customers, days); print(f"{customers} customers per group, {days:2d} days: false alarms {w:.0%} if rows are counted, {r:.0%} if customers are counted")
+```
+
+The six results are $-6.5$, 10, 1, 1.5, $-7.5$ and 9. Single draws are terrible, and yet their average is exactly 1.25, the true effect. The reason is simple. Each customer is in the new group in three of the six draws, so on average the mean of the new group is the mean of *all* $Y(1)$. The same holds for the old group and $Y(0)$. A randomly chosen group is a fair sample of everybody. So random assignment gives an estimate that is right on average, and with many customers the single result is also close to this average. How close, we will calculate soon.
+
+Compare this with the popular “before and after”. Revenue was 100 last month, and it is 105 now with the new ranking. Is that +5 percent? Without the change it might have been 110, because of a holiday. Only a group that lives through the same days *without* the change can show this.
+
+The question about an effect also differs from **prediction**. A model can predict very well who will buy. This does not tell us whom a coupon would *change*. The best customer may buy in any case, and then the coupon is a present.
 
 ### Three things that must hold
 
-**Each unit stays in its group.** If a customer sees both versions, the difference becomes smaller, and we no longer know what we compare.
+The coin does its work only under three conditions.
 
-**Nobody influences the other group.** The result of a customer must depend only on their own version. This fails when customers share a stock, drivers or a budget, or when they talk to each other. In the literature this belongs to the **stable unit treatment value assumption** (SUTVA). The word **interference** names the violation.
+**Each unit stays in its group.** If a customer sees the new version at noon and the old one in the evening, their purchases belong to neither. The two groups become more similar, and the measured difference becomes smaller than the real one.
 
-**We count what we randomized.** If we assign customers and then count page views, the views of one customer are similar. A thousand views of ten customers are not a thousand independent observations. Take the extreme case: ten customers behave in exactly the same way on each of 14 days. The table has 140 rows, but we know only ten things. The standard error from 140 rows is too small by a factor of $\sqrt{14}=3.7$, and pure noise looks “significant” most of the time.
+**Nobody influences the other group.** The result of a customer must depend only on their *own* version. This fails when customers share a stock, drivers or a budget, or when they talk to each other. In the literature this belongs to the **stable unit treatment value assumption** (SUTVA). The word **interference** names its violation.
 
-The simplest repair is to add up the rows of each customer first and then calculate with one number per customer. If a regression needs the single rows, use **clustered standard errors**. They add up the errors of all rows of a customer before squaring them, so that similar rows no longer count as independent. If the rows are similar within customers *and* within sellers, both must be taken into account.
+**We count what we randomized.** This is the condition that is violated most often without anybody noticing. If we assign customers and then count page views, the views of one customer are similar to each other. A thousand views of ten customers are not a thousand independent observations. Take the extreme case: ten customers behave in exactly the same way on each of 14 days. The table has 140 rows, but we know only ten things, each written down 14 times. A standard error falls with the square root of the number of observations, so the one from 140 rows is too small by a factor of $\sqrt{14}=3.7$.
+
+The second part of the program shows the consequence. There is no effect at all, and each customer has a personal habit. With 14 days of data, a calculation that counts rows says “significant” in 58 percent of the tests, although 5 percent are intended. With 60 days it is 78 percent. More data make the error *worse*. A calculation that counts customers stays at 5 percent in every case.
+
+So the simplest repair is to add up the rows of each customer first and then to calculate with one number per customer. If a regression needs the single rows, use **clustered standard errors**. They add up the errors of all rows of a customer before squaring them, so that similar rows no longer count as independent. If the rows are similar within customers *and* within sellers, both must be taken into account.
 
 ### Which unit?
 
-The unit can be a click, a visit, a customer, a shop, or a city for one hour. A smaller unit gives more observations. A larger one keeps those together who influence each other. For a change of the page, take the customer. If customers use several devices, use the login. For a conversation with an assistant, the smallest sensible unit is the whole conversation, because the first answers influence the later ones. If people *learn* how to use the assistant, take the person.
+The unit that we draw can be a click, a visit, a customer, a shop, or a city for one hour. A smaller unit gives more observations and therefore more precision. A larger one keeps those together who influence each other. So the rule is: take the smallest unit for which the three conditions hold.
+
+For a change of the page, this is the customer. If customers use several devices, use the login and not the device. For a conversation with an assistant, the smallest sensible unit is the whole conversation, because the first answers influence the later ones. If people *learn* how to use the assistant from one conversation to the next, take the person.
 
 ## The experimentation platform
 
-A large company runs hundreds of tests at the same time. Figure 96.1 shows the parts of the system.
+A large company runs hundreds of tests at the same time. Figure 96.1 shows the parts of the system that makes this possible.
 
 ![Figure 96.1. An experimentation platform. Hash-based assignment in layers gives stable, independent randomization for concurrent experiments; exposure logs and outcome events are joined into per-unit metrics; the analysis service runs validity checks before reporting effects with confidence intervals.](../diagrams/sd-experimentation-platform.pdf)
 
-**Assignment.** We could draw a random number for each customer and store it. A **hash** is simpler. It turns a text into a number that looks random but is always the same for the same text. Take the text “customer 8412 + ranking test 17”, calculate the hash, and divide by 1,000. The rest is a number from 0 to 999. Below 500 means old, the others get the new version. No storage is needed, every server comes to the same result, and the same customer always gets the same version. The name of the test must be part of the text. Without it, the same people would be in the “new” group of every test.
+**Assignment.** We could draw a random number for each customer and store it. But then each page request would have to look it up. A **hash** is simpler. It turns a text into a number that looks random but is always the same for the same text. Take the text “ranking test 17: customer 8412”, calculate the hash, and take the rest after a division by 1,000. This is a number from 0 to 999. Below 500 means old, and the others get the new version. No storage is needed, every server comes to the same result, and the same customer always gets the same version.
 
-**Layers.** Two tests that change the same thing must not meet in one customer. They are put into the same **layer** and share its customers: one gets the numbers 0 to 499, the other 500 to 999. A test of the button colour has probably nothing to do with the ranking. It goes into another layer with its own hash. Then each customer is in both tests, and the groups of one are spread evenly over the groups of the other. In this way all tests can use all customers (Tang et al., 2010).
+Why must the name of the test be part of the text? Without it, customer 8412 would get the same number in every test. The same people would always be in the “new” group, and the effect of the last test would still be visible in the groups of the next one.
 
-If we expect that two changes influence each other, we can test all four combinations. This is a **factorial design**. Suppose that revenue is 10.0 without both, 10.4 with the ranking alone, 10.3 with the page alone, and 10.3 with both. Together we would expect $10.0+0.4+0.3=10.7$. The **interaction** is $10.3-10.7=-0.4$: the two changes disturb each other.
+**Layers.** Two tests that change the same thing, for example two different rankings, must not meet in one customer. They are put into the same **layer** and share its customers: one test gets the numbers 0 to 499, the other 500 to 999. A test of the button colour has probably nothing to do with the ranking. It goes into *another* layer with its own hash. Then each customer takes part in both tests, and the groups of one are spread evenly over the groups of the other. If half of the “new ranking” group also gets the new colour, and half of the “old ranking” group too, then the colour cannot create a difference between the rankings. In this way all tests can use all customers (Tang et al., 2010).
 
-**Exposure.** The assignment says what a customer *should* get. The **exposure log** says when a customer really met the changed place. Store the customer, the test, the group, the time and the version of the software.
+If we expect that two changes influence each other, we can test all four combinations on purpose. This is a **factorial design**. Suppose that revenue is 10.0 without both, 10.4 with the ranking alone, 10.3 with the page alone, and 10.3 with both. If the effects simply added up, we would expect $10.0+0.4+0.3=10.7$ for both together. The difference between what we see and what we expected is the **interaction**, $10.3-10.7=-0.4$. The two changes disturb each other.
 
-**Measures and analysis.** The events, such as purchases, are joined with the groups. Late events must be waited for. The definition of each measure has a version. If somebody changes the query in the middle of the test, all days must be calculated again for both groups.
+**Exposure.** The assignment says what a customer *should* get. The **exposure log** says when a customer really met the changed place. It stores the customer, the test, the group, the time and the version of the software. The difference matters: a customer who never opened the search page cannot have been influenced by the new ranking.
+
+**Measures and analysis.** The events, such as purchases, are joined with the groups. Late events must be waited for (Chapter 72). The definition of each measure has a version. If somebody changes the query in the middle of the test, all days must be calculated again for both groups.
 
 ## Metrics
 
 ### Three kinds
 
-The **primary metric** decides. It is written down before the start. **Guardrail metrics** must not get worse: time to load, errors, complaints, cancellations, safety. **Diagnostic metrics** explain what happened, for example clicks per position.
+Not all numbers of a test have the same role, and one should say *before* the start which has which. The **primary metric** decides. There is only one, and it is written down. **Guardrail metrics** must not get worse: time to load, errors, complaints, cancellations, safety. **Diagnostic metrics** decide nothing. They help to explain what happened, for example clicks per position.
 
-Choose the primary metric as close as possible to what the company wants, but it must also move within the time of the test. “Customers who still buy after a year” is what we want and cannot be seen in two weeks. “Clicks” move quickly and can be bought with bad headlines.
+How does one choose the primary metric? There are two wishes that pull in different directions. It should be close to what the company really wants, and it must move within the time of the test. “Customers who still buy after a year” is what we want, and it cannot be seen in two weeks. “Clicks” move quickly, and they can be bought with bad headlines. A good choice lies between, for example “visits that ended with a purchase that was not returned”.
 
-Always say whether a change is **absolute** or **relative**. From 10 to 10.5 percent is half a percentage point, or 5 percent relative.
+Always say whether a change is **absolute** or **relative**. A rise from 10 to 10.5 percent is half a percentage *point*, or 5 percent relative. Many misunderstandings between teams come from this.
 
-And look at the whole house. A new recommendation box brings 1.00 per customer. At the same time the search page loses 0.80, because people buy through the box what they would have found anyway. The gain is 0.20. This is called **cannibalization**.
+And look at the whole house. A new recommendation box brings 1.00 euro per customer. At the same time the search page loses 0.80, because people now buy through the box what they would have found anyway. The real gain is 0.20. This is called **cannibalization**. It is the reason why the primary metric should count everything that a customer buys and not only what comes through the new box.
 
 ### Ratios
 
-The click rate is clicks divided by impressions. Both can change. Suppose that the new version shows fewer bad items. Before: 5 clicks on 100 impressions. After: 4 clicks on 60. The rate has risen from 5.0 to 6.7 percent, and the customer clicks less. So always read the upper and the lower number together.
+The click rate is clicks divided by impressions, and both parts can change. Suppose that the new version shows fewer bad items. Before, there were 5 clicks on 100 impressions, and after there are 4 clicks on 60. The rate has risen from 5.0 to 6.7 percent, and yet the customer clicks *less*. So always read the upper and the lower number together with the ratio.
 
-Ratios have a second problem, their uncertainty. Four customers have these impressions and clicks: 10 and 1, 10 and 3, 20 and 2, 40 and 2. The rate is $8/80=0.10$. If all 80 impressions were independent, the standard error would be $\sqrt{0.1\cdot0.9/80}=0.034$. But we assigned customers, and customers differ. The **delta method** gives the right value. For customer $i$ with clicks $x_i$ and impressions $y_i$, calculate how many clicks they have more than expected, $d_i=x_i-Ry_i$ with $R=0.1$. The values are 0, 2, 0 and $-2$.
+Ratios have a second problem, their uncertainty. Four customers have these impressions and clicks: 10 and 1, 10 and 3, 20 and 2, 40 and 2. The rate is $8/80=0.10$. If all 80 impressions were independent, the standard error would be $\sqrt{0.1\cdot0.9/80}=0.034$. But we assigned customers, and customers differ in how much they click. We know that we must count customers. The difficulty is that the rate is not a mean of one number per customer. It is a quotient of two sums, and both are uncertain.
 
-Why does this help? The error of the estimated rate is $\bar x/\bar y-R=(\bar x-R\bar y)/\bar y$. The upper part is just the mean of the $d_i$. The lower part changes little when there are many customers, so we treat it as fixed. So the variance is that of a mean of independent numbers, divided by $\bar y^2$:
+The **delta method** solves this with a small trick. For customer $i$ with clicks $x_i$ and impressions $y_i$, calculate how many clicks they have *more than expected*, $d_i=x_i-Ry_i$ with $R=0.1$. The values are $1-1=0$, $3-1=2$, $2-2=0$ and $2-4=-2$. Now we have one number per customer.
+
+Why does this help? Let $R$ be the true rate and $\hat R=\bar x/\bar y$ the measured one, where the bars mean averages over customers. The error is
 
 ```math
-\mathrm{Var}(R)\approx\frac{\mathrm{Var}(d)}{n\thinspace\bar y^2}=\frac{\sigma_x^2-2R\thinspace\sigma_{xy}+R^2\sigma_y^2}{n\thinspace\bar y^2}.
+\hat R-R=\frac{\bar x}{\bar y}-R=\frac{\bar x-R\bar y}{\bar y}=\frac{\bar d}{\bar y}.
 ```
 
-Here $\mathrm{Var}(d)=8/3$ and $\bar y=20$. The standard error is $\sqrt{(8/3)/(4\cdot400)}=0.041$. In the laboratory with 20,000 customers, the naive value is 0.00037, and the right one is 0.00052. A **bootstrap** confirms it: draw whole customers again and again, calculate the rate each time, and look at the spread.
+The upper part is just the mean of the numbers $d_i$. The lower part changes little when there are many customers, so we treat it as fixed. Then the variance is that of a mean of $n$ independent numbers, divided by $\bar y^2$:
+
+```math
+\mathrm{Var}(\hat R)\approx\frac{\mathrm{Var}(d)}{n\thinspace\bar y^2}=\frac{\sigma_x^2-2R\thinspace\sigma_{xy}+R^2\sigma_y^2}{n\thinspace\bar y^2}.
+```
+
+(The second form multiplies out the variance of $x-Ry$.) For our four customers, $\mathrm{Var}(d)=(0+4+0+4)/3=8/3$ and $\bar y=20$. The standard error is $\sqrt{(8/3)/(4\cdot400)}=0.041$, larger than the naive 0.034.
+
+One can check such formulas without any theory by a **bootstrap**: draw whole customers from the data at random, with repetition, calculate the rate, repeat this many times, and look at the spread. The third program of the laboratory at the end of this chapter compares the three for 20,000 customers. The naive value is 0.00037, while delta method and bootstrap agree on 0.00052. With the naive one, we would believe that we know the rate 40 percent better than we do.
 
 ### A few very large customers
 
-A few customers spend a thousand times more than the others. One such person in the new group can create a “gain”. We can **cap** the values, for example count at most 500 per customer. Then we test the effect on the capped revenue and must say so. The uncapped total is shown next to it. A logarithm also tames large values, but it answers a different question, because it measures relative changes. The median says nothing if most customers spend zero.
+A few customers spend a thousand times more than the others. One such person in the new group can create a “gain” that has nothing to do with the ranking. We can **cap** the values, for example count at most 500 euros per customer. Then the noise falls strongly. But we now test the effect on the *capped* revenue and must say so, and the uncapped total is shown next to it. If the change works mainly on the largest customers, capping hides it. A logarithm also tames large values, but it answers a different question, because it measures relative changes. The median says nothing at all if most customers spend zero.
 
 ### See how an imbalanced split changes precision
 
-The spending of customers has a standard deviation of 10. The variance of a group mean is $100/n$, and the variances of two independent groups add up. With 500 and 500 customers it is $0.2+0.2=0.4$, so the standard error is 0.63. With 100 and 900 it is $1+0.11=1.11$, and the standard error is 1.05. To get the old precision with the 10 percent split, we need $1.11/0.4=2.78$ times as many customers.
+Suppose that the spending of customers has a standard deviation of 10, so its variance is 100. The mean of a group with $n$ customers has the variance $100/n$, and the variances of two independent groups add up. With 500 and 500 customers this is $0.2+0.2=0.4$, so the standard error is 0.63. With 100 and 900 it is $1+0.11=1.11$, and the standard error is 1.05. To get the old precision with the 10 percent split, we need $1.11/0.4=2.78$ times as many customers in total.
 
-The small group determines the precision. So a 10 percent group is good for a careful start and bad for the decision.
+The small group determines the precision, and making the large one still larger hardly helps. So a 10 percent group is good for a careful start and bad for the decision.
 
 ```python
 from fractions import Fraction
@@ -106,133 +151,204 @@ assert skewed / equal == Fraction(25, 9)
 
 ### Deriving the number of customers
 
-A test can fail in two ways. It can see an effect where there is none. We allow this with probability $\alpha$, usually 5 percent. Or it can miss a real effect. The probability of finding it is called the **power**, usually 80 or 90 percent.
+“How many users do you need?” is probably the most frequent question on this subject. Many people know the number 16 by heart. It is better to be able to derive it, because interviewers change the assumptions.
 
-Suppose that each of two groups has $n$ customers, and one value has the variance $\sigma^2$. The difference of the means has the standard error $\mathrm{SE}=\sqrt{2\sigma^2/n}$. We call the result significant if the difference is larger than $1.96\thinspace\mathrm{SE}$, because pure chance exceeds this in either direction in only 5 percent of the cases.
+A test can fail in two ways. It can see an effect where there is none. We allow this with probability $\alpha$, usually 5 percent. Or it can miss a real effect. The probability of *finding* a real effect is called the **power**, usually 80 or 90 percent.
 
-Now let the real effect be $\Delta$. The measured difference spreads around $\Delta$ with the same standard error. In 80 percent of the cases it is larger than $\Delta-0.84\thinspace\mathrm{SE}$. If this point is just at the limit, we find the effect in 80 percent of the cases:
+Suppose that each of two groups has $n$ customers, and one value has the variance $\sigma^2$. Each mean has the variance $\sigma^2/n$, so the difference of the means has the variance $2\sigma^2/n$ and the standard error $\mathrm{SE}=\sqrt{2\sigma^2/n}$. With many customers, the difference follows a normal curve. We call the result significant if it is larger than $1.96\thinspace\mathrm{SE}$ in either direction, because pure chance exceeds this in only 5 percent of the cases.
+
+Now let the real effect be $\Delta$. The measured difference spreads around $\Delta$ with the same standard error. For a normal curve, 80 percent of the values lie above the centre minus $0.84\thinspace\mathrm{SE}$. So in 80 percent of the cases the measured difference is larger than $\Delta-0.84\thinspace\mathrm{SE}$. If this point lies exactly at the limit $1.96\thinspace\mathrm{SE}$, we find the effect in 80 percent of the cases:
 
 ```math
-\Delta-0.84\thinspace\mathrm{SE}=1.96\thinspace\mathrm{SE}\quad\Longrightarrow\quad\Delta=2.80\thinspace\mathrm{SE}\quad\Longrightarrow\quad n=\frac{2\cdot2.80^2\sigma^2}{\Delta^2}\approx\frac{16\thinspace\sigma^2}{\Delta^2}.
+\Delta-0.84\thinspace\mathrm{SE}=1.96\thinspace\mathrm{SE}\quad\Longrightarrow\quad\Delta=2.80\thinspace\mathrm{SE}.
 ```
 
-This $\Delta$ is the **minimum detectable effect**. For 90 percent power, 0.84 becomes 1.28, and 16 becomes 21. Half the effect needs four times the customers.
+The real effect must be 2.8 standard errors large. Square this, insert $\mathrm{SE}^2=2\sigma^2/n$, and solve for $n$:
 
-Two examples. A conversion of 5 percent should rise by 2 percent relative, so $\Delta=0.001$. For a yes-or-no value, $\sigma^2=0.05\cdot0.95=0.0475$. We need about 745,000 customers per group. If we are satisfied with finding 7 percent relative, $\Delta=0.0035$, it is only about 63,000. This second example is a reported question from Thumbtack, and we continue it in the exercises.
+```math
+\Delta^2=2.80^2\cdot\frac{2\sigma^2}n\quad\Longrightarrow\quad n=\frac{2\cdot2.80^2\sigma^2}{\Delta^2}\approx\frac{16\thinspace\sigma^2}{\Delta^2}.
+```
+
+This $\Delta$ is the **minimum detectable effect** (MDE), and $n$ is the number *per group*. For 90 percent power, 0.84 becomes 1.28, and the factor becomes $2\cdot3.24^2=21$. The formula also shows the most painful fact of testing: half the effect needs *four* times the customers.
+
+Two examples. A conversion of 5 percent should rise by 2 percent relative, so $\Delta=0.02\cdot0.05=0.001$. A yes-or-no value with probability $p$ has the variance $p(1-p)=0.05\cdot0.95=0.0475$. So $n\approx16\cdot0.0475/0.001^2=760{,}000$ per group, and with the exact factor 15.7 it is about 745,000. If we are satisfied with finding 7 percent relative, $\Delta=0.0035$, it is only about 63,000. This second example is a reported question from Thumbtack, and we continue it in the exercises.
+
+The first program of the laboratory calculates the first example and then checks the power by simulation: it invents many tests with this effect and counts how often the result is significant. It is 80 percent, as planned.
 
 ### Before the start
 
-Divide the number by the customers per day. If the answer is 90 days and the decision is due next week, the test is impossible in this form. Look for a more sensitive metric, a larger change, or less noise (below).
+Divide the number by the customers per day. If the answer is 90 days and the decision is due next week, the test is impossible in this form. Then look for a more sensitive metric, a larger change, or less noise (below). It is better to say this before the test than after.
 
-If the answer is one day, still run the test for one or two full weeks. People behave differently on Sundays. A long test of a very popular page also has a limit: the same customers come back, so after some weeks there are hardly any new ones.
+If the answer is one day, still run the test for one or two full weeks, because people behave differently on Sundays. A long test of a very popular page also has a limit: the same customers come back, so after some weeks there are hardly any new ones, and the number of customers stops growing.
 
-Choose $\Delta$ by the decision. Which gain would pay for the work? With 100 million customers, a gain of 0.01 percent can be “significant” and worth nothing. **Statistical significance** says that chance is a poor explanation. It does not say that the effect matters. So report the interval and compare it with the smallest gain that is worth a launch.
+Choose $\Delta$ by the *decision*. Which gain would pay for the work? With 100 million customers, a gain of 0.01 percent can be “significant” and worth nothing. **Statistical significance** says that chance is a poor explanation. It does not say that the effect matters. So report the interval and compare it with the smallest gain that is worth a launch.
 
 ### Showing that nothing got worse
 
-A new version of the software should not change the loading time. The test says: “no significant difference”. This is no proof. Perhaps the test was too small to see anything.
+A new version of the software should not change the loading time. The test says: “no significant difference”. Many teams take this as a proof that all is well. It is none. Perhaps the test was too small to see anything.
 
-Turn the question around. State a limit, for example 5 milliseconds. Then show that the slowdown is smaller than the limit. If the measured slowdown is 1 millisecond with a standard error of 1.5, it is below $1+1.645\cdot1.5=3.5$ with 95 percent confidence. The limit holds. With a standard error of 4, the upper end is 7.6, and we cannot say it. This is a **non-inferiority test**. If a change in both directions must be small, both ends of the interval must lie inside the limits. This is an **equivalence test**, and it is the right tool for moving to a new infrastructure.
+Turn the question around. State a limit, for example 5 milliseconds, and then show that the slowdown is *smaller* than the limit. If the measured slowdown is 1 millisecond with a standard error of 1.5, the true one is below $1+1.645\cdot1.5=3.5$ with 95 percent confidence. (The factor is 1.645 and not 1.96, because only one side matters.) The limit holds. With a standard error of 4, the upper end is 7.6, and we cannot say it, although the measured value is the same. This is a **non-inferiority test**. If a change in *both* directions must be small, both ends of the interval must lie inside the limits. This is an **equivalence test**, and it is the right tool for moving to a new infrastructure.
 
-If only gains matter, a one-sided test is possible. But it must be chosen before the results are seen, and never because the two-sided one has just failed.
+If only gains matter for the primary metric, a one-sided test is possible too. But it must be chosen before the results are seen, and never because the two-sided one has just failed.
 
 ### Many metrics
 
-With 20 metrics and no effect at all, the probability of at least one false alarm is $1-0.95^{20}=64$ percent if they are independent. So one primary metric decides, and all others are hints.
+With 20 metrics and no effect at all, the probability of at least one false alarm is $1-0.95^{20}=64$ percent if they are independent. Somebody will find the one “success” and tell a story about it. So one primary metric decides, and all others are hints.
 
-If several must decide, use a correction. **Bonferroni** divides 5 percent by the number of metrics. **Benjamini–Hochberg** limits the expected share of false discoveries among all discoveries. Sort the p-values, for example 0.001, 0.012, 0.021, 0.040 and 0.300. Compare the $k$-th with $k\cdot0.05/5$, that is, with 0.01, 0.02, 0.03, 0.04 and 0.05. The last one that is not above its limit is the fourth. So the first four are accepted. Bonferroni, with the limit 0.01, would accept only the first. Chapter 4 proves both.
+If several must decide, use a correction. **Bonferroni** divides 5 percent by the number of metrics. **Benjamini–Hochberg** limits the expected share of false discoveries among all discoveries, which is less strict. Sort the p-values, for example 0.001, 0.012, 0.021, 0.040 and 0.300. Compare the $k$-th with $k\cdot0.05/5$, that is, with 0.01, 0.02, 0.03, 0.04 and 0.05. The last one that is not above its limit is the fourth. So the first four are accepted. Bonferroni, with the limit 0.01 for all, would accept only the first. Chapter 4 proves both.
 
 ## Validity checks
 
 ### Are the groups as large as they should be?
 
-A test should split 100,000 customers evenly. The log shows 50,600 and 49,400. Is this chance? For each group, take the squared difference from the plan, divided by the plan: $600^2/50000=7.2$. The sum of both is 14.4. By chance, a sum this large occurs in about 1.5 of 10,000 tests. So something is broken. This is a **sample ratio mismatch** (SRM).
+A test should split 100,000 customers evenly. The log shows 50,600 and 49,400. Is this chance? For each group, take the squared difference from the plan, divided by the plan: $600^2/50000=7.2$. The sum of both is 14.4. This is the chi-square statistic with one degree of freedom, and by chance such a large sum occurs in about 1.5 of 10,000 tests. So something is broken. This is called a **sample ratio mismatch** (SRM).
 
-Why is this so serious? The missing people are not random. Suppose that the new page crashes for some customers before the visit is logged, and that these are mostly customers with old phones who rarely buy. If one of 100 customers disappears and would not have bought, 5 buyers of 100 become 5 of 99. The conversion rises from 5.00 to 5.05 percent. This is a relative gain of 1 percent, made of nothing. More customers do not help. The error stays.
+A difference of 1.2 percent looks harmless. Why is it so serious? Because the missing people are not random. Suppose that the new page crashes for some customers before the visit is logged, and that these are mostly customers with old phones who rarely buy. If one of 100 customers disappears and would not have bought, 5 buyers of 100 become 5 of 99. The conversion rises from 5.00 to 5.05 percent. This is a relative gain of 1 percent, made of nothing, and many real improvements are smaller. More customers do not help, because the error stays the same.
 
-Then search step by step. Is the number right directly after the assignment? After the first log entry? After the filter for robots? By browser, country and day? Typical causes are a redirect that only one group has, a filter for robots that reacts to the new behaviour, and logs that are lost in crashes. Do not repair the result by weights. Repair the cause and start again.
+The size of the test decides whether a deviation is suspicious. With 1,000 customers and a plan of 90 to 10, a split of 92 to 8 gives $20^2/900+20^2/100=4.4$, which happens by chance in 3.5 percent of the tests. With 100,000 customers, the same shares give 444, which chance never produces. So “is 92 to 8 a problem?” cannot be answered without the number of customers.
+
+Then search step by step. Is the number right directly after the assignment? After the first log entry? After the filter for robots? By browser, country and day? Typical causes are a redirect that only one group has, a filter for robots that reacts to the new behaviour, and logs that are lost in crashes. Do not repair the result by weights, because the weights bring back the number of the missing people and not their behaviour. Repair the cause and start again.
 
 ### Other checks
 
-In an **A/A test**, both groups get the same version. In many such tests, about 5 percent should be significant. If there are 12 percent, the standard errors are too small, probably because the wrong unit was counted.
-
-One can also add a known effect to old data and see whether the analysis finds it.
+In an **A/A test**, both groups get the same version. In many such tests, about 5 percent should be significant. If there are 12 percent, the standard errors are too small, probably because the wrong unit was counted. One can also add a known effect to old data and see whether the analysis finds it. The first check finds false alarms, and the second finds blindness.
 
 Compare the groups **before** the test. They should have bought equally much in the weeks before. And check that late events are treated equally. If purchases of the last seven days are still missing, compare only customers whose time is complete.
 
 ### When not everybody uses the feature
 
-In the treatment group only 70 percent open the new feature. It is tempting to compare them with the control group. In our laboratory, eager customers open it more often, and they also buy more anyway. The true effect of using it is 1.0. The comparison of users with the control group gives 1.60, and the comparison of users with non-users gives 1.91. Both compare different *people*.
+In the treatment group only 70 percent open the new feature. It is tempting to compare these users with the control group, because only they have “really” got the treatment. In the program at the end of the chapter, eager customers open the feature more often, and they also buy more anyway. The true effect of using it is 1.0. The comparison of users with the control group gives 1.60, and the comparison of users with non-users gives 1.91. Both compare different *people*. The coin made the two whole groups comparable, and nothing else.
 
-The safe comparison uses all assigned customers. This is the **intention-to-treat** effect (ITT). It gives 0.72 here, and it answers the question “what happens if we offer it?”.
+So the safe comparison uses *all* assigned customers. This is the **intention-to-treat** effect (ITT). It gives 0.72 here, and it answers the question “what happens if we offer the feature?”, which is usually the question of the company.
 
-The effect of using it can be calculated too, under two conditions. Nobody in the control group can use the feature, and the mere offer changes nothing. Then the offer works only through the 70 percent who use it, so 0.72 is 0.70 times their effect, and $0.72/0.70=1.03$. This is the effect for those who use it when it is offered. It is also called the **local average treatment effect** (LATE). It says nothing about the others.
+The effect of *using* it can be calculated too, under two conditions. Nobody in the control group can use the feature, and the mere offer changes nothing. Then the offer works only through the 70 percent who use it. The effect of the offer is a mixture, $0.70\cdot(\text{effect of use})+0.30\cdot0=0.72$, so the effect of use is $0.72/0.70=1.03$. This is the effect for those who use it when it is offered. It is also called the **local average treatment effect** (LATE). It says nothing about the others, who might dislike the feature.
 
 ### Only those who can be affected
 
-A new ranking for hotels in Iceland affects 1 of 10 customers. If we compare all customers, the effect is diluted to a tenth, and by the formula above we need 100 times as many for the same noise per customer. If we compare only customers who searched for Iceland, we need the original number of them, which means only 10 times as many visitors. This is **triggered analysis**.
+A new ranking for hotels in Iceland affects 1 of 10 customers. If we compare all customers, nine of ten bring only noise. The effect is diluted to a tenth, and by the formula above we need 100 times as many customers for the same noise per customer. If we compare only customers who searched for Iceland, we need the original number of *them*, which means only 10 times as many visitors. This is **triggered analysis**, and it saves a factor of ten here.
 
-The condition must be the same in both groups. Suppose that the new version writes “affected” when its new box is shown, and the old version writes it for each search. Then different people are compared. The right rule: log in *both* groups the moment at which the versions would differ. For the company, multiply the effect by the share of affected customers.
+The condition must be the same in both groups. Suppose that the new version writes “affected” when its new box is shown, and the old version writes it for each search. Then different people are compared. The right rule: log in *both* groups the moment at which the versions *would* differ. For the company, multiply the effect by the share of affected customers.
 
 ### Never select by something that the change influences
 
-With the old page, 100 people click and 20 of them buy. With the new page, the same 100 click, and 50 curious people click too. Of these, 5 buy. So the purchases rise from 20 to 25. But somebody compares only the clickers and finds 20 percent before and $25/150=16.7$ percent now. The page looks worse although it is better. The clickers of the two groups are different people, and this destroys the random draw. The click is a consequence of the version, and a selection by a consequence always has this danger. (In causal graphs, something that is caused by two things is called a **collider**. Here the version and the interest of the person both cause the click.)
+With the old page, 100 people click and 20 of them buy. With the new page, the same 100 click, and 50 curious people click too. Of these, 5 buy. So the purchases rise from 20 to 25, and the page is better. But somebody compares only the clickers and finds 20 percent before and $25/150=16.7$ percent now. The page looks worse.
 
-**Missing answers** are a selection too. We ask for satisfaction. In the new group 80 of 100 people answer, and 56 of them are satisfied. In the old group 90 of 100 answer, and 63 are satisfied. Both have 70 percent among the answers. What if all who are silent are dissatisfied, or all satisfied? In the new group the true share lies between 56 and 76 percent, in the old one between 63 and 73. So the difference lies between $56-73=-17$ and $76-63=+13$ points. Without a further assumption, the survey says almost nothing. So try to get the same number of answers in both groups, and always report how many are missing.
+What went wrong? The clickers of the two groups are different people, although the groups themselves were drawn at random. The click is a *consequence* of the version, and a selection by a consequence always has this danger. (In causal graphs, something that is caused by two things is called a **collider**. Here the version and the interest of the person both cause the click.) The triggered analysis of the last section was allowed, because searching for Iceland is not influenced by the ranking that comes afterwards.
+
+**Missing answers** are a selection too. We ask customers whether they are satisfied. In the new group 80 of 100 people answer, and 56 of them are satisfied. In the old group 90 of 100 answer, and 63 are satisfied. Both have 70 percent among the answers. But what about the silent ones? If all of them are dissatisfied, the new group has 56 percent, and if all are satisfied, 76. In the old group the true share lies between 63 and 73. So the difference lies between $56-73=-17$ and $76-63=+13$ points. Without a further assumption, the survey says almost nothing. So try to get the same number of answers in both groups, and always report how many are missing.
+
+### The whole analysis as a program
+
+Now we can write the function that a platform runs for each test. It first checks the split, and if it is broken, it *refuses to show an effect*, because a visible number will be used by somebody. Then it compares the groups before the test, calculates the effect, reduces the noise with the purchases before the test (the section on variance reduction derives this), and turns the interval into a decision.
+
+```python
+import hashlib
+import numpy as np
+from scipy import stats
+
+def bucket(customer, test, places=1000):                                  # always the same number for the same customer and test
+    return int.from_bytes(hashlib.sha256(f"{test}:{customer}".encode()).digest()[:8], "big") % places
+def group(customer, test, share_new=0.5): return int(bucket(customer, test) >= 1000 * (1 - share_new))
+
+def analyse(g, y, x, plan=0.5, useful=0.0, alpha=0.05):
+    """g: 0 old, 1 new. y: outcome per customer. x: the same metric before the test. Refuses to answer if the draw is broken."""
+    g, y, x = np.asarray(g), np.asarray(y, float), np.asarray(x, float); n1, n0 = (g == 1).sum(), (g == 0).sum(); n = n0 + n1
+    p_split = stats.chisquare([n0, n1], [n * (1 - plan), n * plan]).pvalue
+    if p_split < 0.001: return {"decision": "broken split, no effect is shown", "p of the split": p_split}
+    c = stats.norm.ppf(1 - alpha / 2)
+    def difference(v): return v[g == 1].mean() - v[g == 0].mean(), np.sqrt(v[g == 1].var(ddof=1) / n1 + v[g == 0].var(ddof=1) / n0)
+    before, before_se = difference(x); theta = np.cov(x, y)[0, 1] / x.var(ddof=1)
+    raw, raw_se = difference(y); d, se = difference(y - theta * (x - x.mean())); low, high = d - c * se, d + c * se
+    decision = "launch" if low > useful else "worse" if high < 0 else "gain too small to matter" if high < useful else "not decided"
+    return {"before the test": round(before / before_se, 1), "raw": (round(raw, 4), round(raw_se, 4)), "adjusted": (round(d, 4), round(se, 4)),
+            "interval": (round(low, 4), round(high, 4)), "decision": decision}
+
+shop = np.random.default_rng(9602); N = 210_000; names = np.arange(N)
+g = np.array([group(i, "ranking 17") for i in names]); habit = shop.gamma(.15, 1, N)
+x = shop.poisson(habit); y = shop.poisson(habit * np.where(g, 1.06, 1.0))  # the new version really brings 6 percent
+print("good test:       ", analyse(g, y, x))
+lost = (g == 1) & (x + y == 0) & (shop.random(N) < .03)                    # slow phones: some visits without a purchase never reach the log
+print("lost log entries:", analyse(g[~lost], y[~lost], x[~lost]))
+other = np.array([group(i, "colour 4") for i in names]); print("share of 'new' in a second test, among old and new of the first:", [round(float(other[g == k].mean()), 3) for k in (0, 1)])
+p = [analyse([group(i, f"A/A {k}") for i in range(5000)], y[:5000], x[:5000]).get("decision") for k in range(400)]
+print(f"400 tests without any difference: {np.mean([d in ('launch', 'worse') for d in p]):.1%} say something else")
+```
+
+The new version really brings 6 percent, about 0.009 purchases per customer, and the function says “launch”. Look at the two standard errors: the adjustment lowers it from 0.0025 to 0.0021. In the second case, 3 percent of the customers without a purchase have disappeared from the log of the new group. The function notices it and stops. The third line shows that a second test with another name has the same mixture of groups inside both groups of the first. And among 400 tests without any difference, 5.8 percent give a false alarm, close to the intended 5.
 
 ## Peeking and sequential testing
 
 ### Why looking is dangerous
 
-A test runs for 20 days, and there is no effect. On the last day, chance gives a significant result with probability 5 percent. Now somebody looks every day and stops at the first significant one. Each day is a new chance to be fooled. If the days were independent, the probability would be $1-0.95^{20}=64$ percent. They are not independent, because each day contains all data of the days before. The laboratory finds 27 percent. So more than a quarter of all useless changes would be “winners”.
+A test runs for 20 days, and in truth there is no effect. On the last day, chance gives a significant result with probability 5 percent. Now somebody looks every day and stops at the first significant one. Each day is a new chance to be fooled. If the days were independent, the probability of at least one false success would be $1-0.95^{20}=64$ percent. They are not independent, because each day contains all data of the days before. In the simulation of our laboratory, it is 27 percent. So more than a quarter of all useless changes would be “winners”.
 
-Looking is not the mistake. Everybody must look, because a test that harms customers must be stopped. The mistake is to use the limit of 1.96, which is made for one look, for many.
+Looking is not the mistake. Everybody must look, because a test that harms customers must be stopped. The mistake is to use the limit of 1.96, which is made for *one* look, for many.
 
-There are three ways to handle this. We can plan a few looks with stricter limits. Or we can use a test that stays valid for any number of looks. Or we can use Bayesian statistics, which answers a different question. We begin with this one, because it is short.
+There are three ways to handle this. We can plan a few looks with stricter limits. We can use a test that stays valid for any number of looks. Or we can use Bayesian statistics, which answers a different question. We begin with this one, because it is short.
 
 ### The Bayesian view
 
-Bayesian statistics asks how probable a gain is. It starts from an assumption about which effects are usual and combines it with the data. The result is a curve for the effect. Suppose that this curve is normal with the mean 0.3 percent and the standard deviation 0.4. Then the probability of a gain is 77 percent.
+Bayesian statistics asks directly how probable a gain is. It starts from an assumption about which effects are usual and combines it with the data by the rule of Bayes (Chapter 1). The result is a curve that shows how plausible each size of the effect is. Suppose that this curve is normal with the mean 0.3 percent and the standard deviation 0.4. Then the zero lies $0.3/0.4=0.75$ standard deviations below the mean, and the probability of a gain is 77 percent.
 
-For a decision, the size of a possible mistake matters more than its probability. If we launch and the effect is negative, how much do we lose on average? For a normal curve with mean $m$ and standard deviation $s$, let $a=m/s$. Then the **expected loss** is $s\big(\varphi(a)-a\thinspace P(z>a)\big)$, where $\varphi$ is the density of the standard normal curve. Here $a=0.75$, and we get $0.4\cdot(0.301-0.75\cdot0.227)=0.052$ percent. If we do *not* launch, we miss 0.352 percent on average. So launching is the better decision now, although 95 percent certainty is far away. And 0.052 is also the most that further testing could be worth: a perfect test would save us exactly this loss. If two more weeks cost more, decide today.
+For a decision, the size of a possible mistake matters more than its probability. If we launch and the effect is negative, how much do we lose on average? This number is called the **expected loss**. We have to average the losses over the negative part of the curve, $\int_{-\infty}^0(-x)\thinspace f(x)\thinspace dx$. For a normal curve with mean $m$ and standard deviation $s$, let $a=m/s$. The integral gives
 
-Two warnings. The result depends on the assumption about usual effects. And stopping whenever the probability reaches 95 percent produces more than 5 percent false alarms among useless changes. If this number matters to you, measure it for your rule by simulation.
+```math
+s\big(\varphi(a)-a\thinspace P(z>a)\big),
+```
+
+where $\varphi$ is the density of the standard normal curve and $z$ a standard normal number. (Write $x=m+sz$. The loss is $-m-sz$ for $z<-a$. The first part gives $-m\thinspace P(z<-a)=-sa\thinspace P(z>a)$. The second gives $s\varphi(a)$, because $-z\varphi(z)$ is the derivative of $\varphi(z)$.) Here $a=0.75$, and we get $0.4\cdot(0.301-0.75\cdot0.227)=0.052$ percent.
+
+If we do *not* launch, we miss the gains of the positive part, 0.352 percent on average. So launching is the better decision now, although 95 percent certainty is far away. And 0.052 percent is also the most that further testing could be worth, because a perfect test would save us exactly this loss. If two more weeks of testing cost more, decide today.
+
+Two warnings belong to this. The result depends on the assumption about usual effects. And it is a myth that Bayesian methods make looking harmless in every sense. Stopping whenever the probability reaches 95 percent produces more than 5 percent false alarms among useless changes. If this number matters to you, measure it for your rule by simulation.
 
 ## Sequential tests that remain valid under continuous monitoring
 
 ### A few planned looks
 
-Suppose that we look five times, each time after another fifth of the customers. We want a limit $c_k$ for each look $k$ such that chance crosses any of them with only 5 percent.
+Suppose that we look five times, each time after another fifth of the customers. We want a limit $c_k$ for each look $k$ such that pure chance crosses *any* of them with only 5 percent.
 
-For this we must know how the looks belong together. Let $Z_k$ be the result at look $k$ in units of its standard error. It is the sum of all values so far, divided by its standard deviation. At look 4, two fifths more data have been added since look 2. The old part has half the variance of the whole. So $Z_4=\sqrt{2/4}\thinspace Z_2+\sqrt{2/4}\thinspace(\text{new part})$. In general, the correlation of two looks is $\sqrt{t_j/t_k}$, where $t_j$ is the share of the data at the earlier look and $t_k$ at the later one. With this we can simulate many tests without effect and adjust the limits until 5 percent cross.
+For this we must know how the looks belong together. Let $Z_k$ be the result at look $k$ in units of its standard error. It is the sum of all values so far, divided by its standard deviation. At look 4 there are twice as many data as at look 2. The old data and the new data each contribute half of the variance. So
 
-**O'Brien and Fleming** use limits that are very strict at first: $c_k=2.04\sqrt{5/k}$ for five looks. These are 4.56, 3.23, 2.63, 2.28 and 2.04. Early, only a very large effect stops the test. At the end, the limit is almost 1.96, so hardly any power is lost. **Alpha spending** by Lan and DeMets makes this more flexible. One decides in advance how much of the 5 percent may be used up until each point, for example 0.1 percent at a quarter of the data. The exact days can then change.
+```math
+Z_4=\sqrt{\tfrac24}\thinspace Z_2+\sqrt{\tfrac24}\thinspace(\text{new part}),
+```
 
-One can also plan to stop because success has become unlikely. This is **futility**. If half of the data show no effect and even the hoped-for effect in the second half would rarely lead to a success, use the customers for another test.
+where the new part is independent and also has the variance 1. The correlation of $Z_4$ and $Z_2$ is the factor of $Z_2$, $\sqrt{2/4}=0.71$. In general, the correlation of two looks is $\sqrt{t_j/t_k}$, where $t_j$ is the share of the data at the earlier look and $t_k$ that at the later one. With this we can simulate many tests without effect and adjust the limits until 5 percent of them cross.
+
+There are many sets of limits with this property, because one can be strict early or late. **O'Brien and Fleming** are very strict at first: $c_k=2.04\sqrt{5/k}$ for five looks. These are 4.56, 3.23, 2.63, 2.28 and 2.04. Early, only a very large effect stops the test. At the end, the limit is almost 1.96, so hardly any power is lost by the looks before. This is why it is the usual choice. **Alpha spending** by Lan and DeMets makes the method more flexible. One decides in advance how much of the 5 percent may be used up until each point, for example 0.1 percent at a quarter of the data. The exact days of the looks can then change.
+
+One can also plan to stop because success has become unlikely. This is called **futility**. If half of the data show no effect, and even the hoped-for effect in the second half would rarely lead to a success, use the customers for another test.
 
 ### A test for any number of looks
 
-The second idea comes from a game. We doubt that a coin is fair. We start with 1 euro. Before each toss we bet: heads multiplies our money by 1.2, tails by 0.8. If the coin is fair, the average factor is $(1.2+0.8)/2=1$. So we neither win nor lose on average, whatever we do and whenever we stop.
+The second idea comes from a game, and once one has seen the game, the mathematics is easy. We doubt that a coin is fair. We start with 1 euro. Before each toss we bet: heads multiplies our money by 1.2, tails by 0.8. If the coin is fair, the average factor is $(1.2+0.8)/2=1$. So with a fair coin we neither win nor lose on average, whatever we do and whenever we stop.
 
-How likely is it that we ever reach 20 euros with a fair coin? Suppose that we stop at once when we reach 20. Then our average money is still 1. If we reach 20 with probability $P$, the average is at least $20P$. So $20P\le1$, and $P$ is at most 5 percent. This is **Ville's inequality**. So the rule “the coin is unfair as soon as we have 20 euros” makes at most 5 percent false alarms, no matter how often we look.
+How likely is it that we *ever* reach 20 euros with a fair coin? Suppose that we stop at once when we reach 20. Our average money is still 1, because the game is fair. If we reach 20 with probability $P$, the average is at least $20\cdot P$, since money is never negative. So $20P\le1$, and $P$ is at most 5 percent. This is **Ville's inequality**. The rule “the coin is unfair as soon as we have 20 euros” makes at most 5 percent false alarms, no matter how often we look. Our money is the evidence, and we may look at our money at any time.
 
-The factors 1.2 and 0.8 are not chance. If heads has the probability 0.6 instead of 0.5, they are $0.6/0.5$ and $0.4/0.5$. The money is a **likelihood ratio**: how much better does the other assumption explain the data than the fair coin?
+The factors 1.2 and 0.8 are not chosen by chance. If heads had the probability 0.6 instead of 0.5, they would be $0.6/0.5$ and $0.4/0.5$. After many tosses, the money is the product of these factors, which is a **likelihood ratio**: how much better does the other assumption explain the data than the fair coin? If the coin really is unfair in this way, the money grows quickly.
 
-For a test with averages we do not know the size of the effect. So we divide our money over all sizes, small ones with much and large ones with little. This is the **mixture sequential probability ratio test** (mSPRT). Let each value have the variance 1 and let $S$ be the sum of $n$ values. For the effect $\theta$, the likelihood ratio is $e^{\theta S-n\theta^2/2}$. We weight each $\theta$ by a normal curve with the standard deviation $\tau$. The integral of a normal curve times the exponential of a square is again of this kind, and the result is
+For a test with averages, let each value have the variance 1 and the mean $\theta$, and let $S$ be the sum of $n$ values. The likelihood ratio between the effect $\theta$ and no effect is $e^{\theta S-n\theta^2/2}$. (For one value $x$, it is $e^{-(x-\theta)^2/2}/e^{-x^2/2}=e^{\theta x-\theta^2/2}$, and the exponents add up.) But we do not know the size $\theta$ of the effect. So we divide our money over all sizes: much on small effects, little on large ones, according to a normal curve with the standard deviation $\tau$. This is the **mixture sequential probability ratio test** (mSPRT):
 
 ```math
-\Lambda_n=\int e^{\theta S-n\theta^2/2}\thinspace\frac{e^{-\theta^2/(2\tau^2)}}{\tau\sqrt{2\pi}}\thinspace d\theta=\frac1{\sqrt{1+n\tau^2}}\exp\Big(\frac{\tau^2S^2}{2(1+n\tau^2)}\Big).
+\Lambda_n=\int e^{\theta S-n\theta^2/2}\thinspace\frac{e^{-\theta^2/(2\tau^2)}}{\tau\sqrt{2\pi}}\thinspace d\theta .
 ```
 
-(Collect the terms with $\theta^2$: they are $-\theta^2(n+1/\tau^2)/2$. Then complete the square. For a variance $\sigma^2$, divide the values by $\sigma$ first and use $\tau/\sigma$.) A mixture of fair games is a fair game. So we may stop as soon as $\Lambda_n\ge20$.
+Let us solve the integral. Collect the terms with $\theta^2$ in the exponent, and write $A=n+1/\tau^2$. The exponent is $\theta S-\frac A2\theta^2$. Complete the square: this equals $-\frac A2\big(\theta-\frac SA\big)^2+\frac{S^2}{2A}$. The first part is a normal curve in $\theta$ with the variance $1/A$, whose integral is $\sqrt{2\pi/A}$. The second part does not depend on $\theta$. So
+
+```math
+\Lambda_n=\frac1{\tau\sqrt A}\thinspace e^{S^2/(2A)}=\frac1{\sqrt{1+n\tau^2}}\exp\Big(\frac{\tau^2S^2}{2(1+n\tau^2)}\Big),
+```
+
+because $\tau^2A=1+n\tau^2$. A mixture of fair games is a fair game. So we may stop as soon as $\Lambda_n\ge20$. (For a variance $\sigma^2$, divide the values by $\sigma$ first and use $\tau/\sigma$.)
 
 An example: with $n=10{,}000$ and $\tau=0.02$, we have $n\tau^2=4$. The limit 20 is reached if $S=308$, which is $308/\sqrt{10000}=3.08$ standard errors. A single planned look needs 1.96. This is the price of being allowed to look at any time.
 
-The same method gives an interval at each moment, a **confidence sequence**. With at least 95 percent probability, *all* its intervals contain the truth.
+The same method gives an interval at each moment, a **confidence sequence**. With at least 95 percent probability, *all* its intervals together contain the truth, so one may stop at any of them.
 
 ### The comparison
 
-The laboratory simulates 30 days with 1,000 pairs per day. The size of the effect is chosen so that the ordinary test finds it in 80 percent of the cases.
+The next program simulates 30 days with 1,000 pairs of customers per day. The size of the effect is chosen so that the ordinary test finds it in 80 percent of the cases.
 
 ```python
 import numpy as np
@@ -285,9 +401,9 @@ print(f"at twice the MDE, mean sample: O'Brien-Fleming {r96a_big[chr(79)+chr(39)
 | O'Brien–Fleming, five looks | 4.9 % | 79 % | 80 % |
 | mSPRT, daily | 1.2 % | 51 % | 80 % |
 
-O'Brien–Fleming saves a fifth of the data almost without loss. The mSPRT finds less at this size of effect. If the effect is twice as large, it needs only 36 percent of the data, and O'Brien–Fleming 48 percent. So take planned looks for the primary metric, and the test for any time for guardrails, which must be watched all the time.
+The second row seems attractive, because it finds the most effects with the least data. But this is the behaviour of somebody who cries “success” at every opportunity. O'Brien–Fleming saves a fifth of the data almost without loss. The mSPRT finds less at this size of effect. If the effect is twice as large, it needs only 36 percent of the data, and O'Brien–Fleming 48 percent. So take planned looks for the primary metric, and the test for any time for guardrails, which must be watched all the time.
 
-A stopped test has one more trap. We stop early when the effect *looks* large. So the measured effect is too large on average. Report this, or let a part of the customers run on.
+A stopped test has one more trap. We stop early when the effect *looks* large, so the measured effect is too large on average. Report this, or let a part of the customers run on.
 
 For harm, do not wait for 5 percent. If the error rate triples, stop. A useless stop costs little, and a late stop costs much.
 
@@ -295,25 +411,33 @@ For harm, do not wait for 5 percent. If the error rate triples, stop. A useless 
 
 ### Subtract what we knew before
 
-Some customers buy much every week and others nothing. This difference existed before the test. It is noise for our question. **CUPED** (Deng et al., 2013) removes a part of it.
+Some customers buy much every week and others nothing. This difference existed before the test and has nothing to do with it. For our question it is noise, and it is usually the largest part of the noise. **CUPED** (Deng et al., 2013) removes a part of it. The name stands for “controlled experiment using pre-experiment data”.
 
-Let $Y$ be the purchases during the test and $X$ the purchases in the four weeks before. By chance, the new group contains slightly better customers: before the test, they bought 0.20 more on average. During the test, the new group buys 0.30 more. How much of this comes from the better customers? If one more purchase before means 0.8 more purchases now, it is $0.8\cdot0.20=0.16$. So the adjusted effect is $0.30-0.16=0.14$.
+Let $Y$ be the purchases of a customer during the test and $X$ the purchases in the four weeks before. By chance, the new group contains slightly better customers: before the test, they bought 0.20 more on average. During the test, the new group buys 0.30 more. How much of this comes only from the better customers? If one more purchase before means 0.8 more purchases now, it is $0.8\cdot0.20=0.16$. So the adjusted effect is $0.30-0.16=0.14$.
 
-In general, we subtract $\theta$ times the difference in $X$. Which $\theta$ is best? For one customer, the variance of $Y-\theta X$ is $\sigma_Y^2-2\theta\sigma_{XY}+\theta^2\sigma_X^2$. The derivative is zero for $\theta=\sigma_{XY}/\sigma_X^2$. Insert this, and the variance is
+In general, we subtract $\theta$ times the difference in $X$. Which $\theta$ is best? For one customer, the variance of $Y-\theta X$ is
 
 ```math
-\sigma_Y^2-\frac{\sigma_{XY}^2}{\sigma_X^2}=\sigma_Y^2(1-\rho^2),
+\sigma_Y^2-2\theta\sigma_{XY}+\theta^2\sigma_X^2 ,
 ```
 
-where $\rho=\sigma_{XY}/(\sigma_X\sigma_Y)$ is the correlation. With $\rho=0.7$ the factor is 0.51, so half of the customers are enough. With $\rho=0.8$ it is 0.36.
+where $\sigma_{XY}$ is the covariance. The derivative $-2\sigma_{XY}+2\theta\sigma_X^2$ is zero for $\theta=\sigma_{XY}/\sigma_X^2$. This is the slope of the straight line that predicts $Y$ from $X$ (Chapter 7). Insert it:
 
-Does the subtraction falsify the effect? No. The groups were drawn at random, so the average difference in $X$ is zero, and we subtract zero on average. This holds only if $X$ was measured **before** the start. If the four weeks overlap with the test, $X$ contains a part of the effect, and we subtract it.
+```math
+\sigma_Y^2-2\frac{\sigma_{XY}^2}{\sigma_X^2}+\frac{\sigma_{XY}^2}{\sigma_X^2}=\sigma_Y^2-\frac{\sigma_{XY}^2}{\sigma_X^2}=\sigma_Y^2(1-\rho^2),
+```
+
+where $\rho=\sigma_{XY}/(\sigma_X\sigma_Y)$ is the correlation. With $\rho=0.7$ the factor is 0.51. Since the number of customers is proportional to the variance, half of the customers are enough. With $\rho=0.8$ it is 0.36. No other method in this chapter gives so much for so little work. The second program of the laboratory confirms the formula.
+
+Does the subtraction falsify the effect? No. The groups were drawn at random, so the average difference in $X$ over all possible draws is zero, and we subtract zero *on average*. In a single test we subtract exactly the bad or good luck of this draw. But this holds only if $X$ was measured **before** the start. If the four weeks overlap with the test, $X$ contains a part of the effect, and we subtract it.
 
 New customers have no history. Set $X=0$ for them and add a second column “new, yes or no”.
 
 ### Strata
 
-Half of our customers are companies with an average of 10, and half are private with an average of 2. Inside each half the variance is 1. The variance of a random customer is 1 plus the variance of the two averages around 6, which is 16, together 17. If we split each half separately into two equal groups, the difference between companies and private customers can no longer disturb the comparison. Only the variance 1 remains. This is **stratification**. If it was forgotten, the comparison can still be made inside each half afterwards and then averaged (**post-stratification**).
+Half of our customers are companies with an average of 10, and half are private with an average of 2. Inside each half the variance is 1. How large is the variance of a customer who is picked at random? It is the variance inside plus the variance of the two averages around their middle 6. The second is $4^2=16$, so together it is 17. Almost all of the noise comes from the question “company or private?”, which we know in advance.
+
+If we split each half *separately* into two equal groups, the difference between companies and private customers can no longer disturb the comparison, because both groups contain equally many of each. Only the variance 1 remains, and we need 17 times fewer customers. This is **stratification**. If it was forgotten, the comparison can still be made inside each half afterwards and then averaged (**post-stratification**).
 
 ## Regression adjustment beyond CUPED
 
@@ -405,19 +529,21 @@ There is a trap in choosing a surrogate from old tests. For each old test, plot 
 
 A town has 60 free hotel rooms tonight and 100 customers. With the old page, 70 percent want to book. With the new one, 90 percent want to. If everybody gets the old page, 70 people want a room and 60 get one. If everybody gets the new page, 90 want one and 60 get one. The hotel sells 60 rooms in both cases. The true effect is zero.
 
-Now the test. 50 customers see the new page, and 45 of them want a room. 50 see the old page, and 35 want one. Together 80 people want 60 rooms, so each gets one with probability 0.75. In the new group $45\cdot0.75/50=67.5$ percent book, and in the old group $35\cdot0.75/50=52.5$ percent. The test shows +15 percentage points. The calculation is right, the assignment was random, and more customers would only make the wrong number more precise. The new group took the rooms from the old one.
+Now the test. 50 customers see the new page, and 45 of them want a room. 50 see the old page, and 35 want one. Together 80 people want 60 rooms, so each gets one with probability 0.75. In the new group $45\cdot0.75/50=67.5$ percent book, and in the old group $35\cdot0.75/50=52.5$ percent. The test shows +15 percentage points. The calculation is right, the assignment was random, and more customers would only make the wrong number more precise. What has happened? The new group took the rooms from the old one. Each additional booking on one side was a lost booking on the other, so the test counts the same room twice, once as a gain and once as a loss.
 
 The same happens with drivers, with the budget of an advertiser, and with friends. If a treated person posts more, the friends in the control group see more posts too. In this case both groups improve, and the test shows too little.
 
 ### Randomize larger units
 
-**Clusters.** Give a whole city, shop or circle of friends the same version. Then most of the influence stays inside. The price is precision. Suppose that a cluster has $m$ customers, and that the results of two customers of the same cluster have the correlation $\rho$. The variance of the cluster mean is
+The common idea of the following designs is to choose the unit so large that the influence stays *inside* it.
+
+**Clusters.** Give a whole city, shop or circle of friends the same version. Then most of the influence stays inside, and the clusters can be compared with each other. The price is precision, because the customers of one city resemble each other. Suppose that a cluster has $m$ customers, and that the results of two customers of the same cluster have the correlation $\rho$. How much does a cluster tell us? The variance of the sum of its $m$ results consists of $m$ variances and of the covariances of all pairs. So the variance of the cluster mean is
 
 ```math
 \frac1{m^2}\big(m\sigma^2+m(m-1)\rho\sigma^2\big)=\frac{\sigma^2}m\big(1+(m-1)\rho\big),
 ```
 
-because there are $m$ variances and $m(m-1)$ pairs. The factor $1+(m-1)\rho$ is the **design effect**. For 500 customers and $\rho=0.02$ it is 11. So 100,000 customers in 200 cities are worth only about 9,100 independent ones. Many small clusters are better than a few large ones. For graphs, a program looks for groups with few connections to the outside.
+because there are $m(m-1)$ ordered pairs with the covariance $\rho\sigma^2$ each. For independent customers it would be $\sigma^2/m$. The additional factor $1+(m-1)\rho$ is called the **design effect**. For 500 customers and $\rho=0.02$ it is 11. So 100,000 customers in 200 cities are worth only about 9,100 independent ones. A tiny correlation has destroyed nine tenths of the information, because it acts on so many pairs. Many small clusters are therefore better than a few large ones. For graphs, a program looks for groups with few connections to the outside.
 
 **Time.** If there is only one market, change the version of the *whole market* every two hours, by random draw. This is a **switchback**. Everybody in the market lives under the same rule at the same time. A worked example follows below.
 
@@ -484,7 +610,7 @@ for r96c_name, r96c_lam in (('demand-constrained (supply plentiful)', 5.0), ('su
 | Many free offers | +0.100 | +0.098 | +0.208 |
 | Few free offers | +0.040 | +0.086 | +0.047 |
 
-If there are many free offers, customers do not disturb each other, and drawing customers is right. Drawing offers doubles the effect, because a customer who takes an improved offer would often have taken another one. If offers are scarce, it is the other way round. Treated customers take offers from the others. Drawing offers is now nearly right, because each free offer is booked soon in any case.
+Read the table row by row. If there are many free offers, customers do not disturb each other, and drawing customers is right. Drawing offers doubles the effect here. Why? A customer who takes an improved offer would often have taken an ordinary one instead. So the improved offers win bookings *from the other offers*, which form the control group. If offers are scarce, it is the other way round. Treated customers take offers from the untreated ones, as in the hotel. Drawing offers is now nearly right, because each free offer is booked soon in any case, so an improved offer hardly takes anything away from the others.
 
 So first ask: what is scarce? This can change from hour to hour. Then no simple test is right all the time, and clusters, switchbacks or draws on both sides are needed.
 
@@ -558,57 +684,132 @@ Measure how long the stock needs to recover, and record the stock at each change
 
 ## Quasi-experiments
 
-Sometimes we cannot draw at random. The law has changed for everybody, or the change has already happened. Then we look for a comparison that is *almost* like a random one, and we say which assumption we need. No data can prove these assumptions completely.
+Sometimes we cannot draw at random. The law has changed for everybody, a city has already introduced the new system, or it would be wrong to refuse somebody a treatment. Then we look for a comparison that is *almost* like a random one. Each of the following methods replaces the coin by an assumption. The most important part of an answer in an interview is to say what the assumption is, how one can test it a little, and that no data can prove it completely.
 
-**Difference-in-differences.** In the changed cities, bookings rose from 100 to 120 per day. In the other cities, they rose from 80 to 90. The first rise contains the general trend, and the second shows it. The estimate is $20-10=10$. The assumption is that without the change both groups would have risen by the same amount (**parallel trends**). Plot the difference between the groups for each month before and after the change. This is an **event study**. Before the change, the difference should stay constant. After it, one sees whether the effect comes at once or grows. A second check is a **placebo**: pretend that the change came three months earlier. If the method finds an “effect” there, it is not reliable. Parallel lines before the change help, but they are no proof for the time after.
+### Difference-in-differences
 
-**Synthetic control.** If one large city was changed and no other is like it, mix several: perhaps 50 percent Milan, 30 percent Turin and 20 percent Bologna follow the old curve of our city closely. The same mixture then shows how the city would have developed. To judge the uncertainty, do the same for each unchanged city as if it had been changed. If 3 of 20 of them show an “effect” as large as ours, it is not remarkable.
+In the cities with the change, bookings rose from 100 to 120 per day. Is the effect 20? In the cities without the change, they rose from 80 to 90 in the same time. So something else pushed the bookings up everywhere. The first rise contains the general trend *and* the effect, and the second contains only the trend. The estimate is $20-10=10$.
 
-**A threshold.** Customers with a score of 600 or more get a loan. Those with 599 and 601 are almost the same people. A jump in the outcome at 600 is the effect of the loan (**regression discontinuity**). It holds only near 600, and only if nobody can push their score over the line.
+The two groups need not be equal. The changed cities are larger, and this does no harm, because we subtract each group's own past. What we need is that *without the change* both groups would have risen by the same amount. This is the assumption of **parallel trends**. It speaks about a world that never existed, so it cannot be proved. But it can be made plausible. Plot the difference between the groups for each month before and after the change. This is called an **event study**. Before the change, the difference should stay constant. After it, one sees whether the effect comes at once or grows. A second check is a **placebo**: pretend that the change came three months earlier than it did. If the method finds an “effect” there, it finds effects where there are none.
 
-**A lucky push.** Some customers got an invitation at random. The invitation itself does nothing, but it makes the use of the feature more likely. We divide the effect of the invitation by the additional share of users. This is what we did with $0.72/0.70$. The push is called an **instrumental variable**. It must fulfil three conditions. It is as good as random. It really changes the use. And it influences the outcome *only* through the use. The third cannot be tested. If the invitation contains a coupon, it is violated.
+The scale matters too. The changed cities grew by 20 percent and the others by 12.5. If the trend acts as a *percentage*, the expected value without the change is $100\cdot1.125=112.5$, and the effect is only 7.5. Decide in advance which kind of trend is plausible.
 
-**Weights.** Who used the coupon? Among 100 eager customers 80 did, and among 100 calm customers 20 did. Of the eager ones, 50 percent buy with a coupon and 40 percent without. Of the calm ones, it is 20 and 10 percent. The coupon helps by 10 points in both groups. The simple comparison gives $(40+4)/100=44$ percent against $(8+8)/100=16$ percent, or 28 points. Weight each user by one divided by the probability that such a person uses the coupon, and each non-user by one divided by the probability of not using it. Then both groups look like all 200 people, and the difference is 10 again. This probability is the **propensity score**. The method corrects only for what we have measured. A hidden difference remains. And if a type of person *always* uses the coupon, there is nobody to compare with. This violates **positivity**.
+### Synthetic control
+
+What if one large city was changed and no other city is like it? Then mix several. Perhaps 50 percent Milan, 30 percent Turin and 20 percent Bologna together follow the old curve of our city closely over two years. The weights are chosen so that the mixture fits the time *before* the change. The same mixture then shows how the city would probably have developed after it.
+
+How sure is the result with only one changed city? Do the same for each *unchanged* city, as if it had been changed, and look at the “effects” that come out. They are pure noise. If 3 of 20 of them are as large as ours, our effect is not remarkable.
+
+### A threshold
+
+Customers with a score of 600 or more get a loan. Comparing those with and without a loan would compare good and bad customers. But look only at those with 599 and 601. They are almost the same people, and a tiny accident decided on which side they landed. If the outcome *jumps* at 600, the jump is the effect of the loan. This is **regression discontinuity**. The result holds only for people near 600. And it is wrong if people can push their score over the line, because then those just above it are the clever ones. One can check this by counting: if there are many more people at 601 than at 599, somebody has pushed.
+
+### A lucky push
+
+Some customers got an invitation to a new feature at random. The invitation itself does nothing, but it makes the use of the feature more likely. Then we divide the effect of the invitation by the additional share of users. This is what we did with $0.72/0.70$. Such a push is called an **instrumental variable**. It must fulfil three conditions. It is as good as random. It really changes the use. And it influences the outcome *only* through the use. The third condition cannot be tested. If the invitation contains a coupon, it is violated, because the coupon raises sales also among those who never open the feature.
+
+### Weights
+
+Customers could take a coupon if they liked. Among 100 eager customers 80 took it, and among 100 calm customers 20. Of the eager ones, 50 percent buy with a coupon and 40 percent without. Of the calm ones, it is 20 and 10 percent. So the coupon helps by 10 points in *both* groups. But the simple comparison mixes the groups. Among the 100 people with a coupon there are $80\cdot0.5+20\cdot0.2=44$ buyers. Among the 100 without, there are $20\cdot0.4+80\cdot0.1=16$. The difference is 28 points, almost three times the truth, because the people with a coupon are mostly eager ones.
+
+The repair gives each person a weight. The eager people without a coupon are rare in the data, only 20 of 100, so each of them must stand for five. In general, weight each user of the coupon by one divided by the probability that such a person takes it, and each non-user by one divided by the probability of not taking it. The 80 eager users with the weight $1/0.8$ stand for 100 people, and the 20 calm users with $1/0.2$ also for 100. So the weighted users look like all 200 customers, and they have $50+20=70$ buyers of 200, or 35 percent. The weighted non-users have $40+10=50$ of 200, or 25 percent. The difference is 10 points, as it should be.
+
+The probability of taking the coupon, given what we know about a person, is called the **propensity score**. In practice it is estimated with a model. The next program repeats the example with 200,000 people.
+
+```python
+import numpy as np
+obs = np.random.default_rng(9603); n = 200_000
+# Eager people take the coupon more often and buy more anyway. The coupon helps everybody by 10 points.
+eager = obs.random(n) < .5; score = np.where(eager, .8, .2); took = obs.random(n) < score
+buy = obs.random(n) < np.where(eager, .4, .1) + .10 * took
+naive = buy[took].mean() - buy[~took].mean()
+within = np.mean([buy[took & (eager == e)].mean() - buy[~took & (eager == e)].mean() for e in (False, True)])
+w = np.where(took, 1 / score, 1 / (1 - score)); weighted = np.average(buy[took], weights=w[took]) - np.average(buy[~took], weights=w[~took])
+print(f"simple comparison {naive:.3f}; inside each kind of person {within:.3f}; weighted by the propensity score {weighted:.3f}; truth 0.100")
+# A hidden cause: nobody has recorded who is eager. The recorded score is then the same for all, and the weights repair nothing.
+print(f"weighted, but the cause was not recorded: {buy[took].mean() - buy[~took].mean():.3f}")
+```
+
+The last line of the output is a warning. If nobody has recorded who is eager, the weights cannot repair anything, and the result is 0.279, as wrong as the simple comparison. The method corrects only for what has been *measured*, and nothing in the data tells you what is missing. There is a second limit. If a type of person *always* takes the coupon, there is nobody to compare with, and the weight would be $1/0$. The requirement that every type can be found in both groups is called **positivity**.
 
 ## Heterogeneous effects and uplift
 
-An average can hide opposite effects: +5 percent for new customers and −3 percent for old ones. So look at groups that were named before the test.
+### An average can hide two opposite effects
 
-Be careful with the conclusion “it works for new customers and not for old ones” when one is significant and the other is not. If the effects are $3\pm1.2$ and $2\pm1.5$ (standard errors), the first is significant and the second is not. But the difference is $1\pm1.9$. This is nothing. Always test the *difference*.
+A change may bring +5 percent for new customers and −3 percent for old ones, and the average looks like nothing. So look at groups, but at groups that were named *before* the test. Among 50 groups that one invents afterwards, some will look good by chance.
 
-The effect for a person with the properties $x$ is written $\tau(x)$. How can we learn it when we never see both outcomes of a person? The simplest way trains one model on the treated and one on the others and subtracts the predictions (**T-learner**). If one group is small, its model is poor. The **X-learner** fills in what we did not see. A treated person bought (1), and the model of the untreated predicts 0.6 for such a person. The estimated effect is 0.4. An untreated person did not buy (0), and the model of the treated predicts 0.7. The estimated effect is 0.7. Then a new model learns these effects from the properties.
+Be careful with the conclusion “it works for new customers and not for old ones” when one result is significant and the other is not. Suppose that the effects are $3\pm1.2$ and $2\pm1.5$ (standard errors). The first is $2.5$ standard errors from zero and the second only 1.3. But the *difference* of the two is $1\pm1.9$, because $\sqrt{1.2^2+1.5^2}=1.9$. This is nothing. So always test the difference itself.
 
-A **causal forest** is built from trees that look for differences in the *effect*. Suppose that rich customers buy more than poor ones, but the coupon helps both by 5 points. A normal tree would split by income. If the coupon helps young people by 8 points and old people by 2, the causal tree splits by age. One half of the data chooses the splits and the other half measures the effects, because otherwise each tree would be proud of its own noise. Methods with **doubly robust** scores combine an outcome model with the probability of treatment (below).
+### Learning the effect for each kind of person
 
-What is it good for? A coupon costs 2 euros. Person A buys with 90 percent without it and 91 percent with it. Person B buys with 20 and 35 percent. A normal model recommends the coupon for A, who buys most. But the coupon changes only B. This is **uplift modelling**: treat if $\tau(x)$ times the profit is larger than the cost. With a profit of 20 euros, A brings $0.01\cdot20=0.20$ and B brings $0.15\cdot20=3.00$. Only B should get it. Some people even react negatively, for example when a letter reminds them to cancel.
+The effect for a person with the properties $x$ is written $\tau(x)$. How can we learn it when we never see both outcomes of anybody? A normal model needs the right answer for each training row, and here the right answer does not exist.
 
-Test the targeting in a new experiment. Give the coupon at random to a part of the selected and of the non-selected people and compare.
+The simplest way trains one model on the treated people and another on the untreated ones, and subtracts the two predictions. This is the **T-learner**, with T for “two”. Its weakness is that the errors of two models are added. If one group is small, its model is poor. The **X-learner** fills in what we did not see. A treated person bought, which counts as 1, and the model of the untreated predicts 0.6 for such a person. So the estimated effect for this person is $1-0.6=0.4$. An untreated person did not buy, 0, and the model of the treated predicts 0.7. The estimated effect is $0.7-0=0.7$. Then a new model learns these estimated effects from the properties.
+
+A **causal forest** goes further. It is built from trees that look for differences in the *effect* and not in the outcome. Suppose that rich customers buy more than poor ones, but the coupon helps both by 5 points. A normal tree would split by income, because this explains the purchases best. If the coupon helps young people by 8 points and old people by 2, the causal tree splits by age. One half of the data chooses the splits and the other half measures the effects, because otherwise each tree would be proud of its own noise. Methods with **doubly robust** scores combine a model of the outcome with the probability of treatment (below).
+
+### Whom should we treat?
+
+What is this good for? A coupon costs 2 euros. Person A buys with 90 percent without it and with 91 percent with it. Person B buys with 20 and 35 percent. A normal model that predicts purchases recommends the coupon for A, who buys most. But the coupon *changes* only B. This way of thinking is called **uplift modelling**: treat a person if $\tau(x)$ times the profit is larger than the cost. With a profit of 20 euros per purchase, A brings $0.01\cdot20=0.20$ and B brings $0.15\cdot20=3.00$. Only B should get the coupon.
+
+The next program learns the effect from a random test with a T-learner and then chooses a fifth of *new* people in different ways. The coupon helps only young people with little activity.
+
+```python
+# Whom should we send a coupon? Learn the effect from a random test, choose, and check on NEW people.
+from sklearn.ensemble import GradientBoostingClassifier
+def people(n):                                                            # age from 0 to 1, activity from 0 to 1; the coupon changes only the inactive young
+    P = obs.random((n, 2)); base = .05 + .8 * P[:, 1]; lift = .15 * (P[:, 0] < .4) * (P[:, 1] < .5); return P, base, lift
+P, base, lift = people(60_000); t = obs.random(len(P)) < .5; bought = obs.random(len(P)) < base + lift * t
+fit = lambda k: GradientBoostingClassifier(max_depth=2, n_estimators=80).fit(P[k], bought[k]); m1, m0 = fit(t), fit(~t)
+P2, base2, lift2 = people(60_000); effect = m1.predict_proba(P2)[:, 1] - m0.predict_proba(P2)[:, 1]; likely = m0.predict_proba(P2)[:, 1]
+top = lambda v: np.argsort(-v)[:len(v) // 5]                              # money for a fifth of the people
+gain = lambda k: (20 * lift2[k] - 2).sum() / len(k)                       # profit of 20 per additional purchase, 2 per coupon
+for name, k in (("everybody", np.arange(len(P2))), ("the most likely buyers", top(likely)), ("the largest estimated effect", top(effect))): print(f"coupon for {name:29s}: true effect {lift2[k].mean():.3f}, result per coupon {gain(k):+.2f} euros")
+```
+
+| Coupon for | True effect | Result per coupon |
+|---|---|---|
+| Everybody | 3.0 points | −1.40 euros |
+| The most likely buyers | 0.0 | −2.00 |
+| The largest estimated effect | 14.7 | +0.95 |
+
+The most natural choice, the likely buyers, is the worst of all. Every coupon is a present to somebody who would have bought anyway. The choice by estimated effect finds almost exactly the right people, and it turns a loss into a gain. Some people even react negatively to a treatment, for example when a letter reminds them to cancel their contract. For them $\tau(x)$ is negative, and they should be left alone.
+
+Before you believe such a model, test the *targeting* in a new experiment. Give the coupon at random to a part of the selected and also to a part of the non-selected people, and compare the effects.
 
 ## Off-policy evaluation and the experimentation cascade
 
 ### Learning from old decisions
 
-A recommender has shown two items in the past: A with probability 0.8 and B with 0.2. Would a new rule with 0.4 and 0.6 be better? If the old probabilities were logged, we can estimate this without a test (Chapter 31).
+A recommender has shown two items in the past: A with probability 0.8 and B with 0.2. Would a new rule with 0.4 and 0.6 be better? A test costs time. If the old probabilities were written down, we can estimate the answer from the log (Chapter 31).
 
-Four log entries: A clicked, A not clicked, A clicked, B clicked. The new rule would show A half as often, so each A counts $0.4/0.8=0.5$. It would show B three times as often, so B counts 3. The estimate is $(0.5+0+0.5+3)/4=1.0$. This is **inverse propensity scoring** (IPS). It is right on average, but one entry with weight 3 dominates. We can divide by the sum of the weights instead of 4: $4/4.5=0.89$. This is the **self-normalized** version. It is steadier and has a small error.
+Take four log entries: A was clicked, A was not clicked, A was clicked, B was clicked. The new rule would show A half as often as the old one, so each entry with A counts $0.4/0.8=0.5$. It would show B three times as often, so the entry with B counts $0.6/0.2=3$. The estimate is $(0.5+0+0.5+3)/4=1.0$. This is **inverse propensity scoring** (IPS), the same idea as the weights for the coupon. It is right on average. But a click rate of 100 percent is hardly believable. The single entry with weight 3 dominates everything. The four weights add up to 4.5 instead of 4, so we have counted more than four entries. If we divide by the sum of the weights, we get $4/4.5=0.89$. This is the **self-normalized** version. It is steadier and has a small error on average.
 
-A model can help. It predicts a click rate of 0.6 for A and 0.7 for B. For the new rule this gives $0.4\cdot0.6+0.6\cdot0.7=0.66$. Then we correct the model with the weighted errors that it makes on the log: $0.5\cdot0.4-0.5\cdot0.6+0.5\cdot0.4+3\cdot0.3=1.0$, divided by 4 gives 0.25. Together 0.91. This is the **doubly robust** estimate. If the model is right, the errors are zero on average. If the probabilities are right, the correction repairs any error of the model. So one of the two is enough. If both are wrong, it fails, and hidden causes remain. The model should be trained on other entries than those that it corrects.
+A model can help. Suppose that it predicts a click rate of 0.6 for A and 0.7 for B. For the new rule this gives $0.4\cdot0.6+0.6\cdot0.7=0.66$, without any weights. But the model may be wrong. So we correct it with the errors that it makes on the log, weighted as before. The errors are $1-0.6=0.4$, $0-0.6=-0.6$, $0.4$ and $1-0.7=0.3$, so
 
-If the old rule never showed an item, no weight helps, because $1/0$ does not exist. So a large variance is often a sign of a deeper problem: the old rule has almost never done what the new one wants. Cutting off large weights hides this and creates an error. The real cure is more variety in the log. So let the product make a few random choices, for example in 5 percent of the cases, and store the probability. This is cheap and makes later learning possible.
+```math
+\frac{0.5\cdot0.4-0.5\cdot0.6+0.5\cdot0.4+3\cdot0.3}4=\frac{1.0}4=0.25 .
+```
+
+Together the estimate is $0.66+0.25=0.91$. This is the **doubly robust** estimate, and the name says why it is popular. If the model is right, its errors are zero on average, and the correction vanishes, whatever the weights are. If the probabilities are right, the correction repairs any error of the model. So *one* of the two is enough. If both are wrong, it fails, and hidden causes remain a danger. The model should be trained on other entries than those that it corrects.
+
+If the old rule *never* showed an item, no weight helps, because $1/0$ does not exist. So a very large variance is often a sign of a deeper problem: the old rule has almost never done what the new one wants to do. Cutting off large weights hides this and creates an error. The real cure is more variety in the log. So let the product make a few random choices, for example in 5 percent of the cases, and store the probability. This is cheap and makes later learning possible.
 
 ### From cheap to expensive
 
-A new model passes through a **cascade**: tests on old data, off-policy estimates, a direct comparison in which the results of two rankings are mixed (**interleaving**, Chapter 79), a small test for safety, the full test, and a holdout. Each stage removes bad candidates. Keep a list of how often the stages agree. A gain of 5 percent on old data may have meant a gain online in only one of three cases. Then you know how much to trust it.
+A new model passes through a **cascade** of tests, from cheap to expensive: tests on old data, off-policy estimates, a direct comparison in which the results of two rankings are mixed into one list (**interleaving**, Chapter 79), a small test for safety, the full test, and a holdout. Each stage removes bad candidates, so that the expensive stages see only a few. Keep a list of how often the stages agree. A gain of 5 percent on old data may have meant a gain online in only one of three cases. Then you know how much to trust it next time.
 
 ### Bandits
 
-A test gives half of the customers the worse version until the end. A **bandit** changes the shares while it runs. **Thompson sampling** keeps for each version a curve of its possible success rates. For each customer it draws one number from each curve and shows the version with the larger one. A version that may still be best is chosen from time to time, and a clearly worse one hardly ever. Another rule, the **upper confidence bound** (UCB), chooses the version whose optimistic value is largest. If A has 50 successes in 1,000 and B has 3 in 50, the rates are 5 and 6 percent, and two standard errors are 1.4 and 6.7 points. The optimistic values are 6.4 and 12.7 percent, so B is shown, because we know little about it. A **contextual bandit** makes the choice depend on the person, with a model instead of one rate per version.
+A test gives half of the customers the worse version until the end. Can we not shift customers to the better version as soon as we suspect which one it is? A **bandit** does this. The name comes from the one-armed bandit, a slot machine: somebody stands before several machines and wants to find the best one without losing too much money on the others.
 
-In the laboratory the versions have success rates of 5.0 and 5.5 percent, with 20,000 customers. With Thompson sampling, 75 percent of the customers get the better version instead of 50, and there are 1,075 successes instead of 1,050.
+**Thompson sampling** keeps for each version a curve of its possible success rates, which becomes narrower with more data. For each customer it draws one number from each curve and shows the version with the larger number. A version that may still be the best is chosen from time to time, and a clearly worse one hardly ever. Another rule, the **upper confidence bound** (UCB), chooses the version whose *optimistic* value is largest. If A has 50 successes in 1,000 and B has 3 in 50, the rates are 5 and 6 percent, and two standard errors are 1.4 and 6.7 points. The optimistic values are 6.4 and 12.7 percent, so B is shown, because we know little about it. If B is bad, we will soon know this, and its optimistic value falls. A **contextual bandit** makes the choice depend on the person, with a model instead of one rate per version.
 
-This has a price. The worse version is seen by about 3,600 customers instead of 10,000, so its rate is less certain. And its estimate is too low on average: 4.75 instead of 5.00 percent. The reason: if a version has bad luck at the start, it is shown less, and the bad luck is never corrected. If it has good luck, it is shown more, and the luck averages out. So a usual test on bandit data is wrong. Store the probability of each choice and weight by it, or keep a small group with fixed shares.
+In the last program of this chapter, the versions have success rates of 5.0 and 5.5 percent, with 20,000 customers. With Thompson sampling, 75 percent of the customers get the better version instead of 50, and there are 1,075 successes instead of 1,050.
 
-Take a test when you want to *know* something and keep the decision for a long time. Take a bandit when the choice is short-lived, such as a headline for today, and the result comes quickly. If today's choice changes what people want tomorrow, neither is enough. This is the subject of reinforcement learning.
+This has a price. The worse version is seen by about 3,600 customers instead of 10,000, so its rate is less certain. And its estimate is too low on average: 4.75 instead of 5.00 percent. Why? If a version has bad luck at the start, it is shown less, and the bad luck is never corrected. If it has good luck, it is shown more, and the luck averages out. So only the bad luck stays in the numbers, and a usual test on bandit data is wrong. Store the probability of each choice and weight by it, or keep a small group with fixed shares.
+
+So which one? Take a test when you want to *know* something and keep the decision for a long time. Take a bandit when the choice is short-lived, such as a headline for today, and the result comes quickly. If today's choice changes what people want tomorrow, neither is enough. This is the subject of reinforcement learning (Chapter 30).
 
 ## Experimenting with machine-learning models
 
@@ -626,7 +827,7 @@ And watch the machines. If both groups share the same servers and the new model 
 
 Recommenders learn from clicks. In a test, the clicks of both groups usually go into one collection, and both models are trained on it. This breaks the rule that nobody influences the other group.
 
-In our laboratory, recommender A always shows the item that looks best. B shows a random item in 10 percent of the cases. A alone gets stuck with a mediocre item. B finds better ones. If everybody got B, the click rate would be 0.147 higher than with A for everybody. But in the test with shared data, A learns from what B has discovered. A gets the benefit without paying for the search. The test says that B is *worse* by 0.023. The sign is wrong.
+The last program of this chapter shows how bad this can be. Recommender A always shows the item that looks best so far. B does the same but shows a random item in 10 percent of the cases. Alone, A gets stuck with a mediocre item, because it never tries the others. B finds better ones. If everybody got B, the click rate would be 0.147 higher than with A for everybody. But in the test with shared data, A learns from what B has discovered. A gets the benefit without paying for the search. The test says that B is *worse* by 0.023. The sign is wrong, and a good idea is thrown away.
 
 If each model learns only from its own group, the test shows +0.139, close to the truth. This is a **data-diverted** test. Its price is that each model sees only half of the data. A test with 5 percent for the new model would starve it. Brennan et al. (2023) compare such designs. They call the error **symbiosis bias**. Another idea trains each model on all data with weights that make them look like the data of its own group (Si, 2023).
 
@@ -721,7 +922,7 @@ Take a change with a true effect of exactly 1 standard error. It is launched onl
 
 ### Pulling the estimates back
 
-How large is an effect probably, if we have measured 2.5? This depends on what is usual. Suppose that the true effects of our ideas spread around zero with the standard deviation 0.5, and that the measurement has the standard error 1. For two normal curves, the best estimate is a weighted average of zero and the measured value. The weight of the measurement is $0.5^2/(0.5^2+1^2)=0.2$. So the estimate is $0.2\cdot2.5=0.5$. This is **shrinkage**.
+We can correct for this. How large is an effect probably, if we have measured 2.5? This depends on what is usual. Suppose that the true effects of our ideas spread around zero with the standard deviation 0.5, and that the measurement has the standard error 1. For two normal curves, the best estimate is a weighted average of zero and the measured value. The weight of the measurement is $0.5^2/(0.5^2+1^2)=0.2$. So the estimate is $0.2\cdot2.5=0.5$. This is **shrinkage**.
 
 Where does the weight come from? The measured value is truth plus noise. The variance of the truth is 0.25 and the variance of the sum is 1.25. If we predict the truth from the sum with a straight line, the slope is the covariance divided by the variance, $0.25/1.25$.
 
@@ -811,7 +1012,9 @@ In the laboratory, 60 percent of 5,000 ideas have no effect. The rule “launch 
 
 ## Implementation laboratory
 
-The first program calculates the number of customers and tests the power by simulation. It finds 745,644 per group for the example with 5 percent, and a power of 80 percent.
+### The number of customers
+
+The first program finds 745,644 customers per group for a conversion of 5 percent and a relative gain of 2 percent. Then it invents tests with exactly this effect. 80 percent of them are significant, as planned. In an interview, this check is a quick way to test your own formula: if the simulation shows another power, the formula was applied wrongly.
 
 ```python
 import numpy as np
@@ -832,7 +1035,9 @@ for _ in range(400):
 print(f"simulated power {hits / 400:.2f}")
 ```
 
-The second shows CUPED. The correlation is 0.75, and the variance falls to 0.44, exactly $1-0.75^2$.
+### Subtracting the past
+
+The second program shows CUPED. The correlation between the purchases before and during the test is 0.75, and the variance falls to 0.44, exactly $1-0.75^2$. The interval becomes a third shorter without a single additional customer.
 
 ```python
 # 2. CUPED: pre-period metric X correlated with outcome Y; treatment adds 0.02 to Y.
@@ -849,7 +1054,9 @@ rho = np.corrcoef(X, Y)[0, 1]
 print(f"correlation {rho:.2f}; variance ratio {np.var(Yadj) / np.var(Y):.2f} (theory 1 - rho^2 = {1 - rho ** 2:.2f})")
 ```
 
-The third compares three standard errors for a click rate. The naive one is about 30 percent too small.
+### The standard error of a click rate
+
+The third program compares the naive standard error, the delta method and a bootstrap. The naive one is about 30 percent too small, because it treats all impressions of a customer as independent.
 
 ```python
 # 3. Ratio metric (CTR = clicks / impressions): naive per-impression SE vs delta method vs bootstrap.
@@ -866,7 +1073,9 @@ boot = [clicks[i].sum() / imps[i].sum() for i in (rng.integers(0, users, users) 
 print(f"CTR {R:.4f}; SE naive per-impression {naive:.5f}, delta method {delta:.5f}, user bootstrap {np.std(boot):.5f}")
 ```
 
-The fourth looks every day for 20 days at a test without effect. It finds a “success” in 27 percent.
+### Looking every day
+
+The fourth looks every day for 20 days at a test without effect and stops at the first “success”. This happens in 27 percent of the tests instead of 5.
 
 ```python
 # 4. Peeking: A/A test checked every day for 20 days, stopping at the first p < 0.05.
@@ -889,11 +1098,11 @@ The last program contains four experiments from the text: offer and use of a fea
 ```python
 # Laboratory: people who do not use the feature, models that share training data, proxies from weak tests, and bandits.
 import numpy as np
-rng = np.random.default_rng(9696)
+lab = np.random.default_rng(9696)
 
 # 1. 70% of the people in the treatment group use the feature. Eager people use it more and buy more anyway. True effect of use: 1.0.
-n = 400_000; eager = rng.random(n) < 0.5; z = rng.random(n) < 0.5
-use = z & (rng.random(n) < np.where(eager, 0.9, 0.5)); y = 10 + 4 * eager + 1.0 * use + rng.normal(0, 5, n)
+n = 400_000; eager = lab.random(n) < 0.5; z = lab.random(n) < 0.5
+use = z & (lab.random(n) < np.where(eager, 0.9, 0.5)); y = 10 + 4 * eager + 1.0 * use + lab.normal(0, 5, n)
 itt = y[z].mean() - y[~z].mean(); share = use[z].mean()
 print(f"all assigned: {itt:.2f}; divided by the share of users {share:.2f}: {itt / share:.2f}; users against the control group: {y[use].mean() - y[~z].mean():.2f}; "
       f"users against non-users: {y[use].mean() - y[~use].mean():.2f}")
@@ -919,8 +1128,8 @@ for name, sh in (("shared training data", True), ("separate training data", Fals
     d = np.array([np.diff(days(0.5, sh, s))[0] for s in range(60)]); print(f"{name:23s}: B minus A in the test {d.mean():+.4f}; at a full launch {full:+.4f}")
 
 # 3. 20,000 weak tests. A short-term proxy S and a long-term result Y (true slope 0.5). Both are measured on the same people, so their noise is correlated.
-K = 20_000; tS = rng.normal(0, 0.5, K); tY = 0.5 * tS + rng.normal(0, 0.2, K)
-noise = np.array([[1.0, 0.9], [0.9, 1.0]]); e = rng.multivariate_normal([0, 0], noise, K); S, Y = tS + e[:, 0], tY + e[:, 1]
+K = 20_000; tS = lab.normal(0, 0.5, K); tY = 0.5 * tS + lab.normal(0, 0.2, K)
+noise = np.array([[1.0, 0.9], [0.9, 1.0]]); e = lab.multivariate_normal([0, 0], noise, K); S, Y = tS + e[:, 0], tY + e[:, 1]
 C = np.cov(S, Y); D = C - noise
 print(f"slope from the measured effects {C[0, 1] / C[0, 0]:.2f}; after subtracting the known noise {D[0, 1] / D[0, 0]:.2f}; truth 0.50")
 
@@ -985,6 +1194,12 @@ The real waiting time needs more drivers or a better dispatch. This affects ever
 **Q11 (shared learning). “A new recommender explores more. In the A/B test it loses. The research team says that the test is unfair. Are they right?”** They can be. If both systems learn from the same clicks, the old one profits from the discoveries and does not pay for them. In our simulation, such a test showed −0.02, while a complete change would have brought +0.15. I would let each system learn only from its own users, with equal group sizes, and run it for several training rounds. But the claim must be tested and not only believed. If the new system also loses with separate data, it is worse.
 
 **Q12 (participation). “We drew tasks at random and compared them with and without an AI tool. Still the result may be wrong. Why?”** The draw makes the comparison fair for the tasks that were handed in. If people leave out exactly those tasks that they do not want to do without the tool, these tasks are missing, and the result describes the rest. Other problems: tasks without the tool are given up more often, time is measured badly when several things run at once, and people behave differently because they know their group. I would collect the tasks before anybody knows the draw, count how many are withdrawn, and report the range that the missing ones could produce.
+
+**Q13 (split and power). “An advertisement test was planned with 90 percent of the people in the new group and 10 in the old. The log shows 92 to 8. Is this a problem? The result is positive but not significant. What do you tell the advertiser?”** *(Reported: ByteDance, PracHub, 2026, in our wording.)* First I ask what was counted. If people were drawn but *impressions* are counted, 92 to 8 can simply mean that the new advertisement was shown more often per person, and this says nothing about the draw. If people were counted, I need their number. With 1,000 people, the chi-square value is 4.4, which happens by chance in 3.5 percent of the tests. With 100,000 people it is 444, and something is broken. A typical cause: a person is only counted when an advertisement is served, and the new version wins more auctions. Then the counting itself depends on the version, and I go back to the draw and count from there.
+
+To check the balance beyond the number, I compare the groups on data from before the test: purchases, activity, country, device. With 20 such comparisons, one will look significant by chance, so I judge the size of the differences and test all of them together. If the fault lies on a single platform, I can report the others, if I would have made this division also without knowing the result. Then I say clearly that the answer holds only for these platforms.
+
+For the result, I show the interval and not the word “significant”. Suppose that it goes from −1 to +7 percent. Then the data fit a small loss and a large gain. We do not know that it works, and we do not know that it does not. Before the test, one could have calculated the number of people. With 90 to 10, the test needs $1/(4\cdot0.9\cdot0.1)=2.8$ times as many as with 50 to 50. Now, after the end, I can subtract the purchases from before the test if this was planned, or I can plan a new test with an even split. What we must not do is continue until it becomes significant. As the simulation in this chapter shows, daily looks turn 5 percent of false alarms into 27.
 
 ## Exercises
 
@@ -1165,6 +1380,12 @@ assert near([25 / 150, 56 / 80, 63 / 90, 56 - 73, 76 - 63], [.167, .7, .7, -17, 
 ucb = lambda k, n: (k / n, 2 * s(k / n * (1 - k / n) / n)); assert near([sum(ucb(50, 1000)), sum(ucb(3, 50)), ucb(50, 1000)[1], ucb(3, 50)[1]], [.0638, .127, .0138, .067], 6e-4)
 se = .6 * s(2 / 105000); assert near(16 * .36 / .008 ** 2, 90000, 1) and near(2 * 400 ** 2 / 22500, 14.2, .03) and near([se, .005 - 1.96 * se, .005 + 1.96 * se], [.0026, -.0001, .0101], 5e-5)
 assert near([.8 * se, .0052 - 1.96 * .8 * se, .0052 + 1.96 * .8 * se], [.0021, .0011, .0093], 5e-5) and near([.0052 / .205, .0011 / .205, .0093 / .205], [.025, .005, .045], 6e-4) and near(20 + 1.645 * 6, 29.9, .05)
+# Six draws, a split of 92 to 8, the loss integral, the mixture integral, weights for the coupon, and the variance of strata.
+O, N1 = np.array([10, 0, 20, 10.]), np.array([12, 5, 18, 10.]); D6 = [N1[list(c)].mean() - np.delete(O, c).mean() for c in itertools.combinations(range(4), 2)]; assert near(D6, [-6.5, 10, 1, 1.5, -7.5, 9]) and near(np.mean(D6), 1.25)
+assert near([20 ** 2 / 900 + 20 ** 2 / 100, stats.chi2.sf(40 / 9, 1), 2000 ** 2 / 90000 + 2000 ** 2 / 10000], [4.44, .035, 444.4], .06) and near([100 * 1.125, 1.5 ** 2 + 1.2 ** 2], [112.5, 3.69])
+xs = np.linspace(-6, 0, 600_001); assert near(np.sum(-xs * stats.norm.pdf(xs, .3, .4)) * 1e-5, .4 * (stats.norm.pdf(.75) - .75 * stats.norm.sf(.75)), 1e-5)
+th = np.linspace(-.5, .5, 200_001); assert near(np.sum(np.exp(th * 308 - 1e4 * th ** 2 / 2) * stats.norm.pdf(th, 0, .02)) * 5e-6, math.exp(4e-4 * 308 ** 2 / 10) / math.sqrt(5), 1e-3)
+assert near([80 * .5 + 20 * .2, 20 * .4 + 80 * .1, (80 / .8 * .5 + 20 / .2 * .2) / 200, (20 / .2 * .4 + 80 / .8 * .1) / 200], [44, 16, .35, .25]) and np.var([10, 2]) + 1 == 17
 print("all small examples of this chapter: passed")
 ```
 
@@ -1190,5 +1411,5 @@ Ron Kohavi, Diane Tang and Ya Xu, *Trustworthy Online Controlled Experiments* (C
 
 **Primary course material (Appendix E).** [D12: Online experimentation: variance reduction with pre-experiment data (CUPED)](source:D12).
 
-*Added in December 2026.* Read as full pages or detailed summaries: METR, [We are changing our developer productivity experiment design](https://metr.org/blog/2026-02-24-uplift-update/) (February 2026), and the [first study](https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/) (July 2025, search extract); Spotify, [When can LLMs replace humans in A/B tests?](https://engineering.atspotify.com/2026/8/when-can-llms-replace-humans-in-a-b-tests/) (August 2026); Si, [Tackling interference induced by data training loops in A/B tests](https://arxiv.org/abs/2310.17496) (2023); Zhang et al., [Evaluating the surrogate index as a decision-making tool using 200 A/B tests at Netflix](https://arxiv.org/abs/2311.11922) (2023); Bibaut et al., [Learning the covariance of treatment effects across many weak experiments](https://arxiv.org/abs/2402.17637) (2024). Read as an abstract: Brennan et al., [Reducing symbiosis bias through better A/B tests of recommendation algorithms](https://arxiv.org/abs/2309.07107) (2023). Named as the standard reference and not read again: Angelopoulos et al., [Prediction-powered inference](https://arxiv.org/abs/2301.09633) (2023). The questions marked as reported come from PracHub: [power and unexpected results](https://prachub.com/interview-questions/explain-power-drivers-and-resolve-unexpected-a-b-results) and [test of a ranking of professionals](https://prachub.com/interview-questions/design-a-robust-pro-ranking-a-b-test) (Thumbtack), [shorter pickup times without a switchback](https://prachub.com/interview-questions/estimate-the-impact-of-lower-pickup-eta-when-switchback-testing-is-unavailable) (Uber), and [two prompts in production](https://prachub.com/interview-questions/how-would-you-a-b-test-two-llm-prompts-in-production) (no company). Their origin was not verified, and the wording here is ours.
+*Added in December 2026.* Read as full pages or detailed summaries: METR, [We are changing our developer productivity experiment design](https://metr.org/blog/2026-02-24-uplift-update/) (February 2026), and the [first study](https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/) (July 2025, search extract); Spotify, [When can LLMs replace humans in A/B tests?](https://engineering.atspotify.com/2026/8/when-can-llms-replace-humans-in-a-b-tests/) (August 2026); Si, [Tackling interference induced by data training loops in A/B tests](https://arxiv.org/abs/2310.17496) (2023); Zhang et al., [Evaluating the surrogate index as a decision-making tool using 200 A/B tests at Netflix](https://arxiv.org/abs/2311.11922) (2023); Bibaut et al., [Learning the covariance of treatment effects across many weak experiments](https://arxiv.org/abs/2402.17637) (2024). Read as an abstract: Brennan et al., [Reducing symbiosis bias through better A/B tests of recommendation algorithms](https://arxiv.org/abs/2309.07107) (2023). Named as the standard reference and not read again: Angelopoulos et al., [Prediction-powered inference](https://arxiv.org/abs/2301.09633) (2023). The questions marked as reported come from PracHub: [power and unexpected results](https://prachub.com/interview-questions/explain-power-drivers-and-resolve-unexpected-a-b-results) and [test of a ranking of professionals](https://prachub.com/interview-questions/design-a-robust-pro-ranking-a-b-test) (Thumbtack), [shorter pickup times without a switchback](https://prachub.com/interview-questions/estimate-the-impact-of-lower-pickup-eta-when-switchback-testing-is-unavailable) (Uber), [a split of 92 to 8](https://prachub.com/interview-questions/ads-split-test-diagnosing-a-92-8-traffic-split-and-an-underpowered-positive-lift) (ByteDance), and [two prompts in production](https://prachub.com/interview-questions/how-would-you-a-b-test-two-llm-prompts-in-production) (no company). Their origin was not verified, and the wording here is ours.
 

@@ -1,48 +1,96 @@
 # Vector search and approximate nearest-neighbour index engineering
 
-Somebody uploads a photo of a chair and wants to see similar ones. A model turns each picture into a list of numbers, a **vector**, in such a way that similar pictures get similar lists. Finding similar chairs now means finding the stored vectors that are nearest to the vector of the photo.
+Somebody uploads a photo of a chair to a shop and wants to see similar ones. The shop cannot compare photos directly. But a model can turn each picture into a list of numbers, a **vector**, and it was trained so that similar pictures get similar lists (Chapter 36). Finding similar chairs now means finding the stored vectors that are nearest to the vector of the photo.
 
-With a thousand chairs this is trivial: compare with all. With a billion, one comparison with everything needs more than a terabyte of memory traffic. So we give up a little. We accept that sometimes one of the ten best chairs is missing, and in return we look at only a small part of the collection. This is **approximate nearest-neighbour search** (ANN).
+With a thousand chairs this is trivial: compare the photo with all of them. With a billion, a single search would have to read more than a terabyte of memory. So we make a trade. We accept that sometimes one of the ten best chairs is missing from the answer, and in return we look at only a small part of the collection. This is called **approximate nearest-neighbour search**, abbreviated ANN. The structure that tells us where to look is the **index**.
 
-This chapter explains the ideas with small examples: how to divide the space into cells, how to describe a vector with a few bytes, and how to walk through a network of neighbours. Then we build a real service from them. New chairs arrive every second, old ones must disappear, some may be seen only by some people, and everything must fit into the memory that we can pay for.
+How can one know where to look without looking everywhere? There are essentially three ideas, and this chapter develops each from a small example. One can divide the space into cells and open only the cells near the query. One can describe each vector with a few bytes, so that reading all of them becomes cheap. And one can connect the vectors to a network and walk from neighbour to neighbour. Real systems combine them.
+
+After that we build a service. New chairs arrive every second, old ones must disappear, some may be seen only by some people, the model that makes the vectors is replaced from time to time, and everything must fit into the memory that we can pay for. In interviews these questions are at least as frequent as those about the index itself.
 
 ## Similarity and the cost of exact search
 
 ### What does “near” mean?
 
-There are three common measures. The **inner product** multiplies the numbers in pairs and adds them. The **cosine** does the same after both vectors have been scaled to length 1. The **Euclidean distance** is the length of the straight line between the two points.
+There are three common measures. The **inner product** multiplies the numbers of two vectors in pairs and adds the results. The **cosine** does the same after both vectors have been scaled to length 1, so it depends only on the direction. The **Euclidean distance** is the length of the straight line between the two points.
 
-They can disagree. Take the query $q=(1,1)$ and two stored vectors $a=(3,0)$ and $b=(1,1)$. The inner products are 3 and 2, so $a$ wins. The distances are $\sqrt5$ and 0, so $b$ wins. The cosines are 0.71 and 1, so $b$ wins. Use the measure with which the model was trained. Anything else gives wrong neighbours without any error message.
+They can disagree. Take the query $q=(1,1)$ and two stored vectors $a=(3,0)$ and $b=(1,1)$. The inner products are $1\cdot3+1\cdot0=3$ and $1+1=2$, so $a$ wins. The distances are $\sqrt{2^2+1^2}=\sqrt5$ and 0, so $b$ wins. The cosines are $3/(\sqrt2\cdot3)=0.71$ and 1, so $b$ wins again. Which measure is right? The one with which the model was trained. The model has arranged its vectors so that *this* measure is large for similar things. Any other measure gives wrong neighbours, and there is no error message.
 
-If all vectors have length 1, the three agree. For $\Vert q\Vert=\Vert x\Vert=1$,
+If all vectors have length 1, the question disappears, because then the three agree. To see this, multiply out the squared distance for $\Vert q\Vert=\Vert x\Vert=1$:
 
 ```math
 \Vert q-x\Vert^2=\Vert q\Vert^2+\Vert x\Vert^2-2q\cdot x=2-2q\cdot x.
 ```
 
-A larger inner product always means a smaller distance.
+A larger inner product always means a smaller distance, so the order of the results is the same. For this reason, many systems scale all vectors to length 1 before they store them.
 
-What if we need the inner product of vectors with different lengths, but our index understands only distances? Add one more number to each stored vector that brings all to the same length $M$, the largest one: $\sqrt{M^2-\Vert x\Vert^2}$. The query gets a 0. In our example $M=3$, so $a$ becomes $(3,0,0)$ and $b$ becomes $(1,1,\sqrt7)$. The squared distances to $(1,1,0)$ are 5 and 7. Now $a$ wins, as it should. In general, the squared distance is $\Vert q\Vert^2+M^2-2q\cdot x$, because the additional number has no partner in the query.
+**What if the lengths matter?** Some models use the length on purpose, for example for popularity, and need the inner product. But our index may understand only distances. There is an elegant trick. Add one more number to each stored vector that brings all of them to the same length $M$, the largest one, namely $\sqrt{M^2-\Vert x\Vert^2}$. The query gets a 0 in this place. In our example $M=3$, so $a$ becomes $(3,0,0)$, and $b$ with $\Vert b\Vert^2=2$ becomes $(1,1,\sqrt7)$. The squared distances to the query $(1,1,0)$ are $4+1+0=5$ and $0+0+7=7$. Now $a$ is nearer, as the inner product demands. In general, the squared distance is
+
+```math
+\Vert q\Vert^2+M^2-2q\cdot x ,
+```
+
+because every stored vector now has the length $M$, and the additional number meets a 0 in the query and does not change the inner product. The first two terms are the same for all stored vectors. So the smallest distance belongs to the largest inner product.
 
 ### Comparing with everything
 
-One million vectors with 768 numbers of two bytes are 1.5 GB. A search must read them all. A processor that reads 100 GB per second needs 15 milliseconds, and an accelerator with 2,000 GB per second less than one. For this size, nothing else is needed. The result is exact, new vectors are found at once, and any filter can be applied.
+How far do we get without any index? One million vectors with 768 numbers of two bytes are $10^6\cdot1536$ bytes, or 1.5 GB. A search must read all of them once. A processor that reads 100 GB per second needs 15 milliseconds, and an accelerator with 2,000 GB per second needs less than one. For a collection of this size, nothing else is needed. This solution has great advantages: the result is exact, a new vector is found at once, a deleted one is gone at once, and any filter can be applied.
 
-One billion vectors are 1.5 TB. The same processor needs 15 seconds. This is where the rest of the chapter begins.
+One billion vectors are 1.5 TB, and the same processor needs 15 seconds for each query. This is where the rest of the chapter begins.
 
-Exact search stays important. It is right for small collections, for the last step over a few hundred candidates, and for *measuring*. Without the true neighbours, nobody knows how many an index misses.
+Exact search stays important even then. It is right for small collections. It is used for the last step over a few hundred candidates. And it is needed for *measuring*: without the true neighbours, nobody knows how many an index misses.
+
+### The search itself, as an interview task
+
+“Find the $k$ nearest of a stream of vectors that does not fit into memory” is a common programming task. *(Listed as an interview topic.)* Sorting everything would need all distances in memory and a time of the order $N\log N$. But we want only $k$ of them, for example ten.
+
+So keep the ten best seen so far. For each new vector, only one question matters: is it nearer than the *worst* of these ten? If not, forget it. If yes, it replaces the worst. The right structure is therefore a **heap** whose first entry is the worst kept vector (Chapter 111). Reading the first entry is immediate, and replacing it takes about $\log k$ steps. The memory is $k$ entries, no matter how long the stream is.
+
+In Python, one more thing decides about the speed. Comparing one vector after the other in a loop is slow. If we collect 1,024 vectors and calculate all their distances in one matrix operation, the same work is many times faster. Most of them are then discarded by a single comparison with the worst kept distance.
+
+```python
+import heapq
+import numpy as np
+def nearest(stream, q, k, block=1024):
+    """The k nearest of an endless stream of (number, vector). Memory: k entries and one block."""
+    best, ids, rows = [], [], []                                          # best: heap whose first entry is the WORST kept one
+    def work():
+        D = ((np.asarray(rows) - q) ** 2).sum(1)
+        limit = -best[0][0] if len(best) == k else np.inf
+        for j in np.flatnonzero(D < limit) if len(best) == k else range(len(D)):
+            item = (-float(D[j]), -ids[j])                                # for equal distances the smaller number wins
+            if len(best) < k: heapq.heappush(best, item)
+            elif item > best[0]: heapq.heapreplace(best, item)
+        ids.clear(); rows.clear()
+    for i, x in stream:
+        ids.append(i); rows.append(x)
+        if len(rows) == block: work()
+    if rows: work()
+    return [(-i, -d) for d, i in sorted(best, reverse=True)]
+r4 = np.random.default_rng(8284); V = r4.normal(size=(20_000, 32)); q4 = r4.normal(size=32)
+D4 = ((V - q4) ** 2).sum(1); got = nearest(enumerate(V), q4, 10)
+assert [i for i, _ in got] == np.argsort(D4)[:10].tolist() and nearest(enumerate(V[:3]), q4, 10)[0][0] == int(np.argmin(D4[:3]))
+assert nearest([], q4, 5) == [] and [i for i, _ in nearest(enumerate(np.zeros((5, 32))), q4, 2)] == [0, 1]
+print("the ten nearest of 20,000 streamed vectors agree with a complete sort; short, empty and equal inputs work")
+```
+
+The tests are the part that interviewers look at: a comparison with a complete sort, fewer vectors than $k$, an empty stream, and equal distances. For equal distances we decided that the smaller number wins, so that the result does not change from one run to the next.
 
 ## Why approximate search works at all
 
 ### The problem of many dimensions
 
-Choose points at random with $d$ independent numbers each, normally distributed with variance 1. The squared distance between two points is a sum of $d$ terms. Each term has the mean 2 and the variance 8. So the sum has the mean $2d$ and the standard deviation $\sqrt{8d}$. For $d=4$ this is $8\pm5.7$. Some points are much nearer than others. For $d=1024$ it is $2048\pm91$. All points are about equally far away, with a difference of 4 percent.
+Is it obvious that an index can work? No, and it is worth seeing when it cannot.
 
-Then “nearest” means almost nothing, and no index can help. If all points are nearly equally far, we cannot exclude any region without looking (Beyer et al., 1999).
+Choose points at random with $d$ independent numbers each, normally distributed with variance 1. Take two such points and look at one coordinate. The difference of the two numbers has the mean 0 and the variance $1+1=2$, so its square is 2 on average. The variance of this square is 8 (for a normal variable with variance $v$ it is $2v^2$). The squared distance is the sum of $d$ such independent terms. Means and variances add up, so the squared distance has the mean $2d$ and the standard deviation $\sqrt{8d}$.
 
-Real vectors are different. A photo of a chair cannot vary in 768 independent ways. It varies in material, form, colour, light, and perhaps twenty more. The number of independent ways is called the **intrinsic dimension**. A sheet of paper in a room is a surface with two dimensions, although each of its points has three coordinates.
+For $d=4$ this is $8\pm5.7$. Some points are much nearer than others. For $d=1024$ it is $2048\pm91$. All points are about equally far away, with a spread of only 4 percent. The mean grows like $d$ and the spread only like $\sqrt d$, so the relative differences vanish.
 
-The laboratory shows how much depends on this. It puts 20,000 points into 128 dimensions, but lets them vary in only 4, 16 or 128 directions. The same simple index looks at the same share of the points each time. It finds 98.5, 56.1 and 16.6 percent of the ten nearest neighbours.
+Then “nearest” means almost nothing, and no index can help. An index saves work by excluding regions. If all points are nearly equally far from the query, no region can be excluded without looking at it (Beyer et al., 1999). This is one form of what is called the curse of dimensionality.
+
+Why does vector search work in practice nevertheless? Because real vectors are not random. A photo of a chair cannot vary in 768 independent ways. It varies in material, form, colour, light, and perhaps twenty more properties. The number of independent ways is called the **intrinsic dimension**. A crumpled sheet of paper in a room is a surface with two dimensions, although each of its points has three coordinates.
+
+The next program shows how much depends on this. It puts 20,000 points into 128 dimensions but lets them vary in only 4, 16 or 128 directions. The same simple index, which we will explain in a moment, looks at 4 of its 100 cells each time.
 
 ```python
 import numpy as np
@@ -74,59 +122,128 @@ for k in [4, 16, 128]:
     print(f"intrinsic dimension {k:3d}: median/nearest distance ratio {contrast:6.2f}; IVF recall@10 probing 4 of 100 cells {rec:.3f}")
 ```
 
-So measure your own data before choosing an index. Take some real queries and divide the distance of a typical point by the distance of the nearest. In the three cases this ratio is 9.5, 2.3 and 1.3. A value close to 1 predicts trouble with *every* index. The cure is then a better model and not a better index.
+| Directions in which the points vary | Median distance / nearest distance | Neighbours found |
+|---|---|---|
+| 4 | 9.5 | 98.5 % |
+| 16 | 2.3 | 56.1 % |
+| 128 | 1.3 | 16.6 % |
 
-A related effect is **hubness**. In many dimensions, a few points are among the neighbours of very many others. A recommender that uses such vectors shows the same few items to everybody.
+The number of coordinates is 128 in all three rows. Only the hidden dimension differs. So measure your own data before choosing an index. Take some real queries, and divide the distance of a typical point (the median) by the distance of the nearest one. A value close to 1 predicts trouble with *every* index. The cure is then a better model and not a better index.
+
+A related effect is **hubness**. In many dimensions, a few points are among the neighbours of very many others, while many points are neighbours of nobody. A recommender that uses such vectors shows the same few items to everybody. Count how often each item appears among the results of many queries, and you see whether this happens.
 
 ### A first index: hashing with random cuts
 
-An old idea shows clearly what an index does. Draw a random line through the origin and write 1 for vectors on one side and 0 for the others. Two vectors with the angle $\theta$ between them are separated if the line falls between them. This happens with probability $\theta/180°$. So for 30 degrees the bits are equal with probability 0.83, and for 90 degrees with 0.5.
+An old idea shows clearly what an index does. An ordinary hash puts equal things into the same box. We want a hash that puts *similar* things into the same box.
 
-With ten lines, each vector gets ten bits, the name of its box. A neighbour at 30 degrees lies in the same box with probability $0.83^{10}=0.16$, and an unrelated vector with $0.5^{10}=0.001$. So a box contains mostly neighbours, but we would miss 84 percent. We repeat this with 20 tables and different lines. The neighbour is then in at least one of the 20 boxes with probability $1-(1-0.16)^{20}=0.97$, and an unrelated vector with only 0.02. We compare exactly with the content of these boxes.
+Draw a random line through the origin and write 1 for all vectors on one side and 0 for those on the other. When do two vectors with the angle $\theta$ between them get different bits? Exactly when the line falls between them. A random line has a direction between 0 and 180 degrees, and $\theta$ degrees of these directions separate the two vectors. So the probability of different bits is $\theta/180°$. For an angle of 30 degrees the bits are equal with probability $1-30/180=0.83$, and for 90 degrees, which means unrelated, with 0.5.
 
-This is **locality-sensitive hashing** (LSH). It has clean theory: the error can be calculated for each angle, without knowing the data. But it needs many tables and thus much memory. The methods below learn from the data and are better in practice. LSH survives for finding near copies of texts (Chapter 71) and for streams.
+One bit hardly separates anything. With ten lines, each vector gets ten bits, and these are the name of its box. A neighbour at 30 degrees lies in the same box with probability $0.83^{10}=0.16$, and an unrelated vector with $0.5^{10}=0.001$. So a box now contains mostly neighbours, 160 times more likely than strangers. But we would miss 84 percent of the neighbours.
+
+To repair this, repeat everything with 20 tables, each with its own ten lines. The neighbour is missed only if it is missed in all 20 tables, which has the probability $(1-0.16)^{20}=0.03$. So we find it with 97 percent. An unrelated vector appears in some box with only $1-(1-0.001)^{20}=2$ percent. Then we compare exactly with the contents of the 20 boxes, about 2 percent of the collection.
+
+```python
+import numpy as np
+r5 = np.random.default_rng(8285)
+# Random cuts. 10 bits per table, 20 tables. Does a neighbour at a certain angle share at least one box with the query?
+cuts = r5.normal(size=(20, 10, 64)); trials = 2000
+def pair(degrees):                                                        # two unit vectors with exactly this angle
+    a = r5.normal(size=64); a /= np.linalg.norm(a); b = r5.normal(size=64); b -= (b @ a) * a; b /= np.linalg.norm(b)
+    t = np.radians(degrees); return a, np.cos(t) * a + np.sin(t) * b
+for degrees in (15, 30, 45, 60, 90):
+    same = np.mean([((cuts @ a > 0) == (cuts @ b > 0)).all(1).any() for a, b in (pair(degrees) for _ in range(trials))])
+    print(f"{degrees:2d} degrees: found in {same:.2f} of the cases, formula {1 - (1 - (1 - degrees / 180) ** 10) ** 20:.2f}")
+```
+
+The simulation agrees with the formula, also for the angles between. At 45 degrees, 69 percent are found, and at 60 degrees 31. So the index prefers near vectors, without a sharp border.
+
+This is **locality-sensitive hashing** (LSH). It has a clean theory: the error can be calculated for each angle, without knowing the data. But it needs many tables and thus much memory, because the cuts are random and know nothing about where the data lie. The methods below learn from the data and are better in practice. LSH survives for finding near copies of texts (Chapter 71) and for streams, where no time for learning exists.
 
 ## Inverted-file indexes
 
 ### Cells
 
-Divide the vectors into groups of similar ones with $k$-means (Chapter 10). Each group has a centre and is called a **cell**. For each cell, store the list of its vectors. This is an **inverted file** (IVF). A search compares the query with all centres, chooses the nearest few cells, and compares with all vectors in them.
+Divide the vectors into groups of similar ones with $k$-means (Chapter 10). Each group has a centre and is called a **cell**. For each cell, store the list of its vectors. This structure is called an **inverted file** (IVF), after the lists in the index of a book, which lead from a word to its pages. A search first compares the query with all centres, chooses the nearest few cells, and then compares it with all vectors in these cells.
 
-Why more than one cell? Take a line with two centres at 0 and 10. The border is at 5. The query lies at 4.9 and its nearest neighbour at 5.1. They are 0.2 apart and lie in different cells. In many dimensions, most points lie near some border. So we open several cells. Their number is called $n_{\text{probe}}$. In the last laboratory of this chapter, one cell finds 66 percent of the neighbours, two find 90, and four find 99.8.
+Why more than one cell? Take a line with two centres at 0 and 10. The border between the cells is at 5. The query lies at 4.9, and its nearest neighbour lies at 5.1. They are only 0.2 apart, and yet they lie in different cells. In many dimensions this is not an exception. A cell has very many borders there, and most points lie close to one of them. So we open several cells. Their number is called $n_{\text{probe}}$. In the first program of the laboratory at the end of this chapter, one cell finds 66 percent of the neighbours, two find 90, and four find 99.8.
 
 ### How many cells?
 
-With $N$ vectors in $C$ equal cells, a search needs $C$ comparisons with centres and $n_{\text{probe}}N/C$ with vectors:
+With $N$ vectors in $C$ equal cells, each cell has $N/C$ vectors. A search needs $C$ comparisons with centres and $n_{\text{probe}}N/C$ with vectors:
 
 ```math
 \text{comparisons}=C+n_{\text{probe}}\frac NC.
 ```
 
-More cells make the first part larger and the second smaller. The sum is smallest when both are equal, at $C=\sqrt{N\thinspace n_{\text{probe}}}$. (The derivative $1-n_{\text{probe}}N/C^2$ is zero there.) For $N=10^8$ and $n_{\text{probe}}=20$, this gives about 45,000 cells and 89,000 comparisons, instead of 100 million. With 10,000 cells it would be 210,000.
+More cells make the first part larger and the second smaller. Where is the best point? The derivative with respect to $C$ is $1-n_{\text{probe}}N/C^2$. It is zero for
 
-The formula is only a start. With smaller cells, a neighbour is more easily in another cell, so we must open more. The centres themselves can be searched with an index, for example a graph. Then many more cells become affordable. In the end, one tries some values and measures.
+```math
+C=\sqrt{N\thinspace n_{\text{probe}}} ,
+```
+
+and there both parts are equal. For $N=10^8$ and $n_{\text{probe}}=20$, this gives $\sqrt{2\cdot10^9}$, about 45,000 cells, and 89,000 comparisons instead of 100 million. With 10,000 cells it would be $10{,}000+200{,}000=210{,}000$.
+
+The formula is only a start, because it treats $n_{\text{probe}}$ as given. With smaller cells, a neighbour is more easily in another cell, so we must open more of them for the same quality. On the other hand, the centres themselves can be searched with an index, for example a graph. Then the first part of the sum almost disappears, and many more cells become affordable. In the end, one tries some values and measures.
 
 ### Not every query is equally hard
 
-Some queries lie in the middle of a cell, and others at a corner where many cells meet. With a fixed $n_{\text{probe}}$, the easy ones waste work and the hard ones lose neighbours. So one can stop by a rule. Let the distances of the query to the centres be 1.0, 1.1, 1.2, 2.5 and 2.6. The first three cells are all possible homes of a neighbour, and the others are not. Open only cells whose centre is at most, say, 1.5 times as far as the nearest. For a query with the distances 1.0, 3.0 and 3.1, one cell is enough. Another rule stops when the last few cells have not improved the ten best. Such **early stopping** saves much work on average. The limit is tuned on real queries, and a maximum protects against very slow ones.
+Some queries lie in the middle of a cell, and others at a corner where many cells meet. With a fixed $n_{\text{probe}}$, the easy ones waste work and the hard ones lose neighbours. Could each query decide for itself when to stop?
+
+One rule looks at the centres. Let their distances to the query be 1.0, 1.1, 1.2, 2.5 and 2.6. The first three cells are all possible homes of a neighbour, and the others hardly. So open only the cells whose centre is at most, say, 1.5 times as far as the nearest. For a query with the distances 1.0, 3.0 and 3.1, one cell is enough.
+
+Another rule looks at the results. Open one cell after the other, and stop when several cells in a row have not improved the ten best. This is called **early stopping**. The next program compares it with a fixed number of cells.
+
+```python
+import numpy as np
+r6 = np.random.default_rng(8286)
+def groups(X, C, rounds=8):
+    c = X[r6.choice(len(X), C, replace=False)].copy()
+    for _ in range(rounds):
+        a = ((X ** 2).sum(1)[:, None] - 2 * X @ c.T + (c ** 2).sum(1)).argmin(1)
+        for j in np.unique(a): c[j] = X[a == j].mean(0)
+    return c, a
+W6 = r6.normal(size=(8, 32)); X6 = r6.normal(size=(30_000, 8)) @ W6; Q6 = r6.normal(size=(300, 8)) @ W6
+c6, a6 = groups(X6, 150); cells = [np.flatnonzero(a6 == j) for j in range(150)]
+true6 = [np.argsort(((X6 - q) ** 2).sum(1))[:10] for q in Q6]
+def search(q, probes, patience=None):                                     # stop when `patience` cells in a row have not improved the ten best
+    order = np.argsort(((c6 - q) ** 2).sum(1)); best = np.empty(0, int); far = np.inf; idle = opened = read = 0
+    for j in order[:probes]:
+        both = np.r_[best, cells[j]]; D = ((X6[both] - q) ** 2).sum(1); keep = np.argsort(D)[:10]
+        changed = not np.array_equal(both[keep], best); best = both[keep]; opened += 1; read += len(cells[j]); idle = 0 if changed else idle + 1
+        if patience and len(best) == 10 and idle >= patience: break
+    return best, opened, read
+for name, args in (("always 5 cells", (5,)), ("always 10 cells", (10,)), ("always 20 cells", (20,)), ("stop after 3 idle, at most 40", (40, 3)), ("stop after 5 idle, at most 40", (40, 5))):
+    R = [search(q, *args) for q in Q6]; rec = np.array([len(set(b) & set(t)) / 10 for (b, _, _), t in zip(R, true6)]); o = np.array([x[1] for x in R])
+    print(f"{name:30s} recall {rec.mean():.3f}, queries below 0.8: {np.mean(rec < .8):5.1%}, cells opened {o.mean():4.1f} (from {o.min()} to {o.max()}), vectors read {np.mean([x[2] for x in R]):.0f}")
+```
+
+| Rule | Neighbours found | Queries below 80 % | Vectors read |
+|---|---|---|---|
+| Always 5 cells | 88.9 % | 12.7 % | 1,036 |
+| Always 10 cells | 98.3 % | 0.0 % | 2,079 |
+| Always 20 cells | 100.0 % | 0.0 % | 4,206 |
+| Stop after 3 idle cells | 96.8 % | 1.3 % | 1,728 |
+| Stop after 5 idle cells | 98.9 % | 0.3 % | 2,317 |
+
+The rule adapts: with a patience of 3, some queries stop after 4 cells and others go on to 15. But compare honestly. With 10 fixed cells we read 2,079 vectors for 98.3 percent, and with a patience of 5 we read 2,317 for 98.9. On these data the two are about equally good, because all queries are similarly hard. The rule pays when easy and hard queries are mixed, for example with popular and rare subjects. So test it on your real queries before you make the system more complicated. A maximum number of cells protects against very slow queries in any case.
 
 ### Changes
 
-IVF needs little memory besides the vectors. New vectors are added to a list. The training needs only a sample, for example 50 to 250 vectors per cell.
+IVF needs little memory besides the vectors. A new vector is simply added to the list of its nearest centre. The training of the centres needs only a sample, for example 50 to 250 vectors per cell. These are the reasons for its popularity in large systems.
 
 ### The cost of unbalanced cells, and why centroids must be retrained
 
-Cells are never equal. Suppose that one of two cells holds 900 vectors and the other 100. If queries are distributed like the vectors, 90 percent of them fall into the large cell. A search looks at $0.9\cdot900+0.1\cdot100=820$ vectors on average, instead of 500. The large cell costs twice: it is long, and it is visited often.
+Our formula assumed equal cells. Real cells are never equal. Suppose that one of two cells holds 900 vectors and the other 100. If queries are distributed like the vectors, 90 percent of them fall into the large cell. A search looks at $0.9\cdot900+0.1\cdot100=820$ vectors on average, instead of 500. The large cell costs twice: it is long, *and* it is visited often.
 
-In general, a query meets cell $i$ with probability $n_i/N$ and then reads $n_i$ vectors:
+In general, let cell $i$ hold $n_i$ vectors. A query meets it with probability $n_i/N$ and then reads $n_i$ vectors. So
 
 ```math
 \text{average}=\sum_i\frac{n_i}N\thinspace n_i=\frac NC\cdot\underbrace{C\sum_i\Big(\frac{n_i}N\Big)^2}_{\text{imbalance factor}}.
 ```
 
-For equal cells the factor is 1. In our example it is $2\cdot(0.81+0.01)=1.64$.
+The first factor is the size of an equal cell. The second says how much worse we are. For equal cells, each $n_i/N$ is $1/C$, and the factor is $C\cdot C\cdot1/C^2=1$. In our example it is $2\cdot(0.81+0.01)=1.64$, and indeed $1.64\cdot500=820$.
 
-The usual cause is a change of the data. The centres were calculated in spring. In summer, a new kind of product arrives, and all its vectors fall into the two or three nearest old cells. In the laboratory, 30 percent of the vectors are new in this way. The largest cell grows to 2,667 vectors, where 625 would be normal. A search reads 916 vectors instead of 625. After new centres are calculated, it is 641.
+The usual cause of imbalance is a change of the data. The centres were calculated in spring. In summer, a new kind of product arrives, and because no centre lies near it, all its vectors fall into the two or three nearest old cells. In the next program, 30 percent of the vectors are new in this way.
 
 ```python
 import numpy as np
@@ -151,75 +268,103 @@ ib_report("centroids trained before drift", KMeans(ib_C, n_init=1, random_state=
 ib_report("centroids retrained on current", KMeans(ib_C, n_init=1, random_state=0).fit(X).cluster_centers_)
 ```
 
-So watch the sizes of the cells. One can divide a cell that has become too large and move only its vectors and those near its new borders. The system SPFresh does this all the time, so a complete rebuild is rarely necessary.
+The largest cell grows to 2,667 vectors, where 625 would be normal, and a search reads 916 vectors instead of 625. After new centres are calculated, it is 641. The measured factor of 1.47 agrees with the 1.44 of our formula.
+
+So watch the sizes of the cells. One can also repair locally: divide a cell that has become too large into two, and move only its own vectors and those near its new borders. The system SPFresh does this all the time, so a complete rebuild is rarely necessary.
 
 ## Product quantization
 
 ### A vector in a few bytes
 
-A vector with 768 numbers of 4 bytes needs 3,072 bytes. A billion of them need 3 TB. We need a short description.
+A vector with 768 numbers of 4 bytes needs 3,072 bytes. A billion of them need 3 TB, which is expensive in memory. We need a short description of each vector that is good enough for finding candidates.
 
-One could make a catalogue of 256 typical vectors and store only the number of the nearest one, one byte. This is much too coarse. With 65,536 typical vectors, two bytes would do, but the catalogue becomes large. For 8 bytes it would need $256^8$ entries, which is impossible.
+One could make a catalogue of 256 typical vectors and store for each vector only the number of the nearest entry. This takes one byte, and it is much too coarse, because all vectors with the same number become indistinguishable. With 65,536 entries, two bytes would do. For a good description we would like perhaps 8 bytes, but then the catalogue would need $256^8$ entries, more than all the storage in the world can hold.
 
-**Product quantization** (PQ) divides the vector into short pieces and makes a small catalogue for each piece. Take a vector with four numbers, $x=(1.1,0.2,3.9,2.2)$, in two pieces. The first catalogue contains $(1,0)$ and $(0,1)$, and the second contains $(4,2)$ and $(0,0)$. For the first piece $(1.1,0.2)$, the entry $(1,0)$ is nearest. For the second, it is $(4,2)$. We store two small numbers. The rebuilt vector is $(1,0,4,2)$.
+**Product quantization** (PQ) solves this with a simple thought. It divides the vector into short pieces and makes a small catalogue for each *piece*. Take a vector with four numbers, $x=(1.1,0.2,3.9,2.2)$, in two pieces. The first catalogue contains the entries $(1,0)$ and $(0,1)$, and the second contains $(4,2)$ and $(0,0)$. For the first piece $(1.1,0.2)$, the entry $(1,0)$ is nearest. For the second piece $(3.9,2.2)$, it is $(4,2)$. So we store two small numbers, “first entry, first entry”. When we need the vector again, we look up both entries and get $(1,0,4,2)$, which is close to the original.
 
-With 96 pieces and 256 entries in each catalogue, a vector needs 96 bytes, 32 times less. And 96 bytes can name $256^{96}$ different vectors, although only $96\cdot256$ short pieces are stored. The catalogues are found with $k$-means for each piece.
+With 96 pieces of 8 numbers each and 256 entries per catalogue, a vector needs 96 bytes, 32 times less than before. And these 96 bytes can name $256^{96}$ different vectors, although only $96\cdot256$ short pieces are stored. The number of combinations is a product, which gives the method its name. The catalogues are found with $k$-means, separately for each piece.
 
 ### Distances without unpacking
 
-A query $q=(1,1,3,2)$ comes. For each piece, we calculate its distance to each catalogue entry once. First piece $(1,1)$: the squared distance to $(1,0)$ is 1, and to $(0,1)$ it is 1. Second piece $(3,2)$: to $(4,2)$ it is 1, and to $(0,0)$ it is 13. These are small tables. The distance to our stored vector is one number from each table: $1+1=2$. The true value is $0.01+0.64+0.81+0.04=1.5$.
+Must we rebuild each stored vector before we can compare it? No. A squared distance is a sum over all coordinates, so it is also a sum over the pieces. And for each piece there are only 256 possible entries. So we calculate once, for each piece of the query, the distance to each entry.
 
-So for each stored vector we need only as many additions as there are pieces. The query itself is not rounded, only the stored vector. This is called **asymmetric distance computation**. In modern programs, the tables are so small that they fit into the registers of the processor, and 32 vectors are treated at once.
+Take the query $q=(1,1,3,2)$. Its first piece is $(1,1)$: the squared distance to $(1,0)$ is 1, and to $(0,1)$ it is 1. Its second piece is $(3,2)$: to $(4,2)$ it is 1, and to $(0,0)$ it is $9+4=13$. These are two small tables. Our stored vector has the code “first, first”, so its distance is one number from each table, $1+1=2$. The true value is $0.1^2+0.8^2+0.9^2+0.2^2=0.01+0.64+0.81+0.04=1.5$. The difference comes from the rounding of the stored vector.
+
+So for each stored vector we need only as many additions as there are pieces, with no multiplication at all. The query itself is not rounded, only the stored vector. This is called **asymmetric distance computation**, and it is more precise than rounding both. In modern programs, the tables are made so small that they fit into the registers of the processor, and 32 vectors are treated at once.
 
 ### Making the error smaller
 
-**Residuals.** Together with IVF, we know the cell of each vector. We store only the difference to the centre of the cell. These differences are smaller and look similar in all cells, so the same catalogue fits better. This is **IVF-PQ**.
+**Residuals.** Together with IVF, we already know the cell of each vector. So we need not describe the vector itself. It is enough to describe its difference to the centre of its cell, the **residual**. These differences are smaller, and they look similar in all cells, so the same catalogues fit better. This combination is called **IVF-PQ**.
 
-One can also go on in the same way. The first catalogue describes the vector roughly, the second describes what is still missing, the third the rest of that, and so on. This is **residual quantization**. Each catalogue covers the whole vector, so the code is more precise than PQ with the same number of bytes, but encoding takes longer.
+One can go on in the same way. The first catalogue describes the whole vector roughly. The second describes what is still missing, the third the rest of that, and so on. This is **residual quantization**. Each catalogue covers the whole vector, so the description is more precise than PQ with the same number of bytes. The price is a slower encoding. The meaningful codes for products in Chapter 73 are made in this way, because its codes go from coarse to fine.
 
-**Rotation.** If one piece of the vector varies much and another hardly, the bytes are badly distributed. **Optimized PQ** rotates all vectors first, so that each piece has about the same variation. A rotation does not change distances.
+**Rotation.** Suppose that the first piece of all vectors varies strongly and the second hardly. Then the bytes are badly distributed, because the first piece needs more than one byte and the second less. **Optimized PQ** first rotates all vectors so that each piece has about the same variation. A rotation does not change distances, so nothing is lost.
 
-**The right error.** For the inner product, not every error matters equally. Take $x=(1,0)$ and a query in a similar direction, $q=(1,0.2)$. An error of 0.1 *along* $x$ changes the product by 0.1. An error of 0.1 *across* changes it by only 0.02. And only queries similar to $x$ matter, because for the others $x$ is not among the best anyway. **ScaNN** therefore punishes errors along the vector more strongly. Chapter 34 derives the weights.
+**The right error.** For the inner product, not every error matters equally. Take $x=(1,0)$ and a query in a similar direction, $q=(1,0.2)$. If the code is wrong by 0.1 *along* $x$, so that it says $(1.1,0)$, the product changes from 1 to 1.1. If it is wrong by 0.1 *across*, so that it says $(1,0.1)$, the product changes to 1.02, five times less. And only queries similar to $x$ matter, because for the others $x$ is not among the best anyway. **ScaNN** therefore punishes errors along the vector more strongly when it chooses the entries. Chapter 34 derives the weights.
 
-**Simple rounding.** With 8 bits per number, the range from −1 to 1 has 256 steps of 0.008. The memory falls to a quarter of 4-byte numbers, and the neighbours are almost always the same. This **scalar quantization** should be the first try. The smaller step from 4 to 2 bytes per number practically never hurts.
+**Simple rounding.** Before all these methods, try the simplest one. With 8 bits per number, the range from −1 to 1 has 256 steps of 0.008. The memory falls to a quarter of 4-byte numbers, and the neighbours are almost always the same. This is **scalar quantization**. The smaller step from 4 to 2 bytes per number practically never hurts.
 
 ### One bit per number
 
-The most extreme rounding keeps only the sign of each number. This sounds hopeless and works surprisingly well with many dimensions. **RaBitQ** (Gao and Long, 2024) also tells how large the error is. We can derive it.
+The most extreme rounding keeps only the sign of each number. This sounds hopeless and works surprisingly well with many dimensions. The method **RaBitQ** (Gao and Long, 2024) has another great advantage: it tells how large the error is. We can derive this with school geometry.
 
-First, all vectors are turned by the same random rotation and scaled to length 1. Then no direction is special. Let $x$ be a stored vector and $c$ its code: each number is $+1/\sqrt d$ or $-1/\sqrt d$, so $c$ has length 1 too. Let $a=c\cdot x$. This is the cosine between vector and code, about 0.8. It is stored as one more number.
+First, all vectors are turned by the same random rotation and scaled to length 1. After this, no direction is special. Let $x$ be a stored vector and $c$ its code. Each number of the code is $+1/\sqrt d$ or $-1/\sqrt d$, with the sign of the corresponding number of $x$. The $d$ squares add up to $d\cdot\frac1d=1$, so $c$ has length 1 too. Let $a=c\cdot x$. Since both have length 1, this is the cosine of the angle between the vector and its code. It is about 0.8 for all vectors. (The numbers of a random unit vector are approximately normal with the standard deviation $1/\sqrt d$. The average absolute value of a standard normal variable is $\sqrt{2/\pi}=0.798$, and $a$ is the sum of $d$ absolute values times $1/\sqrt d$.) We store $a$ as one more number.
 
-We want $q\cdot x$ and know only $q\cdot c$. Split the code into a part along $x$ and a part across: $c=a\thinspace x+\sqrt{1-a^2}\thinspace u$, where $u$ has length 1 and is perpendicular to $x$. Then
+We want $q\cdot x$ and can quickly calculate only $q\cdot c$. How are they related? Split the code into a part along $x$ and a part across:
+
+```math
+c=a\thinspace x+\sqrt{1-a^2}\thinspace u ,
+```
+
+where $u$ has length 1 and is perpendicular to $x$. The factor of $u$ follows from Pythagoras, because $c$ has length 1. Now multiply by $q$ and divide by $a$:
 
 ```math
 q\cdot c=a\thinspace(q\cdot x)+\sqrt{1-a^2}\thinspace(q\cdot u)\quad\Longrightarrow\quad\frac{q\cdot c}{a}=q\cdot x+\frac{\sqrt{1-a^2}}{a}\thinspace(q\cdot u).
 ```
 
-So we divide by the known $a$ and get the true value plus an error. How large is $q\cdot u$? Because of the random rotation, $u$ points in a random direction among all those perpendicular to $x$. The inner product of a fixed vector with a random direction in $d-1$ dimensions is zero on average, and its standard deviation is the length of the fixed vector divided by $\sqrt{d-1}$. The part of $q$ that is perpendicular to $x$ has the length $\sqrt{1-(q\cdot x)^2}$. So the error has the standard deviation
+So we divide the quick product by the known $a$ and get the true value plus an error. How large is $q\cdot u$? Because of the random rotation, $u$ points in a random direction among all those perpendicular to $x$. The inner product of a fixed vector with a random direction in $d-1$ dimensions is zero on average, and its standard deviation is the length of the fixed vector divided by $\sqrt{d-1}$. (The squares of the products with $d-1$ perpendicular directions add up to the squared length, and by symmetry each gets the same share.) Only the part of $q$ that is perpendicular to $x$ counts, and this part has the length $\sqrt{1-(q\cdot x)^2}$. So the error has the standard deviation
 
 ```math
 s=\frac{\sqrt{1-a^2}}{a}\cdot\frac{\sqrt{1-(q\cdot x)^2}}{\sqrt{d-1}}.
 ```
 
-With $a=0.8$, the first factor is 0.75. For 256 dimensions the error is at most $0.75/16=0.047$, and for 1,024 dimensions 0.023. More dimensions make the estimate *better*.
+With $a=0.8$, the first factor is $0.6/0.8=0.75$. For 256 dimensions the error is at most $0.75/16=0.047$, and for 1,024 dimensions 0.023. So more dimensions make the estimate *better*, against the usual experience that many dimensions are a burden.
 
-This knowledge is valuable. For each stored vector we have an estimate and a range of plus and minus three standard deviations. A vector whose best possible value is below the worst possible value of the tenth best cannot belong to the result. Only the others are checked exactly. In our laboratory at the end of the chapter, the measured error has exactly the predicted size, and only 0.26 percent of the errors are larger than three standard deviations. From 20,000 vectors, 973 must be checked, and all ten neighbours are found. The code alone finds 65 percent.
+Why is a known error so valuable? For each stored vector we now have an estimate and a range of plus and minus three standard deviations. Look at the ten vectors with the best *lower* ends of their ranges. A vector whose *upper* end is below all of these cannot belong to the result. It can be discarded without ever reading the full vector. Only the others are checked exactly.
 
-Later versions use some bits more per number. Such codes are now in many products under various names.
+```python
+import numpy as np
+bit = np.random.default_rng(8283)
+# One bit per dimension. After a random rotation, keep only the signs. The estimate of the angle has a known error.
+dims = 256; turn = np.linalg.qr(bit.normal(size=(dims, dims)))[0]; basis = bit.normal(size=(24, dims))
+Y = bit.normal(size=(20_000, 24)) @ basis; Y += 0.3 * bit.normal(size=Y.shape); Y /= np.linalg.norm(Y, axis=1, keepdims=True); Y = Y @ turn
+Z = bit.normal(size=(100, 24)) @ basis; Z += 0.3 * bit.normal(size=Z.shape); Z /= np.linalg.norm(Z, axis=1, keepdims=True); Z = Z @ turn
+code = np.sign(Y) / np.sqrt(dims); own = (code * Y).sum(1)        # own = cosine between a vector and its code, stored as one number
+true = Z @ Y.T; est = (Z @ code.T) / own; bound = np.sqrt((1 - own ** 2) / own ** 2 / (dims - 1)); z = (est - true) / (bound * np.sqrt(1 - true ** 2))
+print(f"one-bit codes: {dims * 4} bytes become {dims // 8} + 4; cosine with the code {own.mean():.3f}; error / predicted spread has sd {z.std():.2f}, beyond 3: {np.mean(np.abs(z) > 3):.4f}")
+hit, read = [], []
+for a, b in zip(true, est):
+    low, high = b - 3 * bound, b + 3 * bound; limit = np.sort(low)[-10]; check = np.where(high >= limit)[0]
+    top = check[np.argsort(-a[check])[:10]]; hit.append(len(set(top) & set(np.argsort(-a)[:10])) / 10); read.append(len(check))
+plain = np.mean([len(set(np.argsort(-b)[:10]) & set(np.argsort(-a)[:10])) / 10 for a, b in zip(true, est)])
+print(f"best 10 by code alone: recall {plain:.3f}; exact check of all that could belong: recall {np.mean(hit):.3f}, {np.mean(read):.0f} of 20,000 checked")
+```
+
+The measured error has the predicted size (the ratio is 0.99), and only 0.23 percent of the errors are larger than three standard deviations. For a normal distribution, one expects 0.27. Of 20,000 vectors, 956 must be checked, and all ten neighbours are found. Without the check, the code alone finds 64 percent. The vectors have shrunk from 1,024 to 36 bytes.
+
+Later versions use some bits more per number and make the range narrower. Such codes are now in many products under various names.
 
 ### How deep to re-rank: the error that matters is local
 
-Codes give a rough order. So take the best $R$ by code, fetch their full vectors, and sort them exactly. This is **re-ranking**. How large must $R$ be?
+Codes give a rough order. So take the best $R$ by code, fetch their full vectors, and sort them exactly. This is **re-ranking**. How large must $R$ be? If the code comes without a known error, as in PQ, we must find it out, and there is a tempting mistake on the way.
 
-Write the stored code as $\hat x=x+r$ with the rounding error $r$. Then
+Write the stored code as $\hat x=x+r$ with the rounding error $r$, and multiply out:
 
 ```math
-\Vert q-\hat x\Vert^2=\Vert q-x\Vert^2+2(x-q)\cdot r+\Vert r\Vert^2.
+\Vert q-\hat x\Vert^2=\Vert(q-x)-r\Vert^2=\Vert q-x\Vert^2+2(x-q)\cdot r+\Vert r\Vert^2.
 ```
 
-The second term grows with the distance between $q$ and $x$. So far vectors have large errors. But they do not matter, because they are far away anyway. The question is whether a vector near the tenth place is pushed below place $R$. For this, only the errors of the *near* vectors count, and how many others lie within such an error.
-
-The laboratory shows it for 20,000 vectors and codes of 16 bytes. Over all vectors, the error has a standard deviation of 2.44. Among the 200 nearest of each query it is only 0.88. The tenth neighbour has a squared distance of 8.8. If we simply take the best ten by code, we have 72 percent of the neighbours, with $R=50$ it is 99.7, and with $R=200$ all. A simple model that adds independent noise of 0.88 predicts 71, 99.4 and 100. With the noise of 2.44, we would have expected to need far more. With codes of 8 bytes, the values are 49, 91 and 100 percent.
+The second term contains the difference $x-q$, so it grows with the distance between $q$ and $x$. Far vectors have large errors. But they do not matter, because they are far away anyway, and even a large error does not bring them among the best. The question is only whether a vector near the tenth place is pushed below place $R$. For this, only the errors of the *near* vectors count, and how many others lie within such an error.
 
 ```python
 import numpy as np
@@ -261,35 +406,117 @@ for m in [16, 8]:
           f"local error sd {sd_q.mean():.2f}; recall@10 " + ", ".join(rows) + f"; independent-noise model " + ", ".join(mod))
 ```
 
+For 20,000 vectors and codes of 16 bytes, the error over all vectors has a standard deviation of 2.44. Among the 200 nearest of each query it is only 0.88. For comparison, the tenth neighbour has a squared distance of 8.8.
+
+| Checked exactly | Found with 16 bytes | Prediction with the local error | Found with 8 bytes |
+|---|---|---|---|
+| Nothing, the best 10 by code are taken | 72 % | 71 % | 49 % |
+| The best 50 | 99.7 % | 99.4 % | 91 % |
+| The best 200 | 100 % | 100 % | 100 % |
+
+A simple model that adds independent noise of 0.88 to each true distance predicts the values almost exactly. With the noise of 2.44, we would have expected to need far more candidates, and would have bought memory for nothing.
+
 So the recipe is: take real queries, measure the error of the codes for the true neighbours and their surroundings, and choose $R$ from this. The average error over all vectors, which training programs report, misleads.
 
 ## Graph indexes
 
 ### Walking from neighbour to neighbour
 
-You are looking for a house in an unknown town and may only ask people for the way. Each person knows their neighbours and points to the one who lives nearest to the house. You go there and ask again. When nobody knows a nearer one, you are probably there.
+You are looking for a house in an unknown town, and you may only ask people for the way. Each person knows their neighbours and points to the one who lives nearest to the house. You go there and ask again. When nobody knows a nearer one, you are probably there.
 
-A **graph index** does the same. Each vector is a point and has links to some others. The search starts at some point, calculates the distances of its linked points to the query, and moves to the nearest. It stops when no link leads nearer.
+A **graph index** does the same. Each vector is a point and has links to some others. The search starts at some point, calculates the distances from its linked points to the query, and moves to the nearest of them. It stops when no link leads nearer. Notice what is *not* needed: no cells, no centres, and no look at the great majority of the points.
 
-Links to near points alone are not enough. Put 101 points on a line, from 0 to 100, and link each with the next. From 0 to 57 we need 57 steps. Now add links to the points at a distance of 10. We go 10, 20, 30, 40, 50, 60, and then back 59, 58, 57. These are nine steps. The long links cross the space, and the short ones find the exact place. Kleinberg (2000) showed that such a walk is fast only if the lengths of the links are mixed in the right proportion. If there are too few long ones, we creep. If there are too many, we jump around the goal and do not hit it.
+Which links should a point have? Links to near points alone are not enough. Put 101 points on a line, from 0 to 100, and link each with the next. From 0 to 57 we need 57 steps. Now add links between points at a distance of 10. We go 10, 20, 30, 40, 50, 60, and then back 59, 58, 57. These are nine steps. The long links cross the space quickly, and the short ones find the exact place. Kleinberg (2000) showed that such a walk is fast only if the lengths of the links are mixed in the right proportion. If there are too few long ones, we creep. If there are too many, we jump around the goal and do not hit it.
 
-A single walk can end in a dead end. So we do not remember one point but the best $ef$ found so far. We always expand the best one that has not been expanded yet. We stop when the best open point is worse than all $ef$ kept ones. This is a **beam search**. With a larger $ef$, more is found and more is calculated.
+A single walk can end in a dead end, at a point whose neighbours are all farther away although the true nearest point lies elsewhere. So we do not remember one point but the best $ef$ points found so far, for example 40. We always expand the best one that has not been expanded yet, that is, we look at its links. We stop when the best open point is worse than all $ef$ kept ones, because then we do not expect an improvement. This is a **beam search**. With a larger $ef$, more is found and more must be calculated.
 
 ### Building HNSW step by step
 
-**HNSW** (Malkov and Yashunin, 2018) is the most used graph. Its long links come from several layers. The bottom layer contains all points. The next contains about one of $M$, the next one of $M^2$, and so on. In a layer with few points, even the nearest neighbours are far away, so the links are long. The search begins at the top, walks to the nearest point there, goes down one layer, and continues. It is like a motorway, a main road and a street.
+**HNSW** (Malkov and Yashunin, 2018), short for “hierarchical navigable small world”, is the most used graph. Its long links come from several layers. The bottom layer contains all points. The next one contains about one of $M$ points, the next one of $M^2$, and so on. In a layer with few points, even the nearest neighbours are far away, so its links are long. The search begins at the top, walks to the nearest point there, goes down one layer at the same place, and continues. It is like a motorway, then a main road, and then a street.
 
 A new point is inserted in four steps.
 
-First, draw its highest layer at random. With a random number $u$ between 0 and 1, the layer is $-\ln u/\ln M$, rounded down. It is at least 1 if $u<1/M$, at least 2 if $u<1/M^2$, and so on. This gives exactly the shares above.
+First, draw its highest layer at random. With a random number $u$ between 0 and 1, the layer is $-\ln u/\ln M$, rounded down. Why this formula? The layer is at least 1 if $-\ln u\ge\ln M$, which means $u\le1/M$. This happens with probability $1/M$. It is at least 2 if $u\le1/M^2$, and so on. So we get exactly the shares that we wanted.
 
 Second, walk down from the top to this layer, each time to the nearest point.
 
-Third, in each layer from there to the bottom, find the nearest points with a beam of the width $ef_{\text{build}}$, and choose at most $M$ of them as links. Here comes the important detail. We do not simply take the nearest. Go through the candidates from near to far, and keep one only if it is *not nearer to an already kept one than to the new point*. Otherwise we can reach it through the kept one. An example: the new point is $(0,0)$, and the candidates are $(1,0)$, $(2,0.2)$ and $(0,1.5)$. The first is kept. The second is 2.01 away from us but only 1.02 from the first, so it is dropped. The third is 1.5 away from us and 1.8 from the first. It is kept. So the links go in different directions, and this keeps separated groups connected.
+Third, in each layer from there to the bottom, find the nearest points with a beam of the width $ef_{\text{build}}$, and choose at most $M$ of them as links. Here comes the important detail. We do not simply take the $M$ nearest. Go through the candidates from near to far, and keep one only if it is *not nearer to an already kept one than to the new point*. If it is nearer to a kept one, we can reach it through that one, and a link of our own would be wasted.
 
-Fourth, add the links in the other direction too. If a point now has too many, thin its list by the same rule. The bottom layer allows $2M$ links.
+An example: the new point is $(0,0)$, and the candidates are $(1,0)$, $(2,0.2)$ and $(0,1.5)$, sorted by distance as 1, 1.5 and 2.01. The first, $(1,0)$, is kept. The next, $(0,1.5)$, is 1.5 away from us and $\sqrt{1+2.25}=1.80$ from the first. It is kept. The last, $(2,0.2)$, is 2.01 away from us but only 1.02 from the first, so it is dropped. The links now go in different directions. This is what keeps separated groups connected.
 
-The laboratory contains a complete HNSW in about 60 lines. With 4,000 points and $M=8$, the layers have 4,000, 511, 72, 8 and 2 points.
+Fourth, add the links in the other direction too, from the chosen points to the new one. If a point now has too many links, thin its list by the same rule. The bottom layer allows $2M$ links.
+
+The next program contains a complete HNSW in about 60 lines. `beam` is the search with $ef$ kept points, `choose` is the rule for the links, and `insert` contains the four steps. Try to find each sentence of the description in the code.
+
+```python
+# HNSW from nothing: insert and search.
+import heapq
+import numpy as np
+lab = np.random.default_rng(8282)
+
+class HNSW:
+    def __init__(self, X, M=8, ef_build=48, seed=0):
+        self.X, self.M, self.efb = X, M, ef_build; self.links = []; self.entry = None; self.gone = set(); self.count = 0
+        r = np.random.default_rng(seed); self.level = (-np.log(r.random(len(X))) / np.log(M)).astype(int)   # few points reach high levels
+        for i in range(len(X)): self.insert(i)
+
+    def dist(self, q, ids): self.count += len(ids); D = self.X[ids] - q; return np.einsum("ij,ij->i", D, D)
+
+    def beam(self, q, starts, ef, layer):                      # keep the ef best points seen; always expand the nearest open one
+        seen = set(starts); d = self.dist(q, list(starts)); todo = [(a, i) for a, i in zip(d, starts)]; heapq.heapify(todo)
+        best = [(-a, i) for a, i in todo]; heapq.heapify(best)
+        while todo:
+            a, i = heapq.heappop(todo)
+            if len(best) >= ef and a > -best[0][0]: break      # the nearest open point is worse than the worst kept one
+            new = [j for j in self.links[layer].get(i, ()) if j not in seen]
+            if not new: continue
+            seen.update(new)
+            for b, j in zip(self.dist(q, new), new):
+                if len(best) < ef or b < -best[0][0]:
+                    heapq.heappush(todo, (b, j)); heapq.heappush(best, (-b, j))
+                    if len(best) > ef: heapq.heappop(best)
+        return sorted((-a, i) for a, i in best)
+
+    def choose(self, cand, m):                                 # keep a point only if no kept point is nearer to it than we are
+        kept = []
+        for d, j in cand:
+            if len(kept) == m: break
+            if not kept or self.dist(self.X[j], kept).min() > d: kept.append(j)
+        return kept
+
+    def insert(self, i):
+        top = self.level[i]; start = [self.entry] if self.entry is not None else []
+        while len(self.links) <= top: self.links.append({})
+        if start:
+            for l in range(self.level[self.entry], -1, -1):
+                if l > top: start = [self.beam(self.X[i], start, 1, l)[0][1]]; continue
+                found = self.beam(self.X[i], start, self.efb, l); m = self.M if l else 2 * self.M
+                self.links[l][i] = self.choose(found, self.M); start = [j for _, j in found]
+                for j in self.links[l][i]:                     # links go both ways; a full list is thinned out again
+                    L = self.links[l][j]; L.append(i)
+                    if len(L) > m: ds = self.dist(self.X[j], L); self.links[l][j] = self.choose(sorted(zip(ds, L)), m)
+        for l in range(top + 1): self.links[l].setdefault(i, [])
+        if self.entry is None or top > self.level[self.entry]: self.entry = i
+
+    def search(self, q, k, ef, layers=True):
+        s = [self.entry]
+        if layers:
+            for l in range(self.level[self.entry], 0, -1): s = [self.beam(q, s, 1, l)[0][1]]
+        return [i for _, i in self.beam(q, s, ef, 0) if i not in self.gone][:k]
+
+def nearest_exact(X, Q, k, skip=()):
+    D = (Q ** 2).sum(1)[:, None] + (X ** 2).sum(1)[None] - 2 * Q @ X.T
+    if len(skip): D[:, list(skip)] = np.inf
+    return np.argsort(D, 1)[:, :k]
+AH = lab.normal(size=(12, 48)); XH = (lab.normal(size=(4000, 12)) @ AH).astype(np.float32); QH = (lab.normal(size=(100, 12)) @ AH).astype(np.float32)
+index = HNSW(XH); TH = nearest_exact(XH, QH, 10); recall = lambda idx, T, **kw: np.mean([len(set(idx.search(q, 10, **kw)) & set(t)) / 10 for q, t in zip(QH, T)])
+print("points per layer:", [len(l) for l in index.links])
+for ef in (10, 20, 40, 80):
+    index.count = 0; r = recall(index, TH, ef=ef); c = index.count / 100; index.count = 0; f = recall(index, TH, ef=ef, layers=False)
+    print(f"ef {ef:3d}: recall {r:.3f} with {c:4.0f} distances; bottom layer only: recall {f:.3f} with {index.count / 100:4.0f}")
+```
+
+With 4,000 points and $M=8$, the layers have 4,000, 511, 72, 8 and 2 points, each about one eighth of the one below.
 
 | $`ef`$ | Neighbours found | Distances calculated |
 |---|---|---|
@@ -298,23 +525,23 @@ The laboratory contains a complete HNSW in about 60 lines. With 4,000 points and
 | 40 | 98.5 % | 350 |
 | 80 | 99.8 % | 567 |
 
-Look at the steps. From 82 to 93 percent costs 45 percent more, and from 98.5 to 99.8 costs 62 percent more. The last percents are expensive in every index.
+To find 93 percent, we look at 221 of 4,000 points. Look also at the steps between the rows. From 82 to 93 percent costs 45 percent more distances, and from 98.5 to 99.8 costs 62 percent more. The last percents are expensive in every index.
 
 ### Parameters and memory
 
-$M$ is the number of links. Common values are 16 to 64. $ef_{\text{build}}$ determines how carefully the graph is made, for example 100 to 500. Both are fixed at building time. $ef$ for the search can be changed for each query. So on a running system, $ef$ is the only quick knob.
+$M$ is the number of links. Common values are 16 to 64. $ef_{\text{build}}$ determines how carefully the graph is made, for example 100 to 500. Both are fixed when the graph is built. $ef$ for the search can be changed for each query. So on a running system, $ef$ is the only quick knob.
 
-The bottom layer needs $2M$ links of 4 bytes per point. For $M=16$ this is 128 bytes. The upper layers together hold only $1/(M-1)$ as many points and need little. The full vectors must also be in memory, because each step calculates real distances at random places. With 768 numbers of 2 bytes, a vector has 1,536 bytes, so the links are a small part. If the vectors are compressed to 96 bytes, the links are the larger part.
+How much memory do the links need? The bottom layer has $2M$ links of 4 bytes per point. For $M=16$ this is 128 bytes. The upper layers together hold only $\frac1M+\frac1{M^2}+\dots=\frac1{M-1}$ as many points, 7 percent for $M=16$, and need little. The full vectors must also be in memory, because each step calculates real distances at random places. With 768 numbers of 2 bytes, a vector has 1,536 bytes, so the links are a small part. If the vectors are compressed to 96 bytes, the links are the larger part, and an IVF is often the better choice.
 
 ### Are the layers necessary?
 
-In our laboratory we also searched only in the bottom layer, from the same starting point. The result was the same: 93.4 percent with 218 distances instead of 221. Munyampirwa et al. (2025) report this for 13 larger collections with many dimensions. Their explanation is hubness. Some points are neighbours of very many others and are linked to distant regions. So the bottom layer has its own motorways. Without the upper layers, an index needs less memory. In few dimensions, where hubs are rare, the layers help.
+In the same program we also searched only in the bottom layer, from the same starting point. The result was the same: 93.4 percent with 218 distances instead of 221. Munyampirwa et al. (2025) report this for 13 larger collections with many dimensions. Their explanation is the hubness from the beginning of the chapter. Some points are neighbours of very many others and are linked to distant regions. So the bottom layer has its own motorways. Without the upper layers, an index needs less memory. In few dimensions, where hubs are rare, the layers help.
 
 ### Why greedy search on a graph finds neighbours, and when it cannot
 
-The walk succeeds if from each point some link leads nearer to the goal. Then the graph is **navigable**. A graph in which each point is linked only to its nearest neighbours is usually *not*. If the data consist of separate groups, all links stay inside the groups. A search that starts in the wrong group never leaves it.
+The walk succeeds if from each point some link leads nearer to the goal. Then the graph is called **navigable**. A graph in which each point is linked only to its nearest neighbours is usually *not* navigable. If the data consist of separate groups, all links stay inside the groups. A search that starts in the wrong group never leaves it, however large $ef$ is.
 
-The laboratory shows this with 4,000 points in 30 separate groups. The graph of the 16 nearest neighbours finds 3.5 percent. If we apply the rule of the kept links to near candidates only, it is still 3.5 percent. If the candidates also contain some distant points, the rule keeps a few of them, and the search finds 100 percent, with fewer links than before.
+The next program shows this with 4,000 points in 30 separate groups. It builds four graphs. The first links each point to its 16 nearest neighbours. The other three use the rule of the kept links, once with near candidates only, and twice with some distant points among the candidates.
 
 ```python
 import numpy as np, heapq
@@ -369,15 +596,23 @@ for name, G in gi_graphs.items():
           f"nodes expanded {np.mean([r[2] for r in res]):5.1f}")
 ```
 
-**Vamana**, the graph of DiskANN, uses the rule with a factor $\alpha$. A candidate is dropped only if $\alpha$ times its distance to a kept point is at most its distance to us. Take the kept point $(1,0)$ and the candidate $(1.1,1.0)$. It is 1.005 away from the kept one and 1.487 from us. With $\alpha=1$ it is dropped. With $\alpha=1.5$ we compare $1.51$ with $1.487$, and it is kept. So a larger $\alpha$ gives more and longer links. Each step then gets nearer by at least a certain factor, and the walk is shorter. In memory, this is hardly noticeable. On a disk, where each step costs a read, it matters.
+| Graph | Neighbours found |
+|---|---|
+| 16 nearest neighbours | 3.5 % |
+| Rule, near candidates only | 3.5 % |
+| Rule, also distant candidates | 100 % |
 
-There is no guarantee for all data. Indyk and Xu (2023) constructed collections in which HNSW and similar graphs must visit a share of all points before they find any of the five nearest. They could prove fast search only for a slowly built version of DiskANN and data with a small intrinsic dimension. So a graph is a very good practical method, and its quality must be measured.
+The value of 3.5 percent is about one of 30 groups, the one in which the search starts. The rule alone does not help, because it can only choose from what it is offered. With some distant candidates, the rule keeps a few of them, since no near point covers their direction, and the search finds everything, with *fewer* links than before.
+
+**Vamana**, the graph of DiskANN, uses the rule with a factor $\alpha$. A candidate is dropped only if $\alpha$ times its distance to a kept point is at most its distance to us. Take the kept point $(1,0)$ and the candidate $(1.1,1.0)$. It is $\sqrt{0.01+1}=1.005$ away from the kept one and $\sqrt{1.21+1}=1.487$ from us. With $\alpha=1$ it is dropped, because $1.005\le1.487$. With $\alpha=1.5$ we compare $1.5\cdot1.005=1.51$ with 1.487, and it is kept. So a larger $\alpha$ gives more and longer links. Its use is this: if a candidate was dropped, then some kept point is nearer to it by at least the factor $\alpha$. So each step of a walk towards it shortens the distance by this factor, and the walk is short. In memory, this is hardly noticeable. On a disk, where each step costs a read, it matters.
+
+There is no guarantee for all data. Indyk and Xu (2023) constructed collections in which HNSW and similar graphs must visit a considerable share of all points before they find any of the five nearest. They could prove fast search only for a slowly built version of DiskANN and data with a small intrinsic dimension. So a graph is a very good practical method, and its quality must be measured.
 
 ### Graphs on disk
 
-A solid-state disk is about 25 times cheaper per byte than memory, and one read takes about 100 microseconds. An HNSW that lies on a disk would need hundreds of reads one after the other.
+A solid-state disk is about 25 times cheaper per byte than memory, but one read takes about 100 microseconds, a thousand times longer than from memory. An HNSW that lies on a disk would need hundreds of reads one after the other.
 
-**DiskANN** (2019) reduces them. Short codes of all vectors stay in memory and tell the way. On the disk, each block contains the full vector of a point *and* its links. So one read brings both. The search reads the blocks of the best four open points at the same time. For 40 expanded points, these are 10 rounds of 100 microseconds, or 1 millisecond. The full vectors that were read on the way are used for the exact order at the end. A billion vectors fit on one machine in this way.
+**DiskANN** (2019) reduces them with three ideas. Short codes of all vectors stay in memory and tell the way, so that no read is needed just to decide where to go. On the disk, each block contains the full vector of a point *and* its links, so one read brings both. And the search reads the blocks of the best four open points at the same time, because a disk can do many reads in parallel. For 40 expanded points, these are 10 rounds of 100 microseconds, or 1 millisecond. The full vectors that were read on the way are used for the exact order at the end. A billion vectors fit on one machine in this way.
 
 ## Choosing an index
 
@@ -391,63 +626,63 @@ A solid-state disk is about 25 times cheaper per byte than memory, and one read 
 | Many small collections that are rarely used | IVF on cheap object storage (below) |
 | Constant changes | IVF with divided cells, or a graph with repair |
 
-Three quantities are always exchanged: how much is found, how long it takes, and how much memory is needed. And there is a fourth that is often forgotten, the cost of building and changing. HNSW for a billion vectors can take many hours to build.
+Three quantities are always exchanged against each other: how much is found, how long it takes, and how much memory is needed. And there is a fourth that is often forgotten, the cost of building and changing. HNSW for a billion vectors can take many hours to build.
 
-How much must be found? This depends on what follows. If a ranking model takes the best 500 and shows 10, then finding 90 percent of the 500 is usually enough, because the missing ones are mostly at the end of the list. If we look for forbidden pictures, a missed one is a failure. Test it: replace the index by exact search for some users. If the final result does not improve, more recall is not worth its price.
+How much must be found? This depends on what follows. If a ranking model takes the best 500 and shows 10, then finding 90 percent of the 500 is usually enough, because the missing ones are mostly at the end of the list and would not have been shown. If we look for forbidden pictures, each missed one is a failure. There is a simple test: replace the index by exact search for some users. If the final result does not improve, more recall is not worth its price.
 
 ### Tuning by experiment
 
-A method for finding the settings, with invented numbers. We have 40 million vectors and need recall 0.95 at the ten best within 10 milliseconds for 99 percent of the queries.
+How does one find the settings? Here is the method with invented numbers. We have 40 million vectors and need a recall of 0.95 at the ten best within 10 milliseconds for 99 percent of the queries.
 
-First we take 2,000 real queries and calculate their true neighbours by comparing with everything. This takes some minutes and is done once per version of the data. Then we build an HNSW with $M=16$ and one with $M=32$ from the same data. For each, we try $ef=20,40,80,160,320$ under the traffic that we expect and note recall and the 99th percentile. Suppose that $M=16$ reaches 0.95 at $ef=160$ with 9 milliseconds, and $M=32$ at $ef=80$ with 6 milliseconds. The second needs $16\cdot2\cdot4=128$ more bytes per vector, or 5 GB. If the memory is there, we take it.
+First we take 2,000 real queries and calculate their true neighbours by comparing with everything. This takes some minutes and is done once per version of the data. Then we build an HNSW with $M=16$ and one with $M=32$ from the same data. For each, we try $ef=20,40,80,160,320$ under the traffic that we expect, and we note recall and the 99th percentile. Suppose that $M=16$ reaches 0.95 at $ef=160$ with 9 milliseconds, and $M=32$ at $ef=80$ with 6 milliseconds. The second needs $16\cdot2\cdot4=128$ more bytes per vector, or 5 GB. If the memory is there, we take it, because 9 of 10 milliseconds leave no reserve.
 
-Then come the hard cases: the same measurement for each language, for queries with strong filters, and with 20 percent tombstones. The setting is chosen for these and not for the average. In the end we write down the settings together with the version of the data, because both belong together.
+Then come the hard cases: the same measurement for each language, for queries with strong filters, and with 20 percent of deleted entries that are still in the index. The setting is chosen for these and not for the average. In the end we write down the settings together with the version of the data, because both belong together.
 
 ### Queries that look different from the data
 
-Somebody types “red wooden chair” and searches among *pictures*. The model gives texts and pictures vectors in the same space. But the text vectors usually lie in a region of their own, away from the pictures. For a graph this is unpleasant. Its links were chosen so that one walks well from picture to picture. The true neighbours of a text can be pictures that are far apart from each other, so no short walk connects them. The same index can then find 99 percent for picture queries and 80 for text queries.
+Somebody types “red wooden chair” and searches among *pictures*. The model gives texts and pictures vectors in the same space (Chapter 36). But the text vectors usually lie in a region of their own, away from the pictures. For a graph this is unpleasant. Its links were chosen so that one walks well from picture to picture. The true neighbours of a text can be pictures that are far apart from each other, so no short walk connects them. The same index can then find, for example, 99 percent for picture queries and only 80 for text queries.
 
-So test with the kind of queries that will really come. Open more cells or use a larger $ef$ for text queries. Newer graphs are built with a sample of real queries: two pictures that are both near the same query get a link, even if they are far apart.
+So test with the kind of queries that will really come. Open more cells or use a larger $ef$ for text queries. Newer graphs are built with a sample of real queries: two pictures that are both near the same query get a link, even if they are far apart from each other.
 
 ### Building a very large index
 
-An HNSW is built by one insertion after the other, and each is a search with the width $ef_{\text{build}}$. If one insertion takes 1 millisecond on one processor core, a billion take a million core seconds, which is 4.3 hours on 64 cores if they work in parallel without loss. In reality it is longer, because memory becomes the limit.
+An HNSW is built by one insertion after the other, and each is a search with the width $ef_{\text{build}}$. If one insertion takes 1 millisecond on one processor core, a billion insertions take a million core seconds. On 64 cores that work in parallel without loss, this is $10^6/64/3600=4.3$ hours. In reality it is longer, because memory becomes the limit.
 
-If the data do not fit into memory, they are divided with $k$-means into overlapping parts. Each vector goes into its *two* nearest parts. A graph is built for each part, and then the links of each vector from its two graphs are joined. The vectors that belong to two parts connect the graphs. DiskANN uses this method.
+If the data do not fit into memory, they are divided with $k$-means into overlapping parts. Each vector goes into its *two* nearest parts. A graph is built for each part, and then the links that a vector has got in its two graphs are joined. The vectors that belong to two parts connect the graphs like bridges. DiskANN uses this method.
 
 ## Filtering
 
 ### Four ways
 
-“Similar chairs, but in stock, below 100 euros, and deliverable to Italy.” Almost every real query has such conditions. Let $s$ be the share of vectors that fulfil them.
+“Similar chairs, but in stock, below 100 euros, and deliverable to Italy.” Almost every real query has such conditions, and interviewers like them because they break the simple solutions. Let $s$ be the share of vectors that fulfil the conditions.
 
-**Search first, filter afterwards** (post-filtering). Take the best $k'$ and remove what is not allowed. On average, $sk'$ remain. For ten results at $s=0.01$, we need at least 1,000. With $s=0.001$, the best 100 contain 0.1 allowed ones on average. The user sees an empty page, although good results exist.
+**Search first, filter afterwards** (post-filtering). Take the best $k'$ and remove what is not allowed. On average, $sk'$ remain. For ten results at $s=0.01$, we need at least 1,000 candidates. With $s=0.001$, the best 100 contain 0.1 allowed ones on average. The user sees an empty page, although good results exist.
 
-**Filter first, then compare** (pre-filtering). An ordinary database index gives the list of allowed vectors, and we compare with all of them. This is exact. With one million vectors and $s=0.01$, these are 10,000 comparisons, which is nothing. With $s=0.5$ of a billion, it is too much.
+**Filter first, then compare** (pre-filtering). An ordinary database index gives the list of allowed vectors, and we compare the query with all of them. This is exact. With one million vectors and $s=0.01$, these are 10,000 comparisons, which is nothing. With $s=0.5$ of a billion, it is too much.
 
-**Filter during the search.** An IVF skips forbidden vectors inside the cells. This is simple and robust. In a graph it is delicate, as we will see.
+**Filter during the search.** An IVF skips forbidden vectors inside the cells. This is simple and robust, and if too few allowed ones are found, it opens more cells. In a graph it is delicate, as we will see.
 
 **Separate parts.** If each query names a customer, each customer gets an index of their own. The filter then costs nothing, and data of different customers never mix.
 
-A good system chooses for each query. It estimates $s$ from statistics. If the allowed set is small, for example below 50,000, it compares with all of them. If $s$ is large, it searches first and filters afterwards. Studies from 2026 of databases with vector functions found that the automatic choice is often wrong: the system uses the approximate index although a complete comparison would be just as fast and exact.
+A good system chooses for each query. It estimates $s$ from statistics. If the allowed set is small, for example below 50,000 vectors, it compares with all of them. If $s$ is large, it searches first and filters afterwards. The choice is made by a **planner**, as in any database. Studies from 2026 of databases with vector functions found that the automatic choice is often wrong: the system uses the approximate index although a complete comparison would be just as fast, and exact.
 
 ### When filter and query are related
 
-The calculation with $s$ assumes that the filter has nothing to do with the query. This is often false. Somebody searches for “winter boots” with the filter “colour: red”. Few boots are red, while red dresses are common. Near the query, the share is much smaller than $s$. Then even a generous $k'$ is not enough. The opposite is helpful: with the filter “category: shoes”, almost all near vectors are allowed.
+The calculation with $s$ assumes that the filter has nothing to do with the query. This is often false. Somebody searches for “winter boots” with the filter “colour: red”. Few boots are red, while red dresses are common. So *near the query*, the share of red things is much smaller than $s$, and even a generous $k'$ is not enough. The opposite is helpful: with the filter “category: shoes”, almost all near vectors are allowed.
 
 So measure with real pairs of query and filter. Random filters, as in many benchmarks, look too good.
 
 ### Filtering inside a graph: percolation and two-hop expansion
 
-First the numbers for post-filtering, exactly. If each candidate is allowed with probability $s$, the number of allowed ones follows a binomial distribution. We want at least 10 allowed ones with 99 percent certainty. For $s=0.1$ this needs 183 candidates and not 100, and for $s=0.01$ it needs 1,874 and not 1,000. So plan almost twice the simple value.
+First the numbers for post-filtering, exactly. We said that ten results at $s=0.1$ need 100 candidates *on average*. But then every second query gets fewer than ten. If each candidate is allowed with probability $s$, the number of allowed ones follows a binomial distribution. To have at least 10 with 99 percent certainty, $s=0.1$ needs 183 candidates and not 100, and $s=0.01$ needs 1,874 and not 1,000. So plan almost twice the simple value.
 
 Now the graph. Suppose that we simply do not step on forbidden points. A point with 16 links has on average $16s$ allowed ones. For $s=0.3$ these are 4.8, and the walk goes on. For $s=0.03$ it is 0.5. Most points have no allowed link at all, and the walk ends at once. The allowed points form many small islands.
 
-This change is sudden. Imagine that each point passes a message to its allowed neighbours. If each reaches more than one *new* point on average, the message spreads through everything. If it is less than one, it dies out. The theory of this threshold is called **percolation**. For a search, we need clearly more than one, because it must not only spread but also find a good way.
+This change is sudden. Imagine that each point passes a message to its allowed neighbours. If each reaches more than one *new* point on average, the message spreads through everything, like an epidemic. If it is less than one, it dies out. The theory of this threshold is called **percolation**, after water that finds its way through ground coffee or not. For a search, we need clearly more than one, because the walk must not only spread but also find a good way.
 
 **ACORN** (Patel et al., 2024) looks two steps ahead: it jumps over forbidden points to the neighbours of the neighbours. Then there are up to $16\cdot16=256$ candidates, and even with $s=0.03$ about 8 are allowed. The price is more points to check.
 
-The laboratory uses the graph from above with random filters.
+The next program uses the good graph from above with random filters.
 
 ```python
 import numpy as np, heapq
@@ -499,39 +734,129 @@ for sel in [0.3, 0.1, 0.03]:
 | 10 % | 32 % | 0.4 % | 97 % |
 | 3 % | 9 % | 0.9 % | 74 % |
 
-At 30 percent, 97 percent of the allowed points can still be reached from the start. At 10 percent, almost none can. For this small collection, 3 percent are 120 points, and one should simply compare with all 120.
+At 30 percent, 97 percent of the allowed points can still be reached from the start. At 10 percent, almost none can, although each point still has 1.6 allowed links on average. Many of these links lead back to points that are already known, so fewer than one *new* point is reached. For this small collection, 3 percent are 120 points, and one should simply compare with all 120.
 
-In a real database, the work of looking up the *filter* can be larger than calculating distances. A two-step search checks many thousands of rows for permission, and each may lie on another page of the disk. So keep the filter columns as compact bit lists in memory.
+In a real database, the work of looking up the *filter* can be larger than that of calculating distances. A two-step search checks many thousands of rows for permission, and each may lie on another page of the disk. So keep the filter columns in memory as compact lists of bits, one bit per vector and condition.
 
 ### Permission is not a preference
 
-“Only documents that this user may read” looks like any other filter. But a missing red chair is annoying, and a visible salary list is a disaster. So the check must be exact, made for every result, and based on the current rights (Chapter 88). Separate indexes for separate customers are the safest form. Even the *number* of hidden results or a changed waiting time can reveal something, so do not report “3 results hidden”.
+“Only documents that this user may read” looks like any other filter. But a missing red chair is annoying, and a visible salary list is a disaster. So this check must be exact, made for every single result, and based on the *current* rights, not on those from the time when the index was built (Chapter 88). Separate indexes for separate customers are the safest form. Even the *number* of hidden results or a changed waiting time can reveal something, so do not report “3 results hidden”.
 
 ## Sharding and replication
 
-If the index does not fit on one machine, it is divided into **shards**. The usual way puts each vector on a random shard. A query goes to all shards, each returns its best, and the results are merged.
+If the index does not fit on one machine, it is divided into parts on several machines, called **shards**. The usual way puts each vector on a random shard. A query goes to all shards at the same time, each returns its best, and one machine merges the results.
 
-How many must each shard return? We want the best 100 from 8 shards. On average each holds 12.5 of them, with a standard deviation of 3.3. If each returns 25, the probability that some shard should have returned more is about 0.15 percent. So 25 each are almost always enough, and 200 candidates are merged instead of 800. If the result must be exact, each returns 100.
+How many must each shard return? We want the best 100 from 8 shards. To be certain, each must return 100, because by an unlucky chance all of the best could lie on one shard. But how likely is this? Each of the best 100 lies on a certain shard with probability $1/8$. So the number on one shard has the mean $100/8=12.5$ and the standard deviation $\sqrt{100\cdot\frac18\cdot\frac78}=3.3$. If each shard returns 25, almost four standard deviations more than the mean, the probability that some shard should have returned more is about 0.15 percent. So 25 each are almost always enough, and 200 candidates are merged instead of 800.
 
-The query waits for the slowest shard. If each is slow in 1 percent of the cases, then at least one of 8 is slow in $1-0.99^8=7.7$ percent. Send a second request to a copy when the first is late (Chapter 69), or answer without the late shard and note it.
+The query waits for the slowest shard. If each is slow in 1 percent of the cases, then at least one of 8 is slow in $1-0.99^8=7.7$ percent. So dividing an index makes each part quicker and the slow cases more frequent. Send a second request to a copy when the first is late (Chapter 69), or answer without the late shard and note it.
 
 The other way puts whole cells on a shard. Then only some shards are asked. This saves work, but popular regions overload their machine. And if the distribution of queries changes, the vectors must be moved.
 
-Each shard has several copies (**replicas**) for more queries and for failures. Note the difference: more shards make each query do less work per machine, and more copies allow more queries.
+Each shard has several copies, called **replicas**, for more queries and for failures. The two are often confused in interviews. More shards make each query do less work per machine, so they help when the data grow or a single query is too slow. More copies allow more queries at the same time, so they help when the traffic grows.
 
 ## Freshness and deletion
 
 ### Base and delta
 
-A large index is built once per day. A chair that arrives now must be found now. So new vectors go into a second, small index, the **delta**. It is small enough to compare with everything. A query searches both and merges the results. At night, the delta is worked into a new base.
+A large index is built once per day, because building is expensive. But a chair that arrives now must be found now. So new vectors go into a second, small index, the **delta**. It is so small that a query can be compared with everything in it. A query searches both the large **base** and the delta and merges the results. At night, the delta is worked into a new base, and an empty delta begins.
 
-A changed vector is a deletion and an insertion. The old version is in the base and the new one in the delta. If both match the query, only the new one may appear. So each item has a version number.
+A *changed* vector is a deletion and an insertion at once. The old version is still in the base, and the new one is in the delta. If both match the query, only the new one may appear. So each item has a version number.
 
-**Deletions** are first only marked, with a **tombstone**. The point stays in the index but is removed from each result. This works at once. But if 40 percent of the points are marked, a search for ten finds only six living ones, and it has done the work for ten. So search for more, and clean up regularly.
+**Deletions** are first only marked, with a **tombstone**. The vector stays in the index, but it is removed from each result. This works at once. Its price appears slowly. If 40 percent of the vectors are marked, a search for ten finds only six living ones on average, and it has done the work for ten. So search for more than you need, and clean up regularly.
+
+### A small vector database
+
+We can now put the pieces together. The next program is a vector database in about 45 lines. It has a base with cells, a delta, deletions, a check of the version of the model, permissions, a filter, and a log from which everything can be restored after a crash.
+
+Three decisions in the code deserve attention. The function `allowed` asks for the *current* state of each item, so a deletion or a changed right works at once, whatever the base still contains. The planner first looks at how many items fulfil the conditions. If there are few, it compares with all of them, and only otherwise it opens cells. And the changes are written to the log *before* anything else happens.
+
+```python
+import numpy as np
+
+class VectorStore:
+    """A small vector database: a large base in cells, a small delta, deletions, versions, permissions, and a planner for filters."""
+    def __init__(self, dim, model): self.dim, self.model, self.rows, self.log = dim, model, {}, []; self.base = self.centres = None; self.delta = set()
+    def put(self, key, vector, group, stock, model):
+        if model != self.model: raise ValueError(f"vector of model {model}, index of model {self.model}")
+        v = np.asarray(vector, float)
+        if v.shape != (self.dim,) or not np.isfinite(v).all(): raise ValueError("wrong length or not a number")
+        v = v / np.linalg.norm(v); self.log.append(("put", key, v, group, stock)); self.rows[key] = (v, group, stock); self.delta.add(key)
+    def delete(self, key): self.log.append(("delete", key)); self.rows.pop(key, None); self.delta.discard(key)
+    def build(self, C, rounds=6, seed=0):                                 # work everything into a new base; the delta becomes empty
+        keys = np.array(sorted(self.rows)); X = np.stack([self.rows[k][0] for k in keys]); c = X[np.random.default_rng(seed).choice(len(X), C, replace=False)]
+        for _ in range(rounds):
+            a = (X @ c.T).argmax(1); c = np.stack([X[a == j].sum(0) if (a == j).any() else c[j] for j in range(C)]); c /= np.linalg.norm(c, axis=1, keepdims=True)
+        a = (X @ c.T).argmax(1); self.centres, self.base, self.delta = c, [[(k, X[i]) for i, k in zip(np.flatnonzero(a == j), keys[a == j])] for j in range(C)], set()
+    def search(self, q, k, user_groups, model, in_stock=False, probes=8, small=2000):
+        if model != self.model: raise ValueError("query and index belong to different models")
+        q = np.asarray(q, float) / np.linalg.norm(q)
+        allowed = lambda key: key in self.rows and self.rows[key][1] in user_groups and (self.rows[key][2] or not in_stock)      # always the CURRENT state
+        fits = [key for key in self.rows if allowed(key)]                 # a real system reads this from an ordinary index
+        if len(fits) <= small or self.base is None: plan, pool = "all allowed", fits
+        else:
+            plan, pool = "cells", [key for key in self.delta if allowed(key)]
+            for j in np.argsort(-self.centres @ q)[:probes]: pool += [key for key, v in self.base[j] if key not in self.delta and allowed(key)]
+        if not pool: return plan, []
+        s = np.stack([self.rows[key][0] for key in pool]) @ q; best = np.argsort(-s)[:k]; return plan, [(pool[i], round(float(s[i]), 3)) for i in best]
+    @classmethod
+    def recover(cls, dim, model, log):                                    # after a crash: play the log again
+        new = cls(dim, model)
+        for op, key, *rest in log: new.put(key, *rest, model) if op == "put" else new.delete(key)
+        return new
+
+r7 = np.random.default_rng(8287); mid = r7.normal(size=(40, 24)) * 2; db = VectorStore(24, "m1")
+vec = lambda n: mid[r7.integers(0, 40, n)] + r7.normal(size=(n, 24))
+for i, v in enumerate(vec(12_000)): db.put(i, v, "public" if i % 50 else "secret", bool(i % 3), "m1")
+db.build(100)
+for i, v in enumerate(vec(300)): db.put(12_000 + i, v, "public", True, "m1")  # new items
+for i in range(0, 12_000, 7): db.delete(i)                                  # deletions
+for i, v in zip(range(1, 12_000, 11), vec(1091)): db.put(i, v, "public", True, "m1")      # changed (or returned) items
+def truth(q, k, groups, stock):
+    q = q / np.linalg.norm(q); return [key for _, key in sorted(((-float(v @ q), key) for key, (v, g, s) in db.rows.items() if g in groups and (s or not stock)))[:k]]
+for name, groups, stock in (("public, in stock", {"public"}, True), ("only the secret group", {"secret"}, False)):
+    plans, hits = set(), []
+    for q in vec(100):
+        plan, found = db.search(q, 10, groups, "m1", stock); plans.add(plan); hits.append(len({k for k, _ in found} & set(truth(q, 10, groups, stock))) / 10)
+        assert all(k in db.rows and db.rows[k][1] in groups for k, _ in found)      # nothing deleted, nothing forbidden, in ANY result
+    print(f"{name:22s} plan: {plans}, recall {np.mean(hits):.3f}")
+again = VectorStore.recover(24, "m1", db.log); assert again.rows.keys() == db.rows.keys(); print("after a crash the log restores", len(again.rows), "items")
+```
+
+The test changes many items after the base was built: 300 new ones, 1,700 deleted, 1,100 changed. Then it runs 100 queries for two kinds of users. In the first case the planner uses the cells, and in the second, where only 2 percent of the items are allowed, it compares with all allowed ones. Both find all true neighbours. (The data consist of 40 clear groups, so this is an easy case for the cells. We have seen harder ones.) More important is the assertion inside the loop: not one of the results is deleted or forbidden.
+
+What is missing for a real system? The list of allowed items must come from an ordinary index instead of a loop over everything. The log must lie on several disks. Several users read and write at the same time. And the work of `build` must happen in the background, while the old base continues to answer.
 
 ### What deletion does to a graph
 
-Could we cut the point out of the graph? Its links are then missing as bridges for others. The laboratory deletes 40 percent of the points of its HNSW and searches with $ef=20$. If they are only marked, 90.0 percent of the living neighbours are found, instead of 93.4 before. If they are cut out, it is 80.8. If each point that loses a neighbour may choose new links among the neighbours of that neighbour, it is 91.1, and the memory is free again. This **repair** is the idea of FreshDiskANN (2021).
+In a list, a deleted vector can simply be removed. In a graph, a point is also a bridge for others. If we cut it out, some walks end where they used to go on. How bad is this? We take our HNSW from above, delete 40 percent of its points, and compare three ways with $ef=20$.
+
+```python
+# Delete 40% of the points. (a) only mark them, (b) cut them out, (c) cut them out and connect their neighbours.
+dead = set(lab.choice(4000, 1600, replace=False).tolist()); live = nearest_exact(XH, QH, 10, dead); base = [dict((i, list(v)) for i, v in l.items()) for l in index.links]
+index.gone = dead; print(f"delete 40%, ef 20: marked only, recall {recall(index, live, ef=20):.3f}", end="; ")
+bottom = base[0]; alive = [i for i in range(4000) if i not in dead]
+def flat(links):                                               # search in the bottom layer from a living point
+    index.links = [links]; out = []
+    for q, t in zip(QH, live): out.append(len({i for _, i in index.beam(q, [alive[0]], 20, 0)[:10]} & set(t)) / 10)
+    return np.mean(out)
+cut = {i: [j for j in bottom[i] if j not in dead] for i in alive}; print(f"cut out {flat(cut):.3f}", end="; ")
+mend = {}
+for i in alive:
+    near = set(cut[i])
+    for j in bottom[i]:
+        if j in dead: near.update(v for v in bottom[j] if v not in dead and v != i)
+    near = sorted(near); mend[i] = index.choose(sorted(zip(index.dist(XH[i], near), near)), 16) if near else []
+print(f"cut out and mended {flat(mend):.3f}")
+```
+
+| Treatment of the deleted points | Living neighbours found |
+|---|---|
+| (Before the deletion) | 93.4 % |
+| Only marked | 90.0 % |
+| Cut out | 80.8 % |
+| Cut out, and the neighbours connected again | 91.1 % |
+
+If the points are only marked, they still serve as bridges, but the search wastes places of its beam on them. If they are cut out, bridges are missing. In the last row, each point that has lost a neighbour may choose new links among the neighbours of that neighbour, with the same rule as in the construction. The result is the best, and the memory is free again. This **repair** is the idea of FreshDiskANN (2021).
 
 Without repair the damage grows slowly. A study of HNSW with constant replacement found that after 3,000 rounds 3 to 4 percent of the points could no longer be reached from anywhere (2024). A larger $ef$ does not bring them back. So count the unreachable points from time to time: start at the entry, follow all links, and see what is missing.
 
@@ -539,13 +864,13 @@ If something must be deleted for legal reasons, a mark is not enough. The vector
 
 ### Practice with a fresh index update
 
-The base contains A, B and C. Since then, A was deleted, B has got a new vector, and D is new. The user may read B and D. For their query, the scores in the base are A 0.99, B 0.96 and C 0.97. In the delta, the new B has 0.70 and D 0.83.
+A frequent question tests whether somebody has understood the interplay of base, delta and rights. The base contains A, B and C. Since then, A was deleted, B has got a new vector, and D is new. The user may read B and D. For their query, the scores in the base are A 0.99, B 0.96 and C 0.97. In the delta, the new B has 0.70 and D 0.83.
 
 A naive merge returns A, C and the old B. All three are wrong. A is deleted, the old B is replaced, and C is forbidden. Right is D, then the new B. These are errors of *correctness* and have nothing to do with approximate search.
 
 ### Test a compacted index and a rollback against the same answer
 
-After the nightly build, the same query must give the same answer. And if the new base is bad and we go back to the old one, the deletions and rights must *not* go back. The list of deletions and the current rights lie outside the base and are always applied in their newest state.
+After the nightly build, the same query must give the same answer as before, because only the storage has changed and not the content. And if the new base is bad and we go back to the old one, the deletions and rights must *not* go back. The list of deletions and the current rights lie outside the base and are always applied in their newest state.
 
 ```python
 base = {"A": 0.99, "B": 0.96, "C": 0.97}
@@ -615,7 +940,7 @@ In vector search, most of the time is spent reading memory and not calculating. 
 
 The cheapest storage is **object storage**, such as S3. Per gigabyte it costs about a hundredth of memory. But one read takes about 100 milliseconds, although many can run at the same time. A graph search with 40 steps one after the other would take 4 seconds. An IVF needs only a few rounds: load the centres, then load all chosen cells at once.
 
-The company turbopuffer has described such a system in detail (2026). It is a good exercise to follow its numbers. Vectors have 1,024 numbers of 2 bytes, which are 2 KB. A cell holds 100 vectors. 100 cells have a common centre, 100 of these again, and so on. So the centres form a tree. A one-bit code of a vector has 128 bytes.
+The company turbopuffer has described such a system in detail (2026). It is a good exercise to follow its numbers, because each one shows which part is the bottleneck. Vectors have 1,024 numbers of 2 bytes, which are 2 KB. A cell holds 100 vectors. 100 cells have a common centre, 100 of these again, and so on. So the centres form a tree, and one finds the right cells by going down from the root. A one-bit code of a vector has 128 bytes.
 
 A query opens 500 cells on each level, which are 50,000 vectors. Their codes have $50000\cdot128=6.4$ MB. If the codes lie in memory with 300 GB per second, 47,000 queries per second are possible. The upper levels are so small that they even fit into the cache of the processor. After the codes, less than 1 percent of the vectors are still in question, thanks to the known error of the codes. These 500 full vectors have 1 MB and are read from a local disk with 10 GB per second, so 10,000 queries per second are possible. Without the codes, 100 MB would have to be read from the disk per query, and only 100 queries per second would be possible. In practice they measured about 1,000 to some thousand queries per second, because now the *calculation* is the limit.
 
@@ -627,7 +952,7 @@ If the data are only in object storage, the first query needs three to four roun
 
 **Recall at $k$** is the share of the true $k$ nearest neighbours that the index returns. If six of ten are found, it is 0.6. The truth comes from comparing a sample of real queries with everything.
 
-This says how good the *index* is. It does not say whether the neighbours are useful. If the results look bad, first look at the exact neighbours. If these are bad too, the model is the problem, and no parameter of the index helps.
+This says how good the *index* is. It does not say whether the neighbours are useful for the user. The two are often confused, and much time is lost by tuning an index when the vectors are the problem. If the results look bad, first look at the *exact* neighbours. If these are bad too, the model is the problem, and no parameter of the index helps.
 
 Do not look only at the average. An index with an average of 0.95 may find everything for 90 percent of the queries and only half for the others. These others may all come from one country or language. Report the share of queries below 0.8, and report groups separately. Sometimes the missing ones are nearly as close as the found ones. For products this may be harmless, so also compare the distances.
 
@@ -655,9 +980,9 @@ A new index first answers copies of real queries in the background. Then it gets
 
 **Limits of graphs.** The bad cases of Indyk and Xu (2023) and the finding that the layers of HNSW are often unnecessary (2025) have changed the picture. We still do not have a good theory for real data.
 
-**Filters.** ACORN and its successors walk through allowed points only. Studies in real databases (2026) show that the best method depends on the share allowed, on the relation between filter and query, and on the cost of reading rows. A system that chooses reliably does not exist yet.
+**Filters.** ACORN and its successors walk through allowed points only. Several graphs of 2026 are built for *ranges*, such as “price between 50 and 100” or “from the last week”, and choose their links so that the points of each range stay connected. Studies in real databases (2026) show that the best method depends on the share allowed, on the relation between filter and query, and on the cost of reading rows. A system that chooses reliably does not exist yet.
 
-**Changes.** SPFresh divides cells during operation, and newer versions of DiskANN repair the graph at each deletion.
+**Changes.** SPFresh divides cells during operation, and newer versions of DiskANN repair the graph at each deletion. CleanANN (2026) repairs links during the searches themselves, while other queries and changes run at the same time.
 
 **Cheap storage.** Object storage with a tree of centres allows collections with 100 billion vectors.
 
@@ -667,7 +992,7 @@ A new index first answers copies of real queries in the background. Then it gets
 
 ## Capacity planning
 
-One billion vectors with 768 numbers, 2,000 queries per second, 99 percent of the answers within 20 milliseconds, and at least 90 percent of the ten nearest found.
+Interviewers like to end with numbers. The task: one billion vectors with 768 numbers, 2,000 queries per second, 99 percent of the answers within 20 milliseconds, and at least 90 percent of the ten nearest found. We compare two designs.
 
 **Everything in memory.** The vectors with 2 bytes per number need 1.54 TB. HNSW with $M=32$ adds 256 bytes per vector, or 0.26 TB. Together 1.8 TB. With 8 bits per number it is 1.02 TB. Machines with 512 GB, of which 400 are used, would be five and three. With two copies, we need ten or six.
 
@@ -705,7 +1030,11 @@ So vectors only choose candidates. The best 50 are checked more precisely: do si
 
 ## Implementation laboratory
 
-The first program builds an IVF for 40,000 vectors in 200 cells. Opening 1, 2 and 4 cells finds 65.9, 89.5 and 99.8 percent, while 0.7, 1.2 and 2.0 percent of the vectors are read.
+The programs above appeared where their ideas were explained. This last group works on one common collection of 40,000 vectors in 32 dimensions, so that the methods can be compared directly. The vectors lie in 80 groups, and there are 200 queries with known true neighbours.
+
+### Cells
+
+The first program builds an IVF with 200 cells, with a $k$-means of its own. Opening 1, 2 and 4 cells finds 65.9, 89.5 and 99.8 percent, while 0.7, 1.2 and 2.0 percent of the vectors are read. The steps are large here because the groups are clear. In the example with early stopping, whose data have no groups, 10 of 150 cells were necessary.
 
 ```python
 import numpy as np
@@ -745,7 +1074,9 @@ for nprobe in [1, 2, 4, 8, 16]:
     print(f"IVF nprobe={nprobe:2d}: recall@10 {recall(found):.3f}, vectors scanned per query {scanned / len(Q):7.0f} of {N}")
 ```
 
-The second compresses vectors of 128 bytes to 16, 8 and 4 bytes. The codes alone find 69, 25 and 8 percent. After an exact comparison of the best 100, it is 100, 81 and 49. If the codes are too short, the neighbours are not among the 100, and no exact comparison brings them back.
+### Codes
+
+The second program compresses vectors of 128 bytes to 16, 8 and 4 bytes with product quantization. Look at `pq_search`: the table with the distances of the query pieces is calculated once, and then one addition per piece is enough for each stored vector.
 
 ```python
 # 2. Product quantization: m sub-vectors x 256 centroids = m bytes per vector; asymmetric distances;
@@ -773,7 +1104,17 @@ for m in [4, 8, 16]:
           f"with exact re-ranking of top 100 {recall(rerank):.3f}")
 ```
 
-The third walks through a graph.
+| Bytes per vector | Found by the codes alone | After an exact check of the best 100 |
+|---|---|---|
+| 16 | 69 % | 100 % |
+| 8 | 25 % | 81 % |
+| 4 | 8 % | 49 % |
+
+If the codes are too short, the true neighbours are not among the 100, and no exact check brings them back. So the length of the code and the number of checked candidates must be chosen together.
+
+### A simple graph
+
+The third program links each vector to its 16 nearest neighbours and to 4 *random* others. The random links do the work of the upper layers of HNSW: they connect the groups. Without them, the search would remain in the group in which it starts, as in our experiment with 30 groups.
 
 ```python
 # 3. A navigable small-world graph: each node linked to its M nearest neighbours (built exactly here
@@ -805,7 +1146,9 @@ for ef in [10, 20, 50, 100]:
     print(f"graph ef={ef:3d}: recall@10 {rec:.3f}, distance evaluations {np.mean([e for _, e in res]):6.0f} of {sample}")
 ```
 
-The fourth shows the filter after the search. A customer owns 0.1 percent of the vectors. Among the best 1,000 there is on average one of theirs.
+### A filter after the search
+
+The fourth program shows why small customers complain. Each of 1,000 customers owns 0.1 percent of the vectors, and we want the ten nearest among the customer's own. Among the best 1,000 of all vectors there is on average only one of theirs. If we compare directly with the about 40 vectors of the customer, all ten are found with a fraction of the work.
 
 ```python
 # 4. Post-filtering fails for selective filters: each vector belongs to one of T tenants;
@@ -819,109 +1162,6 @@ for over_fetch in [10, 100, 1000]:
     print(f"post-filter with k'={over_fetch:4d}: mean results returned {np.mean(returned):5.2f} of {k} wanted")
 # Pre-filtering (search only the tenant's ~40 vectors exactly) always returns min(k, tenant size).
 print("pre-filter: mean results returned", np.mean([min(k, np.sum(tenant == t)) for t in rng.integers(0, T, 50)]))
-```
-
-### HNSW, deletion and one-bit codes
-
-The last program contains the complete HNSW, the three ways of deleting, and the one-bit codes with their error bound.
-
-```python
-# HNSW from nothing: insert, search, delete. Then one-bit codes with an error bound.
-import heapq
-import numpy as np
-rng = np.random.default_rng(8282)
-
-class HNSW:
-    def __init__(self, X, M=8, ef_build=48, seed=0):
-        self.X, self.M, self.efb = X, M, ef_build; self.links = []; self.entry = None; self.gone = set(); self.count = 0
-        r = np.random.default_rng(seed); self.level = (-np.log(r.random(len(X))) / np.log(M)).astype(int)   # few points reach high levels
-        for i in range(len(X)): self.insert(i)
-
-    def dist(self, q, ids): self.count += len(ids); D = self.X[ids] - q; return np.einsum("ij,ij->i", D, D)
-
-    def beam(self, q, starts, ef, layer):                      # keep the ef best points seen; always expand the nearest open one
-        seen = set(starts); d = self.dist(q, list(starts)); todo = [(a, i) for a, i in zip(d, starts)]; heapq.heapify(todo)
-        best = [(-a, i) for a, i in todo]; heapq.heapify(best)
-        while todo:
-            a, i = heapq.heappop(todo)
-            if len(best) >= ef and a > -best[0][0]: break      # the nearest open point is worse than the worst kept one
-            new = [j for j in self.links[layer].get(i, ()) if j not in seen]
-            if not new: continue
-            seen.update(new)
-            for b, j in zip(self.dist(q, new), new):
-                if len(best) < ef or b < -best[0][0]:
-                    heapq.heappush(todo, (b, j)); heapq.heappush(best, (-b, j))
-                    if len(best) > ef: heapq.heappop(best)
-        return sorted((-a, i) for a, i in best)
-
-    def choose(self, cand, m):                                 # keep a point only if no kept point is nearer to it than we are
-        kept = []
-        for d, j in cand:
-            if len(kept) == m: break
-            if not kept or self.dist(self.X[j], kept).min() > d: kept.append(j)
-        return kept
-
-    def insert(self, i):
-        top = self.level[i]; start = [self.entry] if self.entry is not None else []
-        while len(self.links) <= top: self.links.append({})
-        if start:
-            for l in range(self.level[self.entry], -1, -1):
-                if l > top: start = [self.beam(self.X[i], start, 1, l)[0][1]]; continue
-                found = self.beam(self.X[i], start, self.efb, l); m = self.M if l else 2 * self.M
-                self.links[l][i] = self.choose(found, self.M); start = [j for _, j in found]
-                for j in self.links[l][i]:                     # links go both ways; a full list is thinned out again
-                    L = self.links[l][j]; L.append(i)
-                    if len(L) > m: ds = self.dist(self.X[j], L); self.links[l][j] = self.choose(sorted(zip(ds, L)), m)
-        for l in range(top + 1): self.links[l].setdefault(i, [])
-        if self.entry is None or top > self.level[self.entry]: self.entry = i
-
-    def search(self, q, k, ef, layers=True):
-        s = [self.entry]
-        if layers:
-            for l in range(self.level[self.entry], 0, -1): s = [self.beam(q, s, 1, l)[0][1]]
-        return [i for _, i in self.beam(q, s, ef, 0) if i not in self.gone][:k]
-
-def exact(X, Q, k, skip=()):
-    D = (Q ** 2).sum(1)[:, None] + (X ** 2).sum(1)[None] - 2 * Q @ X.T
-    if len(skip): D[:, list(skip)] = np.inf
-    return np.argsort(D, 1)[:, :k]
-A = rng.normal(size=(12, 48)); X = (rng.normal(size=(4000, 12)) @ A).astype(np.float32); Q = (rng.normal(size=(100, 12)) @ A).astype(np.float32)
-index = HNSW(X); T = exact(X, Q, 10); recall = lambda idx, T, **kw: np.mean([len(set(idx.search(q, 10, **kw)) & set(t)) / 10 for q, t in zip(Q, T)])
-print("points per layer:", [len(l) for l in index.links])
-for ef in (10, 20, 40, 80):
-    index.count = 0; r = recall(index, T, ef=ef); c = index.count / 100; index.count = 0; f = recall(index, T, ef=ef, layers=False)
-    print(f"ef {ef:3d}: recall {r:.3f} with {c:4.0f} distances; bottom layer only: recall {f:.3f} with {index.count / 100:4.0f}")
-
-# Delete 40% of the points. (a) only mark them, (b) cut them out, (c) cut them out and connect their neighbours.
-dead = set(rng.choice(4000, 1600, replace=False).tolist()); live = exact(X, Q, 10, dead); base = [dict((i, list(v)) for i, v in l.items()) for l in index.links]
-index.gone = dead; print(f"delete 40%, ef 20: marked only, recall {recall(index, live, ef=20):.3f}", end="; ")
-bottom = base[0]; alive = [i for i in range(4000) if i not in dead]
-def flat(links):                                               # search in the bottom layer from a living point
-    index.links = [links]; out = []
-    for q, t in zip(Q, live): out.append(len({i for _, i in index.beam(q, [alive[0]], 20, 0)[:10]} & set(t)) / 10)
-    return np.mean(out)
-cut = {i: [j for j in bottom[i] if j not in dead] for i in alive}; print(f"cut out {flat(cut):.3f}", end="; ")
-mend = {}
-for i in alive:
-    near = set(cut[i])
-    for j in bottom[i]:
-        if j in dead: near.update(v for v in bottom[j] if v not in dead and v != i)
-    near = sorted(near); mend[i] = index.choose(sorted(zip(index.dist(X[i], near), near)), 16) if near else []
-print(f"cut out and mended {flat(mend):.3f}")
-
-# One bit per dimension. After a random rotation, keep only the signs. The estimate of the angle has a known error.
-d = 256; P = np.linalg.qr(rng.normal(size=(d, d)))[0]; B = rng.normal(size=(24, d))
-Y = rng.normal(size=(20_000, 24)) @ B; Y += 0.3 * rng.normal(size=Y.shape); Y /= np.linalg.norm(Y, axis=1, keepdims=True); Y = Y @ P
-q = rng.normal(size=(100, 24)) @ B; q += 0.3 * rng.normal(size=q.shape); q /= np.linalg.norm(q, axis=1, keepdims=True); q = q @ P
-code = np.sign(Y) / np.sqrt(d); own = (code * Y).sum(1)        # own = cosine between a vector and its code, stored as one number
-true = q @ Y.T; est = (q @ code.T) / own; bound = np.sqrt((1 - own ** 2) / own ** 2 / (d - 1)); z = (est - true) / (bound * np.sqrt(1 - true ** 2))
-print(f"one-bit codes: {d * 4} bytes become {d // 8} + 4; cosine with the code {own.mean():.3f}; error / predicted spread has sd {z.std():.2f}, beyond 3: {np.mean(np.abs(z) > 3):.4f}")
-hit, read = [], []
-for a, b in zip(true, est):
-    low, high = b - 3 * bound, b + 3 * bound; limit = np.sort(low)[-10]; check = np.where(high >= limit)[0]
-    top = check[np.argsort(-a[check])[:10]]; hit.append(len(set(top) & set(np.argsort(-a)[:10])) / 10); read.append(len(check))
-plain = np.mean([len(set(np.argsort(-b)[:10]) & set(np.argsort(-a)[:10])) / 10 for a, b in zip(true, est)])
-print(f"best 10 by code alone: recall {plain:.3f}; exact check of all that could belong: recall {np.mean(hit):.3f}, {np.mean(read):.0f} of 20,000 checked")
 ```
 
 ## Interview questions with model answers
@@ -965,6 +1205,10 @@ print(f"best 10 by code alone: recall {plain:.3f}; exact check of all that could
 **Q9 (budget). “800 million vectors, 200 GB of memory. Which index, and how do you win recall back?”** *(Listed as an interview topic.)* There are 250 bytes per vector. With 768 numbers, even one byte per number does not fit, and HNSW links alone take 128 to 256 bytes. So I use codes. One bit per number is 96 bytes. With identifier and corrections it is 112, or 90 GB together. The rest is for centres, the delta and a reserve. The full vectors lie on a disk, 1.2 TB. I win recall back by opening more cells and by checking all candidates exactly that could still belong to the result. The price is reads from the disk.
 
 **Q10 (better recall). “You have recall 0.90 and need 0.97. The embedding model stays. What do you change, and what does it cost?”** *(Listed as an interview topic.)* First I find out *where* neighbours are lost. I search once with exact distances and once with a very wide search. If the wide search finds them, I increase $ef$ or the number of cells. In our HNSW, going from 93 to 98.5 percent costs 58 percent more distances. If even a wide search does not find them, the codes lose them, so I check more candidates exactly or use longer codes. If both do not help, the graph is badly connected, and I build it again with more links, which costs memory. And I look at groups: perhaps one group has 0.5 and all others 0.98.
+
+**Q11 (vector database). “Design a vector database for many customers. Vectors are added, changed and deleted all the time, and each query has filters.”** *(Listed as an interview topic.)* I start with the promises and not with the index: a deleted or forbidden vector never appears, a stored one is not lost, and a new one is found within some seconds. A write goes to a log on several disks and then into a small delta that is searched completely. In the background, the delta is worked into the base. Deletions and rights are checked at the end against the current state, so an old base can never show too much. For the filters, a planner estimates the allowed share: few allowed vectors are compared directly, otherwise the filter works inside the cells. Small customers get a collection of their own, which is only loaded when they are active, and large ones are divided into shards. Then I calculate memory and reads per second for the numbers of the interviewer. At the end I describe the tests: the example with a deleted, a changed and a forbidden item, and an hourly comparison with exact search for each large customer.
+
+**Q12 (stream). “Write a program that returns the** $`k`$ **nearest vectors from a stream. What are time and memory?”** *(Listed as an interview topic.)* I keep a heap with the $k$ best, whose first entry is the worst of them. Each new distance is compared with it. The memory is $k$ entries. The time is the calculation of the $N$ distances, plus $\log k$ for each replacement. Replacements become rare: if the order of the stream is random, the $i$-th vector is among the best $k$ of the first $i$ with probability $k/i$, so there are about $k\ln(N/k)$ replacements after the first $k$. For $k=10$ and a million vectors, these are about 115. So almost all the time goes into the distances, and I calculate them in blocks.
 
 ## Exercises
 
@@ -1144,6 +1388,10 @@ assert near([5e9 * 40 / 1e9, 25e9 * .001 / 1e6, 2e4 * 25e6 / 1e9, 200e9 / 8e8, 8
 assert near([5e7 * 384 * 4 / 1e9, 5e7 * 384 / 8 / 1e9, 3e5 * 2048 / 1e9, .6144 / 50 * 1e3, 200e9 / 12.8e6, 3e7 * 1536 / 1e9, 46.08 / 2000 * 1e3], [76.8, 2.4, .614, 12.3, 15625, 46.08, 23.04], .02)
 assert near([s(.93 * .07 / 1e4), .15 / s(1000)], [.0026, .0047], 1e-4) and near(v(10, 0) @ v(.6, .8), 6)
 assert near([4e7 * 128 / 1e9, 1e6 / 64 / 3600, 150000 * .3, 500 * 50 * .002], [5.12, 4.34, 45000, 50])
+# Geometry of the one-bit code, the split of its error, probabilities of shards and boxes, and the rule for links.
+assert near([math.sqrt(2 / math.pi), .6 / .8, 1 - (1 - .5 ** 10) ** 20, (1 - .16) ** 20, 1 / 15], [.798, .75, .02, .03, .067]) and near([math.sqrt(100 / 8 * 7 / 8), 1.64 * 500], [3.31, 820])
+assert near([math.hypot(1, 1.5), math.hypot(2, .2), math.hypot(1, .2), math.hypot(.1, 1), math.hypot(1.1, 1)], [1.803, 2.01, 1.02, 1.005, 1.487]) and near([.1 * 1 + 0, .1 * .2], [.1, .02])
+x0, r0, q0 = np.array([1.1, .2, 3.9, 2.2]), np.array([-.1, -.2, .1, -.2]), np.array([1, 1, 3, 2.]); assert near(((q0 - x0 - r0) ** 2).sum(), ((q0 - x0) ** 2).sum() + 2 * (x0 - q0) @ r0 + (r0 ** 2).sum()) and near(((q0 - x0 - r0) ** 2).sum(), 2)
 print("all small examples of this chapter: passed")
 ```
 
@@ -1167,5 +1415,5 @@ Hervé Jégou, Matthijs Douze and Cordelia Schmid, "Product quantization for nea
 
 **Primary course material (Appendix E).** [D09: Vector search: HNSW and the Faiss library](source:D09).
 
-*Added in December 2026.* Read as full pages or detailed summaries: turbopuffer, [ANN v3](https://turbopuffer.com/blog/ann-v3) (2026) and its [architecture](https://turbopuffer.com/docs/architecture); two studies of filtered search in databases, [Filtered approximate nearest neighbor search in vector databases](https://arxiv.org/abs/2602.11443) and [An in-depth study of filter-agnostic vector search on a PostgreSQL database system](https://arxiv.org/abs/2603.23710) (both 2026). Read as abstracts and search extracts: Munyampirwa, Lakshman and Coleman, [Down with the hierarchy: the “H” in HNSW stands for “hubs”](https://arxiv.org/abs/2412.01940) (2025 version); [Enhancing HNSW index for real-time updates](https://arxiv.org/abs/2407.07871) (2024); Singh et al., [FreshDiskANN](https://arxiv.org/abs/2105.09613) (2021); Xu et al., [In-place updates of a graph index](https://arxiv.org/abs/2502.13826) (2025); Elastic, [RaBitQ binary quantization 101](https://www.elastic.co/search-labs/blog/rabitq-explainer-101). SPFresh is described here as in the turbopuffer pages. The questions marked as reported come from PracHub: [near-duplicate detection](https://prachub.com/interview-questions/design-an-image-video-near-duplicate-detection-system) (OpenAI) and [places on a map](https://prachub.com/interview-questions/design-real-time-top-k-poi-retrieval-on-maps) (Snapchat). Their origin was not verified, and the wording here is ours. The questions listed as interview topics follow a [guide by techinterview.org](https://www.techinterview.org/post/3233476175/vector-database-interview-hnsw-ivf-recall/) that names no companies.
+*Added in December 2026.* Read as full pages or detailed summaries: turbopuffer, [ANN v3](https://turbopuffer.com/blog/ann-v3) (2026) and its [architecture](https://turbopuffer.com/docs/architecture); two studies of filtered search in databases, [Filtered approximate nearest neighbor search in vector databases](https://arxiv.org/abs/2602.11443) and [An in-depth study of filter-agnostic vector search on a PostgreSQL database system](https://arxiv.org/abs/2603.23710) (both 2026). Read as abstracts and search extracts: Munyampirwa, Lakshman and Coleman, [Down with the hierarchy: the “H” in HNSW stands for “hubs”](https://arxiv.org/abs/2412.01940) (2025 version); [Enhancing HNSW index for real-time updates](https://arxiv.org/abs/2407.07871) (2024); Singh et al., [FreshDiskANN](https://arxiv.org/abs/2105.09613) (2021); Xu et al., [In-place updates of a graph index](https://arxiv.org/abs/2502.13826) (2025); Elastic, [RaBitQ binary quantization 101](https://www.elastic.co/search-labs/blog/rabitq-explainer-101). [CleanANN](https://jshun.csail.mit.edu/CleanANN.pdf) (2026); [RNSG](https://arxiv.org/abs/2603.12913) (2026), a graph for ranges. SPFresh is described here as in the turbopuffer pages. The questions marked as reported come from PracHub: [near-duplicate detection](https://prachub.com/interview-questions/design-an-image-video-near-duplicate-detection-system) (OpenAI) and [places on a map](https://prachub.com/interview-questions/design-real-time-top-k-poi-retrieval-on-maps) (Snapchat). Their origin was not verified, and the wording here is ours. The questions listed as interview topics follow a [guide by techinterview.org](https://www.techinterview.org/post/3233476175/vector-database-interview-hnsw-ivf-recall/) that names no companies.
 
